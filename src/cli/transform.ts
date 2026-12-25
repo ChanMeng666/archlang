@@ -1,0 +1,1180 @@
+/**
+ * `transform --scale <k>`: scale a whole plan by rewriting the numbers written in its source (card
+ * RM9.7). It is a text transform: every byte that is not a rewritten number stays, so comments, `let`
+ * names, spacing and clause order survive.
+ *
+ * **What scales.** A number scales when it is a horizontal coordinate or a length of the building's
+ * outline: a point `(x, y)`, a room's, void's, outdoor surface's or strip's `size`, a `radius`, a
+ * relational `gap`, an opening's or a piece's position along its wall (`at <mm>`, `offset <mm>`), `axes`
+ * positions and the `site` boundary. A number stays when it is a manufactured or regulated size, a height,
+ * a count, an angle, a ratio or a sheet setting: wall `thickness`, an opening's `width`/`head`/`sill`,
+ * a furniture, column, stair, elevator or escalator `size`, risers and goings, every `height`, `grid`,
+ * `scale` and `paper`, and an opening placed by `%`. The numbers of a `keep` statement are never
+ * rewritten: scaling may break the keep, and then the command refuses.
+ *
+ * **Expressions.** Each expression is read for the degree of length it carries: a sum's terms share one
+ * degree, a product adds its operands' degrees, a quotient subtracts them. A position that scales asks
+ * for degree 1, one that stays for degree 0, and the degrees of the names (`let`s, parameters) follow
+ * from every place that reads them. A literal of degree 1 is rewritten; a name is never rewritten where
+ * it is read, only where its `let` writes a number. A name read both as a length that scales and as a
+ * size that stays is refused, and so is a product of two bare numbers where one must scale: nothing says
+ * which.
+ *
+ * **Checked by compiling.** The result is compiled and compared with the plan by `impact()`: an error in
+ * the result, a broken hard `keep`, a changed `--keep` element or (without `--keep`) a room whose outline
+ * is not the old one times `k` refuses the transform and writes nothing.
+ *
+ * Cost: one pass over the tokens, a union-find over one variable per number and name, and at most
+ * {@link MAX_PRODUCT_PASSES} passes over the products. Counts only, never time.
+ */
+
+import type { ComponentDef, PlanNode, Statement } from "../ast.js";
+import { statementBodies } from "../cursor.js";
+import { lex, type Token } from "../lexer.js";
+import { parse } from "../index.js";
+
+/** How often the products are swept for a degree that has become known. A chain deeper than this is refused. */
+export const MAX_PRODUCT_PASSES = 64;
+/** The factors `--scale` accepts: plain decimals in this closed range, 1 excluded. */
+export const SCALE_RANGE = [0.01, 100] as const;
+
+export type TransformRefusalReason =
+  | "invalid-scale"
+  | "unchanged"
+  | "parse-error"
+  | "imports"
+  | "imperial"
+  | "unsupported"
+  | "mixed-use"
+  | "ambiguous-product"
+  | "nonlinear"
+  | "keep-unknown"
+  | "keep-ambiguous"
+  | "keep-changed"
+  | "out-of-range";
+
+export interface TransformRefusal {
+  ok: false;
+  reason: TransformRefusalReason;
+  error: string;
+  /** 1-based line in the source the refusal is about. */
+  line?: number;
+}
+
+/** One rewritten number. */
+export interface ScaledNumber {
+  line: number;
+  col: number;
+  from: string;
+  to: string;
+}
+
+export interface TransformDraft {
+  ok: true;
+  source: string;
+  numbers: {
+    /** Numbers rewritten. */
+    scaled: number;
+    /** Numbers read and left as written. */
+    fixed: number;
+    /** Numbers inside a `keep` statement or a `--keep` element, never read. */
+    kept: number;
+    /** Of the rewritten ones, how many were rounded to the snap unit, and the largest step in mm. */
+    rounded: number;
+    max_rounding_mm: number;
+    /** What a scaled number is rounded to: the plan's `grid`, else 1 mm. */
+    snap_mm: number;
+  };
+  lets: {
+    /** Names whose written numbers were scaled. */
+    scaled: string[];
+    /** Names read only where a number stays. */
+    fixed: string[];
+    /** Names given to `--keep`. */
+    kept: string[];
+    /** Names nothing that scales or stays reads (a label, a condition): left as written. */
+    unread: string[];
+  };
+  /** The written ids given to `--keep`: their statements are left as written, to be locked by the caller. */
+  kept_elements: string[];
+  changes: ScaledNumber[];
+}
+
+class Refuse extends Error {
+  constructor(
+    readonly reason: TransformRefusalReason,
+    message: string,
+    readonly line?: number,
+  ) {
+    super(message);
+  }
+}
+
+// ── which clause holds what ───────────────────────────────────────────────────────────────────
+
+/**
+ * What the numbers after a clause word are: `S` scales, `F` stays, `P` is an opening's position (scales
+ * unless written with `%`), `U` is read without asking anything of it, `-` holds no number to read (an id,
+ * a word), `X` is refused.
+ */
+type Cls = "S" | "F" | "P" | "U" | "-" | "X";
+
+/** The clause words of every statement, by what follows them. A statement's own row overrides it. */
+const CLAUSES: Readonly<Record<string, Cls>> = {
+  // lengths and coordinates of the outline
+  at: "S", size: "S", polygon: "S", circle: "S", radius: "S", arc: "S", gap: "S", origin: "S", offset: "S",
+  dormer: "S", boundary: "S",
+  // sizes that are made, regulated or vertical; counts, angles, ratios
+  thickness: "F", width: "F", height: "F", head: "F", sill: "F", open: "F", rotate: "F", clear: "F",
+  segment: "F", inset: "F", joint: "F", boards: "F", along: "F", angle: "F", scale: "F", risers: "F",
+  going: "F", drop: "F", winders: "F", pitch: "F", eaves: "F", ceiling: "F", slope: "F", flat: "F",
+  overhang: "F", verge: "F", length: "F", slab: "F", levels: "F", landing: "F", exterior: "F",
+  partition: "F", ground: "F", datum: "F",
+  // words followed by an id, a word or a string
+  label: "-", text: "-", uses: "-", on: "-", in: "-", against: "-", between: "-", and: "-", from: "-",
+  facing: "-", wall: "-", material: "-", status: "-", retaining: "-", hinge: "-", swing: "-", slide: "-",
+  floor: "-", dir: "-", rail: "-", look: "-", mirror: "-", anchor: "-", side: "-", axis: "-", align: "-",
+  as: "-", roof: "-", steps: "-", turn: "-", except: "-", ridge: "-", rise: "-", edges: "-", around: "-",
+  street: "-", hemisphere: "-", containing: "-", corner: "-",
+  terrain: "X", tri: "X",
+};
+
+/** Per statement: the class before any clause word (`default`), and the clause words that differ. */
+const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
+  wall: { default: "-", "{": "S" },
+  fence: { default: "-", "{": "S" },
+  room: { default: "-" },
+  door: { default: "-", at: "P" },
+  window: { default: "-", at: "P" },
+  opening: { default: "-", at: "P" },
+  furniture: { default: "-", size: "F" },
+  dim: { default: "S", offset: "F", radius: "-", diameter: "-" },
+  column: { default: "-", size: "F" },
+  stair: { default: "-", size: "F" },
+  elevator: { default: "-", size: "F" },
+  escalator: { default: "-", size: "F" },
+  roof: { default: "-" },
+  void: { default: "-" },
+  outdoor: { default: "-" },
+  walls: { default: "-" },
+  section: { default: "F" },
+  route: { default: "-" },
+  roof_window: { default: "-" },
+  strip: { default: "-", height: "S", width: "S" },
+  level: { default: "F" },
+  zone: { default: "-" },
+  place: { default: "-" },
+  for: { default: "F" },
+  if: { default: "U" },
+  while: { default: "U" },
+  component: { default: "-" },
+  // plan-level settings
+  plan: { default: "-" },
+  units: { default: "-" },
+  grid: { default: "F" },
+  paper: { default: "-" },
+  north: { default: "F" },
+  dims: { default: "-" },
+  title: { default: "-" },
+  axes: { default: "-", at: "S" },
+  schedule: { default: "-" },
+  legend: { default: "-" },
+  notes: { default: "-" },
+  accTitle: { default: "-" },
+  accDescr: { default: "-" },
+  theme: { default: "F" },
+  style: { default: "F" },
+  sheet: { default: "-" },
+  site: { default: "-" },
+};
+
+/** The plan-level settings, each opening a stretch of tokens no statement owns. */
+const SETTINGS: ReadonlySet<string> = new Set([
+  "plan", "units", "grid", "paper", "scale", "height", "north", "site", "dims", "title", "axes",
+  "schedule", "legend", "notes", "accTitle", "accDescr", "theme", "style", "sheet",
+]);
+
+/** A `set` attribute that is a size that stays. Any other attribute holding a number is refused. */
+const SET_FIXED: ReadonlySet<string> = new Set(["thickness", "width", "height", "head", "sill"]);
+
+/** Built-ins whose result has the degree of their arguments. */
+const SAME_DEGREE: ReadonlySet<string> = new Set(["min", "max", "abs", "floor", "ceil", "round"]);
+
+const OPERATORS: ReadonlySet<Token["type"]> = new Set([
+  "plus", "minus", "star", "slash", "percent", "lt", "gt", "le", "ge", "eq", "ne", "bang", "and", "or",
+  "dotdot", "equals", "comma", "lparen", "lbracket",
+]);
+
+// ── exact decimals ────────────────────────────────────────────────────────────────────────────
+
+const NUMBER = /^(\d+(?:\.\d+)?)(mm|cm|m)?$/;
+const UNIT_SHIFT: Readonly<Record<string, number>> = { mm: 0, cm: 1, m: 3 };
+
+/** A non-negative decimal as an integer over a power of ten. */
+interface Dec {
+  n: bigint;
+  e: number;
+}
+
+function dec(text: string): Dec {
+  const dot = text.indexOf(".");
+  return dot < 0 ? { n: BigInt(text), e: 0 } : { n: BigInt(text.slice(0, dot) + text.slice(dot + 1)), e: text.length - dot - 1 };
+}
+
+function decText({ n, e }: Dec): string {
+  if (e <= 0) return (n * 10n ** BigInt(-e)).toString();
+  const digits = n.toString().padStart(e + 1, "0");
+  const frac = digits.slice(digits.length - e).replace(/0+$/, "");
+  const whole = digits.slice(0, digits.length - e);
+  return frac === "" ? whole : `${whole}.${frac}`;
+}
+
+/** `value` rounded half up to a multiple of `unit` (an integer of mm), and whether that moved it. */
+function snap(value: Dec, unit: bigint): { n: bigint; moved: Dec } {
+  const scale = 10n ** BigInt(value.e);
+  const step = unit * scale;
+  const snapped = ((value.n * 2n + step) / (step * 2n)) * unit;
+  const diff = snapped * scale - value.n;
+  return { n: snapped, moved: { n: diff < 0n ? -diff : diff, e: value.e } };
+}
+
+/** `text` (a literal with its unit) times `k`, in millimetres, exactly. */
+function scaledMm(text: string, k: Dec): Dec {
+  const [, digits, unit] = NUMBER.exec(text)!;
+  const value = dec(digits!);
+  const e = value.e + k.e - UNIT_SHIFT[unit ?? "mm"]!;
+  return e < 0 ? { n: value.n * k.n * 10n ** BigInt(-e), e: 0 } : { n: value.n * k.n, e };
+}
+
+/** The snapped near and far edge, in mm, of a size `text` measured from the corner coordinate `base`. */
+function edges(base: { text: string; negative: boolean }, text: string, k: Dec, unit: bigint): [bigint, bigint] {
+  const [a, w] = [scaledMm(base.text, k), scaledMm(text, k)];
+  const e = Math.max(a.e, w.e);
+  const near = (base.negative ? -1n : 1n) * a.n * 10n ** BigInt(e - a.e);
+  const far = near + w.n * 10n ** BigInt(e - w.e);
+  const signed = (n: bigint): bigint => (n < 0n ? -snap({ n: -n, e }, unit).n : snap({ n, e }, unit).n);
+  return [signed(near), signed(far)];
+}
+
+// ── the degree solver ─────────────────────────────────────────────────────────────────────────
+
+/** One written number: a `number` token, or one side of a `WxH` token. */
+interface Literal {
+  token: Token;
+  /** Where its text starts and ends in the source. */
+  start: number;
+  end: number;
+  text: string;
+  v: number;
+  /** For a `size` written after a literal `at`: the coordinate its edge is measured from. */
+  base?: { text: string; negative: boolean };
+}
+
+class Degrees {
+  private readonly parent: number[] = [];
+  private readonly value: Array<number | undefined> = [];
+  private readonly why: Array<string | undefined> = [];
+  /** `n = a + b`, for products (and quotients, turned round). */
+  readonly sums: Array<{ n: number; a: number; b: number; line: number }> = [];
+  /** `n = a ± b`: the terms have the sum's degree, except that a term known to stay may sit in any sum. */
+  readonly adds: Array<{ n: number; a: number; b: number; line: number }> = [];
+  /** The variables that are one bare number. */
+  readonly bare = new Set<number>();
+
+  fresh(): number {
+    this.parent.push(this.parent.length);
+    this.value.push(undefined);
+    this.why.push(undefined);
+    return this.parent.length - 1;
+  }
+
+  find(v: number): number {
+    let root = v;
+    while (this.parent[root] !== root) root = this.parent[root]!;
+    while (this.parent[v] !== root) {
+      const next = this.parent[v]!;
+      this.parent[v] = root;
+      v = next;
+    }
+    return root;
+  }
+
+  get(v: number): number | undefined {
+    return this.value[this.find(v)];
+  }
+
+  set(v: number, degree: number, why: string, line: number): boolean {
+    const root = this.find(v);
+    const had = this.value[root];
+    if (had === undefined) {
+      this.value[root] = degree;
+      this.why[root] = why;
+      return true;
+    }
+    if (had !== degree) throw this.clash(had, this.why[root], degree, why, line);
+    return false;
+  }
+
+  union(a: number, b: number, line: number): number {
+    const [ra, rb] = [this.find(a), this.find(b)];
+    if (ra === rb) return ra;
+    const [va, vb] = [this.value[ra], this.value[rb]];
+    if (va !== undefined && vb !== undefined && va !== vb) throw this.clash(va, this.why[ra], vb, this.why[rb], line);
+    this.parent[rb] = ra;
+    if (va === undefined && vb !== undefined) {
+      this.value[ra] = vb;
+      this.why[ra] = this.why[rb];
+    }
+    return ra;
+  }
+
+  private clash(a: number, whyA: string | undefined, b: number, whyB: string | undefined, line: number): Refuse {
+    const say = (d: number, why: string | undefined): string =>
+      `${d === 1 ? "a length that scales" : d === 0 ? "a value that stays" : `a quantity of degree ${d}`}${why ? ` (${why})` : ""}`;
+    return new Refuse(
+      "mixed-use",
+      `line ${line} reads one number, name or expression both as ${say(a, whyA)} and as ${say(b, whyB)}: write the two uses apart, each with its own number or \`let\``,
+      line,
+    );
+  }
+
+  private sweepSum(s: { n: number; a: number; b: number; line: number }): boolean {
+    const [n, a, b] = [this.get(s.n), this.get(s.a), this.get(s.b)];
+    if (a !== undefined && b !== undefined) return this.set(s.n, a + b, "a product", s.line);
+    if (n !== undefined && a !== undefined) return this.set(s.b, n - a, "a factor", s.line);
+    if (n !== undefined && b !== undefined) return this.set(s.a, n - b, "a factor", s.line);
+    return false;
+  }
+
+  private sweepAdd(s: { n: number; a: number; b: number; line: number }): boolean {
+    const [n, a, b] = [this.get(s.n), this.get(s.a), this.get(s.b)];
+    let moved = false;
+    for (const [term, other, otherVar] of [
+      [a, b, s.b],
+      [b, a, s.a],
+    ] as const) {
+      if (term === undefined) continue;
+      // A term that scales gives the sum its degree; one that stays says nothing of it.
+      if (term !== 0) moved = this.set(s.n, term, "a sum", s.line) || moved;
+      else if (other === 0) moved = this.set(s.n, 0, "a sum", s.line) || moved;
+      // Beside a term that stays, the other term carries the sum's degree alone.
+      else if (n !== undefined && n !== 0 && other === undefined) moved = this.set(otherVar, n, "a term of a sum", s.line) || moved;
+    }
+    if (n === 0) {
+      if (a === undefined) moved = this.set(s.a, 0, "a term of a sum", s.line) || moved;
+      if (b === undefined) moved = this.set(s.b, 0, "a term of a sum", s.line) || moved;
+    }
+    return moved;
+  }
+
+  private sweep(): boolean {
+    let moved = false;
+    const all = [...this.adds.map((s) => ({ s, add: true })), ...this.sums.map((s) => ({ s, add: false }))];
+    all.sort((x, y) => x.s.n - y.s.n);
+    for (const order of [all, [...all].reverse()])
+      for (const { s, add } of order) moved = (add ? this.sweepAdd(s) : this.sweepSum(s)) || moved;
+    return moved;
+  }
+
+  /**
+   * Carry known degrees across the sums and products until nothing moves; then settle what is left open,
+   * one rule at a time: a term of a sum has the sum's degree, and a bare number times a name is a factor.
+   */
+  solve(): void {
+    for (let passes = 0; ; passes++) {
+      if (passes > MAX_PRODUCT_PASSES)
+        throw new Refuse(
+          "unsupported",
+          `the expressions in this plan chain deeper than ${MAX_PRODUCT_PASSES} names: scale it in parts`,
+        );
+      if (this.sweep()) continue;
+      let moved = false;
+      for (const s of this.sums) {
+        if (this.get(s.n) === undefined || this.get(s.a) !== undefined || this.get(s.b) !== undefined) continue;
+        const [bareA, bareB] = [this.bare.has(s.a), this.bare.has(s.b)];
+        if (bareA === bareB)
+          throw new Refuse(
+            "ambiguous-product",
+            bareA
+              ? `line ${s.line} multiplies or divides two bare numbers where the result is a length: nothing says which one scales; write the result as one number`
+              : `line ${s.line} multiplies or divides two names where the result is a length and nothing else says which of them is the length`,
+            s.line,
+          );
+        this.set(bareA ? s.a : s.b, 0, "a bare factor", s.line);
+        moved = true;
+        break;
+      }
+      if (moved) continue;
+      for (const s of this.adds) {
+        const n = this.get(s.n);
+        if (n === undefined) continue;
+        for (const term of [s.a, s.b]) if (this.get(term) === undefined) moved = this.set(term, n, "a term of a sum", s.line) || moved;
+      }
+      if (!moved) return;
+    }
+  }
+}
+
+// ── the reader ────────────────────────────────────────────────────────────────────────────────
+
+interface Owner {
+  kind: string;
+  /** Set on the statements `--keep` names: nothing in them is read. */
+  kept?: boolean;
+}
+
+const SETTING_OWNER: Owner = { kind: "plan" };
+
+function tokenIndexAt(tokens: readonly Token[], offset: number): number {
+  let lo = 0;
+  let hi = tokens.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (tokens[mid]!.start < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+class Reader {
+  readonly degrees = new Degrees();
+  readonly literals: Array<{ lit: Literal; v: number }> = [];
+  readonly names = new Map<string, number>();
+  /** The numbers written by each `let`, to tell a scaled name from one that only reads others. */
+  readonly keptNumbers: Literal[] = [];
+  /** For a kept `let`: the names its value reads. */
+  readonly keptReads = new Map<string, Array<{ name: string; line: number }>>();
+  private readonly owners: Owner[];
+  private i = 0;
+  private end = 0;
+  /** While reading a kept `let`'s value: where the names it reads are noted. */
+  private noting: Array<{ name: string; line: number }> | undefined;
+  /** The last literal `at (x, y)` of the statement being read, for the `size` that follows it. */
+  private corner: Array<{ text: string; negative: boolean }> | undefined;
+
+  constructor(
+    readonly source: string,
+    readonly tokens: readonly Token[],
+    readonly plan: PlanNode,
+    readonly keptLets: ReadonlySet<string>,
+    readonly keptIds: ReadonlySet<string>,
+    readonly functions: ReadonlyMap<string, readonly string[]>,
+    readonly components: ReadonlyMap<string, readonly string[]>,
+    readonly bound: ReadonlySet<string>,
+  ) {
+    this.owners = new Array<Owner>(tokens.length).fill(SETTING_OWNER);
+  }
+
+  /** The id each `--keep` element was found under. */
+  readonly foundIds = new Set<string>();
+
+  private claim(span: { start: number; end: number } | undefined, owner: Owner): void {
+    if (!span) return;
+    const from = tokenIndexAt(this.tokens, span.start);
+    for (let t = from; t < this.tokens.length && this.tokens[t]!.start < span.end; t++) this.owners[t] = owner;
+  }
+
+  private writtenId(span: { start: number; end: number } | undefined): string | undefined {
+    if (!span) return undefined;
+    for (let t = tokenIndexAt(this.tokens, span.start); t + 2 < this.tokens.length; t++) {
+      const [a, b, c] = [this.tokens[t]!, this.tokens[t + 1]!, this.tokens[t + 2]!];
+      if (a.start >= span.end || a.type === "lcurly") return undefined;
+      if (a.type === "ident" && a.value === "id" && b.type === "equals" && c.type === "ident") return c.value;
+    }
+    return undefined;
+  }
+
+  claimStatements(body: readonly Statement[]): void {
+    for (const s of body) {
+      const bodies = statementBodies(s);
+      const id = bodies.length === 0 ? this.writtenId(s.span) : undefined;
+      const kept = id !== undefined && this.keptIds.has(id);
+      if (kept) this.foundIds.add(id);
+      this.claim(s.span, { kind: s.kind, ...(kept ? { kept } : {}) });
+      for (const inner of bodies) this.claimStatements(inner);
+    }
+  }
+
+  claimComponent(def: ComponentDef): void {
+    this.claim(def.span, { kind: "component" });
+    this.claimStatements(def.body);
+  }
+
+  // ── tokens ──
+
+  private peek(ahead = 0): Token | undefined {
+    const t = this.i + ahead;
+    return t < this.end ? this.tokens[t] : undefined;
+  }
+
+  private line(): number {
+    return (this.peek() ?? this.tokens[Math.max(0, this.i - 1)])!.line;
+  }
+
+  private nameVar(name: string): number {
+    let v = this.names.get(name);
+    if (v === undefined) {
+      v = this.degrees.fresh();
+      this.names.set(name, v);
+    }
+    return v;
+  }
+
+  private fixed(degree: number, why: string): number {
+    const v = this.degrees.fresh();
+    this.degrees.set(v, degree, why, this.line());
+    return v;
+  }
+
+  private number(token: Token, start: number, end: number): number {
+    const text = this.source.slice(start, end);
+    if (!NUMBER.test(text))
+      throw new Refuse("imperial", `line ${token.line} writes \`${text}\`: only numbers in mm, cm or m can be scaled`, token.line);
+    const v = this.degrees.fresh();
+    this.degrees.bare.add(v);
+    this.literals.push({ lit: { token, start, end, text, v }, v });
+    return v;
+  }
+
+  /** Whether the token at the cursor can start a value. `name`: an identifier counts only when it is known. */
+  private startsValue(known: boolean): boolean {
+    const t = this.peek();
+    if (!t) return false;
+    if (t.type === "number" || t.type === "lparen" || t.type === "lbracket" || t.type === "minus" || t.type === "plus")
+      return true;
+    if (t.type === "bang" || t.type === "string") return !known;
+    if (t.type !== "ident") return false;
+    if (!known) return true;
+    if (t.value.includes(".")) return true;
+    if (t.value === "if" && this.peek(1)?.type !== "lcurly") return true;
+    const call = this.peek(1)?.type === "lparen" && this.peek(1)!.start === t.end;
+    if (call) return this.functions.has(t.value) || SAME_DEGREE.has(t.value) || ["sqrt", "len", "str"].includes(t.value);
+    return this.bound.has(t.value);
+  }
+
+  // ── expressions: each returns the variable holding its degree ──
+
+  private expr(noModulo = false): number {
+    let left = this.conjunction(noModulo);
+    while (this.peek()?.type === "or") {
+      this.i++;
+      this.conjunction(noModulo);
+      left = this.fixed(0, "a condition");
+    }
+    return left;
+  }
+
+  private conjunction(noModulo: boolean): number {
+    let left = this.comparison(noModulo);
+    while (this.peek()?.type === "and") {
+      this.i++;
+      this.comparison(noModulo);
+      left = this.fixed(0, "a condition");
+    }
+    return left;
+  }
+
+  private comparison(noModulo: boolean): number {
+    let left = this.range(noModulo);
+    for (;;) {
+      const t = this.peek()?.type;
+      if (t !== "lt" && t !== "gt" && t !== "le" && t !== "ge" && t !== "eq" && t !== "ne") return left;
+      const line = this.line();
+      this.i++;
+      this.degrees.union(left, this.range(noModulo), line);
+      left = this.fixed(0, "a condition");
+    }
+  }
+
+  private range(noModulo: boolean): number {
+    const left = this.sum(noModulo);
+    if (this.peek()?.type !== "dotdot") return left;
+    const line = this.line();
+    this.i++;
+    const right = this.sum(noModulo);
+    this.degrees.set(left, 0, "a range bound", line);
+    this.degrees.set(right, 0, "a range bound", line);
+    return left;
+  }
+
+  private sum(noModulo: boolean): number {
+    let left = this.product(noModulo);
+    for (;;) {
+      const t = this.peek()?.type;
+      if (t !== "plus" && t !== "minus") return left;
+      const line = this.line();
+      this.i++;
+      const n = this.degrees.fresh();
+      this.degrees.adds.push({ n, a: left, b: this.product(noModulo), line });
+      left = n;
+    }
+  }
+
+  private product(noModulo: boolean): number {
+    let left = this.unary();
+    for (;;) {
+      const t = this.peek()?.type;
+      if (t !== "star" && t !== "slash" && !(t === "percent" && !noModulo)) return left;
+      const line = this.line();
+      this.i++;
+      const right = this.unary();
+      if (t === "percent") left = this.degrees.union(left, right, line);
+      else {
+        const n = this.degrees.fresh();
+        // a * b: n = a + b. a / b: a = n + b.
+        this.degrees.sums.push(t === "star" ? { n, a: left, b: right, line } : { n: left, a: n, b: right, line });
+        left = n;
+      }
+    }
+  }
+
+  private unary(): number {
+    const t = this.peek()?.type;
+    if (t === "minus" || t === "plus") {
+      this.i++;
+      return this.unary();
+    }
+    if (t === "bang") {
+      this.i++;
+      this.unary();
+      return this.fixed(0, "a condition");
+    }
+    let v = this.primary();
+    while (this.peek()?.type === "lbracket") {
+      const line = this.line();
+      this.i++;
+      this.degrees.set(this.expr(), 0, "an index", line);
+      this.expect("rbracket");
+      // An array has the degree of its items.
+      v = this.degrees.find(v);
+    }
+    return v;
+  }
+
+  private expect(type: Token["type"]): void {
+    const t = this.peek();
+    if (t?.type !== type)
+      throw new Refuse("unsupported", `line ${this.line()} holds an expression this command cannot read`, this.line());
+    this.i++;
+  }
+
+  private primary(): number {
+    const t = this.peek();
+    const line = this.line();
+    if (!t) throw new Refuse("unsupported", `line ${line} holds an expression this command cannot read`, line);
+    if (t.type === "number") {
+      this.i++;
+      return this.number(t, t.start, t.end);
+    }
+    if (t.type === "string") {
+      this.i++;
+      return this.degrees.fresh();
+    }
+    if (t.type === "lparen") {
+      this.i++;
+      const v = this.expr();
+      this.expect("rparen");
+      return v;
+    }
+    if (t.type === "lbracket") {
+      this.i++;
+      const v = this.degrees.fresh();
+      while (this.peek() && this.peek()!.type !== "rbracket") {
+        this.degrees.union(v, this.expr(), line);
+        if (this.peek()?.type === "comma") this.i++;
+      }
+      this.expect("rbracket");
+      return v;
+    }
+    if (t.type !== "ident")
+      throw new Refuse("unsupported", `line ${line} holds an expression this command cannot read`, line);
+    this.i++;
+    if (t.value === "true" || t.value === "false") return this.fixed(0, "a condition");
+    if (t.value === "if") {
+      this.expr();
+      this.expect("lcurly");
+      const a = this.expr();
+      this.expect("rcurly");
+      const e = this.peek();
+      if (e?.type !== "ident" || e.value !== "else") return a;
+      this.i++;
+      this.expect("lcurly");
+      const b = this.expr();
+      this.expect("rcurly");
+      return this.degrees.union(a, b, line);
+    }
+    if (this.peek()?.type === "lparen" && this.peek()!.start === t.end) return this.call(t.value, line);
+    // A room's edge or an axis: a coordinate the compiler derives, already scaled with the rest.
+    if (t.value.includes(".")) return this.fixed(1, "a room's edge or an axis");
+    if (this.noting) this.noting.push({ name: t.value, line });
+    // A kept name is not this command's to scale: wherever it is read it fits.
+    if (this.keptLets.has(t.value)) return this.degrees.fresh();
+    return this.nameVar(t.value);
+  }
+
+  private args(): number[] {
+    this.expect("lparen");
+    const out: number[] = [];
+    while (this.peek() && this.peek()!.type !== "rparen") {
+      out.push(this.expr());
+      if (this.peek()?.type === "comma") this.i++;
+    }
+    this.expect("rparen");
+    return out;
+  }
+
+  private call(name: string, line: number): number {
+    const args = this.args();
+    if (SAME_DEGREE.has(name)) {
+      const v = this.degrees.fresh();
+      for (const a of args) this.degrees.union(v, a, line);
+      return v;
+    }
+    if (name === "len" || name === "str") return this.fixed(0, `\`${name}()\``);
+    if (name === "sqrt") {
+      const n = this.degrees.fresh();
+      if (args[0] !== undefined) this.degrees.sums.push({ n: args[0], a: n, b: n, line });
+      return n;
+    }
+    this.bind(this.functions.get(name) ?? [], args, line);
+    return this.nameVar(`${name}()`);
+  }
+
+  private bind(params: readonly string[], args: readonly number[], line: number): void {
+    args.forEach((a, k) => {
+      const p = params[k];
+      if (p !== undefined) this.degrees.union(this.nameVar(p), a, line);
+    });
+  }
+
+  // ── statements ──
+
+  private ask(v: number, cls: Cls, line: number, why: string): void {
+    if (cls === "S") this.degrees.set(v, 1, why, line);
+    else if (cls === "F") this.degrees.set(v, 0, why, line);
+  }
+
+  /** Read the tokens `[from, to)` of one owner; tokens of other owners in between are skipped. */
+  private readOwned(owner: Owner, from: number, to: number): void {
+    const own = (t: number): boolean => this.owners[t] === owner;
+    if (owner.kept || owner.kind === "keep" || owner.kind === "error") {
+      for (let t = from; t < to; t++) {
+        const tok = this.tokens[t]!;
+        if (!own(t)) continue;
+        if (tok.type === "number") this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
+        else if (tok.type === "dimension") {
+          this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
+          this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
+        }
+      }
+      return;
+    }
+    this.i = from;
+    this.end = to;
+    if (owner.kind === "let" || owner.kind === "assign") return this.readLet(owner.kind === "let");
+    if (owner.kind === "set") return this.readSet();
+    if (owner.kind === "instance") return this.readInstance();
+    const table = KINDS[owner.kind];
+    if (!table) {
+      const line = this.line();
+      throw new Refuse("unsupported", `line ${line}: a \`${owner.kind}\` statement cannot be scaled by this command`, line);
+    }
+    let cls: Cls = table.default ?? "-";
+    let word = owner.kind;
+    this.corner = undefined;
+    let depth = 0;
+    // The statement's own keyword.
+    this.i++;
+    while (this.i < this.end) {
+      if (!own(this.i)) {
+        this.i++;
+        continue;
+      }
+      const t = this.tokens[this.i]!;
+      const prev = this.i > from ? this.tokens[this.i - 1]! : undefined;
+      if (t.type === "lcurly" || t.type === "rcurly") {
+        depth += t.type === "lcurly" ? 1 : -1;
+        if (t.type === "lcurly" && table["{"]) cls = table["{"];
+        this.i++;
+        continue;
+      }
+      if (t.type === "ident") {
+        // `id=<name>`: three tokens, none a value.
+        if (t.value === "id" && this.peek(1)?.type === "equals") {
+          this.i += 3;
+          continue;
+        }
+        // A component's header and a `place`'s call: the parameters and what is passed for them.
+        if (owner.kind === "component") {
+          // `component name(a, b) {`: names, no value.
+          while (this.i < this.end && this.tokens[this.i]!.type !== "lcurly") this.i++;
+          continue;
+        }
+        if (owner.kind === "place" && prev?.type === "ident" && prev.value === "place") {
+          this.i++;
+          this.bind(this.components.get(t.value) ?? [], this.args(), t.line);
+          continue;
+        }
+        if (owner.kind === "for" && prev?.type === "ident" && prev.value === "for") {
+          this.degrees.set(this.nameVar(t.value), 0, "a loop counter", t.line);
+          this.i += 2;
+          continue;
+        }
+        const clause = table[t.value] ?? CLAUSES[t.value];
+        const afterOperator = prev !== undefined && OPERATORS.has(prev.type) && prev.type !== "comma";
+        if (clause !== undefined && !afterOperator) {
+          cls = clause;
+          word = t.value;
+          if (cls === "X")
+            throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
+          this.i++;
+          continue;
+        }
+      }
+      if (t.type === "dimension") {
+        this.dimension(t, cls, word);
+        this.i++;
+        continue;
+      }
+      if (cls === "-" || !this.startsValue(true)) {
+        // A point is a point wherever it stands.
+        if (cls === "-" && t.type === "lparen" && this.isTuple()) this.tuple(word);
+        else this.i++;
+        continue;
+      }
+      if (t.type === "lparen" && this.isTuple()) {
+        this.tuple(word);
+        continue;
+      }
+      const line = t.line;
+      const v = this.expr(cls === "P");
+      if (cls === "P" && this.peek()?.type === "percent") {
+        this.i++;
+        this.degrees.set(v, 0, "a position in `%`", line);
+      } else this.ask(v, cls === "P" ? "S" : cls, line, `\`${word}\` on line ${line}`);
+    }
+  }
+
+  private dimension(t: Token, cls: Cls, word: string): void {
+    const x = this.source.indexOf("x", t.start);
+    const corner = word === "size" && cls === "S" ? this.corner : undefined;
+    [
+      [t.start, x],
+      [x + 1, t.end],
+    ].forEach(([start, end], axis) => {
+      this.ask(this.number(t, start!, end!), cls === "P" ? "S" : cls, t.line, `\`${word}\` on line ${t.line}`);
+      const base = corner?.[axis];
+      if (base) this.literals[this.literals.length - 1]!.lit.base = base;
+    });
+    this.corner = undefined;
+  }
+
+  /** The point at the cursor when it is two plain numbers, each with or without a sign. */
+  private plainPoint(): Array<{ text: string; negative: boolean }> | undefined {
+    const out: Array<{ text: string; negative: boolean }> = [];
+    let t = this.i + 1;
+    for (const close of ["comma", "rparen"] as const) {
+      const negative = this.tokens[t]?.type === "minus";
+      if (negative) t++;
+      const n = this.tokens[t];
+      if (n?.type !== "number" || !NUMBER.test(n.value) || this.tokens[t + 1]?.type !== close) return undefined;
+      out.push({ text: n.value, negative });
+      t += 2;
+    }
+    return out;
+  }
+
+  /** Whether the `(` at the cursor closes after a comma at its own depth. */
+  private isTuple(): boolean {
+    let depth = 0;
+    for (let t = this.i; t < this.end; t++) {
+      const type = this.tokens[t]!.type;
+      if (type === "lparen" || type === "lbracket") depth++;
+      else if (type === "rparen" || type === "rbracket") {
+        if (--depth === 0) return false;
+      } else if (type === "comma" && depth === 1) return true;
+    }
+    return false;
+  }
+
+  private tuple(word: string): void {
+    const line = this.line();
+    this.corner = word === "at" ? this.plainPoint() : undefined;
+    this.expect("lparen");
+    let count = 0;
+    for (;;) {
+      this.degrees.set(this.expr(), 1, `a coordinate on line ${line}`, line);
+      count++;
+      if (this.peek()?.type !== "comma") break;
+      this.i++;
+    }
+    this.expect("rparen");
+    if (count !== 2)
+      throw new Refuse("unsupported", `line ${line}: a point of ${count} numbers after \`${word}\` cannot be scaled`, line);
+  }
+
+  private readLet(isLet: boolean): void {
+    if (isLet) this.i++;
+    const name = this.peek();
+    const line = this.line();
+    if (name?.type !== "ident") return;
+    this.i++;
+    if (this.peek()?.type === "lparen") {
+      // `let f(a, b) = body`
+      while (this.peek() && this.peek()!.type !== "equals") this.i++;
+      this.expect("equals");
+      this.degrees.union(this.nameVar(`${name.value}()`), this.expr(), line);
+      return;
+    }
+    this.expect("equals");
+    if (this.keptLets.has(name.value)) {
+      const reads: Array<{ name: string; line: number }> = [];
+      const before = this.literals.length;
+      this.noting = reads;
+      this.expr();
+      this.noting = undefined;
+      // Its numbers are not this command's to read.
+      for (const { lit } of this.literals.splice(before)) this.keptNumbers.push(lit);
+      this.keptReads.set(name.value, [...(this.keptReads.get(name.value) ?? []), ...reads]);
+      return;
+    }
+    this.degrees.union(this.nameVar(name.value), this.expr(), line);
+  }
+
+  private readSet(): void {
+    // set <element>(attr: value, …)
+    while (this.i < this.end && this.peek()!.type !== "lparen") this.i++;
+    this.i++;
+    while (this.i < this.end && this.peek()!.type !== "rparen") {
+      const key = this.peek()!;
+      const line = key.line;
+      this.i++;
+      if (this.peek()?.type !== "colon") continue;
+      this.i++;
+      const before = this.literals.length;
+      const v = this.expr();
+      if (SET_FIXED.has(key.value)) this.degrees.set(v, 0, `\`set … ${key.value}\` on line ${line}`, line);
+      else if (this.literals.length > before)
+        throw new Refuse(
+          "unsupported",
+          `line ${line}: \`set … (${key.value}: …)\` holds a number and nothing says whether it scales; write it on each element instead`,
+          line,
+        );
+      if (this.peek()?.type === "comma") this.i++;
+    }
+  }
+
+  private readInstance(): void {
+    const name = this.peek()!;
+    this.i++;
+    if (this.peek()?.type === "lparen") this.bind(this.components.get(name.value) ?? [], this.args(), name.line);
+  }
+
+  /** Read every token, owner by owner. A setting's stretch runs from its keyword to the next one. */
+  readAll(): void {
+    const n = this.tokens.length;
+    // Give each unowned stretch its setting, by the keyword that opens it.
+    let setting: Owner = SETTING_OWNER;
+    let nest = 0;
+    for (let t = 0; t < n; t++) {
+      const tok = this.tokens[t]!;
+      if (this.owners[t] !== SETTING_OWNER) continue;
+      if (tok.type === "lcurly") nest++;
+      else if (tok.type === "rcurly") nest--;
+      // Depth 1 is the plan's own body: a setting's braces are deeper.
+      if (tok.type === "ident" && SETTINGS.has(tok.value) && nest <= 1) setting = { kind: tok.value === "scale" || tok.value === "height" ? "grid" : tok.value };
+      this.owners[t] = setting;
+    }
+    const done = new Set<Owner>();
+    for (let t = 0; t < n; t++) {
+      const owner = this.owners[t]!;
+      if (done.has(owner) || this.tokens[t]!.type === "eof") continue;
+      done.add(owner);
+      let last = t;
+      for (let u = t; u < n; u++) if (this.owners[u] === owner) last = u;
+      this.readOwned(owner, t, last + 1);
+    }
+  }
+}
+
+// ── the transform ─────────────────────────────────────────────────────────────────────────────
+
+function collect(
+  body: readonly Statement[],
+  lets: Map<string, number>,
+  functions: Map<string, readonly string[]>,
+  bound: Set<string>,
+  top: boolean,
+): void {
+  for (const s of body) {
+    if (s.kind === "let") {
+      bound.add(s.name);
+      if (s.value.t === "fnlit") {
+        functions.set(s.name, s.value.params);
+        for (const p of s.value.params) bound.add(p);
+      } else if (top) lets.set(s.name, (lets.get(s.name) ?? 0) + 1);
+    } else if (s.kind === "for") bound.add(s.varName);
+    for (const inner of statementBodies(s)) collect(inner, lets, functions, bound, false);
+  }
+}
+
+/** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
+export function parseScale(text: string): Dec | TransformRefusal {
+  const bad = (error: string, reason: TransformRefusalReason = "invalid-scale"): TransformRefusal => ({ ok: false, reason, error });
+  if (!/^\d+(\.\d+)?$/.test(text) || text.length > 12)
+    return bad(`--scale takes a plain decimal factor such as 0.9 or 1.25, got "${text}"`);
+  const k = Number(text);
+  if (k === 1) return bad("--scale 1 changes nothing", "unchanged");
+  if (!(k >= SCALE_RANGE[0] && k <= SCALE_RANGE[1]))
+    return bad(`--scale takes a factor from ${SCALE_RANGE[0]} to ${SCALE_RANGE[1]}, got ${text}`);
+  return dec(text);
+}
+
+/**
+ * Rewrite the numbers of `source` that scale by the factor `scale`. Nothing is compiled here beyond the
+ * parse that finds the statements: the caller compiles the result and compares it with `impact()`.
+ */
+export function scaleSource(source: string, scale: string, keep: readonly string[] = []): TransformDraft | TransformRefusal {
+  const k = parseScale(scale);
+  if ("ok" in k) return k;
+  const parsed = parse(source);
+  const { plan } = parsed;
+  if (!plan || parsed.diagnostics.some((d) => d.severity === "error"))
+    return { ok: false, reason: "parse-error", error: "the plan does not parse" };
+  if (plan.imports.length > 0)
+    return {
+      ok: false,
+      reason: "imports",
+      error: "a plan with an `import` cannot be scaled: the imported file is not this command's to rewrite",
+      line: plan.imports[0]!.line,
+    };
+  const { tokens } = lex(source);
+
+  const topLets = new Map<string, number>();
+  const functions = new Map<string, readonly string[]>();
+  const components = new Map<string, readonly string[]>();
+  const bound = new Set<string>();
+  collect(plan.body, topLets, functions, bound, true);
+  for (const def of plan.components.values()) {
+    components.set(def.name, def.params);
+    for (const p of def.params) bound.add(p);
+    collect(def.body, topLets, functions, bound, false);
+  }
+
+  try {
+    const keptLets = new Set(keep.filter((id) => topLets.has(id)));
+    const keptIds = new Set(keep.filter((id) => !topLets.has(id)));
+    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, components, bound);
+    for (const def of plan.components.values()) reader.claimComponent(def);
+    reader.claimStatements(plan.body);
+    for (const id of keep) {
+      if (keptLets.has(id) && reader.foundIds.has(id))
+        throw new Refuse("keep-ambiguous", `--keep ${id} names both a \`let\` and an element: rename one`);
+      if (keptLets.has(id) && topLets.get(id)! > 1)
+        throw new Refuse("keep-ambiguous", `--keep ${id}: the name is bound by more than one \`let\``);
+      if (!keptLets.has(id) && !reader.foundIds.has(id))
+        throw new Refuse(
+          "keep-unknown",
+          `--keep ${id} names no top-level \`let\` and no element written with \`id=${id}\` outside a block: write the id on the element first`,
+        );
+    }
+    reader.readAll();
+    reader.degrees.solve();
+
+    // A kept name must not read a name that scales: its value would move with it.
+    for (const [name, reads] of reader.keptReads)
+      for (const read of reads) {
+        const v = reader.names.get(read.name);
+        const degree = v === undefined ? undefined : reader.degrees.get(v);
+        if (degree !== undefined && degree !== 0)
+          throw new Refuse(
+            "keep-changed",
+            `--keep ${name}: its value reads \`${read.name}\` on line ${read.line}, which scales, so it would change`,
+            read.line,
+          );
+      }
+
+    const grid = BigInt(Number.isInteger(plan.grid) && plan.grid > 0 ? plan.grid : 1);
+    const changes: Array<ScaledNumber & { start: number; end: number }> = [];
+    let fixed = 0;
+    let rounded = 0;
+    let worst: Dec = { n: 0n, e: 0 };
+    for (const { lit, v } of reader.literals) {
+      const degree = reader.degrees.get(v);
+      if (degree !== 1) {
+        if (degree !== undefined && degree !== 0)
+          throw new Refuse(
+            "nonlinear",
+            `line ${lit.token.line} writes \`${lit.text}\` as an area or another quantity that is not a length (degree ${degree}): it cannot be scaled as one number`,
+            lit.token.line,
+          );
+        fixed++;
+        continue;
+      }
+      const [, , unit] = NUMBER.exec(lit.text)!;
+      const shift = UNIT_SHIFT[unit ?? "mm"]!;
+      let snapped = snap(scaledMm(lit.text, k), grid);
+      if (lit.base) {
+        // A size after a literal corner: both of its edges are snapped, so two rooms that met still meet.
+        const [near, far] = edges(lit.base, lit.text, k, grid);
+        const span = far - near;
+        if (span <= 0n)
+          throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing on a ${grid} mm grid`, lit.token.line);
+        const exact = scaledMm(lit.text, k);
+        const diff = span * 10n ** BigInt(exact.e) - exact.n;
+        snapped = { n: span, moved: { n: diff < 0n ? -diff : diff, e: exact.e } };
+      }
+      if (snapped.moved.n !== 0n) {
+        rounded++;
+        const [a, b] = [snapped.moved, worst];
+        const top = Math.max(a.e, b.e);
+        if (a.n * 10n ** BigInt(top - a.e) > b.n * 10n ** BigInt(top - b.e)) worst = a;
+      }
+      const to = decText({ n: snapped.n, e: shift }) + (unit ?? "");
+      if (to === lit.text) {
+        fixed++;
+        continue;
+      }
+      const { line } = lit.token;
+      let lineStart = lit.start;
+      while (lineStart > 0 && source[lineStart - 1] !== "\n") lineStart--;
+      changes.push({ line, col: lit.start - lineStart + 1, from: lit.text, to, start: lit.start, end: lit.end });
+    }
+    changes.sort((a, b) => a.start - b.start);
+    let out = "";
+    let at = 0;
+    for (const c of changes) {
+      out += source.slice(at, c.start) + c.to;
+      at = c.end;
+    }
+    out += source.slice(at);
+
+    const scaled: string[] = [];
+    const stays: string[] = [];
+    const unread: string[] = [];
+    for (const name of [...topLets.keys()].sort()) {
+      if (keptLets.has(name)) continue;
+      const v = reader.names.get(name);
+      const degree = v === undefined ? undefined : reader.degrees.get(v);
+      (degree === undefined ? unread : degree === 0 ? stays : scaled).push(name);
+    }
+    return {
+      ok: true,
+      source: out,
+      numbers: {
+        scaled: changes.length,
+        fixed,
+        kept: reader.keptNumbers.length,
+        rounded,
+        max_rounding_mm: Number(decText(worst)),
+        snap_mm: Number(grid),
+      },
+      lets: { scaled, fixed: stays, kept: [...keptLets].sort(), unread },
+      kept_elements: [...keptIds],
+      changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
+    };
+  } catch (e) {
+    if (e instanceof Refuse) return { ok: false, reason: e.reason, error: e.message, ...(e.line !== undefined ? { line: e.line } : {}) };
+    throw e;
+  }
+}
