@@ -353,8 +353,16 @@ function passages(levels: readonly Level[], i: number) {
     Array<{ door: Opening; above?: Ring3; base: Level; over: Level; cut: Ring3; admits: (p: Pt) => boolean }>
   >();
   if (!lower.openings.some((o) => o.on)) return byStair;
-  const slotIn = (lv: Level, id: string): Ring3 | undefined =>
-    lv.openings.find((o) => fromBelow(o) && o.source.id === id)?.cut;
+  // The cuts doors of storeys below make in a storey's walls, by door: read once a storey, however many doors.
+  const cutsIn = new Map<Level, Map<string, Ring3>>();
+  const slotIn = (lv: Level, id: string): Ring3 | undefined => {
+    let cuts = cutsIn.get(lv);
+    if (!cuts) {
+      cuts = new Map(lv.openings.filter(fromBelow).map((o) => [o.source.id, o.cut]));
+      cutsIn.set(lv, cuts);
+    }
+    return cuts.get(id);
+  };
   const stairs = new Map(lower.stairs.map((s) => [s.id, s]));
   for (const door of lower.openings) {
     const {

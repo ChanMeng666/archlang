@@ -12,7 +12,7 @@
  * What stands outdoors asks the same place: on a deck, a balcony or the building it stands at the floor,
  * else on the ground.
  */
-import { climbsFromLower, stopAbove } from "./stair-climb.js";
+import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { GROUND_PLANE } from "../materials.js";
 import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
@@ -328,6 +328,11 @@ export function stairsOnGround(
   // on the storey above from further down has no foot here.
   const arriving = once([
     ...(below?.stairs ?? []).filter((s) => s.dir === "up" && (stopAbove(levels, at - 1, s.id) ?? at) === at),
+    // The climb that arrives here from further down, whichever way this storey draws its own stop of it.
+    ...lv.stairs.flatMap((s) => {
+      const from = climbFrom(levels, at, s.id);
+      return from === undefined ? [] : (levels[from] as Level).stairs.filter((t) => t.id === s.id && t.dir === "up");
+    }),
     ...lv.stairs.filter((s) => s.dir === "down"),
   ]);
   const leaving = once([...startingAbove(levels, at), ...lv.stairs.filter((s) => s.dir === "up")]);

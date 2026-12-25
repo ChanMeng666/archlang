@@ -8,7 +8,7 @@
  */
 import { stairClimbs, resolvePlan } from "@chanmeng666/archlang";
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type MeshNode } from "../src/index.js";
+import { adaptPlan, buildMesh, drawView, type MeshNode, validateScene3D } from "../src/index.js";
 import { stairsOnGround } from "../src/mesh/site-ground.js";
 import type { StoreyGround } from "../src/mesh/site-ground.js";
 import { walkBuilding } from "../src/replay/walk.js";
@@ -26,13 +26,28 @@ const VOID = "void id=v at (8300,300) size 2260x3000";
 const DOOR = "door id=front at (9430,150) width 1010 wall n on st.landing swing inward";
 
 /** Storeys of 2800 each: the stair on the first and the last, a well through those between; `extra[i]` is added to storey `i`. */
-function building(storeys: number, extra: readonly string[] = [], risers?: number[], between = VOID): string {
+function building(
+  storeys: number,
+  extra: readonly string[] = [],
+  risers?: number[],
+  between = VOID,
+  shells: Readonly<Record<number, string>> = {},
+  placed = "",
+): string {
   const bodies = Array.from({ length: storeys }, (_, i) => {
     const own = i === 0 ? STAIR("up", risers) : i === storeys - 1 ? STAIR("down", risers) : between;
-    return `  level ${i} height 2800 {\n    ${SHELL}\n    ${own}\n    ${extra[i] ?? ""}\n  }`;
+    return `${shells[i] ?? SHELL}\n    ${own}\n    ${extra[i] ?? ""}`;
   });
-  return `plan "P" {\n  units mm\n${bodies.join("\n")}\n}\n`;
+  const heads = placed ? bodies.map((b, i) => `  component k${i}() {\n    ${b}\n  }`) : [];
+  const levels = bodies.map(
+    (b, i) => `  level ${i} height 2800 {\n    ${placed ? `place k${i}() as a at (20000,20000) ${placed}` : b}\n  }`,
+  );
+  return `plan "P" {\n  units mm\n${[...heads, ...levels].join("\n")}\n}\n`;
 }
+/** The shell with its wall `n` written another way. */
+const shell = (wall: string): string =>
+  SHELL.replace("wall id=n exterior thickness 300 { (7000,150) (11000,150) }", wall);
+const ROOM = "room id=r at (7000,300) size 4000x6000";
 
 function built(source: string) {
   const r = adaptPlan(source, { world: WORLD });
@@ -165,26 +180,181 @@ describe("a door on a landing over its own storey is cut where it stands (review
     const box = door(mesh);
     expect([box?.[1], box?.[4]]).toEqual([2800 * MM, 4900 * MM]);
   });
+});
 
-  it("no wall to open in that storey: not built, and the ledger says so", () => {
-    const shell = SHELL.replace("wall id=n", "wall id=m");
-    const src = building(4, [DOOR])
-      .replace(/level 1 height 2800 \{\n {4}wall id=n/, "level 1 height 2800 {\n    wall id=q")
-      .replace(
-        "wall id=q exterior thickness 300 { (7000,150) (11000,150) }",
-        "wall id=q exterior thickness 300 { (7000,150) (9000,150) }",
-      );
-    expect(shell).toContain("wall id=m");
-    const { scene, mesh } = built(src);
-    const o = scene.levels[0]?.openings.find((x) => x.id === "front");
-    expect(o?.on).toEqual({ stair: "st", landing: 1, from: 1 });
-    expect(door(mesh)).toBeUndefined();
-    const rows = mesh.assumptions.filter((a) => a.id === "front" && a.rule === "landing-door-stops-at-storey-top");
+describe("the doorway in the storey of the landing is opened by a landing door's own checks, or not built (review round 2)", () => {
+  type Built = ReturnType<typeof built>;
+  const doorOf = ({ scene }: Built) => scene.levels[0]?.openings.find((x) => x.id === "front");
+  const leaf = ({ mesh }: Built): [number, number] | undefined => {
+    const all = boxes(mesh.nodes.filter((n) => n.kind === "door" && n.id === "front" && !n.part));
+    return all.length ? [Math.min(...all.map((b) => b[1])) / MM, Math.max(...all.map((b) => b[4])) / MM] : undefined;
+  };
+  const row = ({ mesh }: Built) =>
+    mesh.assumptions.filter((a) => a.id === "front" && a.rule === "landing-door-stops-at-storey-top");
+  const cutsAbove = ({ scene }: Built): Array<[number, number, number]> =>
+    scene.levels.flatMap((lv) =>
+      lv.openings
+        .filter((o) => o.id === "front#above")
+        .map((o): [number, number, number] => [lv.level, o.sill / MM, o.head / MM]),
+    );
+  /** Whether some wall of the storey `level` is solid across the doorway, at `z` over the building's datum. */
+  const solidAt = ({ mesh }: Built, level: number, z: number): boolean =>
+    boxes(mesh.nodes.filter((n) => n.kind === "wall" && n.level === level)).some(
+      ([x0, y0, p0, x1, y1, p1]) =>
+        x0 < 9400 * MM && x1 > 9460 * MM && p0 < 290 * MM && p1 > 10 * MM && y0 < z * MM && y1 > z * MM,
+    );
+  /** Nothing of the door is built: no leaf, no frame, no cut anywhere, one row that says why. */
+  const unbuilt = (b: Built, why: RegExp): void => {
+    expect(doorOf(b)?.on).toEqual({ stair: "st", landing: 1, unbuilt: true });
+    expect(leaf(b)).toBeUndefined();
+    expect(cutsAbove(b)).toEqual([]);
+    expect(b.scene.levels.flatMap((lv) => lv.walls.flatMap((w) => w.cuts.filter((c) => c.includes("#above"))))).toEqual(
+      [],
+    );
+    const rows = row(b);
     expect(rows).toHaveLength(1);
-    expect(rows[0]?.value).toMatchObject({ sill_mm: 4200, head_mm: 6300 });
-    expect(JSON.stringify(rows[0]?.value)).toContain("not_built");
-    expect(solidAt(mesh, 0, 1400)).toBe(true);
+    const value = (rows[0]?.value ?? {}) as { reason?: string };
+    expect(Object.keys(value)).toContain("not_built");
+    expect(value.reason).toMatch(why);
+    // No slab is opened for it, and no leaf swings: a threshold slot is cut only for a door with a top.
+    expect(b.mesh.blockedLandings).toBeUndefined();
+    expect(doorOf(b)?.on?.top).toBeUndefined();
+  };
+
+  it("A: its own wall stands past the storey over it: cut in that wall, as a landing door always was", () => {
+    const tall = shell("wall id=n exterior thickness 300 height 5600 { (7000,150) (11000,150) }");
+    // The storey over it has no wall there.
+    const b = built(building(3, [DOOR], [6, 6], VOID, { 0: tall, 1: ROOM }));
+    expect([doorOf(b)?.sill, doorOf(b)?.head]).toEqual([2800 * MM, 4900 * MM]);
+    expect(doorOf(b)?.on?.unbuilt).toBeUndefined();
+    expect(doorOf(b)?.on?.from).toBeUndefined();
+    expect(row(b)).toEqual([]);
+    expect(leaf(b)).toEqual([2800, 4900]);
+    expect(solidAt(b, 0, 1400)).toBe(true);
+    expect(solidAt(b, 0, 2800 + 1000)).toBe(false);
+    expect(solidAt(b, 0, 5300)).toBe(true);
   });
+
+  it("A: and the wall of the storey over it that stands in the doorway is cut too", () => {
+    const tall = shell("wall id=n exterior thickness 300 height 5600 { (7000,150) (11000,150) }");
+    const b = built(building(3, [DOOR], [6, 6], VOID, { 0: tall }));
+    // The landing is at the floor of the storey over the door's own: the doorway starts there, from the floor.
+    expect(cutsAbove(b)).toEqual([[1, 0, 2100]]);
+    expect(leaf(b)).toEqual([2800, 4900]);
+    expect(solidAt(b, 1, 2800 + 1000)).toBe(false);
+    expect(solidAt(b, 1, 2800 + 2400)).toBe(true);
+  });
+
+  it("B: a roof over the storey the doorway ends in lowers its head, however far down the door is written", () => {
+    const roof = "roof overhang 500 wall n ridge x pitch 30 eaves 400";
+    const ring = `wall id=n exterior thickness 300 { (7000,150) (11000,150) (11000,6450) (7000,6450) close }\n    ${ROOM}`;
+    const b = built(building(3, [DOOR, "", roof], [9, 3], VOID, { 2: ring }));
+    const on = doorOf(b)?.on;
+    expect(on?.from).toBe(1);
+    // Sill 4200, head 6300: the eaves are 400 over the floor at 5600.
+    expect(on?.top).toBeLessThan(6300 * MM);
+    expect(on?.top).toBeGreaterThan(5600 * MM);
+    expect(leaf(b)?.[1]).toBeLessThanOrEqual((on?.top as number) / MM + 90);
+    expect(leaf(b)?.[1]).toBeLessThan(6300);
+  });
+
+  it.each([
+    ["height 2000", "head 1000"],
+    ["height 900", "head 1000"],
+    ["height 900", ""],
+  ])(
+    "C: a wall there of %s under a door with %s reaches neither its head nor the storey above: not built",
+    (height, head) => {
+      const lowWall = shell(`wall id=n exterior thickness 300 ${height} { (7000,150) (11000,150) }`);
+      const b = built(building(3, [`${DOOR} ${head}`], [9, 3], VOID, { 1: lowWall }));
+      expect(doorOf(b)?.sill).toBe(4200 * MM);
+      unbuilt(b, /in the storey of level 1: the wall there is (2000|900) mm tall/);
+      expect(solidAt(b, 1, 2800 + 500)).toBe(true);
+    },
+  );
+
+  it("C: a wall there that reaches the head is cut, though it stops under the storey above", () => {
+    const lowWall = shell("wall id=n exterior thickness 300 height 2500 { (7000,150) (11000,150) }");
+    const b = built(building(3, [`${DOOR} head 1000`], [9, 3], VOID, { 1: lowWall }));
+    expect(cutsAbove(b)).toEqual([[1, 1400, 2400]]);
+    expect(leaf(b)).toEqual([4200, 5200]);
+  });
+
+  it("D: the storey over it refuses its cut: the cut under it is taken back, and nothing is built", () => {
+    const b = built(building(4, [DOOR, "", "window id=w at (9430,150) width 900 wall n"]));
+    unbuilt(b, /in the storey of level 1: opening above: window w/);
+    expect(b.scene.levels[1]?.walls.find((w) => w.id === "n")?.cuts).toEqual([]);
+    expect(solidAt(b, 1, 2800 + 2000)).toBe(true);
+    // The slab over it is the slab of the same building without the door.
+    const slab = (x: Built) =>
+      JSON.stringify(x.mesh.nodes.filter((n) => n.kind === "slab" && n.level === 2).map((n) => n.shells));
+    expect(slab(b)).toBe(slab(built(building(4, ["", "", "window id=w at (9430,150) width 900 wall n"]))));
+  });
+
+  it("E: two walls there, a facing and a lining, where the door's own wall is one: not built", () => {
+    const two = `wall id=face exterior thickness 200 { (7000,100) (11000,100) }\n    wall id=lin interior thickness 100 { (7000,250) (11000,250) }\n    ${ROOM}`;
+    unbuilt(
+      built(building(4, [DOOR], undefined, VOID, { 1: two })),
+      /in the storey of level 1: another wall crosses the landing threshold/,
+    );
+  });
+
+  it("a wall there of another thickness: the one leaf and frame are fitted to the door's own wall, so not built", () => {
+    const thin = shell("wall id=n exterior thickness 200 { (7000,100) (11000,100) }");
+    unbuilt(built(building(4, [DOOR], undefined, VOID, { 1: thin })), /not of the thickness and on the line/);
+  });
+
+  it("a door not built is its own line on the sheet of a view, apart from one drawn low (5)", () => {
+    const r = drawView(
+      building(4, [DOOR], undefined, VOID, { 1: ROOM }),
+      { kind: "elevation", side: "top" },
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+    const said = r.notes.map((n) => n.en).filter((n) => n.includes("stair landing"));
+    expect(said).toEqual([
+      "Doors on a stair landing over their own storey, not drawn because no doorway could be opened there: 1.",
+    ]);
+  });
+
+  it("the scene says only storeys it has: `on.from` from 1, within the scene; `climb.to` a storey over its own (6)", () => {
+    const { scene } = built(building(4, [DOOR]));
+    const bent = (change: (s: typeof scene) => void): string[] => {
+      const copy = JSON.parse(JSON.stringify(scene)) as typeof scene;
+      change(copy);
+      return validateScene3D(copy).map((x) => x.path);
+    };
+    const door = (s: typeof scene) => s.levels[0]?.openings.find((o) => o.id === "front")?.on as { from?: number };
+    const stair = (s: typeof scene) => s.levels[0]?.stairs.find((x) => x.id === "st")?.climb as { to: number };
+    expect(bent(() => {})).toEqual([]);
+    const at = scene.levels[0]?.openings.findIndex((o) => o.id === "front");
+    for (const from of [0, -1, 4, 9])
+      expect(bent((s) => Object.assign(door(s), { from }))).toEqual([`/levels/0/openings/${at}/on/from`]);
+    for (const to of [0, -1, 7])
+      expect(bent((s) => Object.assign(stair(s), { to }))).toEqual(["/levels/0/stairs/0/climb/to"]);
+  });
+
+  it("no wall there at all: not built", () => {
+    unbuilt(built(building(4, [DOOR], undefined, VOID, { 1: ROOM })), /in the storey of level 1: /);
+  });
+
+  it.each(["rotate 90", "rotate 180", "mirror x", "mirror y"])(
+    "placed with %s: cut in the two walls, the leaf to its head",
+    (how) => {
+      const b = built(building(4, [DOOR], undefined, VOID, {}, how));
+      const door = b.scene.levels[0]?.openings.find((x) => x.id.endsWith("front"));
+      expect([door?.sill, door?.head, door?.on?.from, door?.on?.top]).toEqual([4200 * MM, 6300 * MM, 1, 8200 * MM]);
+      const cuts = b.scene.levels.flatMap((lv) =>
+        lv.openings.filter((o) => o.id.endsWith("front#above")).map((o) => [lv.level, o.sill / MM, o.head / MM]),
+      );
+      expect(cuts).toEqual([
+        [1, 1400, 2800],
+        [2, 0, 700],
+      ]);
+      const all = boxes(b.mesh.nodes.filter((n) => n.kind === "door" && n.id.endsWith("front") && !n.part));
+      expect([Math.min(...all.map((x) => x[1])) / MM, Math.max(...all.map((x) => x[4])) / MM]).toEqual([4200, 6300]);
+    },
+  );
 });
 
 describe("the walk pairs the climbs the mesh builds (review 4)", () => {
@@ -196,10 +366,12 @@ describe("the walk pairs the climbs the mesh builds (review 4)", () => {
     let pose = ground.place(8800, 3700, 0, 0)!;
     expect(pose).toBeDefined();
     const eyes: number[] = [];
+    const climbs = new Set<string>();
     const go = (forward: number, right: number): void => {
       for (let k = 0; k < 30; k++) {
         pose = ground.move(pose, forward / 30, right / 30);
         eyes.push(pose.position[1]);
+        if (pose.stair) climbs.add(JSON.stringify(pose.stair));
       }
     };
     go(2500, 0);
@@ -207,7 +379,7 @@ describe("the walk pairs the climbs the mesh builds (review 4)", () => {
     go(-2500, 0);
     // One climb, named from the storey it starts on to the one it arrives on; the eye rises through the
     // storey between, which draws no stair, and ends at the eye height of the last.
-    expect(pose.stair ?? { id: "st", from: 0, to: 2 }).toEqual({ id: "st", from: 0, to: 2 });
+    expect([...climbs]).toEqual([JSON.stringify({ id: "st", from: 0, to: 2 })]);
     expect(pose.level).toBe(2);
     expect(Math.max(...eyes)).toBeCloseTo(5600 + 1600, 3);
     expect(eyes.every((e, k) => k === 0 || e >= (eyes[k - 1] as number) - 1e-9)).toBe(true);

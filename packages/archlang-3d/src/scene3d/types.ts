@@ -136,8 +136,10 @@ export interface Opening {
   /** The landing the door stands on. For a door continued in the next wall, top is the combined
    * wall top above this floor. slab means the slab obstructs the landing or the far side of the door.
    * from: on a stair that climbs past storeys, how many storeys over its own the doorway starts in (its
-   * sill is at or over that storey's floor); the wall there carries the cut (`<id>#above`). Absent: its own. */
-  on?: { stair: string; landing: number; top?: Um; slab?: true; from?: number };
+   * sill is at or over that storey's floor), 1 or more; the wall there carries the cut (`<id>#above`). Absent:
+   * its own. unbuilt: the landing is over the door's own storey and the doorway could not be opened there, so no
+   * wall is cut, no slab opened, and no leaf or frame built (ledgered `landing-door-stops-at-storey-top`). */
+  on?: { stair: string; landing: number; top?: Um; slab?: true; from?: number; unbuilt?: true };
   /** The host wall's id. */
   host: string;
   /** The plan footprint the opening removes, from the core's `openingCut`. */

@@ -558,7 +558,8 @@
             "landing": { "type": "integer" },
             "top": { "$ref": "#/$defs/um" },
             "slab": { "const": true },
-            "from": { "type": "integer", "minimum": 1 }
+            "from": { "type": "integer", "minimum": 1 },
+            "unbuilt": { "const": true }
           }
         },
         "doorKind": {

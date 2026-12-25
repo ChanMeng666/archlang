@@ -154,22 +154,31 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   }
   const sill = landingRise(risersBelow(v)[n - 1]!, rise, drawnRisers(v));
   const head = sill + d.head;
-  if (wall !== undefined && head > wall) return diag({ ...aboveWall(d.id, id, sill, head, wall), span });
   const { flight, edge } = flightEnd(v, false);
   const { at, size } = flight;
   const across = edge === "top" || edge === "bottom" ? size.w : size.h;
   const l = verticalRect(level);
-  d.on = { stair: id, landing: n };
-  d._landingSpan = span;
-  d._foot = {
-    at,
-    size,
-    edge,
-    width: Math.min(across, v.width || across),
-    landing: { x: l.x + l.w / 2, y: l.y + l.h / 2 },
+  const stood: NonNullable<RDoor["_landingLow"]>["stood"] = {
+    on: { stair: id, landing: n },
+    _landingSpan: span,
+    _foot: {
+      at,
+      size,
+      edge,
+      width: Math.min(across, v.width || across),
+      landing: { x: l.x + l.w / 2, y: l.y + l.h / 2 },
+    },
+    sill,
+    head,
   };
-  d.sill = sill;
-  d.head = head;
+  if (wall !== undefined && head > wall) {
+    // Judged on this storey's own height. Where the stair turns out to climb past a storey, the landing is
+    // higher: `landingsOnClimb` takes this report back and judges the doorway where it then stands.
+    const low = aboveWall(d.id, id, sill, head, wall);
+    d._landingLow = { message: low.message, stood };
+    return diag({ ...low, span });
+  }
+  Object.assign(d, stood);
 };
 
 /**
@@ -183,21 +192,29 @@ export function landingsOnClimb(levels: readonly ResolvedLevel[]): void {
   levels.forEach((l, i) => {
     const { elements, walls, storeyHeight } = l.ir;
     for (const d of elements) {
-      if (d.kind !== "door" || !d.on || d.sill === undefined) continue;
+      if (d.kind !== "door") continue;
+      // Kept on the door: a second run over the same storeys finds the first report there again.
+      const low = d._landingLow;
+      if (!(low ?? d.on) || (!low && d.sill === undefined)) continue;
       // The lookups below are each one pass over the storey; the stops, one over the building, once.
       chargeSteps(elements.length + (near ? 0 : levels.reduce((n, x) => n + x.ir.elements.length, 0)));
       near ??= shaftNeighbours(levels);
-      const { stair, landing } = d.on;
+      const { stair, landing } = (low?.stood.on ?? d.on)!;
       const v = elements.find((e): e is RStair => e.kind === "stair" && e.id === stair);
       const rise = v ? climbRise(v, l.ir, near[i]!.get(stair)) : storeyHeight;
       if (!v || rise === storeyHeight) continue;
+      const stood = low?.stood ?? { sill: d.sill!, head: d.head! };
       const sill = landingRise(risersBelow(v)[landing - 1]!, rise, drawnRisers(v));
-      const head = sill + atMicron(d.head - d.sill);
+      const head = sill + atMicron(stood.head - stood.sill);
+      // The storey's own landing was already too high for the wall, and that was reported: of a landing the
+      // stair does not have. It is judged here instead, once; a door refused here too stays on the floor.
+      const first = low ? l.diagnostics.findIndex((x) => x.message === low.message) : -1;
+      if (first >= 0) l.diagnostics.splice(first, 1);
       const wall = walls.find((w) => w.id === d.host?.wallId);
       const top = wall?._heightAuthored ? wall.height! : storeyHeight;
       if (top < storeyHeight && head > top) {
         // Stamped as the resolver stamps its own (`stampProvenance`): the clause, its file and its instance.
-        const at = d._landingSpan ?? d.span;
+        const at = low?.stood._landingSpan ?? d._landingSpan ?? d.span;
         l.diagnostics.push({
           ...aboveWall(d.id, stair, sill, head, top),
           ...(at ? { span: at } : {}),
@@ -208,6 +225,7 @@ export function landingsOnClimb(levels: readonly ResolvedLevel[]): void {
         });
         continue;
       }
+      if (low) Object.assign(d, low.stood);
       const cut = wall?.openings.find((o) => o.ownerId === d.id && o.kind === "door");
       if (cut) [cut.sill, cut.head] = [sill, head];
       [d.sill, d.head] = [sill, head];

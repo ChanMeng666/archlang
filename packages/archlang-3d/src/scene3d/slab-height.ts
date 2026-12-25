@@ -35,9 +35,10 @@ export function clearLanding(o: Opening, lower: Level, upper: Level | undefined,
   return (
     !!o.on &&
     !o.on.slab &&
+    // Over its own storey and not opened there: nothing of it is built.
+    !o.on.unbuilt &&
     !!upper &&
-    // A doorway that starts over its own storey (`on.from`) is built only once its wall there is cut (`top`).
-    (o.on.top !== undefined || (!o.on.from && o.head <= slabBottom(upper, base) - lower.elevation))
+    (o.on.top !== undefined || o.head <= slabBottom(upper, base) - lower.elevation)
   );
 }
 

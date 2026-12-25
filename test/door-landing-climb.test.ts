@@ -237,6 +237,51 @@ suite("a door on a landing of a stair that climbs past a storey (card RM9.576)",
   });
 });
 
+suite("the late refusal, where it is written and how often (review round 2)", () => {
+  const three = [
+    [0, 2800],
+    [1, 2800],
+    [2, 2800],
+  ] as const;
+  const low = SHELL.replace("thickness 300", "thickness 300 height 2600");
+
+  it("names the file an imported component's door is written in (13)", () => {
+    const bodies = [
+      [low, STAIR("up"), `${DOOR} head 1000`],
+      [SHELL, VOID],
+      [SHELL, STAIR("down")],
+    ];
+    const lib = `plan "lib" {\n  units mm\n${bodies.map((x, i) => `  component k${i}() {\n    ${x.join("\n    ")}\n  }\n`).join("")}}\n`;
+    const storeys = bodies.map((_, i) => `  level ${i} height 2800 {\n    place k${i}() as wing at (0,0)\n  }\n`);
+    const src = `plan "P" {\n  units mm\n  import "lib/ground.arch": k0, k1, k2\n${storeys.join("")}}\n`;
+    const world = { read: (p: string) => (p.endsWith("ground.arch") ? lib : null) };
+    const errs = compile(src, { world, noCache: true }).diagnostics.filter((d) => d.severity === "error");
+    expect(errs.map((d) => [d.code, d.file, d.instance, d.component])).toEqual([
+      ["E_OPENING_ABOVE_WALL", "lib/ground.arch", "wing", "k0"],
+    ]);
+    // The span is measured in that file.
+    expect(lib.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toBe("on st.landing");
+  });
+
+  it("is the only report where the storey's own landing was already too high for the wall (12)", () => {
+    // On its own storey's landing (1400) the head is at 3500, over the wall's 2600: that was reported first, and
+    // again at the whole climb's landing once its hint was followed. One report, with the heights the door has.
+    const src = building(three, [], undefined, DOOR, low);
+    const errs = errorsOf(src);
+    expect(errs.map((d) => d.message)).toEqual([
+      'Door "front" on "st.landing": its head is at 4900 mm but its host wall is only 2600 mm tall',
+    ]);
+    expect(errs[0]!.hints).toEqual(["Raise the host wall's own `height`."]);
+    expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toBe("on st.landing");
+    // Each time it is asked.
+    expect(errorsOf(src).map((d) => d.message)).toEqual(errs.map((d) => d.message));
+    // The stair stopping on the storey between is the storey's own landing: the first report, as it always was.
+    expect(errorsOf(building(three, [1], undefined, DOOR, low)).map((d) => d.message)).toEqual([
+      'Door "front" on "st.landing": its head is at 3500 mm but its host wall is only 2600 mm tall',
+    ]);
+  });
+});
+
 suite("the climb the core gives a reader outside it (stairClimbs, review m2)", () => {
   const three = [
     [0, 2800],

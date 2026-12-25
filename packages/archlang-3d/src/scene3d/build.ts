@@ -139,14 +139,14 @@ export interface BuildOptions {
    */
   heightAuthored?: (w: RWall, storeyHeight: number) => boolean;
   /**
-   * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
-   * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
-   */
-  /**
    * Per storey (in `storeys` order), by id, how far its `dir up` stair climbs: the core's `stairClimbs`
    * (card RM9.576). Absent (a core without it, or a bare call): every stair climbs to the next storey.
    */
   climbs?: ReadonlyArray<ReadonlyMap<string, { to: number; rise: number }>>;
+  /**
+   * The core's roofs carried onto a storey above their own (card RM9.77, `carriedRoofs` over `storeys`):
+   * `Level.carried`. Omitted: none is, as on a core too old to say. `adaptPlan` fills it.
+   */
   carried?: readonly CarriedRoofFact[];
   /**
    * What the parsed plan says of its roofs (card RM9.420), for a `roof polygon` with planes over a storey above.

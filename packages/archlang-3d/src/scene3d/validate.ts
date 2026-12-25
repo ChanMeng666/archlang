@@ -97,6 +97,10 @@ const share: Check = (v, p, out) => {
 const index: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 0) fail(out, p, "must be an integer of at least 0");
 };
+/** A count of storeys over a door's own: a whole number, at least 1. */
+const storeysUp: Check = (v, p, out) => {
+  if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
+};
 const pt = array(integer, 2, 2);
 const ring = array(pt, 3);
 const polygon = object({ outer: ring }, { holes: array(ring) });
@@ -177,7 +181,10 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       },
       {
         doorKind: oneOf("hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"),
-        on: object({ stair: id, landing: integer }, { top: integer, slab: oneOf(true), from: integer }),
+        on: object(
+          { stair: id, landing: integer },
+          { top: integer, slab: oneOf(true), from: storeysUp, unbuilt: oneOf(true) },
+        ),
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
@@ -341,6 +348,16 @@ function references(v: Obj, out: ValidationIssue[]): void {
       const n = o.on.landing;
       const landing = typeof n === "number" && Array.isArray(stair.landings) ? stair.landings[n - 1] : undefined;
       if (!isObj(landing) || landing.winders) fail(out, `${path}/landing`, "names no level landing of this stair");
+      // The storey the doorway starts in is one of the scene's (card RM9.576).
+      if (typeof o.on.from === "number" && li + o.on.from >= levels.length)
+        fail(out, `${path}/from`, "names a storey over the scene's last");
+    });
+    // A climb arrives on a storey of the scene, over the one it starts on (card RM9.576).
+    (Array.isArray(lv.stairs) ? lv.stairs : []).forEach((st, i) => {
+      if (!isObj(st) || !isObj(st.climb)) return;
+      const to = levels.findIndex((x) => isObj(x) && x.level === (st.climb as Obj).to);
+      if (to <= li) fail(out, `/levels/${li}/stairs/${i}/climb/to`, "names no storey over this one");
+      if (st.dir !== "up") fail(out, `/levels/${li}/stairs/${i}/climb`, "only a stair that climbs from here has one");
     });
     (Array.isArray(lv.demolished) ? lv.demolished : []).forEach((w, i) => {
       if (isObj(w) && Array.isArray(w.cuts) && w.cuts.length > 0)
