@@ -163,6 +163,8 @@ function sceneFacts(storeys: Scene3D["levels"], mesh: Mesh3D) {
         furniture: ids("furniture"),
         column: ids("column"),
         stair: ids("stair"),
+        outdoor: ids("outdoor"),
+        fence: ids("fence"),
       },
     };
   });

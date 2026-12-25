@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+### Added
+
+- `build --json` counts each storey's ground surfaces (`outdoor`) and fences (`fence`, a balcony's or a void's railing
+  among them) beside its walls and rooms (card RM8.3b).
+
 ### Fixed
 
 - A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an

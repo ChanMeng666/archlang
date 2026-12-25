@@ -79,7 +79,8 @@ Each keeps its original position and the same nodes as in the combined GLB. Omit
 use `--storey all` for the whole building. A number outside the range exits 3 without writing.
 Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
 in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
-the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+the storey under `view` and gives counts and bounds for the exported nodes: walls, floors, doors, windows, furniture,
+columns, stairs, ground surfaces (`outdoor`) and fences, a railing among the fences. Input levels, warnings
 and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
