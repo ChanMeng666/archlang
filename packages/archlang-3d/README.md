@@ -171,15 +171,20 @@ chimney is at most 1,200 mm wide, across the shorter side of its outside: a wide
 (`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
 `roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
 has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
-Beside a pitched roof that the top storey writes over a part of itself, the assumed flat roof is laid over what has a
-room and no written roof over it. A courtyard or a walled garden is no part of the house here either, however large:
-a roof over all the rooms leaves nothing for the flat one.
-When the roofs with planes cover less than half of what is left of the footprint, the flat roof covers it outside
-those planes. On a wall that keeps the storey height it stays where a written roof stays under its top, as a canopy
-against the wall or the lowest part of the eaves does, and ends where the slope comes up through it.
+Beside a pitched roof that the top storey writes over a part of itself, two cases.
+When the roofs with planes cover less than half of the outline of its walls, the flat roof covers that outline outside
+the planes, less a courtyard or a walled garden as above. On a wall that keeps the storey height it stays where a
+written roof stays under its top, as a canopy against the wall or the lowest part of the eaves does, and ends where
+the slope comes up through it (`roof-default-bands-unresolved` where the preview could not tell: the band then runs
+on under the slope).
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
-walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open. `roof-default-rooms`
-then lists the rooms it is laid over (`laid`) and those left to the written roofs (`under_roof`).
+walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open. A room they cover
+half of or more gets none, so what of it they leave is open: `roof-room-part-open` names the room and gives the area
+(`mm2`). Draw the roof over the whole room, or divide the room where the roof ends. `roof-default-rooms` lists the
+rooms that get the flat roof (`laid`), those wholly under the written roofs (`under_roof`) and those partly open
+(`part_open`), where not every room gets it.
+A walled garden can be so large that the roofs cover less than half of the outline though they cover half of the
+house or more. Then each room they do not cover whole gets the flat roof outside them, and the garden none.
 The storey's floor slab is another matter: it lies under the whole outline of the walls, a walled garden included,
 and an `outdoor` surface there lies on it.
 `roof-beside-rooms-unresolved` says where the preview could not tell of a room, and `roof-cover-unresolved` where it

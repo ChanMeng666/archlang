@@ -13,19 +13,26 @@
 
 ### Changed
 
-- Beside a roof written over a part of the building, the flat roof the preview assumes is laid over what has a room
-  and no written roof over it (card RM9.574). A plan that writes no roof, or one over all of its top storey, builds
-  what it built, but for the third case below.
-  - Where pitched roofs cover less than half of the top storey, a band of flat roof no longer runs on along the walls
-    under them, through the slopes. A wall that keeps the storey's height keeps the band as far as the written roof
-    stays under the flat roof's top: under a canopy against it, and along the lowest part of the eaves.
+- Beside a roof written over a part of the building, the flat roof the preview assumes no longer goes through the
+  slopes or over a garden (card RM9.574). A plan that writes no roof, or whose roofs cover every room of its top
+  storey whole, builds what it built, but for the ring of walls below.
+  - Where pitched roofs cover less than half of the outline of the top storey's walls, a band of flat roof no longer
+    runs on along the walls under them, through the slopes. A wall that keeps the storey's height keeps the band as far
+    as the written roof stays under the flat roof's top: under a canopy against it, and along the lowest part of the
+    eaves. Past the preview's allowance the bands stay as they were (`roof-default-bands-unresolved`).
   - A walled garden, a courtyard or a roof terrace no longer gets the flat roof where the plan writes a roof
     elsewhere: a canopy, a porch, a roof on a storey below, or the house's own roof where the garden is larger than
-    the house. `roof-open-to-sky` says what is open, as in a plan that writes no roof.
+    the house. `roof-open-to-sky` says what is open, and `roof-over-no-room` what is roofed with no `room` drawn
+    there, as in a plan that writes no roof. The house keeps the flat roof it had: where the garden alone made the
+    roofs' share of the outline less than half, each room they do not cover whole has it outside them.
   - A closed ring of walls inside the house no longer gets a second slab inside the first, with or without a roof
     written.
-  - `assumptions` has a `roof-default-rooms` row where pitched roofs cover half of the storey or more and some rooms
-    still get the flat roof: `laid` and `under_roof` list the rooms.
+  - Where pitched roofs cover half of the outline or more, a room they cover half of or more gets no flat roof over
+    the rest of it, as before. `assumptions` now says so: a `roof-room-part-open` row for each such room, with the
+    area left open (`mm2`). A `roof-default-rooms` row lists the rooms that get the flat roof (`laid`), those under
+    the written roofs whole (`under_roof`) and those partly open (`part_open`), where not every room gets it.
+  - There the flat roof lies on the walls of the house, as it does under half: it lay on a garden's walls where those
+    were the higher.
   The floor slab under a walled garden stays: an `outdoor` surface lies on it.
 - The Scene3D JSON Schema (`archlang3d schema scene3d`) names itself `https://archlang.uk/schemas/scene3d/v0.schema.json`
   in place of a placeholder on `example.invalid` (card RM0.10). `v0` marks a draft and is
@@ -96,8 +103,8 @@
   opens nothing; a garage with no `room` whose walls are lower than the house does open: write a `room` in it. Only
   the surfaces drawn on the top storey are read, so a courtyard through two storeys that is drawn on the lower one
   alone keeps its roof. `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the plan
-  names no room there (`roof-over-no-room`). A plan that writes a roof keeps its mesh, byte for byte; a roof with
-  `status demolish` does not count as one.
+  names no room there (`roof-over-no-room`). A plan that writes a roof kept its mesh until card RM9.574, above; a
+  roof with `status demolish` does not count as one.
 - A `roof overhang … edges` whose wall runs straight on from a `wall` part into a `verge` part is cut where the
   word changes (card RM9.322). The core joins the two parts into one edge of the face, and the preview gave the
   whole edge the word over its middle: a verge board also along the part against the house, or none along the free

@@ -449,9 +449,12 @@ interface FlatRoofPlan {
  *
  * - No roof over the storey: its outline, less what `open-air.ts` finds open to the sky, whether a lower storey
  *   writes a roof or none does.
- * - Planes of its own over less than half of that same outline, a walled garden not counted: the outline outside the
- *   planes.
- * - Planes over half of it or more: room by room (`besidePlanes`), with the walls along the rooms laid over.
+ * - Planes of its own over less than half of the walls' whole outline, and of what is left of it without what is
+ *   open to the sky: that outline outside the planes.
+ * - Planes over half of the whole outline or more: room by room (`besidePlanes`), with the walls along the rooms laid
+ *   over. A room they cover half of or more gets none, and the ledger gives what of it is left open.
+ * - Planes over less than half of the whole outline only for a walled garden in it: every room they do not cover
+ *   whole keeps the slab outside them, as it did when the garden was roofed too.
  *
  * Under a roof carried up from below the outline stays whole, as it was. A room screened from a carry can need its
  * own slab regardless of the half-footprint test. Keep both decisions for the cut around that slab.
@@ -475,29 +478,39 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
       if (!cover.length || !coveredBy(polygon.outer, cover)) gaps.push(polygon);
     }
   }
-  // What is open to the sky is no part of the house: a roof over all the rooms covers it all, however large the
-  // garden. Its rows are said only where the slab is then laid on that outline.
-  const open: Assumption[] = [];
-  const under = roofs.some(carriedUp) ? { footprint: outlineOf(lv) } : outlineUnderRoof(lv, open);
-  const { footprint } = under;
   const rings = roofs.map((r) => r.ring);
-  const whole = planArea(footprint);
-  const share = coversShare(footprint, rings, whole * ROOF_COVERS);
-  // Not told: taken for covered, as a room whose cut does not resolve is, and the ledger says so.
-  if (share.covers === undefined)
-    ledger.push({
-      kind: "roof",
-      id: `L${lv.level}`,
-      field: "footprint_beside",
-      value: { reason: share.reason },
-      provenance: "derived",
-      rule: "roof-cover-unresolved",
-    });
-  const coverFootprint = share.covers === false;
+  const untold = new Set<string>();
+  /** Whether the roofs leave more than half of `outline` bare. Not told: taken for covered, and the ledger says so. */
+  const bare = (outline: readonly Polygon[]): boolean => {
+    const share = coversShare(outline, rings, planArea(outline) * ROOF_COVERS);
+    if (share.covers === undefined && !untold.has(share.reason)) {
+      untold.add(share.reason);
+      ledger.push({
+        kind: "roof",
+        id: `L${lv.level}`,
+        field: "footprint_beside",
+        value: { reason: share.reason },
+        provenance: "derived",
+        rule: "roof-cover-unresolved",
+      });
+    }
+    return share.covers === false;
+  };
+  // The share is asked of the walls' whole outline, a walled garden in it, as it always was: a house that kept its
+  // slab beside the planes keeps it. What is open to the sky is then left out of what is laid, and said.
+  const open: Assumption[] = [];
+  const all = outlineOf(lv);
+  const under = roofs.some(carriedUp) ? { footprint: all } : outlineUnderRoof(lv, open);
+  const half = bare(all);
+  // With the garden left out the planes may cover half of the house or more: it is the garden that made the share
+  // small. Then every room they do not cover whole keeps the slab outside them, and nothing else is laid.
+  const coverFootprint = half && (!under.out || bare(under.footprint));
   if (coverFootprint) pushAll(ledger, open);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
-  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
-  if (beside) return { gaps: beside.gaps, coverFootprint, footprint, beside };
+  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, half ? 1 : ROOF_COVERS, ledger);
+  if (beside && half) pushAll(ledger, open);
+  // `out` with it: the slab lies on the walls of the house, not on a garden's higher ones.
+  if (beside) return { gaps: beside.gaps, coverFootprint, ...under, beside };
   return coverFootprint || gaps.length ? { gaps, coverFootprint, ...under } : undefined;
 }
 
@@ -586,6 +599,8 @@ function coversShare(
 const openWalls = (lv: Level, out: FlatRoofPlan["out"]): Level =>
   out?.size && out.size < lv.walls.length ? { ...lv, walls: lv.walls.filter((w) => !out.has(w)) } : lv;
 
+/** The ledger's row where it could not be told how far a wall's band of slab stays under a slope (card RM9.574). */
+export const BANDS_UNRESOLVED_RULE = "roof-default-bands-unresolved";
 export const WHOLE_ROOF = "wall footprint";
 /** {@link WHOLE_ROOF} less `open-air.ts`'s yards and walls (card RM9.547). */
 export const OPENED_ROOF = "wall footprint but what is open to the sky";
@@ -604,6 +619,7 @@ function clearOfPlanes(
   standing: Polygon[],
   z: number,
   cuts: SlabCuts,
+  untold: () => void,
 ): Polygon[] | null {
   const remove: Polygon[] = [];
   for (const { plane: x, own } of planes) {
@@ -614,9 +630,12 @@ function clearOfPlanes(
       remove.push(plane);
       continue;
     }
-    // A roof carried up from below acts on the rooms it is over alone: under it the bands stay as they were.
-    const split = own ? pastSlab(x, z, ROOF_MM * MM, cuts) : { past: [], beneath: [plane] };
-    if (!split) return null;
+    // A roof carried up from below acts on the rooms it is over alone: under it the bands stay as they were. So do
+    // they past the allowance, and the ledger says that they may stand in the slope.
+    const whole = { past: [], beneath: [plane] };
+    const told = own ? pastSlab(x, z, ROOF_MM * MM, cuts) : whole;
+    if (!told) untold();
+    const split = told ?? whole;
     pushAll(remove, split.past);
     for (const low of split.beneath) {
       const under = cutUnder(low, walls, "roof");
@@ -647,6 +666,7 @@ function defaultRoof(
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
     : [];
   let partial = false;
+  let bands = false;
   const { omit, keep: checked } = defaultRoofPieces(lv, widths, ledger);
   const pieces: Polygon[] = [];
   const keep = (p: Polygon, clear: Polygon[] | null): Polygon[] => {
@@ -672,7 +692,9 @@ function defaultRoof(
       ]
     : [];
   for (const p of footprint) {
-    const clear = clearOfPlanes(p, planes, standing, z, widths);
+    const clear = clearOfPlanes(p, planes, standing, z, widths, () => {
+      bands = true;
+    });
     if (!laid.length && clear?.[0] === p) pushAll(pieces, out ? checked(p) : [p]);
     else {
       partial = true;
@@ -685,6 +707,15 @@ function defaultRoof(
       }
     }
   }
+  if (bands)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "wall_bands",
+      value: { reason: "exceeds the geometry budget", kept: "under every slope" },
+      provenance: "derived",
+      rule: BANDS_UNRESOLVED_RULE,
+    });
   if (pieces.length)
     ledger.push({
       kind: "roof",

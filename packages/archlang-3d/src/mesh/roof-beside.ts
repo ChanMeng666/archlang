@@ -44,6 +44,9 @@ export const carriedUp = (r: Overhead): boolean => r.level !== undefined;
 /** The ledger's row for the rooms the slab is laid over and those left to the written roofs (card RM9.574). */
 export const BESIDE_ROOMS_RULE = "roof-default-rooms";
 
+/** The ledger's row for a room the roofs cover half of or more and leave a part of open: no slab is laid there. */
+export const PART_OPEN_RULE = "roof-room-part-open";
+
 export interface BesideRoof {
   /** The areas to lay, before the roofs over them are cut out. */
   gaps: Polygon[];
@@ -77,8 +80,10 @@ export function besideRoof(lv: Level, roofs: readonly Overhead[]): BesideRoof | 
  * The rooms of `lv` that keep a flat roof beside planes that no carried polygon is one of: those `screened` from a
  * roof carried up, and each room of which `roofs` cover less than `least`. A share, as for the storey as a whole: a
  * main roof that ends inside a room leaves no strip to roof there, and a neighbour's eaves over a room are no roof
- * for it. `undefined` when no room is so little covered, or when the allowance does not reach to tell: that, and a
- * room whose cut does not resolve, which counts as covered, is ledgered.
+ * for it. `least` 1 asks for the whole room instead, but for 1 cm²: where it is a walled garden alone that makes the
+ * roofs' share of the outline small (`flatRoofPlan`). `undefined` when no room is so little covered, or when the
+ * allowance does not reach to tell: that, and a room whose cut does not resolve, which counts as covered, is
+ * ledgered. So is each room the roofs keep and leave a part of open (`PART_OPEN_RULE`): it has no slab there.
  */
 export function besidePlanes(
   lv: Level,
@@ -103,38 +108,67 @@ export function besidePlanes(
   const outlines = roofs.map(ringOf);
   const known = new Set(screened);
   const open: Polygon[] = [];
+  /** The rooms the roofs keep though they leave a part of each open, and that part (µm²); `undefined`: not told. */
+  const part = new Map<string, number | undefined>();
   for (const { id, polygon } of lv.floors) {
     if (known.has(polygon)) continue;
-    const enough = least * planArea([polygon]);
+    const whole = planArea([polygon]);
+    // All of the room but the 1 cm² a roof may miss it by, where no share is asked.
+    const enough = least < 1 ? least * whole : whole - OVERLAP_MIN_UM2;
     let sum = 0;
+    let most = 0;
     for (const o of outlines) {
       const area = cuts.shared(polygon, o);
       if (area === undefined) return spent();
-      if (area >= enough) sum = Number.POSITIVE_INFINITY;
+      most = Math.max(most, area);
       sum += area;
     }
     // What two of them cover is in the sum twice, so only a sum past the share needs the cut.
-    if (sum === Number.POSITIVE_INFINITY) continue;
-    if (sum >= enough) {
-      const split = cuts.cut(polygon, outlines, "roof");
-      if (!split && cuts.refused) return spent();
-      if (!split) unresolved.push(id);
-      if (!split || planArea(split.under) >= enough) continue;
+    if (most < enough && sum < enough) {
+      open.push(polygon);
+      continue;
     }
-    open.push(polygon);
+    // One of them over all of it: nothing of it is open, and there is nothing to cut.
+    if (most >= whole - OVERLAP_MIN_UM2) continue;
+    const split = cuts.cut(polygon, outlines, "roof");
+    if (!split && most < enough) {
+      if (cuts.refused) return spent();
+      unresolved.push(id);
+      continue;
+    }
+    if (split && most < enough && planArea(split.under) < enough) {
+      open.push(polygon);
+      continue;
+    }
+    // The roofs keep it. What of it they leave open has no slab either (card RM9.471), and the ledger says how much.
+    const bare = split ? planArea(split.clear) : undefined;
+    if (bare === undefined || bare > OVERLAP_MIN_UM2) part.set(id, bare);
   }
   if (unresolved.length) told({ rooms: unresolved, reason: "a cut does not resolve" });
+  for (const [id, bare] of part)
+    ledger.push({
+      kind: "room",
+      id,
+      field: `open(L${lv.level})`,
+      value: bare === undefined ? { reason: "could not be told" } : { mm2: Math.round(bare / (MM * MM)) },
+      provenance: "derived",
+      rule: bare === undefined ? `${PART_OPEN_RULE}-unresolved` : PART_OPEN_RULE,
+    });
   if (!open.length) return undefined;
   // Which rooms the slab is for, and which the written roofs keep (card RM9.574); nothing where it is for all.
   const gaps = [...screened, ...open];
   const laid = new Set(gaps);
-  const ids = (keeps: boolean): string[] => lv.floors.flatMap((f) => (laid.has(f.polygon) === keeps ? [f.id] : []));
-  if (ids(false).length)
+  const kept = lv.floors.filter((f) => !laid.has(f.polygon)).map((f) => f.id);
+  if (kept.length)
     ledger.push({
       kind: "roof",
       id: `L${lv.level}`,
       field: "rooms",
-      value: { laid: ids(true), under_roof: ids(false) },
+      value: {
+        laid: lv.floors.filter((f) => laid.has(f.polygon)).map((f) => f.id),
+        under_roof: kept.filter((id) => !part.has(id)),
+        ...(part.size ? { part_open: kept.filter((id) => part.has(id)) } : {}),
+      },
       provenance: "derived",
       rule: BESIDE_ROOMS_RULE,
     });

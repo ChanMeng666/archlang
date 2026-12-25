@@ -2,10 +2,11 @@
  * The assumed flat slab beside a roof the plan writes over a part of the top storey (card RM9.574): it is laid over
  * what has a room and no written roof over it. Each "before" in a comment is what the same plan built before the card.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
-import { OPENED_ROOF, PARTIAL_ROOF, WHOLE_ROOF } from "../src/mesh/build.js";
-import { BESIDE_PARTIAL_ROOF, BESIDE_ROOMS_RULE } from "../src/mesh/roof-beside.js";
+import { BANDS_UNRESOLVED_RULE, OPENED_ROOF, PARTIAL_ROOF, WHOLE_ROOF } from "../src/mesh/build.js";
+import * as proud from "../src/mesh/proud.js";
+import { BESIDE_PARTIAL_ROOF, BESIDE_ROOMS_RULE, PART_OPEN_RULE } from "../src/mesh/roof-beside.js";
 import { checkShells } from "../src/node.js";
 import { orientations } from "./attic-plans.js";
 import { area, facing, heightAt } from "./probe.js";
@@ -265,5 +266,128 @@ describe("what the card leaves as it was (RM9.574)", () => {
     expect(laidOn(mesh)).toEqual([PARTIAL_ROOF]);
     expect(slabOf(mesh).over(7000, 4000)).toBe(true);
     expect(slabOf(mesh).over(2000, 4000)).toBe(false);
+  });
+});
+
+describe("a room the roof covers half of or more, and leaves a part of open (RM9.574, review)", () => {
+  const partOpen = (mesh: Mesh3D) => rows(mesh, PART_OPEN_RULE).map((a) => [a.kind, a.id, a.field, a.value]);
+
+  it("has no slab there, as before, and a row that gives the room and how much of it is open", () => {
+    // The roof covers exactly half of the outline, and 4900 of the room's 9800 mm.
+    const mesh = built(plan(shell, one, gable(5000)));
+    expect(slabOf(mesh).parts).toBe(0);
+    expect(partOpen(mesh)).toEqual([["room", "a", "open(L1)", { mm2: 4900 * 7800 }]]);
+    expect(rows(mesh, BESIDE_ROOMS_RULE)).toEqual([]);
+    // A millimetre less of roof, and the slab is laid beside it: nothing is open, and there is no row.
+    const less = built(plan(shell, one, gable(4999)));
+    expect(slabOf(less).over(7000, 4000)).toBe(true);
+    expect(partOpen(less)).toEqual([]);
+  });
+
+  it("is not called a room under the roof beside one that is and one that keeps the slab", () => {
+    const rooms = [
+      roomA,
+      'room id=b polygon (4050,100) (8000,100) (8000,7900) (4050,7900) label "B"',
+      'room id=c polygon (8050,100) (9900,100) (9900,7900) (8050,7900) label "C"',
+    ];
+    const mesh = built(plan(shell, mid, ...rooms, gable(7000)));
+    expect(partOpen(mesh)).toEqual([["room", "b", "open(L1)", { mm2: 1000 * 7800 }]]);
+    expect(rows(mesh, BESIDE_ROOMS_RULE).map((a) => a.value)).toEqual([
+      { laid: ["c"], under_roof: ["a"], part_open: ["b"] },
+    ]);
+    expect(slabOf(mesh).over(7500, 4000)).toBe(false);
+    expect(slabOf(mesh).over(9000, 4000)).toBe(true);
+  });
+
+  it("says nothing of a room a roof covers whole", () => {
+    const whole = built(plan(shell, mid, roomA, roomB, "roof overhang 400 wall house ridge y pitch 30"));
+    expect(partOpen(whole)).toEqual([]);
+    expect(partOpen(built(plan(shell, mid, roomA, roomB, gable(5000))))).toEqual([]);
+  });
+
+  it("has no row of rooms where the roofs cover half of the house and every room keeps the slab", () => {
+    // The roof is over the half with no room drawn.
+    const mesh = built(plan(shell, mid, roomB, gable(5000)));
+    expect(laidOn(mesh)).toEqual([BESIDE_PARTIAL_ROOF]);
+    expect(slabOf(mesh).over(7000, 4000)).toBe(true);
+    expect(rows(mesh, BESIDE_ROOMS_RULE)).toEqual([]);
+    expect(partOpen(mesh)).toEqual([]);
+  });
+});
+
+describe("a walled garden does not uncover a house that kept its slab (RM9.574, review)", () => {
+  const house = (h = "") => `wall id=house exterior thickness 200 ${h} { (0,0) (6000,0) (6000,6000) (0,6000) close }`;
+  const room = 'room id=a polygon (100,100) (5900,100) (5900,5900) (100,5900) label "A"';
+  const large = [
+    "wall id=garden garden thickness 200 height 1800 { (6000,0) (20000,0) (20000,12000) (0,12000) (0,6000) }",
+    "outdoor lawn id=lawn polygon (6100,100) (19900,100) (19900,11900) (100,11900) (100,6100) (6100,6100)",
+  ];
+  const roof = (to: number, eaves = 2800) =>
+    `roof polygon (-300,-300) (${to},-300) (${to},6300) (-300,6300) ridge y pitch 30 eaves ${eaves}`;
+
+  it.each(orientations)("the rest of the room keeps it beside a roof over most of the house, %s", (_, turn) => {
+    // The roof covers 63 % of the house and a fifth of the walls' outline, the garden in it. Before the card the slab
+    // lay over the rest of the outline, garden and all (221,480,000). It stays over the house.
+    const mesh = built(turned(plan(house(), ...large, room, roof(3800)), turn));
+    const slab = slabOf(mesh, turn);
+    expect(slab.area).toBe(2300 * 6200);
+    expect(slab.over(2000, 3000)).toBe(false);
+    expect(slab.over(4500, 3000)).toBe(true);
+    expect(slab.over(6050, 3000)).toBe(true);
+    expect(slab.over(12000, 6000)).toBe(false);
+    expect(slab.over(3000, 9000)).toBe(false);
+    expect(rows(mesh, "roof-open-to-sky")).toMatchObject([{ id: "L1", value: { walls: ["garden"] } }]);
+    expect(rows(mesh, PART_OPEN_RULE)).toEqual([]);
+  });
+
+  const low = [
+    house("height 2400"),
+    "wall id=mid interior thickness 100 height 2400 { (3000,0) (3000,6000) }",
+    'room id=a polygon (100,100) (2950,100) (2950,5900) (100,5900) label "A"',
+    'room id=b polygon (3050,100) (5900,100) (5900,5900) (3050,5900) label "B"',
+  ];
+  /** A strip of garden beside the house, within walls as high as the storey: 400 mm higher than the house's. */
+  const strip = [
+    "wall id=garden exterior thickness 200 { (6000,0) (8000,0) (8000,6000) (6000,6000) }",
+    "outdoor lawn id=lawn polygon (6100,100) (7900,100) (7900,5900) (6100,5900)",
+  ];
+  const underside = (mesh: Mesh3D): number[] => {
+    const zs = new Set<number>();
+    for (const n of mesh.nodes.filter((n) => n.key === "L1/roof:roof"))
+      for (const s of n.shells) for (let i = 1; i < s.positions.length; i += 3) zs.add(s.positions[i] as number);
+    return [...zs].sort((a, b) => a - b);
+  };
+
+  it.each([
+    ["under half of the outline: laid on the outline", 2000, PARTIAL_ROOF],
+    ["half of the outline: laid room by room", 4000, BESIDE_PARTIAL_ROOF],
+  ])("the slab lies on the house's walls, not on the garden's higher ones, %s", (_, to, value) => {
+    // Before the review's fix the second lay at 2800, 400 mm clear of the house's walls.
+    const mesh = built(plan(...low, ...strip, roof(to, 2400)));
+    expect(laidOn(mesh)).toEqual([value]);
+    expect(underside(mesh)).toEqual([2_400_000, 2_550_000]);
+    expect(slabOf(mesh).over(5000, 3000)).toBe(true);
+    expect(slabOf(mesh).over(7000, 3000)).toBe(false);
+  });
+});
+
+describe("past the allowance the wall bands stay as they were (RM9.574, review)", () => {
+  it("keeps the slab, with the bands under the slopes, and says so", () => {
+    const source = plan(shell, one, "roof polygon (3000,-500) (5000,-500) (5000,8500) (3000,8500) ridge y pitch 30");
+    const told = built(source);
+    expect(rows(told, BANDS_UNRESOLVED_RULE)).toEqual([]);
+    expect(slabOf(told).over(4000, 0)).toBe(false);
+    const fault = vi.spyOn(proud, "planeBands").mockReturnValue(null);
+    try {
+      const mesh = built(source);
+      // The whole slab but the strip between the walls: what this plan built before the card.
+      expect(slabOf(mesh).area).toBe(HOUSE - 2000 * 7800);
+      expect(slabOf(mesh).over(4000, 0)).toBe(true);
+      expect(rows(mesh, BANDS_UNRESOLVED_RULE)).toMatchObject([
+        { kind: "roof", id: "L1", field: "wall_bands", value: { reason: "exceeds the geometry budget" } },
+      ]);
+    } finally {
+      fault.mockRestore();
+    }
   });
 });
