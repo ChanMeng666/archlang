@@ -185,7 +185,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   the built slab clears it. The opening names the wall's storey and the roof's storey.
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
-  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
+  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`),
+  which only a section draws.
   A wall dormer (`RRoof.dormers`) is one more plane of its roof, after the others (`RoofPlane.dormer`), and the core's
   `dormeredSurfaces` notches the main plane under it. Its two sides are cheeks like a wing's, and `roofField` never
   spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
@@ -223,7 +224,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
   stair whose parts break `Foot`'s conditions, two roofs that cross, furniture) and the stair waist and
   roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
-  what is round them; `draw.ts`: `drawView`, from source to
+  what is round them; `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
+  and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
   out; over it the view is counted and drawn without what is round the roofs, then without the roofs), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
