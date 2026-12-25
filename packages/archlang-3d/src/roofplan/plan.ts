@@ -952,6 +952,24 @@ function sameSurface(g: Hider, h: Hider): boolean {
   return same;
 }
 
+/**
+ * Which of two planes level along a rounded edge stands higher beside it, on `side` of `a`→`b`: above 0 `h`, below 0
+ * `self`, 0 where they are within {@link HIDE_UM}. Two roofs of one pitch have slopes that differ by rounding alone,
+ * so the slopes cannot say: the heights are compared at one point, half as deep as the shallower of the two goes.
+ * Level along the edge, the planes differ by the depth alone, so the place along it does not matter.
+ */
+function riseBeside(self: Hider, h: Hider, a: Pt, b: Pt, [t0, t1]: Span, side: -1 | 1): number {
+  const len = lengthOf(a, b);
+  const [nx, ny] = [(-side * (b[1] - a[1])) / len, (side * (b[0] - a[0])) / len];
+  const reach = ({ rings }: Hider): number =>
+    (rings[0] as Pt[]).reduce((far, [x, y]) => Math.max(far, (x - a[0]) * nx + (y - a[1]) * ny), 0);
+  const deep = Math.min(reach(self), reach(h)) / 2;
+  const t = (t0 + t1) / 2;
+  const [x, y] = [a[0] + t * (b[0] - a[0]) + deep * nx, a[1] + t * (b[1] - a[1]) + deep * ny];
+  const gap = heightAt(h.height, x, y) - heightAt(self.height, x, y);
+  return Math.abs(gap) > HIDE_UM ? gap : 0;
+}
+
 /** What a test of one segment found: the stretches not drawn, those beside which the surface is not seen, and who. */
 interface Looked {
   /** Hidden from drawing: strictly under a higher surface, or a line a higher surface shares and draws. */
@@ -1031,8 +1049,9 @@ function look(
       if (both) {
         if (level && !sameSurface(self, h)) {
           // At a common eave the height on the line alone cannot say which surface is exposed.
-          const rise =
-            side * ((b[0] - a[0]) * (h.height.gy - self.height.gy) - (b[1] - a[1]) * (h.height.gx - self.height.gx));
+          const rise = rounded
+            ? riseBeside(self, h, a, b, span, side)
+            : side * ((b[0] - a[0]) * (h.height.gy - self.height.gy) - (b[1] - a[1]) * (h.height.gx - self.height.gx));
           equalEdges?.set(h, !!rounded || equalEdges.get(h) === true);
           if (rise > 0) {
             r.seen.push(span);
@@ -1534,28 +1553,41 @@ function withoutRoof(unmet: ReadonlyMap<number, ReadonlySet<number>>, hiders: re
   return out;
 }
 
+/** How far (µm) points of one line written in whole millimetres can stand off it: half a millimetre an axis, twice. */
+const WRITTEN_UM = 1500;
+
 /** Whether walls joined together turn: one is broader than it is thick, or two do not run the same way. */
 function turns(walls: readonly Hider[]): boolean {
-  const cross = (u: Pt, v: Pt): number => u[0] * v[1] - u[1] * v[0];
-  const size = (u: Pt): number => lengthOf([0, 0], u);
-  /** What rounding both ends of two lines can put between them, µm. */
-  const hair = 2 * Math.SQRT2;
   let way: Pt | undefined;
   for (const h of walls) {
     const ring = h.rings[0] as Pt[];
-    let long: Pt = [0, 0];
-    ring.forEach(([x, y], e) => {
-      const [u, v] = ring[(e + 1) % ring.length] as Pt;
-      if (size([u - x, v - y]) > size(long)) long = [u - x, v - y];
-    });
     const thick = h.thickness as number;
+    const furthest = (from: Pt): Pt => ring.reduce((p, q) => (lengthOf(from, q) > lengthOf(from, p) ? q : p));
+    const p = furthest(ring[0] as Pt);
+    const q = furthest(p);
+    const far = lengthOf(p, q);
     // A stub no longer than it is thick has no direction of its own.
-    if (size(long) <= thick + hair) continue;
-    const [ox, oy] = ring[0] as Pt;
-    const across = ring.map(([x, y]) => cross(long, [x - ox, y - oy]) / size(long));
-    if (Math.max(...across) - Math.min(...across) > thick + hair) return true;
-    if (!way) way = long;
-    else if (Math.abs(cross(way, long)) / Math.max(size(way), size(long)) > hair) return true;
+    if (far * far <= 2 * thick * thick + WRITTEN_UM * thick) continue;
+    // Its two furthest corners stand on one face, or across the thickness from each other, either way.
+    const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
+    const sin = thick / far;
+    const cos = Math.sqrt(1 - sin * sin);
+    let narrow = Number.POSITIVE_INFINITY;
+    let mine: Pt = [dx, dy];
+    for (const [c, s] of [
+      [1, 0],
+      [cos, sin],
+      [cos, -sin],
+    ] as const) {
+      const [ux, uy] = [dx * c - dy * s, dx * s + dy * c];
+      const across = ring.map(([x, y]) => (ux * (y - p[1]) - uy * (x - p[0])) / far);
+      const broad = across.reduce((m, v) => Math.max(m, v)) - across.reduce((m, v) => Math.min(m, v));
+      if (broad < narrow) [narrow, mine] = [broad, [ux, uy]];
+    }
+    if (narrow > thick + WRITTEN_UM) return true;
+    // How far the joint of two walls end to end stands off the line between their other ends.
+    if (!way) way = mine;
+    else if (Math.abs(way[0] * mine[1] - way[1] * mine[0]) / (lengthOf([0, 0], way) + far) > WRITTEN_UM) return true;
   }
   return false;
 }

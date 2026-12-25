@@ -1334,6 +1334,38 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  it.each(transforms)(
+    "%s: of two roofs of one steep pitch, eaves a micrometre apart, the outer one is on top",
+    (_, move) => {
+      const at = (x: number, y: number): string => `(${x},${y.toFixed(3)})`;
+      const roof = (corners: string, pitch: number): string =>
+        `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+      for (const pitch of [70, 80])
+        for (const deep of [2000, 3000])
+          for (const off of [0.001, -0.001]) {
+            const [u, v] = [0.6 * deep, 0.8 * deep + off];
+            const small = [at(4000, 3000 + off), at(8000, 6000 + off), at(8000 - u, 6000 + v), at(4000 - u, 3000 + v)];
+            const src = pair(roof("(0,0) (12000,9000) (9000,13000) (-3000,4000)", pitch), roof(small.join(" "), pitch));
+            for (const [big, both] of [
+              [0, src],
+              [1, swapRoofs(src)],
+            ] as const) {
+              const rp = planOf(moved(sceneOf(both), move));
+              const label = `${pitch} degrees, ${deep} deep, ${off} mm, big roof ${big}`;
+              const head = (k: number) => rp.faces.find((f) => f.roof.roof === k)?.arrow?.head;
+              expect(
+                rp.hidden.map((h) => h.roof.roof),
+                label,
+              ).toEqual(off > 0 ? [1 - big] : []);
+              expect(head(1 - big), label).toEqual(off > 0 ? undefined : move([6000000, 4499999]));
+              // Both free ends are 5 m long.
+              const mine = off > 0 ? [move([6000000, 4500000])] : [move([2000000, 1500000]), move([10000000, 7500000])];
+              expect(mine, label).toContainEqual(head(big));
+            }
+          }
+    },
+    30000,
+  );
   it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
     const scene = sceneOf(overlap);
     const rp = planOf(scene);
@@ -1455,6 +1487,16 @@ describe("separate walls with their own height that do not close", () => {
           flat(7900, 5900),
           wall("a", "9000,3000", "12100,4291.667"),
           wall("b", "12100,4291.667", "15000,5500"),
+        ],
+        // Whole millimetres put the joint 0.3 mm off the line, in two walls and in one with a short first length.
+        [n, e, s, w, flat(7900, 5900), wall("a", "9000,3000", "12100,4292"), wall("b", "12100,4292", "15000,5500")],
+        [
+          n,
+          e,
+          s,
+          w,
+          flat(7900, 5900),
+          "wall id=a exterior thickness 200 height 1800 { (9000,3000) (9310,3129) (15000,5500) }",
         ],
       ])
         expect(planOf(moved(sceneOf(plan(...parts)), move)).noRoofWritten, parts.join("\n")).toBe(false);
