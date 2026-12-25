@@ -110,6 +110,39 @@ for (const f of FRAMES)
       }
     });
 
+    it("the warning names the pair whose narrower leaf is the one left, once (RM9.541)", () => {
+      const behind = `wall id=far partition thickness 100 { ${pts(f, [0, 6000], [W, 6000])} }
+  room id=den ${box(f, 0, 6000, W, 2000)} label "Den" uses study
+  door id=b at ${pts(f, [7000, 6000])} width 900 wall far`;
+      const rooms = (src: string): string => src.replace(box(f, 0, 4000, W, 4000), box(f, 0, 4000, W, 2000));
+      for (const widths of [
+        [1000, 700],
+        [700, 1000],
+      ]) {
+        const pair = door(f, "n", "mid", 4000, 2000, widths);
+        const overWide = widths[0] === 1000 ? shelf(f, 1700, 3350, 1300, 600) : shelf(f, 2700, 3350, 1300, 600);
+        const src = rooms(plan(f, FRONT(f), pair, `${overWide}\n  ${behind}`));
+        expect(widthOf(src, "den"), String(widths)).toBe(640);
+        // The room behind reads the same leaf: one warning names the door, and none repeats it.
+        const [d, ...rest] = narrow(src);
+        expect(rest).toEqual([]);
+        expect(d!.message).toContain(
+          'the bottleneck is the double door between "Hall" and "Living" (one of its two leaves), 640 mm clear',
+        );
+        expect(d!.hints![0]).toContain("Write the double door `n` and `n2` make as one `door ... double`");
+        // Written as the hint says, the walk clears.
+        const [, width, x, y] = /`width (\d+)` at \((-?\d+),(-?\d+)\)/.exec(d!.hints![0]!)!;
+        const one = `door double id=n at (${x},${y}) width ${width} wall mid`;
+        expect(narrow(rooms(plan(f, FRONT(f), one, `${overWide}\n  ${behind}`)))).toEqual([]);
+        // Nothing before the pair: a narrow door behind it is named, never the pair.
+        const slim = rooms(plan(f, FRONT(f), pair, behind.replace("width 900", "width 700")));
+        const [own, ...others] = narrow(slim);
+        expect(others).toEqual([]);
+        expect(own!.message).toContain('the bottleneck is the door between "Living" and "Den", 640 mm clear');
+        expect(own!.hints!.join(" ")).not.toContain("`n2`");
+      }
+    });
+
     it("an unequal front pair reads the leaf furniture leaves", () => {
       const pair = door(f, "f", "shell", 0, 4000, [1000, 700]);
       for (const hall of [(src: string) => src, (src: string) => asPolygons(f, src)]) {

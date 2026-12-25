@@ -46,7 +46,7 @@ import {
   roomBox,
   storeyWalkDigraph,
 } from "../../analyze.js";
-import { edgeConnector, edgeIds, edgeNames } from "../../analyze/door-pairs.js";
+import { edgeConnector, edgeIds, edgeNames, narrowerLeaf } from "../../analyze/door-pairs.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
@@ -684,15 +684,38 @@ function attributeBottlenecks(
   const min = ctx.rules.minPathClearWidthMm;
   const edges = view.access.edges.filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "");
   const tree = bottleneckDoors(ctx, widthOf, edges);
+  // An unequal pair of leaves reads its narrower leaf where furniture leaves only that one
+  // (`narrowerLeaf`, RM9.519), which no edge's own width shows. Each such pair as it then reads, and
+  // the door paths over them, are candidates too, for a room no path over the edges as drawn
+  // explains (RM9.541). They are verified like any other before a door is named.
+  const byId = connectorsById(ctx);
+  const narrowed = new Map<AccessEdge, AccessEdge>();
+  for (const e of edges) {
+    const clear = narrowerLeaf(e, byId)?.clear;
+    if (clear !== undefined && clear < e.estimatedClearWidth) narrowed.set(e, { ...e, estimatedClearWidth: clear });
+  }
+  const narrowTree =
+    narrowed.size > 0
+      ? bottleneckDoors(
+          ctx,
+          widthOf,
+          edges.map((e) => narrowed.get(e) ?? e),
+        )
+      : null;
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {
     const w = widthOf.get(roomId);
     if (w === undefined) continue;
-    const path = tree(roomId);
+    const path = tree(roomId) ?? narrowTree?.(roomId) ?? null;
     const atW = (path ?? []).filter((e) => Math.round(e.estimatedClearWidth) === w);
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
-    const own = edges.filter((e) => e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w);
-    const both = [...atW, ...own.filter((e) => !atW.includes(e))];
+    const own = edges.flatMap((e) => {
+      if (!e.between.includes(roomId)) return [];
+      if (Math.round(e.estimatedClearWidth) === w) return [e];
+      const n = narrowed.get(e);
+      return n && Math.round(n.estimatedClearWidth) === w ? [n] : [];
+    });
+    const both = [...atW, ...own.filter((e) => !atW.some((x) => x.doorId === e.doorId))];
     const seen = new Set<string>();
     const sets: AccessEdge[][] = [];
     for (const set of [atW, both, own, under]) {

@@ -26,6 +26,8 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- `W_PATH_TOO_NARROW` now names an unequal pair of door leaves when furniture leaves only its narrower leaf to walk through (card RM9.541). The room read that leaf's width (640 mm for a 700 mm leaf), but no door was named and every room behind it repeated the warning, because the pair's own clear width is its wider leaf's. The pair is named only where the walk, re-measured with the hint's one `door ... double` written in its place, clears the minimum, as for any other door. Plans without such a pair are unchanged.
+- `W_ROOM_NO_CLEAR_PATH` reads only the cells round each entrance of a polygon room (card RM9.541). It read the room's whole grid twice for every door, opening and leaf of a `double` door. A 100 m square room with 400 double doors lints in about 0.7 s, down from 2.5 s. Every answer is the same.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
