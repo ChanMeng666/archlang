@@ -1,9 +1,12 @@
 /** scripts/risk-tier.mjs. */
 
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { classify } from "../scripts/risk-tier.mjs";
 
+const ROOT = resolve(__dirname, "..");
 const tier = (...files: string[]) => (classify(files) as { tier: string }).tier;
 
 describe("scripts/risk-tier.mjs", () => {
@@ -63,7 +66,11 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/release-ci-run.mjs")).toBe("high");
     expect(tier("scripts/docs-leg.mjs")).toBe("high");
     expect(tier("scripts/release-guard.sh")).toBe("high");
+    // It proves the one exception of the secret scan, itself high (`.gitleaks.toml`).
+    expect(tier("scripts/gitleaks-selftest.sh")).toBe("high");
+    expect(tier("scripts/gitleaks-selftest.sh.bak")).toBe("medium");
     expect(tier("scripts/playwright-flaky.mjs")).toBe("high");
+    expect(tier("scripts/audit-signatures.mjs")).toBe("high");
     expect(tier("scripts/direct-run.mjs")).toBe("medium");
     expect(tier("scripts/release-guard.sh.bak")).toBe("medium");
     expect(tier("scripts/docs-leg-extra.mjs")).toBe("medium");
@@ -75,7 +82,8 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/ci-proven.mjs")).toBe("high");
     expect(tier("scripts/merge-train.mjs")).toBe("high");
     // They decide what runs before a train is pushed, and on the open PRs.
-    for (const f of ["scripts/early-tests.mjs", "scripts/new-guards.mjs"]) expect(tier(f)).toBe("high");
+    for (const f of ["scripts/early-tests.mjs", "scripts/new-guards.mjs", "scripts/train-handover.mjs"])
+      expect(tier(f)).toBe("high");
     expect(tier("scripts/main-red.mjs")).toBe("high");
     expect(tier("scripts/sync-main.mjs")).toBe("high");
     expect(tier("scripts/sync-pr.mjs")).toBe("high");
@@ -130,6 +138,12 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("docs\\agents\\iron-laws.md")).toBe("high");
     expect(tier("./AGENTS.md")).toBe("high");
     expect(tier(".github\\workflows\\ci.yml")).toBe("high");
+  });
+
+  it("rates no partly generated file low: drift does not cover it whole, so a train that rewrites one needs a review", () => {
+    const { partial } = JSON.parse(readFileSync(join(ROOT, ".claude/hooks/generated-artifacts.json"), "utf8"));
+    expect(partial.length).toBeGreaterThan(0);
+    for (const f of partial) expect(tier(f), f).not.toBe("low");
   });
 
   it("takes the highest tier any path reaches; an unnamed path is medium", () => {

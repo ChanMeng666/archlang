@@ -2,9 +2,11 @@
 
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   lstatSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -833,6 +835,23 @@ describe("pure cores", () => {
     expect(parseArgs(["12", "--fixes-red-main"])).toMatchObject({ mode: "build", fixesRedMain: true });
     expect(parseArgs(["--land", "40", "--fixes-red-main"])).toMatchObject({ mode: "land", fixesRedMain: true });
     expect(() => parseArgs(["--abandon", "40", "--fixes-red-main"])).toThrow(/--fixes-red-main goes with/);
+    // The three steps of a build in two jobs (train.yml).
+    expect(parseArgs(["1", "--hand-over", "d", "--fixes-red-main"])).toMatchObject({ mode: "build", handOver: "d" });
+    expect(parseArgs(["1", "--from", "d", "--ready", "f"])).toMatchObject({ mode: "build", from: "d", ready: "f" });
+    expect(parseArgs(["--open", "f", "--json"])).toMatchObject({ mode: "open", open: "f", json: true });
+    for (const [argv, why] of [
+      [["1", "--from", "d"], /go together/],
+      [["1", "--ready", "f"], /go together/],
+      [["1", "--from", "d", "--ready", "f", "--hand-over", "e"], /two jobs/],
+      [["1", "--hand-over", "d", "--dry-run"], /--dry-run/],
+      [["1", "--from", "d", "--ready", "f", "--dry-run"], /--dry-run/],
+      [["--land", "1", "--hand-over", "d"], /go with a build/],
+      [["--open", "f", "1"], /alone/],
+      [["--open", "f", "--fixes-red-main"], /alone/],
+      [["1", "--hand-over", "--json"], /takes a path/],
+      [["1", "--hand-over", "a", "--hand-over", "b"], /twice/],
+    ] as [string[], RegExp][])
+      expect(() => parseArgs(argv), argv.join(" ")).toThrow(why);
   });
 });
 
@@ -1362,7 +1381,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(fake.shapesOk()).toEqual([]);
   });
 
-  it("TRAIN_NODE_MODULES=install (train.yml): its own npm ci in the worktree, no link; a bad value or Windows refuses", () => {
+  it("TRAIN_NODE_MODULES=install: its own npm ci in the worktree, no link; a bad value or Windows refuses", () => {
     const r = setup();
     r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
     const wt = join(r.work, ".claude", "worktrees", "train-20261115-010203");
@@ -1437,6 +1456,430 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(dflt.linked).toEqual([true]);
     expect(dflt.tokens).toEqual(["train-token-sentinel", "train-token-sentinel"]);
     expect(existsSync(join(r.work, "node_modules", "pkg"))).toBe(true);
+  });
+
+  /**
+   * `train.yml`'s build on two machines: `built()` is the job without the token, its container replaced by `box`;
+   * `check()` and `open()` are the other job, in a clone of its own.
+   */
+  type TwoJobs = {
+    labels?: unknown[];
+    /** Files on `main` before the PRs, and more files of each PR (a third one has only these). */
+    base?: Files;
+    more?: Record<number, Files>;
+    flags?: string[];
+    mainRuns?: unknown[];
+  };
+  function twoJobs(over: TwoJobs = {}) {
+    const r = setup();
+    if (over.base) {
+      r.commit(r.origin, over.base, "more of the base");
+      r.git(r.work, "fetch", "-q", "origin");
+    }
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n", "gen/out.txt": "count 1\n", ...over.more?.[1] });
+    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n", "gen/out.txt": "count 1b\n", ...over.more?.[2] });
+    if (over.more?.[3]) r.pr(3, "feat/c", over.more[3]);
+    const argv = [...Object.keys(r.prs), ...(over.flags ?? [])];
+    if (over.labels) (r.prs[2] as Pr).labels = over.labels;
+    r.git(r.work, "checkout", "-q", "--detach");
+    const second = join(r.root, "second");
+    r.git(r.root, "clone", "-q", "-c", "core.autocrlf=false", r.origin, second);
+    for (const [k, v] of [
+      ["user.email", "merge-train@example.invalid"],
+      ["user.name", "merge-train"],
+      ["commit.gpgsign", "false"],
+      ["core.hooksPath", join(r.root, "no-hooks")],
+    ])
+      r.git(second, "config", k as string, v as string);
+    const dir = join(r.root, "handover");
+    const ready = join(r.root, "ready.json");
+    const fake = fakeGh(r, over.mainRuns ? { mainRuns: over.mainRuns } : {});
+    const clean = { ran: 3, failures: [], unloaded: [] };
+    const b64 = (t: string) => Buffer.from(t).toString("base64");
+    const run = (cwd: string, argv: string[], extra: Record<string, unknown> = {}) => {
+      const out: string[] = [];
+      const err: string[] = [];
+      const code = main(argv, {
+        cwd,
+        out: (l: string) => out.push(l),
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        env: {},
+        sleep: () => {},
+        // The job with the token has no way to run any of these.
+        runGen: () => expect.unreachable("gen:all in the job with the token"),
+        guards: () => expect.unreachable("guards in the job with the token"),
+        install: () => expect.unreachable("npm ci in the job with the token"),
+        box: { prepare: () => expect.unreachable("a container in the job with the token") },
+        ...extra,
+      });
+      return { code, out: out.join("\n"), err: err.join("\n") };
+    };
+    const built = (report: unknown = { files: { "gen/out.txt": b64("regenerated\n") }, guards: clean }) =>
+      run(r.work, [...argv, "--hand-over", dir], {
+        now: NOW,
+        env: { TRAIN_NODE_MODULES: "container" },
+        box: { prepare: () => true, run: () => JSON.stringify(report), remove: () => {} },
+      });
+    const check = () => run(second, [...argv, "--from", dir, "--ready", ready]);
+    const open = () => run(second, ["--open", ready]);
+    const trains = () => r.git(r.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/train");
+    return { r, second, dir, ready, fake, run, built, check, open, trains, b64, clean };
+  }
+  const linux = process.platform !== "win32";
+
+  it.runIf(linux)("two jobs: the first hands over, the second makes the same train, pushes it and opens its PR", () => {
+    const j = twoJobs({ labels: [{ name: "changelog-exempt" }] });
+    const secrets: (string | undefined)[] = [];
+    const saved = process.env.GH_TOKEN;
+    process.env.GH_TOKEN = "train-token-sentinel";
+    let first: ReturnType<typeof j.built>;
+    try {
+      first = j.run(j.r.work, ["1", "2", "--hand-over", j.dir], {
+        now: NOW,
+        env: { TRAIN_NODE_MODULES: "container" },
+        install: () => {
+          secrets.push(process.env.GH_TOKEN);
+          return true;
+        },
+        box: {
+          prepare: (o: { install: (d: string) => boolean }) => o.install("clone"),
+          run: ({ wt }: { wt: string }) => {
+            secrets.push(process.env.GH_TOKEN);
+            // The checkout's worktree holds the merged tip, and no node_modules.
+            expect(readFileSync(join(wt, "src/b.ts"), "utf8")).toContain("b = 2");
+            expect(existsSync(join(wt, "node_modules"))).toBe(false);
+            const files = { "gen/out.txt": j.b64("regenerated\n"), "src/a.ts": j.b64("stolen\n") };
+            return JSON.stringify({ files, guards: j.clean });
+          },
+          remove: () => {},
+        },
+      });
+    } finally {
+      if (saved === undefined) delete process.env.GH_TOKEN;
+      else process.env.GH_TOKEN = saved;
+    }
+    expect(first.code, first.err).toBe(0);
+    expect(secrets).toEqual([undefined, undefined]);
+    expect(first.err).toContain("no committed list names (left out): src/a.ts");
+    expect(first.err).toContain("3 read-only guards passed");
+    expect(first.out).toContain(`built: ${BRANCH} (not pushed`);
+    expect(readdirSync(j.dir).sort()).toEqual(["manifest.json", "train.bundle"]);
+    // The first job wrote nothing to GitHub.
+    const writes = () => j.fake.calls.filter((c) => c[0] === "pr" && c[1] !== "view");
+    expect(writes()).toEqual([]);
+    expect(j.trains()).toBe("");
+
+    const second = j.check();
+    expect(second.code, second.err).toBe(0);
+    expect(second.out).toContain("law 3: post `reviewed ");
+    expect(second.out).toContain("regenerated: gen/out.txt");
+    expect(writes()).toEqual([]);
+    expect(j.trains()).toBe("");
+    const { head } = JSON.parse(readFileSync(join(j.dir, "manifest.json"), "utf8"));
+    expect(second.err).toContain(`the hand-over is this build: ${head}`);
+
+    const third = j.open();
+    expect(third.code, third.err).toBe(0);
+    expect(third.out).toBe("train PR #99: https://github.com/o/r/pull/99");
+    expect(j.trains()).toBe(head);
+    expect(writes().map((c) => c.slice(0, 2).join(" "))).toEqual(["pr create"]);
+    expect(writes()[0]?.slice(-2)).toEqual(["--label", "changelog-exempt"]);
+    expect(j.r.git(j.r.origin, "show", `${head}:gen/out.txt`)).toBe("regenerated");
+    expect(j.r.git(j.r.origin, "show", `${head}:src/a.ts`)).toBe("export const a = 2;");
+    // The record a landing reads is this job's own.
+    expect(parseRecord(j.r.prs[99]?.body)).toMatchObject({
+      branch: BRANCH,
+      head,
+      members: [{ number: 1 }, { number: 2 }],
+    });
+    // Pushed once: the same file again is refused.
+    expect(j.open()).toMatchObject({ code: 2, err: expect.stringContaining("is on origin already") });
+  });
+
+  it.runIf(linux)(
+    "two jobs: the same train again when nothing was regenerated, and with a union, a drop or a red main",
+    async () => {
+      await settleWorkerRpc();
+      const nothing = { files: {}, guards: { ran: 3, failures: [], unloaded: [] } };
+      const red = [{ id: 7, run_number: 7, head_sha: A, status: "completed", conclusion: "failure" }];
+      const cases: [string, TwoJobs, unknown, (j: ReturnType<typeof twoJobs>, out: string, err: string) => void][] = [
+        ["no file regenerated", {}, nothing, (_j, out) => expect(out).not.toContain("regenerated:")],
+        [
+          "both entries of a CHANGELOG",
+          { more: { 1: { "CHANGELOG.md": withEntry("- a entry") }, 2: { "CHANGELOG.md": withEntry("- b entry") } } },
+          undefined,
+          ({ r, trains }, _out, err) => {
+            expect(err).toContain("#2: resolved CHANGELOG.md (union of both sides)");
+            const text = r.git(r.origin, "show", `${trains()}:CHANGELOG.md`);
+            for (const e of ["- a entry", "- b entry"]) expect(text).toContain(e);
+          },
+        ],
+        [
+          "a member dropped",
+          { more: { 3: { "src/a.ts": "export const a = 3;\n" } } },
+          undefined,
+          ({ r, dir }, out) => {
+            expect(out).toMatch(/dropped: #3 \(hand conflicts with the train: src\/a\.ts\)/);
+            const { members } = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+            expect(members.map((m: { number: number }) => m.number)).toEqual([1, 2]);
+            expect(parseRecord(r.prs[99]?.body)).toMatchObject({ dropped: [{ number: 3 }] });
+          },
+        ],
+        [
+          "the fix of a red main",
+          { flags: ["--fixes-red-main"], mainRuns: red },
+          undefined,
+          (_j, _out, err) => expect(err).toContain("going on, as --fixes-red-main declares"),
+        ],
+      ];
+      for (const [what, over, report, also] of cases) {
+        await yieldToEventLoop();
+        const j = twoJobs(over);
+        const first = j.built(report ?? undefined);
+        expect(first.code, `${what}\n${first.err}`).toBe(0);
+        const second = j.check();
+        expect(second.code, `${what}\n${second.err}`).toBe(0);
+        expect(j.open().code, what).toBe(0);
+        expect(j.trains(), what).toBe(JSON.parse(readFileSync(join(j.dir, "manifest.json"), "utf8")).head);
+        also(j, second.out, second.err);
+      }
+      // Undeclared, the red main stops the second job as it stops the first.
+      const j = twoJobs({ mainRuns: red });
+      expect(j.built()).toMatchObject({ code: 2, err: expect.stringContaining("main is red") });
+    },
+  );
+
+  it.runIf(linux)("names a regenerated file that drift covers only in part, in the focus and in the PR's body", () => {
+    const list = { artifacts: { "gen/out.txt": "gen:x", "gen/part.md": "gen:y" }, partial: ["gen/part.md"] };
+    const j = twoJobs({
+      base: {
+        "gen/part.md": "by hand\n<!-- x -->1<!-- /x -->\n",
+        ".claude/hooks/generated-artifacts.json": JSON.stringify(list),
+      },
+    });
+    // The text outside the markers changed too: its generator would keep it.
+    const files = { "gen/out.txt": j.b64("regenerated\n"), "gen/part.md": j.b64("stolen\n<!-- x -->2<!-- /x -->\n") };
+    const first = j.built({ files, guards: j.clean });
+    const second = j.check();
+    const line = "not covered by drift: read its whole diff: gen/part.md";
+    for (const res of [first, second]) {
+      expect(res.code, res.err).toBe(0);
+      expect(res.out.split("re-review focus:")[1]?.trim().startsWith(line)).toBe(true);
+      expect(res.out).toContain("law 3: post `reviewed ");
+      expect(res.out).not.toContain("read its whole diff: gen/out.txt");
+    }
+    expect(j.open().code).toBe(0);
+    expect(String(j.r.prs[99]?.body).split("<details>")[0]).toContain(line);
+  });
+
+  it.runIf(linux)(
+    "two jobs: a PR that cannot be created leaves its body in the log and says to delete the branch",
+    () => {
+      const j = twoJobs();
+      expect(j.built().code).toBe(0);
+      expect(j.check().code).toBe(0);
+      const gh = (args: string[]) =>
+        args[1] === "create" ? { status: 1, stdout: "", stderr: "HTTP 502" } : j.fake.gh(args);
+      const res = j.run(j.second, ["--open", j.ready], { gh });
+      expect(res.code).toBe(1);
+      const { body } = JSON.parse(readFileSync(j.ready, "utf8"));
+      for (const l of body.split("\n")) expect(res.err).toContain(l);
+      expect(res.err).toContain(`before any new run, delete the branch: git push origin --delete refs/heads/${BRANCH}`);
+    },
+  );
+
+  it.runIf(linux)("two jobs: the first stops on a red guard, a failed gen:all or a report it cannot read", () => {
+    const j = twoJobs();
+    const failure = { file: "test/g.test.ts", test: "scan", message: "red", diff: "" };
+    const red = j.built({ files: {}, guards: { ran: 1, failures: [failure], unloaded: [] } });
+    expect(red).toMatchObject({ code: 2, err: expect.stringContaining("1 read-only guard test(s) fail") });
+    const odd = j.built({ files: {}, guards: { ran: 1, failures: [{ file: "../../etc/passwd" }], unloaded: [] } });
+    expect(odd).toMatchObject({ code: 1, err: expect.stringContaining("report is malformed: a guard's file") });
+    expect(j.built({ files: [] })).toMatchObject({ code: 1, err: expect.stringContaining("report is malformed") });
+    expect(existsSync(j.dir)).toBe(false);
+  });
+
+  it.runIf(linux)("two jobs: the second refuses a train that GitHub's facts no longer make", async () => {
+    await settleWorkerRpc();
+    const cases: [string, (j: ReturnType<typeof twoJobs>) => void, RegExp][] = [
+      [
+        "a pin withdrawn",
+        ({ r }) =>
+          ((r.prs[1] as Pr).comments = [
+            owner(`reviewed ${r.prs[1]?.headRefOid}`),
+            owner(`withdrawn ${r.prs[1]?.headRefOid}`),
+          ]),
+        /#1: its head was withdrawn/,
+      ],
+      [
+        "main moved",
+        ({ r }) => r.commit(r.origin, { "src/m.ts": "m\n" }, "main moves"),
+        /main moved from .* dispatch again/,
+      ],
+      ["a title changed", ({ r }) => ((r.prs[2] as Pr).title = "another title"), /not the merges made here/],
+      ["a member closed", ({ r }) => ((r.prs[2] as Pr).state = "CLOSED"), /#2: not open/],
+    ];
+    for (const [what, change, why] of cases) {
+      await yieldToEventLoop();
+      const j = twoJobs();
+      expect(j.built().code, what).toBe(0);
+      change(j);
+      const res = j.check();
+      expect(res.code, what).toBe(2);
+      expect(res.err, what).toMatch(why);
+      expect(existsSync(j.ready), what).toBe(false);
+      expect(j.trains(), what).toBe("");
+    }
+  });
+
+  it.runIf(linux)("two jobs: the second refuses everything else a hand-over could carry", async () => {
+    await settleWorkerRpc();
+    const j = twoJobs();
+    expect(j.built().code).toBe(0);
+    const { r, dir } = j;
+    const good = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
+    // The first job's machine, as a member's code that broke out of the container would find it.
+    const evil = join(r.root, "evil");
+    r.git(r.root, "clone", "-q", "-c", "core.autocrlf=false", r.origin, evil);
+    r.git(evil, "fetch", "-q", "origin", "refs/pull/1/head", "refs/pull/2/head");
+    r.git(evil, "config", "user.email", "merge-train@example.invalid");
+    r.git(evil, "config", "user.name", "merge-train");
+    r.git(evil, "fetch", "-q", join(dir, "train.bundle"), `refs/heads/${BRANCH}`);
+    const merges = r.git(evil, "rev-parse", "FETCH_HEAD~1");
+    const pins = [good.base, r.prs[1]?.headRefOid, r.prs[2]?.headRefOid] as string[];
+    const hand = (manifest: unknown, bundle?: string[]) => {
+      rmSync(dir, { recursive: true, force: true });
+      mkdirSync(dir);
+      writeFileSync(join(dir, "manifest.json"), typeof manifest === "string" ? manifest : JSON.stringify(manifest));
+      r.git(
+        evil,
+        "bundle",
+        "create",
+        "-q",
+        join(dir, "train.bundle"),
+        ...(bundle ?? [`refs/heads/${BRANCH}`]),
+        "--not",
+        ...pins,
+      );
+    };
+    /** Commit on `parent` what `change` does to its tree, and hand it over as the train. */
+    const forged = (parent: string, change: () => void, extra: string[] = []) => {
+      r.git(evil, "checkout", "-q", "-f", "--detach", parent);
+      change();
+      r.git(evil, "add", "-A", "-f");
+      r.git(evil, "commit", "-q", "--allow-empty", "-m", "chore(train): regenerate the generated artifacts", ...extra);
+      const head = r.git(evil, "rev-parse", "HEAD");
+      r.git(evil, "update-ref", `refs/heads/${BRANCH}`, head);
+      hand({ ...good, head });
+    };
+    const write = (p: string, t: string) => {
+      mkdirSync(dirname(join(evil, p)), { recursive: true });
+      writeFileSync(join(evil, p), t);
+    };
+    const refused = async (what: string, why: RegExp) => {
+      await yieldToEventLoop();
+      const res = j.check();
+      expect(res.code, `${what}\n${res.err}`).toBe(2);
+      expect(res.err, what).toMatch(why);
+      expect(existsSync(j.ready), what).toBe(false);
+      expect(j.trains(), what).toBe("");
+      // The refused check left no worktree: the next case starts clean.
+      expect(r.git(j.second, "worktree", "list").split("\n"), what).toHaveLength(1);
+    };
+
+    // What the last commit may not do.
+    const only = /not a generated artifact/;
+    forged(merges, () => write("src/a.ts", "stolen\n"));
+    await refused("a source file", only);
+    forged(merges, () => write(".github/workflows/ci.yml", "on: push\n"));
+    await refused("a workflow", only);
+    // Naming a file in the list it regenerates does not make it an artifact.
+    forged(merges, () => {
+      write(".claude/hooks/generated-artifacts.json", JSON.stringify({ artifacts: { "src/a.ts": "gen:x" } }));
+      write("src/a.ts", "stolen\n");
+    });
+    await refused("its own list", only);
+    forged(merges, () => {
+      rmSync(join(evil, "gen/out.txt"));
+      symlinkSync("../src/a.ts", join(evil, "gen/out.txt"));
+    });
+    await refused("a symlink", /something else than the plain file/);
+    forged(merges, () => {
+      write("gen/out.txt", "x\n");
+      chmodSync(join(evil, "gen/out.txt"), 0o755);
+    });
+    await refused("an executable", /something else than the plain file/);
+    forged(merges, () => {});
+    await refused("an empty commit", /changes nothing/);
+    // The artifact alone, but not the commit this build makes of it: message, or author.
+    forged(merges, () => write("gen/out.txt", "x\n"));
+    await refused("another commit of the same tree", /the hand-over's head is .* this build's is/);
+
+    // What lies under it: a change inside a merge, a commit more, or a member left out.
+    const under = /not the merges made here/;
+    forged(`${merges}~1`, () => write("gen/out.txt", "x\n"));
+    await refused("a member left out", under);
+    forged(merges, () => write("gen/out.txt", "x\n"));
+    forged("HEAD", () => write("gen/out.txt", "y\n"));
+    await refused("two commits on top", under);
+    r.git(evil, "checkout", "-q", "-f", "--detach", merges);
+    write("src/b.ts", "stolen\n");
+    r.git(evil, "commit", "-q", "-a", "--amend", "--no-edit");
+    forged("HEAD", () => write("gen/out.txt", "x\n"));
+    await refused("a merge with an extra change", under);
+
+    // The bundle and the manifest themselves.
+    r.git(evil, "update-ref", `refs/heads/${BRANCH}`, good.head);
+    r.git(evil, "update-ref", "refs/heads/extra", good.head);
+    hand(good, [`refs/heads/${BRANCH}`, "refs/heads/extra"]);
+    await refused("a second ref", /exactly the train's branch/);
+    hand({ ...good, head: merges });
+    await refused("another head", /exactly the train's branch/);
+    hand({ ...good, members: [...good.members].reverse() });
+    await refused("another order", /the hand-over holds #2/);
+    hand({ ...good, members: [{ ...good.members[0], pinned: A }, good.members[1]] });
+    await refused("another pin", /the hand-over holds #1 at a+/);
+    for (const [what, manifest] of [
+      ["not JSON", "{"],
+      ["a key more", { ...good, title: "x" }],
+      ["another repository", { ...good, repo: "o/other" }],
+      ["a branch that is none", { ...good, branch: "main" }],
+      ["a date that is none", { ...good, branch: "train/20261399-010203" }],
+      ["no member", { ...good, members: [] }],
+      ["a member's key more", { ...good, members: [{ ...good.members[0], tier: "low" }] }],
+      ["a short head", { ...good, head: "abc" }],
+    ] as [string, unknown][]) {
+      hand(manifest);
+      await refused(what, /the hand-over is refused: (?:the manifest|a member)/);
+    }
+    hand(good);
+    writeFileSync(join(dir, "more"), "");
+    await refused("a file more", /it holds/);
+    rmSync(join(dir, "more"));
+    rmSync(join(dir, "train.bundle"));
+    symlinkSync(join(evil, ".git", "config"), join(dir, "train.bundle"));
+    await refused("a link for the bundle", /not a plain file/);
+
+    // Positive control: the hand-over as it was built passes, after all of these.
+    hand(good);
+    const ok = j.check();
+    expect(ok.code, ok.err).toBe(0);
+    // main moves between the check and the push: nothing is pushed.
+    r.commit(r.origin, { "src/m.ts": "m\n" }, "main moves");
+    const moved = j.open();
+    expect(moved).toMatchObject({ code: 2, err: expect.stringContaining("nothing was pushed") });
+    expect(moved.err).toContain("the local branch and its worktree stay at ");
+    expect(j.trains()).toBe("");
+
+    // A member takes the artifact off the list: the base's list still names it, but drift would not cover it.
+    const off = JSON.stringify({ artifacts: {}, partial: [] });
+    const u = twoJobs({ more: { 1: { ".claude/hooks/generated-artifacts.json": off } } });
+    expect(u.built().code).toBe(0);
+    const unlisted = u.check();
+    expect(unlisted.code).toBe(2);
+    expect(unlisted.err).toMatch(/changes gen\/out\.txt, which its own .* no longer lists: no drift check covers it/);
+    expect(u.trains()).toBe("");
   });
 
   it("law 3 by tree, at build and again at landing: records-only main waives it; code or a regeneration does not", async () => {
@@ -1616,14 +2059,16 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     return f;
   };
 
-  it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", () => {
+  it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", async () => {
+    await settleWorkerRpc();
     const r = setup();
     r.commit(r.origin, { "test/g.test.ts": "guard\n" }, "a guard");
     r.git(r.work, "fetch", "-q", "origin");
     r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
     r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
     r.git(r.work, "checkout", "-q", "--detach");
-    const run = (failures: unknown[], flags: string[] = [], broken = false) => {
+    const run = async (failures: unknown[], flags: string[] = [], broken = false) => {
+      await yieldToEventLoop(); // each run is a build of its own
       const err: string[] = [];
       const seen: string[] = [];
       const guards = (root: string) => {
@@ -1645,23 +2090,23 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       return { code, err: err.join("\n"), seen, created: fake.calls.filter((c) => c[1] === "create").length };
     };
     const diff = '+ "a.ts:1 f"\n+ "b.ts:1 f"';
-    const red = run([{ file: "test/g.test.ts", test: "scan", message: "", diff }]);
+    const red = await run([{ file: "test/g.test.ts", test: "scan", message: "", diff }]);
     expect(red).toMatchObject({ code: 2, created: 0, seen: ["export const a = 2;\nexport const b = 2;\n"] });
     expect(red.err).toMatch(/#1 {2}src\/a\.ts:1 {2}f[\s\S]*#2 {2}src\/b\.ts:1 {2}f/);
     expect(r.git(r.origin, "branch", "--list", "train/*")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     // A failure that is all main's: stops the build, unless it is declared the fix. A member's line still stops it.
     const mains = { file: "test/g.test.ts", test: "scan", message: "", diff: '+ "test/g.test.ts:1 f"' };
-    expect(run([mains], ["--dry-run"]).code).toBe(2);
-    const fix = run([mains], ["--dry-run", "--fixes-red-main"]);
+    expect((await run([mains], ["--dry-run"])).code).toBe(2);
+    const fix = await run([mains], ["--dry-run", "--fixes-red-main"]);
     expect(fix.code, fix.err).toBe(0);
     expect(fix.err).toContain("red on main already, going on");
-    expect(run([{ ...mains, diff }], ["--dry-run", "--fixes-red-main"]).code).toBe(2);
+    expect((await run([{ ...mains, diff }], ["--dry-run", "--fixes-red-main"])).code).toBe(2);
     // Guards that throw are guards that could not run.
-    const broken = run([], ["--dry-run"], true);
+    const broken = await run([], ["--dry-run"], true);
     expect(broken.code, broken.err).toBe(0);
     expect(broken.err).toContain("no read-only guard ran (EBUSY: resource busy)");
-    expect(run([])).toMatchObject({ code: 0, created: 1 });
+    expect(await run([])).toMatchObject({ code: 0, created: 1 });
   });
 
   it("retries a read's 5xx at a build; lists an import of a file main deleted", async () => {
@@ -1717,22 +2162,24 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     }
   });
 
-  it("waits quietly", async ({ annotate }) => {
+  it("waits quietly", async () => {
     await settleWorkerRpc();
     const { r, go, err } = await builtTrain();
     // 25 polls on the same pending item: a line at the first, then every tenth; the last word lists it whole.
+    // The first poll reads everything again; the others are given its facts, as a read is dozens of git processes.
     let t = 0;
+    let reads = 0;
     const clock = {
+      reread: (facts: unknown, again: () => unknown) => (reads++ === 0 ? again() : facts),
       now: () => new Date(t),
       sleep: () => {
         t += 30_000;
       },
       wait: { intervalMs: 30_000, timeoutMs: 750_000 },
     };
-    // One synchronous call that reads git at every poll and cannot yield: flush the task updates right before it.
-    await annotate("25 polls in one synchronous call");
     expect(go(["--land", "99", "--wait"], fakeGh(r, { noChecks: true }), /$^/, 0, clock)).toBe(2);
     expect(t).toBe(750_000);
+    expect(reads).toBe(25);
     expect(WAIT_REPORT_POLLS).toBe(10);
     expect(err.filter((l) => l.includes("waiting (read every 30 s)"))).toHaveLength(3);
     expect(err.join("\n")).toContain("pending: no check-runs on the train head yet");
