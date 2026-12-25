@@ -545,6 +545,36 @@ test.describe("3D preview tab follows the editor", () => {
     await expect(notice).toBeHidden();
   });
 
+  test("a redraw with the same warning leaves the live region alone; a changed warning is said (card RM8.10b)", async ({
+    page,
+  }) => {
+    await page.goto(`/${await shareHash(JOINT_PLAN)}&edit`);
+    await expect(page.locator("#editor .cm-content")).toBeVisible();
+    await page.locator("#tab-preview3d").click();
+    const notice = page.locator("#preview3d .p3d-notice");
+    await expect(notice.locator("p")).toHaveText(`W3D_MIXED_HEIGHT_JOINT ${JOINT_MESSAGE}`);
+    /** Count what is put into the region from here on, and mark the replay on screen as the old one. */
+    await page.evaluate(() => {
+      const w = window as Marked & { __said?: number };
+      w.__said = 0;
+      new MutationObserver((records) => {
+        w.__said! += records.reduce((n, r) => n + r.addedNodes.length, 0);
+      }).observe(document.getElementById("p3d-notice")!, { childList: true, characterData: true, subtree: true });
+      w.__preview3d!.__old = true;
+    });
+    const rebuilt = () => page.evaluate(() => (window as Marked).__preview3d?.__old !== true);
+    const said = () => page.evaluate(() => (window as Window & { __said?: number }).__said);
+    // Another plan name: the replay is built again, with the same warning.
+    await setEditorSource(page, JOINT_PLAN.replace('plan "TH"', 'plan "TH again"'));
+    await expect.poll(rebuilt).toBe(true);
+    await expect(notice).toBeVisible();
+    expect(await said(), "nothing is put into the live region").toBe(0);
+    // A lower stem: other words, so they are said.
+    await setEditorSource(page, JOINT_PLAN.replace("height 2000", "height 2100"));
+    await expect(notice.locator("p")).toContainText("Wall s (2100 mm high)");
+    expect(await said()).toBe(1);
+  });
+
   test("on a plan of several storeys the combined view names each warning's storey; a storey shows only its own", async ({
     page,
   }) => {

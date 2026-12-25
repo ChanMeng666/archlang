@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - The playground keeps the plan you picked when the page is reloaded while a knob is still held (card RM2.1b). A knob moved within a quarter of a second of picking a plan cancelled that plan's save, so the reload opened the plan before it. The picked plan is now saved when the knob first moves; the knob's own value is still saved when it is let go.
+- The playground's 3D warnings on a phone held sideways no longer cover the view buttons or sit under the storey buttons, and in edit mode the view buttons no longer cover Present and the caption (card RM8.10b). A redraw that leaves the warnings as they were is no longer announced again by a screen reader.
 
 ## [1.76.0] - 2026-12-25
 

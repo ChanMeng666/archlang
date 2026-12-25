@@ -488,12 +488,15 @@ test.describe("phone layout", () => {
 
   // Card RM8.10: the 3D warnings sit above the foot's real height (it wraps at 360 px; its buttons
   // are 44 px on a coarse pointer), stay inside the stage at most 40% of its height tall, and share
-  // no pixel with the foot or the top-right group, in view mode and in edit mode.
+  // no pixel with the foot, the top-right group or the page's storey chip, in view mode and in edit
+  // mode. 740x360 is a phone on its side (card RM8.10b): one row holds the chip, the warnings and the
+  // group, whose own foot the group must clear too.
   for (const [width, height] of [
     [360, 780],
     [390, 844],
+    [740, 360],
   ] as const) {
-    test(`the 3D warnings overlap neither the foot nor the top group at ${width}x${height}, in either mode`, async ({
+    test(`the 3D warnings overlap neither the foot, the top group nor the storeys at ${width}x${height}, in either mode`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
@@ -506,8 +509,9 @@ test.describe("phone layout", () => {
         const notice = page.locator("#preview3d .p3d-notice");
         await expect(notice).toBeVisible();
         await expect(notice.locator("p")).toHaveCount(2);
-        const [n, foot, top, stage] = await Promise.all([
+        const [n, chip, foot, top, stage] = await Promise.all([
           notice.boundingBox(),
+          page.locator("#storeys").boundingBox(),
           page.locator("#preview3d .p3d-foot").boundingBox(),
           page.locator("#preview3d .p3d-top").boundingBox(),
           page.locator("#preview3d .p3d-stage").boundingBox(),
@@ -517,6 +521,10 @@ test.describe("phone layout", () => {
         expect(top, `the top group (${where})`).toBeTruthy();
         expect(overlaps(n!, foot!), `the warnings overlap the foot (${where})`).toBe(false);
         expect(overlaps(n!, top!), `the warnings overlap the top group (${where})`).toBe(false);
+        expect(chip, `the storeys (${where})`).toBeTruthy();
+        expect(overlaps(n!, chip!), `the warnings overlap the storeys (${where})`).toBe(false);
+        expect(overlaps(top!, foot!), `the top group overlaps the foot (${where})`).toBe(false);
+        expect(n!.y, `inside the stage, top (${where})`).toBeGreaterThanOrEqual(stage!.y);
         expect(n!.x, `inside the stage, left (${where})`).toBeGreaterThanOrEqual(stage!.x);
         expect(n!.x + n!.width, `inside the stage, right (${where})`).toBeLessThanOrEqual(
           stage!.x + stage!.width + 0.5,
@@ -525,6 +533,35 @@ test.describe("phone layout", () => {
       }
     });
   }
+
+  // Card RM8.10b: warnings too long for their box scroll (`data-scroll`), by touch and by keyboard;
+  // warnings that fit take neither the canvas's presses nor a tab stop.
+  test("3D warnings that overflow scroll to their last line; ones that fit are no tab stop", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto(`/${await shareHash(JOINT_ON_BOTH)}`);
+    await waitForPlan(page);
+    await page.locator("#view3d").tap();
+    const notice = page.locator("#preview3d .p3d-notice");
+    await expect(notice).toHaveAttribute("data-scroll", "");
+    await expect(notice).toHaveAttribute("tabindex", "0");
+    await expect(notice).toHaveCSS("pointer-events", "auto");
+    /** How far the last warning's end is below the box (0: it is on screen). */
+    const below = () =>
+      notice.evaluate((el) =>
+        Math.max(0, Math.round(el.lastElementChild!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom)),
+      );
+    expect(await below(), "the last warning starts out of sight").toBeGreaterThan(1);
+    await notice.focus();
+    await page.keyboard.press("End");
+    await expect.poll(below).toBeLessThanOrEqual(1);
+
+    // The same warnings in an upright phone's box: they fit, so drags go through to the canvas.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(notice).not.toHaveAttribute("data-scroll");
+    await expect(notice).not.toHaveAttribute("tabindex");
+    await expect(notice).toHaveCSS("pointer-events", "none");
+    expect(await below()).toBe(0);
+  });
 
   // Card PG5b ②: the status's live region is drawn in every layout, so an error typed in the
   // phone's Code view (where the stage, and its notice, are not drawn) is still announced.
