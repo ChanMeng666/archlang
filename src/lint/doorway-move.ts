@@ -44,6 +44,7 @@ import {
   servesSame,
   wallPosition,
 } from "./rules/openings.js";
+import { storedBehind } from "./reach-in-closet.js";
 import { approachColumns, leafColumns } from "./standing-columns.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -87,9 +88,11 @@ export function doorwayMoves(
     return { lo: Math.min(p, q), hi: Math.max(p, q) };
   };
   const furniture = on ? [] : ctx.furniture;
+  // Wherever it is moved to, what a reach-in closet behind it holds is not in its way.
+  const inWay = furniture.filter((f) => counts(f) && !storedBehind(ctx, el, rectOf(f)));
   const columns = approachColumns(ctx).standing();
   if (columns === null) return [];
-  for (const r of [...furniture.filter(counts).map(rectOf), ...columns.map((c) => c.rect)]) {
+  for (const r of [...inWay.map(rectOf), ...columns.map((c) => c.rect)]) {
     const [c0, c1] = horiz ? [r.y, r.y + r.h] : [r.x, r.x + r.w];
     if (c0 < across + reach && c1 > across - reach) ks.push(spanOf(r));
   }

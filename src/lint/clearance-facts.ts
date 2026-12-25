@@ -43,6 +43,7 @@ import {
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
 import { climbRise, endsHere } from "./shaft-neighbours.js";
+import { storedBehind } from "./reach-in-closet.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
 import { approachColumns } from "./standing-columns.js";
 import { resolveRuleset } from "./ruleset.js";
@@ -357,7 +358,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
       return { ...base, approach: null, unmeasured: "landing" };
     if (area === null) return { ...base, approach: null, unmeasured: "host" };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
-      const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
+      const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, c, rectOf(f)));
       const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
       const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {

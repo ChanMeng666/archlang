@@ -17,7 +17,7 @@
  *
  * Each row is decided by the predicate the lint rule itself calls (`rectsOverlap` on a pair
  * `collidesInPlan` says can collide, `wallIntrusionDepth` past the 30 mm slack with the wall openings
- * subtracted, `doorLandingRect` ∩ the piece, `sectorIntersectsRect` with the ruleset's
+ * subtracted, `doorLandingRect` ∩ the piece (but for what a reach-in closet holds, `storedBehind`), `sectorIntersectsRect` with the ruleset's
  * swing clearance, the stair rule's own floor `onStairZones` ∩ the piece where `zoneReads` reads
  * it, on the storey's lint context). The lint diagnostic for a code is a function of these pairs
  * (one per overlapping pair, one per colliding piece, one per door with any blocker, one per piece
@@ -40,6 +40,7 @@ import { wallIntrusionDepth } from "../../src/geometry/wall-intrusion.js";
 import type { RDoor, RFurniture, ROpening, ResolvedPlan } from "../../src/ir.js";
 import { DEFAULT_RULESET, LINT_RULES } from "../../src/lint.js";
 import { type BuildingContext, buildLintContext } from "../../src/lint/context.js";
+import { storedBehind } from "../../src/lint/reach-in-closet.js";
 import { onStairZones, zoneReads } from "../../src/lint/rules/stairs.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 
@@ -77,16 +78,20 @@ function storeyConflicts(
   // A cased opening keeps the same landing a door does (`W_DOORWAY_BLOCKED`, PS2.11e); it has no
   // swing. One wider than a doorway is a conflict only while `openingBlock` reads it blocked.
   const cased = ir.elements.filter((e): e is ROpening => e.kind === "opening");
-  const counted = furniture.filter((f) => !isServiceCounter(f.category)).map(rectOf);
+  const ctx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, building);
   for (const d of [...doors, ...cased]) {
     // A `garage` door's approach is not read (PS2.65): the car in front of it is what it is for.
     const landing =
       d.kind === "door" && d.doorKind === "garage" ? null : doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm);
     const leaves = d.kind === "door" ? doorLeaves(d) : [];
+    // What a reach-in closet holds does not block the doorway it is reached through (RM9.35).
+    const inWay = furniture.filter((f) => !storedBehind(ctx, d, rectOf(f)));
+    const counted = inWay.filter((f) => !isServiceCounter(f.category)).map(rectOf);
     const clear = d.kind === "opening" && openingBlock(d, DEFAULT_RULESET.doorwayLandingMm, counted)?.blocked === false;
     for (const f of furniture) {
       if (
         landing &&
+        inWay.includes(f) &&
         !clear &&
         !(d.kind === "opening" && isServiceCounter(f.category)) &&
         rectsOverlap(landing, rectOf(f))
@@ -97,7 +102,7 @@ function storeyConflicts(
     }
   }
   // The floor `W_FURNITURE_ON_STAIR` reads, from the rule's own context: one key per piece and stair.
-  const zones = onStairZones(buildLintContext(ir, DEFAULT_RULESET, LINT_RULES, building))?.zones ?? [];
+  const zones = onStairZones(ctx)?.zones ?? [];
   for (const f of furniture)
     for (const z of zones)
       if (zoneReads(z, f.category) && rectsOverlap(rectOf(f), z.rect)) out.add(`stair|${L}|${z.sf.v.id}|${f.id}`);

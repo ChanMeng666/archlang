@@ -55,6 +55,8 @@ export function roomBottlenecks(
   stats?: NavStats,
   /** The storey's open runs, in the order `access` was built from. Append-only. */
   openRuns: readonly AccessConnector[] = [],
+  /** The rooms, by id, that the walk enters and never crosses ({@link NavGrid.deadEnd}). Append-only. */
+  deadEnds?: ReadonlySet<string>,
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -84,6 +86,7 @@ export function roomBottlenecks(
     shafts,
     undefined,
     stats,
+    deadEnds,
   );
   if (nav.kind !== "ok") return out;
   const doorReachable = access.hasEntrance

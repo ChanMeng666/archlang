@@ -315,7 +315,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
   "furniture-budget":
-    "too many pieces of furniture on the storey to compare each with the others and the walls, so those not yet reached are not judged",
+    "too much furniture, or too many walls and doors round it, to compare it all on this storey, so the pieces not yet reached are not judged, or a reach-in closet is judged as a room to walk into",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
   "landing-door":

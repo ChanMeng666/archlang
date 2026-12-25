@@ -284,8 +284,9 @@ export function computeCirculation(
    * the two reads its rooms only), so the routes are not walked and `routes` is empty.
    * Append-only: omitting it builds the grid and walks the routes as before. `stats` counts the
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
+   * `deadEnds`: rooms, by id, that the walk from the entrance enters and never crosses ({@link NavGrid.deadEnd}).
    */
-  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats } = {},
+  share: { navCache?: NavCache; routes?: boolean; stats?: NavStats; deadEnds?: ReadonlySet<string> } = {},
   /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
   openRuns: readonly AccessConnector[] = [],
 ): CirculationModel | null {
@@ -324,6 +325,7 @@ export function computeCirculation(
     shafts,
     navCache,
     stats,
+    share.deadEnds,
   );
   if (nav.kind === "none") return null;
   // Rooms the modeled doors reach: the only ones a walkability verdict is meaningful
@@ -398,6 +400,7 @@ export function computeCirculation(
       shafts,
       undefined,
       stats,
+      share.deadEnds,
     );
     if (control.kind === "none") return [];
     const reach = reachableFromAny(control.g, control.sources);
@@ -431,6 +434,7 @@ export function computeCirculation(
         shafts,
         undefined,
         stats,
+        share.deadEnds,
       );
       if (nv.kind === "none") break;
       const reach = reachableFromAny(nv.g, nv.sources);
