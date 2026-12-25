@@ -83,7 +83,14 @@ export const furnitureOnVoid: LintRule = {
           const b = ctx.roomRects.get(x.id);
           if (b !== undefined && pointInRoomBox(centre, b) && (room === undefined || x.id < room.id)) room = x;
         }
-        const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
+        // The span is quoted from the room's own left and top (CRF3), so the same plan drawn
+        // somewhere else on the sheet reads the same hint. With no room around the gap there is
+        // nothing to measure from but the sheet.
+        const box = room ? ctx.roomRects.get(room.id) : undefined;
+        const span =
+          room && box
+            ? `${mm(r.x - box.x)}–${mm(r.x + r.w - box.x)} mm from the left of ${ctx.nameOf(room)}, ${mm(r.y - box.y)}–${mm(r.y + r.h - box.y)} mm from its top`
+            : `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const where = withStorey(room ? `in ${ctx.nameOf(room)}` : ctx.placeAt(centre), ctx);
         const what = WHAT[g.of.kind];
         const { ox, oy } = rectOverlapAmounts(foot, r);

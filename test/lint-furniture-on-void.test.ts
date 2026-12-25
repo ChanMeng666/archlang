@@ -27,8 +27,45 @@ suite("W_FURNITURE_ON_VOID", () => {
       'Furniture "sofa" stands on a void in "Living": it covers 2000 × 900 mm of the hole in this floor, and there is no floor there to stand on.',
     );
     expect(d!.message).not.toContain("`v`");
-    expect(d!.hints).toEqual(["Move or resize it so it clears `v` (x 0–3000, y 0–2500), or move the void."]);
+    expect(d!.hints).toEqual([
+      'Move or resize it so it clears `v` (0–3000 mm from the left of "Living", 0–2500 mm from its top), or move the void.',
+    ]);
     expect(src.slice(d!.span!.start, d!.span!.end)).toContain("furniture id=s sofa");
+  });
+
+  it("quotes the span from the room, so the plan drawn elsewhere on the sheet reads the same (CRF3)", () => {
+    const at = (dx: number, dy: number): string =>
+      plan(
+        `  room id=liv at (${2000 + dx},${1000 + dy}) size 6000x5000 label "Living"`,
+        `  void id=v at (${2500 + dx},${1000 + dy}) size 3000x2500`,
+        `  furniture id=s sofa at (${3000 + dx},${1500 + dy}) size 2000x900`,
+      );
+    const said = (src: string) => of(src).map((d) => [d.message, d.hints]);
+    expect(said(at(0, 0))).toEqual([
+      [
+        'Furniture "sofa" stands on a void in "Living": it covers 2000 × 900 mm of the hole in this floor, and there is no floor there to stand on.',
+        [
+          'Move or resize it so it clears `v` (500–3500 mm from the left of "Living", 0–2500 mm from its top), or move the void.',
+        ],
+      ],
+    ]);
+    for (const [dx, dy] of [
+      [20000, 0],
+      [-7500, 12350],
+      [-50, -50],
+    ] as const)
+      expect(said(at(dx, dy)), `moved by (${dx}, ${dy})`).toEqual(said(at(0, 0)));
+  });
+
+  it("a gap no room holds has only the sheet to be measured from", () => {
+    const src = plan(
+      ROOM,
+      `  void id=v at (7000,0) size 2000x2000`,
+      `  furniture id=s sofa at (7200,500) size 1500x900`,
+    );
+    expect(of(src).map((d) => d.hints)).toEqual([
+      ["Move or resize it so it clears `v` (x 7000–9000, y 0–2000), or move the void."],
+    ]);
   });
 
   it("the control: the same piece beside the void, and a piece touching its edge, are silent", () => {
@@ -59,9 +96,9 @@ suite("W_FURNITURE_ON_VOID", () => {
     );
     // `b` spans x 2500–4000, y 2000–3500: over `v` and over `v2`.
     expect(of(src).map((d) => d.hints![0]!.slice(0, 40))).toEqual([
-      "Move or resize it so it clears `v` (x 0–",
-      "Move or resize it so it clears `v` (x 0–",
-      "Move or resize it so it clears `v2` (x 3",
+      "Move or resize it so it clears `v` (0–30",
+      "Move or resize it so it clears `v` (0–30",
+      "Move or resize it so it clears `v2` (350",
     ]);
   });
 
