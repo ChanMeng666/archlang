@@ -671,6 +671,16 @@ describe("ci.yml and the proof agree", () => {
     expect(Object.fromEntries(found)).toEqual(STEP_IFS);
   });
 
+  it("the test-time budget check runs in Node 22 checks and can only warn", () => {
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const runs = yml.split(/\r?\n/).filter((l) => !/^\s*#/.test(l) && l.includes("gen-test-durations.mjs"));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatch(
+      /^ {8}run: timeout \d+ node scripts\/gen-test-durations\.mjs --check \|\| echo "::warning::[^"`$]+"$/,
+    );
+    expect(jobs.get("node-22-checks")?.steps.map((s) => s.name)).toContain("Test-time budgets (advisory)");
+  });
+
   it("only the informational benchmark may fail without failing the run", () => {
     const lenient = [...jobs.values()].filter((j) => j.keys.get("continue-on-error") === "true").map((j) => j.id);
     expect(lenient).toEqual(["bench"]);

@@ -16,7 +16,8 @@
 // Writing the repo's own table (`-o test/.durations.json`) then checks that check:quick's budget picks
 // (`BUDGET_PICKS`, scripts/gate-select.mjs) still fit on the real tree, at the table and 1.3 times it, and exits 1
 // naming each pick that no longer does: the table is written, and the budget is the owner's call.
-// `--check` alone runs that check on the current table and writes nothing.
+// `--check` alone runs that check on the current table and writes nothing; ci.yml's Node 22 checks job runs it
+// as a warning.
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -90,9 +91,9 @@ export function readRun(path) {
 
 /**
  * Check the budget picks on the tree at `root` with `table`: 0 and one line when all fit, else 1 and a line
- * per pick that no longer fits.
+ * per pick that no longer fits. `written` says whether this run wrote the table.
  */
-function budgetCheck(root, table) {
+function budgetCheck(root, table, written) {
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     cwd: root,
     encoding: "utf8",
@@ -113,7 +114,7 @@ function budgetCheck(root, table) {
   }
   for (const m of misses) console.error(`budget check: ${m}`);
   console.error(
-    "budget check: the table is written, but check:quick would cut the picks above. Raising a budget in " +
+    `budget check: ${written ? "the table is written, but " : ""}check:quick would cut the picks above. Raising a budget in ` +
       "scripts/gate-select.mjs is the owner's call; bring them this list.",
   );
   return 1;
@@ -135,7 +136,7 @@ function main(argv) {
   const root = process.cwd();
   const repoTable = resolve(root, "test", ".durations.json");
   if (check && !out && inputs.length === 0 && drop.length === 0) {
-    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")));
+    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")), false);
   }
   if (check || !out || inputs.length === 0 || drop.some((d) => !d)) {
     console.error(
@@ -164,7 +165,7 @@ function main(argv) {
   writeFileSync(out, `${JSON.stringify(table, null, 2)}\n`);
   console.log(`${runs.length} run(s)${useMedian ? ", median" : ""}: ${rows} rows, ${kept} kept, ${dropped} dropped`);
   console.log(`${Object.keys(table).length} files -> ${out}`);
-  return resolve(out) === repoTable ? budgetCheck(root, table) : 0;
+  return resolve(out) === repoTable ? budgetCheck(root, table, true) : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
