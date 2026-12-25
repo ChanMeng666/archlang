@@ -5436,9 +5436,9 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-528"></a>
 
-### RM9.528 · 三条检查对单间公寓、玻璃门和阁楼误报 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
+### RM9.528 · 五条检查对单间公寓、玻璃门、天窗和阁楼误报 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
 
-(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。
+(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。(4) 斜屋面窗 `roof_window` 不算采光，提示还说图上画不了天窗：中心落在房间上、又不是 `demolish` 的算一扇窗，提示去掉“天窗”。(5) `W_ROOM_NOT_EQUATOR_FACING`（`src/lint/rules/site.ts`）同样漏读玻璃门。
 
 **验收。** 每条先有改前误报的例子，也各有一个仍须报告的反例；语料报告的变化逐条列出。
 
@@ -5467,6 +5467,30 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 - 只差大小写的两个文件，报告只查第一个路径的作者，可能把成员的问题算到 `main` 头上（`scripts/early-tests.mjs:299-304`）：两个路径都查。
 
 **验收。** 每条先有改前失败的测试。
+
+<a id="rm9-532"></a>
+
+### RM9.532 · 从楼下来的人：屋顶露台的门和靠墙的电梯都读错了入口 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519
+
+(1) 楼上卧室有门通向屋顶露台。`W_EXTERIOR_DOOR_ONTO_ROOF` 建议画 `outdoor deck`，照做后那扇门却成了“正门”，报 `W_ENTRANCE_INTO_PRIVATE`，楼梯口的步行距离也从 2,000 变成 12,100 mm。原因：`src/analyze.ts:1005-1006` 见到任何 `outdoor` 就当作从地面进来，`privacy.ts:908-909` 又没读 `building.enteredFromBelow`。那层有楼梯通上来、门外是下层屋面时，不把它当正门。(2) 电梯总从 `bottom` 边进（`src/vertical.ts:227`）；那一边贴着墙时，楼上的通行检查不声不响地停了，覆盖率仍说查过。改用前面有地面的那一边；都没有时写进覆盖率。
+
+**验收。** 两例改前都失败；露台例照提示改后没有新警告；电梯例的镜像给出同样的结果。
+
+<a id="rm9-533"></a>
+
+### RM9.533 · 楼梯检查会被写反的 `dir` 和阁楼自己的屋面关掉 — `todo` · P2 · 0.5–1 日 · opus · 依赖无
+
+(1) 下层的楼梯写成 `dir down`，图被当作没问题，还关掉了陡度和洞口两条检查（`src/lint/rules/stairs.ts:630`、`:712`、`:1177` 只读 `dir up`）：相邻两层的下一站写着 `down` 时要报告，自动扶梯除外。(2) 阁楼自己写 `roof … ceiling` 时，楼梯口净高不查（`src/analyze/stair-headroom.ts:551` 只读从下层带上来的屋面）。同一座房子把屋面写在下层会报 1,539 mm；提示还建议把屋面写到本层，照做警告就没了。
+
+**验收。** 两例改前没有报告，改后有；两种屋面写法给出同一个净高；语料报告的变化逐条列出。
+
+<a id="rm9-534"></a>
+
+### RM9.534 · 门一开就是楼板上的洞，没有警告 — `todo` · P2 · 0.5 日 · opus · 依赖 RM9.533
+
+二层的门后面整片是 `void`（挑空），`lint` 一声不响，`describe()` 还说那间房走得到。门或门洞外侧、与洞口同宽、进深 300 mm 的一条，如果落在同一层的 `void` 里，就给一条警告。
+
+**验收。** 门外整片是洞、只有一半是洞、洞在 300 mm 以外各一例；楼梯自己的洞口不误报；语料里不新增报告，有就逐条列出。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
