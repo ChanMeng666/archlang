@@ -8,7 +8,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/aquarium.arch", "13c2b00514d66592e6abbc715d171b51aee4a3e1287105c75e49a68257df767f"], // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
   ["examples/attached.arch", "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324"],
   ["examples/bungalow.arch", "f79a98bcd55d29c332ec9e1479d5d80f9aa872d8b14d38e3019886d3275bbbee"],
-  ["examples/classroom-block.arch", "3f4240d6aa027fd72d0f3b90037a0df214f1450d499f77b18cf6fdb7e58703cc"],
+  ["examples/classroom-block.arch", "605d276f7f25a72fd0915448664c777b8704edf8690856704ff29efe54426aed"], // RM9.542: its first pupil pan stands 25 mm along its wall (was 3f4240d6)
   ["examples/clinic.arch", "bb0307e881c6a16faa2a91394a1ee7cdac093cd9b53a31589c1a2fa52d30dcd0"],
   ["examples/corner-cafe.arch", "8714677badb662380035d883bff4660c28ba487487065494058e47ad7f862b14"],
   ["examples/courtyard-family.arch", "23d176ceb64301d2362f8a0bf20827b1b7ea0aa0fc4f9eaffbf01578ee6721bd"],
