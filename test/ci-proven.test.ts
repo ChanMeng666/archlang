@@ -628,6 +628,7 @@ const STEP_IFS: Record<string, string> = (() => {
     "e2e-playground-engines: Upload Playwright report": "failure()",
     "e2e-playground: Every Playground E2E job passed": "always()",
     ...chromium("check-3d-pass"),
+    "check-3d-pass: Upload the differing replay frames": "failure()",
     "check-3d: Both check:3d passes passed": "always()",
     ...chromium("e2e-docs-shard"),
     "e2e-docs-shard: Flaky tests": flaky,
