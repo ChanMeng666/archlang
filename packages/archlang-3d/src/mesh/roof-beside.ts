@@ -38,6 +38,9 @@ export const BESIDE_ROOF = "parts beside a carried roof polygon and exposed wall
 /** The same for rooms that the planes over part of a storey leave open (card RM9.471). */
 export const BESIDE_PARTIAL_ROOF = "rooms mostly outside declared planes and exposed wall footprint";
 
+/** The ledger's row for the rooms the slab is laid over and those left to the written roofs (card RM9.574). */
+export const BESIDE_ROOMS_RULE = "roof-default-rooms";
+
 export interface BesideRoof {
   /** The areas to lay, before the roofs over them are cut out. */
   gaps: Polygon[];
@@ -118,7 +121,20 @@ export function besidePlanes(
     open.push(polygon);
   }
   if (unresolved.length) told({ rooms: unresolved, reason: "a cut does not resolve" });
-  return open.length ? { gaps: [...screened, ...open], cuts, partial: true } : undefined;
+  if (!open.length) return undefined;
+  // Which rooms the slab is for, and which the written roofs keep (card RM9.574).
+  const gaps = [...screened, ...open];
+  const laid = new Set(gaps);
+  const ids = (keeps: boolean): string[] => lv.floors.flatMap((f) => (laid.has(f.polygon) === keeps ? [f.id] : []));
+  ledger.push({
+    kind: "roof",
+    id: `L${lv.level}`,
+    field: "rooms",
+    value: { laid: ids(true), under_roof: ids(false) },
+    provenance: "derived",
+    rule: BESIDE_ROOMS_RULE,
+  });
+  return { gaps, cuts, partial: true };
 }
 
 /** How far (µm) past a wall's faces its slab is cut off, so that no cut runs along a face. */
@@ -603,6 +619,12 @@ export function layBeside(
     const laid = [...pieces, ...roofs.filter((r) => !r.planes).map((r) => outlines.get(r) as Polygon)];
     const areas = gaps.map(edged);
     const planes = roofs.flatMap((r) => (r.planes ?? []).map(ringOf));
+    // Beside planes over a part of the storey, a wall that keeps its height has no slab under a plane that comes up
+    // past the slab's underside: laid there it would go through the slope (card RM9.574). A canopy that stays under
+    // the slab cuts nothing out of it.
+    const through = partial
+      ? roofs.flatMap((r) => (r.planes ?? []).flatMap((x) => (x.z.some((h) => h > z) ? [ringOf(x)] : [])))
+      : [];
     const field = roofField(roofs);
     const corners = planes.reduce((n, p) => n + p.outer.length, 0);
     const standing = lv.walls.filter((w) => !w.heightAuthored || w.height >= lv.storeyHeight);
@@ -615,7 +637,7 @@ export function layBeside(
         const along = contact(edged(p), areas, cuts, w.thickness);
         // One the roofs do not shape keeps its slab, though it stands through the planes. One they do keeps the slab
         // over what still ends at the storey's height: past their edge, or beside a room they only lap.
-        let past = w.heightAuthored ? planes : [];
+        let past = w.heightAuthored ? planes : through;
         if (field && follows.has(w.id)) {
           if (!cuts.charge(p.outer.length * corners)) {
             omit(p);

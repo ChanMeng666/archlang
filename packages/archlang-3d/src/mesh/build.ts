@@ -137,7 +137,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { openAir } from "./open-air.js";
+import { openAir, outerRings } from "./open-air.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
@@ -436,19 +436,21 @@ interface FlatRoofPlan {
   beside?: BesideRoof;
 }
 
-/** A room screened from a carry can need its own slab regardless of the
- * half-footprint test. Keep both decisions for the cut around that slab.
- * `written`: the plan writes a roof, on whatever storey. Its outline stays whole (card RM9.547). */
-function flatRoofPlan(
-  lv: Level,
-  roofs: readonly Overhead[],
-  ledger: Assumption[],
-  written: boolean,
-): FlatRoofPlan | undefined {
+/**
+ * What of the top storey gets the assumed flat slab: what has a room and no written roof over it (card RM9.574).
+ *
+ * - No roof over the storey: its outline, less what `open-air.ts` finds open to the sky, whether a lower storey
+ *   writes a roof or none does.
+ * - Planes over it and rooms drawn: room by room (`besidePlanes`), with the walls along the rooms laid over. The
+ *   share of the filled outline that the planes cover says nothing: a walled garden is in that outline.
+ * - Planes and no room drawn: the outline outside the planes, where they cover less than half of it.
+ *
+ * A room screened from a carry can need its own slab regardless. Keep both decisions for the cut around that slab.
+ */
+function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[]): FlatRoofPlan | undefined {
   const { floors } = lv;
-  const footprint = lv.footprint.map((outer): Polygon => ({ outer }));
-  if (roofs.length === 0)
-    return { gaps: [], coverFootprint: true, ...(written ? { footprint } : outlineUnderRoof(lv, ledger)) };
+  if (roofs.length === 0) return { gaps: [], coverFootprint: true, ...outlineUnderRoof(lv, ledger) };
+  const footprint = outlineOf(lv);
   if (!roofs.some((r) => r.planes)) return undefined;
   if (roofs.some((r) => r.polygon)) {
     const beside = besideRoof(lv, roofs);
@@ -465,6 +467,13 @@ function flatRoofPlan(
       if (!cover.length || !coveredBy(polygon.outer, cover)) gaps.push(polygon);
     }
   }
+  // Half the storey is no word on the rooms of the other half (card RM9.471), nor is less than half of it on the
+  // rooms under the planes: each room says for itself (card RM9.574).
+  if (floors.length) {
+    const beside = besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
+    if (beside) return { gaps: beside.gaps, coverFootprint: false, footprint, beside };
+    return gaps.length ? { gaps, coverFootprint: false, footprint } : undefined;
+  }
   const rings = roofs.map((r) => r.ring);
   const whole = planArea(footprint);
   const share = coversShare(footprint, rings, whole * ROOF_COVERS);
@@ -478,11 +487,7 @@ function flatRoofPlan(
       provenance: "derived",
       rule: "roof-cover-unresolved",
     });
-  const coverFootprint = share.covers === false;
-  // Half the storey is no word on the rooms of the other half (card RM9.471).
-  const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
-  if (beside) return { gaps: beside.gaps, coverFootprint, footprint, beside };
-  return coverFootprint || gaps.length ? { gaps, coverFootprint, footprint } : undefined;
+  return share.covers === false ? { gaps, coverFootprint: true, footprint } : undefined;
 }
 
 /** The storey's outline without its courtyards, gardens and the walls out there (`open-air.ts`), said in the ledger. */
@@ -513,9 +518,17 @@ function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "
     );
   if (open?.unmarked.length)
     row("over_no_room", { areas: open.unmarked.length, area_mm2: mm2(planArea(open.unmarked)) }, "roof-over-no-room");
-  return open?.roofed
-    ? { footprint: open.roofed, out: open.out }
-    : { footprint: lv.footprint.map((outer) => ({ outer })) };
+  return open?.roofed ? { footprint: open.roofed, out: open.out } : { footprint: outlineOf(lv) };
+}
+
+/**
+ * The storey's outline for the assumed slab. A closed ring of walls inside the house has a ring of its own in
+ * `Level.footprint`, which lies in the house's: laid too, it would be a second slab in the first (card RM9.574).
+ * Past the allowance, which takes some thousands of rings, the rings stay as they are.
+ */
+function outlineOf(lv: Level): Polygon[] {
+  const rings = lv.footprint.length > 1 ? (outerRings(lv.footprint, new SlabCuts()) ?? lv.footprint) : lv.footprint;
+  return rings.map((outer) => ({ outer }));
 }
 
 /**
@@ -4164,12 +4177,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const besideRows: Assumption[] = [];
   const flatRoof =
     last &&
-    flatRoofPlan(
-      last,
-      roofsOver(last, scene.levels),
-      besideRows,
-      scene.levels.some((l) => l.roofs.length > 0),
-    );
+    flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),

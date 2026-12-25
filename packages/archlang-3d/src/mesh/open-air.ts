@@ -328,7 +328,7 @@ function bandsOf(
 }
 
 /** The rings that lie in no other: a courtyard's own ring of walls stands inside the house's. */
-function outerRings(rings: readonly Pt[][], cuts: SlabCuts): Pt[][] | undefined {
+export function outerRings(rings: readonly Pt[][], cuts: SlabCuts): Pt[][] | undefined {
   const read = rings.map((ring) => ({
     ring,
     plan: { outer: ring },
