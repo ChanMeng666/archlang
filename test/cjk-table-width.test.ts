@@ -333,7 +333,7 @@ it("a floor's CJK word in the LEGEND is held by its column, as a material's is",
   units mm
   legend
   ${sheet}
-  room id=a at (0,0) size 4000x3000 floor timber
+  room id=a at (0,0) size 4000x3000 floor tile
 }
 `;
   const l = drawn(src('sheet text { floor "無垢材のフローリング仕上げの床" }')).legend!;
