@@ -8,6 +8,9 @@
 // pieces, columns, stairs, lifts, floor voids and fences on it. The search is a count-bounded branch
 // and bound that keeps a lower and an upper bound, so what is not settled is said, not guessed.
 //
+// It is a plan view. Heights are not read: a circle can lie under a low sloped ceiling, a stair or a
+// worktop. Pieces that hang above the floor are named, but the plan does not say how high.
+//
 // Imports only the package root, `@chanmeng666/archlang`, and Node's own modules.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -19,12 +22,24 @@ export const PRECISION_MM = 0.1;
 /** Distance readings one circle or one area may take, and a whole run. Counts, never time. */
 export const ROOM_READS = 8_000_000;
 export const RUN_READS = 15_000_000;
-/** Categories not on the floor, or walked on. No public fact says so: this list is the script's own
- *  judgement, and `--ignore` replaces it. */
-export const NOT_IN_THE_WAY =
-  "rug carpet upper_cabinet wall_cabinet mirror range_hood wall_ac split_ac air_conditioner ac_indoor wall_art artwork painting picture".split(
+/** Categories that hang above the floor, and ones that are walked on. No public fact says so: these are
+ *  the script's own lists, and `--ignore` replaces what they leave off the floor. */
+export const ABOVE_FLOOR =
+  "upper_cabinet wall_cabinet mirror range_hood wall_ac split_ac air_conditioner ac_indoor wall_art artwork painting picture".split(
     " ",
   );
+export const NOT_IN_THE_WAY = ["rug", "carpet", ...ABOVE_FLOOR];
+/** Categories whose symbol fills the whole box the plan gives, but for its rounded corners
+ *  ({@link sureBox}). Of any other word (a round stool, an L of a sofa, a word the catalogue does not
+ *  have) the box is only what the piece fits in. The script's own list again. */
+export const FILLS_ITS_BOX =
+  `fridge refrigerator oven dishwasher washer washing_machine dryer microwave kitchen_sink sink counter worktop
+  stove hob cooktop island pantry tall_cabinet larder wine_fridge wine_cooler chest_freezer basin lavatory vanity bathtub
+  tub bath laundry_sink laundry_tub bed double_bed bunk_bed crib cot daybed day_bed hospital_bed nightstand
+  bedside_table wardrobe robe closet dresser chest_of_drawers dressing_table sofa couch loveseat sofa_2 armchair
+  chaise tv_unit coffee_table side_table end_table console_table table bench desk bookshelf bookcase shelf
+  sideboard buffet shoe_cabinet display_cabinet vitrine curio_cabinet filing_cabinet locker server_rack printer copier
+  pool_table radiator`.split(/\s+/);
 
 const hyp = Math.hypot;
 const TAU = 2 * Math.PI;
@@ -49,6 +64,13 @@ function toEdge(x, y, e) {
   return Math.min(hyp(x - a.x, y - a.y), hyp(x - b.x, y - b.y));
 }
 
+/** Which side of the line through `a` and `b` a point is on, 1 or -1, never 0: a point on the line goes
+ *  the way {@link inRegion}'s crossing test sends it, by the same sum, so the two cannot disagree. */
+function sideOf(x, y, a, b) {
+  if (a.y === b.y) return y >= a.y === b.x > a.x ? 1 : -1;
+  return x < a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y) === b.y > a.y ? 1 : -1;
+}
+
 /** Even-odd: the chords' crossings, and for an arc whether the point is between it and its chord. */
 function inRegion(x, y, edges) {
   let inside = false;
@@ -59,9 +81,9 @@ function inRegion(x, y, edges) {
     const { center: c, r, sweep, start } = e.arc;
     if (hyp(x - c.x, y - c.y) >= r) continue;
     const mid = start + sweep / 2;
-    const side = (px, py) => (b.x - a.x) * (py - a.y) - (b.y - a.y) * (px - a.x);
     const whole = Math.abs(sweep) >= TAU - 1e-9;
-    if (whole || side(x, y) * side(c.x + r * Math.cos(mid), c.y + r * Math.sin(mid)) > 0) inside = !inside;
+    if (whole || sideOf(x, y, a, b) === sideOf(c.x + r * Math.cos(mid), c.y + r * Math.sin(mid), a, b))
+      inside = !inside;
   }
   return inside;
 }
@@ -246,10 +268,12 @@ export function freeArea(ring, obstacles, meter) {
   );
   const segs = shapes.flat();
   let allowed = Math.min(meter.left, ROOM_READS);
+  // Refused work is not done, so it is not charged: the next room still has its share.
   const spend = (n) => {
+    if (n > allowed) return false;
     allowed -= n;
     meter.left -= n;
-    return allowed >= 0;
+    return true;
   };
   if (!spend((segs.length * segs.length) / 2)) return null;
   const xs = segs.flatMap(([a, b]) => [a.x, b.x]);
@@ -296,22 +320,31 @@ const rectEdges = ({ x, y, w, h }) =>
 
 // ── The facts.
 
+/** The part of a piece's box its symbol surely covers: less 20 mm, or a twentieth of its short side, all
+ *  round for rounded corners. `null` where the category says nothing of the outline. */
+function sureBox(category, { x, y, w, h }) {
+  if (!FILLS_ITS_BOX.includes(category)) return null;
+  const i = Math.max(20, Math.min(w, h) / 20);
+  return w > 2 * i && h > 2 * i ? { x: x + i, y: y + i, w: w - 2 * i, h: h - 2 * i } : null;
+}
+
 const box = (at, size) => ({ x: at.x, y: at.y, w: size.w, h: size.h });
 
 /** What stands on a storey's floor, and what the doors sweep. */
 function storeyObstacles(summary, ir, ignore) {
   const solids = [];
+  const above = [];
   const notCounted = [];
-  const unsized = [];
-  const add = (kind, id, rect) => {
-    if (Number.isFinite(rect.w) && Number.isFinite(rect.h)) solids.push({ kind, id, rect });
-    else unsized.push(id);
-  };
+  const add = (kind, id, rect) => solids.push({ kind, id, rect });
   for (const e of ir.elements) {
     if (e.kind === "furniture") {
-      if (ignore.has(e.category)) notCounted.push(e.id);
-      else add("furniture", e.id, box(e.at, e.size));
-    } else if (e.kind === "column") add("column", e.id, box(e.at, e.size ?? {}));
+      const piece = { kind: "furniture", id: e.id, rect: box(e.at, e.size) };
+      if (!ignore.has(e.category)) solids.push({ ...piece, sure: sureBox(e.category, piece.rect) });
+      else {
+        notCounted.push(e.id);
+        if (ABOVE_FLOOR.includes(e.category)) above.push(piece);
+      }
+    } else if (e.kind === "column") add("column", e.id, box(e.at, e.size));
     else if (e.kind === "fence") {
       const edges = loop(e.points).slice(0, e.closed ? undefined : -1);
       solids.push({ kind: "fence", id: e.id, thin: true, edges });
@@ -347,8 +380,8 @@ function storeyObstacles(summary, ir, ignore) {
       swings.push({ kind: "swing", id: d.id, edges });
     }
   }
-  for (const o of [...solids, ...swings]) o.box = o.rect ?? boxOf(o.edges);
-  return { solids, swings, notCounted, unsized, noSwing };
+  for (const o of [...solids, ...above, ...swings]) o.box = o.rect ?? boxOf(o.edges);
+  return { solids, above, swings, notCounted, noSwing };
 }
 
 /** Is `p` within `tol` of the endless line through `a` and `b`? */
@@ -369,19 +402,39 @@ function openEdgeLength(ring, room, walls, meter) {
     ...(room.floor_arcs ?? []),
   ];
   let open = 0;
+  // The part of a run `length` long that no span covers.
+  const bare = (length, spans) => {
+    let end = 0;
+    let left = 0;
+    for (const [from, to] of spans.sort((m, n) => m[0] - n[0])) {
+      if (from > end) left += Math.min(from, length) - Math.min(end, length);
+      end = Math.max(end, to);
+    }
+    return left + Math.max(0, length - end);
+  };
+  const beside = (o, c) => hyp(o.x - c.x, o.y - c.y) < CLOSE;
   for (const e of ring) {
+    meter.left -= outline.length + curves.length;
     if (e.t === "arc") {
-      const { center: c, r, sweep } = e.arc;
-      const same = (o) => {
-        const m = o.center ?? { x: o.cx, y: o.cy };
-        return hyp(m.x - c.x, m.y - c.y) < CLOSE && Math.abs(o.r - r) < CLOSE;
-      };
-      if (curves.some(same)) open += r * Math.abs(sweep);
+      const { center: c, r, sweep, start } = e.arc;
+      if (!curves.some((o) => beside(o.center ?? { x: o.cx, y: o.cy }, c) && Math.abs(o.r - r) < CLOSE)) continue;
+      // The parts of the arc a concentric wall runs along, as turns from its start.
+      const turn = Math.abs(sweep);
+      const faced = [];
+      for (const w of walls) {
+        meter.left -= w.arcs?.length ?? 0;
+        for (const a of w.arcs ?? []) {
+          if (!a || !beside(a.center, c) || Math.abs(a.r - r) > w.thickness / 2 + CLOSE) continue;
+          const first = a.sweep * sweep > 0 ? a.start : a.start + a.sweep;
+          const from = ((((first - start) * Math.sign(sweep)) % TAU) + TAU) % TAU;
+          faced.push([from, from + Math.abs(a.sweep)], [from - TAU, from - TAU + Math.abs(a.sweep)]);
+        }
+      }
+      open += r * bare(turn, faced);
       continue;
     }
     const length = hyp(e.b.x - e.a.x, e.b.y - e.a.y);
     if (length < CLOSE) continue;
-    meter.left -= outline.length;
     const mid = { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 };
     const on = outline.some((p, i) => {
       const q = outline[(i + 1) % outline.length];
@@ -400,14 +453,58 @@ function openEdgeLength(ring, room, walls, meter) {
         if (onLine(p, e.a, e.b, reach) && onLine(q, e.a, e.b, reach)) faced.push([t(p), t(q)].sort((m, n) => m - n));
       });
     }
-    let end = 0;
-    for (const [from, to] of faced.sort((m, n) => m[0] - n[0])) {
-      if (from > end) open += Math.min(from, length) - Math.min(end, length);
-      end = Math.max(end, to);
-    }
-    open += Math.max(0, length - end);
+    open += bare(length, faced);
   }
-  return open;
+  return open < CLOSE ? 0 : open;
+}
+
+/**
+ * The ways through a room's walls, `{ width, because }`: doorways and cased openings, those that touch
+ * on one wall taken as one, and last its bare edge, which may run on into the widest of them.
+ */
+function waysThrough(ir, summary, room, open, meter) {
+  meter.left -= ir.elements.length;
+  const ids = new Set(
+    [...summary.doors, ...summary.openings].filter((o) => o.between?.includes(room.id)).map((o) => o.id),
+  );
+  const spans = new Map();
+  for (const e of ir.elements) {
+    if ((e.kind !== "door" && e.kind !== "opening") || !ids.has(e.id)) continue;
+    const { a, b, wallId, index, arc } = e.host ?? {};
+    // On a curve the middle is placed by its angle; off a wall it stands alone.
+    const at = !a
+      ? 0
+      : arc
+        ? (((((Math.atan2(e.at.y - arc.center.y, e.at.x - arc.center.x) - arc.start) * Math.sign(arc.sweep)) % TAU) +
+            TAU) %
+            TAU) *
+          arc.r
+        : ((e.at.x - a.x) * (b.x - a.x) + (e.at.y - a.y) * (b.y - a.y)) / hyp(b.x - a.x, b.y - a.y);
+    const key = a ? `${wallId} ${index}` : e.id;
+    const because = e.kind === "door" ? "doorway" : "floor-goes-on";
+    spans.set(key, [...(spans.get(key) ?? []), { from: at - e.width / 2, to: at + e.width / 2, because: [because] }]);
+  }
+  const ways = [];
+  for (const list of spans.values()) {
+    let last;
+    for (const s of list.sort((p, q) => p.from - q.from)) {
+      if (last && s.from <= last.to + 1) {
+        last.to = Math.max(last.to, s.to);
+        last.because = [...new Set([...last.because, ...s.because])];
+      } else {
+        ways.push(s);
+        last = s;
+      }
+    }
+  }
+  const out = ways.map((s) => ({ width: s.to - s.from, because: s.because }));
+  if (open > 0) {
+    out.push({ width: open, because: ["floor-goes-on"] });
+    const wide = out.slice(0, -1).reduce((m, o) => (o.width > m.width ? o : m), { width: 0, because: [] });
+    if (wide.width > 0)
+      out.push({ width: open + wide.width, because: [...new Set(["floor-goes-on", ...wide.because])] });
+  }
+  return out;
 }
 
 // ── The answer.
@@ -422,31 +519,50 @@ const bounds = (c) => ({
 
 /** Does a circle of diameter `d` fit: true, false, or null where the search stopped too early. */
 function fits(c, d) {
-  if (c.low >= d) return true;
+  if (c.low >= d - 1e-6) return true;
   if (c.high < d - 1e-6) return false;
   return c.high - c.low <= PRECISION_MM ? true : null;
 }
 
-/**
- * One assumed diameter against one room. `gap` is the widest place where the floor may go on past
- * the room: a circle can bulge through it by at most its own segment on that chord, so a room that
- * is short by more than twice that is short whatever lies beyond.
- */
-function verdict(d, clear, withSwings, gap, unread) {
-  const swung = fits(withSwings, d);
-  const bare = fits(clear, d);
-  if (unread.length > 0) return { diameter_mm: d, result: "unknown", because: ["obstacle-without-size"] };
-  if (swung === true) return { diameter_mm: d, result: "fits", because: [] };
-  if (bare === true && swung === false) return { diameter_mm: d, result: "depends", because: ["door-swing"] };
-  if (bare !== false) return { diameter_mm: d, result: "unknown", because: ["search-stopped"] };
+/** How far a circle of diameter `d` can reach out through a gap: its own segment on that chord. */
+function reachOut(d, gap) {
   const r = d / 2;
-  const bulge = gap >= d ? r : r - Math.sqrt(r * r - (gap * gap) / 4);
-  if (gap > 0 && clear.high >= d - 2 * bulge) return { diameter_mm: d, result: "unknown", because: ["floor-goes-on"] };
-  return { diameter_mm: d, result: "does-not-fit", because: [] };
+  return gap >= d ? r : r - Math.sqrt(r * r - (gap * gap) / 4);
+}
+
+/**
+ * One assumed diameter against one room. `room.clear` leaves the pieces out, `room.swung` the door
+ * swings too. `room.sure()` keeps only what surely stands there, and `room.under(swings)` also leaves out what
+ * hangs above; both search only when asked.
+ *
+ * A room is said not to hold the circle only when no missing fact could change it. Shrunk by what it
+ * reaches out through the widest way, a circle that fits with the ways open fits the room itself.
+ */
+function verdict(d, room) {
+  const say = (result, ...because) => ({ diameter_mm: d, result, because });
+  const swung = fits(room.swung, d);
+  const bare = fits(room.clear, d);
+  if (swung === true) return say("fits", ...(fits(room.under(true), d) === true ? [] : ["piece-above-floor"]));
+  if (bare === true && swung === false)
+    return say("depends", "door-swing", ...(fits(room.under(false), d) === true ? [] : ["piece-above-floor"]));
+  if (bare !== false) return say("unknown", "search-stopped");
+  const least = (way) => d - 2 * reachOut(d, way.width) - 1e-6;
+  const widest = room.ways.reduce((m, w) => (w.width > m.width ? w : m), { width: 0, because: [] });
+  const sure = room.sure();
+  if (sure.high < least(widest)) return say("does-not-fit");
+  const alone = fits(sure, d);
+  const because = [];
+  if (alone !== false || room.clear.high < least(widest)) because.push("furniture-measured-as-box");
+  if (alone === null) because.push("search-stopped");
+  if (alone === false || room.clear.high >= least(widest)) {
+    const by = (c) => room.ways.find((w) => c.high >= least(w));
+    because.push(...(by(room.clear) ?? by(sure)).because);
+  }
+  return say("unknown", ...because);
 }
 
 function storeyRooms(level, summary, ir, diameters, ignore, meter) {
-  const { solids, swings, notCounted, unsized, noSwing } = storeyObstacles(summary, ir, ignore);
+  const { solids, above, swings, notCounted, noSwing } = storeyObstacles(summary, ir, ignore);
   const rings = new Map((summary.quantities?.rooms ?? []).map((r) => [r.id, r]));
   const rooms = summary.rooms.map((room) => {
     const q = rings.get(room.id);
@@ -455,44 +571,62 @@ function storeyRooms(level, summary, ir, diameters, ignore, meter) {
     const ring = q.net_floor_rings.flat();
     if (ring.length === 0) return missing("net-floor-rings: empty");
     const around = boxOf(ring);
-    meter.left -= solids.length + swings.length;
+    meter.left -= solids.length + above.length + swings.length;
     if (meter.left <= 0) return missing("run-allowance");
     const on = solids.filter((o) => meets(o.box, around) || o.thin);
     const swept = swings.filter((o) => meets(o.box, around));
+    const over = above.filter((o) => meets(o.box, around));
     const open = openEdgeLength(ring, room, ir.walls, meter);
-    const cased = (summary.openings ?? [])
-      .filter((o) => o.between?.includes(room.id))
-      .reduce((widest, o) => Math.max(widest, o.width), 0);
+    const ways = waysThrough(ir, summary, room, open, meter);
     if (meter.left <= 0) return missing("run-allowance");
     const clear = largestCircle(ring, on, meter);
-    const withSwings = swept.length > 0 ? largestCircle(ring, [...on, ...swept], meter) : clear;
+    const swung = swept.length > 0 ? largestCircle(ring, [...on, ...swept], meter) : clear;
     const area = freeArea(ring, on, meter);
-    meter.left -= on.length * ring.length;
+    const found = {};
+    const once = (key, search) => () => (found[key] ??= search());
+    const sure = once("sure", () => {
+      if (!on.some((o) => o.kind === "furniture")) return clear;
+      const known = on.flatMap((o) => (o.kind !== "furniture" ? [o] : o.sure ? [{ ...o, rect: o.sure }] : []));
+      return largestCircle(ring, known, meter);
+    });
+    const under = (withSwings) =>
+      over.length === 0
+        ? withSwings
+          ? swung
+          : clear
+        : once(`under ${withSwings}`, () =>
+            largestCircle(ring, [...on, ...over, ...(withSwings ? swept : [])], meter),
+          )();
+    const assumed = diameters.map((d) => verdict(d, { clear, swung, sure, under, ways }));
+    const reaching = (list) => list.filter((o) => touches(o, ring, meter));
     return {
       id: room.id,
       measured: true,
       net_area_m2: room.net_area_m2,
       free_area_m2: area === null ? null : Math.round(area / 1e4) / 100,
-      largest_circle: { doors_not_counted: bounds(clear), clear_of_door_swings: bounds(withSwings) },
-      obstacles: on.filter((o) => toRing(o, ring)).map((o) => ({ kind: o.kind, id: o.id })),
+      ...(ring.some((e) => e.t === "arc") ? { free_area_is_approximate: true } : {}),
+      largest_circle: { doors_not_counted: bounds(clear), clear_of_door_swings: bounds(swung) },
+      obstacles: reaching(on).map((o) => ({ kind: o.kind, id: o.id })),
+      above_floor: reaching(over).map((o) => o.id),
       open_edge_mm: Math.round(open),
-      widest_cased_opening_mm: cased,
-      assumed: diameters.map((d) => verdict(d, clear, withSwings, Math.max(open, cased), unsized)),
+      assumed,
     };
   });
-  return { level, rooms, missing: { not_counted: notCounted, without_size: unsized, doors_without_a_swing: noSwing } };
+  return { level, rooms, missing: { not_counted: notCounted, doors_without_a_swing: noSwing } };
 }
 
 /** Does an obstacle reach a room's floor (its box only came near)? A corner of one inside the other,
  *  or two edges that cross. */
-function toRing(o, ring) {
+function touches(o, ring, meter) {
   const edges = o.rect ? rectEdges(o.rect) : o.edges;
   const of = (e) => (e.t === "line" ? [(e.a.x + e.b.x) / 2, (e.a.y + e.b.y) / 2] : [e.arc.a.x, e.arc.a.y]);
   const pieces = edges.flatMap(chords);
+  const walls = ring.flatMap(chords);
+  meter.left -= 2 * edges.length * ring.length + pieces.length * walls.length;
   return (
     edges.some((e) => inRegion(...of(e), ring)) ||
     (!o.thin && ring.some((e) => inRegion(...of(e), edges))) ||
-    ring.flatMap(chords).some(([a, b]) => pieces.some(([c, d]) => cross(a, b, c, d)))
+    walls.some(([a, b]) => pieces.some(([c, d]) => cross(a, b, c, d)))
   );
 }
 
@@ -531,8 +665,9 @@ export function turningSpace(source, diameters, options = {}) {
 const USAGE =
   "usage: node turning_space.mjs <plan.arch> --diameter <mm> [--diameter <mm>]... [--ignore <category,...>]\n";
 
-/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code. The code
- *  says whether the rooms were measured, never whether a circle fits. */
+/** The command: `args` are its arguments, `out`/`err` write text; returns the exit code: 0 the plan
+ *  was read (a room can still be `measured: false`), 1 it does not compile, 2 a usage error. It never
+ *  says whether a circle fits. */
 export function main(args, out, err) {
   const files = [];
   const diameters = [];

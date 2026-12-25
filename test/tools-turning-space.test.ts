@@ -2,13 +2,13 @@
  * The turning-space sample (`tools/turning-space/`, card RM1.7): the largest circle on a room's free floor
  * against assumed diameters, from public facts only. Held here: the boundary cases of both assumed
  * diameters, circles worked out on paper, a second search by brute force, the same answer in every
- * frame and on every storey, `unknown` where a fact is missing, and bounds that stay true when the
- * search is cut short.
+ * frame and on every storey, a centre on an arc's chord, `unknown` where a fact is missing, the script's
+ * own lists against the catalogue and the drawing, and bounds that stay true when the search is cut short.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { CATALOG_CATEGORIES, isOverhead, isUnderlay } from "../src/fixtures-catalog.js";
-import { describe, makeVirtualWorld } from "../src/index.js";
+import { describe, makeVirtualWorld, resolvePlan, toScene } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import * as tool from "../tools/turning-space/turning_space.mjs";
 
@@ -22,10 +22,12 @@ type Room = {
   free_area_m2: number | null;
   largest_circle: { doors_not_counted: Bounds; clear_of_door_swings: Bounds };
   obstacles: { kind: string; id: string }[];
+  above_floor: string[];
+  free_area_is_approximate?: boolean;
   open_edge_mm: number;
   assumed: Row[];
 };
-type Missing = { not_counted: string[]; without_size: string[]; doors_without_a_swing: string[] };
+type Missing = { not_counted: string[]; doors_without_a_swing: string[] };
 type Result = { ok: boolean; errors?: unknown[]; storeys: { level: number; rooms: Room[]; missing: Missing }[] };
 type Rect = { x: number; y: number; w: number; h: number };
 type Pt = { x: number; y: number };
@@ -57,6 +59,18 @@ suite("the boundary cases, for two assumed diameters", () => {
   it("are one plan with one number changed", () => {
     const [a, b] = files.map(([d, s]) => s.replaceAll(new RegExp(`(?<!edges-)\\b${d}\\b`, "g"), "D"));
     expect(a).toBe(b);
+  });
+
+  it("each plan against the other's diameter", () => {
+    const at = (d: number, other: number): string[] =>
+      turningSpace(read(`example/edges-${d}.arch`), [other]).storeys[0]!.rooms.map(answer);
+    // Nothing made for 1400 holds 1600: the table's place is 1312 wide, the open rooms may go on.
+    const open = ["unknown floor-goes-on", "unknown floor-goes-on"];
+    const no = "does-not-fit";
+    expect(at(1400, 1600)).toEqual([no, no, no, no, no, "unknown doorway", ...open]);
+    // All made for 1600 holds 1400 but where the door swings.
+    const yes = "fits";
+    expect(at(1600, 1400)).toEqual([yes, yes, yes, yes, yes, "depends door-swing", yes, yes]);
   });
 
   it.each(files)("%i: each room answers as worked out on paper", (d, source) => {
@@ -131,6 +145,38 @@ suite("the circle", () => {
     holds(first(plan(bent)).largest_circle.doors_not_counted, 1000);
   });
 
+  it("a centre on an arc's chord, upright, level or slanted, bulging out or in", () => {
+    // Plan axes swapped, an upright chord is a level one, and the arc turns the other way.
+    for (const swap of [false, true]) {
+      const p = (x: number, y: number): string => (swap ? `(${y},${x})` : `(${x},${y})`);
+      const piece = (x: number, y: number, w: number, h: number): string =>
+        swap ? ` furniture table at (${y},${x}) size ${h}x${w}` : ` furniture table at (${x},${y}) size ${w}x${h}`;
+      const [out, into] = swap ? ["ccw", "cw"] : ["cw", "ccw"];
+      const bulge = `${p(0, 0)} ${p(4500, 0)} arc ${p(4500, 3000)} radius 1500 ${out} ${p(0, 3000)}`;
+      const full = first(plan(` room id=r polygon ${bulge}\n${piece(0, 0, 2250, 3000)}\n${piece(5250, 0, 750, 3000)}`));
+      holds(full.largest_circle.doors_not_counted, 3000);
+      // A half disc cut out of a square: tangent to it and to two faces, r² - 12000 r + 9e6 = 0.
+      const cut = first(
+        plan(
+          ` room id=r polygon ${p(0, 0)} ${p(3000, 0)} ${p(3000, 3000)} ${p(0, 3000)} arc ${p(0, 0)} radius 1500 ${into}`,
+        ),
+      );
+      holds(cut.largest_circle.doors_not_counted, 2 * (6000 - Math.sqrt(27e6)));
+      expect(cut.free_area_m2).toBeCloseTo(9 - (Math.PI * 1.5 ** 2) / 2, 1);
+      expect(cut.free_area_is_approximate).toBe(true);
+    }
+    // A half disc on a chord of 3-4-5, with a triangle on its other side whose corner is on the circle.
+    const slant = first(plan(" room id=r polygon (0,0) (2400,1200) (1800,2400) arc (0,0) radius 1500 cw"));
+    const mirror = first(plan(" room id=r polygon (0,0) (1200,2400) (2400,1800) arc (0,0) radius 1500 ccw"));
+    expect(slant.largest_circle.doors_not_counted.high_mm).toBeCloseTo(
+      mirror.largest_circle.doors_not_counted.high_mm,
+      0,
+    );
+    // At least the half disc's own 1500, never the whole disc's 3000.
+    expect(slant.largest_circle.doors_not_counted.low_mm).toBeGreaterThan(1500);
+    expect(slant.largest_circle.doors_not_counted.high_mm).toBeLessThan(3000);
+  });
+
   it("any frame: a door, a piece and an L turned and mirrored", () => {
     const at = (frame: string): Room =>
       first(
@@ -188,7 +234,73 @@ suite("what stands on the floor", () => {
     const source = walled(2000, 2000, " furniture rug id=mat at (500,500) size 1000x1000");
     expect(answer(first(source))).toBe("fits");
     expect(turningSpace(source, [1400]).storeys[0]!.missing.not_counted).toEqual(["mat"]);
-    expect(answer(first(source, [1400], { ignore: [] }))).toBe("does-not-fit");
+    // Counted, a rug is a piece whose outline the script does not know.
+    expect(answer(first(source, [1400], { ignore: [] }))).toBe("unknown furniture-measured-as-box");
+  });
+
+  it("a piece that hangs above the floor is named, and is a reason only where it matters", () => {
+    const kitchen = (w: number): Room => first(walled(w, 3000, " furniture wall_cabinet id=up at (0,0) size 350x3000"));
+    expect(kitchen(1500).above_floor).toEqual(["up"]);
+    expect(answer(kitchen(1500))).toBe("fits piece-above-floor");
+    expect(answer(kitchen(1750))).toBe("fits");
+    const door = " door at (700,1750) width 900 wall w swing in";
+    const both = walled(1400, 1700, `${door}\n furniture mirror id=m at (0,0) size 50x1700`);
+    expect(answer(first(both))).toBe("depends door-swing piece-above-floor");
+  });
+
+  it("the categories said to fill their box are drawn so", () => {
+    type P = { x: number; y: number };
+    type Edge = { t: string; to: P; center: P; r: number; sweep: number };
+    type Prim = { t: string; pts?: P[]; loops?: { start: P; edges: Edge[] }[] };
+    const outline = (p: Prim): P[] => {
+      if (p.t === "polygon") return p.pts!;
+      if (p.t !== "path" || p.loops!.length !== 1) return [];
+      const [{ start, edges }] = p.loops as [{ start: P; edges: Edge[] }];
+      // A corner's arc goes in by its middle: its chords lie inside it, so this never flatters.
+      return [
+        start,
+        ...edges.flatMap((e, i) => {
+          if (e.t !== "arc") return [e.to];
+          const a = i ? edges[i - 1]!.to : start;
+          const m = { x: (a.x + e.to.x) / 2 - e.center.x, y: (a.y + e.to.y) / 2 - e.center.y };
+          const k = e.r / Math.hypot(m.x, m.y);
+          return [{ x: e.center.x + m.x * k, y: e.center.y + m.y * k }, e.to];
+        }),
+      ];
+    };
+    const inside = (q: P, ring: P[]): boolean =>
+      ring.reduce((k, a, i) => {
+        const b = ring[(i + 1) % ring.length]!;
+        const x = a.x + ((q.y - a.y) * (b.x - a.x)) / (b.y - a.y);
+        return a.y > q.y !== b.y > q.y && q.x < x ? !k : k;
+      }, false);
+    const fills = (c: string, w: number, h: number): boolean => {
+      const i = Math.max(20, Math.min(w, h) / 20);
+      const at = (n: number, side: number): number => i + (n / 10) * (side - 2 * i);
+      const rim = Array.from({ length: 11 }, (_, n) => [
+        { x: at(n, w), y: i },
+        { x: at(n, w), y: h - i },
+        { x: i, y: at(n, h) },
+        { x: w - i, y: at(n, h) },
+      ]).flat();
+      const { ir } = resolvePlan(plan(` furniture ${c} at (0,0) size ${w}x${h}`));
+      return toScene(ir!).nodes.some((n) => {
+        const ring = n.paint?.fill && n.paint.fill !== "none" ? outline(n.prim as unknown as Prim) : [];
+        return ring.length > 0 && rim.every((q) => inside(q, ring));
+      });
+    };
+    const list = tool.FILLS_ITS_BOX as string[];
+    const sizes = [
+      [400, 400],
+      [1000, 600],
+      [600, 1000],
+      [2400, 700],
+      [1800, 2000],
+    ] as const;
+    const wrong = list.filter((c) => !CATALOG_CATEGORIES.includes(c) || !sizes.every(([w, h]) => fills(c, w, h)));
+    expect(wrong).toEqual([]);
+    // The check can say no.
+    for (const c of ["sofa_l", "dining_table", "stool", "wc"]) expect([c, fills(c, 1000, 600)]).toEqual([c, false]);
   });
 
   it("overlapping pieces are taken off the area once, and only inside the room", () => {
@@ -208,13 +320,63 @@ suite("what stands on the floor", () => {
 });
 
 suite("where a fact is missing", () => {
-  it("a cased opening leaves a room open only as far as a circle could reach through it", () => {
+  it("a piece whose outline is not its box cannot say no; one that fills its box can", () => {
+    // The drawn L is 896 deep: 1704 x 1504 is free beside its return, though the box leaves 800.
+    const room = (c: string): Room => first(walled(2600, 2400, ` furniture ${c} at (0,0) size 2600x1600`));
+    expect(answer(room("sofa_l"))).toBe("unknown furniture-measured-as-box");
+    expect(answer(room("bed"))).toBe("does-not-fit");
+    // 1390 beside a bed's box: its rounded corners may lend the last 10.
+    expect(answer(first(walled(2600, 2010, " furniture bed at (0,0) size 2600x620")))).toBe(
+      "unknown furniture-measured-as-box",
+    );
+    // Too narrow with nothing in it: no outline can change that.
+    expect(answer(first(walled(1300, 3000, " furniture sofa_l at (0,0) size 1300x800")))).toBe("does-not-fit");
+    // Neither the outline nor the doorway is enough, but the two together may be.
+    const both = walled(
+      1300,
+      2400,
+      " furniture sofa_l at (0,0) size 1300x1600\n door at (1350,2000) width 900 wall w swing out",
+    );
+    expect(answer(first(both))).toBe("unknown furniture-measured-as-box doorway");
+  });
+
+  it("a hall too full to cut up leaves the next room its share", () => {
+    const chairs = Array.from(
+      { length: 2750 },
+      (_, i) => ` furniture chair at (${(i % 55) * 600},${Math.floor(i / 55) * 600}) size 400x400`,
+    );
+    const source = plan(
+      ` room id=hall at (0,0) size 34000x31000\n room id=lobby at (40000,0) size 3000x3000\n${chairs.join("\n")}`,
+    );
+    const [hall, lobby] = turningSpace(source, [1400]).storeys[0]!.rooms;
+    expect(hall!.free_area_m2).toBeNull();
+    expect([lobby!.measured, lobby!.free_area_m2, answer(lobby!)]).toEqual([true, 9, "fits"]);
+  }, 30_000);
+
+  it("a curved edge is open where no concentric wall runs along it", () => {
+    const room = " room id=r circle at (5000,5000) radius 3000";
+    const wall = (arcs: string): string => `${room}\n wall exterior thickness 100 { (1950,5000) ${arcs} }`;
+    const upper = "arc (8050,5000) radius 3050 cw";
+    const round = Math.PI * 3000;
+    expect(first(plan(room)).open_edge_mm).toBe(Math.round(2 * round));
+    expect(Math.abs(first(plan(wall(upper))).open_edge_mm - round)).toBeLessThan(120);
+    expect(first(plan(wall(`${upper} arc (1950,5000) radius 3050 cw`))).open_edge_mm).toBe(0);
+  });
+
+  it("a cased opening or a doorway leaves a room open only as far as a circle could reach through it", () => {
     // Through 800 a circle of 1400 reaches 700 - sqrt(700² - 400²) = 125.54: 1148.9 is the limit.
     const room = (w: number, what: string, how = ""): Room =>
       first(walled(w, 3000, ` ${what} at (${w + 50},1500) width 800 wall w ${how}`));
     expect(answer(room(1149, "opening"))).toBe("unknown floor-goes-on");
     expect(answer(room(1148, "opening"))).toBe("does-not-fit");
-    expect(answer(room(1149, "door", "swing out"))).toBe("does-not-fit");
+    // So does a doorway: nothing says how deep it is, or what is past it.
+    expect(answer(room(1149, "door", "swing out"))).toBe("unknown doorway");
+    expect(answer(room(1148, "door", "swing out"))).toBe("does-not-fit");
+    // Two doors of 400 that touch are one way of 800. Apart, each lets out only 29 mm.
+    const two = (y: number): string =>
+      ` door at (1199,1300) width 400 wall w swing out\n door at (1199,${y}) width 400 wall w swing out`;
+    expect(answer(first(walled(1149, 3000, two(1700))))).toBe("unknown doorway");
+    expect(answer(first(walled(1149, 3000, two(1900))))).toBe("does-not-fit");
   });
 
   it("a wall that stops short leaves the rest of the edge open; a wall outside the outline does not", () => {
@@ -244,11 +406,11 @@ suite("where a fact is missing", () => {
       expect(b.low_mm).toBeLessThanOrEqual(f.high_mm);
       expect(b.high_mm).toBeGreaterThanOrEqual(f.low_mm);
       r.assumed.forEach((a, i) => {
-        if (a.result === "unknown") seen.add(a.because.join());
+        if (a.result === "unknown") for (const b of a.because) seen.add(b);
         else expect(a.result).toBe(full.assumed[i]!.result);
       });
     }
-    expect([...seen].sort()).toEqual(["run-allowance", "search-stopped"]);
+    expect([...seen].sort()).toEqual(expect.arrayContaining(["run-allowance", "search-stopped"]));
   });
 });
 
@@ -295,7 +457,7 @@ suite("the program", () => {
       [file, "--nope", "--diameter", "9"],
     ])
       expect(run(...args)[0], args.join(" ")).toBe(2);
-    const [code, out, err] = run(file, "--diameter", "1400", "--ignore", "dining_table");
+    const [code, out, err] = run(file, "--diameter", "1400", "--ignore", "island");
     expect([code, err]).toEqual([0, ""]);
     const rooms = (JSON.parse(out) as Result).storeys[0]!.rooms;
     expect(rooms.find((r) => r.id === "island.floor")!.assumed[0]!.result).toBe("fits");
@@ -311,8 +473,12 @@ suite("the program", () => {
     expect(from.filter((m) => !m.startsWith("node:"))).toEqual(["@chanmeng666/archlang"]);
     expect(script.match(/\._[a-z]/)).toBeNull();
     const readme = read("README.md");
-    const words = [...script.matchAll(/(?:result: |because: \[)"([a-z-]+)"/g)].map((m) => m[1]!);
-    expect(new Set(words).size).toBeGreaterThan(6);
+    const words =
+      "fits depends does-not-fit unknown door-swing doorway floor-goes-on furniture-measured-as-box piece-above-floor search-stopped".split(
+        " ",
+      );
+    const said = [...script.matchAll(/"([a-z]+(?:-[a-z]+)+)"/g)].map((m) => m[1]!).filter((w) => w !== "run-allowance");
+    expect(said.filter((w) => !words.includes(w))).toEqual([]);
     for (const w of words) expect(readme).toContain(`\`${w}\``);
     for (const [, f] of readme.matchAll(/`(example\/[\w.-]+)`/g)) expect(existsSync(new URL(f!, dir)), f).toBe(true);
     // The gap the README states first: `describe()` gives no piece a position.

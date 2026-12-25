@@ -23,9 +23,9 @@ plan "Edges 1600" {
   place ell(bend) as bend_fits at (8000, 0)
   place ell(bend - 1) as bend_short at (12000, 0)
 
-  # Nearly five times the circle's area is free, all of it in a band 0.8 d wide round a table.
+  # More than five times the circle's area is free, all of it in a band 0.8 d wide round a table.
   place box(1.6 * d + 800, 1.6 * d + 800) as island at (0, 5000)
-  furniture dining_table id=table at (0.8 * d + 50, 0.8 * d + 5050) size 800x800
+  furniture island id=table at (0.8 * d + 50, 0.8 * d + 5050) size 800x800
 
   # Room for the circle until the door opens into it.
   place box(d, d + 300) as door_in at (4000, 5000)
