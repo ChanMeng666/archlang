@@ -27,8 +27,9 @@ function resolved(src: string, files: Files) {
 }
 /** Every door of the plan as `id: hinge swing`, sorted by id. */
 function doors(src: string, files: Files = {}): string[] {
-  return resolved(src, files)
-    .levels.flatMap((l) => l.ir.elements)
+  const { ir, levels } = resolved(src, files);
+  return (levels.length > 0 ? levels.map((l) => l.ir) : [ir])
+    .flatMap((p) => p.elements)
     .filter((e): e is RDoor => e.kind === "door")
     .map((d) => `${d.id}: ${d.hinge} ${d.swing}`)
     .sort();
@@ -95,7 +96,7 @@ suite("a component starts from its own file's `set` (RM9.555)", () => {
     expect(at("zone z { set door(swing: out) }")).toEqual(["x.d: left out"]);
     expect(at("if true { set door(swing: out) }")).toEqual(["x.d: left in"]);
     expect(at("let a = 1\n  for i in 0..2 { zone z { set door(swing: out) } }")).toEqual(["x.d: left in"]);
-    expect(at('let S = "out"\n  set door(swing: S + "")')).toEqual(["x.d: left out"]);
+    expect(at('let S = "out"\n  set door(swing: "{S}")')).toEqual(["x.d: left out"]);
   });
 
   it("a whole file is that component: a `set` between two `place`s is read at each, as in the file alone", () => {
@@ -129,7 +130,7 @@ suite("a component starts from its own file's `set` (RM9.555)", () => {
     const alone = ["a.k.d: right out", "b.d: right out"];
     expect(doors(files["m.arch"], files)).toEqual(alone);
     expect(doors(plan('import "m.arch" as w', "place w() as x at (0,0)"), files)).toEqual(alone.map((d) => `x.${d}`));
-    expect(doors(plan('import "m.arch": m1', "place m1() as x at (0,0)"), files)).toEqual(["x.k.d: right out"]);
+    expect(doors(plan('import "m.arch": *', "place m1() as x at (0,0)"), files)).toEqual(["x.k.d: right out"]);
   });
 
   it("applies on each storey", () => {
@@ -181,8 +182,8 @@ suite("the work it adds", () => {
                 set,
                 `component c${i}() { wall id=w exterior thickness 200 { (0,0) (90000,0) }\n    for i in 0..${n} { door on w at 1000 + i * 1000 width 900 }\n  }`,
               )
-            : plan(set, `import "m${i + 1}.arch": c${i + 1}`, `component c${i}() { place c${i + 1}() as p at (0,0) }`);
-      return steps(plan('import "m0.arch": c0', "place c0() as x at (0,0)"), files);
+            : plan(set, `import "m${i + 1}.arch": *`, `component c${i}() { place c${i + 1}() as p at (0,0) }`);
+      return steps(plan('import "m0.arch": *', "place c0() as x at (0,0)"), files);
     };
     const perDoor = (depth: number, keys: number): number => (at(depth, keys, 30) - at(depth, keys, 20)) / 10;
     expect(perDoor(4, 50) - perDoor(4, 1)).toBe(4 * 49);
