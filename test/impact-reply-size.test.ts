@@ -156,7 +156,7 @@ suite("what a row quotes besides its steps is paid for too", () => {
 
   it("the new label of a room", { timeout: 30_000 }, () => {
     const src = (label: string): string =>
-      `plan "p" {\n  units mm\n  for i in 0..200 { room at (i * 3000,0) size 3000x3000 label "${label.repeat(6000)}" }\n}\n`;
+      `plan "p" {\n  units mm\n  for i in 0..480 { room at (i * 3000,0) size 3000x3000 label "${label.repeat(6000)}" }\n}\n`;
     for (const c of quoted(impact(src("x"), src("y"))))
       expect(c).toMatchObject({ change: "relabeled", detail: `relabeled ${cut}` });
   });
