@@ -24,6 +24,12 @@ vi.mock("../src/analyze/circulation.js", async (importOriginal) => {
       calls.computeCirculation++;
       return real.computeCirculation(...args);
     },
+  };
+});
+vi.mock("../src/analyze/room-bottlenecks.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/analyze/room-bottlenecks.js")>();
+  return {
+    ...real,
     roomBottlenecks: (...args: Parameters<typeof real.roomBottlenecks>) => {
       calls.roomBottlenecks++;
       return real.roomBottlenecks(...args);

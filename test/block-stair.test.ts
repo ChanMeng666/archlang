@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { statementExprs } from "../src/cursor.js";
+import { statementExprs } from "../src/cursor-walk.js";
 import { exprSpan } from "../src/expr.js";
 import {
   compile,
@@ -526,7 +526,7 @@ describe("no surface falls over on the form", () => {
     expect(facts.verticals?.length).toBe(1);
     expect(lintWithCoverage(src).diagnostics.length).toBeGreaterThanOrEqual(0);
     expect(taste(src).score).toBeDefined();
-    // Plan JSON has no stair, and says the statement is dropped.
+    // Plan JSON lists the stair to be read and cannot write it back, so the statement is dropped.
     expect(planToJson(src).dropped).toContainEqual({ clause: "stair", count: 1, ids: ["s"] });
     // `finish` keeps its furniture off every piece, through the same zones lint reads.
     const done = finish(src).source;

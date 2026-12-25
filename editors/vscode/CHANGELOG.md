@@ -14,6 +14,16 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Rename Symbol** changes the name you picked and every use of it, and nothing else: calls inside a label's `{…}`,
+  names that two blocks or two storeys each bind for themselves, function parameters and `place` uses are followed as the
+  compiler reads them (card RM9.560). Go to Definition and Hover follow the same rules. A new name that cannot be a name
+  there, such as `if` or `my width`, is refused with the reason.
+- Accepting `s1.landing` after `on s1.l` no longer writes `on s1.s1.landing`; comments and label text no longer open the
+  suggestion list; Problems no longer keeps a file's entries after you close it; and parameter hints no longer count the
+  commas inside an array (card RM9.561).
+
 ## [0.63.0] - 2026-12-25
 
 ### Changed

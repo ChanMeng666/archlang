@@ -13,14 +13,8 @@ import { standingRoof } from "../elements/roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
-import {
-  arrivalRuns,
-  levelsEnteredFromBelow,
-  type RVertical,
-  verticalConnections,
-  verticalReach,
-  verticalsOf,
-} from "../vertical.js";
+import { arrivalRuns, type RVertical, verticalConnections, verticalReach, verticalsOf } from "../vertical.js";
+import { levelsEnteredFromBelow } from "../vertical-reach.js";
 import { type BuildingContext, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";

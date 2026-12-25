@@ -35,8 +35,9 @@ exampleNames.forEach((f) => {
 });
 const world = makeVirtualWorld(files);
 
-// Element kinds that Plan JSON has no member for (schema description: vertical circulation is not projected;
-// the roof ring, void, outdoor surfaces and fences are not members either).
+// Element kinds the count below treats as missing from Plan JSON. The list is this script's own and is
+// older than the format: the document now carries `outdoor` and `fences`, and lists `verticals` and
+// `voids` output-only with their footprints (RM9.12); only the roof ring has no member.
 const vertical = ["stair", "elevator", "escalator", "void", "roof", "outdoor", "fence"];
 
 type Row = Record<string, unknown>;

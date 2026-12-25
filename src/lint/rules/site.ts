@@ -30,7 +30,8 @@
  * disagree about which way a window looks.
  */
 
-import { pointOnRoomEdge, roomUses, windowServesRoom } from "../../analyze.js";
+import { pointOnRoomEdge, roomUses } from "../../analyze.js";
+import { windowServesRoom } from "../../analyze/connector-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
 import { planCenterOfRooms, siteOrientation, toCompass, windowFacingPage } from "../../site.js";

@@ -22,6 +22,30 @@ that name, so this page never uses it.
 
 A flag that takes a value takes it either way: `--level 2` or `--level=2`.
 
+## Which command
+
+| Stage | Commands |
+| --- | --- |
+| Set up and look up | [`doctor`](#archlang-doctor), [`spec`](#archlang-spec), [`context`](#archlang-context), [`explain`](#archlang-explain), [`manifest`](#archlang-manifest-alias-capabilities) |
+| Start and write a plan | [`new`](#archlang-new-alias-init), [`import`](#archlang-import), [`complete`](#archlang-complete), [`fmt`](#archlang-fmt) |
+| Check it | [`validate`](#archlang-validate), [`lint`](#archlang-lint), [`score`](#archlang-score) |
+| Read what it says | [`describe`](#archlang-describe), [`takeoff`](#archlang-takeoff), [`ast`](#archlang-ast) |
+| Change it | [`fix`](#archlang-fix), [`repair`](#archlang-repair), [`suggest`](#archlang-suggest), [`edit`](#archlang-edit), [`impact`](#archlang-impact), [`reroll`](#archlang-reroll) |
+| Draw it and hand it over | [`finish`](#archlang-finish), [`compile`](#archlang-compile), [`preview`](#archlang-preview), [`watch`](#archlang-watch), [`batch`](#archlang-batch), [`md`](#archlang-md-alias-markdown), [`link`](#archlang-link) |
+
+Two pairs overlap:
+
+- **`validate` or `lint`.** `validate` is the one to run after an edit. It reports the errors and the
+  `lint` warnings together, names the one to fix first (`next`), and can check the plan against a brief
+  (`--intent`) or an adjacency graph (`--graph`). `lint` runs only the soundness rules, on a plan that
+  compiles, and says which rule families it skipped (`coverage`); `lint --rules` prints the numbers the
+  rules use and their sources.
+- **`describe` or `takeoff`.** `describe` answers questions about the plan: rooms, areas, what each door
+  connects. `takeoff` gives quantities as a CSV or Markdown table: wall lengths, floor areas, door and
+  window counts. Most of these figures are in `describe --facts quantities --json` too. Only `takeoff` has
+  each room's area to the wall centrelines (`area_centreline_m2`) and, on a plan with `status` walls, the
+  walls split into existing, demolished and new.
+
 ## Exit codes
 
 | Code | Meaning |
@@ -83,8 +107,9 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--from-json` | read the input as Plan JSON (RPLAN shape) instead of .arch, convert it, then compile |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr; --json=brief (with the equals sign) leaves out `summary`, the plan's facts |
 | `--quiet, -q` | suppress human messages on stderr |
+| `--combine-levels` | draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view or another format |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
 | `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
 
@@ -93,6 +118,9 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 ```bash
 # render to the named file; structured result on stdout
 $ archlang compile plan.arch -o plan.svg --json
+
+# the same without `summary`: did it compile, what was written, the diagnostics
+$ archlang compile plan.arch -o plan.svg --json=brief
 
 # check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary
 $ archlang compile plan.arch --json
@@ -120,6 +148,9 @@ $ archlang compile house.arch -o "storey-{level}.svg"
 
 # render just the upper storey of a multi-storey plan to one file
 $ archlang compile house.arch --level 2 -o upper.svg
+
+# every storey in one SVG, side by side at one scale, instead of a file per level
+$ archlang compile house.arch --combine-levels -o house.svg
 
 # draw with the `rendered` colour theme without writing `theme rendered` into the source; the flag wins over the source's own `theme` and `style` blocks
 $ archlang compile plan.arch --theme rendered -o plan.svg
@@ -218,6 +249,7 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--ascii` | print a zero-dependency ASCII text plan to stdout instead of a PNG |
 | `--review` | render the REVIEW SHEET instead of the plain plan: the access graph over the plan, every element a compile or default-lint warning names ringed with its number and code, a legend (number → code → message) and fixed-scale close-ups of the flagged openings and furniture pieces, the first 24 in mark order (default output &lt;name&gt;.review.png; --json adds marks[] with each warning's span and ringed elements, crops[] and cropsOmitted[], boxes in plan mm). One mark per warning; a warning from a repeated statement that does not say which copy it means is listed, not ringed. One storey per sheet (--level); not with --ascii, --view or --overlay |
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
+| `--combine-levels` | draw every storey of a multi-storey plan in one PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view, --review or --ascii |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -240,6 +272,9 @@ $ archlang preview plan.arch -o plan.png --json
 
 # look at one storey of a multi-storey plan
 $ archlang preview house.arch --level 2 -o upper.png --json
+
+# look at every storey at once: one PNG, and `combined` says where each storey stands in it
+$ archlang preview house.arch --combine-levels -o house.png --json
 
 # the reviewer's sheet: every warning ringed and numbered on the plan, with close-ups of each flagged opening and piece
 $ archlang preview plan.arch --review -o review.png --json
@@ -311,7 +346,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 | Flag | Does |
 | --- | --- |
 | `--strict, --fail-on-warning` | advisory warnings fail too (exit 2) |
-| `--graph <graph.json>` | also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2 |
+| `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2 |
 | `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | lint under this advisory ruleset too (as `lint --profile`); its own warnings rank as `next` tier profile |
@@ -332,7 +367,7 @@ $ archlang validate plan.arch --strict --json
 # gate on a brief's intent contract and get per-violation correction prompts
 $ archlang validate plan.arch --intent brief.json --feedback --json
 
-# check interior-door adjacency against an intended room graph
+# check which rooms the plan joins against an intended room graph
 $ archlang validate plan.arch --graph rooms.json --json
 
 # read `next` first: the one diagnostic to fix before anything else, by fixed precedence
@@ -751,6 +786,27 @@ the CLI manifest, the whole CLI API as structured data
 $ archlang manifest --json
 ```
 
+### `archlang doctor`
+
+report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills
+
+**Input:** `none` · **Output:** { ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing
+
+| Flag | Does |
+| --- | --- |
+| `--check-updates` | also look up the latest published version online; without it nothing goes online |
+| `--json` | structured result on stdout, messages on stderr |
+
+**Examples**
+
+```bash
+# why PNG or PDF output does not work here, and the command that fixes it
+$ archlang doctor
+
+# the same as data, with the latest published version
+$ archlang doctor --check-updates --json
+```
+
 ### `archlang spec`
 
 print the one-prompt language spec (spec.llm.md)
@@ -776,8 +832,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 210 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 210 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 99 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 212 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 212 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 48 KB; errors = the diagnostic catalog, 99 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -790,7 +846,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (99 KB) — read one section instead of paying for the whole 210 KB bundle
+# just the diagnostic catalog (99 KB) — read one section instead of paying for the whole 212 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected
@@ -799,12 +855,14 @@ $ archlang context --for door,furniture
 
 ### `archlang new` _(alias: `init`)_
 
-scaffold a starter .arch
+scaffold a starter .arch, or copy a shipped example
 
-**Input:** `none` · **Output:** starter source
+**Input:** `none` · **Output:** the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list
 
 | Flag | Does |
 | --- | --- |
+| `--template <name>` | write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) |
+| `--list` | print the template names, each with its plan's name; writes nothing |
 | `--out, -o <file\|->` | output file — refuses to overwrite an existing one without --force (default: stdout) |
 | `--force` | overwrite an existing file |
 | `--json` | structured result on stdout, messages on stderr |
@@ -818,6 +876,9 @@ $ archlang new --json
 
 # scaffold a starter file to edit
 $ archlang new -o plan.arch
+
+# start a remodel: walls that come out are dashed, new ones solid
+$ archlang new --template remodel -o plan.arch
 ```
 
 ### `archlang import`

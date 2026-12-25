@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, describe as describePlan, ERROR_CATALOG, lint, repair, type World } from "../src/index.js";
 import { type AccessEdge, rectOf, resolvePlan } from "../src/analyze.js";
-import { doorLandingRect, openingBlock } from "../src/geometry/rect.js";
+import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import type { RFurniture, ROpening } from "../src/ir.js";
 import { clearancesClear, windowBands, windowCover } from "../src/lint/clearance-measure.js";
 import { buildLintContext } from "../src/lint/context.js";

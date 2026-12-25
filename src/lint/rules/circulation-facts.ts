@@ -29,9 +29,9 @@ import {
   type CirculationModel,
   computeCirculation,
   type NavCache,
-  roomBottlenecks,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
+import { roomBottlenecks } from "../../analyze/room-bottlenecks.js";
 import { bestPaths } from "../../algebra/paths.js";
 import { MAX_MIN } from "../../algebra/semiring.js";
 import {
@@ -65,7 +65,8 @@ import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
-import { doorLandingRect, rectsOverlap } from "../../geometry/rect.js";
+import { doorLandingRect } from "../../geometry/door-rects.js";
+import { rectsOverlap } from "../../geometry/rect.js";
 import { maxOf } from "../../many.js";
 
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();

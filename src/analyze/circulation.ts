@@ -40,13 +40,12 @@
  * Pure, synchronous, zero-dependency.
  *
  * This module keeps the facts: the {@link CirculationModel} types, {@link computeCirculation}
- * and {@link roomBottlenecks}. The grid and the walking primitives live in `nav-grid.ts`,
+ * and `roomBottlenecks`. The grid and the walking primitives live in `nav-grid.ts`,
  * re-exported from here. The overlay geometry lives in `circulation-overlay.ts`, which this
  * module re-exports as types only, so nothing that imports the facts loads the overlay. Nothing
  * here charges the step meter.
  */
 
-import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { ArrivingRun, RVertical } from "../vertical.js";
 import { accessDigraph, reachFrom, isBedroom, isKitchen, isWetRoom, type AccessGraph } from "../analyze.js";
@@ -58,8 +57,6 @@ import {
   landedOn,
   shaftsInFrame,
   bfsNearest,
-  reachableFromAny,
-  perRoomMax,
   widestBottleneck,
   toExtentFrame,
   extentOrigin,
@@ -69,6 +66,7 @@ import {
   roomRep,
   routeBetween,
 } from "./nav-grid.js";
+import { reachableFromAny, perRoomMax } from "./nav-reach.js";
 export { walkedFromShafts } from "./shaft-walk.js";
 
 export type { NavCache, NavGrid, NavExtent, NavStats } from "./nav-grid.js";
@@ -78,12 +76,12 @@ export {
   centreFreedomToClearWidth,
   bfs,
   bfsNearest,
-  reachableFromAny,
   widestBottleneck,
   distanceTransform4,
   navExtent,
   rasteriseWallSegments,
 } from "./nav-grid.js";
+export { reachableFromAny } from "./nav-reach.js";
 export type { OverlayRoom, OverlayRoute, CirculationOverlay } from "./circulation-overlay.js";
 
 /** Circulation facts for one room, measured from its NEAREST building entrance. */
@@ -224,152 +222,6 @@ export interface BlockedRoom {
    * resolution. That is the only case the diagnostic calls a seal.
    */
   widestWayInMm: number;
-}
-
-/**
- * Each door-reachable room's `bottleneckClearWidthMm` and nothing else: the opening steps of
- * {@link computeCirculation} (the same arrivals, extent frame, nav grid and widest-route
- * search, written out the same way) without the walks, routes, sealed-room controls or the
- * blocked-room width ladder, each of which builds more grids. For a caller that re-measures a
- * plan VARIANT (a lint rule checking that widening a door would clear a room) and reads only
- * the reading. A room with no reading here has no `rooms[]` fact there either, or a reading
- * of 0. `test/circulation-room-bottlenecks.test.ts` pins it equal to `computeCirculation` on
- * every corpus room, so the two cannot drift apart.
- *
- * With `avoiding`, it also reads each requested room AVOIDING a set of connectors: the widest
- * route into it that crosses no cell those connectors' carves opened and starts from none of
- * those entrances (a cell any of them opened, or seeds, is left out whole). That is a lower
- * bound on the room's reading in the variant where those connectors are NOT widened, because
- * every cell left is free there with the same clearance (clearance is the furniture distance;
- * the stamps on the other connectors are the same). The walk the main search took is tried
- * first and costs nothing when it already avoids them; otherwise one more search runs on this
- * grid, shared by rooms avoiding the same set — never another grid build.
- */
-export function roomBottlenecks(
-  rooms: RRoom[],
-  walls: RWall[],
-  doors: RDoor[],
-  openings: ROpening[],
-  furniture: RFurniture[],
-  access: AccessGraph,
-  tol: number,
-  verticals: RVertical[] = [],
-  voids: RVoid[] = [],
-  arrivals: readonly ArrivingRun[] = [],
-  avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
-  /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
-  stats?: NavStats,
-  /** Filled with where the widest way into each room is narrowest, read for a body of no width, so a room
-   *  nothing fits into has one too. For a hint that says what stands there. Out only; append-only. */
-  narrowest?: Map<string, Point>,
-): Map<string, number> {
-  const out = new Map<string, number>();
-  const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
-  if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return out;
-  const origin = extentOrigin(rooms);
-  ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(origin, {
-    rooms,
-    walls,
-    doors,
-    openings,
-    furniture,
-    verticals,
-    voids,
-  }));
-  const shafts = shaftsInFrame(origin, landed);
-  const nav = buildNav(
-    rooms,
-    walls,
-    doors,
-    openings,
-    furniture,
-    verticals,
-    voids,
-    access,
-    tol,
-    narrowest ? 0 : DEFAULT_BODY_RADIUS_MM,
-    shafts,
-    undefined,
-    stats,
-  );
-  if (nav.kind !== "ok") return out;
-  const doorReachable = access.hasEntrance
-    ? new Set(access.rooms.filter((n) => n.reachable).map((n) => n.id))
-    : new Set(
-        reachFrom(
-          accessDigraph(
-            rooms.map((r) => r.id),
-            access.edges,
-          ),
-          { exterior: false, extraSources: shafts.map((a) => a.roomId) },
-        ),
-      );
-  const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
-  const pinch = narrowest ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
-  const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, pinch, pred);
-  const roomWidest = perRoomMax(nav.roomCells, widest);
-  const indexOf = new Map<string, number>();
-  rooms.forEach((r, ri) => {
-    if (!doorReachable.has(r.id)) return;
-    out.set(r.id, Math.round(roomWidest[ri]!));
-    indexOf.set(r.id, ri);
-  });
-  if (narrowest && pinch)
-    for (const [roomId, ri] of indexOf) {
-      let at = -1;
-      for (const k of nav.roomCells[ri]!) if (pinch[k]! >= 0 && (at < 0 || widest[k]! > widest[at]!)) at = k;
-      if (at < 0) continue;
-      const { minX, minY, cell, nx } = nav.g;
-      const k = pinch[at]!;
-      narrowest.set(roomId, {
-        x: origin.x + minX + ((k % nx) + 0.5) * cell,
-        y: origin.y + minY + (Math.floor(k / nx) + 0.5) * cell,
-      });
-    }
-  if (!avoiding || !pred) return out;
-  const g = nav.g;
-  const touches = (k: number, ex: ReadonlySet<string>): boolean =>
-    (g.openedBy?.get(k) ?? []).some((id) => ex.has(id)) ||
-    nav.sources.some((src, i) => src === k && ex.has(nav.sourceIds[i]!));
-  const searched = new Map<string, Float64Array>();
-  for (const [roomId, ex] of avoiding.request) {
-    const ri = indexOf.get(roomId);
-    if (ri === undefined) continue;
-    const cells = nav.roomCells[ri]!;
-    // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
-    let at = -1;
-    for (const k of cells) if (at < 0 || widest[k]! > widest[at]!) at = k;
-    let clean = at >= 0;
-    for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
-    if (clean) {
-      avoiding.result.set(roomId, out.get(roomId)!);
-      continue;
-    }
-    // 2. Otherwise a search on this grid with those doorways and entrances left out.
-    const key = [...ex].sort().join("\u0000");
-    let w = searched.get(key);
-    if (!w) {
-      const free = g.free.slice();
-      for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
-      const srcs: number[] = [];
-      const seeds: number[] = [];
-      nav.sources.forEach((src, i) => {
-        if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
-      });
-      nav.sources.forEach((src, i) => {
-        if (free[src]) {
-          srcs.push(src);
-          seeds.push(nav.sourceClear[i]!);
-        }
-      });
-      w = widestBottleneck({ ...g, free }, srcs, seeds);
-      searched.set(key, w);
-    }
-    let best = Number.NEGATIVE_INFINITY;
-    for (const k of cells) best = Math.max(best, w[k]!);
-    avoiding.result.set(roomId, Math.round(Math.max(0, best)));
-  }
-  return out;
 }
 
 /**

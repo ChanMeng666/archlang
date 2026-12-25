@@ -50,7 +50,8 @@
 
 import type { Point } from "../../ast.js";
 import { wallEndsOf } from "../../ir/side-tables.js";
-import { buildingOutlines, MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
+import { MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
+import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
 import {
   type AccessConnector,
@@ -81,13 +82,12 @@ import {
   type FacePiece,
   type FaceRoom,
   type FaceWork,
-  faceCover,
-  roomInFace,
   roomOutside,
   type WallFaces,
   type WallFacesRefused,
   wallFaces,
 } from "../../analyze/wall-faces.js";
+import { faceCover, roomInFace } from "../../analyze/face-cover.js";
 import { boxesMeet } from "../../analyze/net-area.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps } from "../../expr.js";

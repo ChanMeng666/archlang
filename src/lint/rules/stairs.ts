@@ -60,7 +60,7 @@ import { onFootprint } from "../../analyze.js";
 import { actOnSide, det, oppositeSide, type Side } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
-import { cutPlaneLayer } from "../../fixtures-catalog.js";
+import { cutPlaneLayer } from "../../fixtures-catalog-facts.js";
 import { doorLeaves, type DoorSwing } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
@@ -73,7 +73,6 @@ import { stepsHeight } from "../../steps-height.js";
 import {
   boardedFlight,
   flightEnd,
-  flightRun,
   flightsOf,
   isBlockStair,
   piecesOf,
@@ -82,8 +81,8 @@ import {
   runAxis,
   tailEdge,
   verticalRect,
-  writesRisers,
 } from "../../vertical.js";
+import { flightRun, writesRisers } from "../../vertical-reach.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";

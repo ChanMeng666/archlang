@@ -4,8 +4,9 @@
  */
 
 import { actOnSide, backEdgeOfDeg, oppositeSide, type Side } from "../algebra/d4.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { backsOntoWall, defaultFootprint, requiresWall } from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { defaultFootprint } from "../fixtures-catalog.js";
+import { backsOntoWall, requiresWall } from "../fixtures-catalog-facts.js";
 import type { BBox } from "../geometry/rect.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RFurniture } from "../ir.js";

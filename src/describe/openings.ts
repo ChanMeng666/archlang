@@ -8,7 +8,8 @@
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWindow } from "../ir.js";
 import { relationText } from "../opening-relation.js";
-import { arcWindowRoom, connectorConnection, roomsAtPoint, type RoomBox } from "../analyze.js";
+import { connectorConnection, roomsAtPoint, type RoomBox } from "../analyze.js";
+import { arcWindowRoom } from "../analyze/connector-facts.js";
 import type { WallSegment } from "../geometry.js";
 import { windowFacingPage, toCompass } from "../site.js";
 import { atMicron } from "../datum.js";

@@ -265,7 +265,9 @@
 /* The stage's foot (ruling PG-D6), under the drawing and the 3D preview alike: the facts line on
    the left (facts-strip.ts), the page's lede on the right, one row. The lede is served bytes and
    stays VISIBLE: never display:none, never off screen. Too narrow for both, it wraps under the
-   facts, whole. Hidden only under edit mode's Facts and Checks tabs (main.ts). */
+   facts, whole. Hidden only under edit mode's Facts and Checks tabs (main.ts), in a walk on a short
+   window (walk3d.css), and in edit mode on a short phone while a shared plan's notice and 3D warnings
+   leave it no room (below). */
 .facts-row {
   flex: none;
   display: flex;
@@ -1159,11 +1161,31 @@
 .diag-warning .diag-head code {
   color: var(--warn-ink);
 }
+/* A button (card RM9.522) that reads as the row's sentence: the keyboard's way to the source. */
 .diag-msg {
   flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  user-select: text;
+  overflow-wrap: anywhere;
+  cursor: pointer;
   color: var(--ink);
 }
+/* The language's words in a message, a hint or a fix (prose.ts): the source's type, the line's ink. */
+.lang-word {
+  font-family: var(--font-mono);
+  font-size: max(12px, 0.94em);
+}
 .diag-loc {
+  padding: 0;
+  border: 0;
+  background: none;
+  text-decoration: underline;
+  cursor: pointer;
   font-family: var(--font-mono);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -2130,6 +2152,60 @@
     max-height: min(40cqh, calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 28px) - 34px));
   }
 }
+/* An upright phone (card RM9.522): between the page's controls and top group above (their lowest edge
+   is measured, preview3d.ts) and the foot below; what does not fit scrolls. Never under 28px, one
+   line; where even that does not fit (under 600px tall with a shared plan's notice and the knobs) it
+   goes behind the buttons, which are drawn over it. A stage under 200px tall has no such gap and keeps the rule above. */
+@container (max-width: 620px) and (min-height: 200px) {
+  .p3d-stage:not([data-walk]) > .p3d-notice {
+    max-height: min(
+      40cqh,
+      max(28px, calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 28px) - var(--p3d-top-b, 154px) - 28px))
+    );
+  }
+}
+/* On a short one that gap is made: while there are warnings the caption's sentence (PG-D4: it stays on
+   screen) is one thin line over the foot's buttons, not a row of its own height beside the ⓘ, and in
+   edit mode the tools share the storey chip's row. */
+@media (max-width: 620px) and (480px <= height <= 700px) {
+  .p3d-stage:not([data-walk]):has(> .p3d-notice:not([hidden])) .p3d-lead {
+    display: contents;
+  }
+  .p3d-stage:not([data-walk]):has(> .p3d-notice:not([hidden])) .p3d-lead strong {
+    order: -1;
+    flex: 0 0 100%;
+    line-height: 1.2;
+  }
+  .p3d-stage:not([data-walk]):has(> .p3d-notice:not([hidden])) :is(.p3d-lead strong, .p3d-info-btn) {
+    background: color-mix(in srgb, var(--paper) 82%, transparent);
+  }
+  html[data-mode="edit"]
+    .pane:has(#storeys:not([hidden])):has(.p3d-stage:not([data-walk]) > .p3d-notice:not([hidden]))
+    .p3d-top {
+    top: 10px;
+  }
+}
+/* The one state with no room for the page's lede (PG-D6): editing a shared plan with warnings on the
+   shortest phones, with storeys or under 340px wide, until its notice is dismissed. In view mode the
+   lede always stays. */
+@media (max-width: 620px) and (480px <= height <= 600px) {
+  html[data-mode="edit"]
+    .pane:has(.shared-notice):has(#storeys:not([hidden])):has(
+      #preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden])
+    )
+    .facts-row
+    > .lede {
+    display: none;
+  }
+}
+@media (max-width: 340px) and (480px <= height <= 600px) {
+  html[data-mode="edit"]
+    .pane:has(.shared-notice):has(#preview3d.active .p3d-stage:not([data-walk]) > .p3d-notice:not([hidden]))
+    .facts-row
+    > .lede {
+    display: none;
+  }
+}
 .p3d-notice p {
   margin: 0;
   padding: 6px 10px;
@@ -2630,7 +2706,7 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   }
   .diag-head {
     flex-wrap: wrap;
-    padding: 10px 12px;
+    padding: 4px 12px 0;
   }
   .diag-msg {
     order: 3;
@@ -2675,6 +2751,7 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .diag-head code,
   .diag-meta code,
   .diag-more > summary,
+  .diag-line,
   .diag-loc,
   .diag-toggle,
   .diag-fix b,
@@ -2687,15 +2764,18 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .embed-box label,
   .snap-head strong,
   .snap-time,
+  .snap-del,
   .to-table caption,
   .p3d-limits,
+  .p3d-notice code,
   .sug-problem code,
   .sug-stmt,
   .intent-count,
   .intent-sub-val,
   .intent-list code,
   .intent-tag,
-  .diag-apply {
+  .diag-apply,
+  .contrib-p code {
     font-size: 12px;
   }
   /* A field under 16 px makes iOS zoom the page when it takes focus (the lint profile, the
@@ -2753,11 +2833,15 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .diag-undo,
   .diag-copy,
   .diag-report,
+  .diag-loc,
   .contrib-open,
   .contrib-dialog button {
     min-height: 44px;
     min-width: 44px;
     padding: 0 12px;
+  }
+  .diag-msg {
+    min-height: 44px;
   }
   .diag-more > summary {
     min-height: 44px;
@@ -3117,6 +3201,11 @@ html[data-stale] .pz-stage > svg {
     top: 0;
     min-height: 44px;
     min-width: 44px;
+  }
+}
+@media (max-width: 900px) {
+  .knobs-reset {
+    font-size: 12px;
   }
 }
 

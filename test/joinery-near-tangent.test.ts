@@ -36,7 +36,7 @@ import {
 } from "../src/geometry/joinery-settle.js";
 import { distPointToSegment } from "../src/geometry.js";
 import { compile, describe as describePlan } from "../src/index.js";
-import { joinWallSet } from "../src/wall-lowering.js";
+import { joinWallSet } from "../src/wall-join.js";
 import { type WallSpec, renderWalls } from "./helpers/arbitrary-joinery.js";
 
 /** A small repeatable generator (Park-Miller), so a red run reproduces. */

@@ -65,7 +65,9 @@ const WALLS_NOT_READ = ["category", "demolished", "height", "material", "retaini
 const MARKS_NOT_READ = ["section"];
 /** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window
  *  too, where `changed` does not show it either. */
-const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "status", "within_tolerance"].map((k) => `roof.${k}`);
+const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "overhang", "status", "within_tolerance"].map(
+  (k) => `roof.${k}`,
+);
 /** What neither shows on a common lowest storey. */
 const LOWEST_ROOFS_NOT_READ = ["roof.demolished_one_side"];
 

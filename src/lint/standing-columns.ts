@@ -4,14 +4,8 @@
  * that bound the reads.
  */
 
-import {
-  type ColumnPart,
-  columnParts,
-  doorwayBox,
-  type WalkSolids,
-  walkSolids,
-  wholeColumns,
-} from "../analyze/column-parts.js";
+import { type ColumnPart, columnParts, doorwayBox, type WalkSolids, walkSolids } from "../analyze/column-parts.js";
+import { wholeColumns } from "../analyze/column-inside.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";

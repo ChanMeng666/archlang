@@ -66,9 +66,9 @@ import {
   connectorFaces,
   EXTERIOR_NODE,
   type FaceReading,
-  faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -235,11 +235,11 @@ export const openingLongerThanWall: LintRule = {
 };
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
-function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
+function cornerEnd(host: WallSegment, { wall: s, meets }: JunctionSpan, all: readonly WallSegment[]): "a" | "b" | null {
   const tol = Math.max(1, host.thickness / 2);
   for (const end of ["a", "b"] as const) {
     const p = host[end];
-    const touches = [s.a, s.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
+    const touches = (meets ? [meets] : [s.a, s.b]).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
     if (touches && isCorner(host, end, all)) return end;
   }
   return null;
@@ -251,7 +251,7 @@ function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[
  * that end is a corner.
  */
 function junctionsOn(host: WallSegment, all: readonly WallSegment[], open: ReadonlySet<string>): Junction[] {
-  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j.wall, all) }));
+  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j, all) }));
 }
 
 const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
@@ -266,11 +266,12 @@ const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
  * run follow, in the host segment's coordinates: those the opening's span, or a nib beyond it, can
  * reach past either end of the host. Each run's meeting walls are read once for the lint run, and
  * each opening's reach into them by a binary search, charged to `ctx.work.inLineRunTests`
- * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading, and one
+ * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading (a
+ * curve that meets the run at both ends, each foot by itself), and one
  * meeting a corner of the run carries that corner.
  */
 export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
-  const cache = new Map<string, { own: Junction[]; walls: ReadonlySet<string> }>();
+  const cache = new Map<string, { own: Junction[]; read: ReadonlySet<string> }>();
   const open = openBoundaryIds(ctx.ir.walls);
   return (o) => {
     const { el, seg } = o;
@@ -279,7 +280,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
     let hit = cache.get(k);
     if (!hit) {
       const own = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
-      hit = { own, walls: new Set(own.map(junctionWallKey)) };
+      hit = { own, read: new Set(own.map(junctionWallKey)) };
       cache.set(k, hit);
     }
     const view = inLineRunOf(ctx, seg);
@@ -292,7 +293,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
       derived,
       Math.min(0, o.lo) - reach,
       Math.max(len, o.hi) + reach,
-      hit.walls,
+      hit.read,
     );
     return more.length === 0 ? hit.own : [...hit.own, ...more];
   };

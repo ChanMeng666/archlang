@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { compile } from "@chanmeng666/archlang";
-import { type Browser, type Page } from "playwright-core";
+import type { Browser, Page } from "playwright-core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, END_FOV, type Vec3, walkBuilding } from "../src/index.js";
 import { replayPayload } from "../src/node.js";
