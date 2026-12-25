@@ -45,7 +45,8 @@
  * and walls in source order.
  */
 
-import { edgeWallCover, isOpenAir, type RoomBox, roomRing } from "../analyze.js";
+import { edgeWallCover, type RoomBox, roomRing } from "../analyze.js";
+import { isOpenAir } from "./room-kinds.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
 import {
@@ -56,7 +57,6 @@ import {
   type WallSegment,
 } from "../geometry.js";
 import type { RRoom, RWall } from "../ir.js";
-import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { junctionSpans } from "../opening-junctions.js";
 import { exteriorRuns, MAX_GROSS_AREA_TESTS } from "./gross-area.js";
 import { edgeStart, PointInterner, wallBand } from "../geometry/band.js";
@@ -64,6 +64,12 @@ import { pointInPolygon } from "../geometry/polygon.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
 import { pushAll } from "../many.js";
+
+/**
+ * `W_ROOM_OUTSIDE_SHELL`'s default `minOutsideShellM2` (m²): the lint ruleset reads it from here, so
+ * `describe()` does not load the ruleset for one number.
+ */
+export const MIN_OUTSIDE_SHELL_M2 = 0.1;
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -309,7 +315,7 @@ function roomsLeftOut(
   for (const r of indoor) {
     const o = roomOutside(faces, r);
     if (o === null) return { refused: "too-many-room-curves" };
-    if (o.area / 1_000_000 >= DEFAULT_RULESET.minOutsideShellM2 - EPS) out.push(r);
+    if (o.area / 1_000_000 >= MIN_OUTSIDE_SHELL_M2 - EPS) out.push(r);
   }
   return out;
 }

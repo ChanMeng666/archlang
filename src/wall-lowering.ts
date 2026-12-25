@@ -35,7 +35,7 @@ import type { LineType, PathLoop, Scene, SceneNode, ScenePrim, SceneWall } from 
 import { hasClosingSegment } from "./geometry.js";
 import { AREA_BASIS_NOTE, MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
-import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
+import { hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
 import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
@@ -43,7 +43,7 @@ import { wallCorners } from "./geometry/corners.js";
 import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
-import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
+import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons } from "./geometry/joinery.js";
 import { maxOf } from "./many.js";
 
 /** What the joinery reads of a wall: its band, its hatch and the openings cut through it.
@@ -124,7 +124,7 @@ export function attachSceneWalls(scene: Scene, walls: readonly RWall[]): void {
 
 /** One opening's cut volume, joined back to the wall it was cut from. */
 export interface JoinedCut {
-  /** Index into the `walls` array {@link joinWallSet} was given. */
+  /** Index into the `walls` array `joinWallSet` was given. */
   wall: number;
   /** The resolved opening, so a consumer can read its `kind`/`sill`/`head`. */
   opening: Opening;
@@ -132,7 +132,7 @@ export interface JoinedCut {
   loop: EdgeLoop;
 }
 
-/** What {@link joinWallSet} produces: the joinery result, plus the cuts that made it. */
+/** What `joinWallSet` produces: the joinery result, plus the cuts that made it. */
 export interface JoinedWallSet {
   result: JoineryResult;
   /** Every opening's cut, in the order they were cut (the `JoineryCut.index` order). */
@@ -255,43 +255,6 @@ function bandTouches(w: JoineryWall, box: GridBox, p: Point): boolean {
 }
 
 /**
- * **Wall set → joined geometry.** `wallBand` → `openingCut` → `joinWalls`, and nothing
- * else: no theme, no paint, no Scene.
- *
- * Split out of {@link lowerWallSet} so the axonometric view (`src/view/`) can
- * consume {@link JoineryResult.outline} — the exact `EdgeLoop[]` the plan view lowers —
- * *before* `emitLoops` narrows it to a `region`/`path`. A 3D extrusion needs the edges,
- * not the primitive: it lifts each one to a side quad and caps the whole loop set at the
- * wall's height, so the third dimension computes no new footprint. Re-deriving the
- * footprint in the view would be a second joinery, and two of those is exactly how a
- * drawing and its own extrusion come to disagree.
- *
- * `groupKeys` fixes which fills are produced and in what order; pass `[]` when only the
- * outline is wanted. Returns `null` for a set with no bandable wall, which is what
- * `lowerWallSet` has always treated as "draw nothing".
- *
- * Pure and deterministic: one {@link PointInterner} for the whole call (see `joinWalls`
- * for why that matters), no clock, no randomness, no Map-order dependence.
- *
- * Public from the package root (ADR 0031), with the `split` argument that yields one
- * ownership polygon per wall; its numeric tolerances are not part of the promise.
- *
- * A resolved wall has the corners of its own plan (`geometry/corners.ts`), so a subset joins with
- * the solid the whole plan draws. Of walls built by hand, or cloned, nothing is known: their corners
- * are read off the set given here.
- */
-export function joinWallSet<W extends JoinableWall>(
-  walls: readonly W[],
-  groupKeys: readonly string[],
-  split?: { faceOf: (w: W) => string; faces: readonly string[] },
-): JoinedWallSet | null {
-  return joinCounted(walls, groupKeys, split, undefined, materialGroupOf);
-}
-
-/** The joinery group a wall's fill joins by its hatch alone: {@link joinWallSet}'s, the public one. */
-const materialGroupOf = (w: JoinableWall): string => hatchKey(hatchOf(w));
-
-/**
  * The joinery group of every `status new` wall's fill. Not a {@link hatchKey} (those are
  * `material|scale|angle`), so no hatched wall can join it.
  */
@@ -299,7 +262,7 @@ export const NEW_WORK_GROUP = "status:new";
 
 /** The joinery group of a wall's fill as the drawing draws it: {@link NEW_WORK_GROUP} for a
  *  `status new` wall, its hatch's key for every other one. */
-const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
+export const drawnGroupOf = (w: JoinableWall & { status?: string }): string =>
   isNewWork(w) ? NEW_WORK_GROUP : hatchKey(hatchOf(w));
 
 /**
@@ -555,8 +518,8 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
   return false;
 }
 
-/** {@link joinWallSet}, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
-function joinCounted<W extends JoinableWall>(
+/** `joinWallSet`, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
+export function joinCounted<W extends JoinableWall>(
   walls: readonly W[],
   groupKeys: readonly string[],
   split: { faceOf: (w: W) => string; faces: readonly string[] } | undefined,
@@ -655,71 +618,6 @@ export interface ClassedWallSet {
   }>;
   /** Per class, in `classes` order: the outline's runs whose solid that class owns. */
   faces: Array<{ cls: string; runs: PathLoop[] }>;
-}
-
-export function classifyWallSet(
-  walls: readonly SceneWall[],
-  classOf: (w: SceneWall) => string,
-  classes: readonly string[],
-): ClassedWallSet | null {
-  // A class `classes` does not list would have nowhere to go: its faces and fills would
-  // vanish from the split. That is a caller's bug, not a plan's, so it is thrown.
-  for (const w of walls) {
-    const cls = classOf(w);
-    if (!classes.includes(cls))
-      throw new RangeError(`classifyWallSet: class "${cls}" is not in [${classes.join(", ")}]`);
-  }
-  // Grouped as {@link lowerWallSet} draws them: a `status new` wall's fill is the solid
-  // NEW_WORK_FILL, after the hatched walls' (card SR7.32). With no new wall, exactly the hatches.
-  const hatches = hatchesUsed(hatchedWalls(walls));
-  const groups: Array<{ hatch: HatchSpec; key: string }> = hatches.map((hatch) => ({ hatch, key: hatchKey(hatch) }));
-  const fresh = walls.some(isNewWork);
-  if (fresh) groups.push({ hatch: NEW_WORK_FILL, key: NEW_WORK_GROUP });
-  const jointed = fresh ? remodelJoints(walls) : walls;
-  const faces = { faceOf: classOf, faces: classes };
-  const joined = joinCounted(
-    jointed,
-    groups.map((g) => g.key),
-    faces,
-    undefined,
-    drawnGroupOf,
-  );
-  const split = joined?.result.split;
-  if (!joined || !split) return null;
-  const result = joined.result;
-  const byClassOf = (s: NonNullable<JoineryResult["split"]>, k: string) =>
-    classes.map((cls) => ({
-      cls,
-      region: loopsToPolygons(s.fills.find((f) => f.group === k && f.face === cls)?.loops ?? []),
-    }));
-  // The new walls' region again, by their own hatches: the same bands in the same order, so the
-  // same ownership, grouped finer (DXF only; the drawing paints the one solid region).
-  let materials: NonNullable<ClassedWallSet["fills"][number]["materials"]> | undefined;
-  if (fresh) {
-    const newHatches = hatchesUsed(walls.filter(isNewWork));
-    const newKey = (h: HatchSpec) => `${NEW_WORK_GROUP}|${hatchKey(h)}`;
-    const byMaterial = joinCounted(
-      jointed,
-      [...groups.slice(0, -1).map((g) => g.key), ...newHatches.map(newKey)],
-      faces,
-      undefined,
-      (w) => (isNewWork(w) ? newKey(hatchOf(w)) : hatchKey(hatchOf(w))),
-    )?.result.split;
-    if (byMaterial) materials = newHatches.map((hatch) => ({ hatch, byClass: byClassOf(byMaterial, newKey(hatch)) }));
-  }
-  return {
-    outline: result.outline.length > 0 ? emitLoops(result.outline) : null,
-    fills: groups.map(({ hatch, key: k }) => {
-      const fill = result.fills.find((f) => f.group === k);
-      return {
-        hatch,
-        region: loopsToPolygons(fill?.loops ?? []),
-        byClass: byClassOf(split, k),
-        ...(k === NEW_WORK_GROUP && materials ? { materials } : {}),
-      };
-    }),
-    faces: split.faces.map((f) => ({ cls: f.face, runs: f.runs.map(toPathLoop) })),
-  };
 }
 
 /**

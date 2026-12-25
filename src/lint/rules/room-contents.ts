@@ -7,16 +7,8 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import {
-  arcWindowRoom,
-  isBedroom,
-  pointInRoomBox,
-  pointOnRoomEdge,
-  rectOf,
-  roomRing,
-  roomUses,
-  roomsAtPoint,
-} from "../../analyze.js";
+import { isBedroom, pointInRoomBox, pointOnRoomEdge, rectOf, roomRing, roomUses, roomsAtPoint } from "../../analyze.js";
+import { arcWindowRoom } from "../../analyze/connector-facts.js";
 import type { UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -37,7 +29,7 @@ import {
   withClearances,
 } from "../defining.js";
 import { capFirst } from "../../naming.js";
-import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../../elements/fixture-families.js";
 import { SEATS } from "./furniture-relations.js";
 import { areaM2, lacksZoneFixture, noFixturePaste, pasteFailureWhy, roomHasWindow } from "./per-room.js";
 

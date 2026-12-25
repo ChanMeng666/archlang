@@ -14,7 +14,7 @@ import { distPointToWallSegment, onWallReach, wallFaceProbes, type WallSegment }
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
-import { doorConnections, pointInRoomBox, pointOnRoomEdge, roomRing, roomsAtPoint } from "./rooms.js";
+import { doorConnections, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
 /** The synthetic graph node standing for the world outside the building. */
 export const EXTERIOR_NODE = "exterior";
@@ -60,7 +60,7 @@ export interface AccessConnector {
   host: (Pick<WallSegment, "a" | "b" | "arc" | "thickness"> & { category: string; wallId: string }) | null;
   kind: "door" | "opening";
   /** A door's kind when it is not hinged ({@link RDoor.doorKind}); a `double` or
-   *  `glazed_sliding` door passes through one leaf ({@link activeLeafWidth}). */
+   *  `glazed_sliding` door passes through one leaf (`activeLeafWidth`). */
   doorKind?: string;
   /** The stair landing a door stands on, and the foot of that stair: the door opens into the room the
    *  stair climbs from, not the one drawn beside it ({@link landingConnection}). */
@@ -70,17 +70,6 @@ export interface AccessConnector {
    *  {@link connectorConnection} answers with. On a curve it can be the whole arc, so its faces are
    *  probed along the curve rather than from jamb to centre to jamb ({@link connectorFaces}). */
   openRun?: { between: [string, string] };
-}
-
-/**
- * The width a person passes through: a `double` door's one active leaf, half its width (the
- * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the
- * clear width), or the half a `glazed_sliding` door's one moving panel leaves when it parks over
- * the fixed one, else the whole width. Read by `W_DOOR_CLEARANCE` and by every connector's clear
- * width ({@link connectorClearWidth}), so `W_PATH_TOO_NARROW` reads the leaf too.
- */
-export function activeLeafWidth(d: { width: number; doorKind?: string }): number {
-  return d.doorKind === "double" || d.doorKind === "glazed_sliding" ? d.width / 2 : d.width;
 }
 
 /**
@@ -112,7 +101,7 @@ export interface FaceReading {
  * runs along it), and each piece counts when its midpoint is on the floor
  * ({@link pointInRoomBox}, closed bounds). Exact for any simple ring; never a bounding box.
  */
-function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (reads: number) => void): number {
+export function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (reads: number) => void): number {
   const ring = roomRing(box);
   let total = 0;
   for (let k = 0; k + 1 < path.length; k++) {
@@ -157,7 +146,7 @@ function pathLengthInRoom(path: readonly Point[], box: RoomBox, pay?: (reads: nu
 
 /** The point `along` mm from `at` along the host run: on the arc itself for a curved host
  *  (clamped to its ends), along the chord direction for a straight one. */
-function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point, along: number): Point {
+export function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point, along: number): Point {
   if (host.arc) {
     const total = arcLength(host.arc);
     const t = total === 0 ? 0 : Math.min(1, Math.max(0, arcParamAt(host.arc, at) + along / total));
@@ -167,25 +156,6 @@ function alongHost(host: NonNullable<AccessConnector["host"]>, at: Point, along:
   const uy = host.b.y - host.a.y;
   const l = Math.hypot(ux, uy) || 1;
   return { x: at.x + (ux / l) * along, y: at.y + (uy / l) * along };
-}
-
-/**
- * The length (mm) of `box`'s floor along one face of a connector's host, between the run
- * offsets `from` and `to` (mm from `at`): the probe path {@link connectorFaces} measures a
- * face's `cover` over, cut to a sub-range of it. `W_CONNECTOR_AMBIGUOUS` uses it to take a
- * meeting wall's body out of a straddled room's cover.
- */
-export function faceLengthInRoom(
-  host: NonNullable<AccessConnector["host"]>,
-  at: Point,
-  from: number,
-  to: number,
-  side: "minus" | "plus",
-  box: RoomBox,
-): number {
-  const dist = Math.max(host.thickness, 1);
-  const path = [from, (from + to) / 2, to].map((s) => wallFaceProbes(host, alongHost(host, at, s), dist)[side]);
-  return pathLengthInRoom(path, box);
 }
 
 /**
@@ -239,26 +209,6 @@ export function connectorFaces(
     return { holders, cover };
   };
   return [read("minus"), read("plus")];
-}
-
-/**
- * The doorway's face on one side of its host wall, half the host's thickness from the
- * centreline: `[jamb, centre, jamb]`, the jambs at the ends of the connector's width along
- * the host run (on the arc itself for a curved host). The same three stations
- * {@link connectorFaces} probes, set on the face rather than past it; a distance from the
- * doorway into a room is measured from this path.
- */
-export function connectorFacePath(
-  c: Pick<AccessConnector, "at"> & { host: NonNullable<AccessConnector["host"]>; width: number },
-  side: "minus" | "plus",
-): [Point, Point, Point] {
-  const d = c.host.thickness / 2;
-  const half = c.width / 2;
-  return [
-    wallFaceProbes(c.host, alongHost(c.host, c.at, -half), d)[side],
-    wallFaceProbes(c.host, c.at, d)[side],
-    wallFaceProbes(c.host, alongHost(c.host, c.at, half), d)[side],
-  ];
 }
 
 /** The pair `a`/`b` in `roomRects` order with `exterior` first — the order
@@ -460,149 +410,6 @@ export function connectorConnection(
 
 /** Is the connector ON its host wall? A free `door at` far from every wall is still given the
  *  nearest segment. The tolerance is `hostInfoForWalls`' own on-wall test. */
-function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
+export function isOnHost(c: Pick<AccessConnector, "at" | "host">): boolean {
   return c.host !== null && distPointToWallSegment(c.at, c.host) <= onWallReach(c.host.thickness);
-}
-
-/**
- * Does connector `c` open from room `id` onto no floor at all: on its host, the face probe on
- * one side of the host lands on room `id`'s floor and the other on no room's floor
- * ({@link connectorFaces})? Only then is "there is no floor behind it" a fact; a connector
- * whose far face holds a room it does not touch (behind a thick wall drawn to its faces)
- * joins nothing for another reason. `W_ROOM_UNREACHABLE` reads it.
- */
-export function opensOntoNoFloor(
-  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
-  id: string,
-  roomRects: Map<string, RoomBox>,
-): boolean {
-  const faces = connectorFaces(c, roomRects);
-  if (faces === null || !isOnHost(c)) return false;
-  const [a, b] = faces;
-  return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
-}
-
-/**
- * The two rooms connector `c` stands between, on its straight host, while they are drawn too far from it to be
- * joined: farther than `tol` from its point, which is on the wall's line (`settleOnLine`), as in a wall more than
- * twice that thick drawn between its faces. `null` for any other connector: one whose wall has no floor behind it
- * ({@link opensOntoNoFloor}), one off its wall, one within `tol` of both rooms, and one where three rooms meet, there
- * or across from it (`W_CONNECTOR_AMBIGUOUS`). `W_ROOM_UNREACHABLE` and `W_ROOM_DISCONNECTED` read it (RM9.141).
- */
-export function missedRooms(
-  c: Pick<AccessConnector, "at" | "host" | "_foot"> & { width?: number },
-  roomRects: Map<string, RoomBox>,
-  tol: number,
-): [string, string] | null {
-  const { host } = c;
-  if (!host || host.arc || c._foot || !isOnHost(c)) return null;
-  const faces = connectorFaces(c, roomRects)!;
-  // Where two rooms meet on a face, either could be meant.
-  if (faces.some((f) => f.holders.length !== 1)) return null;
-  const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];
-  if (a === b) return null;
-  const touching = roomsAtPoint(c.at, roomRects, tol);
-  if (touching.includes(a) && touching.includes(b)) return null;
-  const { between, ambiguous } = connectorConnection(c, roomRects, tol);
-  return ambiguous || (between.includes(a) && between.includes(b)) ? null : [a, b];
-}
-
-/** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */
-function segmentsCross(p1: Point, p2: Point, q1: Point, q2: Point): boolean {
-  const d1 = (q2.x - q1.x) * (p1.y - q1.y) - (q2.y - q1.y) * (p1.x - q1.x);
-  const d2 = (q2.x - q1.x) * (p2.y - q1.y) - (q2.y - q1.y) * (p2.x - q1.x);
-  const d3 = (p2.x - p1.x) * (q1.y - p1.y) - (p2.y - p1.y) * (q1.x - p1.x);
-  const d4 = (p2.x - p1.x) * (q2.y - p1.y) - (p2.y - p1.y) * (q2.x - p1.x);
-  return ((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0));
-}
-
-/**
- * Does window `w` serve room `id`: on that room's perimeter (every room it touches, so a
- * window on a shared straight wall serves both, as the daylight rules always read it), or,
- * on an arc edge no room touches, attributed to it by {@link arcWindowRoom}? The lint side of
- * `describe().windows[].room`, which is the first room the window's point touches
- * ({@link roomsAtPoint}) or else that same {@link arcWindowRoom} answer.
- */
-export function windowServesRoom(
-  w: { at: Point; width: number; host: WallSegment | null },
-  id: string,
-  roomRects: Map<string, RoomBox>,
-  tol: number,
-  segs: readonly WallSegment[] = [],
-): boolean {
-  const box = roomRects.get(id);
-  if (!box) return false;
-  if (pointOnRoomEdge(w.at, box, tol)) return true;
-  if (!w.host?.arc || roomsAtPoint(w.at, roomRects, tol).length > 0) return false;
-  return arcWindowRoom({ at: w.at, width: w.width, host: w.host }, roomRects, tol, segs) === id;
-}
-
-/**
- * The room a window on an ARC wall edge serves, from the shape — or `null` (plan-soundness
- * PS0.12). Asked only for a window whose point no room's edge touches: one that a room edge
- * touches keeps the first such room, as every window always has.
- *
- * 1. **The faces.** One wall thickness off the arc's concave and convex faces at the window
- *    centre and just inside its jambs ({@link connectorFaces}, PS0.1's probes, which walk the
- *    arc's own normal): a face whose centre probe is on a floor names that room, a boundary
- *    two floors share going to the room covering more of the face's span (ties to
- *    `roomRects` order). One face naming a room is the answer; both naming rooms (an interior
- *    curved wall) gives the first in `roomRects` order, the order {@link roomsAtPoint} uses.
- *    This is the case of a room whose floor follows the curve (a `room circle`, or a polygon
- *    traced along the arc).
- * 2. **The bay.** A room drawn to the arc's CHORD leaves the bay between chord and curve on
- *    no room's floor, so neither probe lands anywhere. Then the probe is carried on along the
- *    concave normal (towards the arc's centre) to where it crosses the chord, and one wall
- *    thickness past it. The first room in `roomRects` order whose floor holds that point and
- *    whose edge holds the crossing serves the window (the bay opens into it there), provided
- *    no other wall runs between the window and the probe: a wall standing on the chord at the
- *    crossing, or crossing the way in, closes the bay off, and the window then serves no
- *    room. The window's CENTRE decides, as it does on a straight wall: a bay whose chord two
- *    rooms share goes to the room in front of the window's centre.
- *
- * `null` when neither step names a room. A room's bounding box only filters candidates in the
- * face probes; every answer comes from `pointInRoomBox`/`pointOnRoomEdge` on the shape.
- */
-export function arcWindowRoom(
-  w: { at: Point; width: number; host: WallSegment },
-  roomRects: Map<string, RoomBox>,
-  tol: number,
-  segs: readonly WallSegment[],
-): string | null {
-  const host = w.host;
-  const arc = host.arc;
-  if (!arc) return null;
-  const faces = connectorFaces(w, roomRects);
-  if (faces) {
-    const a = roomOfFace(faces[0]) ?? null;
-    const b = roomOfFace(faces[1]) ?? null;
-    if (a !== null || b !== null) {
-      if (a === null || b === null) return (a ?? b)!;
-      return [...roomRects.keys()].find((id) => id === a || id === b) ?? a;
-    }
-  }
-  // The bay: along the concave normal from the window centre to the chord a–b.
-  const ux0 = arc.center.x - w.at.x;
-  const uy0 = arc.center.y - w.at.y;
-  const ul = Math.hypot(ux0, uy0);
-  if (ul === 0) return null;
-  const u = { x: ux0 / ul, y: uy0 / ul };
-  const cx = arc.b.x - arc.a.x;
-  const cy = arc.b.y - arc.a.y;
-  const den = u.x * cy - u.y * cx;
-  if (den === 0) return null; // the normal runs along the chord
-  const t = ((arc.a.x - w.at.x) * cy - (arc.a.y - w.at.y) * cx) / den;
-  const s = ((arc.a.x - w.at.x) * u.y - (arc.a.y - w.at.y) * u.x) / den;
-  if (!(t > 0) || s < 0 || s > 1) return null; // the chord is not ahead of the window
-  const crossing = { x: w.at.x + u.x * t, y: w.at.y + u.y * t };
-  const reach = t + Math.max(host.thickness, 1);
-  const probe = { x: w.at.x + u.x * reach, y: w.at.y + u.y * reach };
-  // No other wall between the window and the probe: crossing it, or standing on the chord.
-  for (const g of segs) {
-    if (g.wallId === host.wallId && g.index === host.index) continue;
-    if (distPointToWallSegment(crossing, g) <= g.thickness / 2) return null;
-    if (!g.arc && segmentsCross(w.at, probe, g.a, g.b)) return null;
-  }
-  for (const [id, box] of roomRects) if (pointInRoomBox(probe, box) && pointOnRoomEdge(crossing, box, tol)) return id;
-  return null;
 }

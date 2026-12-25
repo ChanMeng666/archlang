@@ -13,7 +13,7 @@ import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { type Face, facesOf } from "../src/view/extrude.js";
-import { joinWallSet } from "../src/wall-lowering.js";
+import { joinWallSet } from "../src/wall-join.js";
 
 const outlineOf = (src: string): EdgeLoop[] => {
   const { scene, diagnostics } = compile(src);

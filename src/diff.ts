@@ -42,7 +42,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
-import { keepHalfOf } from "./keep.js";
+import { keepHalfOf } from "./keep-summary.js";
 import { pushAll } from "./many.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */

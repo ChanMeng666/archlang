@@ -29,10 +29,10 @@ import {
   type CirculationModel,
   computeCirculation,
   type NavCache,
-  roomBottlenecks,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
 import { openRunCaps, type RunCaps } from "../../analyze/open-run-widths.js";
+import { roomBottlenecks } from "../../analyze/room-bottlenecks.js";
 import { bestPaths } from "../../algebra/paths.js";
 import { MAX_MIN } from "../../algebra/semiring.js";
 import {
