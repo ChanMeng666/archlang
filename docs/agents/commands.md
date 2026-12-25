@@ -160,7 +160,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      High covers review policy, workflows, root `package.json`, merge and CI proof scripts, baselines,
      owner rules, frozen artifacts, manifests and deploy config. Under `.claude/`, settings, hooks,
      `agents/` and all `.mjs` are high. Gates in `scripts/` include `direct-run.ts`,
-     `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh` and `playwright-flaky.mjs`.
+     `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh`, `gitleaks-selftest.sh` and `playwright-flaky.mjs`.
 
    Executors never merge their PRs. Release decisions, paid eval and the npmjs account stay owner-only.
    Green Dependabot patches and minors ride the train by tier. Check workflow pins (high)
