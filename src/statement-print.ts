@@ -29,7 +29,9 @@ import type {
   Statement,
   StairNode,
   StairPiece,
+  StripNode,
   StripRoomChild,
+  WallNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
@@ -161,8 +163,49 @@ export function stairPieceStr(p: StairPiece): string {
   return `${p.kind} at ${ptStr(p.at)} size ${sizeStr(p.size)}${p.risers !== undefined ? ` risers ${exprStr(p.risers)}` : ""}${p.winders !== undefined ? ` winders ${exprStr(p.winders)}` : ""}${p.turn ? ` turn ${p.turn}` : ""}`;
 }
 
+/** A `wall` up to its body, shared with the formatter, which weaves comments into the point list. */
+export function wallHeadStr(s: WallNode): string {
+  let head = `wall ${s.id ? `id=${s.id} ` : ""}${s.category} thickness ${exprStr(s.thickness)}`;
+  if (s.material !== undefined) {
+    head += ` material ${s.material}`;
+    if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
+    if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
+  }
+  // The vertical datum, last before the body — the grammar's own order, so
+  // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
+  // full-height wall.
+  if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
+  // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
+  // demolished wall as a standing one.
+  if (s.status !== undefined) head += ` status ${s.status}`;
+  // `retaining` (BW15.4) follows `status`, as the parser reads it.
+  if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
+  return head;
+}
+
+/** One text per point of a `wall`'s list, `close` last when it closes; shared with the formatter. */
+export function wallPointStrs(s: WallNode): string[] {
+  // A curved edge re-emits as `arc (x,y) radius R [cw|ccw] [major]` — the canonical
+  // clause order, so formatting is idempotent (a `fmt` of a `fmt` is a fixed point).
+  const pts = s.points.map((p, i) => {
+    const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
+    if (!arc) return ptStr(p);
+    return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+  });
+  if (s.closed) pts.push("close");
+  return pts;
+}
+
+/** A `strip` up to its `{`, shared with the formatter, which weaves comments into the block. */
+export function stripHeadStr(s: StripNode): string {
+  const horiz = s.dir === "right" || s.dir === "left";
+  let head = `strip ${s.dir} at ${ptStr(s.at)} gap ${exprStr(s.gap)}`;
+  if (s.cross !== undefined) head += ` ${horiz ? "height" : "width"} ${exprStr(s.cross)}`;
+  return head;
+}
+
 /** One strip room child: `room [id=] size <main>[x<cross>] [label …] [uses …]`. */
-function stripRoomStr(r: StripRoomChild): string {
+export function stripRoomStr(r: StripRoomChild): string {
   const id = r.id ? `id=${r.id} ` : "";
   let size: string;
   if (r.cross !== undefined) {
@@ -245,35 +288,14 @@ export function statementText(s: LeafStatement): Doc {
   const id = "id" in s && s.id ? `id=${s.id} ` : "";
   switch (s.kind) {
     case "wall": {
-      let head = `wall ${s.id ? `id=${s.id} ` : ""}${s.category} thickness ${exprStr(s.thickness)}`;
-      if (s.material !== undefined) {
-        head += ` material ${s.material}`;
-        if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
-        if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
-      }
-      // The vertical datum, last before the body — the grammar's own order, so
-      // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
-      // full-height wall.
-      if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
-      // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
-      // demolished wall as a standing one.
-      if (s.status !== undefined) head += ` status ${s.status}`;
-      // `retaining` (BW15.4) follows `status`, as the parser reads it.
-      if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
+      const head = wallHeadStr(s);
       // A pairwise form (ADR 0028 §4) stands where the point list would.
       if (s.relation) {
         return s.relation.kind === "between"
           ? `${head} between ${s.relation.a.id} and ${s.relation.b.id}`
           : `${head} around [${s.relation.rooms.map((r) => r.id).join(" ")}]`;
       }
-      // A curved edge re-emits as `arc (x,y) radius R [cw|ccw] [major]` — the canonical
-      // clause order, so formatting is idempotent (a `fmt` of a `fmt` is a fixed point).
-      const pts: Doc[] = s.points.map((p, i) => {
-        const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
-        if (!arc) return ptStr(p);
-        return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
-      });
-      if (s.closed) pts.push("close");
+      const pts = wallPointStrs(s);
       // Flat: `{ (0,0) (1,1) close }`; broken: one point per indented line.
       const body = group(concat(["{", indent(concat([line, join(line, pts)])), line, "}"]));
       return concat([head, " ", body]);
@@ -333,9 +355,7 @@ export function statementText(s: LeafStatement): Doc {
       return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
     }
     case "strip": {
-      const horiz = s.dir === "right" || s.dir === "left";
-      let head = `strip ${s.dir} at ${ptStr(s.at)} gap ${exprStr(s.gap)}`;
-      if (s.cross !== undefined) head += ` ${horiz ? "height" : "width"} ${exprStr(s.cross)}`;
+      const head = stripHeadStr(s);
       if (s.rooms.length === 0) return concat([head, " { }"]);
       const roomLines: Doc[] = s.rooms.map(stripRoomStr);
       return concat([head, " {", indent(concat([hardline, join(hardline, roomLines)])), hardline, "}"]);
