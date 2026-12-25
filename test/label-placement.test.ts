@@ -1,11 +1,11 @@
 /** label placement — a clear label never moves; label placement — a buried label moves; label placement — what it is not allowed to touch; label placement — an `ou… */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, makeVirtualWorld } from "../src/index.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import type { RRoom } from "../src/ir.js";
 import type { Scene, SceneNode } from "../src/scene.js";

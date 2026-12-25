@@ -19,12 +19,13 @@
  * storeys the arrivals reach; equivariance under every element of D4; and repair's guard.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
+import { buildDoorAccessGraph, buildingRoomReach, DEFAULT_TOL, storeyGrounded } from "../src/analyze.js";
 import { type CirculationModel, computeCirculation, walkedFromShafts } from "../src/analyze/circulation.js";
 import { voidPieces } from "../src/elements/void.js";
 import { compile, describe as describePlan, lint, repair } from "../src/index.js";

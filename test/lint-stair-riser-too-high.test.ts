@@ -13,10 +13,10 @@
  * `W_STAIR_TOO_STEEP` reports the stair too, its hint quotes one redrawing that answers both (S4).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, ERROR_CATALOG, lint, lintCoverage } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
 import { RULE_PROVENANCE } from "../src/lint/provenance.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";

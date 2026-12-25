@@ -37,7 +37,8 @@ import {
 } from "../src/ast.js";
 import { BUILTIN_NAMES } from "../src/builtins.js";
 import { STAIR_TURN_WORDS } from "../src/elements/stair.js";
-import { CANONICAL_FIXTURES, seatDrawingFamilies } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixtures-glyphs.js";
+import { seatDrawingFamilies } from "../src/elements/fixture-families.js";
 import { defaultFootprint, orientationMatters } from "../src/fixtures-catalog.js";
 import {
   DOOR_ENUMS,

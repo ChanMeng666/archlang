@@ -7,13 +7,12 @@
  * millimetre of run is a millimetre of rise: over x the lining stands at 1000 + min(x, 6000 - x), and the
  * roof at 1200 at the outer faces, 1400 + min(x, 6000 - x) in all.
  */
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { applyFixes, compile, type Diagnostic, lint, lintWithCoverage } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { buildLintContext } from "../src/lint/context.js";
 import type { LintSkipReason } from "../src/lint/coverage.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

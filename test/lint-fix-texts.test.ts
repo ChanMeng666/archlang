@@ -1,5 +1,6 @@
 /** W_ROOM_NO_FIXTURE — the hint's statement compiles, clears it, and raises nothing new; W_FIXTURE_BACK_TO_ROOM — the size's aspect decides the wall; the hint swap… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { worldFor } from "./helpers/world.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -9,7 +10,6 @@ import { compile, describe as describePlan, ERROR_CATALOG, lint } from "../src/i
 import { buildingContexts, DEFAULT_RULESET, LINT_PROFILES } from "../src/lint.js";
 import { KITCHEN_FIX, WET_FIX } from "../src/lint/rules/per-room.js";
 import type { World } from "../src/world.js";
-import { resolvePlan } from "../src/analyze.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

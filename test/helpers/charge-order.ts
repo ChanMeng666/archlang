@@ -33,7 +33,7 @@
  * new rate in `src/` and carry it here; never move a number to make a test green.
  */
 
-import { resolvePlan } from "../../src/analyze.js";
+import { resolvePlan } from "../../src/resolve-full.js";
 import { currentSteps } from "../../src/expr.js";
 import {
   CELL_WALK_READS,

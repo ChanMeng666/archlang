@@ -4,8 +4,8 @@
  * as an obstacle, and an appliance behind a partition blocks nothing.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { clearWorldOf, measureClear } from "../src/furniture-relation.js";
 import type { RFurniture } from "../src/ir.js";
@@ -23,7 +23,7 @@ import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js"
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { registerElement } from "../src/registry.js";
+import { registerElement } from "../src/registry-register.js";
 
 const plan = (body: string) => `plan "Front" { units mm
   grid 1

@@ -1,9 +1,9 @@
 // The room-ring seam (`src/geometry/room-ring.ts`, card ARC2-seam): over every room of the shipped examples, its exact
 // boundary, area, extent and edge count agree with each other and with the discretised ring the grid layer reads.
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { resolvePlan } from "../src/analyze.js";
 import { edgeEnd, edgeStart, loopArea } from "../src/geometry/band.js";
 import { polygonsOverlap, rectRing } from "../src/geometry/polygon.js";
 import {

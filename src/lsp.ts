@@ -12,6 +12,7 @@
  * go-to-definition, rename, and signature help are all derived from the same symbol model.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
@@ -20,7 +21,8 @@ import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { eachStatement, exprChildren, statementExprs, statementReads } from "./cursor.js";
+import { exprChildren, statementReads } from "./cursor.js";
+import { eachStatement, statementExprs } from "./cursor-walk.js";
 import {
   type Binding,
   fnSig,
@@ -31,10 +33,10 @@ import {
   tokenFrom,
   unread,
 } from "./lsp-scope.js";
-import { resolvePlan } from "./analyze.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
-import { canonicalFixture, FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
+import { FIXTURE_CATEGORIES, hasFixtureGlyph } from "./elements/fixtures-glyphs.js";
+import { canonicalFixture } from "./elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // `rerollInRange`, not the public `reroll`: it filters candidate runs to those
 // touching the request's range BEFORE proving any of them — see its own doc

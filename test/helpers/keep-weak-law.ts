@@ -25,6 +25,7 @@
  * which a keep-free plan must not move either.
  */
 
+import { resolveAll } from "../../src/resolve-full.js";
 import { sha256 } from "./digest.js";
 import { withoutCoverage } from "./impact-coverage.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -33,7 +34,7 @@ import { cmdImpact, cmdValidate } from "../../src/cli/commands-analyze.js";
 import { type CliIo, nodeIo, parseArgs } from "../../src/cli/io.js";
 import { link } from "../../src/import.js";
 import { compile, describe, lint } from "../../src/index.js";
-import { evaluationSteps, resolveAll } from "../../src/ir.js";
+import { evaluationSteps } from "../../src/ir.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
 import type { World } from "../../src/world.js";

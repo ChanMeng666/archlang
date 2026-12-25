@@ -1,6 +1,6 @@
 /** The receiver sees only the result for this request, transported as JSON. */
+import { resolvePlan } from "../../src/resolve-full.js";
 import { impact, type IdDeltas, type ImpactReport } from "../../src/index.js";
-import { resolvePlan } from "../../src/analyze.js";
 import { marker, type kinds, sweep, controlSweep } from "../tables/id-deltas.js";
 
 export function wire(r: ImpactReport) {

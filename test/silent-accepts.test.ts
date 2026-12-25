@@ -44,6 +44,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -55,7 +56,7 @@ import { examples, libNames, REPO_ROOT } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { runArch } from "./helpers/cli.js";
 import { EXIT } from "../src/cli/io.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache, evaluationSteps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

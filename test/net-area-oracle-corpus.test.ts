@@ -10,12 +10,13 @@
  * scheduled alone (`test/.durations.json`), and `it.each` over the corpus files shows its progress
  * per case. The aggregate figures are asserted by the last test, after every case has run.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { walkFiles as archFiles } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readFileSync } from "node:fs";
 import { dirname, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan, roomAreaMm2 } from "../src/analyze.js";
+import { roomAreaMm2 } from "../src/analyze.js";
 import { MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail, roomNetAreaMm2 } from "../src/analyze/net-area.js";
 import type { RRoom, RWall } from "../src/ir.js";
 import { oracleNetArea } from "./helpers/net-area-oracle.js";

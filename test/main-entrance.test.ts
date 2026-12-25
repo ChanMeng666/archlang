@@ -1,11 +1,12 @@
 /** PS0.10 — the main entrance. */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { accessDigraph, buildDoorAccessGraph, reachFrom, resolvePlan, roomBox, type RoomBox } from "../src/analyze.js";
+import { accessDigraph, buildDoorAccessGraph, reachFrom, roomBox, type RoomBox } from "../src/analyze.js";
 import { entranceInputs, walkAccessGraph, walkWays } from "../src/analyze/entrance.js";
 import type { RDoor, ROpening, RRoom } from "../src/ir.js";
 import { describe as describePlan, lint, lintWithCoverage } from "../src/index.js";

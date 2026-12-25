@@ -21,8 +21,9 @@
  * `test/equivariance-fuzz.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { rectOf, resolvePlan } from "../src/analyze.js";
+import { rectOf } from "../src/analyze.js";
 import { centreFreedomToClearWidth, DEFAULT_BODY_RADIUS_MM } from "../src/analyze/circulation.js";
 import { solidFurniture } from "../src/fixtures-catalog.js";
 import { SIDE_NORMAL, sideOfNormal } from "../src/algebra/d4.js";

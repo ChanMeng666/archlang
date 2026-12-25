@@ -7,8 +7,8 @@
  * opening keeps its `describe()` bytes. The D4 oracle reads it as a point (`test/helpers/d4-oracle.ts`).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe, planToJson, type RDoor } from "../src/index.js";
 import { D4_ELEMENTS, witnessCase } from "./helpers/d4-oracle.js";
 

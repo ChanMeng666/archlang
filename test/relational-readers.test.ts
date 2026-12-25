@@ -11,10 +11,11 @@
  * its resolved `at` draws.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { link } from "../src/import.js";
-import { resolve, type RDoor, type ResolvedPlan, type RFurniture } from "../src/ir.js";
+import type { RDoor, ResolvedPlan, RFurniture } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";

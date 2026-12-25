@@ -1,14 +1,14 @@
 /** W_BOUNDARY_NO_WALL; W_FLOOR_UNASSIGNED; W_ROOM_OUTSIDE_SHELL; circulation-reachable implies access-reachable, on the corpus; review round 1 — W_BOUNDARY_NO_WALL… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { worldFor } from "./helpers/world.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { buildDoorAccessGraph, DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL } from "../src/analyze.js";
 import { computeCirculation } from "../src/analyze/circulation.js";
 import {
   FACE_BUDGET_CAPS,
-  faceCover,
   MAX_ENCLOSURE_FACES,
   MAX_LOOPS_PER_CELL,
   MAX_FACE_WALL_SEGMENTS,
@@ -17,6 +17,7 @@ import {
   wallContacts,
   wallFaces,
 } from "../src/analyze/wall-faces.js";
+import { faceCover } from "../src/analyze/face-cover.js";
 import { lint } from "../src/index.js";
 import { lintCoverage } from "../src/lint.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid } from "../src/ir.js";

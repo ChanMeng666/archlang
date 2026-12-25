@@ -59,6 +59,7 @@ import {
   updateHash,
 } from "./share.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
@@ -1776,7 +1777,12 @@ async function start({ sharedSrc, tooLarge, savedSrc, built }: Choice): Promise<
   jobs = await jobsPending;
   // Renders compile in the worker from here on; on a browser where it cannot run, on the page. A
   // source that may `import` waits for the bundled library modules first (libs.ts, card SR8.2).
-  compiler ??= jobs.createCompileClient(undefined, { filesFor: examples.libFilesFor, onFrames: framePlan });
+  compiler ??= jobs.createCompileClient(undefined, {
+    filesFor: examples.libFilesFor,
+    // A source that writes `keep site` waits for the reader of it too (site-keeps-page.ts).
+    siteKeepsFor: siteKeepsUrlFor,
+    onFrames: framePlan,
+  });
   // A task of its own for what follows: the compiler's module has just run in this one, so the
   // first render does not add to that long task (a tap in between is handled between the two).
   await new Promise<void>((resolve) => setTimeout(resolve, 0));

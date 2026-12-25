@@ -17,6 +17,7 @@
  *    `describe().doors[].between` / `windows[].room`, the hand read off the drawn leaf.
  */
 
+import { resolve, resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ import { clearCache, compile, describe as describePlan, finish, lint } from "../
 import { completion } from "../src/lsp.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { evaluationSteps, extrasKey, openingTagsOf, resolve, resolveAll } from "../src/ir.js";
+import { evaluationSteps, extrasKey, openingTagsOf } from "../src/ir.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";

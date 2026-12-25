@@ -10,8 +10,8 @@
  * whether open-air ground lies over it, the balcony and the terrace with no wall round them; the question
  * whose ceiling the roof is, the lantern.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { openShells } from "../src/analyze/open-shell.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { compile, describe, lint, lintWithCoverage, parse } from "../src/index.js";

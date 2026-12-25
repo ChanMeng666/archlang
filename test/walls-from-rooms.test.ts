@@ -18,6 +18,7 @@
  *  - a derived wall is never an element, never authored, and carries `_derived`.
  */
 
+import { resolvePlan, resolve } from "../src/resolve-full.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -25,8 +26,6 @@ import { compile, describe, lint, planToJson } from "../src/index.js";
 import { wallRef } from "../src/wall-ref.js";
 import { planJsonArtifact } from "../src/cli/serialize.js";
 import { NULL_WORLD } from "../src/world.js";
-import { resolvePlan } from "../src/analyze.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { withStepMeter } from "../src/expr.js";

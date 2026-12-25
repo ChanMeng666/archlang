@@ -1,6 +1,6 @@
 /** Independent work and geometry controls for RM9.491a. */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { furnitureSummaries } from "../src/describe/furniture.js";
 import { describe as describePlan, lint } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";

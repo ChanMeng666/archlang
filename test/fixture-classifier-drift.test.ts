@@ -7,17 +7,15 @@
  * must be made here, deliberately — and (b) glyph categories ⊆ catalog keys.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve, type RFurniture } from "../src/ir.js";
-import {
-  CANONICAL_FIXTURES,
-  FIXTURE_CATEGORIES,
-  canonicalFixture,
-  hasFixtureGlyph,
-} from "../src/elements/fixtures-glyphs.js";
-import { CATALOG_CATEGORIES, defaultFootprint, zoneFixtureCategories } from "../src/fixtures-catalog.js";
+import type { RFurniture } from "../src/ir.js";
+import { CANONICAL_FIXTURES, FIXTURE_CATEGORIES, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../src/elements/fixture-families.js";
+import { CATALOG_CATEGORIES, defaultFootprint } from "../src/fixtures-catalog.js";
+import { zoneFixtureCategories } from "../src/fixtures-catalog-facts.js";
 import { KITCHEN_FIX, WET_FIX } from "../src/lint/rules/per-room.js";
 import { ELEMENT_GRAMMAR, assertVocabRendered } from "../scripts/gen-llm-spec.js";
 

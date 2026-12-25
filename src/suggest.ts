@@ -26,6 +26,7 @@
  * layer as `describe`/`lint`.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
@@ -34,19 +35,18 @@ import {
   DEFAULT_TOL,
   EXTERIOR_NODE,
   isBedroom,
-  isCirculation,
   isKitchen,
   isWetRoom,
   reachFrom,
   pointInRoomBox,
   rectOf,
   roomBox,
-  resolvePlan,
-  wetRoomsOnlyViaBedroom,
   storeyWalkDigraph,
   buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { isCirculation } from "./analyze/room-kind-checks.js";
+import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";

@@ -16,9 +16,9 @@
  *     floor, which is the bbox-derived-position defect class exactly.
  */
 
+import { resolve as resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, format, lint } from "../src/index.js";
-import { resolve as resolvePlan } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { VOID_LAYER } from "../src/elements/void.js";

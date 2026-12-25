@@ -18,9 +18,10 @@
  * diagnostics carrying an element id, card PS4.6).
  */
 
+import { resolvePlan } from "../resolve-full.js";
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
 import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
-import { EXTERIOR_NODE, resolvePlan } from "../analyze.js";
+import { EXTERIOR_NODE } from "../analyze.js";
 import { edgeConnector } from "../analyze/door-pairs.js";
 import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";

@@ -45,6 +45,7 @@
  * precedent): ~50 one-line `.arch` files in a directory would be far worse to review.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, ERROR_CATALOG } from "../src/index.js";
 import {
@@ -61,7 +62,6 @@ import {
 } from "../scripts/gen-llm-spec.js";
 import { AUTO_DIMS_MODES, AXIS_ALIGNS, FURNITURE_ANCHORS, OUTDOOR_KINDS, REL_ALIGNS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
-import { resolvePlan } from "../src/analyze.js";
 import { travelVector, verticalsOf } from "../src/vertical.js";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";

@@ -1,11 +1,11 @@
 /** innerFaceOfRoomEdge — the geometry `flush` measures from; flush arithmetic — the four edge anchors; flush arithmetic — corners apply the rule per edge; flush an… */
 
+import { resolve } from "../src/resolve-full.js";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RFurniture } from "../src/ir.js";
 import { backingWallForRoomEdge, innerFaceOfRoomEdge } from "../src/analyze.js";
 

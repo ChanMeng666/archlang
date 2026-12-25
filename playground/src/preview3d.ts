@@ -80,6 +80,7 @@ import {
 } from "@chanmeng666/archlang-3d/browser";
 import { adapt3d, mesh3d } from "./plan3d.js";
 import { worldFor } from "./lib-world.js";
+import { siteKeepsNow } from "./site-keeps.js";
 import { presentationTools } from "./present3d.js";
 import { mountWalk } from "./walk3d.js";
 import { locate, type Entry } from "./walk-plan.js";
@@ -736,7 +737,7 @@ export function mountPreview3d(
         refuse(r.refusal.message);
         return false;
       }
-      const drawn: Drawn = given ?? compile(source, world);
+      const drawn: Drawn = given ?? compile(source, world, siteKeepsNow());
       if (drawn.errors.length > 0 || !drawn.svg) {
         refuse(drawn.errors[0]?.message ?? "the core did not draw the plan.");
         return false;
@@ -826,7 +827,7 @@ export function mountPreview3d(
               multiple: !!drawn.pages?.length,
               warnings: shown,
               read() {
-                const summary = describe(source, world);
+                const summary = describe(source, world, siteKeepsNow());
                 return catalogue(visibleMesh, r.scene, r.storeys, parse(source).plan!, (n) =>
                   describeLevel(summary, n),
                 );

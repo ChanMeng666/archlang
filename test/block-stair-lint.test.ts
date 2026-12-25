@@ -9,9 +9,9 @@
  * not keeps filing. No height enters the drawing, and nothing here claims a stair complies.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { STATEMENT_STARTS } from "../src/grammar/tokens.js";
 import { compile, describe as describePlan, lint, lintCoverage, type Diagnostic } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";

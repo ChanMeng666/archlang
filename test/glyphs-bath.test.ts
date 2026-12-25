@@ -25,9 +25,9 @@
  * is a drawing that changed — which is a diff to explain, not one to re-bless.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
 import { compile } from "../src/index.js";
 import type { Scene, SceneNode } from "../src/scene.js";

@@ -17,7 +17,8 @@
  */
 
 import type { RRoom } from "../ir.js";
-import { roomsAdjacent, type RoomBox } from "../analyze.js";
+import type { RoomBox } from "../analyze.js";
+import { roomsAdjacent } from "../analyze/room-kinds.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { drawStorey, type PlanSteps, type StepStop } from "../lint/plan-steps.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";

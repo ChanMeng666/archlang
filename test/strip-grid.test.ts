@@ -1,9 +1,9 @@
 /** RM9.562 — a `strip` on a `grid`: each room stands against the snapped edge of the one before. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RRoom } from "../src/ir.js";
 
 const resolved = (src: string) => resolve(parse(src).plan!);

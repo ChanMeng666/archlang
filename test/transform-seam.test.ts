@@ -1,11 +1,11 @@
 /** ElementDef.transform — the seam. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, createRegistry, describe as describePlan, lint, registerElement } from "../src/index.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RColumn, ResolvedElement } from "../src/ir.js";
 
 /**

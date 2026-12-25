@@ -28,6 +28,7 @@
  * must not, so a run read on the wrong side fails here.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import fc from "fast-check";
@@ -47,7 +48,6 @@ import {
 } from "../src/geometry/polygon.js";
 import { link } from "../src/import.js";
 import { compile } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { World } from "../src/world.js";

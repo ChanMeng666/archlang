@@ -11,9 +11,9 @@
  * too long to fit at any height: {@link LONG}.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { lintWithCoverage } from "../src/lint.js";
 import { toScene } from "../src/scene-build.js";
 

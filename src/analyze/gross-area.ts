@@ -65,7 +65,7 @@ import { loopWinding } from "../geometry/band.js";
 import type { RWall } from "../ir.js";
 import { exteriorTree, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
 
-export { buildingOutlines, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
+export { exteriorTree, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
 
 /** Why a storey has no gross internal area (see the module header). */
 export type GrossAreaReason =

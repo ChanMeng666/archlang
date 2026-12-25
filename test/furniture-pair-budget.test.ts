@@ -5,20 +5,20 @@
  * piece refuses is moved along its wall in a polygon room too.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   type ClearWorld,
   clearStrips,
   clearWorldOf,
-  measureStripWithNext,
   type Obstacle,
   polygonStandoff,
   rectPoly,
   swingStandoff,
   wallBody,
 } from "../src/furniture-relation.js";
+import { measureStripWithNext } from "../src/furniture-strips.js";
 import { compile, lintWithCoverage } from "../src/index.js";
 import type { RDoor, RFurniture } from "../src/ir.js";
 import { buildLintContext, type LintRule } from "../src/lint/context.js";

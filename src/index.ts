@@ -54,7 +54,8 @@ export type {
   Span,
   Severity,
 } from "./types.js";
-export { formatDiagnostic, offsetToLineCol, strictDiagnostics } from "./diagnostics.js";
+export { offsetToLineCol } from "./diagnostics.js";
+export { formatDiagnostic, strictDiagnostics } from "./diagnostics-format.js";
 // The remedy a diagnostic shows: its code's fix in the caller's table, or the root-first one when it
 // names a `cause` (RM9.4) — what the JSON, the CLI, the error cards and the playground panel show.
 export { diagnosticFix } from "./catalog-fix.js";
@@ -637,12 +638,12 @@ export type { CatalogEntry } from "./error-catalog.js";
 // IR + export backends (for consumers that want resolved geometry or other
 // output formats). `resolve`/`toDxf` are pure & zero-dep; `toPdf` lazily loads
 // optional deps. None of these are part of `compile()`.
-export { resolve } from "./ir.js";
 // Multi-storey resolve: `resolveAll` is the level-aware entry — one
 // `ResolvedPlan` per `level` block (`levels: []` for a single-storey plan, whose `ir` is
 // exactly what `resolve()` returns). `levelBlocks(ast)` is the AST-side helper: the plan's
 // storeys in drawing order (ascending, duplicates dropped).
-export { levelBlocks, resolveAll } from "./ir.js";
+export { levelBlocks } from "./ir.js";
+export { resolve, resolveAll, resolvePlan } from "./resolve-full.js";
 export type { PlanResolution, ResolvedLevel } from "./ir.js";
 export type {
   ResolvedPlan,
@@ -663,9 +664,8 @@ export type {
 // so a consumer reuses the core's one implementation instead of writing a second.
 // Append-only; the types are the frontier closure of these signatures
 // (`test/public-surface.test.ts`) plus the element names `ResolvedElement` carries.
-export { resolvePlan } from "./analyze.js";
 export type { AnalyzeOptions } from "./analyze.js";
-export { joinWallSet } from "./wall-lowering.js";
+export { joinWallSet } from "./wall-join.js";
 export type { JoinableWall, JoinedCut, JoinedWallSet } from "./wall-lowering.js";
 // The key `joinWallSet` groups fills by: `hatchKey(hatchOf(wall))` names a wall's group.
 export { hatchKey, hatchOf } from "./hatches.js";
@@ -815,12 +815,7 @@ export { loadClipperBackend } from "./geometry/clipper.js";
 // adds third-party elements/backends/hatches/themes per call — cache-safe, with no
 // global mutation. The `register*` helpers validate + tag an extension for an opts field.
 export { createRegistry, BUILTIN_REGISTRY } from "./element-docs.js";
-export {
-  registerElement,
-  registerTheme,
-  registerHatch,
-  registerBackend,
-} from "./registry.js";
+export { registerElement, registerTheme, registerHatch, registerBackend } from "./registry-register.js";
 export type {
   Registry,
   Runtime,
@@ -847,11 +842,13 @@ export type { Theme, StyleMap } from "./theme.js";
 // `materialTints` fill by, exported so `@chanmeng666/archlang-3d` can read it rather than retype
 // it. Additive: new names only; the byte-identity law in `test/rendered-theme.test.ts` shows no
 // existing output moved.
-export { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS, familyMaterials } from "./elements/fixtures-glyphs.js";
+export { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS } from "./elements/fixtures-glyphs.js";
+export { familyMaterials } from "./elements/fixture-families.js";
 export type { FamilyMaterials, FixtureMaterial } from "./elements/fixtures-glyphs.js";
 // Config sanitization: denylist for untrusted .arch config; trusted
 // CompileOptions skip it. `fnv1a` keys the per-stage memo caches.
-export { sanitizeConfig, isDisallowedConfigValue } from "./sanitize.js";
+export { isDisallowedConfigValue } from "./sanitize.js";
+export { sanitizeConfig } from "./sanitize-config.js";
 export { fnv1a } from "./hash.js";
 
 // `compile()` and its result memo live in `compile.ts` (card RM0.7f: `compile-path.ts` reaches it

@@ -19,13 +19,13 @@
  * The byte-identity law for plans that write no `status` is `wall-status-byte-identity.test.ts`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { dxfEntities } from "./helpers/dxf.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { wallFaces } from "../src/analyze/wall-faces.js";
 import {
   compile,

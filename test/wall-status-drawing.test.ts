@@ -28,13 +28,13 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolvePlan } from "../src/resolve-full.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { dxfDeclaredLayers } from "./helpers/dxf.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint, toDxf } from "../src/index.js";
 import { dxfPatternName } from "../src/hatches.js";
 import { drawnView, type RFurniture, type ROutdoor, type RRoom } from "../src/ir.js";

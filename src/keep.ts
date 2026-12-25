@@ -29,7 +29,7 @@
  * faces; the ids and datums as written go in `hints[0]`.
  */
 
-import type { KeepGrade, KeepNode, KeepRef, Point } from "./ast.js";
+import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
 import { segmentsOfWall, type WallSegment } from "./geometry.js";
@@ -45,7 +45,7 @@ import {
   type WallRun,
   wallRunPhrase,
 } from "./naming.js";
-import { fmt3, fmtHalfLattice, fmtMessage, fmtMillionths, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt3, fmtHalfLattice, fmtMessage, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -71,9 +71,7 @@ function lattice(v: number): number {
   return v < 0 && r !== 0 ? -r : r;
 }
 /** An edge, a length or a `<mm>` in half-lattice units. */
-const halfOf = (v: number): number => 2 * lattice(v);
-/** {@link halfOf}, for the static facts: a literal on the same scale as a keep's residuals. */
-export const keepHalfOf = halfOf;
+export const halfOf = (v: number): number => 2 * lattice(v);
 /** A centre line in half-lattice units: twice its value, on the lattice, so it is never rounded. */
 const halfOfCentre = (v: number): number => lattice(2 * v);
 /**
@@ -129,7 +127,7 @@ export type KeepPlace =
 
 const MESSAGE_TAIL = " A keep moves nothing.";
 
-function refsOf(n: KeepNode): KeepRef[] {
+export function refsOf(n: KeepNode): KeepRef[] {
   switch (n.form) {
     case "align":
     case "equal":
@@ -158,9 +156,6 @@ export const isSiteKeep = (n: KeepNode): boolean =>
 
 /** A keep's grade: as written, else `hard`, or `advisory` for one that reads the lot (ADR 0038). */
 export const keepGradeOf = (n: KeepNode): KeepGrade => n.grade ?? (isSiteKeep(n) ? "advisory" : "hard");
-
-/** The refs a keep names, in the order it names them (read by `impact` and the static facts). */
-export const keepRefsOf = (n: KeepNode): KeepRef[] => refsOf(n);
 
 /** One step per target (levels included) — what expansion charges before the record. */
 function targetCount(n: KeepNode): number {
@@ -1408,7 +1403,7 @@ interface ObliqueBody {
 }
 
 /** The storey's wall bodies for `min clear`, built once (R13). */
-interface WallScan {
+export interface WallScan {
   straight: Body[];
   curved: CurvedBody[];
   oblique: ObliqueBody[];
@@ -1539,7 +1534,7 @@ class RunIndex {
  * Only straight horizontal and vertical walls carry a run: a run ending in an oblique or a curved
  * wall is not carried, and is counted as skipped when it meets a room. Heights are never read.
  */
-function wallScan(ir: ResolvedPlan): WallScan {
+export function wallScan(ir: ResolvedPlan): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
   chargeSteps(ir.walls.length + 2 * n + n * bitsOf(n) + 1);
@@ -1772,7 +1767,7 @@ function measureMinClear(
 }
 
 /** Both keep and the independent brief read these same cuts in half-lattice units. */
-function clearSpan(r: RRoom, sc: WallScan) {
+export function clearSpan(r: RRoom, sc: WallScan) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1819,27 +1814,6 @@ function clearSpan(r: RRoom, sc: WallScan) {
   return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
 }
 
-/** A brief needs four actual bounding faces. A keep can also report the free interval
- *  up to a bare room edge, or one computed despite unread segments. Only the brief
- *  refuses those. Build the joined runs once per requested storey, on its caller's meter. */
-export function storeyClearSpans(ir: ResolvedPlan) {
-  let scan: WallScan | undefined;
-  const bounded = (cuts: [number, number][], lo: number, hi: number) =>
-    cuts.some(([a]) => a <= lo) && cuts.some(([, b]) => b >= hi);
-  return (room: RRoom): number | string => {
-    if (room.circle || room.poly) return "a clear span needs a rectangular size room, not a circle or polygon";
-    scan ??= wallScan(ir);
-    const s = clearSpan(room, scan);
-    if (s.skipped)
-      return `the wall scan skipped segments (skipped_walls: ${fmt3(s.skipped)}${s.why.not_spanning ? ", not spanning the room" : ""})`;
-    if (!s.xCuts.length && !s.yCuts.length)
-      return "no spanning walls reach inside the room's outline (a wall that only touches its edge is not read)";
-    if (!bounded(s.xCuts, s.X0, s.X1) || !bounded(s.yCuts, s.Y0, s.Y1))
-      return "the room is open on at least one side (no spanning wall there, or one that only touches the room's edge)";
-    return mmNumber(s.clear);
-  };
-}
-
 // ---- `stacked` ----------------------------------------------------------------------------
 
 /** One storey as `stacked` reads it. */
@@ -1857,6 +1831,97 @@ const KIND_NOUN: Record<string, string> = {
   escalator: "escalator",
   void: "void",
 };
+
+/** One storey a site keep reads. `level` is absent on a single-storey plan. */
+export interface SiteStorey {
+  level?: number;
+  ir: ResolvedPlan;
+}
+
+/** What the plan says of its lot's orientation. */
+export interface SiteFrame {
+  /** `site { street … }`, absent when the block writes none. */
+  street?: CompassWord;
+  north: NorthDir;
+  /** `site { boundary … }` was written (it may still have been refused, with its own error). */
+  boundaryWritten: boolean;
+}
+
+/**
+ * What measures a plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038): given the
+ * storeys, the frame and the lot once, it returns what measures one keep. Handed in to
+ * {@link evaluateSiteKeeps} and never imported here, so a build entry that draws only
+ * (`src/compile-path.ts`) does not carry the reader; every entry of the package hands it in.
+ */
+export type SiteKeepReader = (
+  storeys: readonly SiteStorey[],
+  frame: SiteFrame,
+  ring: readonly Point[],
+) => (rec: KeepRecord, seq: number, text: string) => KeepResult;
+
+/** Why a site keep read by no reader is unknown ({@link evaluateSiteKeeps}). */
+export const SITE_KEEP_NOT_LOADED = "not-loaded";
+
+/**
+ * Measure the plan's site keeps (ADR 0038), after its last storey. `records` may hold other
+ * keeps, which are skipped. `storeys` are every storey of the plan, lowest first. One step per
+ * keep here, the rest by `reader`, under the caller's step meter.
+ *
+ * Without a `reader` nothing is measured, and nothing is said to hold: each keep's row is
+ * `holds: false` with `unknown: ["not-loaded"]`, and written `hard` it is reported as not checked.
+ * The refusal for a plan with no lot is made here, so it is the same with and without one.
+ */
+export function evaluateSiteKeeps(
+  records: readonly KeepRecord[],
+  storeys: readonly SiteStorey[],
+  frame: SiteFrame,
+  diag: (d: Diagnostic) => void,
+  reader: SiteKeepReader | undefined,
+): KeepResult[] {
+  const out: KeepResult[] = [];
+  const ring = storeys[0]?.ir.siteBoundary;
+  let measure: ReturnType<SiteKeepReader> | undefined;
+  for (const [seq, rec] of records.entries()) {
+    const node = rec.node;
+    if (!isSiteKeep(node)) continue;
+    stepSite(node.span);
+    chargeSteps(1);
+    const text = keepFormText(node);
+    if (!ring) {
+      // A boundary that was written and refused has its own error: the lot is not "missing".
+      if (frame.boundaryWritten) continue;
+      diag({
+        severity: "error",
+        code: "E_KEEP_TARGET",
+        message: "This keep reads the lot, and the plan declares no site boundary",
+        ...(node.span ? { span: node.span } : {}),
+        hints: [`\`keep ${text}\` needs \`site { boundary (x,y) (x,y) (x,y) … }\`, the lot line it measures against`],
+      });
+      continue;
+    }
+    if (!reader) {
+      out.push({
+        node,
+        keep: text,
+        form: FORM_WORDS[node.form],
+        grade: keepGradeOf(node),
+        targets: ["site"],
+        holds: false,
+        h: 0,
+        seq,
+        unknown: [SITE_KEEP_NOT_LOADED],
+        unmeasured: true,
+        message:
+          "This keep was not checked: what reads the lot is not loaded here, so nothing is known of it. A keep moves nothing.",
+        hints: [`\`keep ${text}\` was not measured.`],
+      });
+      continue;
+    }
+    measure ??= reader(storeys, frame, ring);
+    out.push(measure(rec, seq, text));
+  }
+  return out;
+}
 
 /**
  * Measure the plan's `stacked` keeps after the last storey (R12): each target's resolved `at` +
@@ -2085,131 +2150,4 @@ export interface KeepSummary {
   measured?: number;
   limit?: number;
   residual?: number;
-}
-
-/** A result's residual as a JSON number: mm, or for a ratio (`site coverage`, `site far`) the
- *  ratio's own `limit − measured`. */
-export const keepResidualNumber = (r: KeepResult): number => (r.ratio ? ratioNumber(r.h) : mmNumber(r.h));
-
-/** A count of 0.000001 as the JSON number of its exact decimal. */
-export const ratioNumber = (q: number): number => Number(fmtMillionths(q));
-
-/**
- * What a row of a keep that reads the lot adds (ADR 0038): `unknown` (why it could not be checked in
- * full), `omitted` (the storeys left out), a setback's `sides`, and for a ratio `measured`, `limit`
- * and `residual` (`limit − measured`; coverage as a fraction of 1) with `unit: "ratio"`, its `residual_mm` being 0.
- */
-function siteRowOf(
-  r: KeepResult,
-): Pick<
-  KeepSummary,
-  | "unit"
-  | "unknown"
-  | "omitted"
-  | "open_walls"
-  | "courts_left_out"
-  | "unread_rings"
-  | "outside_lot"
-  | "sides"
-  | "measured"
-  | "limit"
-  | "residual"
-> {
-  return {
-    ...(r.ratio ? { unit: "ratio" as const } : {}),
-    ...(r.unknown ? { unknown: r.unknown } : {}),
-    ...(r.omitted ? { omitted: r.omitted } : {}),
-    ...(r.open ? { open_walls: r.open } : {}),
-    ...(r.courts ? { courts_left_out: r.courts } : {}),
-    ...(r.unread ? { unread_rings: r.unread } : {}),
-    ...(r.outsideLot ? { outside_lot: true as const } : {}),
-    ...(r.sides
-      ? {
-          sides: r.sides.map((s) => ({
-            side: s.side,
-            required_mm: mmNumber(s.requiredH),
-            ...(s.measuredH !== undefined ? { measured_mm: mmNumber(s.measuredH) } : {}),
-            ...(s.h !== undefined ? { residual_mm: mmNumber(s.h) } : {}),
-            edges: s.edges,
-          })),
-        }
-      : {}),
-    ...(r.ratio
-      ? {
-          ...(r.ratio.measured !== undefined ? { measured: ratioNumber(r.ratio.measured) } : {}),
-          limit: ratioNumber(r.ratio.limit),
-          ...(r.ratio.residual !== undefined ? { residual: ratioNumber(r.ratio.residual) } : {}),
-        }
-      : {}),
-  };
-}
-
-/** A result as `describe()` lists it. */
-export function keepSummary(r: KeepResult): KeepSummary {
-  return {
-    keep: r.keep,
-    form: r.form,
-    grade: r.grade,
-    ...(r.level !== undefined ? { level: r.level } : {}),
-    targets: r.targets,
-    holds: r.holds,
-    residual_mm: r.ratio ? 0 : mmNumber(r.h),
-    ...(r.at ? { at: r.at } : {}),
-    ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
-    ...siteRowOf(r),
-    ...(r.residuals
-      ? {
-          residuals: r.residuals.map((x) => ({
-            target: x.target,
-            ...(x.level !== undefined ? { level: x.level } : {}),
-            ...(x.edge !== undefined ? { edge: x.edge } : {}),
-            residual_mm: mmNumber(x.h),
-          })),
-        }
-      : {}),
-    ...(r.skippedWalls !== undefined ? { skipped_walls: r.skippedWalls } : {}),
-    ...(r.skipped ? { skipped: r.skipped } : {}),
-  };
-}
-
-/** One `validate --json` `keeps` row (PS4.3 design §3.3). */
-export interface KeepValidateRow
-  extends Pick<
-    KeepSummary,
-    | "unit"
-    | "unknown"
-    | "omitted"
-    | "open_walls"
-    | "courts_left_out"
-    | "unread_rings"
-    | "outside_lot"
-    | "sides"
-    | "measured"
-    | "limit"
-    | "residual"
-  > {
-  keep: string;
-  grade: KeepGrade;
-  level?: number;
-  holds: boolean;
-  residual_mm: number;
-  at?: KeepAt;
-  measured_mm?: number;
-  span?: [number, number];
-}
-
-/** A result as `validate --json` lists it. */
-export function keepValidateRow(r: KeepResult): KeepValidateRow {
-  const span: Span | undefined = r.node.span;
-  return {
-    keep: r.keep,
-    grade: r.grade,
-    ...(r.level !== undefined ? { level: r.level } : {}),
-    holds: r.holds,
-    residual_mm: r.ratio ? 0 : mmNumber(r.h),
-    ...(r.at ? { at: r.at } : {}),
-    ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
-    ...siteRowOf(r),
-    ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
-  };
 }

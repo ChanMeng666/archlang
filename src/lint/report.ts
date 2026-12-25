@@ -9,7 +9,7 @@
  * not call it drops it. `lint()`'s own return value is not touched.
  */
 
-import { resolvePlan } from "../analyze.js";
+import { resolvePlan } from "../resolve-full.js";
 import { diagnosticsSummary } from "../cli/summary.js";
 import { type DiagnosticJson, diagnosticToJson } from "../diagnostic-json.js";
 import { lintWithCoverage } from "../lint.js";

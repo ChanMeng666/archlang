@@ -20,10 +20,11 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolve, resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, makeVirtualWorld } from "../src/index.js";
 import { link } from "../src/import.js";
-import { clearResolveCache, datumTablesOf, evaluationSteps, resolve, resolveAll, type RFurniture } from "../src/ir.js";
+import { clearResolveCache, datumTablesOf, evaluationSteps, type RFurniture } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";

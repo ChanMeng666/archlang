@@ -48,7 +48,7 @@
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
 import { type ExteriorBuilding, exteriorBuildings } from "./analyze/exterior-tree.js";
-import { isOpenAir } from "./analyze/rooms.js";
+import { isOpenAir } from "./analyze/room-kinds.js";
 import { type DrawnEnds, END_STATIONS, endsOfWall, isFreeWallEnd } from "./analyze/wall-ends.js";
 import {
   classifyLot,
@@ -61,16 +61,14 @@ import {
   outsideLot,
   unionArea,
 } from "./analyze/site-metrics.js";
-import type { Diagnostic } from "./diagnostics.js";
-import { chargeSteps, standingWalls, stepSite } from "./expr.js";
+import { chargeSteps, standingWalls } from "./expr.js";
 import { hasClosingSegment, segmentsOfWall } from "./geometry.js";
 import { type EdgeLoop, loopArea, loopWinding } from "./geometry/band.js";
 import { LABEL_GRID, polygonLabelPoint } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
-import type { ResolvedPlan, RRoom, RWall } from "./ir.js";
-import { isSiteKeep, keepFormWord, keepGradeOf, keepHalfOf, type KeepRecord, type KeepResult } from "./keep.js";
+import type { RRoom, RWall } from "./ir.js";
+import { keepFormWord, keepGradeOf, halfOf as keepHalfOf, type KeepResult, type SiteKeepReader } from "./keep.js";
 import { fmt3, fmt6, fmtHalfLattice, fmtMillionths, fmtMillionthsPercent } from "./num-format.js";
-import { keepFormText } from "./statement-print.js";
 
 /** Most exterior wall segments one storey may have for a site keep to read its outline. */
 export const MAX_SITE_SHELL_SEGMENTS = 500;
@@ -80,21 +78,6 @@ export const MAX_KEEP_SITE_TESTS = 400_000;
 const MAX_OPEN_NAMED = 6;
 /** No corner table: every end is read as drawn square. */
 const NO_DRAWN_ENDS: DrawnEnds = new Map();
-
-/** One storey a site keep reads. `level` is absent on a single-storey plan. */
-export interface SiteStorey {
-  level?: number;
-  ir: ResolvedPlan;
-}
-
-/** What the plan says of its lot's orientation. */
-export interface SiteFrame {
-  /** `site { street … }`, absent when the block writes none. */
-  street?: CompassWord;
-  north: NorthDir;
-  /** `site { boundary … }` was written (it may still have been refused, with its own error). */
-  boundaryWritten: boolean;
-}
 
 const MESSAGE_TAIL = " A keep moves nothing.";
 const mmText = (h: number): string => fmtHalfLattice(h);
@@ -172,17 +155,12 @@ const UNKNOWN_TEXT: Record<string, string> = {
 };
 
 /**
- * Measure the plan's site keeps (see the module header). `records` may hold other keeps, which are
- * skipped. `storeys` are every storey of the plan, lowest first. Under the caller's step meter.
+ * The reader of a plan's site keeps (see the module header), handed to `evaluateSiteKeeps`
+ * (`src/keep.ts`), which owns the loop, each keep's first step and the refusal for a plan with no
+ * lot. `storeys` are every storey of the plan, lowest first; `ring` is the lot. What it returns
+ * measures one keep. Under the caller's step meter.
  */
-export function evaluateSiteKeeps(
-  records: readonly KeepRecord[],
-  storeys: readonly SiteStorey[],
-  frame: SiteFrame,
-  diag: (d: Diagnostic) => void,
-): KeepResult[] {
-  const out: KeepResult[] = [];
-  const ring = storeys[0]?.ir.siteBoundary;
+export const siteKeepReader: SiteKeepReader = (storeys, frame, ring) => {
   const many = storeys.length > 1;
   const meter = { charge: chargeSteps, cap: MAX_KEEP_SITE_TESTS };
 
@@ -344,24 +322,8 @@ export function evaluateSiteKeeps(
     return covered;
   };
 
-  for (const [seq, rec] of records.entries()) {
+  return (rec, seq, text) => {
     const node = rec.node;
-    if (!isSiteKeep(node)) continue;
-    stepSite(node.span);
-    chargeSteps(1);
-    const text = keepFormText(node);
-    if (!ring) {
-      // A boundary that was written and refused has its own error: the lot is not "missing".
-      if (frame.boundaryWritten) continue;
-      diag({
-        severity: "error",
-        code: "E_KEEP_TARGET",
-        message: "This keep reads the lot, and the plan declares no site boundary",
-        ...(node.span ? { span: node.span } : {}),
-        hints: [`\`keep ${text}\` needs \`site { boundary (x,y) (x,y) (x,y) … }\`, the lot line it measures against`],
-      });
-      continue;
-    }
     // Charged before the row is made: the storeys it reads and every entry of the lists it carries.
     const { known, omitted, open, courts, unread, cost } = sharedOf();
     chargeSteps(cost);
@@ -524,7 +486,6 @@ export function evaluateSiteKeeps(
       hints.push("Nothing was moved. The number is the one this plan declares; no code or zone is read.");
       res.hints = hints;
     }
-    out.push(res);
-  }
-  return out;
-}
+    return res;
+  };
+};

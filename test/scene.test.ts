@@ -1,11 +1,11 @@
 /** Scene IR. */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { autoDimensions, toScene } from "../src/scene-build.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import { renderSvg } from "../src/backends/svg.js";

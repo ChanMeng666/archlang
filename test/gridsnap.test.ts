@@ -1,8 +1,8 @@
 /** grid-snap rounding. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 
 /**
  * Grid snapping (src/ir.ts): snap(v) = grid > 0 ? Math.round(v / grid) * grid : v.

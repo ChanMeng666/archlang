@@ -1,8 +1,8 @@
 /** Historical describe projection for laws predating RM9.67. Their inline
  * overlap rows draw no total. Run the normal summary on its original row-sum
  * path and restore the cached storeys before the next compiler surface reads. */
+import { resolvePlan } from "../../src/resolve-full.js";
 import type { ResolvedPlan } from "../../src/ir/types.js";
-import { resolvePlan } from "../../src/analyze.js";
 import type { DescribeOptions } from "../../src/describe.js";
 import { describe } from "../../src/describe-full.js";
 

@@ -4,8 +4,10 @@
  * The edit's step meters pay for text passes, copies, tokens, node visits, locks and report rows before the
  * work. The compiles and the comparison run outside them, under their own budgets.
  */
+import { resolve } from "./resolve-full.js";
 import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
-import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { eachStatement, statementBodies, statementExprs } from "./cursor-walk.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
@@ -13,7 +15,7 @@ import { idSpanOf } from "./id-spans.js";
 import { compileForLint, impactOf, type ImpactReport } from "./impact.js";
 import { geometryChange, hatchDetail, wallWordsDetail } from "./impact-geometry.js";
 import { utf8ByteLength } from "./input-limit.js";
-import { drawnView, resolve, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
+import { drawnView, type ResolvedPlan, type RRoom, type RWall } from "./ir.js";
 import { lex, type Token } from "./lexer.js";
 import { MODEL_RANGE_MM } from "./num-format.js";
 import { siteBlock } from "./site-block.js";

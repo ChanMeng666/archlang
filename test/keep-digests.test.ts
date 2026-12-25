@@ -70,9 +70,9 @@ const K3_DIGESTS: [string, string][] = [
   ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
   ["paper", "e9c7b5c4de85c44659d2c7ded88fddb3fc97f84220ca44524e8f69182ee38a32"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
-  ["refused-placement", "8f764cae04d74f29fc9e39ae9f369a9aaf8005c7f71e71cb47347e4b733e434f"], // round 1: a keep in a component is refused where it is written
-  ["refused", "b09fe49611372c979f0888ecd20eb3d58877509fbc094cce01d249ec73dc0529"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN)
-  ["single-storey-stacked", "df3b4580f7dab78c06067120477533dabf0bd64f8489c4a951ca2bc1a7a7dd78"],
+  ["refused-placement", "7b35c19d6e7a9dac16ea52eb13ee4058a26f2dd392fd86ecb72bafd12f7fb133"], // round 1: a keep in a component is refused where it is written // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
+  ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
+  ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
   ["widen-after", "e8f823aad15ed86b3d7cfea68aaed89612fba085a03a3b4d22b7ac7c82c00361"], // round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
   ["widen-before", "56eacd448b0a4e5b0da1979044a9e2118ae3bec764a7e18fcd57741c1894b622"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68)
 ];
@@ -91,7 +91,7 @@ const AF7_MAIN: [string, string][] = [
   ["min-clear-thick4b", "9a2208ab93ca520ecdee3cbc11c9dec72952c82767c15401f4838e2714e2c613"],
   ["offset-fixed", "084509601305bc7bf6b27649efd0c3124fdbac2ab6e97daaf69e22aa05ed021e"],
   ["on-axis", "1a2d6ca631da7360538737b946c0e143b5586b5a905d10497d270f30e0c9890c"],
-  ["refused", "99ea1ef2a3b9baaac3d6a9502c4f1c5552f3f7404afe2bf98a336a889293ecf0"],
+  ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
   ["widen-after", "823939efecc4ee2159d78448d69b0d9ce59a4df3c8031a2c4b621bfacfb39ddc"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
 ];
 

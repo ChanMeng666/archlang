@@ -13,10 +13,10 @@
  * itself, never the rule's verdict.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { clippedArea } from "../src/geometry/polygon.js";
 import { diagnosticOverprint, lint } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";

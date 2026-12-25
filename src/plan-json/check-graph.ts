@@ -7,8 +7,9 @@
  * the resolve it calls does.
  */
 
+import { resolvePlan } from "../resolve-full.js";
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
-import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
+import { roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
 import { roomToward, type VerticalStop, verticalConnections } from "../vertical.js";
 import { openRunsOf, outdoorsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";

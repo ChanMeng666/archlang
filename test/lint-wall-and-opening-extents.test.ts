@@ -1,7 +1,7 @@
 /** A partition outside the shell and an opening wider than its host (RM9.42); the whole straight run
  * and an opening past a free end (RM9.95). */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it, vi } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import * as wallFaces from "../src/analyze/wall-faces.js";
 import { compile, lint, lintWithCoverage, planToJson } from "../src/index.js";
 import { lintWork } from "../src/lint.js";

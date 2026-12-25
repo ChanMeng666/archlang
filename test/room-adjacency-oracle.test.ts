@@ -15,17 +15,19 @@
  * adjacent pairs it found and which path ran, so a green run cannot be a vacuous one.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TOL, type RoomBox, roomBox, roomsAdjacent } from "../src/analyze.js";
+import { DEFAULT_TOL, type RoomBox, roomBox } from "../src/analyze.js";
+import { roomsAdjacent } from "../src/analyze/room-kinds.js";
 import type { Point } from "../src/ast.js";
 import { roomAdjacency } from "../src/describe.js";
 import { link } from "../src/import.js";
-import { type RRoom, resolveAll } from "../src/ir.js";
+import type { RRoom } from "../src/ir.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

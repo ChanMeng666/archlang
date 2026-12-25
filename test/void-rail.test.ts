@@ -3,12 +3,13 @@
  * and refuse. The byte-identity law for plans that write neither is `test/void-rail-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { voidPieces } from "../src/elements/void.js";
-import { evaluationSteps, resolveAll, type RVoid } from "../src/ir.js";
+import { evaluationSteps, type RVoid } from "../src/ir.js";
 import { compareScenes, D4_ELEMENTS, frameFor, sceneOf } from "./helpers/d4-oracle.js";
 
 const L = "(1000,1000) (4000,1000) (4000,2000) (2000,2000) (2000,4000) (1000,4000)";

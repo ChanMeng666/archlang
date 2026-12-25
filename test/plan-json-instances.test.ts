@@ -14,6 +14,7 @@
  * JSON → arch → JSON is stable. A plan that places first round-trips to the grouped order: the
  * limit is pinned below, not hidden.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { sha256 as sha } from "./helpers/digest.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, makeVirtualWorld } from "../src/index.js";
@@ -25,7 +26,6 @@ import {
   resolvedToJson,
   type PlanJson,
 } from "../src/plan-json.js";
-import { resolvePlan } from "../src/analyze.js";
 import { NULL_WORLD } from "../src/world.js";
 import { planJsonArtifact } from "../src/cli/serialize.js";
 

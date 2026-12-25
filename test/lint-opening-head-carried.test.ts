@@ -7,9 +7,9 @@
  * rise: over y the roof stands 1000 + (y + 200) - 2500 = y - 1300 above the attic floor up to the ridge at y 3500, where
  * it is 2200, and as much on the other side. `ceiling 1000` starts a lining at the inner face, y 200: y - 1700 there.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { makeFrame, tp } from "../src/frame.js";
 import { compile, type Diagnostic, lintWithCoverage } from "../src/index.js";

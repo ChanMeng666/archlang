@@ -8,9 +8,9 @@
  * a ring, so `test/fixtures/wall-closure/` holds each kind.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { DOOR_HEAD, describe, describeLevel, lint, lintCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

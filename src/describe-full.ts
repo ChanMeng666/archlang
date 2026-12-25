@@ -15,11 +15,13 @@ import { symmetryFacts } from "./analyze/symmetry.js";
 import { woflvFacts } from "./analyze/woflv.js";
 import { type DescribeOptions, describeSource, type FactReaders } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
+import { siteKeepReader } from "./keep-site.js";
 import type { SceneSummary } from "./describe/types.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
 
 const READERS: FactReaders = {
+  siteKeeps: siteKeepReader,
   symmetry: symmetryFacts,
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
   clearances: clearanceFacts,

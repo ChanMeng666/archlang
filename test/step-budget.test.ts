@@ -8,6 +8,7 @@
  * loops and the branching recursion were still running after 40 s (killed), and the doubling
  * strings threw `RangeError: Invalid string length` out of `compile()`.
  */
+import { resolveAll } from "../src/resolve-full.js";
 import { corpusFiles, walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readdirSync, readFileSync } from "node:fs";
@@ -17,10 +18,11 @@ import * as A from "../src/index.js";
 import { compile, describe, ERROR_CATALOG, lint, makeVirtualWorld } from "../src/index.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { polygonsOverlapCost, RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
+import { polygonsOverlapCost } from "../src/geometry/polygon-extra.js";
 import { siteBlock } from "../src/site-block.js";
 import { terrainUpfrontSteps } from "../src/terrain.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache, evaluationSteps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

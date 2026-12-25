@@ -9,10 +9,11 @@
  * turns and mirrors, and the strong byte-identity law (a plan with these keeps draws, lints and
  * describes as the same plan with them blanked). The weak law is `./keep-site-byte-identity.test.ts`.
  */
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, impact, lint } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { MAX_KEEP_SITE_TESTS, MAX_SITE_SHELL_SEGMENTS, streetDirection } from "../src/keep-site.js";
 import { parse } from "../src/parser.js";

@@ -8,10 +8,10 @@
  * change that moves the D5 reading is visible in review rather than silently re-measured.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import {
   CODES,

@@ -7,6 +7,7 @@
  * nothing to the step meter itself; the resolve it calls (`resolvePlan`) does.
  */
 
+import { resolvePlan } from "../resolve-full.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { NorthDir, TitleNode } from "../ast.js";
 import { TITLE_FIELD_KEY } from "../ast.js";
@@ -32,7 +33,6 @@ import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js"
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
 import {
-  resolvePlan,
   roomUses,
   roomAreaMm2,
   buildDoorAccessGraph,

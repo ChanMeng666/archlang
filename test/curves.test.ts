@@ -1,5 +1,6 @@
 /** arcFromChord — the closed-form centre solve; the tessellator — one fixed angular step, integer vertex count; closed-form arc queries (never sampled from the tes… */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { afterAll, describe as suite, expect, it } from "vitest";
 import { arcSweepAngle, pathArcs, pathLines } from "./helpers/path-prim.js";
@@ -18,7 +19,6 @@ import {
 import { parse } from "../src/parser.js";
 import { synthCurveDims } from "../src/elements/dim.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
-import { resolve } from "../src/ir.js";
 import { segmentsOfWall } from "../src/geometry.js";
 import {
   ARC_MIN_STEPS,

@@ -9,6 +9,7 @@
  * `./keep-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +23,7 @@ import { codesOf } from "../src/finish.js";
 import { gainedCodes } from "../src/furnish.js";
 import { link } from "../src/import.js";
 import { compile, describe, format, lint, planToJson, repair } from "../src/index.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { residualSign, transformKeep } from "./helpers/keep-d4.js";
 import { fmtHalfLattice } from "../src/num-format.js";

@@ -90,13 +90,14 @@ import {
   evaluateKeeps,
   evaluateStacked,
   expandKeep,
+  evaluateSiteKeeps,
   isSiteKeep,
+  type SiteKeepReader,
   type KeepResult,
   type KeepSink,
   type StackedStorey,
   violationOf,
 } from "./keep.js";
-import { evaluateSiteKeeps } from "./keep-site.js";
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print.js";
 import type {
@@ -319,6 +320,8 @@ export function clearResolveCache(): void {
  * cannot be allowed to pick a finer scale for the smaller floor).
  */
 interface ResolveExtras {
+  /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
+  siteReader?: SiteKeepReader;
   level?: LevelStamp;
   /** How many `level` blocks the plan has: a message names the storey only when this is above 1. */
   storeyCount?: number;
@@ -393,20 +396,27 @@ export function extrasKey(extras: ResolveExtras | undefined): string {
   // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
   // so its keys are what they were.
   const o = extras.openingTags ? "|O" : "";
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}`;
+  // The site keeps' reader: absent wherever none is handed in, so those keys are what they were.
+  const r = extras.siteReader ? `|Y${idToken(extras.siteReader)}` : "";
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}${r}`;
 }
 
-export function resolve(
+export function resolveWith(
+  site: SiteKeepReader | undefined,
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   // The single-storey path returns the memoized result OBJECT itself (not a copy) — the
   // stage-memo contract is identity, not just equality (`test/stage-cache.test.ts`).
-  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world);
-  const { ir, diagnostics } = resolveAll(ast, registry, world);
+  if (levelBlocks(ast).length === 0) return resolveCached(ast, registry, world, siteExtras(site));
+  const { ir, diagnostics } = resolveAllWith(site, ast, registry, world);
   return { ir, diagnostics };
 }
+
+/** The extras of a single-storey plan's one resolution: the site keeps' reader, when there is one. */
+const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | undefined =>
+  site ? { siteReader: site } : undefined;
 
 /**
  * Resolve a plan, honouring `level` blocks: one {@link ResolvedPlan} per storey.
@@ -423,21 +433,27 @@ export function resolve(
  * Its diagnostics are the resolver's own: it cannot see the caller's parse or import errors, so
  * `W_TERRAIN_MISSES_PLAN` is withheld only for a resolve error. A caller holding parse errors
  * (`compile()`, `resolvePlan()`) drops it itself, by `withoutTerrainMissOnError` (`src/terrain.ts`).
+ *
+ * `site` is the reader of the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
+ * handed in so that a build entry which never names it does not carry it. Every entry of the
+ * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
+ * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key.
  */
-export function resolveAll(
+export function resolveAllWith(
+  site: SiteKeepReader | undefined,
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,
 ): PlanResolution {
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
-    const { ir, diagnostics } = resolveCached(ast, registry, world);
+    const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site));
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${site ? `:${idToken(site)}` : ""}`;
   const hit = levelsCache.get(key);
   if (hit) return hit;
-  const out = resolveLevelsImpl(ast, blocks, registry, world);
+  const out = resolveLevelsImpl(site, ast, blocks, registry, world);
   if (levelsCache.size >= RESOLVE_CACHE_MAX) {
     const oldest = levelsCache.keys().next().value;
     if (oldest !== undefined) levelsCache.delete(oldest);
@@ -447,10 +463,15 @@ export function resolveAll(
 }
 
 /** Resolve a throwaway parsed plan without inserting it or its storeys into any stage memo. */
-export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
+export function resolveAllUnmemoisedWith(
+  site: SiteKeepReader | undefined,
+  ast: PlanNode,
+  registry: Registry,
+  world: World,
+): PlanResolution {
   const blocks = levelBlocks(ast);
-  if (blocks.length) return resolveLevelsImpl(ast, blocks, registry, world, resolveImpl, makeLevelPlan);
-  return { ...resolveImpl(ast, registry, world), levels: [] };
+  if (blocks.length) return resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan);
+  return { ...resolveImpl(ast, registry, world, siteExtras(site)), levels: [] };
 }
 
 /**
@@ -595,6 +616,7 @@ function outerExtent(
  * per page — hence it carries no `level`.
  */
 function resolveLevelsImpl(
+  site: SiteKeepReader | undefined,
   ast: PlanNode,
   blocks: LevelNode[],
   registry: Registry,
@@ -827,7 +849,7 @@ function resolveLevelsImpl(
       const stacked = evaluateStacked(records, storeys, report);
       // The keeps that read the lot (ADR 0038), on the same counter; the results in source order.
       if (!records.some((r) => isSiteKeep(r.node))) return stacked;
-      const site = evaluateSiteKeeps(
+      const lot = evaluateSiteKeeps(
         records,
         levels,
         {
@@ -836,8 +858,9 @@ function resolveLevelsImpl(
           boundaryWritten: ast.site?.boundary !== undefined,
         },
         report,
+        site,
       );
-      return inSourceOrder([...stacked, ...site]);
+      return inSourceOrder([...stacked, ...lot]);
     });
     if ("value" in run) {
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
@@ -2844,6 +2867,7 @@ function resolveBody(
               chargeSteps(DIAGNOSTIC_STEPS);
               diagnostics.push(d);
             },
+            extras.siteReader,
           ),
         ])
       : results;

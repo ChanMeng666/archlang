@@ -109,7 +109,7 @@ export const INTENT_ENTRIES = defineEntries({
   E_KEEP_PLACEMENT: e(
     "A keep where it cannot be checked.",
     "A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).",
-    "Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan.",
+    "Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan, and a `keep site` at the plan's root, outside every `level`.",
     'plan "K" {\n  units mm\n  component bay() { room id=r at (0,0) size 3000x3000\n    keep min clear r 2800 }\n  place bay() as w at (0,0)   # error: a keep inside a component\n}',
     'plan "K" {\n  units mm\n  component bay() { room id=r at (0,0) size 3000x3000 }\n  place bay() as w at (0,0)\n  keep min clear w.r 2800   # fixed: the keep is at plan level\n}',
   ),
@@ -123,14 +123,14 @@ export const INTENT_ENTRIES = defineEntries({
   E_KEEP_TARGET: e(
     "A keep names something that is not there.",
     "A `keep` target is not an authored id on its storey (or, for `stacked`, on every listed level): an unknown name, an auto id (`room_3`, which renumbers when an earlier element is named), an element that could not be placed, an undeclared `axis <label>`, a wall `segment <n>` past the wall's last segment, or a level the plan does not have; or a `keep site …` in a plan whose `site` declares no `boundary`, so there is no lot to read. A keep is the statement that must survive edits, so it names only what the author named.",
-    "Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has.",
+    "Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has; for a `keep site`, give `site` its `boundary`.",
     'plan "K" {\n  units mm\n  room id=a at (0,0) size 3000x3000\n  keep fixed b.left at 0   # error: no element b\n}',
     'plan "K" {\n  units mm\n  room id=a at (0,0) size 3000x3000\n  room id=b at (4000,0) size 3000x3000\n  keep fixed b.left at 4000   # fixed: b is an element\'s own id\n}',
   ),
   E_KEEP_VALUE: e(
     "A keep's value is out of its domain.",
     "A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number; or a `keep site` number is no setback (below 0), no percentage (`coverage max` takes above 0 to 100) or no ratio (`far max` takes above 0 to 1,000), or a limit below what it is read to (0.0001%, 0.000001).",
-    "Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers.",
+    "Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers; give a `keep site` a setback of 0 or more, a `coverage max` above 0 up to 100%, or a `far max` above 0 up to 1,000.",
     'plan "K" {\n  units mm\n  room id=a at (0,0) size 3000x3000\n  keep min clear a 0   # error: a clear span must be positive\n}',
     'plan "K" {\n  units mm\n  room id=a at (0,0) size 3000x3000\n  keep min clear a 2800   # fixed: a positive span\n}',
   ),

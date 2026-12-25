@@ -36,6 +36,9 @@ export default defineConfig({
   // `src/lint-path.ts` (card 3.19b) splits `lint` off both: no view-mode render runs it, so the
   // playground loads it with edit mode (or the Checks overlay, or a press of Format, Finish or
   // Repair or a DXF or TXT download, whose press-only core imports it), not with the first use. Not exported, not in the tarball.
+  // `src/site-keeps-path.ts` names what measures a plan's `keep site` (ADR 0038): the resolver takes it
+  // as an argument, so the playground's compiler and describe chunks carry none of it and the page
+  // loads it with the first source that writes one. Not exported, not in the tarball.
   // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
   // runs it on every render, the embed page never does. Not exported, not in the tarball.
   entry: [
@@ -49,6 +52,7 @@ export default defineConfig({
     "src/first-use-path.ts",
     "src/actions-path.ts",
     "src/lint-path.ts",
+    "src/site-keeps-path.ts",
   ],
   format: ["esm"],
   dts: { entry: ["src/index.ts", "src/cli.ts", "src/cli/link.ts", "src/share.ts"] },

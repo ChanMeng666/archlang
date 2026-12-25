@@ -21,6 +21,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,13 +39,14 @@ import {
   toDxf,
   validateIntent,
 } from "../src/index.js";
-import { evaluationSteps, resolveAll, type RRoom } from "../src/ir.js";
+import { evaluationSteps, type RRoom } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { roomAreaMm2 } from "../src/geometry/room-ring.js";
-import { polygonArea, polygonLabelPoint, ringWithArcs } from "../src/geometry/polygon.js";
+import { polygonArea, polygonLabelPoint } from "../src/geometry/polygon.js";
+import { ringWithArcs } from "../src/geometry/polygon-extra.js";
 import { loopWinding } from "../src/geometry/band.js";
 import { clearNetAreaMemo, memoRoomNetAreaMm2, withNetAreaBudget } from "../src/analyze/net-area-memo.js";
 import { ROOM_ARC_FULL_STEP_RADIUS_MM, ROOM_ARC_MAX_SAG_MM } from "../src/elements/room.js";

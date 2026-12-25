@@ -1,8 +1,8 @@
 /** furniture against wall. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { compile, lint } from "../src/index.js";
 import { format } from "../src/format.js";
 import type { RFurniture } from "../src/ir.js";

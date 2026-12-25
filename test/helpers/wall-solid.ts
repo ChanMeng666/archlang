@@ -1,6 +1,6 @@
+import { resolvePlan } from "../../src/resolve-full.js";
 import { exampleNames } from "./corpus.js";
 import { readFileSync } from "node:fs";
-import { resolvePlan } from "../../src/analyze.js";
 import { navExtent, rasteriseWallSegments } from "../../src/analyze/circulation.js";
 import type { Point } from "../../src/ast.js";
 import { distPointToWallSegment, segmentsOfWall } from "../../src/geometry.js";

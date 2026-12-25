@@ -18,11 +18,11 @@
  *   (`test/stair-facts-fixtures/haus_winders.arch`, MIT, credited in its header).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint, type SceneSummary } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { RStair } from "../src/ir.js";
 import { drawnRisers, drawnTreads, landingRisers } from "../src/lint/stair-facts.js";
 import { allStoreysDigestWith, type CompilerApi } from "./helpers/byte-identity-digest.js";

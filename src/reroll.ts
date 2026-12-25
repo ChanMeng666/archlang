@@ -61,6 +61,7 @@
  * `pipeline.ts`.
  */
 
+import { resolveAll } from "./resolve-full.js";
 import type { PlanNode, Statement } from "./ast.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
@@ -69,11 +70,11 @@ import type { CompileOptions, CompileResult } from "./types.js";
 import type { SceneSummary } from "./describe.js";
 import { describe } from "./describe-full.js";
 import { lint } from "./lint.js";
-import { statementBodies } from "./cursor.js";
+import { statementBodies } from "./cursor-walk.js";
 import { concat, type Doc, hardline, indent, printDoc } from "./doc.js";
 import { statementText, type LeafStatement } from "./statement-print.js";
 import { lex } from "./lexer.js";
-import { evaluationSteps, resolveAll } from "./ir.js";
+import { evaluationSteps } from "./ir.js";
 import { link } from "./import.js";
 // The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
 import { parse } from "./parser.js";

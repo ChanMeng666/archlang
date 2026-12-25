@@ -1,5 +1,6 @@
 /** compile — hostile input; the grammar-aware arbitrary is honest about what it emits; compile — determinism on rendering plans; byte-identity under an unrelated a… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import {
@@ -13,7 +14,6 @@ import {
   type Diagnostic,
   type FixSuggestion,
 } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { NAMED_NOT_GATED, NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { FURNITURE_ANCHORS } from "../src/ast.js";
 import type { RFurniture } from "../src/ir.js";

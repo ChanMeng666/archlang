@@ -13,10 +13,10 @@
  * past the label passes' count the figures left over a label are drawn there and reported.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { autoDimCount, autoDimensions, drawnAutoDims, toScene } from "../src/scene-build.js";
 import { dimTextPrim } from "../src/elements/dim.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";

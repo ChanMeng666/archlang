@@ -1,5 +1,6 @@
 /** axes — GB/T 50001 numbering (derived, never authored); axes — parsing; axes — render pass; axes — the `dims auto` middle chain becomes the axis chain; axes — de… */
 
+import { resolve } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -9,7 +10,6 @@ import { compile, describe as describePlan, toDxf } from "../src/index.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { RAxis } from "../src/ir.js";
 import type { SceneNode } from "../src/scene.js";
 import { runArch } from "./helpers/cli.js";

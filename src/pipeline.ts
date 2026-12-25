@@ -16,7 +16,8 @@
  */
 
 import { parse } from "./parser.js";
-import { drawnView, lineWeightOutOfRange, resolveAll } from "./ir.js";
+import { drawnView, lineWeightOutOfRange, resolveAllWith } from "./ir.js";
+import type { SiteKeepReader } from "./keep.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
 import { levelCaptions } from "./describe/caption.js";
@@ -126,11 +127,11 @@ function apiLineWeightOutOfRange(
  *
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
-export function compileWork(source: string, opts: CompileOptions = {}): CompileWork {
+export function compileWork(source: string, opts: CompileOptions = {}, site?: SiteKeepReader): CompileWork {
   const work = newCompileWork();
   // The card (`onError: "svg"`, compile-uncached.ts) draws after the drawing and counts nothing,
   // and only `work` is returned, so the pipeline without it counts the same.
-  compileUncachedWithoutErrorCard(source, opts, work);
+  compileUncachedWithoutErrorCard(source, opts, work, undefined, undefined, site);
   return work;
 }
 
@@ -163,7 +164,9 @@ export type StoreyLayer = (
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
  * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
- * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447). `opts.onError` is not read here: a plan with an error has
+ * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447); `site`, when
+ * given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`), and without it each is
+ * reported as not checked, never as holding (`evaluateSiteKeeps`, `src/keep.ts`). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -175,6 +178,7 @@ export function compileUncachedWithoutErrorCard(
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
+  site?: SiteKeepReader,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -190,7 +194,7 @@ export function compileUncachedWithoutErrorCard(
   // resolve (AST→IR, the single place semantics live) → render. `resolveAll` is the
   // level-aware resolve: one ResolvedPlan per `level` block (none → one plan, as before).
   const linked = plan ? link(plan, world, registry) : null;
-  const resolved = linked ? resolveAll(linked.plan, registry, world) : null;
+  const resolved = linked ? resolveAllWith(site, linked.plan, registry, world) : null;
   // A terrain no wall stands on yields to an error the stages report (parse, import, resolve; RM9.112,
   // RM9.124 (1)): any of them may have dropped the wall that stands on it, and they are the errors
   // `resolvePlan()` sees too. The errors only `compile()` adds below, from its options and budgets (a

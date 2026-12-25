@@ -9,6 +9,7 @@
  */
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
+import type { SiteKeepReader } from "./keep.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 /** Small LRU-ish memo cache keyed by source+options. Bounded to 64 entries. */
@@ -24,12 +25,19 @@ const CACHE_MAX = 64;
  * playground's compiler chunk serves it (`src/compile-path.ts`) so that chunk does not carry the
  * card's renderer and the catalogue's fix column, and the playground's embed, the one caller that
  * shows the card, draws it with `renderErrorSvg`, which a broken plan loads (`playground/src/embed.ts`).
+ * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038):
+ * the playground hands it in once it has loaded it. Without it a site keep is read by nothing: its
+ * row says `not-loaded`, and written `hard` it is reported as not checked, never as holding.
  * It shares `compile()`'s memo: its key always reads `onError` as unset, the key under which
  * `compile()` draws no card either.
  *
  * @internal
  */
-export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
+export function compileWithoutErrorCard(
+  source: string,
+  opts: CompileOptions = {},
+  site?: SiteKeepReader,
+): CompileResult {
   const cardless =
     opts.onError === undefined &&
     opts.view === undefined &&
@@ -41,7 +49,13 @@ export function compileWithoutErrorCard(source: string, opts: CompileOptions = {
           view: undefined,
           overlays: opts.overlays?.filter((o) => o !== "headroom" && o !== "woflv"),
         };
-  return memoised(source, cardless, compileUncachedWithoutErrorCard);
+  if (!site) return memoised(source, cardless, compileUncachedWithoutErrorCard);
+  return memoised(
+    source,
+    cardless,
+    (s, o) => compileUncachedWithoutErrorCard(s, o, undefined, undefined, undefined, site),
+    site,
+  );
 }
 
 /** `compile()`'s memo around `uncached`, the one pipeline run it caches (`src/pipeline.ts`). */
@@ -49,6 +63,7 @@ export function memoised(
   source: string,
   opts: CompileOptions,
   uncached: (source: string, opts: CompileOptions) => CompileResult,
+  site?: SiteKeepReader,
 ): CompileResult {
   // The key includes plugin/theme/backend/hatch identity so distinct extension
   // sets never share a cache entry. Trusted, JSON-serializable `theme`/`width`
@@ -71,6 +86,8 @@ export function memoised(
     opts.view ?? null,
     // Appended only when set, so every other key keeps its shape.
     ...(opts.drawingOnly ? ["drawingOnly"] : []),
+    // A compile handed the site keeps' reader is not the one handed none (`compileWithoutErrorCard`).
+    ...(site ? ["siteKeeps"] : []),
   ]);
   if (!opts.noCache) {
     const hit = cache.get(key);

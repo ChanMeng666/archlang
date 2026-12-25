@@ -8,10 +8,10 @@
  * is reached (with `noCache`, as the playground compiles), a hit equals a fresh draw, the key
  * holds every option that changes the Scene, and a mutated public Scene changes no finding.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { afterEach, beforeEach, describe as suite, expect, it } from "vitest";
 import { clearCache, compile, lint } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import {

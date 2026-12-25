@@ -52,8 +52,8 @@
  * sign error can reproduce by accident.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { cameraFor } from "../src/view/camera.js";
 import { facesOf } from "../src/view/extrude.js";

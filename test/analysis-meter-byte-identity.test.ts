@@ -17,6 +17,7 @@
  * finding to explain, never a row to re-take.
  */
 
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -27,7 +28,8 @@ import { boundaryNoWall, boundaryNoWallPairs } from "../src/lint/rules/enclosure
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { DEFAULT_TOL, type RoomBox, resolvePlan, roomBox, roomsAdjacent } from "../src/analyze.js";
+import { DEFAULT_TOL, type RoomBox, roomBox } from "../src/analyze.js";
+import { roomsAdjacent } from "../src/analyze/room-kinds.js";
 import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { roomAdjacency } from "../src/describe.js";
@@ -42,7 +44,7 @@ import {
   rerollWithin,
   resetRerollCache,
 } from "../src/reroll.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse as parseUnmemoised } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

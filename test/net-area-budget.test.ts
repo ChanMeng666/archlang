@@ -9,10 +9,10 @@
  * the figure is omitted, as a room past its own cap omits it. Counts, never time: every number
  * pinned here is a count.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { clearCache, compile, describe as describePlan, lint, lintCoverage, roomSchedule } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail, netAreaPairWork } from "../src/analyze/net-area.js";
 import { MAX_NET_PLAN_WORK, takeNetAreaUses } from "../src/analyze/net-area-memo.js";
 import { roomNetPerimeter, wallFaceLengths } from "../src/analyze/quantities.js";

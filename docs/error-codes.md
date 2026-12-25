@@ -1696,7 +1696,7 @@ plan "K" {
 
 **Cause.** A `keep` sits inside a `component` (a `place`d instance, a bare call or an imported file), where it would be checked once per instance in the instance's own frame; or a `keep stacked` sits inside a `level` block or in a plan with fewer than two storeys (it compares storeys, so it belongs at the plan's root); or another form sits at the root of a multi-storey plan, where it measures no storey (refused once, with no level); or a `keep site …` sits inside a `level` block (it reads the whole lot and every storey, so it belongs at the plan's root).
 
-**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan.
+**Fix.** Move the keep into the plan (or the `level` block) whose geometry it reads; put a `keep stacked` at the root of a multi-storey plan, and a `keep site` at the plan's root, outside every `level`.
 
 ```arch static
 plan "K" {
@@ -1751,7 +1751,7 @@ plan "K" {
 
 **Cause.** A `keep` target is not an authored id on its storey (or, for `stacked`, on every listed level): an unknown name, an auto id (`room_3`, which renumbers when an earlier element is named), an element that could not be placed, an undeclared `axis <label>`, a wall `segment <n>` past the wall's last segment, or a level the plan does not have; or a `keep site …` in a plan whose `site` declares no `boundary`, so there is no lot to read. A keep is the statement that must survive edits, so it names only what the author named.
 
-**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has.
+**Fix.** Give the element its own `id=` and name that, declare the axis in `axes`, or list only the levels the plan has; for a `keep site`, give `site` its `boundary`.
 
 ```arch static
 plan "K" {
@@ -1778,7 +1778,7 @@ plan "K" {
 
 **Cause.** A `keep`'s length (`offset … <mm>`, `min clear … <mm>`, `fixed … at <mm>`) is outside the modelling range of ±33,554,432 mm, a `min clear` length is zero or negative, or a level in `keep stacked … on levels` is not a whole number; or a `keep site` number is no setback (below 0), no percentage (`coverage max` takes above 0 to 100) or no ratio (`far max` takes above 0 to 1,000), or a limit below what it is read to (0.0001%, 0.000001).
 
-**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers.
+**Fix.** Give the keep a length within the range (a positive one for `min clear`) and whole storey numbers; give a `keep site` a setback of 0 or more, a `coverage max` above 0 up to 100%, or a `far max` above 0 up to 1,000.
 
 ```arch static
 plan "K" {

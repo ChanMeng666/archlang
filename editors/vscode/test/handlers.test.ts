@@ -269,7 +269,7 @@ describe("completion", () => {
       `plan "X" {\n  let width = 3000\n  let W = 9000\n  ${stair}\n  room at (0,0) size ${tail}\n}`;
     /** The item offered at the `|`, and the line with it accepted (null: the editor's own word). */
     const accept = (tail: string, label: string): string | null => {
-      const text = doc(tail.replace("|", ""));
+      const text = doc(tail.replaceAll("|", ""));
       const items = h.completion(text, pos(text, doc(tail).indexOf("|")));
       const item = items.find((i) => i.label === label);
       expect(item, `${label} at ${tail}`).toBeDefined();
