@@ -515,9 +515,12 @@ function wallsAndOpenings(
     if (sill === undefined || head === undefined) continue;
     const door = el?.kind === "door" ? (el as RDoor) : undefined;
     const hosted = el as RDoor | RWindow | ROpening | undefined;
-    const jambs = jambsOf(op.at, op.width, hosted?.host ?? null);
+    const at = inCut(op.at, hosted?.host ?? null, cut.loop);
+    const jambs = jambsOf(at, op.width, hosted?.host ?? null);
     const leaves = door
-      ? doorLeaves(door).map((l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt])
+      ? doorLeaves(at === op.at ? door : { ...door, at }).map(
+          (l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt],
+        )
       : [];
     openings.push({
       id,
@@ -527,7 +530,7 @@ function wallsAndOpenings(
       ...(door?.on ? { on: { ...door.on } } : {}),
       host: host.id,
       cut: ring(outer),
-      centre: umPoint(op.at),
+      centre: umPoint(at),
       jambs,
       ...(leaves.length > 0 ? { leaves } : {}),
       width: um(op.width),
@@ -619,6 +622,27 @@ function slidOpen(d: RDoor, mirrored: ReadonlySet<string> | null): Pick<Opening,
   if (d.doorKind === "barn" || d.doorKind === "pocket") return { open: d.open };
   if (!isBypass(d) || mirrored === null) return {};
   return { open: d.open, ...(mirrored.has(d.id) ? { mirror: true as const } : {}) };
+}
+
+/**
+ * `at` moved across a straight host into the middle of its cut: the core cuts the wall on the wall's own
+ * line for an opening written a little beside it (card RM8.8d), and what fills the hole stands in the hole.
+ * Read off the cut, so a core that cut round the opening's own point still agrees with itself. The same
+ * point back when it is there already.
+ */
+function inCut(at: Point, host: RDoor["host"], loop: JoinedCut["loop"]): Point {
+  if (!host || host.arc || loop.length === 0) return at;
+  const [dx, dy] = [host.b.x - host.a.x, host.b.y - host.a.y];
+  const len = Math.hypot(dx, dy);
+  if (!(len > 0)) return at;
+  const [nx, ny] = [-dy / len, dx / len];
+  const across = loop.map((e) => {
+    const p = e.t === "arc" ? e.arc.a : e.a;
+    return (p.x - at.x) * nx + (p.y - at.y) * ny;
+  });
+  const v = (Math.min(...across) + Math.max(...across)) / 2;
+  // Below the core's own fusing distance the point is on the line.
+  return Math.abs(v) <= 0.015 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }
 
 /**

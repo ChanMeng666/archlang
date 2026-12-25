@@ -124,6 +124,8 @@
 
 ### Fixed
 
+- A door, window or opening written a little beside its wall's line is built in the middle of its hole, which the
+  core now cuts on the wall's line (card RM8.8d). Its `centre`, `jambs` and `leaves` in Scene3D lie there too.
 - A chimney through a floor void can open the next storey's roof. Each flue in a row that shares
   a side with the previous flue gets a reason for staying closed. A room drawn to the shared
   wall's centreline no longer gets that message (RM9.321).

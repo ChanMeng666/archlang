@@ -1,0 +1,36 @@
+/**
+ * What fills an opening stands in its hole (card RM8.8d): the core cuts the wall on the wall's own line for
+ * an opening written a little beside it, so the frame, the glass and the leaf are built there too. Left at
+ * the written point, a window 120 mm out lost its frame and glass to the clip against the hole.
+ */
+import { describe, expect, it } from "vitest";
+import { adaptPlan, buildMesh, type Scene3D } from "../src/index.js";
+
+const scene = (kind: string, x: number, y: number, wall: string): Scene3D => {
+  const r = adaptPlan(`plan "P" {
+  units mm
+  grid 0
+  ${wall}
+  ${kind} id=o at (${x},${y}) width 900
+}`);
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.scene;
+};
+
+const RING = "wall id=w exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }";
+const OBLIQUE = "wall id=w exterior thickness 200 { (0,0) (3000,4000) }";
+
+describe("an opening written beside its wall's line", () => {
+  for (const kind of ["door", "window", "opening"]) {
+    it(`is built as the one on the line: ${kind}`, () => {
+      const on = scene(kind, 2500, 0, RING);
+      for (const v of [1, -1, 50, 120, -300]) {
+        const off = scene(kind, 2500, v, RING);
+        expect(off.levels[0]?.openings, `${v}`).toEqual(on.levels[0]?.openings);
+        expect(buildMesh(off).nodes, `${v}`).toEqual(buildMesh(on).nodes);
+      }
+      const slanted = scene(kind, 1500, 2000, OBLIQUE).levels[0]?.openings;
+      expect(scene(kind, 1500 - 40, 2000 + 30, OBLIQUE).levels[0]?.openings).toEqual(slanted);
+    });
+  }
+});

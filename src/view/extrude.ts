@@ -215,11 +215,11 @@ function extrudeWalls(st: Storey, out: Face[]): void {
       // which is a cased opening's default.
       extrudeLoops(ring, elev + head, elev + h, "wall", `${base}h`, out);
       if (op.kind === "window") {
-        // The glass. `openingCut` on a wall of 20% the thickness gives the same hole
+        // The glass. `openingCut` at 20% of the thickness gives the same hole
         // inset to the wall's own centreline — right on a straight host and on a curved
         // one, where an inset is an annular sector between `r ± 0.1t` and not an offset
         // rectangle.
-        const glaz = openingCut({ ...w, thickness: w.thickness * GLAZING_FRACTION }, op, new PointInterner());
+        const glaz = openingCut(w, op, new PointInterner(), w.thickness * GLAZING_FRACTION);
         if (glaz) extrudeLoops([ringOf(glaz)], elev + sill, elev + head, "glaz", `${base}g`, out);
       }
     }

@@ -540,6 +540,10 @@ export function nearestWallNote<T extends WallLike & { span?: { start: number; e
   return { span: best.span, message: `nearest ${wallPhraseOf(best)} is here` };
 }
 
+/** How far (mm) from the line of a wall this thick a point still lies on it: past this an opening is
+ *  `W_DOOR_OFF_WALL` and its kin, within it the joinery cuts the wall for it (`openingCut`). */
+export const onWallReach = (thickness: number): number => thickness / 2 + Math.max(thickness, 1);
+
 /**
  * Single-pass host lookup: the nearest wall segment AND whether the point lies
  * on some wall, computed in one scan (distPointToSegment evaluated once per
@@ -559,7 +563,7 @@ export function hostInfoForWalls(
   let bestDist = Infinity;
   let onWall = false;
   for (const w of candidates) {
-    const tol = w.thickness / 2 + Math.max(w.thickness, 1);
+    const tol = onWallReach(w.thickness);
     for (const s of segmentsOfWall(w)) {
       const dist = distPointToWallSegment(at, s);
       if (dist < bestDist) {
@@ -628,7 +632,7 @@ export class WallGrid {
     const segs: SegEntry[] = [];
     let index = 0;
     for (const w of walls) {
-      const tol = w.thickness / 2 + Math.max(w.thickness, 1);
+      const tol = onWallReach(w.thickness);
       if (tol > maxTol) maxTol = tol;
       for (const seg of segmentsOfWall(w)) {
         const bb = segBox(seg);
@@ -818,7 +822,7 @@ export function projectToWallFace(
 export function isOnSomeWall(walls: WallLike[], at: Point, ref?: string): boolean {
   const candidates = ref ? walls.filter((w) => w.id === ref || w.category === ref) : walls;
   for (const w of candidates) {
-    const tol = w.thickness / 2 + Math.max(w.thickness, 1);
+    const tol = onWallReach(w.thickness);
     for (const s of segmentsOfWall(w)) {
       if (distPointToWallSegment(at, s) <= tol) return true;
     }
