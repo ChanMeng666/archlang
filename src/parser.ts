@@ -2946,8 +2946,7 @@ class Parser {
       const valueTok = this.peek();
       const value = this.parseSetValue();
       over.push({ key, value });
-      if (this.peek(-1) === valueTok && valueTok.type === "ident")
-        this.warnSetWord(targetTok.value, key, valueTok, def);
+      this.warnSetWord(targetTok.value, keyTok, valueTok, def);
       if (this.isType("comma")) this.next();
       else break;
     }
@@ -2977,36 +2976,36 @@ class Parser {
   }
 
   /**
-   * `W_SET_VALUE_WORD` (plan-soundness PS0.16, ruled RM-D6: a warning in 1.x, an error at 2.0): a
-   * bare word that {@link parseSetValue} took as text where the kind reads no such word, so the
-   * rule does nothing (`set door(width: W)` is the text "W", never the value of `W`). The words a
-   * kind reads come from its own `ElementDef.setWords`, never a list kept here. Every built-in
-   * declares one (`{}` when it reads none); a kind that declares none (a plugin, which may read
-   * any word from `ctx.defaults`) is never reported: only a declared table says which words a
-   * kind does not read.
+   * `W_SET_VALUE_WORD` (plan-soundness PS0.16, RM9.555): a key the kind does not read, or, for one
+   * it reads, a bare word that {@link parseSetValue} took as text and the key does not read
+   * (`set door(swing: inward)`; ruled RM-D6: a warning in 1.x, an error at 2.0). Either does
+   * nothing. What a kind reads comes from its own `ElementDef.setWords`, never a list kept here.
+   * Every built-in declares one (`{}` when it reads no key); a kind that declares none (a plugin,
+   * which may read any key from `ctx.defaults`) is never reported.
    */
-  private warnSetWord(kind: string, key: string, tok: Token, def: ElementDef): void {
-    const words = def.setWords;
-    if (words === undefined) return;
-    if (Object.hasOwn(words, key) && words[key]!.includes(tok.value)) return;
-    const read = Object.entries(words).map(([k, ws]) => `${k} (${ws.join(", ")})`);
+  private warnSetWord(kind: string, keyTok: Token, tok: Token, def: ElementDef): void {
+    if (def.setWords === undefined) return;
+    const key = keyTok.value;
+    const words = Object.hasOwn(def.setWords, key) ? def.setWords[key] : undefined;
+    // Of a key that is read, only a value that is one bare word is judged.
+    if (words && (tok.type !== "ident" || this.peek(-1) !== tok || words.includes(tok.value))) return;
     // The word in another case (`hinge: Left`): name the one the key reads.
-    const folded = Object.hasOwn(words, key)
-      ? words[key]!.find((w) => w.toLowerCase() === tok.value.toLowerCase())
-      : undefined;
+    const folded = words?.find((w) => w.toLowerCase() === tok.value.toLowerCase());
+    const read = [...this.registry.byKeyword].flatMap(([k, d]) =>
+      Object.entries(d.setWords ?? {}).map(([name, ws]) => `\`set ${k}(${name}: ${ws.join("|")})\``),
+    );
+    const at = words ? tok : keyTok;
     this.report({
       severity: "warning",
       code: "W_SET_VALUE_WORD",
-      message: Object.hasOwn(words, key)
+      message: words
         ? `\`set ${kind}(${key}: ${tok.value})\` takes \`${tok.value}\` as the text "${tok.value}", which \`${key}\` does not read, so the rule does nothing`
-        : `\`set ${kind}(${key}: ${tok.value})\` takes \`${tok.value}\` as the text "${tok.value}", not as a value, and \`set ${kind}\` reads no word for \`${key}\`, so the rule does nothing`,
-      span: { start: tok.start, end: tok.end },
+        : `\`set ${kind}\` does not read \`${key}\`, so \`${key}\` does nothing here`,
+      span: { start: at.start, end: at.end },
       hints: [
         ...(folded !== undefined ? [`Write \`set ${kind}(${key}: ${folded})\`: words match exactly.`] : []),
-        read.length > 0
-          ? `\`set ${kind}(…)\` reads a bare word only for ${read.join(" and ")}.`
-          : `\`set ${kind}(…)\` reads no bare word for any key.`,
-        "A bare word is never read as the value of a name; write the value on each element instead.",
+        `\`set\` reads only ${read.join(" and ")}.`,
+        "Write any other value on each element instead.",
       ],
     });
   }

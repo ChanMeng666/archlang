@@ -637,7 +637,7 @@ function declarations(plan: PlanNode | undefined) {
         continue;
       }
       seen.set(c, new Set([from]));
-      const bindings = moduleBindings(c);
+      const bindings = moduleBindings(c)?.body;
       if (bindings && !modules.has(bindings)) {
         modules.add(bindings);
         walk(bindings, scope, c.file);
