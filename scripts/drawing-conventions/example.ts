@@ -6,7 +6,10 @@ import { isDirectRun } from "../direct-run.js";
 import { alderFinch, type Convention, interpret, kestrelYard, type Reading } from "./conventions.js";
 import { type Damage, type Facts, measure } from "./sheet.js";
 
-export const source = readFileSync(new URL("../../examples/sheet-notes.arch", import.meta.url), "utf8");
+export const source = readFileSync(new URL("../../examples/sheet-notes.arch", import.meta.url), "utf8").replaceAll(
+  "\r\n",
+  "\n",
+);
 
 /** What the sender says it sent. The receiver hashes the bytes it holds before it reads them. */
 export interface Order {
