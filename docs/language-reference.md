@@ -5682,8 +5682,8 @@ With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` h
 | Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. It is there once the plan writes any height, even only a `slab`, so a number in it can be a default |
 | The wall an opening is in | `hostWallId` of the opening's `id` in [`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from): an `id` in `walls[]` or a derived wall's name. `openings[].wall` is only a category. On a very large plan a row can lack it and say `omitted: "budget"` |
 | The hole | half of `width` each way from `x`, `y`, along that wall |
-| A hinged door's leaf | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |
-| A `double` door | no `hinge`: two leaves, each half of `width`, one hung on each side |
+| A hinged door's leaf (no `door_kind`) | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |
+| Other doors' leaves | `door_kind: "double"`: two leaves, each half of `width`, one hung on each side. Any other `door_kind` has no swinging leaf |
 | A wall coming down | `status: "demolish"`: leave it out of the finished building |
 
 Seen from above, a clockwise outline is still clockwise in metres: only the sign of the area formula
@@ -5708,12 +5708,12 @@ the statement, all of its walls are coming down and `derived_walls` is absent.
    lies on.
 
 **In a placed component**, the statement and its rooms are in `components[]`, one entry of
-`instances[]` per placing. Do step 1 there and turn each piece the way it runs. Then move it, in this
-order: `mirror` (`x`: x → -x, `y`: y → -y), `rotate` (90: (x, y) → (-y, x), and again for 180 and
-270), `at`. An absent key means none. Steps 2 to 4 come after the move: `voids`, `dropped` and
-`openings` are in plan coordinates, and an opening's `mirror: true` is already in its `hinge` and
-`swing`. Names there start with the instance, once: `west.living|bed`. A component that derives walls
-inside another placed component is refused
+`instances[]` per placing. Do step 1 there and turn each piece the way it runs. Then move it, in
+this order: `mirror` (`x`: x → -x, `y`: y → -y), `rotate` (90: (x, y) → (-y, x), and again for 180
+and 270), `at`. An absent key means none. Steps 2 to 4 come after the move: `walls[]`, `voids`,
+`dropped` and `openings` are in plan coordinates already, and an opening's `mirror: true` is already
+in its `hinge` and `swing`. Names there start with the instance, once: `west.living|bed`. A
+component that derives walls inside another placed component is refused
 ([`E_JSON_DERIVED_IN_INSTANCE`](error-codes.md#e_json_derived_in_instance)).
 
 **`open between`** is in `walls_from_rooms.open[]`, not in `openings`. Take the edge the two rooms
@@ -5722,15 +5722,9 @@ angle, one coming down included: that is the hole. With a `width`, the hole is t
 middle of it. `openings[]` in `facts.json` has its width, under an id like `living|kitchen:open`.
 
 **How walls meet** has no field. At each wall end or corner, count the directions in which wall
-leaves the point. A wall that stops on or inside another's face counts as reaching its centreline. An
-edge that is open all the way is not a wall here.
-
-| Directions | The walls make |
-|---|---|
-| one | a free end |
-| two | a corner, or in one line an end-to-end joint |
-| three, two of them in one line | a T |
-| four | a crossing |
+leaves the point: one is a free end, two a corner (in one line, an end-to-end joint), three with two
+in one line a T, four a crossing. A wall that stops on or inside another's face counts as reaching
+its centreline. An edge that is open all the way is not a wall here.
 
 **Ids to keep.** Store only ids the plan writes with `id=`. An automatic one is a count: add a door
 and `door_2` can become `door_3`. `compile -f json --json` lists them in `dropped`, as `auto id`. A
