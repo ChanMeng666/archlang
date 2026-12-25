@@ -98,6 +98,10 @@ export const LANEWAY_GLB_SHA256 = "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d
  * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
+ *
+ * RM8.6c (coordinator's approval, 2026-12-25): knob-flat, relational and two-bed move. A passage named after its two
+ * rooms (`open between a and b` with no `id`) has its lining and casing, as one with an `id` had. Taking those nodes
+ * and their ledger rows away, with the old `opening-trim-omitted` rows back, gives the old values.
  */
 export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "accessible.arch": "dd40ce66d84b073ea86a0c488c074917fae024829975633d49eafd84a5ed51a3",
@@ -116,7 +120,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "hexagon-pavilion.arch": "20ae57d761cfda0ddf6aa6e9e5ed0a79198c2f5748f09a334a9192e29819c064",
   "hillside-villa.arch": "c85de94ae192f1ac1fbb6b7e1b6e6edbae246d1b59512fe34eec327b4a4fe8c7",
   "imports.arch": "302dd35e4b6f071c1472946eff0272bf2dbe1dba541bb7774f92d0a1b075c7e8",
-  "knob-flat.arch": "f8855f0e7088d2e1bc895cfb9ef6094faa8da1f87f0f4dbea970f772c641c2a0",
+  "knob-flat.arch": "0004d12e41adbd072a79dee293c7510aa6bd8cc48d922ceb3f1ceab370885211", // RM8.6c: a passage has its lining (was f8855f0e)
   "laneway-house.arch": "12ef84dd515e8b0db179943b6f7431f16c28d8aea444d34984d1aa391699d62d",
   "library.arch": "db67f3e659a180cee99d2e37617ab3f3227322f8b6ed67ace62326c0d3040c4d",
   "materials.arch": "94ff41ba4130e889f97a3a162020925fdb9306082306cbb13119d60988a16ff1", // RM9.424: the corner of two walls is mitred (was 32608081)
@@ -126,7 +130,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "one-room.arch": "a179754c8a7e4c39d6b23f35a02a82444a72fa732d7360ac3ca77ee3a024a052",
   "parametric.arch": "9fc9e63fa39fb24101ab2a430201741f36b271515adf65b822d02fd120a78c58",
   "practice-office.arch": "4ceda5de140c5c2495f6f9bfe8fb8ce34f7c24ae0530bcdad49cf6d1ace848e7",
-  "relational.arch": "1ff31ff08621408ce7eaaca1bb6f1e478b800590d76a412f674f0358a2f240aa",
+  "relational.arch": "ac96888e8d8ce7ade3edb3fc00fe999536bafb863be3f6544bbd3c01c69b54b1", // RM8.6c: two passages have linings, one a casing (was 1ff31ff0)
   "remodel.arch": "3b06753d01a7a80a7cc81be03bbbb5df4c3179f66ae2ee6ec67aafe9e88a0b5e",
   "sheet-notes.arch": "8fb5ebf9aca6be8b8dbe9433b64633539026ed11e169ed5eff7132aaefdc1b0d",
   "studio.arch": "7a18485af7a7bdd29d138428b5519a8b2b17a4c97ceafc123a822d2f236b1642",
@@ -136,7 +140,7 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
   "townhouse.arch": "3ce046e3cd09550fe7246c96dc1d28ea557c9c93385043ff782c0ac913ff7d73",
   "transit-hall.arch": "ed8dbb96bfd2033bd0890b1c7197d2757e98b9a5de0252b5ffd40adfc24a07a1",
   "turning-stair.arch": "d1bb98f3300230584fbe3d8ba6af358e46211de2d710462d7461e552c1fe3f6f",
-  "two-bed.arch": "cee1fb239eba4dc3cd9a6fa56be56f5f753d933749678317586cfa99d0f139bb",
+  "two-bed.arch": "2ada28ed627f99864f9c068e94e731e5460f5a5df27f9c85e2c65fbea1e61dd8", // RM8.6c: a passage has its lining and casing (was cee1fb23)
   "two-storey.arch": "ec981e16f64c866360a43f074c668df83f66d14486ef4b178031a7a1f31090f3", // RM9.438: example source edited (was 93340a48)
   "s1-t-junction": "9e7b6fa9b9dfe6020719fa53137f4af7aa1242e41f725c35f4eb2d92e39a784b",
   "s10-angled-door": "4e7e3b954ec425d08df3256a27ac724c70d048ea23d4f7096d686e798d1bbfac",
@@ -159,6 +163,10 @@ export const NO_GROUND_GLBS: Readonly<Record<string, string>> = {
  * RM9.288 (approved on PR #2349): garden-house, hillside-villa, townhouse, turning-stair and two-storey move. A stair's newels and handrail stand inside the
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
+ *
+ * RM8.6c (coordinator's approval, 2026-12-25): knob-flat, relational and two-bed move. A passage named after its two
+ * rooms (`open between a and b` with no `id`) has its lining and casing, as one with an `id` had. Taking those nodes
+ * and their ledger rows away, with the old `opening-trim-omitted` rows back, gives the old values.
  */
 export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "accessible.arch": "53ba297a17834f9c11d05417d4b91bcaf059adbe89903f29b12915db534814b6",
@@ -177,7 +185,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "hexagon-pavilion.arch": "dd7885d4ebcf570269b3547a6b35cac56a9330ed6bfce94262ab21eb36f24fcd",
   "hillside-villa.arch": "215e4a914fb2b6d4d1ee8a5955e0adc198309def38ae4a5ad4a883806757f4bc",
   "imports.arch": "4f2190f700290bda98d5227f95ee358eb96fb6d3b26ac4126daaabf8ba13dbca",
-  "knob-flat.arch": "b7392222eb2fc5c9cdbc567c2f746d3345c7647fad96537fc601fe7ab2e026e1",
+  "knob-flat.arch": "d3a2663ad7652efd4e1a100bfaa3feb26199334002b8fa3683405ed96ac12002", // RM8.6c: a passage has its lining (was b7392222)
   "laneway-house.arch": "e78858b1b5866495f7a0a54ef132c44e3a416768abb0a150f05851c13001e89d",
   "library.arch": "956c323748e0c6464aa16a0e9ffcab2bbaa3b57070de6b4220d8aea036a9ef09",
   "materials.arch": "f6726d3cf0479e35d4b7c78cec08b1188f8699944126d9dc0f9c14a731a94128", // RM9.424: the corner of two walls is mitred (was 7921cee7)
@@ -187,7 +195,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "one-room.arch": "d676cbba1460cc52f6b998a8d9234f314f42928f754114d106ed048dc93b5f45",
   "parametric.arch": "5d335059855baab6d8bf5f623e04724892ad5dbb9fdc3c53479644b90def0323",
   "practice-office.arch": "e1852a3048fa5f992d4c0c5197f326b6394a902269037d6fd72d10f8c80a1f66",
-  "relational.arch": "9d11c6d63dca5e10c19b4deb9549257952f7b9daae5d511b889d9140f039bf06",
+  "relational.arch": "e74590a542c82b4319dfd3dd2acbe19102123940a2bbe2fd2bd16a315b2c4b19", // RM8.6c: two passages have linings, one a casing (was 9d11c6d6)
   "remodel.arch": "ed3c657b58919b14e97e0f3c3d77330f976e98ce4ee4af40dfee95626abec83f",
   "sheet-notes.arch": "5abc4e3d09c8496d45b9d3b5a18acdd20a1f2cb7b19ea20e4c93c4ca6aa28e42",
   "studio.arch": "4bf7c9c425a909b7fba1d5194103768889c04b4da37b02b0e487a7a11de7da5d",
@@ -197,7 +205,7 @@ export const NO_STEPS_MESHES: Readonly<Record<string, string>> = {
   "townhouse.arch": "f0f46a6c0e59b348e04c95e82fa72f119ee1b3f13ca600e7d11b276ed86968f5",
   "transit-hall.arch": "b7f52edd310998acb44c74b318d9bc0306dc8009b6cbd4a0bfdb906cad96fca9",
   "turning-stair.arch": "135321e3a9ab6e0a00090f5b20cb13a16d080dfbff2825f6fccc6faf50d0ac58",
-  "two-bed.arch": "00738913bf6fa841508899ac448e9c179bbb3c1c55db015905616c86432f8cad",
+  "two-bed.arch": "1f1265d2fb7f71a4d1c25484e408a458caaa5645dc7343396f1ae60d4aa70ba1", // RM8.6c: a passage has its lining and casing (was 00738913)
   "two-storey.arch": "0f9a1048108ef3b6ddb70adb3b81371026d123bb97f8c51126f687a4499cb1d7",
   "s1-t-junction": "937189b207daeb06d784c85a60544df9489a204378eb3a5af8c472adc678fb63",
   "s10-angled-door": "0d938f76e9040acb86d9b0014cf7a1cc72e18fd7cd95f12ee606cac33a95e4f4",

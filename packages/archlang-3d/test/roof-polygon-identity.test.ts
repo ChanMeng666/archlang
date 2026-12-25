@@ -19,6 +19,11 @@
  * flight's head newel stands 5.5 mm further back, with the lower rail and balusters up to it. Two ledger rows are new,
  * one `stair-balustrade-over-flight` and one `void-rail-trimmed-at-stair`. Taking those four away gives the old value.
  *
+ * RM8.6c (coordinator's approval, 2026-12-25): riverside-house (was 8e0a727e) and ferry-terminal (was f8aa42e8) move.
+ * riverside-house's passage between the living room and the kitchen has its lining, with two ledger rows in place of its
+ * `opening-trim-omitted` one. In ferry-terminal only the quay stair's railing differs, 65 solids in place of 64: the
+ * upper flight's inner handrail begins on a newel. Putting those back gives the old values.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -34,9 +39,9 @@ import { PIN_TOOL } from "./pins.js";
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
   "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
-  "examples/showcase/ferry-terminal.arch": "f8aa42e82b9bf45b6fb74bd8f5f7a23b665ae4f2e74c2cfc2712220ce9eb6bd4",
+  "examples/showcase/ferry-terminal.arch": "0c7894f992d4db7e5e0d76721468b36df8337cd13c2418331fa7cce052056c7f",
   "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
-  "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
+  "examples/showcase/riverside-house.arch": "5c93422d17dd82027c8781929db0028b4fdbb114bc791a5f86a8306600750b15",
   "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",
   "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
   "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
