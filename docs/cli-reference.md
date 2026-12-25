@@ -222,7 +222,7 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--ascii` | print a zero-dependency ASCII text plan to stdout instead of a PNG |
 | `--review` | render the REVIEW SHEET instead of the plain plan: the access graph over the plan, every element a compile or default-lint warning names ringed with its number and code, a legend (number → code → message) and fixed-scale close-ups of the flagged openings and furniture pieces, the first 24 in mark order (default output &lt;name&gt;.review.png; --json adds marks[] with each warning's span and ringed elements, crops[] and cropsOmitted[], boxes in plan mm). One mark per warning; a warning from a repeated statement that does not say which copy it means is listed, not ringed. One storey per sheet (--level); not with --ascii, --view or --overlay |
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
-| `--combine-levels` | draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view, --review or --ascii |
+| `--combine-levels` | draw every storey of a multi-storey plan in one PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view, --review or --ascii |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
 | `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
@@ -784,8 +784,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 205 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 205 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 47 KB; errors = the diagnostic catalog, 94 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 206 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 206 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 47 KB; errors = the diagnostic catalog, 95 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -798,7 +798,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 205 KB bundle
+# just the diagnostic catalog (95 KB) — read one section instead of paying for the whole 206 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

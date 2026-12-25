@@ -163,6 +163,13 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
   "door landing": ["stair landings doors stand on", "door on a landing", "doors on landings"],
+  "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
+  // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
+  "dim radius": [
+    "links from a `dim radius` to its arc",
+    "link from a `dim radius` to its arc",
+    "links from a `dim radius` to its arc",
+  ],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
   "column order": [

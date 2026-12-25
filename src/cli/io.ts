@@ -875,7 +875,7 @@ export function refuseCombineLevels(io: CliIo, args: Args, format: Format, comma
   return usageErrorFor(
     io,
     command,
-    `--combine-levels cannot be combined with ${clash}: it draws every storey's plan in one SVG or PNG file`,
+    `--combine-levels cannot be combined with ${clash}: it draws every storey's plan in one ${command === "preview" ? "PNG" : "SVG or PNG"} file`,
   );
 }
 

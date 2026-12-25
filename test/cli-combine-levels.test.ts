@@ -3,6 +3,7 @@
 import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { PNG } from "pngjs";
 import { describe, expect, it } from "vitest";
 import {
   COMBINE_MAX_LEVELS,
@@ -11,6 +12,7 @@ import {
   combineLevels,
 } from "../src/cli/combine-levels.js";
 import { buildManifest, compile, PNG_PREVIEW_WIDTH } from "../src/index.js";
+import { inkWidth } from "../src/text-metrics.js";
 import { runArch } from "./helpers/cli.js";
 
 const HOUSE = "examples/two-storey.arch";
@@ -50,15 +52,26 @@ const nested = (svg: string) =>
     return { x, y, w, h, vx, vy, vw, vh };
   });
 
+/** A storey's title: x, y, font size and text of the text that stands just before a nested drawing. */
+const TITLE = /<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)" font-weight="700"[^>]*>([^<]*)<\/text>\n<svg x=/g;
+const unescaped = (s: string): string => s.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+
 /** One scale, nothing outside the picture, no two storeys meeting, and every title clear of every storey. */
 function checkPicture(svg: string, layout: CombinedLayout): void {
   const at = nested(svg);
   expect(at.map((b) => [b.x, b.y, b.w, b.h])).toEqual(layout.levels.map((l) => [l.x, l.y, l.width, l.height]));
-  const titles = [...svg.matchAll(/<text x="([^"]+)" y="([^"]+)" font-size="([^"]+)" font-weight="700"/g)].map((m) => ({
-    y0: Number(m[2]) - Number(m[3]) / 2,
-    y1: Number(m[2]) + Number(m[3]) / 2,
-  }));
-  expect(titles.length).toBeGreaterThanOrEqual(at.length);
+  // Each title is the text just before its storey's drawing; its box is one font size high, on its centre line.
+  const titles = [...svg.matchAll(TITLE)].map((m) => {
+    const [x, y, size] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    return { x0: x, x1: x + inkWidth(unescaped(m[4]!), size), y0: y - size / 2, y1: y + size / 2 };
+  });
+  expect(titles).toHaveLength(at.length);
+  for (const [i, t] of titles.entries()) {
+    expect(t.y0).toBeGreaterThanOrEqual(0);
+    expect(t.y1).toBeLessThanOrEqual(at[i]!.y);
+    expect(t.x0 >= 0 && t.x1 <= layout.width).toBe(true);
+    for (const b of at) expect(t.x1 <= b.x || b.x + b.w <= t.x0 || t.y1 <= b.y || b.y + b.h <= t.y0).toBe(true);
+  }
   for (const [i, a] of at.entries()) {
     // The scale is width over viewBox width: 1 on both axes of every storey.
     expect([a.w / a.vw, a.h / a.vh]).toEqual([1, 1]);
@@ -69,8 +82,7 @@ function checkPicture(svg: string, layout: CombinedLayout): void {
 }
 
 /** The titles as drawn: the texts between two nested drawings. */
-const titlesOf = (svg: string): string[] =>
-  [...svg.matchAll(/<text [^>]*font-weight="700"[^>]*>([^<]*)<\/text>\n<svg x=/g)].map((m) => m[1]!);
+const titlesOf = (svg: string): string[] => [...svg.matchAll(TITLE)].map((m) => m[4]!);
 
 describe("the picture", () => {
   it.each(MULTI)("%s: one scale, no overlap, every storey's drawing embedded whole", (file) => {
@@ -173,6 +185,9 @@ describe("the picture", () => {
   });
 });
 
+/** What each command can write, in the words its help and its refusal use. */
+const OUTPUT: Record<string, string> = { compile: "SVG or PNG", preview: "PNG" };
+
 describe("the commands", () => {
   it("compile writes one SVG to the -o file and reports the layout", async () => {
     const d = dir();
@@ -212,6 +227,33 @@ describe("the commands", () => {
     expect(size("w.png")[0]).toBe(300);
     await runArch(["preview", HOUSE, "--combine-levels", "-w", "300", "-s", "2", "-o", join(d, "s.png")]);
     expect(size("s.png")[0]).toBe(600);
+  }, 30_000);
+
+  it("paints every storey's own box in the PNG", async () => {
+    const target = join(dir(), "t.png");
+    const r = await runArch([
+      "preview",
+      "examples/townhouse.arch",
+      "--combine-levels",
+      "-w",
+      "900",
+      "-o",
+      target,
+      "--json",
+    ]);
+    const { combined } = JSON.parse(r.stdout) as { combined: CombinedLayout };
+    const png = PNG.sync.read(readFileSync(target));
+    const k = png.width / combined.width;
+    const pixel = (x: number, y: number): number => png.data.readUInt32BE((y * png.width + x) * 4);
+    const background = pixel(0, 0);
+    expect(combined.levels).toHaveLength(3);
+    for (const b of combined.levels) {
+      let drawn = 0;
+      for (let y = Math.ceil(b.y * k); y < Math.floor((b.y + b.height) * k); y++)
+        for (let x = Math.ceil(b.x * k); x < Math.floor((b.x + b.width) * k); x++)
+          if (pixel(x, y) !== background) drawn++;
+      expect(drawn, `level ${b.level}`).toBeGreaterThan(1000);
+    }
   }, 30_000);
 
   it("--accessible names the picture and each storey, with ids that resolve", async () => {
@@ -268,7 +310,9 @@ describe("the commands", () => {
   ])("%s refuses it with %j", async (cmd, flags, named) => {
     const r = await runArch([cmd, HOUSE, "--combine-levels", ...flags]);
     expect([r.status, r.stdout]).toEqual([3, ""]);
-    expect(r.stderr).toContain(`--combine-levels cannot be combined with ${named}:`);
+    expect(r.stderr).toContain(
+      `--combine-levels cannot be combined with ${named}: it draws every storey's plan in one ${OUTPUT[cmd]} file`,
+    );
   });
 
   it("draws up to the limit and refuses one storey more, writing nothing", async () => {
@@ -290,9 +334,14 @@ describe("the commands", () => {
       expect(r.stderr).toContain(`at most ${COMBINE_MAX_LEVELS} storeys`);
     }
     expect(readdirSync(d)).toEqual(["t.arch"]);
-    const flags = buildManifest("0.0.0").commands.flatMap((c) => c.flags.filter((f) => f.flag === "--combine-levels"));
-    expect(flags).toHaveLength(2);
-    for (const f of flags) expect(f.description).toContain(`at most ${COMBINE_MAX_LEVELS} storeys`);
+    const flags = buildManifest("0.0.0").commands.flatMap((c) =>
+      c.flags.filter((f) => f.flag === "--combine-levels").map((f) => [c.name, f.description] as const),
+    );
+    expect(flags.map(([name]) => name).sort()).toEqual(["compile", "preview"]);
+    for (const [name, description] of flags) {
+      expect(description).toContain(`at most ${COMBINE_MAX_LEVELS} storeys`);
+      expect(description).toContain(`multi-storey plan in one ${OUTPUT[name]}, each under its title`);
+    }
   });
 
   it("a broken plan and a --strict warning fail as they do without the flag", async () => {

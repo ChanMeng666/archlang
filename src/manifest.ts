@@ -300,12 +300,12 @@ const LEVEL_FLAG: ManifestFlag = {
 
 /**
  * `--combine-levels` (RM9.346), on `compile` and `preview`: the two commands that draw a plan to look
- * at. `refused` ends the sentence that names what it is refused with (`refuseCombineLevels`,
+ * at. `output` is what the command writes: `preview` draws a PNG only. `refused` ends the sentence that names what it is refused with (`refuseCombineLevels`,
  * `src/cli/io.ts`); 24 is `COMBINE_MAX_LEVELS` (`src/cli/combine-levels.ts`), held by its test.
  */
-const combineLevelsFlag = (refused: string): ManifestFlag => ({
+const combineLevelsFlag = (output: string, refused: string): ManifestFlag => ({
   flag: "--combine-levels",
-  description: `draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no \`level\` blocks is drawn as without the flag; not with ${refused}`,
+  description: `draw every storey of a multi-storey plan in ${output}, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no \`level\` blocks is drawn as without the flag; not with ${refused}`,
 });
 
 const INSTALL_FLAG: ManifestFlag = {
@@ -451,7 +451,7 @@ const STRICT_FLAG: ManifestFlag = {
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   ...COMPILE_FLAGS,
-  combineLevelsFlag("--level, --view or another format"),
+  combineLevelsFlag("one SVG or PNG", "--level, --view or another format"),
   VIEW_FLAG,
   {
     ...STRICT_FLAG,
@@ -643,7 +643,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         ...LEVEL_FLAG,
         description: "preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1)",
       },
-      combineLevelsFlag("--level, --view, --review or --ascii"),
+      combineLevelsFlag("one PNG", "--level, --view, --review or --ascii"),
       COLS_FLAG,
       CHARSET_FLAG,
       OVERLAY_FLAG,
