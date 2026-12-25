@@ -55,11 +55,15 @@ export interface WallRuns {
 
 /**
  * A point with a fractional coordinate is on the line through its two neighbours when it lies within
- * this many units in the last place of the three points' largest coordinate: `10000/3` is not a
- * decimal, so three written points of one slanted wall are never exactly in line. Whole-millimetre
- * points are compared exactly, as before. 2⁻⁴⁹ of the coordinate is 8 units in its last place.
+ * 2⁻⁴⁹ of the three points' largest coordinate (at least 1 mm) of it: `10000/3` is not a decimal, so three
+ * written points of one slanted wall are often not exactly in line. 2⁻⁴⁹ of a coordinate is between 8 and 16
+ * units in its last place. Whole-millimetre points are compared exactly, as before, and so is a point with an
+ * edge shorter than {@link STRAIGHT_MIN_EDGE_MM} beside it: a point is never further from the chord than its
+ * shorter edge is long, so beside a very short edge the allowance would call any corner straight.
  */
 const STRAIGHT_ULP_BITS = 49n;
+/** Both edges at a point are at least this long (mm) before the allowance is read there. */
+const STRAIGHT_MIN_EDGE_MM = 1n;
 
 /**
  * The ring's corners read exactly. Each coordinate is its shortest round-trip decimal, scaled to a common
@@ -93,6 +97,8 @@ function exactRing(points: readonly Point[]) {
     if (t === 0n || (whole[j] && whole[i] && whole[k])) return t;
     // The point's distance from the chord between its neighbours is |t| / |chord|: compare the squares.
     const [a, b] = [directions[j]!, directions[i]!];
+    const least2 = (STRAIGHT_MIN_EDGE_MM * one) ** 2n;
+    if (a.x * a.x + a.y * a.y < least2 || b.x * b.x + b.y * b.y < least2) return t;
     const chord2 = (a.x + b.x) ** 2n + (a.y + b.y) ** 2n;
     const largest = [j, i, k].reduce((m, v) => {
       const c = abs(grid[v]!.x) > abs(grid[v]!.y) ? abs(grid[v]!.x) : abs(grid[v]!.y);
@@ -244,11 +250,6 @@ export function deriveEdgeFaces(
   }
   // `sign · cross(edge, p − a) ≥ 0` is inside on the edge's own side, whichever way the ring was written.
   const sign = polygonSignedArea2(ring) > 0 ? 1 : -1;
-  const D = (i: number, p: Point) => {
-    const { dx, dy } = dirOf(i);
-    const a = at(i);
-    return sign * (dx * (p.y - a.y) - dy * (p.x - a.x));
-  };
   // 1. Every corner: none doubles back, whatever its words (a wall-on-wall spike too, which the clip
   // and tidy() would otherwise walk tip by tip). Then the corners an eave takes part in.
   // Wall turns were checked exactly in wallCorners. An offset can collapse or reverse
@@ -271,25 +272,45 @@ export function deriveEdgeFaces(
           `at point ${i}: an eave ends at a corner (or write both edges \`eave\`)`,
       };
   }
-  // The edges that run on one into the next are one line: `line[i]` is the first edge of edge `i`'s.
+  // The edges that run on one into the next are one line: `line[i]` is the first edge of edge `i`'s, and the line
+  // itself runs from that edge's first point to `end[line[i]]`, the corner the last of them ends at. A point between
+  // may be a rounding off it, so the two corners say where the line is, as they do for a wall ({@link wallCorners}).
   const line = ring.map((_, i) => i);
+  const end = ring.map((_, i) => (i + 1) % n);
   if (turns) {
     const first = turns.findIndex((t) => t !== 0);
     for (let k = 1; first >= 0 && k < n; k++) {
       const i = (first + k) % n;
-      if (turns[i] === 0) line[i] = line[(i - 1 + n) % n]!;
+      if (turns[i] !== 0) continue;
+      line[i] = line[(i - 1 + n) % n]!;
+      end[line[i]!] = (i + 1) % n;
     }
   }
+  /**
+   * `sign · cross(line, p − a) ≥ 0` is inside on the side of edge `i`'s whole line. Where the edge runs alone that is
+   * the edge itself, from its first point.
+   */
+  const onLine = (i: number, p: Point) => {
+    const a = at(line[i]!);
+    const b = at(end[line[i]!]!);
+    return sign * ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x));
+  };
+  /** Whether edge `i` is the whole of its line. */
+  const alone = (i: number) => end[line[i]!] === (line[i]! + 1) % n;
+  /** Whether edge `j`'s whole line lies on edge `i`'s: its two corners do. */
+  const sameLine = (i: number, j: number) =>
+    line[i] === line[j] || (onLine(i, at(line[j]!)) === 0 && onLine(i, at(end[line[j]!]!)) === 0);
   // 2. Every point of the outline on or inside every eave's line (so each eave is its face's low edge).
   for (const e of eaves) {
     for (let v = 0; v < n; v++) {
-      // A point of the eave's own line is on it, whatever its last digit says.
-      if (turns && (line[v] === line[e] || line[(v - 1 + n) % n] === line[e])) continue;
+      // A point of the eave's own line, or of an edge that lies on it across a recess, is on it, whatever its
+      // last digit says.
+      if (turns && (sameLine(e, v) || sameLine(e, (v - 1 + n) % n))) continue;
       // Either incident wall can put this vertex on a parallel run. Equal offsets
       // preserve its signed separation, including exact zero across a recess.
       // Other mitres can really cross the eave, so test those on the offset itself.
       const side = wall?.side(e, v) ?? wall?.side(e, (v + n - 1) % n);
-      if (side === undefined ? D(e, at(v)) >= 0 : side >= 0n) continue;
+      if (side === undefined ? onLine(e, at(v)) >= 0 : side >= 0n) continue;
       const other = words[v] === "eave" ? v : words[(v - 1 + n) % n] === "eave" ? (v - 1 + n) % n : -1;
       return {
         refused:
@@ -321,14 +342,21 @@ export function deriveEdgeFaces(
     const same = planes.find((q) =>
       wall
         ? wall.side(orig(q.c), orig(c)) === 0n
-        : line[orig(q.c)] === line[orig(c)] || (cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0),
+        : alone(orig(q.c)) && alone(orig(c))
+          ? cD(q.c, cat(c)) === 0 && cD(q.c, cat(c + 1)) === 0
+          : sameLine(orig(q.c), orig(c)),
     );
     if (same) {
       same.edges.push(orig(c));
       continue;
     }
-    const { dx, dy } = cdir(c);
-    planes.push({ edges: [orig(c)], c, a: cat(c), dx, dy, len: Math.hypot(dx, dy) });
+    // The plane stands on the eave's whole line, in the canonical ring's direction; an edge alone is its own line.
+    const o = orig(c);
+    const joined = !alone(o);
+    const [from, to] = sign > 0 ? [at(line[o]!), at(end[line[o]!]!)] : [at(end[line[o]!]!), at(line[o]!)];
+    const a = joined ? from : cat(c);
+    const { dx, dy } = joined ? { dx: to.x - from.x, dy: to.y - from.y } : cdir(c);
+    planes.push({ edges: [orig(c)], c, a, dx, dy, len: Math.hypot(dx, dy) });
   }
   for (const q of planes) q.edges.sort((a, b) => a - b);
   const dist = (q: Plane, p: Point) => (q.dx * (p.y - q.a.y) - q.dy * (p.x - q.a.x)) / q.len;

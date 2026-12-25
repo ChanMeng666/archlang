@@ -161,6 +161,102 @@ describe("a computed point in the middle of a slanted wall (RM9.322)", () => {
   });
 });
 
+describe("two points almost on each other are not a line (RM9.322, review)", () => {
+  // `0.1+0.2-0.3` is 5.6e-17: the second point of the east wall is that far from its corner. An edge shorter than
+  // the allowance has both its ends "within the allowance of the chord", so the allowance is not read there.
+  const E = "0.1+0.2-0.3";
+  const BASE = ["(0,0)", "(8000,0)", `(8000,${E})`, "(8000,6000)", "(0,6000)"];
+  const MIRRORED = ["(8000,0)", "(0,0)", `(0,${E})`, "(0,6000)", "(8000,6000)"];
+  const turned = (ring: readonly string[], by: number) => [...ring.slice(by), ...ring.slice(0, by)];
+  const RINGS: ReadonlyArray<readonly [string, readonly string[]]> = [
+    ["as the review wrote it", BASE],
+    ["the pair last and first", turned(BASE, 2)],
+    ["the pair first", turned(BASE, 1)],
+    ["the other way round", [...BASE].reverse()],
+    ["the other way round, the pair last and first", turned([...BASE].reverse(), 3)],
+    ["mirrored", MIRRORED],
+    ["mirrored, the pair last and first", turned(MIRRORED, 2)],
+  ];
+  const FIVE = "eave eave eave eave eave";
+  const rectangle = "(0,0) (8000,0) (8000,6000) (0,6000)";
+
+  it.each(RINGS)("`roof overhang … edges`, %s: the four slopes of the rectangle", (_, ring) => {
+    const whole = roofOf(overhang(rectangle, "eave eave eave eave"));
+    const split = roofOf(overhang(ring.join(" "), FIVE));
+    expect(whole.surfaces).toHaveLength(4);
+    // The faces come in the written order of their eaves, which the ring's first point decides: compare them as a set.
+    const set = (r: RRoof) => r.surfaces!.map((f) => JSON.stringify(f)).sort();
+    expect(set(split)).toEqual(set(whole));
+    expect(split.hips).toEqual(whole.hips);
+  });
+
+  it.each(RINGS)("`roof polygon … edges`, %s: four faces, a hip at every corner and the ridge", (_, ring) => {
+    const whole = roofOf(polygon(rectangle, "eave eave eave eave"));
+    const split = roofOf(polygon(ring.join(" "), FIVE));
+    expect(split.surfaces).toHaveLength(4);
+    expect(split.hips).toEqual(whole.hips);
+  });
+
+  it("the turns: the corner beside the short edge stays a corner", () => {
+    const tiny = 0.1 + 0.2 - 0.3;
+    const ring = [
+      { x: 0, y: 0 },
+      { x: 8000, y: 0 },
+      { x: 8000, y: tiny },
+      { x: 8000, y: 6000 },
+      { x: 0, y: 6000 },
+    ];
+    expect(ringTurns(ring)).toEqual([1, 1, 0, 1, 1]);
+    // An edge just under a millimetre is read exactly too; one of a millimetre takes the allowance.
+    const third = 10000 / 3;
+    const near = (len: number) => [
+      { x: 0, y: 0 },
+      { x: third, y: 5000 / 3 },
+      { x: third + len * 2, y: 5000 / 3 + len },
+      { x: 20000, y: 10000 + 1e-9 },
+      { x: 0, y: 19000 },
+    ];
+    // The second point is 1e-13 mm or so off the line through its neighbours either way: straight by the allowance,
+    // a turn of some sign read exactly.
+    expect(ringTurns(near(1))[1]).toBe(0);
+    expect(ringTurns(near(0.4))[1]).not.toBe(0);
+  });
+});
+
+describe("a computed point on an eave that goes on across a recess (RM9.322, review)", () => {
+  // Eaves 0 and 1 and eave 5 lie on y = x / 7; a recess stands between them. (900, 900/7) is computed.
+  const tail = "(2800,2000) (7000,2000) (7000,1000) (14000,2000) (14000,9000) (0,9000)";
+  const words = "wall wall wall eave wall wall wall";
+  const plain = polygon(`(0,0) (2800,400) ${tail}`, `eave ${words}`);
+  const pointed = polygon(`(0,0) (900,900/7) (2800,400) ${tail}`, `eave eave ${words}`);
+  const farPointed = polygon(
+    `(0,0) (2800,400) (2800,2000) (7000,2000) (7000,1000) (10000,10000/7) (14000,2000) (14000,9000) (0,9000)`,
+    "eave wall wall wall eave eave wall wall wall",
+  );
+
+  it("is accepted, and the eaves on the line rise as the one face they are without the point", () => {
+    expect(errorsOf(plain)).toEqual([]);
+    const whole = roofOf(plain);
+    expect(whole.surfaces).toHaveLength(1);
+    for (const src of [pointed, farPointed]) {
+      expect(errorsOf(src)).toEqual([]);
+      const split = roofOf(src);
+      expect(split.surfaces).toHaveLength(1);
+      expect(split.hips).toEqual(whole.hips);
+      const [a, b] = [split.surfaces![0]!, whole.surfaces![0]!];
+      // The face keeps the written point: one vertex more, the rest where they were.
+      expect(a.ring).toHaveLength(b.ring.length + 1);
+      for (const p of b.ring) expect(a.ring.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < 1e-6)).toBe(true);
+      expect(a.datum).toEqual(b.datum);
+    }
+  });
+
+  it("a far eave really behind the line is still refused", () => {
+    const behind = pointed.replace("(7000,1000) (14000,2000)", "(7000,999) (14000,1999)");
+    expect(errorsOf(behind).join("\n")).toMatch(/E_ROOF_EDGES/);
+  });
+});
+
 describe("two rooms under one four-slope roof (RM9.322)", () => {
   // Wall centreline 9000 × 7000, 400 thick: the floor is 200..8800 × 200..6800. Knee 500 at the inner face and a
   // lining rising 1 in 2: 1 m of headroom 1000 in from each inner face, 2 m 3000 in.

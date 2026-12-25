@@ -159,6 +159,111 @@ describe("a straight wall whose word changes part-way (RM9.322)", () => {
   });
 });
 
+describe("more word changes on one wall, and a slanted wall (RM9.322, review)", () => {
+  const house = (ring: string, words: string): string => `plan "Lean-to" {
+  units mm
+  wall id=w exterior thickness 200 { ${ring} close }
+  roof overhang 400 wall w edges ${words} pitch 30
+}`;
+  /** The words of the plane's edges that lie between consecutive `stops` (µm), in the order of `stops`. */
+  const wordsAlong = (plane: RoofPlane, stops: readonly Pt[]): Array<string | undefined> =>
+    stops.slice(1).map((b, k) => {
+      const a = stops[k] as Pt;
+      const near = (p: Pt, q: Pt): boolean => Math.abs(p[0] - q[0]) <= 1 && Math.abs(p[1] - q[1]) <= 1;
+      const i = plane.ring.findIndex((p, j) => {
+        const q = plane.ring[(j + 1) % plane.ring.length] as Pt;
+        return (near(p, a) && near(q, b)) || (near(p, b) && near(q, a));
+      });
+      return i < 0 ? undefined : plane.edges[i];
+    });
+
+  it("three changes along one wall: four parts, each with its word and its board", () => {
+    // The back wall in four parts: 0..1000 against the house, 1000..2500 free, 2500..4000 against it, 4000..6000 free.
+    const { scene, mesh } = built(
+      house("(0,0) (1000,0) (2500,0) (4000,0) (6000,0) (6000,2000) (0,2000)", "wall verge wall verge verge eave verge"),
+    );
+    const plane = scene.levels[0]?.roofs[0]?.planes?.[0] as RoofPlane;
+    expect(plane.ring).toHaveLength(7);
+    const stops: Pt[] = [-500, 1000, 2500, 4000, 6500].map((x) => [x * MM, -500 * MM]);
+    expect(wordsAlong(plane, stops)).toEqual(["wall", "verge", "wall", "verge"]);
+    expect([500, 1750, 3250, 5000].map((x) => boarded(mesh, "verge", [x, -490]))).toEqual([false, true, false, true]);
+  });
+
+  it("a change on a slanted wall: the corner is the wall's point moved out square to it", () => {
+    // The wall from (0,0) to (6000,3000) is written in two parts at (2000,1000). Its outward normal is (1,−2)/√5,
+    // and the outline is 500 out along it: the corner of the change is at (2000,1000) + 500 · (1,−2)/√5.
+    const { scene, mesh } = built(
+      house("(0,0) (2000,1000) (6000,3000) (5000,5000) (-1000,2000)", "wall verge verge eave verge"),
+    );
+    const plane = scene.levels[0]?.roofs[0]?.planes?.[0] as RoofPlane;
+    expect(plane.ring).toHaveLength(5);
+    const out = (x: number, y: number): Pt => [
+      Math.round((x + 500 / Math.sqrt(5)) * MM),
+      Math.round((y - 1000 / Math.sqrt(5)) * MM),
+    ];
+    const change = out(2000, 1000);
+    const k = plane.ring.findIndex((p) => Math.abs(p[0] - change[0]) <= 1 && Math.abs(p[1] - change[1]) <= 1);
+    expect(k).toBeGreaterThanOrEqual(0);
+    // Its neighbours along the wall's line are the outline's two corners there: one part `wall`, one `verge`.
+    const n = plane.ring.length;
+    const [before, after] = [plane.ring[(k + n - 1) % n] as Pt, plane.ring[(k + 1) % n] as Pt];
+    const onLine = (p: Pt): boolean => Math.abs((p[0] - change[0]) * 1 - (p[1] - change[1]) * 2) <= 4;
+    expect(onLine(before) && onLine(after)).toBe(true);
+    const lower = before[0] < after[0] ? before : after;
+    const upper = before[0] < after[0] ? after : before;
+    expect(wordsAlong(plane, [lower, change, upper])).toEqual(["wall", "verge"]);
+    // The high side is level: the new corner is as high as the two ends.
+    expect(plane.z[k]).toBe(plane.z[(k + 1) % n]);
+    expect(plane.z[k]).toBe(plane.z[(k + n - 1) % n]);
+    // 10 mm in from the outline (490 out from the wall's line), a quarter and three quarters of the way along.
+    const inFrom = (x: number, y: number): P => [x + 490 / Math.sqrt(5), y - 980 / Math.sqrt(5)];
+    expect(boarded(mesh, "verge", inFrom(1000, 500))).toBe(false);
+    expect(boarded(mesh, "verge", inFrom(4000, 2000))).toBe(true);
+  });
+});
+
+describe("an attic over a four-slope roof: what the ledger says (RM9.322, review)", () => {
+  const plan = (upper: string, form = "edges eave eave eave eave"): string => `plan "Attic" {
+  units mm
+  level 1 "G" height 2600 {
+    wall id=s exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    roof overhang 500 wall s ${form} pitch 40 eaves 1720
+  }
+  level 2 "A" height 2400 {
+    ${upper}
+  }
+}`;
+  const RING = "wall id=u exterior thickness 300 { (3000,2500) (6000,2500) (6000,4500) (3000,4500) close }";
+  const rows = (m: Mesh3D) => m.assumptions.filter((a) => a.rule.startsWith("roof-over-storey-above"));
+
+  it("with walls on the attic that the roof rises past: one row, not read", () => {
+    const { scene, mesh } = built(plan(RING));
+    expect(scene.levels[1]?.carried ?? []).toEqual([]);
+    expect(rows(mesh)).toEqual([
+      {
+        kind: "roof",
+        id: "roof_1",
+        field: "over(L2)",
+        value: "not cut to these planes",
+        provenance: "default",
+        rule: "roof-over-storey-above-not-read",
+      },
+    ]);
+  });
+
+  it("with a room and no walls on the attic: no row", () => {
+    const { scene, mesh } = built(plan("room id=attic at (0,0) size 9000x7000 uses bedroom"));
+    expect(scene.levels[1]?.carried ?? []).toEqual([]);
+    expect(rows(mesh)).toEqual([]);
+  });
+
+  it("the same walls under a gable are read, and say so", () => {
+    const { scene, mesh } = built(plan(RING, "ridge x"));
+    expect(scene.levels[1]?.carried).toHaveLength(1);
+    expect(rows(mesh).map((a) => a.rule)).toEqual(["roof-over-storey-above"]);
+  });
+});
+
 describe("a point in the middle of a straight wall, where the word stays (RM9.322)", () => {
   const BOX = "(0,0) (6000,0) (6000,4000) (0,4000)";
   const house = (ring: string, roof: string): string => `plan "Point" {

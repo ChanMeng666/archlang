@@ -19,7 +19,8 @@
 
 ### Documentation
 
-- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above (card RM9.322).
+- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above, and which ledger
+  row says so (card RM9.322).
 
 ## [0.15.0] - 2026-12-25
 
