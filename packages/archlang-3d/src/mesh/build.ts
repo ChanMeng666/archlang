@@ -440,7 +440,7 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
     }
   }
   const rings = roofs.map((r) => r.ring);
-  const whole = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: f }), 0);
+  const whole = footprint.reduce((s, f) => s + planArea([{ outer: f }]), 0);
   const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
@@ -1554,10 +1554,12 @@ function levelNodes(
     over: readonly Polygon[] | undefined,
   ): Piece[][] | undefined => {
     const before = over ? atSlab.refused : -1;
+    // Two storeys can divide one curved wall into different chords, up to the scene's curve tolerance apart.
+    const samples = kind === "wall" ? lv.wallArcPoints : undefined;
     const cut = plan.map((ps) =>
       ps.map((x) => {
         if (x.stop) return [x];
-        const s = over ? atSlab.cut(x.poly, over) : null;
+        const s = over ? atSlab.cut(x.poly, over, "slab", samples) : null;
         return (
           s && [...s.clear.map((poly) => ({ ...x, poly, free: true })), ...s.under.map((poly) => ({ ...x, poly }))]
         );
@@ -1592,7 +1594,7 @@ function levelNodes(
   const clearWall = (w: Level["walls"][number], polys: readonly Polygon[]): ClearWall | undefined => {
     if (!clearWalls.has(w)) {
       const down = overOf(w, polys);
-      const cut = down && polys.map((p) => atSlab.cut(p, down));
+      const cut = down && polys.map((p) => atSlab.cut(p, down, "slab", lv.wallArcPoints));
       const free = cut?.every((c) => c !== null) ? cut.flatMap((c) => c?.clear ?? []) : undefined;
       clearWalls.set(w, down && free && { plan: polys, thickness: w.thickness, down, free });
     }
@@ -2121,6 +2123,44 @@ function levelNodes(
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
   };
+  /** A stack that stands on past the storey above meets the roofs up there. `parts`: its body where the slab stops some. */
+  const passes = (w: Level["walls"][number], parts?: readonly Piece[]): void => {
+    const top = e + w.height;
+    const standing = parts?.flatMap((x) => (x.stop ? [] : [x.poly]));
+    if (standing?.length === 0) return;
+    for (const [k, upper] of levels.slice(at + 1).entries()) {
+      if (top <= upper.elevation) break;
+      const unread = (): void => {
+        ledger.push({
+          kind: "wall",
+          id: w.id,
+          field: `opening(L${upper.level})`,
+          provenance: "derived",
+          value: { level: lv.level, wall: w.id, reason: "chimney check exceeds geometry budget" },
+          rule: "roof-chimney-cut-unresolved",
+        });
+      };
+      const before = atSlab.refused;
+      const ring = rising.get(w.id) ?? flue(w, lv, atSlab);
+      if (!ring) {
+        if (atSlab.refused !== before) unread();
+        break;
+      }
+      // Only an independent stack in a whole void opens the next storey's roof. Any other stands through a roof
+      // that stays closed, and so does each of them two storeys up.
+      const reason =
+        ring.reason ??
+        (k > 0
+          ? "it starts more than one storey below this roof"
+          : rising.has(w.id)
+            ? undefined
+            : "it does not come up through a void of the storey above");
+      const stack = { level: lv.level, wall: w.id, top, plan: ring.plan, reason, standing };
+      const ranges = chimneys.rising.add(upper, stack, chimneys.cuts);
+      if (ranges && chimneys.cuts.charge(ranges.size)) register(w, { ...ring, reason }, top, upper.elevation, ranges);
+      else unread();
+    }
+  };
   /** The walls partly under the slab above, as cut along its edge (card RM9.206). */
   const parted = new Map<string, NonNullable<ReturnType<typeof partOf>>>();
   /** A wall's body, and an opening's cut, in the pieces they are built in. */
@@ -2277,25 +2317,13 @@ function levelNodes(
       }
       const split = parted.get(w.id);
       if (!stop && !split) {
-        const ring = rising.get(w.id);
-        if (above && ring) {
-          const stack = { level: lv.level, wall: w.id, top: e + w.height, plan: ring.plan };
-          const ranges = chimneys.rising.add(above, stack, chimneys.cuts);
-          if (ranges && chimneys.cuts.charge(ranges.size)) register(w, ring, stack.top, above.elevation, ranges);
-          else
-            ledger.push({
-              kind: "wall",
-              id: w.id,
-              field: `opening(L${above.level})`,
-              provenance: "derived",
-              value: { level: lv.level, wall: w.id, reason: "chimney check exceeds geometry budget" },
-              rule: "roof-chimney-cut-unresolved",
-            });
-        }
+        passes(w);
         return [w.id, w.height] as const;
       }
-      if (split) partLedger();
-      else stopLedger("wall", w.id);
+      if (split) {
+        partLedger();
+        if (!stop) passes(w, split.body);
+      } else stopLedger("wall", w.id);
       const below = stop ? cut : cut.filter((o) => cutOf(o).some(stopsHead));
       if (split) for (const o of below) topOver.set(o.id, ceiling);
       for (const o of below) if (o.head > ceiling && o.on?.top === undefined) lowered(o, ceiling, "slab-above");
@@ -3115,7 +3143,7 @@ function levelNodes(
     else
       for (const stack of fromBelow) {
         if (stack.top <= e + z) continue;
-        const met = meets([stack.plan]);
+        const met = meets(stack.standing ?? [stack.plan]);
         if (met === false) continue;
         const value = { level: stack.level, wall: stack.wall };
         const refused = chimneys.flat.refused;
@@ -3129,10 +3157,10 @@ function levelNodes(
             ...value,
             reason: "chimney check exceeds geometry budget",
           });
-        else if (stack.top <= e + top)
+        else if (stack.reason || stack.top <= e + top)
           roofRow("roof-chimney-closed", "opening", {
             ...value,
-            reason: "top does not clear the entire roof thickness",
+            reason: stack.reason ?? "top does not clear the entire roof thickness",
           });
         else holes.push(stack);
       }
@@ -3897,9 +3925,13 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const flatAt = (i: number): number | undefined =>
     declared !== undefined && groundLevels?.includes((scene.levels[i] as Level).level) ? declared : undefined;
   const { terrain } = scene.meta;
-  const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt);
+  const tol = scene.meta.params?.curveTolMm;
+  const curveTol = typeof tol === "number" && Number.isFinite(tol) && tol > 0 ? tol : undefined;
+  const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt, new SlabCuts(curveTol));
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
-  const grounds = land?.grounds ?? scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i)));
+  const grounds =
+    land?.grounds ??
+    scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i), undefined, curveTol));
   const overFloor = openOverFloor(scene.levels, grounds);
   // Only a plan with steps that have a height asks where they stand.
   const place = scene.levels.some((lv) => lv.outdoor.some((o) => solidSteps(o)))
@@ -4031,8 +4063,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   // on this storey or one above must stand clear of (card RM9.134).
   const guards: Guard[] = [];
   const top = scene.levels.length - 1;
-  const tol = scene.meta.params?.curveTolMm;
-  const chimneys = new Chimneys(typeof tol === "number" && Number.isFinite(tol) && tol > 0 ? tol : undefined);
+  const chimneys = new Chimneys(curveTol);
   // Each storey's slab is asked for by the storey below too, which stops its walls at it.
   const slabCuts = new ThresholdCuts();
   const slabs = scene.levels.map((lv, i) => {

@@ -679,7 +679,7 @@ function levelOf(
   const samples: Pt[] = [];
   const seen = new Set<string>();
   const sample =
-    hasAbove && tol !== DEFAULT_CURVE_TOL_MM
+    (hasAbove || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
       ? (p: Point) => {
           const q = umPoint(p);
           const key = q.join(",");

@@ -159,8 +159,8 @@ has qualified the roofs. Write `outdoor` for a terrace between two low parapets 
 `assumptions` says which roof was read (`roof-over-storey-above`) and which was not
 (`roof-over-storey-above-not-read`, and `roof-polygon-carry-allowance` where a plan has too many roofs and rooms to
 compare). An area whose cover could not be settled has a `roof-polygon-carry-unresolved` row naming the room and
-the step, and the other areas keep their roofs. Where polygons would cover a room together but for a narrow gap, 20 mm
-at most, a `roof-polygon-gap` row names the room (or `undrawn`, the number of an area with no `room` drawn), the storey
+the step, and the other areas keep their roofs. Where one polygon or several would cover a room but for a narrow gap, 20 mm
+at most, between them or along the room's edge, a `roof-polygon-gap` row names the room (or `undrawn`, the number of an area with no `room` drawn), the storey
 that writes the roofs, the roofs beside the gap, its width over the room (`width_mm`) and a place where it is widest
 (`at_mm`, x and y on the plan). The width is the diameter of the widest disc in the gap that lies against one of its
 edges, and the 20 mm limit goes by it too. Between two straight edges that is the distance across; where several gaps

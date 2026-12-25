@@ -138,11 +138,17 @@ const stripsOf = (areas: readonly Edged[], reach: number): Polygon[] =>
     }),
   );
 
-type Footprint = { plan: Polygon; box: Edged["box"] };
+type Footprint = { plan: Polygon; box: Edged["box"]; lining: boolean };
 
 /** Can a stretch reach the room across the gap? A wall along the gap bars it.
- * A perpendicular wall merely divides it into stretches that still reach both sides. */
-function reachesRoom(p: Polygon, run: Contact, walls: BoxIndex<Footprint>, cuts: SlabCuts): boolean | undefined {
+ * A perpendicular wall merely divides it into stretches that still reach both sides.
+ * `"lined"` when only partitions bar it: a full-height lining stands inside the wall that carries the roof. */
+function reachesRoom(
+  p: Polygon,
+  run: Contact,
+  walls: BoxIndex<Footprint>,
+  cuts: SlabCuts,
+): boolean | "lined" | undefined {
   const { dx, dy, origin, from, span } = run;
   const at = (t: number, d: number): Pt => [
     Math.round(origin[0] + t * dx - d * dy),
@@ -160,22 +166,59 @@ function reachesRoom(p: Polygon, run: Contact, walls: BoxIndex<Footprint>, cuts:
   const strip = { outer: [at(from, 0), at(from + span, 0), at(from + span, offset), at(from, offset)] };
   const near = walls.near(boxOf(strip.outer));
   if (!near) return;
-  const others = near.flatMap(({ plan }) => (plan === p ? [] : [plan]));
-  if (!others.length) return true;
-  const cut = cuts.cut(strip, others, "roof");
-  if (!cut || !cuts.charge(cut.clear.length)) return;
-  for (const piece of cut.clear) {
-    if (!cuts.charge(piece.outer.length)) return;
-    let wall = false;
-    let room = false;
-    for (const [x, y] of piece.outer) {
-      const d = (y - origin[1]) * dx - (x - origin[0]) * dy;
-      wall ||= Math.abs(d) <= CLEAR_UM;
-      room ||= Math.abs(d - offset) <= CLEAR_UM;
+  const past = (others: readonly Polygon[]): boolean | undefined => {
+    if (!others.length) return true;
+    const cut = cuts.cut(strip, others, "roof");
+    if (!cut || !cuts.charge(cut.clear.length)) return;
+    for (const piece of cut.clear) {
+      if (!cuts.charge(piece.outer.length)) return;
+      let wall = false;
+      let room = false;
+      for (const [x, y] of piece.outer) {
+        const d = (y - origin[1]) * dx - (x - origin[0]) * dy;
+        wall ||= Math.abs(d) <= CLEAR_UM;
+        room ||= Math.abs(d - offset) <= CLEAR_UM;
+      }
+      if (wall && room) return true;
     }
-    if (wall && room) return true;
-  }
-  return false;
+    return false;
+  };
+  const others = near.filter(({ plan }) => plan !== p);
+  const all = past(others.map((o) => o.plan));
+  if (all !== false || !others.some((o) => o.lining)) return all;
+  const lined = past(others.flatMap((o) => (o.lining ? [] : [o.plan])));
+  return lined && "lined";
+}
+
+/** Whether the stretch is on the wall's own near face, with a gap between it and the room: not on its far face, nor with
+ * the room's edge on the face or inside the wall. */
+function facesRoom(p: Polygon, { dx, dy, origin, from, span, offset, distance }: Contact, cuts: SlabCuts) {
+  if (distance <= CLEAR_UM) return false;
+  const rings = [p.outer, ...(p.holes ?? [])];
+  if (!cuts.charge(rings.reduce((n, r) => n + r.length, 0))) return;
+  const [t, d] = [from + span / 2, Math.sign(offset) * CLEAR_UM];
+  const point: Pt = [Math.round(origin[0] + t * dx - d * dy), Math.round(origin[1] + t * dy + d * dx)];
+  let within = false;
+  for (const r of rings)
+    for (const [i, a] of r.entries()) if (passes(point, a, r[(i + 1) % r.length] as Pt)) within = !within;
+  return !within;
+}
+
+/** From the room across a lining or an open gap, over the wall's whole thickness and as far past either end. */
+function acrossGap({ dx, dy, origin, from, span, offset, distance }: Contact, thickness: number): Polygon {
+  const far = -Math.sign(offset) * (thickness + CLEAR_UM);
+  const past = distance + thickness + CLEAR_UM;
+  const at = (t: number, d: number): Pt => [
+    Math.round(origin[0] + t * dx - d * dy),
+    Math.round(origin[1] + t * dy + d * dx),
+  ];
+  const ring = [
+    at(from - past, offset),
+    at(from + span + past, offset),
+    at(from + span + past, far),
+    at(from - past, far),
+  ];
+  return { outer: offset < 0 ? ring : ring.reverse() };
 }
 
 /**
@@ -195,6 +238,7 @@ function besideOpen(
     else out.get(w)?.push(...(split.clear.length ? split.under.filter((q) => !thinStrip(q)) : [p]));
   };
   const strips = new Map<number, Polygon[]>();
+  const gaps: Polygon[] = [];
   const ends: Array<[Wall, Polygon]> = [];
   // End strips may be as wide as another wall. Include thinner runs behind it in
   // the same visibility check, regardless of the order of the walls.
@@ -207,7 +251,7 @@ function besideOpen(
       if (!cuts.charge(w.footprint.length)) return false;
       for (const plan of w.footprint) {
         if (!cuts.charge(plan.outer.length)) return false;
-        index.add({ plan, box: boxOf(plan.outer) });
+        index.add({ plan, box: boxOf(plan.outer), lining: w.category !== "exterior" });
       }
     }
     return true;
@@ -228,30 +272,43 @@ function besideOpen(
         unread(p);
         continue;
       }
-      let run: Contact | undefined;
-      for (const hit of runs.sort((a, b) => a.distance - b.distance)) {
-        const clear = cuts.charge(1) ? reachesRoom(p, hit, index, cuts) : undefined;
-        if (clear === undefined) {
-          unread(p);
-          break;
-        }
-        if (clear) {
-          run = hit;
-          break;
-        }
-      }
-      if (n && !run) continue;
       const limit = w.thickness / 2 + CLEAR_UM;
-      // A blocked near face cannot turn into a corner through the wall's far face.
-      if (!runs[0] || runs[0].distance > limit) ends.push([w, p]);
-      else if (run && run.distance <= limit) {
-        reach = Math.max(reach, run.distance <= CLEAR_UM ? w.thickness : w.thickness / 2);
+      const own: Polygon[] = [];
+      let plain = false;
+      let seen = false;
+      let read = true;
+      for (const hit of runs.sort((a, b) => a.distance - b.distance)) {
+        const facing = facesRoom(p, hit, cuts);
+        // One stretch settles the strips as wide as the wall. Only a face with a gap before it can need more.
+        if (facing === false && (plain || seen)) continue;
+        const clear = facing !== undefined && cuts.charge(1) ? reachesRoom(p, hit, index, cuts) : undefined;
+        if (clear === undefined) {
+          read = false;
+          break;
+        }
+        if (!clear) continue;
+        seen = true;
+        if (hit.distance <= limit && !(facing && clear === "lined")) {
+          if (plain) continue;
+          plain = true;
+          reach = Math.max(reach, hit.distance <= CLEAR_UM ? w.thickness : w.thickness / 2);
+        } else if (facing) own.push(acrossGap(hit, w.thickness));
+      }
+      if (!read) {
+        unread(p);
+        continue;
+      }
+      if (n && !seen) continue;
+      if (plain) {
         const at = strips.get(w.thickness) ?? stripsOf(areas, w.thickness + CLEAR_UM);
         strips.set(w.thickness, at);
-        take(w, p, at);
-      }
+        take(w, p, own.length ? [...at, ...own] : at);
+      } else if (own.length) take(w, p, own);
+      // A blocked near face cannot turn into a corner through the wall's far face.
+      else if (!runs[0] || runs[0].distance > limit) ends.push([w, p]);
+      gaps.push(...own);
     }
-  const near = reach > 0 ? stripsOf(areas, reach) : [];
+  const near = [...(reach > 0 ? stripsOf(areas, reach) : []), ...gaps];
   if (near.length) for (const [w, p] of ends) take(w, p, near);
   return out;
 }

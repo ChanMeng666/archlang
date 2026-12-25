@@ -1,6 +1,6 @@
 /**
- * Why roof polygons were not read for a room they lie over together (card RM9.505): a narrow gap between them,
- * such as a valley leaves whose corners were rounded. Nothing in the model follows from it. `polygon-carry.ts` decides
+ * Why roof polygons were not read for a room they lie over (cards RM9.505, RM9.502): a narrow gap between them,
+ * such as a valley leaves whose corners were rounded, or one that stops a few millimetres short of the room's edge. Nothing in the model follows from it. `polygon-carry.ts` decides
  * which roofs act, and this only says what kept them from it: which roofs, how wide the gap is and where.
  *
  * A row is written when closing the narrow gaps would be enough: the roofs that rise over the room leave it open by
@@ -25,7 +25,7 @@ const RADIUS_WORK = 4;
 /** An edge of the gap lies on a roof's outline this near (µm): as far as a cut moves a point. */
 const ON_UM = 2;
 
-/** A room or an undrawn area that several polygons of storey `from` lie over, none of them covering it alone. */
+/** A room or an undrawn area that polygons of storey `from` lie over, none of them covering it alone. */
 export interface PartlyCovered {
   area: { polygon: Polygon; id: string } | { polygon: Polygon; index: number };
   from: number;
@@ -160,7 +160,7 @@ function gapsOver({ area, parts }: PartlyCovered, cuts: RoofCuts, cut: Cut): Gap
     const under = roofField([p.roof])?.underside([room]);
     if (under && under.high >= p.least) rising.push(p);
   }
-  if (rising.length < 2 || open(rising)) return [];
+  if (!rising.length || open(rising)) return [];
   const outlines = rising.map((p) => p.outline);
   const split = cut(room, outlines, cuts);
   if (split === undefined) return undefined;

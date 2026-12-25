@@ -623,18 +623,14 @@ function notesOf(
   // Read the ledger once for all the cut rules. A mesh cut and a view cut name the same opening.
   const lostOpenings = new Set<string>();
   const untrimmed = new Set<string>();
-  const missingWalls = new Set<string>();
+  const missingWalls = new Map<string, boolean>();
   for (const a of rows) {
     if (OPENING_RULES.has(a.rule) && loses(a, storeys))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
     if (!gone.size || !a.id) continue;
     if (a.rule === "opening-trim-omitted") untrimmed.add(a.id);
-    if (
-      a.rule === "section-omits-top-under-slope" &&
-      a.kind === "wall" &&
-      (a.value as { omitted: string }).omitted === "all of it"
-    )
-      missingWalls.add(`${a.field} ${a.id}`);
+    if (a.rule === "section-omits-top-under-slope" && a.kind === "wall")
+      missingWalls.set(`${a.field} ${a.id}`, (a.value as { omitted: string }).omitted === "all of it");
   }
   for (const lv of storeys) {
     const { level } = lv;
@@ -644,16 +640,18 @@ function notesOf(
     const here = cut.get(level);
     const atFloor = here ? roofsOver(lv, storeys).filter((r) => ids.has(r.id)) : [];
     // A passage named after two rooms has no trim node to lose. It ends at the wall top
-    // unless the view omits its host all the way down to the floor.
+    // unless the view omits its host all the way down to the floor, there or everywhere.
     if (untrimmed.size && missingWalls.size) {
       looks += lv.openings.length;
       if (looks > MAX_VIEW_LOOKS) return looks;
       for (const o of lv.openings) {
-        if (!untrimmed.has(o.id) || !missingWalls.has(`above_mm(L${level}) ${o.host}`)) continue;
+        const all = untrimmed.has(o.id) ? missingWalls.get(`above_mm(L${level}) ${o.host}`) : undefined;
+        if (all === undefined) continue;
         // A full-width opening leaves only a lintel, so the wall loss begins above the floor.
         // On a mixed storey check the opening's own position, not the roof over another wing.
-        let lost = !some || here?.walls.has(o.host);
-        if (!lost) {
+        // A host that stands on under another roof is asked there too, once a piece of it is gone from the floor up.
+        let lost = all && (!some || here?.walls.has(o.host));
+        if (!lost && (all || here?.walls.has(o.host))) {
           looks += atFloor.length;
           if (looks > MAX_VIEW_LOOKS) return looks;
           for (const roof of atFloor) {
@@ -810,48 +808,60 @@ function notesOf(
 const PEN_OF: Readonly<Record<LineKind, PenName>> = { cut: "cut", outline: "outline", edge: "edge" };
 
 /**
- * The assumed roof takes its outline from the walls. Joinery may divide the same arc into different chords.
- * Check their original ends, before the view splits the chords at crossings or at the section plane.
+ * The assumed roof and each storey's slab take their outline from the walls. Joinery may divide the same arc into
+ * different chords, in the wall under such an edge or in the one over it. Check their original ends, before the view
+ * splits the chords at crossings or at the section plane.
  */
-function curvedEave(top: Storey, view: View, mesh: CollectedMesh, pay: (n: number) => boolean): SameArc {
+function curvedSeam(
+  storeys: readonly Storey[],
+  view: View,
+  mesh: CollectedMesh,
+  ground: Um,
+  pay: (n: number) => boolean,
+): SameArc {
   const at = toView(view);
-  let walls: Map<string, core.RWall> | undefined;
+  const curved = new Map<number, Map<string, core.RWall>>();
+  const top = storeys.at(-1);
+  let assumed: boolean | undefined;
+  /** The storey's exterior walls with an arc: read once a pair of it meets with a step in depth. */
+  const wallsOf = (level: number): Map<string, core.RWall> | undefined => {
+    const known = curved.get(level);
+    if (known) return known;
+    const all = storeys.find((s) => s.level === level)?.ir.walls ?? [];
+    if (!pay(storeys.length + all.length)) return undefined;
+    const made = new Map(all.flatMap((w) => (w.arcs && w.category === "exterior" ? [[w.id, w] as const] : [])));
+    curved.set(level, made);
+    return made;
+  };
+  const roofAssumed = (): boolean => {
+    const rows = mesh.mesh.assumptions;
+    if (!pay(rows.length)) return false;
+    return rows.some(
+      (a) => a.rule === "roof-default-footprint" && a.id === `L${top?.level}` && a.value === "wall footprint",
+    );
+  };
   return (raw, f, g) => {
-    const wall = raw.solids[f.solid]?.s;
-    const roof = raw.solids[g.solid]?.s;
-    if (
-      wall?.kind !== "wall" ||
-      roof?.kind !== "roof" ||
-      wall.level !== top.level ||
-      roof.level !== top.level ||
-      wall.z1 !== roof.z0 ||
-      wall.head ||
-      roof.foot ||
-      roof.head
-    )
-      return false;
-    // Only index the walls if there is a depth step where the wall meets the assumed roof.
-    if (!walls) {
-      walls = new Map();
-      const rows = mesh.mesh.assumptions;
-      if (!pay(rows.length)) return false;
-      if (
-        !rows.some(
-          (a) => a.rule === "roof-default-footprint" && a.id === `L${top.level}` && a.value === "wall footprint",
-        )
-      )
-        return false;
-      if (!pay(top.ir.walls.length)) return false;
-      for (const w of top.ir.walls) if (w.arcs && w.category === "exterior") walls.set(w.id, w);
-    }
-    const w = walls.get(wall.id);
+    const [below, above] = [raw.solids[f.solid]?.s, raw.solids[g.solid]?.s];
+    if (!below || !above || below.z1 !== above.z0 || below.head || above.foot) return false;
+    const wall = below.kind === "wall" ? below : above;
+    const edge = below.kind === "wall" ? above : below;
+    if (wall.kind !== "wall") return false;
+    if (edge.kind === "roof") {
+      if (edge !== above || edge.head || wall.level !== top?.level || edge.level !== top.level) return false;
+      assumed ??= roofAssumed();
+      if (!assumed) return false;
+      // The ground line covers a joint at its own height.
+    } else if (edge.kind !== "slab" || below.z1 === ground) return false;
+    const w = wallsOf(wall.level)?.get(wall.id);
     if (!w?.arcs || !pay(w.arcs.length)) return false;
+    const same = (p: Pt, q: Pt): boolean => Math.max(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])) <= 1;
     for (const arc of w.arcs) {
       if (!arc) continue;
       const [u, d] = at([arc.center.x * MM, arc.center.y * MM]);
-      // Only the near, convex side of the outer offset. A concave return has a real reveal.
-      if (f.a[1] + f.b[1] >= 2 * d || g.a[1] + g.b[1] >= 2 * d) continue;
-      const r = (arc.r + w.thickness / 2) * MM;
+      // The near half shows the wall's outer face, the far half its inner one: a facade that curves inwards.
+      const near = f.a[1] + f.b[1] < 2 * d;
+      if (near !== g.a[1] + g.b[1] < 2 * d) continue;
+      const r = (arc.r + (near ? w.thickness : -w.thickness) / 2) * MM;
       const [ax, ay] = at([arc.a.x * MM, arc.a.y * MM]);
       const [bx, by] = at([arc.b.x * MM, arc.b.y * MM]);
       // toView reverses orientation. Allow only the rounding of each coordinate to the nearest µm.
@@ -863,7 +873,9 @@ function curvedEave(top: Storey, view: View, mesh: CollectedMesh, pay: (n: numbe
         const before = sign * ((x - u) * (by - d) - (y - d) * (bx - u)) >= -slack;
         return Math.abs(arc.sweep) <= Math.PI ? after && before : after || before;
       };
-      if (on(f.a) && on(f.b) && on(g.a) && on(g.b)) return true;
+      // Where the arc meets the next run at an angle, the last chord of both ends at that one corner, off the circle.
+      const [a, b] = [on(f.a) && on(g.a), on(f.b) && on(g.b)];
+      if ((a && b) || (a && same(f.b, g.b)) || (b && same(f.a, g.a))) return true;
     }
     return false;
   };
@@ -904,16 +916,37 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       `this view takes ${count} looks, over the limit of ${MAX_VIEW_LOOKS}; nothing is drawn. Fewer walls, or fewer different heights, make it smaller`,
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
-  const top = storeys.at(-1);
-  const pay = (n: number) => {
-    if (looks <= MAX_VIEW_LOOKS) looks += n;
-    return looks <= MAX_VIEW_LOOKS;
-  };
-  const sameArc = top && !scene.levels.at(-1)?.roofs.length ? curvedEave(top, view, shownOf, pay) : undefined;
-  const { bands, lines, assumptions } = sectionView(shownOf, view, sameArc);
-  if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
   const ground = scene.meta.groundZ ?? 0;
+  const groundRows = scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule));
+  // Telling a curved wall's seams from its edges takes from what the view has left. It refuses no view: past the limit,
+  // for the seams or for the notes after them, the view is drawn with every line the envelope has.
+  let seams = 0;
+  const curved = storeys.some((s) => s.ir.walls.some((w) => w.arcs && w.category === "exterior"));
+  const sameArc = curved
+    ? curvedSeam(storeys, view, shownOf, ground, (n) => {
+        seams += n;
+        return looks + seams <= MAX_VIEW_LOOKS;
+      })
+    : undefined;
+  let drawing = sectionView(shownOf, view, sameArc);
+  let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
+  let notes: Words[] | number =
+    looks + seams > MAX_VIEW_LOOKS ? looks + seams : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams);
+  if (typeof notes === "number" && seams > 0) {
+    drawing = sectionView(shownOf, view);
+    rows = [...groundRows, ...drawing.assumptions];
+    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
+    rows.push({
+      kind: "view",
+      field: "curved_wall_seams",
+      value: { drawn: "where two divisions of one curved wall meet", limit: MAX_VIEW_LOOKS },
+      provenance: "derived",
+      rule: "section-curved-seams-over-limit",
+    });
+  }
+  if (typeof notes === "number") return tooLarge(notes);
+  const { bands, lines } = drawing;
   const section = view.kind === "section";
   const dug = section ? dugOut(bands, ground) : [];
   const shown = aboveGround(
@@ -930,9 +963,6 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
         ? "there is nothing to draw: nothing of the plan is cut by the section line or shows above the ground beyond it, the way it looks"
         : "there is nothing to draw: nothing of the plan shows above the ground on this side",
     );
-  const rows: Assumption[] = [...scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule)), ...assumptions];
-  const notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
-  if (typeof notes === "number") return tooLarge(notes);
   if (whole && !roofsDrawn) {
     rows.push({
       kind: "view",

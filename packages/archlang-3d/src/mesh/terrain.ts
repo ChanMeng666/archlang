@@ -539,7 +539,7 @@ export function layTerrain(
   const grounds = levels.map((lv, i): StoreyGround | undefined => {
     const flat = flatAt(i);
     const here = terrain.levels.includes(lv.level);
-    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined);
+    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined, cuts.curveTolMm);
     if (!ground || !here) return ground;
     for (const [n, { id }] of lv.outdoor.entries()) {
       const whole = ground.parts.get(id);
