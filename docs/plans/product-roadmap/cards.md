@@ -5782,6 +5782,63 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每条一条测试；VS Code 与 Playground 都测；体积预算不抬。
 
+<a id="rm9-562"></a>
+
+### RM9.562 · 有 `grid` 时 `strip` 的房间之间留缝或重叠 — `todo` · **P1** · 1 日 · fable · 依赖无
+
+用 1.77.0 重现（2026-12-25）：`grid 100`、`strip right … gap 0`、三间 `size 1840`，得到 `E_ROOMS_NOT_TILING`，不出图，也不提网格；1860 时重叠；`strip left` 的第一间越过自己的原点 100 mm。随机 300 条里 132 条有缝或重叠。同样的房间用 `right-of` 写就对。参考写着“首尾相接”。
+
+`src/ir/expand.ts:859` 的 `stripRooms` 先把没取整的尺寸加起来，每间房之后才各自取整。
+
+**要做。** 每间房从前一间取整后的边开始，与 `right-of` 用同一套算法，不另写一套。四个方向、`gap`、嵌套在组件里、转向与镜像都一致。
+
+**验收。** 随机方案里 `strip` 与逐间写 `right-of` 的结果相同；尺寸都落在网格上的方案逐字节不变；会变的语料行先列出。
+
+<a id="rm9-563"></a>
+
+### RM9.563 · `fmt` 去掉必要的括号，Plan JSON 导出读不回来的位置 — `todo` · **P1** · 0.75 日 · opus · 依赖 RM9.525
+
+- `door … at (17000 % bay)`：`fmt --write` 写成 `at 17000 % bay`，方案从此 `E_PARSE`，命令却返回 0。`(k%2) * 1500 from start`、`1500 + (k%2)`、`((k%2)*30)%` 同样（`src/statement-print.ts:111` 的 `attachPosStr`）。
+- Plan JSON 把 `at (p - 4000) from start` 原样写成 `"p - 4000 from start"`，文档里没有 `p`：读回来 `E_UNKNOWN_REF`，也不说丢了什么；组件参数同样（`src/opening-relation.ts:145` 起的 `posText`、`relationOf`）。导出算好的值；`describe` 的 `relation` 照旧写原文。
+
+**验收。** 位置表达式随机生成：`fmt` 前后编译结果逐字节相同；Plan JSON 往返后图相同。加进 `fmt` 的语料律。
+
+<a id="rm9-564"></a>
+
+### RM9.564 · 摆放报错说错原因，照做放错地方 — `todo` · P2 · 1 日 · opus · 依赖 RM9.551
+
+- 两个 `place` 的单元之间开门：`E_OPENING_HOST_AMBIGUOUS` 说墙断成几段、叫人删掉没写过的墙。点名两个实例，给出能用的写法 `on p.exterior at …` 或 `at (x,y)`（`src/opening-relation.ts:1660`、`:1669`）。
+- `E_FURN_AGAINST` 让人写 `side left|right`，照做马桶进了卧室或到了屋外。默认中点不在这间房旁边时，直说并建议 `offset`（`src/elements/furniture.ts:814`）。
+- `E_ATTACH_POS_RANGE` 的安全修复把门移到墙的端点，门穿过外墙（`src/attach.ts` 的 `attachClampFix`，约 50 行，有金样锁着）。移到门放得下的最近位置；放不下就不给修复。会动的金样先列出。
+- `w[1.9]` 当成 `w[1]`、`w[-0.9]` 当成 `w[0]`，没有提示（`src/expr.ts:1096`）。改行为会让能编译的方案报错，**归所有者**；这张卡只在参考里写明现状。
+
+**验收。** 每条把提示照做一遍，原来的错误消失，也没有新的。
+
+<a id="rm9-565"></a>
+
+### RM9.565 · 合并列车、冒烟与报警的评审余项（#2407、TR26、RM9.278） — `todo` · P3 · 0.5–1 日 · opus · 依赖 RM9.517
+
+都不比现在的 `main` 差：
+
+1. 漂移检查会运行重新生成的 `src/*.ts`（`src/manifest.ts:17`、`:20` 引入的两份），所以“漂移会判断内容”对它们不成立：在审查重点和 PR 正文里也点名，并改 `train.yml:54-56`。
+2. 收窄的允许清单只在第二个任务里查：构建任务里也查一遍，试运行才看得出。
+3. 本地门的钩子：`npx -w … tsx`、`cmd /c npx tsx`、`pnpm tsx` 等漏过；路径里带 `node` 的 `--prefix` 被误拒（`local-gate.mjs:116`）；`npm run check -- --prefix ../other` 仍漏过。修，或写成已知限制。
+4. 损坏的 bundle 以 1 退出而不是 2；`test/local-gate-hook.test.ts:35`、`:332` 仍用 5 秒时限。
+5. 旧的代码运行重跑变绿，会关掉更新一次红的 issue（`main-red.yml`）。
+6. MCP 冒烟只认得核心版本：部署后 Worker 自己的改动分辨不出，要一个整个 Worker 的构建编号。
+
+<a id="rm9-566"></a>
+
+### RM9.566 · 第二波里顺带发现的小事 — `todo` · P3 · 0.5 日 · opus · 依赖无
+
+- `archlang md` 和文档站的 `<ArchLive>` 对多层方案只画最底层，不读 `level=`（RM9.550 只改了两个插件）。
+- `open between` 的洞也给待拆的墙让位：300 厚的待拆墙让洞从 2900 变 2750，拆完留一小段墙垛。
+- PDF 缺 `pdfkit` 时 `fix` 却叫人装 `@resvg/resvg-js`（`src/error-catalog-fixes.ts:115`）。
+- 两处代码注释仍说墙在 `derived_walls` 里（`src/plan-json/types.ts:466`、`tools/plan-to-geojson/plan_to_geojson.mjs:148`）。
+- `W_DIM_OVERLAP` 的修复只避开一条别的尺寸线（`dims.ts:541`）。
+- `W_FIXTURE_FLOATING` 在离墙 100 mm 时不报；`keep` 点不到组件里的家具。先查是不是有意的。
+- 封闭地面的计算超过上限时退回旧读法却不说（RM1.3e）：`access` 里写原因，`lint` 给一条覆盖说明。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
