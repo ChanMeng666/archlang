@@ -749,6 +749,31 @@ group("what else the change did", () => {
     expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
   });
 
+  it("a door or a piece with no `id=` is followed through a new number (RM9.575)", async () => {
+    const plan = (...lines: string[]) =>
+      `plan "p" {\n  units mm\n  room id=g at (0,0) size 12000x5000\n  wall id=n exterior thickness 200 { (0,0) (12000,0) }\n  ${lines.join("\n  ")}\n}\n`;
+    const door = (x: number, w = 900) => `door on n at ${x} width ${w}`;
+    const bed = (x: number, turn = "") => `furniture bed at (${x},1000) size 900x900${turn}`;
+    const kept = async (after: string, from: string, other: string) => {
+      const { differences } = await compare(after, { from, agreement: none, other: { message: "o", source: other } });
+      if (!differences || !("rows" in differences)) throw new Error(differences?.why);
+      return differences.rows.map((d) => [d.name, d.detail, d.kept]);
+    };
+    // The parent's one door more is `door_2`; the candidate puts another in ahead, and it is `door_3`.
+    const [other, from] = [plan(door(4000)), plan(door(4000), door(8000))];
+    expect(await kept(plan(door(2000), door(4000), door(8000)), from, other)).toEqual([["door door_2", "added", true]]);
+    // Taken away again, though a door still has its number.
+    expect(await kept(plan(door(2000), door(4000)), from, other)).toEqual([["door door_2", "added", false]]);
+    // The one the parent took away was `door_1`; a new one of that number brings it back.
+    expect(await kept(plan(door(8000)), plan(door(8000)), from)).toEqual([["door door_1", "removed", true]]);
+    expect(await kept(from, plan(door(8000)), from)).toEqual([["door door_1", "removed", false]]);
+    // The turned bed is `bed_1` in the parent and `bed_2` in the candidate.
+    const beds = [plan(bed(8000)), plan(bed(8000, " rotate 90"))] as const;
+    expect(await kept(plan(bed(2000), bed(8000, " rotate 90")), beds[1], beds[0])).toEqual([
+      ["furniture bed_1", "turned 90°, not 0°", true],
+    ]);
+  });
+
   it("what `impact` found stays when nothing described a plan, with the gap beside it", async () => {
     const describe = async (s: string) => (s === PLAN_A ? Promise.reject(new Error("offline")) : core.describe(s));
     const r = await compare(PLAN_B, {

@@ -331,6 +331,8 @@ const wrap = (i: number, n: number): number => (n <= 0 ? 0 : i % n);
 export interface RenderOptions {
   /** Emit a `site { street … }` block. Draws nothing; see {@link withSite}. */
   site?: { street: CompassWord; hemisphere?: Hemisphere };
+  /** Write no `id=` on any door, window or cased opening, so each has an automatic number (RM9.575). */
+  unnamedOpenings?: boolean;
   /** Wrap every drawable statement in `zone <id> { … }`. Zero geometric semantics. */
   zone?: string;
   /**
@@ -412,7 +414,8 @@ export function renderPlan(spec: PlanSpec, opts: RenderOptions = {}): string {
   // --- openings ------------------------------------------------------------
   const openingLines = spec.openings.map((o, n) => {
     const host = walls[wrap(o.host, walls.length)]!;
-    const lead = `${o.what} id=o${n}`;
+    const id = opts.unnamedOpenings ? "" : ` id=o${n}`;
+    const lead = `${o.what}${id}`;
     const place = `on ${host.id} at ${mm(o.pct)}% width ${mm(o.widthMm)}`;
     // `sill` (window only) then `head` (every kind) — grammar order, both LAST, after
     // every other clause. Absent unless `withSill`/`withHead` say otherwise, so the
@@ -433,7 +436,7 @@ export function renderPlan(spec: PlanSpec, opts: RenderOptions = {}): string {
     if (o.withOpen && legal.open) clauses.push(`open ${o.open}`);
     // `hinged` is the default and the resolver drops it; spelling it is still legal
     // and is what proves the drop stays byte-identical under the determinism law.
-    return `  door id=o${n} ${o.kind} ${place}${clauses.length ? ` ${clauses.join(" ")}` : ""}${height}`;
+    return `  door${id} ${o.kind} ${place}${clauses.length ? ` ${clauses.join(" ")}` : ""}${height}`;
   });
 
   // --- furniture -----------------------------------------------------------
