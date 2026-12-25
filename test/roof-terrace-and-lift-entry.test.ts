@@ -220,6 +220,16 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     expect(skips(lift("(2500,6350)"))).not.toContain("circulation:arrival-no-floor");
   });
 
+  it("starts from both flanks where the shaft is open on both", () => {
+    const both = `${SHAFT}\n    opening at (4050,7100) width 1000 wall nb\n    opening at (2450,7100) width 1000 wall nl`;
+    const one = `${SHAFT}\n    opening at (4050,7100) width 1000 wall nb`;
+    const [near, far] = [walks(lift("(2500,6350)", both)), walks(lift("(2500,6350)", one))];
+    // The bedroom is on the right: the way to it is the same. The landing is reached sooner by the left one.
+    expect(near.find(([id]) => id === "bed")).toEqual(far.find(([id]) => id === "bed"));
+    expect(near.find(([id]) => id === "land")![1]).toBeLessThanOrEqual(far.find(([id]) => id === "land")![1]);
+    expect(skips(lift("(2500,6350)", both))).not.toContain("circulation:arrival-no-floor");
+  });
+
   it("measures a doorway in the shaft by its own two ends", () => {
     for (const [at, width, open] of [
       [3340, 900, true],
