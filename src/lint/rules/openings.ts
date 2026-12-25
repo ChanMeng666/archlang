@@ -82,12 +82,13 @@ import {
   type WallSegment,
   onWallReach,
 } from "../../geometry.js";
-import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
-import { isCorner, tightestCorner } from "../../corner-nib.js";
+import { isCorner } from "../../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import {
   atFreeEnd,
   FLUSH_MM,

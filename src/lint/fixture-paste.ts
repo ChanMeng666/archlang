@@ -51,7 +51,7 @@ import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-ca
 import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
-import { arcOpeningVoid } from "../geometry/arc-band.js";
+import { arcOpeningVoid } from "../geometry/arc-opening.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";

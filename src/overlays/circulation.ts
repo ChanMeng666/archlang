@@ -16,7 +16,7 @@ import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
-import type { StoreyArrivals } from "../analyze/building-arrivals.js";
+import { buildingArrivals, type StoreyArrivals } from "../analyze/building-arrivals.js";
 import { verticalsOf } from "../vertical.js";
 import type { Point } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
@@ -128,3 +128,14 @@ export function circulationOverlayNodes(
 
   return nodes;
 }
+
+/** What draws the overlay, handed in by the callers that ask for it (`compileUncached`, `compileWithWalks`,
+ *  the package's `toScene`), so that the compile path does not import it (`src/compile-path.ts`). */
+export interface CirculationWalks {
+  /** One storey's marks. */
+  nodes: typeof circulationOverlayNodes;
+  /** The runs a person arrives by, for every storey of a building. */
+  arrivals: typeof buildingArrivals;
+}
+
+export const circulationWalks: CirculationWalks = { nodes: circulationOverlayNodes, arrivals: buildingArrivals };

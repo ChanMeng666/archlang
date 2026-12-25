@@ -41,7 +41,7 @@ import { solidFurniture } from "../../fixtures-catalog.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
 import { fmt2, fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
-import { tightestCorner } from "../../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { unfitForAll } from "../fix-for-all.js";
 import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
@@ -611,7 +611,7 @@ export const doorClearance: LintRule = {
  * ## On a curve
  *
  * The remaining wall is an **arc length, not a chord**, and the jambs are **radial** — so
- * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-band.ts`), which is built on
+ * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-opening.ts`), which is built on
  * `arcAngleOffset`, the one rule in the codebase for "how far round is this?". Nothing
  * tessellates: the arc's facet count is a rendering decision and a measurement must not
  * move with it (the same reason a circular room's area is exact `piR^2`). The nib is

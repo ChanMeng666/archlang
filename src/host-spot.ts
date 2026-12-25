@@ -9,7 +9,7 @@
  */
 import type { Point } from "./ast.js";
 import { segmentLength, segmentPointAlong, type WallSegment } from "./geometry.js";
-import { arcOpeningVoid } from "./geometry/arc-band.js";
+import { arcOpeningVoid } from "./geometry/arc-opening.js";
 import { isCorner } from "./corner-nib.js";
 import {
   JUNCTION_EPS,

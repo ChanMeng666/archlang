@@ -14,7 +14,8 @@
 
 import type { Point } from "../ast.js";
 import type { Arc } from "./arc.js";
-import { arcBandIntrusion, arcOpeningVoid } from "./arc-band.js";
+import { arcBandIntrusion } from "./arc-band.js";
+import { arcOpeningVoid } from "./arc-opening.js";
 import type { Vec, WallSegment } from "../geometry.js";
 import { normal, sub, unit } from "../geometry.js";
 import { type BBox, overlap1d } from "./rect.js";
