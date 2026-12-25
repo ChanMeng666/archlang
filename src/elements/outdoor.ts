@@ -81,6 +81,7 @@ import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { ROutdoor, RWall } from "../ir.js";
+import { gridOfWalls } from "../ir/side-tables.js";
 import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
@@ -562,9 +563,9 @@ export const outdoor: ElementDef = {
    * again here, against the final wall set: exactly the rail it would have read resolving
    * after every wall. An authored rail is the author's and is left alone.
    */
-  rewall(resolved, walls, grid): void {
+  rewall(resolved, walls): void {
     const o = resolved as ROutdoor;
-    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls), grid);
+    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls), gridOfWalls.get(walls));
   },
 
   bounds(resolved): Point[] {

@@ -51,6 +51,13 @@ export function thawed<T extends ResolvedElement>(el: T): T {
   return Object.create(Object.getPrototypeOf(el) as object | null, fields) as T;
 }
 
+/**
+ * The plan's `grid`, by the wall list a group hands to `ElementDef.rewall`, set just before that call
+ * (RM9.138). Beside the list and not a parameter: a third parameter narrows what a published plugin's
+ * `rewall` may be. A list the resolver did not hand out has none, and a caller then reads no grid.
+ */
+export const gridOfWalls = new WeakMap<readonly RWall[], number>();
+
 /** What derives walls: an element's def (`ElementDef.yieldsWalls`). */
 type Deriver = { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined;
 

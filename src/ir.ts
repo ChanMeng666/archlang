@@ -110,6 +110,7 @@ import {
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   frozenPluginElements,
+  gridOfWalls,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
@@ -1925,10 +1926,11 @@ function resolveBody(
     };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
+      gridOfWalls.set(grpWalls, g);
       for (const j of early) {
         const def = order[j]!;
         if (!def.rewall) continue;
-        for (const e of grp.entries) if (e.node.kind === def.kind && e.resolved) def.rewall(e.resolved, grpWalls, g);
+        for (const e of grp.entries) if (e.node.kind === def.kind && e.resolved) def.rewall(e.resolved, grpWalls);
       }
     };
     let table: DatumTable;
