@@ -22,7 +22,7 @@ import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
 import { withLinkLevel } from "./levels.js";
-import { saveBlob, svgToCanvas } from "./raster-export.js";
+import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize, saveBlob, svgToCanvas } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
 import { EXPORT_FORMATS, type ExportFormat } from "../worker/event-core.js";
@@ -784,13 +784,24 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
         if (!scene) return;
         working("Preparing PDF…");
         let bytes: Uint8Array;
+        let picture = false;
         try {
-          const { vectorPdf } = await loadPdfExport();
-          bytes = await vectorPdf(scene);
+          const { vectorPdf, picturePdf } = await loadPdfExport();
+          const vector = await vectorPdf(scene);
+          bytes = vector.bytes;
+          if (vector.undrawn > 0) {
+            // The page carries one face, and some of this text is not in it (a CJK label). Vector,
+            // it would be empty boxes: save a picture instead, lettered by the browser's fonts.
+            const canvas = await svgToCanvas(clean);
+            const page = picturePageSize(paperSizeMm(clean), canvas);
+            bytes = await picturePdf(canvas.toDataURL("image/png"), page.width, page.height);
+            picture = true;
+          }
         } finally {
           working(null);
         }
         saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);
+        if (picture) flash(PDF_PICTURE_NOTE);
       }
       if (isExportFormat(format)) countEvent({ e: "export", fmt: format });
     } catch (err) {

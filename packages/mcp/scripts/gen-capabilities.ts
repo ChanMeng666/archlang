@@ -268,7 +268,7 @@ export async function renderCapabilities(): Promise<string> {
       if (viaCompile.includes(f.id)) return `- \`${f.id}\`: ${dependency}`;
       if (f.id === "dxf") return `- \`${f.id}\`: CLI, library (\`toDxf()\`) or playground download, ${dependency}`;
       if (f.id === "pdf")
-        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download is the same vector PDF, made in the browser.`;
+        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.`;
       throw new Error(`Describe the export paths for ${f.id} outside MCP`);
     }),
     "",

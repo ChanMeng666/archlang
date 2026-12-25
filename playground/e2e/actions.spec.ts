@@ -707,6 +707,26 @@ test.describe("downloads", () => {
     ).toEqual([]);
   });
 
+  test("a PDF whose text the page's font lacks is saved as a picture, and the status says so", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(
+      page,
+      `plan "Picture" {\n  units mm\n  paper A3 landscape\n  scale 1:50\n  room id=a at (0,0) size 4000x3000 label "厨房"\n}\n`,
+    );
+    await waitForPlan(page);
+    const text = (await payload(await downloadAs(page, "pdf"))).toString("latin1");
+    // Vector, "厨房" would be two empty boxes (the page carries Roboto alone). The picture is
+    // lettered by the browser's fonts, on the sheet the plan declares: A3 is 1190.55 × 841.89 pt.
+    expect(text.slice(0, 5)).toBe("%PDF-");
+    expect(text, "one image object").toMatch(/\/Subtype\s*\/Image/);
+    expect(text, "no embedded face: no text is drawn").not.toMatch(/\/FontFile2/);
+    expect(text).toMatch(/\/MediaBox\s*\[0 0 1190\.55\d* 841\.88\d*\]/);
+    const status = page.locator("#statusText");
+    await expect(status).toContainText("PDF saved as a picture");
+    await expect(status).toContainText("download SVG or use the command line");
+    await expect(status).not.toContainText("npm");
+  });
+
   test("PDF of a plan with a sheet is that paper's size", async ({ page }) => {
     await gotoEdit(page);
     await setEditorSource(
