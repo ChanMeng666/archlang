@@ -522,13 +522,14 @@ The first event gives the room door a heavier frame, so its leaf is 100 mm narro
 | Event | Answer |
 |---|---|
 | The room door's own text changed | `round`: `door_a` and `door_b` changed, `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
-| The same event again, under any id | `no-task` (`already-applied`), with the draft the first round chose |
+| The same event again, under any id | `no-task` (`already-applied`), naming the round that made that step from that text. Its draft is handed on only while every file that round read is unchanged |
 | The same step from the same files after the change was undone | `no-task` (`already-handled`): nothing is chosen twice, so a change that keeps flipping ends |
 | A comment in the library; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same |
 | The library now imports the plan, or a type places itself | `stopped`, on the compiler's own `E_IMPORT_CYCLE` or `E_RECURSION`. The host keeps the last library that resolved |
 | The doors that changed cannot be named for certain | `full-check`: every placed door is to be gone over, and none is called untouched |
 | The comparison did not finish | `unknown` (`not-compared`) |
-| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file | `refused` |
+| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file, a path written with `./`, `..`, `//` or a backslash (`path-not-plain`) | `refused` |
+| An id the host took for another change | `refused` (`event-id-reused`). Only an event the host took holds its id, so a delivery that was refused does not shut out the true one |
 
 **Naming the doors.** The host resolves the plan before and after (`resolved()` and
 `differences()` of `shared-set.mjs`, every storey) and takes each changed row to the innermost
@@ -551,10 +552,20 @@ plan as the event left it. A copy the host did not allow is refused before anyth
   B's door, which the host protects: `refused` (`lock-changed`), with the local repair as the
   alternative.
 
-A repair that passes but leaves the round's new finding standing is a trial (`not-mended`). The
-first that mends it is the round's draft and no later one is (`already-chosen`). A round where
-nothing broke takes no repair (`nothing-to-mend`), and a `full-check` takes none either
-(`doors-not-named`). Choosing writes nothing: the host's copy follows the library and never the draft.
+**What a round counts.** `broke` and `healed` are `impact()`'s lists, with the `keep`s it reports
+broken or mended. `impact()` pairs a finding by its code and its object, so one that was there and
+reads worse now is not in them. The round therefore also counts for itself, from `compile()` and
+`lint()` on both sides, each finding by storey, code and text: `fresh` (stands now, did not before),
+`gone`, and `still` (stood before and stands unchanged). Two storeys that raise the same words count twice.
+
+A repair has to take away every `fresh` finding: one left standing, on any storey, makes it a trial
+(`not-mended`). So does a finding the repair adds (`adds-findings`), and a repair that takes nothing
+away (`mends-nothing`). Where the event added nothing, a repair may mend what is `still` there. The
+first repair that passes is the round's draft and no later one is (`already-chosen`). A round with
+nothing standing takes no repair (`nothing-to-mend`), a `full-check` takes none
+(`doors-not-named`), and neither does a round another event has overtaken (`superseded`: the host's
+files are no longer the ones the round left). Choosing writes nothing: the host's copy follows the
+library and never the draft.
 
 Not covered:
 

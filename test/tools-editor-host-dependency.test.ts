@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it, vi } from "vitest";
-import { describe, impact, lint, makeVirtualWorld } from "../src/index.js";
+import { compile, describe, impact, lint, makeVirtualWorld } from "../src/index.js";
 import {
   copies,
   eventFor,
@@ -21,7 +21,7 @@ import {
 
 type Flat = { entry: string; files: Record<string, string> };
 type Row = { level: number | null; id: string; change: string };
-type Found = { code: string; object: string | null; message: string };
+type Found = { level: number | null; code: string; object?: string | null; message: string };
 type User = { level: number | null; instance: string; component: string };
 type Round = {
   event: string;
@@ -30,6 +30,9 @@ type Round = {
   changed: Row[];
   broke: Found[];
   healed: Found[];
+  fresh: Found[];
+  gone: Found[];
+  still: Found[];
   affected: (User & { rows: Row[]; broke: Found[] })[];
   unaffected: User[];
   elsewhere: { broke: Found[]; healed: Found[] };
@@ -76,7 +79,8 @@ function recomputed(before: Flat, after: Flat) {
       for (const kind of ["rooms", "doors", "windows", "furniture"])
         for (const item of (storey[kind] ?? []) as { id: string }[])
           items.set(`${storey.level ?? null} ${item.id}`, JSON.stringify(item));
-    return { items, found: lint(files[entry]!, { world }).map((d) => `${d.code} ${d.message}`) };
+    const all = [...compile(files[entry]!, { world }).diagnostics, ...lint(files[entry]!, { world })];
+    return { items, found: all.map((d) => `${d.level ?? null} ${d.code} ${d.message}`) };
   };
   const [was, now] = [read(before), read(after)];
   const less = (a: string[], b: string[]) => {
@@ -97,13 +101,13 @@ function recomputed(before: Flat, after: Flat) {
   };
 }
 const rows = (round: Round) => round.changed.map((r) => `${r.level} ${r.id}`).sort();
-const said = (list: Found[]) => list.map((f) => `${f.code} ${f.message}`).sort();
+const said = (list: Found[]) => list.map((f) => `${f.level} ${f.code} ${f.message}`).sort();
 /** One round against the whole recomputation, item by item. */
 function expectSameAsWhole(round: Round, before: Flat, after: Flat) {
   const whole = recomputed(before, after);
   expect(rows(round)).toEqual(whole.changed);
-  expect(said(round.broke)).toEqual(whole.broke);
-  expect(said(round.healed)).toEqual(whole.healed);
+  expect(said(round.fresh)).toEqual(whole.broke);
+  expect(said(round.gone)).toEqual(whole.healed);
   return whole;
 }
 
@@ -125,6 +129,8 @@ suite("a heavier frame on the shared room door", () => {
     // Only the narrower of the two is now too narrow to walk through, and the finding stands at its room.
     expect(round.elsewhere.broke).toMatchObject([{ code: "W_PATH_TOO_NARROW", object: "bed_a" }]);
     expect(round.broke).toEqual(round.elsewhere.broke);
+    expect(said(round.fresh)).toEqual(said(round.broke));
+    expect(round.still).toEqual([]);
     // What the round leaves alone reads the same in the whole recomputation, the third door included.
     expect(whole.same).toContain("null door_s.leaf");
     expect(whole.same).toHaveLength(8);
@@ -274,7 +280,16 @@ suite("changes that start nothing", () => {
     const first: Round = host.handle(eventFor("on", flat, DOORS, HEAVIER, TOOL));
     host.repair(first, "local", localRepair);
     const back: Round = host.handle(eventFor("off", host.state(), DOORS, flat.files[DOORS]!, TOOL));
-    expect(back).toMatchObject({ answer: "round", broke: [], healed: [{ code: "W_PATH_TOO_NARROW" }] });
+    expect(back).toMatchObject({ answer: "round", broke: [], healed: [{ code: "W_PATH_TOO_NARROW" }], fresh: [] });
+    // The first round is about a plan nobody holds any more: it takes no repair, and so chooses nothing.
+    const late = open(flat);
+    const old: Round = late.handle(eventFor("on", flat, DOORS, HEAVIER, TOOL));
+    late.handle(eventFor("off", late.state(), DOORS, flat.files[DOORS]!, TOOL));
+    expect(late.repair(old, "local", localRepair)).toMatchObject({
+      answer: "refused",
+      reasons: [{ code: "superseded" }],
+    });
+    expect(old.chosen).toBeUndefined();
     expectSameAsWhole(back, withFile(flat, DOORS, HEAVIER), flat);
     const asked = calls();
     const third: Round = host.handle(eventFor("on-again", host.state(), DOORS, HEAVIER, TOOL));
@@ -427,11 +442,165 @@ suite("where the host stops, and where it goes over the whole plan", () => {
     });
     expect(answers({ to: undefined })).toMatchObject({ answer: "unknown", reason: { code: "missing", field: "to" } });
     expect(host.handle(null)).toMatchObject({ answer: "unknown", reason: { code: "unreadable" } });
-    const own = eventFor("own", flat, ENTRY, `${flat.files[ENTRY]}\n`, TOOL);
+    // A file the host has never held, under a name every object has: no task, and nothing thrown.
+    for (const file of ["constructor", "__proto__", "toString"]) {
+      const strange = eventFor(
+        `strange-${file}`,
+        { files: {} as Record<string, string> },
+        file,
+        'plan "x" {\n}\n',
+        TOOL,
+      );
+      expect(open().handle({ ...strange, from: "0" })).toMatchObject({
+        answer: "no-task",
+        reason: { code: "not-read" },
+      });
+    }
+    // The same file under another spelling is refused, not taken for a file nobody reads.
+    for (const file of [`./${DOORS}`, `lib/../${DOORS}`, `/${DOORS}`, "lib//doors.arch", "lib\\doors.arch"])
+      expect(answers({ id: file, file })).toMatchObject({ answer: "refused", reason: { code: "path-not-plain" } });
+    // None of the deliveries above was taken, so none holds the id: the true one opens its round.
+    expect(host.handle(event)).toMatchObject({ answer: "round" });
+    expect(host.handle({ ...event, text: flat.files[DOORS], to: event.from, from: event.to })).toMatchObject({
+      answer: "refused",
+      reason: { code: "event-id-reused" },
+    });
+    const own = eventFor("own", host.state(), ENTRY, `${flat.files[ENTRY]}\n`, TOOL);
     expect(host.handle(own)).toMatchObject({ answer: "refused", reason: { code: "not-a-dependency" } });
-    expect(host.state()).toEqual(flat);
+    expect(host.state()).toEqual(withFile(flat, DOORS, HEAVIER));
     expect(host.rounds.every((r: Round) => r.repairs.length === 0)).toBe(true);
-  });
+  }, 30_000);
+});
+
+suite("what a round counts, and which round a delivery belongs to", () => {
+  const body = flat.files[ENTRY]!.split("\n").slice(3, -2).join("\n");
+  const storeys = `plan "Two storeys" {\n  units mm\n  import "${DOORS}": room_door, store_door\n  level 1 "Ground" height 2800 {\n${body}\n  }\n  level 2 "First" height 2800 {\n${body}\n  }\n}\n`;
+  const two: Flat = { entry: ENTRY, files: { ...flat.files, [ENTRY]: storeys } };
+
+  it("does not take one storey mended for two", () => {
+    const host = open(two, { protect: [], allow: { local: { kind: "instance", level: 1, instance: "door_a" } } });
+    const round: Round = host.handle(eventFor("e", two, DOORS, HEAVIER, TOOL));
+    // The same words at a room of the same id, once a storey.
+    expect(round.fresh.map((f) => [f.level, f.code])).toEqual([
+      [1, "W_PATH_TOO_NARROW"],
+      [2, "W_PATH_TOO_NARROW"],
+    ]);
+    expect(round.broke.map((f) => [f.level, f.object])).toEqual([
+      [1, "bed_a"],
+      [2, "bed_a"],
+    ]);
+    const ground = storeys.indexOf("room_door(800)");
+    expect(storeys.indexOf("room_door(800)", ground + 1)).toBeGreaterThan(ground);
+    const old = storeys.slice(ground, storeys.indexOf('level 2 "First"'));
+    const result = host.repair(round, "local", [
+      { file: ENTRY, old, new: old.replace("room_door(800)", "room_door(900)") },
+    ]);
+    expect(result).toMatchObject({ answer: "try-only", reasons: [{ code: "not-mended" }] });
+    expect(result.left).toMatchObject([{ level: 2, code: "W_PATH_TOO_NARROW" }]);
+    expect(round.chosen).toBeUndefined();
+  }, 30_000);
+
+  it("lists a keep the change broke", () => {
+    const entry = swap(
+      flat.files[ENTRY]!,
+      "  place room_door(800)",
+      "  keep equal width door_a.leaf door_s.leaf\n  place room_door(800)",
+    );
+    const kept = withFile(flat, ENTRY, entry);
+    const round: Round = open(kept).handle(eventFor("e", kept, DOORS, HEAVIER, TOOL));
+    expect(round.answer).toBe("round");
+    expect(round.broke).toContainEqual({
+      level: null,
+      code: "keep",
+      object: null,
+      message: "equal width door_a.leaf door_s.leaf",
+    });
+    expect(round.fresh.map((f) => f.code).sort()).toEqual(["W_KEEP_VIOLATED", "W_PATH_TOO_NARROW"]);
+    expectSameAsWhole(round, kept, withFile(kept, DOORS, HEAVIER));
+  }, 30_000);
+
+  it("lists a finding that was there and reads worse now, and lets a repair take it away", () => {
+    // The frame is heavy already: bedroom A's walk is 640 mm before the event and 590 mm after.
+    const narrow = withFile(flat, DOORS, HEAVIER);
+    const worse = swap(HEAVIER, "width (w - 100) wall", "width (w - 150) wall");
+    const host = open(narrow, { protect: [] });
+    const round: Round = host.handle(eventFor("e", narrow, DOORS, worse, TOOL));
+    // `impact()` pairs it with the one before and counts it unchanged.
+    expect(round.broke.some((f) => f.object === "bed_a")).toBe(false);
+    expect(round.fresh.filter((f) => f.message.includes('"Bedroom A"')).map((f) => f.code)).toEqual([
+      "W_PATH_TOO_NARROW",
+    ]);
+    expect(round.gone.map((f) => f.code)).toEqual(["W_PATH_TOO_NARROW"]);
+    expectSameAsWhole(round, narrow, withFile(narrow, DOORS, worse));
+    expect(present(round)).toContain("stood before and reads differently now: W_PATH_TOO_NARROW");
+    // Ordering one door wider leaves the other findings of the event: a trial.
+    expect(host.repair(round, "local", localRepair)).toMatchObject({
+      answer: "try-only",
+      reasons: [{ code: "not-mended" }],
+    });
+    const lighter = [{ file: DOORS, old: "width (w - 150) wall", new: "width w wall" }];
+    expect(host.repair(round, "shared", lighter)).toMatchObject({ answer: "next-draft", left: [], added: [] });
+  }, 30_000);
+
+  it("lets a repair mend what stood before the event, where the event added nothing", () => {
+    const narrow = withFile(flat, DOORS, HEAVIER);
+    const host = open(narrow, { protect: [] });
+    // The store door changes; bedroom A's narrow walk was there and is still there.
+    const text = swap(
+      HEAVIER,
+      "width 800 wall partition hinge left swing out",
+      "width 850 wall partition hinge left swing out",
+    );
+    const round: Round = host.handle(eventFor("store", narrow, DOORS, text, TOOL));
+    expect(round).toMatchObject({
+      answer: "round",
+      fresh: [],
+      broke: [],
+      still: [{ level: null, code: "W_PATH_TOO_NARROW" }],
+    });
+    expect(present(round)).toContain("still there: W_PATH_TOO_NARROW");
+    // A repair that takes nothing away is a trial; one that mends the old finding is the draft.
+    const moved = [{ file: ENTRY, old: "as door_a at (1900,1400)", new: "as door_a at (1500,1400)" }];
+    expect(host.repair(round, "local", moved)).toMatchObject({
+      answer: "try-only",
+      reasons: [{ code: "mends-nothing" }],
+    });
+    expect(host.repair(round, "local", localRepair)).toMatchObject({ answer: "next-draft" });
+  }, 30_000);
+
+  it("ties a second delivery to the round that made that very step, while its files stand", () => {
+    const host = open();
+    const event = eventFor("a", flat, DOORS, HEAVIER, TOOL);
+    const round: Round = host.handle(event);
+    host.repair(round, "local", localRepair);
+    // Another file moves on. The plan does not read it, so the round's draft still stands.
+    host.handle(eventFor("n", host.state(), NOTES, `${flat.files[NOTES]}# a note\n`, TOOL));
+    expect(host.handle(event)).toMatchObject({ reason: { code: "already-applied", round: "a", chosen: round.chosen } });
+    // The same text reached from another text is not that round's step.
+    const base = withFile(flat, DOORS, `${flat.files[DOORS]}# another base\n`);
+    expect(host.handle(eventFor("b", base, DOORS, HEAVIER, TOOL))).toMatchObject({
+      reason: { code: "already-applied", round: null, chosen: null },
+    });
+    // A file the round read has changed since: the round is named, its draft is not handed on.
+    const entry = swap(
+      flat.files[ENTRY]!,
+      "room_door, store_door\n",
+      `room_door, store_door\n  import "${NOTES}": note\n`,
+    );
+    const both = withFile(flat, ENTRY, entry);
+    const read = open(both);
+    const again = eventFor("a", both, DOORS, HEAVIER, TOOL);
+    const first: Round = read.handle(again);
+    expect(read.repair(first, "local", localRepair)).toMatchObject({ answer: "next-draft" });
+    read.handle(eventFor("n", read.state(), NOTES, `${flat.files[NOTES]}# a note\n`, TOOL));
+    expect(read.handle(again)).toMatchObject({
+      reason: { code: "already-applied", round: "a", chosen: null, since: "its files have changed" },
+    });
+    expect(read.repair(first, "local", localRepair)).toMatchObject({
+      answer: "refused",
+      reasons: [{ code: "superseded" }],
+    });
+  }, 30_000);
 });
 
 suite("two storeys, and doors turned and mirrored", () => {
