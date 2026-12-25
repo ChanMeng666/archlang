@@ -14,6 +14,10 @@
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
  *
+ * RM9.557 (approved in review, 2026-12-25): all old values reproduced on e5718fcbe. Four plans move, each with the same
+ * Scene3D: a lawn or planting is no longer laid into the house, so the strip of it past the wall's centreline is cut
+ * and it needs no 0.5 mm lift over the slab. Each row says which surfaces.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -29,10 +33,13 @@ import { PIN_TOOL } from "./pins.js";
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
   "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
-  "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
-  "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
+  // RM9.557: g_west and g_east stop at the outer face of the end walls, 2.4 m² less each (was 19705f7a).
+  "examples/showcase/ferry-terminal.arch": "d6d54b4c011651530eef43780bd2dea82dd2fad8dbd08a828e13c17249815542",
+  // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
+  "examples/showcase/library-pavilion.arch": "ab6590b4d877227e6659c57761db1bc8ee76fef31bd611be58b98b4738e156e8",
   "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
-  "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",
+  // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
+  "examples/showcase/row-houses.arch": "33933e27dbfaafe453e896ca8bac35fd86c1fc677ee5c0315e93eab2f2a8dba9",
   "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
   "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
   "examples/two-storey.arch": "968adf6cbbfd69905b5e19f8eb25b1f2520f901a88ec03a80286c740537ae94b",
@@ -91,8 +98,9 @@ const BEFORE: Readonly<Record<string, string>> = {
     "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
   // RM8.8d: a window 0.416 mm off its slanted wall's line now cuts it right through (was 65782720; with the cut back at the opening's own point it returns).
   "test/title-block/h15-215-west-gwinnett.arch": "d7d043c011a8cc083d7e840c75d4d78b41c60c7019c3a0c4adfc48ea0586a10c",
+  // RM9.557: the lawn `under` is left out over the house; pv and tri, lifted over it, lie 0.5 mm lower (was 098e83a7).
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
-    "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
+    "1dab5fe664620844d3e47299e6c47d38043a001d2607a3c8f16521fae614f073",
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":
     "a7ef0b32b51e7773d291990d79bac6353194ff4e8908fa5abab1c1a27d7e8f40",
   "packages/archlang-3d/test/fixtures/roofs/main-and-wing.arch":
