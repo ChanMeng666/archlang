@@ -52,6 +52,7 @@ import * as coreNamespace from "@chanmeng666/archlang";
 import { type McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "./canonical-json.js";
 import { jsonBytesOver } from "./json-bytes.js";
 import {
   compilePngSentence,
@@ -387,18 +388,24 @@ export async function sha256Hex(text: string): Promise<string> {
 /** A tool result: text blocks (the first is the JSON payload), and for a png an image after it. */
 type ToolResult = { content: Array<{ type: string; text?: string }> };
 
+/** What a call's hashes are taken of: `source`, and `compile`'s `plan_json`. */
+type HashedInput = { source?: string; plan_json?: unknown };
+
 /**
  * `result` with `source_hash` (the INPUT `source`'s hash) appended to its JSON payload (the first
- * text block), and after it `output_hash` when the payload carries a rewritten `source` (`repair`,
+ * text block), then `plan_json_hash` when the call passed `plan_json` (the hash of its canonical text,
+ * `canonical-json.ts`: an object has no bytes of its own), and after them `output_hash` when the payload carries a rewritten `source` (`repair`,
  * `fix`, `finish`): the SHA-256 of exactly that returned text's UTF-8, which is the revision a file
  * has once the caller writes that text to it, so the hash to pass to the CLI's `--expected-hash`
  * next. Additive: every other key, and its position, is as the handler wrote it.
  */
-async function withHashFields<R extends ToolResult>(result: R, input: string): Promise<R> {
+async function withHashFields<R extends ToolResult>(result: R, input: HashedInput): Promise<R> {
   const i = result.content.findIndex((c) => c.type === "text" && typeof c.text === "string");
   if (i < 0) return result;
   const payload = JSON.parse(result.content[i]!.text!) as Record<string, unknown>;
-  const fields: Record<string, string> = { source_hash: await sha256Hex(input) };
+  const fields: Record<string, string> = {};
+  if (typeof input.source === "string") fields.source_hash = await sha256Hex(input.source);
+  if (input.plan_json !== undefined) fields.plan_json_hash = await sha256Hex(canonicalJson(input.plan_json));
   if (typeof payload.source === "string") fields.output_hash = await sha256Hex(payload.source);
   // A compact payload (no newline: a pretty one always has them) stays compact, as `jsonCompact` wrote it.
   const compact = !result.content[i]!.text!.includes("\n");
@@ -406,16 +413,16 @@ async function withHashFields<R extends ToolResult>(result: R, input: string): P
   return { ...result, content: result.content.map((c, j) => (j === i ? { ...c, text } : c)) };
 }
 
-/** A tool handler whose every result, when the call passed `source`, carries `source_hash`. */
+/** A tool handler whose every result carries the hash of each input text the call passed ({@link HashedInput}). */
 const hashingSource =
-  <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+  <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
   async (a: A): Promise<R> => {
     const result = await handler(a);
-    return typeof a.source === "string" ? withHashFields(result, a.source) : result;
+    return typeof a.source === "string" || a.plan_json !== undefined ? withHashFields(result, a) : result;
   };
 
 /** {@link hashingSource} around {@link guarded}: `source_hash` on every result, a fault as `internal`. */
-const hashingGuarded = <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+const hashingGuarded = <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
   hashingSource(guarded(handler));
 
 /** The longest refused name echoed back in an error: a stray paste stays a short message. */
@@ -875,11 +882,11 @@ export const TOOL_ANNOTATIONS = {
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
   /**
-   * `compile`'s handler, {@link guarded}, with `source_hash` ({@link hashingSource}) and, when set,
+   * `compile`'s handler, {@link guarded}, with its input's hash ({@link hashingSource}) and, when set,
    * `opts.compileMeta` on every result.
    */
   const withCompileMeta =
-    <A extends { source?: string }, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+    <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
     async (a: A) => {
       const result = await hashingSource(guarded(handler))(a);
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;

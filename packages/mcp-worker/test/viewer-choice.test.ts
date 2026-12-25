@@ -326,14 +326,14 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(says(reopened)).toContain("may still go by an earlier choice");
   });
 
-  it("keeps the next call's id after an anonymous Plan JSON result with no paired source", async () => {
+  it("keeps the next call's id after an anonymous Plan JSON result, which has no source to choose", async () => {
     const c = card();
     c.page.context({ toolInfo: { id: "a" } });
     await c.show({ source: A });
     const json = payloadOf(await call("compile", { source: A, format: "json" }));
     await c.show({ plan_json: json.output });
-    expect(c.page.shown).toBeUndefined();
-    expect(c.el("note").textContent).toContain("Plan JSON input");
+    expect(c.page.shown).toMatchObject({ planJson: true });
+    expect(c.el("use").hidden).toBe(true);
     c.page.context({ toolInfo: { id: "c" } });
     await c.show({ source: B });
     await c.click("use");
