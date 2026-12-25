@@ -8,8 +8,16 @@
 # The repository's one shape exception is not here: it lives in `.gitleaks.toml` (a line that
 # is nothing but a digest table row keyed by an `access*` corpus plan, in a top-level `test/*.ts`
 # file), is pinned by `test/opaque-literal-guard.test.ts`, and is probed by the nightly's
-# self-test (`scripts/gitleaks-selftest.sh`) before each scan. Unlike a fingerprint, it hides
-# FUTURE findings of that shape. The digest-row fingerprints below predate it and stay.
+# self-test (`scripts/gitleaks-selftest.sh`) before each scan. Adopted by RM-D176; the owner
+# approved it in their own words (RM-D178, 2026-12-10).
+#
+# What it still hides (measured, gitleaks 8.24.3), unlike a fingerprint: in a top-level
+# `test/*.ts`, ANY line that is only `["access…", "<64 lowercase hex>"],` is invisible to
+# `generic-api-key`, now and in future, whatever the value is. The guard test checks that the key
+# names a real plan, never the value, so a hex-encoded secret of up to 32 bytes under a real plan's
+# name passes both. What can stop one: the byte-identity test that asserts the row's value, where
+# its table has one, and the GitGuardian check on the PR. The digest-row fingerprints below predate
+# the exception and stay.
 #
 # Two rules have produced entries here, and both match a bare hex run in a context that
 # looks like an assignment:
