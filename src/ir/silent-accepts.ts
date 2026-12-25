@@ -13,6 +13,7 @@
  */
 
 import type { Span } from "../diagnostics.js";
+import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
@@ -78,16 +79,19 @@ export function noteMetres(
 }
 
 /**
- * `W_AREA_AS_LENGTH` (AF10 step 2, first slice; ruling RM-D81): the length `e`, drawn as
- * `value`, is a binding times itself (`W*W`, or a name bound to `W*W`), which is an area when the
- * binding is a length. Reads no threshold: the square is the whole signal, whatever its size, but
- * a square drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
+ * `W_AREA_AS_LENGTH` (AF10 step 2; ruling RM-D81): the length `e`, drawn as `value`, is a binding
+ * times itself (`W*W`, `W*W*W`, or a name bound to one), which is an area or a volume when the
+ * binding is a length. Reads no threshold: the product is the whole signal, whatever its size, but
+ * one drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
  * a wall point at 0 has no size to mislead). `what` names the clause without an id (`a room's size`); `subject` names the element in
  * the hint (`Room "r"`, as the sibling helpers do). `room`: the length is a room side, so the hint
  * also offers the square room of that area. Reports only.
+ *
+ * A length that is no such product is handed to {@link noteDimension}: a value PROVEN to have
+ * another dimension (`W*D` of two lengths written with units, a ratio) is reported there.
  */
 export function noteSquare(
-  ctx: Pick<ResolveCtx, "diag" | "squaredName">,
+  ctx: Pick<ResolveCtx, "diag" | "squaredName" | "dimOf">,
   subject: string,
   what: string,
   e: Expr,
@@ -96,21 +100,83 @@ export function noteSquare(
   room = false,
 ): void {
   if (value === 0) return;
-  const n = ctx.squaredName?.(e);
-  if (n === undefined) return;
-  const shown = e.t === "ref" ? e.name : `${n}*${n}`;
+  const name = ctx.squaredName?.(e);
+  if (name === undefined) {
+    noteDimension(ctx, subject, what, e, value, span);
+    return;
+  }
+  // The name as written, cut before anything is built from it: a message never grows with a name.
+  const n = cutName(name);
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
+  const shown = e.t === "ref" ? cutName(e.name) : `${n}*${n}`;
   const square = room ? `, or, for a room of that area, \`size ${n} x ${n}\`` : "";
   ctx.diag({
     severity: "warning",
     code: "W_AREA_AS_LENGTH",
-    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}`,
+    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}${cutNote(shown + n)}`,
     hints: [
       `${subject}: write the length itself (\`${n}\`)${square}. Lengths are millimetres and are never converted.`,
     ],
     ...(at ? { span: at } : {}),
   });
+}
+
+/** The most characters of a name a dimension message or hint quotes. */
+const NAME_QUOTE_MAX = 40;
+/** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
+const cutName = (name: string): string => (name.length > NAME_QUOTE_MAX ? `${name.slice(0, NAME_QUOTE_MAX)}…` : name);
+/** Says so when the text quoted holds a cut name: it is otherwise misread as naming it whole. */
+const cutNote = (quoted: string): string => (quoted.includes("…") ? " (a name over 40 characters is cut at `…`)" : "");
+
+/** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long:
+ *  each name is cut to {@link NAME_QUOTE_MAX} characters before it is quoted). */
+function shownExpr(e: Expr): string {
+  if (e.t === "ref") return `\`${cutName(e.name)}\``;
+  if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref")
+    return `\`${cutName(e.l.name)} ${e.op} ${cutName(e.r.name)}\``;
+  return "This value";
+}
+
+/**
+ * The dimension check (AF10 step 2): `e`, just evaluated to `value` for a slot that reads a
+ * length (or, with `angle`, an angle in degrees), is PROVEN to have another dimension
+ * (`ctx.dimOf`, `src/dimension.ts`). An area or a higher power read as a length is
+ * `W_AREA_AS_LENGTH`; everything else (a ratio read as a length, a sum of a length
+ * and an area, a length read as an angle) is `W_DIMENSION_MISMATCH`. A value nothing is proven
+ * of, a bare number above all, is never reported, and nothing is ever converted. Reports only.
+ * The hint is short on purpose: what to write instead is the catalogue's `fix`, which is not
+ * on the compile path (`archlang explain <code>`).
+ */
+export function noteDimension(
+  ctx: Pick<ResolveCtx, "diag" | "dimOf">,
+  subject: string,
+  what: string,
+  e: Expr,
+  value: number,
+  span: Span | undefined,
+  angle = false,
+): void {
+  if (value === 0) return;
+  const d: Dim | undefined = ctx.dimOf?.(e);
+  // Reported only when what the slot reads lies outside everything the value may be: a count may
+  // be millimetres (`for i in 0..500 { column at (i, 0) }`), so it is no proof against a length.
+  if (d === undefined || mayBe(d, angle ? 0 : 1)) return;
+  const shown = shownExpr(e);
+  const at = exprSpan(e) ?? span;
+  const drawn = quotable(value) ? ` of ${fmt3(value)} ${angle ? "degrees" : "mm"}` : "";
+  const report = {
+    severity: "warning" as const,
+    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${angle ? "an angle" : "a length"}${drawn}${cutNote(shown)}`,
+    hints: [
+      angle
+        ? `${subject}: write the angle as a plain number of degrees.`
+        : `${subject}: write a length. Lengths are millimetres and are never converted.`,
+    ],
+    ...(at ? { span: at } : {}),
+  };
+  if (!angle && atLeastArea(d)) ctx.diag({ ...report, code: "W_AREA_AS_LENGTH" });
+  else ctx.diag({ ...report, code: "W_DIMENSION_MISMATCH" });
 }
 
 /** The written room `size` reads as metres: both sides positive and under {@link METRE_ROOM_SIDE_MM}. */

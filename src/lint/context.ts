@@ -354,6 +354,32 @@ export function judgesAsDwelling(ctx: LintContext): boolean {
 /** The soundness layer a lint rule judges (ADR 0032): the plan itself, or only its annotation. */
 export type LintLayer = "validity" | "drafting";
 
+/**
+ * How far a lint finding can be trusted (ruling RM-D60, card AF11), most certain first. Metadata
+ * only: `explain`, the capabilities resource and the docs say it; nothing in `lint()`'s output
+ * carries it, and no rule reads it.
+ *
+ * - `correctness`: the plan contradicts what it states itself, a fact that reads no judgement
+ *   threshold and that no design intends (a `dim` text its own line contradicts, a declared
+ *   `clear front` that is not free, two roofs at different heights over one wall).
+ * - `suspicious`: very likely a mistake, but a deliberate design can look like this (a room with
+ *   no window, a clearance under a standard's figure).
+ * - `style`: a convention of drafting that sound plans also break (two dimension numbers
+ *   printed over each other, a title wider than its row).
+ * - `pedantic`: a strict or heuristic reading that is often not a defect (a use inferred from an
+ *   alias, a roundabout route).
+ */
+export const LINT_CATEGORIES = ["correctness", "suspicious", "style", "pedantic"] as const;
+export type LintCategory = (typeof LINT_CATEGORIES)[number];
+
+/** One sentence per {@link LintCategory}, for `explain`, the capabilities resource and the docs. */
+export const LINT_CATEGORY_MEANINGS: Readonly<Record<LintCategory, string>> = /* @__PURE__ */ Object.freeze({
+  correctness: "the plan contradicts what it states itself; no judgement threshold is read and no design intends it",
+  suspicious: "very likely a mistake, though a deliberate design can look like this",
+  style: "a drafting convention that sound plans also break",
+  pedantic: "a strict or heuristic reading that is often not a defect",
+});
+
 /** A lint rule's authoring stage (PS7.1): every stage of `AUTHORING_STAGES` but `brief`, which
  *  holds no lint finding. */
 export type LintStage = Exclude<AuthoringStage, "brief">;
@@ -371,6 +397,14 @@ export interface LintRule {
    * validity-layer warnings only; nothing in `lint()`'s output reads it.
    */
   layer: LintLayer;
+  /**
+   * How far the rule's findings can be trusted (ruling RM-D60, card AF11): one
+   * {@link LintCategory} for every code, or, for a rule whose codes differ, one per code in
+   * {@link codes} (exactly those). Declared by each rule, never derived from its {@link layer}.
+   * Required, like the layer, so the compiler refuses a rule with no category. Read by `explain`,
+   * the capabilities resource and the docs; `lint()` never reads it and never prints it.
+   */
+  category: LintCategory | Readonly<Record<string, LintCategory>>;
   /**
    * Every code the rule may emit. A diagnostic does not name the rule that raised it, so this is
    * what maps a code to its {@link layer} (`lintWithCoverage().layers`). Each `W_*` code belongs

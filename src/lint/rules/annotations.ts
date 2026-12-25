@@ -426,6 +426,7 @@ export const annotationOverlap: LintRule = {
   name: "annotation-overlap",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_ANNOTATION_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1172,6 +1173,7 @@ export const titleOverflow: LintRule = {
   name: "title-overflow",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_TITLE_OVERFLOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1241,6 +1243,7 @@ export const thicknessUnplaced: LintRule = {
   name: "thickness-unplaced",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_DIM_THICKNESS_UNPLACED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1410,6 +1413,7 @@ export const scaleWithoutPaper: LintRule = {
   name: "scale-without-paper",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_SCALE_WITHOUT_PAPER"],
   check({ ir, building, at }) {

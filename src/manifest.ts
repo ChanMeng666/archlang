@@ -1379,7 +1379,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang explain E_ROOM_SIZE --json",
-        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed",
+        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)",
       },
     ],
   },

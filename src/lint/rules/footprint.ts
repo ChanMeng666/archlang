@@ -95,6 +95,7 @@ export const footprintTransposed: LintRule = {
   name: "footprint-transposed",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FOOTPRINT_TRANSPOSED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -173,6 +174,7 @@ export const bedUndersized: LintRule = {
   name: "bed-undersized",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_BED_UNDERSIZED"],
   check(ctx: LintContext): Diagnostic[] {

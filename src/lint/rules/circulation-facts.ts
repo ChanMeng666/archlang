@@ -1004,6 +1004,7 @@ export const pathTooNarrow: LintRule = {
   name: "path-too-narrow",
   family: "circulation",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_PATH_TOO_NARROW"],
   readsFurniture: "walk",
@@ -1222,6 +1223,7 @@ export const circuitousPath: LintRule = {
   name: "circuitous-path",
   family: "circulation",
   layer: "validity",
+  category: "pedantic",
   stage: "openings",
   codes: ["W_CIRCUITOUS_PATH"],
   // Reads the same nav grid as the walk: a quoted set that closes a way through a room sends

@@ -37,6 +37,7 @@ export const stairUnmatched: LintRule = {
   name: "stair-unmatched",
   family: "vertical",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_UNMATCHED"],
   check({ verticals, placeAt, ir, building, at, skip }: LintContext): Diagnostic[] {
@@ -182,6 +183,7 @@ export const shaftFootprintMismatch: LintRule = {
   name: "shaft-footprint-mismatch",
   family: "vertical",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_SHAFT_FOOTPRINT_MISMATCH"],
   check({ verticals, placeAt, ir, building, at, skip }: LintContext): Diagnostic[] {

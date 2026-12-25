@@ -996,6 +996,7 @@ export const room: ElementDef = {
 function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const c = ctx.snapPt(ctx.evalPt(n.circle!.c));
   const rv = evaluateIn(ctx, n.circle!.r);
+  noteSquare(ctx, `Room "${id}"`, "a circle room's radius", n.circle!.r, rv, n.span);
   const r = ctx.snap(rv) || rv;
   const label = n.label !== undefined ? ctx.evalStr(n.label) : undefined;
   if (!(r > 0)) {

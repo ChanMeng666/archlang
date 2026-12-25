@@ -39,7 +39,7 @@ import {
 import type { BBox } from "../geometry/rect.js";
 import { clipHalfPlane, pointInPolygon } from "../geometry/polygon.js";
 import { FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
-import { noteSnap } from "../ir/silent-accepts.js";
+import { noteDimension, noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
 import { wordSpanOf, recordWordSpan } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
@@ -396,7 +396,9 @@ export const furniture: ElementDef = {
     }
     let rotate: number | undefined;
     if (n.rotate !== undefined) {
-      rotate = mod360(evaluateIn(ctx, n.rotate)); // normalize to [0,360)
+      const turn = evaluateIn(ctx, n.rotate);
+      noteDimension(ctx, `Furniture "${id}"`, "a furniture `rotate`", n.rotate, turn, n.span, true);
+      rotate = mod360(turn); // normalize to [0,360)
       if (rotate !== 0 && rotate !== 90 && rotate !== 180 && rotate !== 270) {
         ctx.diag({
           severity: "error",

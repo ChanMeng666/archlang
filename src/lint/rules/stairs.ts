@@ -331,6 +331,7 @@ export const swingOverStair: LintRule = {
   name: "swing-over-stair",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_SWING_OVER_STAIR"],
   check(ctx: LintContext): Diagnostic[] {
@@ -413,6 +414,7 @@ export const stairNoLanding: LintRule = {
   name: "stair-no-landing",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_STAIR_NO_LANDING"],
   check(ctx: LintContext): Diagnostic[] {
@@ -504,6 +506,7 @@ export const stairSideEntry: LintRule = {
   name: "stair-side-entry",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_STAIR_SIDE_ENTRY"],
   check(ctx: LintContext): Diagnostic[] {
@@ -587,6 +590,7 @@ export const stairHeadVoid: LintRule = {
   name: "stair-head-void",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_HEAD_VOID"],
   check(ctx: LintContext): Diagnostic[] {
@@ -653,6 +657,7 @@ export const stairNoVoid: LintRule = {
   name: "stair-no-void",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_NO_VOID"],
   check(ctx: LintContext): Diagnostic[] {
@@ -737,6 +742,7 @@ export const stairTooSteep: LintRule = {
   name: "stair-too-steep",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_TOO_STEEP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1251,6 +1257,7 @@ export const stairRiserTooHigh: LintRule = {
   name: "stair-riser-too-high",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_STAIR_RISER_TOO_HIGH"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1444,6 +1451,7 @@ export const furnitureOnStair: LintRule = {
   // fixed before the sofa on it. The rule lives here for the facts it shares.
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_ON_STAIR"],
   check(ctx: LintContext): Diagnostic[] {

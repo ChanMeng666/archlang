@@ -113,6 +113,9 @@ type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
 type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
   ? F
   : (source: string) => { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] };
+/** Each lint code's confidence category (card AF11), `undefined` on a core older than it. */
+const lintCategories = (coreNamespace as unknown as { LINT_CODE_CATEGORIES?: Readonly<Record<string, string>> })
+  .LINT_CODE_CATEGORIES;
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
 
 /**
@@ -1672,7 +1675,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Explain a diagnostic code",
       annotations: { ...TOOL_ANNOTATIONS, title: "Explain a diagnostic code" },
       description:
-        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the shape of the CLI's `explain --json`. The code is matched case-insensitively. " +
+        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? }, category? }, the shape of the CLI's `explain --json`; `category` is a lint warning's confidence (correctness, suspicious, style or pedantic), when the installed core declares it. The code is matched case-insensitively. " +
         "Use it for a code's cause, an example that raises it and the corrected example; a diagnostic already carries the fix sentence, and the `fix` tool applies the machine-applicable fixes. " +
         'Example: { "code": "E_ROOM_SIZE" }. ' +
         'An unknown code is `ok:false` with `error_kind` "arguments" and the code as given, upper-cased (a long one cut short). The same call returns the same result.',
@@ -1682,7 +1685,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const upper = code.toUpperCase();
       const entry = Object.hasOwn(ERROR_CATALOG, upper) ? ERROR_CATALOG[upper] : undefined;
       return entry
-        ? json({ ok: true, code: upper, entry: opts.explainEntry ? opts.explainEntry(entry) : entry })
+        ? json({
+            ok: true,
+            code: upper,
+            entry: opts.explainEntry ? opts.explainEntry(entry) : entry,
+            ...(lintCategories && Object.hasOwn(lintCategories, upper) ? { category: lintCategories[upper] } : {}),
+          })
         : failed("arguments", { code: echoName(upper) });
     }),
   );

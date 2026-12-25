@@ -499,6 +499,7 @@ export const roomViaPrivate: LintRule = {
   name: "room-via-private",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_ROOM_VIA_PRIVATE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -651,6 +652,7 @@ export const wetRoomDoor: LintRule = {
   name: "wet-room-door",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_WET_ROOM_DOOR"],
   readsFurniture: "wet-door",
@@ -947,6 +949,7 @@ export const entranceIntoPrivate: LintRule = {
   name: "entrance-into-private",
   family: "privacy",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_ENTRANCE_INTO_PRIVATE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1136,6 +1139,7 @@ export const corridorDrawnInside: LintRule = {
   name: "corridor-drawn-inside",
   family: "privacy",
   layer: "validity",
+  category: "pedantic",
   stage: "openings",
   codes: ["W_CORRIDOR_DRAWN_INSIDE"],
   check(ctx: LintContext): Diagnostic[] {

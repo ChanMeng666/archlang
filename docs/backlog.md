@@ -2964,12 +2964,23 @@ either reads less per pair or charges the run test its own rate.
 
 ### SR.27 · `W_AREA_AS_LENGTH` residue (#1006) — `todo`
 
-(1) Inside an imported component, `let A = W*W` from the module's own `W` is not reported (P1a,
-pinned silent in `test/silent-accepts.test.ts` so a fix flips it on purpose); the direct `size W*W`
-is. A fix needs a non-evaluating peek at the cached module env (`src/ir/expand.ts`). (2) When
-`E_OUT_OF_RANGE` drops the element (a square of a name over about 5.79 m), the warning goes with it.
-(3) The rest of AF10 step 2: a literal with extra zeros, two different lengths multiplied (needs
-units kept on literals), a cube, an element's `at`, circle and polygon numbers.
+Closed by AF10 step 2 (the dimension check): (1) a square an imported component's body binds from
+its module's name is reported, by a peek at the cached module env that runs nothing
+(`EnvFallback.peek`, `src/expr.ts`); (2) the warning stays beside the `E_OUT_OF_RANGE` that drops
+its statement; of (3), two or three lengths multiplied where they are proven lengths (a literal
+keeps `unit` in the AST), an element's `at` (proof only) and a circle room's radius.
+
+Left: (a) a literal with extra zeros has no signal that is not a size threshold, and RM-D81 found no
+source for one. (b) `archlang fmt` prints `4m` as `4000`, so a formatted plan loses every proof that
+starts from a literal; keeping the suffix moves `fmt`'s output for every plan that writes one.
+(c) A bare number proves nothing, so `W / 2 * (D / 2)` is never an area; reading a bare literal as
+a plain number would report `12000000 / W`. (d) The slots read are lengths, a furniture `rotate` and
+a roof `pitch`; a stair's rise, a furniture `size`, a `strip`'s rooms, `place … at`, `axes`
+positions, the site boundary and an arc's radius are not read yet. (e) A bare name multiplied three
+times (`k*k*k`) is not named: sizes read the `k*k` signal alone, as before, and naming longer
+products costs compile-path bytes the embed budget does not have. (f) A coordinate reads proof
+only, never the name-times-itself signal (a counter squared is a sound coordinate). (g) A sum is
+read two values at a time, so a bare number between two dimensions hides the first.
 
 ### SR.28 · R20 and `keep stacked` residue (#1007) — `todo`
 

@@ -185,7 +185,7 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
   if (!bindings) return undefined;
   const { modules } = ectx;
   const file = comp.file;
-  return (name) => {
+  const fallback: EnvFallback = (name) => {
     let env = modules.envs.get(bindings);
     if (env === undefined) {
       // The statement that looked the name up stays the site a step-budget crossing is
@@ -224,6 +224,9 @@ function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: Exp
     }
     return env.get(name);
   };
+  // What the module bound, if it has run: never runs it (`squaredName`, `src/expr.ts`).
+  fallback.peek = (name) => modules.envs.get(bindings)?.get(name);
+  return fallback;
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once

@@ -33,7 +33,15 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Applicability, buildManifest, ERROR_CATALOG, EXPORT_FORMATS } from "@chanmeng666/archlang";
+import {
+  type Applicability,
+  buildManifest,
+  ERROR_CATALOG,
+  EXPORT_FORMATS,
+  LINT_CATEGORIES,
+  LINT_CATEGORY_MEANINGS,
+  LINT_CODE_CATEGORIES,
+} from "@chanmeng666/archlang";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -260,6 +268,15 @@ export async function renderCapabilities(): Promise<string> {
     "## What `fix` resolves",
     "",
     ...fixes,
+    "",
+    "## Lint confidence categories",
+    "",
+    "Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.",
+    "",
+    ...LINT_CATEGORIES.map((k) => {
+      const n = Object.values(LINT_CODE_CATEGORIES).filter((v) => v === k).length;
+      return `- \`${k}\` (${n} codes): ${LINT_CATEGORY_MEANINGS[k]}`;
+    }),
     "",
     "## Export formats",
     "",

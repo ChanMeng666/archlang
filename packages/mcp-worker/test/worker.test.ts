@@ -257,7 +257,13 @@ describe("hosted MCP over Streamable HTTP", () => {
 
   it("explain returns the catalogue entry with its fixed example, as the stdio server does (card AF5)", async () => {
     const out = toolText(await rpc("tools/call", { name: "explain", arguments: { code: "w_door_clearance" } }));
-    expect(out).toEqual({ ok: true, code: "W_DOOR_CLEARANCE", entry: ERROR_CATALOG.W_DOOR_CLEARANCE });
+    // A lint warning also carries its confidence category (card AF11), as `explain --json` does.
+    expect(out).toEqual({
+      ok: true,
+      code: "W_DOOR_CLEARANCE",
+      entry: ERROR_CATALOG.W_DOOR_CLEARANCE,
+      category: "suspicious",
+    });
     expect(typeof out.entry.fixed).toBe("string");
     expect(toolText(await rpc("tools/call", { name: "explain", arguments: { code: "W_NOPE" } }))).toEqual({
       ok: false,

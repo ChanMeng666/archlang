@@ -167,6 +167,7 @@ export const noEntrance: LintRule = {
   name: "no-entrance",
   family: "reachability",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_NO_ENTRANCE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -209,6 +210,7 @@ export const exteriorDoorOntoRoof: LintRule = {
   name: "exterior-door-onto-roof",
   family: "reachability",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_EXTERIOR_DOOR_ONTO_ROOF"],
   check(ctx: LintContext): Diagnostic[] {
