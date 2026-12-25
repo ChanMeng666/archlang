@@ -488,3 +488,31 @@ suite("unsettled deductions", () => {
     expect(read(src).w).toMatchObject({ withheld: "deduction", withheld_by: ["ch"] });
   });
 });
+
+suite("a capped flue (RM9.321)", () => {
+  const cap = "roof overhang 60 wall ch";
+
+  it.each([
+    ["flat, on the flue's wall", cap],
+    ["pitched, on the flue's wall", `${cap} ridge x pitch 20 eaves 4000`],
+    ["drawn on the flue's line", "roof polygon (4200,4300) (4800,4300) (4800,4800) (4200,4800)"],
+    ["drawn past the flue", "roof polygon (4100,4200) (4900,4200) (4900,4900) (4100,4900)"],
+  ])("leaves the flue's inside out of the area under a cap %s", (_, roof) => {
+    // 56.31 and 46.61, as without the cap. The inside, 480 × 380, was 0.18 m² too much.
+    const { h, w } = read(plan(`${flue}\n  ${roof}`));
+    expect(floor(plan(`${flue}\n  ${roof}`))).toBeCloseTo(56_313_600, 5);
+    expect(h).toEqual(read(plan()).h);
+    expect(w.counted_m2).toBe(46.61);
+  });
+
+  it("holds a low capped flue to the 1.50 m limit too", () => {
+    for (const [height, counted] of [
+      [1500, undefined],
+      [1501, 46.61],
+    ] as const) {
+      const { w } = read(plan(`${flue.replace("3900", String(height))}\n  ${cap}`));
+      expect(w.counted_m2).toBe(counted);
+      expect(w.withheld_by).toEqual(counted ? undefined : ["ch"]);
+    }
+  });
+});
