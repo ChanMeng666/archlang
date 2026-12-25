@@ -1,11 +1,12 @@
 /** new --template and --list — every listed plan is the shipped example, byte for byte, and compiles alone; bad calls exit 3. */
 
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { EXIT } from "../src/cli/io.js";
 import { compile, describe } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { exampleNames } from "./helpers/corpus.js";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const list = async (): Promise<{ name: string; title: string }[]> => {
@@ -19,7 +20,7 @@ const take = async (name: string): Promise<string> =>
 suite("archlang new --template", () => {
   it("lists the starter first, then every example but those that import a module", async () => {
     const names = (await list()).map((t) => t.name);
-    const examples = readdirSync("examples").filter((f) => f.endsWith(".arch"));
+    const examples = exampleNames();
     const importing = examples.filter((f) => /^\s*import /m.test(readFileSync(join("examples", f), "utf8")));
     expect(importing.length).toBeGreaterThan(0);
     const alone = examples.filter((f) => !importing.includes(f)).map((f) => f.replace(".arch", ""));
