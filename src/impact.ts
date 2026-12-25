@@ -152,7 +152,8 @@
  */
 
 import type { ComponentDef, LetNode, PlanNode, Statement, StripNode } from "./ast.js";
-import { exprChildren, statementBodies } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { statementBodies } from "./cursor-walk.js";
 import type { DescribeOptions } from "./describe.js";
 import type {
   DependsEntry,
@@ -211,7 +212,8 @@ import {
 import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
-import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "./keep.js";
+import { type KeepAt, type KeepResult, mmNumber } from "./keep.js";
+import { keepHalfOf, keepRefsOf } from "./keep-summary.js";
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";

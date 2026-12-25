@@ -96,7 +96,7 @@ function emitSwapped(n: DimNode): string {
  * the authored run, or the **zero-width** point where one can be inserted, which is
  * HERE (the grammar puts the optional trailing `text "…"` last). Shared by both parse
  * branches so the curve call-out records it identically. The span exists only so
- * {@link import("../fix-producers.js").dimBumpFix} can re-tier a colliding dimension
+ * {@link import("../lint-fix-producers.js").dimBumpFix} can re-tier a colliding dimension
  * with correct original-source offsets; see {@link DimNode.offsetSpan}.
  */
 function eatOffset(node: DimNode, ctx: ParseCtx): void {
