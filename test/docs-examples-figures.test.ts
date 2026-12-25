@@ -72,7 +72,7 @@
  *
  * Zone subtotals written `name (N rooms, A m²)`, the furnished flat's pieces and families, the
  * garden house's surfaces and kinds (this page and `docs/language-reference.md`), the studio and
- * relational excerpts of `docs/analysis.md`, and the exit codes `docs-site/agents.md` lists.
+ * relational excerpts of `docs/analysis.md`, and the exit codes `docs-site/agents.md` and `llms.txt` list.
  *
  * A multi-storey plan's headline figures are its LEVEL 1 figures, which is what
  * `describe()` returns and what the live widget draws — the page says so in its preamble.
@@ -438,8 +438,11 @@ suite("figures quoted beside the headline ones (card RM9.542)", () => {
     expect(m.slice(1).map(Number)).toEqual([dependent.length, elements.length, walls.length]);
   });
 
-  it("docs-site/agents.md lists every exit code the CLI declares", () => {
-    const m = only(flat("docs-site/agents.md"), /deterministic exit codes: (.*?) Every JSON diagnostic/g);
+  it.each([
+    ["docs-site/agents.md", /deterministic exit codes: (.*?) Every JSON diagnostic/g],
+    ["llms.txt", /Exit codes: (.*?) Misuse is loud/g],
+  ])("%s lists every exit code the CLI declares", (file, sentence) => {
+    const m = only(flat(file), sentence);
     const listed = [...m[1]!.matchAll(/`(\d)`/g)].map((c) => c[1]!).sort();
     expect(listed).toEqual(Object.keys(buildManifest("0.0.0").exitCodes).sort());
   });
