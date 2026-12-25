@@ -35,7 +35,7 @@ export function renderFactsOwed(
         )
       : factsLine(source, { totals }, level);
     const say = document.createElement("span");
-    say.textContent = failed ? "— the plan facts did not load —" : "Reading the plan facts…";
+    say.textContent = failed ? "— the plan facts did not load; reload the page —" : "Reading the plan facts…";
     line.append(say);
   }
   el.replaceChildren(line);

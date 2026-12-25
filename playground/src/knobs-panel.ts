@@ -107,9 +107,10 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement }>();
   /** The exact-value input and area readout (knob-extras.ts), loaded when the knob rows are built. */
   let ext: Extras | undefined;
-  /** `describe()` of `base`, and of the version a gesture started from. */
+  /** `describe()` of `base`, and of `start`, the version a gesture began on (undefined: not known). */
   let whole: SceneSummary | undefined;
   let ref: SceneSummary | undefined;
+  let start = "";
   /** `describe()` of `base` is still owed; and a gesture ended meanwhile, whose readout waits for it. */
   let owed = false;
   let unsettled = false;
@@ -199,6 +200,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     const now = base === source ? whole : undefined;
     ext?.settle(ref, now);
     ref = now;
+    start = source;
   }
 
   /** Put `value` on knob `name`'s slider and readout. */
@@ -301,6 +303,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         // No readout for a value that did not compile; what is kept is the drawing `whole`
         // describes, so the next gesture compares against it.
         ref = whole;
+        start = before;
       }
       flash(`${name} = ${knobReadout(k, value)} does not compile; back to ${knobReadout(k, k.value)}`);
     });
@@ -316,6 +319,11 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     el: panel,
     sync(source, plan, summary) {
       const next = extractKnobs(source, plan);
+      if (unsettled) {
+        // The gesture that ended on `base` never had its facts: the next one begins there.
+        start = base;
+        ref = source === base ? summary : undefined;
+      }
       whole = summary;
       owed = summary === undefined;
       unsettled = false;
@@ -328,6 +336,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         docAtBase = source;
         arrival = source;
         ref = summary;
+        start = source;
         ext?.clear();
       }
       const same = mine && next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
@@ -346,7 +355,8 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       owed = false;
       whole = summary;
       if (unsettled) settle(source);
-      else ref ??= summary;
+      // Of a version passed on the way, they are not what the gesture began on: that one's areas never came.
+      else if (source === start) ref ??= summary;
       unsettled = false;
     },
     refresh,

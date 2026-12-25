@@ -38,7 +38,7 @@ suite("the facts line while describe() is owed", () => {
   it("says they did not load, and a broken plan says what it always says", () => {
     const el = doc.getElementById("f")!;
     renderFactsOwed(el, true, SRC, 2, 0, true);
-    expect(line().textContent).toContain("did not load");
+    expect(line().textContent).toContain("did not load; reload the page");
     expect(line().dataset.shape).toContain("level 2");
     renderFactsOwed(el, false, SRC, null, 0, false);
     const owed = el.innerHTML;

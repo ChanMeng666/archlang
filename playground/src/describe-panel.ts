@@ -76,5 +76,5 @@ export function renderDescribe(el: HTMLElement, facts: Facts, ok: boolean, whole
 
 /** The section with nothing to show: a plan with errors, or one whose facts did not load. */
 export function renderNoFacts(el: HTMLElement, ok: boolean): void {
-  el.innerHTML = `<p class="empty">${ok ? "The plan facts did not load." : "Fix the errors to see the plan's semantic summary."}</p>`;
+  el.innerHTML = `<p class="empty">${ok ? "The plan facts did not load. Reload the page." : "Fix the errors to see the plan's semantic summary."}</p>`;
 }

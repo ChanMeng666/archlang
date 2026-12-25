@@ -629,6 +629,8 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
   // The editor opens on the plan boot chose, never on the empty document before it. Opening it
   // is a use: the app comes up (`up`) if it is not already.
   void up();
+  // It waits for `describe()`'s chunk, which a drawing does not: `lint` (lint-core.ts) is built on that
+  // chunk's code, so without it the editor does not open, and the page says so. The drawing stays.
   editP ??= Promise.all([import("./edit-mode.js"), chosen, docReady, loadCompiler(), loadCore()]).then(
     ([m, c]) => {
       edit = m.mountEditMode({
@@ -655,7 +657,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     },
     (err: unknown) => {
       editP = undefined; // a failed chunk load is retried on the next entry
-      flash(`The editor did not load: ${(err as { message?: string })?.message ?? err}`);
+      flash(`The editor did not load (${(err as { message?: string })?.message ?? err}). Reload the page to try again`);
       return undefined;
     },
   );
@@ -949,7 +951,8 @@ function factsLanded(seq: number, facts: PlanFacts | null) {
   updateAnalysis();
   if (!lastGood || lastGood.req.seq !== seq) return;
   knobsPanel.facts(analysis.source, facts?.whole);
-  if (!facts && lastGood.req.paths) flash("Paths did not load. The drawing is shown without it.");
+  if (!facts && lastGood.req.paths)
+    flash("Paths did not load. The drawing is shown without it. Reload the page to try again");
   if (facts?.paths) {
     lastPaths = facts.paths;
     // The same drawing with its walks: the view, and what is open over it, stay as they are.
