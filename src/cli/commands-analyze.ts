@@ -866,7 +866,7 @@ const isCheckError = (v: unknown): v is CheckError => isRecord(v) && typeof v.ex
 
 /**
  * Read + parse a `--graph <graph.json>` file and compare it to the plan's compiled
- * interior-door adjacency. The file is a bare adjacency dict (`{ "room": ["room", …] }`)
+ * connections: doors, cased openings, and stairs or lifts between storeys. The file is a bare adjacency dict (`{ "room": ["room", …] }`)
  * or wrapped under `input_graph`. On an IO/usage problem the message is written and the
  * exit code returned (as {@link CheckError}); otherwise the {@link GraphCheck} block.
  */
@@ -896,11 +896,14 @@ function loadGraphCheck(
       exit: usageError(io, "--graph must be an adjacency object { room: [neighbours] } (optionally under input_graph)"),
     };
   }
-  const intent: Record<string, string[]> = {};
+  const rows: [string, string[]][] = [];
   for (const [k, v] of Object.entries(intentRaw)) {
-    intent[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    if (!Array.isArray(v))
+      return { exit: usageError(io, `--graph: ${JSON.stringify(k)} must be an array of neighbouring rooms`) };
+    rows.push([k, v.filter((x): x is string => typeof x === "string")]);
   }
-  return checkGraph(source, intent, { world });
+  // `fromEntries` defines each key, where an assignment to `__proto__` would drop the room.
+  return checkGraph(source, Object.fromEntries(rows), { world });
 }
 
 /**

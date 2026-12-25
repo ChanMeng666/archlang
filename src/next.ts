@@ -251,10 +251,10 @@ function fromViolation(intent: IntentCheckResult, i: number): NextItem {
   return out;
 }
 
-/** What `validate --graph` says of an intended name that is an id on several storeys. */
+/** What `validate --graph` says of an intended name that fits rooms on several storeys. */
 export function ambiguousRoomLine(r: AmbiguousRoom): string {
   const last = r.write.length - 1;
-  return `graph: room id "${r.name}" is on ${r.write.length} storeys; write ${r.write.slice(0, last).join(", ")} or ${r.write[last]}`;
+  return `graph: room "${r.name}" is on ${r.write.length} storeys; write ${r.write.slice(0, last).join(", ")} or ${r.write[last]}`;
 }
 
 /** The first line `validate --graph` prints for a mismatch, in the same words; `null` if none. */

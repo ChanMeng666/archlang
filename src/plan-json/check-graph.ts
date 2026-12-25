@@ -1,8 +1,8 @@
 /**
- * `checkGraph` (T3b) — compare an intended adjacency dict to a compiled plan's interior-door
- * connectivity (first moved from `src/plan-json.ts`, which re-exports every name it exported).
+ * `checkGraph` (T3b) — compare an intended adjacency dict to which rooms a compiled plan
+ * joins (first moved from `src/plan-json.ts`, which re-exports every name it exported).
  *
- * Invariant: it builds the interior-door graph the way `describe()` builds `input_graph`
+ * Invariant: it builds each storey's graph (interior doors and cased openings) the way `describe()` builds `input_graph`
  * (`buildDoorAccessGraph`, then `buildInputGraph`). It charges nothing to the step meter itself;
  * the resolve it calls does.
  */
@@ -14,22 +14,22 @@ import { openRunsOf, outdoorsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
-/** An intended name that is the id of a room on more than one storey. */
+/** An intended name that fits a room on more than one storey, where an id they use repeats. */
 export interface AmbiguousRoom {
   /** The name as the intent writes it. */
   name: string;
-  /** What to write instead, one spelling per storey that has the id: `L<level>/<id>`. */
+  /** What to write instead, one spelling per storey that has such a room: `L<level>/<id>`. */
   write: string[];
 }
 
 /** The result of comparing an intended adjacency graph against a compiled plan. */
 export interface GraphCheck {
-  /** True when every intended room resolves and the intended and actual interior
-   *  adjacency graphs match exactly (no missing and no extra connections). */
+  /** True when every intended room resolves and the intended and actual
+   *  graphs match exactly (no missing and no extra connections). */
   ok: boolean;
   /** Intended room names that did not resolve to any room in the plan. */
   missing_rooms: string[];
-  /** Intended names that are an id on several storeys, so that no one room is meant. Present only
+  /** Intended names that fit a room on several storeys, so that no one room is meant. Present only
    *  when there is one. */
   ambiguous_rooms?: AmbiguousRoom[];
   /** Intended connections absent from the plan (as resolved room-id pairs). */
@@ -53,8 +53,10 @@ export interface GraphCheck {
  * order, which is also the rank used for output ordering. A room id is unique in its storey only
  * (RM9.549): one that repeats on several storeys names no single room, so an intent that writes it bare
  * gets it back in `ambiguous_rooms`, and `L<level>/<id>` (`L1/hall`, `L-1/store`) is how to write and
- * how the output pairs name such a room. That spelling reads any room of a multi-storey plan; a room
- * whose id does not repeat is printed by the bare id. Labels and types are looked up on every storey.
+ * how the output pairs name such a room. That spelling reads any room of a multi-storey plan, takes an id
+ * only (never a label) and is case-sensitive; a room whose id does not repeat is printed by the bare id.
+ * Labels and types are looked up on every storey, the first room of each. One that fits several storeys
+ * is ambiguous too when any of those rooms has an id that repeats; otherwise the lowest storey's is meant.
  *
  * Nodes stay rooms: a `stair`/`elevator`/
  * `escalator` drawn with the same id on two storeys contributes ONE extra undirected edge
@@ -77,10 +79,13 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   /** Per storey, its rooms' indices by id; and over the building, every index an id has. */
   const byStorey: Map<string, number>[] = [];
   const byId = new Map<string, number[]>();
-  const byLabel = new Map<string, number>();
-  const byType = new Map<string, number>();
-  const first = (m: Map<string, number>, key: string, i: number): void => {
-    if (!m.has(key)) m.set(key, i);
+  /** The first room of each storey that has the label, or the type, lowest storey first. */
+  const byLabel = new Map<string, number[]>();
+  const byType = new Map<string, number[]>();
+  const first = (m: Map<string, number[]>, key: string, i: number): void => {
+    const has = m.get(key);
+    if (!has) m.set(key, [i]);
+    else if (rooms[has[has.length - 1]!]!.level !== rooms[i]!.level) has.push(i);
   };
   for (const { level, ir: plan } of storeys) {
     const here = new Map<string, number>();
@@ -107,20 +112,22 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
 
   // Resolve an intent name → a room's index, or null with the name noted as missing or ambiguous.
   const resolveName = (name: string): number | null => {
-    const ids = byId.get(name);
-    if (ids && ids.length > 1) {
-      if (!ambiguous.has(name)) ambiguous.set(name, { name, write: ids.map(onLevel) });
+    const unclear = (fits: number[]): null => {
+      if (!ambiguous.has(name)) ambiguous.set(name, { name, write: fits.map(onLevel) });
       return null;
-    }
-    if (ids) return ids[0]!;
+    };
+    const ids = byId.get(name);
+    if (ids) return ids.length > 1 ? unclear(ids) : ids[0]!;
     const lower = name.toLowerCase();
     const levelled = byLevelId.get(name);
     // The spelling `ambiguous_rooms` gives must read back as that room, so it goes before a label;
     // one that no repeated id needs goes last, where it can take no name from another room.
     if (levelled !== undefined && repeats(levelled)) return levelled;
-    const found = byLabel.get(lower) ?? byType.get(lower) ?? levelled;
-    if (found === undefined) missingRooms.add(name);
-    return found ?? null;
+    const fits = byLabel.get(lower) ?? byType.get(lower) ?? (levelled === undefined ? [] : [levelled]);
+    if (fits.length === 0) missingRooms.add(name);
+    // Taking the lowest storey's here would pass a plan whose upper storey lacks the door (RM9.549).
+    if (fits.length > 1 && fits.some(repeats)) return unclear(fits);
+    return fits[0] ?? null;
   };
 
   /** Undirected edges, each once, its ends in rank order. */

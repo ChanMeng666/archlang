@@ -1,5 +1,6 @@
 /** checkGraph. */
 
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { checkGraph, nextDiagnostic } from "../src/index.js";
 
@@ -115,7 +116,7 @@ describe("checkGraph — a room id on two storeys", () => {
       ],
     });
     expect(nextDiagnostic({ diagnostics: [], lint: [], graph: res })?.message).toBe(
-      'graph: room id "hall" is on 2 storeys; write L0/hall or L1/hall',
+      'graph: room "hall" is on 2 storeys; write L0/hall or L1/hall',
     );
   });
 
@@ -168,5 +169,74 @@ describe("checkGraph — a room id on two storeys", () => {
     expect(checkGraph(src, { "L0/hall": ["bath", "L1/landing"], landing: ["bath2"] })).toEqual(PASS);
     // A plan without storeys has no levelled spelling.
     expect(checkGraph(PLAN, { "L0/r_a": [] }).missing_rooms).toEqual(["L0/r_a"]);
+  });
+
+  it("a label that fits both storeys, where their ids repeat, is no answer either", () => {
+    // `ok: true` for the labels, while the ids were refused: the upper bath has no door.
+    const src = HALLS("").replace('"Landing"', '"Hall"').replace('"Bath 2"', '"Bath"');
+    const both = [
+      { name: "Hall", write: ["L0/hall", "L1/hall"] },
+      { name: "Bath", write: ["L0/bath", "L1/bath"] },
+    ];
+    expect(checkGraph(src, { Hall: ["Bath"] })).toMatchObject({ ok: false, ambiguous_rooms: both });
+    // It joins nothing, and passed.
+    const self = checkGraph(src, { Hall: ["Hall"] });
+    expect(self).toMatchObject({ ok: false, ambiguous_rooms: both.slice(0, 1) });
+    expect(nextDiagnostic({ diagnostics: [], lint: [], graph: self })?.message).toBe(
+      'graph: room "Hall" is on 2 storeys; write L0/hall or L1/hall',
+    );
+    // A type likewise.
+    expect(checkGraph(HALLS(UP_DOOR), { bathroom: [] }).ambiguous_rooms).toEqual([
+      { name: "bathroom", write: both[1]!.write },
+    ]);
+  });
+
+  it("townhouse: the two landings are named, and what to write is read back", () => {
+    const src = readFileSync("examples/townhouse.arch", "utf8");
+    const ground = ["Living", "Cloakroom", "Kitchen/Dining"];
+    const labels = {
+      Hall: [...ground, "Landing"],
+      Landing: ["Bedroom 1", "Bathroom", "Bedroom 2", "Study", "Main bedroom"],
+    };
+    const res = checkGraph(src, labels);
+    expect(res.ambiguous_rooms).toEqual([{ name: "Landing", write: ["L2/r_landing", "L3/r_landing"] }]);
+    expect(res.missing_connections).toEqual([]);
+    const followed = {
+      Hall: [...ground, "L2/r_landing"],
+      "L2/r_landing": ["Bedroom 1", "Bathroom", "Bedroom 2", "L3/r_landing"],
+      "L3/r_landing": ["Study", "Main bedroom", "L3/r_bath"],
+    };
+    expect(checkGraph(src, followed)).toEqual(PASS);
+  });
+
+  it("a label on two storeys whose ids do not repeat is still the lowest storey's", () => {
+    const door = "    door between landing and bath2 at 2000 from start width 800 swing into bath2";
+    const src = HALLS(door, 1, ["landing", "bath2"]).replace('"Landing"', '"Hall"');
+    expect(checkGraph(src, { Hall: ["Bath", "landing"], landing: ["bath2"] })).toEqual(PASS);
+  });
+
+  it("the levelled spelling: before a label where the id repeats, after one where not, case-sensitive, ids only", () => {
+    const door = "    door between landing and bath2 at 2000 from start width 800 swing into bath2";
+    // "Bath" on the ground floor is labelled with the other storey's spelling in both plans.
+    const repeated = HALLS(UP_DOOR).replace('"Bath"', '"L1/hall"');
+    expect(checkGraph(repeated, { "L1/hall": ["L1/bath"], "L0/hall": ["L0/bath", "L1/hall"] })).toEqual(PASS);
+    const single = HALLS(door, 1, ["landing", "bath2"]).replace('"Bath"', '"L1/landing"');
+    expect(checkGraph(single, { hall: ["L1/landing", "landing"], landing: ["bath2"] })).toEqual(PASS);
+    expect(checkGraph(HALLS(UP_DOOR), { "l1/hall": [], "L1/Landing": [] }).missing_rooms).toEqual([
+      "l1/hall",
+      "L1/Landing",
+    ]);
+  });
+
+  it("a shaft joins the storeys it serves, each to the next", () => {
+    const storey = (n: number, shaft: string): string =>
+      `level ${n} { room id=h${n} at (0,0) size 4000x6000 ${shaft} }`;
+    const lift = "elevator id=e at (1000,1000) size 1500x1500";
+    const skips = `plan "P" { ${storey(1, lift)} ${storey(2, "")} ${storey(3, lift)} }`;
+    expect(checkGraph(skips, { h1: ["h3"], h2: [] })).toEqual(PASS);
+    const flight = "stair id=s at (1000,1000) size 1000x3400 dir";
+    const three = `plan "P" { ${storey(1, `${flight} up`)} ${storey(2, `${flight} up`)} ${storey(3, `${flight} down`)} }`;
+    expect(checkGraph(three, { h1: ["h2"], h2: ["h3"] })).toEqual(PASS);
+    expect(checkGraph(three, { h1: ["h2", "h3"], h2: ["h3"] }).missing_connections).toEqual([["h1", "h3"]]);
   });
 });

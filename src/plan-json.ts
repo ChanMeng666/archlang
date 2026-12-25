@@ -24,7 +24,7 @@
  *    no expansion (so it does not round-trip through {@link planFromJson}).
  *
  * Plus {@link checkGraph} (T3b) — compare an intended adjacency dict against a
- * plan's compiled interior-door connectivity.
+ * plan's compiled connectivity: doors, cased openings, and stairs or lifts between storeys.
  *
  * This module is the entry point and declares nothing itself: the room-type tables live in
  * `plan-json/room-types.ts`, the wire types in `plan-json/types.ts`, `planToJson` in

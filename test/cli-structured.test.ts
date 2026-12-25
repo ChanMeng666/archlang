@@ -168,7 +168,17 @@ describe("arch validate --graph", () => {
     const j = JSON.parse(r.stdout);
     expect(j.graph.ambiguous_rooms).toEqual([{ name: "a", write: ["L0/a", "L1/a"] }]);
     const human = await run(["validate", "-", "--graph", join(dir, "extra.json")], twice);
-    expect(human.stderr).toContain('graph: room id "a" is on 2 storeys; write L0/a or L1/a');
+    expect(human.stderr).toContain('graph: room "a" is on 2 storeys; write L0/a or L1/a');
+  }, 30000);
+
+  it("is a usage error (exit 3) when a room's value is not an array, and keeps a room named `__proto__`", async () => {
+    writeFileSync(join(dir, "word.json"), '{"a":"b"}');
+    const r = await run(["validate", "-", "--graph", join(dir, "word.json")], TWO_ROOM);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toContain('--graph: "a" must be an array of neighbouring rooms');
+    writeFileSync(join(dir, "proto.json"), '{"a":["b"],"__proto__":[]}');
+    const p = await run(["validate", "-", "--graph", join(dir, "proto.json"), "--json"], TWO_ROOM);
+    expect(JSON.parse(p.stdout).graph.missing_rooms).toEqual(["__proto__"]);
   }, 30000);
 
   it("is a usage error (exit 3) when the graph file cannot be parsed", async () => {
