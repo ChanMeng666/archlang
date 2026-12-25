@@ -733,8 +733,9 @@ describe("plan-json — G.10: a frame's reflection is projected", () => {
  * Backlog 6.3 — the same projection for a reflected DOOR and DIMENSION (`_mirror`): the flag
  * records the frame's reflection (a sliding door's track, a zero-offset call-out's number
  * side), is present ONLY when reflected, and its way back is refused like furniture's.
- * Vertical runs (`_tail`) are deliberately not projected — Plan JSON has no stair/escalator/
- * elevator members. These tests go red if the flag is dropped from either projection.
+ * Vertical runs (`_tail`) are deliberately not projected: a run is listed by its footprint alone
+ * (`verticals`, RM9.12; test/plan-json-footprints.test.ts). These tests go red if the flag is dropped
+ * from either projection.
  */
 describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions", () => {
   const placed = (mirror: string): string => `plan "p" {
@@ -815,8 +816,20 @@ describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions",
     }
   });
 
-  it("projects no `_tail`: a vertical run leaves no member in Plan JSON", () => {
+  it("projects no `_tail`: a mirrored stair is listed by kind, id, dir and footprint alone", () => {
     const j = planToJson(placed(" mirror x")).json as unknown as Record<string, unknown>;
     expect(Object.keys(j).some((k) => /stair|escalator|elevator|tail/i.test(k))).toBe(false);
+    // With a stair in the reflected component (RM9.12): its row says where it stands, and nothing
+    // of the frame's reflection or the edge it is entered across.
+    const withStair = placed(" mirror x").replace(
+      "    dim (0,3400)",
+      "    stair id=st at (500,500) size 1000x2000 dir up\n    dim (0,3400)",
+    );
+    expect(withStair).toContain("stair id=st");
+    const k = planToJson(withStair).json!;
+    expect(Object.keys(k).some((key) => /stair|escalator|elevator|tail/i.test(key))).toBe(false);
+    expect(k.verticals!.map((v) => Object.keys(v))).toEqual([["kind", "id", "dir", "footprint"]]);
+    expect(k.verticals![0]).toMatchObject({ kind: "stair", id: "a.st", dir: "up" });
+    expect(JSON.stringify(k.verticals)).not.toMatch(/tail|mirror/);
   });
 });

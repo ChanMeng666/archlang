@@ -19,8 +19,10 @@ import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/type
 import { prism, rect } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import { staysAtFloor } from "./steps.js";
+import { flightPlan } from "../scene3d/steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
+import { minOf, pushAll } from "../many.js";
 
 /** Within this of an outline a point is on it (µm): a post's point on a slanted edge is rounded off it. */
 const ON_UM = 2;
@@ -117,6 +119,25 @@ export interface Stretch {
   foot?: readonly [Um, Um];
 }
 
+/** Where along the run `a`→`b` (0 to 1, its ends left out) it changes what it stands on at the side `c`→`d`. */
+function cutsBy(a: Pt, b: Pt, [c, d]: readonly [Pt, Pt]): number[] {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  const len2 = dx * dx + dy * dy;
+  const len = Math.sqrt(len2);
+  const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
+  const den = dx * ey - dy * ex;
+  const found: number[] = [];
+  if (den !== 0) {
+    const u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
+    if (u >= 0 && u <= 1) found.push(((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den);
+  }
+  // An edge along the run changes what it stands on at its own ends.
+  for (const p of [c, d])
+    if (Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) <= ON_UM * len)
+      found.push(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2);
+  return found.filter((t) => t > 0 && t < 1);
+}
+
 /** The sides of an outline. */
 const sidesOf = ({ outer }: Polygon): Array<readonly [Pt, Pt]> =>
   outer.map((a, i) => [a, outer[(i + 1) % outer.length] as Pt] as const);
@@ -160,6 +181,16 @@ export interface StoreyGround {
   past(p: Pt): boolean;
   /** The run `a`→`b`, cut where it goes from the ground to the floor or back. */
   stretches(a: Pt, b: Pt): Stretch[];
+  /**
+   * What carries a stair's foot, or stands in the way of what would: the building's plates and the surfaces that stay
+   * at the floor, and the steps down from any surface. The same list until {@link keep}.
+   */
+  atFloor(): readonly Polygon[];
+  /**
+   * The lowest ground along the outline of `p`, a plan clear of {@link atFloor}: `"none"` where there is none, past a
+   * terrain on a plan without a `ground`; `undefined` where `charge` refuses what reading the triangles costs.
+   */
+  lowestUnder(p: Polygon, charge: (n: number) => boolean): Um | "none" | undefined;
 }
 
 /**
@@ -168,7 +199,7 @@ export interface StoreyGround {
  */
 export function footUnder(ground: Pick<StoreyGround, "at" | "zAt">, c: Pt, box: Polygon): Um | undefined {
   if (!ground.at(c)) return undefined;
-  return Math.min(...[c, ...box.outer].filter((p) => ground.at(p)).map((p) => ground.zAt(p)));
+  return minOf([c, ...box.outer].filter((p) => ground.at(p)).map((p) => ground.zAt(p)));
 }
 
 /**
@@ -211,32 +242,21 @@ export function storeyGround(
     return tri === undefined ? flat : (land as TerrainField).height(tri, p);
   };
   const edges = [...raised, ...building].flatMap(sidesOf);
+  const flights = lv.outdoor.flatMap((o) => (o.steps ? [flightPlan(o.polygon, o.steps)] : []));
+  const floors = [...raised, ...building, ...flights];
   const keep: StoreyGround["keep"] = (id, why) => {
     const o = lv.outdoor.find((s) => s.id === id);
     if (!o || !parts.delete(id)) return;
     uncut.set(id, why);
     raised.push(o.polygon);
-    edges.push(...sidesOf(o.polygon));
+    floors.push(o.polygon);
+    pushAll(edges, sidesOf(o.polygon));
   };
   const stretches = (a: Pt, b: Pt): Stretch[] => {
     const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
-    const len2 = dx * dx + dy * dy;
-    const len = Math.sqrt(len2);
+    const len = Math.sqrt(dx * dx + dy * dy);
     const folds = (land?.along(a, b).found ?? []).flatMap((i) => sidesOf({ outer: land?.plans[i] as Pt[] }));
-    const cuts = [...edges, ...folds].flatMap(([c, d]) => {
-      const [ex, ey] = [d[0] - c[0], d[1] - c[1]];
-      const den = dx * ey - dy * ex;
-      const found: number[] = [];
-      if (den !== 0) {
-        const u = ((c[0] - a[0]) * dy - (c[1] - a[1]) * dx) / den;
-        if (u >= 0 && u <= 1) found.push(((c[0] - a[0]) * ey - (c[1] - a[1]) * ex) / den);
-      }
-      // An edge along the run changes what it stands on at its own ends.
-      for (const p of [c, d])
-        if (Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) <= ON_UM * len)
-          found.push(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / len2);
-      return found.filter((t) => t > 0 && t < 1);
-    });
+    const cuts = [...edges, ...folds].flatMap((side) => cutsBy(a, b, side));
     const point = (t: number): Pt => [Math.round(a[0] + dx * t), Math.round(a[1] + dy * t)];
     /** What a stretch is on: the floor, the flat ground, or the triangle of that number. */
     const on = (p: Pt): number | "floor" | "flat" => (at(p) ? (land?.under(p) ?? "flat") : "floor");
@@ -256,7 +276,24 @@ export function storeyGround(
       return { a: ends[0], b: ends[1], ...(ground === "floor" ? {} : { foot: [foot(ends[0]), foot(ends[1])] }) };
     });
   };
-  return { flat, zAt, parts, uncut, keep, at, past, stretches };
+  const lowestUnder: StoreyGround["lowestUnder"] = (p, charge) => {
+    if (!land) return z ?? "none";
+    let low = Infinity;
+    for (const [a, b] of sidesOf(p)) {
+      if (!charge(land.readsAlong(a, b))) return undefined;
+      const { found } = land.along(a, b);
+      // Six cuts a triangle at the most, and between two of them a point: each looks for its own triangle.
+      if (!charge((12 * found.length + 3) * land.deepest)) return undefined;
+      const cuts = found.flatMap((i) => sidesOf({ outer: land.plans[i] as Pt[] })).flatMap((s) => cutsBy(a, b, s));
+      const ts = [0, ...cuts, 1].sort((s, t) => s - t);
+      for (const t of ts.flatMap((s, i) => (i === 0 ? [s] : [(s + (ts[i - 1] as number)) / 2, s]))) {
+        const q: Pt = [Math.round(a[0] + (b[0] - a[0]) * t), Math.round(a[1] + (b[1] - a[1]) * t)];
+        if (z !== undefined || land.under(q) !== undefined) low = Math.min(low, zAt(q));
+      }
+    }
+    return low === Infinity ? "none" : low;
+  };
+  return { flat, zAt, parts, uncut, keep, at, past, stretches, atFloor: () => floors, lowestUnder };
 }
 
 /** The plan point just past the foot or the head of a stair's climb; `undefined` for a stair with no flights. */
@@ -372,11 +409,15 @@ export function declaredPlane(
       }
       continue;
     }
-    area.positions.push(...s.positions);
+    pushAll(area.positions, s.positions);
     // Its top cap alone.
     for (let i = 0; i < s.indices.length; i += 3) {
       const t = s.indices.slice(i, i + 3);
-      if (t.every((k) => s.positions[3 * k + 1] === z)) area.indices.push(...t.map((k) => base + k));
+      if (t.every((k) => s.positions[3 * k + 1] === z))
+        pushAll(
+          area.indices,
+          t.map((k) => base + k),
+        );
     }
   }
   return { z, area };

@@ -5400,6 +5400,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每条先有改前失败的例子；没有这些情形的模型逐字节不变。
 
+**完成记录（2026-12-25，读数）。** `storeyTrim` 暂不设上限：元素数已封顶。4 核云端机器上，4,900 扇门、每墙 50 扇时 `buildMesh` 1.3 秒，其中 `storeyTrim` 0.9 秒；2,498 扇同在一面墙上 1.1 秒和 0.7 秒，4,996 扇 5.3 秒和 4.6 秒；4,995 道花园墙 1.0 秒和 8 毫秒。`splitTJunctions` 随单个房间的角点数平方增长：5,000 角点 0.78 秒里占 0.68 秒，10,000 角点 2.4 秒里占 2.1 秒。后续由 RM9.570 做。
+
 <a id="rm9-524"></a>
 
 ### RM9.524 · `fix` 把循环或组件里的每扇门窗叠到同一处 — `todo` · **P1** · 0.5 日 · opus · 依赖无
@@ -5465,6 +5467,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 - 长测试提示的测试从文件收集时就开始记录输出，Windows 很慢时会把真的提示也算进去：那条测试开头先清空（`test/early-tests.test.ts:570-587`）。
 - 有文件与 `main` 冲突时，守卫读的是 `main` 的版本，评论却可能改成“现在通过”（`scripts/new-guards.mjs:212-216`）：有冲突就不改评论。
 - 只差大小写的两个文件，报告只查第一个路径的作者，可能把成员的问题算到 `main` 头上（`scripts/early-tests.mjs:299-304`）：两个路径都查。
+
+另两处（#2410 评审）：`test/ci-push-range.test.ts:334-420` 在 bash 里跑的用例仍用默认 5 秒；`test/dist-fresh.test.ts:23-30` 的 `beforeEach` 跑 `git init`，不受 `describe` 的时限管。
 
 **验收。** 每条先有改前失败的测试。
 
@@ -5553,6 +5557,61 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 `src/analyze/occupancy.ts:321-329` 为每个入口扫两遍房间网格，双扇门现在扫三次，已经慢的图最多慢三倍。只看够得着的那几格（341 mm 内）。同时把 `W_PATH_TOO_NARROW` 的提示在只剩窄扇时也指出是哪扇门（`src/lint/rules/circulation-facts.ts:636`、`:692-694`）。
 
 **验收。** 结果逐字节不变，只有第二条的提示变；大房间多门的方案给出前后时间。
+
+<a id="rm9-542"></a>
+
+### RM9.542 · 文档里九处与 1.77.0 实际不符的说法 — `todo` · P2 · 0.5 日 · opus · 依赖无
+
+2026-12-25 用发布版跑遍 174 个完整示例、320 个诊断条目和约 130 条命令找到，每条都重现过：
+
+1. `compile -f txt` 会写出 `plan.txt`，不会把文字平面图打到标准输出（`docs-site/guide.md:60`、`docs-site/agents.md:106-107`）：改成 `-f txt -o -` 或 `preview --ascii`；多层图还要 `--level <n>`。`skills/` 与 `plugins/` 里的同一句等 Claude 目录申诉结束后再改，记在这里。
+2. `docs/language-reference.md:1939-1941` 说 `room polygon` 的弧边不支持，其实支持（同文件 1802 行起）：删掉那句。
+3. 从北或西进入的楼梯：`:2787-2789` 教人对调尺寸，结果是 `E_VERT_SIZE`；改成放进组件再 `mirror y`（横跑用 `mirror x`），与 `spec.llm.md:83` 一致。
+4. `docs-site/examples.md:719-720` 说教室示例通过无障碍检查，实际有 `W_WC_SIDE_CLEARANCE`（425，需 450 mm）：把 `examples/classroom-block.arch:101` 的坐便器移 25 mm，锁定值先列出。
+5. `docs/analysis.md:65`、`:345`、`:348`、`:353` 的 studio 数字过时：窗朝 W，浴室 4200 mm / 2.04，卧室到浴室 4600 mm / 1.3。
+6. `docs-site/examples.md:593-594` 图书馆：公共区 10 间 973.06 m²，员工区 2 间 197.5 m²。
+7. 花园住宅的地面：15 块，11 种里的 9 种（`docs/language-reference.md:3709`、`docs-site/examples.md:208-209`）。
+8. `docs/analysis.md:1208` 应为 25 of 27；`docs-site/examples.md:357` 应为 41 件家具。
+9. `docs-site/agents.md:139-140` 与 `llms.txt:123-124` 缺退出码 4（源码已变，重读再改）。`skills/`、`plugins/`、`llms-full.txt` 与 `scripts/gen-llms-full.ts:128` 也漏了它，等 Claude 目录申诉结束后一起改，记在这里。
+
+**验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
+
+<a id="rm9-543"></a>
+
+### RM9.543 · 改造方案：拆掉的墙留下的通道算错 — `todo` · P1 · 1 日 · opus · 依赖无
+
+用 1.77.0 重现（2026-12-25）。都出自 `src/analyze.ts:583-630` 的 `openRunsOf`：
+
+- **新墙补在原位，仍算 4 米宽的通道。** 拆旧隔墙、在同一条线上砌新墙、没有门：卧室其实封死了，`describe()` 却说能到，`validate --strict` 通过。每段要减去同一条线上还立着的墙。
+- **净宽从中线量到中线。** 900 mm 宽的走道两侧墙厚 300，实际只剩 600，报 900，`W_PATH_TOO_NARROW` 不出。量到仍立着的墙面。
+- **拆掉的弧墙仍把两间房隔开**（`:591` 跳过弧）：报 `W_ROOM_DISCONNECTED`。弧墙也给一条连接。
+
+**验收。** 每条先有改前失败的例子；没有 `status demolish` 的方案逐字节不变；语料里变动的行先列出。
+
+<a id="rm9-544"></a>
+
+### RM9.544 · `dims auto` 量到了拆掉的墙 — `todo` · P1 · 0.5 日 · opus · 依赖无
+
+400 mm 的旧外墙换成 200 mm：总尺寸标 8300，应为 8200（同一张图上的 `dim faces` 与 `bbox_outer` 都是 8200），门窗链也跟着错；`dims auto walls` 会在拆掉的隔墙处断开。语言参考写的是“图纸量的是拆除之后的方案”。`src/scene-build.ts:1334` 的 `drawnView(plan)` 传给了 `synthDims`（`:1611`），应传只含现存与新墙的方案；拆掉的墙的墙厚标注单独判断并写明。
+
+**验收。** 总尺寸与 `bbox_outer`、`dim faces` 相等的测试；没有拆除的方案逐字节不变。
+
+<a id="rm9-545"></a>
+
+### RM9.545 · 弧墙旁的两处误报：门的墙垛、靠墙的洁具 — `todo` · P2 · 1 日 · opus · 依赖无
+
+- 弧墙两端碰到一面墙，中间离它很远，两端之间的门却被拒（`E_OPENING_NIB`，没有图），用墙编号写的门得到假的 `W_OPENING_AT_JUNCTION`。`src/opening-junctions.ts:119-141` 把弧的两端合成一段，应每端各一段。
+- 圆形卫生间里没有一个位置能让洁具算“靠墙”：`isAgainstWall`（`src/analyze.ts:1277`）用了跳过弧的查找（`src/fixture-orientation.ts:218`）。后面两角都在弧墙面的容差内就算靠墙；推导朝向的规则不变。先查 backlog 5.6 与 3.15。
+
+**验收。** 真的站在门洞里的弧端仍报；直墙方案逐字节不变。
+
+<a id="rm9-546"></a>
+
+### RM9.546 · `impact` 对镜像和 `clear` 的改动说“没有变化” — `todo` · P2 · 0.25 日 · opus · 依赖 RM9.509
+
+家具加上 `mirror` 或改 `clear front`，`impact` 报 `Changed (0): none`，带 `--lock` 时同一份报告却说锁定的家具变了。`src/id-deltas.ts:59` 的 `keyOf` 去掉了所有带下划线的字段，这两项正好存成 `_mirror`、`_clear`。把它们加进家具的指纹，再查一遍别的元素有没有同类字段被漏掉。
+
+**验收。** 每个作者能写的子句改一次，`impact` 都有一行，或在 `coverage.not_read` 里写明。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无

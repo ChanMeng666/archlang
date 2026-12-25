@@ -28,6 +28,7 @@ import { wordSpanOf } from "./id-spans.js";
 import { chargeSteps, currentSteps, spelling } from "./expr.js";
 import { fixesFrom, idSpellingFix } from "./fix-producers.js";
 import { rectLabelOutsideDiag } from "./elements/room.js";
+import { alignOffset, relativeAt } from "./rel-place.js";
 import type { RelConstraint, RRoom } from "./ir.js";
 import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from "./room-tiling.js";
 
@@ -65,50 +66,9 @@ function placedNote(r: RelRoom, room: RRoom | undefined, placeOf: PlaceOf | unde
   return { span, message };
 }
 
-/**
- * Cross-axis alignment offset. For horizontal placement (`right-of`/`left-of`)
- * the cross axis is vertical (`top`/`middle`/`bottom`); for vertical placement
- * (`below`/`above`) it is horizontal (`left`/`center`/`right`). `center`≡`middle`.
- * The default and any axis-mismatched edge fall back to the leading edge.
- */
-function alignOffset(
-  start: number,
-  refExtent: number,
-  ownExtent: number,
-  align: string | undefined,
-  axis: "v" | "h",
-): number {
-  const trailing = axis === "v" ? "bottom" : "right";
-  if (align === trailing) return start + refExtent - ownExtent;
-  if (align === "middle" || align === "center") return start + (refExtent - ownExtent) / 2;
-  return start; // leading edge (`top`/`left`) or unspecified
-}
-
 /** Compute and assign `room.at` from its (already-placed) reference room. */
 function place(room: RelRoom, ref: RRoom, snapPt: (p: Point) => Point): void {
-  const { dir, gap } = room._rel;
-  const align = room._rel.align;
-  let x: number;
-  let y: number;
-  switch (dir) {
-    case "right-of":
-      x = ref.at.x + ref.size.w + gap;
-      y = alignOffset(ref.at.y, ref.size.h, room.size.h, align, "v");
-      break;
-    case "left-of":
-      x = ref.at.x - room.size.w - gap;
-      y = alignOffset(ref.at.y, ref.size.h, room.size.h, align, "v");
-      break;
-    case "below":
-      x = alignOffset(ref.at.x, ref.size.w, room.size.w, align, "h");
-      y = ref.at.y + ref.size.h + gap;
-      break;
-    case "above":
-      x = alignOffset(ref.at.x, ref.size.w, room.size.w, align, "h");
-      y = ref.at.y - room.size.h - gap;
-      break;
-  }
-  room.at = snapPt({ x, y });
+  room.at = snapPt(relativeAt(room._rel.dir, ref, room.size, room._rel.gap, room._rel.align));
 }
 
 /** The side of a reference a relational clause reads. */
@@ -120,8 +80,9 @@ const SIDE_OF: Readonly<Record<RelConstraint["dir"], SideWord>> = {
 };
 
 /**
- * `place` against one run of a polygon reference: the closed form of `place`, with the run for the
- * rectangle's side. The rectangle's arithmetic above stays as it is, operand for operand.
+ * `place` against one run of a polygon reference: the closed form of `relativeAt`
+ * (`src/rel-place.ts`), with the run for the rectangle's side. The rectangle's arithmetic there
+ * stays as it is, operand for operand.
  */
 function placeOnRun(room: RelRoom, run: EdgeLine, snapPt: (p: Point) => Point): void {
   const { dir, gap } = room._rel;

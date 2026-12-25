@@ -8,6 +8,7 @@
  * sand3d, programs/tufted_chair.py (Apache-2.0). The tables and mesh construction here are ours.
  */
 import type { MaterialSlot } from "../materials.js";
+import { pushAll } from "../many.js";
 
 /** A section's shape inside its box. A plain box needs no fields. */
 export interface SectionShape {
@@ -276,12 +277,12 @@ export function tableSeats(
   const cw = snap64(band * 0.9);
   const out: Part[] = [];
   const zSide = (x: number): void => {
-    out.push(...chair({ x0: x - cw / 2, x1: x + cw / 2, z0: -hd, z1: -hd + band }, "-z"));
-    out.push(...chair({ x0: x - cw / 2, x1: x + cw / 2, z0: hd - band, z1: hd }, "+z"));
+    pushAll(out, chair({ x0: x - cw / 2, x1: x + cw / 2, z0: -hd, z1: -hd + band }, "-z"));
+    pushAll(out, chair({ x0: x - cw / 2, x1: x + cw / 2, z0: hd - band, z1: hd }, "+z"));
   };
   const xSide = (z: number): void => {
-    out.push(...chair({ x0: -hw, x1: -hw + band, z0: z - cw / 2, z1: z + cw / 2 }, "-x"));
-    out.push(...chair({ x0: hw - band, x1: hw, z0: z - cw / 2, z1: z + cw / 2 }, "+x"));
+    pushAll(out, chair({ x0: -hw, x1: -hw + band, z0: z - cw / 2, z1: z + cw / 2 }, "-x"));
+    pushAll(out, chair({ x0: hw - band, x1: hw, z0: z - cw / 2, z1: z + cw / 2 }, "+x"));
   };
   if (round) {
     zSide(0);

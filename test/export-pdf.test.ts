@@ -499,6 +499,123 @@ describe("PDF export", () => {
   });
 
   // -------------------------------------------------------------------------
+  // The page is the SVG's drawing (card RM9.535).
+
+  describe("line types, unpainted shapes and the page limit (card RM9.535)", () => {
+    const REMODEL = `plan "P1" {
+  units mm
+  legend
+  axes {
+    x at 0, 8000
+  }
+  room id=a at (0,0) size 4000x3000 label "A"
+  room id=b at (4000,0) size 4000x3000 label "B"
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,3000) (0,3000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+  wall id=old partition thickness 100 status demolish { (2000,0) (2000,3000) }
+  opening id=o on p at 1500 width 1200
+  door id=d on w at 1000 width 900 hinge left swing in
+}`;
+
+    type Path = { pts: number[][]; paint: string; dash: number[] };
+    /** Every path the page draws: its points, the operator that ends it and the dash it is drawn with. */
+    const drawnPaths = (ops: string): Path[] => {
+      const out: Path[] = [];
+      let dash: number[] = [];
+      let pts: number[][] = [];
+      for (const line of ops.split("\n")) {
+        const words = line.split(" ");
+        const op = words.at(-1)!;
+        if (op === "d") dash = line.slice(1, line.indexOf("]")).split(" ").filter(Boolean).map(Number);
+        else if (op === "m" || op === "l") pts.push(words.slice(0, 2).map(Number));
+        else if (["S", "s", "f", "f*", "B", "B*", "b", "b*", "n"].includes(op)) {
+          out.push({ pts, paint: op, dash });
+          pts = [];
+        }
+      }
+      return out;
+    };
+    const near = (a: readonly number[], b: readonly number[]): boolean =>
+      a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 0.006);
+    const xy = (p: { x: number; y: number }): number[] => [p.x, p.y];
+    const isRing = (path: Path, ring: readonly { x: number; y: number }[]): boolean =>
+      near(path.pts.flat(), ring.flatMap(xy));
+
+    it("draws every line type with the dash the SVG gives it: a demolished wall, its swatch, an axis", async () => {
+      const { svg, errors, scene: s } = compile(REMODEL, { noCache: true });
+      expect(errors).toEqual([]);
+      const paths = drawnPaths(pageOps(await toPdf(s!)));
+      const inSvg = [...svg.matchAll(/stroke-dasharray="([^"]*)"/g)].map((m) => m[1]!.split(" ").map(Number));
+      const typed = s!.nodes.filter((n) => n.lineType && n.lineType !== "continuous");
+      for (const layer of ["wallFill", "annotations", "axes"]) expect(typed.map((n) => n.layer)).toContain(layer);
+      expect(inSvg).toHaveLength(typed.length);
+      const dashed = paths.filter((q) => q.dash.length > 0 && q.paint === "S");
+      expect(dashed).toHaveLength(typed.length);
+      // As many paths of each dash on the page as in the SVG.
+      const sorted = (d: number[][]) => d.map((v) => v.map((x) => x.toFixed(1)).join(" ")).sort();
+      expect(sorted(dashed.map((q) => q.dash))).toEqual(sorted(inSvg));
+      // The demolished wall itself, by its own outline.
+      const wall = typed.find((n) => n.layer === "wallFill")!.prim as { loops: { x: number; y: number }[][] };
+      expect(dashed.some((q) => near(q.pts[0]!, xy(wall.loops[0]![0]!)))).toBe(true);
+    });
+
+    it("draws a dash of no length solid, as the SVG does, where pdfkit would refuse it", async () => {
+      for (const [body, dashes] of [
+        ["theme { lineWeight 0 }\n  axes { x at 0, 4000 }", 0],
+        ["axes { x at 0, 4000 }", 2],
+      ] as const) {
+        const src = `plan "Z" {\n  ${body}\n  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n}`;
+        const { scene: s, errors } = compile(src, { noCache: true });
+        expect(errors).toEqual([]);
+        const paths = drawnPaths(pageOps(await toPdf(s!)));
+        expect(paths.length).toBeGreaterThan(2);
+        expect(paths.filter((q) => q.dash.length > 0)).toHaveLength(dashes);
+      }
+    });
+
+    it.each([
+      ["a door, a cased opening and straight walls", REMODEL],
+      ["a pocket door and a curved wall", RICH],
+    ])("draws nothing for a shape neither filled nor stroked: no box across a doorway (%s)", async (_, src) => {
+      const s = compile(src, { noCache: true }).scene!;
+      const rings = (painted: boolean) =>
+        s.nodes.flatMap((n) =>
+          (n.layer === "doors" || n.layer === "openings") &&
+          n.prim.t === "polygon" &&
+          (n.paint.stroke !== undefined || n.paint.fill !== "none") === painted
+            ? [n.prim.pts]
+            : [],
+        );
+      expect(rings(false).length).toBeGreaterThan(1);
+      expect(rings(true).length).toBeGreaterThan(0);
+      const paths = drawnPaths(pageOps(await toPdf(s)));
+      const stroked = paths.filter((q) => q.paint !== "n");
+      for (const ring of rings(false)) expect(stroked.filter((q) => isRing(q, ring))).toEqual([]);
+      // A leaf, which is painted, is still there.
+      for (const ring of rings(true)) expect(stroked.some((q) => isRing(q, ring))).toBe(true);
+    });
+
+    it("shrinks a page past 14,400 pt whole, and leaves one at the limit as it was", async () => {
+      const big = compile(`plan "Big" { room id=r at (0,0) size 30000x12000 label "Hall" }`, { noCache: true }).scene!;
+      expect(big.width).toBeGreaterThan(14_400);
+      const pdf = await toPdf(big);
+      const [w, h] = mediaBox(pdf);
+      expect(Math.max(w, h)).toBeCloseTo(14_400, 3);
+      expect(w / h).toBeCloseTo(big.width / big.height, 6);
+      // The drawing shrinks with its page: one scale under everything.
+      const scales = [...pageOps(pdf).matchAll(/^(\S+) 0 0 (\S+) 0 0 cm$/gm)].map((m) => Number(m[1]));
+      expect(scales).toContainEqual(expect.closeTo(14_400 / big.width, 5));
+
+      // One point under, at and over the limit, on the same drawing.
+      const s = sceneOf(ROOM);
+      const sized = async (width: number) => mediaBox(await toPdf({ ...s, width }));
+      expect(await sized(14_399)).toEqual([14_399, s.height]);
+      expect(await sized(14_400)).toEqual([14_400, s.height]);
+      expect((await sized(14_401))[0]).toBeCloseTo(14_400, 3);
+    });
+  });
+
+  // -------------------------------------------------------------------------
   // Multi-page / `level` fan-out.
 
   // -------------------------------------------------------------------------

@@ -86,6 +86,10 @@ for (const [body, id, reason, code] of targets) {
     const source = plan(body);
     const result = edit(source, source, { ...request, room: id });
     rejected(result, reason);
+    // The one bare reason a caller could not act on says what can be edited (RM9.548); the rest are as they were.
+    expect("error" in result && result.error).toBe(
+      reason === "unsupported-shape" && "only a rectangle with its own `at` and `size` can be edited",
+    );
     if (code) {
       expect(result).toMatchObject({ side: "parent" });
       if (!result.ok) expect(result.diagnostics).toContainEqual(expect.objectContaining({ code }));

@@ -19,7 +19,8 @@ import {
   slabRegion,
 } from "../src/mesh/slab.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
-import type { Assumption, Floor, Polygon } from "../src/scene3d/types.js";
+import { withFlight } from "../src/scene3d/steps.js";
+import type { Assumption, Floor, OutdoorSteps, Polygon } from "../src/scene3d/types.js";
 
 /** What `cutUnder` is really given: the corners of each cut's polygon and region. */
 const given = vi.hoisted(() => ({
@@ -571,4 +572,18 @@ it("a slab cut under a carried roof is paid for with the corners that lie on one
   }
   expect(given.cuts.some(({ least, edges }) => least > edges ** 2)).toBe(true);
   for (const { least, paid } of given.cuts) expect(paid).toBeGreaterThanOrEqual(least);
+});
+
+describe("a ring longer than an engine's argument limit (RM9.523)", () => {
+  it("has its reach with steps read without a RangeError", () => {
+    const n = 300_000;
+    const outer = Array.from({ length: n }, (_, i): Pt => [i, i % 2]);
+    const steps = { side: "bottom", risers: 2, run: 300 } as OutdoorSteps;
+    expect(withFlight({ outer }, steps).outer).toEqual([
+      [0, 0],
+      [n - 1, 0],
+      [n - 1, 301],
+      [0, 301],
+    ]);
+  });
 });

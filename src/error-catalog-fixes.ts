@@ -250,6 +250,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   W_IMPORT_DROPPED: "Read the report (`--json`). Add what matters by hand in the `.arch` file (a `furniture` piece, a `dim`, a stair), or accept the loss: none of these changes the walls, rooms and openings the checks read.",
   W_IMPORT_EMPTY_FILE: "Draw in the module's plan body, or import one of its named components with `import \"<file>\": <name>`.",
   W_IMPORT_SECTION: "Write a `section` of the same name in this plan, at this plan's coordinates (the module can keep its own), or import a named component with `import \"<file>\": <name>`.",
+  W_JSON_UNKNOWN_KEY: "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.",
   W_KEEP_VIOLATED: "Edit the source so the keep holds (move what it names, or derive it from the rooms so it follows them), or remove the keep if the relation no longer applies. There is no machine fix: which side follows is a design decision.",
   W_LABEL_LIMIT: "Draw fewer rooms on the storey, or split it into storeys; past the plan's cap, draw fewer storeys.",
   W_LABEL_PIECE_MISSING: "Add the piece; the hint quotes statements checked together, clear of the room's walls, doors and furniture, when they fit. If the room is not meant to hold it, change the label. There is no machine fix: where the piece goes is a design decision.",

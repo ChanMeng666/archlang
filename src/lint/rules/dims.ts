@@ -54,6 +54,7 @@ import { textWidth } from "../../text-metrics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingName, wallPhrase } from "../element-phrases.js";
 import { capFirst } from "../../naming.js";
+import { unfitForAll } from "../fix-for-all.js";
 
 export const dimInside: LintRule = {
   name: "dim-inside",
@@ -75,6 +76,8 @@ export const dimInside: LintRule = {
 
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
+    const swapClears = (dm: RDim): boolean => dimReadsInside(dm, box) && !dimReadsInside(dimSwapped(dm), box);
+    const drawnBy = byStatement(dims);
     for (const dm of dims) {
       if (!dm.span || dm.offset === 0) continue;
       // One warning per SOURCE statement: a dim inside a `for` loop resolves many
@@ -95,7 +98,9 @@ export const dimInside: LintRule = {
       // geometry, is what `dimSwapFix` withholds the edit on, and it is what the hint
       // must agree with: advising a swap that cannot help would be false either way.
       const swapHelps = !dimReadsInside(dimSwapped(dm), box);
-      out.push({
+      // The edit swaps every dimension the statement draws, so each must need it (RM9.538).
+      const drawn = drawnBy.get(key)!;
+      const d: Diagnostic = {
         severity: "warning",
         code: "W_DIM_INSIDE",
         ...ctx.at(dm),
@@ -107,7 +112,9 @@ export const dimInside: LintRule = {
             : "This dimension runs THROUGH the building, so neither endpoint order puts its line outside — swapping or negating the offset only mirrors it to the other interior side. Measure along a facade instead, or raise the `offset` until the line clears the plan; leave the warning if the interior dimension is deliberate.",
         ],
         ...fixesFrom(dimSwapFix(dm, box)),
-      });
+      };
+      if (d.fixes && !drawn.every(swapClears)) unfitForAll.set(d, "they do not all need the same edit");
+      out.push(d);
     }
     return out;
   },
@@ -167,17 +174,30 @@ export const dimOverlap: LintRule = {
     const step = CHAIN_STEP * dimFont;
 
     const bands = dims.filter(hasDrawnBand).map((dm) => band(dm, dimFont));
+    // The boxes first, as most pairs are far apart: along the line a band ends at `half`, and across it
+    // within `back + fore`.
+    const slack = 2 * (back + fore) + 1;
+    const near = (a: Band, b: Band): boolean =>
+      Math.abs(a.mid.x - b.mid.x) <= a.halfX + b.halfX + slack &&
+      Math.abs(a.mid.y - b.mid.y) <= a.halfY + b.halfY + slack;
+    const meet = (a: Band, b: Band): boolean => near(a, b) && parallel(a, b) && collide(a, b, back, fore);
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
+    const drawnBy = byStatement(dims);
+    /** The first dimension each one is drawn over. */
+    const over = new Map<RDim, Band>();
+    /** The reports whose fix may bump several dimensions, held until every pair is read. */
+    const bumps: { d: Diagnostic; later: Band; offset: number }[] = [];
     for (let i = 0; i < bands.length; i++) {
       for (let j = i + 1; j < bands.length; j++) {
         const a = bands[i]!;
         const b = bands[j]!;
-        if (a.key === b.key || !parallel(a, b) || !collide(a, b, back, fore)) continue;
+        if (a.key === b.key || !meet(a, b)) continue;
         // Report on the LATER source statement and bump THAT one: the first-written
         // dimension keeps the inner tier, which is the order an author reads them in.
         const later = b.at >= a.at ? b : a;
         const other = later === b ? a : b;
+        if (!over.has(later.dm)) over.set(later.dm, other);
         if (seen.has(later.report)) continue;
         seen.add(later.report);
         // Every offset below is quoted or written in its statement's OWN source. A frame
@@ -187,7 +207,7 @@ export const dimOverlap: LintRule = {
         const sLater = offsetSign(ctx, later.dm);
         const sOther = offsetSign(ctx, other.dm);
         const newOffset = sLater === null ? null : retier(later, other, { back, fore, step }, sLater);
-        out.push({
+        const d: Diagnostic = {
           severity: "warning",
           code: "W_DIM_OVERLAP",
           ...ctx.at(later.dm),
@@ -203,8 +223,71 @@ export const dimOverlap: LintRule = {
             ? { relatedSpans: [{ ...ctx.at(other.dm), span: other.span, message: "overlaps this dimension" }] }
             : {}),
           ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
-        });
+        };
+        out.push(d);
+        if (d.fixes) bumps.push({ d, later, offset: newOffset! });
       }
+    }
+    // One `offset` bumps every dimension the statement draws (RM9.538): right only where each of them
+    // needs that same offset, and at it stands clear of every other statement's dimension and of any
+    // sibling it did not meet before. Another storey's or placement's are not seen here, so a
+    // statement that draws one is read too, unless nothing else can draw from it.
+    const size = { back, fore, step };
+    const bumped = (b: Band, offset: number): Band | null => {
+      const sign = offsetSign(ctx, b.dm);
+      return sign === null ? null : band({ ...b.dm, offset: sign * offset }, dimFont);
+    };
+    const bandOf = new Map(bands.map((b) => [b.dm, b]));
+    // The one offset every report of a statement asks for, `null` where they differ. Those fixes are not
+    // the same, so `reconcileSharedFixes` drops them unread: a statement is moved to one offset at most.
+    const asked = new Map<string, number | null>();
+    for (const { later, offset } of bumps)
+      asked.set(
+        later.key,
+        (asked.get(later.key) ?? offset) === offset && asked.get(later.key) !== null ? offset : null,
+      );
+    // A statement's bands as that offset would leave them, with how far each goes, and every other
+    // statement's: built once however many placements report it.
+    const reads = new Map<string, { siblings: Moved[]; others: Band[] }>();
+    const readOf = (key: string, offset: number): { siblings: Moved[]; others: Band[] } => {
+      let r = reads.get(key);
+      if (!r) {
+        r = { siblings: [], others: [] };
+        for (const was of bands) {
+          const now = was.key === key ? bumped(was, offset) : null;
+          if (now) r.siblings.push({ was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y });
+          else if (was.key !== key) r.others.push(was);
+        }
+        reads.set(key, r);
+      }
+      return r;
+    };
+    for (const { d, later, offset } of bumps) {
+      if (asked.get(later.key) === null) continue;
+      const drawn = drawnBy.get(later.report)!;
+      if (drawn.length === 1 && later.dm._instance === undefined && (ctx.building.storeyCount ?? 1) <= 1) continue;
+      const needs = (dm: RDim): boolean => {
+        const other = over.get(dm);
+        const sign = offsetSign(ctx, dm);
+        return other !== undefined && sign !== null && retier(bandOf.get(dm)!, other, size, sign) === offset;
+      };
+      if (!drawn.every(needs)) {
+        unfitForAll.set(d, "they do not all need the same edit");
+        continue;
+      }
+      const { siblings, others } = readOf(later.key, offset);
+      const clears = (dm: RDim): boolean => {
+        const own = siblings.find((m) => m.was.dm === dm)!;
+        if (others.some((b) => meet(own.now, b))) return false;
+        // Two that go the same way as far stand to each other as they did.
+        return siblings.every(
+          (m) =>
+            (Math.abs(m.dx - own.dx) < FLOAT_EPS_MM && Math.abs(m.dy - own.dy) < FLOAT_EPS_MM) ||
+            !meet(own.now, m.now) ||
+            meet(own.was, m.was),
+        );
+      };
+      if (!drawn.every(clears)) unfitForAll.set(d, "that edit would draw one of them over another dimension");
     }
     return out;
   },
@@ -361,7 +444,7 @@ export function readDimText(
  * be right at some and wrong at others. The fix ({@link dimTextFix}) is offered only when the
  * text is a single literal and the statement draws this one element, since one rewrite of a
  * statement drawn at several spans cannot be right for all of them (`reconcileSharedFixes`
- * applies the same reasoning to `place`d instances).
+ * asks the same across storeys and placements).
  */
 export const dimTextMismatch: LintRule = {
   name: "dim-text-mismatch",
@@ -427,6 +510,17 @@ function hasDrawnBand(dm: RDim): boolean {
   return !!dm.span && dm.offset !== 0 && length(sub(dm.to, dm.from)) > 0;
 }
 
+/** Float noise on how far a dimension moves, mm. */
+const FLOAT_EPS_MM = 1e-6;
+
+/** A band before and after the bump, and how far its line goes. */
+interface Moved {
+  was: Band;
+  now: Band;
+  dx: number;
+  dy: number;
+}
+
 /** One dim's drawn band: the frame of its measured segment, the midpoint of the drawn
  *  line, and how far the band runs along that line either side of the midpoint. */
 interface Band {
@@ -451,6 +545,9 @@ interface Band {
   mid: Point;
   /** Half the along-axis extent about `mid`. */
   half: number;
+  /** What `half` spans of each plan axis. */
+  halfX: number;
+  halfY: number;
 }
 
 function band(dm: RDim, dimFont: number): Band {
@@ -467,6 +564,7 @@ function band(dm: RDim, dimFont: number): Band {
   // passes as its `fmt`. The `dims auto` stagger decision reads the same helper, so this
   // rule and the renderer never disagree about what collides.
   const label = dm.text ?? fmt2(len);
+  const half = Math.max(len, textWidth(label, dimFont)) / 2;
   return {
     dm,
     span,
@@ -477,14 +575,17 @@ function band(dm: RDim, dimFont: number): Band {
     n,
     m,
     mid,
-    half: Math.max(len, textWidth(label, dimFont)) / 2,
+    half,
+    halfX: half * Math.abs(u.x),
+    halfY: half * Math.abs(u.y),
   };
 }
 
 /**
  * The codes these rules raise at most ONCE per statement per placement, not once per
  * resolved element: the unit `reconcileSharedFixes` (`src/lint.ts`) counts a shared
- * statement's raisers in.
+ * statement's raisers in. Where one placement draws several (a loop, a component called twice),
+ * the rule itself asks that they all need the edit, and files `unfitForAll` when they do not.
  */
 export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INSIDE", "W_DIM_OVERLAP"]);
 
@@ -499,6 +600,18 @@ export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INS
 function reportKey(dm: RDim): string {
   const stmt = `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
   return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
+}
+
+/** The dims each {@link reportKey} draws. */
+function byStatement(dims: readonly RDim[]): Map<string, RDim[]> {
+  const out = new Map<string, RDim[]>();
+  for (const dm of dims) {
+    if (!dm.span) continue;
+    const g = out.get(reportKey(dm));
+    if (g) g.push(dm);
+    else out.set(reportKey(dm), [dm]);
+  }
+  return out;
 }
 
 /** Are the two measured segments parallel (either direction)? Both vectors are unit, so

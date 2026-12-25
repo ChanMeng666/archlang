@@ -105,6 +105,8 @@ export interface Args {
   format?: string;
   write?: boolean;
   json?: boolean;
+  /** `--json=brief`: (compile) the `--json` result without its `summary`. */
+  jsonBrief?: boolean;
   quiet?: boolean;
   force?: boolean;
   profile?: string;
@@ -133,6 +135,8 @@ export interface Args {
   ascii?: boolean;
   /** `--review`: (preview) render the review sheet: access graph, ringed warnings, legend, close-ups. */
   review?: boolean;
+  /** `--combine-levels`: (compile/preview) every storey side by side in one picture (`src/cli/combine-levels.ts`). */
+  combineLevels?: boolean;
   /** `--cols <n>`: target grid width for the `txt` / `--ascii` text renderer. */
   cols?: number;
   /** `--charset unicode|ascii`: glyph set for the text renderer (default unicode). */
@@ -205,6 +209,12 @@ export interface Args {
   theme?: string;
   /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
   importRoot?: string;
+  /** `--template <name>`: (new) the shipped plan to write; `""` when no value follows the flag. */
+  template?: string;
+  /** `--list`: (new) print the template names instead of writing one. */
+  listTemplates?: boolean;
+  /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
+  checkUpdates?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
   /** Value-taking flags given more than once (the last value stands): `edit` refuses them. */
@@ -225,6 +235,9 @@ export interface FlagSpec {
   /** A string flag that may be given more than once: each value joins the earlier ones as a
    * comma list (`--overlay headroom --overlay woflv` is `--overlay headroom,woflv`). */
   repeatable?: true;
+  /** A boolean flag's written forms, `--flag=<word>`, by the command that takes them: the flag itself
+   * is set, and the named field with it. Any other `=<word>` stays an unknown flag. */
+  forms?: Record<string, Record<string, keyof Args>>;
 }
 
 /**
@@ -287,12 +300,13 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--feedback": { key: "feedback", kind: "boolean" },
   "--ascii": { key: "ascii", kind: "boolean" },
   "--review": { key: "review", kind: "boolean" },
+  "--combine-levels": { key: "combineLevels", kind: "boolean" },
   "--install": { key: "install", kind: "boolean" },
   "--unsafe": { key: "unsafe", kind: "boolean" },
   "--dry-run": { key: "dryRun", kind: "boolean" },
   "--backup": { key: "backup", kind: "boolean" },
   "--write": { key: "write", kind: "boolean" },
-  "--json": { key: "json", kind: "boolean" },
+  "--json": { key: "json", kind: "boolean", forms: { compile: { brief: "jsonBrief" } } },
   "--quiet": { key: "quiet", kind: "boolean" },
   "-q": { key: "quiet", kind: "boolean" },
   "--force": { key: "force", kind: "boolean" },
@@ -304,6 +318,9 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
+  "--template": { key: "template", kind: "string", valueRequired: true },
+  "--list": { key: "listTemplates", kind: "boolean" },
+  "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 
 /** `--help`/`-h` is accepted by every command and handled inside {@link parseArgs}. */
@@ -315,9 +332,11 @@ const flagNames = (flags: readonly ManifestFlag[]): string[] =>
 /** The global flags every command tolerates (`--json`/`--quiet`), from the manifest. */
 const GLOBAL_FLAG_NAMES: readonly string[] = flagNames(buildManifest("0.0.0").globalFlags);
 
-/** Every flag token `command` accepts: its own flags + the global ones + help. */
+/** Every flag token `command` accepts: its own flags, the global ones, help, and the
+ * `--flag=<word>` forms it takes ({@link FlagSpec.forms}). */
 export function allowedFlags(command: ManifestCommand): string[] {
-  return [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  const names = [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  return names.flatMap((n) => [n, ...Object.keys(FLAG_KEYS[n]?.forms?.[command.name] ?? {}).map((w) => `${n}=${w}`)]);
 }
 
 /**
@@ -338,9 +357,18 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
     }
     // `--flag=value` is `--flag value`, for a flag that takes one: `--level=-1`. A word that was a
     // positional stays one, and a boolean flag has no value to give, so it stays an unknown flag.
+    // A form a boolean flag declares (`compile --json=brief`) is the one exception.
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
     const name = eq > 0 ? a.slice(0, eq) : a;
     const base = FLAG_KEYS[name];
+    if (eq > 0 && command && allowed?.has(a)) {
+      const field = base?.forms?.[command.name]?.[a.slice(eq + 1)];
+      if (base && field) {
+        bag[base.key] = true;
+        bag[field] = true;
+        continue;
+      }
+    }
     const spec = base && command ? (base.perCommand?.[command.name] ?? base) : base;
     if (spec && (!allowed || allowed.has(name)) && !(eq > 0 && spec.kind === "boolean")) {
       if (spec.kind === "boolean") bag[spec.key] = true;
@@ -581,9 +609,12 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
  * Convert Plan-JSON text (`--from-json`) to canonical `.arch` source. On a JSON
  * syntax error or a shape/kind problem, returns the error diagnostics (with the
  * partially-generated source, when any, so line/col projection still works);
- * on success returns the `.arch` string the compile pipeline then consumes.
+ * on success returns the `.arch` string the compile pipeline then consumes, and in `notes` the
+ * warnings about the JSON itself, which compiling that string cannot raise.
  */
-export function sourceFromJson(jsonText: string): { source: string } | { error: Diagnostic[]; generated?: string } {
+export function sourceFromJson(
+  jsonText: string,
+): { source: string; notes: Diagnostic[] } | { error: Diagnostic[]; generated?: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -592,7 +623,7 @@ export function sourceFromJson(jsonText: string): { source: string } | { error: 
   }
   const { source, diagnostics } = planFromJson(parsed);
   if (source === undefined || hasErrors(diagnostics)) return { error: diagnostics, generated: source };
-  return { source };
+  return { source, notes: diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY") };
 }
 
 export function defaultOut(input: string, format: Format): string {
@@ -844,6 +875,35 @@ export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, co
     io,
     command,
     `${given.join(", ")} cannot be combined with -f json — ${given.length === 1 ? "it changes" : "they change"} a drawing, and Plan JSON is the plan's model, not a drawing of it (drop ${given.length === 1 ? "it" : "them"})`,
+  );
+}
+
+/**
+ * `--combine-levels` with something it cannot mean: exit 3, for the reason {@link resolveView}
+ * gives. It joins the storeys' drawings into one SVG or PNG, so another format, one chosen storey,
+ * a `{level}` file name or a different picture (`--view`, `--review`, `--ascii`) contradicts it.
+ * Returns the exit code to stop with, or `undefined` to go on.
+ */
+export function refuseCombineLevels(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  if (!args.combineLevels) return undefined;
+  const clash = args.ascii
+    ? "--ascii"
+    : args.review
+      ? "--review"
+      : args.view !== undefined
+        ? "--view"
+        : args.level !== undefined
+          ? "--level"
+          : args.o?.includes(LEVEL_TOKEN)
+            ? `${LEVEL_TOKEN} in -o`
+            : format !== "svg" && format !== "png"
+              ? `-f ${format}`
+              : undefined;
+  if (clash === undefined) return undefined;
+  return usageErrorFor(
+    io,
+    command,
+    `--combine-levels cannot be combined with ${clash}: it draws every storey's plan in one ${command === "preview" ? "PNG" : "SVG or PNG"} file`,
   );
 }
 

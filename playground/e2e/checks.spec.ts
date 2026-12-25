@@ -184,12 +184,14 @@ test.describe("checks", () => {
       const item = items(page).nth(i);
       await expect(item).toHaveAttribute("data-n", String(m.n));
       await expect(item.locator("code")).toHaveText(m.code);
-      await expect(item).toContainText(m.message);
+      // The list sets the words in Markdown backticks in the source's type (card RM9.522).
+      const plain = (s: string) => s.replaceAll("`", "");
+      await expect(item).toContainText(plain(m.message));
       // The fix hint the diagnostic carries: its first hint, else its code's catalogued fix.
       const d = warnings.find((w) => w.code === m.code && w.message === m.message)!;
       const j = core.diagnosticToJson(CHECKS_PLAN, d);
       const fix = j.hints?.[0] ?? j.fix;
-      if (fix) await expect(item.locator(".checks-fix").first()).toHaveText(`Fix: ${fix}`);
+      if (fix) await expect(item.locator(".checks-fix").first()).toHaveText(`Fix: ${plain(fix)}`);
     }
     // The rings and their numbered tags on screen are the sheet's own groups, element for element.
     const shown = await page.evaluate(() => ({

@@ -8,6 +8,7 @@ import type { Mesh3D, MeshNode } from "../mesh/types.js";
 import { endElevation } from "./camera.js";
 import type { ReplayFacts } from "./strip.js";
 import { explodeLifts, type ReplayEvent, storeysOf, timeline } from "./timeline.js";
+import { pushAll } from "../many.js";
 
 export interface ReplayNode {
   key: string;
@@ -165,7 +166,7 @@ export function replayPayload(mesh: Mesh3D, opts: ReplayOptions): ReplayPayload 
       const start = indices.length;
       for (const s of g.shells) {
         const base = positions.length / 3;
-        positions.push(...s.positions);
+        pushAll(positions, s.positions);
         for (const i of s.indices) indices.push(base + i);
       }
       runs.push({ slot: g.slot, count: indices.length - start });
