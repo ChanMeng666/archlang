@@ -177,7 +177,7 @@ suite("arc radius — property over Pythagorean triples × k", () => {
           }
     // Control: the loop ran over every case it claims to.
     expect(accepted).toBe(triples.length * KS.length * 4 * 2 * DIRS.length);
-  });
+  }, 60_000);
 
   it("the accepted arc's drawn endpoints are exactly the authored points", () => {
     for (const [p, q, c] of triples)

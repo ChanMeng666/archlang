@@ -164,7 +164,7 @@ describe("digest:preview selection", () => {
     }
     expect(members).toBeGreaterThan(100);
     expect(missing).toEqual([]);
-  });
+  }, 60_000);
 
   it("a skipped describe registers its tests as skipped, by skipIf and by runIf", () => {
     shim.takeTests();

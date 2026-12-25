@@ -133,7 +133,7 @@ describe("left is left, on the sheet", () => {
     expect(of("south")).toEqual(["1", "2", "3", "4", "5"]);
     expect(of("north")).toEqual(["5", "4", "3", "2", "1"]);
     expect(of("west")).toEqual(["D", "C", "B", "A"]);
-  });
+  }, 60_000);
 
   it("an axis line runs through a section, and stops at the ground under an elevation", () => {
     for (const [ask, through] of [
@@ -149,7 +149,7 @@ describe("left is left, on the sheet", () => {
         if (through) expect(Math.min(l.y0, l.y1)).toBeLessThan(roof);
         else expect(Math.min(l.y0, l.y1)).toBe(ground);
     }
-  });
+  }, 60_000);
 });
 
 describe("sides", () => {

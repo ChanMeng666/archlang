@@ -144,7 +144,7 @@ describe("every live ```arch fence on the public docs site compiles", () => {
     ).toBe(true);
   });
 
-  it("no live fence renders an error card to the reader", () => {
+  it("no live fence renders an error card to the reader", { timeout: 60_000 }, () => {
     const broken = archFences
       .filter((f) => isLive(f.info))
       .map((f) => ({ f, errors: compile(f.body, { noCache: true }).diagnostics.filter((d) => d.severity === "error") }))

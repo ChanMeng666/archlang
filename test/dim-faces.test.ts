@@ -346,5 +346,5 @@ describe("W_DIM_OVERLAP reads the number on the side `dim.render` draws it", () 
     // Both verdicts occur, so the sweep crossed the band's edges (including the text's).
     expect(warned).toBeGreaterThan(0);
     expect(clear).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });

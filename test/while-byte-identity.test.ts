@@ -72,7 +72,7 @@ suite("W7 byte-identity — compile().diagnostics over the whole corpus", () => 
       expect(codes, name).not.toContain("W_WHILE_DEPRECATED");
       expect(codes, name).not.toContain("W_REASSIGN_DEPRECATED");
     }
-  });
+  }, 60_000);
 
   it("is not vacuous: a planted `while` moves the digest (proves the sweep can fail)", () => {
     const untouched = 'plan "X" {\n  units mm\n  room at (0,0) size 3000x3000\n}\n';

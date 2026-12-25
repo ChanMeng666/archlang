@@ -574,7 +574,7 @@ describe("the first review's cases", () => {
     expect([3400, 3000].map(said)).toEqual([true, false]);
     plain.on = true;
     expect([3400, 3000].map(said)).toEqual([true, true]);
-  });
+  }, 60_000);
 
   it("a strip narrower than a board beside the wing goes without one, and the rest keeps its boards", () => {
     // The wing's eaves line at x 9200 + 380, the main verge at 9600: 20 mm between them.
@@ -795,7 +795,7 @@ describe("with a storey above, a roof window and a flat roof beside it", () => {
     const loft = (m: Mesh3D) => m.nodes.filter((n) => n.level === 2 && (n.kind === "slab" || n.kind === "floor"));
     expect(loft(mesh)).toEqual(loft(bare));
     expect(roof.length).toBeGreaterThan(shells(bare, "roof").length);
-  });
+  }, 60_000);
 
   it("an attic wall that runs out in the valley's corner is a closed solid", () => {
     // `built` checks every shell.

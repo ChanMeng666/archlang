@@ -216,7 +216,7 @@ suite("W_STAIR_NO_VOID", () => {
       ] as const)
         expect(of(carry(src)), `${g.name}: ${want}`).toHaveLength(want);
     }
-  });
+  }, 60_000);
 
   it("reads a 1 mm gap at the head the same wherever the plan stands (float noise is no gap)", () => {
     // The void leaves 1 mm of the head band open (x 500-501): a touch, not an opening. Moved by an

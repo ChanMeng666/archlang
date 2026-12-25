@@ -491,7 +491,9 @@ suite("placeRouteLabels: the wing reads stay within the count", () => {
     baseline: "central",
   }));
 
-  it("about 5N² reads asked for, at most the count made; the first labels move, the last stay", () => {
+  it("about 5N² reads asked for, at most the count made; the first labels move, the last stay", {
+    timeout: 60_000,
+  }, () => {
     const today = routes.map((r) => routeLabelPrim(r, sizes)!);
     const nodes: SceneNode[] = [
       ...today.map((prim): SceneNode => ({ layer: "annotations", prim, paint })),

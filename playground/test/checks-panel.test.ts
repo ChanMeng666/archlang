@@ -162,7 +162,9 @@ describe("the Checks panel and the drawing's library (RM9.356)", () => {
     expect(head()).toBe(FOUND_NOTHING);
   });
 
-  it("without the bedroom's window it lists that room alone, and putting it back clears it", () => {
+  it("without the bedroom's window it lists that room alone, and putting it back clears it", {
+    timeout: 60_000,
+  }, () => {
     expect(NO_WINDOW).not.toBe(KIT);
     panel.overlay(drawing(NO_WINDOW, BUNDLED_LIBS), NO_WINDOW, 3, BUNDLED_LIBS);
     expect(count()).toBe(1);

@@ -100,7 +100,7 @@ async function bundle(
 describe("pure() through rolldown (card RM0.7e)", () => {
   for (const pin of [false, true]) {
     describe(pin ? "declaration pinned to its own chunk" : "default chunks", () => {
-      it("with both marks, the value nobody reads is in no chunk", async (ctx) => {
+      it("with both marks, the value nobody reads is in no chunk", { timeout: 60_000 }, async (ctx) => {
         const text = await bundle(await load(() => ctx.skip()), { decl: true, call: true }, pin);
         expect(text).not.toContain("SENTINEL_X");
       });

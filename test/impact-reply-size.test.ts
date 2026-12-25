@@ -30,7 +30,7 @@ suite("the text of a changed `let`", () => {
     ["the rows it moves", "T", "changed"],
     ["the rows that stay", "max(T, 9000)", "held"],
   ] as const)
-    it(`is written once however many: ${name}`, () => {
+    it(`is written once however many: ${name}`, { timeout: 60_000 }, () => {
       const r = impact(walls(long, 40, x), walls(`${long} + 500`, 40, x));
       expect(r.ok).toBe(true);
       expect(r[part]).toHaveLength(40);

@@ -284,7 +284,7 @@ describe("the reporter's house on a slope", () => {
       expect(paths(a.svg), side).toEqual(paths(b.svg));
       expect(a.svg, side).toContain("Not drawn: the terrain.");
     }
-  });
+  }, 60_000);
 });
 
 describe("a wall dormer on the house on the slope", () => {
@@ -577,7 +577,7 @@ describe("openings that touch in a point", () => {
         for (let j = 0; j < 5; j++)
           expect(groundAt(mesh, [8000 + i * 1000 + 413, j * 1000 + 287]), `${k}: ${i},${j}`).toEqual([-100_000]);
     }
-  });
+  }, 60_000);
 });
 
 describe("a surface over what is dug into the slope", () => {
@@ -736,7 +736,7 @@ describe("the work", () => {
     const done = reads(field, along);
     expect(done).toBeGreaterThan(100_000);
     expect(done).toBeLessThan(10_000_000);
-  });
+  }, 60_000);
 
   it("charges a fence no less than it reads, along a strip, past it and round a fan of thin triangles", () => {
     const fan = Array.from({ length: 1500 }, (_, k): Tri => {

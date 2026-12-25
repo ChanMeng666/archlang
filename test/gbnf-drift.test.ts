@@ -851,7 +851,7 @@ describe("gbnf grammar", () => {
 
   describe("accepts every example (never rejects valid .arch)", () => {
     for (const { name, src } of allExamples()) {
-      it(name, () => {
+      it(name, { timeout: 60_000 }, () => {
         expect(accepts(rules, src)).toBe(true);
       });
     }

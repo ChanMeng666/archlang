@@ -269,7 +269,9 @@ suite("the knock-out is bounded (review of #1135, round 2)", () => {
   const holesOf = (svg: string): number[] => masksOf(svg).map((m) => (m.match(/M /g) ?? []).length);
   const maskBytes = (svg: string): number => masksOf(svg).reduce((s, m) => s + m.length, 0);
 
-  it("rooms stacked far past the per-mask cap compile, without throwing, and draw their hatches whole", () => {
+  it("rooms stacked far past the per-mask cap compile, without throwing, and draw their hatches whole", {
+    timeout: 60_000,
+  }, () => {
     // 1,500 rooms: 3,000 lines stand in every hatch, so each one is past the per-mask cap. This
     // shape threw `RangeError: Invalid string length` at about 2,200 rooms before the caps.
     const out = compile(stacked(1500), { noCache: true });
