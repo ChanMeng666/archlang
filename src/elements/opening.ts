@@ -5,7 +5,8 @@
 import type { Point, OpeningNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
-import type { SceneNode } from "../scene.js";
+import type { CadPart, SceneNode } from "../scene.js";
+import { cadTurnOf } from "../scene.js";
 import type { ROpening } from "../ir.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
 import { leadOf, parseAttachTarget, placedBy, resolveOpeningLead, strayWallClause, wallClause } from "../attach.js";
@@ -198,6 +199,16 @@ export const opening: ElementDef = {
   annotationFootprint(resolved): SceneNode[] | undefined {
     const op = resolved as ROpening;
     return op.host && openingCover(op.host, op.at, op.width) ? drawOpening(op, false) : undefined;
+  },
+  /**
+   * A block at the opening's centre, in the frame of its wall, so a CAD file counts and finds the
+   * passage as it does a door. The block holds what a flat file holds for it, which is nothing:
+   * the jambs are the walls' own ends, and the cover is never painted.
+   */
+  cadPart(resolved): CadPart | undefined {
+    const op = resolved as ROpening;
+    if (!op.host) return undefined;
+    return { t: "block", name: `OPENING-${op.width}`, at: op.at, turn: cadTurnOf(segmentDirAt(op.host, op.at)) };
   },
   /** The frame's action on a cased opening (`frame.ts`'s `transformElement` calls this). */
   transform(resolved, t: TransformCtx): ROpening {
