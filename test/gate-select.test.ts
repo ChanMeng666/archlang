@@ -1223,6 +1223,8 @@ describe("planTests: what the gate runs for a change set", () => {
         ["src/keep.ts", "a module with a `message:` property"],
         ["src/lock.ts", "a module with a `message:` property"],
         ["src/diagnostics.ts", "a module with a `message:` property"],
+        // In the closure since the core's index exports it (RM9.137).
+        ["src/while-fix.ts", "a module with a `message:` property"],
         ["src/lint/element-phrases.ts", "a module whose header names message text"],
       ];
       for (const [f, why] of composes) {
@@ -1235,9 +1237,9 @@ describe("planTests: what the gate runs for a change set", () => {
         expect(composesFixText(ROOT, f), f).toBeUndefined();
         expect(guards([f]), f).not.toContain(FIX_TEXTS);
       }
-      // Outside the guard's transitive import closure (src/while-fix.ts, src/cli/*), or `message:` only in
+      // Outside the guard's transitive import closure (src/cli/*), or `message:` only in
       // doc-comment prose (src/lint/ruleset.ts): no trigger.
-      for (const f of ["src/while-fix.ts", "src/cli/link.ts", "src/lint/ruleset.ts"]) {
+      for (const f of ["src/cli/io.ts", "src/cli/link.ts", "src/lint/ruleset.ts"]) {
         expect(files, f).toContain(f);
         expect(composesFixText(ROOT, f), f).toBeUndefined();
         expect(guards([f]), f).not.toContain(FIX_TEXTS);
