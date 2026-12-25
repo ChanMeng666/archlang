@@ -43,8 +43,9 @@ function drawOpening(op: ROpening, curved: boolean): SceneNode[] {
   // across the floor, overhanging a whole `wallStroke` past each wall face.
   //
   // The polygon is still EMITTED, at the wall's own half-extent, because it is how the
-  // ASCII and DXF backends *locate* the passage (they read the polygon on the
-  // `openings` pass). Half-extent, not `h + wallStroke`: a stroke-width overhang was
+  // ASCII backend *locates* the passage (it reads the polygon on the `openings` pass). The
+  // SVG writes it unpainted; the PDF and the DXF, whose jambs already end the walls, write
+  // nothing for it. Half-extent, not `h + wallStroke`: a stroke-width overhang was
   // slack for a cover that had to hide a face line, and there is no face line here.
   const cover: Point[] = [
     add(add(op.at, mul(d, -hw)), mul(n, h)),
