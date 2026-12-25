@@ -156,3 +156,17 @@ export function positionToSource(e: Expr): string {
   const s = exprToSource(e);
   return hasOpenModulo(e) || startsWithPositionWord(e) ? `(${s})` : s;
 }
+
+/** Does the text {@link exprToSource} prints for `e` end with a name, which a `(` after it would
+ *  turn into a call? */
+export function endsWithName(e: Expr): boolean {
+  let x = e;
+  for (;;) {
+    if (x.t === "ref") return true;
+    // An operand printed in parentheses ends with `)`.
+    if (x.t === "bin" && precOf(x.r) > BIN_PREC[x.op]!) x = x.r;
+    else if (x.t === "range" && precOf(x.hi) > RANGE_PREC) x = x.hi;
+    else if (x.t === "unary" && precOf(x.e) >= 99) x = x.e;
+    else return false;
+  }
+}
