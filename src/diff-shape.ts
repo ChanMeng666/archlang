@@ -56,6 +56,55 @@ export function ringTranslationOf(a: readonly Pt[], b: readonly Pt[]): { dx: num
   return translationOf(ca, startAt(b, kb, false)) ?? translationOf(ca, startAt(b, kb, true));
 }
 
+/** `r` without the vertices that stand on the straight line through their neighbours: the same floor
+ *  written with one point more is the same floor. Linear. */
+function withoutCollinear(r: readonly Pt[]): Pt[] {
+  const n = r.length;
+  const out = r.filter((p, i) => {
+    const a = r[(i + n - 1) % n]!;
+    const b = r[(i + 1) % n]!;
+    const [ux, uy, vx, vy] = [p.x - a.x, p.y - a.y, b.x - p.x, b.y - p.y];
+    // Kept unless it lies between its neighbours on their line (0.001 mm off it at most).
+    return Math.abs(ux * vy - uy * vx) > 1e-3 * Math.hypot(b.x - a.x, b.y - a.y) || ux * vx + uy * vy < 0;
+  });
+  return out.length >= 3 ? out : [...r];
+}
+
+type ArcLike = { from: Pt; to: Pt; r: number; sweep: number };
+
+/** One curved edge, read the same from either end, each number within the edge noise floor's lattice. */
+function arcKey(a: ArcLike): string {
+  const q = (v: number): number => Math.round(v / EDGE_EPS_MM);
+  const ends = [
+    [q(a.from.x), q(a.from.y)],
+    [q(a.to.x), q(a.to.y)],
+  ];
+  const turned = ends[0]![0]! > ends[1]![0]! || (ends[0]![0] === ends[1]![0] && ends[0]![1]! > ends[1]![1]!);
+  return JSON.stringify([turned ? [ends[1], ends[0]] : ends, q(a.r), Math.round((turned ? -a.sweep : a.sweep) * 1e6)]);
+}
+
+/**
+ * Whether two floor rings are the same floor where it stands (PS0.22): the same vertices within the
+ * edge noise floor, written from any vertex in either direction, a point on a straight edge not
+ * counted, and the same curved edges. Two rings with the same area and the same bounding box can still
+ * differ (an L turned inside its box); this reads the shape's own vertices. Linear in the vertices,
+ * n log n in the curved edges.
+ */
+export function sameRingInPlace(
+  a: readonly Pt[],
+  b: readonly Pt[],
+  arcsA: readonly ArcLike[] = [],
+  arcsB: readonly ArcLike[] = [],
+): boolean {
+  if (arcsA.length !== arcsB.length) return false;
+  const curved = arcsA.length > 0;
+  const off = curved ? ringTranslationOf(a, b) : ringTranslationOf(withoutCollinear(a), withoutCollinear(b));
+  if (!off || isMove(off)) return false;
+  if (!curved) return true;
+  const [ka, kb] = [arcsA.map(arcKey).sort(), arcsB.map(arcKey).sort()];
+  return ka.every((k, i) => k === kb[i]);
+}
+
 export const isMove = (o: { dx: number; dy: number }) => Math.abs(o.dx) > EDGE_EPS_MM || Math.abs(o.dy) > EDGE_EPS_MM;
 
 /** `500 mm right, 200 mm down` (plan +y runs down the page). */

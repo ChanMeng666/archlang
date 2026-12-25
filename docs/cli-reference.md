@@ -715,6 +715,28 @@ $ archlang impact plan.arch --against old.arch
 $ archlang impact plan.arch --against old.arch --lock shell,entry,w1,w2 --json
 ```
 
+### `archlang diff`
+
+two plans: what changed and how much did not, grouped by rooms, openings, furniture and walls
+
+**Input:** `<a.arch> <b.arch> (a before, b after; one may be -)` · **Output:** { ok, rooms, openings (doors, windows and cased openings), furniture, walls, other (every other kind): each { changed[] { name, id?, kind, derived?, change, detail, area_m2?, net_area_m2?, by_number? }, unchanged? (the after side's elements of that group with no row; not on `other`) }, totals?, id_deltas? (automatic ids that shifted: such an element is not reported as moved), roofs?, roof_windows?, roofs_omitted?, other_storeys? (each storey above the lowest with a changed row: { level, rooms, openings, furniture, walls, other }), coverage (the storeys compared and what the comparison does not read), summary }. The rows are `impact --against`'s `changed[]` without `why`, in the same words; `impact` adds why, what was held, and the diagnostics, keeps and locks. A change the comparison does not locate further reads `changed` (a door's hinge side): no direction is guessed (exit 0 on a report, whether or not the plans differ; 2 on a side that does not parse (`{ ok: false, diagnostics, error_kind }`) or resolve (`{ ok: false, errors, … }`))
+
+| Flag | Does |
+| --- | --- |
+| `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
+| `--json` | structured result on stdout, messages on stderr |
+| `--quiet, -q` | suppress human messages on stderr |
+
+**Examples**
+
+```bash
+# what moved, resized, was re-hosted, appeared or vanished between two versions, and how many rooms, openings, furniture and walls did not change
+$ archlang diff old.arch new.arch
+
+# the same as data; `archlang impact new.arch --against old.arch` adds why each row changed and which checks broke
+$ archlang diff old.arch new.arch --json
+```
+
 ### `archlang suggest`
 
 advisory door/window statements for unreachable or windowless rooms
@@ -776,8 +798,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 205 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 205 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 94 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 207 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 207 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 48 KB; errors = the diagnostic catalog, 94 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -790,7 +812,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 205 KB bundle
+# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 207 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

@@ -1762,7 +1762,7 @@ rows above. The main sections are listed below.
 | Part | Meaning |
 |------|---------|
 | `lets` | the bound names whose binding changed (a `let` anywhere, a `for` variable's range, the argument a component parameter is given), and those whose binding reads one (`reads`); `before`/`after` are the `let`'s text as written when there is one. A step of a chain quotes that text only while the two together have at most 160 characters; past that it says `changed; its text is in lets`. One that only reads changed names is quoted while those names have at most 160 characters; past that it says `reads changed names; they are in lets` |
-| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
+| `changed[]` | every element that changed: rooms, openings and walls as `diffPlans` classifies them (`moved`, `resized`, `reshaped`, `rehosted`, `rethickened`, `relabeled`, `added`, `removed`); other kinds, and a door that slid along a wall that did not move, from their resolved position (`moved`, `resized`, `changed`). A moved or resized room whose label also changed ends with `; relabeled "Studio"`. Elements pair by id. A wall from `walls from rooms` whose rooms were renamed pairs by its centreline, and an unnamed `open between` by the two rooms it joins, else by its place. Walls with no `id=` pair by their line when one was added or taken away and all the others stand where they stood. Doors, windows and cased openings with no written id pair as `id_deltas` says (below). Furniture with no written id pairs by its statement and then its geometry (see the limits below). Roofs and roof windows pair by their geometry, so one written ahead of the others is the only row. `id` is the after side's, and a `removed` row's is the before side's |
 | `changed[].why` | the chain from the element back to what changed first: each step names the dependency it followed (`on`, `host`, `axis`, `param` (a name the element or its `place … at` reads), and `joins` for a re-hosted opening only: a room whose change moved the spaces it joins) and how that dependency changed. Where several dependencies changed, the chain takes the first, in that edge order and then by id in code-unit order, that leads to a root, else the first that changed: an order, not a judgement of which cause mattered most. `root` says how the chain ends: `let` (a binding's text changed), `edited` (that element's own statement changed), `axis`, or `unexplained` (no recorded dependency reaches a change). A long chain is cut, as described below. The steps of every row of a report share 5,000,000 characters: a row whose steps do not fit has `why: []` with `truncated: true` and `why_omitted: "budget"`, and keeps its `root`. Each text of yours that a row repeats counts too: the walls and rooms or the new label in `detail`, the `changed` names of a keep, and a row's own name or a keep's text where the report's text repeats it. One that does not fit reads `(not listed: step budget exhausted)`, with `detail_omitted: "budget"` or, on a keep with `changed: []`, `changed_omitted: "budget"`. One shorter than those words is always given |
 | `held[]` | elements that did not change although a dependency did (`because`): the "should it have followed?" signal. A relabel alone never makes a dependant held; a room that also changed otherwise does, and its `changed[]` row then reads `relabeled "Studio"; its other fields changed`. An element that moved at all, even within `diffPlans`' 10 mm tolerance, is not held. A wall or piece that lay on a room edge (its before-side `contacts`) is held when that edge's line moved and the element still stands exactly on the line it lay on: the step is `via: "contact"`, named as the datum (`a.right`), with `contact: { room, edge, axis, stayed_mm, moved_to_mm, gap_mm }`. An edge that only grew or shrank along its own line has not moved; a wall `diffPlans` calls `moved` or `resized` is under `changed`, so it is never held. A derived wall whose own name changed is not listed here either, even when it stayed while a room beside it was resized. Steps that do not fit the report's budget leave `because: []` with `because_omitted: "budget"`. One line per held row; edges that moved to the same line share it (`a.right / b.left`). When the before side's contacts were truncated, `contacts_truncated: true` and a note under Held say `held` may be incomplete |
 | `unknown[]` | present only when there is one: the elements of the lowest storey whose dependencies were not read, so they may be missing from `held` and their `why` may be empty. A `changed[]` row has `unread: "budget"` when one the budget left out is where its chain stops, or is behind any changed element it depends on, so the chain given may not be the only one. `reason` is one of `depends.unknown`'s, or `budget` for a row [`depends` omits](#dependencies--what-each-element-derives-from); `side` is where it was read (one unknown on both sides is listed once, as `after`; one the budget left out before the edit only is not listed). When that left out the `contacts` of a wall or piece on the before side, `contacts_omitted: "budget"` says `held` may be incomplete. A derived wall has `derived: true`, and its `id` is its phrase, not an id you can write |
@@ -1857,6 +1857,32 @@ Unchanged diagnostics: 1
 kind, a wall's category, `status` and `retaining` side, and a piece's written `clear front` and `clear
 sides`. **A new label alone passes**, on a room, a piece of furniture, an `outdoor` or a `route`: the
 report still lists it under `changed`. To hold a name as well, look for a row of the locked id there.
+
+### `diff`: the same comparison, grouped
+
+`archlang diff old.arch new.arch` (`--json` for the object) prints what differs between two plans by
+what a reader looks for: rooms; doors, windows and openings; furniture; walls; everything else. Each
+group lists its changed rows and counts the after side's elements with no row (`unchanged`).
+
+```
+old.arch → new.arch
+Rooms (0 changed, 4 unchanged)
+Doors, windows and openings (1 changed, 6 unchanged):
+  door d_main moved 300 mm left
+Furniture (0 changed, 10 unchanged)
+Walls (0 changed, 4 unchanged)
+```
+
+It is a view of `impact --against`, not a second comparison: each row is a `changed[]` row with the
+same `name`, `kind`, `change` and `detail` and without `why`, so the two commands cannot disagree.
+`impact` adds why a row changed, what was held, and the diagnostics, keeps and locks. `diff` carries
+`totals`, `id_deltas`, `roofs`, `roof_windows` and the part of `coverage` that bounds its rows;
+`other_storeys[]` groups each upper storey with a changed row the same way. `unchanged` means "no row
+as this comparison reads the element": `coverage.elements.not_read` lists what it does not read (a
+wall's material), and a change it does not locate further reads `changed` (a door's hinge side) with
+no direction guessed. Two walls with no `id=` written in the other order are a change of numbers
+(`id_deltas`), not two moves. It exits 0 on a report whether or not the plans differ, and 2 when a
+side does not parse or resolve.
 
 ### Following an automatic id across drafts
 

@@ -1183,6 +1183,24 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "diff",
+    summary: "two plans: what changed and how much did not, grouped by rooms, openings, furniture and walls",
+    flags: [IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],
+    input: "<a.arch> <b.arch> (a before, b after; one may be -)",
+    output:
+      "{ ok, rooms, openings (doors, windows and cased openings), furniture, walls, other (every other kind): each { changed[] { name, id?, kind, derived?, change, detail, area_m2?, net_area_m2?, by_number? }, unchanged? (the after side's elements of that group with no row; not on `other`) }, totals?, id_deltas? (automatic ids that shifted: such an element is not reported as moved), roofs?, roof_windows?, roofs_omitted?, other_storeys? (each storey above the lowest with a changed row: { level, rooms, openings, furniture, walls, other }), coverage (the storeys compared and what the comparison does not read), summary }. The rows are `impact --against`'s `changed[]` without `why`, in the same words; `impact` adds why, what was held, and the diagnostics, keeps and locks. A change the comparison does not locate further reads `changed` (a door's hinge side): no direction is guessed (exit 0 on a report, whether or not the plans differ; 2 on a side that does not parse (`{ ok: false, diagnostics, error_kind }`) or resolve (`{ ok: false, errors, … }`))",
+    examples: [
+      {
+        cmd: "archlang diff old.arch new.arch",
+        note: "what moved, resized, was re-hosted, appeared or vanished between two versions, and how many rooms, openings, furniture and walls did not change",
+      },
+      {
+        cmd: "archlang diff old.arch new.arch --json",
+        note: "the same as data; `archlang impact new.arch --against old.arch` adds why each row changed and which checks broke",
+      },
+    ],
+  },
+  {
     name: "suggest",
     summary: "advisory door/window statements for unreachable or windowless rooms",
     flags: [IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],

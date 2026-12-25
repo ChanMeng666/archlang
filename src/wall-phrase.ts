@@ -27,6 +27,25 @@ export function wallPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): s
   return d.ring === "inner" ? "the courtyard wall derived from the rooms" : "the exterior wall derived from the rooms";
 }
 
+/** How many courtyard rings `walls from rooms` derived among `walls`; a ring that coexistence split
+ *  into runs counts once. Linear. */
+export function courtyardsOf(walls: readonly { id: string; _derived?: RWall["_derived"] }[]): number {
+  const rings = new Set<string>();
+  for (const w of walls) if (w._derived?.ring === "inner") rings.add(w.id.replace(/~\d+$/, ""));
+  return rings.size;
+}
+
+/**
+ * A wall as `diffPlans` and `impact` name it: {@link wallPhraseOf}, then ` (run k)` on a run an
+ * authored wall split off a derived one, and, on a storey with several courtyards (`courtyards` > 1),
+ * ` (courtyard k)` in the order the rings were derived (PS0.23): the phrase alone gave them one name.
+ */
+export function diffWallNameOf(w: { id: string; _derived?: RWall["_derived"] }, courtyards: number): string {
+  const run = w._derived ? /~(\d+)$/.exec(w.id) : null;
+  const ring = courtyards > 1 && w._derived?.ring === "inner" ? /#(\d+)(?:~\d+)?$/.exec(w.id) : null;
+  return `${wallPhraseOf(w)}${ring ? ` (courtyard ${Number(ring[1]) - 1})` : ""}${run ? ` (run ${run[1]})` : ""}`;
+}
+
 /** The phrase that names an `open between` boundary: nothing is built along it, so not a wall. */
 export function openBoundaryPhraseOf(w: { id: string; _derived?: RWall["_derived"] }): string {
   const between = w._derived?.between;

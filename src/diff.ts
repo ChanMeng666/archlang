@@ -41,7 +41,7 @@ import {
   type RoofWindowChange,
   roofWindowDetail,
 } from "./diff-roofs.js";
-import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
+import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, sameRingInPlace, translationOf } from "./diff-shape.js";
 import { keepHalfOf } from "./keep.js";
 import { pushAll } from "./many.js";
 
@@ -55,8 +55,10 @@ const PINCH_EPS_MM = 50;
 export interface RoomChange {
   id: string;
   label?: string;
-  /** `moved`: the same shape at another position (appended; it used to read "resized"). */
-  change: "added" | "removed" | "resized" | "relabeled" | "moved";
+  /** `moved`: the same shape at another position (appended; it used to read "resized").
+   *  `reshaped` (appended, PS0.22): the same area inside the same bounding box, another outline (an L
+   *  turned inside its box); it used to be no change at all. */
+  change: "added" | "removed" | "resized" | "relabeled" | "moved" | "reshaped";
   areaBeforeM2?: number;
   areaAfterM2?: number;
   /** Signed mm delta of each bbox edge in plan coordinates (after − before); "resized" only. */
@@ -293,6 +295,13 @@ function roomOffset(a: RoomSummary, b: RoomSummary): { dx: number; dy: number } 
   return ringTranslationOf(a.floor_polygon, b.floor_polygon);
 }
 
+/** Whether a room whose area and bounding box held has another outline (PS0.22). A circle is its
+ *  centre and radius, which the box already reads. */
+function roomReshaped(a: RoomSummary, b: RoomSummary): boolean {
+  if (a.floor_circle || b.floor_circle) return !a.floor_circle !== !b.floor_circle;
+  return !sameRingInPlace(a.floor_polygon, b.floor_polygon, a.floor_arcs, b.floor_arcs);
+}
+
 /** A wall's move: same closure, same arcs, same points translated. */
 function wallOffset(a: DiffWallFact, b: DiffWallFact): { dx: number; dy: number } | null {
   if (a.closed !== b.closed || a.arcs.length !== b.arcs.length) return null;
@@ -406,7 +415,10 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
   for (const [a, b] of groups.values()) {
     if (a.length === 0 || b.length === 0) continue;
     const numbers = new Set(b.map((w) => w.key));
-    if (a.length === b.length && a.every((w) => numbers.has(w.key))) continue;
+    if (a.length === b.length && a.every((w) => numbers.has(w.key))) {
+      reordered(a, b, at, out);
+      continue;
+    }
     const fewer = new Map((a.length < b.length ? a : b).map((w) => [at(w), w]));
     const more = new Map((a.length < b.length ? b : a).map((w) => [at(w), w]));
     if (fewer.size < Math.min(a.length, b.length) || more.size < Math.max(a.length, b.length)) continue;
@@ -417,6 +429,39 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
   const taken = new Set(out.values());
   for (const w of before) if (!out.has(w.key) && taken.has(w.key)) out.set(w.key, null);
   return out;
+}
+
+/**
+ * The same numbers on both sides, written in another order (PS0.23): two declarations exchanged give
+ * each wall the other's number. A wall standing exactly where one alone stood is that wall, when the
+ * walls so paired hold the same numbers on both sides, so the others keep theirs and a wall that
+ * really moved still reads as moved. A row moved by its own pitch pairs numbers the after side lacks
+ * among those pairs, and keeps pairing by number. Linear in the points.
+ */
+function reordered(
+  a: readonly DiffWallFact[],
+  b: readonly DiffWallFact[],
+  at: (w: DiffWallFact) => string,
+  out: Map<string, string | null>,
+): void {
+  const alone = (ws: readonly DiffWallFact[]): Map<string, DiffWallFact | null> => {
+    const m = new Map<string, DiffWallFact | null>();
+    for (const w of ws) {
+      const k = at(w);
+      m.set(k, m.has(k) ? null : w);
+    }
+    return m;
+  };
+  const now = alone(b);
+  const pairs: Array<[string, string]> = [];
+  for (const [k, w] of alone(a)) {
+    const to = now.get(k);
+    if (w && to) pairs.push([w.key, to.key]);
+  }
+  if (pairs.every(([from, to]) => from === to)) return;
+  const from = new Set(pairs.map((p) => p[0]));
+  if (!pairs.every((p) => from.has(p[1]))) return;
+  for (const [f, t] of pairs) if (f !== t) out.set(f, t);
 }
 
 /** The wall key no wall has: what became of a numbered wall that is gone, whose number another took. */
@@ -763,6 +808,8 @@ function diffStorey(
           areaAfterM2: b.area_m2,
           edges,
         });
+      // Same area, same box, another outline (PS0.22): read off the floor ring's own vertices.
+      else if (roomReshaped(a, b)) base.rooms.push({ id: b.id, label: b.label, change: "reshaped" });
       else if ((a.label ?? "") !== (b.label ?? "")) base.rooms.push({ id: b.id, label: b.label, change: "relabeled" });
     }
   }
@@ -806,7 +853,7 @@ function diffStorey(
   for (const r of base.rooms) {
     if (r.change === "relabeled") continue;
     changedRooms.set(r.id, r.label ?? r.id);
-    if (r.change === "moved" || r.change === "resized") geometricRooms.add(r.id);
+    if (r.change === "moved" || r.change === "resized" || r.change === "reshaped") geometricRooms.add(r.id);
   }
   base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
   return { pairs, changedRooms };
@@ -943,6 +990,7 @@ export function diffSides(
     else if (r.change === "removed") base.summary.push(`Removed ${name(r.id, r.label)} (${m2(r.areaBeforeM2!)})`);
     else if (r.change === "relabeled") base.summary.push(`Relabeled ${r.id} to "${r.label ?? ""}"`);
     else if (r.change === "moved") base.summary.push(`Moved ${name(r.id, r.label)} ${offsetPhrase(r.offset!)}`);
+    else if (r.change === "reshaped") base.summary.push(`Reshaped ${name(r.id, r.label)} (same area, same extent)`);
     else {
       const delta = r.areaAfterM2! - r.areaBeforeM2!;
       const edge = Object.entries(r.edges!).reduce((m, e) => (Math.abs(e[1]) > Math.abs(m[1]) ? e : m));

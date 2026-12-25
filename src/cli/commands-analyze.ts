@@ -50,6 +50,7 @@ import type {
   NextItem,
 } from "../index.js";
 import { DESCRIBE_KEYS } from "../describe/select-keys.js";
+import { diffReport } from "../diff-report.js";
 import { keepResultsOf } from "../ir.js";
 import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
@@ -1362,4 +1363,45 @@ export function cmdImpact(args: Args, io: CliIo): number {
     }
     return report.lock && !report.lock.ok ? EXIT.USER : EXIT.OK;
   });
+}
+
+/**
+ * `arch diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, `a` before and `b`
+ * after, grouped by rooms, doors/windows/openings, furniture and walls, with how many of each did not
+ * change ({@link diffReport}, a view of `impact`'s comparison). A report exits 0 whether or not the
+ * plans differ; a side that does not parse or resolve exits 2 with its diagnostics; an unreadable
+ * file exits 1. Each file resolves its `import`s against its own directory.
+ */
+export function cmdDiff(args: Args, io: CliIo): number {
+  const [a, b] = args._;
+  if (!a || !b || args._.length !== 2)
+    return usageErrorFor(io, "diff", "diff needs two plans: diff <a.arch> <b.arch> (one may be `-` for stdin)");
+  if (a === "-" && b === "-") return usageErrorFor(io, "diff", "only one side of diff can be read from stdin");
+  const read = (path: string): string | null => {
+    try {
+      return readInput(io, path);
+    } catch {
+      return null;
+    }
+  };
+  const before = read(a);
+  if (before === null) return ioError(io, `cannot read ${a}`, args.json);
+  const after = read(b);
+  if (after === null) return ioError(io, `cannot read ${b}`, args.json);
+  for (const side of [before, after]) {
+    const parseErrors = parse(side).diagnostics.filter((d) => d.severity === "error");
+    if (parseErrors.length === 0) continue;
+    if (args.json) emitJson(io, { ok: false, diagnostics: parseErrors.map((d) => diagnosticToJson(side, d)) });
+    else emitDiagnosticsHuman(io, side, parseErrors, args.quiet);
+    return EXIT.USER;
+  }
+  const report = diffReport(before, after, {
+    world: makeNodeWorld(baseDirOf(io, b)),
+    beforeWorld: makeNodeWorld(baseDirOf(io, a)),
+  });
+  if (args.json) emitJson(io, report);
+  else if (!args.quiet) io.stdout.write(`${[`${a} → ${b}`, ...report.summary].join("\n")}\n`);
+  if (!report.ok && !args.json && !args.quiet)
+    for (const e of report.errors ?? []) io.stderr.write(`error[${e.code}]: ${e.message}\n`);
+  return report.ok ? EXIT.OK : EXIT.USER;
 }

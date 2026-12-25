@@ -212,7 +212,7 @@ import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { expectScene, SCENE_MEMO_MAX } from "./scene-memo.js";
 import type { CompileOptions, CompileResult } from "./types.js";
-import { wallPhraseOf } from "./wall-ref.js";
+import { courtyardsOf, diffWallNameOf } from "./wall-phrase.js";
 import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
@@ -289,7 +289,8 @@ export interface ImpactChange {
   id?: string;
   kind: string;
   derived?: true;
-  change: "added" | "removed" | "moved" | "resized" | "rehosted" | "relabeled" | "rethickened" | "changed";
+  /** `reshaped` (appended, PS0.22): a room with the same area and extent and another outline; it read `changed`. */
+  change: "added" | "removed" | "moved" | "resized" | "rehosted" | "relabeled" | "rethickened" | "changed" | "reshaped";
   /** The change as a phrase (`moved 500 mm right`, `resized (20 m² → 22.5 m²; right edge +500 mm)`). */
   detail: string;
   /** The ids or the label `detail` would quote did not fit in the step budget, as on
@@ -681,12 +682,6 @@ const parentPath = (path: string): string => {
   return k < 0 ? "" : path.slice(0, k);
 };
 
-/** A wall as `diffPlans` names it (its `DiffWallFact.name`). */
-function wallName(w: RWall): string {
-  const run = w._derived ? /~(\d+)$/.exec(w.id) : null;
-  return `${wallPhraseOf(w)}${run ? ` (run ${run[1]})` : ""}`;
-}
-
 /**
  * @internal One compile whose Scene the `lint()` of the same source then reads (`src/scene-memo.ts`),
  * so a plan is drawn once, not twice (card RM9.458). The memo keeps few storeys, and no plugin's
@@ -862,12 +857,14 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   }
   // Walls (authored and derived) from `ir.walls`, the list `diffPlans` pairs; the first of a
   // repeated id stands for it.
+  const courtyards = courtyardsOf(ir.walls);
   for (const w of ir.walls) {
     if (side.kind.has(w.id)) continue;
     side.kind.set(w.id, "wall");
     if (!w._derived) side.bodies.set(w.id, w);
     side.fp.set(w.id, keepReads(w));
-    side.name.set(w.id, w._derived ? wallName(w) : w.id);
+    // A derived wall as `diffPlans` names it (its `DiffWallFact.name`).
+    side.name.set(w.id, w._derived ? diffWallNameOf(w, courtyards) : w.id);
     if (w._instance !== undefined) side.instance.set(w.id, w._instance);
     if (w._derived) side.derived.add(w.id);
     const s = w._derived ? undefined : index?.statement(w.span, w._file);
@@ -973,6 +970,13 @@ export function impact(before: string, after: string, opts: ImpactOptions = {}):
   return impactOf(before, after, opts);
 }
 
+/** @internal What {@link impactOf} resolved of the after side, for a caller that counts its elements
+ *  (`arch diff`, card RM2.2): the storey `changed[]` reads, and every storey. Set when both sides resolve. */
+export interface ImpactSeen {
+  lowest?: ResolvedPlan | null;
+  after?: readonly ResolvedLevel[];
+}
+
 /**
  * @internal {@link impact}, for a caller that has just compiled both sources as {@link compileForLint}
  * does and hands their diagnostics in (`edit()`, card RM9.458). The report is the same.
@@ -982,11 +986,16 @@ export function impactOf(
   after: string,
   opts: ImpactOptions,
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
+  seen?: ImpactSeen,
 ): ImpactReport {
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
   const B = readSide(after, opts, compiled?.after);
   const ok = A.ok && B.ok;
+  if (seen && ok) {
+    seen.lowest = B.ir;
+    seen.after = B.levels;
+  }
   const elements = withStepMeter(0, () => {
     indexElements(A, beforeOpts);
     indexElements(B, opts);
@@ -1704,7 +1713,8 @@ function buildChanges(
       if (also) alsoChanged.add(id);
       // Nor does a move or a new size say that the label changed with it (RM9.458).
       // Read from the diff's own two rooms: under a shifted number this id was another room's.
-      const renamed = (r.change === "moved" || r.change === "resized") && pairOf(id)?.relabeled;
+      const renamed =
+        (r.change === "moved" || r.change === "resized" || r.change === "reshaped") && pairOf(id)?.relabeled;
       const fits = !(renamed || r.change === "relabeled") || quotes(id, r.label?.length ?? 0);
       const label = fits ? `"${r.label ?? ""}"` : NOT_LISTED;
       const d = renamed ? `${roomDetail(r)}; relabeled ${label}` : roomDetail(r, also, label);

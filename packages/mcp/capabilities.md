@@ -91,6 +91,7 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
+- `archlang diff`: two plans: what changed and how much did not, grouped by rooms, openings, furniture and walls
 - `archlang manifest`: this document: the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)

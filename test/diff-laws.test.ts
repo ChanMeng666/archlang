@@ -78,6 +78,8 @@ function invertRoom(r: RoomChange): RoomChange {
       };
     case "moved":
       return { id: r.id, change: "moved", offset: r.offset && { dx: -r.offset.dx, dy: -r.offset.dy } };
+    case "reshaped":
+      return { id: r.id, change: "reshaped" };
   }
 }
 
@@ -175,7 +177,8 @@ const byJson = (a: unknown, b: unknown): number => (JSON.stringify(a) < JSON.str
  *  round-trips through `invertRoom` unchanged for those two kinds. */
 function normalizeRoom(r: RoomChange): unknown {
   const copy: Partial<RoomChange> = { ...r };
-  if (r.change === "resized" || r.change === "moved" || r.change === "relabeled") delete copy.label;
+  if (r.change === "resized" || r.change === "moved" || r.change === "relabeled" || r.change === "reshaped")
+    delete copy.label;
   return roundFloats(copy);
 }
 

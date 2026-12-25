@@ -44,7 +44,7 @@ export interface LockViolation {
   /** The locked id. */
   id: string;
   kind: string;
-  change: "moved" | "resized" | "rehosted" | "rethickened" | "swing" | "changed" | "vanished" | "appeared";
+  change: "moved" | "resized" | "rehosted" | "rethickened" | "swing" | "changed" | "vanished" | "appeared" | "reshaped";
   /** How it changed, as `impact` phrases it (`moved 100 mm right`, `swing in → out`). */
   detail: string;
   message: string;

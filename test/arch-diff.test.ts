@@ -1,0 +1,254 @@
+/**
+ * RM2.2: `arch diff <a.arch> <b.arch>`, and the two `diffPlans` repairs it stands on (PS0.22 is in
+ * `test/diff-fabric.test.ts`; PS0.23 here). The verb is a view of `impact`'s comparison
+ * (`src/diff-report.ts`), so the law below is that its rows are `impact`'s rows.
+ *
+ * The edits are the card's counter-examples (RM-D195), each one change to `examples/studio.arch`,
+ * read off the resolved elements and the checks, never off SVG bytes.
+ */
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe as suite, expect, it } from "vitest";
+import { DIFF_GROUPS, diffReport, type DiffRow } from "../src/diff-report.js";
+import { makeNodeWorld } from "../src/cli/io.js";
+import { diffPlans, impact } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
+
+const root = join(__dirname, "..");
+const studio = readFileSync(join(root, "examples/studio.arch"), "utf8");
+/** One edit of the studio; an edit that changes nothing is a broken test, not a pass. */
+const edit = (from: string, to: string, src = studio): string => {
+  expect(src.includes(from), `the studio no longer has ${from}`).toBe(true);
+  return src.replace(from, to);
+};
+const P3 = "  wall partition thickness 100 { (4000,3000) (7000,3000) }\n";
+const P4 = "  wall partition thickness 100 { (4000,4400) (7000,4400) }\n";
+const swapped = edit(P3 + P4, P4 + P3);
+const DOOR = "door    id=d_main   at (3000,6000) width 1000 wall exterior  hinge left  swing in";
+
+const rowsOf = (r: ReturnType<typeof diffReport>): DiffRow[] => DIFF_GROUPS.flatMap((g) => r[g].changed);
+const lines = (r: ReturnType<typeof diffReport>): string[] =>
+  rowsOf(r).map((c) => `${c.derived ? c.name : `${c.kind} ${c.name}`} ${c.detail}`);
+
+suite("two anonymous partitions written in the other order (PS0.23)", () => {
+  it("is a change of numbers, not two walls moved 1400 mm or two doors on other walls", () => {
+    const d = diffPlans(studio, swapped);
+    expect(d.walls).toEqual([]);
+    expect(d.openings).toEqual([]);
+    const r = diffReport(studio, swapped);
+    expect(rowsOf(r)).toEqual([]);
+    expect(r.id_deltas).toEqual([
+      { level: null, kind: "wall", before: "partition_3", status: "matched", after: "partition_4", reused: true },
+      { level: null, kind: "wall", before: "partition_4", status: "matched", after: "partition_3", reused: true },
+    ]);
+    expect(r.walls.unchanged).toBe(4);
+  });
+  it("still reports another wall that really moved, and only that one", () => {
+    const moved = edit("{ (4000,0) (4000,6000) }", "{ (4050,0) (4050,6000) }", swapped);
+    expect(diffPlans(studio, moved).walls.map((w) => [w.id, w.change, w.offset])).toEqual([
+      ["partition_2", "moved", { dx: 50, dy: 0 }],
+    ]);
+    expect(diffPlans(studio, moved).openings).toEqual([]);
+    expect(lines(diffReport(studio, moved))).toEqual(["wall partition_2 moved 50 mm right"]);
+    // The other direction pairs the same walls.
+    expect(diffPlans(moved, studio).walls.map((w) => [w.id, w.change, w.offset])).toEqual([
+      ["partition_2", "moved", { dx: -50, dy: 0 }],
+    ]);
+  });
+  it("reads a swapped wall that also moved as moved by what it really moved", () => {
+    // The y = 3000 partition, now written second, also goes 100 mm down: no other wall stands where
+    // it stood, so it keeps pairing by number, and the truth (one wall 100 mm) is not available.
+    // What must hold: nothing is silently unchanged.
+    const both = edit("{ (4000,3000) (7000,3000) }", "{ (4000,3100) (7000,3100) }", swapped);
+    expect(diffPlans(studio, both).walls.length).toBeGreaterThan(0);
+  });
+  it("keeps pairing a row by number when it moved by its own pitch", () => {
+    const row = (x0: number) =>
+      `plan "R" {\n  units mm\n  room id=g at (0,0) size 12000x5000\n${[0, 1, 2]
+        .map((i) => `  wall partition thickness 100 { (${x0 + i * 1000},0) (${x0 + i * 1000},5000) }\n`)
+        .join("")}}\n`;
+    const d = diffPlans(row(1000), row(2000));
+    expect(d.walls.map((w) => [w.id, w.change, w.offset?.dx])).toEqual([
+      ["partition_1", "moved", 1000],
+      ["partition_2", "moved", 1000],
+      ["partition_3", "moved", 1000],
+    ]);
+  });
+});
+
+suite("two courtyards (PS0.23)", () => {
+  const plan = (thickness: number) => `plan "C" {
+  units mm
+  room id=n at (0,0) size 11000x2000
+  room id=w at (0,2000) size 2000x3000
+  room id=m at (5000,2000) size 1000x3000
+  room id=e at (9000,2000) size 2000x3000
+  room id=s at (0,5000) size 11000x2000
+  outdoor lawn at (2000,2000) size 3000x3000
+  outdoor lawn at (6000,2000) size 3000x3000
+  walls from rooms exterior ${thickness} partition 100
+}
+`;
+  it("names each ring apart, so two rows are two walls", () => {
+    const d = diffPlans(plan(200), plan(300));
+    expect(d.ok).toBe(true);
+    const rings = d.walls.filter((w) => w.name.includes("courtyard")).map((w) => w.name);
+    expect(rings).toEqual([
+      "the courtyard wall derived from the rooms (courtyard 1)",
+      "the courtyard wall derived from the rooms (courtyard 2)",
+    ]);
+    expect(new Set(d.walls.map((w) => w.name)).size).toBe(d.walls.length);
+  });
+  it("leaves a plan with one courtyard its name", () => {
+    const one = readFileSync(join(root, "examples/courtyard-house.arch"), "utf8");
+    const d = diffPlans(one, one.replace("exterior 300", "exterior 350"));
+    const named = d.walls.filter((w) => w.name.includes("courtyard")).map((w) => w.name);
+    if (d.ok && named.length > 0) expect(named).toEqual(["the courtyard wall derived from the rooms"]);
+  });
+});
+
+suite("arch diff: the card's single edits of the studio", () => {
+  it("a door that only changes its hinge side is a changed door, with no direction guessed", () => {
+    const r = diffReport(studio, edit(DOOR, DOOR.replace("hinge left ", "hinge right")));
+    expect(rowsOf(r)).toEqual([{ name: "d_main", id: "d_main", kind: "door", change: "changed", detail: "changed" }]);
+    expect(r.openings.unchanged).toBe(6);
+    expect(r.summary).toContain("  door d_main changed");
+    expect(r.summary).not.toContain("No differences");
+  });
+  it("a door moved along its wall moved 300 mm left; impact adds the check that broke", () => {
+    const after = edit("at (3000,6000) width 1000", "at (2700,6000) width 1000");
+    expect(lines(diffReport(studio, after))).toEqual(["door d_main moved 300 mm left"]);
+    const i = impact(studio, after);
+    expect(i.diagnostics.broke.map((d) => d.code)).toEqual(["W_EXIT_APPROACH_BLOCKED"]);
+  });
+  it("a position the grid snaps back is no move; impact keeps the snap warning", () => {
+    const after = edit("at (3000,6000) width 1000", "at (3005,6000) width 1000");
+    const r = diffReport(studio, after);
+    expect(rowsOf(r)).toEqual([]);
+    expect(r.summary[0]).toBe("No differences");
+    expect(impact(studio, after).diagnostics.broke.map((d) => d.code)).toEqual(["W_GRID_SNAPPED"]);
+  });
+  it("a wall's material alone moves nothing", () => {
+    const after = edit("wall exterior  thickness 200 {", "wall exterior  thickness 200 material brick {");
+    const r = diffReport(studio, after);
+    expect(rowsOf(r).filter((c) => c.change === "moved" || c.change === "resized")).toEqual([]);
+    expect(r.coverage.elements.not_read).toContain("wall.material");
+  });
+  it("a resized room is in the rooms group with its areas, and the rest is counted unchanged", () => {
+    const after = edit("size 3000x1400", "size 3000x1300");
+    const r = diffReport(studio, after);
+    expect(r.rooms.changed.map((c) => [c.name, c.change, c.area_m2])).toEqual([
+      ["r_hall", "resized", { before: 4.2, after: 3.9, delta: -0.3 }],
+    ]);
+    expect(r.rooms.unchanged).toBe(3);
+  });
+});
+
+suite("arch diff says what impact says", () => {
+  const examples = readdirSync(join(root, "examples"))
+    .filter((f) => f.endsWith(".arch"))
+    .sort();
+  const world = makeNodeWorld(join(root, "examples"));
+  const strip = (r: ReturnType<typeof impact>): DiffRow[] =>
+    r.changed.map(({ why: _w, root: _r, truncated: _t, omitted: _o, why_omitted: _y, unread: _u, ...row }) => row);
+
+  it("diff(a, a) is empty for every example", () => {
+    for (const f of examples) {
+      const src = readFileSync(join(root, "examples", f), "utf8");
+      const r = diffReport(src, src, { world });
+      if (!r.ok) continue; // an example that needs a plugin resolves nowhere here
+      expect(rowsOf(r), f).toEqual([]);
+      expect(r.other_storeys, f).toBeUndefined();
+      expect(r.id_deltas, f).toBeUndefined();
+      expect(r.roofs ?? [], f).toEqual([]);
+      expect(r.summary[0], f).toBe("No differences");
+    }
+  }, 120_000);
+
+  it("its rows are impact's changed rows, in order, for each example against the next", () => {
+    const sources = examples.map((f) => readFileSync(join(root, "examples", f), "utf8"));
+    let compared = 0;
+    for (let k = 0; k + 1 < sources.length; k += 4) {
+      const [a, b] = [sources[k]!, sources[k + 1]!];
+      const r = diffReport(a, b, { world });
+      const i = impact(a, b, { world });
+      expect(r.ok).toBe(i.ok);
+      if (!r.ok) continue;
+      compared++;
+      // Grouping keeps the order within a group.
+      for (const g of DIFF_GROUPS) {
+        const kinds = (c: DiffRow) =>
+          g === "rooms"
+            ? c.kind === "room"
+            : g === "openings"
+              ? ["door", "window", "opening"].includes(c.kind)
+              : g === "furniture"
+                ? c.kind === "furniture"
+                : g === "walls"
+                  ? c.kind === "wall"
+                  : !["room", "door", "window", "opening", "furniture", "wall"].includes(c.kind);
+        expect(r[g].changed, `${examples[k]} ${g}`).toEqual(strip(i).filter(kinds));
+      }
+      expect(r.totals).toEqual(i.totals);
+      expect(r.id_deltas).toEqual(i.id_deltas);
+      expect((r.other_storeys ?? []).map((s) => s.level)).toEqual(
+        (i.other_storeys ?? []).filter((s) => s.changed.length > 0).map((s) => s.level),
+      );
+    }
+    expect(compared).toBeGreaterThan(3);
+  }, 120_000);
+
+  it("groups an upper storey's rows under its level", () => {
+    const two = readFileSync(join(root, "examples/two-storey.arch"), "utf8");
+    const k = two.indexOf('level 2 "First floor"');
+    const m = /size (\d+)x(\d+)/.exec(two.slice(k))!;
+    const after = two.slice(0, k) + two.slice(k).replace(m[0], `size ${Number(m[1]) - 500}x${m[2]}`);
+    const r = diffReport(two, after, { world });
+    const i = impact(two, after, { world });
+    expect(r.ok).toBe(true);
+    const upper = r.other_storeys?.find((s) => s.level === 2);
+    expect(upper, "level 2 has a row").toBeDefined();
+    expect(upper!.rooms.changed.length).toBeGreaterThan(0);
+    expect(DIFF_GROUPS.flatMap((g) => upper![g].changed)).toHaveLength(
+      i.other_storeys!.find((s) => s.level === 2)!.changed.length,
+    );
+    expect(upper!.rooms.unchanged).toBeGreaterThanOrEqual(0);
+    expect(r.summary).toContain("Level 2:");
+  });
+});
+
+suite("arch diff: the command", () => {
+  const write = (name: string, text: string): string => {
+    const file = join(mkdtempSync(join(tmpdir(), "arch-diff-")), name);
+    writeFileSync(file, text);
+    return file;
+  };
+  it("prints the groups and exits 0, the same or not", async () => {
+    const [a, b] = [
+      write("a.arch", studio),
+      write("b.arch", edit("at (3000,6000) width 1000", "at (2700,6000) width 1000")),
+    ];
+    const same = await runArch(["diff", a, a]);
+    expect(same.status).toBe(0);
+    expect(same.stdout).toContain("No differences\nRooms (0 changed, 4 unchanged)");
+    const run = await runArch(["diff", a, b]);
+    expect(run.status).toBe(0);
+    expect(run.stdout).toContain(
+      "Doors, windows and openings (1 changed, 6 unchanged):\n  door d_main moved 300 mm left",
+    );
+    const json = JSON.parse((await runArch(["diff", a, b, "--json"])).stdout);
+    expect(json.ok).toBe(true);
+    expect(json.openings.changed[0]).toMatchObject({ id: "d_main", change: "moved", detail: "moved 300 mm left" });
+    expect(json.openings.changed[0].why).toBeUndefined();
+  });
+  it("needs two plans (exit 3), and a side that does not parse is exit 2", async () => {
+    const a = write("a.arch", studio);
+    expect((await runArch(["diff", a])).status).toBe(3);
+    const broken = write("broken.arch", "plan {");
+    const run = await runArch(["diff", a, broken, "--json"]);
+    expect(run.status).toBe(2);
+    expect(JSON.parse(run.stdout).ok).toBe(false);
+    expect((await runArch(["diff", a, join(a, "missing.arch")])).status).toBe(1);
+  });
+});

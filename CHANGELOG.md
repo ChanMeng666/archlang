@@ -7,7 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, grouped by rooms, doors/windows/openings, furniture and walls, each with its changed rows and a count of those with no row. It is a view of `impact --against`: every row is one of its `changed[]` rows without `why`, in the same words, and `id_deltas`, `totals`, the roofs and the upper storeys come with it. Exit 0 on a report whether or not the plans differ, 2 when a side does not parse or resolve. No MCP tool.
+
 ### Changed
+
+- `diffPlans` and `impact` report a room reshaped inside the same bounding box with the same area as `reshaped` (PS0.22); `diffPlans` said nothing and `impact` said `changed`. The same ring written from another vertex, in the other direction or with a point on a straight edge is still no change. A lock on such a room reports `reshaped` too.
+- `diffPlans` and `impact` no longer report two walls with no `id=` as moved when their declarations are exchanged, nor the doors in them as re-hosted (PS0.23): `id_deltas` gives the new numbers, and a third wall that moved in the same edit is still reported. On a storey with several courtyards each derived ring has its own name, `the courtyard wall derived from the rooms (courtyard 2)`; a plan with one courtyard reads as before.
 
 - `impact` pairs doors, windows and cased openings with no written `id` by where they stand, as `id_deltas` does (card RM9.509). Put a door in ahead of two others and the report has one row, that door `added`, where it said that both moved and a third was added. A lint finding on such a door on the lowest storey follows it too. Where `id_deltas` cannot tell which became which, they still pair in the order written and the row has `by_number: true`, now also when both versions have as many; a pair it can tell has no mark. The line that explains the mark is reworded. `diffPlans` still pairs them by id.
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

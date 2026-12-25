@@ -5392,7 +5392,10 @@ The returned `PlanDiff` reports:
 
 - **`rooms`** — each room `added` / `removed` (with its area) / `resized` (area before and
   after, and the signed mm delta of each bbox edge, `top`/`bottom`/`left`/`right`, after −
-  before, in plan coordinates) / `relabeled` / `moved`. A `moved` room has the same shape at
+  before, in plan coordinates) / `relabeled` / `moved` / `reshaped`. A `reshaped` room has the
+  same area inside the same bounding box and another outline (an L turned inside its box), read off
+  its floor ring's own vertices; the same ring written from another vertex, in the other direction or
+  with a point on a straight edge is no change. A `moved` room has the same shape at
   another position and carries only its `offset` (`dx`, `dy` in mm, +y down the page), no
   area fields. The offset is the translation that carries the room's floor vertices onto the
   new ones within 10 mm each, also when the ring is written from another vertex or in the
@@ -5415,7 +5418,11 @@ The returned `PlanDiff` reports:
   the same centreline, so it has no row if it did not move; one renamed and moved is `removed` and
   `added`. An authored wall with no `id=` is numbered in source order, so one written ahead of it shifts
   its number. When walls were only added or only taken away, those that stand where they stood pair by
-  their line; when others moved in the same edit, they pair by number. When two rooms swap names and both
+  their line; when others moved in the same edit, they pair by number. When the same numbers are
+  written in another order (two declarations exchanged), the walls that stand where one stood pair by
+  their line and the others keep their numbers, so neither exchanged wall is `moved` and a third that
+  moved still is. On a storey with several courtyards each derived ring is named apart
+  (`the courtyard wall derived from the rooms (courtyard 2)`). When two rooms swap names and both
   border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.
