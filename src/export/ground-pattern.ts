@@ -9,7 +9,7 @@ import type { SceneNode } from "../scene.js";
 
 /**
  * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
- * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
+ * hatch over the surface's tint (see "Tint UNDER hatch" in `../elements/outdoor.ts`), on the `floor` pass and the kind's
  * CAD layer, so the PDF draws it as the SVG's pattern over that tint, and where it cannot (an ink or
  * markup it cannot read) leaves its fill out and the tint shows, rather than covering it with a
  * flat poché base. Read off the node's shape, not its author: an
