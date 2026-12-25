@@ -7,6 +7,7 @@
 
 import type { PlanNode, Point } from "../ast.js";
 import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
+import { roofLitRooms } from "../analyze/daylight.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/roof.js";
@@ -131,6 +132,7 @@ export function buildingContexts(
     return { level: l.level, m };
   });
   const out = new Map<number, BuildingContext>();
+  const roofLit = roofLitRooms(levels.map((l) => l.ir));
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
   // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
@@ -157,6 +159,8 @@ export function buildingContexts(
       storeyCount: levels.length,
       verticalPeerIds: peerIds,
       arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
+      ...(reach.landedRooms?.has(l.level) ? { landedRooms: reach.landedRooms.get(l.level)! } : {}),
+      roofLit: roofLit.get(i) ?? new Set<string>(),
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,

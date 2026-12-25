@@ -1,0 +1,96 @@
+/**
+ * What lights a room besides a `window` in its walls (card RM9.528): a glazed door to the outside, and
+ * a window in the roof over it. Read by the daylight rules (`W_BEDROOM_NO_WINDOW`,
+ * `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`) and by `suggest`, so the four agree.
+ *
+ * Pure and deterministic; charges the step meter: none.
+ */
+
+import type { RDoor, ResolvedPlan, RRoofWindow, RRoom } from "../ir.js";
+import { overlapIndex } from "../geometry/grid-index.js";
+import { connectorConnection, EXTERIOR_NODE } from "./connectors.js";
+import { isOpenAirForHeadroom, pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
+
+/** A storey's glazed doors to the outside by the room each lights, and the rooms a roof window lights. */
+export interface OtherLight {
+  glazedDoors: ReadonlyMap<string, readonly RDoor[]>;
+  roofLit: ReadonlySet<string>;
+}
+
+const NO_ROOMS: ReadonlySet<string> = new Set();
+
+/**
+ * The rooms the building's roof windows light, by the place in `irs` (lowest storey first) of the storey
+ * they are on. A roof may be written storeys below the loft under it, so a window lights the HIGHEST
+ * storey with a room over whose floor its centre stands, among those whose floor lies below its middle: a
+ * room above the roof is not lit through it, and one under a lit room is not either. A window counts when
+ * it stands in a roof (a refused one has no footprint) and is not `status demolish`; two rooms that share
+ * the edge its centre is on both count.
+ */
+export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, ReadonlySet<string>> {
+  const out = new Map<number, Set<string>>();
+  const windows = irs.flatMap((ir) =>
+    ir.elements
+      .filter((e): e is RRoofWindow => e.kind === "roof_window" && e.status !== "demolish" && !!e.footprint?.length)
+      .map((w) => ({ at: w.at, z: ir.elevation + (w.sill + w.head) / 2 })),
+  );
+  if (windows.length === 0) return out;
+  const floors = irs.map((ir) => {
+    const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => ({ id: r.id, box: roomBox(r) }));
+    const near = overlapIndex(
+      rooms.map(({ box }) => ({ minX: box.x, minY: box.y, maxX: box.x + box.w, maxY: box.y + box.h })),
+    );
+    return { rooms, near };
+  });
+  for (const { at, z } of windows) {
+    for (let i = irs.length - 1; i >= 0; i--) {
+      if (irs[i]!.elevation >= z) continue;
+      const { rooms, near } = floors[i]!;
+      const under = near({ minX: at.x, minY: at.y, maxX: at.x, maxY: at.y }).filter((k) =>
+        pointInRoomBox(at, rooms[k]!.box),
+      );
+      if (under.length === 0) continue;
+      const lit = out.get(i) ?? new Set<string>();
+      for (const k of under) lit.add(rooms[k]!.id);
+      out.set(i, lit);
+      break;
+    }
+  }
+  return out;
+}
+
+/**
+ * The storey's {@link OtherLight}. A `glazed_sliding` door lights the room on one face of its wall when
+ * the other face is outside, or is a room read as open to the sky (a terrace, not a winter garden, which
+ * has a roof): the same pane written as a window counts there. One between two rooms indoors lights
+ * neither. Faces are the access graph's `"probe"` reading, taken without the ground surfaces, so a door
+ * onto a pond still lets light in. `roofLit` is this storey's {@link roofLitRooms}; without it the plan
+ * is one storey and its own roof windows are read.
+ */
+export function otherLight(
+  ir: ResolvedPlan,
+  rooms: readonly RRoom[],
+  roomRects: Map<string, RoomBox>,
+  tol: number,
+  roofLit: ReadonlySet<string> = roofLitRooms([ir]).get(0) ?? NO_ROOMS,
+): OtherLight {
+  const glazedDoors = new Map<string, RDoor[]>();
+  let openAir: Set<string> | undefined;
+  for (const e of ir.elements) {
+    if (e.kind !== "door" || e.doorKind !== "glazed_sliding") continue;
+    const { between, ambiguous } = connectorConnection(e, roomRects, tol, "probe");
+    if (ambiguous || between.length !== 2) continue;
+    openAir ??= new Set(rooms.filter(isOpenAirForHeadroom).map((r) => r.id));
+    for (const [id, other] of [between, [between[1]!, between[0]!]] as [string, string][]) {
+      if (!roomRects.has(id) || (other !== EXTERIOR_NODE && !openAir.has(other))) continue;
+      const list = glazedDoors.get(id);
+      if (list) list.push(e);
+      else glazedDoors.set(id, [e]);
+    }
+  }
+  return { glazedDoors, roofLit };
+}
+
+/** Does {@link OtherLight} light room `id`: a glazed door of its own, or a window in the roof over it? */
+export const litOtherwise = (light: OtherLight, id: string): boolean =>
+  light.glazedDoors.has(id) || light.roofLit.has(id);

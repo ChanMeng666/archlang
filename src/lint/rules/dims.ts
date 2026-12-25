@@ -14,8 +14,9 @@
  * order they read on screen and getting the line pushed back INTO the plan, where it
  * crosses room labels, furniture and wall poché instead of reading in the page margin.
  *
- * The rule fires only when the whole dimension LINE (not its witness lines) falls
- * inside the room-extents bounding box, and only for dims that came from source — the
+ * The rule fires only when the middle of the dimension LINE (not its witness lines) falls
+ * inside the room-extents bounding box AND on a room's floor or in a wall (the notch of an L-shaped
+ * house and a courtyard are open ground, card RM9.530), and only for dims that came from source — the
  * `dims auto` chains are synthesized at scene-build and never enter the IR, so a
  * wall-thickness call-out can never trip it. A hand-written zero-offset dim is skipped
  * too: it sits ON its measured segment by definition.
@@ -31,11 +32,15 @@
 
 import { openingClauseOf } from "../../wall-ref.js";
 import type { Diagnostic, Span } from "../../diagnostics.js";
-import type { Bounds } from "../../geometry.js";
+import { pointInRoomBox } from "../../analyze.js";
+import type { Bounds, DimBuilding } from "../../geometry.js";
+import { arcExtremes } from "../../geometry/arc.js";
+import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import {
   dimLineMid,
   dimReadsInside,
   dimSwapped,
+  distPointToWallSegment,
   emptyBounds,
   extendBounds,
   length,
@@ -73,9 +78,11 @@ export const dimInside: LintRule = {
       extendBounds(box, r.x + r.w, r.y + r.h);
     }
 
+    const building: DimBuilding = { box, holds: floorOrWall(ctx) };
+
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
-    const swapClears = (dm: RDim): boolean => dimReadsInside(dm, box) && !dimReadsInside(dimSwapped(dm), box);
+    const swapClears = (dm: RDim): boolean => dimReadsInside(dm, building) && !dimReadsInside(dimSwapped(dm), building);
     const drawnBy = byStatement(dims);
     for (const dm of dims) {
       if (!dm.span || dm.offset === 0) continue;
@@ -86,17 +93,17 @@ export const dimInside: LintRule = {
       // ({@link reportKey}): each `place`d instance of the statement answers for itself.
       const key = reportKey(dm);
       if (seen.has(key)) continue;
-      // Asked of the MIDPOINT of the offset line, not the endpoints: a dimension
-      // legitimately runs corner to corner, so its endpoints sit ON the box edges —
-      // where the line ended up is what the midpoint answers. (`dimReadsInside`.)
-      if (!dimReadsInside(dm, box)) continue;
+      // Asked of the MIDDLE and the quarter points of the offset line, not the endpoints: a
+      // dimension legitimately runs corner to corner, so its endpoints sit ON the box edges.
+      // (`dimReadsInside`.)
+      if (!dimReadsInside(dm, building)) continue;
       seen.add(key);
       // The swap mirrors the line ACROSS the measured segment, so it only reaches the
       // outside when the segment is at the building's edge. A dimension running through
       // the plan is inside either way — the same predicate, asked of the swapped
       // geometry, is what `dimSwapFix` withholds the edit on, and it is what the hint
       // must agree with: advising a swap that cannot help would be false either way.
-      const swapHelps = !dimReadsInside(dimSwapped(dm), box);
+      const swapHelps = !dimReadsInside(dimSwapped(dm), building);
       // The edit swaps every dimension the statement draws, so each must need it (RM9.538).
       const drawn = drawnBy.get(key)!;
       const d: Diagnostic = {
@@ -110,7 +117,7 @@ export const dimInside: LintRule = {
             ? "Swap the two endpoints (or negate the offset) so the dimension reads outside the building."
             : "This dimension runs THROUGH the building, so neither endpoint order puts its line outside — swapping or negating the offset only mirrors it to the other interior side. Measure along a facade instead, or raise the `offset` until the line clears the plan; leave the warning if the interior dimension is deliberate.",
         ],
-        ...fixesFrom(dimSwapFix(dm, box)),
+        ...fixesFrom(dimSwapFix(dm, building)),
       };
       if (d.fixes && !drawn.every(swapClears)) unfitForAll.set(d, "they do not all need the same edit");
       out.push(d);
@@ -118,6 +125,40 @@ export const dimInside: LintRule = {
     return out;
   },
 };
+
+/**
+ * Is a point on a room's floor or in a wall's body? Read off the shapes, through an index of their
+ * boxes built at the first question: each dimension asks at most nine times (three
+ * points of its line, of the swapped one for the hint, and of that for the fix), and reads the rooms and
+ * walls whose boxes hold its point.
+ */
+function floorOrWall(ctx: LintContext): (p: Point) => boolean {
+  let near: { rooms: (q: GridBox) => number[]; walls: (q: GridBox) => number[] } | undefined;
+  const boxes = [...ctx.roomRects.values()];
+  return (p) => {
+    near ??= {
+      rooms: overlapIndex(boxes.map((r) => ({ minX: r.x, minY: r.y, maxX: r.x + r.w, maxY: r.y + r.h }))),
+      walls: overlapIndex(
+        ctx.wallSegs.map((s) => {
+          const b = emptyBounds();
+          for (const q of s.arc ? arcExtremes(s.arc) : [s.a, s.b]) {
+            extendBounds(b, q.x - s.thickness / 2, q.y - s.thickness / 2);
+            extendBounds(b, q.x + s.thickness / 2, q.y + s.thickness / 2);
+          }
+          return b;
+        }),
+      ),
+    };
+    const at = { minX: p.x, minY: p.y, maxX: p.x, maxY: p.y };
+    return (
+      near.rooms(at).some((i) => pointInRoomBox(p, boxes[i]!)) ||
+      near.walls(at).some((i) => {
+        const s = ctx.wallSegs[i]!;
+        return distPointToWallSegment(p, s) <= s.thickness / 2;
+      })
+    );
+  };
+}
 
 /* ---------------------------------------------------------------------------
  * W_DIM_OVERLAP — two hand-written dimensions drawn on top of each other.

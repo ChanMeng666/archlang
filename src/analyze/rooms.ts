@@ -112,12 +112,30 @@ const openAir = (room: RoomName, context?: "headroom"): boolean =>
 /** Does the room read as open to the sky (a terrace, a yard)? */
 export const isOpenAir = (room: RoomName): boolean => openAir(room);
 
-/** Only the overlay checks a winter garden for a missing lining. */
+/** As {@link isOpenAir}, but a winter garden, which can have a roof, is not: the overlay checks it for a
+ *  missing lining, and a glazed door onto it opens onto a room (`daylight.ts`). */
 export const isOpenAirForHeadroom = (room: RoomName): boolean => openAir(room, "headroom");
 
 /** Does the room read as a bedroom? */
 export const isBedroom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
   roomUses(room).has("bedroom");
+/** Uses that make a room one people pass through or live in by design, whatever else it is used for. */
+export const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
+  "living",
+  "dining",
+  "kitchen",
+  "hall",
+  "circulation",
+  "entry",
+]);
+
+/** A bedroom with no {@link PUBLIC_USES} use beside it: the room a route to a bathroom may not cross. A
+ *  studio's `uses living bedroom` is where its front door opens, so it is none (card RM9.528). */
+export const isPrivateBedroom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
+  const uses = [...roomUses(room)];
+  return uses.includes("bedroom") && !uses.some((u) => PUBLIC_USES.has(u));
+};
+
 /** Does the room read as a wet room (full bath or WC)? */
 export const isWetRoom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
   const u = roomUses(room);

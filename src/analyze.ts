@@ -82,6 +82,7 @@ import {
   roomUses,
   isOpenAir,
   isBedroom,
+  isPrivateBedroom,
   isWetRoom,
   isKitchen,
   isGarage,
@@ -119,6 +120,7 @@ export {
   roomUses,
   isOpenAir,
   isBedroom,
+  isPrivateBedroom,
   isWetRoom,
   isKitchen,
   isGarage,
@@ -525,7 +527,7 @@ export function reachFrom(
  * The wet rooms `W_BATH_VIA_BEDROOM` names on one storey: reachable (`reachAll`), but not
  * without passing through a bedroom (`reachNoBed`) — and only when NO wet room on the
  * storey is reachable without one. The fault is a storey whose whole bathroom provision
- * sits behind a bedroom; an en-suite beside a bathroom or WC off circulation is the
+ * sits behind a bedroom (`isPrivateBedroom`: a studio is none); an en-suite beside a bathroom or WC off circulation is the
  * conventional case and is not named. A WC counts as that other room because
  * {@link isWetRoom} is the one wet-room classification there is (`bath` or `wc`).
  *

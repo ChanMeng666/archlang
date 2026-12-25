@@ -66,6 +66,7 @@ import {
 } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { outwardProbe } from "./connectors.js";
+import { PUBLIC_USES } from "./rooms.js";
 import type { RDoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
 import { openRunsOf } from "../analyze.js";
@@ -107,16 +108,6 @@ export const hinged = (d: RDoor): boolean =>
 const ENTRY_USES: ReadonlySet<UseKind> = new Set<UseKind>(["entry", "hall", "circulation"]);
 /** Uses a front door never opens into (`W_ENTRANCE_INTO_PRIVATE`): such a door is no candidate. */
 const PRIVATE_USES: ReadonlySet<UseKind> = new Set<UseKind>(["bedroom", "bath", "wc"]);
-/** Uses that keep a room public even when it is also slept or washed in: a studio's
- *  `uses living bedroom` is still where its front door opens. */
-const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
-  "living",
-  "dining",
-  "kitchen",
-  "entry",
-  "hall",
-  "circulation",
-]);
 /** Uses of a service room: a door into one does not compete with a door into the hall. */
 const SERVICE_USES: ReadonlySet<UseKind> = new Set<UseKind>(["utility", "storage", "garage"]);
 

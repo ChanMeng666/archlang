@@ -2009,7 +2009,9 @@ every bathroom or WC reachable only through a bedroom when **no** bathroom or WC
 storey is reachable from the entrance without passing through one. An en-suite beside a
 family bathroom — or just a WC — that is reached without crossing a bedroom (off the hall,
 say) is the conventional case and is not flagged. The check runs per storey, so a WC on
-the ground floor does not excuse a first floor whose only bathroom is an en-suite.
+the ground floor does not excuse a first floor whose only bathroom is an en-suite. A room that is
+also a living, dining, kitchen, hall, circulation or entry space is no bedroom here, so a studio
+(`uses living bedroom`) may hold the only door to its bathroom.
 
 `W_ROOM_VIA_PRIVATE` is the general case. Take one bedroom, bathroom or WC out of the access
 graph: any room that is then cut off from the entrance is reached only through it, and the
@@ -2255,8 +2257,8 @@ the wall; a window whose sill is at or above 2100 mm is a high window over the u
 judged. Against a `sill 0` window it reads every other piece at the cut plane too, when it stands
 on the wall's face: nothing stands lower than a sill at the floor, so no height is needed, and a
 window with no `sill` clause takes the 900 mm default and is not read this way. Both rules give the
-measured figure and a slide that clears it in the hint, and neither offers a
-machine fix.
+measured figure in the hint, with a slide that clears it when one fits along the wall, and neither
+offers a machine fix.
 
 `W_ACCESSIBLE_WC_SIDE_WALL` reads the other end of the same band, in a room whose label says
 "accessible", "wheelchair" or "disabled" (not "Non-accessible"): it fires when the pan's centreline stands farther than
