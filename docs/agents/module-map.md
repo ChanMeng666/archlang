@@ -614,6 +614,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `source-hash.ts` | The write-back revision guard, `--expected-hash <sha256>` (card CR5). | none |
 | `summary.ts` | The one-line summary `lint` and `validate` open with (plan-soundness PS7.6): the count and the codes, first in the text report and first key of the JSON, so a reader who cuts the output short (`head -c`, a 200-byte tool preview) still… | none |
 | `templates.ts` | The plans `archlang new --template` can write (backlog U.16): the built-in starter, and the example plans the package ships, copied as they are. No template is written by hand here, so one can never fall behind the example it is. | none |
+| `transform-check.ts` | The check `transform --scale` makes before it writes (card RM9.7): the plan and the scaled plan are both resolved, storey by storey, and compared element by element. Nothing here reads which numbers were rewritten, so a number scaled by… | none |
 | `transform.ts` | `transform --scale <k>`: scale a whole plan by rewriting the numbers written in its source (card RM9.7). It is a text transform: every byte that is not a rewritten number stays, so comments, `let` names, spacing and clause order survive. | none |
 
 ## `src/describe/`

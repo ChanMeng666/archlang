@@ -40,7 +40,7 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 | `roomSchedule` | value | `test` |
 
 ## `src/analyze/carried-roof.ts`

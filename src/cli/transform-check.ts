@@ -313,7 +313,8 @@ export function compareScaled(before: string, after: string, k: number, world?: 
         };
         /** A thing of a size that stays: its near edge, its middle or its far edge is at the old place times `k`. */
         const placed = (c: number, d: number, half: number, axis: 0 | 1): void => {
-          const off = Math.min(...[-half, 0, half].map((h) => Math.abs(d + h - (c + h) * k)));
+          let off = Number.POSITIVE_INFINITY;
+          for (const h of [-half, 0, half]) off = Math.min(off, Math.abs(d + h - (c + h) * k));
           if (off > placedTolerance + SAME)
             throw refuse(
               "not-uniform",

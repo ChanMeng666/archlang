@@ -267,7 +267,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--jobs": { key: "jobs", kind: "number" },
   "-j": { key: "jobs", kind: "number" },
   "--scale": { key: "scale", kind: "number", perCommand: { transform: { key: "factor", kind: "string" } } },
-  "-s": { key: "scale", kind: "number", perCommand: { transform: { key: "factor", kind: "string" } } },
+  "-s": { key: "scale", kind: "number" },
   "--cols": { key: "cols", kind: "number" },
   "--level": { key: "level", kind: "number", perCommand: { context: { key: "contextLevel", kind: "string" } } },
   "--at": { key: "at", kind: "number" },

@@ -22,7 +22,7 @@ const plan = (body: string, settings = ""): string => `plan "T" {\n  units mm\n$
 const run = async (source: string, ...args: string[]): Promise<{ status: number; out: Record<string, any> }> => {
   writeFileSync(file, source);
   const r = await runArch(["transform", file, "--dry-run", "--json", ...args]);
-  return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : {} };
+  return { status: r.status ?? -1, out: r.stdout ? JSON.parse(r.stdout) : {} };
 };
 /** Every room of every storey: `level/id` to its box. */
 const rooms = (source: string): Map<string, { x: number; y: number; w: number; h: number }> => {

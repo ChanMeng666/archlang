@@ -726,12 +726,12 @@ $ archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split 
 
 scale a whole plan by one factor: coordinates and outline lengths are rewritten, sizes that are made or regulated stay, and `impact` reports what moved
 
-**Input:** `<file.arch|->` · **Output:** the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change. A scaled number is rounded to the plan's `grid` (else 1 mm) and the report counts those. Refused with nothing written: a plan or a result that does not compile (a door that no longer clears a corner), a hard `keep` that would break, a --keep that would change, an `import`, an imperial literal, a name or expression read both as a length that scales and as a size that stays, and a product of two bare numbers. --json: { ok, changed, wrote, target, scale, keep, numbers, lets, changes[], impact, diff, source, source_hash, written_hash?, output_hash }, or { ok: false, wrote: false, reason, error, line?, impact? } with no new source (exit 2)
+**Input:** `<file.arch|->` · **Output:** the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change, and a quoted text that holds a number is listed, not rewritten. Before anything is written the plan and the result are compiled and compared storey by storey: every corner of a room, void, outdoor surface and written wall is the old one times the factor within half the `grid` (0.5 mm without one), coordinates that were equal are still equal, sizes that stay are unchanged, and what `--keep` names is unchanged. `geometry.max_error_mm` is the largest distance found. A scaled number is rounded to the fineness it was written with (the `grid`, a whole millimetre, or its decimals); a room's `size` is rounded by where its far edge lands, so rooms that met still meet. A stair of flights moves as one piece with its first corner, and a void exactly over a stair keeps the stair's size. Refused with nothing written (exit 2), naming the storey, the element and the distance where there is one: a plan or a result that does not compile (a door that no longer clears a corner is the usual cause), a result that is not the plan times the factor (`not-uniform`, `fixed-changed`), a void over a stair that is not the stair's size (`stair-void`), a broken hard `keep`, a changed `--keep`, a name read both as a length that scales and as a size that stays (`mixed-use`), a number times a name where nothing says which is the length (`ambiguous-product`), an `import`, an imperial literal, `site terrain`. --json prints one object, with `ok`, `changed`, `wrote`, `numbers`, `lets`, `changes`, `texts`, `geometry`, `impact`, `diff`, `source` and the hashes; a refusal has `ok: false`, `reason`, `error` and where known `line`, `level`, `id`, `off_mm` and `impact`, with no new source
 
 | Flag | Does |
 | --- | --- |
-| `--scale <k>` | the factor, a plain decimal from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and each `let` read as one of those. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
-| `--keep <id[,id…]>` | top-level `let`s and written `id=`s to leave as they are: their numbers are not rewritten, and the transform is refused when a kept `let` reads a name that scales or a kept element changes in the compiled plan |
+| `--scale <k>` | the factor, a plain decimal of at most 9 digits from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and each `let` read as one of those. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--keep <id[,id…]>` | top-level `let`s and written `id=`s to leave as they are (repeatable, joined with commas): their numbers are not rewritten, and the transform is refused when a kept `let` would evaluate to another value or a kept element would change on any storey. With it, the plan scaled whole is what is compared with the plan |
 | `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
@@ -859,8 +859,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 211 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 211 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 50 KB; errors = the diagnostic catalog, 96 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 213 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 213 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 52 KB; errors = the diagnostic catalog, 96 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -873,7 +873,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (96 KB) — read one section instead of paying for the whole 211 KB bundle
+# just the diagnostic catalog (96 KB) — read one section instead of paying for the whole 213 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected
