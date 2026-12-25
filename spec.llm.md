@@ -142,7 +142,7 @@ arch import  # convert an OpenPlan3D plan (JSON) to .arch source, reporting what
 arch explain  # look up an error code (cause / fix / example / fixed)
 ```
 
-Also `batch`, `md`, `preview`, `link`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `edit`, `manifest`, `doctor`, `spec`, `new`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
+Also `batch`, `md`, `preview`, `link`, `takeoff`, `ast`, `complete`, `fmt`, `reroll`, `edit`, `transform`, `manifest`, `doctor`, `spec`, `new`: each in `archlang context --section cli` (MCP: `archlang://capabilities`).
 
 Flags:
 

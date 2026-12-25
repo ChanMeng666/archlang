@@ -30,7 +30,7 @@ A flag that takes a value takes it either way: `--level 2` or `--level=2`.
 | Start and write a plan | [`new`](#archlang-new-alias-init), [`import`](#archlang-import), [`complete`](#archlang-complete), [`fmt`](#archlang-fmt) |
 | Check it | [`validate`](#archlang-validate), [`lint`](#archlang-lint), [`score`](#archlang-score) |
 | Read what it says | [`describe`](#archlang-describe), [`takeoff`](#archlang-takeoff), [`ast`](#archlang-ast) |
-| Change it | [`fix`](#archlang-fix), [`repair`](#archlang-repair), [`suggest`](#archlang-suggest), [`edit`](#archlang-edit), [`impact`](#archlang-impact), [`reroll`](#archlang-reroll) |
+| Change it | [`fix`](#archlang-fix), [`repair`](#archlang-repair), [`suggest`](#archlang-suggest), [`edit`](#archlang-edit), [`transform`](#archlang-transform), [`impact`](#archlang-impact), [`reroll`](#archlang-reroll) |
 | Draw it and hand it over | [`finish`](#archlang-finish), [`compile`](#archlang-compile), [`preview`](#archlang-preview), [`watch`](#archlang-watch), [`batch`](#archlang-batch), [`md`](#archlang-md-alias-markdown), [`link`](#archlang-link) |
 
 Two pairs overlap:
@@ -722,6 +722,33 @@ change one room's width in the source text, checked against the plan and the loc
 $ archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json
 ```
 
+### `archlang transform`
+
+scale a whole plan by one factor: coordinates and outline lengths are rewritten, sizes that are made or regulated stay, and `impact` reports what moved
+
+**Input:** `<file.arch|->` · **Output:** the scaled source (to the input file or -o), with a unified diff, the count of numbers rewritten and the `impact` summary on stderr. Comments, `let` names and layout are kept: only numbers change. A scaled number is rounded to the plan's `grid` (else 1 mm) and the report counts those. Refused with nothing written (exit 2): a plan or a result that does not compile (a door that no longer clears a corner), a hard `keep` that would break, a --keep that would change, an `import`, an imperial literal, a name or expression read both as a length that scales and as a size that stays, and a product of two bare numbers. --json: { ok, changed, wrote, target, scale, keep, numbers, lets, changes[], impact, diff, source, source_hash, written_hash?, output_hash }, or { ok: false, wrote: false, reason, error, line?, impact? }
+
+| Flag | Does |
+| --- | --- |
+| `--scale <k>` | the factor, a plain decimal from 0.01 to 100 (`0.9` shrinks by a tenth). Rewritten: points, a room's, void's, outdoor surface's or strip's `size`, `radius`, `gap`, an opening's or a piece's position along its wall, `axes`, the `site` boundary, and each `let` read as one of those. Left as written: wall `thickness`, an opening's `width`/`head`/`sill`, furniture, column and stair sizes, risers, every `height`, `grid`, `scale`, `paper`, a position in `%`, and every number of a `keep` |
+| `--keep <id[,id…]>` | top-level `let`s and written `id=`s to leave as they are: their numbers are not rewritten, and the transform is refused when a kept `let` reads a name that scales or a kept element changes in the compiled plan |
+| `--out, -o <file\|->` | output file for the scaled source, or '-' for stdout (default: rewrite the input file in place) |
+| `--dry-run` | compute the result but do not write it (the diff preview still prints) |
+| `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
+| `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
+| `--json` | structured result on stdout, messages on stderr |
+| `--quiet, -q` | suppress human messages on stderr |
+
+**Examples**
+
+```bash
+# preview a plan shrunk by a tenth: the diff, what stayed, and what `impact` says moved
+$ archlang transform plan.arch --scale 0.9 --dry-run
+
+# scale in place, leaving one `let` and one element as written; refused if either would change
+$ archlang transform plan.arch --scale 0.9 --keep CORRIDOR,bath --expected-hash <sha256> --json
+```
+
 ### `archlang impact`
 
 change one number: what moved and why, what held, what broke
@@ -832,8 +859,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 209 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 209 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 48 KB; errors = the diagnostic catalog, 96 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 211 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 211 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 50 KB; errors = the diagnostic catalog, 96 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -846,7 +873,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (96 KB) — read one section instead of paying for the whole 209 KB bundle
+# just the diagnostic catalog (96 KB) — read one section instead of paying for the whole 211 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

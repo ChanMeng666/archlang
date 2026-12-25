@@ -24,6 +24,7 @@ import {
   writeBack,
 } from "./io.js";
 import { readGuarded, sha256Hex } from "./source-hash.js";
+import { pushAll } from "../many.js";
 import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
 
@@ -37,7 +38,12 @@ type Refused =
   | "comparison-failed";
 
 /** The first room whose box is not the old one times `k`, when nothing was rounded and nothing kept. */
-function unevenRoom(before: string, after: string, k: number, world: ReturnType<typeof makeNodeWorld>): string | undefined {
+function unevenRoom(
+  before: string,
+  after: string,
+  k: number,
+  world: ReturnType<typeof makeNodeWorld>,
+): string | undefined {
   const boxes = (text: string): Map<string, { x: number; y: number; w: number; h: number }> =>
     new Map(describe(text, { world }).rooms.map((r) => [r.id, r.bbox]));
   const [a, b] = [boxes(before), boxes(after)];
@@ -56,13 +62,16 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (!input) return usage("missing input file (use a path or `-` for stdin)");
   if (args._.length > 1) return usage(`transform takes one file, got also "${args._[1]}"`);
   if (args.repeatedFlags) return usage(`${args.repeatedFlags[0]} is given more than once`);
-  if (args.scale === undefined) return usage("transform needs --scale <k>, the factor every length is multiplied by (e.g. --scale 0.9)");
+  if (args.scale === undefined)
+    return usage("transform needs --scale <k>, the factor every length is multiplied by (e.g. --scale 0.9)");
   const factor = String(args.scale);
   const parsedScale = parseScale(factor);
   if ("ok" in parsedScale) return usage(parsedScale.error);
   const keep = Object.hasOwn(args, "keep") ? parseLockList(args.keep ?? "") : [];
   if (Object.hasOwn(args, "keep") && keep.length === 0)
-    return usage("--keep takes ids separated by commas: a top-level `let` or a written `id=` (e.g. --keep CORRIDOR,bath)");
+    return usage(
+      "--keep takes ids separated by commas: a top-level `let` or a written `id=` (e.g. --keep CORRIDOR,bath)",
+    );
 
   const read = readGuarded(io, args, "transform", input);
   if ("code" in read) return read.code;
@@ -97,7 +106,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   };
 
-  if (sha256Hex(source) !== hash) return refuse("invalid-text", "the text is not valid UTF-8, so its numbers could not be rewritten");
+  if (sha256Hex(source) !== hash)
+    return refuse("invalid-text", "the text is not valid UTF-8, so its numbers could not be rewritten");
   const world = makeNodeWorld(baseDirOf(io, input));
   const errors = compile(source, { noCache: true, world }).diagnostics.filter((d) => d.severity === "error");
   if (errors.length > 0) {
@@ -139,8 +149,16 @@ export function cmdTransform(args: Args, io: CliIo): number {
     const { violations, refused } = report.lock;
     const lines = [...violations, ...refused].map((v) => `  ${v.id}: ${v.message}`);
     return violations.length > 0 || refused.length === 0
-      ? refuse("keep-changed", `an element named by --keep would change: ${violations.map((v) => v.id).join(", ") || "the comparison did not finish"}`, { report, lines, kind: "arguments" })
-      : refuse("keep-unknown", `--keep names an element that cannot be checked: ${refused.map((v) => v.id).join(", ")}`, { report, lines, kind: "arguments" });
+      ? refuse(
+          "keep-changed",
+          `an element named by --keep would change: ${violations.map((v) => v.id).join(", ") || "the comparison did not finish"}`,
+          { report, lines, kind: "arguments" },
+        )
+      : refuse(
+          "keep-unknown",
+          `--keep names an element that cannot be checked: ${refused.map((v) => v.id).join(", ")}`,
+          { report, lines, kind: "arguments" },
+        );
   }
   const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
   if (brokenKeeps.length > 0)
@@ -163,7 +181,12 @@ export function cmdTransform(args: Args, io: CliIo): number {
   const changed = draft.source !== source;
   const wrote = changed && !args.dryRun;
   const diff = changed
-    ? unifiedDiff(source, draft.source, `a/${input === "-" ? "stdin" : input}`, `b/${target === "-" ? "stdout" : target}`)
+    ? unifiedDiff(
+        source,
+        draft.source,
+        `a/${input === "-" ? "stdin" : input}`,
+        `b/${target === "-" ? "stdout" : target}`,
+      )
     : "";
   let backup: string | undefined;
   if (wrote && target !== "-") {
@@ -216,7 +239,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
     ["read by nothing that scales or stays", lets.unread],
   ] as const)
     if (names.length > 0) lines.push(`  let ${said}: ${names.join(", ")}`);
-  lines.push(...summary);
+  pushAll(lines, summary);
   if (backup) lines.push(`  backup: ${backup}`);
   if (!changed) lines.push("  (no changes)");
   else if (args.dryRun) lines.push("  (dry run — nothing written)");

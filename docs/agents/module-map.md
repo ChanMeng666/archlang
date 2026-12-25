@@ -578,6 +578,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `commands-meta.ts` | The metadata / info commands — `manifest`, `spec`, `context`, `new`, `explain`. They print the CLI's own surface (manifest), the shipped language docs (spec / context), scaffold a starter plan (new), or look up an error code (explain).… | none |
 | `commands-render.ts` | The file-producing commands — `compile`, `watch`, `preview`, `batch`, `md`. They share the render/serialize core in {@link ./serialize.js}. Split out of the former monolithic `src/cli.ts` (mechanical; behavior unchanged). | none |
 | `commands-share.ts` | `link` — print a URL that opens the plan in the hosted playground, so an agent can hand a person a rendered plan with nothing to install. The plan travels in the URL fragment; the minting and the `--json` shape are `linkResult`… | none |
+| `commands-transform.ts` | `transform <file.arch> --scale <k> [--keep <id,…>]`: scale a whole plan in one command (card RM9.7). The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`, compiles both texts, compares them… | none |
 | `context-starter.ts` | `archlang context --level starter` — the one-screen starter for a weak model: the same truth as the full context (`llms-full.txt`), less of it (PS7.2). | none |
 | `help.ts` | `archlang --help` / `archlang <cmd> --help`, rendered from the capability manifest. | none |
 | `io.ts` | Shared CLI infrastructure — argument parsing, the {@link World}/IO seam, exit codes, and the small emit/format helpers every command module reuses. Split out of the former monolithic `src/cli.ts` (mechanical; behavior unchanged). Node… | none |
@@ -590,6 +591,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `source-hash.ts` | The write-back revision guard, `--expected-hash <sha256>` (card CR5). | none |
 | `summary.ts` | The one-line summary `lint` and `validate` open with (plan-soundness PS7.6): the count and the codes, first in the text report and first key of the JSON, so a reader who cuts the output short (`head -c`, a 200-byte tool preview) still… | none |
 | `templates.ts` | The plans `archlang new --template` can write (backlog U.16): the built-in starter, and the example plans the package ships, copied as they are. No template is written by hand here, so one can never fall behind the example it is. | none |
+| `transform.ts` | `transform --scale <k>`: scale a whole plan by rewriting the numbers written in its source (card RM9.7). It is a text transform: every byte that is not a rewritten number stays, so comments, `let` names, spacing and clause order survive. | none |
 
 ## `src/describe/`
 

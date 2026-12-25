@@ -122,21 +122,94 @@ type Cls = "S" | "F" | "P" | "U" | "-" | "X";
 /** The clause words of every statement, by what follows them. A statement's own row overrides it. */
 const CLAUSES: Readonly<Record<string, Cls>> = {
   // lengths and coordinates of the outline
-  at: "S", size: "S", polygon: "S", circle: "S", radius: "S", arc: "S", gap: "S", origin: "S", offset: "S",
-  dormer: "S", boundary: "S",
+  at: "S",
+  size: "S",
+  polygon: "S",
+  circle: "S",
+  radius: "S",
+  arc: "S",
+  gap: "S",
+  origin: "S",
+  offset: "S",
+  dormer: "S",
+  boundary: "S",
   // sizes that are made, regulated or vertical; counts, angles, ratios
-  thickness: "F", width: "F", height: "F", head: "F", sill: "F", open: "F", rotate: "F", clear: "F",
-  segment: "F", inset: "F", joint: "F", boards: "F", along: "F", angle: "F", scale: "F", risers: "F",
-  going: "F", drop: "F", winders: "F", pitch: "F", eaves: "F", ceiling: "F", slope: "F", flat: "F",
-  overhang: "F", verge: "F", length: "F", slab: "F", levels: "F", landing: "F", exterior: "F",
-  partition: "F", ground: "F", datum: "F",
+  thickness: "F",
+  width: "F",
+  height: "F",
+  head: "F",
+  sill: "F",
+  open: "F",
+  rotate: "F",
+  clear: "F",
+  segment: "F",
+  inset: "F",
+  joint: "F",
+  boards: "F",
+  along: "F",
+  angle: "F",
+  scale: "F",
+  risers: "F",
+  going: "F",
+  drop: "F",
+  winders: "F",
+  pitch: "F",
+  eaves: "F",
+  ceiling: "F",
+  slope: "F",
+  flat: "F",
+  overhang: "F",
+  verge: "F",
+  length: "F",
+  slab: "F",
+  levels: "F",
+  landing: "F",
+  exterior: "F",
+  partition: "F",
+  ground: "F",
+  datum: "F",
   // words followed by an id, a word or a string
-  label: "-", text: "-", uses: "-", on: "-", in: "-", against: "-", between: "-", and: "-", from: "-",
-  facing: "-", wall: "-", material: "-", status: "-", retaining: "-", hinge: "-", swing: "-", slide: "-",
-  floor: "-", dir: "-", rail: "-", look: "-", mirror: "-", anchor: "-", side: "-", axis: "-", align: "-",
-  as: "-", roof: "-", steps: "-", turn: "-", except: "-", ridge: "-", rise: "-", edges: "-", around: "-",
-  street: "-", hemisphere: "-", containing: "-", corner: "-",
-  terrain: "X", tri: "X",
+  label: "-",
+  text: "-",
+  uses: "-",
+  on: "-",
+  in: "-",
+  against: "-",
+  between: "-",
+  and: "-",
+  from: "-",
+  facing: "-",
+  wall: "-",
+  material: "-",
+  status: "-",
+  retaining: "-",
+  hinge: "-",
+  swing: "-",
+  slide: "-",
+  floor: "-",
+  dir: "-",
+  rail: "-",
+  look: "-",
+  mirror: "-",
+  anchor: "-",
+  side: "-",
+  axis: "-",
+  align: "-",
+  as: "-",
+  roof: "-",
+  steps: "-",
+  turn: "-",
+  except: "-",
+  ridge: "-",
+  rise: "-",
+  edges: "-",
+  around: "-",
+  street: "-",
+  hemisphere: "-",
+  containing: "-",
+  corner: "-",
+  terrain: "X",
+  tri: "X",
 };
 
 /** Per statement: the class before any clause word (`default`), and the clause words that differ. */
@@ -190,8 +263,25 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
 
 /** The plan-level settings, each opening a stretch of tokens no statement owns. */
 const SETTINGS: ReadonlySet<string> = new Set([
-  "plan", "units", "grid", "paper", "scale", "height", "north", "site", "dims", "title", "axes",
-  "schedule", "legend", "notes", "accTitle", "accDescr", "theme", "style", "sheet",
+  "plan",
+  "units",
+  "grid",
+  "paper",
+  "scale",
+  "height",
+  "north",
+  "site",
+  "dims",
+  "title",
+  "axes",
+  "schedule",
+  "legend",
+  "notes",
+  "accTitle",
+  "accDescr",
+  "theme",
+  "style",
+  "sheet",
 ]);
 
 /** A `set` attribute that is a size that stays. Any other attribute holding a number is refused. */
@@ -200,10 +290,8 @@ const SET_FIXED: ReadonlySet<string> = new Set(["thickness", "width", "height", 
 /** Built-ins whose result has the degree of their arguments. */
 const SAME_DEGREE: ReadonlySet<string> = new Set(["min", "max", "abs", "floor", "ceil", "round"]);
 
-const OPERATORS: ReadonlySet<Token["type"]> = new Set([
-  "plus", "minus", "star", "slash", "percent", "lt", "gt", "le", "ge", "eq", "ne", "bang", "and", "or",
-  "dotdot", "equals", "comma", "lparen", "lbracket",
-]);
+/** After one of these an identifier is a value or a name, never a clause word. */
+const OPENERS: ReadonlySet<Token["type"]> = new Set(["equals", "lparen", "lbracket"]);
 
 // ── exact decimals ────────────────────────────────────────────────────────────────────────────
 
@@ -218,7 +306,9 @@ interface Dec {
 
 function dec(text: string): Dec {
   const dot = text.indexOf(".");
-  return dot < 0 ? { n: BigInt(text), e: 0 } : { n: BigInt(text.slice(0, dot) + text.slice(dot + 1)), e: text.length - dot - 1 };
+  return dot < 0
+    ? { n: BigInt(text), e: 0 }
+    : { n: BigInt(text.slice(0, dot) + text.slice(dot + 1)), e: text.length - dot - 1 };
 }
 
 function decText({ n, e }: Dec): string {
@@ -380,7 +470,8 @@ class Degrees {
       if (term !== 0) moved = this.set(s.n, term, "a sum", s.line) || moved;
       else if (other === 0) moved = this.set(s.n, 0, "a sum", s.line) || moved;
       // Beside a term that stays, the other term carries the sum's degree alone.
-      else if (n !== undefined && n !== 0 && other === undefined) moved = this.set(otherVar, n, "a term of a sum", s.line) || moved;
+      else if (n !== undefined && n !== 0 && other === undefined)
+        moved = this.set(otherVar, n, "a term of a sum", s.line) || moved;
     }
     if (n === 0) {
       if (a === undefined) moved = this.set(s.a, 0, "a term of a sum", s.line) || moved;
@@ -430,7 +521,8 @@ class Degrees {
       for (const s of this.adds) {
         const n = this.get(s.n);
         if (n === undefined) continue;
-        for (const term of [s.a, s.b]) if (this.get(term) === undefined) moved = this.set(term, n, "a term of a sum", s.line) || moved;
+        for (const term of [s.a, s.b])
+          if (this.get(term) === undefined) moved = this.set(term, n, "a term of a sum", s.line) || moved;
       }
       if (!moved) return;
     }
@@ -462,7 +554,7 @@ class Reader {
   readonly degrees = new Degrees();
   readonly literals: Array<{ lit: Literal; v: number }> = [];
   readonly names = new Map<string, number>();
-  /** The numbers written by each `let`, to tell a scaled name from one that only reads others. */
+  /** The numbers this command does not read: a `keep` statement's, a `--keep` element's, a kept `let`'s. */
   readonly keptNumbers: Literal[] = [];
   /** For a kept `let`: the names its value reads. */
   readonly keptReads = new Map<string, Array<{ name: string; line: number }>>();
@@ -551,14 +643,18 @@ class Reader {
   private number(token: Token, start: number, end: number): number {
     const text = this.source.slice(start, end);
     if (!NUMBER.test(text))
-      throw new Refuse("imperial", `line ${token.line} writes \`${text}\`: only numbers in mm, cm or m can be scaled`, token.line);
+      throw new Refuse(
+        "imperial",
+        `line ${token.line} writes \`${text}\`: only numbers in mm, cm or m can be scaled`,
+        token.line,
+      );
     const v = this.degrees.fresh();
     this.degrees.bare.add(v);
     this.literals.push({ lit: { token, start, end, text, v }, v });
     return v;
   }
 
-  /** Whether the token at the cursor can start a value. `name`: an identifier counts only when it is known. */
+  /** Whether the token at the cursor can start a value. `known`: an identifier counts only when it is a bound name. */
   private startsValue(known: boolean): boolean {
     const t = this.peek();
     if (!t) return false;
@@ -570,7 +666,8 @@ class Reader {
     if (t.value.includes(".")) return true;
     if (t.value === "if" && this.peek(1)?.type !== "lcurly") return true;
     const call = this.peek(1)?.type === "lparen" && this.peek(1)!.start === t.end;
-    if (call) return this.functions.has(t.value) || SAME_DEGREE.has(t.value) || ["sqrt", "len", "str"].includes(t.value);
+    if (call)
+      return this.functions.has(t.value) || SAME_DEGREE.has(t.value) || ["sqrt", "len", "str"].includes(t.value);
     return this.bound.has(t.value);
   }
 
@@ -783,7 +880,8 @@ class Reader {
       for (let t = from; t < to; t++) {
         const tok = this.tokens[t]!;
         if (!own(t)) continue;
-        if (tok.type === "number") this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
+        if (tok.type === "number")
+          this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
         else if (tok.type === "dimension") {
           this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
           this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
@@ -793,18 +891,30 @@ class Reader {
     }
     this.i = from;
     this.end = to;
-    if (owner.kind === "let" || owner.kind === "assign") return this.readLet(owner.kind === "let");
-    if (owner.kind === "set") return this.readSet();
-    if (owner.kind === "instance") return this.readInstance();
+    if (owner.kind === "let" || owner.kind === "assign") {
+      this.readLet(owner.kind === "let");
+      return;
+    }
+    if (owner.kind === "set") {
+      this.readSet();
+      return;
+    }
+    if (owner.kind === "instance") {
+      this.readInstance();
+      return;
+    }
     const table = KINDS[owner.kind];
     if (!table) {
       const line = this.line();
-      throw new Refuse("unsupported", `line ${line}: a \`${owner.kind}\` statement cannot be scaled by this command`, line);
+      throw new Refuse(
+        "unsupported",
+        `line ${line}: a \`${owner.kind}\` statement cannot be scaled by this command`,
+        line,
+      );
     }
     let cls: Cls = table.default ?? "-";
     let word = owner.kind;
     this.corner = undefined;
-    let depth = 0;
     // The statement's own keyword.
     this.i++;
     while (this.i < this.end) {
@@ -815,7 +925,6 @@ class Reader {
       const t = this.tokens[this.i]!;
       const prev = this.i > from ? this.tokens[this.i - 1]! : undefined;
       if (t.type === "lcurly" || t.type === "rcurly") {
-        depth += t.type === "lcurly" ? 1 : -1;
         if (t.type === "lcurly" && table["{"]) cls = table["{"];
         this.i++;
         continue;
@@ -843,7 +952,7 @@ class Reader {
           continue;
         }
         const clause = table[t.value] ?? CLAUSES[t.value];
-        const afterOperator = prev !== undefined && OPERATORS.has(prev.type) && prev.type !== "comma";
+        const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         if (clause !== undefined && !afterOperator) {
           cls = clause;
           word = t.value;
@@ -932,7 +1041,11 @@ class Reader {
     }
     this.expect("rparen");
     if (count !== 2)
-      throw new Refuse("unsupported", `line ${line}: a point of ${count} numbers after \`${word}\` cannot be scaled`, line);
+      throw new Refuse(
+        "unsupported",
+        `line ${line}: a point of ${count} numbers after \`${word}\` cannot be scaled`,
+        line,
+      );
   }
 
   private readLet(isLet: boolean): void {
@@ -1004,7 +1117,8 @@ class Reader {
       if (tok.type === "lcurly") nest++;
       else if (tok.type === "rcurly") nest--;
       // Depth 1 is the plan's own body: a setting's braces are deeper.
-      if (tok.type === "ident" && SETTINGS.has(tok.value) && nest <= 1) setting = { kind: tok.value === "scale" || tok.value === "height" ? "grid" : tok.value };
+      if (tok.type === "ident" && SETTINGS.has(tok.value) && nest <= 1)
+        setting = { kind: tok.value === "scale" || tok.value === "height" ? "grid" : tok.value };
       this.owners[t] = setting;
     }
     const done = new Set<Owner>();
@@ -1042,7 +1156,11 @@ function collect(
 
 /** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
 export function parseScale(text: string): Dec | TransformRefusal {
-  const bad = (error: string, reason: TransformRefusalReason = "invalid-scale"): TransformRefusal => ({ ok: false, reason, error });
+  const bad = (error: string, reason: TransformRefusalReason = "invalid-scale"): TransformRefusal => ({
+    ok: false,
+    reason,
+    error,
+  });
   if (!/^\d+(\.\d+)?$/.test(text) || text.length > 12)
     return bad(`--scale takes a plain decimal factor such as 0.9 or 1.25, got "${text}"`);
   const k = Number(text);
@@ -1056,7 +1174,11 @@ export function parseScale(text: string): Dec | TransformRefusal {
  * Rewrite the numbers of `source` that scale by the factor `scale`. Nothing is compiled here beyond the
  * parse that finds the statements: the caller compiles the result and compares it with `impact()`.
  */
-export function scaleSource(source: string, scale: string, keep: readonly string[] = []): TransformDraft | TransformRefusal {
+export function scaleSource(
+  source: string,
+  scale: string,
+  keep: readonly string[] = [],
+): TransformDraft | TransformRefusal {
   const k = parseScale(scale);
   if ("ok" in k) return k;
   const parsed = parse(source);
@@ -1199,7 +1321,8 @@ export function scaleSource(source: string, scale: string, keep: readonly string
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
     };
   } catch (e) {
-    if (e instanceof Refuse) return { ok: false, reason: e.reason, error: e.message, ...(e.line !== undefined ? { line: e.line } : {}) };
+    if (e instanceof Refuse)
+      return { ok: false, reason: e.reason, error: e.message, ...(e.line !== undefined ? { line: e.line } : {}) };
     throw e;
   }
 }

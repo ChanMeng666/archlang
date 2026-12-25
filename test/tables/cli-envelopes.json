@@ -1,5 +1,5 @@
 {
-  "_reason": "RM5.2 (U.15, U.16): the new doctor command, and an unknown `new --template` name",
+  "_reason": "RM9.7 adds the transform command: its ok and refusal envelopes are new rows",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -147,6 +147,23 @@
       "written"
     ],
     "edit user": ["diagnostics", "error_kind", "locks", "ok", "reason", "side", "source_hash", "written"],
+    "transform ok": [
+      "changed",
+      "changes",
+      "diff",
+      "impact",
+      "keep",
+      "lets",
+      "numbers",
+      "ok",
+      "output_hash",
+      "scale",
+      "source",
+      "source_hash",
+      "target",
+      "wrote"
+    ],
+    "transform user": ["diagnostics", "error", "error_kind", "ok", "reason", "side", "source_hash", "wrote"],
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "error_kind", "ok"],
     "suggest ok": ["ok", "suggestions"],

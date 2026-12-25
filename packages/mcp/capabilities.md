@@ -92,6 +92,7 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
+- `archlang transform`: scale a whole plan by one factor: coordinates and outline lengths are rewritten, sizes that are made or regulated stay, and `impact` reports what moved
 - `archlang manifest`: the CLI manifest, the whole CLI API as structured data
 - `archlang doctor`: report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)

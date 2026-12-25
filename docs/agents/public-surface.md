@@ -705,7 +705,7 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
 | `ImpactOptions` | type | `test` |
-| `ImpactReport` | type | `test` |
+| `ImpactReport` | type | `src/cli`, `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
 | `ImpactUnknown` | type | `test` |
@@ -739,7 +739,7 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
-| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `test`, `tools` |
+| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
 
