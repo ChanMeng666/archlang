@@ -71,6 +71,9 @@ const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FIL
  * loads it there at once.
  */
 
+/** The core's version: the root package.json's, never retyped. */
+const coreVersion = () => JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).version;
+
 /**
  * Fill index.html's JSON-LD with the values it must not retype: the core's version (the root
  * package.json, the way the docs config reads it) and the archlang.uk node ids it references
@@ -84,7 +87,7 @@ const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FIL
  * points at that node with `isPartOf`/`isBasedOn` instead.
  */
 function identityJsonLd() {
-  const version = JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).version;
+  const version = coreVersion();
   const { ids } = JSON.parse(readFileSync(resolve(__dirname, "../site-shared/identity.json"), "utf8"));
   const values = {
     '"%ARCHLANG_VERSION%"': JSON.stringify(version),
@@ -174,6 +177,8 @@ export default defineConfig({
       "@chanmeng666/archlang": resolve(__dirname, "../dist/index.js"),
     },
   },
+  // The version a report line quotes (src/recovery.ts), in edit mode's chunk: the core's, as above.
+  define: { __ARCHLANG_VERSION__: JSON.stringify(coreVersion()) },
   server: {
     fs: { allow: [resolve(__dirname, "..")] },
   },
