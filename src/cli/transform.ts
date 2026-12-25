@@ -30,7 +30,7 @@
  */
 
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
-import { statementBodies } from "../cursor.js";
+import { statementBodies } from "../cursor-walk.js";
 import { lex, type Token } from "../lexer.js";
 import { parse } from "../index.js";
 
