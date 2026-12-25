@@ -4,13 +4,14 @@
  * compiles both texts, compares them with `impact()` and writes the result the way `fix` and `finish`
  * do: in place by default, with a diff on stderr, `--dry-run`, `--backup` and `-o`.
  *
- * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when a hard
- * `keep` that held is broken, when an element named by `--keep` changes, and, with no `--keep` and no
- * rounding, when a room's outline is not the old one times the factor. The `impact` report is in every
- * answer that got as far as the comparison, a refusal included.
+ * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when the result
+ * is not the plan times the factor storey by storey (`compareScaled`, `./transform-check.ts`: that
+ * check reads the two compiled plans, never which numbers were rewritten), when a `--keep` changes, and
+ * when a hard `keep` that held is broken. The `impact` report is in every answer that got as far as the
+ * comparison, a refusal included.
  */
 
-import { compile, describe, diagnosticToJson, impact, parseLockList, unifiedDiff } from "../index.js";
+import { compile, diagnosticToJson, impact, parseLockList, unifiedDiff } from "../index.js";
 import type { ImpactReport } from "../index.js";
 import {
   type Args,
@@ -27,33 +28,9 @@ import { readGuarded, sha256Hex } from "./source-hash.js";
 import { pushAll } from "../many.js";
 import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
+import { type CheckRefusal, type CheckRefusalReason, compareKept, compareScaled } from "./transform-check.js";
 
-type Refused =
-  | "invalid-text"
-  | "compile-error"
-  | "keep-broken"
-  | "keep-changed"
-  | "keep-unknown"
-  | "not-uniform"
-  | "comparison-failed";
-
-/** The first room whose box is not the old one times `k`, when nothing was rounded and nothing kept. */
-function unevenRoom(
-  before: string,
-  after: string,
-  k: number,
-  world: ReturnType<typeof makeNodeWorld>,
-): string | undefined {
-  const boxes = (text: string): Map<string, { x: number; y: number; w: number; h: number }> =>
-    new Map(describe(text, { world }).rooms.map((r) => [r.id, r.bbox]));
-  const [a, b] = [boxes(before), boxes(after)];
-  for (const [id, box] of a) {
-    const now = b.get(id);
-    if (!now) return id;
-    for (const key of ["x", "y", "w", "h"] as const) if (Math.abs(now[key] - box[key] * k) > 0.5) return id;
-  }
-  return undefined;
-}
+type Refused = "invalid-text" | "compile-error" | "keep-broken" | CheckRefusalReason;
 
 /** `transform <file.arch> --scale <k>`: exit 0 with the scaled source, 2 on a refusal, 3 on bad usage, 4 on a changed file. */
 export function cmdTransform(args: Args, io: CliIo): number {
@@ -62,9 +39,9 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (!input) return usage("missing input file (use a path or `-` for stdin)");
   if (args._.length > 1) return usage(`transform takes one file, got also "${args._[1]}"`);
   if (args.repeatedFlags) return usage(`${args.repeatedFlags[0]} is given more than once`);
-  if (args.scale === undefined)
+  if (args.factor === undefined || args.factor === "")
     return usage("transform needs --scale <k>, the factor every length is multiplied by (e.g. --scale 0.9)");
-  const factor = String(args.scale);
+  const factor = args.factor;
   const parsedScale = parseScale(factor);
   if ("ok" in parsedScale) return usage(parsedScale.error);
   const keep = Object.hasOwn(args, "keep") ? parseLockList(args.keep ?? "") : [];
@@ -81,7 +58,13 @@ export function cmdTransform(args: Args, io: CliIo): number {
   const refuse = (
     reason: Refused | Exclude<ReturnType<typeof scaleSource>, TransformDraft>["reason"],
     error: string,
-    more: { line?: number; report?: ImpactReport; lines?: string[]; kind?: "source" | "arguments" } = {},
+    more: {
+      line?: number;
+      report?: ImpactReport;
+      lines?: string[];
+      kind?: "source" | "arguments";
+      where?: { level?: number; id?: string; off_mm?: number };
+    } = {},
   ): number => {
     if (args.json)
       emitJson(
@@ -92,6 +75,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
           reason,
           error,
           ...(more.line !== undefined ? { line: more.line } : {}),
+          ...more.where,
           scale: factor,
           keep,
           ...(more.report ? { impact: more.report } : {}),
@@ -132,10 +116,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
       kind: draft.reason.startsWith("keep") ? "arguments" : "source",
     });
 
-  const report = impact(source, draft.source, {
-    world,
-    ...(draft.kept_elements.length > 0 ? { lock: draft.kept_elements } : {}),
-  });
+  const report = impact(source, draft.source, { world });
   const summary = report.summary.map((line) => `  ${line}`);
   const broke = report.diagnostics.broke;
   const newErrors = broke.filter((d) => d.severity === "error");
@@ -145,20 +126,35 @@ export function cmdTransform(args: Args, io: CliIo): number {
       `the scaled plan does not compile (${plural(newErrors.length, "error")}): a size that stays no longer fits where the plan shrank or grew`,
       { report, lines: newErrors.map((d) => `  ${d.code}: ${d.message}`) },
     );
-  if (report.lock && !report.lock.ok) {
-    const { violations, refused } = report.lock;
-    const lines = [...violations, ...refused].map((v) => `  ${v.id}: ${v.message}`);
-    return violations.length > 0 || refused.length === 0
-      ? refuse(
-          "keep-changed",
-          `an element named by --keep would change: ${violations.map((v) => v.id).join(", ") || "the comparison did not finish"}`,
-          { report, lines, kind: "arguments" },
-        )
-      : refuse(
-          "keep-unknown",
-          `--keep names an element that cannot be checked: ${refused.map((v) => v.id).join(", ")}`,
-          { report, lines, kind: "arguments" },
-        );
+  // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing is written.
+  // With --keep, what is compared is the plan scaled whole: every number this result rewrites, that one
+  // rewrites the same way, and what it leaves is what --keep names.
+  let whole = draft.source;
+  if (keep.length > 0) {
+    const all = scaleSource(source, factor, []);
+    const same = (c: { line: number; col: number; to: string }): string => `${c.line}:${c.col}:${c.to}`;
+    const rewritten = new Set(all.ok ? all.changes.map(same) : []);
+    if (!all.ok || draft.changes.some((c) => !rewritten.has(same(c))))
+      return refuse(
+        "comparison-failed",
+        `with --keep, the plan scaled whole is what is compared with the plan, and ${all.ok ? "it does not rewrite the same numbers" : `it cannot be made (${all.error})`}`,
+        { report },
+      );
+    whole = all.source;
+  }
+  const compared = compareScaled(source, whole, k, world);
+  const geometry = compared.ok
+    ? compareKept(source, draft.source, draft.kept_elements, draft.lets.kept, world)
+    : compared;
+  if (!compared.ok || !geometry.ok) {
+    const { reason, error, ok: _ok, ...where } = (compared.ok ? geometry : compared) as CheckRefusal;
+    return refuse(
+      reason,
+      keep.length > 0 && reason === "comparison-failed"
+        ? `with --keep, the plan scaled whole is what is compared with the plan, and it does not compile: ${error}`
+        : error,
+      { report, where, kind: reason.startsWith("keep") ? "arguments" : "source" },
+    );
   }
   const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
   if (brokenKeeps.length > 0)
@@ -167,15 +163,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
       `${plural(brokenKeeps.length, "hard `keep`")} would break: a \`keep\`'s numbers are never rewritten, so change the keep or the factor`,
       { report, lines: summary },
     );
-  if (keep.length === 0 && draft.numbers.rounded === 0) {
-    const room = unevenRoom(source, draft.source, k, world);
-    if (room !== undefined)
-      return refuse(
-        "not-uniform",
-        `room "${room}" would not be its old outline times ${factor}: a number it depends on stays, or is written where this command does not read it`,
-        { report, lines: summary },
-      );
-  }
 
   const target = args.o ?? (input === "-" ? "-" : input);
   const changed = draft.source !== source;
@@ -206,6 +193,13 @@ export function cmdTransform(args: Args, io: CliIo): number {
       scale: factor,
       keep,
       ...rest,
+      geometry: {
+        storeys: compared.storeys,
+        compared: compared.compared,
+        max_error_mm: compared.max_error_mm,
+        tolerance_mm: compared.tolerance_mm,
+        placed_tolerance_mm: compared.placed_tolerance_mm,
+      },
       impact: report,
       ...(diff ? { diff } : {}),
       source: text,
@@ -228,9 +222,19 @@ export function cmdTransform(args: Args, io: CliIo): number {
   }
   if (diff) io.stderr.write(diff);
   const lines = [head];
+  lines.push(
+    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}${keep.length > 0 ? ", scaled whole" : ""}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (${compared.tolerance_mm} mm allowed)`,
+  );
   if (numbers.rounded > 0)
     lines.push(
-      `  ${plural(numbers.rounded, "number")} rounded to ${numbers.snap_mm} mm (by up to ${numbers.max_rounding_mm} mm): the plan is not exactly × ${factor}`,
+      `  ${plural(numbers.rounded, "number")} rounded, each to the fineness it was written with (${numbers.grid_mm > 0 ? `the ${numbers.grid_mm} mm grid, ` : ""}a whole mm, or its decimals)`,
+    );
+  if (draft.texts.length > 0)
+    lines.push(
+      `  ${plural(draft.texts.length, "text")} with a number left as written: ${draft.texts
+        .slice(0, 5)
+        .map((t) => `line ${t.line} ${t.text}`)
+        .join(", ")}${draft.texts.length > 5 ? ", …" : ""}`,
     );
   for (const [said, names] of [
     ["scaled where written", lets.scaled],

@@ -10,34 +10,48 @@
  * a count, an angle, a ratio or a sheet setting: wall `thickness`, an opening's `width`/`head`/`sill`,
  * a furniture, column, stair, elevator or escalator `size`, risers and goings, every `height`, `grid`,
  * `scale` and `paper`, and an opening placed by `%`. The numbers of a `keep` statement are never
- * rewritten: scaling may break the keep, and then the command refuses.
+ * rewritten: scaling may break the keep, and then the command refuses. A quoted text is never rewritten:
+ * the ones that hold a digit are listed in the answer.
  *
  * **Expressions.** Each expression is read for the degree of length it carries: a sum's terms share one
  * degree, a product adds its operands' degrees, a quotient subtracts them. A position that scales asks
  * for degree 1, one that stays for degree 0, and the degrees of the names (`let`s, parameters) follow
  * from every place that reads them. A literal of degree 1 is rewritten; a name is never rewritten where
  * it is read, only where its `let` writes a number. A name read both as a length that scales and as a
- * size that stays is refused, and so is a product of two bare numbers where one must scale: nothing says
- * which.
+ * size that stays is refused. So is a product that must be a length while nothing says which side is the
+ * length: `1200 * BAYS` is a length times a count or a count times a length, and guessing would scale a
+ * count. A parameter is its component's or its function's own name: two components' `n` are two names.
  *
- * **Checked by compiling.** The result is compiled and compared with the plan by `impact()`: an error in
- * the result, a broken hard `keep`, a changed `--keep` element or (without `--keep`) a room whose outline
- * is not the old one times `k` refuses the transform and writes nothing.
+ * **Rounding.** A scaled number is rounded to the fineness it was written with: on the plan's `grid` if
+ * it was on it, else a whole millimetre, else its decimals. The `size` of a statement that makes one
+ * room is rounded by where the compiler put the room: each edge is rounded where it lands, so rooms
+ * that met at one coordinate still meet, however the room was placed (by coordinates, by `right-of`, in
+ * a `strip`).
  *
- * Cost: each token is read once per block it is nested in, with a union-find over one variable per
- * number and name, and the sums and products are swept at most {@link MAX_PRODUCT_PASSES} times.
- * Counts only, never time.
+ * **Stairs.** A stair keeps its size. A stair of flights is moved as one piece, by as much as the corner
+ * of its first piece moves; a void that lies exactly over a stair keeps the stair's size and moves with
+ * it. Both need those points written as plain numbers.
+ *
+ * **Checked by compiling.** Nothing here decides that the result is right: the command compiles it and
+ * compares it with the plan storey by storey (`./transform-check.ts`), and writes nothing on a difference.
+ *
+ * Cost: one resolve of the plan for the rooms' places; each token is read once per block it is nested
+ * in, with a union-find over one variable per number and name; the sums and products are swept at most
+ * {@link MAX_PRODUCT_PASSES} times, and once more per kept `let`. Counts only, never time.
  */
 
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { statementBodies } from "../cursor-walk.js";
 import { lex, type Token } from "../lexer.js";
-import { parse } from "../index.js";
+import { parse, resolvePlan } from "../index.js";
+import type { ResolvedElement } from "../ir/types.js";
 
 /** How often the sums and products are swept for a degree that has become known. A plan that needs more is refused. */
 export const MAX_PRODUCT_PASSES = 64;
 /** The factors `--scale` accepts: plain decimals in this closed range, 1 excluded. */
 export const SCALE_RANGE = [0.01, 100] as const;
+/** The most digits a factor may be written with. */
+export const MAX_SCALE_DIGITS = 9;
 
 export type TransformRefusalReason =
   | "invalid-scale"
@@ -80,11 +94,15 @@ export interface TransformDraft {
     fixed: number;
     /** Numbers inside a `keep` statement or a `--keep` element, never read. */
     kept: number;
-    /** Of the rewritten ones, how many were rounded to the snap unit, and the largest step in mm. */
+    /**
+     * Of the rewritten ones, how many are not exactly the old number times the factor. Each is rounded to
+     * the fineness it was written with: a number on the plan's `grid` stays on it, a whole millimetre
+     * stays whole, a decimal keeps its decimals. How far the drawing is from exact is the caller's to
+     * measure, on the compiled result.
+     */
     rounded: number;
-    max_rounding_mm: number;
-    /** What a scaled number is rounded to: the plan's `grid`, else 1 mm. */
-    snap_mm: number;
+    /** The plan's `grid` in mm, 0 when it sets none. */
+    grid_mm: number;
   };
   lets: {
     /** Names whose written numbers were scaled. */
@@ -99,6 +117,8 @@ export interface TransformDraft {
   /** The written ids given to `--keep`: their statements are left as written, to be locked by the caller. */
   kept_elements: string[];
   changes: ScaledNumber[];
+  /** The quoted texts that hold a digit: a text is never rewritten, so a size it states is now the old one. */
+  texts: Array<{ line: number; col: number; text: string }>;
 }
 
 class Refuse extends Error {
@@ -296,7 +316,7 @@ const OPENERS: ReadonlySet<Token["type"]> = new Set(["equals", "lparen", "lbrack
 
 // ── exact decimals ────────────────────────────────────────────────────────────────────────────
 
-const NUMBER = /^(\d+(?:\.\d+)?)(mm|cm|m)?$/;
+const NUMBER = /^(\d+(?:\.\d+)?|\.\d+)(mm|cm|m)?$/;
 const UNIT_SHIFT: Readonly<Record<string, number>> = { mm: 0, cm: 1, m: 3 };
 
 /** A non-negative decimal as an integer over a power of ten. */
@@ -359,14 +379,37 @@ function scaledMm(text: string, k: Dec): Dec {
   return { n: mm.n * k.n, e: mm.e + k.e };
 }
 
-/** The snapped near and far edge of a size `text` measured from the corner coordinate `base`, at the unit's decimals. */
-function edges(base: { text: string; negative: boolean }, text: string, k: Dec, unit: Dec): [bigint, bigint] {
-  const [a, w] = [scaledMm(base.text, k), scaledMm(text, k)];
-  const e = Math.max(a.e, w.e);
-  const near = (base.negative ? -1n : 1n) * widen(a, e);
+/** A coordinate with its sign. */
+interface Signed {
+  value: Dec;
+  negative: boolean;
+}
+
+/** A coordinate the compiler resolved, as an exact decimal; nothing for one that prints with an exponent. */
+function signedOf(n: number): Signed | undefined {
+  const text = String(Math.abs(n));
+  return /^\d+(\.\d+)?$/.test(text) ? { value: dec(text), negative: n < 0 } : undefined;
+}
+
+/** `n` (signed, at `e` decimals) rounded half away from zero to a multiple of `unit`, at the unit's decimals. */
+const snapSigned = (n: bigint, e: number, unit: Dec): bigint =>
+  n < 0n ? -snap({ n: -n, e }, unit) : snap({ n, e }, unit);
+
+/** Where the coordinate `at` goes: times `k`, rounded to `unit`, at the unit's decimals. */
+function moved(at: Signed, k: Dec, unit: Dec): bigint {
+  return snapSigned((at.negative ? -1n : 1n) * at.value.n * k.n, at.value.e + k.e, unit);
+}
+
+/**
+ * The rounded near and far edge of a size `text` measured from the coordinate `base`, at the unit's
+ * decimals: each edge is rounded where it lands, so two rooms that met at one coordinate still meet.
+ */
+function edges(base: Signed, text: string, k: Dec, unit: Dec): [bigint, bigint] {
+  const w = writtenMm(text);
+  const e = Math.max(base.value.e, w.e);
+  const near = (base.negative ? -1n : 1n) * widen(base.value, e);
   const far = near + widen(w, e);
-  const signed = (n: bigint): bigint => (n < 0n ? -snap({ n: -n, e }, unit) : snap({ n, e }, unit));
-  return [signed(near), signed(far)];
+  return [snapSigned(near * k.n, e + k.e, unit), snapSigned(far * k.n, e + k.e, unit)];
 }
 
 // ── the degree solver ─────────────────────────────────────────────────────────────────────────
@@ -379,8 +422,13 @@ interface Literal {
   end: number;
   text: string;
   v: number;
-  /** For a `size` written after a literal `at`: the coordinate its edge is measured from. */
-  base?: { text: string; negative: boolean };
+  /** For a `size` of one room: the coordinate the compiler put its near edge at. */
+  base?: Signed;
+  /**
+   * For a point that moves with a stair, which keeps its size: this point as written and the stair's
+   * first corner. The point goes where it was, moved by as much as that corner moves.
+   */
+  follow?: { own: Signed; ref: Signed };
 }
 
 class Degrees {
@@ -479,8 +527,9 @@ class Degrees {
   }
 
   /**
-   * What is assumed of a tie that {@link carry} leaves open with one degree known: a term of a sum has
-   * the sum's degree, a bare number beside a name in a product is a factor, and so is a bare divisor.
+   * What is assumed of a tie that {@link carry} leaves open: a term of a sum has the sum's degree, a bare
+   * divisor is a pure number, and the factors of a product that stays stay. Nothing is assumed of a
+   * product that is a length: {@link undecided} refuses it.
    */
   private assume(t: Tie): boolean {
     const [r, a, b] = [this.get(t.r), this.get(t.a), this.get(t.b)];
@@ -491,20 +540,31 @@ class Degrees {
       if (b === undefined) moved = this.set(t.b, r, "a term of a sum", t.line) || moved;
       return moved;
     }
-    const known = [r, a, b].filter((d) => d !== undefined).length;
-    // Times or over a pure number is carried, not assumed.
-    if (known !== 1 || b === 0 || (a === 0 && t.k === "mul")) return false;
-    const [bareA, bareB] = [this.bare.has(t.a), this.bare.has(t.b)];
-    if (r === undefined) return bareB && a !== undefined ? this.set(t.b, 0, "a bare factor", t.line) : false;
-    if (bareB && (t.k === "div" || !bareA)) return this.set(t.b, 0, "a bare factor", t.line);
-    if (bareA && !bareB && t.k === "mul") return this.set(t.a, 0, "a bare factor", t.line);
-    throw new Refuse(
-      "ambiguous-product",
-      bareA
-        ? `line ${t.line} multiplies or divides bare numbers where the result is a length: nothing says which one scales; write the result as one number`
-        : `line ${t.line} multiplies or divides two names where the result is a length and nothing else says which of them is the length`,
-      t.line,
-    );
+    if (t.k === "div") {
+      // A length is never a number over a length: the bare divisor is a pure number.
+      return b === undefined && this.bare.has(t.b) && (r !== undefined || a !== undefined)
+        ? this.set(t.b, 0, "a bare divisor", t.line)
+        : false;
+    }
+    if (r !== 0 || a !== undefined || b !== undefined) return false;
+    this.set(t.a, 0, "a factor of a value that stays", t.line);
+    return this.set(t.b, 0, "a factor of a value that stays", t.line) || true;
+  }
+
+  /** Refuse the first product or quotient that is known to be a length while a side of it is not known. */
+  private undecided(): void {
+    for (const t of this.ties) {
+      if (t.k === "add") continue;
+      const [r, a, b] = [this.get(t.r), this.get(t.a), this.get(t.b)];
+      if (r === undefined || r === 0 || (a !== undefined && b !== undefined)) continue;
+      const bare = this.bare.has(t.a) || this.bare.has(t.b);
+      throw new Refuse(
+        "ambiguous-product",
+        `line ${t.line} ${t.k === "mul" ? "multiplies" : "divides"} ${bare ? "a number and a name" : "two names"} to make a length, and nothing else says which of them is the length and which a count or a ratio: ` +
+          "read the name once where a length or a count is asked for by itself, or write the result as one number",
+        t.line,
+      );
+    }
   }
 
   /** One pass over the ties, in the order written and back. */
@@ -517,7 +577,7 @@ class Degrees {
 
   /**
    * Carry known degrees across the sums and products until nothing moves, then assume what is left open
-   * and carry again. Each pass reads every tie twice; more than {@link MAX_PRODUCT_PASSES} passes is refused.
+   * and carry again; a product that is a length and still open is refused. Each pass reads every tie twice; more than {@link MAX_PRODUCT_PASSES} passes is refused.
    */
   solve(): void {
     for (let passes = 0; ; passes++) {
@@ -534,7 +594,9 @@ class Degrees {
         this.carry(t);
         return true;
       };
-      if (!this.pass(settle)) return;
+      if (this.pass(settle)) continue;
+      this.undecided();
+      return;
     }
   }
 }
@@ -553,6 +615,27 @@ interface Owner {
   kind: string;
   /** Set on the statements `--keep` names: nothing in them is read. */
   kept?: boolean;
+  /** The names bound inside the component this statement is written in. */
+  scope?: Map<string, number>;
+  /** For the one room, void or outdoor surface a statement makes: where the compiler put it. */
+  box?: Box;
+  /** For a void that lies exactly over a stair: the stair's first corner, which every point of it moves with. */
+  follows?: [Signed, Signed];
+}
+
+/** A resolved rectangle. */
+interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** What the compiler made of the statements: by where a statement starts, the one box it makes or the stair corner it lies over. */
+interface Geometry {
+  boxes: ReadonlyMap<number, Box>;
+  /** By where a void's statement starts: where the stair it lies over starts. */
+  over: ReadonlyMap<number, { start: number; end: number }>;
 }
 
 const SETTING_OWNER: Owner = { kind: "plan" };
@@ -576,13 +659,19 @@ class Reader {
   readonly keptNumbers: Literal[] = [];
   /** For a kept `let`: the names its value reads. */
   readonly keptReads = new Map<string, Array<{ name: string; line: number }>>();
+  /** Each kept `let`'s value, which must come out a value that stays. */
+  readonly keptValues: Array<{ name: string; v: number; line: number }> = [];
+  /** A function's and a component's parameters, in order: each has its own variable, whatever its name. */
+  private readonly fnParams = new Map<string, number[]>();
+  private readonly componentParams = new Map<string, number[]>();
+  /** The names of the component being read, and over them the parameters of the function being read. */
+  private scope: Map<string, number> | undefined;
+  private fnScope: Map<string, number> | undefined;
   private readonly owners: Owner[];
   private i = 0;
   private end = 0;
   /** While reading a kept `let`'s value: where the names it reads are noted. */
   private noting: Array<{ name: string; line: number }> | undefined;
-  /** The last literal `at (x, y)` of the statement being read, for the `size` that follows it. */
-  private corner: Array<{ text: string; negative: boolean }> | undefined;
 
   constructor(
     readonly source: string,
@@ -591,10 +680,15 @@ class Reader {
     readonly keptLets: ReadonlySet<string>,
     readonly keptIds: ReadonlySet<string>,
     readonly functions: ReadonlyMap<string, readonly string[]>,
-    readonly components: ReadonlyMap<string, readonly string[]>,
     readonly bound: ReadonlySet<string>,
+    readonly geometry: Geometry,
   ) {
     this.owners = new Array<Owner>(tokens.length).fill(SETTING_OWNER);
+    for (const [name, params] of functions)
+      this.fnParams.set(
+        name,
+        params.map(() => this.degrees.fresh()),
+      );
   }
 
   /** The id each `--keep` element was found under. */
@@ -616,20 +710,65 @@ class Reader {
     return undefined;
   }
 
-  claimStatements(body: readonly Statement[]): void {
+  claimStatements(body: readonly Statement[], scope?: Map<string, number>): void {
     for (const s of body) {
       const bodies = statementBodies(s);
       const id = bodies.length === 0 ? this.writtenId(s.span) : undefined;
       const kept = id !== undefined && this.keptIds.has(id);
       if (kept) this.foundIds.add(id);
-      this.claim(s.span, { kind: s.kind, ...(kept ? { kept } : {}) });
-      for (const inner of bodies) this.claimStatements(inner);
+      const owner: Owner = { kind: s.kind };
+      if (kept) owner.kept = true;
+      if (scope) owner.scope = scope;
+      const start = s.span?.start ?? -1;
+      const box = this.geometry.boxes.get(start);
+      if (box) owner.box = box;
+      const stair = this.geometry.over.get(start);
+      if (stair && !kept) {
+        const corner = this.firstCorner(stair);
+        const line = this.tokens[tokenIndexAt(this.tokens, start)]!.line;
+        if (!corner)
+          throw new Refuse(
+            "unsupported",
+            `line ${line}: the void lies over a stair that is not placed by plain numbers, so it cannot be moved with it`,
+            line,
+          );
+        owner.follows = corner;
+      }
+      this.claim(s.span, owner);
+      for (const inner of bodies) this.claimStatements(inner, scope);
     }
   }
 
+  /** A component's parameters and the names its body binds are its own: another component's `n` is another name. */
   claimComponent(def: ComponentDef): void {
-    this.claim(def.span, { kind: "component" });
-    this.claimStatements(def.body);
+    const scope = new Map<string, number>();
+    for (const p of def.params) scope.set(p, this.degrees.fresh());
+    const declare = (body: readonly Statement[]): void => {
+      for (const s of body) {
+        const name = s.kind === "let" && s.value.t !== "fnlit" ? s.name : s.kind === "for" ? s.varName : undefined;
+        if (name !== undefined && !scope.has(name)) scope.set(name, this.degrees.fresh());
+        for (const inner of statementBodies(s)) declare(inner);
+      }
+    };
+    declare(def.body);
+    this.componentParams.set(
+      def.name,
+      def.params.map((p) => scope.get(p)!),
+    );
+    this.claim(def.span, { kind: "component", scope });
+    this.claimStatements(def.body, scope);
+  }
+
+  /** The first `at (x, y)` of plain numbers in a statement: the corner a stair is placed by. */
+  private firstCorner(span: { start: number; end: number }): [Signed, Signed] | undefined {
+    for (let t = tokenIndexAt(this.tokens, span.start); t < this.tokens.length; t++) {
+      const tok = this.tokens[t]!;
+      if (tok.start >= span.end) return undefined;
+      if (tok.type !== "ident" || tok.value !== "at" || this.tokens[t + 1]?.type !== "lparen") continue;
+      const point = this.plainPointAt(t + 1);
+      return point ? [point.coords[0]!.at, point.coords[1]!.at] : undefined;
+    }
+    return undefined;
   }
 
   // ── tokens ──
@@ -644,6 +783,8 @@ class Reader {
   }
 
   private nameVar(name: string): number {
+    const scoped = this.fnScope?.get(name) ?? this.scope?.get(name);
+    if (scoped !== undefined) return scoped;
     let v = this.names.get(name);
     if (v === undefined) {
       v = this.degrees.fresh();
@@ -844,7 +985,8 @@ class Reader {
     if (t.value.includes(".")) return this.fixed(1, "a room's edge or an axis");
     if (this.noting) this.noting.push({ name: t.value, line });
     // A kept name is not this command's to scale: wherever it is read it fits.
-    if (this.keptLets.has(t.value)) return this.degrees.fresh();
+    if (this.keptLets.has(t.value) && !this.fnScope?.has(t.value) && !this.scope?.has(t.value))
+      return this.degrees.fresh();
     return this.nameVar(t.value);
   }
 
@@ -869,14 +1011,14 @@ class Reader {
     if (name === "len" || name === "str") return this.fixed(0, `\`${name}()\``);
     // A root halves a degree: nothing is asked of it or through it.
     if (name === "sqrt") return this.degrees.fresh();
-    this.bind(this.functions.get(name) ?? [], args, line);
+    this.bind(this.fnParams.get(name) ?? [], args, line);
     return this.nameVar(`${name}()`);
   }
 
-  private bind(params: readonly string[], args: readonly number[], line: number): void {
+  private bind(params: readonly number[], args: readonly number[], line: number): void {
     args.forEach((a, k) => {
       const p = params[k];
-      if (p !== undefined) this.degrees.union(this.nameVar(p), a, line);
+      if (p !== undefined) this.degrees.union(p, a, line);
     });
   }
 
@@ -905,6 +1047,7 @@ class Reader {
     }
     this.i = from;
     this.end = to;
+    this.scope = owner.scope;
     if (owner.kind === "let" || owner.kind === "assign") {
       this.readLet(owner.kind === "let");
       return;
@@ -928,7 +1071,12 @@ class Reader {
     }
     let cls: Cls = table.default ?? "-";
     let word = owner.kind;
-    this.corner = undefined;
+    // Which side of a `size` comes next, whether the statement's braces are open, and the corner a stair's pieces move with.
+    let side = 0;
+    let braces = false;
+    let corner = owner.follows;
+    // The box of the room being read: the statement's own, or that of the strip's room the cursor is in.
+    let box = owner.box;
     // The statement's own keyword.
     this.i++;
     while (this.i < this.end) {
@@ -940,10 +1088,22 @@ class Reader {
       const prev = this.i > from ? this.tokens[this.i - 1]! : undefined;
       if (t.type === "lcurly" || t.type === "rcurly") {
         if (t.type === "lcurly" && table["{"]) cls = table["{"];
+        braces = t.type === "lcurly";
         this.i++;
         continue;
       }
       if (t.type === "ident") {
+        // `size A x B`: the `x` between the two sides is a word, whatever is named `x`.
+        if (word === "size" && side === 1 && t.value === "x") {
+          this.i++;
+          continue;
+        }
+        if (owner.kind === "strip" && t.value === "room") box = this.geometry.boxes.get(t.start);
+        // `x at 0` / `y at 4000` in `axes`: the direction, not a name.
+        if (owner.kind === "axes" && (t.value === "x" || t.value === "y") && this.peek(1)?.value === "at") {
+          this.i++;
+          continue;
+        }
         // `id=<name>`: three tokens, none a value.
         if (t.value === "id" && this.peek(1)?.type === "equals") {
           this.i += 3;
@@ -957,7 +1117,7 @@ class Reader {
         }
         if (owner.kind === "place" && prev?.type === "ident" && prev.value === "place") {
           this.i++;
-          this.bind(this.components.get(t.value) ?? [], this.args(), t.line);
+          this.bind(this.componentParams.get(t.value) ?? [], this.args(), t.line);
           continue;
         }
         if (owner.kind === "for" && prev?.type === "ident" && prev.value === "for") {
@@ -968,8 +1128,10 @@ class Reader {
         const clause = table[t.value] ?? CLAUSES[t.value];
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         if (clause !== undefined && !afterOperator) {
-          cls = clause;
+          // The void over a stair keeps the stair's size.
+          cls = owner.follows && t.value === "size" ? "F" : clause;
           word = t.value;
+          side = 0;
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
@@ -977,22 +1139,55 @@ class Reader {
         }
       }
       if (t.type === "dimension") {
-        this.dimension(t, cls, word);
+        this.dimension(t, cls, word, box);
+        side = 2;
         this.i++;
         continue;
       }
-      if (cls === "-" || !this.startsValue(true)) {
-        // A point is a point wherever it stands.
-        if (cls === "-" && t.type === "lparen" && this.isTuple()) this.tuple(word);
-        else this.i++;
+      if (t.type === "lparen" && this.isTuple()) {
+        // A stair's pieces keep their sizes and their places in the stair: they move with its first corner.
+        const together = owner.follows !== undefined || (owner.kind === "stair" && braces && word === "at");
+        if (!together) {
+          this.tuple(word);
+          continue;
+        }
+        const point = this.plainPointAt(this.i);
+        if (!point)
+          throw new Refuse(
+            "unsupported",
+            `line ${t.line}: ${owner.kind === "stair" ? "a stair's pieces" : "the points of a void over a stair"} must be written as plain numbers to be moved together`,
+            t.line,
+          );
+        corner ??= [point.coords[0]!.at, point.coords[1]!.at];
+        point.coords.forEach(({ token, at }, a) => {
+          const v = this.number(token, token.start, token.end);
+          this.degrees.set(v, 0, "a point that moves with a stair", token.line);
+          this.literals[this.literals.length - 1]!.lit.follow = { own: at, ref: corner![a]! };
+        });
+        this.i = point.end;
         continue;
       }
-      if (t.type === "lparen" && this.isTuple()) {
-        this.tuple(word);
+      if (cls === "-" || !this.startsValue(true)) {
+        this.i++;
         continue;
       }
       const line = t.line;
+      const first = this.i;
+      const count = this.literals.length;
       const v = this.expr(cls === "P");
+      if (word === "size") {
+        // One plain number for one side of one room: its far edge is rounded where it lands.
+        const lit = this.i === first + 1 && this.literals.length === count + 1 ? this.literals[count]!.lit : undefined;
+        if (lit && box && cls === "S") {
+          const two = side === 1 || this.peek()?.value === "x";
+          const mm = Number(decText(writtenMm(lit.text)));
+          // A size of one number (a strip's room) is the side that has that length.
+          const axis = two ? side : mm === box.w && mm !== box.h ? 0 : mm === box.h && mm !== box.w ? 1 : -1;
+          const base = axis < 0 ? undefined : signedOf(axis === 0 ? box.x : box.y);
+          if (base) lit.base = base;
+        }
+        side++;
+      }
       if (cls === "P" && this.peek()?.type === "percent") {
         this.i++;
         this.degrees.set(v, 0, "a position in `%`", line);
@@ -1000,33 +1195,31 @@ class Reader {
     }
   }
 
-  private dimension(t: Token, cls: Cls, word: string): void {
+  private dimension(t: Token, cls: Cls, word: string, box: Box | undefined): void {
     const x = this.source.indexOf("x", t.start);
-    const corner = word === "size" && cls === "S" ? this.corner : undefined;
     [
       [t.start, x],
       [x + 1, t.end],
     ].forEach(([start, end], axis) => {
       this.ask(this.number(t, start!, end!), cls === "P" ? "S" : cls, t.line, `\`${word}\` on line ${t.line}`);
-      const base = corner?.[axis];
+      const base = word === "size" && cls === "S" && box ? signedOf(axis === 0 ? box.x : box.y) : undefined;
       if (base) this.literals[this.literals.length - 1]!.lit.base = base;
     });
-    this.corner = undefined;
   }
 
-  /** The point at the cursor when it is two plain numbers, each with or without a sign. */
-  private plainPoint(): Array<{ text: string; negative: boolean }> | undefined {
-    const out: Array<{ text: string; negative: boolean }> = [];
-    let t = this.i + 1;
+  /** The point opening at token `open` when it is two plain numbers, each with or without a sign; `end` is past its `)`. */
+  private plainPointAt(open: number): { coords: Array<{ token: Token; at: Signed }>; end: number } | undefined {
+    const coords: Array<{ token: Token; at: Signed }> = [];
+    let t = open + 1;
     for (const close of ["comma", "rparen"] as const) {
       const negative = this.tokens[t]?.type === "minus";
       if (negative) t++;
       const n = this.tokens[t];
       if (n?.type !== "number" || !NUMBER.test(n.value) || this.tokens[t + 1]?.type !== close) return undefined;
-      out.push({ text: n.value, negative });
+      coords.push({ token: n, at: { value: writtenMm(n.value), negative } });
       t += 2;
     }
-    return out;
+    return { coords, end: t };
   }
 
   /** Whether the `(` at the cursor closes after a comma at its own depth. */
@@ -1044,7 +1237,6 @@ class Reader {
 
   private tuple(word: string): void {
     const line = this.line();
-    this.corner = word === "at" ? this.plainPoint() : undefined;
     this.expect("lparen");
     let count = 0;
     for (;;) {
@@ -1069,10 +1261,14 @@ class Reader {
     if (name?.type !== "ident") return;
     this.i++;
     if (this.peek()?.type === "lparen") {
-      // `let f(a, b) = body`
+      // `let f(a, b) = body`: the parameters are the function's own names.
       while (this.peek() && this.peek()!.type !== "equals") this.i++;
       this.expect("equals");
-      this.degrees.union(this.nameVar(`${name.value}()`), this.expr(), line);
+      const params = this.fnParams.get(name.value) ?? [];
+      this.fnScope = new Map((this.functions.get(name.value) ?? []).map((p, k) => [p, params[k]!]));
+      const body = this.expr();
+      this.fnScope = undefined;
+      this.degrees.union(this.nameVar(`${name.value}()`), body, line);
       return;
     }
     this.expect("equals");
@@ -1080,7 +1276,7 @@ class Reader {
       const reads: Array<{ name: string; line: number }> = [];
       const before = this.literals.length;
       this.noting = reads;
-      this.expr();
+      this.keptValues.push({ name: name.value, v: this.expr(), line });
       this.noting = undefined;
       // Its numbers are not this command's to read.
       for (const { lit } of this.literals.splice(before)) this.keptNumbers.push(lit);
@@ -1116,7 +1312,7 @@ class Reader {
   private readInstance(): void {
     const name = this.peek()!;
     this.i++;
-    if (this.peek()?.type === "lparen") this.bind(this.components.get(name.value) ?? [], this.args(), name.line);
+    if (this.peek()?.type === "lparen") this.bind(this.componentParams.get(name.value) ?? [], this.args(), name.line);
   }
 
   /** Read every token, owner by owner. A setting's stretch runs from its keyword to the next one. */
@@ -1168,6 +1364,68 @@ function collect(
   }
 }
 
+/** The area of a ring of points. */
+function ringArea(points: ReadonlyArray<{ x: number; y: number }>): number {
+  let twice = 0;
+  points.forEach((p, i) => {
+    const q = points[(i + 1) % points.length]!;
+    twice += p.x * q.y - q.x * p.y;
+  });
+  return Math.abs(twice) / 2;
+}
+
+/** A void's or a stair's floor area. */
+export function footprint(el: ResolvedElement): number {
+  if (el.kind === "void")
+    return el.poly
+      ? ringArea(el.poly)
+      : el.parts
+        ? el.parts.reduce((sum, p) => sum + p.size.w * p.size.h, 0)
+        : el.size.w * el.size.h;
+  if (el.kind === "stair" && (el.flights || el.landings))
+    return [...(el.flights ?? []), ...(el.landings ?? [])].reduce((sum, p) => sum + p.size.w * p.size.h, 0);
+  return "size" in el ? el.size.w * el.size.h : 0;
+}
+
+/** Whether a void lies exactly over a stair: the same box and the same floor area. */
+export function sameFootprint(v: ResolvedElement, s: ResolvedElement): boolean {
+  if (v.kind !== "void" || s.kind !== "stair") return false;
+  const near = (a: number, b: number): boolean => Math.abs(a - b) <= 1e-6;
+  return (
+    near(v.at.x, s.at.x) &&
+    near(v.at.y, s.at.y) &&
+    near(v.size.w, s.size.w) &&
+    near(v.size.h, s.size.h) &&
+    near(footprint(v), footprint(s))
+  );
+}
+
+/**
+ * What the compiler makes of the plan, for the statements that make one element each outside a component:
+ * a room's box, and for a void the stair it lies exactly over. One resolve of the source.
+ */
+function geometryOf(source: string): Geometry {
+  const boxes = new Map<number, Box>();
+  const over = new Map<number, { start: number; end: number }>();
+  const resolved = resolvePlan(source);
+  const storeys = resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : resolved.ir ? [resolved.ir] : [];
+  const all = storeys.flatMap((ir) => ir.elements).filter((el) => el.span && el._instance === undefined);
+  const made = new Map<number, number>();
+  for (const el of all) made.set(el.span!.start, (made.get(el.span!.start) ?? 0) + 1);
+  const single = all.filter((el) => made.get(el.span!.start) === 1);
+  const stairs = single.filter((el) => el.kind === "stair");
+  for (const el of single) {
+    if (el.kind === "void") {
+      const stair = stairs.find((s) => sameFootprint(el, s));
+      if (stair) over.set(el.span!.start, stair.span!);
+    }
+    const rect =
+      (el.kind === "room" && !el.poly && !el.circle) || ((el.kind === "void" || el.kind === "outdoor") && !el.poly);
+    if (rect) boxes.set(el.span!.start, { x: el.at.x, y: el.at.y, w: el.size.w, h: el.size.h });
+  }
+  return { boxes, over };
+}
+
 /** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
 export function parseScale(text: string): Dec | TransformRefusal {
   const bad = (error: string, reason: TransformRefusalReason = "invalid-scale"): TransformRefusal => ({
@@ -1175,8 +1433,13 @@ export function parseScale(text: string): Dec | TransformRefusal {
     reason,
     error,
   });
-  if (!/^\d+(\.\d+)?$/.test(text) || text.length > 12)
-    return bad(`--scale takes a plain decimal factor such as 0.9 or 1.25, got "${text}"`);
+  if (!/^\d+(\.\d+)?$/.test(text))
+    return bad(
+      `--scale takes a plain decimal factor such as 0.9 or 1.25 (digits, with or without a point), got "${text}"`,
+    );
+  const digits = text.replace(".", "").length;
+  if (digits > MAX_SCALE_DIGITS)
+    return bad(`--scale takes a factor of at most ${MAX_SCALE_DIGITS} digits, got ${digits} in "${text}"`);
   const k = Number(text);
   if (k === 1) return bad("--scale 1 changes nothing", "unchanged");
   if (!(k >= SCALE_RANGE[0] && k <= SCALE_RANGE[1]))
@@ -1210,11 +1473,9 @@ export function scaleSource(
 
   const topLets = new Map<string, number>();
   const functions = new Map<string, readonly string[]>();
-  const components = new Map<string, readonly string[]>();
   const bound = new Set<string>();
   collect(plan.body, topLets, functions, bound, true);
   for (const def of plan.components.values()) {
-    components.set(def.name, def.params);
     for (const p of def.params) bound.add(p);
     collect(def.body, topLets, functions, bound, false);
   }
@@ -1222,7 +1483,7 @@ export function scaleSource(
   try {
     const keptLets = new Set(keep.filter((id) => topLets.has(id)));
     const keptIds = new Set(keep.filter((id) => !topLets.has(id)));
-    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, components, bound);
+    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, bound, geometryOf(source));
     for (const def of plan.components.values()) reader.claimComponent(def);
     reader.claimStatements(plan.body);
     for (const id of keep) {
@@ -1233,7 +1494,7 @@ export function scaleSource(
       if (!keptLets.has(id) && !reader.foundIds.has(id))
         throw new Refuse(
           "keep-unknown",
-          `--keep ${id} names no top-level \`let\` and no element written with \`id=${id}\` outside a block: write the id on the element first`,
+          `--keep ${id} names no top-level \`let\` and no element written with \`id=${id}\`: write the id on the element first`,
         );
     }
     reader.readAll();
@@ -1252,12 +1513,55 @@ export function scaleSource(
           );
       }
 
+    // A kept name's value stays: what it is computed with must stay too.
+    for (const { name, v, line } of reader.keptValues) {
+      const changes = (why: string): Refuse =>
+        new Refuse("keep-changed", `--keep ${name}: its value on line ${line} ${why}, so it would change`, line);
+      const degree = reader.degrees.get(v);
+      if (degree !== undefined && degree !== 0) throw changes("is computed with what scales");
+      try {
+        reader.degrees.set(v, 0, `the value of the kept \`${name}\``, line);
+        reader.degrees.solve();
+      } catch (e) {
+        if (e instanceof Refuse)
+          throw changes(`goes through a function or a name that also sizes what scales (${e.message})`);
+        throw e;
+      }
+    }
+
     const grid = BigInt(Number.isInteger(plan.grid) && plan.grid > 0 ? plan.grid : 1);
+    const finer = (a: Dec, b: Dec): Dec => (b.e > a.e || (b.e === a.e && b.n < a.n) ? b : a);
     const changes: Array<ScaledNumber & { start: number; end: number }> = [];
     let fixed = 0;
     let rounded = 0;
-    let worst: Dec = { n: 0n, e: 0 };
+    const change = (lit: Literal, to: string): void => {
+      if (to === lit.text) {
+        fixed++;
+        return;
+      }
+      const { line, col, start } = lit.token;
+      changes.push({ line, col: col + lit.start - start, from: lit.text, to, start: lit.start, end: lit.end });
+    };
     for (const { lit, v } of reader.literals) {
+      if (lit.follow) {
+        // Where it was, moved by as much as the stair's first corner moves.
+        const { own, ref } = lit.follow;
+        const fine = finer(fineness(own.value, grid), fineness(ref.value, grid));
+        const e = Math.max(own.value.e, ref.value.e, fine.e);
+        const signed = (c: Signed): bigint => (c.negative ? -1n : 1n) * widen(c.value, e);
+        const to = signed(own) + widen({ n: moved(ref, k, fine), e: fine.e }, e) - signed(ref);
+        // The written sign is a token of its own: a point may go below zero, never back above it.
+        if (to > 0n && own.negative)
+          throw new Refuse(
+            "out-of-range",
+            `line ${lit.token.line}: \`-${lit.text}\` would cross zero when the stair it belongs to moves`,
+            lit.token.line,
+          );
+        const unit = NUMBER.exec(lit.text)![2];
+        const digits = decText({ n: to < 0n ? -to : to, e: e + UNIT_SHIFT[unit ?? "mm"]! }) + (unit ?? "");
+        change(lit, to < 0n && !own.negative ? `-${digits}` : digits);
+        continue;
+      }
       const degree = reader.degrees.get(v);
       if (degree !== 1) {
         if (degree !== undefined && degree !== 0)
@@ -1275,31 +1579,16 @@ export function scaleSource(
       let fine = fineness(writtenMm(lit.text), grid);
       let snapped = snap(exact, fine);
       if (lit.base) {
-        // A size after a literal corner: both of its edges are snapped, so two rooms that met still meet.
-        const corner = fineness(writtenMm(lit.base.text), grid);
-        if (corner.e > fine.e || (corner.e === fine.e && corner.n < fine.n)) fine = corner;
+        // One side of one room: both of its edges are rounded where they land, so rooms that met still meet.
+        fine = finer(fine, fineness(lit.base.value, grid));
         const [near, far] = edges(lit.base, lit.text, k, fine);
         snapped = far - near;
         if (snapped <= 0n)
           throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing`, lit.token.line);
       }
       const top = Math.max(exact.e, fine.e);
-      const off = widen({ n: snapped, e: fine.e }, top) - widen(exact, top);
-      if (off !== 0n) {
-        rounded++;
-        const moved: Dec = { n: off < 0n ? -off : off, e: top };
-        const both = Math.max(moved.e, worst.e);
-        if (widen(moved, both) > widen(worst, both)) worst = moved;
-      }
-      const to = decText({ n: snapped, e: fine.e + shift }) + (unit ?? "");
-      if (to === lit.text) {
-        fixed++;
-        continue;
-      }
-      const { line } = lit.token;
-      let lineStart = lit.start;
-      while (lineStart > 0 && source[lineStart - 1] !== "\n") lineStart--;
-      changes.push({ line, col: lit.start - lineStart + 1, from: lit.text, to, start: lit.start, end: lit.end });
+      if (widen({ n: snapped, e: fine.e }, top) !== widen(exact, top)) rounded++;
+      change(lit, decText({ n: snapped, e: fine.e + shift }) + (unit ?? ""));
     }
     changes.sort((a, b) => a.start - b.start);
     let out = "";
@@ -1327,12 +1616,14 @@ export function scaleSource(
         fixed,
         kept: reader.keptNumbers.length,
         rounded,
-        max_rounding_mm: Number(decText(worst)),
-        snap_mm: Number(grid),
+        grid_mm: plan.grid > 0 ? plan.grid : 0,
       },
       lets: { scaled, fixed: stays, kept: [...keptLets].sort(), unread },
       kept_elements: [...keptIds],
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
+      texts: tokens
+        .filter((t) => t.type === "string" && /\d/.test(source.slice(t.start, t.end)))
+        .map((t) => ({ line: t.line, col: t.col, text: source.slice(t.start, t.end) })),
     };
   } catch (e) {
     if (e instanceof Refuse)

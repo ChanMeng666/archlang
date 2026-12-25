@@ -126,7 +126,8 @@ describe("arch transform --keep", () => {
     expect(r.status).toBe(2);
     const out = json(r.stdout);
     expect(out).toMatchObject({ ok: false, wrote: false, reason: "keep-changed", error_kind: "arguments" });
-    expect(out.impact.lock.violations.map((v: { id: string }) => v.id)).toEqual(["d_bed"]);
+    expect(out.id).toBe("d_bed");
+    expect(out.error).toContain('door "d_bed", named by --keep, would change');
     expect(readFileSync(file, "utf8")).toBe(H2);
   });
 
@@ -281,13 +282,13 @@ describe("arch transform --scale: names and expressions", () => {
 
   it("follows a long chain of names from the one place that says it is a length", { timeout: 30_000 }, () => {
     // Only the last name is read as a length; every one before it is a length through it.
-    const lets = Array.from({ length: 2000 }, (_, i) => `  let A${i + 1} = A${i} * 2 / 2 + 10`).join("\n");
+    const lets = Array.from({ length: 2000 }, (_, i) => `  let A${i + 1} = A${i} / 2 + 10`).join("\n");
     const r = scaleSource(plan(`  let A0 = 1000\n${lets}\n  room at (0, 0) size A2000 x 3000`), "0.5");
     if (!r.ok) throw new Error(r.error);
     expect(r.lets.scaled).toHaveLength(2001);
-    // A0, each `+ 10`, and the room's depth: the factors `* 2 / 2` stay.
-    expect(r.numbers).toMatchObject({ scaled: 2002, fixed: 4002 });
-    expect(r.source).toContain("let A0 = 500\n  let A1 = A0 * 2 / 2 + 5\n");
+    // A0, each `+ 10`, and the room's depth: the divisors stay, and so does the corner at zero.
+    expect(r.numbers).toMatchObject({ scaled: 2002, fixed: 2002 });
+    expect(r.source).toContain("let A0 = 500\n  let A1 = A0 / 2 + 5\n");
   });
 
   it("refuses what it cannot decide, with the line", () => {
@@ -319,7 +320,7 @@ describe("arch transform --scale: rounding", () => {
       "0.9",
     );
     expect(r.ok && r.source).toContain("room at (0, 0) size 3000x3600\n  room at (3000, 0) size 3050x3600");
-    expect(r.ok && r.numbers).toMatchObject({ rounded: 3, max_rounding_mm: 35, snap_mm: 50 });
+    expect(r.ok && r.numbers).toMatchObject({ rounded: 3, grid_mm: 50 });
   });
 
   it("rounds a number to the fineness it was written with", () => {

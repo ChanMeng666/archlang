@@ -1,0 +1,395 @@
+/**
+ * arch transform --scale: the result is compared with the plan storey by storey before anything is
+ * written, and what a first review found scaled wrongly is refused or scaled rightly (card RM9.7).
+ */
+
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { resolvePlan } from "../src/index.js";
+import { scaleSource } from "../src/cli/transform.js";
+import { runArch } from "./helpers/cli.js";
+import { mkTmp } from "./helpers/tmp.js";
+
+let dir: string;
+let file: string;
+beforeEach(() => {
+  dir = mkTmp("arch-transform-check-");
+  file = join(dir, "plan.arch");
+});
+
+const plan = (body: string, settings = ""): string => `plan "T" {\n  units mm\n${settings}${body}\n}\n`;
+const run = async (source: string, ...args: string[]): Promise<{ status: number; out: Record<string, any> }> => {
+  writeFileSync(file, source);
+  const r = await runArch(["transform", file, "--dry-run", "--json", ...args]);
+  return { status: r.status, out: r.stdout ? JSON.parse(r.stdout) : {} };
+};
+/** Every room of every storey: `level/id` to its box. */
+const rooms = (source: string): Map<string, { x: number; y: number; w: number; h: number }> => {
+  const r = resolvePlan(source);
+  const storeys = r.levels.length > 0 ? r.levels.map((l) => ({ n: l.level, ir: l.ir })) : [{ n: 0, ir: r.ir! }];
+  const out = new Map<string, { x: number; y: number; w: number; h: number }>();
+  for (const { n, ir } of storeys)
+    for (const e of ir.elements)
+      if (e.kind === "room") out.set(`${n}/${e.id}`, { x: e.at.x, y: e.at.y, w: e.size.w, h: e.size.h });
+  return out;
+};
+/** The largest distance of a room's edge from the old edge times `k`. */
+const worstEdge = (before: string, after: string, k: number): number => {
+  const [a, b] = [rooms(before), rooms(after)];
+  expect([...b.keys()]).toEqual([...a.keys()]);
+  let worst = 0;
+  for (const [id, box] of a) {
+    const now = b.get(id)!;
+    for (const [was, is] of [
+      [box.x, now.x],
+      [box.y, now.y],
+      [box.x + box.w, now.x + now.w],
+      [box.y + box.h, now.y + now.h],
+    ])
+      worst = Math.max(worst, Math.abs(is! - was! * k));
+  }
+  return worst;
+};
+
+describe("arch transform --scale: a count is never taken for a length", () => {
+  it("refuses a bare number times a name when nothing says which is the length", async () => {
+    const { status, out } = await run(
+      plan("  let BAYS = 5\n  room id=a at (0,0) size (1200 * BAYS) x 6000"),
+      "--scale",
+      "0.9",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "ambiguous-product", false]);
+    expect(out.line).toBe(4);
+  });
+
+  it("scales the number when the name is known to be a count, and the name when it is known to be a length", () => {
+    const counted = scaleSource(
+      plan(
+        "  let BAYS = 5\n  for i in 0..BAYS {\n    room at (i * 1200, 0) size 1200x6000\n  }\n  room at (0, 7000) size (1200 * BAYS) x 6000",
+      ),
+      "0.5",
+    );
+    expect(counted.ok && counted.source).toContain("let BAYS = 5\n");
+    expect(counted.ok && counted.source).toContain("size (600 * BAYS) x 3000");
+    const length = scaleSource(plan("  let W = 3000\n  room at (W, 0) size (2 * W) x 6000"), "0.5");
+    expect(length.ok && length.source).toContain("let W = 1500\n  room at (W, 0) size (2 * W) x 3000");
+  });
+});
+
+describe("arch transform --scale: rooms that met still meet", () => {
+  const meet = (source: string): void => {
+    const a = [...rooms(source).values()];
+    for (let i = 1; i < a.length; i++) expect(a[i]!.x).toBe(a[i - 1]!.x + a[i - 1]!.w);
+  };
+  for (const [name, body] of [
+    [
+      "three rooms in a row by coordinates",
+      "  room id=a at (0,0) size 1500x3000\n  room id=b at (1500,0) size 1500x3000\n  room id=c at (3000,0) size 1500x3000",
+    ],
+    [
+      "a size written with spaces",
+      "  room id=a at (0,0) size 1500 x 3000\n  room id=b at (1500,0) size 1500 x 3000\n  room id=c at (3000,0) size 1500 x 3000",
+    ],
+    [
+      "a chain of right-of",
+      "  room id=a at (0,0) size 1500x3000\n  room id=b right-of a size 1500x3000\n  room id=c right-of b size 1500 x 3000",
+    ],
+  ] as const)
+    it(`${name}, on a 100 mm grid at 0.9`, async () => {
+      const source = plan(body, "  grid 100\n");
+      const { status, out } = await run(source, "--scale", "0.9");
+      expect([name, status, out.reason]).toEqual([name, 0, undefined]);
+      meet(out.source);
+      expect(worstEdge(source, out.source, 0.9)).toBeLessThanOrEqual(50);
+      expect(out.geometry.max_error_mm).toBeLessThanOrEqual(50);
+      expect(out.geometry.tolerance_mm).toBe(50);
+    });
+
+  it("refuses one rounded `let` that every room of a row is sized by, naming the room and the distance", async () => {
+    const source = plan(
+      "  let M = 600\n  room id=a at (0,0) size M x M\n  room id=b right-of a size M x M\n  room id=c right-of b size M x M",
+      "  grid 100\n",
+    );
+    const { status, out } = await run(source, "--scale", "0.9");
+    expect([status, out.reason, out.wrote]).toEqual([2, "not-uniform", false]);
+    expect(out.error).toMatch(/room "[bc]"/);
+    expect(out.error).toMatch(/\d+ mm/);
+  });
+
+  it("lays out a strip's rooms by where each one ends", async () => {
+    const source = plan(
+      "  strip right at (0,0) gap 0 height 4000 {\n    room id=a size 1500\n    room id=b size 1500\n    room id=c size 1500\n  }",
+      "  grid 100\n",
+    );
+    const { status, out } = await run(source, "--scale", "0.9");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    meet(out.source);
+    expect(worstEdge(source, out.source, 0.9)).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("arch transform --scale: --keep", () => {
+  const corridor =
+    "  let pad(n) = n + 100\n  let CORRIDOR = pad(1100)\n  room id=a at (0,0) size 4000x3000\n  room id=h right-of a size CORRIDOR x 3000";
+  it("keeps a `let` whose value goes through a function", async () => {
+    const { status, out } = await run(plan(corridor), "--scale", "0.5", "--keep", "CORRIDOR");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain("let pad(n) = n + 100\n  let CORRIDOR = pad(1100)\n");
+    expect(rooms(out.source).get("0/h")!.w).toBe(1200);
+  });
+
+  it("refuses a kept `let` whose function also sizes what scales", async () => {
+    const { status, out } = await run(
+      plan(`${corridor}\n  room id=z at (0, 4000) size pad(2900) x 3000`),
+      "--scale",
+      "0.5",
+      "--keep",
+      "CORRIDOR",
+    );
+    expect([status, out.wrote]).toEqual([2, false]);
+    expect(["keep-changed", "mixed-use"]).toContain(out.reason);
+  });
+
+  const storeys = (upper: string): string =>
+    plan(
+      `  level 1 "Ground" {\n    room id=a at (0,0) size 4000x3000\n  }\n  level 2 "First" {\n    room id=b at (0,0) size 4000x3000\n${upper}\n  }`,
+    );
+  it("keeps an element of an upper storey", async () => {
+    const { status, out } = await run(
+      storeys("    room id=store at (5000,0) size 1000x1000"),
+      "--scale",
+      "0.5",
+      "--keep",
+      "store",
+    );
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(rooms(out.source).get("2/store")).toEqual({ x: 5000, y: 0, w: 1000, h: 1000 });
+    expect(rooms(out.source).get("2/b")).toEqual({ x: 0, y: 0, w: 2000, h: 1500 });
+  });
+
+  it("refuses a kept element of an upper storey that would move", async () => {
+    const { status, out } = await run(
+      storeys("    room id=store right-of b size 1000x1000"),
+      "--scale",
+      "0.5",
+      "--keep",
+      "store",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "keep-changed", false]);
+    expect(out.error).toMatch(/level 2/);
+  });
+
+  it("takes --keep more than once", async () => {
+    const { status, out } = await run(
+      storeys("    room id=store at (5000,0) size 1000x1000"),
+      "--scale",
+      "0.5",
+      "--keep",
+      "store",
+      "--keep",
+      "a",
+    );
+    expect([status, out.keep]).toEqual([0, ["store", "a"]]);
+    expect(rooms(out.source).get("1/a")).toEqual({ x: 0, y: 0, w: 4000, h: 3000 });
+  });
+});
+
+describe("arch transform --scale: names are read in their own scope", () => {
+  it("keeps a number passed for one component's parameter apart from a length passed for another's of the same name", async () => {
+    const source = plan(
+      '  component unit(n) {\n    room id=r at (0,0) size 3000x3000 label "Unit {n}"\n  }\n  component bay(n) {\n    room id=r at (0,0) size n x 2000\n  }\n  place unit(7) as u at (0,0)\n  place bay(3000) as b at (5000,0)',
+    );
+    const { status, out } = await run(source, "--scale", "0.5");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain("place unit(7) as u at (0,0)\n  place bay(1500) as b at (2500,0)");
+  });
+
+  it("reads the `x` of a size and the `x`/`y` of axes as words, never as names", () => {
+    const r = scaleSource(
+      plan(
+        "  let x = 2\n  let y = 3\n  let A = 3000\n  let B = 2000\n  for i in 0..x {\n    room at (i * 4000, 0) size A x B\n  }\n  for j in 0..y {\n    column at (j * 4000, 5000) size 300x300\n  }\n  axes {\n    x at 0\n    y at 4000\n  }",
+      ),
+      "0.5",
+    );
+    if (!r.ok) throw new Error(`${r.reason}: ${r.error}`);
+    expect(r.source).toContain("let x = 2\n  let y = 3\n  let A = 1500\n  let B = 1000\n");
+    expect(r.source).toContain("x at 0\n    y at 2000\n");
+  });
+});
+
+describe("arch transform --scale: stairs and the openings over them", () => {
+  const examples = join(__dirname, "..", "examples");
+  it("moves a stair of flights as one piece, by where its first piece goes", async () => {
+    const { status, out } = await run(readFileSync(join(examples, "turning-stair.arch"), "utf8"), "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    // The pieces keep their sizes and their places in the stair, and the void over them goes with them.
+    expect(out.source).toContain(
+      "flight at (5260,2200) size 1000x1540\n      landing at (5260,1200) size 1000x1000\n      flight at (3730,1200) size 1530x1000",
+    );
+    expect(out.source).toContain(
+      "void id=well polygon (3730,1200) (6260,1200) (6260,3740) (5260,3740) (5260,2200) (3730,2200)",
+    );
+  });
+
+  it("moves a stair's pieces by one step when the plan shrinks, and rounds its first corner alone", () => {
+    const r = scaleSource(
+      plan(
+        "  room id=hall at (0,0) size 8000x8000\n  stair id=s dir up width 1000 {\n    flight at (2630,1100) size 1000x1540\n    landing at (2630,100) size 1000x1000\n    flight at (1100,100) size 1530x1000\n  }",
+        "  grid 10\n",
+      ),
+      "0.9",
+    );
+    if (!r.ok) throw new Error(`${r.reason}: ${r.error}`);
+    // 2630 × 0.9 = 2367 → 2370 on the grid, a step of -260; 1100 × 0.9 = 990, a step of -110.
+    expect(r.source).toContain(
+      "flight at (2370,990) size 1000x1540\n    landing at (2370,-10) size 1000x1000\n    flight at (840,-10) size 1530x1000",
+    );
+  });
+
+  it("refuses a stair's piece placed by an expression", () => {
+    const r = scaleSource(
+      plan(
+        "  let X = 1000\n  stair id=s dir up width 1000 {\n    flight at (X,1100) size 1000x1540\n    landing at (X,100) size 1000x1000\n  }",
+      ),
+      "0.5",
+    );
+    expect(r.ok ? "ok" : [r.reason, r.line]).toEqual(["unsupported", 5]);
+  });
+
+  it("leaves the void over a stair at the stair's size", async () => {
+    const { status, out } = await run(readFileSync(join(examples, "two-storey.arch"), "utf8"), "--scale", "0.9");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain("stair id=stair at (100,900) size 900x3250 dir down");
+    expect(out.source).toContain("void id=gallery at (100,900) size 900x3250");
+  });
+
+  it("refuses a void over a stair that is not the stair's size, by name", async () => {
+    const source = plan(
+      "  room id=hall at (0,0) size 6000x6000\n  stair id=s at (1000,1000) size 1000x3000 dir down\n  void id=well at (1000,1000) size 2000x3000",
+    );
+    const { status, out } = await run(source, "--scale", "0.5");
+    expect([status, out.reason, out.wrote]).toEqual([2, "stair-void", false]);
+    expect(out.error).toContain('"well"');
+    expect(out.error).toContain('"s"');
+  });
+});
+
+describe("arch transform --scale: the text around the numbers", () => {
+  const body =
+    '  # 客厅在西侧\n  room id=a at (0,0) size 3000x4000 label "客厅 3000 宽"\n  room id=b right-of a size 2000 x 4000 label "卧室"';
+  it("keeps CRLF line ends, a byte order mark and Chinese text, and counts columns as the lexer does", async () => {
+    for (const [name, source] of [
+      ["crlf", plan(body).replaceAll("\n", "\r\n")],
+      ["bom", `\uFEFF${plan(body)}`],
+    ] as const) {
+      const { status, out } = await run(source, "--scale", "0.5");
+      expect([name, status, out.reason]).toEqual([name, 0, undefined]);
+      const mask = (text: string): string => text.replaceAll(/\d+(?:\.\d+)?/g, "#");
+      expect([name, mask(out.source)]).toEqual([name, mask(source)]);
+      expect(out.source).toContain('size 1500x2000 label "客厅 3000 宽"');
+      expect(out.changes[0]).toEqual({ line: 4, col: 27, from: "3000", to: "1500" });
+    }
+  });
+
+  it("lists the texts that hold a number, which it never rewrites", async () => {
+    const { out } = await run(plan(body), "--scale", "0.5");
+    expect(out.texts).toEqual([{ line: 4, col: 43, text: '"客厅 3000 宽"' }]);
+  });
+
+  it("reads `.5` and `.5m` as metric", () => {
+    const r = scaleSource(plan("  room at (0,0) size 4m x .5m\n  room at (0, 1000) size 1000 x .5"), "0.5");
+    if (!r.ok) throw new Error(`${r.reason}: ${r.error}`);
+    expect(r.source).toContain("size 2m x 0.25m");
+    expect(r.source).toContain("at (0, 500) size 500 x 0.3");
+  });
+});
+
+describe("arch transform --scale: the factor", () => {
+  for (const bad of ["1e1", "0x2", "+2", "1.", "0.9mm"])
+    it(`refuses --scale ${bad}`, async () => {
+      const { status } = await run(plan("  room at (0,0) size 3000x3000"), "--scale", bad);
+      expect(status).toBe(3);
+    });
+
+  it("says how long a factor may be", async () => {
+    writeFileSync(file, plan("  room at (0,0) size 3000x3000"));
+    const r = await runArch(["transform", file, "--dry-run", "--scale", "0.9000000000001"]);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toMatch(/at most \d+ digits/);
+  });
+
+  it("reads the factor as written", async () => {
+    const { status, out } = await run(plan("  room at (0,0) size 3000x3000"), "--scale", "0.50");
+    expect([status, out.scale]).toEqual([0, "0.50"]);
+  });
+});
+
+describe("arch transform --scale over the examples, through the whole command", () => {
+  const dirOf = join(__dirname, "..", "examples");
+  const files = readdirSync(dirOf)
+    .filter((f) => f.endsWith(".arch"))
+    .sort();
+
+  for (const k of ["0.9", "2"] as const)
+    it(`× ${k}: every accepted example compiles and every storey's rooms are the old ones times ${k}`, {
+      timeout: 120_000,
+    }, async () => {
+      const refused: Record<string, string> = {};
+      let accepted = 0;
+      for (const f of files) {
+        const path = join(dirOf, f);
+        const source = readFileSync(path, "utf8");
+        const r = await runArch(["transform", path, "--dry-run", "--json", "--scale", k]);
+        const out = JSON.parse(r.stdout);
+        if (r.status !== 0) {
+          expect([f, r.status, out.wrote]).toEqual([f, 2, false]);
+          refused[f] = out.reason;
+          continue;
+        }
+        accepted++;
+        expect([f, resolvePlan(out.source).diagnostics.filter((d) => d.severity === "error")]).toEqual([f, []]);
+        const tolerance = out.geometry.tolerance_mm;
+        expect([f, worstEdge(source, out.source, Number(k)) <= tolerance + 1e-6]).toEqual([f, true]);
+        expect([f, out.geometry.max_error_mm <= out.geometry.placed_tolerance_mm]).toEqual([f, true]);
+        expect(readFileSync(path, "utf8")).toBe(source);
+      }
+      expect({ accepted, refused }).toEqual(EXPECTED[k]);
+    });
+});
+
+/** What the examples do at each factor: how many scale, and why each of the others is refused. */
+const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, string> }> = {
+  "0.9": {
+    accepted: 25,
+    refused: {
+      // A component's or a loop's rounded stride lands a wall or a chair off the grid's half.
+      "clinic.arch": "not-uniform",
+      "corner-cafe.arch": "not-uniform",
+      "library.arch": "not-uniform",
+      "practice-office.arch": "not-uniform",
+      "terrace-row.arch": "not-uniform",
+      // A door of a width that stays ends too near a corner of a wall that shrank.
+      "courtyard-family.arch": "compile-error",
+      "relational.arch": "compile-error",
+      "remodel.arch": "compile-error",
+      "turning-stair.arch": "compile-error",
+      "two-bed.arch": "compile-error",
+      "imports.arch": "imports",
+      "museum-wings.arch": "imports",
+      // `inset` (a size that stays) is written with a room's edge (a coordinate).
+      "laneway-house.arch": "mixed-use",
+    },
+  },
+  "2": {
+    accepted: 32,
+    refused: {
+      "courtyard-family.arch": "compile-error",
+      "courtyard-house.arch": "compile-error",
+      "materials.arch": "compile-error",
+      "imports.arch": "imports",
+      "museum-wings.arch": "imports",
+      "laneway-house.arch": "mixed-use",
+    },
+  },
+};

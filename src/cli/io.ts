@@ -197,6 +197,8 @@ export interface Args {
   lock?: string;
   /** `--keep <id,…>`: (transform) the `let`s and written ids a scaling must leave as they are. */
   keep?: string;
+  /** `--scale <k>` as written: (transform) the factor, read as text so no digit of it is lost. */
+  factor?: string;
   /** `--level <starter|full>`: (context) the starter screen or the whole bundle. (Every other command reads `--level <n>` as `level`.) */
   contextLevel?: string;
   /** `--section <spec|workflow|cli|errors>`: (context) print one section of the bundle, not all of it. */
@@ -264,8 +266,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "-f": { key: "format", kind: "string" },
   "--jobs": { key: "jobs", kind: "number" },
   "-j": { key: "jobs", kind: "number" },
-  "--scale": { key: "scale", kind: "number" },
-  "-s": { key: "scale", kind: "number" },
+  "--scale": { key: "scale", kind: "number", perCommand: { transform: { key: "factor", kind: "string" } } },
+  "-s": { key: "scale", kind: "number", perCommand: { transform: { key: "factor", kind: "string" } } },
   "--cols": { key: "cols", kind: "number" },
   "--level": { key: "level", kind: "number", perCommand: { context: { key: "contextLevel", kind: "string" } } },
   "--at": { key: "at", kind: "number" },
@@ -286,7 +288,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },
-  "--keep": { key: "keep", kind: "string" },
+  "--keep": { key: "keep", kind: "string", valueRequired: true, repeatable: true },
   "--view": { key: "view", kind: "string" },
   "--theme": { key: "theme", kind: "string" },
   "--graph": { key: "graph", kind: "string" },

@@ -151,6 +151,7 @@
       "changed",
       "changes",
       "diff",
+      "geometry",
       "impact",
       "keep",
       "lets",
@@ -161,6 +162,7 @@
       "source",
       "source_hash",
       "target",
+      "texts",
       "wrote"
     ],
     "transform user": ["diagnostics", "error", "error_kind", "ok", "reason", "side", "source_hash", "wrote"],
