@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
 
+### Fixed
+
+- A door between the two ends of a curved wall is no longer refused or reported as standing in it (card RM9.545). An apse, a bay or a round porch that meets a wall at both ends was read as one solid stretch from one end to the other, so `E_OPENING_NIB` refused the door and `W_OPENING_AT_JUNCTION` warned about it. Each end now has its own footprint on the wall. A door on one of them, or beside a curve too shallow to leave the wall, is still refused or reported. Some plans that got no drawing now compile.
+- A fixture against a curved wall is no longer reported as floating (card RM9.545). `W_FIXTURE_FLOATING`, and `archlang repair` with it, take a piece as standing against a curved wall when both corners of its back are within the wall tolerance (300 mm) of the wall's face. Which way a piece should face is still derived from straight walls only.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

@@ -370,6 +370,9 @@ export const furnClearance: LintRule = {
 
 /** The reads of {@link wallBackedEdges}: every wall segment, once an edge. */
 const backingReads = (segments: number): number => 4 * segments;
+/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners of the back. */
+const againstReads = (segs: LintContext["wallSegs"]): number =>
+  backingReads(segs.length) + 2 * segs.filter((s) => s.arc).length;
 
 /** A wall-requiring fixture (WC, basin, sink, counter, stove, fridge…) placed with
  *  no wall behind any edge — it floats in the room. */
@@ -382,10 +385,11 @@ export const fixtureFloating: LintRule = {
   check({ furniture, ir, rules, wallSegs, at, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const pairs = pairAllowance(building.planSteps);
+    const reads = pairReads(againstReads(wallSegs));
     for (const f of furniture) {
       if (!requiresWall(f.category)) continue;
-      if (!pairs.take(pairReads(backingReads(wallSegs.length)))) break;
-      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs)) {
+      if (!pairs.take(reads)) break;
+      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0)) {
         const name = f.label ?? f.category;
         out.push({
           severity: "warning",

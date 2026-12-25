@@ -265,12 +265,12 @@ export function sameInLineRun(ctx: LintContext, p: WallSegment, q: WallSegment):
 
 /** The run end a meeting wall touches, when that end is a corner of the run (`isCorner`, charged
  *  one test per wall segment when it runs). */
-function runCornerEnd(ctx: LintContext, view: InLineView, w: WallSegment): "a" | "b" | null {
+function runCornerEnd(ctx: LintContext, view: InLineView, { wall: w, meets }: JunctionSpan): "a" | "b" | null {
   const r = view.run;
   const tol = Math.max(1, r.thickness / 2);
   for (const end of ["a", "b"] as const) {
     const p = r[end];
-    if (![w.a, w.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol)) continue;
+    if (!(meets ? [meets] : [w.a, w.b]).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol)) continue;
     charge(ctx, ctx.wallSegs.length);
     if (isCorner(r, end, ctx.wallSegs, view.owns)) return end;
   }
@@ -299,7 +299,7 @@ export function runJunctions(
   const spans = standingJunctionSpans(view.run, ctx.wallSegs, everyWall ? NOTHING_OPEN : m.open);
   charge(ctx, spans.length * (1 + log2Ceil(spans.length)));
   const list: RunJunction[] = spans
-    .map((j) => ({ ...j, corner: runCornerEnd(ctx, view, j.wall) }))
+    .map((j) => ({ ...j, corner: runCornerEnd(ctx, view, j) }))
     .sort((p, q) => p.lo - q.lo || p.hi - q.hi);
   const out = { list, maxSpan: list.reduce((w, j) => Math.max(w, j.hi - j.lo), 0) };
   m.junctions.set(k, out);

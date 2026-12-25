@@ -696,6 +696,8 @@ type NextFix = Fix | Ambiguous | null;
 
 interface FixCtx {
   category: string;
+  /** The piece's quarter-turn, which says where its back is: against a curved wall only the back counts. */
+  rotate: number;
   room?: BBox;
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
@@ -816,7 +818,10 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
     else if (off) return { dx: off.dx, dy: off.dy, reason: STAIR_REASON, problem: STAIR_PROBLEM };
   }
 
-  if (requiresWall(ctx.category) && !isAgainstWall(fr, ctx.walls, DEFAULT_RULESET.fixtureWallTolMm)) {
+  if (
+    requiresWall(ctx.category) &&
+    !isAgainstWall(fr, ctx.walls, DEFAULT_RULESET.fixtureWallTolMm, undefined, ctx.rotate)
+  ) {
     const snap = computeFloatingSnap(fr, ctx.walls, ctx.grid, ctx.category, ctx.isFreeAt);
     if (snap === "too-far")
       return (
@@ -2451,6 +2456,7 @@ function repairStorey(
       const fr = rectOfPiece(p);
       const fix = nextFix(fr, {
         category: p.f.category,
+        rotate: p.rotate,
         ...(p.room ? { room: p.room } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
@@ -2691,6 +2697,7 @@ function repairStorey(
         : `${v.problem} — ${why}`;
     const fix = nextFix(fr, {
       category: o.category,
+      rotate: o.rotate,
       ...(o.room ? { room: o.room } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,

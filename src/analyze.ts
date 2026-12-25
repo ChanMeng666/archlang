@@ -29,7 +29,13 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  hasClosingSegment,
+  segmentsOfWall,
+  type WallLike,
+  type WallSegment,
+} from "./geometry.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -1273,6 +1279,11 @@ export function frontClearanceRect(
  * kept as the entry point every existing caller already uses. Ask
  * {@link wallBackedEdges} / {@link backingWallForRoomEdge} instead when you need to
  * know *which* edge is backed (which way a fixture should face).
+ *
+ * No edge of a rectangle runs along a curve, so {@link wallBackedEdges} reads no curved wall. With
+ * `rotate`, a piece also stands against one when both corners of its back are within `tol` of a
+ * curved wall's face (of either of two, where the pieces of a round wall join). That says only THAT
+ * it stands there: which way it should face is still derived from straight walls alone.
  */
 export function isAgainstWall(
   rect: BBox,
@@ -1280,7 +1291,40 @@ export function isAgainstWall(
   tol: number,
   // Callers looping over many fixtures hoist the segment list once and pass it in.
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
+  rotate?: number,
 ): boolean {
   const backing = wallBackedEdges(rect, walls, tol, segs);
-  return RECT_EDGES.some((e) => backing[e] !== null);
+  if (RECT_EDGES.some((e) => backing[e] !== null)) return true;
+  return rotate !== undefined && backCorners(rect, rotate).every((p) => segs.some((s) => curveFaceWithin(p, s, tol)));
 }
+
+/** The two corners of the edge a piece's back is on, at this quarter-turn. */
+function backCorners({ x, y, w, h }: BBox, rotate: number): Point[] {
+  const [l, r, t, b] = [x, x + w, y, y + h];
+  switch (backEdgeForRotate(rotate)) {
+    case "top":
+      return [
+        { x: l, y: t },
+        { x: r, y: t },
+      ];
+    case "right":
+      return [
+        { x: r, y: t },
+        { x: r, y: b },
+      ];
+    case "bottom":
+      return [
+        { x: l, y: b },
+        { x: r, y: b },
+      ];
+    case "left":
+      return [
+        { x: l, y: t },
+        { x: l, y: b },
+      ];
+  }
+}
+
+/** Is `p` within `tol` of a curved wall's face (or in its body)? Never true of a straight one. */
+const curveFaceWithin = (p: Point, s: WallSegment, tol: number): boolean =>
+  s.arc !== undefined && distPointToWallSegment(p, s) - s.thickness / 2 <= tol;

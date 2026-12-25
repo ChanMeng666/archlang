@@ -1,0 +1,163 @@
+/**
+ * A curved wall beside a door or a fixture (RM9.545). A curve that meets a straight wall at both ends
+ * has a foot at each and nothing in between, so a door between them stands clear; a door on a foot, or
+ * beside a bow too shallow to leave the wall, is still refused or reported. A fixture whose back stands
+ * at a curved wall's face is not floating.
+ */
+import { describe as suite, expect, it } from "vitest";
+import { arcFromChord } from "../src/geometry/arc.js";
+import type { WallSegment } from "../src/geometry.js";
+import { compile, lint } from "../src/index.js";
+import { junctionSpans } from "../src/opening-junctions.js";
+import { repair } from "../src/repair.js";
+
+const codes = (src: string): string[] => {
+  const c = compile(src, { noCache: true }).diagnostics;
+  const all = [...c, ...lint(src)].map((d) => d.code ?? "");
+  expect(all).not.toContain("E_PARSE");
+  return all;
+};
+const FRAMES: Array<[string, string]> = [
+  ["as drawn", "at (0,0)"],
+  ["turned 90", "at (20000,0) rotate 90"],
+  ["turned 180", "at (20000,20000) rotate 180"],
+  ["mirrored", "at (20000,0) mirror x"],
+  ["mirrored and turned", "at (20000,0) rotate 90 mirror y"],
+];
+const framed = (body: string, where: string): string =>
+  `plan "P" {\n units mm\n component c() {\n${body}\n}\n place c() as i ${where}\n}`;
+
+/** A room with an apse (or another curve) on its right wall, and a door in that wall. */
+const apse = (at: string, curve = "(6000,500) arc (6000,3500) radius 1500 cw"): string => `
+  room id=r at (0,0) size 6000x4000 uses living
+  walls from rooms exterior 200 partition 100
+  wall id=apse garden thickness 200 { ${curve} }
+  door id=d on r.right at ${at} width 1000`;
+
+/** The same on a wall named by its id: the lint rule measures there, nothing is refused. */
+const bay = (at: number): string => `
+  wall id=w exterior thickness 200 { (0,0) (6000,0) arc (6000,4000) radius 2000 cw (0,4000) close }
+  wall id=q partition thickness 100 { (6000,0) (6000,4000) }
+  room id=r at (0,0) size 6000x4000 uses hall
+  room id=bay polygon (6000,0) arc (6000,4000) radius 2000 cw uses office
+  door id=qd on q at ${at} width 900`;
+
+suite("a door between the two feet of a curved wall", () => {
+  it.each(FRAMES)("stands clear, %s", (_, where) => {
+    expect(codes(framed(apse("center"), where))).not.toContain("E_OPENING_NIB");
+    expect(codes(framed(bay(2000), where))).not.toContain("W_OPENING_AT_JUNCTION");
+  });
+
+  it.each(FRAMES)("is refused or reported on a foot, %s", (_, where) => {
+    for (const end of ["start", "end"]) {
+      const at = `600 from ${end}`;
+      expect(codes(framed(apse(at), where))).toContain("E_OPENING_NIB");
+    }
+    for (const at of [560, 3440]) expect(codes(framed(bay(at), where))).toContain("W_OPENING_AT_JUNCTION");
+  });
+
+  it("needs its 100 mm nib from where the curve crosses the wall's face", () => {
+    // The foot's inner face is at y 603.6 on the wall's face: the curve bends in 3.6 mm over 100.
+    expect(codes(framed(apse("1203 from start"), "at (0,0)"))).toContain("E_OPENING_NIB");
+    expect(codes(framed(apse("1204 from start"), "at (0,0)"))).not.toContain("E_OPENING_NIB");
+    expect(codes(framed(apse("1203 from end"), "at (0,0)"))).toContain("E_OPENING_NIB");
+    expect(codes(framed(apse("1204 from end"), "at (0,0)"))).not.toContain("E_OPENING_NIB");
+  });
+
+  it("is still refused where the curve never leaves the wall, on either side of it", () => {
+    for (const way of ["cw", "ccw"]) {
+      const bow = (radius: number) => apse("center", `(6000,500) arc (6000,3500) radius ${radius} ${way}`);
+      expect(codes(framed(bow(6000), "at (0,0)"))).toContain("E_OPENING_NIB"); // it bows 190 mm: 90 on its inner side, under the 100 to the face
+      expect(codes(framed(bow(2000), "at (0,0)"))).not.toContain("E_OPENING_NIB");
+    }
+  });
+
+  it("reads a round room of two arcs and a partition across it", () => {
+    const round = (at: number) => `
+      wall id=w exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 arc (6000,3000) radius 3000 }
+      wall id=q partition thickness 100 { (0,3000) (6000,3000) }
+      room id=n polygon (0,3000) arc (6000,3000) radius 3000 cw uses hall
+      room id=s polygon (6000,3000) arc (0,3000) radius 3000 cw uses office
+      door id=d on w at 4712 width 900
+      door id=qd on q at ${at} width 900`;
+    expect(codes(framed(round(3000), "at (0,0)"))).not.toContain("W_OPENING_AT_JUNCTION");
+    expect(codes(framed(round(560), "at (0,0)"))).toContain("W_OPENING_AT_JUNCTION");
+  });
+});
+
+suite("the footprints of a curve on a straight wall", () => {
+  it("cover the wall's face exactly where the curve stands on it, between its ends", () => {
+    let seed = 7;
+    const rnd = () => {
+      seed = (seed * 16807) % 2147483647;
+      return seed / 2147483647;
+    };
+    let [split, whole] = [0, 0];
+    for (let i = 0; i < 400; i++) {
+      const [th, ts] = [[100, 200, 300][i % 3]!, [100, 200, 300][(i >> 2) % 3]!];
+      const chord = 800 + rnd() * 4500;
+      const y = [0, th / 2, -th / 2][i % 5 === 0 ? 0 : i % 3]!;
+      const [x0, r] = [1000 + rnd() * 1000, (chord / 2) * (1 + rnd() * rnd() * 8)];
+      const arc = arcFromChord({ x: x0, y }, { x: x0 + chord, y }, r, rnd() < 0.5 ? "cw" : "ccw", false)!;
+      const wall = { thickness: th, category: "exterior", wallId: "h", index: 0 };
+      const host: WallSegment = { ...wall, a: { x: 0, y: 0 }, b: { x: 8000, y: 0 } };
+      const curve: WallSegment = { ...wall, thickness: ts, wallId: "c", a: arc.a, b: arc.b, arc };
+      const spans = junctionSpans(host, [host, curve]);
+      if (spans.length === 0) continue; // it leaves within 5 degrees of the wall's own line
+      if (spans.length === 1) whole++;
+      else split++;
+      for (let x = x0 + 5; x < x0 + chord; x += 20) {
+        const stands = [-th / 2, th / 2].some(
+          (f) => Math.abs(Math.hypot(x - arc.center.x, f - arc.center.y) - r) < ts / 2 - 0.5,
+        );
+        if (stands) expect(spans.some((j) => j.lo <= x + 1 && j.hi >= x - 1)).toBe(true);
+      }
+      if (spans.length === 2) {
+        // Halfway between the feet nothing of the curve is on the wall.
+        expect(spans[0]!.hi).toBeLessThan(spans[1]!.lo);
+        const mid = (spans[0]!.hi + spans[1]!.lo) / 2;
+        for (const f of [-th / 2, 0, th / 2])
+          if (y === 0) expect(Math.abs(Math.hypot(mid - arc.center.x, f - arc.center.y) - r)).toBeGreaterThan(ts / 2);
+      }
+    }
+    expect(split).toBeGreaterThan(200);
+    expect(whole).toBeGreaterThan(10);
+  });
+});
+
+const roundBath = (pieces: string): string => `
+  wall id=w exterior thickness 200 { (4000,2000) arc (0,2000) radius 2000 arc (4000,2000) radius 2000 }
+  room id=c circle at (2000,2000) radius 2000 uses bath
+  door id=d on w at 0 width 800 swing out
+  ${pieces}`;
+const FLOATING = "W_FIXTURE_FLOATING";
+
+suite("a fixture against a curved wall", () => {
+  const WC = "furniture wc id=t at (1800,3189) size 400x700 rotate 180";
+  const BASIN = "furniture basin id=b at (1750,117) size 500x400";
+
+  it.each(FRAMES)("is not floating when the corners of its back are at the wall's face, %s", (_, where) => {
+    expect(codes(framed(roundBath(`${WC}\n${BASIN}`), where))).not.toContain(FLOATING);
+  });
+
+  it.each(FRAMES)("still floats with its front, or nothing, at the wall, %s", (_, where) => {
+    expect(codes(framed(roundBath(WC.replace(" rotate 180", "")), where))).toContain(FLOATING);
+    expect(codes(framed(roundBath(WC.replace("3189", "1650")), where))).toContain(FLOATING);
+  });
+
+  it("reads both corners, within the tolerance of the face", () => {
+    // 400 wide and centred: a corner is hypot(200, dy) from the centre, the face at 1900, the limit at 1600.
+    const at = (y: number) => codes(framed(roundBath(`furniture wc id=t at (1800,${y}) size 400x700`), "at (0,0)"));
+    expect(at(412)).not.toContain(FLOATING); // 1600.5
+    expect(at(413)).toContain(FLOATING);
+    // One corner at the wall, the other out on the floor.
+    const aside = "furniture basin id=b at (100,1800) size 1200x400";
+    expect(codes(framed(roundBath(aside), "at (0,0)"))).toContain(FLOATING);
+  });
+
+  it("is left where it stands by repair", () => {
+    const src = `plan "P" {\n units mm\n${roundBath(`${WC}\n${BASIN}`)}\n}`;
+    expect(repair(src).source).toContain("at (1800,3189)");
+    expect(JSON.stringify(repair(src))).not.toContain("not against a wall");
+  });
+});

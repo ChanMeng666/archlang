@@ -235,11 +235,11 @@ export const openingLongerThanWall: LintRule = {
 };
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
-function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
+function cornerEnd(host: WallSegment, { wall: s, meets }: JunctionSpan, all: readonly WallSegment[]): "a" | "b" | null {
   const tol = Math.max(1, host.thickness / 2);
   for (const end of ["a", "b"] as const) {
     const p = host[end];
-    const touches = [s.a, s.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
+    const touches = (meets ? [meets] : [s.a, s.b]).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
     if (touches && isCorner(host, end, all)) return end;
   }
   return null;
@@ -251,7 +251,7 @@ function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[
  * that end is a corner.
  */
 function junctionsOn(host: WallSegment, all: readonly WallSegment[], open: ReadonlySet<string>): Junction[] {
-  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j.wall, all) }));
+  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j, all) }));
 }
 
 const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
