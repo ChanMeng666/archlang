@@ -154,6 +154,7 @@ import {
   checkFurnitureRooms,
 } from "./ir/checks.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
+import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
   deepestFirst,
   descendantView,
@@ -494,7 +495,7 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
       s.kind !== "keep" &&
       (registry.byKind.get(s.kind)?.planLevelOnly === undefined || isLowest()),
   );
-  return {
+  const plan: PlanNode = {
     ...ast,
     ...(dropPaper ? { paper: undefined } : {}),
     // `level <n> height <h>` folds into the synthetic plan's own `height`, so the
@@ -515,7 +516,12 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
       : {}),
     body: [...shared, ...block.body],
   };
+  buildingOf.set(plan, ast);
+  return plan;
 }
+
+/** The whole plan a storey's synthetic one ({@link makeLevelPlan}) was made from. */
+const buildingOf = new WeakMap<PlanNode, PlanNode>();
 
 /** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
  *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
@@ -1420,6 +1426,8 @@ function resolveBody(
     rooms: ReadonlySet<string>;
     overlaps?: ReadonlySet<string> | undefined;
   }[] = [];
+  /** How many of this storey's elements each statement draws: built when a fix first asks. */
+  let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx = {
     grid: g,
     snap,
@@ -1445,6 +1453,17 @@ function resolveBody(
     },
     isOnWall: (at, ref) => hostInfo(at, ref).onWall,
     sameFile: (file) => file === activeEntry?.file,
+    sharedStatement: () => {
+      const node = activeEntry?.node;
+      if (!node) return false;
+      if (!drawnBy) {
+        drawnBy = new Map();
+        for (const e of entries) drawnBy.set(e.node, (drawnBy.get(e.node) ?? 0) + 1);
+      }
+      if ((drawnBy.get(node) ?? 0) > 1) return true;
+      const building = buildingOf.get(ast);
+      return building !== undefined && storeySharedStatements(building).has(node);
+    },
     ...(world.now ? { now: () => world.now!() } : {}),
     diag: pushDiag,
     rootDiag: evalDiag,
