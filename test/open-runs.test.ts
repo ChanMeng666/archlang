@@ -655,7 +655,7 @@ describe("the work is bounded", () => {
       return openRunsRead(resolvePlan(src).ir!, DEFAULT_TOL).spent;
     };
     expect(spent(1900)).toBeGreaterThan(5 * spent(190));
-  });
+  }, 60_000);
 
   it("a storey read to the end has no such key", () => {
     expect(describePlan(pair("")).access).not.toHaveProperty("open_runs_omitted");

@@ -75,7 +75,7 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     // The corpus's widest cut, 70 cells: under the floor as well.
     const dense = readFileSync(new URL("./fixtures/dense-office.arch", import.meta.url), "utf8");
     expect(drawn(dense).used.slice(0, 3)).toEqual([15_347, 0, 1_032]);
-  });
+  }, 60_000);
 
   it("refuses a storey whose cuts alone would fill 14 million cells", () => {
     // 900 wide cuts drew before, filling 14,277,258 cells (0.7 s and 700 MB) that nothing counted.

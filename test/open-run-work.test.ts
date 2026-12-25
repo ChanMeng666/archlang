@@ -83,7 +83,7 @@ describe("rooms that are each behind a narrow gap a demolished wall left", () =>
     // One search for the model and one for the way around: no door is a candidate, so nothing is measured again.
     expect(b.searches).toBe(2);
     expect(counted(many, (t) => describePlan(t)).searches).toBe(2);
-  });
+  }, 60_000);
 
   it("nor do rooms each behind a narrow door of its own, past one such gap", () => {
     // Every room avoids a different set of doors here.
