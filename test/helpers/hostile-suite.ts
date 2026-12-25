@@ -7,18 +7,22 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { ANSWERS_AT_LEAST } from "../tables/hostile-answers.js";
 import { ID_MAPS, ID_RULES } from "../tables/hostile-id-rules.js";
 import { hostilePlans } from "../tables/hostile-inputs.js";
 import { knownKeys, reorders } from "../tables/hostile-known.js";
-import { RELATIVE_FIELDS } from "../tables/hostile-move-rules.js";
+import { noLongText } from "../tables/hostile-subjects.js";
+import { FIXED_NUMBERS, RELATIVE_FIELDS } from "../tables/hostile-move-rules.js";
 import { yieldToEventLoop } from "./event-loop.js";
 import {
-  argumentEcho,
+  ARGUMENT_SIZES,
+  argumentBytes,
+  argumentVerdict,
   type Finding,
   findingKey,
   type IdSample,
-  PHASES,
   type LawOptions,
+  phases as tablePhases,
   type Reader,
   runLaws,
   unknownIds,
@@ -37,14 +41,17 @@ export interface SuiteOptions extends Pick<LawOptions, "noMove" | "noAcross" | "
   readonly barren?: Readonly<Record<string, string>>;
 }
 
+/** The rows of the table a reader is asked to answer: the hand-written ones and each scaled row at its second size. */
+const ROWS = hostilePlans().length;
+
 const named = (table: Readonly<Record<string, string>>, reader: string): boolean =>
   Object.keys(table).some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
 
 /**
  * Define the suite. `readers` maps a name (the one the known list uses) to the reader; a reader
  * is run over every row of the table at three positions, over every scaled row at four sizes and
- * over the sources that cannot be drawn, in four tests (`PHASES`) so that the slowest reader's
- * longest test stays a few seconds here.
+ * over the sources that cannot be drawn, one test for each row (`phases`) so that the slowest
+ * reader's longest test stays about two seconds here.
  */
 export function hostileSuite(title: string, readers: Readonly<Record<string, Reader>>, opts: SuiteOptions): void {
   describe(title, () => {
@@ -52,13 +59,22 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
     const samples: IdSample[] = [];
     const answered = new Map<string, string[]>();
     const phases = new Map<string, number>();
+    const PARTS = tablePhases();
 
     for (const [name, call] of Object.entries(readers))
-      for (const phase of PHASES)
-        it(`${name}: ${phase}`, { timeout: 120_000 }, async () => {
+      for (const phase of PARTS)
+        it(`${name}: ${phase}`, { timeout: 60_000 }, async () => {
           const run = await runLaws(
             { [name]: call },
-            { ...opts, phase, pause: yieldToEventLoop, relative: (field) => field in RELATIVE_FIELDS, reorders },
+            {
+              ...opts,
+              phase,
+              noLongText,
+              pause: yieldToEventLoop,
+              relative: (field) => field in RELATIVE_FIELDS,
+              fixed: (n) => String(n) in FIXED_NUMBERS,
+              reorders,
+            },
           );
           findings.push(...run.findings);
           samples.push(...run.samples);
@@ -67,17 +83,29 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
         });
 
     for (const [name, call] of Object.entries(opts.withText ?? {})) {
-      it(`${name}: a 60 thousand character argument is not copied onto every element`, {
-        timeout: 120_000,
-      }, async () => {
-        const f = await argumentEcho(name, call, yieldToEventLoop);
+      // One test a size: a command that looks a 60 thousand character word up takes a second.
+      const bytes: number[] = [];
+      let threw = false;
+      for (const n of ARGUMENT_SIZES)
+        it(`${name}: an argument of ${n} characters`, { timeout: 60_000 }, async () => {
+          await yieldToEventLoop();
+          const size = await argumentBytes(name, call, n);
+          if (typeof size === "number") bytes.push(size);
+          else if (!threw) {
+            threw = true;
+            findings.push(size);
+          }
+        });
+      it(`${name}: a 60 thousand character argument is not copied onto every element`, () => {
+        if (threw) return;
+        expect(bytes, "a size was not measured").toHaveLength(ARGUMENT_SIZES.length);
+        const f = argumentVerdict(name, bytes);
         if (f) findings.push(f);
       });
     }
-
     it("no reader and no part of the table was skipped", () => {
       expect(Object.fromEntries(phases)).toEqual(
-        Object.fromEntries(Object.keys(readers).map((r) => [r, PHASES.length])),
+        Object.fromEntries(Object.keys(readers).map((r) => [r, PARTS.length])),
       );
     });
 
@@ -94,6 +122,13 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
       ).toEqual([]);
     });
 
+    it("every reader answers every row, or as many as its floor says (test/tables/hostile-answers.ts)", () => {
+      const short = [...answered]
+        .filter(([name]) => !named(opts.barren ?? {}, name))
+        .filter(([name, rows]) => rows.length < (ANSWERS_AT_LEAST[name] ?? ROWS))
+        .map(([name, rows]) => `${name}: answered ${rows.length} rows, not ${ANSWERS_AT_LEAST[name] ?? ROWS}`);
+      expect(short, "a reader is refused, or returns nothing, on rows it used to answer").toEqual([]);
+    });
     it("every row is answered by some reader", () => {
       const rows = new Set([...answered.values()].flat());
       expect(
@@ -106,7 +141,10 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
     it("the broken laws are exactly the known ones (fix one: delete its row in test/tables/hostile-known.ts)", () => {
       const found = new Map(findings.map((f) => [findingKey(f), f.detail]));
       const known = knownKeys(Object.keys(readers));
-      const fresh = [...found].filter(([k]) => !known.has(k)).map(([k, detail]) => `${k}: ${detail}`);
+      // A known row excuses the failure it describes (`says`), not whatever happens on that row.
+      const fresh = [...found]
+        .filter(([k, detail]) => !known.get(k) || !detail.includes(known.get(k)!.says))
+        .map(([k, detail]) => `${k}: ${detail}`);
       const fixed = [...known.keys()].filter((k) => !found.has(k));
       expect(fresh, "a law is broken that the known list does not name").toEqual([]);
       expect(fixed, "a known finding no longer happens: delete its row").toEqual([]);

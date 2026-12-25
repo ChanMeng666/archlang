@@ -43,8 +43,8 @@ export const firstLet = (source: string): string => {
 };
 /**
  * The scale every PNG here is drawn at: one pixel to 50 mm. At the default of one pixel a
- * millimetre the 70 m ring row asks for a raster of 20 GB and the process is aborted, which no
- * test can catch (registered beside the known findings, card RM9.590).
+ * millimetre a ring of 258 rooms, 70 m across, asked for a raster of 20 GB and the process was
+ * aborted, which no test can catch (card RM9.590). The table's largest ring is 34 rooms, 27 × 30 m.
  */
 export const SMALL_RASTER = { scale: 0.02 } as const;
 /** Is the optional backend installed here? Resolved, not loaded: loading is the backend's own business. */
@@ -326,8 +326,46 @@ export const NO_MOVE: Readonly<Record<string, string>> = {
   "mcp compile.format=png": "a raster, through the MCP tool",
   "mcp compile.width": "the width of that raster",
 };
-export const noMoveLaw = (reader: string): boolean =>
-  Object.keys(NO_MOVE).some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
+const named = (table: Readonly<Record<string, string>>, reader: string): boolean =>
+  Object.keys(table).some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
+export const noMoveLaw = (reader: string): boolean => named(NO_MOVE, reader);
+
+/**
+ * Readers that are not run over the four sizes of the long-text row, by name or by a prefix ending
+ * in `*`, each with the reason. They still read that row at its second size, 15 thousand
+ * characters, with every other row: no throw, the same twice.
+ */
+export const NO_LONG_TEXT: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    "renderPng",
+    "renderPngFromSvg",
+    "cli compile --format=png",
+    "cli batch --format=png",
+    "cli md --format=png",
+    "cli preview --combine-levels",
+    "mcp compile.format=png",
+    "mcp compile.width",
+  ].map((reader) => [
+    reader,
+    "a PNG: shaping a 60 thousand character label takes two seconds a call whatever the raster's size, and the echo law compares bytes of text, which a raster's pixels are not",
+  ]),
+);
+export const noLongText = (reader: string): boolean => named(NO_LONG_TEXT, reader);
+
+/**
+ * The names of a table of exceptions that no reader has: a renamed or removed reader would leave
+ * its exception behind, looking like a decision that still stands. `mine` picks the names one
+ * suite answers for.
+ */
+export function staleNames(
+  table: Readonly<Record<string, string>>,
+  readers: readonly string[],
+  mine: (pattern: string) => boolean = () => true,
+): string[] {
+  return Object.keys(table)
+    .filter(mine)
+    .filter((p) => !readers.some((r) => named({ [p]: "" }, r)));
+}
 
 /** Every `of`-th reader starting at `part`: the readers are split so that each test file stays short. */
 export function readerPart(part: number, of: number): Record<string, Reader> {

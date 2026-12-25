@@ -94,9 +94,12 @@ export let tools = 0;
 export async function readTool(from: Client, name: string, args: Record<string, unknown>): Promise<unknown> {
   const r = (await from.callTool({ name, arguments: args })) as {
     isError?: boolean;
-    content?: { type: string; text?: string }[];
+    content?: { type: string; text?: string; data?: string }[];
   };
   const content = (r.content ?? []).map((c) => {
+    // An image comes as base64: its bytes are what is compared (`plain` hashes all of them).
+    if (c.type === "image" && c.data !== undefined)
+      return { type: c.type, image: new Uint8Array(Buffer.from(c.data, "base64")) };
     if (c.type !== "text" || c.text === undefined) return { type: c.type };
     try {
       return JSON.parse(c.text) as unknown;

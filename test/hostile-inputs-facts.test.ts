@@ -40,12 +40,19 @@ describe("the hostile-input table", () => {
     expect(SCALED.length).toBeGreaterThanOrEqual(4);
   });
 
-  it("every row compiles, at every position and size: a law over a plan that does not resolve says nothing", () => {
+  it("every row compiles, at every position and size: a law over a plan that does not resolve says nothing", {
+    timeout: 60_000,
+  }, async () => {
     for (const o of [ORIGIN, MOVE, ACROSS])
-      for (const p of hostilePlans(o)) expect(compile(p.source, { noCache: true }).errors, p.name).toEqual([]);
+      for (const p of hostilePlans(o)) {
+        await yieldToEventLoop();
+        expect(compile(p.source, { noCache: true }).errors, p.name).toEqual([]);
+      }
     for (const r of SCALED)
-      for (const n of r.sizes)
+      for (const n of r.sizes) {
+        await yieldToEventLoop();
         expect(compile(r.source(n, at(ORIGIN)), { noCache: true }).errors, `${r.name}×${n}`).toEqual([]);
+      }
   });
 
   it("a moved row is the same text with other digits: same length, same lines", () => {
@@ -132,7 +139,9 @@ describe("work is counted in steps", () => {
     return { used: evaluationSteps(r), exhausted: irs.some((ir) => stepsOf(ir).exhausted) };
   };
 
-  it("every row is resolved within the budget, in the same number of steps twice and wherever the plan stands", async () => {
+  it("every row is resolved within the budget, in the same number of steps twice and wherever the plan stands", {
+    timeout: 60_000,
+  }, async () => {
     const moved = hostilePlans(MOVE);
     const across = hostilePlans(ACROSS);
     for (const [i, p] of hostilePlans(ORIGIN).entries()) {
@@ -147,13 +156,42 @@ describe("work is counted in steps", () => {
     }
   });
 
-  it("the largest size of every scaled row leaves nine tenths of the budget unspent", async () => {
+  it("the largest size of every scaled row leaves nine tenths of the budget unspent", { timeout: 60_000 }, async () => {
     for (const r of SCALED) {
       await yieldToEventLoop();
       const s = spent(r.source(r.sizes[3], at(ORIGIN)));
       expect(s.exhausted, r.name).toBe(false);
       expect(s.used * 10, `${r.name}×${r.sizes[3]} spends ${s.used} steps`).toBeLessThanOrEqual(MAX_EVAL_STEPS);
     }
+  });
+
+  it("a larger plan is more steps: the meter counts the work, and at most in proportion to it", {
+    timeout: 60_000,
+  }, async () => {
+    for (const r of SCALED) {
+      const used: number[] = [];
+      for (const n of r.sizes) {
+        await yieldToEventLoop();
+        used.push(spent(r.source(n, at(ORIGIN))).used);
+      }
+      for (const i of [1, 2, 3] as const) {
+        // A meter that stood still would pass every bound above while counting nothing.
+        expect(used[i], `${r.name}: ${used.join(" → ")} steps`).toBeGreaterThan(used[i - 1]!);
+        // And the count follows the size: a doubling does not square it.
+        expect(used[i]! / used[i - 1]!, `${r.name}: ${used.join(" → ")} steps`).toBeLessThan(
+          (3 * r.sizes[i]) / r.sizes[i - 1]!,
+        );
+      }
+    }
+  });
+
+  it("a `while` that never ends is stopped by its own count of turns, far short of the budget", () => {
+    const bad = BAD.find((b) => b.code === "E_WHILE_LIMIT")!;
+    const s = spent(bad.source);
+    expect(s.exhausted).toBe(false);
+    expect(s.used).toBeGreaterThan(10_000);
+    expect(s.used * 10).toBeLessThan(MAX_EVAL_STEPS);
+    expect(spent(bad.source).used).toBe(s.used);
   });
 
   it("a loop of 10^10 turns is stopped by the count, at the budget and not past it", { timeout: 60_000 }, async () => {
@@ -197,9 +235,13 @@ describe("`repair()` names at most eight pieces of a scripted run", () => {
     }
   });
 
-  it("so the notes of 64 pieces are a few times those of 32, not their square", () => {
-    const [a, b] = [32, 64].map((n) => notes(n).join("").length) as [number, number];
-    expect(b).toBeLessThan(a * 2.5);
+  it("so the notes of 64 pieces are a few times those of 32, not their square", { timeout: 60_000 }, async () => {
+    const sizes: number[] = [];
+    for (const n of [32, 64]) {
+      await yieldToEventLoop();
+      sizes.push(notes(n).join("").length);
+    }
+    expect(sizes[1]).toBeLessThan(sizes[0]! * 2.5);
   });
 });
 

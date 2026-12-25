@@ -129,8 +129,9 @@ export const WITH: Readonly<Record<string, (c: Ctx) => string[]>> = {
 
 /**
  * What a choice needs beside it, by `command flag=choice`. A PNG is drawn 400 pixels wide: at the
- * default of one pixel a millimetre the 70 m ring row asks for a raster of 20 GB and the process
- * is aborted (card RM9.590).
+ * default of one pixel a millimetre a ring of 258 rooms, 70 m across, asked for a raster of 20 GB
+ * and the process was aborted (card RM9.590). The largest ring of the table is 34 rooms, 27 × 30 m;
+ * its longest row is the chain of 64 rooms, 192 m.
  */
 export const WITH_CHOICE: Readonly<Record<string, readonly string[]>> = {
   "compile --format=png": ["--width", "400"],
@@ -151,8 +152,7 @@ const OWNS_OUTPUT: ReadonlySet<string> = new Set([
 
 /** Commands and pairs that are not run, with the reason. `command` alone covers all its flags. */
 export const NOT_RUN: Readonly<Record<string, string>> = {
-  watch:
-    "stays resident until a signal: it cannot return a result to compare (`test/watch-arming.test.ts` drives it as a process)",
+  watch: "stays resident until a signal: it cannot return a result to compare (`test/cli-commands.test.ts` drives it)",
   "compile --install": "installs an optional renderer from the network",
   "batch --install": "installs an optional renderer from the network",
   "md --install": "installs an optional renderer from the network",
@@ -223,13 +223,107 @@ export function choicesOf(arg: string): string[] | undefined {
 /** A run that wrote no file reads the plan's storeys to choose where the drawing goes. */
 const storeysOf = (source: string): number => resolvePlan(source).levels.length;
 
+/** A text with the run's own directory taken out, written with either slash. */
+function tidyText(text: string, dir: string): string {
+  const forward = dir.split("\\").join("/");
+  const out = text.split(dir).join("<dir>");
+  return forward === dir ? out : out.split(forward).join("<dir>");
+}
+
+/**
+ * Output with the run's own directory taken out, so two runs in two directories compare equal.
+ * JSON is parsed first and each string in it tidied: in JSON text a Windows path is written with
+ * every backslash doubled, where the directory's name as the test has it is not found. A path the
+ * CLI printed with forward slashes is found too.
+ */
+export function tidyOutput(text: string, dir: string): unknown {
+  const tidy = (t: string): string => tidyText(t, dir);
+  const deep = (v: unknown): unknown => {
+    if (typeof v === "string") return tidy(v);
+    if (Array.isArray(v)) return v.map(deep);
+    if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [tidy(k), deep(x)]));
+    return v;
+  };
+  try {
+    return deep(JSON.parse(text));
+  } catch {
+    // Not JSON: the text itself is the result.
+    return tidy(text);
+  }
+}
+
+const CODE = /\b[EW]_[A-Z0-9_]+\b/;
+
+/**
+ * Commands whose exit 2 on a plan that draws is their own answer, given in words and not as a
+ * diagnostic code, each with those words. Every other command that ends with exit 2 on such a
+ * plan and names no code has lost the reason ({@link crashOf}).
+ */
+export const ANSWERS_IN_WORDS: Readonly<Record<string, string>> = {
+  edit: "refuses an edit that does not fit the plan and says which way: `not edited (changed-number)`, `(unexpected-via)`",
+  "validate --graph": "a verdict: `graph mismatch`, with each connection that differs",
+};
+
+const DRAWS = new Map<string, boolean>();
+/** Does the source compile? Once a source: the answer does not depend on the run. */
+const draws = (source: string): boolean => {
+  let known = DRAWS.get(source);
+  if (known === undefined) {
+    known = !resolvePlan(source).diagnostics.some((d) => d.severity === "error");
+    DRAWS.set(source, known);
+  }
+  return known;
+};
+
+/**
+ * Why a finished run is a failure of the CLI and not an answer, or `undefined` when it is an answer.
+ *
+ * `runArch` throws what the CLI did not catch, but the CLI catches a renderer's exception itself
+ * (`renderArtifact`, `src/cli/serialize.ts`) and reports it as a failed run. So three things are a
+ * crash here. Exit 1, the CLI's internal-error status, which no row of the table may earn. A JSON
+ * reply whose `error_kind` is `internal`. And exit 2, "your plan is wrong", on a plan that draws,
+ * with no diagnostic code anywhere in the output: `preview` reports a renderer's exception that
+ * way, having dropped its message (`src/cli/commands-render.ts`, card RM9.590). The commands of
+ * {@link ANSWERS_IN_WORDS} are the exception to the third.
+ * `--quiet` prints nothing by design, so there the status is all there is: 0 or 2.
+ */
+export function crashOf(
+  r: { status: number | null | undefined; stdout: unknown; stderr: string },
+  command: string,
+  flag: string,
+  drawable: boolean,
+): string | undefined {
+  const said = `stdout ${JSON.stringify(r.stdout)?.slice(0, 200)} stderr ${JSON.stringify(r.stderr.slice(0, 300))}`;
+  if (r.status === 1) return `exit 1, the CLI's internal-error status: ${said}`;
+  const internal = (v: unknown): boolean =>
+    Array.isArray(v)
+      ? v.some(internal)
+      : v !== null &&
+        typeof v === "object" &&
+        ((v as { error_kind?: unknown }).error_kind === "internal" || Object.values(v).some(internal));
+  if (internal(r.stdout)) return `a reply with error_kind "internal": ${said}`;
+  if (flag === "--quiet")
+    return r.status === 0 || r.status === 2 ? undefined : `--quiet ended with status ${r.status}: ${said}`;
+  if (
+    r.status === 2 &&
+    drawable &&
+    !(command in ANSWERS_IN_WORDS) &&
+    !(`${command} ${flag}` in ANSWERS_IN_WORDS) &&
+    !CODE.test(JSON.stringify(r.stdout) ?? "") &&
+    !CODE.test(r.stderr)
+  )
+    return `exit 2 on a plan that draws, and no diagnostic named: ${said}`;
+  return undefined;
+}
+
 /**
  * One run of a command over a plan, in a directory of its own that is removed afterwards (a suite
- * makes thousands of these). An exception the CLI does not catch is thrown, so the "never throws"
- * law sees it: `runArch` would otherwise report it as a refusal with status 1.
+ * makes thousands of these). An exception the CLI does not catch is thrown, and so is a run that
+ * {@link crashOf} reads as a crash, so the "never throws" law sees both.
  */
 async function run(
   command: string,
+  flag: string,
   kind: "plan" | "markdown",
   source: string,
   args: (c: Ctx) => string[],
@@ -243,27 +337,31 @@ async function run(
     const argv = [command, input, ...args(c)];
     const given = new Set(readdirSync(dir));
     const r = await runArch(argv, { cwd: dir, uncaught: "throw" });
-    const tidy = (s: string): string => s.split(dir).join("<dir>");
-    let stdout: unknown = tidy(r.stdout);
-    try {
-      stdout = JSON.parse(stdout as string);
-    } catch {
-      // Not JSON: the text itself is the result.
-    }
+    const stdout = tidyOutput(r.stdout, dir);
+    const stderr = tidyText(r.stderr, dir);
+    const crash = crashOf({ status: r.status, stdout, stderr: r.stderr }, command, flag, draws(source));
+    if (crash) throw new Error(`\`${command} ${flag}\` crashed: ${crash}`);
     const files: Record<string, unknown> = {};
     const walk = (rel: string): void => {
       for (const name of readdirSync(join(dir, rel)).sort()) {
         const path = rel ? `${rel}/${name}` : name;
         if (!rel && given.has(name) && name !== input) continue;
-        if (statSync(join(dir, path)).isDirectory()) walk(path);
-        else if (path !== input || readFileSync(join(dir, path), "utf8") !== (kind === "plan" ? source : ""))
-          files[path] = tidy(readFileSync(join(dir, path), "utf8"));
+        if (statSync(join(dir, path)).isDirectory()) {
+          walk(path);
+          continue;
+        }
+        const bytes = readFileSync(join(dir, path));
+        const written = bytes.toString("utf8");
+        if (path === input && written === text) continue;
+        // A PDF or a PNG is not text: it is compared by every byte (`plain`, hostile-laws.ts).
+        files[path] = Buffer.from(written, "utf8").equals(bytes) ? tidyOutput(written, dir) : new Uint8Array(bytes);
       }
     };
     walk("");
-    return { status: r.status, stdout, stderr: tidy(r.stderr), files };
+    return { status: r.status, stdout, stderr, files };
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    // Windows may still hold a file the run has just closed: retry instead of failing the row.
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 
@@ -320,9 +418,9 @@ export function cliReaders(): { readers: CliReader[]; notRun: { pair: string; wh
           name,
           command: cmd.name,
           flag: f.flag,
-          read: (source) => run(cmd.name, kind, source, (c) => args(c)),
+          read: (source) => run(cmd.name, f.flag, kind, source, (c) => args(c)),
           ...(text
-            ? { readWith: (source: string, long: string) => run(cmd.name, kind, source, (c) => args(c, long)) }
+            ? { readWith: (source: string, long: string) => run(cmd.name, f.flag, kind, source, (c) => args(c, long)) }
             : {}),
         });
       };

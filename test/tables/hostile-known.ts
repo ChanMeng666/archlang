@@ -21,6 +21,11 @@ export interface Known {
   readonly rows: readonly string[] | "all";
   /** The roadmap card that will fix it. A finding nobody owns is not registered: it is reported. */
   readonly card: string;
+  /**
+   * Words the finding's own message must hold. A row excuses this failure and no other: a reader
+   * that starts to throw something else on the same row is a new finding.
+   */
+  readonly says: string;
   /** What goes wrong and where the cause is. */
   readonly why: string;
 }
@@ -34,6 +39,7 @@ export const KNOWN: readonly Known[] = [
     law: "moved-across",
     rows: "all",
     card: CARD,
+    says: " became ",
     why: "the wall fabric's outline starts at another vertex and runs the other way after a move that changes how many digits a wall face's coordinate has (99900 against 100100): `chainLoops` in `src/geometry/joinery.ts` picks the start by sorting the vertex keys as text. The drawn shape is the same and the bytes are not. Changing the order moves every SVG pin, so it is not this table's to change. These readers are not excused from the move: they are held to the same law with every list sorted (`reorderViolations`), and a failure of that is a finding of its own. The CLI and MCP suites do not run this move (`noAcross`): they print what these three return.",
   },
   {
@@ -41,6 +47,7 @@ export const KNOWN: readonly Known[] = [
     law: "echoes",
     rows: ["long-argument"],
     card: CARD,
+    says: "more bytes of text: over 8 copies of it",
     why: "the accessibility profile's route warnings each quote the room's label in full, in the message, the hints and the fix text: a 60 thousand character label comes back more than 8 times (77 kB of output for 9.1 kB more label). The MCP tools shorten a quoted name (`echoName`); `lint()` does not. Shortening names inside diagnostics changes pinned message text, so it is not this table's to change.",
   },
   {
@@ -48,6 +55,7 @@ export const KNOWN: readonly Known[] = [
     law: "throws",
     rows: LIGHT_BAD,
     card: CARD,
+    says: "threw TypeError: Cannot read properties of undefined (reading 'themeBase')",
     why: "`toIso([])` throws `TypeError: Cannot read properties of undefined (reading 'themeBase')`: a source that cannot be drawn resolves to no storey, and the function reads the first one without looking. `compile(…, { view })` checks first, so the CLI and the MCP tools never get here; a caller of the exported function does.",
   },
   {
@@ -55,6 +63,7 @@ export const KNOWN: readonly Known[] = [
     law: "throws",
     rows: LIGHT_BAD,
     card: CARD,
+    says: "threw TypeError: Cannot read properties of undefined (reading 'rooms')",
     why: "`takeoffCsv(takeoffSummary(source))` throws `TypeError: Cannot read properties of undefined (reading 'rooms')` when the source cannot be drawn: `takeoffSummary` then returns a summary with no `quantities`, which its type allows, and `takeoffCsv` reads them without looking. The CLI checks for errors first; a caller of the two exported functions does not have to.",
   },
 ];
@@ -75,14 +84,14 @@ export const claimKnown = (row: string, claim: string): boolean =>
 
 const ALL_ROWS: readonly string[] = [...HOSTILE.map((r) => r.name), ...SCALED.map((r) => `${r.name}×${r.sizes[1]}`)];
 
-/** The known finding keys among the given reader names, each with its cause. */
-export function knownKeys(readers: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>();
+/** The known finding keys among the given reader names, each with the row that registers it. */
+export function knownKeys(readers: readonly string[]): Map<string, Known> {
+  const out = new Map<string, Known>();
   for (const k of KNOWN)
     for (const reader of readers) {
       const hit = k.readers.some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
       if (!hit) continue;
-      for (const row of k.rows === "all" ? ALL_ROWS : k.rows) out.set(`${reader} | ${row} | ${k.law}`, k.why);
+      for (const row of k.rows === "all" ? ALL_ROWS : k.rows) out.set(`${reader} | ${row} | ${k.law}`, k);
     }
   return out;
 }

@@ -102,7 +102,7 @@ export interface ScaledRow {
   readonly grows: "count" | "text";
   /** The plan with `n` repetitions. */
   readonly source: (n: number, p: At) => string;
-  /** The sizes the growth law compares, each about double the one before. The last one is the size a reviewer asks about (60 thousand characters; 32 steps of a chain or ring, which is 130 rooms of the ring). */
+  /** The sizes the growth law compares, each about double the one before. The last one is the size a reviewer asks about (60 thousand characters; a chain of 64 rooms, 192 m long; a ring of 34 rooms, 27 × 30 m; 32 rooms on one spot). */
   readonly sizes: readonly [number, number, number, number];
 }
 
@@ -673,6 +673,12 @@ export const BAD: readonly BadRow[] = [
       "No width",
       `  room id=a at ${at(ORIGIN)(0, 0)} size 3000x3000\n  walls from rooms exterior 200 partition 100\n  door on a.bottom at center width 0`,
     ),
+  },
+  {
+    name: "bad-endless-while",
+    why: "a `while` whose condition never turns false: the loop's own count of turns ends it, long before the step budget",
+    code: "E_WHILE_LIMIT",
+    source: plan("Endless", "  let i = 0\n  while i < 1 { let z = i }\n  room id=a at (200000,200000) size 3000x3000"),
   },
   {
     name: "bad-runaway-loop",

@@ -25,6 +25,7 @@
  */
 
 import { clearCache, ERROR_CODES, parse, resolvePlan } from "../../src/index.js";
+import { sha256 } from "./digest.js";
 import {
   ACROSS,
   at,
@@ -41,7 +42,11 @@ import {
 // Results as plain data
 // ---------------------------------------------------------------------------
 
-/** A result as JSON-able data: maps, sets and byte arrays spelled out, functions and `undefined` dropped. */
+/**
+ * A result as JSON-able data: maps and sets spelled out, functions and `undefined` dropped. A byte
+ * array (a PDF, a PNG) becomes its length and the SHA-256 of all of it, so two files are the same
+ * only when every byte is.
+ */
 export function plain(v: unknown, seen: Set<object> = new Set()): unknown {
   if (v === null || typeof v === "string" || typeof v === "boolean") return v;
   if (typeof v === "number") return Number.isFinite(v) ? v : String(v);
@@ -50,7 +55,7 @@ export function plain(v: unknown, seen: Set<object> = new Set()): unknown {
   if (seen.has(v)) return "[cycle]";
   seen.add(v);
   let out: unknown;
-  if (v instanceof Uint8Array) out = { bytes: v.length, head: Array.from(v.subarray(0, 64)) };
+  if (v instanceof Uint8Array) out = { bytes: v.length, sha256: sha256(v) };
   else if (v instanceof Map) out = [...v].map(([k, x]) => [plain(k, seen), plain(x, seen)]);
   else if (v instanceof Set) out = [...v].map((x) => plain(x, seen));
   else if (Array.isArray(v)) out = v.map((x) => plain(x, seen) ?? null);
@@ -66,8 +71,17 @@ export function plain(v: unknown, seen: Set<object> = new Set()): unknown {
   return out;
 }
 
-/** The bytes a result prints as: its JSON in UTF-8. */
-export const bytesOf = (v: unknown): number => Buffer.byteLength(JSON.stringify(v) ?? "", "utf8");
+/** The bytes of the byte arrays a {@link plain} result holds. */
+function binaryBytes(v: unknown): number {
+  if (Array.isArray(v)) return v.reduce<number>((n, x) => n + binaryBytes(x), 0);
+  if (!v || typeof v !== "object") return 0;
+  const o = v as Record<string, unknown>;
+  if (typeof o.bytes === "number" && typeof o.sha256 === "string" && Object.keys(o).length === 2) return o.bytes;
+  return Object.values(o).reduce<number>((n, x) => n + binaryBytes(x), 0);
+}
+
+/** The bytes a result prints as: its JSON in UTF-8, and each byte array at its real length. */
+export const bytesOf = (v: unknown): number => Buffer.byteLength(JSON.stringify(v) ?? "", "utf8") + binaryBytes(v);
 
 // ---------------------------------------------------------------------------
 // 1. No throw, same twice
@@ -104,13 +118,20 @@ export async function observe(call: () => unknown): Promise<Observed> {
 // 2. Every id is in the plan
 // ---------------------------------------------------------------------------
 
+// A suite asks for the same plans' ids and words once per test: each plan is resolved once a file.
+const IDS = new Map<string, ReadonlySet<string>>();
+const WORDS = new Map<string, PlanWords>();
+
 /**
  * Every id of a plan as `resolvePlan` resolves it: each element of each storey, each wall a
  * `walls from rooms` derived, each placed instance, and the storey names. An unresolvable plan
  * has none.
  */
-export function planIds(source: string): Set<string> {
+export function planIds(source: string): ReadonlySet<string> {
+  const had = IDS.get(source);
+  if (had) return had;
   const ids = new Set<string>();
+  IDS.set(source, ids);
   const r = resolvePlan(source);
   const irs = r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
   const take = (v: unknown): void => {
@@ -135,6 +156,8 @@ const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set() };
 
 /** The {@link PlanWords} of a plan. */
 export function planWords(source: string): PlanWords {
+  const had = WORDS.get(source);
+  if (had) return had;
   const wallCategories = new Set<string>();
   const r = resolvePlan(source);
   const irs = r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
@@ -144,7 +167,9 @@ export function planWords(source: string): PlanWords {
   }
   const lets = new Set<string>();
   for (const n of parse(source).plan?.body ?? []) if (n.kind === "let") lets.add(n.name);
-  return { wallCategories, lets };
+  const words = { wallCategories, lets };
+  WORDS.set(source, words);
+  return words;
 }
 
 /** One string a result holds: the field (`parent.key`) and the value. */
@@ -255,33 +280,62 @@ export interface MoveOptions {
    * absolute plan position and must differ by exactly the move along its axis.
    */
   readonly relative?: (field: string) => boolean;
+  /**
+   * Is this number, as large as a position of the table's plans, known to be something else (a
+   * total length, a view's height)? Every other number of that size ({@link positional}), in a
+   * field or written in a text, must have changed: one that reads the same after the move is the
+   * old position.
+   */
+  readonly fixed?: (n: number) => boolean;
 }
+
+/**
+ * Is a number the size of a coordinate of the table's plans? They stand at 200 m from the origin
+ * and every coordinate keeps six digits at every position (`hostile-inputs.ts`), which no size,
+ * count or area in square metres of those plans reaches.
+ */
+export const positional = (n: number): boolean => Math.abs(n) >= 200_000 && Math.abs(n) < 1_000_000;
 
 /**
  * Where two results differ by more than a move: a different shape, a different word, a field
  * named `x` or `y` that did not change by exactly the move along that axis, or any other number
  * whose change is not {@link movedBy} the move. Numbers written inside a string (a message, an
- * SVG path) are compared the second way.
+ * SVG path) are compared the second way. A number the size of a position ({@link positional})
+ * that did not change at all is a violation wherever it stands, unless its field is `fixed`: a
+ * drawing whose text still reads the old coordinates has not moved.
  */
 export function moveViolations(a: unknown, b: unknown, m: Offset, opts: MoveOptions = {}): string[] {
   const limit = opts.limit ?? 5;
   const out: string[] = [];
+  const stayed = (n: number): boolean => positional(n) && (m.x !== 0 || m.y !== 0) && !opts.fixed?.(n);
+  // The position-sized numbers a text holds, a colour left out: `#555555` is not five hundred thousand.
+  const held = (text: string): number[] =>
+    [...text.matchAll(NUMBER)].filter((n) => !/[#\w]/.test(text[n.index - 1] ?? "")).map((n) => Number(n[0]));
   const walk = (x: unknown, y: unknown, path: string, field: string, key: string): void => {
     if (out.length >= limit) return;
     if (typeof x === "number" && typeof y === "number") {
       const axis = AXIS[key];
-      if (axis && !opts.relative?.(field)) {
+      if (x === y && stayed(x)) out.push(`${path}: ${x} is the size of a position and did not move`);
+      else if (axis && !opts.relative?.(field)) {
         // A position that came back as it was is the old position: the reader did not see the move.
         if (Math.abs(y - x - m[axis]) >= EPS)
           out.push(`${path}: ${x} became ${y}, not ${x + m[axis]} (the plan moved ${m[axis]} along ${axis})`);
       } else if (!movedBy(y - x, m)) out.push(`${path}: ${x} became ${y}`);
     } else if (typeof x === "string" && typeof y === "string") {
-      if (x === y) return;
       // A SHA-256 printed in a text names the source, like a `*_hash` field.
       const tx = x.replace(DIGEST, "<sha256>");
       const ty = y.replace(DIGEST, "<sha256>");
       const nx = tx.match(NUMBER) ?? [];
       const ny = ty.match(NUMBER) ?? [];
+      if (x === y) {
+        // The same text: right for a name, and the old drawing when it holds positions.
+        const old = held(tx).find(stayed);
+        if (old !== undefined)
+          out.push(
+            `${path}: the text did not change, and its ${old} is the size of a position: ${JSON.stringify(x.slice(0, 80))}`,
+          );
+        return;
+      }
       if (tx.replace(NUMBER, "#") !== ty.replace(NUMBER, "#") || nx.length !== ny.length) {
         out.push(
           `${path}: the text changed: ${JSON.stringify(x.slice(0, 120))} became ${JSON.stringify(y.slice(0, 120))}`,
@@ -294,6 +348,11 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, opts: MoveOpti
           out.push(`${path}: number ${i + 1} in the text, ${nx[i]}, became ${ny[i]}`);
           return;
         }
+      // The numbers that are the same in both: none of them may be a position.
+      const kept = new Set(nx.filter((n, i) => n === ny[i]).map(Number));
+      const old = held(tx).find((n) => kept.has(n) && stayed(n));
+      if (old !== undefined)
+        out.push(`${path}: a number in the text, ${old}, is the size of a position and did not move`);
     } else if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) out.push(`${path}: ${x.length} entries became ${y.length}`);
       else for (const [i, v] of x.entries()) walk(v, y[i], `${path}[${i}]`, field, key);
@@ -514,23 +573,33 @@ export interface LawOptions {
   readonly fruitful?: (value: unknown) => boolean;
   /** See {@link MoveOptions.relative}. */
   readonly relative?: (field: string) => boolean;
+  /** See {@link MoveOptions.fixed}. */
+  readonly fixed?: (n: number) => boolean;
   /**
    * Readers known to list the same things in another order after the {@link ACROSS} move. The
    * strict finding is still reported (the known list names it); they are held to
    * {@link reorderViolations} beside it, and a failure of that is the law `reordered`.
    */
   readonly reorders?: (reader: string) => boolean;
-  /** Run one part of the table only ({@link PHASES}); absent, all of it. */
-  readonly phase?: Phase;
+  /** Is this reader not run over the four sizes of the long-text row? (`NO_LONG_TEXT`, hostile-subjects.ts) */
+  readonly noLongText?: (reader: string) => boolean;
+  /** Run one part of the table only ({@link phases}); absent, all of it. */
+  readonly phase?: string;
 }
 
+const SIZES = "the sizes of ";
+const BAD_SOURCES = "sources that cannot be drawn";
+
 /**
- * The parts a run over the table is cut into, so that no single test holds a slow reader for the
- * whole table: the hand-written and scaled rows by turns, the four sizes of each scaled row, and
- * the sources that cannot be drawn.
+ * The parts a run over the table is cut into, so that no single test holds a slow reader for long:
+ * each row at its three positions, each scaled row at its four sizes, and the sources that cannot
+ * be drawn. The slowest reader (`finish`, and a PNG) then takes about two seconds in its longest part.
  */
-export const PHASES = ["odd rows", "even rows", "sizes", "bad sources"] as const;
-export type Phase = (typeof PHASES)[number];
+export const phases = (): string[] => [
+  ...hostilePlans(ORIGIN).map((p) => p.name),
+  ...SCALED.map((r) => `${SIZES}${r.name}`),
+  BAD_SOURCES,
+];
 
 const thrown = (e: unknown): string =>
   `threw ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 400);
@@ -569,7 +638,7 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
     };
     const part = opts.phase;
     for (const [i, p] of here.entries()) {
-      if (part && part !== (i % 2 === 0 ? "odd rows" : "even rows")) continue;
+      if (part && part !== p.name) continue;
       const row = p.name;
       const a = await twice(p.source);
       if (a.broken) {
@@ -577,6 +646,15 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
         continue;
       }
       if (works(a.value)) rows.push(row);
+      // A plan that draws gets catalogued codes too: its warnings are diagnostics like any other.
+      const strange = [...uncatalogued(a.value)];
+      if (strange.length > 0)
+        findings.push({
+          reader,
+          row,
+          law: "uncatalogued",
+          detail: `codes the catalogue does not have: ${strange.join(", ")}`,
+        });
       samples.push({ from: `${reader} on ${row}`, value: a.value, ids: ids[i]!, words: words[i]! });
       if (opts.noMove?.(reader)) continue;
       for (const [law, plans, m] of [
@@ -589,7 +667,7 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
           findings.push({ reader, row, law: "throws", detail: `after the move: ${b.broken}` });
           continue;
         }
-        const v = moveViolations(a.value, b.value, m, { limit: 3, relative: opts.relative });
+        const v = moveViolations(a.value, b.value, m, { limit: 3, relative: opts.relative, fixed: opts.fixed });
         if (v.length === 0) continue;
         findings.push({ reader, row, law, detail: v.join("; ") });
         if (law === "moved-across" && opts.reorders?.(reader)) {
@@ -599,7 +677,8 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
       }
     }
     for (const r of SCALED) {
-      if (part && part !== "sizes") continue;
+      if (part && part !== `${SIZES}${r.name}`) continue;
+      if (r.grows === "text" && opts.noLongText?.(reader)) continue;
       const p = at(ORIGIN);
       const sources = r.sizes.map((n) => r.source(n, p)) as [string, string, string, string];
       const bytes: number[] = [];
@@ -620,7 +699,7 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
       if (v) findings.push({ reader, row: r.name, law: echo ? "echoes" : "grows", detail: v });
     }
     for (const bad of BAD) {
-      if (bad.heavy || (part && part !== "bad sources")) continue;
+      if (bad.heavy || (part && part !== BAD_SOURCES)) continue;
       const a = await twice(bad.source);
       if (a.broken) {
         findings.push({ reader, row: bad.name, law: a.value === undefined ? "throws" : "unstable", detail: a.broken });
@@ -654,22 +733,38 @@ export async function argumentEcho(
   call: (source: string, text: string) => unknown,
   pause?: () => Promise<void>,
 ): Promise<Finding | undefined> {
-  const ring = SCALED.find((r) => r.name === "ring")!;
-  const source = ring.source(ring.sizes[1], at(ORIGIN));
   const bytes: number[] = [];
   for (const n of ARGUMENT_SIZES) {
     await pause?.();
-    try {
-      bytes.push(bytesOf(plain(await call(source, longText(n)))));
-    } catch (e) {
-      return {
-        reader,
-        row: LONG_ARGUMENT_ROW,
-        law: "throws",
-        detail: `with ${n} characters: ${thrown(e)}`.slice(0, 400),
-      };
-    }
+    const size = await argumentBytes(reader, call, n);
+    if (typeof size !== "number") return size;
+    bytes.push(size);
   }
+  return argumentVerdict(reader, bytes);
+}
+
+/** One size of {@link argumentEcho}: the bytes the reader prints for an argument of `n` characters, or the finding when it throws. */
+export async function argumentBytes(
+  reader: string,
+  call: (source: string, text: string) => unknown,
+  n: number,
+): Promise<number | Finding> {
+  const ring = SCALED.find((r) => r.name === "ring")!;
+  const source = ring.source(ring.sizes[1], at(ORIGIN));
+  try {
+    return bytesOf(plain(await call(source, longText(n))));
+  } catch (e) {
+    return {
+      reader,
+      row: LONG_ARGUMENT_ROW,
+      law: "throws",
+      detail: `with ${n} characters: ${thrown(e)}`.slice(0, 400),
+    };
+  }
+}
+
+/** The echo law over the four sizes {@link argumentBytes} measured. */
+export function argumentVerdict(reader: string, bytes: readonly number[]): Finding | undefined {
   const v = echoViolation(bytes as [number, number, number, number], ARGUMENT_SIZES);
   return v ? { reader, row: LONG_ARGUMENT_ROW, law: "echoes", detail: v } : undefined;
 }

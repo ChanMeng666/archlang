@@ -45,6 +45,18 @@ describe("the CLI manifest and the hostile-input table", () => {
     expect(Object.keys(VALUES).filter((k) => !args.has(k))).toEqual([]);
   });
 
+  it("the commands that read no plan are these seven: a command that starts to read one is run", () => {
+    expect(notRun.filter((n) => n.why.endsWith("it reads no plan")).map((n) => n.pair)).toEqual([
+      "manifest",
+      "doctor",
+      "spec",
+      "context",
+      "new",
+      "import",
+      "explain",
+    ]);
+  });
+
   it("most pairs are run: the reasons stay the exception", () => {
     expect(readers.length).toBeGreaterThan(190);
     expect(new Set(readers.map((r) => `${r.command} ${r.flag}`)).size).toBeGreaterThan(pairs.length * 0.7);

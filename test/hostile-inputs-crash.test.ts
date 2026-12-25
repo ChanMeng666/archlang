@@ -14,10 +14,21 @@ import { at, HOSTILE, ORIGIN } from "./tables/hostile-inputs.js";
  */
 const CRASHES = HOSTILE.find((r) => r.name === "cjk-names")!.source(at(ORIGIN));
 
+/** Which renderer crashes, while a test says so. The CLI catches these itself (`renderArtifact`). */
+const planted = vi.hoisted(() => ({ renderer: "" }));
+
 vi.mock("../src/index.js", async (importOriginal) => {
   const core = await importOriginal<typeof import("../src/index.js")>();
   return {
     ...core,
+    toDxf: (...args: Parameters<typeof core.toDxf>) => {
+      if (planted.renderer === "dxf") throw new TypeError("planted: the DXF writer crashed");
+      return core.toDxf(...args);
+    },
+    renderAscii: (...args: Parameters<typeof core.renderAscii>) => {
+      if (planted.renderer === "txt") throw new TypeError("planted: the text renderer crashed");
+      return core.renderAscii(...args);
+    },
     compile: (source: string, options?: Parameters<typeof core.compile>[1]) => {
       if (source === CRASHES) throw new TypeError("planted: compile crashed on this plan");
       return core.compile(source, options);
@@ -44,5 +55,37 @@ describe("a crash inside the CLI", () => {
     expect(run.findings.map(findingKey)).toEqual(["cli compile --format=svg | cjk-names | throws"]);
     // The other rows were drawn: the crash is not what every row answers.
     expect(run.answered.get(reader.name)!.length).toBeGreaterThan(10);
+  });
+});
+
+describe("a crash inside a renderer, which the CLI catches itself", () => {
+  const SOURCE = HOSTILE.find((r) => r.name === "same-label")!.source(at(ORIGIN));
+  const named = (name: string) => cliReaders().readers.find((r) => r.name === name)!;
+
+  it("`compile` reports it as exit 1 with the message, which the reader throws", async () => {
+    const reader = named("cli compile --format=dxf");
+    await expect(reader.read(SOURCE)).resolves.toMatchObject({ status: 0 });
+    planted.renderer = "dxf";
+    try {
+      const raw = await runArch(["compile", "-", "--format", "dxf", "--out", "-"], { input: SOURCE });
+      expect(raw.status).toBe(1);
+      expect(raw.stderr).toContain("planted: the DXF writer crashed");
+      await expect(reader.read(SOURCE)).rejects.toThrow("crashed: exit 1, the CLI's internal-error status");
+      const run = await runLaws({ [reader.name]: reader.read }, { noAcross: true, phase: "same-label" });
+      expect(run.findings.map(findingKey)).toEqual(["cli compile --format=dxf | same-label | throws"]);
+    } finally {
+      planted.renderer = "";
+    }
+  });
+
+  it("`preview` reports it as exit 2 without the reason, which the reader throws on a plan that draws", async () => {
+    const reader = named("cli preview --cols");
+    await expect(reader.read(SOURCE)).resolves.toMatchObject({ status: 0 });
+    planted.renderer = "txt";
+    try {
+      await expect(reader.read(SOURCE)).rejects.toThrow("exit 2 on a plan that draws, and no diagnostic named");
+    } finally {
+      planted.renderer = "";
+    }
   });
 });
