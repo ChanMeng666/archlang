@@ -313,7 +313,7 @@ describe("roof/void byte-identity — a plan that uses neither is unchanged", ()
   }
 });
 
-describe("roof/void are absent from the Plan JSON projection", () => {
+describe("roof/void and the Plan JSON projection", () => {
   const PLAN = (extra: string): string =>
     `plan "J" {\n  units mm\n` +
     `  wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\n` +
@@ -321,15 +321,32 @@ describe("roof/void are absent from the Plan JSON projection", () => {
     `  door id=d on w1 at 50% width 900\n` +
     `${extra}}\n`;
 
-  it("adding a roof and a void does not change one byte of `planToJson`", () => {
+  it("adding a roof does not change one byte of `planToJson`; a void adds its `voids` row and nothing else", () => {
     // The strongest available form of "the schemas are byte-unchanged": a projection that
-    // had learned about either element would differ here, and `schemas/plan.schema.json`
+    // had learned about the roof would differ here, and `schemas/plan.schema.json`
     // is generated from the same `PLAN_JSON_SCHEMA` the projection is written against.
+    // Since card RM9.12 the document lists a void, output-only, under one key of its own: every
+    // other byte is the bare plan's.
     const bare = planToJson(PLAN(""));
+    const roofed = planToJson(PLAN(`  roof overhang 600\n`));
     const both = planToJson(PLAN(`  roof overhang 600\n  void id=well at (2000,1500) size 1500x1500\n`));
-    expect(bare.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(both.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(JSON.stringify(both.json)).toBe(JSON.stringify(bare.json));
+    for (const r of [bare, roofed, both]) expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(JSON.stringify(roofed.json)).toBe(JSON.stringify(bare.json));
+    const { voids, ...rest } = both.json!;
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(bare.json));
+    expect(voids).toEqual([
+      {
+        id: "well",
+        footprint: [
+          [
+            { x: 2000, y: 1500 },
+            { x: 3500, y: 1500 },
+            { x: 3500, y: 3000 },
+            { x: 2000, y: 3000 },
+          ],
+        ],
+      },
+    ]);
   });
 
   it("neither keyword appears in either committed schema", () => {
