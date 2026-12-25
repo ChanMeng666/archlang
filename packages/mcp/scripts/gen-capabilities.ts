@@ -10,7 +10,7 @@
  * (`packages/mcp-worker/src/server.ts`) adds to them, with their own titles and descriptions; the
  * CLI half is `buildManifest()` (`src/manifest.ts`) and `EXPORT_FORMATS`; the budgets are the
  * error catalogue's `*_LIMIT` codes with their messages, and the hosted caps are the Worker's own
- * constants (`packages/mcp-worker/src/limits.ts`), its png sentence, its own `compile` format enum
+ * constants (`packages/mcp-worker/src/limits.ts`) and the npm server's `STDIO_SOURCE_CAP_BYTES`, its png sentence, its own `compile` format enum
  * and `server.json`'s remote; the
  * loop is the numbered lines of `INSTRUCTIONS`; the two guide links are the docs pages' own H1s, at
  * the route `docs-site/sync-docs.mjs`'s `PAGES` table gives them under the root package's
@@ -39,7 +39,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../../mcp-worker/src/limits.js";
 import { createHostedServer, PNG_HOSTED } from "../../mcp-worker/src/server.js";
 import { type FixStage, fixableCodes } from "../../../src/fixable-codes.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools } from "../src/tools.js";
+import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -285,7 +285,7 @@ export async function renderCapabilities(): Promise<string> {
     "",
     "- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:",
     ...budgets.map((c) => `  - \`${c}\`: ${ERROR_CATALOG[c]!.message}`),
-    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server and the CLI have neither cap.`,
+    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server refuses a plan argument over ${STDIO_SOURCE_CAP_BYTES / 1024 / 1024} MiB the same way, before parsing it, and has no request cap. The CLI has neither.`,
     "",
     "## CLI commands no tool serves",
     "",

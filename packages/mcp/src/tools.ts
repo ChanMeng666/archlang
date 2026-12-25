@@ -26,6 +26,7 @@ import {
   finish,
   type FixSuggestion,
   impact,
+  inputTooLarge,
   intentFromJson,
   type IntentCheckResult,
   lint,
@@ -268,8 +269,11 @@ export interface ToolOptions {
    */
   pngUnavailable?: boolean;
   /**
-   * The most UTF-8 bytes this host accepts in one argument (the hosted Worker). `edit` refuses a new
-   * plan past it, which no later call here could check. Unset, there is no such limit.
+   * The most UTF-8 bytes this host accepts in one plan argument: `source`, `against`, or `plan_json`
+   * as compact JSON. A longer one is refused with `E_INPUT_TOO_LARGE` before it is parsed (the hosted
+   * Worker refuses it, and every other argument past the same cap, before this registry runs), and
+   * `edit` refuses a new plan past it, which no later call here could check. Unset, there is no such
+   * limit.
    */
   argumentCapBytes?: number;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
@@ -327,6 +331,13 @@ export const EDIT_RESPONSE_CAP_BYTES = 4 * 1024 * 1024;
  *   - `internal`: the tool failed on input it should have handled; a bug to report.
  * Every tool is deterministic, so on an unchanged server the same call fails the same way: retrying
  * it unchanged never helps. Two failures never reach a handler and carry no `error_kind`: a call the
+/**
+ * The most UTF-8 bytes of plan text the stdio server takes in one argument (RM9.159, RM-D438), checked
+ * before anything is parsed: the parser builds a whole tree, and 11 MB of source took over a gigabyte
+ * of memory. The same number as {@link AST_RESPONSE_CAP_BYTES}. The CLI has no such limit.
+ */
+export const STDIO_SOURCE_CAP_BYTES = 4 * 1024 * 1024;
+
  * input schema refuses (the host gets the SDK's `isError` text naming the argument), and the hosted
  * server's own refusals (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`, in `packages/mcp-worker`). An empty
  * answer is not a failure: it is `ok:true` with an empty list, and each tool's description says so.
@@ -422,9 +433,20 @@ const hashingSource =
     return typeof a.source === "string" || a.plan_json !== undefined ? withHashFields(result, a) : result;
   };
 
-/** {@link hashingSource} around {@link guarded}: `source_hash` on every result, a fault as `internal`. */
-const hashingGuarded = <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
-  hashingSource(guarded(handler));
+/** The arguments that carry a plan: every tool's `source`, `compile`'s `plan_json`, `impact`'s `against`. */
+type PlanInput = HashedInput & { against?: string };
+
+/** The refusal of a plan argument over `cap` ({@link ToolOptions.argumentCapBytes}), or `undefined`. It parses nothing. */
+function oversizePlan(input: PlanInput, cap: number): { argument: string; diagnostic: Diagnostic } | undefined {
+  for (const argument of ["source", "against"] as const) {
+    const text = input[argument];
+    const diagnostic = typeof text === "string" ? inputTooLarge(text, cap, argument) : undefined;
+    if (diagnostic) return { argument, diagnostic };
+  }
+  if (input.plan_json !== undefined && jsonBytesOver(input.plan_json, cap))
+    return { argument: "plan_json", diagnostic: inputTooLarge(cap + 1, cap, "plan_json", false)! };
+  return undefined;
+}
 
 /** The longest refused name echoed back in an error: a stray paste stays a short message. */
 export const ECHO_NAME_MAX = 200;
@@ -883,13 +905,35 @@ export const TOOL_ANNOTATIONS = {
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
   /**
-   * `compile`'s handler, {@link guarded}, with its input's hash ({@link hashingSource}) and, when set,
+   * {@link hashingSource} around {@link guarded}, for every handler that takes a plan: the call's
+   * hashes on every result, a fault as `internal`, and a plan argument over `opts.argumentCapBytes`
+   * refused before the handler runs. `refusalFields` are what the tool promises on every refusal.
+   */
+  const hashingGuarded = <A extends PlanInput, R extends ToolResult>(
+    handler: (a: A) => Promise<R>,
+    refusalFields: Record<string, unknown> = {},
+  ) =>
+    hashingSource(
+      guarded(async (a: A): Promise<R | ReturnType<typeof failed>> => {
+        const over = opts.argumentCapBytes === undefined ? undefined : oversizePlan(a, opts.argumentCapBytes);
+        if (!over) return handler(a);
+        const { argument, diagnostic } = over;
+        return failedCompact("arguments", {
+          ...refusalFields,
+          argument,
+          error: diagnostic.message,
+          diagnostics: toJson("", [diagnostic]),
+        });
+      }),
+    );
+  /**
+   * `compile`'s handler, wrapped as every plan tool's ({@link hashingGuarded}) and, when set, with
    * `opts.compileMeta` on every result.
    */
   const withCompileMeta =
-    <A extends HashedInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
+    <A extends PlanInput, R extends ToolResult>(handler: (a: A) => Promise<R>) =>
     async (a: A) => {
-      const result = await hashingSource(guarded(handler))(a);
+      const result = await hashingGuarded(handler)(a);
       return opts.compileMeta ? { ...result, _meta: opts.compileMeta } : result;
     };
 
@@ -1151,33 +1195,31 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         select: z.string().optional().describe("Fields to keep, e.g. `rooms,totals`."),
       },
     },
-    hashingSource(
-      guarded(async ({ source, room, level, select }) => {
-        const refused = (error: string) => failedCompact("arguments", { error, diagnostics: [] });
-        const isNarrowed = room !== undefined || level !== undefined || select !== undefined;
-        const { describeRooms, describeKeys, unknownDescribeKey } = narrowing;
-        const core =
-          describeRooms && describeKeys && unknownDescribeKey
-            ? { describeRooms, describeKeys, unknownDescribeKey }
-            : undefined;
-        if (isNarrowed && !core)
-          return failedCompact("environment", { error: NARROWING_NEEDS_NEWER_CORE, diagnostics: [] });
-        const keys = select === undefined ? undefined : names(select);
-        const badSelect = core && keys && selectRefusal(core, keys, room !== undefined || level !== undefined);
-        if (badSelect) return refused(badSelect);
-        const s = describe(source, { captionAreaBasis: true });
-        const diagnostics = toJson(source, s.diagnostics);
-        if (s.ok && isNarrowed && core) {
-          const cut = narrowed(core, s, { level, ids: room === undefined ? undefined : names(room), keys });
-          if ("error" in cut) return refused(cut.error);
-          return jsonCompact({ ...cut.summary, diagnostics, ...cut.markers });
-        }
-        // A failure: `error_kind` right after `ok`, then the empty facts, as before.
-        if (s.ok) return jsonCompact({ ...s, diagnostics });
-        const { ok: _ok, ...empty } = s;
-        return failedCompact("source", { ...empty, diagnostics });
-      }),
-    ),
+    hashingGuarded(async ({ source, room, level, select }) => {
+      const refused = (error: string) => failedCompact("arguments", { error, diagnostics: [] });
+      const isNarrowed = room !== undefined || level !== undefined || select !== undefined;
+      const { describeRooms, describeKeys, unknownDescribeKey } = narrowing;
+      const core =
+        describeRooms && describeKeys && unknownDescribeKey
+          ? { describeRooms, describeKeys, unknownDescribeKey }
+          : undefined;
+      if (isNarrowed && !core)
+        return failedCompact("environment", { error: NARROWING_NEEDS_NEWER_CORE, diagnostics: [] });
+      const keys = select === undefined ? undefined : names(select);
+      const badSelect = core && keys && selectRefusal(core, keys, room !== undefined || level !== undefined);
+      if (badSelect) return refused(badSelect);
+      const s = describe(source, { captionAreaBasis: true });
+      const diagnostics = toJson(source, s.diagnostics);
+      if (s.ok && isNarrowed && core) {
+        const cut = narrowed(core, s, { level, ids: room === undefined ? undefined : names(room), keys });
+        if ("error" in cut) return refused(cut.error);
+        return jsonCompact({ ...cut.summary, diagnostics, ...cut.markers });
+      }
+      // A failure: `error_kind` right after `ok`, then the empty facts, as before.
+      if (s.ok) return jsonCompact({ ...s, diagnostics });
+      const { ok: _ok, ...empty } = s;
+      return failedCompact("source", { ...empty, diagnostics });
+    }),
   );
 
   server.registerTool(
@@ -1195,21 +1237,19 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         profile: z.string().optional().describe("Advisory ruleset name (default: the built-in ruleset)."),
       },
     },
-    hashingSource(
-      guarded(async ({ source, profile }) => {
-        // As the CLI's `lint --profile` refuses an unknown name, and `validate` here does.
-        if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
-          return failedCompact("arguments", {
-            error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
-            diagnostics: [],
-          });
-        // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
-        // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
-        const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
-        if (errors.length > 0) return failedCompact("source", { diagnostics: toJson(source, errors) });
-        return jsonCompact({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
-      }),
-    ),
+    hashingGuarded(async ({ source, profile }) => {
+      // As the CLI's `lint --profile` refuses an unknown name, and `validate` here does.
+      if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
+        return failedCompact("arguments", {
+          error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+          diagnostics: [],
+        });
+      // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
+      // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
+      const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
+      if (errors.length > 0) return failedCompact("source", { diagnostics: toJson(source, errors) });
+      return jsonCompact({ ok: true, diagnostics: toJsonWithRule(source, lint(source, { profile })) });
+    }),
   );
 
   server.registerTool(
@@ -1742,49 +1782,61 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         lock: z.array(z.string()).optional().describe("Written ids that must not change."),
       },
     },
-    hashingGuarded(async ({ source, expected_hash, room, set, old, via, lock }) => {
-      if (!editRoom)
-        return failedCompact("environment", {
-          written: false,
-          reason: "needs-newer-core",
-          error: EDIT_NEEDS_NEWER_CORE,
-        });
-      const request = { room, set, old, ...(via !== undefined ? { via } : {}), ...(lock ? { lock } : {}) };
-      // The caller holds a hash, not the text it names. On a match `source` is that text; on a mismatch
-      // the core is handed some other text, so the refusal, its lock columns included, is the core's own.
-      const matches = expected_hash.toLowerCase() === (await sha256Hex(source));
-      const answer = editRoom(source, matches ? source : source === "" ? " " : "", request);
-      const { ok, side, diagnostics, ...rest } = answer;
-      const tooLarge = (reason: string, error: string) => failedCompact("arguments", { written: false, reason, error });
-      const fields = {
-        ...rest,
-        ...(!ok && rest.impact ? { impact: withoutEditedSpans(rest.impact) } : {}),
-        ...(side !== undefined ? { side } : {}),
-        // The edited text is not returned with a refusal, so its errors carry no span or fix that
-        // would point into a text the caller lacks (as `impact` with `set`).
-        ...(diagnostics
-          ? {
-              diagnostics:
-                side === "candidate"
-                  ? diagnostics.map((d) => ({ code: d.code, severity: d.severity, message: d.message }))
-                  : toJson(source, diagnostics),
-            }
-          : {}),
-      };
-      const cap = opts.argumentCapBytes;
-      if (ok && cap !== undefined && new TextEncoder().encode(rest.source).byteLength > cap)
-        return tooLarge("source-too-large", `the edited plan is over the ${cap}-byte limit on an argument here`);
-      // Counted with the two hashes `hashingGuarded` adds, and never serialized past the cap.
-      const hash = "0".repeat(64);
-      const whole = { ok, ...(ok ? { output_hash: hash } : { error_kind: "arguments" }), ...fields, source_hash: hash };
-      if (jsonBytesOver(whole, EDIT_RESPONSE_CAP_BYTES))
-        return tooLarge(
-          answer.reason ?? "reply-too-large",
-          `the reply is over the ${EDIT_RESPONSE_CAP_BYTES}-byte limit on an edit result: split the plan`,
+    hashingGuarded(
+      async ({ source, expected_hash, room, set, old, via, lock }) => {
+        if (!editRoom)
+          return failedCompact("environment", {
+            written: false,
+            reason: "needs-newer-core",
+            error: EDIT_NEEDS_NEWER_CORE,
+          });
+        const request = { room, set, old, ...(via !== undefined ? { via } : {}), ...(lock ? { lock } : {}) };
+        // The caller holds a hash, not the text it names. On a match `source` is that text; on a mismatch
+        // the core is handed some other text, so the refusal, its lock columns included, is the core's own.
+        const matches = expected_hash.toLowerCase() === (await sha256Hex(source));
+        const answer = editRoom(source, matches ? source : source === "" ? " " : "", request);
+        const { ok, side, diagnostics, ...rest } = answer;
+        const tooLarge = (reason: string, error: string) =>
+          failedCompact("arguments", { written: false, reason, error });
+        const fields = {
+          ...rest,
+          ...(!ok && rest.impact ? { impact: withoutEditedSpans(rest.impact) } : {}),
+          ...(side !== undefined ? { side } : {}),
+          // The edited text is not returned with a refusal, so its errors carry no span or fix that
+          // would point into a text the caller lacks (as `impact` with `set`).
+          ...(diagnostics
+            ? {
+                diagnostics:
+                  side === "candidate"
+                    ? diagnostics.map((d) => ({ code: d.code, severity: d.severity, message: d.message }))
+                    : toJson(source, diagnostics),
+              }
+            : {}),
+        };
+        const cap = opts.argumentCapBytes;
+        if (ok && cap !== undefined && new TextEncoder().encode(rest.source).byteLength > cap)
+          return tooLarge("source-too-large", `the edited plan is over the ${cap}-byte limit on an argument here`);
+        // Counted with the two hashes `hashingGuarded` adds, and never serialized past the cap.
+        const hash = "0".repeat(64);
+        const whole = {
+          ok,
+          ...(ok ? { output_hash: hash } : { error_kind: "arguments" }),
+          ...fields,
+          source_hash: hash,
+        };
+        if (jsonBytesOver(whole, EDIT_RESPONSE_CAP_BYTES))
+          return tooLarge(
+            answer.reason ?? "reply-too-large",
+            `the reply is over the ${EDIT_RESPONSE_CAP_BYTES}-byte limit on an edit result: split the plan`,
+          );
+        if (ok) return jsonCompact({ ok, ...fields });
+        return failedCompact(
+          side === "parent" && EDIT_PLAN_REASONS.has(answer.reason) ? "source" : "arguments",
+          fields,
         );
-      if (ok) return jsonCompact({ ok, ...fields });
-      return failedCompact(side === "parent" && EDIT_PLAN_REASONS.has(answer.reason) ? "source" : "arguments", fields);
-    }),
+      },
+      { written: false, reason: "source-too-large" },
+    ),
   );
   server.registerTool(
     "reroll",

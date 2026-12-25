@@ -27,6 +27,7 @@ import {
   pngDependencyDiagnostic,
   registerResources,
   registerTools,
+  STDIO_SOURCE_CAP_BYTES,
 } from "./tools.js";
 
 export {
@@ -123,7 +124,11 @@ export function createServer(): McpServer {
     capabilities: readResource("capabilities.md", "packages/mcp/capabilities.md"),
   };
   // `reference` cuts the spec into topics: the text the `archlang://spec` resource serves.
-  registerTools(server, { loadLinks: () => loadPlanLinks(), spec: resources.spec });
+  registerTools(server, {
+    loadLinks: () => loadPlanLinks(),
+    spec: resources.spec,
+    argumentCapBytes: STDIO_SOURCE_CAP_BYTES,
+  });
   registerResources(server, resources);
   return server;
 }

@@ -32,7 +32,7 @@ import { createHostedServer } from "../../mcp-worker/src/server.js";
 import { CAPABILITIES_PATH, renderCapabilities } from "../scripts/gen-capabilities.js";
 import { FIX_PRODUCERS } from "../../../src/fixable-codes.js";
 import { proveWhileFixes } from "../../../src/while-fix.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName } from "../src/tools.js";
+import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 import { call, codes, connect } from "./helpers.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -103,6 +103,7 @@ describe("archlang://capabilities", () => {
     expect(budgets.length).toBeGreaterThan(0);
     for (const c of budgets) expect(text, c).toContain(`- \`${c}\`: ${ERROR_CATALOG[c]!.message}`);
     expect(text).toContain(`over ${SOURCE_CAP_BYTES / 1024} KB with \`E_INPUT_TOO_LARGE\``);
+    expect(text).toContain(`The npm server refuses a plan argument over ${STDIO_SOURCE_CAP_BYTES / 1024 / 1024} MiB`);
     expect(text).toContain(`more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\``);
     expect(INSTRUCTIONS).toMatch(/\blimit\b/);
     expect(text).toContain("## Limits");
