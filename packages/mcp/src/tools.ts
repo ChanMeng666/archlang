@@ -199,7 +199,7 @@ interface ReferenceCore {
     requested: readonly string[],
     whole: string,
   ) =>
-    | { ok: true; topics: { topic: string; text: string }[] }
+    | { ok: true; topics: { topic: string; text: string; signature?: unknown }[] }
     | { ok: false; reason: string; unknown?: unknown[]; topics_available: string[]; hint: string };
   REFERENCE_TOPICS: readonly string[];
   MAX_REFERENCE_TOPICS: number;
@@ -815,8 +815,8 @@ export type ResourceName = (typeof RESOURCE_DEFS)[number][0];
 export const REFERENCE_TEMPLATE = "archlang://reference/{topic}";
 
 /**
- * The text `archlang://reference/<topic>` serves for one topic of `spec`: the topic as `reference`
- * returns it, or, for a name that is not a topic (or a core without the reference), the refusal's
+ * The text `archlang://reference/<topic>` serves for one topic of `spec`: the topic's
+ * `text` as `reference` returns it (its `signature` is data, which only the tool gives), or, for a name that is not a topic (or a core without the reference), the refusal's
  * sentence with every topic and the nearest spelling. Never a throw: a read always gets text.
  */
 export function referenceResourceText(spec: string, topic: string | string[] | undefined): string {
@@ -855,7 +855,7 @@ export function registerResources(server: McpServer, texts: Readonly<Record<Reso
     {
       title: "ArchLang spec, one topic",
       description:
-        "One part of the `archlang://spec` text, as the `reference` tool returns it: a section (such as rules or start) or one statement's grammar line by its keyword (such as door or furniture). A name that is not a topic reads as the list of topics and the nearest spelling.",
+        "One part of the `archlang://spec` text, as the `reference` tool's `text`: a section (such as rules or start) or one statement's grammar line by its keyword (such as door or furniture). A name that is not a topic reads as the list of topics and the nearest spelling.",
       mimeType: "text/markdown",
     },
     async (u, { topic }) => ({
@@ -1567,9 +1567,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Read the language spec by topic",
       annotations: { ...TOOL_ANNOTATIONS, title: "Read the language spec by topic" },
       description:
-        "Read part of the ArchLang language spec instead of the whole page: one of its sections, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text }] }, each topic once, in the order named, its text exactly as the spec has it. Each topic is also the `archlang://reference/{topic}` resource; the whole spec is the `archlang://spec` resource. " +
+        "Read part of the ArchLang language spec: a section, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text, signature? }] }, each once, in the order named, its text the spec's; `signature` (openings, furniture, stair, void, level) lists its clauses, codes and one error corrected. Each is also the `archlang://reference/{topic}` resource; the whole spec is `archlang://spec`. " +
         'Example: { "topics": ["door", "furniture"] }. ' +
-        `No topic, a name that is not a topic, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling of each unknown name in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
+        `No topic, an unknown one, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
       inputSchema: {
         topics: z
           .array(z.string())

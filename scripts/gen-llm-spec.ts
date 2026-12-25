@@ -71,6 +71,7 @@ import { COMPASS_DATUM_ALIASES, DATUM_WORDS } from "../src/room-datums.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { type SpecTopicTable, joinSpecTopics, splitSpecTopics, topicNames } from "../src/spec-slice.js";
 import { isDirectRun } from "./direct-run.js";
+import { buildSignatures, renderSignaturesModule } from "./spec-signatures.js";
 
 /** The auto-fit scale ladder as the spec prints it (`1:50 / 1:100 / …`). */
 const SCALE_LADDER = AUTO_SCALE_DENOMINATORS.map((d) => `1:${d}`);
@@ -771,6 +772,14 @@ export function assertTopicsCutSpec(doc: string): void {
 /** Where `gen:spec` writes the topic table. */
 export const SPEC_TOPICS_PATH = "src/spec-topics.ts";
 
+/** Where `gen:spec` writes the typed signatures (card AF18). */
+export const SPEC_SIGNATURES_PATH = "src/spec-signatures.ts";
+
+/** Render {@link SPEC_SIGNATURES_PATH} from the grammar lines above. Pure. */
+export function renderSpecSignaturesModule(): string {
+  return renderSignaturesModule(buildSignatures({ ...ELEMENT_GRAMMAR, ...STATEMENT_GRAMMAR }, codeTopics()));
+}
+
 /** Render {@link SPEC_TOPICS_PATH}: the topic table and the code → topics map. Pure. */
 export function renderSpecTopicsModule(): string {
   const table = specTopicTable();
@@ -1161,7 +1170,10 @@ function readExamples(): Record<string, string> {
 export function main(): void {
   writeFileSync(resolve(ROOT, "spec.llm.md"), renderLlmSpec(readExamples()));
   writeFileSync(resolve(ROOT, SPEC_TOPICS_PATH), renderSpecTopicsModule());
-  process.stdout.write(`✓ generated spec.llm.md and ${SPEC_TOPICS_PATH} from src/grammar/tokens.ts + examples/\n`);
+  writeFileSync(resolve(ROOT, SPEC_SIGNATURES_PATH), renderSpecSignaturesModule());
+  process.stdout.write(
+    `✓ generated spec.llm.md, ${SPEC_TOPICS_PATH} and ${SPEC_SIGNATURES_PATH} from src/grammar/tokens.ts + examples/\n`,
+  );
 }
 
 if (isDirectRun(import.meta.url)) main();

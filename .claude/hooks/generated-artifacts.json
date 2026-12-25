@@ -9,6 +9,7 @@
     "src/error-catalog-fixes-intent.ts": "gen:errors",
     "spec.llm.md": "gen:spec",
     "src/spec-topics.ts": "gen:spec",
+    "src/spec-signatures.ts": "gen:spec",
     "llms-full.txt": "gen:llms",
     "llms-full.mcp.txt": "gen:llms",
     "src/context-size.ts": "gen:llms",
