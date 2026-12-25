@@ -156,6 +156,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/datum-ground.test.ts` — `datum level <n>` and `site { … ground <mm> }` (borrow plan BW11, issue #1106): what each storey's `describe().heights` reports, that nothing else moves (the drawing, the 3D-feeding `--view`, `lint()`), the refusals,... Imports `src/index.ts`, `src/parser.ts`, `src/plan-json.ts`, `src/registry.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/datum.test.ts` — The **vertical datum layer** — heights, sills and heads. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `test/helpers/diag.ts`.
 - `test/defect-corpus.test.ts` — defect corpus: shape. Imports `src/index.ts`.
+- `test/depends-budget.test.ts` — The size of `describe --facts depends` (card RM9.506). Imports `src/expr.ts`, `src/index.ts`.
 - `test/deploy-bridge.test.ts` — `scripts/deploy-bridge.mjs` and `scripts/probe-deploy.mjs` (RM9.442): the playground's two-version deploy.
 - `test/deploy-workflow-trust.test.ts` — Cloudflare deploys accept only an exact green main commit selected by trusted event metadata.
 - `test/describe-adjacency-work.test.ts` — A plan's adjacency step budget across storeys (RM9.456). Imports `src/analysis-steps.ts`, `src/analyze.ts`, `src/describe/adjacency.ts`, `src/expr.ts`, `src/index.ts`, `src/ir.ts`.
@@ -747,6 +748,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/tools-editor-host-edit.test.ts` — The editor-host example's one-number edit (`tools/editor-host/edit.mjs`, card AF48; design `agent-design.md#editor-host`): preview, view, cancel, confirm and revert a door's width through the public `applyLetOverride(... Imports `src/index.ts`, `test/helpers/entry-loaded.ts`, `test/helpers/event-loop.ts`.
 - `test/tools-editor-host-grant.test.ts` — One shared-wall edit under three host grants.
 - `test/tools-editor-host-handoff.test.ts` — The editor-host handoff (card AF57): a second process with no history measures the draft it was handed and makes the next edit. Imports `test/helpers/entry-loaded.ts`, `test/helpers/event-loop.ts`.
+- `test/tools-editor-host-omitted.test.ts` — The two example gates on a report that did not read everything (card RM9.506): `impact()` leaves out the lists of the rows past its step budget and says so in `unknown` and `contacts_omitted`. Imports `src/index.ts`.
 - `test/tools-editor-host-shared-set.test.ts` — Widening one placed bedroom set, or the component behind it, under three host grants (card AF35). Imports `src/index.ts`.
 - `test/tools-editor-host-shared-wall.test.ts` — The editor-host shared wall compares every compiled position with the two inside faces worked out on paper. Imports `src/index.ts`, `test/helpers/event-loop.ts`.
 - `test/tools-editor-host.test.ts` — The editor-host example (`tools/editor-host/`, card AF47; design `agent-design.md#editor-host`): a host that embeds the editor tells "cannot draw", "drawn but not checked" and "checked, no findings" apart from the pub... Imports `src/index.ts`.

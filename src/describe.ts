@@ -85,7 +85,13 @@ import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
-import { dependsFacts, indexStatements, type StatementIndex } from "./analyze/depends.js";
+import {
+  type DependsSpent,
+  dependsFacts,
+  indexStatements,
+  onDependsBudget,
+  type StatementIndex,
+} from "./analyze/depends.js";
 import { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
@@ -1229,6 +1235,7 @@ export function summarizeResolved(
   let onlyIndex = onlyLevel === undefined ? undefined : -1;
   const symmetry = opts.facts?.includes("symmetry") && readers ? analysisMeter() : undefined;
   const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
+  const dependsSpent: DependsSpent = { steps: 0 };
   type OptionalFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends">;
   const analyses = (storey: ResolvedPlan, access: SceneSummary["access"]): OptionalFacts => {
     const result: OptionalFacts = {};
@@ -1241,7 +1248,7 @@ export function summarizeResolved(
       const run = syntax(() => syntaxFacts(access));
       result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
-    if (statements && opts.facts?.includes("depends")) result.depends = dependsFacts(storey, statements);
+    if (statements && opts.facts?.includes("depends")) result.depends = dependsFacts(storey, statements, dependsSpent);
     return result;
   };
   let topFacts: OptionalFacts | undefined;
@@ -1297,8 +1304,13 @@ export function summarizeResolved(
   // ADR 0033 / PS4.3b: the keeps as static facts, under `depends` (the plan's every keep on the
   // top-level object, a storey's own on its `levels[]` entry), only when the plan declares one.
   if (keeps && plan && top.depends) {
-    const facts = keepFacts(plan, ir, levels, keeps, (level) =>
-      level === undefined ? top.depends : perLevel?.find((l) => l.level === level)?.depends,
+    const facts = onDependsBudget(
+      dependsSpent,
+      () =>
+        keepFacts(plan, ir, levels, keeps, (level) =>
+          level === undefined ? top.depends : perLevel?.find((l) => l.level === level)?.depends,
+        ),
+      [],
     );
     top.depends = { ...top.depends, keeps: facts };
     for (const l of perLevel ?? []) {

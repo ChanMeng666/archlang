@@ -60,7 +60,8 @@ import { runRevision } from "./host.mjs";
  * - `protected-changed`: a protected element changes (`impact()`'s lock); the ids are listed.
  * - `protected-unchecked`: a protected element could not be checked (the lock refused it).
  * - `scope-unproven`: `impact()` could not compare the sides, an element held still that depends
- *   on what changed, its contact search was cut short, or the plan reads the parameter anywhere
+ *   on what changed, what an element depends on or lies against was not read (`unknown`,
+ *   `contacts_omitted`), its contact search was cut short, or the plan reads the parameter anywhere
  *   besides the target's width.
  * - `diagnostics-not-compared`: the list of what the edit does to the diagnostics could not be
  *   made (`changes.mjs`, `NOTES`: a draft does not resolve; a check was skipped, cut short by a
@@ -379,8 +380,9 @@ export function previewEdit(source, request, opts = {}) {
     const lock = report.lock;
     if (lock.violations.length > 0) block("protected-changed", { ids: lock.violations.map((v) => v.id) });
     if (lock.refused.length > 0 || !lock.checked) block("protected-unchecked", { ids: lock.refused.map((r) => r.id) });
-    if (report.held.length > 0 || report.contacts_truncated)
-      block("scope-unproven", { ids: report.held.map((h) => h.id ?? h.name) });
+    const unread = report.unknown ?? [];
+    if (report.held.length > 0 || unread.length > 0 || report.contacts_truncated || report.contacts_omitted)
+      block("scope-unproven", { ids: [...report.held, ...unread].map((h) => h.id ?? h.name) });
   }
   // Nothing blocked so far: one storey, and one door that widened in place is all that changed.
   const widthOnly = blocked.length === 0;
