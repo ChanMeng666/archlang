@@ -646,7 +646,7 @@ suite("a scale number below 1e-6 is written out, not as an exponent (EH1.15)", (
     expect(scaleDenominator(scale)).toBeCloseTo(1e7, 0);
   });
 
-  it("the exponent spelling is not a scale: the lexer has no exponent form", () => {
-    expect(compile(scaled("1e-7:1"), { noCache: true }).diagnostics.map((d) => d.code)).toContain("E_PARSE");
+  it("the exponent spelling is not a scale: a number with an exponent is refused as itself (RM1.5b)", () => {
+    expect(compile(scaled("1e-7:1"), { noCache: true }).diagnostics.map((d) => d.code)).toEqual(["E_NUMBER_EXPONENT"]);
   });
 });

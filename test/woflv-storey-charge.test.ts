@@ -39,8 +39,8 @@ vi.mock("../src/vertical.js", async (importOriginal) => {
     },
   };
 });
-vi.mock("../src/analyze/rooms.js", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/analyze/rooms.js")>();
+vi.mock("../src/analyze/size-rect.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/analyze/size-rect.js")>();
   const { currentSteps } = await import("../src/expr.js");
   return {
     ...real,
