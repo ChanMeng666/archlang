@@ -24,8 +24,8 @@ const FIXED = plan(`  room id=r_living at (0,0) size 4000x4000 label "Private St
 const NOT_ADJACENT = plan(
   `  room id=r_a at (0,0) size 3000x4000\n  room id=r_b at (5000,0) size 3000x4000\n  opening between r_a and r_b width 900`,
 );
-/** 99 million turns of a loop, past the step budget. */
-const OVER_BUDGET = plan(`  for i in 0..99999999 { let x = i }`);
+/** A thousand million turns, past the step budget. */
+const OVER_BUDGET = plan(`  for i in 0..999 { for j in 0..999 { for k in 0..999 { let x = i } } }`);
 
 const diagnosticsOf = (src: string) => compile(src, { noCache: true }).diagnostics;
 const panel = () => new JSDOM('<div id="errors"></div>').window.document.getElementById("errors")!;
