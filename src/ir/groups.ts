@@ -17,7 +17,8 @@ import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
-import { segmentsOfWall } from "../geometry.js";
+import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
+import { ON_LINE_MM } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
@@ -509,7 +510,32 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
         ownerId: el.id,
         sill: el.kind === "opening" ? 0 : (el.sill ?? 0),
         head: el.head,
+        ...(wall ? hostedSegment(el, wall) : {}),
       });
     }
   }
+}
+
+/**
+ * The segment an opening hosted by its statement (`on <wall> at …`, `between A and B`) cuts, when its
+ * point no longer says so: the grid snap can carry it off the line past {@link onWallReach}, where no
+ * warning is raised because the author named the host (card RM8.8d).
+ */
+function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: number } | undefined {
+  const host = el.host;
+  if (!host || !el._placement || el._placement === "absolute") return undefined;
+  const d = distPointToWallSegment(el.at, host);
+  if (d <= ON_LINE_MM) return undefined;
+  const segs = segmentsOfWall(wall);
+  const seg = segs.findIndex(
+    (s) => s.a.x === host.a.x && s.a.y === host.a.y && s.b.x === host.b.x && s.b.y === host.b.y,
+  );
+  if (seg < 0) return undefined;
+  if (d > onWallReach(wall.thickness)) return { seg };
+  // The cut's own rule: the nearest segment, the first of several as near.
+  const other = segs.some((s, i) => {
+    const e = distPointToWallSegment(el.at, s);
+    return e < d || (e === d && i < seg);
+  });
+  return other ? { seg } : undefined;
 }

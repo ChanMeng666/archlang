@@ -89,7 +89,8 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/taste-corpus/r20-bath-off-the-stack.arch": "0f6acd6c9c6043d608e340c6809d7e8dfbdd88a395e5dd9146cb42e306bbd227",
   "test/taste-corpus/r20-bath-off-the-stack.good.arch":
     "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
-  "test/title-block/h15-215-west-gwinnett.arch": "657827205764e5c78d4d28814b4b442c916600e6dea9bb5e8795ae46e4d80d8a",
+  // RM8.8d: a window 0.416 mm off its slanted wall's line now cuts it right through (was 65782720; with the cut back at the opening's own point it returns).
+  "test/title-block/h15-215-west-gwinnett.arch": "d7d043c011a8cc083d7e840c75d4d78b41c60c7019c3a0c4adfc48ea0586a10c",
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
     "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":
