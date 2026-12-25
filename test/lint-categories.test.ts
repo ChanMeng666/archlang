@@ -41,8 +41,8 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_FURNITURE_OVERLAP: "suspicious",
   W_FURN_CLEARANCE: "suspicious",
   W_FIXTURE_FLOATING: "suspicious",
-  W_FIXTURE_WRONG_ROOM: "correctness",
-  W_FURNITURE_WALL_COLLISION: "correctness",
+  W_FIXTURE_WRONG_ROOM: "suspicious",
+  W_FURNITURE_WALL_COLLISION: "suspicious",
   W_BATH_VIA_BEDROOM: "suspicious",
   W_ROOM_UNREACHABLE: "suspicious",
   W_SWING_OBSTRUCTED: "suspicious",
@@ -61,7 +61,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_POCKET_RUN: "suspicious",
   W_OUTDOOR_OVERLAPS_ROOM: "suspicious",
   W_BALCONY_NO_DOOR: "suspicious",
-  W_DOOR_NEAR_CORNER: "style",
+  W_DOOR_NEAR_CORNER: "suspicious",
   W_OPENING_NOT_DIMENSIONED: "style",
   W_ROOM_VIA_PRIVATE: "suspicious",
   W_WET_ROOM_DOOR: "suspicious",
@@ -90,8 +90,8 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_STAIR_HEAD_VOID: "suspicious",
   W_STAIR_TOO_STEEP: "suspicious",
   W_SHAFT_FOOTPRINT_MISMATCH: "suspicious",
-  W_HOB_UNDER_WINDOW: "style",
-  W_HOB_FRIDGE_GAP: "style",
+  W_HOB_UNDER_WINDOW: "suspicious",
+  W_HOB_FRIDGE_GAP: "suspicious",
   W_LEAF_TOO_WIDE: "suspicious",
   W_ACCESSIBLE_WC_SIDE_WALL: "suspicious",
   W_EXIT_APPROACH_BLOCKED: "suspicious",
@@ -99,7 +99,7 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_WALL_END_SHORT: "suspicious",
   W_FURNITURE_ON_STAIR: "suspicious",
   W_EXTERIOR_RING_OPEN: "suspicious",
-  W_FURNITURE_ON_VOID: "correctness",
+  W_FURNITURE_ON_VOID: "suspicious",
   W_STAIR_RISER_TOO_HIGH: "suspicious",
   W_LABEL_PIECE_MISSING: "pedantic",
   W_DIM_THICKNESS_UNPLACED: "style",
@@ -109,13 +109,13 @@ const CATEGORY: Readonly<Record<string, LintCategory>> = {
   W_SEAT_FACING_WALL: "suspicious",
   W_CORRIDOR_DRAWN_INSIDE: "pedantic",
   W_SEAT_DRAWN_TWICE: "suspicious",
-  W_HOB_NO_LANDING: "style",
+  W_HOB_NO_LANDING: "suspicious",
   W_SCALE_WITHOUT_PAPER: "style",
   W_WALL_OUTSIDE_SHELL: "suspicious",
-  W_OPENING_LONGER_THAN_WALL: "correctness",
-  W_OPENING_PAST_WALL_END: "correctness",
+  W_OPENING_LONGER_THAN_WALL: "suspicious",
+  W_OPENING_PAST_WALL_END: "suspicious",
   W_OPENING_ABOVE_LINING: "suspicious",
-  W_OPENING_ABOVE_ROOF: "correctness",
+  W_OPENING_ABOVE_ROOF: "suspicious",
   W_ROOM_PAST_ROOF: "suspicious",
   W_STAIR_PAST_ROOF: "suspicious",
   W_STAIR_HEADROOM_LOW: "suspicious",
@@ -178,14 +178,8 @@ describe("lint rule categories: the table", () => {
     const correctness = Object.keys(CATEGORY).filter((c) => CATEGORY[c] === "correctness");
     expect(correctness.sort()).toEqual([
       "W_DIM_TEXT_MISMATCH",
-      "W_FIXTURE_WRONG_ROOM",
-      "W_FURNITURE_ON_VOID",
-      "W_FURNITURE_WALL_COLLISION",
       "W_FURN_CLEAR_FRONT",
       "W_FURN_CLEAR_SIDES",
-      "W_OPENING_ABOVE_ROOF",
-      "W_OPENING_LONGER_THAN_WALL",
-      "W_OPENING_PAST_WALL_END",
       "W_ROOF_CONFLICT",
     ]);
   });
@@ -215,7 +209,7 @@ describe("lint rule categories: never in lint()'s output", () => {
 
 describe("lint rule categories: where they are said", () => {
   it("`explain` gives a lint code's category, in text and in --json, and no other code one", async () => {
-    const lintCode = await runArch(["explain", "W_FURNITURE_WALL_COLLISION", "--json"]);
+    const lintCode = await runArch(["explain", "W_ROOF_CONFLICT", "--json"]);
     expect(JSON.parse(lintCode.stdout)).toMatchObject({ ok: true, category: "correctness" });
     const text = await runArch(["explain", "w_habitable_no_window"]);
     expect(text.stdout).toContain(`Category:\n  suspicious: ${LINT_CATEGORY_MEANINGS.suspicious}`);

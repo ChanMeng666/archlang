@@ -358,12 +358,13 @@ export type LintLayer = "validity" | "drafting";
  * only: `explain`, the capabilities resource and the docs say it; nothing in `lint()`'s output
  * carries it, and no rule reads it.
  *
- * - `correctness`: the plan contradicts itself or cannot be built as drawn, a fact that reads no
- *   judgement threshold (a piece through a wall, a `dim` text its own line contradicts).
+ * - `correctness`: the plan contradicts what it states itself, a fact that reads no judgement
+ *   threshold and that no design intends (a `dim` text its own line contradicts, a declared
+ *   `clear front` that is not free, two roofs at different heights over one wall).
  * - `suspicious`: very likely a mistake, but a deliberate design can look like this (a room with
  *   no window, a clearance under a standard's figure).
- * - `style`: a convention of drafting or layout that sound plans also break (two dimension
- *   numbers printed over each other, a hob under a window).
+ * - `style`: a convention of drafting that sound plans also break (two dimension numbers
+ *   printed over each other, a title wider than its row).
  * - `pedantic`: a strict or heuristic reading that is often not a defect (a use inferred from an
  *   alias, a roundabout route).
  */
@@ -372,9 +373,9 @@ export type LintCategory = (typeof LINT_CATEGORIES)[number];
 
 /** One sentence per {@link LintCategory}, for `explain`, the capabilities resource and the docs. */
 export const LINT_CATEGORY_MEANINGS: Readonly<Record<LintCategory, string>> = /* @__PURE__ */ Object.freeze({
-  correctness: "the plan contradicts itself or cannot be built as drawn; no judgement threshold is read",
+  correctness: "the plan contradicts what it states itself; no judgement threshold is read and no design intends it",
   suspicious: "very likely a mistake, though a deliberate design can look like this",
-  style: "a drafting or layout convention that sound plans also break",
+  style: "a drafting convention that sound plans also break",
   pedantic: "a strict or heuristic reading that is often not a defect",
 });
 

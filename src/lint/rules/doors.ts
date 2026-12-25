@@ -597,7 +597,7 @@ export const doorNearCorner: LintRule = {
   name: "door-near-corner",
   family: "doors",
   layer: "validity",
-  category: "style",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_DOOR_NEAR_CORNER"],
   check(ctx: LintContext): Diagnostic[] {

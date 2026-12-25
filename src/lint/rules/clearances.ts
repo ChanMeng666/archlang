@@ -462,7 +462,7 @@ export const hobUnderWindow: LintRule = {
   name: "hob-under-window",
   family: "furniture",
   layer: "validity",
-  category: "style",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_HOB_UNDER_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -515,7 +515,7 @@ export const hobFridgeGap: LintRule = {
   name: "hob-fridge-gap",
   family: "furniture",
   layer: "validity",
-  category: "style",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_HOB_FRIDGE_GAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -580,7 +580,7 @@ export const hobNoLanding: LintRule = {
   name: "hob-no-landing",
   family: "furniture",
   layer: "validity",
-  category: "style",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_HOB_NO_LANDING"],
   // A quoted defining set that stands a hob with no worktop beside it raises this code: the set

@@ -546,7 +546,7 @@ export const fixtureWrongRoom: LintRule = {
   name: "fixture-wrong-room",
   family: "furniture",
   layer: "validity",
-  category: "correctness",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_WRONG_ROOM"],
   check({ furniture, roomRects, rooms, nameOf, at, building, skip }: LintContext): Diagnostic[] {
@@ -584,7 +584,7 @@ export const furnitureWallCollision: LintRule = {
   name: "furniture-wall-collision",
   family: "furniture",
   layer: "validity",
-  category: "correctness",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
   check: meteredFixtureCheck("wall collisions", (ctx, offer) => {
