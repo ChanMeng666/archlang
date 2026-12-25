@@ -631,6 +631,46 @@ describe("the balustrade (card RM8.6)", () => {
     ]);
   });
 
+  it("ends a rail part of the way along a flight on a newel (card RM8.6c)", () => {
+    const newels = (m: ReturnType<typeof buildMesh>, key: string) =>
+      (m.nodes.find((n) => n.key === key) as MeshNode).shells
+        .map((sh) => extent([sh]))
+        // A newel is 60 mm square; a baluster 30, a handrail longer.
+        .filter(([x0, , y0, x1, , y1]) => x1 - x0 === 60_000 && y1 - y0 === 60_000);
+    // Past the shorter second flight (y 2500), and past a wall that ends there.
+    const dog = newels(buildMesh(adapted(dogleg(1000)).scene), "L1/stair:s:rail");
+    expect(dog.filter(([x0, , y0, x1]) => y0 === 2_500_000 && x0 >= 1_400_000 && x1 <= 1_600_000).length).toBe(1);
+    // The card's own plan: the wall on the left ends at y 2500, so the rail there runs over the first three treads
+    // of eleven, y 3500 down to 2681.818, its newel inside the flight's band (x 2050 on).
+    const card = (mirror: string, wall = "thickness 100 { (2000,0) (2000,2500) }") =>
+      buildMesh(
+        adapted(`plan "m" { units mm component k() {
+          wall id=p interior ${wall}
+          stair id=s at (2050,500) size 1000x3000 dir up width 1000 }
+          place k() as a at (0,0)${mirror} }`).scene,
+      );
+    const m = card("");
+    expect(m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value).toEqual([[0, 818.182]]);
+    const left = newels(m, "L1/stair:a.s:rail").filter(([x0]) => x0 < 2_500_000);
+    expect(left.map(([x0, , y0]) => [x0, y0])).toEqual([
+      [2_045_000, 3_470_000],
+      [2_051_000, 2_681_818],
+    ]);
+    // It stands on the third tread (three risers of 250 mm over the 5 mm finish) to 100 mm over the handrail.
+    const [, foot, , , top] = left[1] as number[];
+    expect(foot).toBe(755_000);
+    expect(top).toBeGreaterThan(1_755_000);
+    // Mirrored, the mirror image of it, a post for a post.
+    const spots = (of: ReturnType<typeof buildMesh>, flip: boolean) => {
+      const xs = newels(of, "L1/stair:a.s:rail").map(([x0, , y0, x1]) => [flip ? -x1 : x0, y0] as const);
+      const x = Math.min(...xs.map(([v]) => v));
+      return xs.map(([v, y]) => `${v - x},${y}`).sort();
+    };
+    const thick = "thickness 200 { (1950,0) (1950,2500) }";
+    expect(spots(card("", thick), false)).toEqual(spots(m, false));
+    expect(spots(card(" mirror x", thick), true)).toEqual(spots(m, false));
+  });
+
   // Review m5: a `dir down` stair with no `dir up` partner below is built on the storey below, from
   // its floor, and its edges are probed against that storey's walls, the ones it stands beside.
   it("probes a stair built from the storey above against the walls of the storey it stands in", () => {

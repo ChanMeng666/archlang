@@ -486,7 +486,9 @@ function freeRuns(
  *   or landing there and which side of what it is; the caller answers from the storey's walls, their openings
  *   and its columns): a sloping handrail centred on the
  *   stringer, a baluster under the middle of each tread from inside the stringer to inside the rail,
- *   a newel centred on each end of the flight; on a landing's open edge (no flight and no wall past
+ *   a newel centred on each end of the flight, and one just inside each end of a stretch that stops part of the way
+ *   along it (card RM8.6c: where the flight beside it, a landing or a wall takes over), standing on the tread there
+ *   and left out where the slab above is in its place; on a landing's open edge (no flight and no wall past
  *   it) a level handrail inside the edge with balusters a going apart, stopping where a newel or an
  *   earlier rail already stands. Where the plan's `rail` clause does not name the side
  *   (`Stair.rail`, card RM9.421) an open edge carries none (`omitted`); a named side with a wall
@@ -721,7 +723,9 @@ function detailOf(
         const ra = inBand(Math.round(cc - railW / 2), railW, D.railInset * MM);
         const na = inBand(Math.round(cc - np / 2), np, D.newelInset * MM);
         let left = 0;
-        const stretches = open.map(([da, db]) => {
+        const stretches = open.map((stretch) => {
+          const [da, db] = stretch;
+          const walled = bare.includes(stretch);
           // A newel centred on each end of the flight the stretch reaches: from the floor (or landing)
           // the flight starts on, and from its last tread at the head, to `newelAbove` over the
           // handrail there.
@@ -742,6 +746,22 @@ function detailOf(
               if (at === undefined) left++;
               return { d, at: at ?? d, box: boxAt(at ?? d), za, zb };
             });
+          // An end part of the way along the flight has a newel too, wholly on its own stretch (card RM8.6c). Past the
+          // stretch stands a wall, or the stair's other flight or a landing: where it is a wall, inside the band.
+          const nb = walled ? Math.max(c0 + D.newelInset * MM, Math.min(c1 - D.newelInset * MM - np, na)) : na;
+          for (const [d, at] of [
+            [da, da + np / 2],
+            [db, db - np / 2],
+          ] as const) {
+            if (d === 0 || d === run) continue;
+            const box = planBox(f, at - np / 2, at + np / 2, nb, nb + np);
+            const za = Math.min(treadAt(at - np / 2), treadAt(at + np / 2 - 1));
+            const zb = Math.round(h(at) + railH + D.newelAbove * MM);
+            // On a stretch hardly longer than a newel the one already there ends the rail.
+            if (ends.some((e) => Math.abs(e.at - at) < np)) continue;
+            if (over.some((s) => za < s.z1 && zb > s.z0 && inPlan(s, box))) continue;
+            ends.push({ d, at, box, za, zb });
+          }
           // The handrail ends in the middle of its newel, wherever that stands.
           const to = (d: number): number => ends.find((e) => e.d === d)?.at ?? d;
           const [ea, eb] = [to(da), to(db)];
@@ -782,6 +802,8 @@ function detailOf(
         for (let t = 0; t < n; t++) {
           const dm = Math.round((line(t) + line(t + 1)) / 2);
           if (dm - bb / 2 < da || dm + bb / 2 > db) continue;
+          // Nor in a newel that ends the stretch at that tread.
+          if (ends.some((e) => e.d !== 0 && e.d !== run && Math.abs(e.at - dm) < (np + bb) / 2)) continue;
           keep(
             out.rails,
             solid(

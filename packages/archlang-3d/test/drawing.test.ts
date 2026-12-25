@@ -471,7 +471,7 @@ describe("what the sheet says", () => {
     expect(lostOf(villa)).toBe(0);
   });
 
-  it("a passage without a trim node is lost with its wall, just like one with trim", () => {
+  it("a passage named after its rooms is lost with its wall, just like one with an id of its own", () => {
     withoutRoofs();
     const plan = (eaves: number, clause: string) => `plan "Passage" { units mm
       section S (-500,3000)->(8500,3000) look north
@@ -491,7 +491,8 @@ describe("what the sheet says", () => {
     // No mesh cut at this width. The view stops at the floor, 150 mm below the eaves.
     const passage = "open between a and b width 900";
     const d = draw(plan(150, passage), elevation("west"));
-    expect(d.assumptions.filter((a) => a.id === "a|b:open").map((a) => a.rule)).toEqual(["opening-trim-omitted"]);
+    // It has trim of its own since card RM8.6c, cut short with the wall.
+    expect(d.assumptions.filter((a) => a.id === "a|b:open").map((a) => a.rule)).toContain("door-lining-default");
     expect(counts(d)).toEqual(one);
     expect(d.notes.map((n) => n.zh)).toContain("坡屋面或上层楼板下截短或未画的门窗洞口：1 个。");
     expect(counts(draw(plan(150, "open id=p between b and a width 900"), elevation("east")))).toEqual(one);
@@ -1116,7 +1117,7 @@ describe("the most a view may take", () => {
     expect(viewLooks(solids, { kind: "elevation", look: "up" })).toBe(2 * 4 + 2 * 1 + 2 * 2);
   });
 
-  it("charges the missing passages, roofs and ring sides before reading them", () => {
+  it("counts the passages lost with their walls right up to the limit, at no look of their own", () => {
     // The comb gives this west view 1,999,910 looks. Changing the width of the
     // upper storey along the line of sight leaves all its breakpoints in place.
     const partitions = Array.from({ length: 122 }, (_, i) => {
@@ -1144,12 +1145,15 @@ describe("the most a view may take", () => {
         }
       }`;
     };
-    // Each full-width passage costs one opening, one roof and four sides.
+    // Each full-width passage has a lining since card RM8.6c, and its loss a row like any opening's. Before that it
+    // was looked for by its wall and the roof, six looks each: 16 of them went past the limit and were refused.
     const west = elevation("west");
     expect(english(draw(plan(15), west))).toContain(
       "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 15.",
     );
-    expect(refusal(plan(16), west)?.code).toBe("E3D_VIEW_TOO_LARGE");
+    expect(english(draw(plan(16), west))).toContain(
+      "Doors, windows and openings cut short or left out under a pitched roof or the slab above: 16.",
+    );
   }, 30_000);
 
   it("a plan past it is refused by name, before the view is worked out; one half way is drawn", () => {

@@ -13,7 +13,9 @@
  *   trim (its closed leaf is the chord between its jambs; a cased opening there keeps its lining,
  *   along the arc), and a leg that would stand in a wall or a column (a doorway at a corner), in
  *   standing furniture (not a rug: `FLAT_MM`), in another doorway or in another doorway's casing
- *   (two doorways side by side: both legs) is left out, its head piece then stopping at that jamb. A slab or sloping
+ *   (two doorways round a corner: both legs) is left out, its head piece then stopping at that jamb. Two doorways of
+ *   one wall with a pier between them at least one casing wide and narrower than two share the leg on it (card
+ *   RM8.6c): each has the half of the pier's width on its own side, its head piece as far. A slab or sloping
  *   roof can shorten a leg. Each face has its own level head piece and two leg heights;
  * - a window: on the interior half of the cut, a reveal lining 0.075 t in [10, 20] on the jambs and
  *   the head, in the frame's colour; on its sill, an exterior sill 0.15 t in [20, 40] thick, proud
@@ -30,7 +32,7 @@
  *
  * A storey's trim is decided all at once (`storeyTrim`), never in the order the plan writes its
  * openings: every casing before any sill or board (a casing beats a horn), and two casing legs, or
- * two windows' horns or spans, that meet are both left out or cut back, so a plan's trim is the same whatever order
+ * two windows' horns or spans, that meet are both left out or cut back (two legs on one pier: each to its half), so a plan's trim is the same whatever order
  * its openings are written in, and a mirror-symmetric plan gets mirror-symmetric trim (RM8.6b).
  *
  * Every part is square to its wall, built in its jamb frame and rounded to whole micrometres; every
@@ -130,11 +132,31 @@ function cutEnds(o: Opening, w: number): { mitred: [boolean, boolean]; u: (end: 
   };
 }
 
-/** Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`). */
+/** How near its edge a point is ON a room's outline (µm): the scene's own rounding, which the core has not. */
+const EDGE_UM = 1;
+
+/** Whether `p` lies in a ring or on its edge, which counts as inside, as it does for the core. */
+function inRing(p: Pt, ring: readonly Pt[]): boolean {
+  if (where(p, ring) !== false) return true;
+  return ring.some((a, i) => {
+    const b = ring[(i + 1) % ring.length] as Pt;
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const l2 = dx * dx + dy * dy;
+    const k = l2 === 0 ? 0 : Math.min(1, Math.max(0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    return Math.hypot(a[0] + k * dx - p[0], a[1] + k * dy - p[1]) <= EDGE_UM;
+  });
+}
+
+/**
+ * Whether plan point `p` lies in one of the storey's rooms or voids (the core's `floorAt`), its edge
+ * included: the probe of a window centred on the line between two rooms falls on that line (RM8.6c).
+ */
 function floorAt(level: Level, p: Pt): boolean {
   return (
-    level.floors.some((f) => where(p, f.polygon.outer) === true) ||
-    level.voids.some((v) => p[0] > v.at[0] && p[0] < v.at[0] + v.size.w && p[1] > v.at[1] && p[1] < v.at[1] + v.size.h)
+    level.floors.some((f) => inRing(p, f.polygon.outer)) ||
+    level.voids.some(
+      (v) => p[0] >= v.at[0] && p[0] <= v.at[0] + v.size.w && p[1] >= v.at[1] && p[1] <= v.at[1] + v.size.h,
+    )
   );
 }
 
@@ -204,6 +226,8 @@ interface Obstacle extends Piece {
   name: string;
   /** The opening it belongs to (its own doorway and trim never block it). */
   owner?: string;
+  /** The piece it was added as. */
+  piece: Piece;
   box: [number, number, number, number];
 }
 
@@ -215,7 +239,7 @@ class Obstacles {
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
     const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
     this.near.set(cls, index);
-    index.add({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
+    index.add({ ...piece, piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
   }
 
   /**
@@ -228,12 +252,25 @@ class Obstacles {
     let first: string | null = null;
     for (const cls of classes)
       for (const o of this.near.get(cls)?.near(box) ?? []) {
-        if (o.owner === owner) continue;
-        if (o.z1 <= piece.z0 || o.z0 >= piece.z1) continue;
         if (first !== null && o.name >= first) continue;
-        if (overlapArea(o.poly, piece.poly) > CLASH_UM2) first = o.name;
+        if (this.meets(o, owner, piece)) first = o.name;
       }
     return first;
+  }
+
+  /** The one obstacle of `cls` that a piece of `owner`'s trim would stand in; `null` where it meets none, or several. */
+  only(owner: string, piece: Piece, cls: ObstacleClass): Piece | null {
+    let one: Obstacle | null = null;
+    for (const o of this.near.get(cls)?.near(boxOf(piece.poly)) ?? []) {
+      if (!this.meets(o, owner, piece)) continue;
+      if (one) return null;
+      one = o;
+    }
+    return one?.piece ?? null;
+  }
+
+  private meets(o: Obstacle, owner: string, piece: Piece): boolean {
+    return o.owner !== owner && o.z1 > piece.z0 && o.z0 < piece.z1 && overlapArea(o.poly, piece.poly) > CLASH_UM2;
   }
 }
 
@@ -366,6 +403,8 @@ interface Face {
   mid: Piece | null;
   endKeep: [boolean, boolean];
   midKeep: boolean;
+  /** How far the leg and the head piece go past each jamb: a casing's width, or half of a pier two doorways share. */
+  past: [number, number];
 }
 
 interface DoorPlan {
@@ -375,6 +414,8 @@ interface DoorPlan {
   result: TrimResult;
   faces: Face[];
   omitted: string[];
+  /** The legs it shares with the doorway across a pier (`pierLeg`), as the ledger says them. */
+  shared: string[];
   c: number;
   p: number;
 }
@@ -423,8 +464,10 @@ interface WindowPlan {
  *
  * 1. Each doorway's casing legs are tested against the storey's fixed obstacles (`fixedObstacles`)
  *    and every OTHER doorway's casing legs as planned. A leg that meets one is left out, never
- *    shortened; two legs that meet each other are both left out (two doorways closer than two
- *    casings), so neither doorway wins by coming first and a symmetric plan stays symmetric.
+ *    shortened; two legs that meet each other are both left out, so neither doorway wins by coming
+ *    first and a symmetric plan stays symmetric. Except where the two stand on one pier, between two
+ *    doorways of one wall, at least one casing wide and narrower than two, and meet nothing else:
+ *    then each is built to the pier's middle, and the two are one leg as wide as the pier (card RM8.6c).
  * 2. Each head piece's two ends past the jambs, one at a time (S3): an end is cut back to its jamb
  *    when its leg was left out, or when it meets a fixed obstacle (a neighbour's doorway above this
  *    one's head, a wall, a column, tall furniture); its span between the jambs is left out when it
@@ -463,10 +506,33 @@ export function storeyTrim(
   for (const d of doors)
     for (const face of d.faces)
       for (const leg of face.legs) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
+  /** Each leg by the piece it is planned as, with its doorway, its face and its end. */
+  const legs = new Map<Piece, PlannedLeg>();
+  for (const d of doors)
+    for (const face of d.faces)
+      for (const k of [0, 1] as const) legs.set(face.legs[k], { d, face, k, leg: face.legs[k] });
+  // Settled for all of them first: halving one must not change what the next one meets.
+  const piers = new Map<Piece, number>();
+  for (const own of legs.values()) {
+    const { d, leg } = own;
+    const met = plannedLegs.only(d.input.o.id, leg, "trim");
+    const other = met && legs.get(met);
+    if (!other || plannedLegs.only(other.d.input.o.id, other.leg, "trim") !== leg) continue;
+    if ([own, other].some((x) => site.clash(x.d.input.o.id, x.leg, STATIC))) continue;
+    const pier = pierLeg(own, other);
+    if (pier !== undefined) piers.set(leg, pier);
+  }
   for (const d of doors) {
     const id = d.input.o.id;
     for (const face of d.faces)
       face.legs.forEach((leg, k) => {
+        const pier = piers.get(leg);
+        if (pier !== undefined) {
+          const of = legs.get(plannedLegs.only(id, leg, "trim") as Piece) as PlannedLeg;
+          d.shared.push(`${face.name}:${END[k]}:casing ${of.d.input.o.id}`);
+          narrow(d, face, k as 0 | 1, Math.floor(pier / 2));
+          return;
+        }
         const what = site.clash(id, leg, STATIC) ?? plannedLegs.clash(id, leg, TRIM);
         if (what) {
           face.keep[k] = false;
@@ -540,6 +606,41 @@ export function storeyTrim(
   }
   for (const w of windows) w.finish();
   return out;
+}
+
+/** A casing leg as planned: its doorway, its face, which jamb it stands at and its piece. */
+interface PlannedLeg {
+  d: DoorPlan;
+  face: Face;
+  k: 0 | 1;
+  leg: Piece;
+}
+
+/**
+ * The width (µm) of the pier the legs `a` and `b` share, `undefined` where they share none: two doorways of one
+ * wall, the legs on the same face of it and either side of one pier at least a casing wide (card RM8.6c).
+ */
+function pierLeg(a: PlannedLeg, b: PlannedLeg): number | undefined {
+  const [o, p] = [a.d.input.o, b.d.input.o];
+  if (o.host !== p.host) return undefined;
+  const [u, v] = toFrame(o, p.jambs[b.k]);
+  const [far, w] = toFrame(o, p.jambs[(1 - b.k) as 0 | 1]);
+  // On one straight run (a wall's two runs at a corner are not), the same side of the wall for both frames.
+  if (Math.abs(v) > MM || Math.abs(w) > MM) return undefined;
+  if (a.face.s !== b.face.s * (far > u === b.k < 1 ? 1 : -1)) return undefined;
+  const pier = a.k === 0 ? -u : u - a.d.f.w;
+  // Measured the same from either doorway, whatever their frames round to.
+  const wide = Math.round(pier);
+  return wide >= Math.min(a.d.c, b.d.c) ? wide : undefined;
+}
+
+/** Ends `face`'s leg at jamb `k`, and its head piece there, `past` µm from the jamb. */
+function narrow(d: DoorPlan, face: Face, k: 0 | 1, past: number): void {
+  const { w, quad } = d.f;
+  const poly = k === 0 ? quad(-past, 0, face.v0, face.v1) : quad(w, w + past, face.v0, face.v1);
+  face.past[k] = past;
+  face.legs[k] = { ...face.legs[k], poly };
+  if (face.ends) face.ends[k] = { ...face.ends[k], poly };
 }
 
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
@@ -651,9 +752,10 @@ function planDoor(
       mid: bar ? { poly: f.quad(0, f.w, v0, v1), z0: head, z1: barTop } : null,
       endKeep: [true, true],
       midKeep: true,
+      past: [c, c],
     });
   }
-  return { kind: "door", input, f, result, faces, omitted, c, p };
+  return { kind: "door", input, f, result, faces, omitted, shared: [], c, p };
 }
 
 /** Builds a doorway's casing as decided, registers what stands in `casings`, and ledgers it. */
@@ -670,8 +772,8 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
     });
     if (face.mid && face.midKeep) {
       const barTop = face.mid.z1;
-      const u0 = face.endKeep[0] ? -c : 0;
-      const u1 = face.endKeep[1] ? f.w + c : f.w;
+      const u0 = face.endKeep[0] ? -face.past[0] : 0;
+      const u1 = face.endKeep[1] ? f.w + face.past[1] : f.w;
       const bar = { poly: f.quad(u0, u1, face.v0, face.v1), z0: head, z1: barTop };
       shells.push(prism(bar.poly, e + head, e + barTop));
       casings.add("trim", `casing ${id}`, bar, id);
@@ -708,6 +810,15 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
       rule: "door-casing-default",
     });
   }
+  if (d.shared.length)
+    ledger.push({
+      kind: o.kind,
+      id,
+      field: "casing_on_pier",
+      value: d.shared,
+      provenance: "default",
+      rule: "door-casing-shared",
+    });
   if (d.omitted.length)
     ledger.push({
       kind: o.kind,

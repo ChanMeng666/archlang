@@ -10,7 +10,7 @@
  *
  * Node-only (it loads glTF-Validator, a Dart program compiled to JavaScript, on first use).
  */
-import type { Mesh3D, Shell } from "../mesh/types.js";
+import { type Mesh3D, nameOf, type Shell } from "../mesh/types.js";
 import { validateScene3D } from "../scene3d/validate.js";
 import type { Scene3D } from "../scene3d/types.js";
 import { type GlbNode, readGlbNodes } from "../glb/write.js";
@@ -121,7 +121,7 @@ export function checkNaming(nodes: readonly GlbNode[], levels: readonly string[]
     seen.add(n.key);
     const [kind, id, part] = n.name.split(":");
     const x = n.extras;
-    if (x.key !== n.key || x.kind !== kind || x.id !== id || (x.part ?? undefined) !== part) {
+    if (x.key !== n.key || x.kind !== kind || nameOf(String(x.id)) !== id || (x.part ?? undefined) !== part) {
       bad.push(`node "${n.key}": extras.archlang does not name it (key ${String(x.key)})`);
     }
   }

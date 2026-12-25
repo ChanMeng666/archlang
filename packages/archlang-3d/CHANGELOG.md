@@ -4,6 +4,16 @@
 
 ### Fixed
 
+- A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an
+  `id` always had (card RM8.6c). A `:`, `/` or space in an id is written as `%3A`, `%2F` or `%20` in the name of its
+  node in the GLB (`opening:a|b%3Aopen:lining`); `extras.archlang.id` keeps the id as it is. No other name changes.
+- Two doorways of one wall whose casings would meet on the pier between them share one leg as wide as the pier, where
+  it is at least one casing wide (card RM8.6c). Both legs were left out there. Each doorway builds the half on its own
+  side, and the list of assumptions says so (`door-casing-shared`).
+- A window centred on the line between two rooms, or one wall thickness from the edge of a room, has its sill and its
+  board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
+- A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over,
+  ends on a newel (card RM8.6c).
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

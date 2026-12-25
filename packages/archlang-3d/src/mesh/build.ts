@@ -245,7 +245,7 @@ import {
 } from "./roof.js";
 import { drawAs, type DrawnAs, type PlanePiece, type TopPiece } from "./sloped-pieces.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
-import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
+import { type Mesh3D, type MeshNode, type NodeKind, nameOf, type Shell, type Stage } from "./types.js";
 
 const MM = 1000;
 
@@ -1337,7 +1337,7 @@ function levelNodes(
     }
     if (ok.length === 0) return;
     const made: MeshNode = {
-      key: `L${lv.level}/${kind}:${id}${part ? `:${part}` : ""}`,
+      key: `L${lv.level}/${kind}:${nameOf(id)}${part ? `:${part}` : ""}`,
       level: lv.level,
       kind,
       id,
@@ -2526,17 +2526,13 @@ function levelNodes(
     );
   });
 
-  // A part's node is named `<kind>:<id>:<part>` (V-GLTF-02), so an id holding a `:`, a `/` or a
-  // space cannot name one: such an opening (a passage the core names after its two rooms,
-  // `opening between a and b`, `a|b:open`) keeps no trim, and the ledger says so.
-  const nameless = (o: (typeof lv.openings)[number]): boolean => /[:/\s]/.test(o.id);
   // The trim (card RM8.6, `openings.ts`): every opening's at once, so it never depends on the order
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
   const unreadTrim = new Set<string>();
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
-    if (!host || nameless(o) || closed.has(o.id) || fromBelow(o)) return [];
+    if (!host || closed.has(o.id) || fromBelow(o)) return [];
     // The lining and casing belong to the one door below, across both storeys.
     if (o.on?.top !== undefined) {
       const top = o.on.top;
@@ -2657,16 +2653,7 @@ function levelNodes(
     // and board, each a part of the opening's node, every size a share of the host's thickness.
     // A late probe of a leg or sill can fail after the opening itself was measured.
     const trim = unreadTrim.has(o.id) ? undefined : trims.get(o.id);
-    if (hostOf.has(o.host) && nameless(o)) {
-      ledger.push({
-        kind: o.kind,
-        id: o.id,
-        field: "trim",
-        value: "the id names no part node",
-        provenance: "default",
-        rule: "opening-trim-omitted",
-      });
-    } else if (trim) {
+    if (trim) {
       ledger.push(...trim.ledger);
       for (const t of trim.parts) {
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting
