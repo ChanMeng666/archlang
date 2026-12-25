@@ -172,7 +172,8 @@ table fewer.
   plan with no `paper`.
 
 Without `paper`, the SVG takes its displayed size from its container and the PDF uses the
-padded drawing extent. Add `paper` to give either export a physical scale.
+padded drawing extent, 1 mm to 1 pt, shrunk whole where a side would pass 14,400 pt (the longest
+page a PDF reader opens). Add `paper` to give either export a physical scale.
 
 ### Site and orientation
 
@@ -5566,7 +5567,9 @@ lack the room geometry. A measurement that exceeds the work limit omits the area
 
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
-inserts the plan at true size. Entities sit on NCS-style layers by discipline:
+inserts the plan at true size. `$EXTMIN` and `$EXTMAX` state the drawing's extents and the
+opening view holds them. An overlay (`headroom`, `woflv`) is not counted. The WoFlV table still
+moves the room-area note, which stands at the foot of the page, and the extents follow the note. Entities sit on NCS-style layers by discipline:
 architectural `A-` (`A-DOOR`, `A-GLAZ`, `A-FLOR`, `A-ANNO-DIMS`, …), landscape `L-` and
 civil `C-` for the ground, and `V-` for an axonometric view. Walls go on two layers: a
 wall of category `exterior` on `A-WALL-EXTR`, every other wall on `A-WALL-INTR`, so you
@@ -5589,6 +5592,12 @@ and the rest 0.18 mm. Every entity takes its lineweight and colour from its laye
 a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the
 weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
 
+**DXF text.** A name or a dimension text is read back as you wrote it, even where a CAD program
+has a code for it (`%%d`, `^J`, `\P`, `{}`, `<>`): the file escapes the code. Two things have no
+safe escape: a character past the Basic Multilingual Plane (an emoji) is written `?`, and the old
+double-byte code `\M+` followed by five hexadecimal digits may be decoded. ezdxf also drops a `^`
+that ends a one-line text.
+
 **DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape
 share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1500`,
@@ -5598,8 +5607,8 @@ the middle of its footprint, so one door on four walls is one block with four `I
 another angle or a curved one the block is drawn as the plan has it. Every `dim` and `dims auto` figure
 is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
-millimetres; any other figure is the reader's own measure. A cased `opening` and an uncatalogued
-`furniture` word stay plain entities. Apart from the room loops on `A-AREA`, exploding
+millimetres; any other figure is the reader's own measure. A cased `opening` has no
+entity of its own: the walls end at its jambs. An uncatalogued `furniture` word stays plain entities. Apart from the room loops on `A-AREA`, exploding
 the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its
