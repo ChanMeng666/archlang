@@ -8,7 +8,8 @@ import { describe as suite, expect, it } from "vitest";
 import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
 import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { compile, type Diagnostic, describe, lint } from "../src/index.js";
-import { edgeRoomProbes, verticalsOf } from "../src/vertical.js";
+import { TREAD_GOING_MM } from "../src/elements/vertical-glyphs.js";
+import { edgeRoomProbes, END_STEP_MM, verticalsOf } from "../src/vertical.js";
 import { arrivalRuns, roomAtEdge, roomOfVertical } from "../src/vertical-links.js";
 import { barriersOf, MAX_WALL_BAND_STEPS, NO_WALLS, wallBarriers } from "../src/wall-band.js";
 import type { RRoom, RWall } from "../src/ir.js";
@@ -150,8 +151,10 @@ suite("the room at a stair's end is the room beyond that edge", () => {
     expect(edgeRoomProbes(f, "top")).toEqual({
       beyond: { x: 600, y: 1299 },
       inside: { x: 600, y: 1301 },
+      step: { x: 600, y: 1580 },
       centre: { x: 600, y: 3000 },
     });
+    expect(END_STEP_MM).toBe(TREAD_GOING_MM);
     expect(edgeRoomProbes(f, "right").beyond).toEqual({ x: 1101, y: 3000 });
     const room = (id: string, x: number, y: number, w: number, h: number) =>
       ({ kind: "room", id, at: { x, y }, size: { w, h } }) as unknown as RRoom;
@@ -760,6 +763,26 @@ suite("the walls of a storey are asked once, and by count", () => {
     const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
     return { inputs, ir: inputs[1]!.ir };
   };
+
+  it("a flight run into a wall, or out past it by less than a tread, is boarded on its own side of it", () => {
+    // The wall is 100 thick on y 4500, between a living room and a corridor: its band is 4450 to 4550.
+    const rooms = (foot: number, door = ""): string | null | undefined =>
+      read(`plan "Run into the wall" {
+  units mm
+  ${SHELL(6000, 6000)}
+  wall id=mid partition thickness 100 { (0,4500) (6000,4500) }
+  room id=liv at (0,0) size 6000x4500 uses living
+  room id=corr at (0,4500) size 6000x1500 uses circulation
+  ${door}
+  stair id=st at (500,${foot - 3000}) size 1000x3000 dir up
+}`).verticals![0]!.room;
+    // The last of these pokes out past it by less than a tread.
+    for (const foot of [4400, 4450, 4460, 4500, 4520, 4550, 4600, 4720]) expect(rooms(foot), `${foot}`).toBe("liv");
+    // With a whole step past the wall the foot is on the corridor's floor, and so it is through a doorway.
+    expect(rooms(4840)).toBe("corr");
+    for (const foot of [4500, 4550, 4600])
+      expect(rooms(foot, "opening id=o at (1000,4500) width 1200 wall mid"), `${foot}`).toBe("corr");
+  });
 
   it("charges every wall segment once a stair edge, and nothing for an edge asked again", () => {
     for (const n of [1, 4, 9]) {

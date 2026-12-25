@@ -9,7 +9,7 @@ import { type LiftSurroundings, liftSides } from "./lift-sides.js";
 import type { ResolvedPlan, ResolvedElement, RRoom, RStair, REscalator } from "./ir.js";
 import type { Point, VerticalDir } from "./ast.js";
 import { pointInPolygon } from "./geometry/polygon.js";
-import { type WallBarriers, inSolidWall, barriersOf } from "./wall-band.js";
+import { type WallBarriers, barriersOf, wallAtEdge } from "./wall-band.js";
 import { oppositeSide } from "./algebra/d4.js";
 import {
   type RVertical,
@@ -19,6 +19,7 @@ import {
   piecesOf,
   tailEdge,
   verticalsOf,
+  edgeRoomPoints,
   edgeRoomProbes,
   boardedFlight,
   type VerticalKind,
@@ -127,9 +128,11 @@ function roomAtPoint(p: Point, rooms: readonly RRoom[]): string | null {
  * over the low end of a stair, a cupboard under one), and a person is in neither while they stand at
  * its end (RM9.567).
  *
- * Not through a wall. Where the point beyond the edge lies in a wall with no door or opening cut
- * there ({@link inSolidWall}), nobody stands on the far side: the room is the one on the flight's own
+ * Not through a wall. Where a wall with no door or opening cut there stands at the edge
+ * ({@link wallAtEdge}), nobody stands on the far side: the room is the one on the flight's own
  * side of the edge, as it is where there is no room beyond at all, and then the one over the centre.
+ * Where the wall stands across the last step, the edge has run into it or out through it, onto less than a
+ * tread of the next room's floor: the centre alone is asked.
  */
 export function roomAtEdge(
   f: Pick<RVertical, "at" | "size">,
@@ -137,9 +140,11 @@ export function roomAtEdge(
   rooms: readonly RRoom[],
   around: WallBarriers,
 ): string | null {
-  const { beyond, inside, centre } = edgeRoomProbes(f, edge);
-  const far = inSolidWall(beyond, around) ? null : roomAtPoint(beyond, rooms);
-  return far ?? roomAtPoint(inside, rooms) ?? roomAtPoint(centre, rooms);
+  const probes = edgeRoomProbes(f, edge);
+  return edgeRoomPoints(probes, wallAtEdge(probes, around)).reduce<string | null>(
+    (room, p) => room ?? roomAtPoint(p, rooms),
+    null,
+  );
 }
 
 /**

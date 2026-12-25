@@ -102,7 +102,7 @@ import type {
 } from "./ir/types.js";
 import type { Entry, ElementBudget } from "./ir/expand.js";
 import { edgeRoomProbes } from "./vertical.js";
-import { barriersOf, inSolidWall } from "./wall-band.js";
+import { barriersOf, wallAtEdge } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
@@ -2765,7 +2765,8 @@ function resolveBody(
   // barriers (`barriersOf`), which counts what it reads and is shared with every later reader.
   for (const el of ir.elements) {
     if (el.kind !== "door" || !el._foot) continue;
-    if (inSolidWall(edgeRoomProbes(el._foot, el._foot.edge).beyond, barriersOf(ir))) el._foot.walled = true;
+    const wall = wallAtEdge(edgeRoomProbes(el._foot, el._foot.edge), barriersOf(ir));
+    if (wall) el._foot.walled = wall;
   }
   if (components && !extras.probe) {
     const union = measureRoomUnions(ir.elements, ir.zones, ir.walls, extras.storeyCount ?? 1, () => components);

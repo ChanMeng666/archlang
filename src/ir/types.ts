@@ -522,10 +522,10 @@ export interface RDoor extends RBase {
     edge: Side;
     width: number;
     landing: Point;
-    /** A wall with no door or opening cut there stands across the foot edge (`inSolidWall`,
+    /** How a wall with no door or opening cut there stops a person at the foot edge (`wallAtEdge`,
      *  `src/wall-band.ts`): the room climbed from is on the flight's own side of it. Set once the
      *  storey's walls are known; absent otherwise. */
-    walled?: true;
+    walled?: "across" | "over";
   };
   /** The `on <stair>.landing [<n>]` clause until the group's stairs have resolved (`settleLanding`,
    *  `src/elements/door-landing.ts`), which reads it and takes it off: the clause, the storey's

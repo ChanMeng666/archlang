@@ -14,7 +14,7 @@ import { distPointToWallSegment, onWallReach, wallFaceProbes, type WallSegment }
 import { polygonEdges } from "../geometry/polygon.js";
 import { arcLength, arcParamAt, arcPointAt } from "../geometry/arc.js";
 import type { RoomBox } from "./rooms.js";
-import { edgeRoomProbes } from "../vertical.js";
+import { edgeRoomPoints, edgeRoomProbes } from "../vertical.js";
 import { doorConnections, pointInRoomBox, roomRing, roomsAtPoint } from "./rooms.js";
 
 /** The synthetic graph node standing for the world outside the building. */
@@ -337,8 +337,7 @@ export function footRoom(
   { at, size, edge, walled }: StairFoot,
   roomRects: ReadonlyMap<string, RoomBox>,
 ): string | undefined {
-  const { beyond, inside, centre } = edgeRoomProbes({ at, size }, edge);
-  for (const p of walled ? [inside, centre] : [beyond, inside, centre]) {
+  for (const p of edgeRoomPoints(edgeRoomProbes({ at, size }, edge), walled)) {
     const hit = [...roomRects].find(([, box]) => pointInRoomBox(p, box));
     if (hit) return hit[0];
   }

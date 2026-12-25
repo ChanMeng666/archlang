@@ -1,18 +1,18 @@
 /**
  * Is a point of the floor under a wall that nobody walks through? The one question a reader of
  * "the room beyond this edge" must ask before it names the room on the far side (RM9.567): a
- * stair's foot hard against a solid wall is boarded on its own side of that wall.
+ * stair's foot hard against a solid wall, run into it or poking out past it, is boarded on its own side of that wall.
  *
  * The test is the wall test of the nav grid's landing probe (`landingProbe`,
- * `src/analyze/nav-grid.ts`), asked of one point: within half the thickness of a wall's centre
+ * `src/analyze/nav-grid.ts`), asked of a point: within half the thickness of a wall's centre
  * line (arc length on a curve), unless a door or cased opening hosted on that very segment is cut
  * there, within half its width along the segment. Kept in a leaf module, free of `analyze.ts`, so
  * `vertical.ts` and the resolver can both ask it.
  *
  * **Counted, and asked once.** A storey's barriers ({@link barriersOf}) are made once and shared by
- * every reader of that storey: each point asked is answered once and remembered, and each new point
+ * every reader of that storey: each edge asked is answered once and remembered, and each new edge
  * is charged the storey's wall segments before any is read ({@link WallBarriers.meter}). The most a
- * storey can be asked is known before the first point: four edges of every stair flight and landing,
+ * storey can be asked is known before the first edge: four edges of every stair flight and landing,
  * each against every segment. Past {@link MAX_WALL_BAND_STEPS} the storey reads no wall at all, so
  * every stair there is read beyond its edge, as it was before walls were asked. The cap is a count,
  * decided from the plan alone, so it does not depend on who asks first.
@@ -27,13 +27,16 @@ import type { RDoor, ResolvedElement, ROpening, RStair, RWall } from "./ir.js";
 /** The most wall segments read for one storey's stair edges (`MAX_LIFT_STEPS`, `src/lift-sides.ts`). */
 export const MAX_WALL_BAND_STEPS = 4_000_000;
 
+/** How a solid wall stops an edge of a flight ({@link wallAtEdge}). */
+export type EdgeWall = "across" | "over";
+
 /** A storey's walls and the doors and cased openings cut in them. */
 export interface WallBarriers {
   walls: readonly RWall[];
   connectors: ReadonlyArray<Pick<RDoor | ROpening, "at" | "width" | "host">>;
-  /** Answers already given, by point. Absent on a hand-made value, which is read afresh each time. */
-  seen?: Map<string, boolean>;
-  /** The wall segments charged so far: every segment of the storey, once a new point. */
+  /** Answers already given, by edge. Absent on a hand-made value, which is read afresh each time. */
+  seen?: Map<string, EdgeWall | null>;
+  /** The wall segments charged so far: every segment of the storey, once a new edge. */
   meter?: { read: number };
 }
 
@@ -85,37 +88,66 @@ export function barriersOf(ir: Storey): WallBarriers {
   return b;
 }
 
-/** Does `p` lie in the band of a wall of `around`, where no door or opening is cut through it? */
-export function inSolidWall(p: Point, around: WallBarriers): boolean {
-  if (around.walls.length === 0) return false;
-  const key = around.seen ? `${p.x},${p.y}` : "";
+/**
+ * What a wall of `around` with no door or opening cut there does to the edge of a flight, read along the
+ * middle of the flight's end (`edgeRoomProbes`, `src/vertical.ts`):
+ *
+ *  - `"over"`: it stands across the last step, between `inside` and `step`. The edge has run into the wall
+ *    or out through it, and what lies past it is no tread to stand on;
+ *  - `"across"`: it stands just beyond the edge, which is hard against its face;
+ *  - `null`: none stands there.
+ *
+ * Either way nobody steps over the edge. Everything is asked in one reading of the walls.
+ */
+export function wallAtEdge(
+  { beyond, inside, step }: { beyond: Point; inside: Point; step: Point },
+  around: WallBarriers,
+): EdgeWall | null {
+  if (around.walls.length === 0) return null;
+  const key = around.seen ? [beyond.x, beyond.y, step.x, step.y].join() : "";
   const known = around.seen?.get(key);
   if (known !== undefined) return known;
-  if (around.meter) for (const w of around.walls) around.meter.read += segmentsOf(w);
-  const answer = solidAt(p, around);
+  let answer: EdgeWall | null = null;
+  for (const w of around.walls) {
+    const segs = segmentsOf(w);
+    if (around.meter) around.meter.read += segs;
+    for (let s = 0; s < segs && answer !== "over"; s++) {
+      const m = crossing(w, s, inside, step);
+      if ([inside, step, ...(m ? [m] : [])].some((p) => solidAt(p, w, s, around))) answer = "over";
+      else if (solidAt(beyond, w, s, around)) answer = "across";
+    }
+  }
   around.seen?.set(key, answer);
   return answer;
 }
 
-function solidAt(p: Point, around: WallBarriers): boolean {
-  for (const w of around.walls) {
-    const half = w.thickness / 2;
-    const segs = segmentsOf(w);
-    for (let s = 0; s < segs; s++) {
-      const a = w.points[s]!;
-      const b = w.points[(s + 1) % w.points.length]!;
-      const arc = w.arcs?.[s];
-      const d = arc ? distPointToArc(p, arc) : distPointToSegment(p, a, b);
-      if (d > half) continue;
-      const along = (q: Point): number =>
-        arc
-          ? arcAngleOffset(arc, q) * arc.r
-          : ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / Math.hypot(b.x - a.x, b.y - a.y);
-      const cut = around.connectors.some(
-        (c) => c.host?.wallId === w.id && c.host.index === s && Math.abs(along(p) - along(c.at)) <= c.width / 2,
-      );
-      if (!cut) return true;
-    }
-  }
-  return false;
+const endsOf = (w: RWall, s: number): [Point, Point] => [w.points[s]!, w.points[(s + 1) % w.points.length]!];
+
+/** Where the line from `p` to `q` crosses the line (or circle) of segment `s` of `w`, when its ends lie either
+ *  side of it. On a circle it is where the offsets, taken as even along so short a line, meet. */
+function crossing(w: RWall, s: number, p: Point, q: Point): Point | null {
+  const [a, b] = endsOf(w, s);
+  const arc = w.arcs?.[s];
+  const off = (u: Point): number =>
+    arc
+      ? Math.hypot(u.x - arc.center.x, u.y - arc.center.y) - arc.r
+      : (b.x - a.x) * (u.y - a.y) - (b.y - a.y) * (u.x - a.x);
+  const [f, g] = [off(p), off(q)];
+  if (f * g >= 0) return null;
+  const t = f / (f - g);
+  return { x: p.x + t * (q.x - p.x), y: p.y + t * (q.y - p.y) };
+}
+
+/** Does `p` lie in the band of segment `s` of wall `w`, where no door or opening is cut through it? */
+function solidAt(p: Point, w: RWall, s: number, around: WallBarriers): boolean {
+  const [a, b] = endsOf(w, s);
+  const arc = w.arcs?.[s];
+  if ((arc ? distPointToArc(p, arc) : distPointToSegment(p, a, b)) > w.thickness / 2) return false;
+  const along = (q: Point): number =>
+    arc
+      ? arcAngleOffset(arc, q) * arc.r
+      : ((q.x - a.x) * (b.x - a.x) + (q.y - a.y) * (b.y - a.y)) / Math.hypot(b.x - a.x, b.y - a.y);
+  return !around.connectors.some(
+    (c) => c.host?.wallId === w.id && c.host.index === s && Math.abs(along(p) - along(c.at)) <= c.width / 2,
+  );
 }

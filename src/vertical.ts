@@ -30,6 +30,7 @@
  * storey removed.
  */
 
+import type { EdgeWall } from "./wall-band.js";
 import type { ElementKind, Point } from "./ast.js";
 import type { RElevator, REscalator, ResolvedElement, ResolvedPlan, RStair, RStairFlight, RStairPiece } from "./ir.js";
 import type { BBox } from "./geometry/rect.js";
@@ -248,28 +249,42 @@ export type StairTurn = "left" | "right" | "half" | "none";
  */
 export const EDGE_ROOM_PROBE_MM = 1;
 
+/** The end of a flight a wall may not stand across for a person to step over its edge (mm): one tread at
+ *  the going a flight is drawn with (`TREAD_GOING_MM`, `src/elements/vertical-glyphs.ts`). */
+export const END_STEP_MM = 280;
+
 /**
  * Where the room at `edge` of flight `f` is looked for: `beyond`, the point just past the middle of
  * the edge ({@link EDGE_ROOM_PROBE_MM}), where a person stands before stepping on or after stepping
  * off; `inside`, the same distance in from the edge, on the flight's own side of whatever stands
- * there; and `centre`, the flight's. Carried by a turn or a mirror onto the points of the image.
+ * there; and `centre`, the flight's. `step` is the far end of the last step at that edge
+ * ({@link END_STEP_MM}, at most half the flight), for asking what stands across it. Carried by a turn or a mirror onto the points of the image.
  */
 export function edgeRoomProbes(
   f: Pick<RVertical, "at" | "size">,
   edge: RectEdge,
-): { beyond: Point; inside: Point; centre: Point } {
+): { beyond: Point; inside: Point; step: Point; centre: Point } {
   const { x, y, w, h } = verticalRect(f);
   const mid: Point =
     edge === "top" || edge === "bottom"
       ? { x: x + w / 2, y: edge === "top" ? y : y + h }
       : { x: edge === "left" ? x : x + w, y: y + h / 2 };
   const n = SIDE_NORMAL[edge];
+  const deep = Math.min(END_STEP_MM, (edge === "top" || edge === "bottom" ? h : w) / 2);
   return {
+    step: { x: mid.x - n.x * deep, y: mid.y - n.y * deep },
     beyond: { x: mid.x + n.x * EDGE_ROOM_PROBE_MM, y: mid.y + n.y * EDGE_ROOM_PROBE_MM },
     inside: { x: mid.x - n.x * EDGE_ROOM_PROBE_MM, y: mid.y - n.y * EDGE_ROOM_PROBE_MM },
     centre: { x: x + w / 2, y: y + h / 2 },
   };
 }
+
+/** Those points in the order the room is looked for at, given the solid wall that stops the edge, if any
+ *  (`wallAtEdge`, `src/wall-band.ts`): never past the wall, nor under it. */
+export const edgeRoomPoints = (
+  { beyond, inside, centre }: ReturnType<typeof edgeRoomProbes>,
+  wall: EdgeWall | null | undefined,
+): Point[] => (wall === "over" ? [centre] : wall === "across" ? [inside, centre] : [beyond, inside, centre]);
 
 /** The side of `landing` that the rectangle `r` stands against, or null. */
 function sideAgainst(landing: BBox, r: BBox): Side | null {
