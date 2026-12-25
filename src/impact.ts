@@ -43,7 +43,9 @@
  *   matched as a multiset keyed by code, element and storey, and `unchanged_count`. The
  *   element is the one whose statement contains the diagnostic's span (its byte offsets move
  *   when `--set` changes the length of a value, so spans themselves never key); for furniture
- *   with no written id it is the statement, followed through {@link alignFurniture}. A side that
+ *   with no written id it is the statement, followed through {@link alignFurniture}; when nothing on
+ *   the storey changed but how it is written, then any statement that took one of its pieces, for the
+ *   same message ({@link furnitureSentTo}). A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -993,6 +995,8 @@ export function impactOf(
   });
   const compared = ok && "value" in elements;
   const match = compared ? alignFurniture(A, B) : undefined;
+  // Asked before the pairing below moves a private key.
+  const sentTo = match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined;
   const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS, unlisted: new Set() };
   const keeps = ok && (A.keeps || B.keeps) ? withStepMeter(0, () => keepDelta(A, B, why)) : undefined;
   const keepsOmitted = !!keeps && "signal" in keeps;
@@ -1049,6 +1053,7 @@ export function impactOf(
     B,
     ok && !keepsOmitted,
     match && new Map([...match.key, ...(openings?.moves.size ? openings.key() : [])]),
+    sentTo,
   );
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
@@ -1307,6 +1312,30 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
   rekeySide(A, moves);
   rekeySide(B, aliases);
   return { key, displayIds, pairs };
+}
+
+/** Whether the two storeys hold the same elements, every fingerprint equal, under the paired keys: the edit
+ *  changed only how they are written. */
+const sameElements = (A: Side, B: Side): boolean =>
+  A.fp.size === B.fp.size && [...A.fp].every(([id, fp]) => B.fp.get(id) === fp);
+
+/**
+ * The statements the pieces of each before-side statement went to, as {@link FurnitureMatch.key} spells
+ * them, by each piece, one that found no partner included; the pieces of one statement share one list. A loop split in two sends its
+ * pieces to both, and a finding says its statement but not which piece it is about (RM9.271). Linear in the
+ * pieces: the lists together are no longer than the pairs.
+ */
+function furnitureSentTo({ partner, groups }: FurnitureMatch["pairs"]): Map<ResolvedElement, readonly string[]> {
+  const site = (f: RFurniture): string => `${f._file ?? ""}\u0000${f.span?.start ?? f.id}`;
+  const sets = new Map<string, Set<string>>();
+  for (const [a, b] of partner) {
+    const to = sets.get(site(a));
+    if (to) to.add(`at\u0000${site(b)}`);
+    else sets.set(site(a), new Set([`at\u0000${site(b)}`]));
+  }
+  const lists = new Map([...sets].map(([from, to]) => [from, [...to]]));
+  const pieces = [...[...groups.values()].flatMap((g) => g.a), ...partner.keys()];
+  return new Map(pieces.map((a) => [a, lists.get(site(a)) ?? []]));
 }
 
 /** Give the elements in `renames` another key in every private index of one side. */
@@ -2145,24 +2174,36 @@ const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.i
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
 /** `keys` is how unnamed furniture ({@link alignFurniture}) and openings ({@link alignOpenings}) are keyed, so
- *  that a finding follows its piece through a renumbering. */
+ *  that a finding follows its piece through a renumbering. With `sentTo` ({@link furnitureSentTo}; only when the
+ *  storey's elements are the same, or a new finding could pass for an old one), a finding left over on each
+ *  side is one when both say the same and the after one is on a statement that took a piece of the before one's. */
 function diagnosticDelta(
   A: Side,
   B: Side,
   dropKeeps: boolean,
   keys?: ReadonlyMap<ResolvedElement, string>,
+  sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
 ): ImpactReport["diagnostics"] {
   // Only the lowest storeys' pieces were paired. A storey above keeps the names, and so does every
   // storey when the lowest one is not the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
-  const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> => {
+  interface Finding {
+    key: string;
+    out: ImpactDiagnostic;
+    /** The statements that took a piece of this one's; none for any other element. */
+    to: readonly string[];
+  }
+  const keyAt = (x: ImpactDiagnostic, at: string): string =>
+    `${x.channel}\u0000${x.code}\u0000${at}\u0000${x.level ?? ""}`;
+  const project = (side: Side): Finding[] => {
     const elementOf = elementReader(side.allElements);
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
         const e = elementOf(d);
         const element = e && nameOf(e).name;
-        const same = (e && (d.level === undefined || d.level === lowestOf(side)) && paired?.get(e)) || element;
+        const followed = e && (d.level === undefined || d.level === lowestOf(side)) ? paired?.get(e) : undefined;
+        const same = followed || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
@@ -2171,11 +2212,29 @@ function diagnosticDelta(
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        return { key: `${channel}\u0000${out.code}\u0000${same ?? ""}\u0000${d.level ?? ""}`, out };
+        return { key: keyAt(out, same ?? ""), out, to: (followed && e && sentTo?.get(e)) || [] };
       });
   };
-  const a = project(A);
-  const b = project(B);
+  // The findings with the fewest statements to go to are matched first. The sort is stable.
+  let a = project(A).sort((p, q) => p.to.length - q.to.length);
+  let b = project(B);
+  const says = (x: Finding, at: string): string => `${keyAt(x.out, at)}\u0000${x.out.message}`;
+  if (sentTo) {
+    // Of the findings one key holds, those that say what one on the other side says are matched first.
+    const spoken = (xs: Finding[], others: Finding[]): Finding[] => {
+      const spare = new Map<string, number>();
+      const spell = (x: Finding): string => `${x.key}\u0000${x.out.message}`;
+      for (const y of others) spare.set(spell(y), (spare.get(spell(y)) ?? 0) + 1);
+      const [first, rest]: [Finding[], Finding[]] = [[], []];
+      for (const x of xs) {
+        const n = spare.get(spell(x)) ?? 0;
+        spare.set(spell(x), n - 1);
+        (n > 0 ? first : rest).push(x);
+      }
+      return [...first, ...rest];
+    };
+    [a, b] = [spoken(a, b), spoken(b, a)];
+  }
   const count = (xs: typeof a): Map<string, number> => {
     const m = new Map<string, number>();
     for (const x of xs) m.set(x.key, (m.get(x.key) ?? 0) + 1);
@@ -2186,23 +2245,52 @@ function diagnosticDelta(
   let unchanged = 0;
   for (const [k, n] of ca) unchanged += Math.min(n, cb.get(k) ?? 0);
   /** The entries of `xs` past the other side's count of their key (the later ones). */
-  const extra = (xs: typeof a, other: Map<string, number>): ImpactDiagnostic[] => {
+  const extra = (xs: typeof a, other: Map<string, number>): Finding[] => {
     const seen = new Map<string, number>();
-    const out: ImpactDiagnostic[] = [];
+    const out: Finding[] = [];
     for (const x of xs) {
       const n = (seen.get(x.key) ?? 0) + 1;
       seen.set(x.key, n);
-      if (n > (other.get(x.key) ?? 0)) out.push(x.out);
+      if (n > (other.get(x.key) ?? 0)) out.push(x);
     }
-    return out.sort(
-      (p, q) =>
-        cmp(p.element ?? "", q.element ?? "") ||
-        cmp(p.code, q.code) ||
-        (p.level ?? 0) - (q.level ?? 0) ||
-        cmp(p.message, q.message),
-    );
+    return out;
   };
-  return { broke: extra(b, ca), healed: extra(a, cb), unchanged_count: unchanged };
+  const broke = extra(b, ca);
+  const open = new Map<string, Finding[]>();
+  for (const x of sentTo ? broke : []) {
+    const k = `${x.key}\u0000${x.out.message}`;
+    const xs = open.get(k);
+    if (xs) xs.push(x);
+    else open.set(k, [x]);
+  }
+  const matched = new Set<Finding>();
+  // How far each statement's list has been read, by code and message: no finding reads it from the start again.
+  const reached = new Map<readonly string[], Map<string, number>>();
+  const healed = extra(a, cb).filter((x) => {
+    if (x.to.length < 2) return true; // its one statement is its key
+    const marks = reached.get(x.to) ?? new Map<string, number>();
+    reached.set(x.to, marks);
+    const what = says(x, "");
+    let i = marks.get(what) ?? 0;
+    while (i < x.to.length && !open.get(says(x, x.to[i]!))?.length) i++;
+    marks.set(what, i);
+    const same = i < x.to.length ? open.get(says(x, x.to[i]!))!.pop() : undefined;
+    if (!same) return true;
+    matched.add(same);
+    unchanged++;
+    return false;
+  });
+  const sorted = (xs: Finding[]): ImpactDiagnostic[] =>
+    xs
+      .map((x) => x.out)
+      .sort(
+        (p, q) =>
+          cmp(p.element ?? "", q.element ?? "") ||
+          cmp(p.code, q.code) ||
+          (p.level ?? 0) - (q.level ?? 0) ||
+          cmp(p.message, q.message),
+      );
+  return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
 }
 
 // ---------------------------------------------------------------------------------------
