@@ -59,6 +59,7 @@ function sceneWall(w: RWall): SceneWall {
   return {
     category: w.category,
     ...(w.status !== undefined ? { status: w.status } : {}),
+    ...(w.loadBearing ? { loadBearing: true as const } : {}),
     // The derived facts the joinery reads, with none of the names (`freeCrossingCuts`).
     ...(w._derived ? { _derived: { from: w._derived.from, ...(w._derived.open ? { open: {} } : {}) } } : {}),
     thickness: w.thickness,

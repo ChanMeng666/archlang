@@ -45,6 +45,7 @@ import type { Point } from "./ast.js";
 import { facetsOf } from "./elements/facets.js";
 import { boardsFieldsUsed, boardsLegendFields, floorMaterialsUsed, hatchedWalls, hatchesUsed } from "./hatches.js";
 import { attachSceneWalls, lowerWallSet } from "./wall-lowering.js";
+import { coreBandNodes } from "./elements/wall-core-band.js";
 import { soilBandNodes } from "./elements/wall-soil-band.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import type { FacadeOpening, Side, SideGeom } from "./facade.js";
@@ -108,6 +109,7 @@ import type { BBox } from "./geometry/rect.js";
 import {
   drawnLegend,
   legendEntries,
+  drawsLoadBearing,
   measureRoomAreas,
   outdoorSchedule,
   roomScheduleFromAreas,
@@ -1592,6 +1594,11 @@ export function drawScene(
   // in the legend's: the band has no legend row (RM-D205).
   const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
   for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
+  // A `load_bearing` wall's core band (RM9.63), every annotated wall in source order, over every
+  // wall fill: an annotation's mark, which no measurement reads. A plan with none pushes nothing.
+  // Every casing before any core, so one wall's casing never breaks another's core where they meet.
+  const bands = ir.walls.flatMap((w) => (w.loadBearing ? [coreBandNodes(w, ctxFor("wall"))] : []));
+  for (const pick of [0, 1]) for (const band of bands) if (band[pick]) nodes.push(band[pick]);
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
@@ -1752,8 +1759,11 @@ export function drawScene(
             fresh,
             legendAll,
             boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+            drawsLoadBearing(ir.walls),
           ).map((e) =>
-            (e.kind === "demolished" || e.kind === "new") && wallPen !== undefined && wallPen !== theme.wallStroke
+            (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
+            wallPen !== undefined &&
+            wallPen !== theme.wallStroke
               ? { ...e, pen: wallPen }
               : e,
           ),

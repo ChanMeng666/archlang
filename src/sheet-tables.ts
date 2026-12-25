@@ -61,7 +61,7 @@ import {
   NEW_WORK_FILL,
 } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
-import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
+import { LOAD_BEARING, WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { ROUTE_KINDS, type RouteKind } from "./ast.js";
 import { ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundMaterialsUsed, groundTintUnder, outdoorAreaMm2 } from "./elements/outdoor.js";
@@ -79,6 +79,7 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.
 import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import { CORE_RATIO } from "./elements/wall-core-band.js";
 import { inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
@@ -467,10 +468,11 @@ export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
    *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
+   *  `load_bearing` the core band of a wall annotated `load_bearing` (RM9.63), as the plan draws it;
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol;
    *  `route` draws a shown route kind's line, as the plan draws it (RM9.79);
    *  `boards` draws a `floor boards` field's seams, as the plan lays them. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards" | "roof_window";
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards" | "roof_window" | "load_bearing";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
@@ -486,7 +488,7 @@ export interface LegendEntry {
   /** The route kind whose line fills the swatch (`route` entries only). */
   routeKind?: RouteKind;
   /**
-   * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
+   * The pen a `demolished`, `new` or `load_bearing` swatch is drawn in, when the walls are drawn in a pen other than
    * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
    * theme's `wallStroke`.
    */
@@ -536,7 +538,10 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    draws a `status demolish` wall (`demolished`), then one `new` row when it draws a
  *    `status new` wall (`newWalls`, card SR7.32), and neither otherwise, so a plan that writes no
  *    status keeps its legend. `hatches` are then the hatched walls' alone: a demolished wall draws
- *    no poché, and a new wall draws the solid wall pen in place of its material's.
+ *    no poché, and a new wall draws the solid wall pen in place of its material's. Then one
+ *    `load_bearing` row when the storey draws a wall annotated `load_bearing` (`loadBearing`,
+ *    RM9.63), worded as an annotation (`load-bearing (annotation only)`): the row explains the
+ *    core band and claims nothing about the wall. A plan that writes no such wall has no such row.
  * 4. **Opening kinds** — one row per window kind present, in {@link WINDOW_KINDS} order, then one
  *    for a `glazed_sliding` door, each with its own symbol: those marks say nothing to a reader
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
@@ -567,6 +572,7 @@ export function legendEntries(
   newWalls = false,
   fixtures = true,
   boards: readonly BoardsLegendField[] = [],
+  loadBearing = false,
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
@@ -584,6 +590,7 @@ export function legendEntries(
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
   if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
+  if (loadBearing) out.push({ kind: "load_bearing", key: LOAD_BEARING, name: text.word(LOAD_BEARING) });
   const present = new Set(fixtures ? furniture.map((f) => f.category) : []);
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
@@ -809,7 +816,11 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
   // A board row's name is built from its numbers (bounded by the modelling range), so it widens too.
   const longest = entries.reduce(
     (n, e) =>
-      e.kind === "opening" || e.kind === "route" || e.kind === "boards" || e.kind === "roof_window"
+      e.kind === "opening" ||
+      e.kind === "route" ||
+      e.kind === "boards" ||
+      e.kind === "roof_window" ||
+      e.kind === "load_bearing"
         ? Math.max(n, e.name.length)
         : n,
     0,
@@ -1020,7 +1031,7 @@ export function planTableRows(input: {
   legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
   zones?: readonly ZoneRef[] | undefined;
-  walls: readonly (BandWall & { material: string; hatchScale: number; hatchAngle: number; status?: string })[];
+  walls: readonly (BandWall & LegendWall)[];
   furniture: readonly RFurniture[];
   /**
    * The ground surfaces, whose materials add legend rows exactly as a wall's do.
@@ -1056,6 +1067,20 @@ export function planTableRows(input: {
   return tableBandRows(schedule, legend, Math.max(extra, outdoor));
 }
 
+/** What the legend reads of a wall: its hatch, its `status` and its `load_bearing` annotation. */
+type LegendWall = {
+  material: string;
+  hatchScale: number;
+  hatchAngle: number;
+  status?: string;
+  loadBearing?: true;
+  thickness?: number;
+};
+
+/** Does a storey draw a core band (a wall annotated `load_bearing`, RM9.63), so its legend has the row? */
+export const drawsLoadBearing = (walls: readonly { loadBearing?: true; thickness?: number }[]): boolean =>
+  walls.some((w) => w.loadBearing === true && (w.thickness ?? 1) > 0);
+
 /**
  * The LEGEND rows a resolved storey draws under `legend` (`legendAll`: `legend all`), from the IR
  * alone, or null when it draws no legend table ({@link drawnLegend}). {@link planTableRows} counts
@@ -1064,7 +1089,7 @@ export function planTableRows(input: {
 export function planLegend(input: {
   legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
-  walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
+  walls: readonly LegendWall[];
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
@@ -1087,6 +1112,7 @@ export function planLegend(input: {
       hatched.length < standing.length,
       all,
       boardsLegendFields(input.rooms),
+      drawsLoadBearing(input.walls),
     ),
     all,
   );
@@ -1843,6 +1869,24 @@ function legendNodes(
         prim: { t: "polygon", pts: loop },
         paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
         lineType: "dashed",
+      });
+    } else if (e.kind === "load_bearing") {
+      // A wall as the plan draws an annotated one: its outline, and the core band along its middle.
+      const half = (box.h * CORE_RATIO) / 2;
+      const mid = box.y + box.h / 2;
+      d.frame(box.x, box.y, box.w, box.h);
+      out.push({
+        layer: "annotations",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: box.x, y: mid - half },
+            { x: box.x + box.w, y: mid - half },
+            { x: box.x + box.w, y: mid + half },
+            { x: box.x, y: mid + half },
+          ],
+        },
+        paint: { fill: e.pen ?? theme.wallStroke },
       });
     } else if (e.kind === "new") {
       // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it

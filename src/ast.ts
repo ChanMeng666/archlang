@@ -139,6 +139,13 @@ export interface WallNode extends NodeBase {
    * side (`E_RETAINING_SIDE` otherwise, and on a `between`/`around` wall).
    */
   retaining?: { side: RetainingSide; span: Span };
+  /**
+   * `load_bearing` (RM9.63): the author's annotation that this wall is load-bearing, written once
+   * anywhere among the head clauses. An annotation only, not a structural check: the compiler
+   * infers nothing from it, and `describe()` and `lint()` never read it. The wall draws a core band,
+   * the legend gains a row, and a DXF files it on its own layer on request. Absent unless written.
+   */
+  loadBearing?: true;
   /** Whether the polyline closes back to its first vertex. */
   closed: boolean;
   /**

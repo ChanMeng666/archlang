@@ -177,14 +177,15 @@ export function hatchDetail(a: RWall, b: RWall): string {
   ].join("; ");
 }
 
-/** What a wall is said to be, where it changed (RM9.491): its category, `status` and the side `retaining`
- *  names. A wall with no `status` is `existing`. Empty when nothing did. */
+/** What a wall is said to be, where it changed (RM9.491): its category, `status`, the side `retaining`
+ *  names and whether `load_bearing` is written (an annotation, RM9.63). A wall with no `status` is `existing`. Empty when nothing did. */
 export function wallWordsDetail(a: RWall, b: RWall): string {
   const said = (what: string, p: string, q: string) => (p === q ? [] : [`${what} ${p} → ${q}`]);
   return [
     ...said("category", a.category, b.category),
     ...said("status", a.status ?? "existing", b.status ?? "existing"),
     ...said("retaining", a.retaining ?? "none", b.retaining ?? "none"),
+    ...said("load_bearing", a.loadBearing ? "written" : "none", b.loadBearing ? "written" : "none"),
   ].join("; ");
 }
 

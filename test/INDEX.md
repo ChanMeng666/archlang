@@ -511,6 +511,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lint.test.ts` — lint — clean plans; lint — rules fire on the right violation; lint — architectural-soundness rules (v1.1); lint — configurable ruleset; lint — W_NO_ENTRANCE ask… Imports `src/index.ts`.
 - `test/llm-spec-drift.test.ts` — Drift guard for `spec.llm.md` (the one-prompt agent spec). Imports `src/ast.ts`, `src/error-catalog.ts`, `src/grammar/tokens.ts`, `src/manifest.ts`.
 - `test/llms-full-drift.test.ts` — Drift guard for `llms-full.txt` (the bundled full agent context). Imports `src/error-catalog.ts`, `src/manifest.ts`.
+- `test/load-bearing-byte-identity.test.ts` — `wall … load_bearing` (RM9.63, RM-D163): the byte-identity law. Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/load-bearing-law.ts`, `test/tables/load-bearing-plans.ts`.
+- `test/load-bearing.test.ts` — `wall … load_bearing` (RM9.63, RM-D163): an annotation the author writes on a wall, never a structural check. Imports `src/elements/wall-core-band.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/sheet-text.ts`.
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
 - `test/lock-relabel.test.ts` — RM9.455: a new label neither breaks a lock nor hides another change from it. Imports `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/lock-wall-words.test.ts` — What a lock reads of a wall besides its place, and which rows of a comparison pair openings by a number that says nothing (card RM9.491). Imports `src/index.ts`.
@@ -906,6 +908,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/keep-weak-law.ts` — imports `src/cli/commands-analyze.ts`, `src/cli/io.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`, `test/helpers/impact-coverage.ts`, `test/helpers/validate-json-run.ts`.
 - `test/helpers/law-digest.ts` — imports `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/legend-all-law.ts` — imports `src/world.ts`, `test/helpers/digest.ts`.
+- `test/helpers/load-bearing-law.ts` — imports `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/net-area-oracle.ts` — imports `src/ast.ts`, `src/geometry/band.ts`, `src/geometry/polygon.ts`, `src/ir.ts`.
 - `test/helpers/new-families-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/opening-head-law.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`.
@@ -950,6 +953,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/id-deltas.ts` — imports `src/index.ts`.
+- `test/tables/load-bearing-plans.ts` — imports `test/helpers/corpus.ts`, `test/helpers/law-digest.ts`.
 - `test/tables/retaining-plans.ts` — imports `test/helpers/corpus.ts`, `test/helpers/law-digest.ts`, `test/helpers/rectilinear-rooms-law.ts`, `test/tables/arc-openings-plans.ts`, `test/tables/corner-window-plans.ts`, `test/tables/datum-ground-plans.ts`, `test/tables/floor-materials-plans.ts`, `test/tables/furniture-relations-plans.ts`, `test/tables/gaps-plans.ts`, `test/tables/open-crossing-plans.ts`, `test/tables/openings-between-plans.ts`, `test/tables/rectilinear-rooms-plans.ts`, `test/tables/segment-select-plans.ts`, `test/tables/setting-repeated-plans.ts`, `test/tables/shared-grid-plans.ts`, `test/tables/sheet-text-plans.ts`, `test/tables/site-datum-plans.ts`, `test/tables/site-street-optional-plans.ts`, `test/tables/slab-clear-plans.ts`, `test/tables/swing-building-plans.ts`, `test/tables/void-rail-plans.ts`, `test/tables/wall-between-around-plans.ts`, `test/tables/walls-from-rooms-plans.ts`, `test/tables/window-kinds-plans.ts`.
 - `test/tables/ring-by-roof-plans.ts` — imports `test/tables/roof-storeys-plans.ts`, `test/tables/room-past-roof-plans.ts`.
 - `test/tables/roof-dormer-plans.ts` — imports `test/helpers/law-digest.ts`.

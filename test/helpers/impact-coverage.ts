@@ -24,6 +24,7 @@ export const WALLS_NOT_READ = [
   "wall.category",
   "wall.demolished",
   "wall.height",
+  "wall.load_bearing",
   "wall.material",
   "wall.retaining",
   "wall.status",

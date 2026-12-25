@@ -65,6 +65,7 @@ import {
   TITLE_FIELDS,
   WALL_STATUSES,
   RETAINING_SIDES,
+  LOAD_BEARING,
   ROOF_EDGE_WORDS,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
@@ -520,7 +521,7 @@ function rules(): [string, string][] {
     // ---- elements --------------------------------------------------------
     [
       "wall-stmt",
-      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ws wall-body | ws wall-relation )`,
+      `"wall" rws id-opt ident rws id-after "thickness" ws expr ( ws wall-material )? ( ws "height" ws expr )? ( ws wall-status )? ( ( ws wall-retaining )? ( ws "${LOAD_BEARING}" )? ws wall-body | ( ws "${LOAD_BEARING}" )? ws wall-relation )`,
     ],
     // `status existing|demolish|new` (B3a): after `height`, before the body, as the parser reads it.
     ["wall-status", `"status" rws ( ${litAlt(WALL_STATUSES)} )`],

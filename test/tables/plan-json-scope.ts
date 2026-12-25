@@ -106,6 +106,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     dropped: ["wall retaining"],
     note: "BW15.4: the wall travels; its annotation, which the document has no field for, does not",
   },
+  {
+    form: "wall … load_bearing",
+    status: "partial",
+    dropped: ["wall load_bearing"],
+    note: "RM9.63: the wall travels; its annotation, which the document has no field for, does not",
+  },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
   {
     form: "wall … between|around (a relational wall)",

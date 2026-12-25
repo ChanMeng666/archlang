@@ -540,6 +540,7 @@ export type PlanJsonDroppedClause =
   | "keep"
   | "poche hatch"
   | "wall retaining"
+  | "wall load_bearing"
   | "door landing"
   | "opening host"
   | "dim radius"
@@ -619,6 +620,9 @@ function droppedFromStorey(
   // `retaining left|right` (BW15.4): an annotation the document has no field for.
   const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
   add("wall retaining", retained.length, retained);
+  // `load_bearing` (RM9.63): the same, an annotation the document has no field for.
+  const marked = walls.filter((w) => w.loadBearing).map((w) => w.id);
+  add("wall load_bearing", marked.length, marked);
   // A door `on <stair>.landing`: the document lists the stair's landings (`verticals`), and has no
   // field for the door's link to one, so the door comes back on the floor.
   const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);

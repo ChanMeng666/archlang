@@ -64,6 +64,8 @@ export const SHEET_WORDS = {
   legend: "LEGEND",
   demolished: "demolished",
   new: "new",
+  // RM9.63: the row is worded as an annotation, never as a structural statement.
+  load_bearing: "load-bearing (annotation only)",
   floor: "floor",
   notes: "NOTES",
   area_basis: "Room areas net of walls (* room outline)",
