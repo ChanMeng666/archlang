@@ -450,7 +450,14 @@ const STRICT_FLAG: ManifestFlag = {
   description: "advisory warnings fail too (exit 2)",
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
-  ...COMPILE_FLAGS,
+  ...COMPILE_FLAGS.map((f) =>
+    f === JSON_FLAG
+      ? {
+          ...f,
+          description: `${f.description}; --json=brief (with the equals sign) leaves out \`summary\`, the plan's facts`,
+        }
+      : f,
+  ),
   combineLevelsFlag("one SVG or PNG", "--level, --view or another format"),
   VIEW_FLAG,
   {
@@ -478,6 +485,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",
         note: "render to the named file; structured result on stdout",
+      },
+      {
+        cmd: "archlang compile plan.arch -o plan.svg --json=brief",
+        note: "the same without `summary`: did it compile, what was written, the diagnostics",
       },
       {
         cmd: "archlang compile plan.arch --json",
@@ -1228,6 +1239,24 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "doctor",
+    summary: "report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills",
+    flags: [
+      {
+        flag: "--check-updates",
+        description: "also look up the latest published version online; without it nothing goes online",
+      },
+      JSON_FLAG,
+    ],
+    input: "none",
+    output:
+      "{ ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing",
+    examples: [
+      { cmd: "archlang doctor", note: "why PNG or PDF output does not work here, and the command that fixes it" },
+      { cmd: "archlang doctor --check-updates --json", note: "the same as data, with the latest published version" },
+    ],
+  },
+  {
     name: "spec",
     summary: "print the one-prompt language spec (spec.llm.md)",
     flags: [JSON_FLAG],
@@ -1261,8 +1290,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "new",
     aliases: ["init"],
-    summary: "scaffold a starter .arch",
+    summary: "scaffold a starter .arch, or copy a shipped example",
     flags: [
+      {
+        flag: "--template",
+        arg: "<name>",
+        description: "write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names)",
+      },
+      { flag: "--list", description: "print the template names, each with its plan's name; writes nothing" },
       {
         flag: "--out",
         alias: "-o",
@@ -1274,10 +1309,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "none",
-    output: "starter source",
+    output:
+      "the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list",
     examples: [
       { cmd: "archlang new --json", note: "get the starter plan as a `template` string, writing nothing" },
       { cmd: "archlang new -o plan.arch", note: "scaffold a starter file to edit" },
+      {
+        cmd: "archlang new --template remodel -o plan.arch",
+        note: "start a remodel: walls that come out are dashed, new ones solid",
+      },
     ],
   },
   {

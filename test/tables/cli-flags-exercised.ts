@@ -226,6 +226,8 @@ export const EXERCISED: Record<string, string> = {
   "context --for": "test/spec-reference.test.ts",
   "context --json": "test/cli-context.test.ts",
   "new --out": "test/cli-flag-matrix.test.ts",
+  "new --template": "test/cli-new-template.test.ts",
+  "new --list": "test/cli-new-template.test.ts",
   "new --force": "test/cli-flag-matrix.test.ts",
   "new --json": "test/cli-flag-matrix.test.ts",
   "new --quiet": "test/cli-flag-matrix.test.ts",
@@ -234,5 +236,7 @@ export const EXERCISED: Record<string, string> = {
   "import --out": "test/cli-flag-matrix.test.ts",
   "import --json": "test/cli-flag-matrix.test.ts",
   "import --quiet": "test/cli-flag-matrix.test.ts",
+  "doctor --check-updates": "test/cli-doctor.test.ts",
+  "doctor --json": "test/cli-doctor.test.ts",
   "explain --json": "test/cli.test.ts",
 };

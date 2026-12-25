@@ -571,6 +571,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `combine-levels.ts` | `compile`/`preview --combine-levels` (card RM9.346): every storey of a multi-storey plan in ONE picture, so a reader sees how the floors relate without joining the per-storey files. | none |
 | `commands-analyze.ts` | The analysis commands — `describe`, `validate` (incl. `--graph`/`--intent`), `lint`, and `score`. Render-free: they resolve/lint the plan and report facts or gate on an intent contract. Split out of the former monolithic `src/cli.ts`… | none |
 | `commands-author.ts` | The authoring/transform commands — `ast`, `complete`, `fmt`, `repair`, `fix`, `finish`, `suggest`. They parse/format/correct source (the syntactic `fix` and the geometric `repair` are a hard boundary; see ADR 0006/0011). Split out of the… | none |
+| `commands-doctor.ts` | `archlang doctor`: what this install can do, read-only (backlog U.15). It reports the Node version, the optional PNG and PDF backends, the fonts, which program `archlang` and `arch` run from the PATH, the installed MCP shim, and installed… | none |
 | `commands-edit.ts` | `edit` — change one room's width by replacing one number, through the library's `edit()` (card AF13), and hand the new source back. It never writes a file and takes no flag that would: whoever holds the plan decides whether to keep the… | none |
 | `commands-import.ts` | `import` — a plan in another tool's format, as `.arch` source. One format today: `--from openplan3d` (an OpenPlan3D web project or prepared RoomPlan interchange JSON), converted by the core's pure `openPlan3dToArch()`. This file only… | none |
 | `commands-meta.ts` | The metadata / info commands — `manifest`, `spec`, `context`, `new`, `explain`. They print the CLI's own surface (manifest), the shipped language docs (spec / context), scaffold a starter plan (new), or look up an error code (explain).… | none |
@@ -587,6 +588,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `share-codec.web.mjs` | The Web-standard decoder of the playground's `#z=` share payload, beside the Node one in `share-codec.mjs`: `#z=<base64url(deflate-raw(utf8))>`, read with `DecompressionStream` and `atob` instead of `zlib` and `Buffer`, so a runtime with… | none |
 | `source-hash.ts` | The write-back revision guard, `--expected-hash <sha256>` (card CR5). | none |
 | `summary.ts` | The one-line summary `lint` and `validate` open with (plan-soundness PS7.6): the count and the codes, first in the text report and first key of the JSON, so a reader who cuts the output short (`head -c`, a 200-byte tool preview) still… | none |
+| `templates.ts` | The plans `archlang new --template` can write (backlog U.16): the built-in starter, and the example plans the package ships, copied as they are. No template is written by hand here, so one can never fall behind the example it is. | none |
 
 ## `src/describe/`
 
