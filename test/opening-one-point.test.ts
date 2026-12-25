@@ -10,7 +10,7 @@ import { edgeStart } from "../src/geometry/band.js";
 import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
 import type { RDoor, ROpening, RWindow } from "../src/ir.js";
 import { resolvePlan } from "../src/analyze.js";
-import { joinWallSet } from "../src/wall-lowering.js";
+import { joinWallSet } from "../src/wall-join.js";
 
 const KINDS = ["door", "window", "opening"] as const;
 type Hosted = RDoor | RWindow | ROpening;

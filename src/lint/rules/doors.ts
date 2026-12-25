@@ -11,17 +11,18 @@ import { det } from "../../algebra/d4.js";
 import { CLI_NAME } from "../../command-name.js";
 import {
   type AccessEdge,
-  activeLeafWidth,
   connectorClearWidth,
   DEFAULT_CLEAR_ALLOWANCE_MM,
   EXTERIOR_NODE,
   pointInRoomBox,
   rectOf,
 } from "../../analyze.js";
+import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
+import { fixesFrom } from "../../fix-producers.js";
+import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
 import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import {
@@ -31,7 +32,8 @@ import {
   swingsCollideAsIndependent,
 } from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
-import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
+import { type BBox, rectsOverlap } from "../../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
 import type { RDoor, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
@@ -44,7 +46,7 @@ import { inLineRunOf } from "../in-line-run.js";
 import { unfitForAll } from "../fix-for-all.js";
 import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
-import { sameStanding } from "../../vertical.js";
+import { sameStanding } from "../../vertical-reach.js";
 import { pairAllowance } from "../plan-steps.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
