@@ -8,6 +8,7 @@
 
 import { TERRAIN_PART } from "../materials.js";
 import { type ReplayEvent, type ReplayState, stateAt } from "./timeline.js";
+import { maxOf } from "../many.js";
 
 export type Vec3 = [number, number, number];
 
@@ -196,7 +197,7 @@ export const settledLift = (lift: number | undefined, settle: number): number =>
 
 /** How many camera stops the rise has: one per storey of the event table (one storey: one). */
 export const stopCount = (events: readonly ReplayEvent[]): number =>
-  Math.max(1, ...events.map((e) => (e.storey ?? 0) + 1));
+  Math.max(1, maxOf(events.map((e) => (e.storey ?? 0) + 1)));
 
 /** The perspective camera's lens at the start of the dolly (a near-orthographic top-down view). */
 export const START_FOV = 1.5;

@@ -41,7 +41,7 @@ import {
   type BBox,
   type RoomBox,
 } from "../analyze.js";
-import { edgeConnector, pairSpan } from "./door-pairs.js";
+import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pairs.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -174,6 +174,8 @@ export interface NavGrid {
    *  share lists both). Bookkeeping only — nothing measured reads it; `roomBottlenecks`
    *  reports it so a caller can tell which doorways a walk passed. */
   openedBy?: Map<number, string[]>;
+  /** 1 on a floor cell furniture closes ({@link seedCells}). Absent on a hand-built grid. */
+  floorEroded?: Uint8Array;
 }
 
 /**
@@ -200,7 +202,8 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * doorway's width on a cell nowhere near the doorway (hillside-villa's landing: `d_en2_corr`'s
  * 640 on the passage under the flight). The walk still crosses the wall band, eroded or not:
  * a halo reaching through a wall from furniture in the next room does not stand in the
- * doorway. A front door's seed is read without it (`null`), as it always was.
+ * doorway. A front door's seed is read without it (`null`), as it always was; what is left of an
+ * unequal pair of leaves there is read with it.
  *
  * The walk starts from EVERY cell whose closed square holds `at` ({@link axisCells}): one
  * cell for a point strictly inside a cell, and then the set is the single cell the walk
@@ -651,7 +654,7 @@ function nearestPairs(g: NavGrid, as: readonly number[], bs: readonly number[]):
  * Threshold points to try across one connector's opening: its centre **first** (so any
  * plan whose thresholds already carve is unaffected), then alternating outward along the
  * wall in whole cells, bounded by `clear`, the width a walk may use: the connector's own clear
- * width, or a hand-written pair of leaves' whole span ({@link pairSpan}, RM1.3c).
+ * width, or two leaves' whole span ({@link pairSpan}, RM1.3c; {@link doubleSpan}).
  *
  * A connector is a WIDTH, not a point. While the cell was scale-relative that made no
  * difference — the opening was about one cell wide — but at a real resolution a 4 m
@@ -702,6 +705,31 @@ function thresholdPoints(
     out.push(spansX ? { x: at.x - d, y: at.y } : { x: at.x, y: at.y - d });
   }
   return out;
+}
+
+/**
+ * Can the grid tell how much of a leaf furniture leaves? A cell over half the body's radius (a plan past
+ * 5,625 m²) is too coarse to: standing places are then a cell apart with nothing between them, and an
+ * unequal pair of leaves is read as its wider leaf, furniture or none (RM9.519).
+ */
+const readsLeaves = (g: NavGrid): boolean => g.cell <= DEFAULT_BODY_RADIUS_MM / 2;
+
+/**
+ * Is a cell's centre inside a doorway `width` wide about `pts[0]`, along the way `pts`
+ * ({@link thresholdPoints}) run? A polygon room is seeded by the nearest free cells in any direction
+ * ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
+ * (RM9.519).
+ */
+function inDoorway(g: NavGrid, pts: readonly Point[], width: number): (k: number) => boolean {
+  const [at, next] = pts;
+  if (!at || !next) return () => true;
+  const dx = next.x - at.x;
+  const dy = next.y - at.y;
+  const half = (width / 2 + 1e-6) * Math.hypot(dx, dy);
+  return (k) => {
+    const c = centreOf(g, k);
+    return Math.abs((c.x - at.x) * dx + (c.y - at.y) * dy) <= half;
+  };
 }
 
 /**
@@ -770,46 +798,6 @@ export function bfsNearest(
     }
   }
   return { dist, parent, from };
-}
-
-/**
- * Cells reachable on the walkable grid from ANY of `sources` — one 4-connected
- * multi-source flood, not `sources.length` separate BFSs — the `BOOLEAN` closure of
- * {@link bfsNearest}. Used for the blocked/unmeasured verdicts: is this room
- * walkable-into from some front door?
- *
- * @internal Exported for `test/path-algebra.test.ts` (the `BOOLEAN` closure).
- */
-export function reachableFromAny(g: NavGrid, sources: number[]): Uint8Array {
-  const seen = new Uint8Array(g.nx * g.ny);
-  const queue: number[] = [];
-  for (const s of sources) {
-    if (s >= 0 && g.free[s] && !seen[s]) {
-      seen[s] = 1;
-      queue.push(s);
-    }
-  }
-  const nb4 = new Int32Array(4);
-  for (let h = 0; h < queue.length; h++) {
-    for (let i = 0, m = neighbours4(queue[h]!, g.nx, g.ny, nb4); i < m; i++) {
-      const nb = nb4[i]!;
-      if (g.free[nb] && !seen[nb]) {
-        seen[nb] = 1;
-        queue.push(nb);
-      }
-    }
-  }
-  return seen;
-}
-
-/** Per-room maximum of a per-cell value over each room's cells — its FLOOR, `roomCells`
- *  (−Infinity when a room has no reached cell). Reads a room's *best* (widest) route in. */
-export function perRoomMax(roomCells: readonly (readonly number[])[], vals: Float64Array): Float64Array {
-  const out = new Float64Array(roomCells.length).fill(-Infinity);
-  roomCells.forEach((cells, ri) => {
-    for (const k of cells) if (vals[k]! > out[ri]!) out[ri] = vals[k]!;
-  });
-  return out;
 }
 
 /**
@@ -1170,6 +1158,12 @@ function buildGrid(
     clear: number;
     /** The width its threshold is probed across, where wider than `clear`: a pair of leaves' whole span. */
     span?: number;
+    /** The width it is probed across where furniture leaves less than `clear` of its middle: a `double` door's whole span. */
+    beside?: number;
+    /** The whole doorway of two leaves, which `span` and `beside` are clear widths of. */
+    doorway?: number;
+    /** An unequal pair's narrower leaf, whose clear width is less than `clear`. */
+    narrower?: NarrowerLeaf;
     bandMm: number;
     hostAlongX?: boolean;
   }>,
@@ -1301,6 +1295,17 @@ function buildGrid(
   const floorEroded = new Uint8Array(nx * ny);
   for (let k = 0; k < eroded.length; k++) if (eroded[k] && !wallCell[k]) floorEroded[k] = 1;
 
+  // Clearance comes from distance to FURNITURE, not to walls: inside a room you walk
+  // freely, so only a furniture pinch (or a doorway) narrows the way. Seed a
+  // 4-connected distance transform from the furniture-eroded cells; the hop count is a
+  // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
+  // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
+  // so it never sets the bottleneck — only doors and furniture gaps do.
+  const BIG = W + H;
+  const D = distanceTransform4(nx, ny, furnObstacle);
+  /** The clearance of a cell the furniture leaves free. */
+  const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
+
   // Stitch: carve a threshold through the wall band at each internal connector,
   // recording the connector's clear width at the (grid-degenerate) carved cells.
   const clearAt = new Map<number, number>();
@@ -1328,25 +1333,26 @@ function buildGrid(
     // column either side of it, and pairing a column with the OTHER side's other column
     // would run an L along a row inside a room, stamping the doorway's width over cells
     // whose clearance is a furniture pinch.
-    const pathsAt = (at: Point): number[][] => {
-      const as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
-      const bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
-      const out: number[][] = [];
+    const pathsAt = (at: Point, within?: (k: number) => boolean): Array<{ from: number; cells: number[] }> => {
+      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
+      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
+      if (within) [as, bs] = [as.filter(within), bs.filter(within)];
+      const out: Array<{ from: number; cells: number[] }> = [];
       for (const [a, b] of nearestPairs(g, as, bs)) {
         const xy = carvePath(g, eroded, a, b, true);
-        if (xy) out.push(xy);
+        if (xy) out.push({ from: a, cells: xy });
         // The two runs coincide when the seeds share a row or a column.
         if (a % g.nx === b % g.nx || Math.floor(a / g.nx) === Math.floor(b / g.nx)) continue;
         const yx = carvePath(g, eroded, a, b, false);
-        if (yx) out.push(yx);
+        if (yx) out.push({ from: a, cells: yx });
       }
       return out;
     };
-    const apply = (path: number[]): void => {
+    const apply = (path: number[], clear: number): void => {
       for (const k of path) {
         g.free[k] = 1;
         if (!wasFree[k]) {
-          clearAt.set(k, Math.min(clearAt.get(k) ?? Infinity, c.clear));
+          clearAt.set(k, Math.min(clearAt.get(k) ?? Infinity, clear));
           if (c.id !== undefined) {
             const by = openedBy.get(k);
             if (!by) openedBy.set(k, [c.id]);
@@ -1364,27 +1370,36 @@ function buildGrid(
     // plan with MORE furniture measured WIDER (1500 mm of gap
     // read 700 mm and 1100 mm of gap read 840). A connector is a width, not a point, and
     // which part of it a route may use cannot depend on the phase of its midpoint.
-    const points = thresholdPoints(g, c.at, rects[ai]!, c.span ?? c.clear, tol, c.hostAlongX);
-    for (const pt of points) {
-      const ps = pathsAt(pt);
-      for (const p of ps) apply(p);
-      if (ps.length > 0) {
+    const across = (width: number) => thresholdPoints(g, c.at, rects[ai]!, width, tol, c.hostAlongX);
+    // Two leaves are walked inside their doorway; a `double`'s middle as any door's is.
+    const pts = across(c.span ?? c.clear);
+    const pair = c.span !== undefined ? inDoorway(g, pts, c.doorway!) : undefined;
+    const ways = pts.map((pt) => pathsAt(pt, pair));
+    // A `double` door is one leaf's width about its middle while that much is left there. Where furniture
+    // leaves less, the walk looks for the rest of the door: either leaf is a way through (RM9.519).
+    const left = maxOf([0, ...ways.flat().map((p) => Math.min(clearanceOf(p.from), clearanceOf(p.cells.at(-1)!)))]);
+    if (c.beside !== undefined && left < c.clear) {
+      const wider = across(c.beside);
+      const within = inDoorway(g, wider, c.doorway!);
+      for (const pt of wider.slice(ways.length)) ways.push(pathsAt(pt, within));
+    }
+    // An unequal pair is its wider leaf's width while that leaf is a way through, on both sides of the
+    // wall; where only the narrower one is, the doorway is that one's.
+    const spots = (end: 0 | -1): Point[] => ways.flat().map((p) => centreOf(g, end === 0 ? p.from : p.cells.at(-1)!));
+    const own =
+      c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
+    const clear = own ? c.narrower!.clear : c.clear;
+    for (const paths of ways) {
+      for (const p of paths) apply(p.cells, clear);
+      if (paths.length > 0) {
         carved.add(ai);
         carved.add(bi);
       }
     }
   }
 
-  // Clearance comes from distance to FURNITURE, not to walls: inside a room you walk
-  // freely, so only a furniture pinch (or a doorway) narrows the way. Seed a
-  // 4-connected distance transform from the furniture-eroded cells; the hop count is a
-  // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
-  // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
-  // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = W + H;
-  const D = distanceTransform4(nx, ny, furnObstacle);
   for (let k = 0; k < free.length; k++) {
-    g.clearMm[k] = free[k] ? (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG) : 0;
+    g.clearMm[k] = free[k] ? clearanceOf(k) : 0;
   }
   // A carved doorway is a slit the whole path must cross; its real clearance is the
   // connector's modeled clear width, so stamp that over the cells the carve OPENED — the
@@ -1413,6 +1428,7 @@ function buildGrid(
   for (let k = 0; k < free.length; k++) if (free[k] && !wasFree[k]) opened[k] = 1;
   g.opened = opened;
   g.openedBy = openedBy;
+  g.floorEroded = floorEroded;
 
   return g;
 }
@@ -1621,6 +1637,9 @@ export function buildNav(
       between: e.between,
       clear: e.estimatedClearWidth,
       span: pairSpan(e, connectorById),
+      beside: doubleSpan(e, connectorById),
+      doorway: e.nominalWidth,
+      narrower: narrowerLeaf(e, connectorById),
       bandMm: bandOf(e.hostWallId),
       hostAlongX: alongXById.get(e.doorId),
       id: e.doorId,
@@ -1730,20 +1749,40 @@ export function buildNav(
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
     let ks = foot && feet.get(foot.run);
+    let clear = edge?.estimatedClearWidth;
     if (!ks) {
       ks = foot
         ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
         : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
-      // A fixture before the middle of a pair of leaves leaves the rest of them: the walk starts
-      // at the nearest open point of the pair, on both sides where they are equally near.
-      const span = ks.length === 0 && edge ? pairSpan(edge, connectorById) : undefined;
+      // A fixture before the middle of two leaves leaves the rest of them: the walk starts
+      // at the nearest open point of the two, on both sides where they are equally near.
+      const span =
+        ks.length === 0 && edge ? (pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById)) : undefined;
+      /** The seeds of each point across the leaves, inside the doorway; `floor` seals as a threshold's do. */
+      const across = (width: number, floor: Uint8Array | null): number[][] => {
+        const pts = thresholdPoints(g, at, rects[ri]!, width, tol, alongXById.get(id));
+        const within = inDoorway(g, pts, edge!.nominalWidth);
+        return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId), floor).filter(within));
+      };
       if (span !== undefined) {
-        const pts = thresholdPoints(g, at, rects[ri]!, span, tol, alongXById.get(id));
-        for (let i = 1; i < pts.length && ks.length === 0; i += 2) {
-          const near = pts
-            .slice(i, i + 2)
-            .flatMap((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge?.hostWallId)));
-          ks = [...new Set(near)].sort((a, b) => a - b);
+        const open = across(span, null);
+        for (let i = 1; i < open.length && ks.length === 0; i += 2)
+          ks = [...new Set(open.slice(i, i + 2).flat())].sort((a, b) => a - b);
+      }
+      // An unequal pair of which furniture leaves only the narrower leaf: the walk starts there, at that
+      // leaf's width.
+      const narrower = edge && (readsLeaves(g) ? narrowerLeaf(edge, connectorById) : undefined);
+      if (narrower) {
+        const open = across(pairSpan(edge, connectorById)!, g.floorEroded ?? null);
+        if (
+          narrower.isLeft(
+            open.flat().map((k) => centreOf(g, k)),
+            bodyRadius,
+          )
+        ) {
+          const before = open.map((o) => o.filter((k) => narrower.isLeft([centreOf(g, k)], bodyRadius)));
+          ks = before.find((o) => o.length > 0)!;
+          clear = narrower.clear;
         }
       }
       if (foot) feet.set(foot.run, ks);
@@ -1754,7 +1793,6 @@ export function buildNav(
     for (const k of ks) {
       // A doorway in the outer wall has no exterior cells to carve, so its inner seed
       // reads a degenerate 1-cell width; stamp the connector's own clear width there.
-      const clear = edge?.estimatedClearWidth;
       if (clear !== undefined) g.clearMm[k] = clear;
       sources.push(k);
       sourceIds.push(id);

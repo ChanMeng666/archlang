@@ -70,7 +70,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "zone", status: "dropped", dropped: ["zone"], note: "its rooms travel" },
   { form: "keep", status: "dropped", dropped: ["keep"], note: "ADR 0033; plan-soundness PS4.10 would carry them" },
-  { form: "let, for, if, while, set, assignment", status: "by-result", note: "the elements they make" },
+  { form: "let, for, if … else, while, set, assignment", status: "by-result", note: "the elements they make" },
   { form: "strip", status: "by-result", note: "the rooms it expands to" },
   {
     form: "component + place",
@@ -135,9 +135,10 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "opening at (x,y)", status: "round-trips", note: "an `open between` opening travels as its clause" },
   {
-    form: "door|window|opening on <wall> at <pos>",
-    status: "by-result",
-    note: "its resolved centre (`x`/`y`) and the host wall's category: a hint that quotes the placement quotes `at (x, y)`",
+    form: "door|window|opening on <wall> at <pos> | at (x,y) wall <id>",
+    status: "partial",
+    dropped: ["opening host"],
+    note: "its resolved centre (`x`/`y`) and the host wall's category; reported only where that finds another wall, in a carried instance's body too. The form alone is not: a hint that quotes the placement quotes `at (x, y)`, the clause the way back has",
   },
   {
     form: "door|window|opening between A and B | on <room>.<edge>",
@@ -162,8 +163,17 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   },
   { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
   { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },
-  { form: "dim radius", status: "by-result", note: "its resolved two ends and text; the law fixtures hold the bytes" },
-  { form: "dim diameter", status: "by-result", note: "its resolved two ends and text; its room is a `circle`" },
+  {
+    form: "dim radius",
+    status: "partial",
+    dropped: ["dim radius"],
+    note: "its resolved two ends and text; the law fixtures hold the bytes. Under `dims auto` (but `walls`) the arc's own leader is drawn beside it on the way back, which is what is reported",
+  },
+  {
+    form: "dim diameter",
+    status: "by-result",
+    note: "its resolved two ends and text, drawn once with or without `dims auto`; the room it measures is a `circle`, reported as such",
+  },
   {
     form: "column",
     status: "partial",
@@ -182,11 +192,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     dropped: ["fence order"],
     note: "`fences[]` (RM3.1, PS0.21), after the furniture and columns: a fence written before one comes back after",
   },
-  { form: "stair", status: "dropped", dropped: ["stair"], note: "vertical circulation is not projected" },
-  { form: "elevator", status: "dropped", dropped: ["elevator"], note: "vertical circulation is not projected" },
-  { form: "escalator", status: "dropped", dropped: ["escalator"], note: "vertical circulation is not projected" },
+  { form: "stair", status: "dropped", dropped: ["stair"], note: "listed output-only (`verticals`, RM9.12)" },
+  { form: "elevator", status: "dropped", dropped: ["elevator"], note: "listed output-only (`verticals`, RM9.12)" },
+  { form: "escalator", status: "dropped", dropped: ["escalator"], note: "listed output-only (`verticals`, RM9.12)" },
   { form: "roof", status: "dropped", dropped: ["roof"], note: "drawing-only" },
-  { form: "void", status: "dropped", dropped: ["void"], note: "not projected" },
+  { form: "void", status: "dropped", dropped: ["void"], note: "listed output-only (`voids`, RM9.12)" },
   { form: "section", status: "dropped", dropped: ["section"], note: "a drawing mark (RM6.1)" },
   { form: "route", status: "dropped", dropped: ["route"], note: "not projected, nor `show route` (RM9.79)" },
   {

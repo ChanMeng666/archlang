@@ -27,6 +27,7 @@ import type {
 } from "./types.js";
 import { Validator, validatePlanJson } from "./from-json.js";
 import { num, q } from "./source-tokens.js";
+import { noteUnknownKeys } from "./unknown-keys.js";
 
 const idAttr = (id: string | undefined): string => (id ? `id=${id} ` : "");
 
@@ -320,12 +321,14 @@ function emitFurniture(f: FurnitureJson): string {
 
 /**
  * Validate `json` and emit the canonical `.arch` source it represents (no throw).
- * On a shape/kind error, `source` is absent and `diagnostics` names the JSON path.
+ * On a shape/kind error, `source` is absent and `diagnostics` names the JSON path. A key the format
+ * does not have is ignored and named by a `W_JSON_UNKNOWN_KEY` warning, with or without a `source`.
  * Exposed so tools can offer a JSON → `.arch` conversion.
  */
 export function planJsonToArch(json: unknown): { source?: string; diagnostics: Diagnostic[] } {
   const val = new Validator();
   const model = validatePlanJson(json, val);
+  noteUnknownKeys(json, val);
   if (!model || val.hasError()) return { diagnostics: val.capped() };
   return { source: emitArch(model), diagnostics: val.diags };
 }
@@ -335,7 +338,8 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
  * throws: shape problems are returned as catalogued `E_JSON_SCHEMA` / `E_JSON_KIND`
  * diagnostics whose message names the offending JSON path. Internally it emits
  * canonical `.arch` text and runs the real parser (reusing every parse-time check),
- * and also returns that `source` for callers that want to compile it.
+ * and also returns that `source` for callers that want to compile it. The `W_JSON_UNKNOWN_KEY`
+ * warnings are about the JSON, so compiling `source` does not raise them again; the parser's are.
  *
  * Not supported (documented): scripting (`let`/`for`/`if`/`component`) and `import`, but for a
  * placed component that derives its walls (`components`/`instances`); and a

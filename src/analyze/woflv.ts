@@ -22,7 +22,7 @@
  *   apart);
  * - `deduction`: a sealed wall ring already excluded in full by headroom qualifies under §3(3) no. 1
  *   only above both 1.50 m height (limited by the lining unless written) and 0.10 m² outer area.
- *   Otherwise withhold by wall id where the ring takes floor. For a ring spanning a boundary
+ *   Otherwise withhold by wall id where the ring takes floor (rings drawn on each other each do). For a ring spanning a boundary
  *   the bands still include its inside, so withhold where that inside takes floor. Also withhold
  *   by id for objects on floor the bands hold: a stair (deducted with its landings when it has more than three risers), a fireplace
  *   or a column; and, though WoFlV does not
@@ -55,7 +55,7 @@
 
 import type { Point, UseKind } from "../ast.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
 import { RING_READS_PER_STEP, rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -67,7 +67,8 @@ import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import { joinedOf } from "./carried-roof.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
-import { isOpenAir, rectOf, roomUses } from "./rooms.js";
+import { rectOf, roomUses } from "./rooms.js";
+import { isOpenAir } from "./room-kinds.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { maxOf, minOf } from "../many.js";
 
@@ -279,11 +280,24 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
     .map((c) => c.id);
   if (m.enclosures) {
     charge(m.enclosures.length);
-    for (const e of m.enclosures) {
-      if (e.sealed && e.height > 1500 && e.areaMm2 > 100_000) continue;
-      const wall = st.walls.get(e.id)!;
-      if (isFloorMm2(floorUnder(ring, wall.box, cutters, wall))) by.push(e.id);
+    const hidden = new Map<Cutter, number>();
+    const found = new Set<string>();
+    for (const again of [false, true]) {
+      if (again && hidden.size < 2) break;
+      if (again) charge(m.enclosures.length);
+      for (const e of m.enclosures) {
+        if (e.sealed && e.height > 1500 && e.areaMm2 > 100_000) continue;
+        const wall = st.walls.get(e.id)!;
+        if (again && !hidden.has(wall)) continue;
+        // Two rings drawn on each other hide each other's floor. Ask such a one again without the hidden ones that
+        // are no larger (by a rounding of 1 mm²), so that one inside another ring still takes none.
+        if (again) charge(cutters.length);
+        const left = again ? cutters.filter((c) => (hidden.get(c) ?? Infinity) > e.areaMm2 + 1) : cutters;
+        if (isFloorMm2(floorUnder(ring, wall.box, left, wall))) found.add(e.id);
+        else if (e.sealed) hidden.set(wall, e.areaMm2);
+      }
     }
+    for (const e of m.enclosures) if (found.has(e.id)) by.push(e.id);
   }
   return by.length > 0 ? { withheld: "deduction", withheld_by: by } : {};
 }

@@ -44,7 +44,8 @@ import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { roomAreaMm2 } from "../src/geometry/room-ring.js";
-import { polygonArea, polygonLabelPoint, ringWithArcs } from "../src/geometry/polygon.js";
+import { polygonArea, polygonLabelPoint } from "../src/geometry/polygon.js";
+import { ringWithArcs } from "../src/geometry/polygon-extra.js";
 import { loopWinding } from "../src/geometry/band.js";
 import { clearNetAreaMemo, memoRoomNetAreaMm2, withNetAreaBudget } from "../src/analyze/net-area-memo.js";
 import { ROOM_ARC_FULL_STEP_RADIUS_MM, ROOM_ARC_MAX_SAG_MM } from "../src/elements/room.js";
@@ -78,7 +79,7 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
 // RM9.45: net stamps and updated note (was 34709126); the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
-const DXF_PIN = "59907e7afe388091cf09e2f01eb309f394c148d5617592441a5e424ecf8e0bf6"; // RM9.299: fridge redrawn (was b08eaba3). net room stamps and basis note (was 34709126)
+const DXF_PIN = "4b58f40534d48dce34ecdd026502d72375951f72c34aa95619c1e0f8c75ce9db"; // RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 59907e7a). RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a). RM9.299: fridge redrawn (was b08eaba3). net room stamps and basis note (was 34709126)
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

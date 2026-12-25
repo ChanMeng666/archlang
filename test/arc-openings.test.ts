@@ -83,17 +83,21 @@ const API: ArcOpeningsLawApi = {
 // dxf-pin-projection.test.ts strips the sheet note to reproduce each pre-RM9.45 digest.
 const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
-  ["fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
+  ["ee51e3e5a0ef650e357ff768f856a4758e7b5efb0174b7de11e27df25ee3be6f", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
-  ["ffc681755a9d2dbe7fad2a9123db54c36547a4be2f9b484a9770a912320619f8", "inline:oblique-wall"], // net room stamps and basis note (was a20604d7)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
+  ["c1cef25ff6dd5d3dc76f9081459c5d490acaa5dfa8e0d57bd09f527e3a434566", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
-  ["f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
+  ["ed57002be3c1f3d08d8a5156b26a21d447e3f38104d5b24ccce7aad8de6cb019", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
   // RM9.45: net stamps and updated note (was 3d5461ed); one DXF room-area note (was 3ed1c9ef).
-  ["422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
+  // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
+  ["c8a7c4287154a2fc7a0d919bfba9959d65687da9218ff12cecddc08bb2997b4f", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
@@ -280,7 +284,8 @@ suite("the annotation passes read main's footprint of a curved opening (card ARC
     expect(texts(drum("  schedule openings\n  window id=w on drum at 3% width 800"))).toEqual([
       ["Drum", 3000, 2962.5],
       ["26.0 m²", 3000, 3168.75],
-      ["W01", 5210.882504364418, 2587.801566982905],
+      // RM9.520: read off the window's own point on the drum, 0.8 mm over (was 5210.8825, 2587.8016).
+      ["W01", 5210.063401197164, 2587.9542811327324],
     ]);
   });
 
@@ -506,12 +511,13 @@ suite("ARC1b moves a symmetry fact's numbers, never its group, axis or elements 
 
 suite("Ruling B: the thickness figures read the tangent leaves too (review round 1 of #1027)", () => {
   // A room overrunning a shell with a bay, `dims auto all`, a door on the bay. The thickness figure
-  // "250" is re-stationed off every door's swing; read off the cut's leaves it moved from x 1283.85
-  // to 1291.25 (13 of 4,032 such variants moved, by up to 40 mm). The north window gives the north
-  // facade an openings chain, so the figure stays on the floor side of the north wall, where the
-  // swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
+  // "250" is re-stationed off every door's swing. With the door's point beside the arc (before RM9.520)
+  // reading the cut's leaves moved it from x 1283.85 to 1291.25 (13 of 4,032 such variants moved, by up
+  // to 40 mm). On the arc the door at 9200 reaches it by neither reading; the one at 9350, below,
+  // does by both. The north window gives the north facade an openings chain, so the figure stays on
+  // the floor side of the north wall, where the swing can move it (card SR7.38 writes a figure outside a wall whose facade carries no chain; the
   // plan without the window would pin that instead). The digest is this plan's SVG on `main`
-  // (`d8931dec`), the same bytes this branch draws.
+  // (`d8931dec`), re-taken by RM9.520.
   const CE1 = `plan "ce" {
   units mm
   grid 50
@@ -524,9 +530,9 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
   window id=wt at (4500,0) width 600 wall c
 }
 `;
-  it("its SVG is main's, byte for byte", () => {
+  it("its SVG is the pinned one, byte for byte", () => {
     expect(sha256(compile(CE1, { noCache: true }).svg)).toBe(
-      "ed30c8187c2b8c0ef876553dab676a417a8cf72f6a075e078e2db7c8fa6e2842", // net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
+      "ef5dd608da605021b4dd5386fb4e74c6697ede9e2587f5ca4024a128803b6daf", // RM9.520: the door on the bay moves onto its arc, and the "250" figure with it (was ed30c818). net room stamps and basis note (was 601e400c); SR7.38 review M1 (was 94d5368d, the plan without its north window): main's SVG of this plan
     );
   });
 
@@ -537,9 +543,12 @@ suite("Ruling B: the thickness figures read the tangent leaves too (review round
       );
       return n?.prim.t === "text" ? n.prim.at : undefined;
     };
-    const withDoor = figure(CE1)!;
+    // RM9.520: with the door on its arc the swing at 9200 no longer reaches the figure (it was 1283.85
+    // against 1291.25 without a door), so this one stands where it does. Read off the cut's leaves in
+    // place of the tangent ones, the figure would be at 1272.14, so this value tells those two apart too.
+    const withDoor = figure(CE1.replace("door id=d1 on c at 9200", "door id=d1 on c at 9350"))!;
     const without = figure(CE1.replace("  door id=d1 on c at 9200 width 1200 swing in\n", ""))!;
-    expect(withDoor.x).toBeCloseTo(1283.85, 2);
+    expect(withDoor.x).toBeCloseTo(1242.08, 2);
     expect(without.x).toBe(1291.25);
     // Both inside the room, below the north wall's inner face (y 125).
     for (const p of [withDoor, without]) expect(p.y).toBeGreaterThan(125);

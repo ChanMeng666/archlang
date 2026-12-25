@@ -58,6 +58,7 @@ import { describeForLevel } from "../describe-full.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
+import { ambiguousRoomLine } from "../next.js";
 import {
   AUTHORING_STAGES,
   type AuthoringStage,
@@ -716,14 +717,14 @@ function stageLine(at: NonNullable<Staged["at"]>): string {
 /**
  * The drafting stage's north hint (product roadmap RM1.2a). At `--stage drafting`, a plan that
  * writes no `north` statement has one `info` item for `next`: a plan with none still draws a north
- * arrow, pointing up the page, so the item says what the sheet assumes. It ranks after every tier
- * that gates (error to profile) and above `taste` and the compile-channel `info` warnings
+ * arrow, pointing up the page, so the item says what the sheet assumes. It ranks after the
+ * tiers from error to profile and above `taste` and the compile-channel `info` warnings
  * (`W_GRID_SNAPPED`), so `next` carries it for as long as it is outstanding. It is no
  * diagnostic, so `ok`, the exit code and the summary never move; but it keeps the stage from being
  * clean until it is answered, whatever ranks above it (a taste item included, though taste never
- * gates). A plan that writes any `north` (`north … hidden` too) gets nothing, and `arch fmt` always
- * writes `north up`, so a formatted plan never gets it. `plan` is the resolved plan's parse,
- * present only when the plan resolves.
+ * gates). A plan that writes any `north` (`north … hidden` too) gets nothing; `arch fmt` prints
+ * `north` only where the plan writes it (RM1.2d), so formatting never answers it. `plan` is the
+ * resolved plan's parse, present only when the plan resolves.
  */
 const northUnstated = (stage: AuthoringStage | undefined, plan: PlanNode | undefined): boolean =>
   stage === "drafting" && plan !== undefined && plan.northSpan === undefined;
@@ -736,7 +737,7 @@ const NORTH_HINT: NextItem = {
   hint: "Write `north up` (or `down`, `left`, `right`, or a bearing in degrees) to say which way north is, or `north hidden` to draw no arrow.",
 };
 
-/** `next`, with the north hint ranked after the tiers that gate and above taste and `info`. */
+/** `next`, with the north hint ranked after the tiers from error to profile and above taste and `info`. */
 function draftingNext(input: NextInput, unstated: boolean): NextItem | null {
   const found = nextDiagnostic(input);
   if (!unstated) return found;
@@ -865,7 +866,7 @@ const isCheckError = (v: unknown): v is CheckError => isRecord(v) && typeof v.ex
 
 /**
  * Read + parse a `--graph <graph.json>` file and compare it to the plan's compiled
- * interior-door adjacency. The file is a bare adjacency dict (`{ "room": ["room", …] }`)
+ * connections: doors, cased openings, and stairs or lifts between storeys. The file is a bare adjacency dict (`{ "room": ["room", …] }`)
  * or wrapped under `input_graph`. On an IO/usage problem the message is written and the
  * exit code returned (as {@link CheckError}); otherwise the {@link GraphCheck} block.
  */
@@ -895,11 +896,14 @@ function loadGraphCheck(
       exit: usageError(io, "--graph must be an adjacency object { room: [neighbours] } (optionally under input_graph)"),
     };
   }
-  const intent: Record<string, string[]> = {};
+  const rows: [string, string[]][] = [];
   for (const [k, v] of Object.entries(intentRaw)) {
-    intent[k] = Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+    if (!Array.isArray(v))
+      return { exit: usageError(io, `--graph: ${JSON.stringify(k)} must be an array of neighbouring rooms`) };
+    rows.push([k, v.filter((x): x is string => typeof x === "string")]);
   }
-  return checkGraph(source, intent, { world });
+  // `fromEntries` defines each key, where an assignment to `__proto__` would drop the room.
+  return checkGraph(source, Object.fromEntries(rows), { world });
 }
 
 /**
@@ -1045,6 +1049,7 @@ function reportWithChecks(
       o.graph = {
         ok: graph.ok,
         missing_rooms: graph.missing_rooms,
+        ...(graph.ambiguous_rooms ? { ambiguous_rooms: graph.ambiguous_rooms } : {}),
         missing_connections: graph.missing_connections,
         extra_connections: graph.extra_connections,
       };
@@ -1079,6 +1084,7 @@ function reportWithChecks(
       if (active) io.stderr.write(`  (display filter: showing ${shown.length} of ${diags.length} diagnostics)\n`);
       if (graph) {
         for (const rm of graph.missing_rooms) io.stderr.write(`  graph: room "${rm}" not found in plan\n`);
+        for (const r of graph.ambiguous_rooms ?? []) io.stderr.write(`  ${ambiguousRoomLine(r)}\n`);
         for (const [a, b] of graph.missing_connections) io.stderr.write(`  graph: missing connection ${a} — ${b}\n`);
         for (const [a, b] of graph.extra_connections) io.stderr.write(`  graph: unexpected connection ${a} — ${b}\n`);
       }

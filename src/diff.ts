@@ -42,7 +42,7 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
-import { keepHalfOf } from "./keep.js";
+import { keepHalfOf } from "./keep-summary.js";
 import { pushAll } from "./many.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
@@ -559,12 +559,15 @@ function diffOpenings(
   after: OpeningLike[],
   hosts: HostSides,
   renames: ReadonlyMap<string, string> = new Map(),
+  moves: ReadonlyMap<string, string | null> = new Map(),
 ): OpeningChange[] {
   const out: OpeningChange[] = [];
   const afterById = new Map(after.map((o) => [o.id, o]));
   for (const a of before) {
-    const id = renames.get(a.id) ?? a.id;
-    const b = afterById.get(id);
+    const renamed = renames.get(a.id);
+    const to = moves.get(a.id);
+    const id = renamed ?? to ?? a.id;
+    const b = to === null ? undefined : afterById.get(id);
     if (!b) {
       out.push({ id: a.id, kind, change: "removed", widthBeforeMm: a.width, between: a.between });
       continue;
@@ -578,7 +581,8 @@ function diffOpenings(
     const wallB = hb?.wall ?? null;
     // A renamed `open between` still stands on the boundary its rooms share, which has their names.
     const hostMoved =
-      id === a.id && ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
+      renamed === undefined &&
+      ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
     const sa = spacesOf(a);
     const sb = spacesOf(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
@@ -657,6 +661,8 @@ export interface AreaFact {
  *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
  *   by something else than their id.
+ * - `openings`: the opening rows again, with some paired as the caller says (RM9.509): before id to after
+ *   id, or to `null` for one that is gone.
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
  * - `storey`: the same for one level, on demand (RM9.504).
  */
@@ -666,6 +672,7 @@ export interface DiffAreas {
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
   renames?: { walls: ReadonlyMap<string, string | null>; openings: ReadonlyMap<string, string> };
+  openings?: (moves: ReadonlyMap<string, string | null>) => OpeningChange[];
   roofs?: RoofDiff;
   /** The same comparison of one level both sides have (RM9.504): roofs and further storeys left out. */
   storey?: (level: number) => { diff: StoreyDiff; areas: DiffAreas } | undefined;
@@ -781,12 +788,16 @@ function diffStorey(
     },
   };
   const openRenames = renamedOpenings(before.openings, after.openings, hosts);
-  if (areas) areas.renames = { walls: renumbered, openings: openRenames };
-  base.openings = [
-    ...diffOpenings("door", before.doors, after.doors, hosts),
-    ...diffOpenings("window", before.windows, after.windows, hosts),
-    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames),
+  const openings = (moves?: ReadonlyMap<string, string | null>): OpeningChange[] => [
+    ...diffOpenings("door", before.doors, after.doors, hosts, undefined, moves),
+    ...diffOpenings("window", before.windows, after.windows, hosts, undefined, moves),
+    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames, moves),
   ];
+  if (areas) {
+    areas.renames = { walls: renumbered, openings: openRenames };
+    areas.openings = openings;
+  }
+  base.openings = openings();
 
   // Rooms whose geometry changed, by after-side id (a removed room by its before id), with
   // the name a sentence gives them; the wall section lists a relational wall as following them.

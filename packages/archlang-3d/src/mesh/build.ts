@@ -74,7 +74,8 @@
  *   landing slabs (`stair:<id>`; a `winders` landing as its tapered treads, one riser each, card
  *   RM1.2g), two stringers a flight (`stair:<id>:stringer`) and a balustrade
  *   on each edge with no wall past it (`stair:<id>:rail`; where the plan writes `stair … rail`, on the
- *   sides it names alone, `stair-rail-from-plan`), on the floor finish of the storey it
+ *   sides it names alone, `stair-rail-from-plan`; a plinth under a foot over a lower ground,
+ *   `stair:<id>:plinth`), on the floor finish of the storey it
  *   climbs from, up to the next storey's floor finish (`stair.ts`): a `dir up` stair climbs from its own storey; a `dir down`
  *   one is the same stair seen from above when the storey below holds a `dir up` stair of its id
  *   (built there, once), else it is built from the storey below. The void above stays as the plan
@@ -93,8 +94,9 @@
  *   `roof overhang` follows; for a `roof polygon` the storey height over a column or a wall without a
  *   `height` of its own, else the height the greatest length of wall under it has. Where the top
  *   storey needs a default slab, it covers the footprint clear of planes and walls keeping storey
- *   height, at the storey height. A taller wall goes through either (`wall-through-roof`), the slab
- *   stopping at its faces, and a closed chimney opens it as in a sloped roof;
+ *   height, at the storey height, or on the tallest wall that is no chimney where all are lower. A
+ *   taller wall goes through either (`wall-through-roof`), the slab stopping at its faces, and a closed
+ *   chimney opens it as in a sloped roof;
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -135,10 +137,20 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
+import { openAir } from "./open-air.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
-import { nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
+import {
+  ANNEXE_REASON,
+  type HouseStack,
+  houseStack,
+  nestedExterior,
+  outsideChain,
+  sharedStack,
+  stackCovers,
+  toCentre,
+} from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
 import { openOverFloor } from "./open-over-floor.js";
@@ -174,9 +186,10 @@ import {
 } from "./slab.js";
 import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
+import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
+import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -236,6 +249,7 @@ import {
 import { drawAs, type DrawnAs, type PlanePiece, type TopPiece } from "./sloped-pieces.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
 import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 const MM = 1000;
 
@@ -414,19 +428,31 @@ export { roofsOver } from "./roof.js";
 interface FlatRoofPlan {
   gaps: Polygon[];
   coverFootprint: boolean;
+  /** What of the storey's outline is not open to the sky (card RM9.547). */
+  footprint: readonly Polygon[];
+  /** The walls that stand in the open: they carry none of the roof. */
+  out?: ReadonlySet<Level["walls"][number]>;
   /** Beside a carried `roof polygon` (card RM9.420), and beside planes over half the storey, areas settle what is laid. */
   beside?: BesideRoof;
 }
 
 /** A room screened from a carry can need its own slab regardless of the
- * half-footprint test. Keep both decisions for the cut around that slab. */
-function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[]): FlatRoofPlan | undefined {
-  const { footprint, floors } = lv;
-  if (roofs.length === 0) return { gaps: [], coverFootprint: true };
+ * half-footprint test. Keep both decisions for the cut around that slab.
+ * `written`: the plan writes a roof, on whatever storey. Its outline stays whole (card RM9.547). */
+function flatRoofPlan(
+  lv: Level,
+  roofs: readonly Overhead[],
+  ledger: Assumption[],
+  written: boolean,
+): FlatRoofPlan | undefined {
+  const { floors } = lv;
+  const footprint = lv.footprint.map((outer): Polygon => ({ outer }));
+  if (roofs.length === 0)
+    return { gaps: [], coverFootprint: true, ...(written ? { footprint } : outlineUnderRoof(lv, ledger)) };
   if (!roofs.some((r) => r.planes)) return undefined;
   if (roofs.some((r) => r.polygon)) {
     const beside = besideRoof(lv, roofs);
-    return beside && { gaps: beside.gaps, coverFootprint: false, beside };
+    return beside && { gaps: beside.gaps, coverFootprint: false, footprint, beside };
   }
   // A lower outline can screen an entire room even when the rest of the storey
   // clears the half-footprint test. Only roofs still over that room count.
@@ -440,22 +466,55 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
     }
   }
   const rings = roofs.map((r) => r.ring);
-  const whole = footprint.reduce((s, f) => s + planArea([{ outer: f }]), 0);
+  const whole = planArea(footprint);
   const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
-  if (beside) return { gaps: beside.gaps, coverFootprint, beside };
-  return coverFootprint || gaps.length ? { gaps, coverFootprint } : undefined;
+  if (beside) return { gaps: beside.gaps, coverFootprint, footprint, beside };
+  return coverFootprint || gaps.length ? { gaps, coverFootprint, footprint } : undefined;
+}
+
+/** The storey's outline without its courtyards, gardens and the walls out there (`open-air.ts`), said in the ledger. */
+function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "footprint" | "out"> {
+  const cuts = new SlabCuts();
+  const chimney = (w: Level["walls"][number]): ChimneyKind | undefined => {
+    const refused = cuts.refused;
+    const stack = flue(w, lv, cuts);
+    if (cuts.refused > refused) return;
+    return stack ? "free" : "none";
+  };
+  const open = openAir(lv, chimney, cuts);
+  const row = (field: string, value: Assumption["value"], rule: string): void => {
+    ledger.push({ kind: "roof", id: `L${lv.level}`, field, value, provenance: "derived", rule });
+  };
+  const mm2 = (area: number): number => Math.round(area / (MM * MM));
+  if (!open)
+    row("open_to_sky", "not told: past the geometry budget, or a cut does not resolve", "roof-open-to-sky-unresolved");
+  if (open?.roofed)
+    row(
+      "open_to_sky",
+      {
+        ...(open.area > 0 ? { area_mm2: mm2(open.area) } : {}),
+        ...(open.out.size ? { walls: [...open.out].map((w) => w.id) } : {}),
+        ...(open.part.size ? { walls_in_part: [...open.part].map((w) => w.id) } : {}),
+      },
+      "roof-open-to-sky",
+    );
+  if (open?.unmarked.length)
+    row("over_no_room", { areas: open.unmarked.length, area_mm2: mm2(planArea(open.unmarked)) }, "roof-over-no-room");
+  return open?.roofed
+    ? { footprint: open.roofed, out: open.out }
+    : { footprint: lv.footprint.map((outer) => ({ outer })) };
 }
 
 /**
  * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
  * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
  */
-function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: number): boolean {
+function coversShare(footprint: readonly Polygon[], rings: readonly Pt[][], least: number): boolean {
   const [most, sum] = rings.reduce(
     ([m, n], ring) => {
-      const area = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: ring }), 0);
+      const area = footprint.reduce((s, f) => s + overlapArea(f, { outer: ring }), 0);
       return [Math.max(m, area), n + area];
     },
     [0, 0],
@@ -463,9 +522,16 @@ function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: 
   const margin = least * 1e-6;
   if (most > least + margin) return true;
   if (sum < least - margin) return false;
-  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
+  return footprint.reduce((s, f) => s + areaUnder(f, rings), 0) >= least;
 }
 
+/** `lv` without the walls `out` in the open; all of them where none else stands. */
+const openWalls = (lv: Level, out: FlatRoofPlan["out"]): Level =>
+  out?.size && out.size < lv.walls.length ? { ...lv, walls: lv.walls.filter((w) => !out.has(w)) } : lv;
+
+export const WHOLE_ROOF = "wall footprint";
+/** {@link WHOLE_ROOF} less `open-air.ts`'s yards and walls (card RM9.547). */
+export const OPENED_ROOF = "wall footprint but what is open to the sky";
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
 export const PARTIAL_ROOF = "wall footprint outside declared planes plus walls keeping storey height";
 
@@ -481,7 +547,7 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
     else {
       const split = cutUnder(plane, walls, "roof");
       if (!split) return null;
-      remove.push(...split.clear);
+      pushAll(remove, split.clear);
     }
   }
   if (!remove.length) return [p];
@@ -495,12 +561,13 @@ function clearOfPlanes(p: Polygon, planes: Polygon[], standing: Polygon[]): Poly
 function defaultRoof(
   lv: Level,
   roofs: readonly Overhead[],
-  { gaps, coverFootprint, beside }: FlatRoofPlan,
+  { gaps, coverFootprint, footprint, out, beside }: FlatRoofPlan,
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
   widths: SlabCuts,
+  z: number,
 ): Polygon[] {
-  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
+  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM, z, widths.curveTolMm);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
@@ -519,7 +586,7 @@ function defaultRoof(
   // then trim wall caps against it, so even a narrow lap cannot stand twice.
   for (const room of gaps) {
     const cover = roofs.filter((r) => coversRoom(r, room)).map((r) => ({ outer: r.ring }));
-    pieces.push(...keep(room, cutUnder(room, [...cover, ...pieces], "roof")?.clear ?? null));
+    pushAll(pieces, keep(room, cutUnder(room, [...cover, ...pieces], "roof")?.clear ?? null));
   }
   // Below half coverage, other floors may extend past the last plane.
   // Exclude them only when adding wall caps to the screened rooms alone.
@@ -530,18 +597,17 @@ function defaultRoof(
         ...roofs.filter((r) => !r.planes).map((r) => ({ outer: r.ring })),
       ]
     : [];
-  for (const outer of lv.footprint) {
-    const p = { outer };
+  for (const p of footprint) {
     const clear = clearOfPlanes(p, planes, standing);
-    if (!laid.length && clear?.[0] === p) pieces.push(p);
+    if (!laid.length && clear?.[0] === p) pushAll(pieces, out ? checked(p) : [p]);
     else {
       partial = true;
       if (!clear) omit(p);
       for (const q of clear ?? []) {
         const kept = keep(q, laid.length ? (cutUnder(q, laid, "roof")?.clear ?? null) : [q]);
-        pieces.push(...kept);
+        pushAll(pieces, kept);
         // A separate partition footprint can sit inside a closed exterior run.
-        if (gaps.length && coverFootprint) laid.push(...kept);
+        if (gaps.length && coverFootprint) pushAll(laid, kept);
       }
     }
   }
@@ -550,7 +616,7 @@ function defaultRoof(
       kind: "roof",
       id: `L${lv.level}`,
       field: "ring",
-      value: gaps.length ? OUTLINED_ROOF : partial ? PARTIAL_ROOF : "wall footprint",
+      value: gaps.length ? OUTLINED_ROOF : partial ? PARTIAL_ROOF : out ? OPENED_ROOF : WHOLE_ROOF,
       provenance: "default",
       rule: "roof-default-footprint",
     });
@@ -577,16 +643,26 @@ interface Stack {
   plan: Polygon;
   /** The id of the stack whose side this one shares. */
   on?: string;
+  /** The exterior wall that owns one of its sides (card RM9.321). */
+  house?: string;
   reason?: string;
 }
 
 /** A cut needs an independent loop. A nested exterior ring is distinguishable
- * from the building shell by the surrounding exterior wall. */
+ * from the building shell by the surrounding exterior wall. One built on a house
+ * wall is closed by that wall, and is one only where it is narrow ({@link annexe}). */
 function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): Stack | undefined {
-  if (!w.heightAuthored || w.cuts.length || w.footprint.length !== 1) return;
+  if (!w.heightAuthored || w.cuts.length) return;
   const piece = w.footprint[0];
+  // A house wall can stand between two parts of the chimney built through it.
+  const onHouse = (): HouseStack | undefined => {
+    const stack = houseStack(w, lv, cuts);
+    return stack?.annexe ? undefined : stack;
+  };
+  if (w.footprint.length > 1) return onHouse();
   if (!piece || (piece.holes?.length ?? 0) > 1) return;
-  if (!piece.holes?.length) return sharedStack(w, lv, cuts);
+  if (!piece.holes?.length) return sharedStack(w, lv, cuts) ?? onHouse();
+  if (houseStack(w, lv, cuts)?.annexe) return;
   const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
   if (w.category === "exterior") {
@@ -601,6 +677,12 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
   return { plan, reason };
 }
 
+/** What the ledger adds of a wall that is no chimney ({@link flue}) for its width alone. */
+function annexe(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): { no_chimney?: string } {
+  const asked = w.heightAuthored && !w.cuts.length;
+  return asked && houseStack(w, lv, cuts)?.annexe ? { no_chimney: ANNEXE_REASON } : {};
+}
+
 /**
  * The stacks beside one of a row (card RM9.440): `w` was left without the side it shares with them, and closed
  * against their outer faces it goes round more than itself and round no room. Its side may lie half on each
@@ -612,7 +694,7 @@ function besides(w: Level["walls"][number], lv: Level, charge: (n: number) => bo
   const ring = alone(w);
   if (!ring || w.footprint[0]?.holes?.length || !charge(lv.walls.length)) return [];
   const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
-  const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const [x0, y0, x1, y1] = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   /** The edges of `w` that lie on an edge of another stack. */
   const contacts: Array<{ k: number; a: Pt; b: Pt; on: Level["walls"][number] }> = [];
   for (const o of lv.walls) {
@@ -678,6 +760,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly atSlab: SlabCuts;
   /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
   readonly atRail = new SlabCuts();
+  /** What finding the floors under the stairs' feet, and the ground beside them, may cost (card RM9.502). */
+  readonly atPlinth = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -811,11 +895,22 @@ function openRoofs(
   toBuiltRoofs(scene, chimneys);
   const changed = new Map<string, Map<string, Shell[]>>();
   const gone = new Set<string>();
+  /** The chimneys on a house wall, and whether every roof they meet was opened for them. */
+  const onHouse = new Map<string, { h: Chimney; open: boolean }>();
   for (const lv of scene.levels)
     for (const r of lv.roofs) {
       const stacks = chimneys.get(r.ring);
       if (!stacks?.length) continue;
       const rings = stacks.filter((h) => !h.reason);
+      const met = stacks
+        .filter((h) => h.house !== undefined)
+        .map((h) => {
+          const key = `L${h.level}/${h.wall}`;
+          const known = onHouse.get(key) ?? { h, open: true };
+          onHouse.set(key, known);
+          return { known, was: known.open && !h.reason };
+        });
+      for (const m of met) m.known.open = false;
       const windows = chimneys.opened.get(r.ring) ?? [];
       const beforeChecks = chimneys.cuts.refused;
       const meets = (w: Light, h: Chimney): boolean => (chimneys.cuts.shared(w.opening, h.plan) ?? 0) > OVERLAP_MIN_UM2;
@@ -911,7 +1006,7 @@ function openRoofs(
         } else if (w.row && reason) w.row.value = { omitted: reason };
         else if (w.row) {
           ledger.splice(ledger.indexOf(w.row), 1);
-          nodes.push(...w.nodes);
+          pushAll(nodes, w.nodes);
           for (const n of w.nodes) sink?.node(n);
         }
       }
@@ -939,7 +1034,21 @@ function openRoofs(
           provenance: "derived",
           rule: failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney",
         });
+      if (!failed) for (const m of met) m.known.open = m.was;
     }
+  // Its opening says that such a chimney goes through (ruling RM-D438). The other row is of one that stays closed.
+  for (const { h, open } of onHouse.values()) {
+    const row = open
+      ? ledger.findIndex(
+          (a) =>
+            a.rule === "wall-through-roof" &&
+            a.id === h.wall &&
+            a.field === `top_mm(L${h.level})` &&
+            !("roof" in (a.value as object)),
+        )
+      : -1;
+    if (row >= 0) ledger.splice(row, 1);
+  }
   const keep = (n: MeshNode | LeftOut): boolean => {
     if (n.kind !== "roof" || !n.part) return true;
     if (isRoofWindow(n)) return !gone.has(`L${n.level}/roof:${n.id}`);
@@ -1109,7 +1218,10 @@ function proudUnder(
         // Beside a room an outline takes from the roof, or past the roof's edge, a part of it keeps its height.
         const parts: WallPart[] = [];
         for (const p of w.footprint) field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts });
-        out.push(...parts.flatMap((p) => (p.roof ? [] : [{ plan: p.poly, closes: true }])));
+        pushAll(
+          out,
+          parts.flatMap((p) => (p.roof ? [] : [{ plan: p.poly, closes: true }])),
+        );
         continue;
       }
       for (const p of w.footprint) {
@@ -1149,10 +1261,10 @@ function roofCut(proud: Proud | undefined, level: number) {
       const s = proud ? proud.split(p, level) : { under: [], clear: [p] };
       if (!s) whole = true;
       else if (s.under.length) {
-        split.under.push(...s.under);
-        under.push(...s.under);
+        pushAll(split.under, s.under);
+        pushAll(under, s.under);
       }
-      split.clear.push(...(s?.clear ?? [p]));
+      pushAll(split.clear, s?.clear ?? [p]);
     }
     return split;
   }
@@ -1322,7 +1434,7 @@ function levelNodes(
     });
   }
   const { proud } = laid;
-  ledger.push(...laid.ledger);
+  pushAll(ledger, laid.ledger);
   const slabShells = ({ clear, under, bottom }: SlabLayer) => [
     ...clear.map((p) => prism(p, bottom, e)),
     // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
@@ -1400,7 +1512,7 @@ function levelNodes(
   const filled = above !== undefined && slabTooThick(above, lv);
   const laidAbove = above && (ceiling > 0 || filled) ? (slabs[at + 1] as () => LaidSlab)() : undefined;
   const slabAbove = laidAbove?.foot ?? [];
-  const { atSlab, atRail } = chimneys;
+  const { atSlab, atRail, atPlinth } = chimneys;
   /**
    * A closed stack that the slab above was declared over and the roof left a part of: it stops whole. One side of it
    * alone would go up through the roof, open on the slab's side.
@@ -1694,7 +1806,7 @@ function levelNodes(
           const to = { ...(x.free ? {} : { cap: x.stop ? ceiling : (cap as number) }), ...tops };
           return underRoof(x.poly, post.foot, field.solid(x.poly, post.foot, e, to), undefined, !x.free, tops?.tops);
         });
-        const [low, high] = [Math.min(...built.map((b) => b.low)), Math.max(...built.map((b) => b.high))];
+        const [low, high] = [minOf(built.map((b) => b.low)), maxOf(built.map((b) => b.high))];
         followLedger("column", c.id, low, high);
         node(
           "column",
@@ -1855,7 +1967,7 @@ function levelNodes(
         });
       return closes;
     };
-    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails);
+    const solid = stairDetail(s, stairFloor, rise, solidAt, overRails, (n) => atSlab.charge(n) || !unreadProbe());
     if (solid?.slabUnread)
       ledger.push({
         kind: "stair",
@@ -1943,7 +2055,7 @@ function levelNodes(
     });
     // Its parts' sizes, each a share of its own riser, going and width (card RM8.6, design
     // `visual-language.md` §2.3), and what each probed edge met: the stair's own facts, per stair.
-    ledger.push(
+    pushAll(ledger, [
       {
         kind: "stair",
         id: s.id,
@@ -2023,6 +2135,21 @@ function levelNodes(
             ]
           : [],
       ),
+      // Where a flight's side lies high over another of the stair's flights (card RM9.559), read as the row above is.
+      ...solid.sides.flatMap((x) =>
+        x.overFlight
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: `balustrade_over_flight_mm(${x.of}, ${x.side})`,
+                value: x.overFlight.map((q) => q.map((v) => v / MM)),
+                provenance: "derived" as const,
+                rule: "stair-balustrade-over-flight",
+              },
+            ]
+          : [],
+      ),
       ...beside.values(),
       // The stair builds no guard of its own round the void of the storey above; a railing the plan
       // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.
@@ -2038,10 +2165,26 @@ function levelNodes(
             },
           ]
         : []),
-    );
+    ]);
+    // What its foot stands on over a lower outdoor ground (card RM9.502): assumed, the plan says nothing of it.
+    const plinth = ground ? stairPlinth(s, rise, e, ground, atPlinth) : [];
+    if (!plinth || plinth.length > 0)
+      ledger.push({
+        kind: "stair",
+        id: s.id,
+        field: `plinth_mm(L${lv.level})`,
+        value: plinth ? plinthValue(plinth, e) : "none: what its foot stands on could not be told",
+        provenance: "default",
+        rule: plinth ? STAIR_PLINTH_RULE : "stair-plinth-unresolved",
+      });
     // A section draws the stair as its own closed solids on the drawn floor, which has no 5 mm finish (card DS15).
     const name = `L${lv.level}/stair:${s.id}`;
-    sink?.stair(name, lv.level, s.id, stairParts(s, e, rise, name));
+    const base = (plinth ?? []).map(({ poly, foot }) => ({
+      rings: [poly.outer, ...(poly.holes ?? [])],
+      z0: foot,
+      z1: e,
+    }));
+    sink?.stair(name, lv.level, s.id, stairParts(s, e, rise, name), base);
     node("stair", s.id, order, [...solid.treads, ...Array.from({ length: solid.dropped }, () => null)], {
       dir: s.dir,
       width_mm: s.width / MM,
@@ -2052,6 +2195,15 @@ function levelNodes(
     });
     node("stair", s.id, order, solid.stringers, {}, "stringer");
     if (solid.rails.length) node("stair", s.id, order, solid.rails, {}, "rail");
+    if (plinth?.length)
+      node(
+        "stair",
+        s.id,
+        order,
+        plinth.map((p) => prism(p.poly, p.foot, stairFloor)),
+        {},
+        "plinth",
+      );
     guards.push(guardOf(s.id, [...solid.treads, ...solid.stringers, ...solid.rails]));
   }
 
@@ -2097,7 +2249,8 @@ function levelNodes(
       if (covers) continue;
       const reason = covers === undefined ? "chimney check exceeds geometry budget" : closedAt(ring, built, high);
       const list = chimneys.get(roof.ring) ?? [];
-      list.push({ plan: ring.plan, level: lv.level, wall: w.id, reason, top, never: ring.reason });
+      const { plan, house } = ring;
+      list.push({ plan, level: lv.level, wall: w.id, reason, top, never: ring.reason, ...(house ? { house } : {}) });
       chimneys.set(roof.ring, list);
     }
   };
@@ -2118,7 +2271,12 @@ function levelNodes(
         rule,
       });
     };
-    if (built > under.low) row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
+    if (built > under.low)
+      row("wall-through-roof", {
+        top: built / MM,
+        roof_underside_low: under.low / MM,
+        ...(ring ? {} : annexe(w, lv, chimneys.cuts)),
+      });
     if (ring && ranges) register(w, ring, e + built, e, ranges);
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
@@ -2303,12 +2461,12 @@ function levelNodes(
         }
         const solid = (x: Piece) => field.solid(x.poly, 0, e, pieceFollow(x, to, w.thickness));
         const tops = [...bodyOf(w), ...cut.flatMap(cutOf)].map(solid);
-        const high = Math.max(0, ...tops.map((t) => t.high));
+        const high = Math.max(0, maxOf(tops.map((t) => t.high)));
         if (stop && high === ceiling) stopLedger("wall", w.id);
         if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
-        followLedger("wall", w.id, Math.min(high, ...tops.map((t) => t.low)), high);
+        followLedger("wall", w.id, Math.min(high, minOf(tops.map((t) => t.low))), high);
         for (const o of cut) {
-          const low = Math.min(...cutOf(o).map((x) => solid(x.graze ? { ...x, stop: false } : x).low));
+          const low = minOf(cutOf(o).map((x) => solid(x.graze ? { ...x, stop: false } : x).low));
           topOver.set(o.id, low);
           if (o.head > low && o.on?.top === undefined)
             lowered(o, low, (stop || cutOf(o).some(stopsHead)) && low === ceiling ? "slab-above" : "roof");
@@ -2401,7 +2559,7 @@ function levelNodes(
           if (sill > 0) shells.push(prism(x.poly, e, e + sill));
           const from = Math.min(o.head, low);
           const lintel = buildPart(x, from, o.id);
-          shells.push(...lintel.shells);
+          pushAll(shells, lintel.shells);
           built.push(lintel);
         }
       }
@@ -2409,8 +2567,8 @@ function levelNodes(
         ...(w.category ? { category: w.category } : {}),
         height_mm: w.height / MM,
         thickness_mm: w.thickness / MM,
-        top_low_mm: Math.min(...built.map((b) => b.low)) / MM,
-        top_high_mm: Math.max(...built.map((b) => b.high)) / MM,
+        top_low_mm: minOf(built.map((b) => b.low)) / MM,
+        top_high_mm: maxOf(built.map((b) => b.high)) / MM,
         ...underSlabHere,
       });
       return;
@@ -2585,7 +2743,7 @@ function levelNodes(
         const ys = (t0Shells(f, floor)?.shells ?? []).flatMap((sh) =>
           sh ? sh.positions.filter((_, k) => k % 3 === 1) : [],
         );
-        return [ys.length ? Math.min(...ys) : floor, floor + h];
+        return [ys.length ? minOf(ys) : floor, floor + h];
       }
       return [floor + (T0_MOUNT_MM[family] ?? 0) * MM, floor + h];
     },
@@ -2610,7 +2768,7 @@ function levelNodes(
         rule: "opening-trim-omitted",
       });
     } else if (trim) {
-      ledger.push(...trim.ledger);
+      pushAll(ledger, trim.ledger);
       for (const t of trim.parts) {
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting
         // default like every other, ledgered.
@@ -2943,7 +3101,7 @@ function levelNodes(
       // A piece hung by its top (a television) has an underside of its own size: ledgered per
       // piece, as built, never one figure for the family.
       if (T0_HUNG_FROM_TOP.has(family)) {
-        const low = Math.min(...parts.shells.flatMap((s) => (s ? s.positions.filter((_, k) => k % 3 === 1) : [])));
+        const low = minOf(parts.shells.flatMap((s) => (s ? s.positions.filter((_, k) => k % 3 === 1) : [])));
         ledger.push({
           kind: "furniture",
           id: f.id,
@@ -3010,6 +3168,13 @@ function levelNodes(
     }
     return flues.get(w.id);
   };
+  /** {@link flueOf} as the flat roofs' heights ask it. */
+  const isChimney = (w: Level["walls"][number]): ChimneyKind | undefined => {
+    const stack = flueOf(w);
+    if (stack) return stack.house ? "on the house" : "free";
+    if (stack === null) return;
+    return annexe(w, lv, chimneys.flat).no_chimney ? "annexe" : "none";
+  };
   const unlit = (id: string, reason: string): void => {
     ledger.push(windowOmitted(lv.level, id, reason));
   };
@@ -3046,7 +3211,7 @@ function levelNodes(
       if (built.high <= z) continue;
       const clear = empty.length ? chimneys.flat.split(x.poly, empty) : [x.poly];
       if (!clear) return null;
-      out.solid.push(...clear);
+      pushAll(out.solid, clear);
       for (const p of parts) if (p.low === p.high && p.high > e + z) out.level.push({ poly: p.poly, top: p.high - e });
     }
     return out;
@@ -3064,6 +3229,8 @@ function levelNodes(
       ledger.push({ kind: "roof", id, field: `${field}(L${lv.level})`, value, provenance: "derived", rule });
     };
     const holes: Array<{ plan: Polygon; wall: string; level: number }> = [];
+    /** The rows of the chimneys on a house wall, for where the slab cannot be opened (ruling RM-D438). */
+    const onHouse: Array<() => void> = [];
     /** The walls under a slope that stand higher and could not be cut where they do: the slab goes on through them. */
     const unraised: string[] = [];
     /** `solid`: what the slab stops at; `level`: the parts of it that end at one height, which it may go on over. */
@@ -3074,7 +3241,12 @@ function levelNodes(
         kind: "wall",
         id: w.id,
         field: `top_mm(L${lv.level})`,
-        value: { top: built / MM, roof_underside_low: z / MM, roof: id },
+        value: {
+          top: built / MM,
+          roof_underside_low: z / MM,
+          roof: id,
+          ...(following.has(w.id) || flueOf(w) !== undefined ? {} : annexe(w, lv, chimneys.flat)),
+        },
         provenance,
         rule: "wall-through-roof",
       });
@@ -3116,8 +3288,10 @@ function levelNodes(
         through.push({ wall: w.id, solid: raised.solid, level });
         continue;
       }
-      throughRow(w, w.heightAuthored ? "authored" : "default", built);
       const found = flueOf(w);
+      const house = !!found?.house;
+      const authored = w.heightAuthored ? "authored" : "default";
+      if (!house) throughRow(w, authored, built);
       const refused = chimneys.flat.refused;
       const covered = found && pieces.every((q) => stackCovers(q.outer, found.plan, chimneys.flat));
       const stack = chimneys.flat.refused === refused ? found : null;
@@ -3128,10 +3302,12 @@ function levelNodes(
             : (stack.reason ?? (built <= top ? "top does not clear the entire roof thickness" : undefined));
         if (stack && !reason) {
           holes.push({ plan: stack.plan, wall: w.id, level: lv.level });
+          if (house) onHouse.push(() => throughRow(w, authored, built));
           continue;
         }
+        if (house) throughRow(w, authored, built);
         roofRow("roof-chimney-closed", "opening", { level: lv.level, wall: w.id, reason });
-      }
+      } else if (house) throughRow(w, authored, built);
       const solid = solidIn(w, z, Math.min(built, top)).map((x) => x.poly);
       through.push({ wall: w.id, solid, level: [{ polys: solid, top: built }] });
     }
@@ -3167,6 +3343,7 @@ function levelNodes(
     const plans = holes.map((h) => h.plan);
     const opened = plans.length ? pieces.map((q) => chimneys.flat.split(q, plans)) : pieces.map((q) => [q]);
     const failed = opened.some((c) => c === null);
+    if (failed) for (const row of onHouse) row();
     for (const { wall, level } of holes)
       roofRow(failed ? "roof-chimney-cut-unresolved" : "roof-opened-for-chimney", "opening", {
         level,
@@ -3184,12 +3361,15 @@ function levelNodes(
       for (const q of slab) {
         const clear = chimneys.flat.split(q, solid);
         if (!clear) return null;
-        out.push(...clear);
+        pushAll(out, clear);
         for (const l of through.flatMap((w) => w.level)) {
           if (l.top >= top) continue;
           const over = chimneys.flat.divide(q, l.polys);
           if (!over) return null;
-          caps.push(...over.under.map((poly) => ({ poly, from: l.top })));
+          pushAll(
+            caps,
+            over.under.map((poly) => ({ poly, from: l.top })),
+          );
         }
       }
       return out;
@@ -3234,21 +3414,7 @@ function levelNodes(
   };
   lv.roofs.forEach((r, i) => {
     if (!r.planes) {
-      layFlat(
-        r.id,
-        i,
-        [{ outer: r.ring }],
-        flatHeight(
-          lv,
-          r,
-          (w) => {
-            const stack = flueOf(w);
-            return stack === null ? undefined : stack !== undefined;
-          },
-          chimneys.flat,
-        ),
-        r.form,
-      );
+      layFlat(r.id, i, [{ outer: r.ring }], flatHeight(lv, r, isChimney, chimneys.flat), r.form);
       if (r.top === undefined) return;
       // The slab is where the plan writes it: in the floor it is over, or under that (card RM9.493).
       if (r.top < ROOF_MM * MM)
@@ -3393,7 +3559,7 @@ function levelNodes(
       });
     // A high ridge elsewhere is not evidence that the roof reaches this storey.
     // Measure its top over the actual overlap, independently for each storey above.
-    const rise = Math.max(...r.planes.flatMap((p) => p.z));
+    const rise = maxOf(r.planes.flatMap((p) => p.z));
     let fieldAbove: ReturnType<typeof roofField>;
     for (let j = at + 1; j < levels.length; j++) {
       const upper = levels[j] as Level;
@@ -3413,11 +3579,12 @@ function levelNodes(
     }
   });
   // Coverage decides whether to assume a slab. Keep it over walls that retain storey height.
-  if (flatRoof && (lv.footprint.length || flatRoof.gaps.length)) {
+  if (flatRoof && (flatRoof.footprint.length || flatRoof.gaps.length)) {
     // `roof`, unless the plan names one of its own so.
     const id = lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof";
-    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab);
-    if (pieces.length) layFlat(id, lv.roofs.length, pieces, assumedHeight(lv, id), "flat");
+    const height = assumedHeight(openWalls(lv, flatRoof.out), id, isChimney);
+    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab, height.z);
+    if (pieces.length) layFlat(id, lv.roofs.length, pieces, height, "flat");
   }
 
   // The site (card RM8.3, `outdoor.ts`): each surface a thin slab whose top is the floor level; each
@@ -3447,9 +3614,11 @@ function levelNodes(
     const groundStep = down
       ? Math.max(
           0,
-          ...(onGround?.laid ?? [])
-            .filter(({ polys }) => polys.some((q) => down.clear.some((r) => over(q, r))))
-            .map((p) => 1 + p.step),
+          maxOf(
+            (onGround?.laid ?? [])
+              .filter(({ polys }) => polys.some((q) => down.clear.some((r) => over(q, r))))
+              .map((p) => 1 + p.step),
+          ),
         )
       : 0;
     // A storey whose floor is at the ground moves nothing, and its surfaces are there all the same.
@@ -3511,7 +3680,7 @@ function levelNodes(
     if (ground && down) {
       const up = groundStep * FLOOR_LIFT_UM;
       const { shells: laid, tops } = layOn(down, ground, onGround?.field, OUTDOOR_MM * MM, up);
-      shells.push(...atFloor.map((p) => slabAt(p, e + floorLift)), ...laid(prism));
+      pushAll(shells, [...atFloor.map((p) => slabAt(p, e + floorLift)), ...laid(prism)]);
       ledger.push({
         kind: "outdoor",
         id: o.id,
@@ -3526,11 +3695,15 @@ function levelNodes(
         rule: "outdoor-on-ground",
       });
     } else if (flight)
-      shells.push(
+      pushAll(shells, [
         ...(landing?.under ?? [o.polygon]).map((p) => slabAt(p, e + lift)),
         ...(landing?.clear ?? []).map((p) => slabAt(p, e + lift, deep)),
+      ]);
+    else
+      pushAll(
+        shells,
+        (place?.atFloor[at]?.get(o.id) ?? [o.polygon]).map((p) => slabAt(p, e + lift)),
       );
-    else shells.push(...(place?.atFloor[at]?.get(o.id) ?? [o.polygon]).map((p) => slabAt(p, e + lift)));
     if (ground?.uncut.has(o.id))
       ledger.push({
         kind: "outdoor",
@@ -3813,7 +3986,7 @@ function levelNodes(
       return gaps;
     };
     const pieces = voidRailPieces(v.ring, v.edges, BALCONY_RAIL_PROFILE, BALCONY_RAIL_HEIGHT_MM, gapsOf);
-    ledger.push(...trimmed);
+    pushAll(ledger, trimmed);
     if (pieces.length === 0) return;
     if (!defaulted.has("void:rail")) {
       defaulted.add("void:rail");
@@ -3949,7 +4122,14 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
   const besideRows: Assumption[] = [];
-  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
+  const flatRoof =
+    last &&
+    flatRoofPlan(
+      last,
+      roofsOver(last, scene.levels),
+      besideRows,
+      scene.levels.some((l) => l.roofs.length > 0),
+    );
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),

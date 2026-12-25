@@ -5,7 +5,8 @@
  * work. The compiles and the comparison run outside them, under their own budgets.
  */
 import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
-import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { eachStatement, statementBodies, statementExprs } from "./cursor-walk.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
@@ -45,7 +46,8 @@ type LockColumns =
 
 type Side = "parent" | "candidate";
 interface ParameterRead {
-  /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. */
+  /** Half-open UTF-8 bytes in the parent, including inside interpolated strings. Unlike a diagnostic's
+   *  {@link Span}, which counts UTF-16 code units, `edit` measures the bytes of the file. */
   span: Span;
   line: number;
   /** `unknown`: the name is written there, but no walk of the syntax tree reached it (see `unread-word`). */
@@ -92,6 +94,8 @@ type Rejection = {
     | "lock-unchecked"
     | "unreported-wall"
     | "step-limit";
+  /** `unsupported-shape`: what can be edited, in a sentence. */
+  error?: string;
   parameter?: string;
   /** `unread-word`: the word that spells the parameter's name. The read of kind `unknown` at `line` has its span. */
   word?: string;
@@ -123,8 +127,11 @@ export type EditResult =
   | (Rejection & { impact?: ImpactReport; locks: LockColumns })
   | (Draft & { impact: ImpactReport; locks: LockColumns });
 
+/** Which rooms have a width of their own to edit: the bare reason did not say it to an MCP caller (RM9.548). */
+const EDITABLE = "only a rectangle with its own `at` and `size` can be edited";
+
 function refuse(reason: Rejection["reason"]): Rejection {
-  return { ok: false, written: false, reason };
+  return { ok: false, written: false, reason, ...(reason === "unsupported-shape" ? { error: EDITABLE } : {}) };
 }
 
 // As the caller's own `compile()`: drawing charges a few steps too, and they are not the edit's.

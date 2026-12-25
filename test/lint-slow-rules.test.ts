@@ -6,7 +6,8 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { boxesMeet, roomRegion } from "../src/analyze/net-area.js";
-import { faceCover, wallFaces } from "../src/analyze/wall-faces.js";
+import { wallFaces } from "../src/analyze/wall-faces.js";
+import { faceCover } from "../src/analyze/face-cover.js";
 import { drawnEnds, endsOfWall, inDrawnWall } from "../src/analyze/open-shell.js";
 import { pointInRoomBox, type RoomBox, resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";

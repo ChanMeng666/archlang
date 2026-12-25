@@ -49,14 +49,18 @@ import { pure } from "../pure.js";
  * Diagnostic collector that stamps JSON paths onto shape/kind problems. It keeps one past
  * {@link MAX_DIAGNOSTICS} and drops the rest, so 64 KiB of `{"rooms":[{},{},…]}` holds a bounded
  * list rather than one error per field; {@link capDiagnostics} then turns the overflow into the
- * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Every validation diagnostic is an error.
+ * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Every validation diagnostic is an error; the one warning,
+ * `W_JSON_UNKNOWN_KEY`, comes after them (`unknown-keys.ts`).
  */
 export class Validator {
   readonly diags: Diagnostic[] = [];
+  /** The paths refused so far, so that an unknown key is not named twice. As bounded as `diags`. */
+  readonly refused = new Set<string>();
   push(d: Diagnostic): void {
     if (this.diags.length <= MAX_DIAGNOSTICS) this.diags.push(d);
   }
   err(path: string, msg: string): void {
+    if (this.diags.length <= MAX_DIAGNOSTICS) this.refused.add(path);
     this.push({ severity: "error", message: `plan JSON ${path}: ${msg}`, code: "E_JSON_SCHEMA" });
   }
   kindErr(path: string, msg: string): void {

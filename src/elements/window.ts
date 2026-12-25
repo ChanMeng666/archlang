@@ -14,7 +14,7 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, mul, nearestWallNote, normal, segmentDirAt, wallFaceProbes } from "../geometry.js";
+import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import {
   eatEnumValue,
@@ -26,7 +26,7 @@ import {
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
-import { reprint } from "./reprint.js";
+import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
@@ -350,12 +350,12 @@ function settleCorner(w: RWindow, own: readonly ResolvedElement[], diag: (d: Dia
 /**
  * The arc a window is drawn along, or null to draw it straight. A window on a curved run is drawn
  * on the curve whenever the joinery cuts it there (`openingCut`, `src/geometry/band.ts`: the
- * centreline radius exceeds half the thickness). A window run to a corner keeps the straight
+ * centreline radius exceeds half the thickness, and the window is not off the wall). A window run to a corner keeps the straight
  * drawing: its mitre is a straight construction.
  */
 function arcHost(wn: RWindow): Arc | null {
   const arc = wn.host?.arc;
-  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 ? arc : null;
+  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 && !offCurve(wn.host!, wn.at) ? arc : null;
 }
 
 /**
@@ -707,8 +707,11 @@ export const windowEl: ElementDef = {
         span: n.span,
         relatedSpans: note ? [note] : undefined,
         ...fixesFrom(
-          reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls),
+          canAttach(ctx, n)
+            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls)
+            : null,
         ),
+        ...offWallHint("window", ctx, n, at),
       });
     }
     const host = ctx.hostSegment(at, n.wall);

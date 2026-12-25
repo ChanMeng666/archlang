@@ -151,7 +151,7 @@ Yes, by writing ArchLang text. With the skills or the MCP server installed, or w
 
 The CLI when the agent has a shell: nothing sits in its context until it runs a command. The MCP
 server when the host has no shell, or when you want the tools listed in the host's UI. The checks
-are the same; DXF and PDF come from the CLI or the playground.
+are the same; DXF and PDF come from the CLI, the library or the playground.
 
 ### Does it need an API key?
 

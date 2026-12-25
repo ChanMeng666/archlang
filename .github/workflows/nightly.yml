@@ -146,8 +146,11 @@ jobs:
           set +e
           npm audit --omit=dev --audit-level=high > audit-deps.txt 2>&1
           deps=$?
-          npm audit signatures > audit-signatures.txt 2>&1
+          # `npm audit signatures`, with one error expected: the root package's own version is not on
+          # npm yet (a night between a version bump and its publish). Every other error stays red.
+          node scripts/audit-signatures.mjs > audit-signatures.txt 2>&1
           sigs=$?
+          cat audit-signatures.txt
           status=clean
           if [ "$deps" -ne 0 ] || [ "$sigs" -ne 0 ]; then status=advisories; fi
           echo "status=$status" >> "$GITHUB_OUTPUT"

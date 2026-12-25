@@ -15,7 +15,13 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { buildManifest, CLI_NAME, type ManifestExample, type ManifestFlag } from "../src/manifest.js";
+import {
+  buildManifest,
+  CLI_NAME,
+  type ManifestCommand,
+  type ManifestExample,
+  type ManifestFlag,
+} from "../src/manifest.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -73,6 +79,38 @@ function exampleFence(examples: readonly ManifestExample[]): string {
   return ["**Examples**", "", "```bash", body, "```", ""].join("\n");
 }
 
+/**
+ * Every command by the stage of the work it belongs to. The grouping is this page's own, not a
+ * manifest field: it is reading order for a person, and `manifest --json` need not carry it.
+ * {@link commandGroups} refuses a command that is missing here, listed twice or gone.
+ */
+const STAGES: readonly { stage: string; commands: readonly string[] }[] = [
+  { stage: "Set up and look up", commands: ["doctor", "spec", "context", "explain", "manifest"] },
+  { stage: "Start and write a plan", commands: ["new", "import", "complete", "fmt"] },
+  { stage: "Check it", commands: ["validate", "lint", "score"] },
+  { stage: "Read what it says", commands: ["describe", "takeoff", "ast"] },
+  { stage: "Change it", commands: ["fix", "repair", "suggest", "edit", "impact", "reroll"] },
+  { stage: "Draw it and hand it over", commands: ["finish", "compile", "preview", "watch", "batch", "md", "link"] },
+];
+
+/** The rows of the stage table, checked against the manifest's commands. */
+export function commandGroups(from: readonly Pick<ManifestCommand, "name" | "aliases">[], stages = STAGES): string[] {
+  const commands = from.map((c) => c.name);
+  const listed = stages.flatMap((s) => s.commands);
+  const wrong = [
+    ...commands.filter((c) => !listed.includes(c)).map((c) => `${c} is in no stage`),
+    ...listed.filter((c, i) => listed.indexOf(c) !== i).map((c) => `${c} is listed twice`),
+    ...listed.filter((c) => !commands.includes(c)).map((c) => `${c} is no command`),
+  ];
+  if (wrong.length) throw new Error(`gen-cli-reference: fix STAGES: ${wrong.join("; ")}`);
+  const link = (name: string): string => {
+    // The heading below names a command's aliases, so its anchor does too.
+    const aliases = from.find((c) => c.name === name)?.aliases ?? [];
+    return `[\`${name}\`](#${[CLI_NAME, name, ...(aliases.length ? ["alias", ...aliases] : [])].join("-")})`;
+  };
+  return stages.map((s) => `| ${s.stage} | ${s.commands.map(link).join(", ")} |`);
+}
+
 /** Render the whole CLI reference page (string). Pure — safe for the drift test. */
 export function renderCliReference(): string {
   // Only the command/flag/format/exit-code tables are read; the page never prints a
@@ -103,6 +141,25 @@ export function renderCliReference(): string {
     "that name, so this page never uses it.",
     "",
     "A flag that takes a value takes it either way: `--level 2` or `--level=2`.",
+    "",
+    "## Which command",
+    "",
+    "| Stage | Commands |",
+    "| --- | --- |",
+    ...commandGroups(m.commands),
+    "",
+    "Two pairs overlap:",
+    "",
+    "- **`validate` or `lint`.** `validate` is the one to run after an edit. It reports the errors and the",
+    "  `lint` warnings together, names the one to fix first (`next`), and can check the plan against a brief",
+    "  (`--intent`) or an adjacency graph (`--graph`). `lint` runs only the soundness rules, on a plan that",
+    "  compiles, and says which rule families it skipped (`coverage`); `lint --rules` prints the numbers the",
+    "  rules use and their sources.",
+    "- **`describe` or `takeoff`.** `describe` answers questions about the plan: rooms, areas, what each door",
+    "  connects. `takeoff` gives quantities as a CSV or Markdown table: wall lengths, floor areas, door and",
+    "  window counts. Most of these figures are in `describe --facts quantities --json` too. Only `takeoff` has",
+    "  each room's area to the wall centrelines (`area_centreline_m2`) and, on a plan with `status` walls, the",
+    "  walls split into existing, demolished and new.",
     "",
     "## Exit codes",
     "",

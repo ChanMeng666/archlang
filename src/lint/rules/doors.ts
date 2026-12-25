@@ -11,17 +11,18 @@ import { det } from "../../algebra/d4.js";
 import { CLI_NAME } from "../../command-name.js";
 import {
   type AccessEdge,
-  activeLeafWidth,
   connectorClearWidth,
   DEFAULT_CLEAR_ALLOWANCE_MM,
   EXTERIOR_NODE,
   pointInRoomBox,
   rectOf,
 } from "../../analyze.js";
+import { activeLeafWidth } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
+import { fixesFrom } from "../../fix-producers.js";
+import { doorHingeFlipFix, pocketRunFix } from "../../lint-fix-producers.js";
 import { doorLeaves, doorSwing, type DoorLike, type DoorSwing, wallFaceProbes } from "../../geometry.js";
 import { VERTEX_EPS } from "../../geometry/polygon.js";
 import {
@@ -31,7 +32,8 @@ import {
   swingsCollideAsIndependent,
 } from "../../geometry/swing-overlap.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
-import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "../../geometry/rect.js";
+import { type BBox, rectsOverlap } from "../../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
 import type { RDoor, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { entranceInputs, entranceWays } from "../../analyze/entrance.js";
@@ -41,13 +43,21 @@ import { fmt2, fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
 import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
+import { unfitForAll } from "../fix-for-all.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
-import { sameStanding } from "../../vertical.js";
+import { sameStanding } from "../../vertical-reach.js";
 import { pairAllowance } from "../plan-steps.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
 export const additionalSwingFindings = new WeakSet<Diagnostic>();
+
+/** Are two doors drawn by one source statement (a loop, a component used twice)? */
+const sameStatement = (a: RDoor, b: RDoor): boolean =>
+  a.span !== undefined && a.span.start === b.span?.start && a.span.end === b.span.end && a._file === b._file;
+
+/** The swing of `d` hung on its other jamb. */
+const otherJamb = (d: RDoor): DoorSwing | null => doorSwing({ ...d, hinge: d.hinge === "left" ? "right" : "left" });
 
 /**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
@@ -89,6 +99,16 @@ export const swingObstructed: LintRule = {
       !sameStanding(a.d, b.d) && swingsCollide(a.s, b.s, clr);
     if (swings.some((a) => a.d.on && swings.some((b) => apart(a, b)))) ctx.skip("landing-door");
     const min = passableDoorWidthMm(rules);
+    const flips = new Map<RDoor, DoorSwing | null>();
+    /** {@link otherJamb}, worked out once a door. */
+    const flippedSwing = (d: RDoor): DoorSwing | null => {
+      let s = flips.get(d);
+      if (s === undefined) {
+        s = otherJamb(d);
+        flips.set(d, s);
+      }
+      return s;
+    };
     const warned = new Set<RDoor>();
     const standing = leafColumns(ctx);
     const extra = pairAllowance(ctx.building.planSteps);
@@ -189,19 +209,32 @@ export const swingObstructed: LintRule = {
        *  (the hinge flip, the narrowed width) is held to. A narrowed leaf is read as an
        *  independent door ({@link swingsCollideAsIndependent}): it has left any latch it
        *  shared, and a double door it would form with a third door at one exact width is a
-       *  coincidence the bisection must not land on. */
-      const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
+       *  coincidence the bisection must not land on. A flip rewrites the statement, so another door
+       *  the same statement draws is read as flipped too (`together`, RM9.538). */
+      const shared = swings.some((o) => o.d !== d && sameStatement(o.d, d));
+      const offColumns = standing.clears(
+        d.at,
+        2 * d.width,
+        (shared ? 3 : 2) + Math.ceil(Math.log2(Math.max(2, d.width))),
+      );
       const clearOf =
-        (collide: typeof swingsCollide) =>
+        (collide: typeof swingsCollide, together = false) =>
         (sw: DoorSwing | null): boolean =>
           sw !== null &&
           !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
           offColumns(sw) &&
-          swings.every((o) => o.d === d || !sameStanding(d, o.d) || !collide(sw, o.s, clr));
+          swings.every((o) => {
+            if (o.d === d || !sameStanding(d, o.d)) return true;
+            const s = together && sameStatement(o.d, d) ? flippedSwing(o.d) : o.s;
+            return s === null || !collide(sw, s, clr);
+          });
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on, and its
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
       const flipped = d.hinge === "left" ? "right" : "left";
-      const flipClears = !double && clearOf(swingsCollide)(doorSwing({ ...d, hinge: flipped }));
+      // Where the statement draws other doors, the flip is read twice: with them flipped too, as the fix
+      // leaves them, and with them as they are, as an author who gives this door its own statement does.
+      const together = !double && clearOf(swingsCollide, true)(flippedSwing(d));
+      const alone = shared ? !double && clearOf(swingsCollide)(flippedSwing(d)) : together;
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clearOf(swingsCollideAsIndependent));
       // The swing as WRITTEN: `door.transform` flips `swing` under a reflecting frame, so a
       // mirrored instance's plan-space swing is the opposite of its source clause.
@@ -225,7 +258,9 @@ export const swingObstructed: LintRule = {
         hints: [
           ...(double
             ? []
-            : [`Hang the leaf on the other jamb — \`hinge ${flipped}\`${flipClears ? " (this clears it)" : ""}.`]),
+            : [
+                `Hang the leaf on the other jamb — \`hinge ${flipped}\`${together && alone ? " (this clears it)" : ""}.`,
+              ]),
           `Open it to the other side of the wall — \`swing ${writtenSwing === "in" ? "out" : "in"}\`.`,
           `Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`)${movePiece}.`,
           // Only a width strictly under the door's own, recomputed and proved clear, is
@@ -250,8 +285,9 @@ export const swingObstructed: LintRule = {
                 `${missedColumn ? "Check the clearance around" : "The leaf meets"} ${posts.length === 1 ? "column" : "columns"} ${posts.map((p) => `\`${p.column.id}\``).join(", ")}: whether a column can move is not in the plan.`,
               ]),
         ],
-        ...(flipClears ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
+        ...(together || alone ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
       };
+      if (alone && !together) unfitForAll.set(diag, "with every one of them flipped, their swings would meet");
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
       // The pair was found first: the door's other leaf can meet a column that is no part of it.
@@ -704,13 +740,15 @@ export const leafAcrossDoorway: LintRule = {
         const eb = edgeOf.get(b.id);
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
-        if (leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm))) continue;
         const hit = leafOverApproach(sa, b, depth);
         if (!hit) continue;
         // Read once: the width limb below, and which key the warning names.
         const minDoor = rules.minDoorWidthMm;
         const need = Math.min(b.width, minDoor);
         if (hit.free >= need) continue;
+        // Asked last, of a pair the rule would report: a clash of swings costs many times the clip above
+        // (card RM9.521).
+        if (leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm))) continue;
         const shared = ea.between.find((id) => {
           const box = roomRects.get(id);
           return id !== EXTERIOR_NODE && eb.between.includes(id) && box !== undefined && pointInRoomBox(hit.mid, box);
@@ -897,8 +935,8 @@ function clipToBox(
  * A swinging leaf wider than {@link LintRuleset.maxHingedLeafMm} (plan-soundness PS2.11e): a
  * `door` with no kind (or `hinged`) is one leaf its full `width` wide, hung on one jamb; a
  * `double` door is two, each half the width. A leaf over 1219 mm (48 in) is heavier and wider
- * than any door is made to swing. Source: the International Building Code (2018 and earlier)
- * 1010.1.1, "The maximum width of a swinging door leaf shall be 48 inches (1219 mm) nominal",
+ * than any door is made to swing. Source: the International Building Code (the 2018 text; other
+ * editions not read: `src/lint/provenance.ts`) 1010.1.1, "The maximum width of a swinging door leaf shall be 48 inches (1219 mm) nominal",
  * larger doors being, its commentary says, difficult to handle and not typically fire tested
  * [S]. A wide doorway is a `double` door, a sliding, folding or pocket door, or a cased opening,
  * and the hint offers them with the width each needs. A `sliding`, `glazed_sliding`, `barn`,

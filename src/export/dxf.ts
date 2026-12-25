@@ -73,7 +73,7 @@ import { ROUTE_STYLES } from "../elements/route.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
-import { minorArcDegrees } from "../geometry.js";
+import { minorArcDegrees } from "../geometry/dim-side.js";
 import {
   type BoardsField,
   boardsSeamPoint,
@@ -102,8 +102,9 @@ import type { RRoom } from "../ir.js";
 import { MODEL_RANGE_MM, fmtLiteral, fmt4 as num } from "../num-format.js";
 import { plainText } from "../text-safe.js";
 import { inkWidth } from "../text-metrics.js";
-import { type Box, inkExtent, textBox, textLines } from "../text-layout.js";
-import { type ClassedWallSet, classifyWallSet } from "../wall-lowering.js";
+import { type Box, emptyBox, grow, inkExtent, textBox, textLines } from "../text-layout.js";
+import type { ClassedWallSet } from "../wall-lowering.js";
+import { classifyWallSet } from "../wall-classify.js";
 
 /** Cap height of the drawing sans (Arial 0.716 em, Roboto 0.711 em), as a fraction of its font size. */
 const CAP_HEIGHT = 0.716;
@@ -132,6 +133,39 @@ export function dxfUnicode(s: string): string {
     else out += `\\U+${cp.toString(16).toUpperCase().padStart(4, "0")}`;
   }
   return out;
+}
+
+/** What a CAD program would read as a command: see {@link cadText}. */
+const CAD_CODES = /%{2,}|\^|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
+
+/**
+ * A text value as its group 1 holds it, so that a reader shows the characters the plan wrote (card
+ * RM9.527). Read back through ezdxf 1.4.5, strictly and with `recover`:
+ *
+ * - `%%d` is a degree sign, `%%u` underlines, `%%nnn` is a character: each `%` of a run becomes
+ *   `%%%`, the code for one percent sign. A lone `%` is no code.
+ * - `^J` is a line break: a caret becomes `^ `, the code for one, wherever it stands, as
+ *   Autodesk's DXF reference has it.
+ * - A backslash that would start a `\U+XXXX` escape becomes that escape's own `\U+005C`; a reader
+ *   decodes those once, on load, before any other code, so nothing else here can be written with one.
+ *
+ * A DIMENSION's text is an MTEXT (`mtext`), which reads more: a backslash, `{` and `}` are escaped with
+ * a backslash, and `<>` (the measured length) and `[]` (the same in alternate units) are parted by an
+ * empty group, which draws nothing.
+ *
+ * Not escaped, for want of a form every reader takes back: `\M+nXXXX`, an old code for one
+ * double-byte character. And ezdxf's `plain_text` drops a caret that ends a TEXT, in either form.
+ */
+function cadText(value: string, mtext = false): string {
+  return dxfUnicode(
+    plainText(value).replace(CAD_CODES, (code, mtextOnly?: string) => {
+      if (code[0] === "%") return "%%%".repeat(code.length);
+      if (code === "^") return "^ ";
+      if (mtextOnly === undefined) return mtext ? "\\U+005C\\U+005C" : "\\U+005C";
+      if (!mtext) return code;
+      return code.length === 2 ? `${code[0]}{}${code[1]}` : `\\${code}`;
+    }),
+  );
 }
 
 /** Map a Scene line type to a DXF LTYPE name; undefined (or continuous) → BYLAYER. */
@@ -314,7 +348,7 @@ class DxfBuilder {
     this.point(10, part.line);
     this.point(11, textAt);
     this.pair(70, 160);
-    if (part.text !== undefined) this.pair(1, dxfUnicode(plainText(part.text)) || " ");
+    if (part.text !== undefined) this.pair(1, cadText(part.text, true) || " ");
     this.pair(3, style);
     this.pair(100, "AcDbAlignedDimension");
     this.point(13, part.a);
@@ -351,7 +385,7 @@ class DxfBuilder {
     // value would desynchronize a reader (LF and CR both end a record) or drive a
     // terminal (ESC). `plainText` blanks every one of them — for a newline that is
     // exactly the space this line has always substituted, so output is unchanged.
-    this.pair(1, dxfUnicode(plainText(value)));
+    this.pair(1, cadText(value));
     const angle = this.deg(align.rotate ? ((-align.rotate % 360) + 360) % 360 : 0);
     if (angle) this.pair(50, num(angle));
     this.pair(72, align.anchor === "start" ? 0 : align.anchor === "middle" ? 1 : 2);
@@ -902,10 +936,18 @@ function classesSection(): string {
 
 /**
  * A `LAYOUT` object: the plot settings and layout of model space or of the one paper layout, the
- * fields AutoCAD 2000 writes (an A3 sheet in millimetres, empty extents), pointing back at the
+ * fields AutoCAD 2000 writes (an A3 sheet in millimetres; `extents`, or empty ones), pointing back at the
  * block record whose entities it shows.
  */
-function layout(p: Pairs, handle: string, owner: string, name: string, tab: number, record: string): void {
+function layout(
+  p: Pairs,
+  handle: string,
+  owner: string,
+  name: string,
+  tab: number,
+  record: string,
+  extents?: Box,
+): void {
   p(0, "LAYOUT");
   p(5, handle);
   p(330, owner);
@@ -954,12 +996,12 @@ function layout(p: Pairs, handle: string, owner: string, name: string, tab: numb
     [12, "0"],
     [22, "0"],
     [32, "0"],
-    [14, "1e+20"],
-    [24, "1e+20"],
-    [34, "1e+20"],
-    [15, "-1e+20"],
-    [25, "-1e+20"],
-    [35, "-1e+20"],
+    [14, extents ? num(extents.minX) : "1e+20"],
+    [24, extents ? num(-extents.maxY) : "1e+20"],
+    [34, extents ? "0" : "1e+20"],
+    [15, extents ? num(extents.maxX) : "-1e+20"],
+    [25, extents ? num(-extents.minY) : "-1e+20"],
+    [35, extents ? "0" : "-1e+20"],
     [146, "0"],
     [13, "0"],
     [23, "0"],
@@ -981,7 +1023,7 @@ function layout(p: Pairs, handle: string, owner: string, name: string, tab: numb
  * group dictionary, the layouts of model space and the one paper layout, the `Standard` multiline
  * style, and the plot style dictionary whose `Normal` placeholder every LAYER row names (390).
  */
-function objectsSection(ids: FixedHandles): string {
+function objectsSection(ids: FixedHandles, extents: Box | undefined): string {
   const out: string[] = [];
   const p = pairsInto(out);
   const dict = (
@@ -1020,7 +1062,7 @@ function objectsSection(ids: FixedHandles): string {
   p(0, "ACDBPLACEHOLDER");
   p(5, ids.plotStyleNormal);
   p(330, ids.plotStyleDict);
-  layout(p, ids.modelLayout, ids.layoutDict, "Model", 0, ids.modelRecord);
+  layout(p, ids.modelLayout, ids.layoutDict, "Model", 0, ids.modelRecord, extents);
   layout(p, ids.paperLayout, ids.layoutDict, "Layout1", 1, ids.paperRecord);
   // The `Standard` multiline style: two elements half a unit either side, by layer.
   p(0, "MLINESTYLE");
@@ -1046,7 +1088,7 @@ function objectsSection(ids: FixedHandles): string {
   return out.join("\n") + "\n";
 }
 
-function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?: Box): string {
+function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, extents?: Box): string {
   const h: string[] = [];
   const p = pairsInto(h);
   // The HEADER of an AutoCAD 2000 (AC1015) file — the HATCH entity needs > R12. `$HANDSEED` is
@@ -1057,11 +1099,11 @@ function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, sheet?
   p(1, "AC1015");
   p(9, "$HANDSEED");
   p(5, seed);
-  if (sheet) {
-    // The CAD sheet's reserved footer when authored ink filled the original margins (CAD y is up).
+  if (extents) {
+    // What the drawing spans, a text by its estimated width and no overlay counted (CAD y is up).
     for (const [name, x, y] of [
-      ["$EXTMIN", sheet.minX, -sheet.maxY],
-      ["$EXTMAX", sheet.maxX, -sheet.minY],
+      ["$EXTMIN", extents.minX, -extents.maxY],
+      ["$EXTMAX", extents.maxX, -extents.minY],
     ] as const) {
       p(9, name);
       p(10, num(x));
@@ -1111,12 +1153,26 @@ interface TableRows {
   dimStyle?: { sizes: DimStyleSizes; handle: string };
 }
 
-function tablesSection(ids: FixedHandles, rows: TableRows): string {
+/** The `*Active` viewport's width over its height, AutoCAD 2000's own for a new drawing. */
+const VIEW_ASPECT = 1.34;
+/** How much of the view the drawing fills, on its tighter side. */
+const VIEW_FILL = 0.95;
+
+/** The view the file opens on: the whole drawing, or a new drawing's own where nothing is drawn. */
+function openingView(extents: Box | undefined): { x: number; y: number; height: number } {
+  if (!extents) return { x: 0, y: 0, height: 1000 };
+  const { minX, minY, maxX, maxY } = extents;
+  const height = Math.max(maxY - minY, (maxX - minX) / VIEW_ASPECT) / VIEW_FILL;
+  return { x: (minX + maxX) / 2, y: -(minY + maxY) / 2, height: height > 0 ? height : 1000 };
+}
+
+function tablesSection(ids: FixedHandles, rows: TableRows, extents: Box | undefined): string {
   const h: string[] = [];
   const p = pairsInto(h);
   p(0, "SECTION");
   p(2, "TABLES");
-  // The one viewport, `*Active`, as AutoCAD 2000 writes a new drawing's.
+  // The one viewport, `*Active`, as AutoCAD 2000 writes a new drawing's, looking at the drawing.
+  const view = openingView(extents);
   tableHead(p, "VPORT", ids.vportTable, 1);
   rowHead(p, "VPORT", ids.vportActive, ids.vportTable, "AcDbViewportTableRecord");
   p(2, "*Active");
@@ -1126,8 +1182,8 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     [20, "0"],
     [11, "1"],
     [21, "1"],
-    [12, "0"],
-    [22, "0"],
+    [12, num(view.x)],
+    [22, num(view.y)],
     [13, "0"],
     [23, "0"],
     [14, "0.5"],
@@ -1140,8 +1196,8 @@ function tablesSection(ids: FixedHandles, rows: TableRows): string {
     [17, "0"],
     [27, "0"],
     [37, "0"],
-    [40, "1000"],
-    [41, "1.34"],
+    [40, num(view.height)],
+    [41, num(VIEW_ASPECT)],
     [42, "50"],
     [43, "0"],
     [44, "0"],
@@ -1517,8 +1573,82 @@ function refileSplit(
   }
 }
 
+/**
+ * A door's or an opening's cover over its gap, which every theme leaves unpainted: the gap is a real
+ * hole and the walls end at it. A file has no unpainted line, so it is not written (card
+ * RM9.536). Any other shape with no paint of its own is a CAD outline: a room's floor on `A-FLOR`.
+ */
+function isUnpaintedCover({ layer, prim, paint }: SceneNode): boolean {
+  if (layer !== "doors" && layer !== "openings") return false;
+  if (prim.t === "text" || prim.t === "hatch") return false;
+  return (paint.fill ?? "none") === "none" && (paint.stroke ?? "none") === "none";
+}
+
+/** Grow `box` (plan coordinates) to hold one minor arc: its ends, and each axis point it passes. */
+function growArc(box: Box, center: Point, r: number, from: Point, to: Point): void {
+  grow(box, from);
+  grow(box, to);
+  const [a0, a1] = minorArcDegrees(center, from, to);
+  const span = (((a1 - a0) % 360) + 360) % 360;
+  for (const [deg, dx, dy] of [
+    [0, r, 0],
+    [90, 0, -r],
+    [180, -r, 0],
+    [270, 0, r],
+  ] as const)
+    if ((((deg - a0) % 360) + 360) % 360 <= span) grow(box, { x: center.x + dx, y: center.y + dy });
+}
+
+/** Grow `box` (plan coordinates) to hold what one node draws. */
+function growNode(box: Box, { prim }: SceneNode): void {
+  const all = (pts: readonly Point[]) => {
+    for (const p of pts) grow(box, p);
+  };
+  switch (prim.t) {
+    case "polygon":
+      all(prim.pts);
+      break;
+    case "line":
+      all([prim.a, prim.b]);
+      break;
+    case "region":
+      prim.loops.forEach(all);
+      break;
+    case "hatch":
+      prim.region.forEach(all);
+      break;
+    case "path":
+      for (const lp of prim.loops) {
+        let from = lp.start;
+        grow(box, from);
+        for (const e of lp.edges) {
+          if (e.t === "line") grow(box, e.to);
+          else growArc(box, e.center, e.r, from, e.to);
+          from = e.to;
+        }
+      }
+      break;
+    case "arc":
+      growArc(box, prim.center, prim.r, prim.start, prim.end);
+      break;
+    case "circle":
+      grow(box, { x: prim.center.x - prim.r, y: prim.center.y - prim.r });
+      grow(box, { x: prim.center.x + prim.r, y: prim.center.y + prim.r });
+      break;
+    case "text":
+      growBox(box, textBox(prim, inkExtent(prim).w).box);
+      break;
+  }
+}
+
+const growBox = (box: Box, by: Box): void => {
+  grow(box, { x: by.minX, y: by.minY });
+  grow(box, { x: by.maxX, y: by.maxY });
+};
+
 /** Serialize one scene node to DXF entities on its CAD layer. */
 function emit(b: DxfBuilder, node: SceneNode): void {
+  if (isUnpaintedCover(node)) return;
   const layer = layerOf(node);
   // On the headroom layer, whose own linetype is dashed, a solid line names it.
   const solid = layer === HEADROOM_LAYER && node.lineType === "continuous";
@@ -1564,8 +1694,9 @@ function emit(b: DxfBuilder, node: SceneNode): void {
 
 /** The CAD file leaves the scale bar to the plotted sheet, so its band normally holds the note.
  * A pinned label or a rotated dimension may reach into that band. In that case fit the note
- * into the free horizontal space between the actual text boxes in either sheet margin. */
-function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undefined {
+ * into the free horizontal space between the actual text boxes in either sheet margin.
+ * Returns the box the file's extents have to hold for it. */
+function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
   const { bounds, sizes, chrome } = scene;
   const page = scene.sheet?.page ?? {
     x: bounds.minX - (chrome?.margin.left ?? sizes.margin),
@@ -1613,7 +1744,8 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box | undef
     sheet.maxY += 2 * fs;
   }
   out.text("A-ANNO-TEXT", best, best.size, note, { anchor: "start" });
-  return sheet;
+  const { x, y, size } = best;
+  return sheet ?? { minX: x, minY: y - size / 2, maxX: x + width * size, maxY: y + size / 2 };
 }
 
 /**
@@ -1644,6 +1776,11 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   };
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
+  // The drawing's own span, for the header, the opening view and the model layout. An overlay is left
+  // out, so its own entities move none of them (RM-D241). The WoFlV table can still move them by the
+  // area note: the table makes the page taller, and the note stands at its foot (RM-D251).
+  const extents = emptyBox();
+  for (const node of scene.nodes) if (!lastOf(node) && !isUnpaintedCover(node)) growNode(extents, node);
   for (let i = 0; i < scene.nodes.length; i++) {
     const part = partAt.get(i);
     if (part) {
@@ -1682,7 +1819,8 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   // Allocate the optional note last, so existing entity and table handles keep their identities.
   const footer = new DxfBuilder(b.used, undefined, scene.sizes.hatchGap);
   const note = scene[AREA_BASIS_NOTE] ?? ((scene.walls ?? scene.hatches) as { areaBasisNote?: string })?.areaBasisNote;
-  const sheet = note ? writeAreaNote(footer, scene, note) : undefined;
+  if (note) growBox(extents, writeAreaNote(footer, scene, note));
+  const drawn = extents.minX <= extents.maxX ? extents : undefined;
   footer.pair(0, "ENDSEC");
   const endEntities = placeEntities(footer.toString(), ids.modelRecord, h);
   // Reserve the measurement handles before any optional overlay (RM-D241).
@@ -1711,10 +1849,10 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
     if (!o.empty) drawnLast += placeEntities(o.toString(), ids.modelRecord, h);
     if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
   });
-  const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) });
-  const objects = objectsSection(ids);
+  const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) }, drawn);
+  const objects = objectsSection(ids, drawn);
   return (
-    headerSection(h.seed, dimSizes, sheet) +
+    headerSection(h.seed, dimSizes, drawn) +
     classesSection() +
     tables +
     blockSection +

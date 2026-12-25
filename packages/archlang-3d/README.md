@@ -117,7 +117,13 @@ section lines named `A` and `a`, the later one's file is `plan.section-a-2.svg`.
 Stairs are drawn solid, their steps over an assumed 150 mm waist, upright under each step's inner corner,
 and a landing as thick; handrails and balusters are not drawn, and the sheet says so. A stair with a sloping
 part that breaks that part's conditions, or two stairs that overlap in plan where they slope, are not drawn,
-and the sheet names each and why.
+and the sheet names each and why. Where the plan gives a ground lower than the floor an outside stair climbs from,
+the preview and these drawings put a plain plinth under the stair's foot, down to that ground. The plan does not
+write it: `assumptions` has a `stair-plinth-assumed` row, or `stair-plinth-unresolved` where the preview could not tell
+what stands there and draws none. A sheet that shows a plinth says so (`section-stair-plinth-assumed`). The drawings
+show it where the plan writes `ground <mm>`: they do not draw a `terrain`, and with a `terrain` alone they show
+level ground at the ground floor. Where the foot stands over the steps of a deck there is no plinth and no row: draw
+the stair's foot clear of the steps, or on the deck.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor
@@ -134,22 +140,50 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
-It lies at the storey height, or on the walls where all of them are lower. A flat roof you write with
+In a plan that writes no roof at all, that roof is open over a courtyard or a walled garden: an area between the walls
+with no `room` that an `outdoor` surface marks, or that a wall lower than the house that goes round no room, or a
+`garden` wall, closes off. A surface marks an area when at least half of the surface lies in such areas, and it covers
+at least half of that one or has at least half of itself in it; where the storey draws no room, it has to cover at
+least half of the area. One with more than a tenth of itself outside the outline of the walls marks nothing: a
+driveway up to a garage, or the paving round a shed. The walls out there, and a low wing wall, carry none of the roof.
+An `outdoor balcony` opens nothing, nor does a surface that lies under at least half of a room, or, where the storey
+draws no room, under at least half of its outline: that is the plot's ground. The `outdoor` surfaces read are those
+drawn on the top storey alone: a courtyard that goes up through two storeys and is drawn on the lower one alone keeps
+its roof. A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
+under 400 mm wide on average that no surface marks keeps it too. A garage or a carport with no `room` whose walls are
+lower than the house is taken for a yard and has no roof: write a `room` in it. `assumptions` lists what is open
+(`roof-open-to-sky`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
+with a room or an `outdoor` surface), and where it could not be told (`roof-open-to-sky-unresolved`).
+It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
 `roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
 wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
 and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is
 thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
-counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
+counts, except one built on the house where nothing else stands under the outline. Without any wall the roof lies at the storey height. `assumptions` says which it was
 (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+A closed chimney of the same storey built on an exterior wall opens the roof over it too, flat or pitched, along the
+chimney's whole outside. The wall can be straight, two walls that meet behind it, or an inner corner of the house. The
+chimney is at most 1,200 mm wide, across the shorter side of its outside: a wider ring is taken for a porch or an annexe
+(`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
+`roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
+has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
 `roof-beside-rooms-unresolved` says where the preview could not tell.
+A room drawn further from its walls than the thickest of them, or any way short of a curved one, can leave floor between
+with no roof over it. `roof-beside-gap-open` gives the area (`mm2`), and `roof-beside-gap-unresolved` says where the
+preview could not tell. Draw the room to its walls. Where the open floor is a terrace or a yard within the same walls,
+with no wall between, draw it as `outdoor` instead: it stays open, and the row goes.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
-`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
+`height` end at its underside, and no flat roof is assumed under it. A `roof overhang … edges` with hips, such as
+a four-slope roof, is not carried this way: an attic over it is built as though the roof ended at its own storey.
+Where the roof rises past the floor of the attic over its walls, `assumptions` has a
+`roof-over-storey-above-not-read` row; an attic that draws rooms and no walls has none. The core's
+`describe --facts headroom` gives `roof-not-carried` for a room there. One slope written with `edges` is carried. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover
 the room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
 leaving out redundant pieces in reverse declaration order. A dormer entirely within a required slope drops

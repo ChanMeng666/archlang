@@ -224,9 +224,11 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
 /**
  * `.gitleaks.toml` holds one exception, for measured digest rows, and its safety is that every
  * condition must hold at once: one rule, one place, one whole-line shape. These read the pattern and
- * the path out of the file and probe them BY BEHAVIOUR, so a widened value class, a lost anchor, a
- * looser key, paths or regexes alone, OR (an unknown key such as `matchCondition` falls back to it),
- * a global allowlist or a weakened rule fails here, in seconds on the PR, not a night later.
+ * the path out of the file and probe them BY BEHAVIOUR, so a widened value class, a lost anchor,
+ * paths or regexes alone, OR (an unknown key such as `matchCondition` falls back to it), a global
+ * allowlist or a weakened rule fails here, in seconds on the PR, not a night later. A looser key,
+ * indent or line end fails only where a probe has the characters it lets in: the widenings known to
+ * fail are listed in `WIDENED` and each is proved to, below.
  */
 type TomlValue = string | boolean | string[];
 function parseGitleaksToml(text: string): { section: string; keys: Record<string, TomlValue> }[] {
@@ -277,7 +279,8 @@ describe(".gitleaks.toml: one exception, for digest rows, scoped by rule AND pla
   const place = new RegExp((allow.paths as string[])[0]!);
   const line = new RegExp((allow.regexes as string[])[0]!);
   // gitleaks 8.24.3's "line" starts at the previous line's newline (none on a fragment's first line)
-  // and keeps a CRLF's `\r`; a git patch line arrives without its `+`. Every value is built here, so
+  // and keeps a CRLF's `\r`; a git patch line arrives without its `+`. (A last line with no newline after
+  // it starts at byte 0 of the file instead, so it is reported: `.gitleaks.toml`.) Every value is built here, so
   // this file holds no digest-shaped literal.
   const hex = "ab".repeat(32);
   const forms = (row: string) => [row, `\n${row}`, `\n  ${row}`, `\n  ${row},`, `\n\t${row},\r`];
@@ -296,27 +299,75 @@ describe(".gitleaks.toml: one exception, for digest rows, scoped by rule AND pla
     }
   });
 
+  const row = (key: string, value: string) => `\n  ["${key}", "${value}"],`;
+  /** Lines the scan must still report, each one step away from an exempt row. */
+  const REPORTED = [
+    row("accessible", hex.toUpperCase()),
+    row("accessible", hex.slice(1)),
+    row("accessible", `${hex}a`),
+    row("accessible", `${hex.slice(1)}z`), // 64 of [0-9a-z], a letter past f
+    row("examples/studio.arch", hex), // a key without `access`
+    row("x-accessible-token", hex), // `access` not at the start of the name
+    row("lint/accessible.arch", hex), // a prefix other than examples/ or eval/goldens/
+    // A name with a character no corpus plan has: a credential's own name first of all.
+    ...["access_token", "access.token", "access token", "access:key", "accessKey", "access/key", "access$"].map((k) =>
+      row(k, hex),
+    ),
+    ...["accent-wall", "acc", "acces", "Accessible"].map((k) => row(k, hex)), // short of `access`
+    ...["accessible.json", "accessible.arch.arch", "accessible.archive"].map((k) => row(k, hex)),
+    `\n  x = ["accessible", "${hex}"],`, // something before the `[`
+    `\n  ["accessible", "${hex}"], // a note`, // something after the `]`
+    `\n  ["accessible", "${hex}"]],`,
+    `\n  ["accessible","${hex}"],`, // no space between the two, or more than one
+    `\n  ["accessible",  "${hex}"],`,
+    `\n  fetch(u, { headers: ["accessible", "${hex}"] });`, // a pair inside a call
+    `\nconst accessible = "${hex}";`,
+    `\n  ["accessible", "${hex}"],\n  ["accessible", "${hex}"],`, // two lines are not one row
+    // An indent of anything but blanks and tabs, or a second newline before the row.
+    ...["\n\n  ", "\n\v", "\n\f", "\n\r", "\n\u00a0"].map((lead) => `${lead}["accessible", "${hex}"],`),
+    // After the row: anything but one comma and a CRLF's `\r`.
+    ...[",,", ", ", ",\t", ";", ",\n", ",\r\r", ",\r\n"].map((end) => `\n  ["accessible", "${hex}"]${end}`),
+  ];
+
   it("reports everything else: other values, keys, surroundings and places", () => {
-    const row = (key: string, value: string) => `\n  ["${key}", "${value}"],`;
-    const lines = [
-      row("accessible", hex.toUpperCase()),
-      row("accessible", hex.slice(1)),
-      row("accessible", `${hex}a`),
-      row("accessible", `${hex.slice(1)}z`), // 64 of [0-9a-z], a letter past f
-      row("examples/studio.arch", hex), // a key without `access`
-      row("x-accessible-token", hex), // `access` not at the start of the name
-      row("lint/accessible.arch", hex), // a prefix other than examples/ or eval/goldens/
-      `\n  x = ["accessible", "${hex}"],`, // something before the `[`
-      `\n  ["accessible", "${hex}"], // a note`, // something after the `]`
-      `\n  ["accessible", "${hex}"]],`,
-      `\n  fetch(u, { headers: ["accessible", "${hex}"] });`, // a pair inside a call
-      `\nconst accessible = "${hex}";`,
-      `\n  ["accessible", "${hex}"],\n  ["accessible", "${hex}"],`, // two lines are not one row
-    ];
-    for (const text of lines) expect(exempt("test/a-law.test.ts", text), JSON.stringify(text)).toBe(false);
+    for (const text of REPORTED) expect(exempt("test/a-law.test.ts", text), JSON.stringify(text)).toBe(false);
     for (const path of ["test/sub/x.ts", "src/x.ts", "scripts/x.mjs", "docs/x.md", "test/x.json", "x/test/y.ts"]) {
       expect(exempt(path, row("accessible", hex)), path).toBe(false);
     }
+  });
+
+  /** One way each to loosen the pattern: the text replaced, and what it becomes. */
+  const WIDENED: [string, string][] = [
+    ["access[a-z0-9-]*", "access[\\w.-]*"],
+    ["access[a-z0-9-]*", "access[\\w-]*"],
+    ["access[a-z0-9-]*", 'access[^"]*'],
+    ["access[a-z0-9-]*", "access.*"],
+    ["access[a-z0-9-]*", "access[A-Za-z0-9-]*"],
+    ["access[a-z0-9-]*", "access[a-z0-9/-]*"],
+    ["access[a-z0-9-]*", "acc[a-z0-9-]*"],
+    ["access[a-z0-9-]*", "[a-z0-9-]*"],
+    ["(?:\\.arch)?", "(?:\\.\\w+)?"],
+    ["(?:\\.arch)?", "(?:\\.arch)*"],
+    ['", "', '", *"'],
+    ["[0-9a-f]{64}", "[0-9a-fA-F]{64}"],
+    ["[0-9a-f]{64}", "[0-9a-z]{64}"],
+    ["[0-9a-f]{64}", "[0-9a-f]+"],
+    ["^\\n?", "\\n?"],
+    ["^\\n?", "^\\n*"],
+    ["[ \\t]*", "\\s*"],
+    ["[ \\t]*", ".*"],
+    ["\\],?", "\\],*"],
+    ["\\],?", "\\][,;]?"],
+    ["\\r?$", "\\r*$"],
+    ["\\r?$", "\\s*$"],
+    ["\\r?$", "[ \\t]*\\r?$"],
+    ["\\r?$", ".*$"],
+    ["\\r?$", ""],
+  ];
+  it.each(WIDENED)("a pattern with `%s` loosened to `%s` hides a line above", (from, to) => {
+    expect(line.source.split(from), "the text is in the pattern once").toHaveLength(2);
+    const loose = new RegExp(line.source.replace(from, () => to));
+    expect(REPORTED.filter((text) => loose.test(text))).not.toEqual([]);
   });
 
   it("every row the exception admits in a top-level test file names a corpus plan that exists", () => {

@@ -235,7 +235,7 @@ describe("parse() and formatChecked() are public (AF25)", () => {
     expect(f).toMatchObject({ formatted: bad, parsed: false });
     expect(f.diagnostics.map((d) => d.code)).toEqual(parse(bad).diagnostics.map((d) => d.code));
     expect(formatChecked(`plan "x" {   units mm }`)).toEqual({
-      formatted: `plan "x" {\n  units mm\n  north up\n}\n`,
+      formatted: `plan "x" {\n  units mm\n}\n`,
       parsed: true,
       diagnostics: [],
     });

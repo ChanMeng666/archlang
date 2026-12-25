@@ -96,7 +96,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bidet redrawn (was ce3110e0)
   ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464)
   // RM9.299: the bicycle redrawn (was 310ea148)
-  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
+  ["examples/showcase/courtyard-home.arch", "8c0e12f9e2d95bfc2a69268269a462c98914923ab88b679e24850d123b8d7fe1"], // RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   [
@@ -275,7 +275,7 @@ const BASELINE: [string, string][] = [
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 473d24ba; with the cut back at the opening's own point it returns).
-    "bf6fe941ba27930877539ab0022e6fa23aaa19b58b97579112e69c7f61c5cebd",
+    "a3e1005888352a5e83bd57258b1995454fcd5c398da7ab1ba2a1a68d14b3418c", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was bf6fe941)
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:corner-window]",

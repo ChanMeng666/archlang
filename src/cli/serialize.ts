@@ -23,8 +23,18 @@ import {
   planToJson,
   THEMES,
 } from "../index.js";
-import type { Diagnostic, PlanJson, PlanJsonDropped, PlanJsonDroppedClause, Scene, ViewName, World } from "../index.js";
+import type {
+  CompilePage,
+  Diagnostic,
+  PlanJson,
+  PlanJsonDropped,
+  PlanJsonDroppedClause,
+  Scene,
+  ViewName,
+  World,
+} from "../index.js";
 import { fmt3 } from "../num-format.js";
+import { COMBINE_MAX_LEVELS, type CombinedLayout, combineLevels } from "./combine-levels.js";
 import {
   type Args,
   type CliIo,
@@ -42,19 +52,18 @@ import {
   writeOutput,
 } from "./io.js";
 
-/** Pick the package manager from the environment (lockfiles / npm_config_user_agent). */
-function detectPackageManager(io: CliIo): string {
-  const ua = io.env.npm_config_user_agent ?? "";
-  if (ua.startsWith("pnpm")) return "pnpm";
-  if (ua.startsWith("yarn")) return "yarn";
-  if (existsSync(resolvePath(io.cwd(), "pnpm-lock.yaml"))) return "pnpm";
-  if (existsSync(resolvePath(io.cwd(), "yarn.lock"))) return "yarn";
+/** Pick the package manager from what runs this process (its `npm_config_user_agent`), then the lockfile in `dir`. */
+export function detectPackageManager(userAgent: string, dir: string): "npm" | "pnpm" | "yarn" {
+  if (userAgent.startsWith("pnpm")) return "pnpm";
+  if (userAgent.startsWith("yarn")) return "yarn";
+  if (existsSync(resolvePath(dir, "pnpm-lock.yaml"))) return "pnpm";
+  if (existsSync(resolvePath(dir, "yarn.lock"))) return "yarn";
   return "npm";
 }
 
 /**
  * Auto-install an optional render dependency into the current working directory
- * (the one impure, networked CLI action — opt-in via `--install`). Best-effort:
+ * (opt-in via `--install`; the other networked action is `doctor --check-updates`). Best-effort:
  * Node resolves the dep from the package's own location, so this works when `arch`
  * runs as a project dependency; an `npx`-ephemeral install may not be found. The installer inherits
  * the REAL process stdio, so its output cannot be captured; the banner goes to `process.stderr` to
@@ -62,7 +71,7 @@ function detectPackageManager(io: CliIo): string {
  * `io`.
  */
 function autoInstall(io: CliIo, pkg: string, quiet?: boolean): void {
-  const pm = detectPackageManager(io);
+  const pm = detectPackageManager(io.env.npm_config_user_agent ?? "", io.cwd());
   const cmdArgs = pm === "yarn" ? ["add", pkg] : ["install", pkg];
   if (!quiet) process.stderr.write(`installing ${pkg} via ${pm} … (use SVG/DXF to avoid this)\n`);
   const r = spawnSync(pm, cmdArgs, {
@@ -88,6 +97,16 @@ export async function runWithInstall<T>(io: CliIo, fn: () => Promise<T>, pkg: st
 }
 
 /**
+ * Render-time warnings (a glyph no embedded font can draw) are collected into `warnings`,
+ * deduplicated, so a multi-storey render names each problem once.
+ */
+const collectInto =
+  (warnings: Diagnostic[]) =>
+  (d: Diagnostic): void => {
+    if (!warnings.some((w) => w.code === d.code && w.message === d.message)) warnings.push(d);
+  };
+
+/**
  * Serialize a built Scene to the requested format (auto-installing optional deps if
  * asked). This is the output-format seam: adding a DRAWING format = a row in
  * `EXPORT_FORMATS` (`src/manifest.ts`) + a `case` here (`tsc` fails on a row without one). `json` is the one row that
@@ -102,11 +121,7 @@ async function serialize(
   args: Args,
   warnings: Diagnostic[] = [],
 ): Promise<string | Uint8Array> {
-  // Render-time warnings (a glyph no embedded font can draw) are collected
-  // into `warnings`, deduplicated, so a multi-storey render names each problem once.
-  const onDiagnostic = (d: Diagnostic): void => {
-    if (!warnings.some((w) => w.code === d.code && w.message === d.message)) warnings.push(d);
-  };
+  const onDiagnostic = collectInto(warnings);
   switch (format) {
     case "svg":
       return svg;
@@ -146,7 +161,19 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
-  "door landing": ["stair landings doors stand on", "door on a landing", "doors on landings"],
+  // The landing itself is listed (a ring of its stair's `footprint`): what is lost is which door stands on it.
+  "door landing": [
+    "links from a door to its stair landing",
+    "door's link to its landing",
+    "doors' links to their landings",
+  ],
+  "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
+  // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
+  "dim radius": [
+    "links from a `dim radius` to its arc",
+    "link from a `dim radius` to its arc",
+    "links from a `dim radius` to its arc",
+  ],
   circle: ["circular rooms", "circular room", "circular rooms"],
   "label at": ["room label positions", "`label … at` position", "`label … at` positions"],
   "column order": [
@@ -201,6 +228,14 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 
+/** The dropped kinds the document still lists, output-only, and the key that lists them (RM9.12). */
+const LISTED_ONLY: Partial<Record<PlanJsonDroppedClause, keyof PlanJson>> = {
+  stair: "verticals",
+  elevator: "verticals",
+  escalator: "verticals",
+  void: "voids",
+};
+
 /** At most this many ids in a note; `--json` carries them all. */
 const NOTE_IDS = 5;
 
@@ -234,6 +269,12 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
       return [
         `note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes ${counted}${named} (the .arch source still leaves ${count === 1 ? "it" : "them"} unwritten)`,
       ];
+    // The document lists these, with the floor they take, but has no way back for them (RM9.12).
+    const listed = LISTED_ONLY[clause];
+    if (listed !== undefined)
+      return [
+        `note: Plan JSON lists ${lacks} for reading only (\`${listed}\`); a plan made from this export leaves out ${counted}${named} (the .arch source still holds ${count === 1 ? "it" : "them"})`,
+      ];
     // A plugin row's `text` is its keyword, the same on every storey: said once, beside the count.
     const told =
       clause === "circle"
@@ -257,7 +298,7 @@ export function droppedNotes(rows: PlanJsonDropped[]): string[] {
 export function planJsonArtifact(
   source: string,
   world: World,
-  page: PageSelect,
+  page: Exclude<PageSelect, { combine: true }>,
   levels: number[],
   diagnostics: Diagnostic[],
 ): Rendered {
@@ -302,6 +343,32 @@ export function planJsonArtifact(
   return { bytes: planJsonText(json), levels, diagnostics, ...report() };
 }
 
+/** The storeys joined into one picture (`--combine-levels`): its SVG, or the PNG drawn from it. */
+async function combinedArtifact(
+  io: CliIo,
+  pages: readonly CompilePage[],
+  format: Format,
+  args: Args,
+  width: number | undefined,
+  warnings: Diagnostic[],
+): Promise<Pick<Rendered, "bytes" | "combined">> {
+  const asked = width !== undefined && width > 0 ? width : undefined;
+  if (format !== "png") {
+    const { svg, layout } = combineLevels(pages, asked);
+    return { bytes: svg, combined: { ...layout, captions: pages.map((p) => p.scene.caption) } };
+  }
+  // The native size of a drawing is one pixel per millimetre; several of them need a sane default.
+  const px = asked ?? combineLevels(pages).pngWidth;
+  const { svg, layout } = combineLevels(pages, px);
+  const bytes = await runWithInstall(
+    io,
+    () => renderPngFromSvg(svg, { scale: args.scale, onDiagnostic: collectInto(warnings) }),
+    "@resvg/resvg-js",
+    args,
+  );
+  return { bytes, combined: { ...layout, png_width: px, captions: pages.map((p) => p.scene.caption) } };
+}
+
 /** One serialized page of a multi-storey plan (`level <n> { … }`). */
 export interface RenderedPage {
   caption?: string;
@@ -329,7 +396,14 @@ export interface Rendered {
    *  raised by the command so the message can name the command. */
   badLevel?: boolean;
   /** A compile output target that cannot name the requested sheet(s). */
-  badTarget?: "multiPageStdout" | "singlePageTemplate";
+  badTarget?: "multiPageStdout" | "singlePageTemplate" | "tooManyLevels";
+  /** `--combine-levels` on a plan with `level` blocks: where each storey stands in {@link bytes}. */
+  combined?: CombinedLayout & {
+    /** The PNG's width in pixels before `--scale`. */
+    png_width?: number;
+    /** Each storey's accessible description, ascending. */
+    captions: Array<string | undefined>;
+  };
   diagnostics: Diagnostic[];
   /** Serialize/dependency error message (compile errors are in `diagnostics`). */
   error?: string;
@@ -346,9 +420,10 @@ export interface Rendered {
  *    single-artifact commands (`preview`, `md`, `batch`) render.
  *  - `"all"` — every storey, one artifact each (`compile`, which writes a file per level).
  *  - `{ level }` — exactly that storey (`--level <n>`).
+ *  - `{ combine }` — every storey in one picture (`--combine-levels`), `width` as `--width` wrote it.
  * A single-storey plan renders the same one artifact whichever is asked for.
  */
-export type PageSelect = "first" | "all" | { level: number };
+export type PageSelect = "first" | "all" | { level: number } | { combine: true; width?: number };
 
 /** `compile()`'s `overlays` option for an `--overlay` value: absent when none is asked for. */
 function overlayOption(value: string | undefined): { overlays?: OverlayName[] } {
@@ -403,8 +478,11 @@ export async function renderArtifact(
   });
   const levels = pages?.map((p) => p.level) ?? [];
   const errored = hasErrors(diagnostics);
-  if (!errored && scene && typeof page === "object" && !levels.includes(page.level))
+  if (!errored && scene && typeof page === "object" && "level" in page && !levels.includes(page.level))
     return { diagnostics, levels, badLevel: true };
+  const combine = typeof page === "object" && "combine" in page ? page : undefined;
+  if (combine && !errored && scene && levels.length > COMBINE_MAX_LEVELS)
+    return { diagnostics, levels, badTarget: "tooManyLevels" };
   // Only compile (and watch) asks for "all". Once the sheet count is known, reject a
   // target that cannot name it before strict lint or a renderer can mask the usage error.
   const errorCard = args.errorSvg && svg && (format === "svg" || format === "png");
@@ -446,7 +524,9 @@ export async function renderArtifact(
     }
     return { diagnostics, levels };
   }
-  if (format === "json") return planJsonArtifact(source, world, page, levels, diagnostics);
+  // The commands refuse `--combine-levels -f json` (`refuseCombineLevels`) before this.
+  if (format === "json" && !(typeof page === "object" && "combine" in page))
+    return planJsonArtifact(source, world, page, levels, diagnostics);
   try {
     // Multi-storey: serialize the requested page(s). A single-storey plan has no `pages`,
     // so it takes the one-artifact path below exactly as before.
@@ -467,13 +547,17 @@ export async function renderArtifact(
         }
         return { pages: out, levels, diagnostics: withWarnings() };
       }
+      if (typeof page === "object" && "combine" in page) {
+        const joined = await combinedArtifact(io, pages, format, args, page.width, warnings);
+        return { ...joined, levels, diagnostics: withWarnings() };
+      }
       const want = page === "first" ? pages[0]! : pages.find((p) => p.level === page.level);
       if (!want) return { diagnostics, levels, badLevel: true };
       const bytes = await serialize(io, want.scene, want.svg, format, args, warnings);
       return { bytes, caption: want.scene.caption, levels, diagnostics: withWarnings() };
     }
     // A `--level` on a single-storey plan is a usage error, not a silently ignored flag.
-    if (typeof page === "object") return { diagnostics, levels, badLevel: true };
+    if (typeof page === "object" && "level" in page) return { diagnostics, levels, badLevel: true };
     const bytes = await serialize(io, scene, svg, format, args, warnings);
     return { bytes, caption: scene.caption, levels, diagnostics: withWarnings() };
   } catch (e) {

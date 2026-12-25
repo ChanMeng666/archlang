@@ -194,7 +194,8 @@ const oneSlope = (f: Face, g: Face): boolean => f.slope?.of !== undefined && f.s
  * Whether two cells are of one solid, or of solids whose feet name one stair. Only a foot names a stair: a solid
  * with no foot is of none, and two footed solids whose feet name none (`stair` undefined) are of two different
  * stairs. So every part of a stair carries a foot that names it, its landings a level one (`mesh/stair.ts`), or a
- * line would be drawn between a part and its stair's soffit.
+ * line would be drawn between a part and its stair's soffit. The plinth assumed under a stair has none, and there the
+ * line is wanted.
  */
 function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
   if (p.solid === q.solid) return true;

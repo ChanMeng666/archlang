@@ -139,8 +139,8 @@ A merge does not establish a package release.
 Code PRs land by merge train: one full CI run for several reviewed PRs. The train is
 `scripts/merge-train.mjs`, run by `.github/workflows/train.yml` (dispatched over REST; its header has
 the calls, the token and why GITHUB_TOKEN cannot do it). `npm run train -- <args>` runs the same script
-from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. The token and its `train`
-environment are in place; should `train.yml` stop on an expired one (the owner's to renew), land PRs one at a time (`cloud.md` § Merging). Before merging
+from a checkout whose `gh` can use GraphQL; a Claude cloud session's cannot. Should
+`train.yml` stop on an expired token (the owner's to renew), land PRs one at a time (`cloud.md` § Merging). Before merging
 anything into `main`, check for an open `train/*` PR and do not move `main` under it
 (`--search "head:train/"` can miss a train opened minutes ago; run this, one line; the second is the
 REST form):
@@ -161,7 +161,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
      High covers review policy, workflows, root `package.json`, merge and CI proof scripts, baselines,
      owner rules, frozen artifacts, manifests and deploy config. Under `.claude/`, settings, hooks,
      `agents/` and all `.mjs` are high. Gates in `scripts/` include `direct-run.ts`,
-     `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh` and `playwright-flaky.mjs`.
+     `ci-push-range.mjs`, `docs-leg.mjs`, `release-ci-run.mjs`, `release-guard.sh`, `gitleaks-selftest.sh` and `playwright-flaky.mjs`.
 
    Executors never merge their PRs. Release decisions, paid eval and the npmjs account stay owner-only.
    Green Dependabot patches and minors ride the train by tier. Check workflow pins (high)
@@ -178,7 +178,7 @@ One train at a time across sessions. Never name an ordinary same-repo branch `tr
    up-to-date green PR may still merge directly: `gh pr merge <n> --merge --match-head-commit <full
    40-character sha>`, a merge commit, since a squash or rebase re-creates allowlisted gitleaks lines.)
    1. Build: dispatch `train.yml` with `mode=build` and `prs=<pr> [<pr>…]` (`dry_run=true` first if in
-      doubt); the job's log holds the script's output (train PR, focus, `law 3:` line; `train.yml`'s
+      doubt); the jobs' logs hold the script's output (train PR, focus, `law 3:` line; `train.yml`'s
       header has the REST calls to find it). What it refuses, merges, drops and prints: the header of `scripts/merge-train.mjs`.
    2. While CI runs: red-team the train head with the printed focus block (step 4) and post `reviewed
       <train head>` on the train PR, unless its `law 3:` line says none is needed.

@@ -44,9 +44,10 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 
 import ezdxf
-from ezdxf import recover
+from ezdxf import bbox, recover
 from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
 from ezdxf.tools import pattern as pattern_tool
+from ezdxf.tools.text import plain_mtext, plain_text
 
 # The metric pattern table ($MEASUREMENT 1), ezdxf's own.
 ISO_PATTERNS = pattern_tool.load(measurement=1)
@@ -275,6 +276,18 @@ def point(p):
     return p.x, p.y
 
 
+def shown_text(raw):
+    """What a CAD program shows for a TEXT's group 1: \\U+XXXX decoded on load, then the %% and ^ codes."""
+    return plain_text(ezdxf.decode_dxf_unicode(raw))
+
+
+def shown_override(raw):
+    """The same for a DIMENSION's text, an MTEXT, whose <> and [] first take the measured length."""
+    if not raw:
+        return raw  # absent: the measure itself
+    return plain_mtext(ezdxf.decode_dxf_unicode(raw).replace("<>", "MEASURE").replace("[]", "ALTERNATE"))
+
+
 def check_dimensions(name, space, expected, fails):
     """Keep repeated dimensions and zero counts. Compare stations before looking at a measurement."""
     want = Counter()
@@ -290,7 +303,7 @@ def check_dimensions(name, space, expected, fails):
             fails.append(f"{name}: wrong DIMENSION type or layer at {d.handle}: {entity.dimtype}, {d.layer}")
             continue
         key = (point(d.defpoint2), point(d.defpoint3), point(d.defpoint), point(d.text_midpoint),
-               d.angle, ezdxf.decode_dxf_unicode(d.get("text", "")))
+               d.angle, shown_override(d.get("text", "")))
         got[key] += 1
         if key not in want:
             continue
@@ -322,6 +335,12 @@ def ring_area(points):
             radius = ezdxf.math.bulge_radius((x, y), (u, v), bulge)
             terms.append(radius * radius * (angle - math.sin(angle)) / 2)
     return abs(math.fsum(terms)) / 1_000_000
+
+
+# A half turn is decided with the ends and the radius rounded to 0.001 mm (`arcRadiusCompare`,
+# src/geometry/arc.ts), and the source radius is kept: off that grid it may stand below half the chord
+# by the radius's rounding (0.0005 mm) and half the chord's (each end moves up to 0.0005 mm on both axes).
+HALF_TURN_SLACK_MM = 0.0005 + 0.0005 * math.sqrt(2) + 1e-9
 
 
 def check_boundary(name, room, points, fails):
@@ -371,8 +390,11 @@ def check_boundary(name, room, points, fails):
             break
         if curve:
             radius = ezdxf.math.bulge_radius((x, y), points[(i + 1) % len(points)][:2], bulge)
-            # Only allow for floating point roundoff in recovering the radius and angle.
-            if not math.isclose(radius, curve[0], rel_tol=1e-9, abs_tol=1e-7):
+            # Only allow for floating point roundoff in recovering the radius and angle, and on a half
+            # turn, whose bulge says half the chord whatever the source radius, for that decision's grid.
+            half_turn = math.isclose(abs(curve[1]), math.pi, rel_tol=1e-12)
+            slack = HALF_TURN_SLACK_MM if half_turn else 1e-7
+            if not math.isclose(radius, curve[0], rel_tol=1e-9, abs_tol=slack):
                 fails.append(f"{name}: wrong A-AREA radius for {key} at {i}: {radius} vs {curve[0]} mm")
             if not math.isclose(4 * math.atan(bulge), curve[1], rel_tol=1e-12, abs_tol=1e-14):
                 fails.append(f"{name}: wrong A-AREA sweep for {key} at {i}")
@@ -431,19 +453,77 @@ def check_area_text(name, space, expected, fails):
     stamps = Counter()
     notes = []
     for e in space.query("TEXT"):
-        text = ezdxf.decode_dxf_unicode(e.dxf.text)
+        text = shown_text(e.dxf.text)
         if e.dxf.layer == "A-ANNO-TEXT":
             stamps[(point(e.dxf.align_point), text)] += 1
             if e.dxf.halign == 0 and (text == expected["basis"] or text.startswith("Room areas ")):
                 notes.append(text)
     if notes != ([expected["basis"]] if expected["needsNote"] else []):
         fails.append(f"{name}: wrong area basis note {notes}")
+    for line in expected["names"]:
+        key = (tuple(line["at"]), line["text"])
+        if not stamps[key]:
+            fails.append(f"{name}: wrong room name for {line['id']}, expected {key}")
+        else:
+            stamps[key] -= 1
     for stamp in expected["stamps"]:
         key = (tuple(stamp["at"]), stamp["text"])
         if not stamps[key]:
             fails.append(f"{name}: wrong area stamp for {stamp['id']}, expected {key}")
         else:
             stamps[key] -= 1
+
+
+def check_extents(name, doc, expected, fails):
+    """$EXTMIN/$EXTMAX hold the drawing and no more, the opening view shows it, and no doorway is closed.
+
+    The box of everything but text is exact. A side that stands past it is a text's, whose width the
+    writer and ezdxf each estimate with their own font metrics, so it has to agree only to a share of that
+    text's own length."""
+    drawn = []
+    for e in doc.modelspace():
+        drawn.extend(e.virtual_entities() if e.dxftype() in ("INSERT", "DIMENSION") else [e])
+    drawn = [e for e in drawn if e.dxftype() != "POINT"]
+    texts = [e for e in drawn if e.dxftype() == "TEXT"]
+    lines = bbox.extents((e for e in drawn if e.dxftype() != "TEXT"), fast=False)
+    # Each text's box, with how far the two estimates of its width may part.
+    boxes = [(bbox.extents([e], fast=False), e.dxf.height * (2 + 0.3 * len(e.dxf.text)) + 1e-3) for e in texts]
+    boxes = [(box, slack) for box, slack in boxes if box.has_data]
+    low, high = doc.header.get("$EXTMIN"), doc.header.get("$EXTMAX")
+    if not lines.has_data and not boxes:
+        if low is not None or high is not None:
+            fails.append(f"{name}: extents on an empty drawing")
+        return
+    if low is None or high is None:
+        fails.append(f"{name}: no $EXTMIN/$EXTMAX")
+        return
+    for side, declared, edge in (
+        ("left", -low[0], lambda box: -box.extmin.x),
+        ("bottom", -low[1], lambda box: -box.extmin.y),
+        ("right", high[0], lambda box: box.extmax.x),
+        ("top", high[1], lambda box: box.extmax.y),
+    ):
+        exact = edge(lines) if lines.has_data else -math.inf
+        least = max([exact, *(edge(box) - slack for box, slack in boxes)])
+        most = max([exact, *(edge(box) + slack for box, slack in boxes)])
+        if not least - 1e-3 <= declared <= most + 1e-3:
+            fails.append(f"{name}: wrong extents, {side} {declared}, the drawing's is {least} to {most}")
+    model = doc.modelspace().dxf_layout.dxf
+    if any(abs(a - b) > 1e-6 for a, b in zip((*model.extmin, *model.extmax), (*low, *high))):
+        fails.append(f"{name}: the Model layout's extents {model.extmin} {model.extmax} are not the header's")
+    view = doc.viewports.get("*Active")[0].dxf
+    half = (view.height * view.aspect_ratio / 2, view.height / 2)
+    for axis in (0, 1):
+        if view.center[axis] - half[axis] > low[axis] or view.center[axis] + half[axis] < high[axis]:
+            fails.append(f"{name}: the opening view does not hold the drawing")
+            break
+    # A block's lines come back turned into place, so compare at a hundredth of a millimetre.
+    ends = lambda *points: tuple(sorted(tuple(round(v, 2) + 0.0 for v in p) for p in points))
+    gaps = {ends(*gap) for gap in expected["gaps"]}
+    for e in drawn:
+        if e.dxftype() == "LINE" and e.dxf.layer == "A-DOOR":
+            if ends(point(e.dxf.start), point(e.dxf.end)) in gaps:
+                fails.append(f"{name}: a line closes the doorway at {point(e.dxf.start)}")
 
 
 def check_model(row, doc, fails):
@@ -455,6 +535,7 @@ def check_model(row, doc, fails):
     check_dimensions(name, space, expected["dimensions"], fails)
     check_loops(name, space, expected["rooms"] if row["roomAreas"] else [], fails)
     check_area_text(name, space, expected, fails)
+    check_extents(name, doc, expected, fails)
 
 
 def check_one(row, fails):

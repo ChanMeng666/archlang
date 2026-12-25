@@ -39,12 +39,19 @@
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
-import { exteriorEdgeFix, fixesFrom, openingDatumFix, openingMoveFix, type PosEdit } from "./fix-producers.js";
+import {
+  exteriorEdgeFix,
+  fixesFrom,
+  openingDatumFix,
+  openingMoveFix,
+  ownStatement,
+  type PosEdit,
+} from "./fix-producers.js";
 import { chargeSteps } from "./expr.js";
 import type { Expr } from "./expr.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
-import { fmt3 as numStr } from "./num-format.js";
+import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -102,6 +109,8 @@ export interface RelationCtx {
   rootDiag?(d: Diagnostic): void;
   /** {@link import("./registry.js").ResolveCtx.sameFile}; absent: every span is taken as this source's. */
   sameFile?(file: string | undefined): boolean;
+  /** {@link import("./registry.js").ResolveCtx.sharedStatement}; absent: one element. */
+  sharedStatement?(): boolean;
   /** {@link import("./registry.js").ResolveCtx.refusedDerivation}; absent: no root is named. */
   refusedDerivation?(rooms: readonly string[], overlap?: boolean): Cause | undefined;
   evaluate(e: Expr): number;
@@ -154,6 +163,56 @@ export function relationOf(src: { between: OpeningBetween } | { edge: OpeningAtt
     ...("edge" in src ? { edge: src.edge.wall } : {}),
     ...(at !== undefined ? { at } : {}),
   };
+}
+
+/** Per offset expression, whether its printed text stands alone (see {@link standsAlone}). */
+const ALONE = new WeakMap<Expr, boolean>();
+
+/**
+ * Does the printed text of an offset give the same number in a document that carries the rooms but
+ * no `let`, loop or component parameter (Plan JSON, RM9.563)? A room datum (`a.right`) does, as does
+ * arithmetic on literals the 3-decimal printer keeps whole. A call does not: a plan may define the
+ * function. Memoised by node, so a loop of openings walks each expression once, not once a pass.
+ */
+function standsAlone(e: Expr): boolean {
+  const known = ALONE.get(e);
+  if (known !== undefined) return known;
+  const read = (): boolean => {
+    switch (e.t) {
+      case "num":
+        return Number(fmtSource(e.value)) === e.value;
+      case "bool":
+        return true;
+      case "ref":
+        return splitDatum(e.name) !== undefined;
+      case "str":
+        return e.parts.every((p) => typeof p === "string" || standsAlone(p));
+      case "arr":
+        return e.items.every(standsAlone);
+      case "unary":
+        return standsAlone(e.e);
+      case "bin":
+        return standsAlone(e.l) && standsAlone(e.r);
+      case "range":
+        return standsAlone(e.lo) && standsAlone(e.hi);
+      case "index":
+        return standsAlone(e.base) && standsAlone(e.idx);
+      case "if":
+        return standsAlone(e.cond) && standsAlone(e.then) && standsAlone(e.else);
+      case "call":
+      case "fnlit":
+        return false;
+    }
+  };
+  const alone = read();
+  ALONE.set(e, alone);
+  return alone;
+}
+
+/** `relation` with the offset's value beside its text, when the text does not stand alone. */
+function withValue(relation: OpeningRelation, pos: AttachPos, v: number | undefined): OpeningRelation {
+  if (pos.kind !== "from" || v === undefined || standsAlone(pos.value)) return relation;
+  return { ...relation, _atValue: `${plainDigits(v)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}` };
 }
 
 /** The relation as one phrase: `between a and b at 800 from end`, `on r.top`. */
@@ -1096,9 +1155,11 @@ function placeOnRun(
       return j.host !== undefined && !j.why && j.wall?.status !== "demolish";
     };
     const words = placed.alts.map((a) => a.word);
-    // Only where a fix may edit: the statement is the compiled source's own (red team round 2, S-B).
-    let ok = clause ? words.filter((w) => w !== "start" && w !== "end" && fits(w)) : [];
-    if (clause && ok.length === 0) ok = ["start", "end"].filter(fits);
+    // Only where a fix may edit: the statement is the compiled source's own (red team round 2, S-B),
+    // and draws this opening alone (RM9.524): the words are read off this opening's walls.
+    const editable = clause !== undefined && ownStatement(ctx);
+    let ok = editable ? words.filter((w) => w !== "start" && w !== "end" && fits(w)) : [];
+    if (editable && ok.length === 0) ok = ["start", "end"].filter(fits);
     ctx.diag({
       ...placed.refused,
       code: "E_OPENING_DATUM",
@@ -1155,11 +1216,13 @@ function placeOnRun(
   const quote = (t: number, host?: WallSegment) =>
     legalQuote(t, placed.anchor, run, bodies, exterior, width, flushOk, ctx, host);
   const edit = (q: { s: number; text: string }): (PosEdit & { s: number }) | undefined =>
-    clause && {
-      s: q.s,
-      ...atEdit(clause, q.text),
-      title: `move it to \`${where} at ${q.text}\` (centre at ${alongText(run, q.s)})${replaces(pos)}`,
-    };
+    clause === undefined || !ownStatement(ctx)
+      ? undefined
+      : {
+          s: q.s,
+          ...atEdit(clause, q.text),
+          title: `move it to \`${where} at ${q.text}\` (centre at ${alongText(run, q.s)})${replaces(pos)}`,
+        };
   const move = (t: number, host?: WallSegment): (PosEdit & { s: number }) | undefined => {
     const q = clause && quote(t, host);
     return q ? edit(q) : undefined;
@@ -1196,7 +1259,9 @@ function placeOnRun(
       ],
       ...fixesFrom(
         exteriorEdgeFix(
-          alt && clause?.wall
+          // Another opening of the same statement may stand on another edge (RM9.524); the
+          // placeholder form names none.
+          alt && clause?.wall && (alt.placeholder || ownStatement(ctx))
             ? [{ span: alt.between ? clause.head : clause.wall, text: alt.text, title: alt.title }]
             : [],
           alt?.placeholder === true,
@@ -1256,7 +1321,7 @@ function placeOnRun(
     );
     return null;
   }
-  return { at, host, relation };
+  return { at, host, relation: withValue(relation, pos, placed.v) };
 }
 
 /**

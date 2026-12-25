@@ -88,53 +88,6 @@ export interface DimLike {
   offset: number;
 }
 
-/**
- * Midpoint of the line a `dim` actually DRAWS: the midpoint of what it measures,
- * pushed `offset` along the LEFT normal of from→to. The endpoints themselves are
- * no use for this — a dimension legitimately runs corner to corner and so sits ON
- * the building's edges; the midpoint is what answers which side the offset threw it.
- */
-export function dimLineMid(dm: DimLike): Point {
-  const off = mul(normal(unit(sub(dm.to, dm.from))), dm.offset);
-  return add({ x: (dm.from.x + dm.to.x) / 2, y: (dm.from.y + dm.to.y) / 2 }, off);
-}
-
-/** The same dimension with its two endpoints exchanged — exactly what the
- *  `W_DIM_INSIDE` fix writes, expressed as geometry so it can be evaluated
- *  BEFORE the fix is offered. Reversing from→to negates the left normal, so the
- *  drawn line mirrors across the measured segment. */
-export const dimSwapped = (dm: DimLike): DimLike => ({ from: dm.to, to: dm.from, offset: dm.offset });
-
-/** Margin (mm) the drawn line must clear the room-extents box by to count as outside. */
-const DIM_INSIDE_EPS = 1;
-
-/** Does this dimension's drawn LINE (not its witness lines) read inside `box`,
- *  the room extents of the building it annotates? */
-export function dimReadsInside(dm: DimLike, box: Bounds): boolean {
-  const p = dimLineMid(dm);
-  return (
-    p.x > box.minX + DIM_INSIDE_EPS &&
-    p.x < box.maxX - DIM_INSIDE_EPS &&
-    p.y > box.minY + DIM_INSIDE_EPS &&
-    p.y < box.maxY - DIM_INSIDE_EPS
-  );
-}
-
-/**
- * Start/end angles (in degrees) of the **minor** arc from `start` to `end` about
- * `center`, in CAD orientation (Y up, counter-clockwise positive — the opposite
- * of the screen's Y-down space these points live in). Returned ordered so the
- * swept arc is the shorter one. Backends that emit native arcs (e.g. DXF `ARC`)
- * use this so the trig lives here, not in the serializer.
- */
-export function minorArcDegrees(center: Point, start: Point, end: Point): [number, number] {
-  const deg = (p: Point): number => (Math.atan2(-(p.y - center.y), p.x - center.x) * 180) / Math.PI;
-  const a1 = deg(start);
-  const a2 = deg(end);
-  const ccw = (((a2 - a1) % 360) + 360) % 360;
-  return ccw <= 180 ? [a1, a2] : [a2, a1];
-}
-
 /** The hinge/leaf/arc geometry of a door swing, in plan space (mm). */
 export interface DoorSwing {
   /** Hinge point (arc centre). */
@@ -202,15 +155,27 @@ export function doorSwing(d: DoorLike): DoorSwing | null {
 }
 
 /**
+ * Is `at` too far off a curved wall, past an end of it too, for the wall to be cut there ({@link onWallReach},
+ * `openingCut`'s own limit)? Such an opening is reported off its wall, and is drawn along the tangent at its own
+ * point. Not one on the arc's circle: that is where an opening put on the wall's line stands, and drawn along
+ * the circle it stays at its point.
+ */
+export function offCurve(seg: { thickness: number; arc?: Arc }, at: Point): boolean {
+  const { arc } = seg;
+  if (!arc || distPointToArc(at, arc) <= onWallReach(seg.thickness)) return false;
+  return Math.abs(Math.hypot(at.x - arc.center.x, at.y - arc.center.y) - arc.r) > 0.01;
+}
+
+/**
  * The two jambs of an opening `width` wide centred at `at` on a CURVED host, on the wall's
  * centreline: the ends of the span the joinery's cut severs the wall along (`arcOpeningSpan`;
  * `openingCut`, `src/geometry/band.ts`), the jamb behind on the run first. `null` on a straight
- * host, where the joinery makes no annular cut (`r ≤ t/2`), and where the span closes on itself
- * (`half = π`), so the two jambs would not be apart.
+ * host, where the joinery makes no annular cut (`r ≤ t/2`, or {@link offCurve}), and where the span closes
+ * on itself (`half = π`), so the two jambs would not be apart.
  */
 export function arcCutJambs(seg: { thickness: number; arc?: Arc }, at: Point, width: number): [Point, Point] | null {
   const arc = seg.arc;
-  if (!arc || !(arc.r > seg.thickness / 2)) return null;
+  if (!arc || !(arc.r > seg.thickness / 2) || offCurve(seg, at)) return null;
   const s = arcOpeningSpan(arc, at, width);
   if (!(s.half < Math.PI)) return null;
   return [polarPoint(s.center, s.th0, s.r), polarPoint(s.center, s.th1, s.r)];

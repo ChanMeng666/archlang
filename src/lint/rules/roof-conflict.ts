@@ -20,7 +20,7 @@ import {
   polygonSignedArea2,
   VERTEX_EPS,
 } from "../../geometry/polygon.js";
-import { exteriorPieces } from "../../elements/roof-dormers.js";
+import { exteriorPieces } from "../../elements/roof-dormer-exterior.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";

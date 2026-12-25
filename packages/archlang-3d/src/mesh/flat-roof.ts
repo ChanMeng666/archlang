@@ -7,10 +7,11 @@
  * - `roof overhang`: on the wall it follows (`Roof.wall`);
  * - `roof polygon`: at the storey height where a column, or a wall without a `height` of its own, stands under
  *   its outline. Else at the height the greatest length of wall inside the outline has. Lengths within 1 mm of
- *   each other are a tie, and the lower height is taken. A chimney never counts; without any wall it is the
- *   storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
+ *   each other are a tie, and the lower height is taken. A chimney never counts, but one built on the house does
+ *   where nothing else is under the outline; without any wall it is the storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
  *   order of the statements decides; one that only runs into a joint under the outline does not count;
- * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower.
+ * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower. A chimney is
+ *   none of them (card RM9.326): the slab lies on the tallest of the others.
  *
  * A wall that reaches higher goes on through (`build.ts`). A height that was chosen, or that is not the
  * tallest wall's, is ledgered (`roof-flat-height`). Under a written top the walls and posts keep their own height,
@@ -22,6 +23,8 @@ import { edgesOf, type Line, OVERLAP_MIN_UM2, type RoofCuts, thinStrip } from ".
 import { boxOf, cornersOf, lengthInside, planArea, type Rect } from "./slab.js";
 import { BoxIndex } from "./plan-index.js";
 import type { SlabCuts } from "./slab-cuts.js";
+import { ANNEXE_REASON } from "./stack.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The assumed thickness of a flat roof's slab. */
 export const ROOF_MM = 150;
@@ -46,22 +49,44 @@ const rowOf = (lv: Level, id: string, z: Um, from: Record<string, unknown>): Ass
   rule: "roof-flat-height",
 });
 
-/** The assumed roof over a storey that has none. */
-export function assumedHeight(lv: Level, id: string): FlatHeight {
+/**
+ * What a wall is to a flat roof's height. A chimney carries none: neither one standing free, nor one built on the
+ * house unless nothing else is under an outline. An `annexe` is built on the house and too wide to be a chimney: a
+ * wall, and the ledger says why. `undefined`: the allowance does not reach to tell.
+ */
+export type ChimneyKind = "none" | "free" | "on the house" | "annexe";
+
+/**
+ * The assumed roof over a storey that has none. `chimney` is asked only where no wall reaches the storey height by
+ * itself, from the tallest down to the first that is none. One it cannot tell counts as a wall, and the ledger says so.
+ */
+export function assumedHeight(lv: Level, id: string, chimney: (w: Wall) => ChimneyKind | undefined): FlatHeight {
   const tallest = tallestOf(lv);
-  const z = Math.min(tallest, lv.storeyHeight);
-  return z === tallest ? { z } : { z, row: rowOf(lv, id, z, { from: "storey height" }) };
+  let z = Math.min(tallest, lv.storeyHeight);
+  let from: Record<string, unknown> = { from: "storey height" };
+  let said = z !== tallest;
+  if (!lv.walls.some((w) => !w.heightAuthored && w.height >= lv.storeyHeight))
+    for (const w of [...lv.walls].sort((a, b) => b.height - a.height)) {
+      const kind = w.heightAuthored ? chimney(w) : "none";
+      if (kind === "free" || kind === "on the house") continue;
+      z = Math.min(w.height, z);
+      if (z < lv.storeyHeight) from = { from: "tallest wall but a chimney" };
+      if (kind === "annexe") from = { ...from, no_chimney: { wall: w.id, reason: ANNEXE_REASON } };
+      if (!kind) from = { ...from, unresolved: `whether ${w.id} is a chimney: past the geometry budget` };
+      said = z !== tallest || kind === "annexe" || !kind;
+      break;
+    }
+  return said ? { z, row: rowOf(lv, id, z, from) } : { z };
 }
 
 /**
- * A roof the plan writes without planes: its written top less the slab, or on what carries it. `chimney`: whether a wall is one, `undefined` when `cuts` does not
- * reach to tell. Every comparison is charged to `cuts`; past its end the roof lies at the storey height, and
- * the ledger says so.
+ * A roof the plan writes without planes: its written top less the slab, or on what carries it. Every comparison is
+ * charged to `cuts`, as is what `chimney` asks; past its end the roof lies at the storey height, and the ledger says so.
  */
 export function flatHeight(
   lv: Level,
   roof: Roof,
-  chimney: (w: Wall) => boolean | undefined,
+  chimney: (w: Wall) => ChimneyKind | undefined,
   cuts: RoofCuts,
 ): FlatHeight {
   if (roof.top !== undefined) {
@@ -93,7 +118,10 @@ export function flatHeight(
     if (area > OVERLAP_MIN_UM2) under = "column";
   }
   /** The length (µm) inside the outline of the walls of each height. */
-  const runs = new Map<Um, number>();
+  const walls = new Map<Um, number>();
+  /** The same of the chimneys built on the house. */
+  const stacks = new Map<Um, number>();
+  const annexes: string[] = [];
   for (const w of lv.walls) {
     const run = w.line && lengthInside(w.line, w.thickness / 2 - TIE_UM, roof.ring, charge);
     if (!run) return unread();
@@ -102,22 +130,26 @@ export function flatHeight(
       under ??= "wall without a height of its own";
       continue;
     }
-    const flue = chimney(w);
-    if (flue === undefined) return unread();
-    if (flue) continue;
-    runs.set(w.height, (runs.get(w.height) ?? 0) + run.inside);
+    const kind = chimney(w);
+    if (kind === undefined) return unread();
+    if (kind === "free") continue;
+    if (kind === "annexe") annexes.push(w.id);
+    const to = kind === "on the house" ? stacks : walls;
+    to.set(w.height, (to.get(w.height) ?? 0) + run.inside);
   }
-  const longest = Math.max(0, ...runs.values());
+  const runs = under || walls.size ? walls : stacks;
+  const longest = Math.max(0, maxOf([...runs.values()]));
   const tied = longest > TIE_UM ? [...runs].flatMap(([h, run]) => (longest - run <= TIE_UM ? [h] : [])) : [];
-  const z = under || !tied.length ? lv.storeyHeight : Math.min(...tied);
+  const z = under || !tied.length ? lv.storeyHeight : minOf(tied);
   const others = [...runs.keys()].filter((h) => h !== z).sort((a, b) => a - b);
-  if (z === tallest && !others.length) return { z };
+  if (z === tallest && !others.length && !annexes.length) return { z };
   return {
     z,
     row: rowOf(lv, roof.id, z, {
       from: under || !tied.length ? "storey height" : "longest walls under the outline",
       ...(under ? { under } : {}),
       ...(!under && tied.length > 1 ? { tied_heights: tied.map((h) => h / 1000).sort((a, b) => a - b) } : {}),
+      ...(annexes.length ? { no_chimney: { walls: annexes, reason: ANNEXE_REASON } } : {}),
       ...(others.length ? { other_heights: others.map((h) => h / 1000) } : {}),
     }),
   };
