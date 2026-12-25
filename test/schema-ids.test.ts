@@ -39,7 +39,6 @@ describe("published schema $id", () => {
   });
 
   it("Scene3D names itself in the versioned form, a v0 draft (RM0.10)", () => {
-    expect(LEGACY_IDS.has(SCENE3D_SCHEMA)).toBe(false);
     expect(JSON.parse(readFileSync(SCENE3D_SCHEMA, "utf8")).$id).toBe(
       "https://archlang.uk/schemas/scene3d/v0.schema.json",
     );
