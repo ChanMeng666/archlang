@@ -996,8 +996,23 @@ function openRoofs(
         }
       }
       const openings = [...standing.map((w) => w.opening), ...rings.map((h) => h.plan)];
-      const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, openings);
+      const { parts, failed, tooLarge } = roofParts(r, lv.elevation, chimneys.cuts, openings);
       if (!failed) sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, lv.elevation, openings);
+      // The roof as opened replaces the one built: so does the count of its pieces past the cap's allowance.
+      if (!failed) {
+        const said = ledger.find((a) => a.kind === "roof" && a.id === r.id && a.rule === "shell-caps-too-large");
+        if (said) said.value = tooLarge;
+        else if (tooLarge > 0)
+          ledger.push({
+            kind: "roof",
+            id: r.id,
+            field: "shells_dropped",
+            value: tooLarge,
+            provenance: "derived",
+            rule: "shell-caps-too-large",
+          });
+        if (said && tooLarge === 0) ledger.splice(ledger.indexOf(said), 1);
+      }
       for (const w of failed ? [] : windows) {
         const reason = why.get(w);
         if (!w.row && reason) {
@@ -1217,7 +1232,9 @@ function proudUnder(
       if (w.followsRoof ?? wallFollows(field, w, w.footprint)) {
         // Beside a room an outline takes from the roof, or past the roof's edge, a part of it keeps its height.
         const parts: WallPart[] = [];
-        for (const p of w.footprint) field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts });
+        // Of a wall whose cap is past the allowance no part is known: nothing is cut to it (card RM9.570).
+        for (const p of w.footprint)
+          if (field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts }).tooLarge) return null;
         pushAll(
           out,
           parts.flatMap((p) => (p.roof ? [] : [{ plan: p.poly, closes: true }])),
@@ -1455,7 +1472,9 @@ function levelNodes(
     // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
     ...under.flatMap((p) => {
       const tops = sink && ([] as TopPiece[]);
-      const shells = proud?.lowered(p, 0, e, tops, bottom - e).shells ?? [];
+      const lowered = proud?.lowered(p, 0, e, tops, bottom - e);
+      if (lowered?.tooLarge) capsTooLarge++;
+      const shells = lowered?.shells ?? [];
       const pieces = (tops ?? []).map((t): PlanePiece => ({ ...t, z0: bottom }));
       const drawn: DrawnAs = new Map();
       drawAs(
@@ -1650,6 +1669,8 @@ function levelNodes(
     capped = false,
     pieces?: TopPiece[],
   ): FollowedSolid => {
+    // Counted here, where it is built for a node, and never where a solid is only asked about.
+    if (built.tooLarge) capsTooLarge++;
     const tops = { low: e + built.low, high: e + built.high, capped, ...(pieces ? { pieces } : {}) };
     sink?.follows(built.shells, poly, e + bottom, tops, outside === undefined ? undefined : e + outside);
     return built;
@@ -2630,7 +2651,11 @@ function levelNodes(
       w.id,
       lv.walls.length + i,
       field && to
-        ? pieces.flatMap((x) => field.solid(x.poly, 0, e, pieceFollow(x, to, w.thickness), splitsHere).shells)
+        ? pieces.flatMap((x) => {
+            const built = field.solid(x.poly, 0, e, pieceFollow(x, to, w.thickness), splitsHere);
+            if (built.tooLarge) capsTooLarge++;
+            return built.shells;
+          })
         : w.body.map((p) => prism(p, e, e + w.height)),
       {
         ...(w.category ? { category: w.category } : {}),
@@ -3508,8 +3533,18 @@ function levelNodes(
     if (opened?.failed) for (const l of lights) unlit(l.id, "the roof could not be cut there");
     const lit = opened && !opened.failed;
     if (lit) chimneys.opened.set(r.ring, written);
-    const { parts, bare, edgesBare } = lit ? opened : roofParts(r, e);
+    const { parts, bare, edgesBare, tooLarge } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    // A piece of a plane whose cells are past the allowance is no shell at all, so `node` cannot count it.
+    if (tooLarge > 0)
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: "shells_dropped",
+        value: tooLarge,
+        provenance: "derived",
+        rule: "shell-caps-too-large",
+      });
     sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, e, lit ? holes : []);
     for (const l of lit ? lights : []) {
       node("roof", l.id, i, l.frame, ofWindow, "frame");

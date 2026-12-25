@@ -239,8 +239,12 @@ export type Line = readonly [Pt, Pt];
 /** A convex piece of the region, as point indices, counter-clockwise in plan numbers. */
 export type Cell = number[];
 
-/** The region's triangles (earcut, no vertex added but the region's own), as cells; none when it is degenerate. */
-export function cellsOf(poly: Polygon, pts: Points): Cell[] {
+/**
+ * The region's triangles (earcut, no vertex added but the region's own), as cells; none when it is degenerate, and
+ * `null` when splitting them is past `MAX_CAP_SPLIT_WORK` (card RM9.570): the two are never the same answer, so
+ * that a caller says which it was and takes no region of no cells for one already cut.
+ */
+export function cellsOf(poly: Polygon, pts: Points): Cell[] | null {
   const rings = tidyRings(poly);
   if (!rings) return [];
   const flat: number[] = [];
@@ -250,7 +254,7 @@ export function cellsOf(poly: Polygon, pts: Points): Cell[] {
     for (const p of r) flat.push(p[0], p[1]);
   });
   const tris = splitTJunctions(earcut(flat, holes, 2), flat);
-  if (!tris) return [];
+  if (!tris) return null;
   const id = (i: number): number => pts.of([flat[2 * i] as number, flat[2 * i + 1] as number]);
   const out: Cell[] = [];
   for (let t = 0; t < tris.length; t += 3) {
@@ -675,7 +679,8 @@ export function roofLight(
   const built = (r: readonly Pt[], deep: number): Shell[] => {
     const pts = new Points();
     const top = (i: number): number => e + Math.round(z(pts.at[i] as Pt));
-    const shells = solidOver(cellsOf({ outer: [...r] }, pts), pts, (i) => top(i) - deep, top);
+    // A pane or a member has four corners: never past the allowance.
+    const shells = solidOver(cellsOf({ outer: [...r] }, pts) ?? [], pts, (i) => top(i) - deep, top);
     drawAs(drawn, shells, planePieces(p, [{ outer: [...r] }], e, "", deep));
     return shells;
   };
@@ -689,8 +694,10 @@ export function roofLight(
 }
 
 /** A pitched roof's slabs and boards at its storey's elevation `e` (µm). On a failed split
- * discard the entire attempt: never open one slope and leave a plug in its neighbour. */
+ * discard the entire attempt: never open one slope and leave a plug in its neighbour. `tooLarge` counts the pieces
+ * left out because their cells are past `MAX_CAP_SPLIT_WORK`, for the caller's ledger. */
 export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: readonly Polygon[] = []) {
+  let tooLarge = 0;
   const slabs: RoofPart[] = [];
   const boards = { fascia: [] as Shell[], verge: [] as Shell[] };
   let bare = 0;
@@ -702,6 +709,10 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
     const solid = (poly: Polygon): Shell[] => {
       const pts = new Points();
       const cells = cellsOf(poly, pts);
+      if (!cells) {
+        tooLarge++;
+        return [];
+      }
       const top = (k: number): number => {
         const q = pts.at[k] as Pt;
         return e + (known.get(`${q[0]},${q[1]}`) ?? Math.round(z(q)));
@@ -731,6 +742,7 @@ export function roofParts(roof: Roof, e: number, cuts?: RoofCuts, openings: read
   });
   return {
     failed,
+    tooLarge,
     parts: [
       ...slabs,
       ...(["fascia", "verge"] as const).flatMap((part) =>
@@ -809,7 +821,8 @@ export function cheekBoards(
     const [low, high] = [under(p), under(wing)];
     const solid = (poly: Polygon, foot = -Infinity, cap = Infinity): void => {
       const pts = new Points();
-      let cells = cellsOf(poly, pts);
+      // A board's plan is a strip between two lines: never past the allowance.
+      let cells = cellsOf(poly, pts) ?? [];
       const at = (i: number): Pt => pts.at[i] as Pt;
       // The foot bends where what it stands on passes one of the two slabs, the top where it stops short of them.
       for (const at of [foot, cap].filter(Number.isFinite))
@@ -1100,6 +1113,8 @@ export interface FollowedSolid {
   shells: Array<Shell | null>;
   low: number;
   high: number;
+  /** Its one `null` shell is a cap past `MAX_CAP_SPLIT_WORK`, not a degenerate polygon (card RM9.570). */
+  tooLarge?: true;
 }
 
 export interface Underside {
@@ -1160,8 +1175,10 @@ function near(poly: Polygon, lines: readonly Line[]): Line[] {
   );
 }
 
-const cut = (poly: Polygon, lines: readonly Line[], pts: Points): Cell[] => {
+/** `poly`'s cells cut along `lines`; `null` as {@link cellsOf} gives it. */
+const cut = (poly: Polygon, lines: readonly Line[], pts: Points): Cell[] | null => {
   let cells = cellsOf(poly, pts);
+  if (!cells) return null;
   for (const l of near(poly, lines)) cells = cutCells(cells, l, pts);
   return cells;
 };
@@ -1300,10 +1317,13 @@ function partition(
   }
 }
 
-/** The area (µm²) of `poly` under at least one of `rings`: a place under two of them counts once. */
+/**
+ * The area (µm²) of `poly` under at least one of `rings`: a place under two of them counts once. Of a polygon past
+ * `MAX_CAP_SPLIT_WORK` none is counted: no solid can be built of it either, and that one's row says why.
+ */
 export function areaUnder(poly: Polygon, rings: ReadonlyArray<readonly Pt[]>): number {
   const pts = new Points();
-  return cut(poly, rings.flatMap(edgesOf), pts).reduce((s, c) => {
+  return (cut(poly, rings.flatMap(edgesOf), pts) ?? []).reduce((s, c) => {
     const at = centreOf(c, pts);
     return rings.some((r) => where(at, r) !== false) ? s + Math.abs(area2(c.map((i) => pts.at[i] as Pt))) / 2 : s;
   }, 0);
@@ -1430,7 +1450,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         const masked: Cover = { ...c, ...mask, keep };
         const pts = new Points();
         // Nothing of it rises past the storey's height: it stands as if the planes were not there.
-        const cells = levelled(cut(poly, [...masked.bends, ...masked.rims], pts), [masked], pts);
+        const whole = cut(poly, [...masked.bends, ...masked.rims], pts);
+        // Past the cap's allowance the roof is kept over it: `solid` then builds nothing there and says why.
+        if (!whole) return [masked];
+        const cells = levelled(whole, [masked], pts);
         return cells.some((x) => shaping([masked], centreOf(x, pts)).length) ? [masked] : [];
       }
       if (run) {
@@ -1581,7 +1604,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     if (known) return known;
     const pts = new Points();
     const used = new Set<Cover>();
-    let left = cellsOf(poly, pts);
+    const whole = cellsOf(poly, pts);
+    // Past the allowance none is told from the others; `solid` then builds nothing of it and says why.
+    if (!whole) return here;
+    let left: Cell[] = whole;
     const take = (c: Cover, rises: boolean): void => {
       let cells = left;
       for (const l of near(poly, [...c.bends, ...c.rims])) cells = cutCells(cells, l, pts);
@@ -1609,7 +1635,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
     const known = areas.get(here);
     if (known !== undefined) return known;
     const pts = new Points();
-    let left = cellsOf(poly, pts);
+    let left = cellsOf(poly, pts) ?? [];
     let area = 0;
     for (const c of here) {
       if (!left.length) break;
@@ -1648,7 +1674,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
           here.flatMap((c) => [...c.bends, ...c.rims]),
           pts,
         );
-        for (const c of levelled(whole, here, pts)) {
+        // Past the allowance nothing of it is read as under the planes, as in `areaUnder`.
+        for (const c of levelled(whole ?? [], here, pts)) {
           const at = centreOf(c, pts);
           let counted = false;
           for (const cover of ranked(shaping(here, at), at)) {
@@ -1695,6 +1722,10 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         roofsOver.flatMap((c) => (lone ? c.bends : [...c.bends, ...c.rims])),
         pts,
       );
+      if (!cells) {
+        // Not degenerate: whoever builds it says the cap was too large (card RM9.570).
+        return { shells: [null], low: bottom, high: bottom, tooLarge: true };
+      }
       cells = levelled(cells, roofsOver, pts);
       if (cells.length === 0) return { shells: [null], low: bottom, high: bottom };
       const owner = (c: Cell): Face | undefined => {
