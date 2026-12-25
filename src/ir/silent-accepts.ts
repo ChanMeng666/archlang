@@ -15,7 +15,7 @@
 import type { Span } from "../diagnostics.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
-import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
+import { fmt3, fmtWritten, MODEL_RANGE_MM, snapToGrid } from "../num-format.js";
 
 /** A value a message may quote: finite and inside the modelling range. */
 const quotable = (v: number): boolean => Number.isFinite(v) && Math.abs(v) <= MODEL_RANGE_MM;
@@ -160,7 +160,7 @@ export function noteSnap(
   // value `fmt3` would round (`2749.9999`) is printed in full, never as the `2750` it is not.
   if (written.every((v, i) => fmt3(v) === b[i])) return;
   // Quoted without float noise only where the shorter form snaps where the value does (RM9.4).
-  const a = written.map((v) => fmtWritten(v, (x) => Math.round(x / ctx.grid) * ctx.grid));
+  const a = written.map((v) => fmtWritten(v, (x) => snapToGrid(x, ctx.grid)));
   const show = (xs: string[]): string => (point ? `(${xs.join(", ")})` : xs.join(" x "));
   const g = fmt3(ctx.grid);
   ctx.diag({

@@ -35,7 +35,7 @@ import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
-import { denoise, fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt0, fmt3, denoise, MODEL_RANGE_MM, snapToGrid } from "./num-format.js";
 import {
   asNum,
   asStr,
@@ -1197,9 +1197,9 @@ function resolveBody(
   diagnostics: Diagnostic[],
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   const g = ast.grid;
-  // On the plan's grid. With no grid nothing snaps, and only the float noise of a computed
-  // value is taken off (E.11).
-  const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : denoise(v));
+  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps, and
+  // only the float noise of a computed value is taken off (E.11).
+  const snap = (v: number) => (g > 0 ? snapToGrid(v, g) : denoise(v));
   const snapPt = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
 
   // 0. Expand body (lets, assignments, instances, control flow) into a flat
