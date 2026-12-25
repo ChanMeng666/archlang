@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `lint()` is faster where many openings overlap on one wall, with the same findings (card RM9.521). `W_OPENING_OVERLAP` reads the rooms an opening joins once for each place it is asked at, not once per pair, and `W_LEAF_ACROSS_DOORWAY` compares two swings only for a pair it would otherwise report: 300 doors at one place on a wall among 1,980 rooms are linted in about 2 s, where they took about 9 s.
 - `lint()` and the placing of room labels count the columns of the grids they build, which they did not (card RM9.183). The limit of one `lint()` run over a plan of several storeys goes from 15,547,000 to 16,041,000 steps to hold that work. Close to a limit, a very large plan can be read a little less far than before. No plan of the examples lints or draws differently.
 
 ## [1.77.0] - 2026-12-25
