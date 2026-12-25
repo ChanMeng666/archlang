@@ -68,7 +68,7 @@ const BASELINE: [string, string][] = [
   ["e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", "examples/two-storey.arch"],
   ["86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60", "examples/showcase/cafe-bakery.arch"],
   ["cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d", "examples/showcase/city-apartment.arch"],
-  ["95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", "examples/showcase/courtyard-home.arch"],
+  ["8c0e12f9e2d95bfc2a69268269a462c98914923ab88b679e24850d123b8d7fe1", "examples/showcase/courtyard-home.arch"], // RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99)
   ["b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a", "examples/showcase/drafting-sheets.arch"],
   [
     "7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7",
