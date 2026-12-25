@@ -1,6 +1,6 @@
 /**
  * What of the top storey's outline the assumed flat roof leaves open to the sky, in a plan that writes no roof (card
- * RM9.547). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a
+ * RM9.547), and what of its `void`s ends on such a face of a storey below ({@link voidsToSky}, card RM9.578). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a
  * courtyard lies inside it, and a wing wall is a strip of it. Open are
  *
  * - each area between the walls with no `room`, where an `outdoor` surface says so: one that lies mostly in such
@@ -23,7 +23,7 @@ import { assumedHeight, type ChimneyKind } from "./flat-roof.js";
 import { where } from "./extrude.js";
 import { BoxIndex } from "./plan-index.js";
 import { OVERLAP_MIN_UM2, ROOF_COVERS, thinStrip } from "./roof.js";
-import { boxOf, planArea, type Rect } from "./slab.js";
+import { boxOf, planArea, type Rect, rectPolygon } from "./slab.js";
 import type { SlabCuts } from "./slab-cuts.js";
 
 /** How far (µm) a face may lie off the line it runs along. */
@@ -485,4 +485,75 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
     pushAll(left, split.under.length ? parts : [{ outer }]);
   }
   return { roofed: left, out, part, area: planArea(yards), unmarked };
+}
+
+/** What of the top storey's `void`s the assumed roof is open over, and the voids it is of, each once, in the plan's order. */
+export interface VoidsOpen {
+  open: Polygon[];
+  voids: string[];
+  /** The top storey's roof without them; absent when it is whole over all of them. */
+  roofed?: Polygon[];
+  /** The plan area (µm²) of the roof they take. */
+  area: number;
+}
+
+/**
+ * What of the top storey's `void`s ends on a face open to the sky (card RM9.578): the courtyard of a storey below, a
+ * terrace of one between, or the ground beside a storey the top one stands out over. Each void is followed down storey
+ * by storey. Where it comes over what the roof of that storey would cover ({@link openAir}, the same reading as on the
+ * top storey), it ends indoors, on a room two storeys high, unless that storey has a `void` there too: through it, it
+ * goes on down. Whatever else it comes over is open. On the lowest storey a void is a hole in the floor and no more.
+ *
+ * A part narrower on average than {@link TOLD_WIDTH_UM} is the step between two storeys' walls and opens nothing.
+ * `roofed`: the top storey's roof as {@link openAir} leaves it, its outline where that opens nothing.
+ * `undefined` past the allowance of `cuts`, or where a cut does not resolve.
+ */
+export function voidsToSky(
+  levels: readonly Level[],
+  chimneyOf: (lv: Level) => (w: Wall) => ChimneyKind | undefined,
+  cuts: SlabCuts,
+  roofed?: readonly Polygon[],
+): VoidsOpen | undefined {
+  const rect = ({ at: [x, y], size: { w, h } }: Level["voids"][number]): Polygon => rectPolygon([x, y, x + w, y + h]);
+  const top = levels[levels.length - 1];
+  let falling = (top?.voids ?? []).map((v) => ({ id: v.source.id, p: rect(v) }));
+  const landed: typeof falling = [];
+  for (let j = levels.length - 2; j >= 0 && falling.length; j--) {
+    const lv = levels[j] as Level;
+    if (!cuts.charge(falling.length + lv.voids.length + lv.footprint.length)) return;
+    const air = openAir(lv, chimneyOf(lv), cuts);
+    if (!air) return;
+    const indoors = air.roofed ?? lv.footprint.map((outer): Polygon => ({ outer }));
+    const through = j > 0 ? lv.voids.map(rect) : [];
+    const next: typeof falling = [];
+    for (const { id, p } of falling) {
+      const split = cuts.cut(p, indoors, "roof");
+      if (!split) return;
+      for (const q of split.clear) landed.push({ id, p: q });
+      for (const q of through.length ? split.under : []) {
+        const on = cuts.cut(q, through, "roof");
+        if (!on) return;
+        for (const r of on.under) next.push({ id, p: r });
+      }
+    }
+    falling = next;
+  }
+  const open = landed.filter(({ p }) => planArea([p]) >= AREA_MIN_UM2 && wide(p));
+  const found = { open: open.map(({ p }) => p), voids: [...new Set(open.map(({ id }) => id))], area: 0 };
+  if (!top || !open.length) return found;
+  // A ring of walls round the court stands inside the house's: the roof is the outer one's.
+  const whole = roofed ?? outerRings(top.footprint, cuts)?.map((outer): Polygon => ({ outer }));
+  if (!whole) return;
+  const left: Polygon[] = [];
+  let area = 0;
+  for (const p of whole) {
+    const split = cuts.cut(p, found.open, "roof");
+    if (!split) return;
+    area += planArea(split.under);
+    pushAll(
+      left,
+      split.under.length ? split.clear.filter((q) => planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) : [p],
+    );
+  }
+  return area > 0 ? { ...found, roofed: left, area } : found;
 }

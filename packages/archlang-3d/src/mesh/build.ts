@@ -138,7 +138,7 @@ import {
   where as ringWhere,
 } from "./extrude.js";
 import { capsOf } from "./caps.js";
-import { openAir } from "./open-air.js";
+import { openAir, voidsToSky } from "./open-air.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
@@ -447,11 +447,12 @@ function flatRoofPlan(
   roofs: readonly Overhead[],
   ledger: Assumption[],
   written: boolean,
+  below: readonly Level[] = [],
 ): FlatRoofPlan | undefined {
   const { floors } = lv;
   const footprint = lv.footprint.map((outer): Polygon => ({ outer }));
   if (roofs.length === 0)
-    return { gaps: [], coverFootprint: true, ...(written ? { footprint } : outlineUnderRoof(lv, ledger)) };
+    return { gaps: [], coverFootprint: true, ...(written ? { footprint } : outlineUnderRoof(lv, ledger, below)) };
   if (!roofs.some((r) => r.planes)) return undefined;
   if (roofs.some((r) => r.polygon)) {
     const beside = besideRoof(lv, roofs);
@@ -477,34 +478,57 @@ function flatRoofPlan(
   return coverFootprint || gaps.length ? { gaps, coverFootprint, footprint } : undefined;
 }
 
-/** The storey's outline without its courtyards, gardens and the walls out there (`open-air.ts`), said in the ledger. */
-function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "footprint" | "out"> {
+/**
+ * The storey's outline without its courtyards, gardens and the walls out there, and without what of its voids ends on
+ * such a face of a storey `below` (`open-air.ts`), said in the ledger.
+ */
+function outlineUnderRoof(
+  lv: Level,
+  ledger: Assumption[],
+  below: readonly Level[],
+): Pick<FlatRoofPlan, "footprint" | "out"> {
   const cuts = new SlabCuts();
-  const chimney = (w: Level["walls"][number]): ChimneyKind | undefined => {
-    const refused = cuts.refused;
-    const stack = flue(w, lv, cuts);
-    if (cuts.refused > refused) return;
-    return stack ? "free" : "none";
-  };
-  const open = openAir(lv, chimney, cuts);
+  const chimneyOf =
+    (of: Level, cuts: SlabCuts) =>
+    (w: Level["walls"][number]): ChimneyKind | undefined => {
+      const refused = cuts.refused;
+      const stack = flue(w, of, cuts);
+      if (cuts.refused > refused) return;
+      return stack ? "free" : "none";
+    };
+  const open = openAir(lv, chimneyOf(lv, cuts), cuts);
   const row = (field: string, value: Assumption["value"], rule: string): void => {
     ledger.push({ kind: "roof", id: `L${lv.level}`, field, value, provenance: "derived", rule });
   };
   const mm2 = (area: number): number => Math.round(area / (MM * MM));
-  if (!open)
-    row("open_to_sky", "not told: past the geometry budget, or a cut does not resolve", "roof-open-to-sky-unresolved");
-  if (open?.roofed)
+  const untold = "not told: past the geometry budget, or a cut does not resolve";
+  if (!open) row("open_to_sky", untold, "roof-open-to-sky-unresolved");
+  // The storeys below have an allowance of their own: what they cost takes nothing from the top storey's.
+  const under = open && lv.voids.length && below.length ? new SlabCuts(cuts.curveTolMm) : undefined;
+  const through = under && voidsToSky([...below, lv], (of) => chimneyOf(of, under), under, open?.roofed);
+  if (under && !through) row("open_to_sky", untold, "roof-open-to-sky-unresolved");
+  const left = through?.roofed;
+  if (open?.roofed || left)
     row(
       "open_to_sky",
       {
-        ...(open.area > 0 ? { area_mm2: mm2(open.area) } : {}),
-        ...(open.out.size ? { walls: [...open.out].map((w) => w.id) } : {}),
-        ...(open.part.size ? { walls_in_part: [...open.part].map((w) => w.id) } : {}),
+        ...(open && open.area > 0 ? { area_mm2: mm2(open.area) } : {}),
+        ...(open?.out.size ? { walls: [...open.out].map((w) => w.id) } : {}),
+        ...(open?.part.size ? { walls_in_part: [...open.part].map((w) => w.id) } : {}),
+        ...(left && through ? { voids: through.voids, under_voids_mm2: mm2(through.area) } : {}),
       },
       "roof-open-to-sky",
     );
-  if (open?.unmarked.length)
-    row("over_no_room", { areas: open.unmarked.length, area_mm2: mm2(planArea(open.unmarked)) }, "roof-over-no-room");
+  // An area with no room that the roof is now open over is not one it covers.
+  const unmarked = (open?.unmarked ?? []).filter(
+    (p) =>
+      !left ||
+      !through ||
+      !(through.open.reduce((n, q) => n + (under?.shared(p, q) ?? 0), 0) >= ROOF_COVERS * planArea([p])),
+  );
+  if (unmarked.length)
+    row("over_no_room", { areas: unmarked.length, area_mm2: mm2(planArea(unmarked)) }, "roof-over-no-room");
+  if (left) return { footprint: left, out: open?.out ?? new Set() };
   return open?.roofed
     ? { footprint: open.roofed, out: open.out }
     : { footprint: lv.footprint.map((outer) => ({ outer })) };
@@ -4196,6 +4220,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       roofsOver(last, scene.levels),
       besideRows,
       scene.levels.some((l) => l.roofs.length > 0),
+      scene.levels.slice(0, -1),
     );
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
