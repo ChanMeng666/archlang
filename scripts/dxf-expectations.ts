@@ -1,9 +1,10 @@
 /** The drawing a reader should find. No DXF writer, CAD parts, or serialized groups are inputs. */
+import { deepStrictEqual } from "node:assert/strict";
 import type { Point } from "../src/ast.js";
 import type { describe, Scene } from "../src/index.js";
 import type { RDim, ResolvedPlan, RRoom } from "../src/ir.js";
 import { drawnAutoDims } from "../src/scene-build.js";
-import { curveOnSheet, dimTextPrim } from "../src/elements/dim.js";
+import { curveOnSheet, type DimStroke, dimTextPrim } from "../src/elements/dim.js";
 import { sheetText, type SheetText } from "../src/sheet-text.js";
 import { fmt4 } from "../src/num-format.js";
 import { plainText } from "../src/text-safe.js";
@@ -37,17 +38,62 @@ function dimension(dm: RDim, scene: Scene, words: SheetText) {
   ];
 }
 
+/**
+ * Read the ink, independent of the array that supplies both Scene.parts and drawnAutoDims.
+ * On an annotated page written dimensions have elementKind. An automatic one ends in
+ * a line, two ticks and text. Only a chain has two witness strokes before that line.
+ * Reading those starts separately matters on a stepped facade. Reading the final ink also
+ * follows moved or omitted thickness figures and counts a shared curve call-out just once.
+ */
+function automaticDimensions(scene: Scene) {
+  chargeSteps(scene.nodes.length);
+  const dimensions: ReturnType<typeof dimension> = [];
+  const strokes: DimStroke[] = [];
+  for (const { layer, elementKind, prim } of scene.nodes) {
+    if (layer !== "dims" || elementKind !== undefined) continue;
+    if (prim.t === "line") {
+      strokes.push(prim);
+      continue;
+    }
+    const chain = strokes.length === 5;
+    if (prim.t !== "text" || (!chain && strokes.length !== 3)) throw new Error("Incomplete automatic dimension");
+    const line = strokes.at(-3)!;
+    const dx = line.b.x - line.a.x;
+    const dy = line.b.y - line.a.y;
+    const mm = Math.hypot(dx, dy);
+    const degrees = (Math.atan2(-dy, dx) * 180) / Math.PI;
+    if (mm)
+      dimensions.push({
+        a: cad(chain ? strokes[0]!.a : line.a),
+        b: cad(chain ? strokes[1]!.a : line.b),
+        line: cad(line.b),
+        text_at: cad(prim.at),
+        angle: Number(fmt4(degrees < 0 ? degrees + 360 : degrees)),
+        override: chain && /^\d+$/.test(prim.value) ? "" : plainText(prim.value) || " ",
+        mm,
+      });
+    strokes.length = 0;
+  }
+  if (strokes.length) throw new Error("Missing automatic dimension text");
+  return dimensions;
+}
+
 export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<typeof describe>["rooms"]) {
   const result = withStepMeter(0, () => {
     const words = sheetText(ir.sheetText?.entries);
+    const automatic = automaticDimensions(scene);
+    chargeSteps(ir.elements.length);
+    const dims = ir.elements.flatMap((e) => (e.kind === "dim" ? [curveOnSheet(e, words)] : []));
+    chargeSteps(2 * dims.length + automatic.length);
+    const dimensions = [...dims.flatMap((d) => dimension(d, scene, words)), ...automatic];
+
+    // Keep the previous layout check as an additional assertion, never the manifest's source.
     const auto = drawnAutoDims(scene);
     if (!auto) throw new Error("Missing automatic dimension layout");
     // A matching explicit curve call-out also appears in the lint layout, with no second drawing.
-    chargeSteps(ir.elements.length + auto.dims.length);
-    const dims = ir.elements.flatMap((e) => (e.kind === "dim" ? [curveOnSheet(e, words)] : []));
-    const uniqueAuto = auto.dims.filter((d) => !d._curve);
-    chargeSteps(2 * (dims.length + uniqueAuto.length));
-    const dimensions = [...dims, ...uniqueAuto].flatMap((d) => dimension(d, scene, words));
+    chargeSteps(2 * auto.dims.length + automatic.length);
+    const projected = auto.dims.flatMap((d) => (d._curve ? [] : dimension(d, scene, words)));
+    deepStrictEqual(projected, automatic, "Automatic dimension layout disagrees with the drawing");
 
     // Read only the position from the final layout. A room's last text is its stamp, even
     // when its name looks like an area. Stamp and describe have separate net-area budgets.
@@ -65,6 +111,8 @@ export function expectedPage(scene: Scene, ir: ResolvedPlan, rooms: ReturnType<t
       const room = byId.get(shape.id);
       const anchor = anchors.get(shape.id);
       if (!room || !anchor) throw new Error(`Missing room facts or stamp position for ${shape.id}`);
+      // Reserve the reader's vertex, segment and comparison passes before sending the manifest.
+      chargeSteps(3 * (room.floor_circle ? 2 : room.floor_polygon.length) + (room.floor_arcs?.length ?? 0));
       const net = scheduled ? scheduled.get(shape) : unscheduled?.get(shape.id);
       const figure = roomStamp(shape, net === undefined ? undefined : net / 1e6);
       needsNote ||= net === undefined || figure !== outlineStamp(shape);

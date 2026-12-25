@@ -14,6 +14,9 @@
  *   chain (`let W = W0 + 50` adds `W0`). Sorted. **`locked: true`** when that set is empty.
  *   Read per element, not per edge (a room sized by `W` constrains every keep on it), and only
  *   through the edges the depends rows record: a position found by search (`flush`) is not one.
+ *   Where the closure reaches a row whose lists the step budget left out (`omitted`, `depends.ts`),
+ *   the row says `constrains_omitted: "budget"` and never `locked`; so it does, with an empty
+ *   `constrains`, when the list itself does not fit in the same budget.
  * - **`equations`** (`align`, `equal`: targets − 1; `offset`, `on axis`, `fixed`: 1; `stacked`:
  *   4 × (levels − 1)) and **`bounds`** (`min clear`: 1).
  * - **`implied`**, **`redundant`**, **`conflicts`**: every equality is a difference constraint
@@ -51,26 +54,27 @@
  * top-level `depends.keeps` lists every row, `stacked` ones included (they span storeys, so they
  * sit on no one storey's list).
  *
- * Post-resolve and outside the evaluator: nothing is charged to the step meter (no expression
- * is evaluated; there is no meter outside a resolution). Bounded by counts: at most `MAX_KEEPS`
+ * Post-resolve and outside the evaluator (no expression is evaluated). `constrains` alone is charged
+ * to a step meter, the plan's one budget for `depends` (`depends.ts`): each name and row a closure
+ * reads, each union, and each character the list prints, always before it is done. A closure is
+ * worked out once per storey and target set. The rest is bounded by counts: at most `MAX_KEEPS`
  * × `MAX_KEEP_TARGETS` equalities plus one or two implications per room and one per wall
  * segment, each target's node found by a map lookup; the union-find is near-linear; at most
  * {@link MAX_KEEP_PATHS} implied paths and as many conflict paths are walked (each a
  * breadth-first walk of one component's spanning forest), after which an implied entry has no
  * `by` and the row says `implied_truncated` (a redundant row then says `truncated` instead of
  * `by`), and a conflict is not listed and the row says `conflicts_truncated`; the closure for
- * `constrains` visits each element row once per keep, bounded by `MAX_ELEMENTS`, and each
- * binding once.
+ * `constrains` visits each element row and each binding once per target set.
  */
 
 import type { KeepGrade, KeepRef, PlanNode, Statement } from "../ast.js";
 import type { Span } from "../diagnostics.js";
-import type { Expr } from "../expr.js";
+import { type Expr, tryChargeSteps } from "../expr.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import { type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "../keep.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print.js";
-import { type DependsFacts, exprNames } from "./depends.js";
+import { type DependsFacts, exprNames, listSteps } from "./depends.js";
 import { pushAll } from "../many.js";
 
 /** Most implied paths, and most conflict paths, named in one plan's facts. */
@@ -89,6 +93,9 @@ export interface KeepFact {
   level?: number;
   targets: string[];
   constrains: string[];
+  /** `constrains` may miss names, and `locked` is not claimed: a row it follows has `omitted` lists,
+   *  or the list did not fit in the budget (it is empty then). */
+  constrains_omitted?: "budget";
   equations?: number;
   bounds?: number;
   locked?: true;
@@ -437,18 +444,27 @@ export function keepFacts(
   const axisNames = { x: namesIn(plan.axes?.x ?? []), y: namesIn(plan.axes?.y ?? []) };
   const axisLabels = new Map((storeys[0]?.ir.axes ?? []).map((a) => [a.label, a.axis]));
   const axisNamesOf = (label: string): ReadonlySet<string> => axisNames[axisLabels.get(label) ?? "x"];
-  const withChains = (names: Set<string>): Set<string> => {
+  /** Names closed over the `let`s they read; `omitted` when the budget stopped it. */
+  interface Reached {
+    names: ReadonlySet<string>;
+    omitted: boolean;
+  }
+  const NOTHING: Reached = { names: new Set(), omitted: true };
+  const withChains = (names: Set<string>): Reached => {
     const queue = [...names];
-    for (let i = 0; i < queue.length; i++)
-      for (const n of bindings.get(queue[i]!) ?? [])
+    for (let i = 0; i < queue.length; i++) {
+      const reads = bindings.get(queue[i]!);
+      if (!tryChargeSteps(1 + (reads?.size ?? 0))) return NOTHING;
+      for (const n of reads ?? [])
         if (!names.has(n)) {
           names.add(n);
           queue.push(n);
         }
-    return names;
+    }
+    return { names, omitted: false };
   };
   interface StoreyIndex {
-    closure: (ids: readonly string[]) => Set<string>;
+    closure: (ids: readonly string[]) => Reached;
     walls: ReadonlySet<string>;
     others: ReadonlySet<string>;
   }
@@ -474,26 +490,49 @@ export function keepFacts(
       const k = spanKey(w.span, w._file);
       if (k && !keyOf.has(w.id)) keyOf.set(w.id, k);
     }
-    const closure = (ids: readonly string[]): Set<string> => {
+    const closures = new Map<string, Reached>();
+    const closure: StoreyIndex["closure"] = (ids) => {
+      const key = sorted(ids).join("\u0000");
+      const known = closures.get(key);
+      if (known) return known;
+      const c = closureOf(ids);
+      closures.set(key, c);
+      return c;
+    };
+    const closureOf = (ids: readonly string[]): Reached => {
       const names = new Set<string>();
+      let omitted = false;
       const seen = new Set<string>();
       const queue = [...ids];
       for (let i = 0; i < queue.length; i++) {
         const id = queue[i]!;
         if (seen.has(id)) continue;
         seen.add(id);
-        for (let p = instanceOf.get(id); p; p = p.includes(".") ? p.slice(0, p.lastIndexOf(".")) : undefined)
-          for (const n of places.get(p) ?? []) names.add(n);
-        const k = keyOf.get(id);
-        for (const n of (k && conditions.get(k)) || []) names.add(n);
         const row = rows.get(id);
         const drow = derived.get(id);
+        const k = keyOf.get(id);
+        const conds = k ? conditions.get(k) : undefined;
+        const lists = row ?? drow;
+        if (!tryChargeSteps(1 + (conds?.size ?? 0) + (lists ? lists.on.length + lists.params.length : 0)))
+          return NOTHING;
+        for (let p = instanceOf.get(id); p; p = p.includes(".") ? p.slice(0, p.lastIndexOf(".")) : undefined) {
+          const reads = places.get(p);
+          if (!tryChargeSteps(1 + (reads?.size ?? 0))) return NOTHING;
+          for (const n of reads ?? []) names.add(n);
+        }
+        for (const n of conds ?? []) names.add(n);
+        if ((row ?? drow)?.omitted) omitted = true;
         for (const n of row?.params ?? drow?.params ?? []) names.add(n);
-        for (const a of row?.axes ?? []) for (const n of axisNamesOf(a)) names.add(n);
+        for (const a of row?.axes ?? []) {
+          const reads = axisNamesOf(a);
+          if (!tryChargeSteps(1 + reads.size)) return NOTHING;
+          for (const n of reads) names.add(n);
+        }
         pushAll(queue, row?.on ?? drow?.on ?? []);
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
-      return names;
+      const all = withChains(names);
+      return omitted ? { ...all, omitted } : all;
     };
     const ix = { closure, walls, others };
     indexes.set(st, ix);
@@ -519,7 +558,7 @@ export function keepFacts(
     const refs = keepRefsOf(node);
     const st = storeyOf(r.level);
     // constrains
-    const names = new Set<string>();
+    const own = new Set<string>();
     const valueExprs: Expr[] =
       node.form === "offset" || node.form === "min-clear" || node.form === "fixed"
         ? [node.mm]
@@ -527,14 +566,23 @@ export function keepFacts(
           ? node.levels
           : [];
     const valueNames = namesIn(valueExprs);
-    for (const n of valueNames) names.add(n);
-    for (const n of conditions.get(spanKey(node.span, undefined) ?? "") ?? []) names.add(n);
+    for (const n of valueNames) own.add(n);
+    for (const n of conditions.get(spanKey(node.span, undefined) ?? "") ?? []) own.add(n);
     const idsOf = (ref: KeepRef): string[] => (ref.t === "room" ? [ref.room] : ref.t === "el" ? [ref.id] : []);
-    for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) names.add(n);
+    for (const ref of refs) if (ref.t === "axis") for (const n of axisNamesOf(ref.label)) own.add(n);
     const targetIds = refs.flatMap(idsOf);
     const onStoreys = node.form === "stacked" ? (r.levels ?? []).map((l) => storeyOf(l)) : [st];
-    for (const s of onStoreys) if (s) for (const n of indexOn(s).closure(targetIds)) names.add(n);
-    const constrains = sorted(withChains(names));
+    const reached = [withChains(own)];
+    for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds));
+    let constrainsOmitted = reached.some((c) => c.omitted);
+    const names = new Set<string>();
+    for (const c of reached) {
+      if (tryChargeSteps(c.names.size)) for (const n of c.names) names.add(n);
+      else constrainsOmitted = true;
+    }
+    const printed = tryChargeSteps(listSteps(names));
+    if (!printed) constrainsOmitted = true;
+    const constrains = printed ? sorted(names) : [];
 
     // the equalities
     // An oblique wall's lines are measured on their normal (`n(4,-3)`): one way of their own.
@@ -623,9 +671,10 @@ export function keepFacts(
       ...(r.level !== undefined ? { level: r.level } : {}),
       targets: r.targets,
       constrains,
+      ...(constrainsOmitted ? { constrains_omitted: "budget" as const } : {}),
       ...(count > 0 ? { equations: count } : {}),
       ...(bounds !== undefined ? { bounds } : {}),
-      ...(constrains.length === 0 ? { locked: true as const } : {}),
+      ...(constrains.length === 0 && !constrainsOmitted ? { locked: true as const } : {}),
     };
     const implied: NonNullable<KeepFact["implied"]> = [];
     const conflicts: NonNullable<KeepFact["conflicts"]> = [];
@@ -705,6 +754,7 @@ function ordered(r: KeepFact): KeepFact {
     level,
     targets,
     constrains,
+    constrains_omitted,
     equations,
     bounds,
     locked,
@@ -720,6 +770,7 @@ function ordered(r: KeepFact): KeepFact {
     ...(level !== undefined ? { level } : {}),
     targets,
     constrains,
+    ...(constrains_omitted ? { constrains_omitted } : {}),
     ...(equations !== undefined ? { equations } : {}),
     ...(bounds !== undefined ? { bounds } : {}),
     ...(locked ? { locked } : {}),

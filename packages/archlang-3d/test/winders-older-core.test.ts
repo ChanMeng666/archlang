@@ -1,6 +1,6 @@
 /**
  * On a core with no `winderTreads` at all (the export is ADR 0031's amendment of 2026-11-14, in core
- * 1.61.0, the package's peer floor; the read stays feature-detected), a `winders` landing is built
+ * 1.61.0, below the package's peer floor; the read stays feature-detected), a `winders` landing is built
  * level and ledgered `stair-winders-not-read` (card RM1.2g, PR #751 review).
  * The mock also omits the headroom default used by the walk. Vitest requires a missing
  * namespace export to be set to undefined explicitly. Keep this module mock in its own file.
