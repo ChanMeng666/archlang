@@ -27,7 +27,7 @@ import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_PARTIAL_ROOF, BESIDE_ROOF } from "../mesh/roof-beside.js";
-import { type CollectedMesh, collectMesh, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
+import { type CollectedMesh, collectMesh, FRAME_RULE, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
 import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
@@ -968,7 +968,9 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
     looks + seams > MAX_VIEW_LOOKS ? looks + seams : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams);
-  if (typeof notes === "number" && seams > 0) {
+  // Drawn again without the seams, the view has spent nothing on them.
+  const resorted = typeof notes === "number" && seams > 0;
+  if (resorted) {
     drawing = sectionView(shownOf, view);
     rows = [...groundRows, ...drawing.assumptions];
     notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
@@ -1013,7 +1015,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   }
   // A section draws the lining the plan declares under a pitched roof, which the preview does not show (card RM9.315).
   const lined = section && roofsDrawn ? linedStoreys(scene, storeys, shownOf, rows) : [];
-  let read = looks + seams;
+  let read = looks + (resorted ? 0 : seams);
   const lining =
     lined.length > 0
       ? cutLining(lined, toView(view), bands, windowsIn(shownOf.solids), (n) => {
@@ -1036,8 +1038,15 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   }
   if (lining && lining.roofs.size > 0) {
     // The preview's own row says the lining is not shown: not so on this sheet.
-    const told = new Set([...lining.roofs].map((r) => r.slice(r.indexOf("/") + 1)));
-    rows = rows.filter((r) => r.rule !== "roof-lining-not-shown" || !told.has(r.id ?? ""));
+    // Its row has no storey, and two storeys' roofs can share an id: there is one for each such roof, in their order.
+    const told = new Map<string, boolean[]>();
+    for (const l of scene.levels)
+      for (const r of storeys.find((o) => o.level === l.level)?.ir.elements ?? []) {
+        if (r.kind !== "roof" || !(r.surfaces ?? []).some((o) => o.kind === "ceiling")) continue;
+        if (!l.roofs.some((o) => o.id === r.id && o.planes)) continue;
+        told.set(r.id, [...(told.get(r.id) ?? []), lining.roofs.has(`L${l.level}/${r.id}`)]);
+      }
+    rows = rows.filter((r) => r.rule !== "roof-lining-not-shown" || !told.get(r.id ?? "")?.shift());
     rows.push({
       kind: "view",
       field: "roof_lining",
@@ -1045,20 +1054,34 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
       provenance: "authored",
       rule: "section-roof-lining-line",
     });
-    notes.push({
-      zh: "屋面内衬按平面图写的高度画成一条细线，不表示厚度。",
-      en: "The roof lining is one thin line at the height the plan writes; its thickness is not shown.",
-    });
   }
+  if (lining && lining.buried.size > 0)
+    rows.push({
+      kind: "view",
+      field: "roof_lining",
+      value: {
+        in_roof: "part of the lining is higher than the underside of the roof as drawn",
+        drawn_thickness_mm: ROOF_BUILDUP_MM,
+        roofs: [...lining.buried],
+      },
+      provenance: "derived",
+      rule: "section-roof-lining-in-roof",
+    });
   if (lining && lining.barred.size > 0)
     rows.push({
       kind: "view",
       field: "roof_window_reveal",
-      value: { omitted: "a floor or a wall stands between the window and the lining", windows: [...lining.barred] },
+      value: { omitted: "a floor stands between the window and the lining", windows: [...lining.barred] },
       provenance: "derived",
       rule: "section-roof-window-reveal-barred",
     });
   if (lining && lining.windows.size > 0) {
+    // The preview's row on the frame says that no reveal is built: this sheet draws one.
+    rows = rows.map((r) => {
+      if (r.rule !== FRAME_RULE || r.kind !== "roof_window") return r;
+      const { reveal: _none, ...value } = r.value as Record<string, unknown>;
+      return { ...r, value };
+    });
     rows.push({
       kind: "view",
       field: "roof_window_reveal",

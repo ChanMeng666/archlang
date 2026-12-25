@@ -241,6 +241,174 @@ describe("two storeys", () => {
   });
 });
 
+describe("what stands in the way of an opening (review of #2387)", () => {
+  const T37 = Math.tan((37 * Math.PI) / 180);
+  const two = (cut: string, hatch: string, more = ""): string => `plan "Two" { units mm
+    ${cut}
+    level 0 "G" height 2570 {
+      wall id=w exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+      room id=r at (200,200) size 8600x6600
+      roof overhang 400 ridge x pitch 37 eaves 1250 ceiling 1150 flat 2240
+      ${more} }
+    level 1 "Attic" height 1500 slab 220 { room id=a at (200,1700) size 8600x3600 ${hatch} } }`;
+  const opening = (a: number, b: number): Seg[] => [
+    [200, 2240, a, 2240],
+    [b, 2240, 8800, 2240],
+    [a, 2240, a, 2350],
+    [b, 2240, b, 2350],
+  ];
+
+  it.each([
+    ["a polygon", "void id=v polygon (3000,3000) (4400,3000) (4400,3400) (3700,3400) (3700,3900) (3000,3900)", 4400],
+    ["two that touch", "void id=v at (3000,3000) size 700x900 void id=u at (3700,3000) size 500x900", 4200],
+    ["two that overlap", "void id=v at (3000,3000) size 700x900 void id=u at (3400,3100) size 1100x700", 4500],
+  ])("%s of a void is one opening, with no side inside it", (_, hatch, to) => {
+    const d = draw(two("section A (-1000,3300)->(10000,3300) look north", hatch));
+    same(lining(d, -600, -200), opening(3000, to));
+  });
+
+  it("a window half over the attic floor opens the lining as far as that floor's edge", () => {
+    const d = draw(
+      two("section A (2000,-1000)->(2000,8000) look east", "", "roof_window id=rw at (2000,1500) width 680 length 900"),
+    );
+    const sill = 1500 - (900 * Math.cos(Math.atan(T37))) / 2;
+    const [from, slope] = [1250 + (sill + 200) * T37 - 150, (y: number): number => 1150 + (y - 200) * T37];
+    const y = sill + ((from - slope(sill)) * T37) / (1 + T37 * T37);
+    const [flat, edge] = [200 + 1090 / T37, 1700 + 110 * T37];
+    same(lining(d, -600, -200), [
+      [200, 1150, y, slope(y)],
+      [sill, from, y, slope(y)],
+      [1700, 2350, edge, 2240],
+      [edge, 2240, 7000 - flat, 2240],
+      [7000 - flat, 2240, 6800, 1150],
+    ]);
+    expect(ofLining(d).map((a) => a.rule)).toEqual(["section-roof-lining-line", "section-roof-window-reveal-default"]);
+  });
+
+  it("a wall across the way bounds the opening and closes nothing", () => {
+    const half = (1180 * COS) / 2;
+    const wall = "wall id=p partition thickness 100 { (150,2100) (7850,2100) }";
+    const d = draw(house("section A (3000,-2000)->(3000,8000) look east", `${WINDOW}\n${wall}`));
+    const head = outer(1500 + half) - 150;
+    same(lining(d, -550, -200), [
+      [150, 2400, ...landing(1500 - half)],
+      [1500 - half, outer(1500 - half) - 150, ...landing(1500 - half)],
+      [1500 + half, head, 2050, head - (550 - half) / TAN],
+      [2150, inner(2150), 3000, inner(3000)],
+      [3000, inner(3000), 5850, 2400],
+    ]);
+  });
+
+  it.each([
+    [2610, 2560, 3340, 3340],
+    [2700, 2650, 3340, 3340],
+    [3390, 2660, 3440, 2660],
+    [3300, 2660, 3350, 2660],
+  ])("a wall centred on x %i, flush with a side or over it, leaves the other side", (x, a, b, side) => {
+    const wall = `wall id=p partition thickness 100 { (${x},150) (${x},5850) }`;
+    const d = draw(house("section A (-1000,1500)->(9000,1500) look north", `${WINDOW}\n${wall}`));
+    const z = inner(1500);
+    same(lining(d, -550, -200), [
+      [150, z, a, z],
+      [b, z, 7850, z],
+      [side, z, side, outer(1500) - 150],
+    ]);
+  });
+});
+
+describe("other roofs", () => {
+  const roof = (name: string, cut: string): string =>
+    readFileSync(new URL(`./fixtures/roofs/${name}.arch`, import.meta.url), "utf8").replace(
+      "units mm",
+      `units mm\n  section A ${cut} look north`,
+    );
+
+  it("a dormer's own lining is joined to the main one by its two sides", () => {
+    const low = 1500 + 450 * Math.tan((40 * Math.PI) / 180);
+    same(lining(draw(roof("dormer-attic", "(-1000,600)->(10000,600)")), -650, -200), [
+      [150, low, 2000, low],
+      [6000, low, 8850, low],
+      [2000, 2400, 6000, 2400],
+      [2000, low, 2000, 2400],
+      [6000, low, 6000, 2400],
+    ]);
+  });
+
+  it("so is a wing's, where it stands above the main one", () => {
+    const main = 1340 + 390 * Math.tan((37 * Math.PI) / 180);
+    const t = Math.tan((20 * Math.PI) / 180);
+    const side = 2100 - 210 * t;
+    same(lining(draw(roof("main-and-wing", "(-1000,5000)->(13000,5000)")), -610, -250), [
+      [210, main, 4320, main],
+      [4480, main, 5900, main],
+      [5900, main, 5900, side],
+      [5900, side, 6110 + 140 / t, 2240],
+      [6110 + 140 / t, 2240, 11_290 - 140 / t, 2240],
+      [11_290 - 140 / t, 2240, 11_290, 2100],
+    ]);
+  });
+
+  it("a single pitch is one line, opened by its window", () => {
+    const t = Math.tan((20 * Math.PI) / 180);
+    const half = (1180 * Math.cos((20 * Math.PI) / 180)) / 2;
+    const [face, line] = [(y: number) => 2600 + (6150 - y) * t, (y: number) => 2400 + (5850 - y) * t];
+    const down = (y: number): [number, number] => {
+      const to = y - ((face(y) - 150 - line(y)) * t) / (1 + t * t);
+      return [to, line(to)];
+    };
+    const src = house("section A (3000,-2000)->(3000,8000) look east", WINDOW).replace(
+      "ridge x pitch 26",
+      "rise up pitch 20",
+    );
+    const [head, sill] = [1500 - half, 1500 + half];
+    same(lining(draw(src), -550, -200), [
+      [150, line(150), ...down(head)],
+      [...down(sill), 5850, 2400],
+      [...down(head), head, face(head) - 150],
+      [...down(sill), sill, face(sill) - 150],
+    ]);
+  });
+});
+
+describe("the ledger", () => {
+  it("says where the lining is higher than the roof's underside as drawn", () => {
+    const cut = "section A (-1000,1500)->(9000,1500) look north";
+    const rows = (ceiling: string) =>
+      draw(house(cut, "", ceiling)).assumptions.filter((a) => a.rule === "section-roof-lining-in-roof");
+    expect(rows("ceiling 2650")).toMatchObject([{ value: { roofs: ["L0/roof_1"], drawn_thickness_mm: 150 } }]);
+    expect(rows("ceiling 2400")).toEqual([]);
+  });
+
+  it("the frame's row says no reveal is built only where the sheet draws none", () => {
+    const frame = (cut: string) =>
+      draw(house(cut, WINDOW)).assumptions.find((a) => a.rule === "roof-window-frame-default")?.value;
+    expect(frame("section A (3000,-2000)->(3000,8000) look east")).not.toHaveProperty("reveal");
+    expect(frame("section A (6000,-2000)->(6000,8000) look east")).toHaveProperty("reveal", "not modelled");
+  });
+
+  it("the lining of one storey leaves the row of another's, whose roof has the same id", () => {
+    const wing = (
+      id: string,
+      x: number,
+    ): string => `wall id=${id} exterior thickness 300 { (${x},0) (${x + 4000},0) (${x + 4000},6000) (${x},6000) close }
+      room id=r${id} at (${x + 150},150) size 3700x5700`;
+    const src = (cut: number): string => `plan "Ids" { units mm
+      section A (${cut},-2000)->(${cut},8000) look east
+      level 0 "G" height 2600 { ${wing("a", 0)} ${wing("b", 8000)}
+        roof overhang 200 wall b ridge x pitch 26 eaves 2600 ceiling 2400 }
+      level 1 "U" height 2600 { ${wing("c", 0)}
+        roof overhang 200 wall c ridge x pitch 26 eaves 2600 ceiling 2400 } }`;
+    for (const [cut, drawn] of [
+      [10_000, "L0/roof_1"],
+      [2000, "L1/roof_1"],
+    ] as const) {
+      const d = draw(src(cut));
+      expect(d.assumptions.filter((a) => a.rule === "roof-lining-not-shown")).toHaveLength(1);
+      expect(ofLining(d)).toMatchObject([{ value: { roofs: [drawn] } }]);
+    }
+  });
+});
+
 describe("what stays as it was", () => {
   it("a roof with no lining, and an elevation of one with it", () => {
     const cut = "section A (3000,-2000)->(3000,8000) look east";

@@ -684,7 +684,7 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   }
 }
 
-const FRAME_RULE = "roof-window-frame-default";
+export const FRAME_RULE = "roof-window-frame-default";
 
 /** The row of a roof window that is not built. */
 const windowOmitted = (level: number, id: string, reason: string): Assumption => ({

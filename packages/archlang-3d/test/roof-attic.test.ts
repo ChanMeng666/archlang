@@ -636,6 +636,7 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     const { mesh } = built(beside(`${OUTER}\n${store(250)}`));
     for (const [x, y] of FAR) expect(over(mesh, x, y), `${x},${y}`).toBe(true);
     expect(over(mesh, 10_000, 3000)).toBe(true);
+    expect(over(mesh, 11_825, 3000)).toBe(true);
     // Two houses back to back: the second one's near side is covered by the first one's wall, and each has its own.
     const other = `wall id=b exterior thickness 200 { (12200,1000) (16200,1000) (16200,5000) (12200,5000) close }
       room id=shed at (12450,1250) size 3500x3500`;
@@ -647,6 +648,36 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     const garden = "wall id=g exterior thickness 200 { (12200,1500) (12200,4500) }";
     expect(over(built(beside(`${ANNEXE}\n${garden}`)).mesh, 12_150, 3000)).toBe(false);
   });
+
+  it.each([
+    ["150 mm short", `${OUTER}\n${store(250)}`],
+    ["over a 20 mm cavity behind a lining", `${OUTER}\n${lining(170)} ${store(220)}`],
+    [
+      "with a stub wall across the gap",
+      `${OUTER}\n${store(250)} wall id=g partition thickness 50 { (11750,3000) (11900,3000) }`,
+    ],
+    ["the plan turned", `${OUTER}\n${store(250)}`],
+  ])(
+    "leaves no slot between the room and that wall, %s (RM9.502)",
+    (name, rest) => {
+      const turned = name === "the plan turned";
+      const src = turned
+        ? beside(rest)
+            .replace(/\((-?\d+),(-?\d+)\)/g, "($2,$1)")
+            .replace(/size (\d+)x(\d+)/g, "size $2x$1")
+            .replace("ridge x", "ridge y")
+        : beside(rest);
+      const parts = flatOf(built(src).mesh)?.shells ?? [];
+      // Past the main roof's own overhang, over the whole annexe and nothing outside it.
+      for (let x = 8513; x < 12_200; x += 47)
+        for (let y = 813; y < 5200; y += 47) {
+          const [p, q] = turned ? [y, x] : [x, y];
+          const found = parts.filter((s) => inside(s, [p * 1000, 2_700_000, q * 1000])).length;
+          expect(found, `${x},${y}`).toBe(x < 12_100 && y > 900 && y < 5100 ? 1 : 0);
+        }
+    },
+    30_000,
+  );
 
   it("keeps the annexe roof when the room ends 5 mm into a full-length garden wall (RM9.499)", () => {
     const store = ANNEXE.replace("size 4000x4000", "size 4105x4000");
