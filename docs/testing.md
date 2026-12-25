@@ -178,7 +178,8 @@ law follows; `npm run digest:preview` lists the lines that hold the moved rows, 
 A plan that `import`s and is compiled with no World has its own row (`… (no world)`). A pin only one
 law holds stays in that law, as does one whose payload differs. `test/corpus-digests.test.ts` fails
 when a law writes a shared digest out again, and keeps the blank line between rows that lets two
-branches move different plans without a conflict.
+branches move different plans without a conflict. After an edit to a table run `npm run digest:preview`:
+`check:quick` reaches only the 20 nearest of the laws that read it, and says so.
 
 **Re-measuring the handedness baselines** is legitimate only when the instrument changes (the
 handedness key in `src/elements/glyph-chirality.ts`), never because a glyph moved. Read both sides

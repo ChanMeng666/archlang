@@ -43,6 +43,7 @@ import {
   gitleaksExcluded,
   guardImports,
   HAND_SECS,
+  digestTableNote,
   handTests,
   listedTrees,
   medianSecs,
@@ -52,6 +53,7 @@ import {
   namedTests,
   OPAQUE_GUARD,
   OWN_SECS,
+  pinsDigest,
   PIN_SECS,
   planTests,
   scannedTrees,
@@ -72,7 +74,7 @@ import {
 } from "../scripts/gate-select.mjs";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { nearestTests } from "../scripts/nearest-tests.mjs";
-import { digestFiles, readTree } from "../scripts/digest-preview/select.js";
+import { digestFiles, EXCLUDED, readTree } from "../scripts/digest-preview/select.js";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
 import { INDEX_PATHSPECS } from "../scripts/gen-test-index.js";
 
@@ -595,6 +597,29 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  }, 60_000);
+
+  it("a changed digest table is told to run digest:preview, in the plan and at the end; --digests runs it (RM9.579)", () => {
+    const { dir, run } = rig({});
+    const told = "run `npm run digest:preview`";
+    try {
+      expect(run("--base", "main", "--no-drift", "--no-tests").stdout).not.toContain(told);
+      mkdirSync(join(dir, "test", "corpus-digests"), { recursive: true });
+      writeFileSync(join(dir, "test", "corpus-digests", "whole.ts"), "export {};\n");
+      gitIn(dir)("add", "-A");
+      const r = run("--base", "main", "--no-drift", "--no-tests");
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout.split(told)).toHaveLength(3);
+      const all = run("--base", "main", "--no-drift", "--no-tests", "--digests");
+      expect(all.stdout).not.toContain(told);
+      expect(all.calls.filter((c) => c.includes("digest:preview"))).toHaveLength(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(digestTableNote(["test/byte-identity-baseline.ts"])).toContain(told);
+    expect(
+      digestTableNote(["test/route-byte-identity.test.ts", "test/keep-byte-identity-baseline.ts"]),
+    ).toBeUndefined();
   }, 60_000);
 
   it("a src/ change runs the offline golden gate, which writes nothing; no other change does (RM9.591)", () => {
@@ -1153,6 +1178,22 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
       expect(last.map((g) => g.own)).toEqual([true]);
     });
 
+    it("a test that reads its digests from a shared table is pinned too; one that only builds a table is not", () => {
+      // Joined, so this file does not read as importing a table.
+      const from = (m: string) => `import { T } from "${["..", m].join("/")}.js";`;
+      const table = put("lint-door-table", from("test/corpus-digests/whole"));
+      const first = put("lint-door-first", from("test/byte-identity-baseline"));
+      const plain = put("lint-door-plain", `${from("test/helpers/digest-table")} // corpus-digests/whole.js`);
+      const three = [table, first, plain];
+      const got = handTests(dir, ["src/elements/door.ts"], [corner, ...three], [corner, ...three], secs) as Hand[];
+      expect(got.map((g) => [g.file, g.pinned])).toEqual([
+        [corner, false],
+        [plain, false],
+        [first, true],
+        [table, true],
+      ]);
+    });
+
     it("each module's own tests run whatever the others take: the nearest at any cost, then OWN_SECS of its name", () => {
       const own = (d: Record<string, number>, changed = ["src/elements/door.ts"]) =>
         names((handTests(dir, changed, all, reached, d) as Hand[]).filter((g) => g.own));
@@ -1321,6 +1362,18 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
     expect(pinned.length).toBeGreaterThan(10);
     expect(names(pinned).filter((f) => !digests.has(f))).toEqual([]);
   }, 60_000);
+
+  it("every test that reads a shared digest table counts as pinned, and digest:preview runs every one that does", () => {
+    const tree = readTree(ROOT);
+    const digests = new Set([...files_(digestFiles(tree)), ...Object.keys(EXCLUDED)]);
+    const pinned = tree.files.filter((f) => f.endsWith(".test.ts") && pinsDigest(tree.text.get(f)));
+    expect(pinned.filter((f) => !digests.has(f))).toEqual([]);
+    // No digest of their own in their text: the shared table is the only sign.
+    const rows = pinned.filter((f) => !/\b[0-9a-f]{64}\b/.test(tree.text.get(f) as string));
+    expect(rows).toEqual(
+      expect.arrayContaining(["test/garage-byte-identity.test.ts", "test/route-byte-identity.test.ts"]),
+    );
+  }, 30_000);
 
   it("keeps its budget: a raise is a decision about how long the gate takes", () => {
     expect([HAND_SECS, OWN_SECS]).toEqual([60, 15]);

@@ -6,8 +6,8 @@
  * conflict when two branches each move one.
  */
 
-import { readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { digestTable } from "./helpers/digest-table.js";
 import { REPO_ROOT } from "./helpers/corpus.js";
@@ -15,10 +15,22 @@ import { REPO_ROOT } from "./helpers/corpus.js";
 const DIR = "test/corpus-digests";
 const read = (f: string): string => readFileSync(join(REPO_ROOT, f), "utf8");
 const TABLE_FILES = readdirSync(join(REPO_ROOT, DIR)).map((f) => `${DIR}/${f}`);
-/** Every other `.ts` file under `test/`: the laws, their helpers and their plan tables. */
-const READERS = readdirSync(join(REPO_ROOT, "test"), { recursive: true, encoding: "utf8" })
-  .map((f) => `test/${f.replaceAll("\\", "/")}`)
-  .filter((f) => f.endsWith(".ts") && !f.startsWith(`${DIR}/`));
+/** Every other code or JSON file of the core's and the packages' tests: laws, helpers, plan tables, recorded pins. */
+const READERS = ["test", ...readdirSync(join(REPO_ROOT, "packages")).map((p) => `packages/${p}/test`)]
+  .filter((root) => existsSync(join(REPO_ROOT, root)))
+  .flatMap((root) =>
+    readdirSync(join(REPO_ROOT, root), { recursive: true, encoding: "utf8" }).map(
+      (f) => `${root}/${f.replaceAll("\\", "/")}`,
+    ),
+  )
+  .filter((f) => /\.(?:[cm]?[jt]s|tsx|json)$/.test(f) && !f.includes("/node_modules/") && !f.startsWith(`${DIR}/`));
+
+/** `text` without its comments, line or block; a comment mark inside a string is no comment. */
+const uncommented = (text: string): string =>
+  text.replace(
+    /("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\[\s\S])*`)|\/\/.*|\/\*[\s\S]*?\*\//g,
+    (_, quoted?: string) => quoted ?? "",
+  );
 
 /** One row as the tables write it, after its indent. */
 const ROW = /^\["([0-9a-f]{64})", ("[^"]+")\],$/;
@@ -49,14 +61,15 @@ const ROWS: Row[] = TABLE_FILES.flatMap((file) => {
  * The rows a file reads, as `TABLE "name"`: `TABLE.of("name")` anywhere, and the bare names of a
  * `TABLE.rows([…])` or `TABLE.digestFirst([…])` list, for a table it imports. A name in a tuple is the law's own.
  */
-function rowsRead(text: string): Set<string> {
+function rowsRead(source: string): Set<string> {
+  const text = uncommented(source);
   const out = new Set<string>();
   const imports = [...text.matchAll(/^import \{([^}]*)\} from "[./]+\/corpus-digests\/[\w-]+\.js";/gm)];
   for (const table of imports.flatMap((m) => m[1]!.split(",").map((s) => s.trim())).filter(Boolean)) {
     for (const m of text.matchAll(new RegExp(`\\b${table}\\.of\\(\\s*("[^"\\n]+")`, "g"))) out.add(`${table} ${m[1]}`);
     for (const list of text.matchAll(new RegExp(`\\b${table}\\.(?:rows|digestFirst)\\(`, "g"))) {
       let depth = 0;
-      for (const m of text.slice(list.index + list[0].length).matchAll(/"[^"\n]*"|\/\/.*|[[\]]/g)) {
+      for (const m of text.slice(list.index + list[0].length).matchAll(/"[^"\n]*"|[[\]]/g)) {
         if (m[0] === "[") depth++;
         else if (m[0] === "]") depth--;
         else if (depth === 1 && m[0].startsWith('"')) out.add(`${table} ${m[0]}`);
@@ -73,7 +86,9 @@ function lonely(files: readonly string[]): string[] {
   return ROWS.map((r) => `${r.table} ${r.quoted}`).filter((row) => reads.filter((r) => r.has(row)).length < 2);
 }
 
-const literals = (text: string): string[] => [...text.matchAll(/"([0-9a-f]{64})"/g)].map((m) => m[1]!);
+/** The digests a file's code or data holds, in whatever quotes; one named in a comment is history. */
+const digestsIn = (text: string): string[] =>
+  /[0-9a-f]{64}/.test(text) ? [...uncommented(text).matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]) : [];
 
 /**
  * Two plans whose output happens to equal another plan's (the first writes a turn through a `let`, the second a
@@ -84,6 +99,9 @@ const OTHER_PLANS = [
   'test/roof-edges-byte-identity.test.ts: "inline:legacy-polygon"',
 ];
 
+/** A sample's import of a table, joined so that this file does not read as a law that has one. */
+const FROM_TABLE = `from "./${basename(DIR)}/x.js";`;
+
 describe("a digest several laws read is written once", () => {
   it("every digest of the tables is a row this file can read", () => {
     expect(ROWS.length).toBeGreaterThan(400);
@@ -91,14 +109,14 @@ describe("a digest several laws read is written once", () => {
       expect(
         ROWS.filter((r) => r.file === file).map((r) => r.digest),
         file,
-      ).toEqual(literals(read(file)));
+      ).toEqual(digestsIn(read(file)));
     }
   });
 
   it("no other test file writes one of them out again", () => {
     const shared = new Map(ROWS.map((r) => [r.digest, r]));
     const again = READERS.flatMap((f) =>
-      literals(read(f)).flatMap((d) => {
+      digestsIn(read(f)).flatMap((d) => {
         const row = shared.get(d);
         return row ? [`${f}: ${row.quoted}`] : [];
       }),
@@ -122,17 +140,28 @@ describe("a digest several laws read is written once", () => {
 
   it("reads a row by its table, not by its name alone", () => {
     const text =
-      'import { A, B } from "./corpus-digests/x.js";\nimport { C } from "./other.js";\n' +
+      `import { A, B } ${FROM_TABLE}\nimport { C } from "./other.js";\n` +
       'const X = A.rows([\n  "one[0]", // "no"\n  ["mine", A.of("two")],\n  ["own", "hex"],\n]);\n' +
       'const Y = [B.of("three"), C.of("four"), "five"];\n';
     expect([...rowsRead(text)].sort()).toEqual(['A "one[0]"', 'A "two"', 'B "three"']);
+  });
+
+  it("a comment neither reads a row nor writes a digest; any quotes, and JSON, write one", () => {
+    const [a, b, c, d, e] = ["a", "b", "c", "d", "e"].map((x) => x.repeat(64));
+    const read =
+      `import { A } ${FROM_TABLE}\n// A.of("line")\n/* A.of("block")\n * A.rows(["star"]) */\n` +
+      'const X = A.rows([/* "aside", */ "one", // "two"\n]);\nconst U = "https://x.y/"; A.of("three");\n';
+    expect([...rowsRead(read)].sort()).toEqual(['A "one"', 'A "three"']);
+    const written = `// ${a}\n/* "${b}" */ const x = ["${c}", '${d}', \`p ${e}\`]; // was ${a}\n`;
+    expect(digestsIn(written)).toEqual([c, d, e]);
+    expect(digestsIn(`{ "plan": "${a}" }`)).toEqual([a]);
   });
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {
     for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts"]) {
       const blocks = read(file)
         .split(/\n\s*\n/)
-        .map((b) => literals(b).length);
+        .map((b) => digestsIn(b).length);
       expect(Math.max(...blocks), file).toBe(1);
     }
   });
@@ -167,5 +196,10 @@ describe("digestTable", () => {
       ]),
     ).toThrow('T: two rows are called "one"');
     expect(() => digestTable("T", [["abc", "one"]])).toThrow('T: the row "one" holds no SHA-256 digest');
+  });
+
+  it("refuses a law that names no row: it would pass without a comparison", () => {
+    expect(() => table.rows([])).toThrow("T: a law names no row");
+    expect(() => table.digestFirst([])).toThrow("T: a law names no row");
   });
 });

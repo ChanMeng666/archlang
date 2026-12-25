@@ -637,6 +637,20 @@ export const OWN_SECS = 15;
 export const CALLERS_MAX = 60;
 const SNAPSHOT_MATCHER = /\.to(?:Match(?:Inline|File)?|ThrowErrorMatching(?:Inline)?)Snapshot\(/;
 const HEX64 = /\b[0-9a-f]{64}\b/;
+/** The modules that hold digests for the laws that name their rows (card RM9.579): the shared tables, and the first one. */
+const DIGEST_TABLE = /from\s+["'][./\w-]*\/(?:corpus-digests\/[\w-]+|byte-identity-baseline)\.js["']/;
+/**
+ * Does a test pin a digest: written in its text, or a row of a table it imports? A text rule, not `digestFiles`
+ * (`scripts/digest-preview/select.ts`): that module is TypeScript, and it follows every import, so a hand-written test
+ * that shares a helper with a law would count as one. `test/gate-select.test.ts` holds this to a subset of it.
+ */
+export const pinsDigest = (text) => HEX64.test(text) || DIGEST_TABLE.test(text);
+/** What the gate says when a shared digest table is among `changed`: twenty nearest tests are not all its laws. */
+export const digestTableNote = (changed) =>
+  changed.some((f) => /^test\/(?:corpus-digests\/|byte-identity-baseline\.ts$)/.test(f))
+    ? "a shared digest table changed, and this gate runs only some of the laws that read it: run `npm run digest:preview` " +
+      "(or `check:quick -- --digests`), which runs them all"
+    : undefined;
 
 /** How a test's name holds a module's stem, a plural `s` on either aside: 0 is the stem, 1 starts with it, 2 has it. */
 export function stemRank(test, stem) {
@@ -682,7 +696,7 @@ const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
  *   - after all of those, the tests that import a changed module's export by its name (`impact`), unless more than
  *     `CALLERS_MAX` do.
  * Each is `{ file, why, secs }`. `own`: it runs whatever the budget is (`OWN_SECS`). `pinned`: it holds a 64-hex pin
- * and its name does not start with the module's, so `digest:preview` runs it and the gate only names it.
+ * or reads one from a shared table, and its name does not start with the module's, so `digest:preview` runs it and the gate only names it.
  */
 export function handTests(ROOT, changed, files, related, durations = readDurations(ROOT)) {
   const modules = changed.filter((f) => CODE.test(f) && !isTest(f) && !TEST_DIRS.test(f));
@@ -693,7 +707,7 @@ export function handTests(ROOT, changed, files, related, durations = readDuratio
   for (const file of files) {
     if (!isTest(file) || !existsSync(join(ROOT, file))) continue;
     const text = readFileSync(join(ROOT, file), "utf8");
-    tests.push({ file, text, secs: durations[file] ?? median, hex: HEX64.test(text), opens: openedPaths(file, text) });
+    tests.push({ file, text, secs: durations[file] ?? median, hex: pinsDigest(text), opens: openedPaths(file, text) });
   }
   const queueOf = (list, why) =>
     list

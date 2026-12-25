@@ -15,9 +15,9 @@ export type RowRef = string | readonly [name: string, digest: string];
 export interface DigestTable {
   /** The digest of the row called `name`; throws when the table has none. */
   of(name: string): string;
-  /** `[name, digest]` for each ref, in the order given. */
+  /** `[name, digest]` for each ref, in the order given; throws when there is none. */
   rows(refs: readonly RowRef[]): [string, string][];
-  /** `[digest, name]` for each ref, in the order given. */
+  /** `[digest, name]` for each ref, in the order given; throws when there is none. */
   digestFirst(refs: readonly RowRef[]): [string, string][];
   /** Every row's name, in table order. */
   readonly names: readonly string[];
@@ -36,8 +36,11 @@ export function digestTable(id: string, table: readonly (readonly [digest: strin
     if (digest === undefined) throw new Error(`${id}: no row is called "${name}"`);
     return digest;
   };
-  const rows = (refs: readonly RowRef[]): [string, string][] =>
-    refs.map((ref) => (typeof ref === "string" ? [ref, of(ref)] : [ref[0], ref[1]]));
+  const rows = (refs: readonly RowRef[]): [string, string][] => {
+    // A law over no rows would pass without a comparison.
+    if (refs.length === 0) throw new Error(`${id}: a law names no row`);
+    return refs.map((ref) => (typeof ref === "string" ? [ref, of(ref)] : [ref[0], ref[1]]));
+  };
   return {
     of,
     rows,
