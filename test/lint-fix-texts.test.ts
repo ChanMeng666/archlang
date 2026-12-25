@@ -384,13 +384,8 @@ describe("W_FURNITURE_WALL_COLLISION — names the wall; `offset` is the CENTRE;
     );
     expect(errorsOf(fixed)).toEqual([]);
     expect(of(fixed, "W_FURNITURE_WALL_COLLISION", p)).toEqual([]);
-    // RM9.6 CV11: a hob `W_HOB_FRIDGE_GAP` reports is not judged for its worktop (one fact, one
-    // code). Where the quoted offset takes the fridge out of the hob's landing, the hob is judged
-    // again, and a hob with no worktop beside it is then `W_HOB_NO_LANDING`'s, one per hob cleared.
-    const cleared = of(src, "W_HOB_FRIDGE_GAP", p).length - of(fixed, "W_HOB_FRIDGE_GAP", p).length;
-    const unmasked = of(fixed, "W_HOB_NO_LANDING", p).length - of(src, "W_HOB_NO_LANDING", p).length;
-    expect(unmasked).toBeLessThanOrEqual(Math.max(0, cleared));
-    expect(gained(src, fixed, p).filter((c) => c !== "W_HOB_NO_LANDING")).toEqual([]);
+    // RM9.572: a hob `W_HOB_FRIDGE_GAP` reports is judged for its worktop as well, so moving the fridge uncovers nothing.
+    expect(gained(src, fixed, p)).toEqual([]);
     return offset;
   }
 

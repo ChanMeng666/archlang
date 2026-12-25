@@ -41,6 +41,7 @@ import {
   asStr,
   BUDGET_SUBSTITUTE,
   chargeSteps,
+  tryChargeAdvice,
   currentStepSite,
   DIAGNOSTIC_STEPS,
   elementFrames,
@@ -158,8 +159,10 @@ import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
   deepestFirst,
+  descendantOpenings,
   descendantView,
   groupEntries,
+  openingsOf,
   chargeDerivedElements,
   assignIds,
   markPlacement,
@@ -336,6 +339,8 @@ interface ResolveExtras {
    * where the one below it stopped. Absent = 0, the single-storey plan and the lowest storey.
    */
   stepsBefore?: number;
+  /** The part of {@link stepsBefore} spent on hints and fixes (`tryChargeAdvice`), one allowance for the plan. */
+  adviceBefore?: number;
   /**
    * The `keep` seam (ADR 0033). `probe`: this is a `paper` plan's geometry probe, so its keeps
    * are expanded but never measured (R11). `keepsBefore`/`keepsLimited`: the keeps the storeys
@@ -383,7 +388,7 @@ export function extrasKey(extras: ResolveExtras | undefined): string {
   // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
   // so its keys are what they were.
   const o = extras.openingTags ? "|O" : "";
-  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}`;
+  return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.adviceBefore ? `|H${extras.adviceBefore}` : ""}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}`;
 }
 
 export function resolve(
@@ -607,6 +612,7 @@ function resolveLevelsImpl(
   // evaluate every storey once and the drawn pass a second time, and the drawn pass starts
   // where the probes stopped. A probe that crosses the budget ends the resolution there.
   let probeSteps = 0;
+  let probeAdvice = 0;
   let probeKeeps: KeepState | undefined;
   if (ast.paper) {
     let w = 0;
@@ -627,6 +633,7 @@ function resolveLevelsImpl(
         level: stampOf(b),
         storeyCount: blocks.length,
         stepsBefore: probeSteps,
+        adviceBefore: probeAdvice,
         probe: true,
         ...keepsBeforeOf(probeKeeps),
       });
@@ -635,6 +642,7 @@ function resolveLevelsImpl(
       const spent = stepsOf(probe.ir);
       if (spent.exhausted) return stoppedLevels(ast, blocks, probes, stampOf, registry);
       probeSteps = spent.used;
+      probeAdvice = spent.advice ?? 0;
       const read = stampPlan?.register(probe.ir.elements, probe.ir.walls);
       stampReads.push(read);
       const e = outerExtent(probe.ir, registry, probe.diagnostics, read);
@@ -709,6 +717,7 @@ function resolveLevelsImpl(
   // the one below it stopped, and once a storey crosses it the storeys above are not
   // evaluated at all (they resolve to no elements and raise nothing).
   let steps = probeSteps;
+  let advice = 0;
   let stopped = false;
   let keeps: KeepState | undefined;
   // Whether the lowest storey found the site's terrain sound and read its walls' ground off it
@@ -726,6 +735,7 @@ function resolveLevelsImpl(
       elevation: elevationOf(heightsBelow),
       heightsAuthored,
       stepsBefore: steps,
+      adviceBefore: advice,
       ...keepsBeforeOf(keeps),
       ...(rootStacked.length > 0 ? { keepAuthored: true } : {}),
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
@@ -738,6 +748,7 @@ function resolveLevelsImpl(
     if (read) stampAreasOf.set(ir, read);
     const spent = stepsOf(ir);
     steps = spent.used;
+    advice = spent.advice ?? 0;
     stopped = spent.exhausted;
     keeps = keepStateOfIr.get(ir) ?? keeps;
     heightsBelow.push(ir.storeyHeight);
@@ -1124,15 +1135,18 @@ function resolveImpl(
   const diagnostics: Diagnostic[] = [];
   // Until a group's datum table is frozen, a room-edge datum is read before any room is
   // placed: the expansion and the plan settings refuse it (ADR 0028 §2, `resolveGroup`).
-  const run = withStepMeter(extras.stepsBefore ?? 0, () =>
-    withDatumReader(
-      beforeRoomsReader("expand"),
-      () => resolveBody(ast, registry, world, extras, diagnostics),
-      functionBodyReader,
-    ),
+  const run = withStepMeter(
+    extras.stepsBefore ?? 0,
+    () =>
+      withDatumReader(
+        beforeRoomsReader("expand"),
+        () => resolveBody(ast, registry, world, extras, diagnostics),
+        functionBodyReader,
+      ),
+    extras.adviceBefore,
   );
   if ("value" in run) {
-    stepsSpent.set(run.value.ir, { used: run.used, exhausted: false });
+    stepsSpent.set(run.value.ir, { used: run.used, exhausted: false, advice: run.advice });
     // A root is listed before what follows from it (RM9.4); a plan with no `cause` keeps its list.
     const sorted = rootsFirst(run.value.diagnostics);
     return sorted === run.value.diagnostics ? run.value : { ...run.value, diagnostics: sorted };
@@ -1431,6 +1445,9 @@ function resolveBody(
     rooms: ReadonlySet<string>;
     overlaps?: ReadonlySet<string> | undefined;
   }[] = [];
+  /** The reports of the group resolving now whose fix or hint waits for its openings (RM9.564,
+   *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
+  let openingFixes: { d: Diagnostic; answer: Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1] }[] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx = {
@@ -1472,6 +1489,9 @@ function resolveBody(
     ...(world.now ? { now: () => world.now!() } : {}),
     diag: pushDiag,
     rootDiag: evalDiag,
+    diagWithOpenings: (d, answer) => {
+      openingFixes.push({ d: pushDiag(d), answer });
+    },
     derivationRefused: (d, rooms, overlaps) => {
       if (d.code === undefined || d.span === undefined) return;
       const file = activeEntry?.file;
@@ -1686,6 +1706,7 @@ function resolveBody(
     ctx.rooms = grpRooms;
     delete ctx.datums;
     if (refusals.length > 0) refusals = [];
+    openingFixes = [];
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -1925,6 +1946,22 @@ function resolveBody(
         activeEntry = undefined;
       }
     };
+    /** After every pass: work out the fixes and hints that waited for the group's openings, in report order,
+     *  each after the ones before it, so two that run off one wall are not given one place. The
+     *  list is charged once, and only for a group that waits; each answer charges its own reads. */
+    const answerOpeningFixes = (): void => {
+      if (openingFixes.length === 0 || !tryChargeAdvice(entries.length)) return;
+      const standing = descendantOpenings(grp, groups, placed, registry);
+      for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
+      for (const { d, answer } of openingFixes) {
+        const got = answer(standing, grp.frame !== undefined);
+        if (!got) continue;
+        if (got.hints) d.hints = got.hints;
+        // As `stampProvenance` does: a fix names the module its spans are measured in.
+        if (got.fixes) d.fixes = got.fixes.map((x) => ({ ...x, ...(d.file === undefined ? {} : { file: d.file }) }));
+        if (got.stands) standing.push(got.stands);
+      }
+    };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
       gridOfWalls.set(grpWalls, g);
@@ -2018,6 +2055,7 @@ function resolveBody(
         }
         auditDerivers();
         settleKinds();
+        answerOpeningFixes();
       });
     } finally {
       diagSink = sink;

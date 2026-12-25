@@ -36,7 +36,7 @@ import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint, toDxf } from "../src/index.js";
-import { dxfPatternName } from "../src/hatches.js";
+import { dxfPatternName } from "../src/export/hatch-facts.js";
 import { drawnView, type RFurniture, type ROutdoor, type RRoom } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
 import { legendRowCount, planTableRows, scheduleRowCount } from "../src/sheet-tables.js";

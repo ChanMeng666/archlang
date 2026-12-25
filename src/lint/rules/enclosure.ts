@@ -52,7 +52,8 @@ import type { Point } from "../../ast.js";
 import { wallEndsOf } from "../../ir/side-tables.js";
 import { MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { buildingOutlines } from "../../analyze/building-outlines.js";
-import { arcCurve, curvesOfLoop, lineBox, shellCrossings } from "../../analyze/net-area.js";
+import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
+import { shellCrossings } from "../../analyze/shell-crossings.js";
 import {
   type AccessConnector,
   edgeWallCover,
@@ -109,14 +110,8 @@ import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import {
-  FREE_PAIR_STEPS,
-  meterStorey,
-  pairAllowance,
-  payReads,
-  type StepStop,
-  storeyAllowance,
-} from "../plan-steps.js";
+import { FREE_PAIR_STEPS, pairAllowance, type StepStop, storeyAllowance } from "../plan-steps.js";
+import { meterStorey, payReads } from "../storey-steps.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
@@ -930,7 +925,10 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
     else if (e.kind === "void") out.push({ id: e.id, at: e.at, size: e.size, ...(e.poly ? { poly: e.poly } : {}) });
   }
   for (const v of ctx.verticals) {
-    for (const r of piecesOf(v)) out.push({ id: v.id, at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h } });
+    for (const r of piecesOf(v)) {
+      const lift = v.kind === "elevator" ? { lift: true as const } : {};
+      out.push({ id: v.id, at: { x: r.x, y: r.y }, size: { w: r.w, h: r.h }, ...lift });
+    }
   }
   // Floor past the line where the roof of a storey below meets this one: no headroom, so no room's to claim.
   const roofs = ctx.building.roofs?.();
@@ -946,7 +944,11 @@ function nonRoomCover(ctx: LintContext): FaceRoom[] {
 /**
  * What {@link floorUnassigned} reports a face for: `"share"` when too little of it is covered, else the pieces of
  * its empty floor a person could stand in; `"unread"` when the pieces did not chain, and `null` for nothing.
- * `rooms` is how many of the elements `c` was measured against, the first ones, are rooms. The one reading of the
+ * `cover` is what `c` was measured against, its first `rooms` elements the rooms.
+ *
+ * A face with no room in it and a lift beside its empty floor is that lift's shaft, and the gap round a car is no floor
+ * (RM9.568): it is reported, by its share, only where the gap has room to stand in, so a lift alone in a forgotten
+ * room still is. The one reading of the
  * three thresholds: a fix that takes floor out of a room asks it too ({@link cutsLeavingUnassigned}).
  */
 function emptyFloor(
@@ -954,6 +956,7 @@ function emptyFloor(
   wf: WallFaces,
   fi: number,
   c: FaceCover,
+  cover: readonly FaceRoom[],
   rooms: number,
   pieces: readonly FacePiece[],
   admit: (units: number) => boolean,
@@ -961,8 +964,11 @@ function emptyFloor(
 ): "share" | "unread" | UnassignedPiece[] | null {
   const { rules } = ctx;
   if (c.unassigned / 1_000_000 < rules.minUnassignedM2 - EPS) return null;
-  if (!c.bordering.some((k) => k < rooms) && !faceHasOpening(ctx, wf, fi, pay)) return null;
-  if (1 - c.unassigned / c.area < rules.minFaceCoverRatio - EPS) return "share";
+  const noRoom = !c.bordering.some((k) => k < rooms);
+  if (noRoom && !faceHasOpening(ctx, wf, fi, pay)) return null;
+  const share = 1 - c.unassigned / c.area < rules.minFaceCoverRatio - EPS;
+  const shaft = share && noRoom && c.bordering.some((k) => cover[k]!.lift);
+  if (share && !shaft) return "share";
   const all = unassignedPieces(pieces, admit);
   if (all === "unread") return "unread";
   if (all === "unafforded") return null;
@@ -971,7 +977,18 @@ function emptyFloor(
     if (p.area / 1_000_000 < rules.minUnassignedM2 - EPS) continue;
     if (holdsCircle(p, rules.minStandableMm, admit) === true) standable.push(p);
   }
-  return standable.length > 0 ? standable : null;
+  if (standable.length === 0) return null;
+  return shaft ? "share" : standable;
+}
+
+/** What to do with empty floor that is a shaft's: draw what runs in it or, where a lift stands beside it already,
+ *  draw that lift as wide as its shaft. */
+function shaftHint(c: FaceCover, cover: readonly FaceRoom[]): string {
+  const lift = c.bordering.map((k) => cover[k]!).find((r) => r.lift);
+  const shaft = lift
+    ? `if it is the shaft of the lift \`${lift.id}\`, make the lift fill it (its \`at\` and \`size\`), on every storey that draws the lift`
+    : "if it is a shaft, draw its stair or lift";
+  return `If it is open ground (a courtyard, a light well), draw it as an \`outdoor\` surface; ${shaft}.`;
 }
 
 /**
@@ -1026,8 +1043,9 @@ export function cutsLeavingUnassigned(
         return next ? { id: r.id, at: r.at, size: r.size, poly: [...next] } : r;
       });
       const pieces: FacePiece[] = [];
-      const c = faceCover(wf, fi, [...drawn, ...others.filter(near)], pieces, admit);
-      return c && c !== "unafforded" ? emptyFloor(ctx, wf, fi, c, rooms.length, pieces, admit) : null;
+      const on = [...drawn, ...others.filter(near)];
+      const c = faceCover(wf, fi, on, pieces, admit);
+      return c && c !== "unafforded" ? emptyFloor(ctx, wf, fi, c, on, rooms.length, pieces, admit) : null;
     };
     if (fits) {
       const after = said(true);
@@ -1090,11 +1108,11 @@ export const floorUnassigned: LintRule = {
       const pieces: FacePiece[] = [];
       const c = faceCover(wf, fi, cover, pieces);
       if (!c) return;
-      const empty = emptyFloor(ctx, wf, fi, c, ctx.rooms.length, pieces, allowance.take, pay);
+      const empty = emptyFloor(ctx, wf, fi, c, cover, ctx.rooms.length, pieces, allowance.take, pay);
       if (empty === null) return;
       if (empty !== "share") {
         if (empty === "unread") unread = true;
-        else found.push(standingRoom(ctx, wf, fi, c, empty, near));
+        else found.push(standingRoom(ctx, wf, fi, c, cover, empty, near));
         return;
       }
       const covered = 1 - c.unassigned / c.area;
@@ -1135,7 +1153,7 @@ export const floorUnassigned: LintRule = {
             bordering.length > 0
               ? `Extend ${listOf(bordering.map((r) => `"${ctx.labelOf(r)}"`))} over it, draw a room on it, or move the walls in to the rooms' edges.`
               : "Draw a room on it, or move the walls so they enclose only rooms.",
-            "If it is open ground (a courtyard, a light well), draw it as an `outdoor` surface; if it is a shaft, draw its stair or lift.",
+            shaftHint(c, cover),
             "Accept it if the floor is a sealed void: then draw it as a `void`, so the plan says so.",
             ...(idHint ? [`${idHint}.`] : []),
           ],
@@ -1176,6 +1194,7 @@ function standingRoom(
   wf: WallFaces,
   fi: number,
   c: FaceCover,
+  cover: readonly FaceRoom[],
   standable: readonly UnassignedPiece[],
   near: Around,
 ): { key: [number, number, number]; d: Diagnostic } {
@@ -1230,7 +1249,7 @@ function standingRoom(
         rooms.length > 0
           ? `Extend ${listOf(rooms.map((r) => `"${ctx.labelOf(r)}"`))} over it, draw a room on it, or move the walls in to the rooms' edges.`
           : "Draw a room on it, or move the walls so they enclose only rooms.",
-        "If it is open ground (a courtyard, a light well), draw it as an `outdoor` surface; if it is a shaft, draw its stair or lift.",
+        shaftHint(c, cover),
         "Accept it if the floor is a sealed void: then draw it as a `void`, so the plan says so.",
         ...(idHint ? [`${idHint}.`] : []),
       ],

@@ -42,6 +42,7 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
+import { climbRise, endsHere } from "./shaft-neighbours.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
 import { approachColumns } from "./standing-columns.js";
 import { resolveRuleset } from "./ruleset.js";
@@ -398,10 +399,12 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
   return f.stairs.map((sf) => {
     const v = sf.v;
     const run = runLength(v);
-    const rise = ctx.ir.storeyHeight;
-    const need = ctx.ir._heightsAuthored
-      ? minimumRun(rise, ctx.rules, landingGoings(v, ctx.rules.stairMinGoingMm))
-      : null;
+    const near = ctx.building.shaftNeighbours?.get(v.id);
+    const rise = climbRise(v, ctx.ir, near);
+    const need =
+      ctx.ir._heightsAuthored && !endsHere(v, near)
+        ? minimumRun(rise, ctx.rules, landingGoings(v, ctx.rules.stairMinGoingMm))
+        : null;
     return {
       id: v.id,
       dir: v.dir,

@@ -42,7 +42,8 @@ import {
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
 import { wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
-import { diag, type Diagnostic } from "../diagnostics.js";
+import { type Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
@@ -51,7 +52,7 @@ import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-ca
 import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
-import { arcOpeningVoid } from "../geometry/arc-band.js";
+import { arcOpeningVoid } from "../geometry/arc-opening.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";

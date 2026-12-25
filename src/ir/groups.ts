@@ -12,17 +12,18 @@
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
-import { composeFrame, nsId, type TransformRefusal } from "../frame.js";
+import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
+import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
 import { ON_LINE_MM, openingOnLine, settledPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
-import { thawed, yieldedWalls } from "./side-tables.js";
+import { isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
 
@@ -171,6 +172,50 @@ export function descendantView(
     for (const w of derived) walls.push(w);
   }
   return { walls, rooms, refusedWalls };
+}
+
+/**
+ * The doors, windows and cased openings an element is or derives, that stand in a wall. A plugin's own
+ * element is read as it stands and none of its hooks is called: this is read for advice alone.
+ */
+export function openingsOf(el: ResolvedElement, registry: Registry): Standing[] {
+  if (el.kind === "door" || el.kind === "window" || el.kind === "opening") return el.host ? [el] : [];
+  const def = isPluginElement(el) ? undefined : registry.byKind.get(el.kind);
+  return def?.yieldsWalls && def.yieldsElements ? def.yieldsElements(el).flatMap((x) => openingsOf(x, registry)) : [];
+}
+
+/**
+ * The openings of the instances `grp` can reach, in its own frame (plan coordinates for the root): read
+ * for a hint or a fix alone (RM9.564), so nothing here can refuse, report or charge. Where one stands is
+ * moved by the frame itself, never by the element's `transform`, which may be a plugin's.
+ */
+export function descendantOpenings(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
+  registry: Registry,
+): Standing[] {
+  const out: Standing[] = [];
+  for (const d of groups) {
+    const done = placed.get(d);
+    if (!d.frame || !done) continue;
+    const rel = grp.frame ? relativeFrame(grp.frame, d.frame) : d.frame;
+    if (!rel) continue;
+    const t = makeTransformCtx(rel, "");
+    for (const local of done.local) {
+      if (local === undefined) continue;
+      for (const o of openingsOf(local, registry))
+        out.push({
+          at: t.point(o.at),
+          width: o.width,
+          host: o.host && t.segment(o.host),
+          // A slide is read along the wall, whose direction the frame carries with it.
+          ...(o.doorKind ? { doorKind: o.doorKind } : {}),
+          ...(o.slide ? { slide: o.slide } : {}),
+        });
+    }
+  }
+  return out;
 }
 
 /**

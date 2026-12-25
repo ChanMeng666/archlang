@@ -54,7 +54,7 @@ import { fmt2, fmt3 } from "../../num-format.js";
 import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { FloorUnderRoofs, LintContext, LintRule, RoofsAbove } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";

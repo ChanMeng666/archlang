@@ -1,6 +1,6 @@
 /**
- * A stair that arrives under the roof of a storey below (product roadmap RM9.298): one finding per stair,
- * read on the storey where it arrives.
+ * A stair that arrives under the roof of a storey below (product roadmap RM9.298) or under its own storey's (RM9.533):
+ * one finding per stair, read on the storey where it arrives.
  *
  *  - `W_STAIR_PAST_ROOF`: the stair, or the void over it, goes more than 1 mm past a line where that roof meets
  *    this floor, the line `describe --facts headroom` names (and `W_ROOM_PAST_ROOF`), a wing's roof that
@@ -12,7 +12,7 @@
  *    far as it is carried; a mono-pitch is higher at its outer edge), no move under it helps, so the message and
  *    the first hint say so and name the clauses that shape the surface read ({@link raiseWords}).
  *
- * **What is read.** The stairs the building context's roofs reader read (`RoofsAbove.stairs`,
+ * **What is read.** The stairs the building context's roofs reader read (`BuildingContext.stairRoofs`,
  * `src/analyze/stair-headroom.ts`, the reading `describe --facts stairs` prints as `under_roof`). A stair two
  * roofs stand over, or one some of which no single roof covers, is a coverage skip (`stair-roof-unclear`), never
  * a guess; one a roof with no planes (an eaves outline) keeps the roof below from is `roof-outline`, the reason
@@ -27,21 +27,25 @@
  * millimetre ({@link heightWords}), or left out where no hundredth under the limit is true, so it can differ from
  * the fact, which is rounded to the nearest 0.001 mm.
  *
+ * Under a roof with hips or a `roof polygon` (`src/analyze/stair-plain-roof.ts`, RM9.572) the same two findings are given in
+ * words of their own: there is no one line to name, and where the stair would fit is not worked out, so no hint says it does.
+ *
  * The headroom of the flight on the storey it climbs from is not read here.
  */
 
 import type { Diagnostic } from "../../diagnostics.js";
 import { arrivalsOn, type PastLine, type StairArrival, type StairUnderRoof } from "../../analyze/stair-headroom.js";
 import type { CarriedRoof, FloorLine } from "../../analyze/carried-roof.js";
+import type { StairUnderPlainRoof } from "../../analyze/stair-plain-roof.js";
 import { planeOf } from "../../geometry/roof-plane.js";
 import type { RRoof, RStair } from "../../ir.js";
 import { capFirst } from "../../naming.js";
 import { atDblDig, fmt2, plainDigits } from "../../num-format.js";
-import type { LintContext, LintRule, RoofsAbove } from "../context.js";
+import type { LintContext, LintRule, StairRoofs } from "../context.js";
 import { cite } from "../rule-ref.js";
 import { landingDepth } from "../stair-facts.js";
 import { stairName } from "./stairs.js";
-import { maxOf, minOf } from "../../many.js";
+import { maxOf, minOf, pushAll } from "../../many.js";
 
 const listOf = (xs: readonly string[]): string =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
@@ -82,7 +86,7 @@ const UNLINED =
 const UNLINED_BUT_WING =
   "That roof declares no ceiling lining above this floor, so its own height is read to its outer surface: the clear height under it is less by the roof's build-up. Where a wing's roof with a lining runs into it, the height is to that finished lining, with nothing to take off.";
 
-function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number): Diagnostic {
+function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: string): Diagnostic {
   const several = r.past.length > 1;
   const stair = stairName(v, ctx);
   // Each opening names what goes past, and only that: a stair whose void alone runs past the line arrives
@@ -107,10 +111,10 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
     code: "W_STAIR_PAST_ROOF",
     ...ctx.at(v),
     message:
-      `${opening}: the ${r.roof.unlined ? "roof" : "roof's lining"} of level ${level} ` +
+      `${opening}: the ${r.roof.unlined ? "roof" : "roof's lining"}${level} ` +
       `meets this floor on ${several ? "the lines" : "the line"} ${listOf(r.past.map(lineWords))}, and ${which}, where there is no headroom at all.`,
     hints: [
-      `Move \`${v.id}\` and its void on every storey it is drawn on to where the roof is above this floor, or give this \`level\` its own \`roof\` over the stair: a storey's own roof is read first.`,
+      `Move \`${v.id}\` and its void on every storey it is drawn on to where the roof is above this floor${r.roof.from === r.roof.onto ? "." : ", or give this `level` its own `roof` over the stair: a storey's own roof is read first."}`,
       ...(r.roof.unlined
         ? [
             "That roof declares no ceiling lining above this floor, so the line is its outer surface's; a finished lining meets the floor further in.",
@@ -140,7 +144,7 @@ function sidesDiffer({ surfaces = [] }: RRoof, read: "roof" | "ceiling"): boolea
  * How to raise the surface read. A lining is shaped by all it writes, and which of those is enough turns on where the
  * head's edge falls under it, so each is named and none is said to be enough alone. The roof's `eaves` never move it.
  */
-export function raiseWords({ roof, unlined }: CarriedRoof): string {
+export function raiseWords({ roof, unlined }: Pick<CarriedRoof, "roof" | "unlined">): string {
   const lining = (roof.surfaces ?? []).filter((s) => s.kind === "ceiling");
   const own = sidesDiffer(roof, unlined ? "roof" : "ceiling") ? ", a side's own where it writes one" : "";
   if (unlined)
@@ -148,6 +152,82 @@ export function raiseWords({ roof, unlined }: CarriedRoof): string {
   const shape = ["its `ceiling`", "its `slope` (the roof's `pitch` where it writes none)"];
   if (lining.some((s) => s.source === "flat")) shape.push("its `flat`");
   return `raise the lining by what shapes it, ${listOf(shape)}${own} (one of them alone may not be enough, and the lining must stay under the roof's outer planes)`;
+}
+
+/** The headroom at the head, in words: a figure under the limit, or less than the limit where none is true. */
+function readingWords(headroom: number, unlined: boolean, limit: number): string {
+  const height = heightWords(headroom, unlined, limit);
+  const below = `less than ${plainDigits(limit)} mm`;
+  const head = "of headroom at its head, where its top step meets this floor";
+  return unlined && Number(height) < settled(headroom)
+    ? `${below} ${head}.`
+    : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
+}
+
+const LIMIT_IS =
+  "the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3)";
+const LOFT =
+  "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.";
+
+/** The finding under a roof with hips or a `roof polygon`, if it has one. */
+function underPlainRoof(
+  ctx: LintContext,
+  v: RStair,
+  r: StairUnderPlainRoof,
+  level: string,
+  ruleLimit: number | null,
+): Diagnostic[] {
+  const { unlined } = r.roof;
+  const stair = capFirst(stairName(v, ctx));
+  const orOwn = r.roof.from === r.roof.onto ? "" : ", or give this `level` its own `roof` over the stair";
+  const surface = unlined ? "roof" : "roof's lining";
+  if (r.below) {
+    const what =
+      r.below === "void"
+        ? `The void over ${stairName(v, ctx)} runs`
+        : r.below === "both"
+          ? `${stair} and the void over it run`
+          : `${stair} runs`;
+    return [
+      {
+        severity: "warning",
+        code: "W_STAIR_PAST_ROOF",
+        ...ctx.at(v),
+        message: `${what} past the roof: over some of ${r.below === "both" ? "them" : "it"} the ${surface}${level} is below this floor, where there is no headroom at all.`,
+        hints: [
+          `Move \`${v.id}\` and its void on every storey it is drawn on to where the roof is above this floor${orOwn}.`,
+          ...(unlined
+            ? [
+                "That roof declares no ceiling lining above this floor, so it is read to its outer surface; a finished lining meets the floor further in.",
+              ]
+            : []),
+        ],
+      },
+    ];
+  }
+  if (ruleLimit === null || r.headUnderRoof >= ruleLimit) return [];
+  const limit = atDblDig(ruleLimit);
+  const nowhere = r.highest < ruleLimit;
+  const it = unlined ? "roof" : "lining";
+  const top = heightWords(r.highest, unlined, limit);
+  const everywhere = nowhere
+    ? ` That ${it} is less than ${plainDigits(limit)} mm above this floor everywhere${r.inside ? " inside the walls" : ""}${unlined && Number(top) < settled(r.highest) ? "" : `, ${unlined ? "at most " : ""}${top} mm at its highest there`}.`
+    : "";
+  return [
+    cite(ctx.rules, "stairHeadroomMm", {
+      severity: "warning",
+      code: "W_STAIR_HEADROOM_LOW",
+      ...ctx.at(v),
+      message: `${stair} arrives under the ${surface}${level} with ${readingWords(r.head, unlined, limit)}${everywhere}`,
+      hints: [
+        nowhere
+          ? `Moving \`${v.id}\` under this ${it} does not help, as no part of it${r.inside ? " inside the walls" : ""} is high enough: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
+          : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the ${it} is higher, if its flights and landings fit there, or ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`,
+        LOFT,
+        ...(unlined ? [r.wingLined ? UNLINED_BUT_WING : UNLINED] : []),
+      ],
+    }),
+  ];
 }
 
 /** Where beside the main roof's own surface a stair may find the height. */
@@ -163,20 +243,17 @@ function headroomLow(
   ctx: LintContext,
   v: RStair,
   r: StairUnderRoof,
-  level: number,
+  level: string,
   ruleLimit: number,
   /** How deep a landing it needs at each end, mm. */
   landing: number,
 ): Diagnostic {
   const unlined = r.roof.unlined;
+  /** The way out a storey under a lower storey's roof has, and one under its own does not. */
+  const orOwn = r.roof.from === r.roof.onto ? "" : ", or give this `level` its own `roof` over the stair";
   const limit = atDblDig(ruleLimit);
-  const height = heightWords(r.head, unlined, limit);
   const below = `less than ${plainDigits(limit)} mm`;
-  const head = "of headroom at its head, where its top step meets this floor";
-  const reading =
-    unlined && Number(height) < settled(r.head)
-      ? `${below} ${head}.`
-      : `${unlined ? "at most " : ""}${height} mm ${head}: ${below}.`;
+  const reading = readingWords(r.head, unlined, limit);
   // The roof is below the limit everywhere: moving the stair under it cannot answer the warning.
   const nowhere = r.highest < ruleLimit;
   // All flights and landings must fit. The void can stay in place or be adjusted separately.
@@ -212,24 +289,22 @@ function headroomLow(
   const everywhere = nowhere
     ? ` That ${roof} is ${below} above this floor everywhere inside the wall centrelines${highest}.`
     : "";
-  const limitIs =
-    "the limit is the ruleset's `stairHeadroomMm` (by default 2000 mm: Approved Document K (2013) 1.11 and Diagram 1.3)";
   return cite(ctx.rules, "stairHeadroomMm", {
     severity: "warning",
     code: "W_STAIR_HEADROOM_LOW",
     ...ctx.at(v),
-    message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"} of level ${level} with ${reading}${everywhere}`,
+    message: `${capFirst(stairName(v, ctx))} arrives under the ${unlined ? "roof" : "roof's lining"}${level} with ${reading}${everywhere}`,
     hints: [
       nowhere
-        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+        ? `Moving \`${v.id}\` under this ${roof} does not help, as no place inside the wall centrelines is high enough: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
         : underDormer
-          ? `Only ${SPOT[r.dormer!.under]} may be high enough for \`${v.id}\`: move it on every storey it is drawn on so its head arrives there, if its flights and landings fit ${r.dormer!.under === "dormer" ? "between the dormer's sides" : "in it"}${opening}, or ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+          ? `Only ${SPOT[r.dormer!.under]} may be high enough for \`${v.id}\`: move it on every storey it is drawn on so its head arrives there, if its flights and landings fit ${r.dormer!.under === "dormer" ? "between the dormer's sides" : "in it"}${opening}, or ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
           : needsTurn
-            ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
+            ? `Moving \`${v.id}\` under this ${roof} does not help as it is drawn: ${reason}. ${fits ? `Turn it on every storey it is drawn on, so that its top step runs along the slope's level lines${climbing}, near where the ${roof} is highest${floor}${opening}; or ${raiseWords(r.roof)}` : `Turned to run along the slope ${cramped ? `it does not fit, as ${noLanding}` : `it would go out ${obstacle} before its head is high enough`}: ${raiseWords(r.roof)}`}${orOwn}; ${LIMIT_IS}.`
             : runsOut
-              ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`
-              : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}, or give this \`level\` its own \`roof\` over the stair; ${limitIs}.`,
-      "In a loft conversion of a dwelling with no room for that, Approved Document K (2013) 1.13 and Diagram 1.4 accept less, measured at the centre and at the side of the stair's width: set `stairHeadroomMm` to the figure that applies, or to `null` to turn this check off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`; the command line takes only the one its `--profile` gives.",
+              ? `Moving \`${v.id}\` under this ${roof} does not help the way it climbs, as ${cramped ? noLanding : `it would go out ${obstacle} before its head is where that is ${plainDigits(limit)} mm high`}: ${raiseWords(r.roof)}${orOwn}; ${LIMIT_IS}.`
+              : `Move \`${v.id}\` on every storey it is drawn on so its head arrives where the roof is higher${r.across === 0 || r.landsAlong ? floor : ""}${opening}${orOwn}; ${LIMIT_IS}.`,
+      LOFT,
       ...(unlined ? [r.wingLined ? UNLINED_BUT_WING : UNLINED] : []),
     ],
   });
@@ -240,15 +315,17 @@ function headroomLow(
 function arrivals(ctx: LintContext): StairArrival[] {
   const limit = ctx.rules.stairHeadroomMm;
   const stops = ctx.building.shaftNeighbours;
-  if (!stops) return [];
-  return arrivalsOn(ctx.verticals, (id) => stops.get(id)?.below?.run).map((a) => ({
-    ...a,
-    ...(limit === null ? {} : { landing: { depth: landingDepth(a.run.width, ctx), below: limit } }),
-  }));
+  const lowest = !stops || ctx.building.lowestStorey === true;
+  return arrivalsOn(ctx.verticals, (id) => stops?.get(id)?.below?.run)
+    .filter((a) => !lowest || !stops?.get(a.v.id)?.above)
+    .map((a) => ({
+      ...a,
+      ...(limit === null ? {} : { landing: { depth: landingDepth(a.run.width, ctx), below: limit } }),
+    }));
 }
 
 /** Of `arriving`, the stairs under a carried roof, a finding for each that has one. */
-function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly StairArrival[]): Diagnostic[] {
+function readStairs(ctx: LintContext, roofs: StairRoofs, arriving: readonly StairArrival[]): Diagnostic[] {
   const read = roofs.stairs(arriving);
   if (typeof read === "string") {
     ctx.skip(read === "budget" ? "roof-line-budget" : read);
@@ -259,11 +336,19 @@ function readStairs(ctx: LintContext, roofs: RoofsAbove, arriving: readonly Stai
   const landings = new Map(arriving.map((a) => [a.v, a.landing?.depth ?? 0]));
   for (const [v, r] of read) {
     if ("omitted" in r) {
-      ctx.skip(r.omitted === "roof-outline" ? "roof-outline" : "stair-roof-unclear");
+      ctx.skip(
+        r.omitted === "roof-outline"
+          ? "roof-outline"
+          : r.omitted === "roof-not-carried"
+            ? "stair-roof-height"
+            : "stair-roof-unclear",
+      );
       continue;
     }
-    const level = roofs.levelOf(r.roof);
-    if (r.past.length > 0) out.push(pastRoof(ctx, v, r, level));
+    // A plan with no `level` has one roofed storey and nothing to tell it from.
+    const level = ctx.building.multiStorey ? ` of level ${roofs.levelOf(r.roof)}` : "";
+    if (!("past" in r)) pushAll(out, underPlainRoof(ctx, v, r, level, limit));
+    else if (r.past.length > 0) out.push(pastRoof(ctx, v, r, level));
     else if (limit !== null && r.headUnderRoof < limit)
       out.push(headroomLow(ctx, v, r, level, limit, landings.get(v)!));
   }
@@ -279,7 +364,7 @@ export const stairUnderRoof: LintRule = {
   check: (ctx: LintContext): Diagnostic[] => {
     const arriving = arrivals(ctx);
     if (arriving.length === 0) return [];
-    const roofs = ctx.building.roofs?.();
+    const roofs = ctx.building.stairRoofs?.();
     if (!roofs) return [];
     if (typeof roofs === "string") {
       // `room-past-roof` files the skip for the roofs; the stairs on them are not read either.

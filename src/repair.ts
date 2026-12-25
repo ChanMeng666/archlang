@@ -120,7 +120,8 @@ import { PAIR_WARNING_STEPS, pairReads } from "./lint/plan-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
 import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
-import { type Frame, inverse, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
+import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
+import { inverse } from "./frame-inverse.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir.js";
 import type {
@@ -2006,13 +2007,10 @@ function repairPass(
   // The shafts each storey is reached by, as `describe()` and lint read them, so a storey
   // with no front door is guarded on the walks its circulation facts report.
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
-  const arrivals =
-    levels.length > 0
-      ? (() => {
-          const ground = buildingGround(inputs, DEFAULT_TOL);
-          return arrivalRuns(inputs, ground.grounded, ground.roomReach);
-        })()
-      : new Map<number, ArrivingRun[]>();
+  const ground = levels.length > 0 ? buildingGround(inputs, DEFAULT_TOL) : undefined;
+  const arrivals = ground
+    ? arrivalRuns(inputs, ground.grounded, ground.roomReach)
+    : new Map<number, readonly ArrivingRun[]>();
   // The stair floor a piece is moved off is the one `W_FURNITURE_ON_STAIR` reads: on a
   // multi-storey plan that includes the head of a flight arriving from below. A plan without a
   // stair reads none.
@@ -2037,6 +2035,7 @@ function repairPass(
         pins,
         stairs,
         stairFails,
+        st.level !== undefined ? ground?.notWayIn(st.level) : undefined,
       ),
     );
   }
@@ -2344,6 +2343,8 @@ function repairStorey(
   stairs: readonly StairZone[] = [],
   /** Filled with the pieces whose move off a stair did not stand ({@link repairPass}). */
   stairFails: Pins = new Map(),
+  /** Its doors over the roof of a storey below that are no way in (`buildingGround().notWayIn`). */
+  notWayIn?: ReadonlyMap<string, number>,
 ): FurnitureEdit[] {
   const spanKeyFor = (id: string): string => `${level ?? ""}|${id}`;
   /** The span to report for `id`. The first round records each statement's ORIGINAL
@@ -2550,7 +2551,7 @@ function repairStorey(
       openRunsOf(ir, DEFAULT_TOL),
       outdoorsOf(ir),
     ),
-    entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)]))),
+    entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)])), false, notWayIn),
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)
   // stays put; the movable pieces contribute their live position instead.

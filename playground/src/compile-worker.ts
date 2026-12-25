@@ -32,7 +32,7 @@
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
-import { describe } from "./describe-core.js";
+import { compileWithWalks, describe } from "./describe-core.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -239,7 +239,7 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   // The export SVG is always overlay-free; the Paths layer is a second compile for the drawing on
   // screen only, so downloads and copies never carry it.
   if (ok && req.paths) {
-    const overlaid = compile(req.source, { ...opts, overlays: ["circulation"] });
+    const overlaid = compileWithWalks(req.source, { ...opts, overlays: ["circulation"] });
     const overlaidPages = drawnPages(overlaid.pages);
     result.paths = overlaidPages ? { svg: overlaid.svg, pages: overlaidPages } : { svg: overlaid.svg };
   }

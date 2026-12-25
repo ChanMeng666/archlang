@@ -34,7 +34,8 @@
 
 import type { Point } from "../ast.js";
 import type { PathLoop, Scene, SceneNode, ScenePrim } from "../scene.js";
-import { arcFromPrimitive, arcPointAt, arcTessellate } from "../geometry/arc.js";
+import { arcPointAt, arcTessellate } from "../geometry/arc.js";
+import { arcFromPrimitive } from "../geometry/arc-primitive.js";
 import { polygonArea, polygonLabelPoint } from "../geometry/polygon.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 import { plainText } from "../text-safe.js";

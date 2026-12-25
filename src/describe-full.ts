@@ -1,34 +1,16 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom` and `woflv` facts and of the net floor
+ * opt-in `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv` and `walls` facts and of the net floor
  * rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the playground's first use reaches it
  * (`src/describe-path.ts`) and esbuild splits shared code by the files each build entry reaches: the
  * playground's `describe` chunk then carries none of them.
  */
-import { dependsFacts, indexStatements, onDependsBudget } from "./analyze/depends.js";
-import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
-import { keepFacts } from "./analyze/keep-facts.js";
-import { stairUnderRoofFacts } from "./analyze/stair-headroom.js";
-import { symmetryFacts } from "./analyze/symmetry.js";
-import { woflvFacts } from "./analyze/woflv.js";
-import { type DescribeOptions, describeSource, type FactReaders } from "./describe.js";
+import { type DescribeOptions, describeSource } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
+import { optInFacts } from "./describe/opt-in-facts.js";
 import type { SceneSummary } from "./describe/types.js";
-import { clearanceFacts } from "./lint/clearance-facts.js";
-import { stairStepFacts } from "./lint/stair-step-facts.js";
-
-const READERS: FactReaders = {
-  symmetry: symmetryFacts,
-  depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
-  clearances: clearanceFacts,
-  stairSteps: stairStepFacts,
-  measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),
-  headroom: headroomFacts,
-  woflv: woflvFacts,
-  stairs: stairUnderRoofFacts,
-};
 
 /**
  * Produce a {@link SceneSummary} for ArchLang `source`. Never throws on a
@@ -45,6 +27,9 @@ export function describe(source: string, opts: DescribeOptions = {}): SceneSumma
 
 /** @internal The CLI still needs building totals and diagnostics before applying describeLevel. */
 export function describeForLevel(source: string, opts: DescribeOptions, level?: number): SceneSummary {
-  const readers = level === undefined ? READERS : { ...READERS, onlyLevel: level };
-  return describeSource(source, opts, readers, opts.netFloorRings ? quantityFactsWithRings : undefined);
+  return describeSource(
+    source,
+    opts,
+    optInFacts(opts.netFloorRings ? { quantities: quantityFactsWithRings } : {}, level),
+  );
 }

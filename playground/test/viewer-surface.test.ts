@@ -43,9 +43,17 @@ describe("showSvgInStage", () => {
 });
 
 describe("the callers have no other way in", () => {
-  it.each(["embed.ts", "preview.ts"])("%s draws through showSvgInStage and never assigns innerHTML", (file) => {
+  // The main page's preview draws through storey-view.ts `showPage` (card RM9.214), which is the caller of
+  // `showSvgInStage` there: the control follows the call, and preview.ts is held to that one door.
+  it.each(["embed.ts", "storey-view.ts"])("%s draws through showSvgInStage and never assigns innerHTML", (file) => {
     const src = readFileSync(`playground/src/${file}`, "utf8");
     expect(src).toMatch(/showSvgInStage\(/);
     expect(src).not.toMatch(/\.innerHTML\s*=/);
+  });
+
+  it("preview.ts draws through showPage alone: no innerHTML, no child put on the stage by hand", () => {
+    const src = readFileSync("playground/src/preview.ts", "utf8");
+    expect(src).toMatch(/showPage\(stage, pz, svg, refit, storey\)/);
+    expect(src).not.toMatch(/\.innerHTML\s*=|replaceChildren|appendChild|insertAdjacent/);
   });
 });

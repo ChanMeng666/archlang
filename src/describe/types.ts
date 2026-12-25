@@ -28,6 +28,7 @@ import type { QuantityFacts } from "../analyze/quantities.js";
 import type { StairStepFact } from "../lint/stair-step-facts.js";
 import type { HeadroomFacts } from "../analyze/headroom.js";
 import type { WoflvFacts } from "../analyze/woflv.js";
+import type { WallPointJson } from "../plan-json/types.js";
 
 export interface RoomSummary {
   id: string;
@@ -425,7 +426,8 @@ export interface VerticalSummary {
   landings?: StairLandingSummary[];
   /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
    *  climbing turns: the net of
-   *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
+   *  {@link StairLandingSummary.turn}, so two right turns read `half`, three read `right` and four, a full
+   *  round, `none`. A block stair only. */
   turn?: StairTurn;
 }
 
@@ -578,18 +580,18 @@ export interface RouteSummary {
 }
 
 /**
- * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * One `roof_window` (RM9.146): its host roof, its centre and size as resolved, and, behind the heights
  * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
  */
 export interface RoofWindowSummary {
   id: string;
   /** The host roof's id. */
   roof: string;
-  /** The centre in plan, mm, as written. */
+  /** The centre in plan, mm, snapped to the plan's `grid`. */
   at: { x: number; y: number };
-  /** Along the plane's level line, mm. */
+  /** Along the plane's level line, mm, snapped to the plan's `grid`. */
   width: number;
-  /** Up the slope, true length in the plane, mm. */
+  /** Up the slope, true length in the plane, mm: never snapped. */
   length: number;
   /** mm above the storey's finished floor; present when the plan authors heights. */
   sill?: number;
@@ -780,6 +782,52 @@ export interface ZoneSummary {
   room_count: number;
   /** Outline area covered by the members, in m². See the rollup caveat above. */
   floor_area_m2: number;
+}
+
+/**
+ * One row of {@link SceneSummary.walls} (`describe --facts walls`): a wall as drawn. Its `id` is the
+ * `id` of the same row of `heights.walls[]`. Join rows by `id` within one summary; a derived piece's
+ * name moves when the source does (an authored wall laid on a derived run splits it), so it is no
+ * key to keep across edits or versions.
+ */
+export interface WallFact {
+  /** An authored wall's id; a derived piece's name (`exterior`, `A|B`, `A|B~2`, namespaced inside a `place`). */
+  id: string;
+  /** `authored`: a `wall` statement. `rooms`: derived by `walls from rooms`. `between`/`around`:
+   *  an authored wall written `wall between A and B` or `wall around A, B` (ADR 0028 §4). */
+  source: "authored" | "rooms" | "between" | "around";
+  category: string;
+  /** mm. */
+  thickness: number;
+  /** The centreline's vertices in mm. `arc` says the edge ARRIVING at the point is curved, as in Plan JSON. */
+  points: WallPointJson[];
+  closed: boolean;
+  /** As `wall_status` reports it. Absent unless written; a `demolish` wall is listed with it. */
+  status?: WallStatus;
+  /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors a height (a
+   *  `height` on the plan, a storey or a wall): absent where none is written, and absent too where
+   *  the `heights` block is open for another reason (a `slab`, a `clear`, a datum, a ground level or
+   *  a terrain), though `heights.walls[]` then prints the default storey height. */
+  height?: number;
+  /** An authored wall's hatch material, when it is not the default. */
+  material?: string;
+  /** Derived pieces only: the `derived_walls[].name` this is a piece of. A `walls from rooms … status
+   *  demolish` statement has no `derived_walls[]` row, so its pieces name a spec that list leaves out;
+   *  and a spec an authored wall covers whole has a `derived_walls[]` row and no piece here. */
+  spec?: string;
+  /** Derived rings only: the outer ring, or a courtyard's. */
+  ring?: "outer" | "inner";
+  /** A derived partition's two rooms, in source order, or an authored `between` wall's as written. */
+  between?: [string, string];
+  /** An authored `around` wall's rooms, as written. */
+  around?: string[];
+  /** A derived partition an `open between` clause voids: `whole` when over its whole clear span, so
+   *  nothing is built along the run and the row is only the boundary the opening stands on.
+   *  The opening itself is listed with the storey's openings. */
+  open?: { whole?: true };
+  /** The `place`d instance the wall was born in, and its component. Absent on a wall of the plan's own. */
+  instance?: string;
+  component?: string;
 }
 
 /**
@@ -1154,12 +1202,20 @@ export interface SceneSummary {
    */
   quantities?: QuantityFacts;
   /**
+   * This storey's walls as drawn, one row a wall: its centreline, thickness and category, and on a
+   * wall `walls from rooms` derived, the derivation it is a piece of. The rows and their order are
+   * those of `heights.walls[]`. Present **only when requested** (`facts: ["walls"]`), and then
+   * on every summary that is `ok`, empty on a storey that draws no wall; a plan with an error has
+   * no `walls` key. See {@link WallFact}.
+   */
+  walls?: WallFact[];
+  /**
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
-   * On a storey of several, a stair that arrives under the roof of a storey below also carries
-   * `under_roof`, its least clear height there, or, where a roof outline with no planes keeps that roof from it,
-   * `under_roof_omitted`, which says so. Only a `describe()` with the clear-height readers gives either.
+   * A stair that arrives under a roof with planes, its own storey's or one's below, also carries `under_roof`, its least
+   * clear height there or why it has none, or `under_roof_omitted` where a roof outline with no planes keeps that roof from it
+   * or a storey between writes no `height`. Only a `describe()` with the clear-height readers gives either.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

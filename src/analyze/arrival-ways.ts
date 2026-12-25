@@ -29,6 +29,8 @@ export interface EntranceInputs {
   /** A shaft arrives on this storey from a storey below (`levelsEnteredFromBelow`): it names
    *  no main entrance (basis `upper-storey`), and its walk keeps every way in. */
   upperStorey?: boolean;
+  /** The doors over the roof of a storey below that are no way in (`buildingGround().notWayIn`). */
+  notWayIn?: Pick<ReadonlySet<string>, "has" | "size">;
 }
 
 /** The {@link EntranceInputs} of a resolved storey. */
@@ -36,6 +38,7 @@ export function entranceInputs(
   ir: ResolvedPlan,
   roomRects: ReadonlyMap<string, RoomBox>,
   upperStorey = false,
+  notWayIn?: EntranceInputs["notWayIn"],
 ): EntranceInputs {
   return {
     rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
@@ -46,6 +49,7 @@ export function entranceInputs(
     site: ir.site,
     north: ir.north,
     ...(upperStorey ? { upperStorey } : {}),
+    ...(notWayIn && notWayIn.size > 0 ? { notWayIn } : {}),
   };
 }
 
@@ -89,7 +93,9 @@ export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceW
  * nobody arrives in the living room from it, so the walk to the living room starts at the front
  * door. A balcony door into a room nothing else reaches is kept, so every room the doors reach is
  * still reached from the ways kept (the same construction as {@link walkWays}), and
- * `W_ROOM_UNREACHABLE` cannot move. `null` (every way in) when no balcony door is dropped, and on
+ * `W_ROOM_UNREACHABLE` cannot move. A door over the roof of a storey below that is no way in
+ * ({@link EntranceInputs.notWayIn}, RM9.532) is dropped whatever its room: a room only it reaches is
+ * walked from nowhere, as `W_ROOM_UNREACHABLE` reads it. `null` (every way in) when no door is dropped, and on
  * a storey with no door from the ground at all: its balcony doors are all it has, or a shaft
  * arrives on it and the walk starts there (PS0.3, `computeCirculation`).
  *
@@ -100,8 +106,9 @@ export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceW
  */
 export function arrivalWays(graph: AccessGraph, inp: EntranceInputs): ReadonlySet<string> | null {
   const ways = entranceWays(graph, inp);
-  if (!ways.some((w) => w.balcony)) return null;
-  const ground = ways.filter((w) => !w.balcony);
+  const roof = (w: EntranceWay): boolean => inp.notWayIn?.has(w.doorId) ?? false;
+  if (!ways.some((w) => w.balcony || roof(w))) return null;
+  const ground = ways.filter((w) => !w.balcony && !roof(w));
   if (ground.length === 0) return null;
   // The rooms the doors from the ground reach without going outside.
   const inside = reachFrom(
@@ -112,7 +119,7 @@ export function arrivalWays(graph: AccessGraph, inp: EntranceInputs): ReadonlySe
     { exterior: false, extraSources: ground.map((w) => w.room), avoid: (id) => id === EXTERIOR_NODE },
   );
   const keep = new Set<string>();
-  for (const w of ways) if (!w.balcony || !inside.has(w.room)) keep.add(w.doorId);
+  for (const w of ways) if (!roof(w) && (!w.balcony || !inside.has(w.room))) keep.add(w.doorId);
   return keep.size === new Set(ways.map((w) => w.doorId)).size ? null : keep;
 }
 

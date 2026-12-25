@@ -25,7 +25,7 @@ export const LAYOUT_ENTRIES = defineEntries({
   E_ATTACH_POS_RANGE: e(
     "Opening attachment position is out of range.",
     "The `at <pos>` of an attached opening is outside the host wall: a percentage outside 0–100%, a millimetre distance outside `0 … wall length`, or — since the position may be an expression — a value that is not a finite number at all.",
-    "Use a percentage in 0–100%, a millimetre distance within the wall's run, or `center`. The non-finite case carries no fix: there is no nearest legal value to clamp to, so check the expression that produced it.",
+    "Use a percentage in 0–100%, a millimetre distance within the wall's run, or `center`. The fix moves the opening to the nearest place, on the end segment it ran past, where it fits: clear of the walls that meet it and of the other openings there, with room for a pocket door's panel. It does not check where a leaf swings (`W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY`) or what stands before the opening, furniture or a column. There is none when nothing there fits, for a sliding or pocket door on a curve, on a wall that is `status demolish` or an `open between` boundary, for an opening written inside a placed component or on its wall, when the statement draws several openings, or when earlier refusals have used up the steps set aside for advice. A position measured `from` an end, an edge or an axis has none either, and the non-finite case carries no fix: check the expression that produced it.",
     "door on w1 at 150% width 900   # error: 150% is past the wall end",
   ),
   E_PLACE_REF: e(

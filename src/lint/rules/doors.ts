@@ -7,7 +7,7 @@
 import { isDerivedWall } from "../../wall-ref.js";
 import { openingName, wallNamed, wallPhrase } from "../element-phrases.js";
 import { relationText } from "../../opening-relation.js";
-import { det } from "../../algebra/d4.js";
+import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
 import {
   type AccessEdge,
@@ -41,9 +41,10 @@ import { solidFurniture } from "../../fixtures-catalog.js";
 import { approachGapMm, deficitMm, distPointToRect, mm, shortfall } from "../measure.js";
 import { fmt2, fmtMessage } from "../../num-format.js";
 import { cite } from "../rule-ref.js";
-import { tightestCorner } from "../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { unfitForAll } from "../fix-for-all.js";
+import { POCKET_RUN_DEFAULTS, pocketRunNeed } from "../../opening-junctions.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical-reach.js";
 import { pairAllowance } from "../plan-steps.js";
@@ -438,7 +439,7 @@ export const pocketRun: LintRule = {
       // short side, naming it, and no reversal fix, since both sides are needed.
       const pair = d.slide === "both";
       const leafW = pair ? d.width / 2 : d.width;
-      const need = leafW + Math.max(rules.pocketRunClearanceMm, leafW * POCKET_RUN_RATIO);
+      const need = pocketRunNeed(leafW, rules.pocketRunClearanceMm);
       for (const side of pair
         ? (["left", "right"] as const)
         : [d.slide === "right" ? ("right" as const) : ("left" as const)]) {
@@ -466,16 +467,15 @@ export const pocketRun: LintRule = {
         };
         // The ruleset's clearance is the number only where it, not the 5 % of the leaf, sets the run.
         out.push(
-          rules.pocketRunClearanceMm >= leafW * POCKET_RUN_RATIO ? cite(rules, "pocketRunClearanceMm", diag) : diag,
+          rules.pocketRunClearanceMm >= leafW * POCKET_RUN_DEFAULTS.ratio
+            ? cite(rules, "pocketRunClearanceMm", diag)
+            : diag,
         );
       }
     }
     return out;
   },
 };
-
-/** The ratio limb of the pocket-door end clearance — the reference's own constant. */
-const POCKET_RUN_RATIO = 0.05;
 
 /**
  * Clear wall (mm) a pocket panel has to slide into: from the `side` jamb, along the
@@ -599,7 +599,7 @@ export const doorClearance: LintRule = {
  *
  * The host segment's run has to **end** at that point and the wall has to **go somewhere
  * else** from it. So: some other segment (this wall's next edge, or a separate wall
- * meeting it) leaves the point, and none leaves it within `COLLINEAR_TURN_RAD` (`src/lint/corner-nib.ts`) of
+ * meeting it) leaves the point, and none leaves it within `COLLINEAR_TURN_RAD` (`src/corner-nib.ts`) of
  * straight on. That excludes the three shapes that are not corners and would otherwise be
  * false positives — a wall's free END (nothing to mitre into; a stub at a wall's end is a
  * different shape and, if it is worth a rule, a different rule), a redundant COLLINEAR
@@ -611,7 +611,7 @@ export const doorClearance: LintRule = {
  * ## On a curve
  *
  * The remaining wall is an **arc length, not a chord**, and the jambs are **radial** — so
- * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-band.ts`), which is built on
+ * the along-run coordinate comes from `arcOpeningVoid` (`src/geometry/arc-opening.ts`), which is built on
  * `arcAngleOffset`, the one rule in the codebase for "how far round is this?". Nothing
  * tessellates: the arc's facet count is a rendering decision and a measurement must not
  * move with it (the same reason a circular room's area is exact `piR^2`). The nib is

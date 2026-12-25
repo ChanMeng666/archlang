@@ -29,7 +29,7 @@ import { SKIP_WHY } from "../src/lint/coverage.js";
 import type { Intent } from "../src/intent.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { siteOrientation } from "../src/site.js";
+import { siteOrientation } from "../src/site-orientation.js";
 import { taste } from "../src/taste/index.js";
 
 /** `bed`'s one window faces N; with `street north` (equator side S) the orientation rule fires on it. */

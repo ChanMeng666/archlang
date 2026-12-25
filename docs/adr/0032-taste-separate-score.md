@@ -95,11 +95,13 @@ already separate the corpus's circulation and daylight pairs.
   (0.7677 against 0.4606).
 - `LintRule` gains two required fields, so a rule cannot be added without a layer.
 - **An unknown profile throws.** `taste()` raises a `RangeError` for a profile name it does not
-  know, where `lint()` ignores an unknown profile and runs the defaults. A taste report names its
+  know, where `lint()` returns the error `E_UNKNOWN_PROFILE` and runs no rule. A taste report names its
   profile and takes its thresholds from it, so a silent fallback would report a score under a
   profile nobody asked for. The profile is the caller's argument, not user source, so the
   never-throws contract on source stands; `arch score --taste` checks the name first and exits 3
-  with a did-you-mean.
+  with a did-you-mean. *Amended 2026-12-25 (delegated by the owner):* `lint()` used to ignore an
+  unknown profile and run the defaults, so a misspelt name made a plan look clean under a standard it
+  was never held to.
 - **Messages fall back to the room id today, against decision 6.** A room with no label is named
   by its id in `message` (`namesOf`, `src/taste/criteria.ts` line 98, the same `label ?? id`
   fallback as lint's `labelOf`). It is fixed with lint's under a later plan-soundness change

@@ -60,7 +60,7 @@ import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js
 import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
-import { matchVocabulary } from "../../vocabulary-match.js";
+import { matchVocabulary } from "../../vocabulary-words.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 
@@ -378,9 +378,10 @@ function buildFacts(ctx: LintContext): Facts {
     if (k) priv.set(r.id, k);
   }
   // The storey's ways in, classified once for every rule that reads them
-  // (`src/analyze/entrance.ts`): a door onto an `outdoor balcony` is not a way in from the ground.
+  // (`src/analyze/entrance.ts`): a door onto an `outdoor balcony` is not a way in from the ground, nor
+  // is one onto the roof of a storey below, bare or decked (`BuildingContext.roofDoors`).
   const ground: Facts["ground"] = entranceWays(access(), entranceInputs(ctx.ir, roomRects)).filter(
-    (w) => roomRects.has(w.room) && !w.balcony,
+    (w) => roomRects.has(w.room) && !w.balcony && !ctx.building.roofDoors?.has(w.doorId),
   );
 
   // A route is judged from the main entrance (PS0.10): another door from outside is a way in only

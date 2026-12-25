@@ -37,8 +37,15 @@ Each leaf is the kind's one-leaf drawing for a door of `width/2` centred `width/
 Nodes: cover + track + 2 panels = 4 for a barn pair; cover + 4 cavity lines + 2 panels = 7 for a pocket pair. `drawCost` becomes `(d) => (d.slide === "both" ? 7 : 5)`. Every point is `at ± k · width` with `k ≤ 1`, inside a one-leaf barn's reach (`1.5 · width`), so `measures()` needs nothing new.
 
 **As built (#1783).** The barn track is drawn as two lines that meet at the centre, so its dashes mirror: 5 nodes, not 4. Each `0.55 · width` panel keeps its extra length at the jamb: with the panels centred on their leaves, the closed pair overlapped at the centre and the panel painted last gave the drawing a hand.
+So a barn panel's outer end reaches `1.05 · width` from the door's centre at `open 1`, not `k ≤ 1`: `0.05 · width`
+past its track. A one-leaf barn reaches `1.55 · width`, not the `1.5` above. The schedule's tag placing keeps clear
+of both (card RM9.276).
 
 **No handedness.** Both pairs are symmetric about the door's centre line. A pocket pair is also symmetric across the wall line, so its symmetry record (`doorRec`, `src/analyze/symmetry.ts`) is the unordered jambs. A barn pair is handed only by its face, the `head` record `double` uses. The record's label gains ` slide=both`, so neither pair matches a one-way door. Test with the pairing trick of `test/glyph-chirality.test.ts`: a symmetric box placed plain and `mirror x` draws byte-identical SVG for both pairs, and `mirror y` changes only a barn pair's face.
+
+**As built.** The mirrored pair draws the same marks, not the same bytes: the two leaves come in the wall's order,
+which the mirror reverses, and so do a panel's corners. The test compares the marks as a set. The order shows nothing, because
+no leaf crosses the centre line.
 
 ## Facts and checks
 
@@ -71,6 +78,9 @@ Result: 29,995 + 24 − 22 = 29,997, so 2 units stay free and no raise is needed
 ## Byte identity
 
 `test/slide-both-byte-identity.test.ts` pins `allStoreysDigestWithDiagnostics` over every plan in `examples/`, `test/fixtures/` and the digest tables' inline plans that writes no `slide both`. Its baseline is `main`'s `src/` run with the test's own digest body (the pattern of `test/double-door-byte-identity.test.ts`). The new arms are reachable only from the word `both`. C1 and C2 move `spec.llm.md` alone.
+
+**As built.** The test pins fewer plans than that: those directly in `examples/` and `test/fixtures/`, and those in
+their subfolders that write `slide`. It pins none of the digest tables' inline plans.
 
 ## Who does what
 

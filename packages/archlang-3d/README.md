@@ -359,6 +359,95 @@ The checks `build` runs (glTF-Validator among them) need Node and stay in `./nod
 bundler configuration: glTF-Transform, which writes the GLB, is built into the package with its
 unused Node reader removed, so the entry imports no Node module and no other package.
 
+### In a page
+
+A page that shows the preview mounts it on its own canvas. Everything below comes from the package's
+entries:
+
+```js
+import { compile } from "@chanmeng666/archlang";
+import { adaptPlan, buildMesh } from "@chanmeng666/archlang-3d";
+import { mountReplay, replayPayload } from "@chanmeng666/archlang-3d/browser";
+
+const result = adaptPlan(source);
+if (!result.ok) throw new Error(result.refusal.code);
+const payload = replayPayload(buildMesh(result.scene), {
+  title: "Plan",
+  svg: compile(source).svg,
+  width: 960,
+  height: 540,
+});
+const handle = mountReplay(canvas, payload, undefined, {
+  interactive: true,
+  // The browser took the WebGL context away: the canvas keeps its frame until it is back.
+  onContextLost: () => (status.textContent = "3D preview paused"),
+  // The handle has drawn again what it was last asked for.
+  onContextRestored: () => (status.textContent = ""),
+});
+await handle.ready;
+handle.seek(1); // the settled end frame
+
+// Storeys 1…n, and a camera by position, target (mm, Y up) and lens (degrees).
+handle.view.restore({
+  camera: "free",
+  position: [21000, 9000, 16000],
+  target: [5000, 1500, 4000],
+  fov: 35,
+  storeys: 1,
+});
+handle.view.at(1); // draw it
+const png = canvas.toDataURL("image/png"); // that frame as a picture
+const kept = handle.view.state(); // carry the view over to the next mount: view.restore(kept)
+```
+
+`handle.view.showStoreys(n)` shows storeys 1 to `n` and hides those above. The storeys below `n` stay:
+no call shows one storey by itself. The canvas is an ordinary 2D canvas, so `toDataURL` and `toBlob`
+work at any time. While the context is away the canvas keeps its frame and its size, and a `resize`
+asked for then is taken when the context is back. If the browser never gives it back
+(`onContextRestored` is not called), call `handle.dispose()`, mount again and restore the kept view. `mountReplay` throws where the browser has
+no WebGL; nothing about the plan, the mesh or the GLB depends on it.
+
+### When a door or a window does not show
+
+Work down the layers and stop at the one that lacks the piece. Having a mesh is not the same as being
+in view, so the last step is a camera, not a file.
+
+1. **The plan.** `archlang describe plan.arch --json` lists the opening on its storey. Ids are counted
+   per storey: `window_1` names one window on each.
+2. **The scene and the mesh.** `adaptPlan(source)` has it among the openings of its storey,
+   `scene.levels.find((l) => l.level === n).openings` (`level` is the storey's number, from 1; the
+   array counts from 0), and `buildMesh(scene).nodes` has its parts under keys such as `L1/window:window_1:frame`,
+   `L1/window:window_1:glass`, `L1/door:d_front` (the leaf), `L1/door:d_front:lining`.
+   `npx archlang3d build plan.arch --json` gives the door and window counts per storey.
+3. **The GLB.** Compare the keys `readGlbNodes(bytes)` from `./node` returns with the keys of
+   `buildMesh(scene).nodes`: a key in the mesh and not in the file is the fault. `npx archlang3d check
+   plan.glb` reads the file by itself (it is valid glTF, and each node is named `<kind>:<id>[:<part>]` with
+   extras that agree); it has no plan to compare with, so it passes a file that lacks a piece. Glass
+   is written translucent (`alphaMode: BLEND`, alpha 0.4), not
+   clear: a viewer that ignores blending draws it as a pale solid pane.
+4. **The view.** A piece that is in all three and not in the picture is hidden by something or not
+   drawn:
+   - the storey above covers it from the Iso and Top views: `view.showStoreys(n)`, or the storey
+     buttons;
+   - its wall faces away: the views from north, east, south and west each face one side;
+   - the roof, once shown, covers the top storey;
+   - while the replay plays, a storey's pieces lie flat until its walls go up: look at the end frame
+     (`seek(1)`, or Reset);
+   - `handle.contextLost` is true: the browser took the WebGL context and the canvas shows an old
+     frame (see "In a page");
+   - `mountReplay` threw: the browser has no WebGL, and no plan would draw.
+5. **The frame is there and the glass is not.** From the side the wall faces, with nothing above or
+   in front, a window shows its frame and an empty hole. The camera sees the place, so nothing covers
+   the pane: its material is what fails. In the GLB, look at the material `window:glass` (`door:glass`
+   on a glazed door): `alphaMode` is `BLEND` and the fourth number of `baseColorFactor` is 0.4. If the
+   file is right and another viewer draws no pane, that viewer's handling of blended materials is the
+   place to look; if this package's view draws none, send the report below.
+
+If it still does not show, an issue needs the plan, the storey and id of the piece, `view.state()` (the
+camera and storeys), the browser and its version, the operating system and the WebGL renderer the
+browser reports (`chrome://gpu`, or `about:support` in Firefox), and whether the GLB of the same plan
+shows the piece in another viewer.
+
 | Entry | For | Holds |
 |---|---|---|
 | `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |

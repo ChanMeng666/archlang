@@ -2,7 +2,7 @@
  * Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import type { RDoor } from "./ir.js";
+import type { RDoor, RStair } from "./ir.js";
 import { isBlockStair, endRun, flightsOf, runAxis, travelVector, escalatorTravels } from "./vertical.js";
 import type { RVertical, RBlockStair, StairTurn, VerticalLevelInput, VerticalConnection } from "./vertical.js";
 
@@ -25,14 +25,32 @@ function turnBetween(a: RVertical, b: RVertical): StairTurn {
   return u.x * v.x + u.y * v.y > 0 ? "none" : "half";
 }
 
-/** Block stair `v`'s turn at each landing, climbing, and from its first flight to its last, or to the
- *  way it is stepped off where it ends on winders. */
+/** The quarter turns from climbing flight `a` to climbing flight `b` of one stop, to the right positive. A half
+ *  turn goes to the side the second flight lies on. */
+function quartersBetween(a: RStair, b: RStair): number {
+  const turn = turnBetween(a, b);
+  if (turn !== "half") return turn === "right" ? 1 : turn === "left" ? -1 : 0;
+  const u = travelVector(a);
+  const side =
+    u.x * (b.at.y + b.size.h / 2 - a.at.y - a.size.h / 2) - u.y * (b.at.x + b.size.w / 2 - a.at.x - a.size.w / 2);
+  // A stop coming down travels against the climb.
+  return 2 * Math.sign(a.dir === "up" ? side : -side);
+}
+
+/**
+ * Block stair `v`'s turn at each landing, climbing, and over the whole of it (`whole`): how its last flight climbs
+ * from its first, or the way it is stepped off where it ends on winders. Where the two run square to each other the
+ * side is the one the climb turned to in all, so a stair round a square well with three left turns is `left`, though
+ * its last flight lies to the right of its first (RM9.568). A full round is `none`: the two run the same way.
+ */
 export function stairTurns(v: RBlockStair): { landings: StairTurn[]; whole: StairTurn } {
   const end = endRun(v);
   const fs = end ? [...flightsOf(v), end] : flightsOf(v);
+  const ends = turnBetween(fs[0]!, fs[fs.length - 1]!);
+  const quarters = v.landings.reduce((n, _, i) => n + quartersBetween(fs[i]!, fs[i + 1]!), 0);
   return {
     landings: v.landings.map((_, i) => turnBetween(fs[i]!, fs[i + 1]!)),
-    whole: turnBetween(fs[0]!, fs[fs.length - 1]!),
+    whole: ends === "half" || ends === "none" || quarters === 0 ? ends : quarters > 0 ? "right" : "left",
   };
 }
 

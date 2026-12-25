@@ -5,7 +5,7 @@ import { facadeAt, facadeProfile } from "../src/facade.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
-import { autoDimensions } from "../src/scene-build.js";
+import { autoDimensions } from "../src/scene-drawn.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import type { Scene } from "../src/scene.js";
 

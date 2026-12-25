@@ -13,9 +13,10 @@ import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
-import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
-import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
-import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
+import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
+import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
+import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
+import { walkWays } from "../analyze/walk-ways.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import type {
@@ -37,6 +38,7 @@ import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
+import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
@@ -95,6 +97,8 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /** This is the highest storey of a multi-storey plan: no storey stands above it. */
+  topStorey?: true;
   /** The storey a `datum level` should name: a storey lies below level 0, and the plan writes no `datum level`
    *  (`storeyOverBasement`, `src/terrain.ts`). */
   datumLevelMissing?: number;
@@ -126,10 +130,11 @@ export interface BuildingContext {
    *  fewer than two storeys. */
   grounded?: boolean;
   /** The ids of THIS storey's doors and cased openings to the outside that open onto the roof of
-   *  a storey below, each with the level whose roof it is (`buildingGround`,
-   *  `W_EXTERIOR_DOOR_ONTO_ROOF`). Absent on a plan of fewer
-   *  than two storeys. */
+   *  a storey below, or onto a deck on it, and so are no way in, each with the level whose roof it is
+   *  (`buildingGround().notWayIn`). Absent on a plan of fewer than two storeys. */
   roofDoors?: ReadonlyMap<string, number>;
+  /** Those of {@link roofDoors} with no deck drawn outside (`W_EXTERIOR_DOOR_ONTO_ROOF`). */
+  bareRoofDoors?: ReadonlyMap<string, number>;
   /**
    * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
    * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
@@ -138,6 +143,9 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
+  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. On the lowest storey, and on a
+   *  single-storey plan with a stair drawn `dir down`, its own alone. */
+  stairRoofs?: () => StairRoofs | StepStop | undefined;
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
@@ -153,7 +161,14 @@ export interface BuildingContext {
 export type RoofReader = (
   levels: readonly ResolvedLevel[],
   plan?: PlanSteps,
-) => (i: number) => RoofsAbove | StepStop | undefined;
+) => {
+  (i: number): RoofsAbove | StepStop | undefined;
+  /** {@link BuildingContext.stairRoofs}; without it a storey's stairs are read under the roofs below alone. */
+  stairs?: (i: number) => StairRoofs | StepStop | undefined;
+};
+
+/** What the stair rule reads of the roofs over a storey. */
+export type StairRoofs = Pick<RoofsAbove, "levelOf" | "stairs">;
 
 /** What `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read of the roofs carried onto a storey. */
 export interface FloorUnderRoofs {
@@ -174,7 +189,7 @@ export interface RoofsAbove {
   /** The floor they leave with no headroom: read once, at the first call, under a step meter of its own. */
   floor: () => FloorUnderRoofs;
   /** The number of the storey a carried roof is written on. */
-  levelOf: (c: CarriedRoof) => number;
+  levelOf: (c: { from: number }) => number;
   /**
    * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
@@ -182,21 +197,7 @@ export interface RoofsAbove {
    * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
    * past it.
    */
-  stairs: (
-    arrivals: readonly StairArrival[],
-  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | StepStop;
-}
-
-/** One neighbouring stop of a shaft: the storey and the run as drawn there. */
-export interface ShaftStop {
-  level: number;
-  run: RVertical;
-}
-
-/** A run's neighbouring stops ({@link BuildingContext.shaftNeighbours}). */
-export interface ShaftNeighbours {
-  below?: ShaftStop;
-  above?: ShaftStop;
+  stairs: (arrivals: readonly StairArrival[]) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
 }
 
 export const NO_BUILDING: BuildingContext = {
@@ -447,7 +448,7 @@ export function buildLintContext(
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
-      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true);
+      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);
       const fact = mainEntranceOf(access(), inp);
       waysMemo = { fact, keep: walkWays(access(), inp, fact), arrive: arrivalWays(access(), inp) };
     }

@@ -25,9 +25,11 @@ vi.mock("three", async (original) => {
     setPixelRatio() {}
     setSize() {}
     dispose() {}
+    // A live context: the mount draws nothing while its context is lost (card RM9.14).
     getContext() {
-      return { isContextLost: () => true };
+      return { isContextLost: () => false };
     }
+    forceContextLoss() {}
     render(scene: Scene, camera: PerspectiveCamera) {
       // As three.js's own does, and the clicks' rays read both.
       scene.updateMatrixWorld();

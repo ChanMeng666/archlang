@@ -269,6 +269,8 @@ suite("W_FURNITURE_ON_VOID", () => {
       "stair-under-roof",
       "roof-conflict",
       "stair-no-transfer",
+      "stair-dir-mismatch",
+      "door-onto-void",
     ]);
     expect(LINT_RULES[at]!.codes).toEqual([CODE]);
   });

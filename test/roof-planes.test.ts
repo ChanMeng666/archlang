@@ -73,8 +73,10 @@ describe("roof planes draw nothing and move neither describe() nor lint()", () =
           /^(\s*roof\b[^#\n]*?)([ \t]*(?:#[^\n]*)?)$/gm,
           (_m, head: string, tail: string) => head + clause(head) + tail,
         );
+      // A ceiling high enough for the stairs of garden-house.arch and turning-stair.arch: a lower one is a finding of its own, `lint()`
+      // reading a stair's headroom under a roof with planes (RM9.572).
       const planes = (head: string) =>
-        /\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 1200";
+        /\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 2400";
       const withPlanes = add(planes);
       const spaces = add((head) => " ".repeat(planes(head).length));
       if (compile(withPlanes, { world }).diagnostics.some((d) => d.severity === "error")) continue; // not a rectangle

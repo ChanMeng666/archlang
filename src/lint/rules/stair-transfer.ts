@@ -18,7 +18,7 @@ import { rectsOverlap } from "../../geometry/rect.js";
 import type { RStair } from "../../ir.js";
 import { isBlockStair, tailEdge, type RVertical } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import { beyond, rectOf, type StairFacts, storeyStairs } from "../stair-facts.js";
 import { hasWalkGrid } from "./circulation-facts.js";
 import { lowParts, STAIR_HEADROOM_MM } from "./stairs.js";

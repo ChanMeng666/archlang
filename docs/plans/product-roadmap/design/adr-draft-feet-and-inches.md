@@ -1,5 +1,8 @@
 # Draft ADR: feet and inches as a plan unit
 
+> **Superseded 2026-12-25** by [`docs/adr/0037-feet-and-inches-as-a-plan-unit.md`](../../../adr/0037-feet-and-inches-as-a-plan-unit.md),
+> the public record of these decisions. This draft stays as the text ruling RM-D196 decided on.
+
 - **Status:** Draft. D0–D7 decided by owner-delegated ruling RM-D196 (`../rulings.md` §6.83): D0 (a), split into a seams-first card and a syntax-and-display card; D1–D7 as recommended. The
   implementing PR turns this into `docs/adr/00NN-…`. That PR removes the card and ruling ids and the
   private paths, because an ADR is public copy (`test/adr-public-copy.test.ts`).
@@ -59,6 +62,12 @@ Each has a recommendation. The owner may pick any option.
 - Metric plans and every current example keep the same SVG, `describe()`, `lint()` and step counts.
   A byte-identity law test pins this. The one exception is the `E_PARSE` text for `units <other>`.
 - An imperial plan's sums and shared edges are exact, so UF.13's drift cannot happen in it.
+- The seam's lattice is 1/1024 of a sixteenth (owner-delegated ruling, 2026-12-25). On it a bare-sign
+  `orient2d` is exact while `|dx · dy|` is at most 2³³ square sixteenths, a 147 m by 147 m reach, and
+  73.6 m on points the compiler halves; past that it can read a point within about 10⁻⁸ mm of a line
+  as on it. Whole sixteenths keep the full-range guarantee.
+- The cost ceiling has been lifted by the owner (2026-12-25): the measured count puts the work above
+  the 10–15 days of D0.
 - Most of the cost, and most of the risk, is the constant seam. A missed constant is wrong by a
   factor of 1.5875. The static gate is the main guard, and the design note lists what is still open
   (§9).

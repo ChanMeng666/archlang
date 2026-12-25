@@ -478,6 +478,10 @@ let n = widths[1]              # indexing (0-based; out-of-range is an error)
 for i in 0..3 { … }           # 0..3 is the array [0, 1, 2] (half-open)
 ```
 
+An index that is not a whole number drops its fraction, with no diagnostic: `widths[1.9]` is
+`widths[1]`, and `widths[-0.9]` is `widths[0]`. An index of `-1` or less is out of range
+(`E_INDEX`). Write `round(x)` or `floor(x)` where the index is computed, to say which you mean.
+
 ### Conditional expression
 
 `if` is also an **expression** that yields a value (the `else` is required):
@@ -2076,7 +2080,8 @@ pinned to that wall by construction (it can never be reported "off wall"). On a
 slanted or curved wall the plan's `grid` can carry the point beside the wall; the
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
-the wall is `E_ATTACH_POS_RANGE`.
+the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
+that end where it fits.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
@@ -2962,7 +2967,8 @@ of furniture — you cannot walk over a lift shaft — **except** that the body-
 lifted outside its entry edge(s), so the landing you cross to reach the flight stays
 walkable. A stair has one entry edge (the arrow's tail, so it moves with `dir`), an
 escalator has both narrow ends (you step on at one and off at the other), a lift car is
-entered from its south edge.
+entered from its south edge, or, with no floor in front of that, from the opposite side, else from
+whichever of the other two has some ([how it is read](analysis.md#vertical-circulation--the-building-graph-v121)).
 
 **Vertical identity.** In a plan made of [`level` blocks](#levels--a-multi-storey-building-v121),
 a run carrying the **same id on two storeys is one shaft**. That single rule buys three
@@ -2978,11 +2984,13 @@ things:
 Nothing is inferred from geometry: two flights at the same coordinates with different ids
 are two different shafts. A run whose id appears on exactly one storey of a multi-storey
 plan is [`W_STAIR_UNMATCHED`](error-codes.md#w_stair_unmatched) — advisory, so a top-floor
-flight to a roof hatch simply carries the warning.
+flight to a roof hatch simply carries the warning. The last stop of a stair is `dir down`; written `up`,
+it is [`W_STAIR_DIR_MISMATCH`](error-codes.md#w_stair_dir_mismatch).
 
 A turning stair joins storeys the same way, by its id, and each stop draws the same block: the same
 flights and landings in the same order, at the same `width`. Change one piece on one storey and
-[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. A straight
+[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. It also names a straight
+flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up. A straight
 flight over or under a block is always that warning; if it really is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
@@ -3398,7 +3406,13 @@ with planes, the window is refused with
 footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
 the roof's outline, the window is refused with
 [`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
-zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+zero or less. A refused window draws nothing. The roof belongs to the same plan or placed
+file as the window: a window in a `place`d file does not sit in the plan's own roof, the plan's window
+does not sit in the file's, nor one placed copy's in another copy's. A file called without `place`
+(`m()`) is part of the plan. The words
+`roof` and `status` are read only on the line of the word before them. There, `roof` always takes the next word
+as a roof's id, so a `roof overhang …` or `roof polygon …` statement starts a line of its own; a
+`roof` left at the end of the line takes the first word of the next. A `roof_window` belongs to its storey; inside a
 `component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
 and a placed whole-file import carries it, turned and mirrored with the rest.
 
@@ -5192,7 +5206,7 @@ machine-readable, image-free output:
 
   Profiles are **advisory soundness checks, never a building-code guarantee.** The
   programmatic form is `lint(src, { profile })`; the names come from
-  `LINT_PROFILES` (see `src/lint.ts`).
+  `LINT_PROFILES` (see `src/lint.ts`), and any other name returns `E_UNKNOWN_PROFILE` with no rule run.
 
 These are deliberately **facts and advice, not an auto-arranger** — ArchLang never
 moves your geometry behind your back (see

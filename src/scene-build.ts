@@ -74,7 +74,7 @@ import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
-import { type ArrivingRun, isVertical } from "./vertical.js";
+import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
@@ -114,7 +114,8 @@ import {
   sheetTableNodes,
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
-import { circulationOverlayNodes } from "./overlays/circulation.js";
+import type { StoreyArrivals } from "./analyze/building-arrivals.js";
+import type { CirculationWalks } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
@@ -190,7 +191,7 @@ const NO_THICKNESSES: ReadonlySet<number> = new Set();
  * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
  * garden it stands in; it no longer runs past the far edge of the garden.
  */
-function synthDims(
+export function synthDims(
   ir: ResolvedPlan,
   sizes: RenderSizes,
   registry: Registry = BUILTIN_RUNTIME.registry,
@@ -273,17 +274,7 @@ const AREA_ROOMS = new WeakMap<Scene, readonly RRoom[]>();
 export const areaRooms = (scene: Scene): readonly RRoom[] | undefined => AREA_ROOMS.get(scene);
 
 /** {@link DrawnAutoDims} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
-const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
-
-/**
- * The `dims auto` layout `scene` was drawn with: the dimensions as drawn, every wall-thickness
- * figure where card AL5's re-station left it, and the ones it left out. The lint reads it instead
- * of laying the dimensions out again, so it and the drawing cannot disagree (and a storey is laid
- * out once). `undefined` for an object no {@link toScene} drew.
- */
-export function drawnAutoDims(scene: object): DrawnAutoDims | undefined {
-  return DRAWN_AUTO_DIMS.get(scene);
-}
+export const DRAWN_AUTO_DIMS = new WeakMap<object, DrawnAutoDims>();
 
 /**
  * Carry {@link drawnAutoDims} from a Scene to a copy of it (`src/scene-memo.ts`), through `copy`, so
@@ -295,17 +286,7 @@ export function carryDrawnAutoDims(from: object, to: object, copy: (laid: DrawnA
 }
 
 /** {@link drawnLeaders} beside the Scene that drew them: data kept off the Scene, so its bytes are unchanged. */
-const DRAWN_LEADERS = new WeakMap<object, readonly DrawnLeader[]>();
-
-/**
- * The room labels `scene` led off their floors (card AL3b, `fitLabels`' leader step): each room, the
- * room whose floor its label stands on, and the line. `W_ANNOTATION_OVERLAP` judges a led label on
- * the floor it stands on, never by matching coordinates. `undefined` for an object no
- * {@link toScene} drew; a Scene that led nothing has an empty list.
- */
-export function drawnLeaders(scene: object): readonly DrawnLeader[] | undefined {
-  return DRAWN_LEADERS.get(scene);
-}
+export const DRAWN_LEADERS = new WeakMap<object, readonly DrawnLeader[]>();
 
 /** Carry {@link drawnLeaders} from a Scene to a copy of it (`src/scene-memo.ts`), through `copy`. */
 export function carryDrawnLeaders(
@@ -315,16 +296,6 @@ export function carryDrawnLeaders(
 ): void {
   const led = DRAWN_LEADERS.get(from);
   if (led) DRAWN_LEADERS.set(to, copy(led));
-}
-
-/**
- * The dimensions `dims auto` lays out on this storey at `sizes`, in drawing order, before the room
- * labels are placed: the list {@link toScene} starts from. A wall-thickness figure that then meets
- * a room's label is moved or left out (card AL5); {@link drawnAutoDims} is the list as drawn.
- * Pass the Scene's own `sizes` and the compile's registry.
- */
-export function autoDimensions(ir: ResolvedPlan, sizes: RenderSizes, registry: Registry): RDim[] {
-  return ir.autoDims ? synthDims(ir, sizes, registry).dims : [];
 }
 
 /**
@@ -1303,9 +1274,18 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
  * One storey of a building, drawn alone, cannot know which stairs or lifts arrive on it, so its
  * `--overlay circulation` is walked as a storey no shaft reaches; `compile().pages` passes each
  * page the building's arriving runs (M.4), and is the page `describe()` measures.
+ *
+ * The package exports `src/to-scene.ts`'s `toScene`, this one with the `circulation` overlay's drawer
+ * handed in: without `walks` that overlay is not drawn. The playground's compiler chunk holds this file and
+ * no drawer (RM9.500's rule: what the embed page never draws stays off its first load).
  */
-export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
-  return drawScene(plan, opts, runtime, undefined);
+export function toScene(
+  plan: ResolvedPlan,
+  opts: CompileOptions = {},
+  runtime: Runtime = BUILTIN_RUNTIME,
+  walks?: CirculationWalks,
+): Scene {
+  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks);
 }
 
 /**
@@ -1320,12 +1300,14 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  /** The runs this storey is reached by, for the circulation overlay alone (`compile()` reads
-   *  them off the whole building when that overlay is asked for; M.4). Nothing else reads them. */
-  arrivals: readonly ArrivingRun[] = [],
+  /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
+   *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
+  arrivals: StoreyArrivals | undefined = undefined,
   /** An accessible page's `<desc>` on a plan of two or more storeys, which reads the whole
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
+  /** What draws the circulation overlay; without it `overlays: ["circulation"]` draws nothing. */
+  walks?: CirculationWalks,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1877,9 +1859,9 @@ export function drawScene(
   // Opt-in diagnostic overlays (ADR 0008): appended AFTER all nodes and after chrome
   // layout, so the default Scene (no overlays) is byte-identical and the overlay never
   // shifts the page or chrome. Off by default — never on the shipped-SVG path.
-  if (opts.overlays?.includes("circulation")) {
+  if (walks && opts.overlays?.includes("circulation")) {
     // The walks describe() measures: the plan after the demolition (B3b).
-    for (const pushed of circulationOverlayNodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
+    for (const pushed of walks.nodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
   }
 
   const scene: Scene = {

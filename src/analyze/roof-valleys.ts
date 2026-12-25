@@ -43,7 +43,8 @@
  */
 
 import type { Point } from "../ast.js";
-import { faceOrder, standingRoof } from "../elements/roof.js";
+import { faceOrder } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
 import { withStepMeter } from "../expr.js";
 import {

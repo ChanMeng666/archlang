@@ -53,7 +53,8 @@
 
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
-import { offsetRingOutward, standingRoof } from "../elements/roof.js";
+import { offsetRingOutward } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { clipHalfPlane, RING_READS_PER_STEP } from "../geometry/polygon.js";
@@ -969,6 +970,46 @@ function joinWings(
   return out;
 }
 
+/** The roofs `on` storey `from`, on its `walls`, each with its record on the storey `onto`, `drop` mm up. */
+function carriedLayer(
+  on: readonly Standing[],
+  walls: readonly RWall[],
+  from: number,
+  onto: number,
+  drop: number,
+  reportOmissions = false,
+): Standing[] {
+  // Read when the first of these roofs is asked for its wings, for this storey alone.
+  let ends: readonly Found[] | undefined;
+  const wings = (): readonly Found[] => {
+    ends ??= wingEnds(
+      on.map((s) => s.roof),
+      walls,
+    ).alone;
+    return ends;
+  };
+  return on.map((s) => {
+    const carried = carry(s, on, from, onto, drop);
+    if (carried === "roof-not-carried")
+      return { ...s, drop, refused: true as const, ...(reportOmissions ? { notCarried: true as const } : {}) };
+    if (carried && on.length > 1) JOINS.set(carried, { join: (check) => joinWings(carried, s, on, wings(), check) });
+    return carried ? { ...s, drop, carried } : { ...s, drop };
+  });
+}
+
+/**
+ * `layers` (what {@link carrier} gives for the storey `ir`, the one at `index`) with that storey's own roofs read as the
+ * ones below are, onto the floor they are written on: the same house has the same height over a stair's head whether its
+ * roof is written on the storey the stair arrives on or on the one below. The same `layers` where it has none to read.
+ * For the stairs alone: every other reader has a storey's own roof read elsewhere.
+ */
+export function withOwnRoofs(layers: RoofLayers | undefined, ir: ResolvedPlan, index: number): RoofLayers | undefined {
+  const on = layers?.[0] ?? roofsOn(ir, new Map());
+  if (!on.some((s) => s.wall && s.roof.surfaces)) return layers;
+  const own = carriedLayer(on, ir.walls, index, index, 0);
+  return own.some((s) => s.carried) ? [own, ...(layers?.slice(1) ?? [])] : layers;
+}
+
 /**
  * The reader of the roofs carried onto each of `storeys` (lowest first): given a storey's index, the
  * {@link RoofLayers} its rooms are settled by, or undefined when no roof is carried onto it. Built once per
@@ -986,29 +1027,9 @@ export function carrier(
     for (let j = onto - 1; j >= 0 && storeys[j]!._heightWritten; j--) {
       const on = roofsOn(storeys[j]!, read);
       const drop = storeys[onto]!.elevation - storeys[j]!.elevation;
-      // Read when the first of these roofs is asked for its wings, for this storey alone.
-      let ends: readonly Found[] | undefined;
-      const wings = (): readonly Found[] => {
-        ends ??= wingEnds(
-          on.map((s) => s.roof),
-          storeys[j]!.walls,
-        ).alone;
-        return ends;
-      };
-      layers.push(
-        on.map((s) => {
-          const carried = carry(s, on, j, onto, drop);
-          if (carried === "roof-not-carried") {
-            if (!reportOmissions) return { ...s, drop, refused: true as const };
-            any = true;
-            return { ...s, drop, refused: true as const, notCarried: true as const };
-          }
-          any ||= carried !== undefined;
-          if (carried && on.length > 1)
-            JOINS.set(carried, { join: (check) => joinWings(carried, s, on, wings(), check) });
-          return carried ? { ...s, drop, carried } : { ...s, drop };
-        }),
-      );
+      const layer = carriedLayer(on, storeys[j]!.walls, j, onto, drop, reportOmissions);
+      any ||= layer.some((s) => s.carried !== undefined || s.notCarried);
+      layers.push(layer);
     }
     return any ? [roofsOn(storeys[onto]!, read), ...layers] : undefined;
   };

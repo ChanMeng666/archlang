@@ -8,7 +8,7 @@
 import type { Token } from "./lexer.js";
 import type { AstElement, ElementKind, ExprPoint, NorthDir, Point, RouteKind } from "./ast.js";
 import type { Expr, ParseExprOpts, Value } from "./expr.js";
-import type { Diagnostic, Span } from "./diagnostics.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { ResolvedElement, RWall, RRoom } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import type { Theme } from "./theme.js";
@@ -19,6 +19,7 @@ import type { Frame } from "./frame.js";
 import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
 import type { DatumAccess } from "./opening-relation.js";
+import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
 import { BUILTIN_DEFS } from "./elements/defs.js";
 
@@ -154,6 +155,20 @@ export interface ResolveCtx {
    *  declared axis): it stands as a root cause when its element is dropped for reading the
    *  error value (AF3), where a {@link diag} report goes with the element. Absent: `diag`. */
   rootDiag?(d: Diagnostic): void;
+  /**
+   * Report `d` now, as {@link diag} does, and give it the `fixes` or `hints` `answer` works out once
+   * every opening of the group has resolved: a place on a wall is free only of the openings that stand
+   * there, and some are written later (RM9.564). `openings` are the group's own, those of the instances
+   * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
+   * is a placed component, which sees nothing of the plan round it. Optional (append-only).
+   */
+  diagWithOpenings?(
+    d: Diagnostic,
+    answer: (
+      openings: readonly Standing[],
+      inInstance: boolean,
+    ) => { fixes?: FixSuggestion[]; hints?: string[]; stands?: Standing } | undefined,
+  ): void;
   /**
    * Record `d`, an error already reported with which a wall-deriving statement (`walls from rooms`)
    * refused to derive any wall from `rooms` (RM9.4), as the root of what follows from it in this
