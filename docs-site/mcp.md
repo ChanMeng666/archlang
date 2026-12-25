@@ -5,10 +5,15 @@ import SimDemo from "./.vitepress/theme/components/SimDemo.vue";
 # Floor plan MCP server
 
 ArchLang is an open-source language for floor plans, created by
-[Chan Meng](https://github.com/ChanMeng666): you write `.arch` text and the MCP tools compile it to SVG
-(plus ASCII and Plan JSON), or use the CLI for DXF and PDF.
+[Chan Meng](https://github.com/ChanMeng666). The MCP `compile` tool turns `.arch` text into SVG,
+ASCII or Plan JSON. The local server can also return PNG with its optional renderer.
 
 <SimDemo which="chat" />
+
+The MCP `compile` tool does not return DXF or PDF. Open the plan with `link` and choose DXF or PDF
+from the [playground](https://playground.archlang.uk) download menu. The PDF embeds a raster image.
+The [CLI](/cli) and [JavaScript library](/javascript) export DXF (`toDxf()`) and, with the optional
+`pdfkit` package in Node.js, vector PDF (`toPdf()`).
 
 ## No install
 
