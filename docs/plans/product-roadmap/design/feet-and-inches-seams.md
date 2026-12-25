@@ -269,8 +269,8 @@ charges work before allocation; these calls allocate nothing.
 
 ## 4. What this says about the cost
 
-Ruling RM-D196 stops the card if the total "clearly exceeds 15 days". With the measured count, a
-**lower bound**:
+Ruling RM-D196 stopped the card if the total "clearly exceeds 15 days"; the owner has since lifted
+that line (below). With the measured count, a **lower bound**:
 
 - The twelve tables, one rule each, with their tests: about 2 days.
 - About 2,790 literals in 237 files, read against the rule of § 1 and threaded, plus sampling the
@@ -282,8 +282,8 @@ Ruling RM-D196 stops the card if the total "clearly exceeds 15 days". With the m
 That is 10 to 12 days for the rest of RM9.8a against its 5 to 7, and 15 to 20 with RM9.8b's 5 to 8.
 It does not count the exits and the source the compiler writes that the design note's § 2.2 lists:
 DXF, PDF and SVG declarations, the public `resolvePlan`, `finish`, Plan JSON to source, the fix
-producers and `reroll`. So the true total is higher than 15 to 20 days. **RM-D196's stop condition
-goes to the owner; the conversion step is not dispatched until she has seen it.** The count is
+producers and `reroll`. So the true total is higher than 15 to 20 days. **The owner has seen this
+(2026-12-25) and lifted the 15-day stop line, so the conversion step may be dispatched.** The count is
 measured; the days are an estimate from it.
 
 **The harness the conversion step should use: two test units.**
