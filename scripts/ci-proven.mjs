@@ -149,10 +149,11 @@ export function isRecent(run, at) {
 }
 
 /**
- * Condition d's pull request: `{ ok, reason }`. `pulls` is a `commits/{head}/pulls` response,
- * or the head branch's `pulls?head=` list. Every entry of the run's own `pull_requests` (filled while the PR is open, empty once it merged, as the
- * live API returns) must have base `main`; one PR of `pulls` must have base `main`, the run's head
- * branch, SHA and repository, and either be merged as `mergedAs` or, without `mergedAs`, be open.
+ * Condition d's pull request: `{ ok, reason }`. `pulls` is a `commits/{head}/pulls` response, or the
+ * head branch's `pulls?head=` list. Every entry of the run's own `pull_requests` (filled while the PR is
+ * open, empty once it merged, as the live API returns) must have base `main`; one PR of `pulls` must
+ * have base `main`, the run's head branch, SHA and repository, and either be merged as `mergedAs` or,
+ * without `mergedAs`, be open.
  */
 export function trainPull(run, pulls, { repo, mergedAs }) {
   const own = Array.isArray(run?.pull_requests) ? run.pull_requests : null;
