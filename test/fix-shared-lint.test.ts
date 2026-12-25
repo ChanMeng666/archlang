@@ -209,9 +209,13 @@ describe("a lint fix on a statement that draws several elements", () => {
     const ds = raised(pair(4300), "W_SWING_OBSTRUCTED");
     expect(ds).toHaveLength(2);
     expect(texts(ds)).toEqual([[], []]);
-    expect(ds[0]!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right`.");
-    for (const d of ds)
-      expect(d.hints!.at(-1)).toContain("and with every one of them flipped, their swings would meet, so no fix");
+    // Only a change that leaves both clean is named (RM9.552): not the other jamb, but the other side.
+    expect(raised(pair(4300).replace("hinge left", "hinge right"), "W_SWING_OBSTRUCTED")).toHaveLength(1);
+    for (const d of ds) {
+      expect(d.hints!.join("\n")).not.toContain("other jamb");
+      expect(d.hints![0]).toBe("Open it to the other side of the wall — `swing out`.");
+    }
+    expect(raised(pair(4300).replace("swing in", "swing out"), "W_SWING_OBSTRUCTED")).toEqual([]);
     // Far enough apart, the same two doors flip together.
     const apart = raised(pair(6500), "W_SWING_OBSTRUCTED");
     expect(apart.map((d) => d.fixes?.length)).toEqual([1, undefined]);
@@ -225,8 +229,7 @@ describe("a lint fix on a statement that draws several elements", () => {
     expect(texts(raised(src("dim (4000,3000)->(7000,3000) offset 860"), "W_DIM_OVERLAP"))).toEqual([[]]);
   });
 
-  it("says a flip clears a door only when it does with the statement's other doors as they are, too", () => {
-    // The flip clears the cabinet, and together the two doors stay apart. Alone it meets the other door.
+  it("names no flip that clears the cabinet and leaves the statement's two doors to meet", () => {
     const src = plan(
       ...hall(9000, 1600),
       cabinet(3080, 700, "40x40"),
@@ -235,7 +238,10 @@ describe("a lint fix on a statement that draws several elements", () => {
     const [d, ...rest] = raised(src, "W_SWING_OBSTRUCTED");
     expect(rest).toEqual([]);
     expect("fixes" in d!).toBe(false);
-    expect(d!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right`.");
+    expect(raised(src.replace("hinge left", "hinge right"), "W_SWING_OBSTRUCTED")).toHaveLength(1);
+    expect(d!.hints!.join("\n")).not.toContain("other jamb");
+    expect(d!.hints![0]).toBe("Open it to the other side of the wall — `swing out`.");
+    expect(raised(src.replace("swing in", "swing out"), "W_SWING_OBSTRUCTED")).toEqual([]);
   });
 
   it("keeps no offset that would stand two of its own dimensions on one line", () => {
