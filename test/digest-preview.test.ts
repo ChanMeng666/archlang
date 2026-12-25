@@ -25,6 +25,7 @@ import {
   aliases,
   digestFiles,
   EXCLUDED,
+  pinLines,
   pinsOf,
   reach,
   readTree,
@@ -107,6 +108,39 @@ describe("digest:preview selection", () => {
       string
     >;
     for (const hex of Object.values(table)) expect(pins.has(hex)).toBe(true);
+  });
+
+  it("moved rows that read one shared digest are one line to look at", () => {
+    const laws = ["test/terrain-byte-identity.test.ts", "test/retaining-byte-identity.test.ts"];
+    const [, pinned] = /"([0-9a-f]{64})", "examples\/studio\.arch"/.exec(
+      tree.text.get("test/corpus-digests/whole.ts") as string,
+    ) as RegExpExecArray;
+    const lines = pinLines(
+      tree,
+      laws.map((file) => ({ file, pinned: pinned as string, now: HEX_A })),
+    );
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatchObject({ pinned, now: HEX_A, rows: 2 });
+    expect(lines[0]?.at).toHaveLength(1);
+    expect(lines[0]?.at[0]?.line).toMatch(/^test\/corpus-digests\/whole\.ts:\d+$/);
+    expect(lines[0]?.at[0]?.row).toBe("examples/studio.arch");
+  });
+
+  it("a value several rows hold names each row, whatever shape holds it: only the name says which moved", () => {
+    const text =
+      `const FREE = "${HEX_A}";\n// a note [with a bracket\nconst T = [\n  ["${HEX_A}", "examples/one.arch"],\n` +
+      `  // was "x" ]\n  [\n    "table:plans#A[0][1]",\n    "${HEX_B}",\n    "${HEX_A}",\n  ],\n];\n` +
+      `const O = { "studio.arch": "${HEX_A}" };\nit("x", () => pin("${HEX_A}"));\n`;
+    const file = "test/x.test.ts";
+    const one = { ...tree, files: [file], text: new Map([[file, text]]), holders: new Set([file]), jsonHolders: [] };
+    const [line] = pinLines(one as typeof tree, [{ file, pinned: HEX_A, now: HEX_B }]);
+    expect(line?.at.map((a) => [a.line, a.row])).toEqual([
+      ["test/x.test.ts:1", "FREE"],
+      ["test/x.test.ts:4", "examples/one.arch"],
+      ["test/x.test.ts:9", "table:plans#A[0][1]"],
+      ["test/x.test.ts:12", "studio.arch"],
+      ["test/x.test.ts:13", ""],
+    ]);
   });
 
   it("is sorted, never selects itself, and names the snapshot laws it does not cover", () => {
@@ -481,6 +515,12 @@ describe("digest:preview end to end on a synthetic tree", () => {
       ["law > lost", zero],
     ]);
     expect(report.moved[0].now).toBe(sha256("x"));
+    // One literal, measured as two values: a line each, both naming where it stands.
+    const at = [{ line: "test/law.test.ts:5", row: "PIN" }];
+    expect(report.lines.map((l: { now: string; at: unknown; rows: number }) => [l.now, l.at, l.rows])).toEqual([
+      [sha256("x"), at, 1],
+      [sha256("y"), at, 1],
+    ]);
     expect(report.failed.map((f: { test: string }) => f.test)).toEqual(["law > lost", "law > relation"]);
     expect(report.failed[1].message).toMatch(/law failed/);
   }, 60_000);
