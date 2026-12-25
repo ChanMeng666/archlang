@@ -59,11 +59,12 @@ export const SVG_PER_PERIOD = 3000;
 export const CHECK_PER_PERIOD = 600;
 
 /**
- * The work one `fix` call may spend proving `while` rewrites, over all its passes (`budget` of the
- * core's `proveWhileFixes`, in the steps `reroll()` charges its proofs in). Each proof compiles,
+ * The work the `fix` calls of one request may spend together proving `while` rewrites, a batch's
+ * included (`budget` of the core's `proveWhileFixes`, in the steps `reroll()` charges its proofs in). Each proof compiles,
  * describes and lints the plan again, so without it a source under {@link SOURCE_CAP_BYTES} that holds
  * many loops would outrun the CPU ceiling. A large plan, or one with many loops, may keep its `while`s,
  * and `fix` says how many it did not try. The npm server and the CLI try every loop. Set from the
  * costliest shapes measured (loops of thin walls): 1.1 to 1.6 s of a whole call, against 2.7 s at twice this.
+ * `lint()`'s wall-collision and WC side-clearance checks note no steps, so the budget does not count them.
  */
 export const WHILE_PROOF_WORK = 10_000_000;

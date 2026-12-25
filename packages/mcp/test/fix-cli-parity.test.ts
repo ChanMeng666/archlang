@@ -33,6 +33,11 @@ const NEST = ["a", "b", "c", "d", "e"].reduceRight(
   "column at (a * 9600 + b * 4800 + c * 2400 + d * 1200 + e * 600, 0) size 300x300",
 );
 
+/** 1,200 pans on one another: `lint()`'s side-clearance check runs out of steps, an error no compile raises. */
+const LINT_ERROR = "  for i in 0..1200 { furniture wc at (i * 0.01, 9000) size 400x700 }";
+/** As {@link NEST}, one shallower: the fourth pass is kept and leaves no `while`. */
+const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, name), "column at (0, 0) size 300x300");
+
 const CASES: Record<string, string> = {
   "a sound plan": CLEAN,
   "a fix it applies": plan(OFF_WALL),
@@ -127,6 +132,17 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     expect(nest).toMatchObject({ ok: true, passes: 4 });
     expect(nest.applied).toHaveLength(4);
   }, 30000);
+
+  it("keeps an error that only lint raises, after one kept pass and after the fourth", async () => {
+    for (const [body, passes] of [
+      [OFF_WALL, 1],
+      [NEST4, 4],
+    ] as const) {
+      const { cli, mcp } = await both(plan(`${body}\n${LINT_ERROR}`), false);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ ok: false, passes });
+    }
+  }, 60000);
 
   it("lists a declined fix also when the pass was rolled back", async () => {
     const declined = [{ code: "W_ALIAS_MATCH", reason: "overlaps an earlier fix" }];

@@ -349,7 +349,7 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(over).not.toHaveProperty("source");
   });
 
-  it("fix proves `while` rewrites on one budget for the whole call, and says what it did not try", async () => {
+  it("fix proves `while` rewrites on one budget for the whole request, and says what it did not try", async () => {
     // Nested pairs: a pass proves both loops of a pair and rewrites one, so the next pass proves again.
     const pairs = (n: number) =>
       `plan "P" {\n${Array.from(
@@ -373,6 +373,25 @@ describe("hosted MCP over Streamable HTTP", () => {
       expect(c.after!).toBeLessThan(c.before!);
       if (i > 0) expect(c.before).toBe(few.calls[i - 1]!.after);
     }
+
+    // A batch is one request: its `fix` calls share the budget, and one that finds it spent says so.
+    proofCalls.length = 0;
+    const res = await post(
+      Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({
+        jsonrpc: "2.0",
+        id: i,
+        method: "tools/call",
+        params: { name: "fix", arguments: { source: pairs(8) } },
+      })),
+    );
+    const replies = ((await res.json()) as Array<{ result: Record<string, any> }>).map((m) => toolText(m.result));
+    expect(replies).toHaveLength(MAX_BATCH_MESSAGES);
+    expect(proofCalls.length).toBeGreaterThanOrEqual(MAX_BATCH_MESSAGES);
+    expect(proofCalls[0]!.before).toBe(WHILE_PROOF_WORK);
+    for (const [i, c] of proofCalls.entries()) if (i > 0) expect(c.before).toBe(proofCalls[i - 1]!.after);
+    expect(proofCalls.at(-1)!.after).toBe(0);
+    expect(replies[0].applied).toHaveLength(16);
+    expect(replies.at(-1)).toMatchObject({ applied: [], skipped: [{ code: "W_WHILE_DEPRECATED", reason: NOT_TRIED }] });
 
     const many = await fix(pairs(100));
     expect(many.proofs).toBeLessThan(20);

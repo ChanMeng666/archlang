@@ -226,16 +226,17 @@ type ExplainUnfixed = typeof coreNamespace extends { explainUnfixed: infer F }
     ) => unknown[];
 const explainUnfixed = (coreNamespace as unknown as { explainUnfixed?: ExplainUnfixed }).explainUnfixed;
 
+/** The core's budget for its `while` proofs: what is left, and the loops the last call did not try for want of it. */
+interface WhileProofBudget {
+  left: number;
+  untried: { start: number; end: number }[];
+}
+
 /**
  * The core's `proveWhileFixes` (the `while` → `for` rewrites `archlang fix` proves), `undefined` on a
  * core older than the export: `fix` then leaves each `while` its warning. Typed by hand, so this
  * module also typechecks against a core older than it.
  */
-/** The core's budget for those proofs: what is left, and the loops the last call did not try for want of it. */
-interface WhileProofBudget {
-  left: number;
-  untried: { start: number; end: number }[];
-}
 type ProveWhileFixes = (
   source: string,
   opts: { budget?: WhileProofBudget },
@@ -293,7 +294,7 @@ export interface ToolOptions {
    * limit.
    */
   argumentCapBytes?: number;
-  /** The most work one `fix` call spends proving `while` rewrites, over all its passes (the core's `budget`). Unset, every loop is tried, as the CLI does. */
+  /** The most work this server's `fix` calls spend together proving `while` rewrites (the core's `budget`): the hosted Worker builds a server for each request. Unset, every loop is tried, as the CLI does. */
   whileProofWork?: number;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
@@ -927,6 +928,9 @@ export const TOOL_ANNOTATIONS = {
 
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
+  // One for the server's life, so that the calls of a batch share it.
+  const whileProofs: WhileProofBudget | undefined =
+    opts.whileProofWork === undefined ? undefined : { left: opts.whileProofWork, untried: [] };
   /**
    * {@link hashingSource} around {@link guarded}, for every handler that takes a plan: the call's
    * hashes on every result, a fault as `internal`, and a plan argument over `opts.argumentCapBytes`
@@ -1481,15 +1485,15 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       let stopReason: string | undefined;
       // The last pass's diagnostics: `declined` is keyed by their fix objects.
       let last: Diagnostic[] = [];
-      // `current`'s compile diagnostics, once a pass is kept.
+      // `current`'s compile diagnostics, once a pass is kept and until the next one reads it afresh.
       let kept: Diagnostic[] | undefined;
       // Every fix-bearing diagnostic, as `archlang fix` reads them: the compile diagnostics, then the
       // lint warnings (some carry a machine-applicable fix, e.g. `W_ALIAS_MATCH`). `lint()` is silent
       // on a plan that does not resolve, so that is the compile diagnostics alone. A deprecated `while`
       // gets the `for` rewrite the core proves for it, matched back onto its warning by span. One budget
       // serves every pass; once a proof did not fit it, no later pass tries another.
-      const budget: WhileProofBudget | undefined =
-        opts.whileProofWork === undefined ? undefined : { left: opts.whileProofWork, untried: [] };
+      const budget = whileProofs;
+      if (budget) budget.untried = [];
       const diagsOf = (src: string): Diagnostic[] => {
         const compiled = compile(src, { noCache: true });
         const linted = lint(src);
@@ -1507,6 +1511,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       for (let pass = 0; pass < 4; pass++) {
         const diagnostics = diagsOf(current);
         last = diagnostics;
+        kept = undefined;
         const fixes: FixSuggestion[] = [];
         const codeOf = new Map<FixSuggestion, string | undefined>();
         for (const d of diagnostics) {
@@ -1527,7 +1532,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         }
         if (report.applied.length === 0) break;
         const errBefore = errorCount(diagnostics);
-        // The re-check compiles alone, as `archlang fix`'s does: lint raises no error.
+        // The re-check compiles alone, as `archlang fix`'s does. An error only lint raises (a fixture check
+        // past its meter, `E_STEP_LIMIT`) is read after the last pass.
         const after = compile(report.output, { noCache: true }).diagnostics;
         const errAfter = errorCount(after);
         if (errAfter > errBefore) {
@@ -1546,10 +1552,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         for (const f of report.applied)
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
       }
-      // Nothing applied: `current` is what the last pass compiled, so its diagnostics stand, as the
-      // CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
-      // Otherwise only the errors are read, which the kept pass's re-check already has.
-      const final = kept ?? last;
+      // Unless the fourth pass was kept, `current` is what the last pass read, so its diagnostics stand, as
+      // the CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
+      // After a kept fourth pass only the errors are read: its re-check has compile's, and lint's are added.
+      const final = kept ? [...kept, ...lint(current).filter((d) => d.severity === "error")] : last;
       const remaining = final.filter((d) => d.severity === "error");
       // As `archlang fix --json`: only when nothing applied, and only when a warning remains, compile's
       // and lint's alike.

@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server has a work budget for these proofs, so a large plan, or one with many loops, may keep its `while`; `skipped` and `unfixedWarnings` then say so.
+- The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server has one work budget a request for these proofs, so a large plan, or one with many loops, may keep its `while`; `skipped` and `unfixedWarnings` then say so.
 
 ## [1.77.0] - 2026-12-25
 
