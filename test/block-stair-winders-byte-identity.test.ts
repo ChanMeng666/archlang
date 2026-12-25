@@ -58,7 +58,7 @@ const BASELINE: [string, string][] = [
   ["44a21d1c62b5769349d6ef95ebd3ad2dd7912659b5d7ab3ce8dd61ed5271779a", "three flights dir down, no height"], // net room stamps and basis note (was 2a7fcb99)
   ["196917bba259161504098a1eedf8dc7e284fff542ac8c99f14ef57b0beb572a0", "three flights dir down, height 2750"], // net room stamps and basis note (was 3bf15d0d)
   ["4f92e648aeea334f63149f5993eff1994007622d41950ce522b5a9f788d28178", "quarter-turn placed mirror x"], // net room stamps and basis note (was 0010b137); RM1.2a review, see ./byte-identity-baseline.ts
-  ["ff0334b3172532141cf03afb7026bb96ef8d017a38862f85a8cbbbf77f651d63", "quarter-turn placed rotate 90"], // net room stamps and basis note (was 098ea766); RM1.2a review, see ./byte-identity-baseline.ts
+  ["482f039b14e9bc27c3c3f8951be25afb9b5f87235966cef7053a30e6b601801f", "quarter-turn placed rotate 90"], // RM1.5b: a printed negative half rounds away from zero (was ff0334b3). net room stamps and basis note (was 098ea766); RM1.2a review, see ./byte-identity-baseline.ts
 ];
 
 const ROWS = new Map(winderLawRows(ROOT));

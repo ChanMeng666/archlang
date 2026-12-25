@@ -164,7 +164,7 @@ const BASELINE: [string, string][] = [
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
   ["examples/terrace-row.arch", "bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd)
-  ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
+  ["examples/themed.arch", "37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4"], // RM1.5b: a printed negative half rounds away from zero (was b560bb35)
   // RM9.299: fridge redrawn (was e3b75eb1)
   ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
@@ -181,7 +181,7 @@ const BASELINE: [string, string][] = [
     "test/fixtures/corner-window/corner-window.arch",
     "134a5edba3bb9b7091a4fcedd9be36279f8d1320cd9ec2a772a15f6ea204a20d",
   ],
-  ["test/fixtures/dense-bays.arch", "a4a7b007c232ef42667a781ebf313e013320275a4757a757b45c1bc520afa173"],
+  ["test/fixtures/dense-bays.arch", "a480ceb01c4bbc11e70294fb23aee21882985e8c1b669c0fae1d814c7f7eae94"], // RM1.5b: a printed negative half rounds away from zero (was a4a7b007)
   // RM9.299: fridge redrawn (was 25edd3ce)
   ["test/fixtures/dense-office.arch", "e13a79fe567db37046aeb1459bf6a10d463573e0e4e5e9a903c857c1480765a4"],
   ["test/fixtures/diff-a.arch", "4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702"],
@@ -204,13 +204,13 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
   ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
   ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134"],
-  ["test/fixtures/slab-clear/levels.arch", "86961eef77df1f470d139fd310208c676224176e96e25ebda65231677a24a2f8"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "f62dd4525ab22f1bfd83d854b8ff8de590509c6ea03df85466269091e29fe07e"], // RM1.5b: a printed negative half rounds away from zero (was 31fdd59a)
+  ["test/fixtures/slab-clear/levels.arch", "301bede0c0e5a782c2e66b59ec2681d580cf28a638106470b6b2befe860f715a"], // RM1.5b: a printed negative half rounds away from zero (was 86961eef)
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
   ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "5654674bdec5df43b945cb89c0bfdd99b6dc6e64ee235ad976927d53c0ee9a5e"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492"], // RM1.5b: a printed negative half rounds away from zero (was 5654674b)
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
@@ -228,7 +228,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "1e494d56415368ae52a4ee6a5620d6d29671a79484803feafe692f35450047de",
+    "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3", // RM1.5b: a printed negative half rounds away from zero (was 1e494d56)
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"],
   ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
@@ -236,7 +236,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
   ["test/stair-facts-fixtures/haus_winders.arch", "472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["inline:retaining-words-as-names", "6932234f59c0307335266330d1ea907517ed4e576637793c16393b0bf283f77c"],
-  ["inline:retaining-other-head-clauses", "f75455e2e91674a16b11f41051f3e8d98c3bcb8e00c2296c8c10ae99f52491c6"],
+  ["inline:retaining-other-head-clauses", "73a7f5352b2b6d6eabc5cb633a8d02577b42fa0c4c89db229b3cd0874a0b0f90"], // RM1.5b: a printed negative half rounds away from zero (was f75455e2)
   ["inline:retaining-pairwise-walls", "743490bde0ac12c2683b5e691e8628f3d6ec4d3df5b019ab8ba6214edbf3fe1c"],
   ["inline:retaining-mirrored-component", "d51ca0acf3bdda76d06bf1f9d638ba1a3ad75bb89b227cabb3197e2d304788fe"],
   [
@@ -270,7 +270,7 @@ const BASELINE: [string, string][] = [
   ["table:arc-openings-plans#BAY", "de5ce4aec8964ac8e0b33ff7707e7a064c6761811ab56d82fbb10b2b861df455"],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:every-window-kind-straight]",
-    "137492fcc11aba9ff25744d683689c07770ab45c430c4d3c035f6b49c97e8ab7",
+    "40e0587f7a18a72335138062404a6a06683e470582f0f25f4b791ba64f8f6611", // RM1.5b: a printed negative half rounds away from zero (was 137492fc)
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
@@ -313,11 +313,11 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:datum-ground-words-as-names]",
-    "d205d0499ea6a8354e1bde82e5f3842c160024a06c8ce0dbfda3f6225f40e8ac",
+    "61fa01b7ed0b34ea69f69cf8e6721d6db04d0ae2cfff6e57ab78022e7e827eca", // RM1.5b: a printed negative half rounds away from zero (was d205d049)
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:datum-words-in-storeys]",
-    "6bb5f5cf51abad8251ceeefb94174e96161741034da69b6cb0f1ebe8cef317d8",
+    "228066bbc3822382b9a5cb3449650faa0ebc87507d75fae8c943a69cb61afdee", // RM1.5b: a printed negative half rounds away from zero (was 6bb5f5cf)
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:site-and-heights-without-the-forms]",
@@ -325,7 +325,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-words-as-names]",
-    "a325f8f5f352ae83d09a3d12eab2784d118a44204625230928d56aaec08dd8a7",
+    "b1b72b0e380b4deca30d7a8d186398f65e3ba4b4dd821d0fc99a6790ac5686ab", // RM1.5b: a printed negative half rounds away from zero (was a325f8f5)
   ],
   [
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
@@ -353,7 +353,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-word-as-names]",
-    "7cebac34ffea8e8b664c07aaaf2236fe8b62835cfad21842c76859d2218ab045",
+    "981f4e24f7f425181859de1f43d2adfc3fa149f7f790170ef4b615e8d32df1d3", // RM1.5b: a printed negative half rounds away from zero (was 7cebac34)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-on-the-next-line]",
@@ -389,7 +389,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-word-as-names]",
-    "f4ec341222a35ef788a8d4d8187f4bad9c6cc9e9229c12d224423412a2c72f6f",
+    "3578e860cd8b74ca6fce0ee0908985aeb2dd6d2a13d567335f2f86f1d9a103b7", // RM1.5b: a printed negative half rounds away from zero (was f4ec3412)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-on-the-next-line]",
@@ -397,7 +397,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-macro]",
-    "4148c1d6cfb7d9393bfd980f5c0f4b7f8cd64a1059547163c437fa843c149b1d",
+    "d94f91a6ef8209e50f9aa8fab4153539716472caaad48e60a1112da26febf8cc", // RM1.5b: a printed negative half rounds away from zero (was 4148c1d6)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-place]",
@@ -405,7 +405,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-word-as-names]",
-    "41a561930cc003f2e70984d71246eaff037136a89b547359beebbe11f4666001",
+    "8375e3bd882db0586cc0545927c3ebcd65c39e227f195cf6eeb4df8d4dcc8a02", // RM1.5b: a printed negative half rounds away from zero (was 41a56193)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-builtin]",
@@ -413,7 +413,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-on-the-next-line]",
-    "34066543a6040d3ed2f234abe339606a414c7536f8ec38bc9675f47824a0044c",
+    "6ab2ec5b3d4d4f1c8d86e0e318526fdd1eb07b68dee0447aab54a72b253fcaab", // RM1.5b: a printed negative half rounds away from zero (was 34066543)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-macro]",
@@ -431,32 +431,32 @@ const BASELINE: [string, string][] = [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:overlap-no-grid]",
     "0cac1acc5e24b45201264f82c7832209bc281e2640e94f93d2dbd228f29785d8",
   ],
-  ["table:open-crossing-plans#FLUSH[0][1]", "142584166597851b38bab888d2d4530eadc8fb8a17a18517413d6f1faf059923"],
-  ["table:open-crossing-plans#FLUSH[1][1]", "6896813e706270b3b63be633ed2bdca9247d4666f1dfd9a4f939d40b12f8c3fc"],
-  ["table:open-crossing-plans#FLUSH[2][1]", "80e13c24c3275dec013b6d490887166e2328df6b124945275d810906fe16d121"],
-  ["table:open-crossing-plans#FLUSH[3][1]", "988cb74066032c394994c1c321fe19d1ac085037561682c10beb1135f3f47d08"],
-  ["table:open-crossing-plans#FLUSH[4][1]", "71950ae5d5403bbbbaacdcd2654fd4ae4c362a59fdc5263d046f736d0af7dcb7"],
-  ["table:open-crossing-plans#FLUSH[5][1]", "289fe60697e8880e48252e2256f1f7f1a66fe98508244937dd5eed2a81a7e9a0"],
-  ["table:open-crossing-plans#FLUSH[6][1]", "81ad1ea4c26dfb7e5342dfddd3802a8ed28fcdde2344d41b48a60cf8182f5707"],
-  ["table:open-crossing-plans#FLUSH[7][1]", "42c63bf6fc7830df7573f5fad400fe86070b7621eea78299dce1b68ffabd926c"],
-  ["table:open-crossing-plans#FLUSH[8][1]", "6c9d81ac9d934489e68dda0256073a54276aeecc8e145442956315284c402c5e"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
-  ["table:open-crossing-plans#FLUSH[9][1]", "fc21293c0cf10ad2f0e0a392b484ea79c09de46930c5c038e60ceca881754081"],
-  ["table:open-crossing-plans#FLUSH[10][1]", "a820031b38d08338ea2a7a7e166f947f559ed3548c5af0e9c06229ea0fa866e3"],
-  ["table:open-crossing-plans#FOUR_OPEN", "bc56b34410ace7f9d5bcd364f1dff0f5fcd2c0b271f4494a3dba9371d6515b21"],
+  ["table:open-crossing-plans#FLUSH[0][1]", "bffb256807fdc9a0caefbb3a0e97b06cf8a8f5370866886304f4b564b1f2a086"], // RM1.5b: a printed negative half rounds away from zero (was 14258416)
+  ["table:open-crossing-plans#FLUSH[1][1]", "fef44f61a7838e96e3290ccaa7364f1d3a17f0cfdabb7efa8fbab59dcf621f8e"], // RM1.5b: a printed negative half rounds away from zero (was 6896813e)
+  ["table:open-crossing-plans#FLUSH[2][1]", "5eed2bbde34a0aa7f43c975b11ef069b4bf12b20826ebc88c3ae627c2c9ee8fa"], // RM1.5b: a printed negative half rounds away from zero (was 80e13c24)
+  ["table:open-crossing-plans#FLUSH[3][1]", "35ded6ff075bc39243892397bc60d7ab5a09d6749c0fff7de384f63f808df045"], // RM1.5b: a printed negative half rounds away from zero (was 988cb740)
+  ["table:open-crossing-plans#FLUSH[4][1]", "b03cbb1f21e0f44f9760e95a2e8ea730591b4c77e67500dca2f47a471785af7c"], // RM1.5b: a printed negative half rounds away from zero (was 71950ae5)
+  ["table:open-crossing-plans#FLUSH[5][1]", "ef024196bf888891648bf7def50eebda64d1f2c4b91162df4c4096c09fa4af26"], // RM1.5b: a printed negative half rounds away from zero (was 289fe606)
+  ["table:open-crossing-plans#FLUSH[6][1]", "6c3214687736d6ade97b4e36592b7dff1785e0454adb7bad883addee13299077"], // RM1.5b: a printed negative half rounds away from zero (was 81ad1ea4)
+  ["table:open-crossing-plans#FLUSH[7][1]", "d9333969b9455fc4c3a0b56562598e6a306d3da8e557c4297566cff219e95551"], // RM1.5b: a printed negative half rounds away from zero (was 42c63bf6)
+  ["table:open-crossing-plans#FLUSH[8][1]", "00f3924d9a501582296810203c0fb61801a6bfe3f86b651f048a843dd2c0fe78"], // RM1.5b: a printed negative half rounds away from zero (was 6c9d81ac). RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
+  ["table:open-crossing-plans#FLUSH[9][1]", "bbc9fb26cb28ed6d006903d82251e030dcaef98c6aeab255056bc704325f4187"], // RM1.5b: a printed negative half rounds away from zero (was fc21293c)
+  ["table:open-crossing-plans#FLUSH[10][1]", "3eeb04b40c12f47fbdb5107061314a2f2dd40720c78fb6716c5be9b6cddf8b56"], // RM1.5b: a printed negative half rounds away from zero (was a820031b)
+  ["table:open-crossing-plans#FOUR_OPEN", "29cce44e8241dc0ed22ab19e76f7e9a384d94cc325d8b8e767c6d7c4d1d3d9c7"], // RM1.5b: a printed negative half rounds away from zero (was bc56b344)
   ["table:open-crossing-plans#FOUR_OPEN_PLACED", "07e4ceae0fe9efb89e79fc3de97952de57feb92e8b58158a8f9a5bec8296e138"],
-  ["table:open-crossing-plans#NIB.whole", "60bd86b53314d8bde7b18c63bd689952270b3a845b924b5429d0b64df90e670a"],
-  ["table:open-crossing-plans#NIB.wholeWritten", "60bd86b53314d8bde7b18c63bd689952270b3a845b924b5429d0b64df90e670a"],
+  ["table:open-crossing-plans#NIB.whole", "beeff1271656086e26bd480a452842f794b4f5af2b4931e2aeaaee78770f344f"], // RM1.5b: a printed negative half rounds away from zero (was 60bd86b5)
+  ["table:open-crossing-plans#NIB.wholeWritten", "beeff1271656086e26bd480a452842f794b4f5af2b4931e2aeaaee78770f344f"], // RM1.5b: a printed negative half rounds away from zero (was 60bd86b5)
   ["table:open-crossing-plans#NIB.narrower", "23f56a8d98643ccd2f4cac2f5cfa1dfa09fb8c84cd8eea177f42ba37cf968293"],
   ["table:open-crossing-plans#NIB.closed", "7f10eb9d7f700523b46a683ed2952666a829249373a244f2abe038d2562a1a9f"],
   ["table:open-crossing-plans#NIB.pastTheEdge", "93c25ed9069c75bf7edcba9fa81783a792790129e6032c3c5693cbb8f80c11a0"],
-  ["table:open-crossing-plans#NIB.byPoint", "0c44951840aa9a46ccd8f48f618bb7d8e786a27a8b7ef6c14645439b0e572023"],
-  ["table:open-crossing-plans#NIB.byPointNarrower", "27c2b55b86cf688774bf00ccb2604672b9967b38391741dfc3088e6678c4c586"],
-  ["table:open-crossing-plans#NIB.acrossLine", "0009c3b5a0666df55d7a18821d17f08403a9c1198bd99730ec47edb025b3d235"],
+  ["table:open-crossing-plans#NIB.byPoint", "07c9ee2a8ee17f40d3a6c8866c6d8f8e93fea771da5b4f12e691d03b89d40f8b"], // RM1.5b: a printed negative half rounds away from zero (was 0c449518)
+  ["table:open-crossing-plans#NIB.byPointNarrower", "b02693d84169ab729c62627cf765e0d757bd515c7471b50b228a1a6bd5134e4a"], // RM1.5b: a printed negative half rounds away from zero (was 27c2b55b)
+  ["table:open-crossing-plans#NIB.acrossLine", "ec609e1d5f4f335143e67011b0ccfb2923d4013f007bf2a14293d3fbcb516d58"], // RM1.5b: a printed negative half rounds away from zero (was 0009c3b5)
   [
     "table:open-crossing-plans#NIB.acrossLineNarrower",
-    "59fb6044cb3eac9bb693d559e898295bc4152411166be7dce86b6ee5366b8c9c",
+    "a9f6b94436e23b95717699be198a1e1d20742616ea87e9b9444af3f22bb4d2aa", // RM1.5b: a printed negative half rounds away from zero (was 59fb6044)
   ],
-  ["table:open-crossing-plans#NIB_HOSTS.under", "e00f44de58dea5815b00a42232d13beedf7790fb06f74a00d1018126c5ba3a1d"],
+  ["table:open-crossing-plans#NIB_HOSTS.under", "fca6e87a7a169738c5f229a53484a57199574cf53261a9fdcf914ceba4e7c360"], // RM1.5b: a printed negative half rounds away from zero (was e00f44de)
   [
     "table:open-crossing-plans#NIB_HOSTS.underNarrower",
     "d11c86aac016c9ff1613fc2a243d94e7dcaa42596de926db1987d87941aa2109",
@@ -465,7 +465,7 @@ const BASELINE: [string, string][] = [
     "table:open-crossing-plans#NIB_HOSTS.stemAtFreeEnd",
     "69900e8e55bf459092d87ab9200d203e4a8eb5479c0bd03f87f3b24d5d2fd684",
   ],
-  ["table:open-crossing-plans#NIB_HOSTS.stemClear", "029f7e27926deaf120d40fe537b9efed499ec7ab70e19807eb5eec091054963d"],
+  ["table:open-crossing-plans#NIB_HOSTS.stemClear", "649772d006e9e624174d44bb206d3ba80892e8820aca9c7850b02ffdd89000b8"], // RM1.5b: a printed negative half rounds away from zero (was 029f7e27)
   [
     "table:open-crossing-plans#NIB_HOSTS.stemFromFreeEnd",
     "b8288503d9379bbec2e0d37c628f4be42b22ec8bbf6df91493db78a435b6c8c1",
@@ -473,11 +473,11 @@ const BASELINE: [string, string][] = [
   ["table:open-crossing-plans#NIB_HOSTS.underOpen", "c44ce562526dca2736f37bfdf6e118e935f648454aac16f6e6307a179c1e69ad"],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemByPoint",
-    "c7ecd874bc673720edbbf760ddf077d4afbccd3dd99fe83902c585999b0f820b",
+    "29aa344964d0624bf96bd816d54269a4c2941516f02d5ca8e19cd07e3960cac4", // RM1.5b: a printed negative half rounds away from zero (was c7ecd874)
   ],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemByPointOver",
-    "e4ed167e4efbada3c9fe793c51fd532eb3c94b0afacdd3362b4a1153b199fa9b",
+    "6902100bd619356463e62e89af855626d965acd5d81f3c587ac5baa129b0bb08", // RM1.5b: a printed negative half rounds away from zero (was e4ed167e)
   ],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemAtWall",
@@ -485,13 +485,13 @@ const BASELINE: [string, string][] = [
   ],
   ["table:open-crossing-plans#NIB_PLACED", "624d3b9d2e2d290da81089bcc79a1d2c4bc25fb1eccc5bffeb3f3a534477c033"],
   ["table:open-crossing-plans#THREE_OPEN_PLACED", "69b5e929d557bae1e72c0132dedcd1cfee3acb274abc3fd9676263ac780ef05e"],
-  ["table:open-crossing-plans#UNMOVED[0][1]", "b4146a0753f030f52e974f8c924bbfe97d0a240cfae30e35ed54bde4fa4740f0"],
-  ["table:open-crossing-plans#UNMOVED[1][1]", "a1572b7c7860fbe4c2d9dfca3bbd95f2b84f63a4df2f0a222a09cd8ad2d95f55"],
-  ["table:open-crossing-plans#UNMOVED[2][1]", "04f029b76c8cfbe4731351ec2d986f4525a11a2965fe7b9ea7e079563a29b02c"],
-  ["table:open-crossing-plans#UNMOVED[3][1]", "deed2d8862b30ff80f75b74cf66901f659377251058317b46f064d3ec9093e1f"],
-  ["table:open-crossing-plans#UNMOVED[4][1]", "1522a3c674d6436bedcca41577b3c66c188792fe10b5e662d842365f5d0f61ec"],
-  ["table:open-crossing-plans#UNMOVED[5][1]", "c968edb7aac1cb22e85396cd67730c370229e751974206279c65b49573aa06e1"],
-  ["table:open-crossing-plans#UNMOVED[6][1]", "ed94d0de80c982e7bba8e308609ba01c6731031f68f1559a1a304c07d73322f2"],
+  ["table:open-crossing-plans#UNMOVED[0][1]", "07f4e9ce1f438cbc28fe7ee4c2601478eb009fc887461f0c44cd1c3c23a6587d"], // RM1.5b: a printed negative half rounds away from zero (was b4146a07)
+  ["table:open-crossing-plans#UNMOVED[1][1]", "895e3622e66e58ee236874420b204ed33fffed81ae7d840ead4c6712ed61384c"], // RM1.5b: a printed negative half rounds away from zero (was a1572b7c)
+  ["table:open-crossing-plans#UNMOVED[2][1]", "9192f25e6b3ab5937355e08ac8f06d7b1d6105145eaceafcdd37a70e67f427ae"], // RM1.5b: a printed negative half rounds away from zero (was 04f029b7)
+  ["table:open-crossing-plans#UNMOVED[3][1]", "6c25dec9adbf580f15a0dc9d573c97538769cf95b8554ab588634b92cfbc8b6e"], // RM1.5b: a printed negative half rounds away from zero (was deed2d88)
+  ["table:open-crossing-plans#UNMOVED[4][1]", "13e05b860f4e241d2c6fdabaff908f92bf75e24da12c5660eff3b1e63e85d385"], // RM1.5b: a printed negative half rounds away from zero (was 1522a3c6)
+  ["table:open-crossing-plans#UNMOVED[5][1]", "dc8fa7a93803ee963c5087a1c07504da6635258caf2038048019b9d047abaa1d"], // RM1.5b: a printed negative half rounds away from zero (was c968edb7)
+  ["table:open-crossing-plans#UNMOVED[6][1]", "ac787b2b56216e970c7635acf809e2ea48edc5eaaea11f777a286c5d30c663d8"], // RM1.5b: a printed negative half rounds away from zero (was ed94d0de)
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[0][1]",
     "aaf83a11d0810b9a0bbd3d6541534beb16299b72e91a74faacbfc8f364c5e1fb",
@@ -510,7 +510,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[4][1]",
-    "85cfe7180801a1199ea45ec90201e3351ab322c4e806a2f27df83c3a1b75c465",
+    "e5805a121584cd6724a2f357c5a3322c2fee3c6c6cb838bfe3a794cd356930fe", // RM1.5b: a printed negative half rounds away from zero (was 85cfe718)
   ],
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[5][1]",
@@ -676,7 +676,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-word-as-names]",
-    "749ee56df070a2709a39da1b16af7f3c6ef87146cc8d0713845b5f7d422cc2c2",
+    "c582884f66f018cafd8b2d6ee47bd58662a8ea69b6e0dc7e6045b8cf109723d7", // RM1.5b: a printed negative half rounds away from zero (was 749ee56d)
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-macro]",
@@ -684,11 +684,11 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]",
-    "99c9d3fcb4967c609bc4a700a477842c6b3a38b84291080595ee92c656aeebe8", // RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
+    "826eb9e51823a72f6361abf649b5e0e4ba582a0d08fc6f63ace5e2f45f14ef88", // RM1.5b: a printed negative half rounds away from zero (was 99c9d3fc). RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:fractional-sites]",
-    "a1f46a10a3aaff16e53660b0bfba0adece4dee95f41f352acbffa3550b7e563b",
+    "0fc1746dde0a70298204775ab0612a858e88793d9eabe7b192d217fe5ef32320", // RM1.5b: a printed negative half rounds away from zero (was a1f46a10)
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
@@ -752,15 +752,15 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-words-as-names]",
-    "3889d76243ae28cf4ea607223fd95c55c48b3b613acd99a350bbf0e9df0a6c8c",
+    "bf86abda2519a03a52593de4e505b0e41b449a96d66639420bd0075666ed820e", // RM1.5b: a printed negative half rounds away from zero (was 3889d762)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:section-words-as-names]",
-    "9b0749f390b51da402d6342ffe09837d8f6907f1f1c03f749722c27f80792daf",
+    "fbe876c4acc31619031cc3a92e1c215d52a07aef9b89d77c0a348682a76817e9", // RM1.5b: a printed negative half rounds away from zero (was 9b0749f3)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-macro-after-height]",
-    "3cb2d742e71081ee7731c535683e5e934cb30c857e6ab59dacbefa4d47930930",
+    "616424875e1d2648814fe1239fb884611ed0b24ef7f243e36fd0f063297f6fd8", // RM1.5b: a printed negative half rounds away from zero (was 3cb2d742)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-storeys-without]",
@@ -808,7 +808,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-words-as-names]",
-    "48878edb55ef0097f47c6f234f7a569cd5fbb6cdf9e82edafc4d47bf23a7c017",
+    "b189147259943d83fa34402f3cea1187c6b9d06ac7dc5d311d78565e64c003a4", // RM1.5b: a printed negative half rounds away from zero (was 48878edb)
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-refusals]",
@@ -824,7 +824,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
-    "8447853a06fd5c53c00e84db65382a9ddfb198802358f1fe599110d45ccf628b",
+    "05373d683345e5dc0b40ad2afaf19c4be131f65de6f85a315389a332b7285e42", // RM1.5b: a printed negative half rounds away from zero (was 8447853a)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[2][1]",
@@ -836,7 +836,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[4][1]",
-    "ce08de4af5b262d6ed695189f43a771eac3089ecabc6d152d8a03930514fd64d",
+    "19be71b6986c26a793ae53b2d297e0530eb0b51021b94959ba822a2e08694236", // RM1.5b: a printed negative half rounds away from zero (was ce08de4a)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[5][1]",
@@ -848,7 +848,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]",
-    "74854dc09c79815ad8c59b918100a6ac7d4729203015ada46cc5617a2c61e74e",
+    "da6c3145943064039eba93b0c6a74e2612f7ce28b016eef26229098545e50685", // RM1.5b: a printed negative half rounds away from zero (was 74854dc0)
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]",
@@ -892,7 +892,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-every-older-kind]",
-    "ad29ef7a8bde7cc432fbe24e3176d64c4ec82438fd5de0ca0c5f66aae1a1a5a9",
+    "362a4ed6f2401752ff182965c7148dd217dd5e6077d760dc44bc7c487359747b", // RM1.5b: a printed negative half rounds away from zero (was ad29ef7a)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-sliding-mirrored]",
@@ -904,7 +904,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
-    "0114fea344a22041eea532e96ea8fdeca2fb55e4397c4b7c9c037584d33bf2ab",
+    "f80c0df7b466b1b77453314477f5117987de2129f2c098361fce5c75856c68a0", // RM1.5b: a printed negative half rounds away from zero (was 0114fea3)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",

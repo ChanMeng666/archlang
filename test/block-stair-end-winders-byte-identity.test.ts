@@ -59,7 +59,7 @@ const BASELINE: [string, string][] = [
   ["4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f", "examples/sheet-notes.arch"],
   ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],
   ["bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd)
-  ["b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", "examples/themed.arch"],
+  ["37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was b560bb35)
   ["cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b", "examples/tiny-house.arch"],
   ["ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453", "examples/townhouse.arch"],
   ["c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de", "examples/transit-hall.arch"],
@@ -130,7 +130,7 @@ const BASELINE: [string, string][] = [
   ["44a21d1c62b5769349d6ef95ebd3ad2dd7912659b5d7ab3ce8dd61ed5271779a", "three flights dir down, no height"],
   ["196917bba259161504098a1eedf8dc7e284fff542ac8c99f14ef57b0beb572a0", "three flights dir down, height 2750"],
   ["4f92e648aeea334f63149f5993eff1994007622d41950ce522b5a9f788d28178", "quarter-turn placed mirror x"],
-  ["ff0334b3172532141cf03afb7026bb96ef8d017a38862f85a8cbbbf77f651d63", "quarter-turn placed rotate 90"],
+  ["482f039b14e9bc27c3c3f8951be25afb9b5f87235966cef7053a30e6b601801f", "quarter-turn placed rotate 90"], // RM1.5b: a printed negative half rounds away from zero (was ff0334b3)
   ["9849da4088a7ac924d2989c16e6c9a385d682b94cd764c97aa618c61110558e0", "quarter-turn winders 2 dir up"],
   ["f29e101753a061c6ebbd4d4cc3cd5d3e31f71a5238f7cd98a96ee78dd1a54dc2", "quarter-turn winders 3 dir up"],
   ["3e29f171f45aad6694eb61fe77964f73c21bc505bbb0be1c5ede037da663762d", "quarter-turn winders 4 dir up"],
@@ -142,7 +142,7 @@ const BASELINE: [string, string][] = [
   ["4eec6654891040bbdf07ec56b03d6f69455ae0959cd962f0bb3075099e4a3e8a", "three flights winders 3 and 3 dir down"],
   ["65db04675dc9b96fddb99ae98c5bc14caa7e03962ac686062e57fcf5a30e522d", "three flights winders 3 then level dir up"],
   ["587b83156cf67058b90401cb472e8002b48c3711120999d981eeac091c0daed6", "quarter-turn winders 4 placed mirror x"],
-  ["3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa", "quarter-turn winders 4 placed rotate 90"],
+  ["960901cc0b9e25a9d1101e76781d209b16151fbd628d680af055c54f63d0495a", "quarter-turn winders 4 placed rotate 90"], // RM1.5b: a printed negative half rounds away from zero (was 3810150e)
   ["eca14b40d32c83595d6fcefc20857fd67e6530cff7133321709af236813c2918", "shaft winders 4, up below and down above"], // RM9.528: what lights a room, stair arrivals and slides that fit (was a8df1048).
   [
     "3e29f171f45aad6694eb61fe77964f73c21bc505bbb0be1c5ede037da663762d",

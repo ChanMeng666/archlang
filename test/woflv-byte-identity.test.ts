@@ -77,7 +77,7 @@ const BASELINE: [string, string][] = [
   ["897b25c22b571cde08e5f8cac320d50b3ee43b853e76956a6bc85f99bd672091", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 4091a3ad)
   ["b602f686cbd8048cc5f6fe0533cb9f77d1a4fc250bac748d86d52361ffdde392", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 7cbe7e67)
-  ["c34cba443d334c67e2aa0591f188cae20fe14639f9b740a27a1504f33c9db5cf", "examples/themed.arch"],
+  ["71c10ad16d4451d1e38a1c515e62e548e156f39c4e90fdc15d42fec93fc7dc6e", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was c34cba44)
   // RM9.299: fridge redrawn (was a5010d75)
   ["9856c64401363de8e641f3ed091b149b5f3f371281aa2224d5104bf67b937a1d", "examples/tiny-house.arch"], // RM9.438: example source edited (was 5eb8986d)
   // RM9.299: fridge redrawn (was bae36792)
@@ -113,7 +113,7 @@ const BASELINE: [string, string][] = [
   ["1bdb9ebccc1074f7e43d39888c21ca81c886a3801731621cd920b58d35e64f2c", "inline:attic-before"],
   ["3307df75cb949c4904814c7655b6451e230746418081e0250f24a4cd87f87a1e", "inline:attic-flat-2000"],
   ["0198e778c5233e38f017b84942a0489501d48165aefb49bec560f41c4c4265fe", "inline:attic-partition-void"],
-  ["0eacb329728b9001ed1d3726bf3087fc4edbd1e83805d81bf27eccd0518c4c9b", "inline:attic-partly-covered"],
+  ["0998538752352ea47a2549b36c81c08ba4f44c8d32ca5427232fb39c5944319a", "inline:attic-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 0eacb329)
   ["567e576aa245e8d46edff5edce0abbf72c45ed2a825379a8b7fcd071f69cb744", "inline:woflv-no-use"],
   ["61ac5774d8008bfca6e3dfbc4c30ae1f505f17a1c54f1bfd38f72603379badf3", "inline:woflv-storage"],
   ["c33adbc037203fc63077ab6d5416d366ae67283f50723c4a3da073c7e10740ab", "inline:woflv-terrace"],
@@ -124,7 +124,7 @@ const BASELINE: [string, string][] = [
   ["0b0bf8f793901196cd243f2c61811d6c8e909745f954b58fa63e02e367553ea5", "inline:woflv-attic-before"],
   ["90ccad8b6f8cc595eb3248f875fd0a0bc9c9fbf694fa865317724fa25289a34e", "inline:woflv-attic-after"],
   ["08a9d5d04d7724d6a14437bbebfb8ef4ce9f6a7c2d120d21ba407d2447676a13", "inline:woflv-partition"],
-  ["400dc8d3c8164afcb1c80949f9ca20e215cc08613f6a5d0e266eb34dbd90e353", "inline:woflv-partly-covered"],
+  ["2728dbbf5dce66a3d20cccdffccfaf52deee117023470477b431be969d53c3ac", "inline:woflv-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 400dc8d3)
   ["718e92032c611796a6ea08ae59c187a3174828be05c1f321ef9d962ff5026c3a", "inline:woflv-round-room"],
   ["cda1c483c76334a58bd5cd7d8ea129d8eeb765eb197f82c164452b7f544f9f85", "inline:woflv-overlap"],
   ["b66b55a58e2f9e53dc4b8b3a10bc7ef4e00f2b7c7279e636ffb1f3a56e8ce13e", "inline:woflv-lift"],

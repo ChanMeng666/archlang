@@ -59,26 +59,26 @@ const BASELINE: [string, string][] = [
   ["fdcaf7c6732040a44ffb32ef591e4fe5404af82a4fda41f8263ca66ac54f3e30", "examples/sheet-notes.arch"],
   ["801ad2e1649925be60fa04c8a80d3c028c4eaaa7d06cd2551726c9916d86d03f", "examples/studio.arch"],
   ["d71f0b08a0d0756d089dcda5d26ab11511f2b8ac167907615a0de77217344839", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was c3ce52b7)
-  ["08dad9b0bd38d01f5992975fba72db495b1bbc24d7d1fb1ca060a073e259967e", "examples/themed.arch"],
+  ["db40e2889ad760277e0cd5af7446f1c66bb5a1ceb8c81b99e0cc9273c3ff359b", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 08dad9b0)
   ["734bc34c4508bf0a31866bfcee55e16079bdd4ecbc30d291ff9f81a7cdc2a3a8", "examples/tiny-house.arch"], // RM9.438: example source edited (was 4de50ecb)
   ["7ee57d72949aa420b79e966f7198dbdada7a6a8aa432ba2ff1668e534ea4929c", "examples/townhouse.arch"],
   ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
   ["492ef9efd96a64edb32065e412f2bb84a1d2f4557bf2a7be66b4b4fbd18948dc", "examples/turning-stair.arch"],
   ["3a50d7b870612531d55fd208c7311581ec55c8a8e45e2071d6e49deddb85afda", "examples/two-bed.arch"],
   ["c1d1f3f0eabacf2d4b0546c9770e7146f1f8f530824197f9ec13a2c77a30c874", "examples/two-storey.arch"], // RM9.438: example source edited (was e97dc128)
-  ["8118cf9a4259fd0ec8fdfb996b9d2399c42572a836397eef8f0a470d3c2109f7", "inline:gable"],
-  ["82e39d459d03629c03641de2293c040eb7135e14a9356c7df106cc623ef53381", "inline:gable-lined"],
-  ["65005eb89a1558dcdbbc8a8634736cc18490586869f123a0b2c390ed742cd3a3", "inline:gable-collar"],
-  ["44020f4b11b3bd0a2f065a239dcfa81459bb1e078f1b69fea67f791ad824d94f", "inline:gable-sides"],
+  ["4f16e495fcd9f483f4e6bc1e7d27d1962141d440b1fc264216930731e3257771", "inline:gable"], // RM1.5b: a printed negative half rounds away from zero (was 8118cf9a)
+  ["0fd353b5878d7de0e38e9194719d9c405c41f327ddf32192653cf847ecf14496", "inline:gable-lined"], // RM1.5b: a printed negative half rounds away from zero (was 82e39d45)
+  ["d215d7ac9be87a40177fd94f9a0e9f9aaa8d1077480d04ab38816590a1abc47d", "inline:gable-collar"], // RM1.5b: a printed negative half rounds away from zero (was 65005eb8)
+  ["55a5033ff36c7b7694f55da214289655f4f94bd789e127b0b75cb444b6b47323", "inline:gable-sides"], // RM1.5b: a printed negative half rounds away from zero (was 44020f4b)
   ["eb0851c9edf310a81d0affd68569a1c83b0db1b19f3ac8e9c0d83ea732a6280b", "inline:gable-polygon-status"],
-  ["9452867e737d4d3d09033a2fd2573967e94f379114b191f701b8745a2060825e", "inline:mono"],
-  ["da06417114d1d14cc69612497aa921ba9e8e476245ebec0f80d37efe50a40eb9", "inline:edges"],
-  ["305cdba3b5afd3055df639b5d4f6f2c20270f6eeb6b6c18833292187e9288383", "inline:gable-window"],
-  ["ca3e624ee60abbd1f845d14f331a828e97dbb360cd9c96569d6a998efc40d6da", "inline:wing"],
-  ["3d5f7216a3ce0a1af54c37c79818199cb1db7eeb0fb2d5487ab8ea01d4c07446", "inline:attic-above"],
-  ["ef2103ead25afa047a10f2754ebef4b9aea2506bf1e43bf2ca873669a0765f8e", "inline:dormer-as-a-name"],
-  ["80ea0fb33cf1dd03bfeb386e580f4677f29c6199c0533be7b3400ffb37f83863", "inline:dormer-reassigned-after-roof"],
-  ["9bb4d318e2f9e7f93a724bae1d6d5568e39c8f440e50b4221f5cb8d3205abff8", "inline:dormer-called-after-roof"],
+  ["870af4787092f96871151b93f42c0299c8310ad795ad5eff80530bd6dbbb0964", "inline:mono"], // RM1.5b: a printed negative half rounds away from zero (was 9452867e)
+  ["c0202d68da982c78a94b2da705ca1ceeb0968c380a93287ed9b8161be32c6c45", "inline:edges"], // RM1.5b: a printed negative half rounds away from zero (was da064171)
+  ["492199383ef102495a0df21038f4ef1d96c6b22fb472bf3b515a4dc04cfa32b6", "inline:gable-window"], // RM1.5b: a printed negative half rounds away from zero (was 305cdba3)
+  ["e3f9cd5a9a43ec65ab5d7e96ba1270159436fc7035b2a0225b119db538670baa", "inline:wing"], // RM1.5b: a printed negative half rounds away from zero (was ca3e624e)
+  ["2c091edafca4cf0d452c45221306aa47bd90431df2e550a0c31b4d67b855b0ea", "inline:attic-above"], // RM1.5b: a printed negative half rounds away from zero (was 3d5f7216)
+  ["0f254046f884524ae36f3ac977a31b55ee470deca30d8be1d229c41984562f61", "inline:dormer-as-a-name"], // RM1.5b: a printed negative half rounds away from zero (was ef2103ea)
+  ["b74d2c88fb1e1b78bd8d7d8eba73fcb169c7700851d07175021b33f5b1bb74ba", "inline:dormer-reassigned-after-roof"], // RM1.5b: a printed negative half rounds away from zero (was 80ea0fb3)
+  ["c385834d982bfba2ed0fd4777ae998c1aabbc4c61d6666dac369eff4c09937e0", "inline:dormer-called-after-roof"], // RM1.5b: a printed negative half rounds away from zero (was 9bb4d318)
   ["e916693318a13128918ce9338bd26394309ad920968ebbb8d96be3798d00ad9b", "inline:malformed-after-gable"],
   ["c916fb08f3467dbab72bf3fa1c02e20f30681c089b6df1c03a25d1e6bbe55af7", "inline:malformed-after-side"],
 ];

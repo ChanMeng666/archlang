@@ -74,7 +74,7 @@ const BASELINE: [string, string][] = [
   ["f7d33bbf1ac1341419cbccb27f7eb4798bd396060e2ccc5e4cc690ee499cb891", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 9d92daa8)
   ["03f19e6ed9c1fd9d10415ce677a22736fcdb24721db261a0772b8931c855989b", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
-  ["80728759bccb1f2ca7066080cbf1c57b3aebd30e69410351e2df40e582d1609a", "examples/themed.arch"],
+  ["90c98e7dc3951ba90eba8a8d88d0e9968c03c7507d10dc8d8bc7a3d448f620a4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 80728759)
   // RM9.299: fridge redrawn (was 0accdf67)
   ["ec10f5de8b75384742e2c6c9c64fa38a7cb15bca9d109a4daadbcd0347dc4365", "examples/tiny-house.arch"], // RM9.438: example source edited (was d508c37f)
   // RM9.299: fridge redrawn (was 8f91b7a5)

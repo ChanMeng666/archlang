@@ -172,7 +172,7 @@ const PINNED: [string, string][] = [
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
   ["examples/terrace-row.arch", "bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd)
-  ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
+  ["examples/themed.arch", "37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4"], // RM1.5b: a printed negative half rounds away from zero (was b560bb35)
   // RM9.299: fridge redrawn (was e3b75eb1)
   ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
@@ -189,7 +189,7 @@ const PINNED: [string, string][] = [
     "test/fixtures/corner-window/corner-window.arch",
     "134a5edba3bb9b7091a4fcedd9be36279f8d1320cd9ec2a772a15f6ea204a20d",
   ],
-  ["test/fixtures/dense-bays.arch", "a4a7b007c232ef42667a781ebf313e013320275a4757a757b45c1bc520afa173"],
+  ["test/fixtures/dense-bays.arch", "a480ceb01c4bbc11e70294fb23aee21882985e8c1b669c0fae1d814c7f7eae94"], // RM1.5b: a printed negative half rounds away from zero (was a4a7b007)
   // RM9.299: fridge redrawn (was 25edd3ce)
   ["test/fixtures/dense-office.arch", "e13a79fe567db37046aeb1459bf6a10d463573e0e4e5e9a903c857c1480765a4"],
   ["test/fixtures/diff-a.arch", "4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702"],
@@ -210,13 +210,13 @@ const PINNED: [string, string][] = [
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
   ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
   ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134"],
-  ["test/fixtures/slab-clear/levels.arch", "86961eef77df1f470d139fd310208c676224176e96e25ebda65231677a24a2f8"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "f62dd4525ab22f1bfd83d854b8ff8de590509c6ea03df85466269091e29fe07e"], // RM1.5b: a printed negative half rounds away from zero (was 31fdd59a)
+  ["test/fixtures/slab-clear/levels.arch", "301bede0c0e5a782c2e66b59ec2681d580cf28a638106470b6b2befe860f715a"], // RM1.5b: a printed negative half rounds away from zero (was 86961eef)
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
   ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "5654674bdec5df43b945cb89c0bfdd99b6dc6e64ee235ad976927d53c0ee9a5e"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492"], // RM1.5b: a printed negative half rounds away from zero (was 5654674b)
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
@@ -234,7 +234,7 @@ const PINNED: [string, string][] = [
   ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "1e494d56415368ae52a4ee6a5620d6d29671a79484803feafe692f35450047de",
+    "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3", // RM1.5b: a printed negative half rounds away from zero (was 1e494d56)
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"],
   ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
@@ -247,13 +247,13 @@ const PINNED: [string, string][] = [
   // RM9.299: fridge redrawn (was f33d2325)
   ["test/recovery-corpus/studio.arch", "5e572408630ff6ae2211ebb78f164d8f5aada472a62db50c67490558412e5547"], // RM9.551: lint hints name a change that was tried (was 28b186d2). RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
   // RM9.299: fridge redrawn (was e675c101)
-  ["test/recovery-corpus/terrace-row.arch", "02ae53077a7ee271dbd22c7de26bac5bf8155527670563a9ab9385f35a34912f"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
+  ["test/recovery-corpus/terrace-row.arch", "673d162a4313452a0327235e5da48b78cf77f26c2523b07becb10d607b79c7d1"], // RM1.5b: a printed negative half rounds away from zero (was 02ae5307). RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
   ["test/recovery-corpus/two-storey.arch", "64704cb678fd6193b81215ec080ac8a5c5337f9a1cf1774bfb4fde911be8b7cb"], // RM9.438: the suggested shower stands clear of the basin (was 367887b6)
   ["eval/goldens/accessible-bath.arch", "c452bc67828c096a39d7bb8402e03f6e464936c9b8eb5eb696fcc860fad284c4"],
-  ["eval/goldens/accessible-flat.arch", "90fe151efd6e436f2acb7c809e3ef408bc81a55f6497e45e9adc0d087ad629b9"],
+  ["eval/goldens/accessible-flat.arch", "85b88928c6ef7c3f1ae2cdd974f7854f6d824b48b16bef438cde3cc862b1bf6d"], // RM1.5b: a printed negative half rounds away from zero (was 90fe151e)
   ["eval/goldens/against-wall-bath.arch", "0beb00aa8d53097b094015641cf405ffc51906c0d8e73ffed9ca0d0d53cdb591"],
-  ["eval/goldens/anchor-furniture.arch", "d0cdcc6424ae2919c8b662dbe1e8331ec6326aa218f126df7dffde2d2e51085f"],
+  ["eval/goldens/anchor-furniture.arch", "862dfa7d543af28ec851022ebc58e4ccbc6051850d99435d5ddbb4b407b23b8a"], // RM1.5b: a printed negative half rounds away from zero (was d0cdcc64)
   ["eval/goldens/attach-openings.arch", "617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864"],
   ["eval/goldens/bungalow.arch", "2dd3b1c94834fe56f913b8d569de45d9c535352989f0be2b1d2ec5c0c7542916"],
   ["eval/goldens/compact-studio.arch", "5d7e60b1763fd345f349cd2686414b4c6caa3ae553932d066735e48a6e642767"], // RM9.551: lint hints name a change that was tried (was a7ccfca0)
@@ -277,7 +277,7 @@ const PINNED: [string, string][] = [
   ["eval/goldens/strip-attach-clean.arch", "8c2005bcb8f883157bba82d621c2289f3bd515123406351cab46c4380e2eb003"],
   ["eval/goldens/strip-corridor.arch", "96e675ed7af30b91846458e7827eea187198ff48c02e318a8571bc1472492088"],
   // RM9.299: fridge redrawn (was 627e3d8e)
-  ["eval/goldens/three-bed-2bath.arch", "0c979d3ca82b763c47b76ac9e3a989127daf13b7bd281d4c951dd5b5dd7e5829"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
+  ["eval/goldens/three-bed-2bath.arch", "7f08a6b51413a3d062894cd495c67dfe3abbce412f783f269cf7ad7d0f29b9a7"], // RM1.5b: a printed negative half rounds away from zero (was 0c979d3c). RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
   ["eval/goldens/two-bath-flat.arch", "931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91"],
   ["eval/goldens/two-bed-hall.arch", "cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53"],
   ["eval/faults/blocked-doorway.arch", "a7e55e7886860c7dc5fd7138fe0cb19152346c64c9584ac895f73d330ff62e56"], // RM9.551: lint hints name a change that was tried (was b76de272). RM9.552: door hints offer only what fits (was 9b28603c).
@@ -288,7 +288,7 @@ const PINNED: [string, string][] = [
   ["eval/faults/off-wall-window.arch", "d7d4661ff74975a2165205c68bc0d9f10d8e7ead04c17322e2674408cd84caae"],
   [
     "eval/fidelity-plans/capped-wet-room.laundered.arch",
-    "b480ecc659976def17ccf14804c0450803be412024cbe43efab90f00c19093e6", // RM9.552: door hints offer only what fits (was 7c298139).
+    "3440cb9bb4c0f1eaa0eca42eb2b49db9f0dc51d9d6cdca54ba4f48d3e9556c09", // RM1.5b: a printed negative half rounds away from zero (was b480ecc6). RM9.552: door hints offer only what fits (was 7c298139).
   ],
   [
     "eval/fidelity-plans/four-bed-cap.laundered.arch",
@@ -322,12 +322,12 @@ const PINNED: [string, string][] = [
     "eval/fidelity-plans/wide-doorways.laundered.arch",
     "3402f681ffa3c1539560e5264060501a1b581b3aedb320b17ee02ccbe900f23c",
   ],
-  ["circles-2", "e953a7890d6786436c1ec4ac0d11c229b8411b3d58e65ceaf9cba1dbe59b45f7"],
-  ["circles-20", "4adea4f55aea77c0eccd975148a8827fac532e9b42b24793f25e47a14343f8f2"],
-  ["circles-60", "d4ee4cd4a8670c95c446cf0b0d44f2e00b0941fd605f9a33f3131798c36e95e2"],
-  ["rows-10", "351b4b3efd227fdd6c4f1ea5377b097e8c781d29bb188ae1b977ceeae5b7be04"],
-  ["rows-60", "ba30937263181a82015b7647b5eef1d16fa37c6d294750ad6b7a709c0e4103b6"],
-  ["rows-150", "981b3e87ded397119a6cf15b057298137ab85ed835e375443130bbd6dfe3282f"],
+  ["circles-2", "22eb114953def796ef185a43abeccad84b975a2aefea895b1b28fb92845dce41"], // RM1.5b: a printed negative half rounds away from zero (was e953a789)
+  ["circles-20", "9421ae0cabfddf3228952b18a4dd902b6cb572fc222547d15d8d5e868cd98423"], // RM1.5b: a printed negative half rounds away from zero (was 4adea4f5)
+  ["circles-60", "d5ce1ac5e21ca95d25d34afb711ee83919f30ee42fd9ccae335493e06048eeac"], // RM1.5b: a printed negative half rounds away from zero (was d4ee4cd4)
+  ["rows-10", "bf13d12a55826552b49ab346d256b5b0cdf99ab6e9a055dfec00aeaef02439d5"], // RM1.5b: a printed negative half rounds away from zero (was 351b4b3e)
+  ["rows-60", "a8e5e7ef8e8c7f6a3c80ed3f03b24b7fbb89753543627ca46f48fa98eda973ed"], // RM1.5b: a printed negative half rounds away from zero (was ba309372)
+  ["rows-150", "f08e62e6c34c30c1e7baac6c410e27b1bdf837cf7dc6bcc5e9db719910a4d627"], // RM1.5b: a printed negative half rounds away from zero (was 981b3e87)
 ];
 
 /** The steps `W_BOUNDARY_NO_WALL` alone notes over every storey of `src`, as `lint()` runs it. */

@@ -195,7 +195,7 @@ const BASELINE: [string, string, string][] = [
     "96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added)
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
-    "924a6a289987cd5742edbddabd81e7306579b04a4e9a4b1b1b8a5512ad7f26f3", // SR7.73: lounger drawn along its length (was 95c0d952); CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
+    "a907639c44860ea6d78517f9bf66083333447a9e0028440e6fd56c9ad4a54d9b", // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was 924a6a28). SR7.73: lounger drawn along its length (was 95c0d952); CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
     "examples/hillside-villa.arch",
   ],
   [
@@ -448,7 +448,7 @@ const BASELINE: [string, string, string][] = [
     "examples/terrace-row.arch",
   ],
   [
-    "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", // net room stamps and basis note (was cd70df9b)
+    "37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4", // RM1.5b: a printed negative half rounds away from zero (was b560bb35). net room stamps and basis note (was cd70df9b)
     "2f0d2f5cfc6554329a83ecb771ca74b3f5003b8e2a740a90afcd45acbe2a4ccb",
     "examples/themed.arch",
   ],

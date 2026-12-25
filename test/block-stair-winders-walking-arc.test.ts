@@ -294,7 +294,7 @@ const LAW: [string, string, string][] = [
   ],
   [
     "7a52f23f67d5478198c7f45cd5d66a05073800c7be46646d329e55fc0a65540e",
-    "3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa", // net room stamps and basis note (was e513ae9e)
+    "960901cc0b9e25a9d1101e76781d209b16151fbd628d680af055c54f63d0495a", // RM1.5b: a printed negative half rounds away from zero (was 3810150e). net room stamps and basis note (was e513ae9e)
     "quarter-turn winders 4 placed rotate 90",
   ],
   [

@@ -89,7 +89,7 @@ const BASELINE: [string, string][] = [
   ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 84613296)
   ["bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd)
-  ["b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", "examples/themed.arch"],
+  ["37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was b560bb35)
   // RM9.299: fridge redrawn (was e3b75eb1)
   ["cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b", "examples/tiny-house.arch"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
@@ -101,7 +101,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was b021c696)
   ["e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", "examples/two-storey.arch"], // RM9.438: example source edited (was 626ffd42)
   ["e5413e84aa63c666a9a421ea15243601d87c41670692837c15aea2c5c0f99c94", "inline:two-rooms"],
-  ["d63af7d699b1fd987cc43d1771c8a4a0ac8770b18caaf28348150fee3306e81f", "inline:older-floor-words"],
+  ["f37d57ccf9626384bf4c96aa4b407b70904c26074e6cce220a41f5410ea312e3", "inline:older-floor-words"], // RM1.5b: a printed negative half rounds away from zero (was d63af7d6)
   ["a23bc33cffc4a97ada56a9487bf85009a013c5b080ae322b22fb8ab80016e711", "inline:bare-boards-word"],
   ["61b275264f748c98b69b361f718e82403e02d1851d002e55352fd4a5b5a5539a", "inline:strip-and-component"],
 ];

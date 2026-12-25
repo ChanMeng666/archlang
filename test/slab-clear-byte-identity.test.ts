@@ -158,7 +158,7 @@ const BASELINE: [string, string][] = [
   ["a93e91bcd9d1e038e2b8bc80c122e1614cdb374d18a2dc1dc93a69f523769933", "examples/sheet-notes.arch"], // issued sheet note (was c7627dfe); net room stamps and basis note (was 43c61dc1); SR7.37 (was 76ddb8d1; tag fill)
   ["b9f84bf01d0d64f85138becaf24b7835fdb50f24c5612d535edf0652d17e82ab", "examples/studio.arch"], // RM9.299: fridge redrawn (was 7359251f). net room stamps and basis note (was c17a9171); CV11-examples (was f6a6a81f): example source edited (hob landings added)
   ["2658011991662eec850355970e31835af753364cf23f507c94473107c0bdddfd", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 053446cf). RM9.299: fridge redrawn (was 20556d68). Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
-  ["52ec13a331464dc6998f68d97bec08734472fcd1fa683eb2cd348133eebee685", "examples/themed.arch"], // net room stamps and basis note (was 267462f9)
+  ["1b3933fd924fff81ac68fc2ac114466c6981bc3e967ed387d5c10a0f43e6baf3", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 52ec13a3). net room stamps and basis note (was 267462f9)
   ["86bcabfca8b0dc3184829bec2988fafa13295b96b5cc329bd956b8418c8563f3", "examples/tiny-house.arch"], // RM9.551: lint hints name a change that was tried (was 049e3181). RM9.438: example source edited (was d77d9be9). RM9.299: fridge redrawn (was 2a4d4076). net room stamps and basis note (was d0ad42cc); CV11-examples (was 1a78c553): example source edited (hob landings added)
   ["0026d612b1b0822cb2a0643a5e9f0745983968e28083f4b8637362e786476adf", "examples/townhouse.arch"], // RM9.299: fridge redrawn (was ecbc5cdc). net room stamps and basis note (was 1d5f94ff); SR7.38 (was f9e48eb8; thickness figure outside its unchained wall); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543); CV11-examples (was a45a94df): example source edited (hob landings added)
   ["df0b3f7eb8cccfb8040446ee66b4c6c3f3ff7c8f468a9443f736bd8626b42cbd", "examples/transit-hall.arch"], // RM9.469: overlay walk goes round columns (was b7518959). net room stamps and basis note (was 0fd9ba46)
@@ -166,7 +166,7 @@ const BASELINE: [string, string][] = [
   ["bd07f61587c0732b6f17146fde657295d42874981efb5a2f35ed185c0f682aeb", "examples/two-storey.arch"], // RM9.438: example source edited (was 7d755c1b). RM9.299: fridge redrawn (was a54c3c03). net room stamps and basis note (was 3360d2ba); RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
   ["ad992d7eb3dfdc3c744a86bf1ffa0cb6002f769b4aded17b30a3fd381d0c431c", "test/fixtures/axes-grid.arch"], // net room stamps and basis note (was 429d048d)
   ["484f29490a0578de66b58f15917dc04db0c1b0cf3658f5b9af628536278238dc", "test/fixtures/chain30.arch"], // net room stamps and basis note (was 8b201a10)
-  ["2e5eee6bab23f2d6e4d9719af5516e7cbf29359e7477b9c7d019052d5a8b5711", "test/fixtures/dense-bays.arch"], // net room stamps and basis note (was c08051d0)
+  ["4581f4eda2b56eee1d8a54e11dccdd2acbf41726ca703b488b2d822b2ffdb54c", "test/fixtures/dense-bays.arch"], // RM1.5b: a printed negative half rounds away from zero (was 2e5eee6b). net room stamps and basis note (was c08051d0)
   ["840499cc7970e56b6b061957ebcc8b36938290183968cecb23b3d6f9ecc66bdd", "test/fixtures/dense-office.arch"], // RM9.552: door hints offer only what fits (was d418481d). RM9.496: swing gap wording and width at equality (was fa08b517). RM9.299: fridge redrawn (was ad03c1bd). Net stamp precision (was 0f23e119). single rounding of room stamps (was ad03c1bd); net room stamps and basis note (was f7474de3); SR.15 (was de027848); AL6: a new row; E.18 (was d3a5dfbb), see ./byte-identity-baseline.ts
   ["972d331e72d6c2d860db4a519d653396f11f52bd134ce013674a36999efed0c2", "test/fixtures/diff-a.arch"], // net room stamps and basis note (was b9215930)
   ["60edbae2901950bc3787c30e1340fe1d74a1371e8fa8c36ca86245feb897a29a", "test/fixtures/diff-b.arch"], // net room stamps and basis note (was cc20d682)
@@ -185,16 +185,16 @@ const BASELINE: [string, string][] = [
   ["fbe184d85f54977318950be02730b8885bfa372573db9943da68026051bf6eef", "test/walls-from-rooms/studio.arch"], // RM9.299: fridge redrawn (was 63266c3e). net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
   ["39d6ab77c32a6bd3fe43e66442ed269cefa42d141d424d7c6b2b802047efdd62", "test/walls-from-rooms/two-bed.arch"], // RM9.496: 150 mm gap clears the bed (was 424367cd). RM9.299: fridge redrawn (was fbd89ca4). net room stamps and basis note (was f904d9fa); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
   [
-    "87cfb281d3239b9bf6497bc56157a193a5d257f8c196a25628cb21102b39f8b2", // net room stamps and basis note (was ef6b4cf5)
+    "6a6e6501730978f54f0712034aea5cc44371ca197c1d25173ab21d4e9ee3968b", // RM1.5b: a printed negative half rounds away from zero (was 87cfb281). net room stamps and basis note (was ef6b4cf5)
     "test/walls-from-rooms/widen-after-authored.arch",
   ],
   ["45bd75bcbe01752b8700914848d864571485c6441b8762e50790b5ee33e5e234", "test/walls-from-rooms/widen.arch"], // net room stamps and basis note (was 218c72e6)
   ["fbe184d85f54977318950be02730b8885bfa372573db9943da68026051bf6eef", "plans:studio-twin"], // RM9.299: fridge redrawn (was 63266c3e). net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
   ["39d6ab77c32a6bd3fe43e66442ed269cefa42d141d424d7c6b2b802047efdd62", "plans:two-bed-twin"], // RM9.496: 150 mm gap clears the bed (was 424367cd). RM9.299: fridge redrawn (was fbd89ca4). net room stamps and basis note (was f904d9fa); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added)
   ["45bd75bcbe01752b8700914848d864571485c6441b8762e50790b5ee33e5e234", "plans:widen-4000"], // net room stamps and basis note (was 218c72e6)
-  ["0d58002348205dd1eb46b080d7d7ebc52ee898faaf1722a09b3c836c3abcadbf", "plans:widen-4500"], // net room stamps and basis note (was f472897e)
+  ["b4c7ce43237fad550d4e8f685371889d81ccc8dc0b68a3e01c80f602223075db", "plans:widen-4500"], // RM1.5b: a printed negative half rounds away from zero (was 0d580023). net room stamps and basis note (was f472897e)
   ["117d128afd99bd70a3db686d3e71e0f63a6af1c2cf187316a54fc914c8a76554", "plans:courtyard"], // net room stamps and basis note (was 0270eae7); CV-F1 (was ebc0bb54): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["b0ac65fd7b38431d787c0898fa41867691c8c277e2760f4601861c1a292f910c", "plans:void-hole"], // net room stamps and basis note (was cfff7f7e); CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
+  ["b3bc0290ed89ed5feb77ae3f48cd21c97a3906b31e82a16c25b617496ac7f0da", "plans:void-hole"], // RM1.5b: a printed negative half rounds away from zero (was b0ac65fd). net room stamps and basis note (was cfff7f7e); CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["d9207297063971502576c2960bfe1bd67c2498e53f140fb46c2633fb75118ce4", "plans:instances"], // net room stamps and basis note (was 01402210)
   ["26f560b6dbd1ba222126af864802f2c45a0f36c6a6f55223a131a076579613ac", "plans:coexist"], // net room stamps and basis note (was 27fd4888)
   ["7be9dcaea4b587b54406854ef539cadc05716ccb4433818abac8a9b4ba18815d", "plans:refused"], // AF7 (RM-D69): only added related notes (was f48b445c, AF7_MAIN)
@@ -226,11 +226,11 @@ const BASELINE: [string, string][] = [
     "test/defect-corpus/stair-safety/foot-against-partition.clean.arch",
   ],
   [
-    "d52316ba33bf1ef0c0c31aaefc9dd5d5fac2c04cdcfe965a0932bb12c32767b8", // net room stamps and basis note (was eb907cc8)
+    "03eff972aef0a7045ee43e49e759c4cd65a981ebce16de9a1f8854c2b8a0db4e", // RM1.5b: a printed negative half rounds away from zero (was d52316ba). net room stamps and basis note (was eb907cc8)
     "test/defect-corpus/stair-safety/furniture-on-flight.arch",
   ],
   [
-    "ab07102216010136ffa3d0a92cd8419fc6b5c2e617d6cdda855a26963acea0d2", // net room stamps and basis note (was 3da79477)
+    "0108e7f411e6cabee8656d4625bb1e1449f98d9e7062938d139035f831d450a4", // RM1.5b: a printed negative half rounds away from zero (was ab071022). net room stamps and basis note (was 3da79477)
     "test/defect-corpus/stair-safety/furniture-on-flight.clean.arch",
   ],
   [
@@ -298,15 +298,15 @@ const BASELINE: [string, string][] = [
     "42cc422613651bb2b1f2259290c5cdccb0a75c41aed54eafd2fed8ccb04cbbe3", // net room stamps and basis note (was ef258a64); RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: the twin draws its void as the stairwell (was 4d4bfb32)
     "test/defect-corpus/stair-safety/void-at-stair-head.clean.arch",
   ],
-  ["138b1424dd114d97559f8e5411116135b36771e1cb69d9ff851ffb6fed548379", "inline:stair-words-as-names"], // net room stamps and basis note (was 80338256)
+  ["1caace9032859e51ae98a6b7d186172286c83bf7cd93cc08a47c6e0e294196df", "inline:stair-words-as-names"], // RM1.5b: a printed negative half rounds away from zero (was 138b1424). net room stamps and basis note (was 80338256)
   ["59b967d7a5281e4e5faaf9e88c5bb2360aa843a6028c783683350db33970d2a7", "inline:stair-square-and-narrow"], // net room stamps and basis note (was f1497554)
-  ["d6da2b3d7ce87c801644b003642e0f631c490637ce9ed6199454a84362e7ed7d", "inline:stair-placed"], // net room stamps and basis note (was 0ba94606)
+  ["374d8f6f1a69c61107a013ede2869ba439a9433a529b5c86632d9276cce3c97a", "inline:stair-placed"], // RM1.5b: a printed negative half rounds away from zero (was d6da2b3d). net room stamps and basis note (was 0ba94606)
   ["298ac64d73eb203b13043aec78d1a876a9805608288a0567d6f995d4c2ab85dc", "inline:stair-arrival"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 7fd37f87). net room stamps and basis note (was 0bb5e184); RM1.2a, see ./byte-identity-baseline.ts; RM1.2a review, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 802586e9); ARC2c: its stair messages name the storey once (was 68d65af3); RM9.532: the lift, 400 mm off the wall below it, is stepped out of upwards, so on levels 2 and 3 it is the nearest shaft and the walk is 1900 mm, not 3500 (was baa2327f)
   ["e6eed958e1d4cea68f7981fce9964af4b5a26fa3d09ad3eafebb0992ce5cb727", "inline:stair-refusals"],
   ["1e9d114fa6522be3335f490693d677a052fc7363fd0bbc2b07b2f0849fe16494", "inline:stair-parse-refusals"], // AF4 (was 57879436): its `E_PARSE` now says what the parser expected at the token it stopped at (`expected`); SVG, lint() and every other key are unchanged, and deleting that key gives 57879436
-  ["6820aadc5e476da26545253faf6980120e4d8d4815f57bf9481df8c41fec7e84", "inline:slab-clear-words-as-names"], // net room stamps and basis note (was 4ccf78bc); AF7 (RM-D69): only added related notes (was 7fa38724, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was c4b331d1)
-  ["96d5b8a7e27d18dc6082e2d3c15a1cd118a52b90d732ce6e95e86ab0b6ef00fa", "inline:section-words-as-names"], // net room stamps and basis note (was 6852f6ab); RM9.2, see ./byte-identity-baseline.ts; AF7 (RM-D69): only added related notes (was 9dd46925, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 315f3973)
-  ["89bd8b1ed59a7b98cdbdb80c3d62cd6e83faf8bba18ac359a45c5e83eb52f5e6", "inline:slab-clear-macro-after-height"], // net room stamps and basis note (was a99e77bd)
+  ["d29d218167439ca9340489af634071a119583af6ffb6d0946c415b7369113ed6", "inline:slab-clear-words-as-names"], // RM1.5b: a printed negative half rounds away from zero (was 6820aadc). net room stamps and basis note (was 4ccf78bc); AF7 (RM-D69): only added related notes (was 7fa38724, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was c4b331d1)
+  ["b81173cecd6a5a756f5d6412d5120c793ec3649080744db58d9753cf721ef5bf", "inline:section-words-as-names"], // RM1.5b: a printed negative half rounds away from zero (was 96d5b8a7). net room stamps and basis note (was 6852f6ab); RM9.2, see ./byte-identity-baseline.ts; AF7 (RM-D69): only added related notes (was 9dd46925, AF7_MAIN) · RM9.67: overlapping rooms counted once in totals (was 315f3973)
+  ["add391e9b3d677a57a4d9eacadefccffad42c199952d4950e3c4d3be6cbda399", "inline:slab-clear-macro-after-height"], // RM1.5b: a printed negative half rounds away from zero (was 89bd8b1e). net room stamps and basis note (was a99e77bd)
   ["aacc01a00794022fffdd098073e0e038d32205bf520f3ed57c4490d8cdc0b414", "inline:slab-clear-storeys-without"], // net room stamps and basis note (was d1e9abba); RM9.2, see ./byte-identity-baseline.ts
 ];
 
@@ -318,13 +318,13 @@ const AF7_MAIN: [string, string, string?][] = [
   ["plans:refused", "f48b445c3d8f3499ece29b70d20c50207c34adc80e430edccc3d9f6cd36eb114"],
   [
     "inline:slab-clear-words-as-names",
-    "92f46fcab59849cb5691470e164b7e68a8d4597e8382db35c64166267ae3a7b2",
-    "ca1983c2a697d1e4944d1458791d152642675df1e376fdd7932a248b813ba9e5",
+    "445df566bc1b99dee52685bf8c5cfed9d5b50107f403e7a0271d88757f7d031e", // RM1.5b: a printed negative half rounds away from zero (was 92f46fca)
+    "9ad96a67e192a29cc431923c54be7e0fa642091820b35684de6377e3fbe03550", // RM1.5b: a printed negative half rounds away from zero (was ca1983c2)
   ], // net room stamps and basis note (was 7fa38724) · RM9.67: overlapping rooms counted once in totals (was ca1983c2)
   [
     "inline:section-words-as-names",
-    "6fec1ebb50bb21ee881b9d4d2c1f8a4eb31518dc3b87f3d47bde7059bd0436a3",
-    "834008d68289f7c97c693cb9e28bd2a2e52998aadd5b45b681264ca640323a19",
+    "6263888618ee771c63504aad6901b756d71bbceea1467bdafaa0736983181ce8", // RM1.5b: a printed negative half rounds away from zero (was 6fec1ebb)
+    "8dff3a51d1be3a178aa1d015fcac9213daa7982113c9cb7853361c81f929638d", // RM1.5b: a printed negative half rounds away from zero (was 834008d6)
   ], // net room stamps and basis note (was 9dd46925) · RM9.67: overlapping rooms counted once in totals (was 834008d6)
 ];
 

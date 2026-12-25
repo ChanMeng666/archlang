@@ -116,7 +116,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
   ["examples/terrace-row.arch", "99b969edc9de0afdb3b23e1c4f12e678b5ef2694d8f795ba5bbbe4272803c3f8"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
-  ["examples/themed.arch", "d600121358622a6947785213717942a8d2dc22cc0bf1fb584458041e00828605"],
+  ["examples/themed.arch", "59c294183ce8c335be3e3cbebaad598b21bb1ee2d99e06b12fb376703bc66dc3"], // RM1.5b: a printed negative half rounds away from zero (was d6001213)
   // RM9.299: fridge redrawn (was 9e7f91ae) — lint work on the new marks 570 → 585
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 581 to 1052, for the index's columns (was ba0da526)
   ["examples/tiny-house.arch", "ea577d4e630ab6a4999cd11ff0447ee8c7bb8afa58ab87db9a51e15ead2dc87a"], // RM9.438: example source edited (was 5ae03abd)
@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   // RM9.485 (decision on #2299): only the analysis steps `lint()` notes, 1307 to 1757, for joining the two roofs (was 55d77ca2)
   // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 1757 to 2335, for the same comparison (was 7e4278a2)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2335 to 2386, for the index's columns (was 54713ebc)
-  ["inline:wing-attic", "04e77970b5249756356905dcc1a02bc963826b176fde26528ef4a57c0e2b8f8a"],
+  ["inline:wing-attic", "1990cebb33e94affddcaa214bc207ac30a7544acce9ef9f77bb1d8d5dce22211"], // RM1.5b: a printed negative half rounds away from zero (was 04e77970)
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],

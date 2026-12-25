@@ -74,7 +74,7 @@ const BASELINE: [string, string][] = [
   ["da5fcbd54df469db44fee9d28cd220d0d1295ce9dca08ff92a202bb413f8e2b2", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 9c1a09ed)
   ["cd71a04f1dbf7bb2d726e5b6a894eeaad03145bc23796ad25d530e8b8b87dce4", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 036bc363)
-  ["e2650d1ae0d2a7d9f73082f99377b8f9adf965a6ca1fb36415d205384d1a8190", "examples/themed.arch"],
+  ["325e87a2136e6c7ec5a62e026197bb088100a8d1a0aca74553464e224bb02098", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was e2650d1a)
   // RM9.299: fridge redrawn (was fbc79fae)
   ["28c6e60ebfc68af7bdd2f2b8e7c02385475c9f950ce916c99b3e383830c43a91", "examples/tiny-house.arch"], // RM9.438: example source edited (was 8a24f719)
   // RM9.299: fridge redrawn (was 83127768)
@@ -110,7 +110,7 @@ const BASELINE: [string, string][] = [
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-before"],
   ["a59352f5d0e9f71960c0cc0ca42b906d55c94fdced588d04343961f1efb5a6ef", "inline:attic-flat-2000"],
   ["06bc5ca1864f490a1372a33ef52b187b64f33563614619fe7da3497c41470d6e", "inline:attic-partition-void"],
-  ["5222d8222f5bd4819992235ab7764683918a6cb4d8de80beb516effb45e7ad43", "inline:attic-partly-covered"],
+  ["efc6a7cba3ce25d4d750867eea50cc466bde4c388160195b0b112d630156c0fc", "inline:attic-partly-covered"], // RM1.5b: a printed negative half rounds away from zero (was 5222d822)
 ];
 
 const ROWS = new Map(headroomLawRows(ROOT).map((r) => [r.name, r]));

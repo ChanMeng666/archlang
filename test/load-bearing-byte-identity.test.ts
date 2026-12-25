@@ -67,13 +67,13 @@ const BASELINE: [string, string][] = [
   ["examples/courtyard-house.arch", "8f4d344adb1126ebd2558ba7dcb2454bad530c6853e905c43a178bf99a846675"],
   ["examples/furnished-flat.arch", "b3c41458e096fcd6fe22aa0939b985d53697a86ed9c841743dc93638fe794934"],
   ["examples/gallery-l.arch", "aa8445999bd0cbfba387f9f9bf675efcf50669d709244d4c01da992547355cdf"],
-  ["examples/garden-house.arch", "4f274d932e7c8055088fcfb071df39e39b8c8e4c395e94c56a12a4a75ee52639"],
+  ["examples/garden-house.arch", "5948c56449908133af41a3f3f82dc70dccc5804c6454922b6b17cb2488ed10ca"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
   ["examples/garden-loft.arch", "19dbd5f08e074c6c27707e9b0640abad88c00a666258226c03728d6b7a008bd0"],
   ["examples/hexagon-pavilion.arch", "5567895998b29b518965dcc01ea48bdbd39b90febb9db2d07f5e2aa27faea57c"],
   ["examples/hillside-villa.arch", "96124579674c8c1f17ba7692ea902cdbb2e5c24a2aabc877e4201ff5c2f9d09d"],
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
   ["examples/knob-flat.arch", "6067e76cd3eef0a030030a72a8a0a1cb58dc05a8247c0d40c8110d67880ecbb0"],
-  ["examples/laneway-house.arch", "ddfbcd18771875add24d75df3dcd5c25aa263c379f8d42a72a8e00eab59168e9"],
+  ["examples/laneway-house.arch", "ee2ecc1cc59ec523b49352d9208405816379554193abcf8547aa266acf20feba"], // RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
   ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
   ["examples/lib/fixtures.arch", "3b769ae12daeb64e22a53f5bfa1d4fb54f2ea27027be94f45a6a0d1925ee0802"],
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
@@ -134,8 +134,8 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/row-houses.arch", "50db4aeb803635ee4ee8dff4d72600e1052389e1d2dddb62d57375e530172700"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
   ["examples/showcase/studio-office.arch", "213a135889afa1a10eccbae71c89936722bc6a76577991351dda454799bcc865"],
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
-  ["examples/terrace-row.arch", "a62dd144906d0c573f27c9dc7bfe5c4a3ee871e72b31951ab378bdd4bb4cb88e"],
-  ["examples/themed.arch", "0fcc4e60f18b018722cf002d252071ad686000e93c1a82c13cd6585640ba6eff"],
+  ["examples/terrace-row.arch", "01e4978e49a0f8e8ddc36a9d05f9b6408982c2c19c292ec689b2efa82df723aa"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
+  ["examples/themed.arch", "6577551e2fdb51b091041e47576c32fffbdf9ccae3f98dae58e293fdb69effea"], // RM1.5b: a printed negative half rounds away from zero (was 0fcc4e60)
   ["examples/tiny-house.arch", "8ffc4a48465ea387d7c7a1afc38db8c611b14a8ba45a19b7006dc48fa3d16c0d"],
   ["examples/townhouse.arch", "5b4357f66338a48a1bb857989ee2620f63549c74479d252a5f349e06643df48c"],
   ["examples/transit-hall.arch", "367ae21146727cda3c8595b6b42cd278fcff5cd71acc413f9c5c47cd24f39f70"],
@@ -148,7 +148,7 @@ const BASELINE: [string, string][] = [
     "test/fixtures/corner-window/corner-window.arch",
     "bc8fa0374e167120cba42fd63a698b1c075197633df6c08f35c4b5e21810f5e0",
   ],
-  ["test/fixtures/dense-bays.arch", "1d13d5460b087f1e156ef6ef7eaf7ac36b2f13773ab8e7ef94e70ebff56bc169"],
+  ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
   ["test/fixtures/dense-office.arch", "d605e0658ad4bc9c32d8aa8522a9b1c48d9036507c405c76b1302ef06f6119d1"],
   ["test/fixtures/diff-a.arch", "633a0f1075e149eeb35924d86e5e1a8b901df104ffbddb55f7a438252cd679f6"],
   ["test/fixtures/diff-b.arch", "09504002e135cb3b2c442b98bfe69ebbbad808187bedbf3c033412acde0a8214"],
@@ -168,12 +168,12 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/schedule-sheet.arch", "51e7435cfc17c017e2df56421b32935b5d429d50eceb67619448132f6f4eee78"],
   ["test/fixtures/section/marks.arch", "1c2b3448fc3ee59bd173182420cdca33912e3b7b89d5743f6b98e9cdaf2c67dc"],
   ["test/fixtures/shared-grid/shared-grid.arch", "ecb2d730cff9a9b670ee26884be93e637fbba3eba582d19d12f929117e9a71d5"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "8e7d6c92f429c75459ca20122711c9a8de3b19705c35042343baf85731b29557"],
-  ["test/fixtures/slab-clear/levels.arch", "9a322ecef4666f49d1e22c59ff03559e74a21f0021632a8d504243e3b300dade"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "8ec603be7449fc7bbea4b1d53db41ee343d6dfaffbdc8aa455503a87749b466b"], // RM1.5b: a printed negative half rounds away from zero (was 8e7d6c92)
+  ["test/fixtures/slab-clear/levels.arch", "6c6e6da325e125215ac919db0f0b8f0a276391b13937fbf8cf73e0d2c3fd4cfd"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
   ["test/fixtures/slab-clear/single.arch", "f70d244f69c11db789e70fc06547430f173f8a5dbe64f04fc74d9fb17789dfd8"],
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
   ["test/fixtures/storeys-eaves-overflow.arch", "fc0be8bacdbfae2fcd3d54e11bb5b99cee03f3278583540b086e1f1f914cf637"],
-  ["test/fixtures/wall-closure/annex-garage.arch", "34d69cad8502c710f54ed1c1c20c7a74c80e48d14f3fff8b0f950e813d961c10"],
+  ["test/fixtures/wall-closure/annex-garage.arch", "9906d40d3df23f50546a57ecab4a972c152bb72191ca4658f874838a57f10c0f"], // RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
   ["test/fixtures/wall-closure/annex-porch.arch", "a82f472687fc3197fdbb9fb9b67ce6b48fca5c4001597ab0aad19f472126ddaf"],
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
@@ -191,7 +191,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/wall-closure/not-parapet.arch", "ff7b4a37846e599c8aa54a038ab1516e7f262887d8dd5cd6a4cb028a3281e463"],
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "2e0d7264a3a6eb51a1cf7ffd8cc8406c8925262065623311d28a9522fa798f2e",
+    "6fdaf22421071a5a5bed8e68d54d549684f7aff15e50bbd7951735c1af17105c", // RM1.5b: a printed negative half rounds away from zero (was 2e0d7264)
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "fc40b1fcfc01c21128cffe7a5644046b0e93765b2e1fde91564f5efed0600594"],
   ["test/fixtures/window-kinds/window-kinds.arch", "1fe863580cd9b388192e42c3721809775e86e1a14a1113e4d5209a08c36021f2"],
@@ -202,7 +202,7 @@ const BASELINE: [string, string][] = [
   ["inline:load-bearing-other-head-clauses", "c067d0b853afece69519e479e6c26dd15bdca3fa1a0e00d87fd0144c516c0983"],
   ["inline:load-bearing-remodel-legend-all", "a5c432a4bee4fe82d8aeb8c20173f6aef991ad075152ac5901a06737de2afd79"], // RM9.551: lint hints name a change that was tried (was b613c966)
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
-  ["inline:load-bearing-mirrored-component-levels", "5233b1270934c1cc631079bd17c3a2c39bb8deec66bfb3acaf94109a1ac543ae"],
+  ["inline:load-bearing-mirrored-component-levels", "c12d88f17d76753e3dec713a3425e3a5c2d5c201e24f43a07c44a1fd11a8565a"], // RM1.5b: a printed negative half rounds away from zero (was 5233b127)
 ];
 
 suite("`wall … load_bearing`: the byte-identity law", () => {

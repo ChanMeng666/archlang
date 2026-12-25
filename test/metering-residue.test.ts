@@ -40,7 +40,7 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     // 65,891 before the charge, with the same drawing.
     expect(drawn(wideCuts(WIDE)).used[0]).toBe(65_891 + WIDE * (CELLS - FLOOR));
     expect(sha(compile(wideCuts(WIDE), { noCache: true }).svg)).toBe(
-      "56ca8e23f767355cb8642cb45b99140cf141b6ab9c6fd1cbe8d5969794cf092c",
+      "41903b652f42a608912d8e46739d7b02baaaba4b1877aa659215a5966486118e", // RM1.5b: a printed negative half rounds away from zero (was 56ca8e23)
     );
   });
 
@@ -93,7 +93,7 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
     const src = longPile(60, 100_000);
     expect(drawn(src).used.slice(0, 3)).toEqual([103_228, 0, 144_766]);
     expect(sha(compile(src, { noCache: true }).svg)).toBe(
-      "accc3fa84ac4b13fd337291324d8b517ac7607cff230117aa24dc979b88c81ab",
+      "2405de7d4fb5abbe039b50efea2e79f74a051876d8e2afb09d2ad811588b8639", // RM1.5b: a printed negative half rounds away from zero (was accc3fa8)
     );
   });
 });

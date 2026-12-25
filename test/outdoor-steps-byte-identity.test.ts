@@ -72,8 +72,8 @@ const BASELINE: [digest: string, row: string][] = [
   ["848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102", "examples/showcase/renovation.arch"],
   ["662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd", "examples/showcase/riverside-house.arch"],
   ["6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e", "examples/showcase/row-houses.arch"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
-  ["31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134", "test/fixtures/sheet-text/sheet-text.arch"],
-  ["761ee952f92950f13c48211d6a4afb33ba5119eced33f55367399d44d8884a09", "every surface form"],
+  ["f62dd4525ab22f1bfd83d854b8ff8de590509c6ea03df85466269091e29fe07e", "test/fixtures/sheet-text/sheet-text.arch"], // RM1.5b: a printed negative half rounds away from zero (was 31fdd59a)
+  ["ef534a94db734cd86cf9a22ff9fcde8059ccb61731f44c13d53304c2ebab07be", "every surface form"], // RM1.5b: a printed negative half rounds away from zero (was 761ee952)
   ["0bfea55ee9bdf87fe5a874debfed78c51e85de609647f22742cd8f009358522d", "component steps after a surface"],
   ["9a1739328b676cb1e05760fd5db376fd5b31283cab892c166fd10aad01795515", "binding steps after a surface"],
   ["96b2956a17ef8be41bcd0a2b0171ebfe08f35cfe35ec754b026b4a6576309f31", "an id steps"],

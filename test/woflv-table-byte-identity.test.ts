@@ -144,7 +144,7 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
     // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
-    "2baf785d5ed2bd6c384b34d512a639f33cf3b377923b2bb9e67cae737ecfbf45",
+    "dfbe0fb025e0eb23a97f22bc8a083e9b339257ac0be4c41b12218eebe370038b", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
     "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
