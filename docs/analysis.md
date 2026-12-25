@@ -2818,7 +2818,7 @@ The two feedback channels an agent relies on are both public, structured API:
 
 - **`diagnosticToJson(source, d)`** (exported; type `DiagnosticJson`) is the canonical
   projection the CLI's `--json` output already uses for every diagnostic. It resolves the
-  byte `span` to 1-based `line`/`col` (via `offsetToLineCol`) and attaches the catalogued
+  `span` to 1-based `line`/`col` (via `offsetToLineCol`) and attaches the catalogued
   `fix` for the code, so a self-correcting agent has the location and the remedy without a
   docs lookup:
 
