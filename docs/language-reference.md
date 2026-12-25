@@ -5705,7 +5705,8 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   text on the page, furniture and fixture symbols, door leaves and their swings, the ridge and the other
   headroom lines, and is broken where it would run through a text. Where nothing beside the line is free, the label
   stands off it on a short leader with a dot on the line, straight or with one bend, in the next room if its own has no
-  floor left. A line too short for a label needs none where it runs on as another of its height that has one. Any other
+  floor left. A rug is no obstacle. A line too short for a
+  label needs none where another of its height that has one goes on from its end. Any other
   line drawn without a label is named, with the reason, by
   [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement

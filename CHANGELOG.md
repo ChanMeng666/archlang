@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- `--overlay headroom` labels its 1.00 m and 2.00 m lines in furnished rooms (card RM9.201, #1370, reported by SunboX). A label is tried in every gap along its line instead of only at the middle and the ends, never stands on a door leaf or its swing, and where the line has no free place moves off it on a short leader. A line stops at a room's name instead of running through it. A line that still gets no label is named by `W_HEADROOM_NOT_DRAWN` with the reason; it used to be left out without a word. The work the labels may take is capped as before, and without the option every output is unchanged.
+- `--overlay headroom` labels its 1.00 m and 2.00 m lines in furnished rooms (card RM9.201, #1370, reported by SunboX). A label is tried in every gap along its line instead of only at the middle and the ends, never stands on a door leaf or its swing, and where the line has no free place moves off it on a short leader. A rug is no obstacle. A line stops at a room's name instead of running through it. A line that still gets no label is named by `W_HEADROOM_NOT_DRAWN` with the reason; it used to be left out without a word. The work the labels may take is capped as before, and without the option every output is unchanged.
 
 ## [1.76.0] - 2026-12-25
 

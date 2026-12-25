@@ -338,7 +338,7 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:woflv-column-on-floor", "6b9b22fe1a7dcdf7d17cd488b3405141bc4772cff1c30f96c9d2068ed31da378"],
   ["inline:woflv-pile-400", "692c13ae941d6f3ae9ead0be59f80687cb7213f24d6f6619f665fb56ce60b636"], // RM9.201: lines and ridge broken at texts, spent reads named (was 91c9eeb6)
   ["inline:woflv-pile-720", "9e912f1d8ac0cbc48f72648f13f830fe50bb939dac85b0d01c17cf11dd0131da"], // RM9.201: lines and ridge broken at texts, spent reads named (was 58d9f07b)
-  ["inline:woflv-turning-stair-roof", "9e1ef036b08d27745b4e1b673d8fd5bd00c0c8ebb0635f03b785d3c0bdc8857f"],
+  ["inline:woflv-turning-stair-roof", "2a8e5e4b48e6cfa2cdccc09d442e1f45905842ced70ea32b7c1bba0b6a3aa784"], // RM9.201: a short 2.00 m line gets its label (was 9e1ef036)
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
   ["inline:stairs-attic", "720d3f2445fa0e60895a88eb4215522a846cb073eed273c88bc9696be1f9d859"],
 ];

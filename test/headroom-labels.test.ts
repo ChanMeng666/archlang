@@ -12,6 +12,7 @@
  *   - every read charged: under any allowance the reads stay within it, and what is placed still stands clear.
  */
 
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
@@ -29,7 +30,6 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { headroomLayer, HEADROOM_LAYER, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom.js";
 import { type LabelPage, type LabelledLine, placeHeadroomLabels } from "../src/overlays/headroom-labels.js";
 import { wallQuads } from "../src/label-placement.js";
-import { segmentEntersRing } from "../src/label-fit.js";
 import { symbolExtent, textBox, type Box } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
 import { headroomLawRows } from "./helpers/headroom-law.js";
@@ -109,18 +109,60 @@ const EPS = 1e-6;
 const overlap = (a: Box, b: Box): boolean =>
   a.minX < b.maxX - EPS && b.minX < a.maxX - EPS && a.minY < b.maxY - EPS && b.minY < a.maxY - EPS;
 
+type P = { x: number; y: number };
+/** The rectangle a text's ink fills, worked out here from where it is set, how high and how far turned. */
+const inkRect = (t: Text): P[] => {
+  const w = mineInk(t);
+  const from = t.anchor === "start" ? 0 : t.anchor === "end" ? -w : -w / 2;
+  const th = ((t.rotate ?? 0) * Math.PI) / 180;
+  const at = (s: number, v: number): P => ({
+    x: t.at.x + s * Math.cos(th) - v * Math.sin(th),
+    y: t.at.y + s * Math.sin(th) + v * Math.cos(th),
+  });
+  return [at(from, -t.size / 2), at(from + w, -t.size / 2), at(from + w, t.size / 2), at(from, t.size / 2)];
+};
+const mineInk = (t: Text): number => (/^\d+[.,]\d+ m$/.test(t.value) ? inkWidth(t.value, t.size) : symbolExtent(t).w);
+/** Do two convex shapes overlap by more than {@link EPS}, along every direction square to one of their sides? */
+const share = (a: readonly P[], b: readonly P[]): boolean =>
+  [a, b].every((ring) =>
+    ring.every((p, i) => {
+      const q = ring[(i + 1) % ring.length]!;
+      const run = Math.hypot(q.x - p.x, q.y - p.y);
+      if (run < EPS) return true;
+      const off = (s: P) => ((s.x - p.x) * (q.y - p.y) - (s.y - p.y) * (q.x - p.x)) / run;
+      const [u, v] = [a.map(off), b.map(off)];
+      return Math.max(...u) > Math.min(...v) + EPS && Math.max(...v) > Math.min(...u) + EPS;
+    }),
+  );
+/** Points a quarter of a degree apart or closer along the shorter arc from `from` to `to`. */
+const alongArc = (c: P, r: number, from: P, to: P): P[] => {
+  const a = Math.atan2(from.y - c.y, from.x - c.x);
+  const turn = Math.atan2(to.y - c.y, to.x - c.x) - a;
+  const sweep = Math.atan2(Math.sin(turn), Math.cos(turn));
+  return Array.from({ length: 721 }, (_, k) => ({
+    x: c.x + r * Math.cos(a + (sweep * k) / 720),
+    y: c.y + r * Math.sin(a + (sweep * k) / 720),
+  }));
+};
+const inRing = (p: P, ring: readonly P[]): boolean => {
+  let odd = false;
+  ring.forEach((a, i) => {
+    const b = ring[(i + 1) % ring.length]!;
+    if (a.y > p.y !== b.y > p.y && p.x < a.x + ((p.y - a.y) * (b.x - a.x)) / (b.y - a.y)) odd = !odd;
+  });
+  return odd;
+};
+
 /** What the overlay's labels stand on and its lines run through, by this file's own reading of the finished page. */
 function collisions({ scene, ir }: Page): string[] {
   const out: string[] = [];
   const texts = scene.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim] : []));
-  const mine = new Set<ScenePrim>(labels(scene));
+  const quads = wallQuads(ir);
   for (const label of labels(scene)) {
-    const { rect, box } = textBox(label, inkWidth(label.value, label.size));
+    const rect = inkRect(label);
     const name = `${label.value} at ${label.at.x.toFixed(0)},${label.at.y.toFixed(0)}`;
-    for (const quad of wallQuads(ir)) if (overlap(box, extent(quad))) out.push(`${name} on a wall`);
-    for (const t of texts)
-      if (t !== label && overlap(box, textBox(t, mine.has(t) ? inkWidth(t.value, t.size) : symbolExtent(t).w).box))
-        out.push(`${name} on "${t.value}"`);
+    for (const quad of quads) if (share(rect, quad)) out.push(`${name} on a wall`);
+    for (const t of texts) if (t !== label && share(rect, inkRect(t))) out.push(`${name} on "${t.value}"`);
     for (const { layer, layerName, prim, overlay } of scene.nodes) {
       const pts =
         prim.t === "polygon"
@@ -128,32 +170,69 @@ function collisions({ scene, ir }: Page): string[] {
           : prim.t === "line"
             ? [prim.a, prim.b]
             : prim.t === "arc"
-              ? [prim.center, prim.start, prim.end]
+              ? alongArc(prim.center, prim.r, prim.start, prim.end)
               : prim.t === "path"
                 ? prim.loops.flatMap((l) => [l.start, ...l.edges.map((e) => e.to)])
                 : [];
       if (pts.length === 0) continue;
-      if (layer === "doors" && overlap(box, extent(pts))) out.push(`${name} on a door`);
-      if (layer === "furniture" && overlap(box, extent(pts))) out.push(`${name} on a symbol`);
-      if ((layerName === HEADROOM_LAYER || overlay) && prim.t === "line" && segmentEntersRing(prim.a, prim.b, rect))
+      const b = extent(pts);
+      const boxed = rect2(b);
+      if (layer === "doors" && (prim.t === "arc" ? pts.some((p) => inRing(p, rect)) : share(rect, boxed)))
+        out.push(`${name} on a door`);
+      if (layer === "furniture" && share(rect, boxed)) out.push(`${name} on a symbol`);
+      if ((layerName === HEADROOM_LAYER || overlay) && prim.t === "line" && share(rect, [prim.a, prim.b]))
         out.push(`${name} on a line`);
     }
   }
-  const inner = (rect: { x: number; y: number }[]) => {
-    const c = { x: (rect[0]!.x + rect[2]!.x) / 2, y: (rect[0]!.y + rect[2]!.y) / 2 };
-    return rect.map((p) => ({ x: c.x + (p.x - c.x) * 0.999, y: c.y + (p.y - c.y) * 0.999 }));
+  const inner = (r: P[]) => {
+    const c = { x: (r[0]!.x + r[2]!.x) / 2, y: (r[0]!.y + r[2]!.y) / 2 };
+    return r.map((p) => ({ x: c.x + (p.x - c.x) * 0.999, y: c.y + (p.y - c.y) * 0.999 }));
   };
   for (const { a, b } of [...strokes(scene, "extraThin"), ...strokes(scene, "thin")])
-    for (const t of texts)
-      if (segmentEntersRing(a, b, inner(textBox(t, mine.has(t) ? inkWidth(t.value, t.size) : symbolExtent(t).w).rect)))
-        out.push(`a line through "${t.value}"`);
+    for (const t of texts) if (share([a, b], inner(inkRect(t)))) out.push(`a line through "${t.value}"`);
   return out;
 }
+const rect2 = (b: Box): P[] => [
+  { x: b.minX, y: b.minY },
+  { x: b.maxX, y: b.minY },
+  { x: b.maxX, y: b.maxY },
+  { x: b.minX, y: b.maxY },
+];
 
 const facts = (src: string, world: object = {}) => {
   const d = describe(src, { facts: ["headroom"], ...world });
   return (d.levels ?? [d]).map((l) => (l.headroom?.rooms ?? []).flatMap((r) => r.lines ?? []));
 };
+/** On one storey: the lines without a label, those the warnings count, and those that may go unnamed: too short for a
+ *  label, with an end on an end of another line of the room at the same height. */
+function tally(src: string, i: number, world: object = {}) {
+  const page = pagesOf(src, {}, world)[i]!;
+  const d = describe(src, { facts: ["headroom"], ...world });
+  const level = (d.levels ?? [d])[i]!;
+  const rooms = (level.headroom?.rooms ?? []).map((r) => r.lines ?? []);
+  const said = compile(src, { ...ON, ...world }).diagnostics.filter(
+    (w) => /drawn without/.test(w.message) && (!d.levels || w.level === (level as { level?: number }).level),
+  );
+  const named = said.reduce((n, w) => {
+    const past = /; (\d+) of \d+ lines are drawn without a label/.exec(w.message);
+    return n + Number(past?.[1] ?? /^(\d+) headroom lines/.exec(w.message)?.[1] ?? 1);
+  }, 0);
+  const size = page.scene.sizes.dimFont;
+  const leaning = rooms.reduce((n, lines) => {
+    const short = lines.filter(
+      (l) =>
+        Math.hypot(l.to.x - l.from.x, l.to.y - l.from.y) < inkWidth("2.00 m", size) + size &&
+        lines.some(
+          (o) =>
+            o !== l &&
+            o.threshold_mm === l.threshold_mm &&
+            [o.from, o.to].some((p) => [l.from, l.to].some((q) => Math.hypot(p.x - q.x, p.y - q.y) < 1.5)),
+        ),
+    );
+    return n + short.length;
+  }, 0);
+  return { missing: rooms.flat().length - labels(page.scene).length, named, leaning };
+}
 const bare = (src: string) =>
   compile(src, ON).diagnostics.filter((d) => /drawn without/.test(d.message) && d.code === "W_HEADROOM_NOT_DRAWN");
 
@@ -241,24 +320,96 @@ suite("the reporter's upper floor (#1370)", () => {
   });
 });
 
+suite("the gable room, changed (review of #2384)", () => {
+  const GABLE = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8");
+  const ROOM = '  room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom\n';
+  const inRoom = (body: string): string => {
+    expect(GABLE.split(ROOM)).toHaveLength(2);
+    return GABLE.replace(ROOM, body);
+  };
+
+  it("a slanted wall: every line on the floor beside it has its label", () => {
+    const src = inRoom(`  wall id=cut partition thickness 100 { (0,3200) (3200,0) }
+  room id=tri polygon (0,0) (3200,0) (0,3200) label "Nook"
+  room id=rest polygon (3200,0) (6000,0) (6000,4000) (0,4000) (0,3200) label "Rest"
+`);
+    const [only] = pagesOf(src);
+    expect(facts(src)[0]!.length).toBeGreaterThanOrEqual(4);
+    expect(bare(src)).toEqual([]);
+    expect(labels(only!.scene)).toHaveLength(facts(src)[0]!.length);
+    expect(collisions(only!)).toEqual([]);
+  });
+
+  it("two stretches of a line with another room between them: each has a label, or is named", () => {
+    const src =
+      inRoom(`  room id=attic polygon (0,0) (6000,0) (6000,300) (1000,300) (1000,1800) (6000,1800) (6000,4000) (0,4000) label "Attic"
+  room id=closet at (1000,300) size 5000x1500 label "Closet"
+`);
+    const { missing, named, leaning } = tally(src, 0);
+    expect(leaning).toBe(0);
+    expect(missing).toBe(named);
+    expect(collisions(pagesOf(src)[0]!)).toEqual([]);
+  });
+
+  it("a rug is no obstacle: the overlay is what it is without the rug", () => {
+    // The name is pinned: the default drawing moves it off a rug, and the line breaks where the name is.
+    const pinned = GABLE.replace('label "Attic"', 'label "Attic" at (3000,2000)');
+    const room = ROOM.replace('label "Attic"', 'label "Attic" at (3000,2000)');
+    const drawn = (src: string) => own(pagesOf(src)[0]!.scene);
+    const rug = pinned.replace(room, `${room}  furniture rug at (50,50) size 5900x3900 in attic\n`);
+    expect(rug).not.toBe(pinned);
+    expect(drawn(rug)).toEqual(drawn(pinned));
+    expect(labels(pagesOf(rug)[0]!.scene)).toHaveLength(4);
+    // A desk of that size is one.
+    expect(drawn(rug.replace("furniture rug", "furniture desk"))).not.toEqual(drawn(pinned));
+  });
+
+  it("a door's swing is read as far out as it goes, whichever way it hangs", () => {
+    const base = compile(GABLE, { noCache: true }).scene!;
+    const { ir } = resolvePlan(GABLE);
+    const r = 700;
+    const at = (c: P, deg: number): P => ({
+      x: c.x + r * Math.cos((deg * Math.PI) / 180),
+      y: c.y + r * Math.sin((deg * Math.PI) / 180),
+    });
+    // From 30 to 120 degrees the swing reaches furthest at 90, off its middle; slid in small steps past a label's place.
+    const label = labels(pagesOf(GABLE)[0]!.scene)[0]!;
+    for (const turn of [30, 60, 120, 150, 210, 240, 300, 330])
+      for (let k = 0; k <= 12; k++) {
+        const ray = Math.ceil(turn / 90) * 90;
+        const reach = at({ x: 0, y: 0 }, ray);
+        const c = { x: label.at.x - reach.x * (1 + k / 50), y: label.at.y - reach.y * (1 + k / 50) };
+        const arc = { t: "arc" as const, center: c, r, start: at(c, turn), end: at(c, turn + 90), sweep: 1 as const };
+        const scene = {
+          ...base,
+          nodes: [...base.nodes, { layer: "doors" as const, prim: arc, paint: {} } as Scene["nodes"][number]],
+        };
+        headroomLayer([{ ir: ir! }], undefined).draw!(0, scene, undefined, { units: 1000 });
+        expect(
+          collisions({ scene, ir: ir! }).filter((s) => s.endsWith("on a door")),
+          `${turn} ${k}`,
+        ).toEqual([]);
+      }
+  }, 30_000);
+});
+
 suite("over the headroom law's rows", () => {
   it("each label stands clear, no line runs through a text, and each line without a label is named", () => {
     let drawn = 0;
-    const short: string[] = [];
     for (const row of headroomLawRows(ROOT)) {
       const world = row.dir ? { world: makeNodeWorld(row.dir) } : {};
       const pages = pagesOf(row.src, {}, world);
-      // Lines, labels and what the warnings count: at most one label a line, and no fewer without a word.
-      const said = compile(row.src, { ...ON, ...world }).diagnostics.filter((d) => /drawn without/.test(d.message));
-      pages.forEach(({ scene }, i) => {
-        if (labels(scene).length < facts(row.src, world)[i]!.length && !said.length) short.push(`${row.name} ${i}`);
+      // Storey by storey: a line without a label is counted by a warning, or goes on from its end as another.
+      pages.forEach((_, i) => {
+        const { missing, named, leaning } = tally(row.src, i, world);
+        expect(missing - named, `${row.name} ${i}`).toBeGreaterThanOrEqual(0);
+        expect(missing - named, `${row.name} ${i}`).toBeLessThanOrEqual(leaning);
       });
       for (const page of pages) {
         drawn += labels(page.scene).length;
         expect(collisions(page), row.name).toEqual([]);
       }
     }
-    expect(short).toEqual([]);
     expect(drawn).toBeGreaterThan(20);
   }, 60_000);
 });
@@ -397,13 +548,60 @@ suite("the order of the places", () => {
     expect("prim" in two && Math.floor(two.prim.at.y / gap)).toBe(1);
   });
 
-  it("a line too short for its label leans on the one it runs on as, and on no other", () => {
+  it("a line too short for its label leans on the one it goes on as, end to end, and on no other", () => {
     const ring = rect(0, -10 * T, 40 * T, 20 * T);
-    const stub: LabelledLine = { a: { x: 30 * T, y: 0 }, b: { x: 31 * T, y: 0 }, value: "2.00 m", room: 0 };
+    const stub = (from: number): LabelledLine => ({
+      a: { x: from, y: 0 },
+      b: { x: from + T, y: 0 },
+      value: "2.00 m",
+      room: 0,
+    });
     const long = line(0, 29 * T);
-    expect(placeHeadroomLabels([stub, long], page([ring]), PLENTY).answers[0]).toEqual({ with: 1 });
-    const alone = placeHeadroomLabels([stub, { ...long, value: "1.00 m" }], page([ring]), PLENTY).answers[0]!;
-    expect("prim" in alone && alone.leader).toBeTruthy();
+    const first = (...lines: LabelledLine[]) => placeHeadroomLabels(lines, page([ring]), PLENTY).answers[0]!;
+    expect(first(stub(29 * T), long)).toEqual({ with: 1 });
+    // Over another short one between them, whichever is written first.
+    expect(first(stub(30 * T), stub(29 * T), long)).toEqual({ with: 2 });
+    expect(first(stub(30 * T), long, stub(29 * T))).toEqual({ with: 1 });
+    // In line with it but apart, or end to end at another height: a label of its own.
+    for (const alone of [first(stub(30 * T), long), first(stub(29 * T), { ...long, value: "1.00 m" })])
+      expect("prim" in alone && alone.leader).toBeTruthy();
+  });
+
+  it("its own room's floor across a symbol before the next room's, on a straight leader or a bent one", () => {
+    const rings = [rect(0, -10 * T, RUN, 12 * T), rect(0, 2 * T, RUN, 8 * T)];
+    const boxes: LabelPage["boxes"] = [
+      { box: box(0, -3 * T, RUN, 4.7 * T), kind: "symbol" },
+      { box: box(0, 1.8 * T, RUN, 0.4 * T), kind: "wall" },
+    ];
+    const at = (more: LabelPage["boxes"]) =>
+      placeHeadroomLabels([line(0, RUN)], page(rings, [...boxes, ...more]), PLENTY);
+    const own = at([]).answers[0]!;
+    expect("prim" in own && own.prim.at.y / T).toBeCloseTo(-4.2, 6);
+    // Nothing left in its own room: the next one's, still.
+    const next = at([{ box: box(0, -10 * T, RUN, 7 * T), kind: "text" }]).answers[0]!;
+    expect("prim" in next && next.prim.at.y).toBeGreaterThan(2 * T);
+  });
+
+  it("a slanted wall takes the floor it stands on, not its box's: beside it, and under a leader", () => {
+    // A wall from corner to corner of the strip over the line: its box is the whole strip.
+    const [p, q] = [
+      { x: 0, y: -10 * T },
+      { x: RUN, y: -0.5 * T },
+    ];
+    const ring = [p, q, { x: q.x, y: q.y + 0.2 * T }, { x: p.x, y: p.y + 0.2 * T }];
+    const wall = { box: box(0, -10 * T, RUN, 9.7 * T), kind: "wall" as const, ring };
+    const got = placeHeadroomLabels([{ ...line(0, RUN), up: -1 }], page([ROOM], [wall]), PLENTY).answers[0]!;
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(got.leader).toBeUndefined();
+    expect(share(inkRect(got.prim), ring)).toBe(false);
+    // Over the wall's box but beside the wall there is no floor: a leader may not go there for the next room.
+    const [low, high] = [rect(0, -T, RUN, 2 * T), rect(0, -10 * T, RUN, 7 * T)];
+    const thin = { x: 0.95 * RUN, y: -3 * T };
+    const post = [thin, { x: RUN, y: -T }, { x: RUN, y: -0.8 * T }, { x: thin.x, y: thin.y + 0.2 * T }];
+    const between = { box: box(0, -3 * T, RUN, 2.2 * T), kind: "wall" as const, ring: post };
+    const shut = placeHeadroomLabels([line(0, RUN)], page([low, high], [between]), PLENTY).answers[0]!;
+    if ("prim" in shut) expect(shut.leader![0]!.x).toBeGreaterThan(0.95 * RUN);
+    else expect(shut).toEqual({ miss: "no-space" });
   });
 
   it("the side with headroom is kept, on a leader too", () => {
@@ -500,26 +698,52 @@ suite("the warning", () => {
     expect(labels(scene).length + 2).toBe(facts(STEEP)[0]!.length);
   });
 
-  it("past the reads it names the storey once, in the words of W_LABEL_LIMIT", () => {
-    const { levels } = resolvePlan(FURNISHED);
-    // So many storeys share the reads that this one has too few.
-    const many = Array.from({ length: 2000 }, () => ({ ir: levels[1]!.ir, level: 2 }));
-    const layer = headroomLayer(many.slice(0, 1), undefined);
-    expect(layer.diagnostics).toEqual([]);
-    const scene = compile(FURNISHED, { noCache: true }).pages![1]!.scene;
+  /** The overlay on the storey `src` ends with, beside `others` more storeys, and what it says. */
+  const beside = (src: string, others: number, bareStoreys: boolean, units = 100, pad = 0) => {
+    const { ir } = resolvePlan(src).levels[1]!;
+    const scene = compile(src, { noCache: true }).pages![1]!.scene;
     const said: { message: string; code?: string }[] = [];
-    const one = headroomLayer(
-      many.map((s, i) => (i === 0 ? s : { ...s, ir: { ...s.ir, elements: [] } })),
-      undefined,
+    const more = Array.from({ length: others }, () => ({ ir: bareStoreys ? { ...ir, elements: [] } : ir, level: 2 }));
+    const copy = { ...scene, nodes: [...scene.nodes, ...Array<Scene["nodes"][number]>(pad).fill(scene.nodes[0]!)] };
+    headroomLayer([{ ir, level: 2 }, ...more], undefined).draw!(0, copy, undefined, { units }, (d) => said.push(d));
+    return { copy, said };
+  };
+
+  it("names every room with such a line, not the first alone", () => {
+    const two = STEEP.replace(
+      'room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom',
+      'room id=attic at (-100,-100) size 6200x2100 label "Attic"\n    room id=store at (-100,2000) size 6200x2100 label "Store"',
     );
-    const copy = { ...scene, nodes: [...scene.nodes] };
-    one.draw!(0, copy, undefined, { units: 100 }, (d) => said.push(d));
+    expect(bare(two).map((d) => /in room "(\w+)"/.exec(d.message)?.[1])).toEqual(["Attic", "Store"]);
+    const { missing, named } = tally(two, 0);
+    expect(missing).toBeGreaterThan(0);
+    expect(named).toBe(missing);
+  });
+
+  it("the reads are shared by the storeys that have lines: any number without one takes none", () => {
+    const [alone, many] = [beside(PACKED, 0, true), beside(PACKED, 1999, true)];
+    expect(labels(many.copy)).toHaveLength(6);
+    expect(own(many.copy)).toEqual(own(alone.copy));
+    expect(many.said).toEqual([]);
+  });
+
+  it("no primitive left for a leader: named so", () => {
+    const { copy, said } = beside(PACKED, 0, true, 0);
+    expect(labels(copy)).toHaveLength(5);
+    expect(said.map((d) => d.message)).toEqual([
+      'The 2.00 m headroom line in room "Study" is drawn without its label: a label off its line needs a leader, and the plan is at the most primitives a drawing may hold',
+    ]);
+  });
+
+  it("past the reads it names the storey once, in the words of W_LABEL_LIMIT", () => {
+    // A quarter of the reads each, and more on the page than that.
+    const { copy, said } = beside(FURNISHED, 3, false, 100, MAX_HEADROOM_LABEL_WORK / 4);
     expect(labels(copy)).toEqual([]);
     expect(strokes(copy, "extraThin").length).toBeGreaterThanOrEqual(6);
     expect(said.map((d) => [d.code, d.message])).toEqual([
       [
         "W_HEADROOM_NOT_DRAWN",
-        `Labelling the headroom lines of level 2 clear of what is drawn takes more than ${MAX_HEADROOM_LABEL_WORK / 2000} reads, the most one storey of this plan may take; 6 of 6 lines are drawn without a label. Draw fewer rooms on the storey, or split it`,
+        `Labelling the headroom lines of level 2 clear of what is drawn takes more than ${MAX_HEADROOM_LABEL_WORK / 4} reads, the most one storey of this plan may take; 6 of 6 lines are drawn without a label. Draw fewer rooms on the storey, or split it`,
       ],
     ]);
   });

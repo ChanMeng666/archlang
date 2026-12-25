@@ -13,10 +13,13 @@
  *  4. beside its own line, where one label placed before it stands in the way and has another place beside its own.
  * Every label is tried beside its line before any leader is drawn. Labels with fewer free places go first, then the
  * order of the lines. A leader crosses no text, door, headroom line, ridge or other leader. One that crosses nothing at
- * all, with its label in the line's own room, is preferred; failing that it may cross a symbol or a wall, and the label
- * may stand on the floor of another room next to it.
+ * all is preferred; failing that it may cross a symbol. Only where the line's own room has no such place, and step 4 none
+ * either, may the label stand on the floor of the room next to it, its leader through the wall between them.
  *
- * A line too short to hold its label needs none where it runs on as another line of its room and height that has one.
+ * What stands turned (a slanted wall, a text along one) is read as the turned rectangle it is, not as its bounding box.
+ *
+ * A line too short to hold its label needs none where another line of its room and height that has one goes on from its
+ * end, directly or over other such short lines.
  *
  * Bounded: every read (a grid cell, an entry of one, a ring's vertex) is charged before it is made. A quarter of the
  * reads is kept for the last step, which tests every placed label again by the same rule. The answer for a label
@@ -28,7 +31,7 @@
 import type { Point } from "../ast.js";
 import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
 import { cellsFilled, GridIndex } from "../geometry/grid-index.js";
-import { pointInPolygon } from "../geometry/polygon.js";
+import { convexMeet, pointInPolygon } from "../geometry/polygon.js";
 import { segmentEntersRing, segmentsCross } from "../label-fit.js";
 import type { RenderSizes } from "../scene.js";
 import { inkWidth } from "../text-metrics.js";
@@ -62,7 +65,8 @@ export type ObstacleKind = "wall" | "symbol" | "door" | "text";
 export interface LabelPage {
   sizes: RenderSizes;
   rings: readonly (readonly Point[])[];
-  boxes: readonly { box: Box; kind: ObstacleKind }[];
+  /** `ring`: the rectangle itself, where it stands turned in its `box`. */
+  boxes: readonly { box: Box; kind: ObstacleKind; ring?: readonly Point[] }[];
   /** Ridges and any other line a label must not stand across. The labelled lines themselves are read too. */
   lines: readonly { a: Point; b: Point }[];
 }
@@ -73,11 +77,12 @@ export interface LabelPlace {
   leader?: Point[];
 }
 
-/** `with`: too short to hold a label, the line runs on in, or in line with, another of its room and height that has one. */
+/** `with`: too short to hold a label, the line goes on, end to end, as another of its room and height that has one. */
 export type LabelAnswer = LabelPlace | { with: number } | { miss: LabelMiss };
 
 interface Mark {
   box: Box;
+  ring?: readonly Point[];
   kind: ObstacleKind | "label";
   /** The label's line. */
   of?: number;
@@ -109,6 +114,15 @@ const ringOf = (b: Box): Point[] => [
   { x: b.maxX, y: b.maxY },
   { x: b.minX, y: b.maxY },
 ];
+/** `rect` where neither of its sides runs along x or y, so that its box holds more than it does. */
+export const turnedRect = <T extends readonly Point[]>(rect: T): T | undefined => {
+  const [p, q] = [rect[0]!, rect[1]!];
+  return Math.abs(q.x - p.x) > 1e-6 && Math.abs(q.y - p.y) > 1e-6 ? rect : undefined;
+};
+const shapeOf = (m: Mark): readonly Point[] => m.ring ?? ringOf(m.box);
+/** Does a label, `rect` in `box`, meet the mark? */
+const meetsMark = (rect: readonly Point[], box: Box, m: Mark): boolean =>
+  boxesMeet(box, m.box) && ((!m.ring && !turnedRect(rect)) || convexMeet(rect, shapeOf(m)));
 const along = (p: Point, d: Point, t: number): Point => ({ x: p.x + d.x * t, y: p.y + d.y * t });
 const pairs = (pts: readonly Point[]): [Point, Point][] => pts.slice(1).map((p, i) => [pts[i]!, p]);
 const isPlace = (a: LabelAnswer | undefined): a is LabelPlace => a !== undefined && "prim" in a;
@@ -196,7 +210,7 @@ export function placeHeadroomLabels(
     const { rect, box } = textBox(prim, inkOf(prim.value));
     let blocked = false;
     const hit = some(marks, box, (m) => {
-      if (m.gone || m.of === i || (m.of !== undefined && m.of === ignore) || !boxesMeet(box, m.box)) return false;
+      if (m.gone || m.of === i || (m.of !== undefined && m.of === ignore) || !meetsMark(rect, box, m)) return false;
       if (m.kind === "label" && onLabel) {
         onLabel(m.of!);
         blocked = true;
@@ -248,25 +262,8 @@ export function placeHeadroomLabels(
     const [ink, w] = [inkOf(mid.value), { x: -u.y, y: u.x }];
     const reach = boxOf([-most, most].flatMap((s) => ringOf(box).map((p) => along(p, u, s))));
     const shut: [number, number][] = [];
-    const half = { x: (box.maxX - box.minX) / 2, y: (box.maxY - box.minY) / 2 };
-    some(marks, reach, (m) => {
-      if (m.gone || m.of === i || (past && m.kind === "label")) return false;
-      // The slides at which the two boxes meet, axis by axis.
-      let [lo, hi] = [-Infinity, Infinity];
-      for (const k of ["x", "y"] as const) {
-        const [min, max] = k === "x" ? [m.box.minX, m.box.maxX] : [m.box.minY, m.box.maxY];
-        const [from, to] = [min - half[k] - mid.at[k], max + half[k] - mid.at[k]];
-        if (Math.abs(u[k]) < 1e-9) {
-          if (from >= 0 || to <= 0) return false;
-          continue;
-        }
-        lo = Math.max(lo, Math.min(from / u[k], to / u[k]));
-        hi = Math.min(hi, Math.max(from / u[k], to / u[k]));
-      }
-      if (lo < hi) shut.push([lo, hi]);
-      return false;
-    });
-    const stroke = (a: Point, b: Point): void => {
+    /** The slides at which the label meets the stretch `a`–`b`; none where it passes beside it. */
+    const slides = (a: Point, b: Point): [number, number] | undefined => {
       // In the line's frame about the middle place: how far along, how far off.
       const at = (p: Point): [number, number] => {
         const d = { x: p.x - mid.at.x, y: p.y - mid.at.y };
@@ -274,12 +271,27 @@ export function placeHeadroomLabels(
       };
       const [[s0, v0], [s1, v1]] = [at(a), at(b)];
       const h = size / 2;
-      if (Math.max(v0, v1) <= -h || Math.min(v0, v1) >= h) return;
+      if (Math.max(v0, v1) <= -h || Math.min(v0, v1) >= h) return undefined;
       const cut = (v: number): number => (v1 === v0 ? 0 : Math.min(1, Math.max(0, (v - v0) / (v1 - v0))));
       const [t0, t1] = v1 === v0 ? [0, 1] : [cut(-h), cut(h)];
       const [p, q] = [s0 + (s1 - s0) * t0, s0 + (s1 - s0) * t1];
-      shut.push([Math.min(p, q) - ink / 2, Math.max(p, q) + ink / 2]);
+      return [Math.min(p, q) - ink / 2, Math.max(p, q) + ink / 2];
     };
+    const stroke = (a: Point, b: Point): void => {
+      const cut = slides(a, b);
+      if (cut) shut.push(cut);
+    };
+    some(marks, reach, (m) => {
+      if (m.gone || m.of === i || (past && m.kind === "label")) return false;
+      // From the first of its sides the label meets to the last.
+      const shape = shapeOf(m);
+      const cuts = shape.flatMap((p, k) => {
+        const cut = slides(p, shape[(k + 1) % shape.length]!);
+        return cut ? [cut] : [];
+      });
+      if (cuts.length > 0) shut.push([Math.min(...cuts.map((c) => c[0])), Math.max(...cuts.map((c) => c[1]))]);
+      return false;
+    });
     some(segments, reach, (s) => {
       if (s.of !== i && !dead.has(s)) stroke(s.a, s.b);
       return false;
@@ -301,7 +313,8 @@ export function placeHeadroomLabels(
   }
 
   const take = (i: number, place: LabelPlace): void => {
-    const mark: Mark = { box: textBox(place.prim, inkOf(place.prim.value)).box, kind: "label", of: i };
+    const { rect, box } = textBox(place.prim, inkOf(place.prim.value));
+    const mark: Mark = { box, ring: turnedRect(rect), kind: "label", of: i };
     insert(marks, mark.box, mark);
     drawnMarks.set(i, mark);
     const held = place.leader ? pairs(place.leader).map(([a, b]): Stroke => ({ a, b, of: i, leader: true })) : [];
@@ -315,17 +328,17 @@ export function placeHeadroomLabels(
     for (const s of drawnStrokes.get(i) ?? []) dead.add(s);
   };
 
-  /** Whether the leader may be drawn, and whether it crosses nothing at all: 0, 1 (a symbol or a wall) or none. */
-  const crossing = (i: number, pts: readonly Point[], host: readonly Point[]): 0 | 1 | undefined => {
+  /** Whether the leader may be drawn, and how well: 0 crosses nothing at all, 1 a symbol or a wall, 2 goes to another room. */
+  const crossing = (i: number, pts: readonly Point[], host: readonly Point[]): 0 | 1 | 2 | undefined => {
     const own = rings[lines[i]!.room]!;
-    let soft: 0 | 1 = host === own ? 0 : 1;
-    const walls: Box[] = [];
+    let soft: 0 | 1 = 0;
+    const walls: Mark[] = [];
     for (const [a, b] of pairs(pts)) {
       const box = boxOf([a, b]);
       const stop = some(marks, box, (m) => {
-        if (m.gone || m.of === i || !segmentEntersRing(a, b, ringOf(m.box))) return false;
+        if (m.gone || m.of === i || !segmentEntersRing(a, b, shapeOf(m))) return false;
         if (m.kind !== "wall" && m.kind !== "symbol") return true;
-        if (m.kind === "wall") walls.push(m.box);
+        if (m.kind === "wall") walls.push(m);
         soft = 1;
         return false;
       });
@@ -336,10 +349,12 @@ export function placeHeadroomLabels(
         const p = along(a, { x: b.x - a.x, y: b.y - a.y }, k / 8);
         if (holds(own, [p]) || (host !== own && holds(host, [p]))) continue;
         pay(walls.length);
-        if (!walls.some((w) => p.x >= w.minX && p.x <= w.maxX && p.y >= w.minY && p.y <= w.maxY)) return undefined;
+        const inWall = ({ box: w, ring }: Mark): boolean =>
+          ring ? pointInPolygon(p.x, p.y, ring) : p.x >= w.minX && p.x <= w.maxX && p.y >= w.minY && p.y <= w.maxY;
+        if (!walls.some(inWall)) return undefined;
       }
     }
-    return soft;
+    return host === own ? soft : 2;
   };
 
   /** The floor a label stands on: its line's room, else another that holds it whole. */
@@ -355,13 +370,14 @@ export function placeHeadroomLabels(
     return host;
   };
 
-  /** The place of line `i`'s label on a leader: straight, then bent; a leader that crosses nothing before one that does. */
-  const led = (i: number): LabelPlace | undefined => {
+  /** The place of line `i`'s label on a leader: straight, then bent; one that crosses nothing before one that does, and
+   *  any in its own room before one in the next (`away`). */
+  const led = (i: number): (LabelPlace & { away: boolean }) | undefined => {
     const l = lines[i]!;
     const [run, u, ink, sides] = [runOf(l), unitOf(l), inkOf(l.value), sidesOf(l)];
     const middle = { x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 };
     const spots = Array.from({ length: STATIONS }, (_, k) => (k % 2 ? 1 : -1) * Math.ceil(k / 2));
-    let second: LabelPlace | undefined;
+    const next: (LabelPlace | undefined)[] = [];
     for (const bends of [0, 1])
       for (let j = 1; j <= REACH; j++)
         for (const k of spots)
@@ -376,10 +392,11 @@ export function placeHeadroomLabels(
                 ? [from, elbow, along(elbow, u, turn * size)]
                 : [from, along(elbow, out, -(size / 2 + clear))];
               const tier = crossing(i, leader, host);
-              if (tier === 0) return { prim, leader };
-              if (tier === 1) second ??= { prim, leader };
+              if (tier === 0) return { prim, leader, away: false };
+              if (tier !== undefined) next[tier] ??= { prim, leader };
             }
-    return second;
+    const place = next[1] ?? next[2];
+    return place && { ...place, away: !next[1] };
   };
 
   /** Room for line `i` beside it by moving the one label in the way to another place beside its own line. */
@@ -416,20 +433,24 @@ export function placeHeadroomLabels(
     return false;
   };
 
-  /** The line of the same room and height, with a label, that a line too short for one runs on as. */
+  /** The line of the same room and height, with a label, that a line too short for one goes on as: end to end (to a
+   *  millimetre), over other lines too short for one if need be. */
   const continued = (i: number): number | undefined => {
-    const l = lines[i]!;
-    if (fits(l)) return undefined;
-    const u = unitOf(l);
+    if (fits(lines[i]!)) return undefined;
     const near = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= 1;
-    const inLine = (p: Point): boolean => Math.abs((p.x - l.a.x) * u.y - (p.y - l.a.y) * u.x) <= 1;
-    const peers = contours.get(keyOf(l))!;
-    pay(peers.length);
-    return peers.find((k) => {
-      const { a, b } = lines[k]!;
-      if (k === i || !isPlace(answers[k])) return false;
-      return (inLine(a) && inLine(b)) || [a, b].some((p) => near(p, l.a) || near(p, l.b));
-    });
+    const peers = contours.get(keyOf(lines[i]!))!;
+    const chain = new Set([i]);
+    for (const at of chain) {
+      const l = lines[at]!;
+      pay(peers.length);
+      for (const k of peers) {
+        const { a, b } = lines[k]!;
+        if (chain.has(k) || ![a, b].some((p) => near(p, l.a) || near(p, l.b))) continue;
+        if (isPlace(answers[k])) return k;
+        if (!fits(lines[k]!)) chain.add(k);
+      }
+    }
+    return undefined;
   };
   const keyOf = (l: LabelledLine): string => `${l.room} ${l.value}`;
   const contours = new Map<string, number[]>();
@@ -443,7 +464,7 @@ export function placeHeadroomLabels(
 
   const todo = [...lines.keys()].filter((i) => !answers[i]);
   try {
-    for (const { box, kind } of page.boxes) insert(marks, box, { box, kind });
+    for (const { box, kind, ring } of page.boxes) insert(marks, box, { box, kind, ring });
     for (const { a, b } of page.lines) insert(segments, boxOf([a, b]), { a, b });
     for (const i of todo)
       insert(segments, boxOf([lines[i]!.a, lines[i]!.b]), { a: lines[i]!.a, b: lines[i]!.b, of: i });
@@ -484,9 +505,10 @@ export function placeHeadroomLabels(
         continue;
       }
       const place = led(i);
+      if ((!place || place.away) && swap(i)) continue;
       // Its straight pieces and its dot.
-      if (place && strokes(place.leader!.length)) take(i, place);
-      else if (!swap(i)) answers[i] = { miss: place ? "strokes" : "no-space" };
+      if (place && strokes(place.leader!.length)) take(i, { prim: place.prim, leader: place.leader });
+      else if (!place || place.away || !swap(i)) answers[i] = { miss: place ? "strokes" : "no-space" };
     }
   } catch (e) {
     if (e !== SPENT) throw e;

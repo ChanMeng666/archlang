@@ -45,10 +45,10 @@
  * (`drawBudgetDiagnostic`). The pieces a text breaks a ridge or a line into, and the leaders, are known only once the
  * page is drawn, so each is taken from what the estimate left of the budget; with too little left a line is drawn whole
  * and a label that needs a leader is left out and named, so no plan is refused for them. Every read is charged to
- * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is made: the ridges' cuts, then the lines', then the
- * obstacles (each wall band piece, an arc's tessellation piece by piece, and each node on the page) and the label
- * places. Past it the ridges and lines are drawn whole and the storey is named as one whose labels are missing. Every
- * drawn point lies inside a room, at most
+ * {@link MAX_HEADROOM_LABEL_WORK} (shared out over the storeys that have a line or a ridge) before it is made: the
+ * ridges' cuts, then the lines', then the obstacles (each wall band piece, an arc's tessellation piece by piece, and
+ * each node on the page) and the label places. Past it the ridges and lines are drawn whole and the storey is named as
+ * one whose labels are missing. Every drawn point lies inside a room, at most
  * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
  * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
@@ -64,15 +64,16 @@ import { isOpenAirForHeadroom } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
 import { fmtMessage } from "../num-format.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { arcSteps } from "../geometry/arc.js";
+import { arcExtremes, arcFromPrimitive, arcSteps } from "../geometry/arc.js";
 import { roofLine, standingRoof } from "../elements/roof.js";
-import { primBBox, wallBands } from "../label-placement.js";
+import { primBBox, wallQuads } from "../label-placement.js";
+import { drawnUnderlay } from "../scene-build.js";
 import { boxesMeet, symbolExtent, textBox, type Box } from "../text-layout.js";
 import { dashedPattern } from "../elements/glyph-lib.js";
 import { GridIndex, cellsFilled } from "../geometry/grid-index.js";
-import { type LabelMiss, type LabelPage, placeHeadroomLabels } from "./headroom-labels.js";
+import { type LabelMiss, type LabelPage, placeHeadroomLabels, turnedRect } from "./headroom-labels.js";
 import { type Ridge, ridgeCutter } from "./ridge-line.js";
-import { weightWidth, type LineType, type SceneNode } from "../scene.js";
+import { weightWidth, type LineType, type SceneNode, type ScenePrim } from "../scene.js";
 import { sheetText } from "../sheet-text.js";
 import { makeNaming, nameableOf, type Naming } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
@@ -84,7 +85,7 @@ export const HEADROOM_LAYER = "A-CLNG-HGHT";
 /** The most headroom line segments one plan may draw, over every storey. */
 export const MAX_HEADROOM_LINES = 10_000;
 
-/** The reads the breaks at texts and the label places may cost over one plan, shared out by storey. */
+/** The reads the breaks at texts and the label places may cost over one plan, shared out over the storeys that draw any. */
 export const MAX_HEADROOM_LABEL_WORK = 1_000_000;
 
 /**
@@ -147,10 +148,10 @@ export function headroomWarningScope(ir: ResolvedPlan, rooms: readonly HeadroomM
 
 /** Why a line has no label, after "drawn without its label: ". `budget` is said once for the storey. */
 const WHY_BARE: Record<Exclude<LabelMiss, "budget">, string> = {
-  invalid: "the line has no length to stand a label by",
+  invalid: "there is no length to stand a label by",
   "no-space": "no clear place was found beside it or on a leader",
-  strokes: "it needs a leader, and the plan is at the most primitives a drawing may hold",
-  recheck: "the place found for it did not stay clear once the other labels stood",
+  strokes: "a label off its line needs a leader, and the plan is at the most primitives a drawing may hold",
+  recheck: "the place found did not stay clear once the other labels stood",
 };
 const BARE_HINT =
   "The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, or draw the plan at a larger scale, to make room for the label.";
@@ -264,7 +265,6 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       });
     });
   });
-  const share = MAX_HEADROOM_LABEL_WORK / storeys.length;
   // Each storey's roofs as their wings leave them, read once.
   const read = new Map<number, ReturnType<typeof roofValleys>["surfaces"]>();
   const surfacesOn = (i: number): ReturnType<typeof roofValleys>["surfaces"] => {
@@ -280,6 +280,9 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       surfacesOn,
     ),
   ]);
+  // A storey with no line and no ridge has nothing to read for.
+  const sharing = measured.filter((rooms, i) => ridges[i]!.length > 0 || rooms.some((m) => m.lines?.length)).length;
+  const share = MAX_HEADROOM_LABEL_WORK / Math.max(1, sharing);
   return {
     // A stroke and at most one label per line; one stroke per ridge, its further pieces out of `room`.
     units: ridges.reduce((n, r) => n + r.length, 2 * count),
@@ -469,8 +472,9 @@ function bareWarnings(
 
 /** What is on the page that a label must stand clear of. */
 function obstaclesOf(ir: ResolvedPlan, nodes: readonly SceneNode[]): LabelPage["boxes"] {
-  const out: { box: Box; kind: LabelPage["boxes"][number]["kind"] }[] = wallBands(ir, 0).map((w) => ({
-    box: { minX: w.x, minY: w.y, maxX: w.x + w.w, maxY: w.y + w.h },
+  const out: LabelPage["boxes"][number][] = wallQuads(ir).map((q) => ({
+    box: boxOf(q),
+    ring: turnedRect(q),
     kind: "wall",
   }));
   // A symbol's outline comes before its details: one inside the last mark kept adds nothing, and would be read each time.
@@ -491,20 +495,38 @@ function obstaclesOf(ir: ResolvedPlan, nodes: readonly SceneNode[]): LabelPage["
   for (const { layer, prim } of nodes) {
     if (prim.t === "text") {
       // The wider of its estimate and its ink, as `W_ANNOTATION_OVERLAP` reads it.
-      out.push({ box: textBox(prim, symbolExtent(prim).w).box, kind: "text" });
+      const { rect, box } = textBox(prim, symbolExtent(prim).w);
+      out.push({ box, ring: turnedRect(rect), kind: "text" });
       continue;
     }
     // Each primitive of a symbol at its drawn extent, a stroke by its two ends. A swing's arc takes in its hinge.
     const kind =
       layer === "doors" ? "door" : ["furniture", "windows", "openings"].includes(layer) ? "symbol" : undefined;
-    if (!kind) continue;
-    if (prim.t === "line") mark(boxOf([prim.a, prim.b]), kind);
-    else {
-      const bb = primBBox(prim);
-      if (bb) mark({ minX: bb.x, minY: bb.y, maxX: bb.x + bb.w, maxY: bb.y + bb.h }, kind);
-    }
+    // A rug lies under what stands in the room, and under a label too.
+    if (!kind || drawnUnderlay(prim)) continue;
+    const box = drawnBox(prim);
+    if (box) mark(box, kind);
   }
   return out;
+}
+
+/** The box of what a primitive draws, an arc's as far out as it swings: {@link primBBox} reads only its middle. */
+function drawnBox(prim: ScenePrim): Box | undefined {
+  if (prim.t === "line") return boxOf([prim.a, prim.b]);
+  const bb = primBBox(prim);
+  if (!bb) return undefined;
+  const pts = [
+    { x: bb.x, y: bb.y },
+    { x: bb.x + bb.w, y: bb.y + bb.h },
+  ];
+  if (prim.t === "arc") pts.push(...arcExtremes(arcFromPrimitive(prim)));
+  if (prim.t === "path")
+    for (const { start, edges } of prim.loops)
+      edges.forEach((e, k) => {
+        if (e.t === "arc")
+          pts.push(...arcExtremes(arcFromPrimitive({ ...e, start: k ? edges[k - 1]!.to : start, end: e.to })));
+      });
+  return boxOf(pts);
 }
 
 /**
@@ -584,7 +606,7 @@ function insideRect(a: Point, b: Point, rect: readonly Point[]): [number, number
   return lo < hi ? [lo, hi] : undefined;
 }
 
-/** The wall band pieces {@link wallBands} boxes: one per straight segment, one per piece of an arc's tessellation. */
+/** The wall band pieces {@link wallQuads} gives: one per straight segment, one per piece of an arc's tessellation. */
 function wallPieces(ir: ResolvedPlan): number {
   let n = 0;
   for (const w of ir.walls) {
