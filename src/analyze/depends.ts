@@ -38,7 +38,8 @@
  * is worked out once per statement or per run, and each copy a row takes is charged to a step meter
  * of the fact's own BEFORE it is made, one step per character JSON prints of it (its quotes and
  * comma included). The storeys of a plan share one `MAX_EVAL_STEPS`. A row whose lists do not fit
- * in what is left keeps what identifies it and its `hostWallId`, has empty lists and says
+ * in what is left keeps what identifies it, and its `hostWallId` when that still fits (a roof's always,
+ * which the 3D preview reads; card RM9.513), has empty lists and says
  * `omitted: "budget"`, and so does the storey's fact; a later, shorter row may still fit. Rows are
  * charged in resolve order, the elements before the derived walls, and the keeps' `constrains`
  * (`keep-facts.ts`) after every storey's rows. A row's contacts are charged with it.
@@ -70,6 +71,7 @@ import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
 import { hasStatementRow, statementBodies } from "../cursor.js";
 import type { Span } from "../diagnostics.js";
+
 import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
 import type {
   DerivedWallRow,
@@ -105,8 +107,9 @@ export interface DependsEntry {
   /** The room edges an authored wall or a furniture piece lies on (`./contacts.ts`), less the
    *  rooms in `on`, sorted by room then edge; absent when it lies on none. */
   contacts?: ContactFact[];
-  /** Its lists were not made (the fact's step budget is spent): `on`, `params` and `axes` are empty
-   *  and `contacts` is absent, and none of them says it depends on nothing. */
+  /** Its lists were not made (the fact's step budget is spent): `on`, `params` and `axes` are empty,
+   *  `contacts` is absent, and so may `hostWallId` be (never a roof's); none of them says it depends on
+   *  nothing. */
   omitted?: "budget";
 }
 
@@ -376,17 +379,26 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
       else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
     }
     const hostSteps = hostWallId !== undefined ? hostWallId.length + 3 : 0;
-    /** Its row without its lists. */
+    const prefix = ns(e);
+    // An authored host stands in `on` as well: paid for there too, unless the statement's own ids,
+    // which are, name it (RM9.513).
+    const hostRow = (ids?: ReadonlySet<string>): number => {
+      if (hostWallId === undefined || wallsById.get(hostWallId)?._derived) return hostSteps;
+      const own = e._instance ? hostWallId.slice(e._instance.length + 1) : hostWallId;
+      return ids?.has(own) && prefix(own) === hostWallId ? hostSteps : 2 * hostSteps;
+    };
+    /** Its row without its lists. The wall's name repeats in every row it hosts, so it is paid for on
+     *  its own; the 3D preview places a roof by it, so a roof's is always there. */
     const unlisted = (): void => {
-      const host = hostWallId !== undefined ? { hostWallId } : {};
+      const named = hostWallId !== undefined && (tryChargeSteps(hostSteps) || e.kind === "roof");
+      const host = named ? { hostWallId } : {};
       elements.push({ id: e.id, kind: e.kind, on: [], params: [], axes: [], ...host, omitted: "budget" });
     };
-    const prefix = ns(e);
     const clause = e.kind === "opening" && e._derived ? index.clause(e.span, e._file) : undefined;
     if (e.kind === "opening" && e._derived && clause?.pair.kind === "open") {
       // A derived `open between` opening: its clause's width, its pair.
       const names = namesOfWidth(clause.pair.width);
-      if (!fits(listSteps(e._derived.between) + names.steps + hostSteps)) {
+      if (!fits(listSteps(e._derived.between) + names.steps + hostRow())) {
         unlisted();
         continue;
       }
@@ -419,7 +431,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
         continue;
       }
       if (r) {
-        if (!fits(stepsOfReads(r, e._instance) + hostSteps)) {
+        if (!fits(stepsOfReads(r, e._instance) + hostRow(r.ids))) {
           unlisted();
           continue;
         }
@@ -443,7 +455,7 @@ function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
           axes = parts.flatMap((p) => [...(p?.axes ?? [])]);
           if (before !== undefined) on.add(before);
         }
-      } else if (!fits(hostSteps)) {
+      } else if (!fits(hostRow())) {
         unlisted();
         continue;
       }

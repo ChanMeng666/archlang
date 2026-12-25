@@ -4443,14 +4443,17 @@ conditions around the keep and its targets, and the `let`s those read in turn), 
 when there are none (a `--set` then cannot move it through anything `--facts depends` records; a
 position found by a search, such as `flush`, is not recorded), `constrains_omitted: "budget"` instead
 when a dependency list it follows was [left out](analysis.md#dependencies--what-each-element-derives-from),
-or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete, `equations` or `bounds`, and three
+or when `constrains` itself did not fit (it is then empty), so `constrains` may be incomplete,
+`constrains_unknown: true` instead when it follows an element listed under `depends.unknown` (a plugin's,
+whose reads nothing declares), `equations` or `bounds`, and three
 facts decided from the declarations alone: `implied` (an equality the statements before it
 already make hold, such as `keep align a.right b.left` beside `room b right-of a`, with the
 statements that imply it under `by`), `redundant` (every equality implied; a `min clear`
 another on the same room outdoes), reported as `redundant_by_weaker` when what implies it
 includes a keep of a weaker grade, and `conflicts` (an equality that cannot hold together with
 what came before, with the gap in mm; a gap of one lattice unit, 0.001 mm, is claimed neither
-way). A relation is implied by a room or wall written with `id=` only, and only when it survives
+way). The targets and the statements quoted are paid for from the storeys' one budget too: a keep they do
+not fit says `omitted: "budget"`, its `targets` are empty and those three facts are not given. A relation is implied by a room or wall written with `id=` only, and only when it survives
 grid snapping: an edge, never a centre, and every literal it reads a multiple of the plan's
 `grid` on the 0.001 mm lattice.
 

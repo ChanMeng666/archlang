@@ -135,7 +135,9 @@
  * the chain search visits each node once (memoised) over its edges, O(E·K), and each reported
  * chain is at most {@link MAX_WHY_DEPTH} steps, or {@link WHY_SHORT_STEPS} each once they pass
  * {@link MAX_WHY_STEPS} together, O(E·WHY_SHORT_STEPS + MAX_WHY_STEPS) to print them all; held
- * is one pass over every row, O(E·K), its contacts one map lookup and one edge each (at most
+ * is one pass over every row, O(E·K); the steps the rows print, `why` and `because` together, are paid
+ * for by the character from one `MAX_EVAL_STEPS` over all storeys before a row takes them, and a row
+ * that does not fit says `why_omitted` or `because_omitted` (RM9.513); its contacts one map lookup and one edge each (at most
  * `MAX_CONTACTS_LISTED` per row); keying diagnostics indexes the elements' spans once and climbs
  * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross).
  * Each source is compiled once and drawn once: its lint reads the drawing the compile made.
@@ -190,7 +192,7 @@ import {
   type RoofWindowChange,
   roofWindowDetail,
 } from "./diff-roofs.js";
-import { chargeSteps, closest, type Expr, withStepMeter } from "./expr.js";
+import { chargeSteps, closest, type Expr, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
 import { idDeltas, idWritten, keyOf, pairFurniture, reservePluginValue, type IdDeltas } from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
@@ -220,6 +222,11 @@ export const MAX_WHY_DEPTH = 32;
 export const MAX_WHY_STEPS = 4096;
 /** The most steps a chain lists in a report past {@link MAX_WHY_STEPS}. */
 export const WHY_SHORT_STEPS = 4;
+/** The longest text of a changed `let` a step repeats, in characters. A longer one is written once, in
+ *  `lets`, and the step says {@link LET_TEXT_IN_LETS} beside the name (card RM9.513). */
+export const MAX_LET_TEXT = 160;
+/** What a step says of a `let` whose text is longer than {@link MAX_LET_TEXT}. */
+export const LET_TEXT_IN_LETS = "changed; its text is in lets";
 /** What one element or wall of a storey above the lowest is charged before that storey is indexed. */
 const STOREY_STEPS_PER_ELEMENT = 32;
 
@@ -287,8 +294,12 @@ export interface ImpactChange {
   /** With `truncated`: how many steps `why` leaves out, and the last of them, what changed first. The
    *  others are the `why` of the last element `why` names, in its own row. */
   omitted?: { steps: number; last: ImpactStep };
-  /** With `root: "unexplained"`: the chain stops at an element whose dependencies were not listed (the
-   *  step budget of `depends`, RM9.506), so what lies behind it is unknown. */
+  /** `why` is empty because its steps, and those of the rows before it, did not fit in the step budget
+   *  ({@link WhyBudget}, RM9.513): it does not say the element was edited itself. `truncated` is set and
+   *  `omitted` is absent; `root` is the chain's all the same. */
+  why_omitted?: "budget";
+  /** With `root: "unexplained"`: an element the chain could have run through has no list of what it
+   *  depends on (the step budget of `depends`, RM9.506), so what lies behind it is unknown. */
   unread?: "budget";
   /** A room only (RM9.46, appended): its area on each side it is on, `describe()`'s figure. */
   area_m2?: ImpactAreaDelta;
@@ -325,6 +336,9 @@ export interface ImpactHeld {
   derived?: true;
   /** Every direct dependency that changed. */
   because: ImpactStep[];
+  /** `because` is empty because its steps did not fit in the step budget, as on
+   *  {@link ImpactChange.why_omitted}. */
+  because_omitted?: "budget";
 }
 
 /** A top-level `let` whose expression changed, directly or through a `let` it reads. */
@@ -971,7 +985,7 @@ export function impactOf(
   const areas = emptyAreas();
   let totals: Pick<ImpactReport, "totals"> = {};
   const displayIds = new Map(match?.displayIds);
-  const why: WhyBudget = { left: MAX_WHY_STEPS };
+  const why: WhyBudget = { left: MAX_WHY_STEPS, chars: MAX_EVAL_STEPS };
   const others = ok && Math.max(A.levels.length, B.levels.length) > 1 ? otherLevels(A, B) : undefined;
   let above: ReturnType<typeof otherStoreys> | undefined;
   if (ok) {
@@ -1388,9 +1402,35 @@ function letChanges(A: Side, B: Side): Map<string, ImpactLet> {
   return lets;
 }
 
-/** The `why` steps the report may still list: {@link MAX_WHY_STEPS} for all its storeys together. */
+/** What the steps of one report's rows, all its storeys together, may still take. */
 interface WhyBudget {
+  /** The `why` steps it may still list: {@link MAX_WHY_STEPS}. */
   left: number;
+  /** The characters its `why` and `because` steps may still print, in the JSON and the summary: the
+   *  number of steps a resolution has (`MAX_EVAL_STEPS`), one per character (RM9.513). */
+  chars: number;
+}
+
+/** What JSON and the summary print of a step beside its words, and of its contact beside the room. */
+const STEP_CHARS = 48;
+const CONTACT_CHARS = 128;
+
+/** The characters a step prints: its name and its change stand in the JSON and in the summary. */
+const stepChars = (s: ImpactStep): number =>
+  STEP_CHARS + 2 * (s.name.length + s.change.length) + (s.contact ? CONTACT_CHARS + s.contact.room.length : 0);
+
+/** The steps of one row, when all of them fit in what is left; else undefined, and nothing is spent.
+ *  They are made one at a time, and none after the first that does not fit. */
+function stepsWithin(budget: WhyBudget, steps: Iterable<ImpactStep>): ImpactStep[] | undefined {
+  let left = budget.chars;
+  const out: ImpactStep[] = [];
+  for (const s of steps) {
+    left -= stepChars(s);
+    if (left < 0) return undefined;
+    out.push(s);
+  }
+  budget.chars = left;
+  return out;
 }
 
 function buildChanges(
@@ -1492,8 +1532,15 @@ function buildChanges(
 
   const nameOfId = (id: string): string => B.name.get(id) ?? A.name.get(id) ?? id;
   const isLetNode = (k: string): boolean => k.startsWith("let\u0000");
+  const letBriefs = new Map<string, string>();
+  /** Once per name: every step of every row asks, and the text can be long. */
   const letBrief = (n: string): string => {
-    return letChangePhrase(lets.get(n)!);
+    const known = letBriefs.get(n);
+    if (known !== undefined) return known;
+    const phrase = letChangePhrase(lets.get(n)!);
+    const text = phrase.length > MAX_LET_TEXT ? LET_TEXT_IN_LETS : phrase;
+    letBriefs.set(n, text);
+    return text;
   };
   const axisChanged = (label: string): boolean => A.axes.get(label) !== B.axes.get(label);
   /** A node changed in geometry or value (a relabel does not count). */
@@ -1588,6 +1635,10 @@ function buildChanges(
   const reaches = new Map<string, boolean>();
   const nextOf = new Map<string, { via: ImpactStep["via"]; key: string } | undefined>();
   const onPath = new Set<string>();
+  /** The nodes the step budget left without a list, and what reads each changed node: kept only when
+   *  there is one of the first, to find every row that could have run through it. */
+  const anyOmitted = omittedOn.before.size + omittedOn.after.size > 0;
+  const readers = new Map<string, string[]>();
   const reach = (key: string): boolean => {
     const memo = reaches.get(key);
     if (memo !== undefined) return memo;
@@ -1599,7 +1650,13 @@ function buildChanges(
     let first: { via: ImpactStep["via"]; key: string } | undefined;
     let found: typeof first;
     for (const e of edges(key)) {
-      if (onPath.has(e.key) || !moves(e.key)) continue;
+      if (!moves(e.key)) continue;
+      if (anyOmitted) {
+        const by = readers.get(e.key);
+        if (by) by.push(key);
+        else readers.set(e.key, [key]);
+      }
+      if (onPath.has(e.key)) continue;
       first ??= e;
       if (reach(e.key)) {
         found = e;
@@ -1617,8 +1674,6 @@ function buildChanges(
   interface ChainEnd {
     steps: number;
     root: ImpactChange["root"];
-    /** The node it ends at. */
-    at: string;
     last?: { via: ImpactStep["via"]; key: string };
   }
   const ends = new Map<string, ChainEnd>();
@@ -1634,7 +1689,7 @@ function buildChanges(
         cur = next.key;
         end = ends.get(cur);
       } else {
-        end = { steps: 0, root: root ?? "unexplained", at: cur };
+        end = { steps: 0, root: root ?? "unexplained" };
         ends.set(cur, end);
       }
     }
@@ -1656,17 +1711,36 @@ function buildChanges(
   for (const id of nodes.keys()) listed += Math.min(endOf(id).steps, MAX_WHY_DEPTH);
   const most = listed > budget.left ? WHY_SHORT_STEPS : MAX_WHY_DEPTH;
   if (listed <= budget.left) budget.left -= listed;
+  // Every node that reaches one with no list, whichever of its edges its own chain took: each changed
+  // edge of a node that ends `unexplained` was looked at, so one walk back over them finds them all.
+  const behindUnread = new Set<string>();
+  if (anyOmitted) {
+    const queue = [...nodes.keys()].filter(unread);
+    for (let i = 0; i < queue.length; i++) {
+      const key = queue[i]!;
+      if (behindUnread.has(key)) continue;
+      behindUnread.add(key);
+      for (const by of readers.get(key) ?? []) if (!behindUnread.has(by)) queue.push(by);
+    }
+  }
+  /** The steps of a node's chain that are listed, then the last one when some are left out. */
+  function* chainOf(id: string, end: ChainEnd): Generator<ImpactStep> {
+    for (let cur = id, k = Math.min(end.steps, most); k > 0; k--) {
+      const next = nextOf.get(cur)!;
+      yield stepOf(next);
+      cur = next.key;
+    }
+    if (end.steps > most) yield stepOf(end.last!);
+  }
 
   for (const id of ids) {
     const n = nodes.get(id);
     if (!n) continue;
-    const { steps, root, last, at } = endOf(id);
-    const why: ImpactStep[] = [];
-    for (let cur = id; why.length < Math.min(steps, most); ) {
-      const next = nextOf.get(cur)!;
-      why.push(stepOf(next));
-      cur = next.key;
-    }
+    const end = endOf(id);
+    const { steps, root } = end;
+    const paid = stepsWithin(budget, chainOf(id, end));
+    const why = paid ?? [];
+    const last = paid && steps > most ? why.pop() : undefined;
     const derived = B.derived.has(id) || (!B.kind.has(id) && A.derived.has(id));
     const kind = B.kind.get(id) ?? A.kind.get(id)!;
     report.changed.push({
@@ -1678,8 +1752,9 @@ function buildChanges(
       detail: detail.get(id)!,
       why,
       root,
-      ...(steps > most ? { truncated: true as const, omitted: { steps: steps - most, last: stepOf(last!) } } : {}),
-      ...(root === "unexplained" && unread(at) ? { unread: "budget" as const } : {}),
+      ...(last ? { truncated: true as const, omitted: { steps: steps - most, last } } : {}),
+      ...(paid ? {} : { truncated: true as const, why_omitted: "budget" as const }),
+      ...(root === "unexplained" && behindUnread.has(id) ? { unread: "budget" as const } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
       ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     });
@@ -1687,8 +1762,7 @@ function buildChanges(
 
   // 3. Held: on both sides, unchanged, with a direct dependency that changed, or a room edge
   // it lay on (before) whose line moved (PS4.5).
-  const contactSteps = (id: string): ImpactStep[] => {
-    const out: ImpactStep[] = [];
+  function* contactSteps(id: string): Generator<ImpactStep> {
     for (const c of unknownAfter.has(id) ? [] : (A.rows.get(id)?.contacts ?? [])) {
       const ra = A.rooms.get(c.room);
       const rb = B.rooms.get(c.room);
@@ -1700,7 +1774,7 @@ function buildChanges(
       // The edge moved; the element must still stand exactly on the line it lay on.
       if (d === 0 || !liesOnLine(body, la.axis, la.at)) continue;
       const dir = la.axis === "x" ? (d > 0 ? "right" : "left") : d > 0 ? "down" : "up";
-      out.push({
+      yield {
         via: "contact",
         name: `${nameOfId(c.room)}.${c.edge}`,
         change: `moved ${fmtHalfLattice(Math.abs(d))} mm ${dir}`,
@@ -1712,29 +1786,29 @@ function buildChanges(
           moved_to_mm: mmNumber(keepHalfOf(lb.at)),
           gap_mm: mmNumber(Math.abs(d)),
         },
-      });
+      };
     }
-    return out;
-  };
+  }
+  /** Every changed dependency of an element that did not change. */
+  function* heldBy(id: string): Generator<ImpactStep> {
+    for (const e of edges(id)) if (e.via !== "joins" && (moves(e.key) || alsoChanged.has(e.key))) yield stepOf(e);
+    yield* contactSteps(id);
+  }
   for (const id of ids) {
     if (nodes.has(id) || !A.kind.has(id) || !B.kind.has(id)) continue;
     // Exactly unchanged, not merely within `diffPlans`' tolerance: an element that moved a few mm
     // with what it reads followed it, so it is not held (PS4.5 red team).
     if (A.fp.get(id) !== B.fp.get(id)) continue;
-    const because: ImpactStep[] = [
-      ...edges(id)
-        .filter((e) => e.via !== "joins" && (moves(e.key) || alsoChanged.has(e.key)))
-        .map((e) => ({ via: e.via, name: display(e.key), change: brief(e.key) })),
-      ...contactSteps(id),
-    ];
-    if (because.length === 0) continue;
+    const because = stepsWithin(budget, heldBy(id));
+    if (because?.length === 0) continue;
     const derived = B.derived.has(id);
     report.held.push({
       name: nameOfId(id),
       ...(derived ? {} : { id: displayIds.get(id) ?? id }),
       kind: B.kind.get(id)!,
       ...(derived ? { derived: true as const } : {}),
-      because,
+      because: because ?? [],
+      ...(because ? {} : { because_omitted: "budget" as const }),
     });
   }
   report.changed.sort((x, y) => cmp(x.name, y.name) || cmp(x.change, y.change));
@@ -2057,6 +2131,7 @@ function heldPhrase(h: ImpactHeld): string {
     ({ c, names }) =>
       `at ${c.axis} ${c.stayed_mm} while ${names.join(" / ")} moved to ${c.axis} ${c.moved_to_mm} (${c.gap_mm} mm)`,
   );
+  if (h.because_omitted) return "stayed; what it depends on changed (not listed: step budget exhausted)";
   const tail = deps.length > 0 ? `; what it depends on changed: ${deps.map(stepPhrase).join(", ")}` : "";
   return `stayed${clauses.length > 0 ? ` ${clauses.join(" and ")}` : ""}${tail}`;
 }
@@ -2085,8 +2160,12 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   const omitted = r.coverage.elements.reason === "budget";
   if (omitted) out.push("Elements not compared (plugin value exceeds comparison budget)");
   else head("Changed", r.changed.length);
-  const changed = (c: ImpactChange): void => {
+  const changed = (c: ImpactChange, unlisted: ReadonlySet<string>): void => {
     out.push(`  ${who(c)} ${c.detail}`);
+    if (c.why_omitted) {
+      out.push("    why: not listed (step budget exhausted)");
+      return;
+    }
     const left = c.omitted;
     const chain = [
       ...c.why.map(stepPhrase),
@@ -2097,17 +2176,24 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
       c.root === "edited"
         ? `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
         : c.root === "unexplained"
-          ? c.unread
-            ? `${c.why.length === 0 ? "its" : "that element's"} dependencies were not listed (step budget exhausted)`
-            : "no recorded dependency reaches a change"
+          ? c.unread && !unlisted.has(c.omitted?.last.name ?? c.why.at(-1)?.name ?? c.name)
+            ? "no recorded dependency reaches a change, but some of what it could follow was not listed (step budget exhausted)"
+            : c.unread
+              ? `${c.why.length === 0 ? "its" : "that element's"} dependencies were not listed (step budget exhausted)`
+              : "no recorded dependency reaches a change"
           : "";
     out.push(`    why: ${[chain, end].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`);
   };
-  r.changed.forEach(changed);
+  /** The rows of one storey, with the elements of it whose dependencies the budget left out. */
+  const changes = (s: Pick<ImpactReport, "changed" | "unknown">): void => {
+    const unlisted = new Set((s.unknown ?? []).flatMap((u) => (u.reason === "budget" ? [u.id] : [])));
+    for (const c of s.changed) changed(c, unlisted);
+  };
+  changes(r);
   const others = r.other_storeys ?? [];
   for (const s of others) {
     head(`Changed on level ${s.level}`, s.changed.length);
-    s.changed.forEach(changed);
+    changes(s);
   }
   const rows = [r, ...others].flatMap((s) => s.changed);
   const numbered = ["door", "window", "opening"].filter((k) => rows.some((c) => c.by_number && c.kind === k));

@@ -90,6 +90,24 @@ it("never lints a refusal, and distinguishes a missing lint function from zero f
   expect(lint).toHaveBeenCalledTimes(1);
 }, 15000);
 
+it("a dependency row the step budget left without its lists is not observed, never an empty answer", () => {
+  const omitting = {
+    ...host,
+    describe: (...a: Parameters<typeof host.describe>) => {
+      const s = host.describe(...a);
+      for (const row of s.depends?.elements ?? [])
+        if (row.id === rectangle.id) Object.assign(row, { on: [], params: [], axes: [], omitted: "budget" });
+      return s;
+    },
+  };
+  const step = (api: object) => get(runCases(api, [rectangle]).results[0].rows, "reads");
+  expect(step(host)).toMatchObject({ status: "verified", actual: ["P"] });
+  const row = step(omitting);
+  expect(row).toMatchObject({ reason: "dependency lists omitted (budget) for " + rectangle.id });
+  expect(row.status).not.toBe("verified");
+  expect(row).not.toHaveProperty("actual");
+}, 15000);
+
 it("rejects a missing transform and measures the placed outlines independently", () => {
   for (const [sample, points] of [
     [desk, "3000,1200 3000,2600 2300,2600 2300,1200"],

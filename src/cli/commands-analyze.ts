@@ -341,7 +341,9 @@ function factLines(s: SceneSummary): string[] {
     const linked = s.depends.elements.filter(
       (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
     ).length;
-    const unlisted = [...s.depends.elements, ...s.depends.derived_walls].filter((r) => r.omitted).length;
+    // The top level repeats the lowest storey; a plan's rows run out on any of them (RM9.513).
+    const storeys = s.levels ? s.levels.flatMap((l) => l.depends ?? []) : [s.depends];
+    const unlisted = storeys.flatMap((d) => [...d.elements, ...d.derived_walls]).filter((r) => r.omitted).length;
     out.push(
       `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""}${unlisted > 0 ? `; ${unlisted} row(s) without their lists (step budget; each says omitted)` : ""} (--json for the lists)`,
     );
