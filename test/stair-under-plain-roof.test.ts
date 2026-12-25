@@ -271,9 +271,9 @@ suite("what the sentence says of the rest of the roof", () => {
   stair id=s at (3000,400) size 3000x900 dir down
   roof polygon (0,-500) (9000,-500) (9000,4500) (0,4500) rise up pitch 10 eaves ${eaves}
 }`;
-    // The outer edge, y −500, is 1200 + 5000 tan 10° = 2081.63; the wall's inner face, y 150, 1967.02.
+    // The outer edge, y −500, is 1200 + 5000 tan 10° = 2081.63; the wall's inner face, y 150, 1967.022, rounded up as a limit.
     const [d] = said(src(1200));
-    expect(d!.message).toContain("everywhere inside the walls, at most 1967.02 mm at its highest there");
+    expect(d!.message).toContain("everywhere inside the walls, at most 1967.03 mm at its highest there");
     expect(d!.hints![0]).toContain("no part of it inside the walls is high enough");
     // 40 mm more and there is a place inside.
     expect(said(src(1240))[0]!.message).not.toContain("everywhere");
