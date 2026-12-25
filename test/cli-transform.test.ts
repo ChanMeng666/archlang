@@ -11,7 +11,9 @@ import { mkTmp } from "./helpers/tmp.js";
 /**
  * The brief of the 2026-11-18 trial's H2, "make the whole plan a tenth smaller", on a plan written the
  * way that trial's was: rooms on `let`s and literals, doors by distance, a corridor guarded by a `keep`.
- * `validate --strict` passes it as written.
+ * `validate --strict` passes it as written. It is a substitute: the trial's own plan is not in this
+ * repository. Its corridor is wide enough to stay passable a tenth smaller; holding one value while the
+ * rest scales (`--keep`) is not part of this command (card RM9.592).
  */
 const H2 = `# H2: a small flat, to be made a tenth smaller.
 plan "Flat" {
@@ -19,7 +21,7 @@ plan "Flat" {
   grid 10
   let W = 4000   # living room, wall centre to wall centre
   let D = 5000   # depth of the block
-  let CORRIDOR = 1400
+  let CORRIDOR = 1600
   let T = 200    # exterior wall
 
   # the rooms, corridor in the middle
@@ -54,23 +56,24 @@ const json = (stdout: string): Record<string, any> => JSON.parse(stdout);
 const frame = (text: string): string => text.replaceAll(/\d+(?:\.\d+)?/g, "#");
 /** Wrap statements in a plan with no grid. */
 const plan = (body: string): string => `plan "T" {\n  units mm\n${body}\n}\n`;
-const scaled = (body: string, k = "0.5", keep: string[] = []): string => {
-  const r = scaleSource(plan(body), k, keep);
+const scaled = (body: string, k = "0.5"): string => {
+  const r = scaleSource(plan(body), k);
   if (!r.ok) throw new Error(`${r.reason}: ${r.error}`);
   return r.source.slice(plan("").length - 3, -3);
 };
-const refusal = (body: string, k = "0.5", keep: string[] = []): string => {
-  const r = scaleSource(plan(body), k, keep);
+const refusal = (body: string, k = "0.5"): string => {
+  const r = scaleSource(plan(body), k);
   return r.ok ? "ok" : r.reason;
 };
 
 describe("arch transform --scale: the trial's H2 in one command", () => {
   it("shrinks the plan in place and leaves it clean under validate --strict", async () => {
     expect((await runArch(["validate", file, "--strict"])).status).toBe(0);
-    const r = await runArch(["transform", file, "--scale", "0.9", "--keep", "CORRIDOR", "--json"]);
+    const r = await runArch(["transform", file, "--scale", "0.9", "--json"]);
     expect(r.status).toBe(0);
     const out = json(r.stdout);
-    expect(out).toMatchObject({ ok: true, changed: true, wrote: true, scale: "0.9", keep: ["CORRIDOR"] });
+    expect(out).toMatchObject({ ok: true, changed: true, wrote: true, scale: "0.9" });
+    expect(out.keep).toBeUndefined();
     const now = readFileSync(file, "utf8");
     expect(now).toBe(out.source);
     expect(out.written_hash).toBe(sha256Hex(now));
@@ -79,17 +82,17 @@ describe("arch transform --scale: the trial's H2 in one command", () => {
     // Lengths of the outline moved; the sizes that are made did not.
     expect(now).toContain("let W = 3600 ");
     expect(now).toContain("let D = 4500 ");
-    expect(now).toContain("let CORRIDOR = 1400\n");
+    expect(now).toContain("let CORRIDOR = 1440\n");
     expect(now).toContain("let T = 200 ");
     expect(now).toContain("size 3240x2700");
     expect(now).toContain("at (W + CORRIDOR, 2700) size 3240x1800");
     expect(now).toContain("at 2250 from living.top width 900");
     expect(now).toContain("exterior T partition 100");
     expect(now).toContain("keep min clear hall 1200 ");
-    expect(out.lets).toEqual({ scaled: ["D", "W"], fixed: ["T"], kept: ["CORRIDOR"], unread: [] });
+    expect(out.lets).toEqual({ scaled: ["CORRIDOR", "D", "W"], fixed: ["T"], unread: [] });
     // The report says what moved and that the keep held.
     expect(out.impact.ok).toBe(true);
-    expect(out.impact.lets.map((l: { name: string }) => l.name)).toEqual(["D", "W"]);
+    expect(out.impact.lets.map((l: { name: string }) => l.name)).toEqual(["CORRIDOR", "D", "W"]);
     expect(out.impact.keeps.broke).toEqual([]);
     expect(out.impact.keeps.held).toHaveLength(1);
   });
@@ -105,51 +108,28 @@ describe("arch transform --scale: the trial's H2 in one command", () => {
   });
 
   it("refuses when a hard `keep` would break, and the refusal carries the impact report", async () => {
-    // Without --keep the corridor shrinks to 1260 between centres, 1110 clear: under the keep's 1200.
+    // A corridor of 1400 shrinks to 1260 between centres, 1110 clear: under the keep's 1200.
+    const narrow = H2.replace("let CORRIDOR = 1600", "let CORRIDOR = 1400");
+    writeFileSync(file, narrow);
     const r = await runArch(["transform", file, "--scale", "0.9", "--json"]);
     expect(r.status).toBe(2);
     const out = json(r.stdout);
     expect(out).toMatchObject({ ok: false, wrote: false, reason: "keep-broken" });
     expect(out.impact.keeps.broke).toHaveLength(1);
     expect(out.source).toBeUndefined();
-    expect(readFileSync(file, "utf8")).toBe(H2);
+    expect(readFileSync(file, "utf8")).toBe(narrow);
     const said = await runArch(["transform", file, "--scale", "0.9"]);
     expect(said.status).toBe(2);
     expect(said.stderr).toContain("not scaled (keep-broken)");
     expect(said.stderr).toContain("Keeps broke (1)");
   });
-});
 
-describe("arch transform --keep", () => {
-  it("refuses a kept element that would move, naming it", async () => {
-    const r = await runArch(["transform", file, "--scale", "0.9", "--keep", "CORRIDOR,d_bed", "--json"]);
-    expect(r.status).toBe(2);
-    const out = json(r.stdout);
-    expect(out).toMatchObject({ ok: false, wrote: false, reason: "keep-changed", error_kind: "arguments" });
-    expect(out.id).toBe("d_bed");
-    expect(out.error).toContain('door "d_bed", named by --keep, would change');
+  it("does not know --keep: holding one value while the rest scales is another card's", async () => {
+    for (const args of [["--keep", "CORRIDOR"], ["--keep=living"]]) {
+      const r = await runArch(["transform", file, "--scale", "0.9", ...args]);
+      expect([args[0], r.status]).toEqual([args[0], 3]);
+    }
     expect(readFileSync(file, "utf8")).toBe(H2);
-  });
-
-  it("leaves a kept element's statement as written when the plan lets it stand", () => {
-    // `b` hangs off `a`, so `a` can keep its place and its size.
-    const body = "  room id=a at (0, 0) size 4000x3000\n  room id=b right-of a size 3000x3000";
-    expect(scaled(body, "0.5", ["a"])).toBe(
-      "  room id=a at (0, 0) size 4000x3000\n  room id=b right-of a size 1500x1500",
-    );
-  });
-
-  it("refuses a kept `let` whose value reads a name that scales", () => {
-    const body =
-      "  let W = 4000\n  let HALF = W / 2\n  room at (0, 0) size W x 3000\n  room at (W, 0) size HALF x 3000";
-    expect(refusal(body, "0.5", ["HALF"])).toBe("keep-changed");
-    expect(refusal(body, "0.5", ["W"])).toBe("ok");
-  });
-
-  it("refuses a name that is neither a top-level `let` nor a written id, and an empty list", async () => {
-    expect(refusal("  room id=a at (0, 0) size 4000x3000", "0.5", ["nobody"])).toBe("keep-unknown");
-    const r = await runArch(["transform", file, "--scale", "0.9", "--keep", ","]);
-    expect(r.status).toBe(3);
   });
 });
 
@@ -248,7 +228,7 @@ describe("arch transform --scale: names and expressions", () => {
       ),
       "0.5",
     );
-    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], kept: [], unread: ["NOTE"] });
+    expect(r.ok && r.lets).toEqual({ scaled: [], fixed: ["T"], unread: ["NOTE"] });
     expect(r.ok && r.source).toContain("let T = 200\n  let NOTE = 12\n");
   });
 
@@ -360,7 +340,7 @@ describe("arch transform --scale: rounding", () => {
 });
 
 describe("arch transform: the write boundary", () => {
-  const ARGS = ["--scale", "0.9", "--keep", "CORRIDOR"];
+  const ARGS = ["--scale", "0.9"];
 
   it("--dry-run writes nothing and still reports the diff and the result", async () => {
     const r = await runArch(["transform", file, ...ARGS, "--dry-run", "--json"]);
@@ -397,7 +377,7 @@ describe("arch transform: the write boundary", () => {
     const r = await runArch(["transform", "-", ...ARGS], { input: H2 });
     expect(r.status).toBe(0);
     expect(r.stdout).toContain("let W = 3600 ");
-    expect(r.stderr).toContain("10 numbers rewritten");
+    expect(r.stderr).toContain("11 numbers rewritten");
   });
 
   it("refuses a plan that does not compile, and a result that does not", async () => {

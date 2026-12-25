@@ -195,8 +195,6 @@ export interface Args {
   against?: string;
   /** `--lock <id[,id…]>`: (impact/edit) ids that must not change between the sides (exit 2 if one did). */
   lock?: string;
-  /** `--keep <id,…>`: (transform) the `let`s and written ids a scaling must leave as they are. */
-  keep?: string;
   /** `--scale <k>` as written: (transform) the factor, read as text so no digit of it is lost. */
   factor?: string;
   /** `--level <starter|full>`: (context) the starter screen or the whole bundle. (Every other command reads `--level <n>` as `level`.) */
@@ -288,7 +286,6 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--set": { key: "set", kind: "string" },
   "--against": { key: "against", kind: "string" },
   "--lock": { key: "lock", kind: "string" },
-  "--keep": { key: "keep", kind: "string", valueRequired: true, repeatable: true },
   "--view": { key: "view", kind: "string" },
   "--theme": { key: "theme", kind: "string" },
   "--graph": { key: "graph", kind: "string" },

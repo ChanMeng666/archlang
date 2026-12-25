@@ -1,17 +1,17 @@
 /**
- * `transform <file.arch> --scale <k> [--keep <id,…>]`: scale a whole plan in one command (card RM9.7).
+ * `transform <file.arch> --scale <k>`: scale a whole plan in one command (card RM9.7).
  * The rewrite is `scaleSource` (`./transform.ts`); this command reads the file under `--expected-hash`,
  * compiles both texts, compares them with `impact()` and writes the result the way `fix` and `finish`
  * do: in place by default, with a diff on stderr, `--dry-run`, `--backup` and `-o`.
  *
  * It refuses, writing nothing (exit 2), when the plan or the result does not compile, when the result
  * is not the plan times the factor storey by storey (`compareScaled`, `./transform-check.ts`: that
- * check reads the two compiled plans, never which numbers were rewritten), when a `--keep` changes, and
- * when a hard `keep` that held is broken. The `impact` report is in every answer that got as far as the
+ * check reads the two compiled plans, never which numbers were rewritten), and when a hard `keep`
+ * statement that held is broken. The `impact` report is in every answer that got as far as the
  * comparison, a refusal included.
  */
 
-import { compile, diagnosticToJson, impact, parseLockList, unifiedDiff } from "../index.js";
+import { compile, diagnosticToJson, impact, unifiedDiff } from "../index.js";
 import type { ImpactReport } from "../index.js";
 import {
   type Args,
@@ -44,11 +44,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
   const factor = args.factor;
   const parsedScale = parseScale(factor);
   if ("ok" in parsedScale) return usage(parsedScale.error);
-  const keep = Object.hasOwn(args, "keep") ? parseLockList(args.keep ?? "") : [];
-  if (Object.hasOwn(args, "keep") && keep.length === 0)
-    return usage(
-      "--keep takes ids separated by commas: a top-level `let` or a written `id=` (e.g. --keep CORRIDOR,bath)",
-    );
 
   const read = readGuarded(io, args, "transform", input);
   if ("code" in read) return read.code;
@@ -62,7 +57,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
       line?: number;
       report?: ImpactReport;
       lines?: string[];
-      kind?: "source" | "arguments";
       where?: { level?: number; id?: string; off_mm?: number };
     } = {},
   ): number => {
@@ -77,11 +71,10 @@ export function cmdTransform(args: Args, io: CliIo): number {
           ...(more.line !== undefined ? { line: more.line } : {}),
           ...more.where,
           scale: factor,
-          keep,
           ...(more.report ? { impact: more.report } : {}),
           source_hash: hash,
         },
-        more.kind ?? "source",
+        "source",
       );
     else if (!args.quiet) {
       const at = more.line === undefined ? "" : `:${more.line}`;
@@ -109,12 +102,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
     return EXIT.USER;
   }
 
-  const draft = scaleSource(source, factor, keep);
-  if (!draft.ok)
-    return refuse(draft.reason, draft.error, {
-      ...(draft.line !== undefined ? { line: draft.line } : {}),
-      kind: draft.reason.startsWith("keep") ? "arguments" : "source",
-    });
+  const draft = scaleSource(source, factor);
+  if (!draft.ok) return refuse(draft.reason, draft.error, draft.line !== undefined ? { line: draft.line } : {});
 
   const report = impact(source, draft.source, { world });
   const summary = report.summary.map((line) => `  ${line}`);
@@ -127,39 +116,12 @@ export function cmdTransform(args: Args, io: CliIo): number {
       { report, lines: newErrors.map((d) => `  ${d.code}: ${d.message}`) },
     );
   // The two plans, storey by storey: whatever was rewritten, the drawing is the old one times the factor or nothing is written.
-  // With --keep, what is compared is the plan scaled whole: every number this result rewrites, that one
-  // rewrites the same way, and what it leaves is what --keep names.
-  let whole = draft.source;
-  if (keep.length > 0) {
-    const all = scaleSource(source, factor, []);
-    const same = (c: { line: number; col: number; to: string }): string => `${c.line}:${c.col}:${c.to}`;
-    const rewritten = new Set(all.ok ? all.changes.map(same) : []);
-    if (!all.ok || draft.changes.some((c) => !rewritten.has(same(c))))
-      return refuse(
-        "comparison-failed",
-        `with --keep, the plan scaled whole is what is compared with the plan, and ${all.ok ? "it does not rewrite the same numbers" : `it cannot be made (${all.error})`}`,
-        { report },
-      );
-    whole = all.source;
+  const compared = compareScaled(source, draft.source, k, { world });
+  if (!compared.ok) {
+    const { reason, error, ok: _ok, ...where } = compared as CheckRefusal;
+    return refuse(reason, error, { report, where });
   }
-  const compared = compareScaled(source, whole, k, { world });
-  // What is written is what is compared: with --keep that is this text, in which the kept values stay.
-  const written =
-    compared.ok && keep.length > 0
-      ? compareScaled(source, draft.source, k, { world, keepIds: draft.kept_elements, keepLets: draft.lets.kept })
-      : compared;
-  if (!compared.ok || !written.ok) {
-    const { reason, error, ok: _ok, ...where } = (compared.ok ? written : compared) as CheckRefusal;
-    return refuse(
-      reason,
-      keep.length > 0 && !compared.ok
-        ? `with --keep, the plan scaled whole is compared with the plan first, and it is refused: ${error}`
-        : error,
-      { report, where, kind: reason.startsWith("keep") ? "arguments" : "source" },
-    );
-  }
-  const notCompared = [...compared.not_compared];
-  for (const n of written.not_compared) if (!notCompared.some((m) => m.what === n.what)) notCompared.push(n);
+  const notCompared = compared.not_compared;
   const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
   if (brokenKeeps.length > 0)
     return refuse(
@@ -187,7 +149,7 @@ export function cmdTransform(args: Args, io: CliIo): number {
   }
   const warnings = broke.filter((d) => d.severity !== "error");
   if (args.json) {
-    const { ok, source: text, kept_elements: _kept, ...rest } = draft;
+    const { ok, source: text, ...rest } = draft;
     emitJson(io, {
       ok,
       changed,
@@ -195,7 +157,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
       target,
       ...(backup ? { backup } : {}),
       scale: factor,
-      keep,
       ...rest,
       geometry: {
         storeys: compared.storeys,
@@ -228,12 +189,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (diff) io.stderr.write(diff);
   const lines = [head];
   lines.push(
-    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}${keep.length > 0 ? ", scaled whole" : ""}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
+    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
   );
-  if (keep.length > 0)
-    lines.push(
-      "  the text written, with what --keep names left as it was: sizes that stay, texts, kept values, shared edges and overlaps compared",
-    );
   for (const n of notCompared) lines.push(`  not compared: ${n.what} (${n.count}): ${n.why}`);
   if (draft.unchecked.length > 0)
     lines.push(
@@ -253,7 +210,6 @@ export function cmdTransform(args: Args, io: CliIo): number {
   for (const [said, names] of [
     ["scaled where written", lets.scaled],
     ["left as written (a size that stays)", lets.fixed],
-    ["kept by --keep", lets.kept],
     ["read by nothing that scales or stays", lets.unread],
   ] as const)
     if (names.length > 0) lines.push(`  let ${said}: ${names.join(", ")}`);

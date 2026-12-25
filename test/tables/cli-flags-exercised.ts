@@ -209,7 +209,6 @@ export const EXERCISED: Record<string, string> = {
   "edit --json": "test/cli-edit.test.ts",
   "edit --quiet": "test/cli-edit.test.ts",
   "transform --scale": "test/cli-transform.test.ts",
-  "transform --keep": "test/cli-transform.test.ts",
   "transform --out": "test/cli-transform.test.ts",
   "transform --dry-run": "test/cli-transform.test.ts",
   "transform --backup": "test/cli-transform.test.ts",

@@ -37,7 +37,7 @@
  *
  * Cost: one resolve of the plan for the rooms' places; each token is read once per block it is nested
  * in, with a union-find over one variable per number and name; the sums and products are swept at most
- * {@link MAX_PRODUCT_PASSES} times, and once more per kept `let`. Counts only, never time.
+ * {@link MAX_PRODUCT_PASSES} times. Counts only, never time.
  */
 
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
@@ -63,9 +63,6 @@ export type TransformRefusalReason =
   | "mixed-use"
   | "ambiguous-product"
   | "nonlinear"
-  | "keep-unknown"
-  | "keep-ambiguous"
-  | "keep-changed"
   | "out-of-range";
 
 export interface TransformRefusal {
@@ -92,7 +89,7 @@ export interface TransformDraft {
     scaled: number;
     /** Numbers read and left as written. */
     fixed: number;
-    /** Numbers inside a `keep` statement or a `--keep` element, never read. */
+    /** Numbers inside a `keep` statement, never read. */
     kept: number;
     /**
      * Of the rewritten ones, how many are not exactly the old number times the factor. Each is rounded to
@@ -109,13 +106,9 @@ export interface TransformDraft {
     scaled: string[];
     /** Names read only where a number stays. */
     fixed: string[];
-    /** Names given to `--keep`. */
-    kept: string[];
     /** Names nothing that scales or stays reads (a label, a condition): left as written. */
     unread: string[];
   };
-  /** The written ids given to `--keep`: their statements are left as written, to be locked by the caller. */
-  kept_elements: string[];
   changes: ScaledNumber[];
   /**
    * Of `changes`, the numbers nothing can compare: they are written in a component that is never placed,
@@ -618,8 +611,6 @@ interface Tie {
 
 interface Owner {
   kind: string;
-  /** Set on the statements `--keep` names: nothing in them is read. */
-  kept?: boolean;
   /** The names the statement can read: those of the block it is written in, then of the blocks round it. */
   scope?: Scope;
   /** For a `for`: the scope of its body, which holds its counter. */
@@ -673,12 +664,8 @@ class Reader {
   readonly degrees = new Degrees();
   readonly literals: Array<{ lit: Literal; v: number }> = [];
   readonly names = new Map<string, number>();
-  /** The numbers this command does not read: a `keep` statement's, a `--keep` element's, a kept `let`'s. */
+  /** The numbers this command does not read: a `keep` statement's. */
   readonly keptNumbers: Literal[] = [];
-  /** For a kept `let`: the names its value reads. */
-  readonly keptReads = new Map<string, Array<{ name: string; line: number }>>();
-  /** Each kept `let`'s value, which must come out a value that stays. */
-  readonly keptValues: Array<{ name: string; v: number; line: number }> = [];
   /** A function's and a component's parameters, in order: each has its own variable, whatever its name. */
   private readonly fnParams = new Map<string, number[]>();
   private readonly componentParams = new Map<string, number[]>();
@@ -688,15 +675,11 @@ class Reader {
   private readonly owners: Owner[];
   private i = 0;
   private end = 0;
-  /** While reading a kept `let`'s value: where the names it reads are noted. */
-  private noting: Array<{ name: string; line: number }> | undefined;
 
   constructor(
     readonly source: string,
     readonly tokens: readonly Token[],
     readonly plan: PlanNode,
-    readonly keptLets: ReadonlySet<string>,
-    readonly keptIds: ReadonlySet<string>,
     readonly functions: ReadonlyMap<string, readonly string[]>,
     readonly bound: ReadonlySet<string>,
     readonly geometry: Geometry,
@@ -709,23 +692,10 @@ class Reader {
       );
   }
 
-  /** The id each `--keep` element was found under. */
-  readonly foundIds = new Set<string>();
-
   private claim(span: { start: number; end: number } | undefined, owner: Owner): void {
     if (!span) return;
     const from = tokenIndexAt(this.tokens, span.start);
     for (let t = from; t < this.tokens.length && this.tokens[t]!.start < span.end; t++) this.owners[t] = owner;
-  }
-
-  private writtenId(span: { start: number; end: number } | undefined): string | undefined {
-    if (!span) return undefined;
-    for (let t = tokenIndexAt(this.tokens, span.start); t + 2 < this.tokens.length; t++) {
-      const [a, b, c] = [this.tokens[t]!, this.tokens[t + 1]!, this.tokens[t + 2]!];
-      if (a.start >= span.end || a.type === "lcurly") return undefined;
-      if (a.type === "ident" && a.value === "id" && b.type === "equals" && c.type === "ident") return c.value;
-    }
-    return undefined;
   }
 
   /** A block's own scope: the names its statements bind directly, a `zone`'s included. */
@@ -744,17 +714,13 @@ class Reader {
   claimStatements(body: readonly Statement[], scope?: Scope): void {
     for (const s of body) {
       const bodies = statementBodies(s);
-      const id = bodies.length === 0 ? this.writtenId(s.span) : undefined;
-      const kept = id !== undefined && this.keptIds.has(id);
-      if (kept) this.foundIds.add(id);
       const owner: Owner = { kind: s.kind };
-      if (kept) owner.kept = true;
       if (scope) owner.scope = scope;
       const start = s.span?.start ?? -1;
       const box = this.geometry.boxes.get(start);
       if (box) owner.box = box;
       const stair = this.geometry.over.get(start);
-      if (stair && !kept) {
+      if (stair) {
         const corner = this.firstCorner(stair);
         const line = this.tokens[tokenIndexAt(this.tokens, start)]!.line;
         if (!corner)
@@ -1028,9 +994,6 @@ class Reader {
     if (this.peek()?.type === "lparen" && this.peek()!.start === t.end) return this.call(t.value, line);
     // A room's edge or an axis: a coordinate the compiler derives, already scaled with the rest.
     if (t.value.includes(".")) return this.fixed(1, "a room's edge or an axis");
-    if (this.noting) this.noting.push({ name: t.value, line });
-    // A kept name is not this command's to scale: wherever it is read it fits.
-    if (this.keptLets.has(t.value) && this.scoped(t.value) === undefined) return this.degrees.fresh();
     return this.nameVar(t.value);
   }
 
@@ -1076,13 +1039,13 @@ class Reader {
   /** Read the tokens `[from, to)` of one owner; tokens of other owners in between are skipped. */
   private readOwned(owner: Owner, from: number, to: number): void {
     const own = (t: number): boolean => this.owners[t] === owner;
-    if (owner.kept || owner.kind === "keep" || owner.kind === "error") {
+    if (owner.kind === "keep" || owner.kind === "error") {
       this.scope = owner.scope;
       for (let t = from; t < to; t++) {
         const tok = this.tokens[t]!;
         if (!own(t)) continue;
         // A `keep` holds the plan to a number: a name it reads is that number, and stays.
-        if (owner.kind === "keep" && tok.type === "ident" && this.bound.has(tok.value) && !this.keptLets.has(tok.value))
+        if (owner.kind === "keep" && tok.type === "ident" && this.bound.has(tok.value))
           this.degrees.set(this.nameVar(tok.value), 0, `the \`keep\` on line ${tok.line}`, tok.line);
         if (tok.type === "number")
           this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
@@ -1329,17 +1292,6 @@ class Reader {
       return;
     }
     this.expect("equals");
-    if (this.keptLets.has(name.value)) {
-      const reads: Array<{ name: string; line: number }> = [];
-      const before = this.literals.length;
-      this.noting = reads;
-      this.keptValues.push({ name: name.value, v: this.expr(), line });
-      this.noting = undefined;
-      // Its numbers are not this command's to read.
-      for (const { lit } of this.literals.splice(before)) this.keptNumbers.push(lit);
-      this.keptReads.set(name.value, [...(this.keptReads.get(name.value) ?? []), ...reads]);
-      return;
-    }
     this.degrees.union(this.nameVar(name.value), this.expr(), line);
   }
 
@@ -1539,11 +1491,7 @@ export function parseScale(text: string): Dec | TransformRefusal {
  * its rooms and stairs stand; whether the result is right is the caller's to prove, by compiling it and
  * comparing the two plans (`compareScaled`, `./transform-check.ts`).
  */
-export function scaleSource(
-  source: string,
-  scale: string,
-  keep: readonly string[] = [],
-): TransformDraft | TransformRefusal {
+export function scaleSource(source: string, scale: string): TransformDraft | TransformRefusal {
   const k = parseScale(scale);
   if ("ok" in k) return k;
   const parsed = parse(source);
@@ -1569,54 +1517,12 @@ export function scaleSource(
   }
 
   try {
-    const keptLets = new Set(keep.filter((id) => topLets.has(id)));
-    const keptIds = new Set(keep.filter((id) => !topLets.has(id)));
     const geometry = geometryOf(source);
-    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, bound, geometry);
+    const reader = new Reader(source, tokens, plan, functions, bound, geometry);
     for (const def of plan.components.values()) reader.claimComponent(def);
     reader.claimStatements(plan.body);
-    for (const id of keep) {
-      if (keptLets.has(id) && reader.foundIds.has(id))
-        throw new Refuse("keep-ambiguous", `--keep ${id} names both a \`let\` and an element: rename one`);
-      if (keptLets.has(id) && topLets.get(id)! > 1)
-        throw new Refuse("keep-ambiguous", `--keep ${id}: the name is bound by more than one \`let\``);
-      if (!keptLets.has(id) && !reader.foundIds.has(id))
-        throw new Refuse(
-          "keep-unknown",
-          `--keep ${id} names no top-level \`let\` and no element written with \`id=${id}\`: write the id on the element first`,
-        );
-    }
     reader.readAll();
     reader.degrees.solve();
-
-    // A kept name must not read a name that scales: its value would move with it.
-    for (const [name, reads] of reader.keptReads)
-      for (const read of reads) {
-        const v = reader.names.get(read.name);
-        const degree = v === undefined ? undefined : reader.degrees.get(v);
-        if (degree !== undefined && degree !== 0)
-          throw new Refuse(
-            "keep-changed",
-            `--keep ${name}: its value reads \`${read.name}\` on line ${read.line}, which scales, so it would change`,
-            read.line,
-          );
-      }
-
-    // A kept name's value stays: what it is computed with must stay too.
-    for (const { name, v, line } of reader.keptValues) {
-      const changes = (why: string): Refuse =>
-        new Refuse("keep-changed", `--keep ${name}: its value on line ${line} ${why}, so it would change`, line);
-      const degree = reader.degrees.get(v);
-      if (degree !== undefined && degree !== 0) throw changes("is computed with what scales");
-      try {
-        reader.degrees.set(v, 0, `the value of the kept \`${name}\``, line);
-        reader.degrees.solve();
-      } catch (e) {
-        if (e instanceof Refuse)
-          throw changes(`goes through a function or a name that also sizes what scales (${e.message})`);
-        throw e;
-      }
-    }
 
     const grid = BigInt(Number.isInteger(plan.grid) && plan.grid > 0 ? plan.grid : 1);
     const finer = (a: Dec, b: Dec): Dec => (b.e > a.e || (b.e === a.e && b.n < a.n) ? b : a);
@@ -1716,7 +1622,6 @@ export function scaleSource(
     const stays: string[] = [];
     const unread: string[] = [];
     for (const name of [...topLets.keys()].sort()) {
-      if (keptLets.has(name)) continue;
       const v = reader.names.get(name);
       const degree = v === undefined ? undefined : reader.degrees.get(v);
       (degree === undefined ? unread : degree === 0 ? stays : scaled).push(name);
@@ -1731,8 +1636,7 @@ export function scaleSource(
         rounded,
         grid_mm: plan.grid > 0 ? plan.grid : 0,
       },
-      lets: { scaled, fixed: stays, kept: [...keptLets].sort(), unread },
-      kept_elements: [...keptIds],
+      lets: { scaled, fixed: stays, unread },
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
       unchecked: changes
         .filter((c) => dead.some(([from, to]) => c.start >= from && c.start < to))

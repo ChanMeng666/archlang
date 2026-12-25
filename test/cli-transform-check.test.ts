@@ -197,72 +197,6 @@ describe("arch transform --scale: rooms that met still meet", () => {
   });
 });
 
-describe("arch transform --scale: --keep", () => {
-  const corridor =
-    "  let pad(n) = n + 100\n  let CORRIDOR = pad(1100)\n  room id=a at (0,0) size 4000x3000\n  room id=h right-of a size CORRIDOR x 3000";
-  it("keeps a `let` whose value goes through a function", async () => {
-    const { status, out } = await run(plan(corridor), "--scale", "0.5", "--keep", "CORRIDOR");
-    expect([status, out.reason]).toEqual([0, undefined]);
-    expect(out.source).toContain("let pad(n) = n + 100\n  let CORRIDOR = pad(1100)\n");
-    expect(rooms(out.source).get("0/h")!.w).toBe(1200);
-  });
-
-  it("refuses a kept `let` whose function also sizes what scales", async () => {
-    const { status, out } = await run(
-      plan(`${corridor}\n  room id=z at (0, 4000) size pad(2900) x 3000`),
-      "--scale",
-      "0.5",
-      "--keep",
-      "CORRIDOR",
-    );
-    expect([status, out.wrote]).toEqual([2, false]);
-    expect(["keep-changed", "mixed-use"]).toContain(out.reason);
-  });
-
-  const storeys = (upper: string): string =>
-    plan(
-      `  level 1 "Ground" {\n    room id=a at (0,0) size 4000x3000\n  }\n  level 2 "First" {\n    room id=b at (0,0) size 4000x3000\n${upper}\n  }`,
-    );
-  it("keeps an element of an upper storey", async () => {
-    const { status, out } = await run(
-      storeys("    room id=store at (5000,0) size 1000x1000"),
-      "--scale",
-      "0.5",
-      "--keep",
-      "store",
-    );
-    expect([status, out.reason]).toEqual([0, undefined]);
-    expect(rooms(out.source).get("2/store")).toEqual({ x: 5000, y: 0, w: 1000, h: 1000 });
-    expect(rooms(out.source).get("2/b")).toEqual({ x: 0, y: 0, w: 2000, h: 1500 });
-  });
-
-  it("refuses a kept element of an upper storey that would move", async () => {
-    const { status, out } = await run(
-      storeys("    room id=store right-of b size 1000x1000"),
-      "--scale",
-      "0.5",
-      "--keep",
-      "store",
-    );
-    expect([status, out.reason, out.wrote]).toEqual([2, "keep-changed", false]);
-    expect(out.error).toMatch(/level 2/);
-  });
-
-  it("takes --keep more than once", async () => {
-    const { status, out } = await run(
-      storeys("    room id=store at (5000,0) size 1000x1000"),
-      "--scale",
-      "0.5",
-      "--keep",
-      "store",
-      "--keep",
-      "a",
-    );
-    expect([status, out.keep]).toEqual([0, ["store", "a"]]);
-    expect(rooms(out.source).get("1/a")).toEqual({ x: 0, y: 0, w: 4000, h: 3000 });
-  });
-});
-
 describe("arch transform --scale: names are read in their own scope", () => {
   it("keeps a number passed for one component's parameter apart from a length passed for another's of the same name", async () => {
     const source = plan(
@@ -462,29 +396,40 @@ describe("arch transform --scale: what the second review found written wrongly",
     expect(out.error).toContain("label");
   });
 
-  it("refuses a kept room that the scaled one beside it would fall into", async () => {
-    const { status, out } = await run(
-      plan("  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000"),
-      "--scale",
-      "0.5",
-      "--keep",
-      "a",
+  it("keeps a room's walls and its door on the room, smaller and larger", async () => {
+    const source = plan(
+      "  room id=a at (0,0) size 4000x3000\n  wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n  door id=d at (2000,0) width 900 wall w",
+      "  grid 50\n",
     );
-    expect([status, out.wrote]).toEqual([2, false]);
-    expect(["new-overlap", "edge-parted"]).toContain(out.reason);
-    expect(out.error).toContain('"a"');
-    expect(out.error).toContain('"b"');
-  });
-
-  it("refuses a kept room that leaves the room beside it behind", async () => {
-    const { status, out } = await run(
-      plan("  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000"),
-      "--scale",
-      "2",
-      "--keep",
-      "a",
-    );
-    expect([status, out.reason, out.wrote]).toEqual([2, "edge-parted", false]);
+    for (const [k, w, h] of [
+      ["0.5", 2000, 1500],
+      ["2", 8000, 6000],
+    ] as const) {
+      const { status, out } = await run(source, "--scale", k);
+      expect([k, status, out.reason]).toEqual([k, 0, undefined]);
+      const ir = resolvePlan(out.source).ir!;
+      const room = ir.elements.find((el) => el.kind === "room")!;
+      const wall = ir.walls.find((el) => el.id === "w")!;
+      const door = ir.elements.find((el) => el.kind === "door")!;
+      expect([k, room.kind === "room" && [room.at, room.size]]).toEqual([
+        k,
+        [
+          { x: 0, y: 0 },
+          { w, h },
+        ],
+      ]);
+      // The wall still runs along the room's four edges, and the door is still in the middle of the top one.
+      expect([k, wall.points]).toEqual([
+        k,
+        [
+          { x: 0, y: 0 },
+          { x: w, y: 0 },
+          { x: w, y: h },
+          { x: 0, y: h },
+        ],
+      ]);
+      expect([k, door.kind === "door" && [door.at, door.width]]).toEqual([k, [{ x: w / 2, y: 0 }, 900]]);
+    }
   });
 
   it("refuses axes and a dimension that a rounded `let` carries off the building", async () => {

@@ -27,19 +27,13 @@
  * Rooms are also compared pair by pair: two that shared a stretch of edge still share one, and two that
  * did not overlap still do not.
  *
- * **With `--keep`** the plan scaled whole is compared as above, and the text that is written, in which
- * the kept values stay, is compared for everything that does not ask for the factor: what stays, every
- * text, the kept elements field by field, the kept `let`s by value, and the rooms pair by pair.
- *
  * Cost: two resolves; one pass over the fields of every element of every storey, with maps keyed by
  * coordinate; rooms are swept in order of their left edge, so a pair is looked at only when their boxes
  * touch along x. A void is compared with the stairs of its storey and the one below.
  */
 
-import type { Statement } from "../ast.js";
-import { evalExpr, type Env, type Value, withStepMeter } from "../expr.js";
 import { polygonLabelPoint } from "../geometry/polygon.js";
-import { parse, resolvePlan } from "../index.js";
+import { resolvePlan } from "../index.js";
 import type { ResolvedElement, ResolvedPlan, RWall } from "../ir/types.js";
 import { lex, type Token } from "../lexer.js";
 import type { World } from "../world.js";
@@ -52,8 +46,6 @@ export type CheckRefusalReason =
   | "edge-parted"
   | "new-overlap"
   | "unregistered"
-  | "keep-changed"
-  | "keep-unknown"
   | "comparison-failed";
 
 export interface CheckRefusal {
@@ -351,47 +343,6 @@ function elementsOf(ir: ResolvedPlan): ResolvedElement[] {
   return out;
 }
 
-/** An element without where it is written and without what the compiler keeps for itself. */
-function shape(el: unknown): string {
-  return JSON.stringify(el, (key, value) => (hidden(key) ? undefined : value));
-}
-
-/**
- * The values of the top-level `let`s named, by evaluating the top-level bindings in order under the
- * evaluator's own step budget (`MAX_EVAL_STEPS`); past it, nothing is known of any of them.
- */
-function letValues(source: string, names: readonly string[]): Map<string, string> {
-  const run = withStepMeter(0, () => evaluateLets(source, names));
-  return "value" in run ? run.value : new Map<string, string>();
-}
-
-function evaluateLets(source: string, names: readonly string[]): Map<string, string> {
-  const out = new Map<string, string>();
-  const { plan } = parse(source);
-  if (!plan) return out;
-  const env: Env = new Map<string, Value>();
-  let failed = false;
-  const fail = (): void => {
-    failed = true;
-  };
-  const text = (v: Value): string =>
-    JSON.stringify(v, (key, value) => (key === "closure" || key === "span" ? undefined : value));
-  for (const s of plan.body as readonly Statement[]) {
-    if (s.kind !== "let" && s.kind !== "assign") continue;
-    failed = false;
-    let v: Value;
-    try {
-      v = evalExpr(s.value, env, fail);
-    } catch {
-      continue;
-    }
-    if (v.t === "fn") v.closure.set(s.name, v);
-    env.set(s.name, v);
-    if (names.includes(s.name)) out.set(s.name, failed ? "" : text(v));
-  }
-  return out;
-}
-
 // ── straight outlines: shared edges and overlaps ──────────────────────────────────────────────
 
 /** The corners of a room or an outdoor surface with straight edges; nothing for a round one. */
@@ -484,19 +435,12 @@ function pairs(rings: ReadonlyArray<Pt[] | undefined>): Set<string> {
 
 export interface CompareOptions {
   world?: World;
-  /**
-   * The elements and the top-level `let`s `--keep` names. With either, `after` is the text in which they
-   * stay: nothing is asked to be the old plan times `k`, and everything else is compared.
-   */
-  keepIds?: readonly string[];
-  keepLets?: readonly string[];
   /** For the test of the refusal: a number `[kind, key, value]` added to every element of the kind. */
   extraField?: readonly [string, string, number];
 }
 
 /**
- * Compare the plan `before` with `after`, the text about to be written. Without `keepIds`/`keepLets`,
- * `after` is the plan scaled by `k`.
+ * Compare the plan `before` with `after`, the text about to be written: the plan scaled by `k`.
  */
 export function compareScaled(
   before: string,
@@ -504,8 +448,7 @@ export function compareScaled(
   k: number,
   options: CompareOptions = {},
 ): CheckPassed | CheckRefusal {
-  const { world, keepIds = [], keepLets = [], extraField } = options;
-  const keeping = keepIds.length > 0 || keepLets.length > 0;
+  const { world, extraField } = options;
   const [was, now] = [storeysOf(before, world), storeysOf(after, world)];
   if (!was || !now || was.length !== now.length)
     return { ok: false, reason: "comparison-failed", error: "the two plans could not be compared storey by storey" };
@@ -513,8 +456,6 @@ export function compareScaled(
   const tolerance = grid > 0 ? grid / 2 : 0.5;
   const offGridTolerance = grid > 0 ? tolerance * (1 + k) : tolerance;
   const onGrid = (c: number): boolean => grid <= 0 || Math.abs(c / grid - Math.round(c / grid)) <= SAME;
-  const kept = new Set(keepIds);
-  const found = new Set<string>();
   const skipped = NOT_COMPARED.map(() => 0);
   const count = (what: (typeof NOT_COMPARED)[number]["what"]): void => {
     skipped[skipOf(what).skip]!++;
@@ -559,21 +500,6 @@ export function compareScaled(
     written !== undefined && !onGrid(typeof written === "number" ? written : axis === 0 ? written.x : written.y);
 
   try {
-    const [valuesWas, valuesNow] = [letValues(before, keepLets), letValues(after, keepLets)];
-    for (const name of keepLets) {
-      const [a, b] = [valuesWas.get(name), valuesNow.get(name)];
-      if (a === undefined || a === "" || a !== b)
-        throw new Refused({
-          ok: false,
-          reason: "keep-changed",
-          id: name,
-          error:
-            a === undefined || a === ""
-              ? `--keep ${name}: its value cannot be worked out apart from the drawing, so nothing shows it stays`
-              : `--keep ${name}: its value would change from ${a} to ${b ?? "nothing"}`,
-        });
-    }
-
     // What every coordinate that was `c` on an axis becomes, over all storeys.
     const lines: [Map<number, { to: number; who: string }>, Map<number, { to: number; who: string }>] = [
       new Map(),
@@ -610,7 +536,6 @@ export function compareScaled(
           aligned: boolean,
           allowed = tolerance,
         ): void => {
-          if (keeping) return;
           const off = Math.abs(d - c * k);
           if (off > allowed + SAME)
             throw refuse(
@@ -631,7 +556,6 @@ export function compareScaled(
             );
         };
         const length = (c: number, d: number, what: string, allowed = tolerance): void => {
-          if (keeping) return;
           const off = Math.abs(d - c * k);
           if (off > allowed + SAME)
             throw refuse(
@@ -752,15 +676,6 @@ export function compareScaled(
         const who = `${el.kind} "${el.id}"`;
         const c = comparer(who, el.id);
         count("the compiler's own notes on an element");
-        if (kept.has(el.id)) {
-          found.add(el.id);
-          if (shape(el) !== shape(to))
-            throw c.refuse(
-              "keep-changed",
-              `${who}, named by --keep, would change: it is placed or sized by something that scales`,
-            );
-          return;
-        }
         const rules = RULES[el.kind];
         if (!rules)
           throw c.refuse(
@@ -790,7 +705,6 @@ export function compareScaled(
         };
         /** Its near edge, its middle or its far edge is where it was times `k`: for a thing nothing wrote a coordinate for. */
         const anchored = (at: number, moved: number, half: number, axis: 0 | 1): void => {
-          if (keeping) return;
           let off = Number.POSITIVE_INFINITY;
           for (const h of [-half, 0, half]) off = Math.min(off, Math.abs(moved + h - (at + h) * k));
           if (off > tolerance + SAME)
@@ -890,7 +804,7 @@ export function compareScaled(
             // As wide as the stretch of wall it stands on, less the returns at its ends, which stay.
             const run = (h: { a: Pt; b: Pt }): number => Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y);
             const [returns, returnsNow] = [run(el.host) - el.width, run(to.host) - to.width];
-            if (!keeping && Math.abs(returns - returnsNow) > 2 * tolerance + SAME)
+            if (Math.abs(returns - returnsNow) > 2 * tolerance + SAME)
               throw c.refuse(
                 "not-uniform",
                 `${who} would leave ${mm(returnsNow)} mm of its wall beside it where it left ${mm(returns)} mm`,
@@ -951,7 +865,7 @@ export function compareScaled(
               (upright ? mid.x : mid.y) - line(room),
               (upright ? midNow.x : midNow.y) - line(roomNow),
             ];
-            if (!keeping && Math.abs(off - offNow) > tolerance + SAME)
+            if (Math.abs(off - offNow) > tolerance + SAME)
               throw c.refuse(
                 "not-uniform",
                 `${who} would stand ${mm(Math.abs(off - offNow))} mm nearer to or farther from the edge it is against`,
@@ -979,7 +893,7 @@ export function compareScaled(
               "its middle, along its wall, at",
               wroteOffGrid(offset, 0) ? offGridTolerance : tolerance,
             );
-            if (!keeping && Math.abs(off - offNow) > tolerance + SAME)
+            if (Math.abs(off - offNow) > tolerance + SAME)
               throw c.refuse(
                 "not-uniform",
                 `${who} would stand ${mm(Math.abs(off - offNow))} mm nearer to or farther from its wall`,
@@ -1018,7 +932,7 @@ export function compareScaled(
             q.map((piece) => ({ ...piece, at: undefined })),
           );
           if (p.length === 0) corner(el, to);
-          else if (!keeping) {
+          else {
             // The pieces move by one step; one of them is placed at the old place times `k`.
             const step = { x: q[0]!.at.x - p[0]!.at.x, y: q[0]!.at.y - p[0]!.at.y };
             let nearest = Number.POSITIVE_INFINITY;
@@ -1059,7 +973,7 @@ export function compareScaled(
           if (el.ring.length !== to.ring.length || el.ring.length === 0)
             throw c.refuse("not-uniform", `${who} would not have the same outline`);
           let reach = 0;
-          if (walls && wallsAfter && !keeping) {
+          if (walls && wallsAfter) {
             const [r, rn] = [ringBox(el.ring), ringBox(to.ring)];
             for (let side = 0; side < 4; side++) {
               const [margin, marginNow] = [r[side]! - walls[side]!, rn[side]! - wallsAfter[side]!];
@@ -1120,25 +1034,16 @@ export function compareScaled(
           throw fail(
             "edge-parted",
             a[i]!.id,
-            `${names} shared an edge and would no longer: one of them is kept or rounded away from the other`,
+            `${names} shared an edge and would no longer: one of them is rounded away from the other`,
           );
         if (!overlap(p, q) && overlap(pn, qn))
           throw fail(
             "new-overlap",
             a[i]!.id,
-            `${names} did not overlap and would: one of them is kept or rounded into the other`,
+            `${names} did not overlap and would: one of them is rounded into the other`,
           );
       }
     });
-
-    for (const id of keepIds)
-      if (!found.has(id))
-        throw new Refused({
-          ok: false,
-          reason: "keep-unknown",
-          id,
-          error: `--keep ${id} names no element of any storey of the compiled plan`,
-        });
   } catch (e) {
     if (e instanceof Refused) return e.refusal;
     throw e;
