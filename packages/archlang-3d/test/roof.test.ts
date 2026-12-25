@@ -14,6 +14,8 @@ import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, timeline, validateSce
 import { checkNaming, openEdges, readGlbNodes, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { takesWallLines, wallOutline, withFaces } from "../src/replay/wall-lines.js";
 import { MAX_UNION_EDGES } from "../src/mesh/build.js";
+import { prism } from "../src/mesh/extrude.js";
+import { SolidSink } from "../src/mesh/solids.js";
 import { WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 import { sha256 } from "../../../test/helpers/digest.js";
@@ -498,6 +500,37 @@ describe("a long outline beside a pitched roof (card RM9.280)", () => {
       expect(flat(house(n, 900)), String(n)).toBe(flat(house(40, 900)));
     }
   }, 30_000);
+});
+
+it("an opening whose lintel told no cell stops under the roof all the same (card RM9.345)", () => {
+  const { scene } = built(COTTAGE);
+  const lv = scene.levels[0];
+  const roof = lv?.roofs[0];
+  const o = lv?.openings.find((x) => x.id === "south");
+  const w = lv?.walls.find((x) => x.id === o?.host);
+  if (!lv || !roof || !o || !w) throw new Error("no window in the cottage's wall");
+  const at = (told: boolean) => {
+    const sink = new SolidSink();
+    sink.storey(lv, [{ ...roof, rooms: { outlined: [], other: [] } }]);
+    const cut = { outer: o.cut };
+    if (told) sink.wallParts(cut, o.id);
+    const span = (high: number) => ({ low: 2_000_000, high, capped: false });
+    const of = (kind: "wall" | "window", id: string, poly: (typeof w.body)[number], z1: number) => {
+      const shell = prism(poly, 0, z1);
+      if (!shell) throw new Error("no shell");
+      if (kind === "wall") sink.follows([shell], poly, 0, span(z1), 2_600_000);
+      else sink.prism(shell, poly, 0, z1);
+      const extras = kind === "wall" ? { category: "exterior" } : {};
+      sink.node({ key: `L1/${kind}:${id}`, level: 1, kind, id, stage: 1, order: 0, extras, shells: [shell] } as never);
+    };
+    for (const body of w.body) of("wall", w.id, body, 4_000_000);
+    of("window", o.id, cut, 6_000_000);
+    sink.endStorey(lv, lv.roofs);
+    return sink.solids.find((s) => s.kind === "window")?.z1;
+  };
+  expect(at(false)).toBeLessThan(4_000_000);
+  // `[[]]` used to answer for the opening: under no roof, so nothing stopped it.
+  expect(at(true)).toBe(at(false));
 });
 
 it("the gable cottage: one digest of its mesh on every machine (design § 8; card RM9.280)", () => {
