@@ -159,6 +159,11 @@ export class TerrainField {
     return near.reduce((m, c) => Math.max(m, (this.cells[c] as number[]).length), 1);
   }
 
+  /** What {@link along} reads for the run `a`→`b`, known without reading a triangle. */
+  readsAlong(a: Pt, b: Pt): number {
+    return this.cellsOf(boxOf([a, b])).reduce((n, c) => n + 1 + (this.cells[c] as number[]).length, 0);
+  }
+
   /** The triangles the run `a`→`b` may cross or lie along, and what finding them reads. */
   along(a: Pt, b: Pt): { found: number[]; reads: number } {
     const box = boxOf([a, b]);

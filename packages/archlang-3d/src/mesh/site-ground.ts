@@ -19,6 +19,7 @@ import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/type
 import { prism, rect } from "./extrude.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import { staysAtFloor } from "./steps.js";
+import { flightPlan } from "../scene3d/steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
 import type { Mesh3D, MeshNode } from "./types.js";
 import { minOf, pushAll } from "../many.js";
@@ -180,7 +181,10 @@ export interface StoreyGround {
   past(p: Pt): boolean;
   /** The run `a`→`b`, cut where it goes from the ground to the floor or back. */
   stretches(a: Pt, b: Pt): Stretch[];
-  /** What is at the floor: the building's plates, and the surfaces that stay there. The same list until {@link keep}. */
+  /**
+   * What carries a stair's foot, or stands in the way of what would: the building's plates and the surfaces that stay
+   * at the floor, and the steps down from any surface. The same list until {@link keep}.
+   */
   atFloor(): readonly Polygon[];
   /**
    * The lowest ground along the outline of `p`, a plan clear of {@link atFloor}: `"none"` where there is none, past a
@@ -238,7 +242,8 @@ export function storeyGround(
     return tri === undefined ? flat : (land as TerrainField).height(tri, p);
   };
   const edges = [...raised, ...building].flatMap(sidesOf);
-  const floors = [...raised, ...building];
+  const flights = lv.outdoor.flatMap((o) => (o.steps ? [flightPlan(o.polygon, o.steps)] : []));
+  const floors = [...raised, ...building, ...flights];
   const keep: StoreyGround["keep"] = (id, why) => {
     const o = lv.outdoor.find((s) => s.id === id);
     if (!o || !parts.delete(id)) return;
@@ -275,9 +280,10 @@ export function storeyGround(
     if (!land) return z ?? "none";
     let low = Infinity;
     for (const [a, b] of sidesOf(p)) {
-      const { found, reads } = land.along(a, b);
+      if (!charge(land.readsAlong(a, b))) return undefined;
+      const { found } = land.along(a, b);
       // Six cuts a triangle at the most, and between two of them a point: each looks for its own triangle.
-      if (!charge(reads + (12 * found.length + 3) * land.deepest)) return undefined;
+      if (!charge((12 * found.length + 3) * land.deepest)) return undefined;
       const cuts = found.flatMap((i) => sidesOf({ outer: land.plans[i] as Pt[] })).flatMap((s) => cutsBy(a, b, s));
       const ts = [0, ...cuts, 1].sort((s, t) => s - t);
       for (const t of ts.flatMap((s, i) => (i === 0 ? [s] : [(s + (ts[i - 1] as number)) / 2, s]))) {

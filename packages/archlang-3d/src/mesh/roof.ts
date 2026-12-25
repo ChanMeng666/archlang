@@ -53,11 +53,11 @@ export const OVERLAP_MIN_UM2 = 1e8;
 export const ROOF_COVERS = 0.5;
 
 /** A strip can be long enough to pass the area limit yet fit between two
- * lines less than a millimetre apart. Project across its edge, even on a turn. */
-export function thinStrip({ outer }: Polygon): boolean {
+ * lines less than a millimetre (`most`, µm) apart. Project across its edge, even on a turn. */
+export function thinStrip({ outer }: Polygon, most = MM): boolean {
   return outer.some(([x, y], i) => {
     const [u, v] = outer[(i + 1) % outer.length] as Pt;
-    const width = MM * Math.hypot(u - x, v - y);
+    const width = most * Math.hypot(u - x, v - y);
     let lo = 0;
     let hi = 0;
     for (const [a, b] of outer) {

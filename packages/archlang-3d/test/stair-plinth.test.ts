@@ -3,9 +3,10 @@
  * storeys with a stair beside its east wall: its first tread is 1000 wide and 3600/13 deep, so on a floor at 0 and a
  * ground at -600 the plinth is that rectangle, 600 mm high.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, drawView, type Mesh3D, type Scene3D } from "../src/index.js";
 import { collectMesh } from "../src/mesh/build.js";
+import * as siteGround from "../src/mesh/site-ground.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { stairPlinth } from "../src/mesh/stair-plinth.js";
 import { openEdges, signedVolume } from "../src/node.js";
@@ -15,9 +16,17 @@ interface Asked {
   ground?: string;
   upper?: string;
   site?: string;
+  line?: string;
 }
 const OUT = "stair id=out at (8100,1200) size 1000x3600 dir up";
-const plan = ({ stair = OUT, ground = "", upper = "", site = "ground -600" }: Asked = {}): string => `plan "P" {
+const LOOK_WEST = "(8600,-2000)->(8600,9000) look west";
+const plan = ({
+  stair = OUT,
+  ground = "",
+  upper = "",
+  site = "ground -600",
+  line = LOOK_WEST,
+}: Asked = {}): string => `plan "P" {
   units mm
   level 1 "G" height 2800 {
     wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
@@ -30,7 +39,7 @@ const plan = ({ stair = OUT, ground = "", upper = "", site = "ground -600" }: As
     room id=r2 at (0,0) size 8000x6000 label "U"
     ${upper}
   }
-  section A (8600,-2000)->(8600,9000) look west
+  section A ${line}
   ${site ? `site { ${site} }` : ""}
 }
 `;
@@ -74,6 +83,38 @@ describe("a stair whose foot hangs over the ground", () => {
       }
     expect(notes(plan())).toHaveLength(1);
     expect(notes(plan(), "right")).toHaveLength(1);
+  });
+
+  it("a section that has the stair in view and not its foot says nothing of the plinth", () => {
+    const sheet = (line: string) => {
+      const d = drawView(plan({ line }), { kind: "section", at: "A" });
+      if (!d.ok) throw new Error(d.refusal.message);
+      return [
+        d.notes.filter((n) => NOTE.test(n.en)).length,
+        d.assumptions.filter((a) => a.rule === "section-stair-plinth-assumed").length,
+      ];
+    };
+    // Looking north from y 3000 the foot at y 4800 is behind the treads in front of it; from y 4700 it is cut.
+    expect(sheet("(-2000,3000)->(11000,3000) look north")).toEqual([0, 0]);
+    expect(sheet("(-2000,4700)->(11000,4700) look north")).toEqual([1, 1]);
+    expect(sheet(LOOK_WEST)).toEqual([1, 1]);
+  });
+
+  it("low risers: as many treads deep as stand under the waist", () => {
+    // Thirty risers on 9000: one tread is 9000/16 deep here, and two are under the sloping underside.
+    const stair = "stair id=out at (8100,1200) size 1000x9000 dir up";
+    expect(plinths(meshOf({ stair }))).toEqual([[8100, 9100, -600, 5, 9638, 10200]]);
+  });
+
+  it("on the other side of the house: the same plinth mirrored", () => {
+    const stair = "stair id=out at (-1100,1200) size 1000x3600 dir up";
+    expect(plinths(meshOf({ stair }))).toEqual([[-1100, -100, -600, 5, 4523, 4800]]);
+  });
+
+  it("a stair that turns back: under its first flight's foot alone", () => {
+    const stair = `stair id=out dir up width 1000 { flight at (8100,1200) size 1000x2200
+      landing at (8100,200) size 2100x1000 flight at (9200,1200) size 1000x2200 }`;
+    expect(plinths(meshOf({ stair }))).toEqual([[8100, 9100, -600, 5, 3125, 3400]]);
   });
 
   it("changes nothing else of the mesh", () => {
@@ -138,6 +179,18 @@ describe("what the foot stands on already", () => {
     expect(plinths(m)).toEqual([[8100, 8600, -600, 5, 4523, 4800]]);
   });
 
+  it("on the steps of a deck: none under what stands on them", () => {
+    const deck = (y: number, risers: number, drop: number) =>
+      `outdoor deck id=d at (8100,${y}) size 1000x1500 steps down top risers ${risers} going 300 drop ${drop}`;
+    expect(plinths(meshOf({ ground: deck(5000, 4, 600) }))).toEqual([]);
+    expect(plinths(meshOf({ ground: deck(4900, 2, 340) }))).toEqual([[8100, 9100, -600, 5, 4523, 4600]]);
+  });
+
+  it("a strip of it 10 mm wide beside a deck gets none", () => {
+    expect(plinths(meshOf({ ground: "outdoor deck id=d at (8110,4000) size 2000x3000" }))).toEqual([]);
+    expect(plinths(meshOf({ ground: "outdoor deck id=d at (8130,4000) size 2000x3000" }))).toHaveLength(1);
+  });
+
   it("drawn into the wall: from the wall's face on", () => {
     const m = meshOf({ stair: "stair id=out at (7950,1200) size 1000x3600 dir up" });
     expect(plinths(m)).toEqual([[8100, 8950, -600, 5, 4523, 4800]]);
@@ -198,5 +251,19 @@ describe("the drawing of it", () => {
     expect(stairPlinth(stair, 2_800_000, 0, { ...ground, lowestUnder: () => undefined }, cuts)).toBeUndefined();
     cuts.charge = () => false;
     expect(stairPlinth(stair, 2_800_000, 0, ground, cuts)).toBeUndefined();
+
+    const real = siteGround.storeyGround;
+    const lowest = vi.spyOn(siteGround, "storeyGround").mockImplementation((...a) => {
+      const g = real(...a);
+      return g && { ...g, lowestUnder: () => undefined };
+    });
+    try {
+      const m = meshOf();
+      expect(plinths(m)).toEqual([]);
+      expect(rows(m)).toEqual([]);
+      expect(rows(m, "stair-plinth-unresolved").map((a) => [a.kind, a.id])).toEqual([["stair", "out"]]);
+    } finally {
+      lowest.mockRestore();
+    }
   });
 });
