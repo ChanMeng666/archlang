@@ -411,7 +411,7 @@ export interface RoomNode extends NodeBase {
   /** The written `size`, for `W_GRID_SNAPPED` and `W_LENGTH_IN_METRES` (RM1.4). No semantics. */
   sizeSpan?: Span;
   /**
-   * `clear <W>x<D>` in place of `size` (ADR 0037): the room's clear width and depth, face to
+   * `clear <W>x<D>` in place of `size` (ADR 0039): the room's clear width and depth, face to
    * face, as a tape reads them. Input only: the resolver adds half of each edge's wall and from
    * there the room is the one `size` would have written. Absent unless written.
    */

@@ -1739,7 +1739,7 @@ room [id=<id>] (at (x,y) | <right-of|left-of|below|above> <ref> …) clear <w>x<
 A room is a rectangle on the wall centrelines, so `size` is half a wall larger on every side than
 what a tape reads between the wall faces. A rectangular room may give the tape's reading instead:
 `clear <W>x<D>`, the clear width and depth, in place of `size`
-([ADR 0037](adr/0037-clear-size-is-input-over-the-centreline-room.md)).
+([ADR 0039](adr/0039-clear-size-is-input-over-the-centreline-room.md)).
 
 ```arch
 plan "Measured" {
@@ -1763,15 +1763,19 @@ is the room `size 4300x4000` and `size 3700x4000` would have written: the same d
   rooms take `size` only.
 - **Which wall an edge carries** is read off the statements, before anything is placed. An edge a
   relational placement names carries a partition: `room r right-of l` names `r`'s left edge and
-  `l`'s right edge. A `between l and r thickness <mm>` clause gives that pair's own thickness.
+  `l`'s right edge. A `between l and r thickness <mm>` clause gives that pair's own thickness
+  (where two rooms are placed against one edge, the thickness both pairs agree on).
   Every other edge carries the exterior wall.
 - **`faces <edge> partition|exterior`** says otherwise, once per edge (`left`, `right`, `top`,
-  `bottom`), on the room's line. In a 2 × 2 grid placed `b right-of a`, `c below a`, `d right-of c`,
+  `bottom`). Both clauses go on the room's own line. In a 2 × 2 grid placed `b right-of a`, `c below a`, `d right-of c`,
   no placement names the edge `b` and `d` share, so `b` writes `faces bottom partition` and `d`
   writes `faces top partition`.
 - **Each edge is checked** once the walls are derived. An edge that carries a wall of another
-  class or thickness, two walls, or none reports `E_ROOM_CLEAR_EDGE`: it names the edge, how far
-  off the clear size is and the clause to write. Nothing is moved to make it fit. Where the wrong
+  thickness, walls of two thicknesses, or none along part of it reports `E_ROOM_CLEAR_EDGE`: it
+  names the edge, the thicknesses that stand there and how far off the clear size is. Where the
+  whole edge carries the other class's wall, the hint quotes the `faces` clause to write;
+  otherwise it says to write the room's `size`. Only the thickness is compared, so a class
+  guessed wrong where both walls are equally thick is no error. Nothing is moved to make it fit. Where the wrong
   class makes the rooms overlap or leave a gap first, that error gains a hint that says so.
 - **Measurements that disagree.** Write the overall measurement as a
   [`keep fixed`](#keep--declared-invariants-checked-and-never-solved). The rooms stand where their

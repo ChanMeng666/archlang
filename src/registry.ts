@@ -178,7 +178,7 @@ export interface ResolveCtx {
   group?(): readonly ResolvedElement[];
   /**
    * The thicknesses the group's wall-deriving statement (`walls from rooms`) will give its walls,
-   * read before it resolves, for a room written by its clear size (ADR 0037); undefined when the
+   * read before it resolves, for a room written by its clear size (ADR 0039); undefined when the
    * group holds no such statement. Read silently: the statement reports its own values when it
    * resolves. Optional (append-only).
    */

@@ -1,5 +1,5 @@
 /**
- * `clear <W>x<D>` (RM9.87, ADR 0037): the byte-identity law.
+ * `clear <W>x<D>` (RM9.87, ADR 0039): the byte-identity law.
  *
  * A plan that writes no `clear <W>x<D>` and no `faces <edge> …` room clause parses, resolves,
  * draws, describes and lints exactly as before the form existed, and spends the same steps. The
@@ -15,10 +15,14 @@
  * Each digest is {@link lawDigest} (every storey's SVG, `describe()`, `lint()`,
  * `compile().diagnostics`, every page's Scene and the evaluation steps), **measured against `src/`
  * at `192bbca6c`** (the tree this form was written on), that tree's compiler handed this suite's
- * own digest body and these very rows (`test/helpers/room-clear-law.ts`).
+ * own digest body and these very rows (`test/helpers/room-clear-law.ts`). Measured again at
+ * `4494bda9a`, where the row `inline:the-words-on-a-room-line` was added: every digest the same.
  *
  * Proved able to fail: with the `clear` clause read wherever the word stands (the same-line
  * condition removed), `inline:the-words-as-they-were` went red and the other rows stayed green.
+ * And again: with `clear` read after a `size` whenever no `=` follows, and the two words taken as
+ * the room's clauses after `floor boards` whatever follows them, `inline:the-words-on-a-room-line`
+ * is `E_PARSE` (a call and two board widths on a room's own line).
  *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
@@ -48,7 +52,7 @@ const stepsOf = (src: string, world: World | undefined): number => {
 
 const API: LawApi = { compile, describe: describePlan, lint, stepsOf };
 
-/** Measured at `192bbca6c` (see the header): `[digest, row]`. */
+/** Measured at `192bbca6c` and again at `4494bda9a` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
   ["c24b576ba79121aacd7f701e0e8de0ab6b040de19771f4347a0802ae3d4ad022", "examples/accessible.arch"],
   ["c0bdfd44f38d7d7f4ddc73217c274baf9add50d709163d007293a0c8d1c450ef", "examples/aquarium.arch"],
@@ -91,6 +95,7 @@ const BASELINE: [string, string][] = [
   ["7240cab839b2d2c8a7e6fff0207a351437a4df74047ee57da76d65129854ea76", "inline:two-rooms-by-size"],
   ["d970a35686239ba0bbf4156d153943f4cc1a1a9060a346c127ccddd4b6774634", "inline:pair-thickness-and-keep"],
   ["6e0bab74e5cc615832f16ea591d609bda74fbf807531cbe30725fd2ac71ab9dc", "inline:the-words-as-they-were"],
+  ["4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562", "inline:the-words-on-a-room-line"],
   ["fc46b95ca15dacac874d24b440764282c230c6a719bcccc891071dd7c18fd98f", "inline:component-and-storeys"],
 ];
 

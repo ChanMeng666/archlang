@@ -45,7 +45,7 @@ import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { recordWordSpan, wordSpanOf } from "../id-spans.js";
-import { type ClearEdge, type ClearInput, recordClearInput, SHARED_EDGE } from "../room-clear.js";
+import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
 import {
   ARC_STEP_DEG,
   type Arc,
@@ -341,7 +341,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
   // without `clear`) is still read, so it is refused by name, but it is not looked for: a parse
   // error on the line lists only what the room could still have read.
   const wordAt = (w: string): boolean => ctx.peek().type === "ident" && ctx.peek().value === w;
-  // `clear <W>x<D>` (ADR 0037) stands where `size` does, on the room's own line with its value, so
+  // `clear <W>x<D>` (ADR 0039) stands where `size` does, on the room's own line with its value, so
   // a `clear(…)` call or a `clear = …` on the next line stays that statement. A rectangle without
   // `size` never parsed, so the word is free there; on a ring or a circle it reads only before a
   // `WxD` literal.
@@ -353,7 +353,9 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
         (sized && node.size === undefined ? ctx.isKeyword("clear") : wordAt("clear")) &&
         ctx.peek(-1).line === ctx.peek().line &&
         ctx.peek(1).line === ctx.peek().line &&
-        (sized ? ctx.peek(1).type !== "equals" : ctx.peek(1).type === "dimension"),
+        // Beside a `size`, on a ring or on a circle the line parsed before: only a `WxD` literal
+        // makes the word the clause there, so `size 4000x3000 clear(2000)` stays a call.
+        (sized && node.size === undefined ? ctx.peek(1).type !== "equals" : ctx.peek(1).type === "dimension"),
       startsStatement: () => ctx.isStatementStart("clear"),
       read(keep) {
         ctx.next();
@@ -409,8 +411,18 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
   }
   readClauses(ctx, "room", clauses);
   // A rectangle cannot leave its `size` out, unless `clear` gives it.
-  if (sized && node.size === undefined && node.clear === undefined)
+  if (sized && node.size === undefined && node.clear === undefined) {
+    // `clear <W>x<D>` on the line below reads as a statement: say where the clause goes.
+    if (wordAt("clear") && ctx.peek(1).type === "dimension")
+      failNear(
+        ctx,
+        `Room "${node.id}" has no \`size <W>x<H>\`, and the \`clear\` on the next line is not read as its clause: write \`clear <W>x<D>\` on the room's own line`,
+        ["size", "clear"],
+        ctx.peek(),
+        { start, end: ctx.peek(-1).end },
+      );
     missingClause(ctx, { what: "room", id: node.id, start }, "size", "size <W>x<H>");
+  }
 }
 
 /**
@@ -442,6 +454,10 @@ function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   const t = ctx.peek();
   if (t.line !== line) return false;
   if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
+  // The room's own `clear <W>x<D>` and `faces <edge> <class>` (neither could follow as a board size:
+  // a name there goes on with `x`), so a binding of either name is still a board's width.
+  if (t.value === "clear" && ctx.peek(1).type === "dimension") return false;
+  if (t.value === "faces" && (ROOM_EDGES as readonly string[]).includes(ctx.peek(1).value)) return false;
   return (
     t.type === "ident" &&
     !BOARDS_SIZE_STOP_WORDS.has(t.value) &&
@@ -508,146 +524,99 @@ function noteRoomSize(
   id: string,
   exprs: { w: Expr; h: Expr },
   written: { w: number; h: number },
-  size: { w: number; h: number },
+  word: "size" | "clear",
   span: Span | undefined,
-): void {
+): boolean {
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.w, written.w, span, true);
   noteSquare(ctx, `Room "${id}"`, "a room's size", exprs.h, written.h, span, true);
-  const metric = roomSizeLooksMetric(written.w, written.h);
-  if (metric && noteMetres(ctx, `Room "${id}"`, "size", [written.w, written.h], span)) return;
-  noteSnap(ctx, `Room "${id}"`, "size", [written.w, written.h], [size.w, size.h], span);
-}
-
-/** `clear` or `faces` where the form does not apply (`E_ROOM_CLEAR`): the room is still drawn. */
-function refuseClear(ctx: ResolveCtx, message: string, span: Span | undefined, hints: string[]): void {
-  ctx.diag({ severity: "error", code: "E_ROOM_CLEAR", message, span, hints });
-}
-
-/** A ring or a circle written with `clear` or `faces`: refused, and resolved as if without it. */
-function refuseClearShape(n: RoomNode, id: string, ctx: ResolveCtx): void {
-  const span = n.clearSpan ?? n.faces?.[0]?.span;
-  if (span === undefined) return;
-  refuseClear(
-    ctx,
-    `Room "${id}" is a ${n.circle ? "circle" : "polygon"}, which cannot be written by its clear size: \`clear\` and \`faces\` read the four edges of a rectangle`,
-    span,
-    [
-      `Remove ${n.clear ? "`clear <W>x<D>`" : "the `faces` clause"}: the ${n.circle ? "radius already gives" : "points already give"} the room's shape, on the wall centrelines.`,
-    ],
+  return (
+    roomSizeLooksMetric(written.w, written.h) && noteMetres(ctx, `Room "${id}"`, word, [written.w, written.h], span)
   );
 }
 
 /**
  * A rectangle room's centreline size: its written `size`, or, for a room written `clear <W>x<D>`
- * (ADR 0037), the clear size plus half the wall each edge is taken to carry. The edge classes are
+ * (ADR 0039), the clear size plus half the wall each edge is taken to carry. The edge classes are
  * fixed here, before any geometry: an edge a relational placement names (the room's own, or
  * another room's that names this one) is a partition, every other one is exterior, and a `faces`
  * clause overrides either. The thicknesses are the ones the group's
  * `walls from rooms` will use ({@link ResolveCtx.wallsToCome}); it holds each assumption to the
- * wall it derives. One pass over the pair clauses, charged before it runs.
+ * wall it derives. The pair clauses are read from an index built once a group; each read is
+ * charged before it runs.
  */
 function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number; h: number }; clear?: ClearInput } {
-  if (n.size !== undefined) {
-    const written = { w: evaluateIn(ctx, n.size.w), h: evaluateIn(ctx, n.size.h) };
-    const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
-    if (size.w <= 0 || size.h <= 0) {
-      ctx.diag({
-        severity: "error",
-        message: `Room "${id}" must have a positive size`,
-        code: "E_ROOM_SIZE",
-        span: n.span,
-      });
-    }
-    noteRoomSize(ctx, id, n.size, written, size, n.sizeSpan ?? n.span);
-    const extra = n.clearSpan ?? n.faces?.[0]?.span;
-    if (extra !== undefined) {
-      refuseClear(
-        ctx,
-        n.clear
-          ? `Room "${id}" gives both \`size\` and \`clear\`: a room is written by its centreline size or by its clear size, never both`
-          : `Room "${id}" has a \`faces\` clause but no \`clear\`: \`faces\` says which wall a clear size is measured to`,
-        extra,
-        [
-          n.clear
-            ? "Delete one of the two. The room is drawn from `size`."
-            : "Delete the `faces` clause, or write the room with `clear <W>x<D>`.",
-        ],
-      );
-    }
-    return { size };
-  }
-  const exprs = n.clear!;
-  const span = n.clearSpan ?? n.span;
+  const exprs = n.size ?? n.clear!;
+  const span = (n.size ? n.sizeSpan : n.clearSpan) ?? n.span;
   const c = { w: evaluateIn(ctx, exprs.w), h: evaluateIn(ctx, exprs.h) };
-  noteSquare(ctx, `Room "${id}"`, "a room's clear size", exprs.w, c.w, span, true);
-  noteSquare(ctx, `Room "${id}"`, "a room's clear size", exprs.h, c.h, span, true);
-  if (c.w <= 0 || c.h <= 0) {
+  let size = { w: ctx.snap(c.w), h: ctx.snap(c.h) };
+  const bad = size.w <= 0 || size.h <= 0;
+  if (bad)
     ctx.diag({
       severity: "error",
-      message: `Room "${id}" must have a positive clear size`,
+      message: `Room "${id}" must have a positive size`,
       code: "E_ROOM_SIZE",
       span: n.span,
     });
-    return { size: { w: ctx.snap(c.w), h: ctx.snap(c.h) } };
+  const metres = noteRoomSize(ctx, id, exprs, c, n.size ? "size" : "clear", span);
+  if (n.size) {
+    if (!metres) noteSnap(ctx, `Room "${id}"`, "size", [c.w, c.h], [size.w, size.h], span);
+    const extra = n.clearSpan ?? n.faces?.[0]?.span;
+    if (extra) refuseClear(ctx, id, n.clear ? "it also has a `size`" : "`faces` needs `clear`", extra, true);
+    return { size };
   }
-  if (roomSizeLooksMetric(c.w, c.h)) noteMetres(ctx, `Room "${id}"`, "clear", [c.w, c.h], span);
+  if (bad) return { size };
   const walls = ctx.wallsToCome?.();
-  if (walls === undefined) {
-    refuseClear(
-      ctx,
-      `Room "${id}" is written by its clear size, which needs the wall thicknesses of a \`walls from rooms\` statement beside it, and none is written: a hand-written \`wall\` is resolved after the rooms, so a room cannot read its thickness`,
-      span,
-      [
-        "Add `walls from rooms exterior <mm> partition <mm>` beside the rooms, or write the room's centreline `size`: the clear size plus half of each wall.",
-      ],
-    );
-    return { size: { w: ctx.snap(c.w), h: ctx.snap(c.h) } };
+  if (!walls) {
+    refuseClear(ctx, id, "it needs the wall thicknesses of a `walls from rooms` statement beside it", span);
+    return { size };
   }
-  chargeSteps(4 + 4 * walls.pairs.length + (n.faces?.length ?? 0));
-  const shared = n.rel ? SHARED_EDGE[n.rel.dir] : undefined;
-  const as: Record<RoomEdge, Pick<ClearEdge, "as" | "by" | "span">> = {
-    left: { as: "exterior", by: "default" },
-    right: { as: "exterior", by: "default" },
-    top: { as: "exterior", by: "default" },
-    bottom: { as: "exterior", by: "default" },
+  const named = walls.named?.get(id);
+  chargeSteps(4 + (named?.size ?? 0) + (n.faces?.length ?? 0));
+  const edges = {} as Record<RoomEdge, ClearEdge>;
+  for (const e of ROOM_EDGES) edges[e] = { as: "exterior", thickness: walls.exterior };
+  // An edge a placement names carries a partition: the pair's own thickness where every room
+  // that names the edge agrees on one, else the statement's.
+  const shared = (e: RoomEdge, others: readonly string[]): void => {
+    chargeSteps(others.length);
+    const ts = others.map((o) => walls.pairs.get(`${id} ${o}`) ?? walls.partition);
+    edges[e] = { as: "partition", thickness: ts.every((t) => t === ts[0]) ? ts[0]! : walls.partition };
   };
-  // The room each such edge is shared with, where one room says so: its pair clause is read.
-  const against: Partial<Record<RoomEdge, string>> = {};
-  for (const [e, by] of walls.named?.get(id) ?? []) {
-    as[e] = { as: "partition", by: "neighbour" };
-    if (by.length === 1) against[e] = by[0]!;
-  }
-  if (shared) {
-    as[shared] = { as: "partition", by: "placement" };
-    against[shared] = n.rel!.ref;
-  }
+  const own = n.rel && SHARED_EDGE[n.rel.dir];
+  for (const [e, by] of named ?? []) shared(e, e === own ? [...by, n.rel!.ref] : by);
+  if (own && !named?.has(own)) shared(own, [n.rel!.ref]);
   for (const f of n.faces ?? []) {
-    if (as[f.edge].by === "faces") {
-      refuseClear(ctx, `Room "${id}" names its ${f.edge} edge in two \`faces\` clauses: an edge takes one`, f.span, [
-        "Delete one of the two. The first one is used.",
-      ]);
+    const was = edges[f.edge];
+    if (was.span) {
+      refuseClear(ctx, id, `its ${f.edge} edge has two \`faces\` clauses`, f.span, true);
       continue;
     }
-    as[f.edge] = { as: f.as, by: "faces", span: f.span };
+    edges[f.edge] = {
+      as: f.as,
+      thickness: f.as === "exterior" ? walls.exterior : was.as === f.as ? was.thickness : walls.partition,
+      span: f.span,
+    };
   }
-  // A thickness the statement itself refuses (its own report) adds nothing here.
-  const mm = (t: number): number => (t > 0 ? t : 0);
-  const pairOf = (e: RoomEdge): number | undefined => {
-    const o = against[e];
-    if (o === undefined) return undefined;
-    return walls.pairs.find((p) => (p.a === id && p.b === o) || (p.b === id && p.a === o))?.thickness;
-  };
-  const edge = (e: RoomEdge): ClearEdge => ({
-    ...as[e],
-    thickness: mm(as[e].as === "exterior" ? walls.exterior : (pairOf(e) ?? walls.partition)),
-  });
-  const edges = { left: edge("left"), right: edge("right"), top: edge("top"), bottom: edge("bottom") };
-  const written = {
-    w: c.w + (edges.left.thickness + edges.right.thickness) / 2,
-    h: c.h + (edges.top.thickness + edges.bottom.thickness) / 2,
-  };
-  const size = { w: ctx.snap(written.w), h: ctx.snap(written.h) };
-  noteSnap(ctx, `Room "${id}"`, "centreline size", [written.w, written.h], [size.w, size.h], span);
+  for (const e of ROOM_EDGES) {
+    const t = edges[e].thickness;
+    // A thickness that reads a room datum is not known before the rooms are placed.
+    if (Number.isNaN(t)) {
+      refuseClear(
+        ctx,
+        id,
+        `the ${edges[e].as} thickness of \`walls from rooms\` is not known before the rooms are placed`,
+        span,
+      );
+      return { size };
+    }
+    // One the statement itself refuses (its own report) adds nothing here.
+    if (!(t > 0)) edges[e].thickness = 0;
+  }
+  const written = [
+    c.w + (edges.left.thickness + edges.right.thickness) / 2,
+    c.h + (edges.top.thickness + edges.bottom.thickness) / 2,
+  ] as const;
+  size = { w: ctx.snap(written[0]), h: ctx.snap(written[1]) };
+  noteSnap(ctx, `Room "${id}"`, "centreline size", written, [size.w, size.h], span);
   return { size, clear: { edges, span } };
 }
 
@@ -878,7 +847,8 @@ export const room: ElementDef = {
   resolve(node, ctx: ResolveCtx): RRoom {
     const n = node as RoomNode;
     const id = ctx.id;
-    if (n.circle || n.polygon) refuseClearShape(n, id, ctx);
+    const extra = n.circle || n.polygon ? (n.clearSpan ?? n.faces?.[0]?.span) : undefined;
+    if (extra) refuseClear(ctx, id, "`clear` and `faces` need a rectangle", extra, true);
     if (n.circle) return resolveCircle(n, id, ctx);
     if (n.polygon) return resolvePolygon(n, id, ctx);
     if (n.at) {

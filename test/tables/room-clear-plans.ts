@@ -1,5 +1,5 @@
 /**
- * The inline plans of the `clear <W>x<D>` byte law (RM9.87, ADR 0037), importable without vitest,
+ * The inline plans of the `clear <W>x<D>` byte law (RM9.87, ADR 0039), importable without vitest,
  * so the baseline was measured against an older `src/` by this very list. None writes the form:
  * each sits on a path the form forks from (a rectangle's `size` beside `walls from rooms`, on the
  * absolute and the relational path, with a pair thickness, in a placed component and on two
@@ -47,6 +47,22 @@ export const ROOM_CLEAR_INLINE_ROWS: readonly LawRow[] = [
   dim clear (0,3000)->(4000,3000) offset -600
   furniture bed at (1000,500) size 1500x2000 clear front clear
   room id=q circle at (14000,1500) radius 1000 label "{faces}"
+}
+`,
+  },
+  {
+    // Each word after a clause of the room's own line, where it was a call or a board's width.
+    name: "inline:the-words-on-a-room-line",
+    src: `plan "Line" {
+  let clear = 200
+  let faces = 150
+  component clear(w) { column at (9000 + w,9000) size 300x300 }
+  room id=a at (0,0) size 4000x3000 clear(2000)
+  room id=b right-of a size 4000x3000 floor boards clear x 2000
+  room id=c right-of b size 4000x3000 floor boards faces x 2000 joint 5
+  room id=p polygon (12000,0) (16000,0) (16000,3000) (12000,3000) clear(1000)
+  room id=q circle at (20000,1500) radius 1000 clear(500)
+  walls from rooms exterior 200 partition 100 { except q }
 }
 `,
   },

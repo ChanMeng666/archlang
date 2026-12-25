@@ -1,5 +1,5 @@
 /**
- * `clear <W>x<D>` (RM9.87, ADR 0037): a room written by its tape-measured clear size.
+ * `clear <W>x<D>` (RM9.87, ADR 0039): a room written by its tape-measured clear size.
  *
  * The form is input only. Every equivalence below compares a `clear` plan with the plan its
  * author would have worked out by hand, the same text with `size <W>x<H>` in its place, padded
@@ -9,6 +9,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, format, lint } from "../src/index.js";
+import { rename } from "../src/lsp.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import type { RRoom } from "../src/ir.js";
@@ -23,7 +24,14 @@ const plan = (body: string): string => `plan "t" {\n${body}\n}\n`;
 function surface(src: string): string {
   const out = compile(src, { noCache: true });
   const pages = out.pages ? out.pages.map((p) => p.svg) : [out.svg];
-  return JSON.stringify([pages, out.diagnostics, describePlan(src), lint(src)]);
+  // `depends` reads the statements themselves, where the two spellings differ.
+  return JSON.stringify([
+    pages,
+    out.diagnostics,
+    describePlan(src),
+    describePlan(src, { facts: ["depends"] }),
+    lint(src),
+  ]);
 }
 
 const codes = (src: string): string[] => compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "?");
@@ -166,8 +174,8 @@ suite("clear <W>x<D>: which wall each edge takes", () => {
     const rooms = resolvedRooms(src);
     const a = clearInputOf(rooms.find((r) => r.id === "a")!)!;
     const b = clearInputOf(rooms.find((r) => r.id === "b")!)!;
-    expect(b.edges[own as "left"]).toMatchObject({ as: "partition", by: "placement", thickness: 100 });
-    expect(a.edges[named as "left"]).toMatchObject({ as: "partition", by: "neighbour", thickness: 100 });
+    expect(b.edges[own as "left"]).toMatchObject({ as: "partition", thickness: 100 });
+    expect(a.edges[named as "left"]).toMatchObject({ as: "partition", thickness: 100 });
     const exterior = (e: typeof a) => Object.values(e.edges).filter((x) => x.as === "exterior").length;
     expect([exterior(a), exterior(b)]).toEqual([3, 3]);
     // Each is 3000 clear + 150 + 50 along the shared axis, 3000 + 300 across it.
@@ -202,6 +210,7 @@ suite("clear <W>x<D>: which wall each edge takes", () => {
 });
 
 suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
+  const WALLS = "  walls from rooms exterior 200 partition 100";
   const one = (src: string) => {
     const e = errors(src);
     expect(e.map((d) => d.code)).toEqual(["E_ROOM_CLEAR_EDGE"]);
@@ -214,11 +223,13 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
       `  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`,
     );
     const d = one(src);
-    expect(d.message).toContain(`Room "a" was sized from \`clear\` taking its top edge to carry a partition of 100 mm`);
-    expect(d.message).toContain("derives the exterior wall of 200 mm there, so the clear size is 50 mm off");
-    expect(d.message).toContain("Nothing was moved");
+    expect(d.message).toBe(
+      'Room "a" has its clear size measured to a partition of 100 mm on its top edge, but the walls are 200 mm there. Nothing was moved',
+    );
     expect(text(src, d.span!)).toBe("faces top partition");
-    expect(d.hints).toEqual(["Change the clause to `faces top exterior`, or delete it if that is the edge's default."]);
+    expect(d.hints).toEqual([
+      "Write `faces top exterior`: the room's centreline size then changes by 50 mm, so a room placed beside it with `at` moves by as much.",
+    ]);
     // Nothing moved: the room is the size its (wrong) assumption gave.
     expect(sizes(src)).toEqual({ a: "3200x3150@0,0" });
     // Doing what the hint says clears it.
@@ -232,11 +243,12 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
       `  walls from rooms exterior 200 partition 100`;
     const src = plan(body(""));
     const d = one(src);
-    expect(d.message).toContain("its right edge to carry the exterior wall of 200 mm");
-    expect(d.message).toContain(`a partition of 100 mm shared with "b"`);
+    expect(d.message).toContain(
+      "measured to the exterior wall of 200 mm on its right edge, but the walls are 100 mm there",
+    );
     expect(text(src, d.span!)).toBe("3000x3000");
     expect(d.hints).toEqual([
-      'Write `faces right partition` on room "a": its centreline size then changes by 50 mm, so a room placed beside it with `at` moves by as much.',
+      "Write `faces right partition`: the room's centreline size then changes by 50 mm, so a room placed beside it with `at` moves by as much.",
     ]);
     // As the hint says: the clause alone leaves the 50 mm the room shrank by, and moving b closes it.
     expect(errors(plan(body(" faces right partition"))).map((x) => x.code)).toEqual(["E_ROOMS_NOT_TILING"]);
@@ -250,12 +262,56 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
           `  walls from rooms exterior 200 partition 100`,
       ),
     );
-    expect(d.message).toContain("the edge is not one wall along its whole length");
-    expect(d.message).toContain(`a partition of 100 mm shared with "b", the exterior wall of 200 mm`);
-    expect(d.hints![0]).toContain("by its centreline `size`");
+    expect(d.message).toContain("but the walls are 100 and 200 mm there. Nothing was moved");
+    // Splitting the room would leave a wall between the halves, so the one way out is `size`.
+    expect(d.hints).toEqual(["Write the room's centreline `size`: the clear size plus half of each wall."]);
   });
 
-  it("a pair's thickness on an edge only `faces` names: the hint that works is the placement", () => {
+  it("only the thickness is held to the wall: a class that differs at one thickness is no error", () => {
+    // Two rooms that touch by their coordinates, no placement naming the shared edge: each took
+    // it as exterior, a partition stands there, and both are 300 mm.
+    const src = plan(
+      `  room id=a at (0,0) clear 3000x3000
+  room id=b at (3300,0) clear 3000x3000
+` + `  walls from rooms exterior 300 partition 300`,
+    );
+    expect(errors(src)).toEqual([]);
+    expect(sizes(src)).toEqual({ a: "3300x3300@0,0", b: "3300x3300@3300,0" });
+    // An authored wall of the statement's thickness over part of an edge: one thickness still.
+    const part = plan(
+      `  room id=a at (0,0) clear 3000x3000
+  wall id=w exterior thickness 200 { (0,0) (1600,0) }
+${WALLS}`,
+    );
+    expect(errors(part)).toEqual([]);
+    expect(errors(part.replace("thickness 200 {", "thickness 250 {")).map((d) => d.code)).toEqual([
+      "E_ROOM_CLEAR_EDGE",
+    ]);
+  });
+
+  it("an edge two rooms are placed against takes the thickness their pair clauses agree on", () => {
+    const body = (tc: number): string =>
+      `  room id=a at (0,0) clear 6000x3000
+  room id=b below a clear 2925x3000 faces right partition
+` +
+      `  room id=c below a align right clear 2925x3000 faces left partition
+` +
+      `  walls from rooms exterior 200 partition 100 { between a and b thickness 150
+    between a and c thickness ${tc} }`;
+    const src = plan(body(150));
+    expect(errors(src)).toEqual([]);
+    const a = clearInputOf(resolvedRooms(src).find((r) => r.id === "a")!)!;
+    expect(a.edges.bottom).toMatchObject({ as: "partition", thickness: 150 });
+    // 6000 + 100 + 100 wide; 3000 + 100 + 75 deep.
+    expect(sizes(src).a).toBe("6200x3175@0,0");
+    // Where they disagree the edge meets two thicknesses, and no placement is offered: every
+    // room here is placed already.
+    const e = errors(plan(body(120)));
+    expect(e.map((d) => [d.code, d.message.includes('Room "a"')])).toContainEqual(["E_ROOM_CLEAR_EDGE", true]);
+    for (const d of e) expect(JSON.stringify(d.hints)).not.toMatch(/place |right-of|left-of|below|above/);
+  });
+
+  it("a pair's thickness on an edge only `faces` names is not read: `size` is the way out", () => {
     const src = plan(
       `  room id=a at (0,0) clear 3000x3000 faces right partition\n` +
         `  room id=b at (3150,0) clear 3000x3000 faces left partition\n` +
@@ -263,8 +319,11 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
     );
     const e = errors(src);
     expect(e.map((d) => d.code)).toEqual(["E_ROOM_CLEAR_EDGE", "E_ROOM_CLEAR_EDGE"]);
-    expect(e[1]!.hints![0]).toContain('place "b" `right-of a`');
-    // As the hint says: b placed against a reads the pair, and then a's edge is named too.
+    expect(e[1]!.message).toContain(
+      "measured to a partition of 100 mm on its left edge, but the walls are 150 mm there",
+    );
+    expect(e[1]!.hints).toEqual(["Write the room's centreline `size`: the clear size plus half of each wall."]);
+    // Placed against a, b reads the pair, and then a's edge is named too.
     const fixed = plan(
       `  room id=a at (0,0) clear 3000x3000\n  room id=b right-of a clear 3000x3000\n` +
         `  walls from rooms exterior 200 partition 100 { between a and b thickness 150 }`,
@@ -282,7 +341,8 @@ suite("clear <W>x<D>: an assumption the derived walls do not bear out", () => {
     expect(errors(src(100))).toEqual([]);
     const e = errors(src(250));
     expect(e.map((d) => d.code)).toEqual(["E_ROOM_CLEAR_EDGE", "E_ROOM_CLEAR_EDGE"]);
-    expect(e[0]!.message).toContain('the authored wall "w" of 250 mm stands there, so the clear size is 75 mm off');
+    expect(e[0]!.message).toContain("but the walls are 250 mm there");
+    expect(e[0]!.hints).toEqual(["Write the room's centreline `size`: the clear size plus half of each wall."]);
     expect(sizes(src(250))).toEqual(sizes(src(100)));
   });
 
@@ -372,9 +432,11 @@ suite("clear <W>x<D>: where the form does not apply", () => {
 
   it("a derived centreline past the modelling range is E_OUT_OF_RANGE, never drawn", () => {
     const src = plan(`  room id=a at (0,0) clear 33554400x3000\n${WALLS}`);
-    expect(codes(src)).toContain("E_OUT_OF_RANGE");
-    // 33554400 is inside the range as a clear size; the half wall takes the far edge past it.
-    expect(33554400 + 100).toBeGreaterThan(2 ** 25);
+    const out = errors(src).filter((d) => d.code === "E_OUT_OF_RANGE");
+    expect(out).toHaveLength(1);
+    expect(out[0]!.message).toContain('"a"');
+    // The same number as a centreline size is inside the range: the half walls take it past.
+    expect(codes(src.replace("clear 33554400x3000", "size 33554400x3000"))).not.toContain("E_OUT_OF_RANGE");
   });
 
   it("the thicknesses are read in the statement's own environment, silently", () => {
@@ -388,6 +450,63 @@ suite("clear <W>x<D>: where the form does not apply", () => {
     expect(bad.filter((c) => c === "E_WALL_THICKNESS")).toHaveLength(1);
     expect(bad).not.toContain("E_ROOM_CLEAR");
   });
+
+  it("a thickness that reads a room datum is not known in time: refused by name, never read as 0", () => {
+    const src = plan(`  room id=a at (0,0) clear 3000x3000\n  walls from rooms exterior a.left + 200 partition 100`);
+    const e = errors(src).filter((d) => d.code === "E_ROOM_CLEAR");
+    expect(e).toHaveLength(1);
+    expect(e[0]!.message).toBe(
+      'Room "a" cannot be written by its clear size here: the exterior thickness of `walls from rooms` is not known before the rooms are placed',
+    );
+    expect(src.slice(e[0]!.span!.start, e[0]!.span!.end)).toBe("3000x3000");
+    expect(codes(src)).not.toContain("E_ROOM_CLEAR_EDGE");
+  });
+
+  it("`size` and then a call of a component named `clear` on one line is still the call", () => {
+    const src = plan(
+      `  component clear(w) { column at (5000,5000) size w x w }\n` +
+        `  room id=a at (0,0) size 4000x3000 clear(200)\n` +
+        `  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }`,
+    );
+    expect(errors(src)).toEqual([]);
+    expect(parse(src, BUILTIN_REGISTRY).plan!.body.map((s) => s.kind)).toEqual(["component", "room", "call", "wall"]);
+  });
+
+  it("`clear` on the line below its room: the parse error says where the clause goes", () => {
+    const d = errors(plan(`  room id=a at (0,0)\n    clear 3000x3000\n${WALLS}`))[0]!;
+    expect(d.code).toBe("E_PARSE");
+    expect(d.message).toContain("write `clear <W>x<D>` on the room's own line");
+    // A call on that line is the old message.
+    const call = errors(plan(`  room id=a at (0,0)\n  clear(2000)`))[0]!;
+    expect(call.message).toBe('Room "a" has no `size <W>x<H>`: expected "size" but found "clear"');
+  });
+
+  it("after `floor boards` the two words are the room's clauses, never a board width", () => {
+    const src = plan(`  room id=a at (0,0) floor boards clear 3000x3000 faces top exterior\n${WALLS}`);
+    expect(errors(src)).toEqual([]);
+    expect(sizes(src)).toEqual({ a: "3200x3200@0,0" });
+  });
+
+  it("a row of rooms with a pair clause each costs steps in proportion to the row", () => {
+    const row = (n: number, word: string): string => {
+      const rooms = Array.from(
+        { length: n },
+        (_, i) => `  room id=r${i} ${i ? `right-of r${i - 1}` : "at (0,0)"} ${word}`,
+      );
+      const pairs = Array.from({ length: n - 1 }, (_, i) => `    between r${i} and r${i + 1} thickness 150`);
+      return plan(`${rooms.join("\n")}\n  walls from rooms exterior 200 partition 100 {\n${pairs.join("\n")}\n  }`);
+    };
+    const steps = (s: string): number => {
+      clearResolveCache();
+      return evaluationSteps(resolveAll(parse(s, BUILTIN_REGISTRY).plan!, BUILTIN_REGISTRY, NULL_WORLD));
+    };
+    const small = steps(row(275, "clear 3000x3000")) - steps(row(275, "size  3150x3200"));
+    const large = steps(row(1100, "clear 3000x3000")) - steps(row(1100, "size  3150x3200"));
+    // Four times the rooms and clauses: the form's own work grows with them, not with their product.
+    expect(small).toBeGreaterThan(0);
+    expect(large).toBeLessThan(small * 6);
+    expect(codes(row(1100, "clear 3000x3000"))).not.toContain("E_STEP_LIMIT");
+  }, 30_000);
 });
 
 suite("clear <W>x<D>: frames, storeys and the printed form", () => {
@@ -432,11 +551,29 @@ suite("clear <W>x<D>: frames, storeys and the printed form", () => {
 
   it("the parse-stage node is not written to: resolving twice gives the same rooms", () => {
     const src = plan(`  room id=a at (0,0) clear 3000x3000\n  walls from rooms exterior 200 partition 100`);
-    const before = JSON.stringify(parse(src, BUILTIN_REGISTRY).plan);
-    const first = sizes(src);
-    expect(sizes(src)).toEqual(first);
-    expect(JSON.stringify(parse(src, BUILTIN_REGISTRY).plan)).toBe(before);
+    // One tree, serialised before and after it is resolved twice.
+    const ast = parse(src, BUILTIN_REGISTRY).plan!;
+    const before = JSON.stringify(ast);
+    const rooms = (): string[] => {
+      clearResolveCache();
+      const ir = resolveAll(ast, BUILTIN_REGISTRY, NULL_WORLD).ir!;
+      return ir.elements.flatMap((e) => (e.kind === "room" ? [`${e.size.w}x${e.size.h}`] : []));
+    };
+    expect(rooms()).toEqual(["3200x3200"]);
+    expect(rooms()).toEqual(["3200x3200"]);
+    expect(JSON.stringify(ast)).toBe(before);
+    expect(before).toContain('"clear"');
     expect(before).not.toContain('"size"');
+  });
+
+  it("a name read in a clear size is seen by rename, as one read in a `size` is", () => {
+    const src = plan(
+      `  let w = 3000\n  room id=a at (0,0) clear w x w + 500\n  walls from rooms exterior 200 partition 100`,
+    );
+    // The binding and its two reads.
+    expect(rename(src, src.indexOf("w ="), "wide")).toHaveLength(3);
+    const facts = describePlan(src, { facts: ["depends"] });
+    expect(facts.depends!.elements.find((e) => e.id === "a")!.params).toEqual(["w"]);
   });
 
   it("`faces` stays a `dim` word and a name beside a room that uses it as a clause", () => {

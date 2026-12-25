@@ -1,4 +1,4 @@
-# 37. A room's clear size is input over the centreline room
+# 39. A room's clear size is input over the centreline room
 
 - **Status:** Accepted 2026-12-25 (owner ruling, 2026-12-25, which delegated the open choices).
   It adds to [ADR 0027](0027-net-internal-area.md) and changes none of it: a room is
@@ -42,8 +42,9 @@ The thicknesses are the ones the group's `walls from rooms` statement will use, 
 node in its own environment before it resolves. Each edge's class is read off the statements:
 
 1. **An edge a relational placement names is a partition.** `room b right-of a` names `b`'s left
-   edge and `a`'s right edge. Where exactly one room names the edge, a
-   `between <A> and <B> thickness <mm>` clause for that pair gives the thickness.
+   edge and `a`'s right edge. A `between <A> and <B> thickness <mm>` clause for the pair gives the
+   thickness; where several rooms name one edge, the thickness they all agree on, else the
+   statement's `partition`.
 2. **Every other edge carries the exterior wall.**
 3. **`faces <edge> partition|exterior` overrides either**, once per edge.
 
@@ -55,10 +56,14 @@ off. Both readings are of the source text alone, so nothing is iterated (ADR 000
 ### 3. Each assumption is checked against the derived walls, and nothing is moved
 
 After `walls from rooms` derives its walls, each `clear` room's four edges are held to the walls
-that stand on them. An edge must carry one wall along its whole length, of the class and thickness
-assumed. Otherwise `E_ROOM_CLEAR_EDGE` names the edge, what was assumed, what stands there, how far
-off the clear size is, and the clause that agrees with the walls. An authored wall that replaced a
-derived run is compared by thickness; its thickness is never read into a room.
+that stand on them. An edge must carry a wall along its whole length, of the one thickness
+assumed. The class is not compared: an exterior wall and a partition of one thickness leave the
+same clear size, so an edge whose class was guessed wrong at equal thicknesses is no error.
+Otherwise `E_ROOM_CLEAR_EDGE` names the edge, what was assumed, the thicknesses that stand there
+and how far off the clear size is. Where the whole edge carries the other class's wall the hint
+quotes the `faces` clause that agrees with it; in every other case it says to write the room's
+`size`. An authored wall on the edge is compared by thickness like any other; its thickness is
+never read into a room.
 
 When the derivation itself fails (`E_ROOMS_OVERLAP`, `E_ROOMS_NOT_TILING`) and a room of the set
 was sized from `clear`, the refusal gains one hint that says so, because a wrong edge class shows
@@ -69,6 +74,8 @@ first as rooms that overlap or leave a gap.
 - a `polygon` or `circle` room;
 - `size` and `clear` on one room;
 - a group with no `walls from rooms` statement (hand-written walls resolve after rooms);
+- a thickness of that statement that reads a room datum, which is not known before the rooms
+  are placed (the refusal names the thickness and the edge);
 - a room the statement leaves out with `except`;
 - `faces` without `clear`, or twice for one edge.
 
@@ -84,7 +91,11 @@ choose which reading is wrong and spreads no error.
 ### 6. Parsing
 
 `clear` and `faces` are read only on the room's own line: `clear` with its value after it, `faces`
-with an edge word and a class word after it. `clear = 3`, `clear(…)` and `faces = 2` on a later
+with an edge word and a class word after it. After a `size`, on a `polygon` or on a `circle`, where
+the line parsed before, `clear` is the clause only before a `WxD` literal, so
+`room … size 4000x3000 clear(2000)` is still a call of a component named `clear`; after
+`floor boards` a binding of either name is still a board's width. A `clear <W>x<D>` on the line
+below its room is a parse error that says the clause goes on the room's line. `clear = 3`, `clear(…)` and `faces = 2` on a later
 line, a component named either word, `furniture … clear front <mm>` and `dim faces|clear …` read
 as they always have. A rectangle without `size` was a parse error, so no plan that compiled reads
 differently.
@@ -106,5 +117,7 @@ differently.
   the form, and would give an edge only `faces` names a pair's own thickness.
 - Drawing the clear width and depth on the plan.
 - The design note asked for a `W_KEEP_VIOLATED` hint that lists the usual suspects when a room was
-  sized from `clear`. It is left out: it would make the two spellings of one room differ in
-  `lint()`.
+  sized from `clear`. It is left out (owner ruling, 2026-12-25): it would make the two spellings
+  of one room differ in `lint()`.
+- `describe --facts depends` takes a `clear` room's placement as it takes a `size` room's, and its
+  centreline width and depth as unknown, since neither is a literal of the source.

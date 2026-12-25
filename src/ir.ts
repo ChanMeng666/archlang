@@ -1695,7 +1695,7 @@ function resolveBody(
       return own;
     };
     // The thicknesses the group's wall-deriving statement will use, read at most once a group and
-    // only for a room written by its clear size (ADR 0037): one step per entry, before the scan.
+    // only for a room written by its clear size (ADR 0039): one step per entry, before the scan.
     let toCome: WallsToCome | null | undefined;
     ctx.wallsToCome = () => {
       if (toCome !== undefined) return toCome ?? undefined;
@@ -1719,15 +1719,12 @@ function resolveBody(
       for (const e of grp.entries) {
         const rel = e.node.kind === "room" ? e.node.rel : undefined;
         if (rel === undefined) continue;
-        let edges = named.get(rel.ref);
-        if (edges === undefined) {
-          edges = new Map();
-          named.set(rel.ref, edges);
-        }
+        const edges = named.get(rel.ref) ?? new Map<RoomEdge, string[]>();
+        named.set(rel.ref, edges);
         const edge = NAMED_EDGE[rel.dir];
-        const by = edges.get(edge);
-        if (by === undefined) edges.set(edge, [e.id]);
-        else by.push(e.id);
+        const by = edges.get(edge) ?? [];
+        by.push(e.id);
+        edges.set(edge, by);
       }
       toCome = { ...toCome, named };
       return toCome;

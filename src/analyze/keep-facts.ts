@@ -282,12 +282,14 @@ function implicationsOf(st: Storey, grid: number): Equation[] {
     // A room or wall with no `id=` has an assigned id no keep can name: it implies nothing a
     // keep reads, and two of them must never share a node.
     if (!s.id) continue;
-    if (s.kind === "room" && s.rel && s.size && s.rel.ref) {
+    // A room written `clear <W>x<D>` implies its placement as one written `size` does; its
+    // centreline width and depth are not literals of the source, so they are unknown here.
+    if (s.kind === "room" && s.rel && (s.size || s.clear) && s.rel.ref) {
       const { dir, ref, align } = s.rel;
       const phrase = `room ${s.id} ${dir} ${ref}`;
       const gap = lit(s.rel.gap);
-      const w = lit(s.size.w);
-      const h = lit(s.size.h);
+      const w = s.size && lit(s.size.w);
+      const h = s.size && lit(s.size.h);
       // The placement edge.
       if (gap !== undefined) {
         const H = keepHalfOf(gap);
