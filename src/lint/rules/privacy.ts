@@ -59,6 +59,7 @@ import { fmt0, fmt2 } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
+import { barriersOf } from "../../wall-band.js";
 import { FALLBACK_USE_VOCABULARY, matchVocabulary, type VocabEntry } from "../../vocabulary.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
@@ -1028,13 +1029,27 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
  * storey's way in from another storey, whether or not the other storey is drawn.
  */
 function holdsVertical(ctx: LintContext, room: RRoom): boolean {
-  const around = { walls: ctx.ir.walls, connectors: ctx.connectors };
-  if (ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms, around) === room.id)) return true;
-  return (ctx.building.connections ?? []).some((c) => {
-    const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
-    return off !== undefined && (off.below === room.id || off.above === room.id);
-  });
+  let held = landingRooms.get(ctx.ir);
+  if (!held) {
+    // Once a storey, whatever the number of rooms asked about: each stair's room is read once.
+    held = new Set<string>();
+    const around = barriersOf(ctx.ir);
+    for (const v of ctx.verticals) {
+      const id = roomOfVertical(v, ctx.rooms, around);
+      if (id !== null) held.add(id);
+    }
+    for (const c of ctx.building.connections ?? []) {
+      const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
+      if (typeof off?.below === "string") held.add(off.below);
+      if (typeof off?.above === "string") held.add(off.above);
+    }
+    landingRooms.set(ctx.ir, held);
+  }
+  return held.has(room.id);
 }
+
+/** {@link holdsVertical}'s rooms, by storey. */
+const landingRooms = new WeakMap<object, Set<string>>();
 
 /**
  * Words that make a label a store, a utility room or a place of work, read in any label: the

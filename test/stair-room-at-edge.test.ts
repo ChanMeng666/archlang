@@ -8,7 +8,7 @@ import { describe as suite, expect, it } from "vitest";
 import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
 import { compile, type Diagnostic, describe, lint } from "../src/index.js";
 import { arrivalRuns, edgeRoomProbes, roomAtEdge, roomOfVertical, verticalsOf } from "../src/vertical.js";
-import { barriersOf, NO_WALLS } from "../src/wall-band.js";
+import { barriersOf, MAX_WALL_BAND_STEPS, NO_WALLS, wallBarriers } from "../src/wall-band.js";
 import type { RRoom, RWall } from "../src/ir.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { sha256 } from "./helpers/digest.js";
@@ -264,10 +264,13 @@ suite("the room at a stair's end is the room beyond that edge", () => {
     const [d] = of(SEALED, "W_NO_ENTRANCE");
     expect(d!.level).toBe(2);
     expect(d!.hints![0]).toContain("On level 1, stair `s` stands in room `cup`");
-    // Taking the hint (a door into the cupboard at the foot) clears it, and the stair is still the cupboard's.
+    // A door in the cupboard's wall at the foot (x 200 to 1000 of the foot's 100 to 1100) clears it: the
+    // stair is then stepped onto through that door, from the living room.
     const opened = SEALED.replace("door id=front", "door id=c1 on c at 600 width 800\n    door id=front");
     expect(of(opened, "W_NO_ENTRANCE")).toEqual([]);
     expect(read(opened).vertical!.reachable_levels).toEqual([1, 2]);
+    expect(read(opened).vertical!.connections[0]!.stops[0]!.room).toBe("liv");
+    expect(read(opened).levels![0]!.verticals![0]!.room).toBe("liv");
   });
 
   /** A hall with the front door, and a store with no door behind a solid partition at the stair's foot. */
@@ -397,6 +400,40 @@ suite("a straight flight's foot and head on a middle storey", () => {
     ]);
     expect(of(src, "W_ROOM_VIA_PRIVATE").map((d) => d.level)).toEqual([2]);
     expect(of(src, "W_ROOM_VIA_PRIVATE")[0]!.message).toContain('"Lobby" is reached only through "Bedroom"');
+  });
+
+  it("the same under two ids: the flight up is boarded in the lobby, which is no arrival", () => {
+    // The stairwell written as the review wrote it: `a` down to level 1 and `b` up to level 3 on one
+    // rectangle. `b` lands a person back in the lobby from level 3, which is reached only through
+    // level 2: the lobby is still reached through the bedroom, as under one id.
+    const at = "at (3000,2000) size 1000x3400";
+    const one = tower(true, 4000, 'label "Bedroom" uses bedroom');
+    const mid = `stair id=a ${at} dir up\n    void id=v ${at}\n  }\n  level 3`;
+    const top = `stair id=a ${at} dir down\n    void id=v ${at}\n  }\n}`;
+    expect(one.split(mid).length).toBe(2);
+    expect(one.split(top).length).toBe(2);
+    const two = one
+      .replace(mid, `stair id=a ${at} dir down\n    stair id=b ${at} dir up\n    void id=v ${at}\n  }\n  level 3`)
+      .replace(top, `stair id=b ${at} dir down\n    void id=v ${at}\n  }\n}`);
+    expect(stops(two).map((c) => c.map((x) => x.room))).toEqual([
+      ["hall", "north"],
+      ["south", "top"],
+    ]);
+    expect(read(two).vertical!.reachable_levels).toEqual([1, 2, 3]);
+    expect(read(two).levels![1]!.access.rooms.map((r) => [r.id, r.depthFromEntrance])).toEqual([
+      ["north", 1],
+      ["south", 2],
+    ]);
+    expect(of(two, "W_ROOM_VIA_PRIVATE").map((d) => [d.level, d.message])).toEqual(
+      of(one, "W_ROOM_VIA_PRIVATE").map((d) => [d.level, d.message]),
+    );
+    expect(of(two, "W_ROOM_VIA_PRIVATE")).toHaveLength(1);
+    // With a door from the ground on level 3 the lobby is an arrival of its own, under two ids too.
+    const entered = two.replace(
+      'label "Attic" uses storage',
+      'label "Attic" uses storage\n    door id=f3 on shell at 18500 width 1000',
+    );
+    expect(of(entered, "W_ROOM_VIA_PRIVATE")).toEqual([]);
   });
 
   it("a storey reached from above too does arrive at the foot", () => {
@@ -561,6 +598,27 @@ suite("a door on a stair landing joins the room at the flight's foot", () => {
     const cut = walled.replace("door id=front", "door id=d on p at 4650 width 900\n  door id=front");
     expect(read(cut).verticals![0]!.room).toBe("kg");
     expect(joins(cut)).toEqual(["exterior", "kg"]);
+
+    // A demolished wall stands across nothing: with the partition marked `status demolish` the foot is open.
+    const gone = walled.replace(
+      "wall id=p interior thickness 100 {",
+      "wall id=p interior thickness 100 status demolish {",
+    );
+    expect(gone).not.toBe(walled);
+    expect(read(gone).verticals![0]!.room).toBe("kg");
+    expect(joins(gone)).toEqual(["exterior", "kg"]);
+    // A new wall on the demolished one's line is solid again; a door with no host written, which the
+    // hosting rule gives the demolished wall, is re-hosted on the new one and opens the foot.
+    const rebuilt = gone.replace(
+      "stair id=st6",
+      "wall id=p2 interior thickness 100 status new { (4150,3300) (10850,3300) }\n  stair id=st6",
+    );
+    expect(read(rebuilt).verticals![0]!.room).toBe("over");
+    expect(joins(rebuilt)).toEqual(["exterior", "over"]);
+    const reopened = rebuilt.replace("door id=front", "door id=d at (8800,3300) width 900\n  door id=front");
+    expect(compile(reopened, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(read(reopened).verticals![0]!.room).toBe("kg");
+    expect(joins(reopened)).toEqual(["exterior", "kg"]);
   });
 });
 
@@ -667,6 +725,88 @@ suite("the room at a stair's end turns and flips with the building", () => {
     // The generator does reach the case the law is about.
     expect(parted).toBeGreaterThanOrEqual(5);
   }, 120_000);
+});
+
+suite("the walls of a storey are asked once, and by count", () => {
+  /** `n` stairs side by side on level 2, each with its head on a solid partition (y = 1300). */
+  const many = (n: number): string => {
+    const stairs = (dir: string) =>
+      Array.from({ length: n }, (_, i) => `stair id=s${i} at (${100 + i * 1100},1300) size 1000x3000 dir ${dir}`).join(
+        "\n    ",
+      );
+    const w = 200 + n * 1100;
+    return `plan "Many" {
+  units mm
+  level 1 height 2700 {
+    ${SHELL(w, 6000)}
+    room id=g at (0,0) size ${w}x6000 label "Hall" uses hall
+    door id=front on shell at 600 width 1000
+    ${stairs("up")}
+  }
+  level 2 height 2700 {
+    ${SHELL(w, 6000)}
+    wall id=p interior thickness 100 { (0,1300) (${w},1300) }
+    room id=land at (0,0) size ${w}x1300 label "Landing" uses circulation
+    room id=bed at (0,1300) size ${w}x4700 label "Bedroom" uses bedroom
+    ${stairs("down")}
+  }
+}
+`;
+  };
+  const upper = (n: number) => {
+    const { levels } = resolvePlan(many(n));
+    const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
+    return { inputs, ir: inputs[1]!.ir };
+  };
+
+  it("charges every wall segment once a stair edge, and nothing for an edge asked again", () => {
+    for (const n of [1, 4, 9]) {
+      const { inputs, ir } = upper(n);
+      const meter = barriersOf(ir).meter!;
+      // Level 2 has the shell's four segments and the partition's one. Each stair is asked at one
+      // edge, its head: 5 segments a stair.
+      const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+      for (const v of verticalsOf(ir)) expect(roomOfVertical(v, rooms, barriersOf(ir))).toBe("bed");
+      expect(meter.read).toBe(5 * n);
+      // The shaft graph, the arrivals and a second reading of every stair ask the same edges.
+      const reach = buildingRoomReach(inputs, DEFAULT_TOL);
+      const grounded = (lv: number) => storeyGrounded(inputs.find((x) => x.level === lv)!.ir, DEFAULT_TOL);
+      expect(
+        arrivalRuns(inputs, grounded, reach)
+          .get(2)!
+          .map((a) => a.room),
+      ).toEqual(Array(n).fill("bed"));
+      for (const v of verticalsOf(ir)) roomOfVertical(v, rooms, barriersOf(ir));
+      expect(meter.read).toBe(5 * n);
+    }
+  });
+
+  it("past the cap a storey reads no wall, whoever asks first", () => {
+    const { ir } = upper(4);
+    const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+    // 5 segments, 4 stairs of one piece, 4 edges each: 80 is the most that can be asked.
+    const within = wallBarriers(ir, 80);
+    const over = wallBarriers(ir, 79);
+    expect(within.walls).toHaveLength(2);
+    expect(over.walls).toHaveLength(0);
+    for (const v of verticalsOf(ir)) {
+      expect(roomOfVertical(v, rooms, within)).toBe("bed");
+      expect(roomOfVertical(v, rooms, over)).toBe("land");
+    }
+    expect(within.meter!.read).toBe(20);
+    expect(over.meter!.read).toBe(0);
+    expect(MAX_WALL_BAND_STEPS).toBe(4_000_000);
+  });
+
+  it("a lint of the storey reads each stair's room once, however many rooms ask", () => {
+    // Every room of level 2 asks whether it holds a stair (the privacy rules): the count does not grow
+    // with the rooms, and `describe()` after it asks nothing new.
+    // (A plan resolves once a source, so the storey `lint` read is this one.)
+    const src = many(6);
+    lint(src);
+    describe(src);
+    expect(barriersOf(resolvePlan(src).levels[1]!.ir).meter!.read).toBe(5 * 6);
+  });
 });
 
 suite("a stair with both its ends in one room is read as it was", () => {

@@ -159,6 +159,7 @@ export function buildingContexts(
       storeyCount: levels.length,
       verticalPeerIds: peerIds,
       arrivalRooms: arrivedIn.get(l.level) ?? [],
+      shaftRooms: reach.arrivalRooms.get(l.level) ?? [],
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,

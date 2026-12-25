@@ -718,7 +718,8 @@ Two fields carry it, and they sit at deliberately different levels:
   the edge it is stepped onto (the arrow's tail, on a block stair that of the flight boarded on that
   storey), so a flight that runs under or over another room is not said to be in it. Not through a
   wall: where that point lies in a wall with no door or opening cut there, the stair is on its own
-  side of it. Then, and where there is no room beyond the edge, it is the room 1 mm inside the
+  side of it (a `status demolish` wall is no wall; past 4,000,000 wall segments read for one
+  storey's stair edges, counted before the first is read, that storey asks no wall). Then, and where there is no room beyond the edge, it is the room 1 mm inside the
   flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
   (`bbox`, `turn`) and `turn`, the net of its landings' turns: `left`, `right`, `half` or `none`,
@@ -799,6 +800,7 @@ only through it, which nobody arrives by there) is no arrival: it is counted thr
 So is the room at the foot of a flight a person only comes back down, from a floor reached through
 this storey: the bedroom they crossed to reach that foot is still on the way
 (`W_ROOM_VIA_PRIVATE`). It is an arrival once the floor above can be reached without this storey.
+The flight down and the flight up of one stairwell written under two ids read the same.
 The cross-storey answer is `vertical.reachable_levels`.
 
 **`W_STAIR_UNMATCHED`** is the other side of the identity rule: a run whose id appears on
@@ -891,7 +893,7 @@ further stop beyond it and its arrow points that way (coming down onto a stair t
 stop that climbs on again, or coming up past a middle stop drawn `dir down`), the flight between
 the two is this storey's own drawing, and the edge is where this storey boards it. The walk starts in the room beyond that edge, the room `steps_off` names. A second
 stair drawn on the same rectangle under another id (the flight down and the flight up of one
-stairwell) keeps no halo across that edge either, whichever of the two is written first. It is not this storey's own tail: on a middle storey whose flight
+stairwell) keeps no halo across that edge either, whichever of the two is written first (`entranceId` names the first written). It is not this storey's own tail: on a middle storey whose flight
 climbs on, you arrive at the head of the flight below, not at the foot of the next one. The
 run's halo is lifted there too, so the landing is walkable. An escalator is stepped off at
 that one end only; a lift car on the side with floor, as above. An escalator's direction of travel is read

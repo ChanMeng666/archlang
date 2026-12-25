@@ -315,7 +315,15 @@ suite("a lift is stepped out of where there is floor (RM9.532)", () => {
     const at = (x: number): unknown => {
       const room = { kind: "room", id: "r", at: { x: 0, y: 0 }, size: { w: 8000, h: 6000 } } as unknown as RRoom;
       const run = { kind: "elevator", id: "e", at: { x, y: 2000 }, size: { w: 1500, h: 1500 } } as unknown as RVertical;
-      const arrivals = [{ run, flight: run, edges: ["right" as const, "left" as const] }];
+      const arrivals = [
+        {
+          run,
+          flight: run,
+          edges: ["right" as const, "left" as const],
+          room: "r",
+          from: { below: true, above: false },
+        },
+      ];
       const access = buildDoorAccessGraph([room], [], 1);
       return computeCirculationOverlay([room], [], [], [], [], access, 1, undefined, [run], [], arrivals)!.entranceAt;
     };

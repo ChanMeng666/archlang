@@ -1026,15 +1026,19 @@ export function arrivalRuns(
 
 /**
  * The rooms a person ARRIVES in on each storey with no door from the ground: `arrivalRooms`
- * ({@link VerticalReach.arrivalRooms}) less the rooms they only come BACK to. A stair ridden one
- * flight at a time ({@link VerticalStop.steps_off}) lands a person in the room at the end of each
- * flight, in both directions, so the fixpoint also seeds the room at the foot of the flight up with
- * the trip back down it, from a floor that is reached only through this storey. That room is no
- * arrival: nobody is in it before they have walked to it from where they did arrive, and counting it
- * as one hid the bedroom they crossed on the way (`W_ROOM_VIA_PRIVATE`). A side counts when its stop
- * can be reached without this storey, which {@link arrivalRuns} has already worked out
- * ({@link ArrivingRun.from}). A shaft with no `steps_off` carries from every stop at once and names
- * one room a stop; its rooms stay, as they always did. A storey left with none is absent.
+ * ({@link VerticalReach.arrivalRooms}) less the rooms they only come BACK to. The fixpoint lands a
+ * person in a shaft's room from every live neighbouring stop, so it also seeds the room at the foot
+ * of a flight up with the trip back down it, from a floor that is reached only through this storey.
+ * That room is no arrival: nobody is in it before they have walked to it from where they did arrive,
+ * and counting it as one hid the bedroom they crossed on the way (`W_ROOM_VIA_PRIVATE`).
+ *
+ * A side of a stop counts when the stop on that side can be reached without this storey, which
+ * {@link arrivalRuns} has already worked out ({@link ArrivingRun.from}; a run nobody arrives by is
+ * not listed, and neither of its sides counts). The room is the room toward that side
+ * ({@link roomToward}): the two ends of one stair where they part (`steps_off`), and the two stairs
+ * of one stairwell written under two ids, the flight down and the flight up, alike. A room that some
+ * counted side names stays. So does a room no shaft's stop names here. A storey left with none is
+ * absent.
  */
 export function roomsArrivedIn(
   connections: readonly VerticalConnection[],
@@ -1042,7 +1046,6 @@ export function roomsArrivedIn(
   arrivals: ReadonlyMap<number, readonly ArrivingRun[]>,
 ): Map<number, string[]> {
   const out = new Map<number, string[]>();
-  const pairwise = connections.filter((c) => c.stops.some((s) => s.steps_off));
   for (const [level, list] of arrivalRooms) {
     const from = new Map((arrivals.get(level) ?? []).map((a) => [a.run.id, a.from]));
     const arrived = new Set<string>();
@@ -1051,10 +1054,6 @@ export function roomsArrivedIn(
       const at = c.levels.indexOf(level);
       const stop = c.stops[at];
       if (!stop) continue;
-      if (!pairwise.includes(c)) {
-        if (stop.room !== null) arrived.add(stop.room);
-        continue;
-      }
       const sides = from.get(c.id);
       for (const side of ["below", "above"] as const) {
         if (side === "below" ? at === 0 : at === c.stops.length - 1) continue;
