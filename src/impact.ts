@@ -72,7 +72,8 @@
  *
  * **unknown** (AF27), present only when both sides resolve and either has one: the elements of
  * the lowest storey whose dependencies nothing proves (`depends.unknown`: a plugin's element
- * with no `ElementDef.reads`, a malformed one, or no statement found), each with the `side` its
+ * with no `ElementDef.reads`, a malformed one, or no statement found; or, as reason `budget`, a
+ * row `depends` lists as `omitted`, a derived wall's included, RM9.506), each with the `side` its
  * entry comes from, the after side's for an id on both. Furniture with no written id is one
  * entry per piece as {@link alignFurniture} paired it: a removed piece is listed under its old
  * id from the before side, never confused with the piece that took its number. Its own statement gives it no edge,
@@ -146,12 +147,24 @@
 import type { ComponentDef, LetNode, PlanNode, Statement, StripNode } from "./ast.js";
 import { exprChildren, statementBodies } from "./cursor.js";
 import type { DescribeOptions } from "./describe.js";
-import type { DependsEntry, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
+import type {
+  DependsEntry,
+  DependsFacts,
+  DependsSpent,
+  DependsUnknown,
+  DerivedWallDepends,
+} from "./analyze/depends.js";
 
 /** One `ImpactReport.unknown` entry (AF27): `depends.unknown`'s, and the side it was read on.
  *  One entry per element: for one unknown on both sides, the after side's wins. Unnamed
  *  furniture is paired first, so a removed piece keeps its own entry under its old id. */
-export interface ImpactUnknown extends DependsUnknown {
+export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
+  /** `depends.unknown`'s reasons, or `budget`: `describe` lists the element's row with
+   *  `omitted: "budget"`, so what it depends on was not read (no `span` then). */
+  reason: DependsUnknown["reason"] | "budget";
+  /** A derived wall (`reason: "budget"` only): it has no id an author can type, so `id` is its room
+   *  phrase as {@link ImpactChange.name} gives it. */
+  derived?: true;
   side: "before" | "after";
 }
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
@@ -274,6 +287,9 @@ export interface ImpactChange {
   /** With `truncated`: how many steps `why` leaves out, and the last of them, what changed first. The
    *  others are the `why` of the last element `why` names, in its own row. */
   omitted?: { steps: number; last: ImpactStep };
+  /** With `root: "unexplained"`: the chain stops at an element whose dependencies were not listed (the
+   *  step budget of `depends`, RM9.506), so what lies behind it is unknown. */
+  unread?: "budget";
   /** A room only (RM9.46, appended): its area on each side it is on, `describe()`'s figure. */
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
@@ -367,6 +383,9 @@ export interface ImpactStoreyChanges {
   changed: ImpactChange[];
   held: ImpactHeld[];
   contacts_truncated?: true;
+  /** Present only when the step budget left out the row of a before-side wall or piece of furniture,
+   *  its contacts included (RM9.506): `held` may miss a contact then too. */
+  contacts_omitted?: "budget";
   unknown?: ImpactUnknown[];
   totals: ImpactTotals;
 }
@@ -390,6 +409,9 @@ export interface ImpactReport {
   /** Present (true) only when the before side's contact search was cut
    *  (`depends.contacts_truncated`): `held` may miss a contact then. */
   contacts_truncated?: true;
+  /** Present only when the step budget left out the row of a before-side wall or piece of furniture,
+   *  its contacts included (RM9.506): `held` may miss a contact then too. */
+  contacts_omitted?: "budget";
   diagnostics: { broke: ImpactDiagnostic[]; healed: ImpactDiagnostic[]; unchanged_count: number };
   /** The keeps, matched across the sides; present only when both sides resolve and either
    *  declares a keep (see the module header). */
@@ -441,6 +463,8 @@ const letChangePhrase = (l: ImpactLet): string =>
 const textOf = (l: LetFact | undefined): string | undefined => (l ? l.topText || l.anyText || undefined : undefined);
 
 interface Side {
+  /** The facts read so far, by storey, and what they spent of the side's one budget. */
+  depends: { spent: DependsSpent; read: Map<ResolvedPlan, DependsFacts> };
   index?: ReturnType<typeof indexStatements>;
   plan: PlanNode | undefined;
   ok: boolean;
@@ -450,8 +474,9 @@ interface Side {
   diagnostics: Array<{ d: Diagnostic; channel: ImpactDiagnostic["channel"] }>;
   rows: Map<string, DependsEntry>;
   derivedRows: Map<string, DerivedWallDepends>;
-  /** The lowest storey's `depends.unknown` (AF27); {@link alignFurniture} re-keys its ids. */
-  unknown: DependsUnknown[];
+  /** The lowest storey's `depends.unknown` (AF27), and its rows whose lists were omitted (RM9.506);
+   *  {@link alignFurniture} re-keys its ids. */
+  unknown: Omit<ImpactUnknown, "side">[];
   /** The kinds a plugin resolves on this side (AF27): their fingerprints keep every own field. */
   pluginKinds: Set<string>;
   /** Element (and wall) fingerprints by id: the resolved fields, without spans or internals. */
@@ -480,6 +505,8 @@ interface Side {
   bodies: Map<string, RWall | RFurniture>;
   /** The lowest storey's contact search was cut (`depends.contacts_truncated`). */
   contactsTruncated: boolean;
+  /** The storey has a wall or piece of furniture whose row, contacts included, the budget left out. */
+  contactsOmitted: boolean;
   /** Openings' resolved `at` and furniture's `at`/`size`, for move/resize phrases. */
   at: Map<string, { x: number; y: number }>;
   size: Map<string, { w: number; h: number }>;
@@ -663,6 +690,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
   const bound = bindingsOf(source, plan);
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
   const side: Side = {
+    depends: { spent: { steps: 0 }, read: new Map() },
     plan,
     ok: ir !== null,
     ir,
@@ -683,7 +711,7 @@ function readSide(source: string, opts: ImpactOptions, compiled?: readonly Diagn
 /** The part of a {@link Side} read off one storey, still empty. */
 function emptyIndexes(): Omit<
   Side,
-  "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "lets" | "places" | "levels"
+  "depends" | "plan" | "ok" | "ir" | "allElements" | "diagnostics" | "lets" | "places" | "levels"
 > {
   return {
     rows: new Map(),
@@ -702,6 +730,7 @@ function emptyIndexes(): Omit<
     rooms: new Map(),
     bodies: new Map(),
     contactsTruncated: false,
+    contactsOmitted: false,
     at: new Map(),
     size: new Map(),
     stairs: new Map(),
@@ -709,14 +738,35 @@ function emptyIndexes(): Omit<
   };
 }
 
+/** One storey's facts from the side's one budget. The storeys below it are charged first, once each,
+ *  so that `describe` omits the same rows (RM9.506). */
+function dependsOf(side: Side, ir: ResolvedPlan): DependsFacts | undefined {
+  if (!side.index) return undefined;
+  const { spent, read } = side.depends;
+  for (const l of side.levels.length > 0 ? side.levels : [{ ir }]) {
+    if (!read.has(l.ir)) read.set(l.ir, dependsFacts(l.ir, side.index, spent));
+    if (l.ir === ir) break;
+  }
+  return read.get(ir);
+}
+
 /** One storey's depends rows, exactly as `describe(…, { facts: ["depends"] }).depends`
  *  carries them, built from this resolve directly: no second resolve, no summary, and none of
  *  the keep facts `describe` would add (impact reads only the element and derived-wall rows). */
 function readDepends(side: Side, ir: ResolvedPlan): void {
-  const deps = side.index ? dependsFacts(ir, side.index) : undefined;
-  for (const r of deps?.elements ?? []) side.rows.set(r.id, r);
-  side.unknown = deps?.unknown ?? [];
-  for (const r of deps?.derived_walls ?? []) side.derivedRows.set(r.name, r);
+  const deps = dependsOf(side, ir);
+  side.unknown = [...(deps?.unknown ?? [])];
+  // A row whose lists the step budget left out proves nothing (RM9.506): it is unknown, not a row
+  // with no dependency.
+  for (const r of deps?.elements ?? []) {
+    if (r.omitted) {
+      side.unknown.push({ id: r.id, kind: r.kind, reason: r.omitted });
+      if (r.kind === "wall" || r.kind === "furniture") side.contactsOmitted = true;
+    } else side.rows.set(r.id, r);
+  }
+  for (const r of deps?.derived_walls ?? [])
+    if (r.omitted) side.unknown.push({ id: r.name, kind: "wall", reason: r.omitted, derived: true });
+    else side.derivedRows.set(r.name, r);
   side.contactsTruncated = deps?.contacts_truncated === true;
   for (const a of ir.axes ?? []) side.axes.set(a.label, `${a.axis}:${a.pos}`);
 }
@@ -910,6 +960,7 @@ export function impactOf(
     changed: [],
     held: [],
     ...(compared && A.contactsTruncated ? { contacts_truncated: true as const } : {}),
+    ...(compared && A.contactsOmitted ? { contacts_omitted: "budget" as const } : {}),
     // When the keep comparison ran, a broken keep is reported there only.
     diagnostics: diagnosticDelta(A, B, ok && !keepsOmitted, match?.key),
     // After `diagnostics`, before `summary`, as the JSON prints it; only when there is a keep.
@@ -978,16 +1029,23 @@ export function impactOf(
 }
 
 /** Both sides' elements whose dependencies nothing proves, the after side's entry for an id on both. A
- *  re-keyed id (a removed or colliding unnamed piece) prints as it was spelled. */
+ *  re-keyed id (a removed or colliding unnamed piece) prints as it was spelled, a derived wall as its
+ *  room phrase. A row only the before side omitted is not one: the after side's is the one read. */
 function unknownOf(A: Side, B: Side, displayIds: ReadonlyMap<string, string>): ImpactUnknown[] {
   const unknown = new Map<string, ImpactUnknown>();
   for (const [side, us] of [
     ["before", A.unknown],
     ["after", B.unknown],
   ] as const)
-    for (const u of us) unknown.set(u.id, { ...u, side });
+    for (const u of us) {
+      if (side === "before" && u.reason === "budget" && (u.derived ? B.derivedRows : B.rows).has(u.id)) continue;
+      unknown.set(u.id, { ...u, side });
+    }
   return [...unknown.values()]
-    .map((u) => ({ ...u, id: displayIds.get(u.id) ?? u.id }))
+    .map((u) => {
+      const phrase = u.derived ? (u.side === "after" ? B : A).name.get(u.id) : undefined;
+      return { ...u, id: phrase ?? displayIds.get(u.id) ?? u.id };
+    })
     .sort((x, y) => cmp(x.id, y.id) || cmp(x.side, y.side));
 }
 
@@ -1029,12 +1087,14 @@ function otherStoreys(
       chargeSteps((a.ir?.elements.length ?? 0) + (b.ir?.elements.length ?? 0) + out.changed.length);
       markNumbered(a, b, out.changed);
       const unknown = unknownOf(a, b, displayIds);
-      if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated) return [];
+      if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
+        return [];
       return [
         {
           level,
           ...out,
           ...(a.contactsTruncated ? { contacts_truncated: true as const } : {}),
+          ...(a.contactsOmitted ? { contacts_omitted: "budget" as const } : {}),
           ...(unknown.length > 0 ? { unknown } : {}),
           totals: totalsOf(read.areas),
         },
@@ -1454,6 +1514,8 @@ function buildChanges(
     return nameOfId(key);
   };
   const unknownAfter = new Set(B.unknown.map((u) => u.id));
+  const omittedIds = (s: Side): Set<string> => new Set(s.unknown.filter((u) => u.reason === "budget").map((u) => u.id));
+  const omittedOn = { before: omittedIds(A), after: omittedIds(B) };
   const placeOf = (path: string): PlaceReads | undefined => B.places.get(path) ?? A.places.get(path);
   /** A node's dependency edges in a fixed order: on, host, axes, params, joins. */
   const edges = (key: string): Array<{ via: ImpactStep["via"]; key: string }> => {
@@ -1466,7 +1528,7 @@ function buildChanges(
     // The before side's row only for an element the after side does not list as unknown (AF27):
     // an unknown element has no proven edge, so nothing it once read can hold it.
     const row = B.rows.get(key) ?? (unknownAfter.has(key) ? undefined : A.rows.get(key));
-    const drow = B.derivedRows.get(key) ?? A.derivedRows.get(key);
+    const drow = B.derivedRows.get(key) ?? (unknownAfter.has(key) ? undefined : A.derivedRows.get(key));
     for (const id of row?.on ?? drow?.on ?? []) if (id !== row?.hostWallId) out.push({ via: "on", key: id });
     if (row?.hostWallId !== undefined) out.push({ via: "host", key: row.hostWallId });
     for (const a of row?.axes ?? []) out.push({ via: "axis", key: `axis\u0000${a}` });
@@ -1555,6 +1617,8 @@ function buildChanges(
   interface ChainEnd {
     steps: number;
     root: ImpactChange["root"];
+    /** The node it ends at. */
+    at: string;
     last?: { via: ImpactStep["via"]; key: string };
   }
   const ends = new Map<string, ChainEnd>();
@@ -1570,16 +1634,19 @@ function buildChanges(
         cur = next.key;
         end = ends.get(cur);
       } else {
-        end = { steps: 0, root: root ?? "unexplained" };
+        end = { steps: 0, root: root ?? "unexplained", at: cur };
         ends.set(cur, end);
       }
     }
     for (const { from, next } of path.reverse()) {
-      end = { steps: end.steps + 1, root: end.root, last: end.last ?? next };
+      end = { ...end, steps: end.steps + 1, last: end.last ?? next };
       ends.set(from, end);
     }
     return end;
   };
+  /** Whether the row {@link edges} reads for a node is one the step budget left out. */
+  const unread = (key: string): boolean =>
+    omittedOn.after.has(key) || (omittedOn.before.has(key) && !B.rows.has(key) && !B.derivedRows.has(key));
   const stepOf = (e: { via: ImpactStep["via"]; key: string }): ImpactStep => ({
     via: e.via,
     name: display(e.key),
@@ -1593,7 +1660,7 @@ function buildChanges(
   for (const id of ids) {
     const n = nodes.get(id);
     if (!n) continue;
-    const { steps, root, last } = endOf(id);
+    const { steps, root, last, at } = endOf(id);
     const why: ImpactStep[] = [];
     for (let cur = id; why.length < Math.min(steps, most); ) {
       const next = nextOf.get(cur)!;
@@ -1612,6 +1679,7 @@ function buildChanges(
       why,
       root,
       ...(steps > most ? { truncated: true as const, omitted: { steps: steps - most, last: stepOf(last!) } } : {}),
+      ...(root === "unexplained" && unread(at) ? { unread: "budget" as const } : {}),
       // A room's areas (RM9.46), appended after every earlier key.
       ...(kind === "room" ? roomAreas(id, n.change, pairOf(id), areas) : {}),
     });
@@ -1996,6 +2064,11 @@ function heldPhrase(h: ImpactHeld): string {
 /** `room a`, or a derived element's phrase alone (it already says what it is). */
 const who = (x: { kind: string; name: string; derived?: true }): string => (x.derived ? x.name : `${x.kind} ${x.name}`);
 
+/** The reasons the text says in words. */
+const UNKNOWN_WORD: Partial<Record<ImpactUnknown["reason"], string>> = {
+  budget: "not listed (step budget exhausted)",
+};
+
 function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   const out: string[] = [];
   if (!r.ok)
@@ -2024,7 +2097,9 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
       c.root === "edited"
         ? `${c.why.length === 0 ? "its own statement" : "that statement"} was edited`
         : c.root === "unexplained"
-          ? "no recorded dependency reaches a change"
+          ? c.unread
+            ? `${c.why.length === 0 ? "its" : "that element's"} dependencies were not listed (step budget exhausted)`
+            : "no recorded dependency reaches a change"
           : "";
     out.push(`    why: ${[chain, end].filter((x) => x !== "").join("; ")}${c.truncated ? " (truncated)" : ""}`);
   };
@@ -2059,19 +2134,26 @@ function summaryOf(r: ImpactReport, roofs?: RoofDiff): string[] {
   if (r.roofs_omitted) out.push("Roofs and roof windows not compared (comparison budget exhausted)");
   out.push(...coverageLines(r.coverage));
   if (!omitted) head("Held", r.held.length);
-  const held = (s: Pick<ImpactReport, "held" | "contacts_truncated">): void => {
+  const held = (s: Pick<ImpactReport, "held" | "contacts_truncated" | "contacts_omitted">): void => {
     for (const h of s.held) out.push(`  ${who(h)} ${heldPhrase(h)}`);
     if (s.contacts_truncated)
       out.push("  (contacts truncated on the before side: too many room edges; held may be incomplete)");
+    if (s.contacts_omitted)
+      out.push(
+        "  (contacts of some walls or furniture not read on the before side: step budget exhausted; held may be incomplete)",
+      );
   };
   const unknown = (title: string, us: readonly ImpactUnknown[] | undefined): void => {
     if (!us) return;
     head(title, us.length);
-    for (const u of us) out.push(`  ${u.id} (${u.kind}, ${u.side}): ${u.reason}, so what it depends on is unknown`);
+    for (const u of us)
+      out.push(
+        `  ${u.id} (${u.kind}, ${u.side}): ${UNKNOWN_WORD[u.reason] ?? u.reason}, so what it depends on is unknown`,
+      );
   };
   held(r);
   for (const s of others) {
-    if (s.held.length === 0 && !s.contacts_truncated) continue;
+    if (s.held.length === 0 && !s.contacts_truncated && !s.contacts_omitted) continue;
     head(`Held on level ${s.level}`, s.held.length);
     held(s);
   }

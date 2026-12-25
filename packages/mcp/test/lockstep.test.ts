@@ -59,13 +59,27 @@ describe("server.json ↔ package.json", () => {
     expect(serverJson.description.length).toBeLessThanOrEqual(100);
   });
 
-  it("server.json description does not claim DXF or PDF for the MCP tools (they come only from the CLI)", () => {
-    // The MCP tools return SVG, ASCII (txt), Plan JSON (json), and PNG (where @resvg/resvg-js is installed).
-    // DXF and PDF come only from the CLI (`archlang compile --format dxf/pdf`), not from the MCP `compile` tool.
-    // A description of the CLI or ArchLang as a whole may mention DXF/PDF, but the MCP server description must not.
+  it("server.json description does not claim DXF or PDF for the MCP tools", () => {
     const desc = serverJson.description.toLowerCase();
     expect(desc).not.toMatch(/\bdxf\b/);
     expect(desc).not.toMatch(/\bpdf\b/);
+  });
+
+  it("distinguishes the MCP compile formats from the CLI, library and playground exports", () => {
+    const capabilities = readText(resolve(MCP, "capabilities.md"));
+    const guide = readText(resolve(REPO, "docs-site/mcp.md")).replaceAll(/\s+/g, " ");
+    expect(capabilities).toContain("The MCP `compile` tool does not return `dxf` or `pdf`.");
+    expect(capabilities).toContain("- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency");
+    expect(capabilities).toContain(
+      "- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.",
+    );
+    expect(guide).toContain("The MCP `compile` tool does not return DXF or PDF.");
+    expect(guide).toContain("DXF or PDF from the [playground](https://playground.archlang.uk) download menu");
+    expect(guide).toContain("The PDF embeds a raster image.");
+    expect(guide).toContain(
+      "[CLI](/cli) and [JavaScript library](/javascript) export DXF (`toDxf()`) and, with the optional `pdfkit` package in Node.js, vector PDF (`toPdf()`)",
+    );
+    expect(capabilities + guide).not.toMatch(/CLI only|only from the CLI/i);
   });
 });
 
