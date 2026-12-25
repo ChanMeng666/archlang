@@ -5,10 +5,12 @@
  * position's own word, so an expression that would print either keeps its parentheses. A Plan JSON
  * document carries no `let`, loop or parameter, so an offset that reads one is exported as its number.
  */
+import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { compile, describe as facts, format, formatChecked, planFromJson, planToJson } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import type { PlanJson } from "../src/plan-json.js";
+import { runs } from "./setup/fast-check.js";
 
 /** An opening's position as parsed, without the places in the text. */
 const positionOf = (src: string): unknown => {
@@ -64,7 +66,7 @@ describe("fmt keeps the parentheses a position needs", () => {
 
   it("leaves the card's plan compiling to the same drawing", () => {
     const src = `plan "Bays" {\n  room id=r at (0,0) size 6000x4000 label "Hall" uses living\n  wall id=w exterior thickness 200 around [r]\n  let bay = 4000\n  door id=d on w at (17000 % bay) width 900\n}\n`;
-    const { output, diagnostics } = formatChecked(src);
+    const { formatted: output, diagnostics } = formatChecked(src);
     expect(diagnostics).toEqual([]);
     expect(compile(src).svg).toContain("A-DOOR");
     expect(compile(output).svg).toBe(compile(src).svg);
@@ -72,7 +74,7 @@ describe("fmt keeps the parentheses a position needs", () => {
 });
 
 const ROOMS = `  room id=a at (0,0) size 5000x4000 label "Living" uses living
-  room id=b right-of a size 3000x4000 label "Bed" uses bedroom
+  room id=b at (5000,0) size 3000x4000 label "Bed" uses bedroom
   walls from rooms exterior 200 partition 100
 `;
 /** The `at` of every opening the document places by a relation, bodies of components included. */
@@ -133,5 +135,61 @@ describe("Plan JSON exports a position it can read back", () => {
 
   it("does not round a small factor away", () => {
     roundTrip(between("0.0004 * 4500000 from start"), ["1800 from start"]);
+  });
+});
+
+describe("the laws over random position expressions", () => {
+  // Whole numbers and small depths, so every value is exact and `E + (V - (E))` is `V`.
+  const leaf = fc.constantFrom("0", "1", "7", "250", "k", "center", "axis", "corner", "a.right");
+  const { expr } = fc.letrec<{ expr: string }>((tie) => ({
+    expr: fc.oneof(
+      { maxDepth: 3, withCrossShrink: true },
+      leaf,
+      fc.tuple(tie("expr"), fc.constantFrom("+", "-", "*"), tie("expr")).map(([l, op, r]) => `${l} ${op} ${r}`),
+      fc.tuple(tie("expr"), fc.constantFrom("7", "k", "center")).map(([l, r]) => `${l} % ${r}`),
+      tie("expr").map((e) => `(${e})`),
+      tie("expr").map((e) => `-(${e})`),
+      tie("expr").map((e) => `twice(${e})`),
+      tie("expr").map((e) => `[${e}, 3][0]`),
+    ),
+  }));
+  /** `v`, written round a random expression in one of the shapes that put it first or under a `%`. */
+  const written = (e: string, v: number, shape: number): string =>
+    [
+      `(${e} + (${v} - (${e})))`,
+      `((${v} + (${e}) - (${e})) % 100000)`,
+      `(${v} - (${e}) + (${e}))`,
+      `(center % center + ${v} + (${e}) * 0)`,
+    ][shape]!;
+
+  it("`fmt` and a Plan JSON round trip both draw the same", { timeout: 30_000 }, () => {
+    let guarded = 0;
+    fc.assert(
+      fc.property(expr, fc.nat(3), (e, shape) => {
+        const src = `plan "r" {
+  let k = 3
+  let center = 11
+  let axis = 5
+  let corner = 2
+  let twice(n) = n * 2
+  wall id=w partition thickness 100 { (0,6000) (8000,6000) }
+${ROOMS}  door id=d between a and b at ${written(e, 1800, shape)} from start width 800 hinge left swing in
+  door id=f on w at ${written(e, 2000, shape)} width 800 hinge left swing in
+  door id=g on w at ${written(e, 60, shape)}% width 800 hinge left swing in
+}
+`;
+        const drawn = compile(src);
+        expect(drawn.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+        const formatted = format(src);
+        if (/ at \([^,]*\) width/.test(formatted)) guarded++;
+        expect(compile(formatted).svg).toBe(drawn.svg);
+        expect(format(formatted)).toBe(formatted);
+        const back = planFromJson(JSON.parse(JSON.stringify(planToJson(src).json)));
+        expect(back.diagnostics).toEqual([]);
+        expect(compile(back.source!).svg).toBe(drawn.svg);
+      }),
+      { numRuns: runs(120), seed: 20261225 },
+    );
+    expect(guarded).toBeGreaterThan(0);
   });
 });

@@ -104,6 +104,18 @@ describe("print-roundtrip — parse(format(s)) ≡ parse(s), modulo spans and tr
       expect(out).toContain(line);
   });
 
+  it("holds over the corpus with each opening's position under a `%` (RM9.563)", () => {
+    let moved = 0;
+    for (const name of ALL) {
+      const src = readExample(name).replace(/( at )(\d+(?:\.\d+)?)(?=%| from | width )/g, (_, at, n) => {
+        moved++;
+        return `${at}(${n} % 1000000)`;
+      });
+      checkRoundtrip(src);
+    }
+    expect(moved).toBeGreaterThan(50);
+  });
+
   it("also holds over fc.sample(archPlan)", () => {
     for (const src of fc.sample(archPlan, { numRuns: runs(200), seed: 20260927 })) checkRoundtrip(src);
   });
