@@ -6,16 +6,19 @@
  */
 
 import type { PlanNode, Point } from "../ast.js";
-import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
+import { DEFAULT_TOL } from "../analyze.js";
+import { buildingGround, onFootprint } from "../analyze/storey-walk.js";
+import { roofLitRooms } from "../analyze/daylight.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/standing-roof.js";
-import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
+import type { RDoor, ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
-import { arrivalRuns, verticalConnections, verticalReach, verticalsOf } from "../vertical.js";
+import { verticalsOf } from "../vertical.js";
+import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from "../vertical-links.js";
 import { levelsEnteredFromBelow } from "../vertical-reach.js";
-import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
+import { type BuildingContext, doorStatement, NO_BUILDING, type RoofReader } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { shaftNeighbours } from "./shaft-neighbours.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
@@ -64,6 +67,8 @@ export function lintStoreys(
   if (levels.length > 0) {
     const byLevel = buildingContexts(levels, tolMm, roofs);
     if (nonResidential) for (const b of byLevel.values()) b.dwelling = "non-residential";
+    const shared = sharedDoorStatements(storeyIrs);
+    if (shared.size > 0) for (const b of byLevel.values()) b.sharedDoors = shared;
     if (plan)
       for (const [level, b] of byLevel) {
         b.statements = plan.body.flatMap((s) => (s.kind !== "level" ? [s] : s.level === level ? s.body : []));
@@ -86,6 +91,21 @@ export function lintStoreys(
       },
     },
   ];
+}
+
+/** {@link BuildingContext.sharedDoors}: one pass over the elements. */
+function sharedDoorStatements(storeys: readonly ResolvedPlan[]): Set<string> {
+  const firstOn = new Map<string, number>();
+  const shared = new Set<string>();
+  storeys.forEach(({ elements }, i) => {
+    for (const e of elements) {
+      const key = e.kind === "door" ? doorStatement(e as RDoor) : undefined;
+      if (key === undefined) continue;
+      if (!firstOn.has(key)) firstOn.set(key, i);
+      else if (firstOn.get(key) !== i) shared.add(key);
+    }
+  });
+  return shared;
 }
 
 /**
@@ -111,6 +131,7 @@ export function buildingContexts(
   const roomReach = ground.roomReach;
   const reach = verticalReach(inputs, grounded, roomReach);
   const runs = arrivalRuns(inputs, grounded, roomReach);
+  const arrivedIn = roomsArrivedIn(connections, reach.arrivalRooms, runs);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const l = levels.find((x) => x.level === n);
     return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
@@ -118,6 +139,7 @@ export function buildingContexts(
   // Each run's neighbouring stops (PS2.11e, PS2.15).
   const neighbours = shaftNeighbours(inputs);
   const out = new Map<number, BuildingContext>();
+  const roofLit = roofLitRooms(levels.map((l) => l.ir));
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
   // One count of lint's own drawing for the whole building, as `compile()` sums its storeys.
@@ -143,7 +165,10 @@ export function buildingContexts(
       multiStorey: true,
       storeyCount: levels.length,
       verticalPeerIds: peerIds,
-      arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
+      arrivalRooms: arrivedIn.get(l.level) ?? [],
+      shaftRooms: reach.arrivalRooms.get(l.level) ?? [],
+      ...(reach.landedRooms?.has(l.level) ? { landedRooms: reach.landedRooms.get(l.level)! } : {}),
+      roofLit: roofLit[i]!,
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,

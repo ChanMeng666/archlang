@@ -63,6 +63,8 @@ export interface Preview {
   rectBefore(): DOMRect | null;
   /** After it did: glide the drawing from there to its new fit (pan-zoom `refitFrom`). */
   refitFrom(was: DOMRect | null): void;
+  /** `getRooms` answers anew: a room list left open follows it. */
+  factsChanged(): void;
   /** Whether the "Paths" circulation overlay toggle is on (drives the preview compile). */
   pathsEnabled(): boolean;
 }
@@ -75,6 +77,8 @@ interface PreviewOpts {
   getRooms: () => RoomSummary[];
   /** describe() of the storey on screen, for a room's facts card. */
   getSummary: () => SceneSummary | null;
+  /** The facts of the drawing on screen are not known: still to come, or they did not load. */
+  factsState: () => "pending" | "failed" | undefined;
   /** Whether the editor is open (a room's card then offers "Jump to source"). */
   isEditing: () => boolean;
   /** Move the editor caret to a source byte offset (a room card's Jump to source). */
@@ -90,7 +94,8 @@ const COVERS =
   ".pz-toolbar, .stage-switch, #walkFromPlan, #storeys, .checks, .knobs, .knobs-tip, .room-card, .room-index.open, .stage-status";
 
 export function createPreview(opts: PreviewOpts): Preview {
-  const { viewport, stage, toolbar, getRooms, getSummary, isEditing, jumpToOffset, pick, onPathsChange } = opts;
+  const { viewport, stage, toolbar, getRooms, getSummary, factsState, isEditing, jumpToOffset, pick, onPathsChange } =
+    opts;
 
   // Pan/zoom controller for the preview (created once; survives every re-render).
   const pz = createPanZoom(viewport, stage);
@@ -139,7 +144,7 @@ export function createPreview(opts: PreviewOpts): Preview {
   const card = mountRoomCard({ viewport, stage, getSummary, isEditing, jumpToOffset });
   mountInteract({ viewport, stage, getRooms, pick, onRoomClick: (room) => card.show(room) });
   // The same card from the keyboard: the drawing takes no focus, so a list of its rooms does (PG.1).
-  mountRoomIndex({ viewport, getRooms, openCard: (room) => card.show(room, true) });
+  const index = mountRoomIndex({ viewport, getRooms, factsState, openCard: (room) => card.show(room, true) });
 
   return {
     show(svg, refit, fade = refit, storey = false) {
@@ -157,6 +162,7 @@ export function createPreview(opts: PreviewOpts): Preview {
       if (refit) card.close();
       else card.refresh();
     },
+    factsChanged: () => index.refresh(),
     fit: () => pz.fit(),
     refit: () => pz.refit(),
     setFrame(frame) {

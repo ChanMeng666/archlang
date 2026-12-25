@@ -23,18 +23,14 @@
  * about the plan, which is true of them.
  */
 
-import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, groundName, storeyGroundOf, type StoreyGround } from "../../analyze.js";
 import { edgeNames } from "../edge-names.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
-import {
-  escalatorTravel,
-  type RVertical,
-  roomToward,
-  type VerticalConnection,
-  type VerticalStop,
-} from "../../vertical.js";
+import type { RVertical } from "../../vertical.js";
+import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
 import type { LintContext, LintRule } from "../context.js";
+import { openGround } from "../ground-hint.js";
 
 /** What the warning says: the storey's fact, and in the hint the ids to act on. */
 interface Gap {
@@ -43,6 +39,9 @@ interface Gap {
 }
 
 const ADD_DOOR = "Add a `door` (or a cased `opening`) on an `exterior` wall.";
+
+/** The same, where some of the exterior walls face closed ground. */
+const ADD_DOOR_OUT = "Add a `door` (or a cased `opening`) on an `exterior` wall the street or path reaches.";
 
 /** A plan of one storey, or a building no storey of which is reached from outside. */
 const NO_WAY_IN: Gap = {
@@ -92,8 +91,18 @@ function storeyGap(ctx: LintContext, level: number): Gap {
   }
   if (here.length > 0) {
     // The hint takes the shaft with a stop on a storey that has a way in: that is the one to mend.
-    const stopElsewhere = (c: VerticalConnection): VerticalStop | undefined =>
-      c.stops.find((s) => s.level !== level && reachable.has(s.level));
+    // A stair whose ends stand in two rooms is ridden one flight at a time (`roomAwareReach`), so its
+    // break is at the stop with a way in NEAREST this storey, the lower on a tie: a person reaches
+    // that storey and cannot walk to the flight that leaves it for here. Any other shaft carries from
+    // every stop at once, and the first such stop is named, as it always was.
+    const stopElsewhere = (c: VerticalConnection): VerticalStop | undefined => {
+      const live = c.stops.filter((s) => s.level !== level && reachable.has(s.level));
+      if (!c.stops.some((s) => s.steps_off)) return live[0];
+      return live.reduce<VerticalStop | undefined>(
+        (best, s) => (best === undefined || Math.abs(s.level - level) < Math.abs(best.level - level) ? s : best),
+        undefined,
+      );
+    };
     const dead = here.find((c) => stopElsewhere(c) !== undefined) ?? here[0]!;
     const word = kindWord(dead.kind);
     const other = stopElsewhere(dead);
@@ -163,6 +172,32 @@ function waterGap(water: readonly AccessEdge[], level: number | undefined): Gap 
   };
 }
 
+/**
+ * A plan (or storey `level`) whose doors to the outside open onto ground barriers close off from the
+ * street or path it draws (`AccessEdge.closedGround`, RM1.3e), and onto water if onto anything else.
+ */
+function closedGap(
+  closed: readonly AccessEdge[],
+  others: number,
+  level: number | undefined,
+  ground: StoreyGround,
+): Gap {
+  const where = level === undefined ? "The plan" : `Level ${level}`;
+  const doors =
+    closed.length + others === 1
+      ? "only door to the outside opens"
+      : `${closed.length + others} doors to the outside ${others > 0 ? "" : "all "}open`;
+  const list = closed.map(
+    (e) =>
+      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto the closed ground of \`${groundName(e.closedGround!)}\``,
+  );
+  const open = openGround(ground, new Set(closed.map((e) => e.closedGround!)));
+  return {
+    message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
+    hint: `${list.join("; ")}, shut in on every side${open === null ? " by the building itself. " : `: ${open}. Or: `}${ADD_DOOR_OUT}`,
+  };
+}
+
 export const noEntrance: LintRule = {
   name: "no-entrance",
   family: "reachability",
@@ -175,15 +210,18 @@ export const noEntrance: LintRule = {
     const reachedByShaft = building.arrivalRooms.length > 0;
     if (rooms.length > 0 && !access().hasEntrance && !reachedByShaft) {
       const named = (building.storeyCount ?? 1) > 1 && ir.level !== undefined;
-      // A door to the outside that opens onto water exists, and leads nowhere (backlog 4.5): say so
+      // A door that opens onto water, or onto ground shut off from the street, exists (backlog 4.5, RM1.3e): say so
       // rather than deny the door. A storey with no such door reads exactly as before.
       const water = access().edges.filter((e) => e.onto !== undefined);
+      const closed = access().edges.filter((e) => e.closedGround !== undefined);
       const gap =
-        water.length > 0
-          ? waterGap(water, named ? ir.level : undefined)
-          : named
-            ? storeyGap(ctx, ir.level!)
-            : NO_WAY_IN;
+        closed.length > 0
+          ? closedGap(closed, water.length, named ? ir.level : undefined, storeyGroundOf(ir))
+          : water.length > 0
+            ? waterGap(water, named ? ir.level : undefined)
+            : named
+              ? storeyGap(ctx, ir.level!)
+              : NO_WAY_IN;
       return [{ severity: "warning", code: "W_NO_ENTRANCE", message: gap.message, hints: [gap.hint] }];
     }
     return [];

@@ -209,7 +209,7 @@ Two consumers read those names. An [intent](intent.md)'s `windows.facing` may as
 of them instead of a letter — `"facing": "equator_side"` is the same assertion as
 `"facing": "S"` once the site is known — and one advisory lint rule,
 [`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing), reports a
-habitable room whose windows all miss the equator-facing aspect.
+habitable room whose windows (and `glazed_sliding` doors to the outside) all miss the equator-facing aspect.
 
 > **These names are a drafting heuristic, not a daylight measurement.** "Habitable rooms
 > want the equator-facing aspect" is a rule of thumb; a south window in Reykjavík and one
@@ -866,8 +866,9 @@ while i < COUNT {
   While it draws, `compile` also counts, each storey on its own and before the work, what
   the estimate cannot see: joining the walls, at most 24,585,000 units a storey (a unit is a read
   of an edge near a probe; each edge a containment test walks is an eighth of one, each group of
-  coincident edges read forty, and each edge indexed the larger of forty and the index cells it
-  fills, charged before it is inserted), placing the opening tags, at
+  coincident edges read forty, each edge indexed the larger of forty and the index cells it
+  fills, charged before it is inserted, and each opening's cut the cells it fills in the index of
+  cuts past forty for each of its edges, charged before any cut is inserted), placing the opening tags, at
   most 2,960,000 tests a storey, and cutting the walls where they cross, at most 3,374,000 units
   a storey. Each edge costs one unit plus one for each index cell it fills after the first. Arcs
   with identical bounding boxes share those extra cells. If an arc would fill more cells than there
@@ -884,7 +885,8 @@ while i < COUNT {
   plan's total, what the storeys before it counted), and nothing is drawn. Only constructed inputs reach them: walls stacked
   a millimetre apart by the hundred, one wall traced through about 5,000 or more points (the work
   grows with the points, whatever the shape; draw a long curved wall as an `arc`), hundreds of
-  windows at one spot, or tens of long walls crossing walls a millimetre thick and long. A site of
+  windows at one spot, hundreds of openings tens of metres wide among narrow ones (the narrow ones
+  set the cell of the index of cuts, and a wide cut fills thousands), or tens of long walls crossing walls a millimetre thick and long. A site of
   1,409 walls (a 120 m boundary, a 400-point curved wall, a 25 by 25 grid of 4 m bays and 100
   diagonal 80 m walls) counts under a third of the splitting cap.
   `describe` draws nothing and is held by none of these. `lint` draws a storey only for its
@@ -1084,7 +1086,12 @@ encloses nothing, hosts nothing (a door, window or opening in it is
 `against <room>.<edge>` where it is the only wall on the edge, is
 `E_FURN_AGAINST_DEMOLISHED_WALL`; `against wall <category>` names only the walls that stay) and
 counts in no net area, and where it stood between two
-rooms the access graph, circulation and the reachability rules join them across its run.
+rooms the access graph, circulation and the reachability rules join them across its run, a curved
+one too, as wide as the walls that stay leave it: a standing wall on the old line, or crossing it,
+closes the stretch between its faces. The wall joins two rooms only where one stands on each of its
+faces: with a new partition a little beside the old line, both faces are in one room and nothing is
+joined. Demolished walls end to end on one line are one passage however they were drawn, and so is
+an old doorway between two of them.
 `describe --json` adds `wall_status` (the count by status and each wall's status) only on a
 storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_rooms`.
 
@@ -1099,7 +1106,11 @@ length. A T at another angle, or an L, is shared as any two walls' junction is.
 An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
-TOTAL count no demolished wall, and `--overlay circulation` walks across where one stood. The
+TOTAL count no demolished wall, `dims auto` dimensions none (no chain tick, radius or thickness
+figure), so a chain sits against the facade that stays and may cross the dashes of a porch to be
+demolished in front of it, and `--overlay circulation` walks across where one stood. On a `paper`
+sheet the building to fit is the walls that stay; an auto-fitted scale also keeps the dashes on the
+paper, and at a written scale dashes that run past it are `W_DRAWING_OVERFLOW`. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
 own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
@@ -1302,8 +1313,10 @@ takes one clause, and every refusal of a clause points at it.
 - `open between <A> and <B>` makes the two rooms one open-plan space along their shared edge.
   The partition is still derived and listed in `derived_walls[]`; a leaf-less **opening**
   voids it across its **clear span**: the edge less, at each end, half the thickness of the
-  thickest wall meeting it there, so each jamb lies on a meeting wall's face (no nib, no
-  `W_OPENING_AT_JUNCTION`). Where walls of different thickness meet one end, the jamb sits on the
+  thickest wall that stays meeting it there (a `status demolish` one leaves no pier, unless the
+  statement is `status demolish` too), so each jamb lies on a meeting wall's face (no nib, no
+  `W_OPENING_AT_JUNCTION`). An end that only a demolished wall met is on no face: the opening runs to
+  the end of the edge, and no wall is drawn there. Where walls of different thickness meet one end, the jamb sits on the
   face of the thickest wall meeting that end; the thinner wall's pier beside it is not a nib. With
   `width <mm>`, the opening is that wide and centred on the clear span, and the partition stays
   either side of it. The derived position is exact and is not snapped to `grid`: its centre may
@@ -3542,6 +3555,12 @@ the window where [one roof replaces another](#status-in-a-remodel).
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.
 
+For a room lit through a pitched roof, write a `roof_window` with its centre over the room: the
+daylight checks ([`W_BEDROOM_NO_WINDOW`](error-codes.md#w_bedroom_no_window),
+[`W_HABITABLE_NO_WINDOW`](error-codes.md#w_habitable_no_window)) count it as a window of the room it
+lights, which is on the highest storey that has a room there under the roof, whichever storey writes the
+roof. A roof light in a flat roof has no statement.
+
 ```arch
 plan "Attic window" {
   units mm
@@ -3697,9 +3716,33 @@ Both halves matter, and both are invisible from the syntax:
   clearance measure: a stair landing that stands on no room's floor stands on walkable
   ground, as deep as that ground covers the middle half of the flight's width
   (`W_STAIR_NO_LANDING`; every kind but `water`, the surface drawn last deciding where they
-  overlap). You can walk on a lawn — and on the water, which is a deliberate v1
-  simplification rather than an oversight: a pond with a bridge over it would need the
-  same answer, so the whole question is deferred by name in `docs/backlog.md` (§4.5).
+  overlap).
+
+What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
+door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
+called either, so the material says it: `paving`, `driveway` and `gravel` are a street or a path, and
+every other kind, a `patio` and a `deck` included, is not. Any one of them counts, wherever it lies: a
+storey whose only `paving` is a terrace in the garden has drawn a street too. Draw that terrace as a
+`patio` where no street or path is meant. Ground is closed off when walls, `fence`s
+and water shut it in on every side and no street or path lies in there with it: a courtyard, or a back
+garden behind an unbroken fence. The rooms with doors onto it are still joined to one another across
+it. What closes nothing:
+
+- **Ground you did not draw.** A person may cross it, so a lawn drawn apart from the drive is reached
+  unless something stands between them.
+- **A gap of 600 mm or more** at the loose end of a fence or a wall, to the next one's line or face. A
+  narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
+  run past each other stays open, and so does one beside an end that stands on another wall or fence.
+- **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
+  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+- **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
+- **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
+  stair of a basement's sunken yard does.
+
+A storey that draws no street or path is read as if every lawn led to one.
+Each closed ground is its own: two gardens a dividing fence parts do not join the rooms behind them, even
+where one `outdoor` is drawn under both. `describe().access.edges[]` names the ground such a door opens
+onto, as [`closedGround`](analysis.md#the-access-graph).
 
 What it *is* part of is the drawing: it joins the page bounds. On a plan with **no**
 `paper`, every stroke and font is sized from the drawing's own extent, so putting a garden
@@ -3902,10 +3945,11 @@ corner gets ONE post tick along the bisector in every style, rather than two cro
 
 **A fence is not a thin wall.** It has no thickness and no poché, it **hosts no opening**
 (`door on <fence>` finds no such wall, because a fence is not in the wall list at all), it
-never appears in `describe().walls`, and it takes no part in the access graph, the
-navigation grid or any clearance rule. A gate is a real thing and it is deferred by name
-rather than approximated by letting a door host onto a fence — which would drag a garden
-into the room-connectivity graph and make it a room's neighbour.
+never appears in `describe().walls`, and it takes no part in the navigation grid or any clearance
+rule. It does stop a person on the ground: a door onto a lawn that fences shut off from the street or
+path the storey draws is [no way in](#it-is-not-a-room-and-it-obstructs-nothing). A gate in it is the
+[`garden_gate`](furniture.md) piece, which that reading lets a person through; a door does not host
+onto a fence.
 
 What it does is draw and measure. `describe --json` gains `fences[]` when the plan
 declares one:
@@ -5364,6 +5408,7 @@ interface CirculationModel {
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
   columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
+  ways_around_omitted?: "budget"; // too many cells to look for a way around the passages demolished walls leave
 }
 ```
 
@@ -5584,7 +5629,11 @@ The returned `PlanDiff` reports:
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
-  id. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
+  a written `id=`, and with none by the place they stand, as in
+  [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
+  `by_number: true` compares two that only the order written pairs,
+  and the summary says so once. Two rows can carry one `kind` and `id`: a `removed` one gives the old number, which another opening
+  can have now, so tell rows apart by `change` as well. An `id=` taken off a door makes it another door. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
   the one joining the same two rooms, else with the one in the same place and of the same width.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
@@ -5635,12 +5684,12 @@ The returned `PlanDiff` reports:
 ahead of it. Rooms pair in this order: an `id=` you wrote on **both** sides pairs first,
 whatever the labels say; then a room whose non-empty `label` names exactly one room on
 **each** side is paired **by that label** — whether its id is auto or written on one side
-only, since neither says which room it was before; then every other room/opening/fixture is
-paired by its resolved id; and a room still unmatched is rescued only when its label is
+only, since neither says which room it was before; then every other room or fixture is
+paired by its resolved id (openings as said above); and a room still unmatched is rescued only when its label is
 unique among the unmatched rooms on both sides. A room paired across two different ids is
 reported under its **after** id (an id change alone is not a change). Circulation deltas follow the same room
 pairing, and so does the test of which spaces an opening joins. Walls pair by resolved id too:
-an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=` by its
+an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=`, where its place does not tell, by its
 positional auto id (e.g. `partition_3`), which shifts when a wall is inserted ahead of it. On a multi-storey plan `diffPlans` compares the **lowest storey only**, exactly as
 `describe()`'s top-level `rooms[]` does, except for `roofs` and `roofWindows`: they cover every
 storey, level *n* against level *n* (a plan without `level` blocks against the other's lowest).
@@ -5992,7 +6041,8 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
   decimal mark), a 0.00 m line on the side with headroom, clear of the walls, the
   text on the page, furniture and fixture symbols, door leaves and their swings, the ridge and the other
-  headroom lines, and is broken where it would run through a text. Where nothing beside the line is free, the label
+  headroom lines, and is broken where it would run through a text. Beside a broken line, a label stands where the line is
+  drawn along its whole length if it can, else along at least half of it. Where nothing beside the line is free, the label
   stands off it on a short leader with a dot on the line, straight or with one bend, in the next room if its own has no
   floor left. A rug is no obstacle. A line too short for a
   label needs none where another of its height that has one goes on from its end. Any other

@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
+Totals: 808 exports (263 values, 545 types), 493 flagged (68 values).
 
 ## `src/algebra/d4.ts`
 
@@ -79,6 +79,19 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `DependsUnknown` | type | `test` |
 | `DerivedWallDepends` | type | none |
 
+## `src/analyze/egress.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `EgressExit` | type | none |
+| `EgressFacts` | type | `test` |
+| `EgressLinkKind` | type | none |
+| `EgressNode` | type | none |
+| `EgressNotWalked` | type | none |
+| `EgressPlaceKind` | type | none |
+| `EgressRoom` | type | `test` |
+| `EgressStep` | type | none |
+
 ## `src/analyze/gross-area.ts`
 
 | Export | Kind | In-repo consumers |
@@ -101,6 +114,17 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | --- | --- | --- |
 | `KeepFact` | type | `test` |
 | `KeepRedundancy` | type | none |
+
+## `src/analyze/placement-written.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `DerivedWallProvenance` | type | none |
+| `InstanceProvenance` | type | none |
+| `ProvenanceEntry` | type | `test` |
+| `ProvenanceFacts` | type | `test` |
+| `ProvenanceHint` | type | `test` |
+| `ProvenanceHow` | type | none |
 
 ## `src/analyze/quantities.ts`
 
@@ -1419,26 +1443,31 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
+## `src/vertical-links.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StoreyRoomReach` | type | `test` |
+| `StoreySeeds` | type | none |
+| `VerticalConnection` | type | none |
+| `VerticalLevelInput` | type | `test` |
+| `VerticalObstacle` | type | none |
+| `VerticalReach` | type | `test` |
+| `VerticalStop` | type | none |
+| `verticalConnections` | value | `test` |
+| `verticalReach` | value | `test` |
+
 ## `src/vertical.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RVertical` | type | none |
 | `StairTurn` | type | none |
-| `StoreyRoomReach` | type | `test` |
-| `StoreySeeds` | type | none |
 | `VERTICAL_KINDS` | value | `test` |
-| `VerticalConnection` | type | none |
 | `VerticalKind` | type | none |
-| `VerticalLevelInput` | type | `test` |
-| `VerticalObstacle` | type | none |
-| `VerticalReach` | type | `test` |
-| `VerticalStop` | type | none |
 | `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
 | `isVertical` | value | `test` |
-| `verticalConnections` | value | `test` |
-| `verticalReach` | value | `test` |
 | `verticalsOf` | value | `test` |
 | `winderTreads` | value | `packages/archlang-3d`, `test` |
 

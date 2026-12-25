@@ -29,7 +29,7 @@ import { createEditor } from "./editor-setup.js";
 import { mountSourceMark } from "./source-mark.js";
 import { type MarkCtx, marks as markOn } from "./mark-live.js";
 import { spanInText } from "./mark-span.js";
-import { renderDescribe } from "./describe-panel.js";
+import { renderDescribe, renderNoFacts } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
 import { applicableFix, keepFocus, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
 import { drawnState } from "./recovery.js";
@@ -84,14 +84,15 @@ export interface EditMode {
    * Describe (the Facts tab) and Lint (the Checks tab) for `source` (from main.ts's `updateAnalysis`).
    * `lintDiags` is `lint()` of it under the selected profile, run with the compile (in the worker,
    * card MP6); null when that compile was made before the editor was here, and this runs it.
+   * `summary` is null when `describe()` did not load for it: Lint still follows, and Describe says so.
    */
   updatePanels(
     source: string,
     ok: boolean,
-    summary: SceneSummary,
+    summary: SceneSummary | null,
     activeLevel: number | null,
     lintDiags: Diagnostic[] | null,
-    whole: SceneSummary,
+    whole?: SceneSummary,
   ): void;
   /**
    * The diagnostics drawer, its count and a live Intent verdict (from main.ts's `render`), and the
@@ -514,16 +515,19 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       view.focus();
     },
     updatePanels(source, ok, summary, activeLevel, given, whole) {
-      const { diagnostics: _d, ...facts } = summary;
-      renderDescribe(describeEl, facts, ok, whole);
+      if (summary) {
+        const { diagnostics: _d, ...facts } = summary;
+        renderDescribe(describeEl, facts, ok, whole);
+      } else renderNoFacts(describeEl, ok);
 
       // Soft profile recommendation from the plan's rooms (Priority 3 UX). Pre-select once when
       // there was no saved preference; always mark the option and refresh the caption. Manual
       // override stays a single select change.
-      suggestedProfile = suggestLintProfile({
-        rooms: summary.rooms.map((r) => ({ uses: r.uses, label: r.label })),
-        storeys: summary.levels,
-      });
+      if (summary)
+        suggestedProfile = suggestLintProfile({
+          rooms: summary.rooms.map((r) => ({ uses: r.uses, label: r.label })),
+          storeys: summary.levels,
+        });
       paintSuggestionMarks();
       if (!hadSavedProfile && !appliedSuggestion && suggestedProfile) {
         const opt = [...lintProfileSelect.options].find((o) => o.value === suggestedProfile!.profile);

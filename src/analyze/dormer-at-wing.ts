@@ -16,7 +16,7 @@ import { faceOrder } from "../elements/roof.js";
 import { effectiveVertices, polygonSignedArea2 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { pushAll } from "../many.js";
 
 type Plane = NonNullable<ReturnType<typeof planeOf>>;

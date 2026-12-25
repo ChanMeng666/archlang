@@ -132,9 +132,9 @@ suite("a plan with no building (card SR7.1k)", () => {
     ["one storey", GROUND],
     ["two storeys", STOREYS],
   ] as const)
-    it(`${name}: says the plan draws no building`, () => {
+    it(`${name}: says the plan has no building to fit`, () => {
       const m = overflowMessage(src);
-      expect(m).toMatch(/^The plan draws no building/);
+      expect(m).toMatch(/^The plan has no room and no wall that stays, and the DRAWING/);
       expect(m).not.toContain("BUILDING fits");
       expect(m).not.toContain("beyond the building");
       expect(m).toMatch(/over by none across and \d+ mm down/);

@@ -443,7 +443,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(over).toHaveLength(1);
     expect(over[0]!.level).toBe(1);
     expect(over[0]!.message).toBe(
-      `Joining the walls of level 1 takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another, or draw a long curved wall as an \`arc\` or with fewer points`,
+      `Joining the walls of level 1 takes more than ${MAX_JOINERY_WORK} units of work, the most one storey may take; split the storey, draw fewer walls over one another or fewer openings tens of metres wide, or draw a long curved wall as an \`arc\` or with fewer points`,
     );
     expect(over[0]!.span).toEqual(parse(src, BUILTIN_REGISTRY).plan!.headerSpan);
   }, 120_000);
@@ -503,7 +503,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
       const w = refusals(walls, opts);
       expect(w.map((d) => d.level)).toEqual([2]);
       expect(w[0]!.message).toBe(
-        `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
+        `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another or fewer openings tens of metres wide in it`,
       );
     },
     120_000,

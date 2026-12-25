@@ -3,7 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import { neighbours4 } from "./grid.js";
-import type { NavGrid } from "./nav-grid.js";
+import { leavesDeadEnd, type NavGrid } from "./nav-grid.js";
 
 /**
  * Cells reachable on the walkable grid from ANY of `sources` — one 4-connected
@@ -24,9 +24,10 @@ export function reachableFromAny(g: NavGrid, sources: number[]): Uint8Array {
   }
   const nb4 = new Int32Array(4);
   for (let h = 0; h < queue.length; h++) {
-    for (let i = 0, m = neighbours4(queue[h]!, g.nx, g.ny, nb4); i < m; i++) {
+    const u = queue[h]!;
+    for (let i = 0, m = neighbours4(u, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (g.free[nb] && !seen[nb]) {
+      if (g.free[nb] && !seen[nb] && !(g.deadEnd && leavesDeadEnd(g, u, nb))) {
         seen[nb] = 1;
         queue.push(nb);
       }

@@ -71,6 +71,7 @@
  */
 
 import { isServiceCounter } from "./lint/clearance-measure.js";
+import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
@@ -82,7 +83,7 @@ import {
   backCandidateEdges,
   backEdgeForRotate,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   type AnalyzeOptions,
   DEFAULT_TOL,
   FIXTURE_WALL_TOL_MM,
@@ -92,11 +93,11 @@ import {
   type RectEdge,
   type RoomBox,
   resolvePlan,
-  buildingGround,
   rotateForBackEdge,
   roomBox,
   type BBox,
 } from "./analyze.js";
+import { buildingGround } from "./analyze/storey-walk.js";
 import { backedEdgeList, wallBackedEdges } from "./fixture-backing.js";
 import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { isAgainstWall } from "./analyze/fixture-clearance.js";
@@ -104,7 +105,8 @@ import { computeCirculation, type CirculationModel, walkedFromShafts } from "./a
 import { type ColumnPart, columnParts, ownAllowance, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
-import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
+import { verticalsOf } from "./vertical.js";
+import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
@@ -112,7 +114,7 @@ import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
-import { type BuildingContext, buildLintContext } from "./lint/context.js";
+import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
@@ -1291,7 +1293,11 @@ const rectOfOccupant = (o: Occupant): BBox => (o.piece ? rectOfPiece(o.piece) : 
  * walk it can measure. Unreachable ⇒ a bottleneck of 0, so blocking the entrance or a
  * room counts as a new pinch.
  */
-function firstNewPinch(before: CirculationModel | null, after: CirculationModel | null, min: number): string | null {
+function firstNewPinch(
+  before: Pick<CirculationModel, "rooms" | "routes"> | null,
+  after: Pick<CirculationModel, "rooms" | "routes"> | null,
+  min: number,
+): string | null {
   const bRoom = new Map((before?.rooms ?? []).map((r) => [r.roomId, r.bottleneckClearWidthMm]));
   const aRoom = new Map((after?.rooms ?? []).map((r) => [r.roomId, r.bottleneckClearWidthMm]));
   for (const id of new Set([...bRoom.keys(), ...aRoom.keys()])) {
@@ -1344,6 +1350,8 @@ function hardConflictsOf(
   cased: ROpening[] = [],
   stairs: readonly StairZone[] = [],
   columns: readonly ColumnPart[] = [],
+  /** Is the footprint in the reach-in closet the door or opening leads into, where it blocks no one? */
+  stored: (c: RDoor | ROpening, r: BBox) => boolean = () => false,
 ): Map<string, HardConflict> {
   const out = new Map<string, HardConflict>();
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
@@ -1385,10 +1393,16 @@ function hardConflictsOf(
       openingBlock(
         d,
         DEFAULT_RULESET.doorwayLandingMm,
-        furniture.filter((f) => !isServiceCounter(f.category)).map(rect),
+        furniture.filter((f) => !isServiceCounter(f.category) && !stored(d, rect(f))).map(rect),
       )?.blocked === false;
     for (const f of furniture) {
-      if (landing && !open && !(d.kind === "opening" && isServiceCounter(f.category)) && rectsOverlap(landing, rect(f)))
+      if (
+        landing &&
+        !open &&
+        !(d.kind === "opening" && isServiceCounter(f.category)) &&
+        rectsOverlap(landing, rect(f)) &&
+        !stored(d, rect(f))
+      )
         out.set(`doorway|${d.id}|${f.id}`, {
           refs: [f.id],
           would: () => `block the clear approach through ${d.kind} "${d.id}"`,
@@ -1449,7 +1463,13 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const all = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
     const columns = columnParts(all, st.ir.walls, [...doors, ...cased], ownAllowance()) ?? wholeColumns(all);
-    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, floors.get(st.level) ?? [], columns))
+    let ctx: LintContext | undefined;
+    const stored = (c: RDoor | ROpening, r: BBox): boolean => {
+      ctx ??= buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES);
+      return storedBehind(ctx, c, r);
+    };
+    const stairs = floors.get(st.level) ?? [];
+    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, stairs, columns, stored))
       conflicts.set(`${level}|${k}`, { ...c, level });
   }
   // A broken hard keep (ADR 0033, `W_KEEP_VIOLATED`) counts in the no-worse law as every
@@ -2359,10 +2379,13 @@ function repairStorey(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   // A door on a stair landing stands above the pieces on the floor, as lint reads it: none is moved for it.
   const floorDoors = doors.filter((d) => !d.on);
-  const doorLandings = floorDoors
-    .filter((d) => !isGarageDoor(d))
-    .map((d) => doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm))
-    .filter((l): l is BBox => l !== null);
+  const lintCtx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
+  type Landing = { c: RDoor | ROpening; at: BBox };
+  const landingOf = (c: RDoor | ROpening): Landing[] => {
+    const at = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
+    return at ? [{ c, at }] : [];
+  };
+  const doorLandings = floorDoors.filter((d) => !isGarageDoor(d)).flatMap(landingOf);
   // A cased opening keeps the same clear approach as a door (`W_DOORWAY_BLOCKED`, PS2.11e), for
   // every piece but a service counter, which stands across one as its servery hatch. One wider
   // than a doorway is cleared only when it is blocked as the input stands (`openingBlock`): a
@@ -2370,16 +2393,21 @@ function repairStorey(
   const counted = ir.elements
     .filter((e): e is RFurniture => e.kind === "furniture" && !isServiceCounter(e.category))
     .map((f) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
+  const countedAt = (o: ROpening): BBox[] => counted.filter((r) => !storedBehind(lintCtx, o, r));
   const openingLandings = ir.elements
     .filter((e): e is ROpening => e.kind === "opening")
     .filter(
       (o) =>
-        o.width <= DOORWAY_WIDTH_MM || openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, counted)?.blocked !== false,
+        o.width <= DOORWAY_WIDTH_MM ||
+        openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, countedAt(o))?.blocked !== false,
     )
-    .map((o) => doorLandingRect(o, DEFAULT_RULESET.doorwayLandingMm))
-    .filter((l): l is BBox => l !== null);
-  const landingsFor = (category: string): BBox[] =>
-    isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings];
+    .flatMap(landingOf);
+  // What a reach-in closet holds, where it stands at `r`, is kept out of the approach on the other side of the wall
+  // alone, as lint reads it.
+  const landingsFor = (category: string, r: BBox): BBox[] =>
+    (isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings]).map((l) =>
+      landingFor(lintCtx, l.c, l.at, r),
+    );
   const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
   const roomRects = new Map<string, BBox>(
     ir.elements
@@ -2548,16 +2576,9 @@ function repairStorey(
   const polyRoomEls = roomEls.filter((r) => r.poly !== undefined);
   const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   // Walked from the ways a person arrives by, as `describe().circulation` is (U.1).
+  const openRuns = openRunsOf(ir, DEFAULT_TOL);
   const access = arrivalAccess(
-    buildDoorAccessGraph(
-      roomEls,
-      doors,
-      DEFAULT_TOL,
-      undefined,
-      openingEls,
-      openRunsOf(ir, DEFAULT_TOL),
-      outdoorsOf(ir),
-    ),
+    buildDoorAccessGraph(roomEls, doors, DEFAULT_TOL, undefined, openingEls, openRuns, storeyGroundOf(ir)),
     entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)])), false, notWayIn),
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)
@@ -2575,7 +2596,9 @@ function repairStorey(
   const labelOf = new Map(roomEls.map((r) => [r.id, r.label ?? r.id]));
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
-  const circWith = (overrideIdx: number, pos: { x: number; y: number }): CirculationModel | null => {
+  const closets = reachInRooms(lintCtx);
+  type Readings = Pick<CirculationModel, "rooms" | "routes">;
+  const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
     const dyn: RFurniture[] = pieces.map((p, i) => {
       const at = i === overrideIdx ? pos : p.cur;
       return {
@@ -2586,20 +2609,38 @@ function repairStorey(
         size: { w: p.w, h: p.h },
       };
     });
-    return computeCirculation(
-      roomEls,
-      walls,
-      doors,
-      openingEls,
-      [...staticFurniture, ...columnPieces, ...dyn],
-      // The storey's own arrivals, given only where no door from the ground is (PS0.3).
-      walkedFromShafts(access, arrivals, roomEls, ir),
-      DEFAULT_TOL,
-      undefined,
-      verticalsOf(ir),
-      ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
-      arrivals,
-    );
+    const measure = (furniture: RFurniture[], deadEnds?: ReadonlySet<string>): CirculationModel | null =>
+      computeCirculation(
+        roomEls,
+        walls,
+        doors,
+        openingEls,
+        furniture,
+        // The storey's own arrivals, given only where no door from the ground is (PS0.3).
+        walkedFromShafts(access, arrivals, roomEls, ir),
+        DEFAULT_TOL,
+        undefined,
+        verticalsOf(ir),
+        ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
+        arrivals,
+        { deadEnds },
+        openRuns,
+      );
+    const all = [...staticFurniture, ...dyn];
+    const whole = measure([...staticFurniture, ...columnPieces, ...dyn]);
+    if (closets.size === 0 || !whole) return whole;
+    // As lint reads them (RM9.35): a reach-in closet's own walk with the closets emptied and none of
+    // them crossed, every other room's with their contents.
+    // By footprint: a piece may have moved since the closets were read.
+    const inWay = all.filter((f) => !inReachIn(lintCtx, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
+    const emptied = inWay.length < all.length ? measure([...inWay, ...columnPieces], closets) : whole;
+    return {
+      rooms: [
+        ...whole.rooms.filter((r) => !closets.has(r.roomId)),
+        ...(emptied?.rooms ?? []).filter((r) => closets.has(r.roomId)),
+      ],
+      routes: whole.routes,
+    };
   };
   // Baseline circulation of the starting arrangement; updated in place as pieces move so
   // each candidate check is a single compute (the accepted `after` becomes the next `before`).
@@ -2662,7 +2703,7 @@ function repairStorey(
         ...(p.room ? { room: p.room } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
-        landings: landingsFor(p.f.category),
+        landings: landingsFor(p.f.category, fr),
         swings,
         grid,
         stairs,
@@ -2908,7 +2949,7 @@ function repairStorey(
       ...(o.room ? { room: o.room } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,
-      landings: landingsFor(o.category),
+      landings: landingsFor(o.category, fr),
       swings,
       grid,
       stairs,

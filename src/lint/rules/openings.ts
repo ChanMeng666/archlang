@@ -32,7 +32,8 @@
  *
  * **Known limits**, each measured and left as it is:
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
- *    warnings (300 windows at one point: 44,850 warnings, under a second).
+ *    warnings (300 windows at one point: 44,850 warnings, under a second; each opening's moves
+ *    and name are worked out once, cards RM9.135 and RM9.521, and what is left is writing them).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
@@ -61,7 +62,7 @@ import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
@@ -1099,6 +1100,67 @@ export const openingOverlap: LintRule = {
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
+    // An opening's moves are the same for every pair it is in, and openings stacked on one run are
+    // in a pair with each of the others: searched once for each wording, then handed back for what
+    // the search took, read by read in its order, so the allowance stands where a fresh search would
+    // leave it and a refusal part-way gives what that search would have given (card RM9.135).
+    const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
+    const movesOf = (o: OnRun, what: string): string[] => {
+      // The junctions are read for every pair, as they were: on a wall drawn as several runs in
+      // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
+      const js = jsOf(o);
+      const hit = kept.get(o)?.get(what);
+      if (hit) {
+        for (let k = 0; k < hit.takes.length; k++) {
+          if (work.take(hit.takes[k]!)) continue;
+          // Refused at the search's read `k`: the search again, over an allowance that grants what
+          // was granted and refuses there, takes nothing more and stops where it would have.
+          let asked = 0;
+          let stopped = false;
+          return moveHints(
+            ctx,
+            {
+              refused: work.refused,
+              get stop() {
+                return stopped ? work.stop : undefined;
+              },
+              take() {
+                if (stopped || asked++ === k) stopped = true;
+                return !stopped;
+              },
+            },
+            o,
+            all,
+            js,
+            what,
+          );
+        }
+        return hit.hints;
+      }
+      const takes: number[] = [];
+      const hints = moveHints(
+        ctx,
+        {
+          refused: work.refused,
+          get stop() {
+            return work.stop;
+          },
+          take(reads) {
+            takes.push(reads);
+            return work.take(reads);
+          },
+        },
+        o,
+        all,
+        js,
+        what,
+      );
+      if (!work.stop) {
+        const mine = kept.get(o) ?? new Map<string, { takes: number[]; hints: string[] }>();
+        kept.set(o, mine.set(what, { takes, hints }));
+      }
+      return hints;
+    };
     // Naming an opening reads every room, and an opening of a crowd is in many pairs: once each (card RM9.521).
     const names = new Map<OnRun, string>();
     const nameOf = (o: OnRun): string => {
@@ -1134,8 +1196,8 @@ export const openingOverlap: LintRule = {
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...(work.stop ? [] : moveHints(ctx, work, later, all, jsOf(later), `this ${kL}`)),
-          ...(work.stop ? [] : moveHints(ctx, work, earlier, all, jsOf(earlier), `the ${kE}`))
+          ...(work.stop ? [] : movesOf(later, `this ${kL}`)),
+          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`))
             .filter((h) => h.startsWith("Move"))
             .map((h) => `Or m${h.slice(1)}`),
           ...(overlap > EPS
@@ -1309,7 +1371,7 @@ export const connectorAmbiguous: LintRule = {
             undefined,
             move(ctx.openings),
             ctx.openRuns,
-            outdoorsOf(ctx.ir),
+            storeyGroundOf(ctx.ir),
           ),
         );
         if (![...reachedNow].every((id) => after.has(id))) return null;

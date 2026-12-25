@@ -9,6 +9,7 @@
  * whatever object holds it.
  */
 
+import { REL_ALIGNS } from "../../src/ast.js";
 import type { KeyRule } from "../helpers/hostile-laws.js";
 
 const oneOf = (why: string, words: readonly string[]): KeyRule => ({ why, allows: (v) => words.includes(v) });
@@ -19,6 +20,7 @@ export const ID_RULES: Readonly<Record<string, KeyRule>> = {
   between: oneOf("the far side of an entrance is the word `exterior`, never a room", ["exterior"]),
   from: oneOf("Plan JSON writes the outside of an entrance edge as `exterior`", ["exterior"]),
   edge: oneOf("a rectangle's edge, by name; an edge is never an element", ["top", "bottom", "left", "right"]),
+  align: oneOf("the edge a room is lined up on, by name (`describe --facts provenance`), never an element", REL_ALIGNS),
   hinge: oneOf("the hinge side of a leaf", ["left", "right"]),
   swing: oneOf("the side a leaf sweeps", ["in", "out"]),
   category: word("a wall's or a piece's category is the author's word (`exterior`, `partition`, `bed`)"),

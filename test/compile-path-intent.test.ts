@@ -29,7 +29,7 @@ describe("Plan JSON export stays off the compiler path", () => {
 
 describe("The opt-in fact readers stay off the compiler path", () => {
   // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
-  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285) and `depends` (card RM9.506). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
+  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285) and `depends` (card RM9.506) and `egress` (card RM1.2b). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
   const READERS = [
     "src/analyze/headroom.ts",
     "src/analyze/woflv.ts",
@@ -43,6 +43,7 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/syntax.ts",
     "src/analyze/quantities.ts",
     "src/analyze/depends.ts",
+    "src/analyze/egress.ts",
     "src/analyze/contacts.ts",
     "src/analyze/keep-facts.ts",
     "src/lint/clearance-facts.ts",
@@ -75,7 +76,6 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
   const DESCRIBE_ONLY = [
     "src/describe.ts",
     "src/describe/adjacency.ts",
-    "src/describe/fabric.ts",
     "src/describe/rooms.ts",
     "src/analyze/gross-area.ts",
   ];

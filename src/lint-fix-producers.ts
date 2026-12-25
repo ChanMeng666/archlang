@@ -4,8 +4,8 @@
  */
 import type { FixSuggestion, Span } from "./diagnostics.js";
 import type { DoorHinge } from "./grammar/tokens.js";
-import type { Bounds, DimLike } from "./geometry.js";
-import { dimReadsInside, dimSwapped } from "./geometry/dim-side.js";
+import type { DimLike } from "./geometry.js";
+import { type DimBuilding, dimReadsInside, dimSwapped } from "./geometry/dim-side.js";
 import { fmt3 as numStr } from "./num-format.js";
 
 /**
@@ -135,9 +135,12 @@ export function pocketRunFix(
  * Returns `null` without a span to write into (a synthesized `dims auto` dim never
  * has one, and a `dim radius`/`diameter` call-out has no written endpoints to swap).
  */
-export function dimSwapFix(dm: DimLike & { span?: Span; _swapText?: string }, extents: Bounds): FixSuggestion[] | null {
+export function dimSwapFix(
+  dm: DimLike & { span?: Span; _swapText?: string },
+  building: DimBuilding,
+): FixSuggestion[] | null {
   if (!dm.span || !dm._swapText) return null;
-  if (dimReadsInside(dimSwapped(dm), extents)) return null;
+  if (dimReadsInside(dimSwapped(dm), building)) return null;
   return [
     {
       title: "swap the dimension's endpoints so the line reads outside the building",

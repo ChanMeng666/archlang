@@ -61,7 +61,14 @@ function sceneWall(w: RWall): SceneWall {
     ...(w.status !== undefined ? { status: w.status } : {}),
     ...(w.loadBearing ? { loadBearing: true as const } : {}),
     // The derived facts the joinery reads, with none of the names (`freeCrossingCuts`).
-    ...(w._derived ? { _derived: { from: w._derived.from, ...(w._derived.open ? { open: {} } : {}) } } : {}),
+    ...(w._derived
+      ? {
+          _derived: {
+            from: w._derived.from,
+            ...(w._derived.open ? { open: w._derived.open.freed ? { freed: true } : {} } : {}),
+          },
+        }
+      : {}),
     thickness: w.thickness,
     points: w.points,
     ...(w.arcs ? { arcs: w.arcs } : {}),
@@ -159,6 +166,8 @@ interface CrossingArm {
  *    the block's sides beside it go too. A run stands when it has any other opening to carry, or a
  *    `width` that stops short of the crossing: that run is the wall the clause left.
  *  - **Two or more stand**: they meet as walls do, so nothing is cut.
+ *  - **One open run ends there alone**, where the wall that met it comes out (`status demolish`,
+ *    `_derived.open.freed`, RM9.571): the block goes, which here is the run's square cap.
  *
  * An open run reaches the crossing when its jamb is on the face of the thickest run across its
  * end, which is where `faceAt` (`src/room-tiling.ts`) put it.
@@ -202,7 +211,8 @@ function freeCrossingCuts(
       Math.max(0, maxOf(arms.filter((b) => Math.abs(b.away.x * a.away.x + b.away.y * a.away.y) < 0.5).map(half)));
     const open = arms.filter((a) => a.jamb !== null && a.jamb <= face(a) + SNAP_MM);
     const standing = arms.filter((a) => !open.includes(a));
-    if (open.length < 2 || standing.length > 1) continue;
+    if (standing.length > 1 || (open.length < 2 && (standing.length || !walls[open[0]!.wall]!._derived!.open!.freed)))
+      continue;
     const reach = maxOf(arms.map(half));
     const stood = standing[0];
     const host = walls[(stood ?? open[0]!).wall]!;

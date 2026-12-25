@@ -8,7 +8,6 @@
 import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
 import { copyText, TextNotReady } from "./copy-text.js";
-import { describe } from "./describe-core.js";
 import { worldFor } from "./lib-world.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, buildLlmPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
@@ -79,6 +78,8 @@ function closeMenu(menu: HTMLDetailsElement | null): void {
   if (menu) closeMenuAnimated(menu);
 }
 
+type Describes = typeof import("./describe-core.js");
+
 interface ActionsCtx {
   getSource: () => string;
   loadSource: (src: string, refit?: boolean) => void;
@@ -108,6 +109,9 @@ interface ActionsCtx {
   showChecksTab: () => void;
   /** The render-theme override picked in the View menu, or "" for the source's own. */
   getThemeOverride: () => string;
+  /** `describe()`'s chunk once it is in (the page loads it after the first drawing), and its load. */
+  getCore: () => Describes | undefined;
+  loadCore: () => Promise<Describes>;
   els: {
     formatBtn: HTMLButtonElement | null;
     finishBtn: HTMLButtonElement | null;
@@ -162,6 +166,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     is3d,
     showChecksTab,
     getThemeOverride,
+    getCore,
+    loadCore,
     els,
   } = ctx;
 
@@ -368,27 +374,31 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   /**
    * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
-   * for a plan with diagnostics whose fix texts are not in yet, a promise of it. Either way it is
-   * the plan as it is now.
+   * while `describe()`, or the fix texts of a plan with diagnostics, are not in yet, a promise of it.
+   * Either way it is the plan as it is now.
    */
   function llmPrompt(): string | Promise<string> {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const facts = describe(source, world);
     const { diagnostics } = compile(source, world);
-    const prompt = (texts: FixText | undefined) =>
+    const prompt = ({ describe }: Describes, texts: FixText | undefined) =>
       buildLlmPrompt({
         source,
-        facts,
+        facts: describe(source, world),
         diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
       });
-    return fixText || !diagnostics?.length ? prompt(fixText) : loadFixText().then(prompt);
+    const core = getCore();
+    const needsTexts = !fixText && !!diagnostics?.length;
+    if (core && !needsTexts) return prompt(core, fixText);
+    return Promise.all([core ?? loadCore(), needsTexts ? loadFixText() : fixText]).then(([c, texts]) =>
+      prompt(c, texts),
+    );
   }
 
   /**
    * Copy the prompt; true when it is on the clipboard. When it is not, the status has said why. The
-   * write starts before any await (copy-text.ts), so a press made while the fix texts load still
+   * write starts before any await (copy-text.ts), so a press made while it is a promise still
    * may copy, and the stage says it is being prepared meanwhile.
    */
   async function copyPrompt(): Promise<boolean> {

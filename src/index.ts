@@ -163,26 +163,17 @@ export function parse(source: string, registry?: Registry): ParseResult {
 // which end a run is entered from, what it does to the nav grid, and (the part that only
 // exists across storeys) which shafts join which `level` blocks, and the lines a winder landing
 // is drawn with (`winderTreads`, which the 3D preview cuts its tapered treads on). Pure, zero-dep.
-export {
-  entryEdges,
-  flightAxis,
-  isVertical,
-  verticalConnections,
-  verticalReach,
-  verticalsOf,
-  VERTICAL_KINDS,
-  winderTreads,
-} from "./vertical.js";
+export { entryEdges, flightAxis, isVertical, verticalsOf, VERTICAL_KINDS, winderTreads } from "./vertical.js";
+export { verticalConnections, verticalReach } from "./vertical-links.js";
 export type { RectEdge } from "./fixture-orientation.js";
+export type { RVertical, StairTurn } from "./vertical.js";
 export type {
-  RVertical,
-  StairTurn,
   StoreyRoomReach,
   StoreySeeds,
   VerticalLevelInput,
   VerticalObstacle,
   VerticalReach,
-} from "./vertical.js";
+} from "./vertical-links.js";
 // Semantic summary: pure source→facts. `describe(source)` returns rooms
 // (areas, bboxes, adjacency), doors (what they connect), windows, and totals —
 // the channel a text-only agent uses to verify a plan without rendering it.
@@ -303,6 +294,12 @@ export type {
   ContactFact,
   RoomEdge,
   DerivedWallDepends,
+  DerivedWallProvenance,
+  InstanceProvenance,
+  ProvenanceEntry,
+  ProvenanceFacts,
+  ProvenanceHint,
+  ProvenanceHow,
   DerivedWallRow,
   ApproachFact,
   ClearanceFacts,
@@ -336,6 +333,14 @@ export type {
   WoflvFacts,
   WoflvRoom,
   WoflvWithheld,
+  EgressExit,
+  EgressFacts,
+  EgressLinkKind,
+  EgressNode,
+  EgressNotWalked,
+  EgressPlaceKind,
+  EgressRoom,
+  EgressStep,
 } from "./describe.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";

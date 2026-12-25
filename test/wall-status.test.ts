@@ -430,7 +430,8 @@ suite("the acceptance fixture: one demolished partition", () => {
   it("reachability treats it as open: the access graph joins the rooms across the run", () => {
     const d = describePlan(DEMOLISHED);
     const run = d.access.edges.find((e) => e.doorId === "part");
-    expect(run).toMatchObject({ kind: "opening", between: ["a", "b"], nominalWidth: 5000, exterior: false });
+    // From inner face to inner face of the 200 shell that stays: 5000 less 100 at each end.
+    expect(run).toMatchObject({ kind: "opening", between: ["a", "b"], nominalWidth: 4800, exterior: false });
     expect(d.access.rooms).toEqual([
       { id: "a", depthFromEntrance: 1, reachable: true, bottleneckClearWidth: 840 },
       { id: "b", depthFromEntrance: 2, reachable: true, bottleneckClearWidth: 840 },
