@@ -41,6 +41,8 @@ import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
 import { cite, type RuleKey } from "../rule-ref.js";
+import { arcLength, arcParamAt } from "../../geometry/arc.js";
+import { subArc } from "../../geometry/intersect.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
 import { netAreaOmission } from "../../analyze/net-area-omission.js";
@@ -58,7 +60,8 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
-  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c)) || ctx.openRuns.some(onEdge)) return true;
+  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c))) return true;
+  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
   return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
 }
 
@@ -802,12 +805,18 @@ const ENTRY_HINT =
 /** Why a bedroom reads as a double (PS5.2): its bed, never its label. */
 const DOUBLE_HINT = `It reads as a double bedroom from its bed: a \`double_bed\`, a \`bed\` wider than ${DOUBLE_BED_MIN_WIDTH_MM} mm, or two beds.`;
 
-/** The open runs of the storey ({@link LintContext.openRuns}, B3a) as straight wall segments of
+/** The open runs of the storey ({@link LintContext.openRuns}, B3a) as wall segments of
  *  their own span: what a perimeter-cover measure counts as closing the edge. */
 function openRunSegs(ctx: LintContext): WallSegment[] {
   return ctx.openRuns.flatMap((c, index) => {
     const h = c.host;
     if (!h) return [];
+    if (h.arc) {
+      const mid = arcParamAt(h.arc, c.at);
+      const half = c.width / arcLength(h.arc) / 2;
+      const arc = subArc(h.arc, Math.max(0, mid - half), Math.min(1, mid + half));
+      return [{ a: arc.a, b: arc.b, arc, thickness: h.thickness, category: h.category, wallId: h.wallId, index }];
+    }
     const dx = h.b.x - h.a.x;
     const dy = h.b.y - h.a.y;
     const len = Math.hypot(dx, dy);

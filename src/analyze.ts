@@ -31,7 +31,9 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, wallFaceProbes, type WallSegment } from "./geometry.js";
+import { hasClosingSegment, wallFaceProbes, type WallSegment } from "./geometry.js";
+import { openRunsRead } from "./analyze/demolished-runs.js";
+import type { StepStop } from "./lint/plan-steps.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -347,6 +349,11 @@ export interface AccessGraph {
   /** The storey's main entrance: present only in `describe().access`, and only on a storey
    *  with more than one entrance (PS0.10; `src/analyze/entrance.ts`). */
   mainEntrance?: MainEntranceFact;
+  /** Present only in `describe().access`, on a storey whose demolished walls were too many to read
+   *  within the step budget: `budget` for the storey's own, `plan-budget` for its share of the plan's
+   *  total. `edges` then holds the doors and openings alone, and `rooms` is empty: which rooms a wall
+   *  that came out had parted is not known, so no room is said to be reached or cut off. */
+  open_runs_omitted?: StepStop;
 }
 
 /**
@@ -532,61 +539,17 @@ export function buildDoorAccessGraph(
 /**
  * The runs a `status demolish` wall leaves open between two rooms (preview-and-remodel B3a), as
  * connectors of kind `opening` named by the wall's id: where the wall stood, the two rooms are one
- * space, so the access graph, the circulation walk and the reachability rules join them there.
- *
- * Each straight segment of a demolished wall is cut at every room vertex that lies within the
- * wall's half thickness (plus `tol`) of its centreline, so each piece faces at most one room on
- * each side; a piece is kept only when it joins two rooms, unambiguously and straddling none
- * (`connectorConnection`, the `probe` policy every access graph uses). A piece with the outside
- * on one face is not kept: a demolished facade is not an entrance (the access graph's entrances
- * are doors and openings). A curved segment opens nothing. Empty for a plan with no demolished
- * wall, so every access graph of such a plan is the one it always was.
+ * space, so the access graph, the circulation walk and the reachability rules join them there. A run
+ * stands only where no wall that stays closes it, and is as wide as a person has to pass
+ * (`src/analyze/demolished-runs.ts`, card RM9.543). Empty for a plan with no demolished wall, so every
+ * access graph of such a plan is the one it always was; and empty, with {@link openRunsStop} saying
+ * so, for a storey whose reading passed its step budget.
  */
-export function openRunsOf(ir: ResolvedPlan, tol: number): AccessConnector[] {
-  const demolished = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
-  if (demolished.length === 0) return [];
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const out: AccessConnector[] = [];
-  for (const w of demolished) {
-    for (const seg of segmentsOfWall(w)) {
-      if (seg.arc) continue;
-      const dx = seg.b.x - seg.a.x;
-      const dy = seg.b.y - seg.a.y;
-      const len2 = dx * dx + dy * dy;
-      if (!(len2 > 0)) continue;
-      const len = Math.sqrt(len2);
-      const reach = seg.thickness / 2 + tol;
-      const cuts = new Set<number>([0, 1]);
-      for (const box of roomRects.values()) {
-        for (const v of roomRing(box)) {
-          const t = ((v.x - seg.a.x) * dx + (v.y - seg.a.y) * dy) / len2;
-          if (!(t > 0 && t < 1)) continue;
-          const off = Math.abs((v.x - seg.a.x) * dy - (v.y - seg.a.y) * dx) / len;
-          if (off <= reach) cuts.add(t);
-        }
-      }
-      const ts = [...cuts].sort((p, q) => p - q);
-      for (let k = 0; k + 1 < ts.length; k++) {
-        const width = (ts[k + 1]! - ts[k]!) * len;
-        if (!(width >= 1)) continue;
-        const tm = (ts[k]! + ts[k + 1]!) / 2;
-        const c: AccessConnector = {
-          id: w.id,
-          at: { x: seg.a.x + dx * tm, y: seg.a.y + dy * tm },
-          width,
-          host: { a: seg.a, b: seg.b, thickness: seg.thickness, category: w.category, wallId: w.id },
-          kind: "opening",
-        };
-        const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, "probe");
-        if (ambiguous || straddles || between.length !== 2 || between.includes(EXTERIOR_NODE)) continue;
-        if (between[0] === between[1]) continue;
-        out.push(c);
-      }
-    }
-  }
-  return out;
-}
+export const openRunsOf = (ir: ResolvedPlan, tol: number): readonly AccessConnector[] => openRunsRead(ir, tol).runs;
+
+/** Which count stopped {@link openRunsOf} on this storey, or `undefined`: what no run joins there is then
+ *  unknown, so no caller may say that a room is cut off. */
+export const openRunsStop = (ir: ResolvedPlan, tol: number): StepStop | undefined => openRunsRead(ir, tol).stop;
 
 /**
  * A room a stair or lift delivers a person into on a storey with no door from the ground
@@ -1475,8 +1438,13 @@ export function storeyRoomReach(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  // Past the budget nothing says which rooms a demolished wall joined: none is called unreached.
+  if (openRunsStop(ir, tol))
+    return ({ exterior, rooms: seeds }) =>
+      new Set(exterior === false && seeds.length === 0 ? [] : rooms.map((r) => r.id));
+  const ways = [...doors, ...openings, ...openRunsOf(ir, tol)];
   const edges = pairLeaves(
-    connectorEdges(roomRects, [...doors, ...openings], tol, DEFAULT_CLEAR_ALLOWANCE_MM, "probe", outdoorsOf(ir)),
+    connectorEdges(roomRects, ways, tol, DEFAULT_CLEAR_ALLOWANCE_MM, "probe", outdoorsOf(ir)),
     doors,
     balconyReader(rooms, outdoorsOf(ir)),
   );

@@ -105,7 +105,7 @@ export const optInFacts =
           "value" in run ? run.value : { ...run, layers: { shell: null, rooms: null, full: null }, repeats: [] };
       }
       if (syntax) {
-        const run = syntax(() => readers.syntax(access));
+        const run = access.open_runs_omitted ? { omitted: "budget" as const } : syntax(() => readers.syntax(access));
         result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
       }
       if (statements && wantDepends) result.depends = readers.depends.storey(ir, statements, dependsSpent);

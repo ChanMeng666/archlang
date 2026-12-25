@@ -190,6 +190,12 @@ const NO_THICKNESSES: ReadonlySet<number> = new Set();
  * walls'), its band starts at the building's outer face, and `outdoor` ground, a `site`
  * and a fence take no part in either (card SR7.1). A site plan's chain crosses the
  * garden it stands in; it no longer runs past the far edge of the garden.
+ *
+ * `ir` is the plan after the demolition, never {@link drawnView} (RM9.544): a wall marked
+ * `status demolish` is drawn, but it is no facade, no tick and no radius, so a chain agrees with
+ * `dim faces` and `describe()`. It gets no thickness figure either: the figure would state a wall
+ * the finished building does not have, among figures that all state walls it does. A figure of a wall
+ * that stays still keeps off its dashes ({@link stationRuns} reads the walls as drawn).
  */
 export function synthDims(
   ir: ResolvedPlan,
@@ -755,7 +761,8 @@ function stationRuns(
   const mid = { x: (rep.a.x + rep.b.x) / 2, y: (rep.a.y + rep.b.y) / 2 };
 
   const blocked: { lo: number; hi: number }[] = [];
-  for (const w of ir.walls) {
+  // The walls as drawn: a demolished wall's dashes cross the number as a standing wall's poché does.
+  for (const w of drawnView(ir).walls) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue;
       // Only a PERPENDICULAR wall can be escaped by moving along this one. A parallel
@@ -1055,7 +1062,7 @@ function restationThickness(
           all.push({ box: extentOfRing(ring), ring });
         }
       }
-      for (const b of wallBands(ir, 0)) {
+      for (const b of wallBands(drawnView(ir), 0)) {
         const ring = rectRing(b);
         all.push({ box: extentOfRing(ring), ring });
       }
@@ -1067,7 +1074,7 @@ function restationThickness(
       rooms = ir.elements.filter((el): el is RRoom => el.kind === "room").map(roomBox);
       openings = facadeOpenings(ir);
       let segments = 0;
-      for (const w of ir.walls) segments += Math.max(0, w.points.length - 1) + (w.closed ? 1 : 0);
+      for (const w of drawnView(ir).walls) segments += Math.max(0, w.points.length - 1) + (w.closed ? 1 : 0);
       stationCost = segments + openings.length + ir.elements.length;
     }
     const grid = inks;
@@ -1590,7 +1597,7 @@ export function drawScene(
     const dimDef = registry.byKind.get("dim");
     if (dimDef) {
       const dimCtx = ctxFor("dim");
-      const laid = synthDims(ir, sizes, runtime.registry, true);
+      const laid = synthDims(plan, sizes, runtime.registry, true);
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
@@ -1676,7 +1683,7 @@ export function drawScene(
       return { fig, dm: e.el as RDim, from: e.from, to: e.to };
     });
     const placed = restationThickness(
-      ir,
+      plan,
       sizes,
       runtime.registry,
       nodes,

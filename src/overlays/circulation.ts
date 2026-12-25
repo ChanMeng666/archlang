@@ -11,7 +11,9 @@
  * so every backend serializes it with no changes.
  */
 
-import { buildDoorAccessGraph, DEFAULT_TOL, openRunsOf, outdoorsOf, roomBox } from "../analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL, outdoorsOf, roomBox } from "../analyze.js";
+import { openRunsRead } from "../analyze/demolished-runs.js";
+import { maxOf, minOf } from "../many.js";
 import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
@@ -23,6 +25,28 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan }
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import { voidPieces } from "../elements/void.js";
+
+/** The one line drawn, at the middle of the rooms, where the walks are not measured. */
+function unreadNote(rooms: readonly RRoom[], theme: Theme, sizes: RenderSizes): SceneNode[] {
+  if (rooms.length === 0) return [];
+  const boxes = rooms.map(roomBox);
+  const x = (minOf(boxes.map((b) => b.x)) + maxOf(boxes.map((b) => b.x + b.w))) / 2;
+  const y = (minOf(boxes.map((b) => b.y)) + maxOf(boxes.map((b) => b.y + b.h))) / 2;
+  return [
+    {
+      layer: "annotations",
+      prim: {
+        t: "text",
+        at: { x, y },
+        value: "Walks not drawn: too many demolished walls to read",
+        size: sizes.dimFont,
+        anchor: "middle",
+        baseline: "central",
+      },
+      paint: { fill: theme.annotation },
+    },
+  ];
+}
 
 export function circulationOverlayNodes(
   ir: ResolvedPlan,
@@ -49,9 +73,13 @@ export function circulationOverlayNodes(
   // balcony doors are no entrance (`walkedFromShafts`, PS0.3), so `garden-house`'s upper floor
   // is drawn from its stair, and a storey with no exterior door at all is drawn rather than empty.
   // A door onto water joins nothing (`outdoorsOf`, backlog 4.5), as in every other access graph.
+  const { runs: openRuns, stop } = openRunsRead(ir, DEFAULT_TOL);
+  // Too many demolished walls to read which rooms they leave joined: `describe().circulation` is null
+  // there, so no walk is drawn, and the drawing says why.
+  if (stop) return unreadNote(rooms, theme, sizes);
   const access = walkedFromShafts(
     arrivalAccess(
-      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRunsOf(ir, DEFAULT_TOL), outdoorsOf(ir)),
+      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRuns, outdoorsOf(ir)),
       entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)])), false, notWayIn),
     ),
     arrivals,
@@ -70,6 +98,7 @@ export function circulationOverlayNodes(
     verticalsOf(ir),
     voids,
     arrivals,
+    openRuns,
   );
   if (!overlay) return [];
 

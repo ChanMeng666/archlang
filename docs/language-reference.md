@@ -1062,7 +1062,12 @@ encloses nothing, hosts nothing (a door, window or opening in it is
 `against <room>.<edge>` where it is the only wall on the edge, is
 `E_FURN_AGAINST_DEMOLISHED_WALL`; `against wall <category>` names only the walls that stay) and
 counts in no net area, and where it stood between two
-rooms the access graph, circulation and the reachability rules join them across its run.
+rooms the access graph, circulation and the reachability rules join them across its run, a curved
+one too, as wide as the walls that stay leave it: a standing wall on the old line, or crossing it,
+closes the stretch between its faces. The wall joins two rooms only where one stands on each of its
+faces: with a new partition a little beside the old line, both faces are in one room and nothing is
+joined. Demolished walls end to end on one line are one passage however they were drawn, and so is
+an old doorway between two of them.
 `describe --json` adds `wall_status` (the count by status and each wall's status) only on a
 storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_rooms`.
 
@@ -1077,7 +1082,11 @@ length. A T at another angle, or an L, is shared as any two walls' junction is.
 An `open between` of a `walls from rooms … status demolish` statement goes with its
 wall: the dashed outline keeps the gap it cut (the wall as it stands before the works), and no
 opening is drawn there. The sheet measures the plan after the demolition: the `schedule rooms` NET AREA and
-TOTAL count no demolished wall, and `--overlay circulation` walks across where one stood. The
+TOTAL count no demolished wall, `dims auto` dimensions none (no chain tick, radius or thickness
+figure), so a chain sits against the facade that stays and may cross the dashes of a porch to be
+demolished in front of it, and `--overlay circulation` walks across where one stood. On a `paper`
+sheet the building to fit is the walls that stay; an auto-fitted scale also keeps the dashes on the
+paper, and at a written scale dashes that run past it are `W_DRAWING_OVERFLOW`. The
 `legend` adds a `demolished` row (a dashed swatch) when a wall is demolished, and a `new` row (a
 solid swatch) when a wall is new, each in the walls' pen; a new wall's material gets no row of its
 own, since it is not drawn. In the DXF a `demolish` wall is on `A-WALL-DEMO` and a `new`
@@ -1253,8 +1262,10 @@ takes one clause, and every refusal of a clause points at it.
 - `open between <A> and <B>` makes the two rooms one open-plan space along their shared edge.
   The partition is still derived and listed in `derived_walls[]`; a leaf-less **opening**
   voids it across its **clear span**: the edge less, at each end, half the thickness of the
-  thickest wall meeting it there, so each jamb lies on a meeting wall's face (no nib, no
-  `W_OPENING_AT_JUNCTION`). Where walls of different thickness meet one end, the jamb sits on the
+  thickest wall that stays meeting it there (a `status demolish` one leaves no pier, unless the
+  statement is `status demolish` too), so each jamb lies on a meeting wall's face (no nib, no
+  `W_OPENING_AT_JUNCTION`). An end that only a demolished wall met is on no face: the opening runs to
+  the end of the edge, and no wall is drawn there. Where walls of different thickness meet one end, the jamb sits on the
   face of the thickest wall meeting that end; the thinner wall's pier beside it is not a nib. With
   `width <mm>`, the opening is that wide and centred on the clear span, and the partition stays
   either side of it. The derived position is exact and is not snapped to `grid`: its centre may
@@ -5245,6 +5256,7 @@ interface CirculationModel {
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
   columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
+  ways_around_omitted?: "budget"; // too many cells to look for a way around the passages demolished walls leave
 }
 ```
 

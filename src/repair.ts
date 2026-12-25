@@ -2541,16 +2541,9 @@ function repairStorey(
   const polyRoomEls = roomEls.filter((r) => r.poly !== undefined);
   const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
   // Walked from the ways a person arrives by, as `describe().circulation` is (U.1).
+  const openRuns = openRunsOf(ir, DEFAULT_TOL);
   const access = arrivalAccess(
-    buildDoorAccessGraph(
-      roomEls,
-      doors,
-      DEFAULT_TOL,
-      undefined,
-      openingEls,
-      openRunsOf(ir, DEFAULT_TOL),
-      outdoorsOf(ir),
-    ),
+    buildDoorAccessGraph(roomEls, doors, DEFAULT_TOL, undefined, openingEls, openRuns, outdoorsOf(ir)),
     entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)])), false, notWayIn),
   );
   // Furniture NOT under repair's control (against-wall / scripted / expression-placed)
@@ -2592,6 +2585,8 @@ function repairStorey(
       verticalsOf(ir),
       ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
       arrivals,
+      undefined,
+      openRuns,
     );
   };
   // Baseline circulation of the starting arrangement; updated in place as pieces move so

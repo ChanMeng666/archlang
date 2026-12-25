@@ -262,6 +262,8 @@ export interface AssertionResult {
    *  wall is shared. Absent on every other result. NON-ENUMERABLE: `JSON.stringify` and a spread
    *  leave it out, so a serialized result is byte for byte what it was; read it off the object. */
   contact?: AdjacencyContact;
+  /** Not judged: the storeys that would answer it have too many demolished walls to read. Present only then. */
+  unread?: true;
 }
 
 /**
@@ -520,13 +522,29 @@ export function compileIntent(intent: Intent): Predicate[] {
 const band = (lo: number, hi: number): string => `[${lo}, ${hi === INF ? "∞" : hi}]`;
 
 /** The facts of one storey an assertion over rooms reads. */
-type StoreyFacts = Pick<SceneSummary, "rooms" | "windows" | "input_graph" | "totals">;
+type StoreyFacts = Pick<SceneSummary, "rooms" | "windows" | "input_graph" | "totals" | "access">;
 
 /** The storeys a brief is checked over, lowest first. `describe()`'s top-level facts are the
  *  LOWEST storey, so a plan with `level` blocks is read from `levels[]`; a plan with none is its
  *  one storey. A room id is unique only within a storey: never match one across two of these. */
 const storeysOf = (summary: SceneSummary): readonly StoreyFacts[] =>
   summary.levels?.length ? summary.levels : [summary];
+
+/** The storeys whose demolished walls were too many to read (`access.open_runs_omitted`): which rooms
+ *  they joined is unknown, so nothing is found cut off or unconnected there. */
+const unreadStoreys = (summary: SceneSummary): StoreyFacts[] =>
+  storeysOf(summary).filter((s) => s.access.open_runs_omitted !== undefined);
+
+const unreadPhrase = (storeys: readonly StoreyFacts[]): string => {
+  const at = storeys.flatMap((s) => ("level" in s ? [s.level] : []));
+  return `not measured${at.length > 0 ? ` on level${at.length > 1 ? "s" : ""} ${at.join(", ")}` : ""}: too many demolished walls to read which rooms they leave joined`;
+};
+
+/** Is an unmet adjacency of `a` and `b` one that a storey could not be read for? */
+const adjacencyUnread = (a: string, b: string, summary: SceneSummary): StoreyFacts[] =>
+  unreadStoreys(summary).filter(
+    (s) => roomsMatchingConcept(a, s.rooms).length > 0 && roomsMatchingConcept(b, s.rooms).length > 0,
+  );
 
 /** Every room of the plan, lowest storey first. */
 const allRooms = (summary: SceneSummary): RoomSummary[] => storeysOf(summary).flatMap((s) => s.rooms);
@@ -838,6 +856,9 @@ function checkOne(
       const detail = pass
         ? `adjacency: "${p.a}" ↔ "${p.b}" connected`
         : `adjacency: "${p.a}" not connected to "${p.b}" (${p.source})`;
+      const unread = pass ? [] : adjacencyUnread(p.a, p.b, summary);
+      if (unread.length > 0)
+        return { predicate: p, pass, detail: `adjacency: "${p.a}" ↔ "${p.b}" ${unreadPhrase(unread)}`, unread: true };
       return { predicate: p, pass, detail };
     }
     case "reachable": {
@@ -871,8 +892,13 @@ function checkOne(
             return ids.length > 0 ? [`unreachable on level ${l.level}: ${ids.join(", ")}`] : [];
           })
         : [];
-      const pass =
+      const found =
         summary.access.hasEntrance && unreachable.length === 0 && upstairs.length === 0 && cutOff.length === 0;
+      // Nothing was found cut off, but not everything was read: neither a pass nor a room to blame.
+      const unread = found ? unreadStoreys(summary) : [];
+      if (unread.length > 0)
+        return { predicate: p, pass: false, detail: `reachable: ${unreadPhrase(unread)}`, unread: true };
+      const pass = found;
       // Each cause that holds, in a fixed order; with no storey cut off this is exactly the
       // single-storey wording.
       const causes = !summary.access.hasEntrance
@@ -1546,7 +1572,9 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
     case "total-area":
       return { code: "E_INTENT_TOTAL_AREA", message, gate, predicate };
     case "adjacent":
-      return { code: "E_INTENT_NOT_ADJACENT", message, gate, predicate };
+      return a.unread
+        ? { code: "E_INTENT_UNMEASURED", message, gate, predicate }
+        : { code: "E_INTENT_NOT_ADJACENT", message, gate, predicate };
     case "room-windows":
       // Split by cause, like `reachable` below: a SYMBOLIC facing against a plan with no
       // `site` is an unanswerable question (`E_INTENT_NO_SITE`), not a window that was
@@ -1557,6 +1585,7 @@ function makeViolation(a: AssertionResult, path: string, summary: SceneSummary):
     case "room-fixtures":
       return { code: "E_INTENT_FIXTURE_COUNT", message, gate, predicate };
     case "reachable":
+      if (a.unread) return { code: "E_INTENT_UNMEASURED", message, gate, predicate };
       return summary.access.hasEntrance
         ? { code: "E_INTENT_UNREACHABLE", message, gate, predicate }
         : { code: "E_INTENT_NO_DOOR", message, gate, predicate };
@@ -1809,6 +1838,8 @@ function feedbackForViolation(v: IntentViolation, result: IntentCheckResult): st
         return `Adjust the wall faces to meet the brief's shorter clear span (${fact}).`;
       return `Resize that room's \`size\` (on centrelines) to the dimension the brief states; every other number may flex around it (${fact}).`;
     case "E_INTENT_UNMEASURED":
+      if (p.kind === "reachable" || p.kind === "adjacent")
+        return `Draw the walls that come out as fewer, longer segments, or delete those already gone, and check again (${fact}).`;
       if (p.kind === "room-dimension" && p.directional) return fact;
       if (p.kind === "room-dimension" && p.axis === "clear-span")
         return `Bind one rectangular room with spanning walls on all four sides and no skipped segments (${fact}).`;

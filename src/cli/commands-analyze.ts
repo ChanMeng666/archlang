@@ -319,6 +319,20 @@ export function cmdDescribe(args: Args, io: CliIo): number {
             `  ${r.id}${r.label ? ` "${r.label}"` : ""}: ${r.area_m2} m²${r.adjacent.length ? ` — adj: ${r.adjacent.join(", ")}` : ""}`,
         ),
         ...(omitted ? [omitted] : []),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.access.open_runs_omitted
+            ? [
+                `access${"level" in s ? ` on level ${s.level}` : ""}: which rooms are reached omitted, too many demolished walls to read (step budget)`,
+              ]
+            : [],
+        ),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.circulation?.ways_around_omitted
+            ? [
+                `circulation${"level" in s ? ` on level ${s.level}` : ""}: no wider way around the passages demolished walls leave was looked for, too many cells to read (budget)`,
+              ]
+            : [],
+        ),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");
@@ -1090,6 +1104,7 @@ function reportWithChecks(
         ...(graph.ambiguous_rooms ? { ambiguous_rooms: graph.ambiguous_rooms } : {}),
         missing_connections: graph.missing_connections,
         extra_connections: graph.extra_connections,
+        ...(graph.unread_connections ? { unread_connections: graph.unread_connections } : {}),
       };
     }
     if (intentResult) {
@@ -1125,6 +1140,8 @@ function reportWithChecks(
         for (const r of graph.ambiguous_rooms ?? []) io.stderr.write(`  ${ambiguousRoomLine(r)}\n`);
         for (const [a, b] of graph.missing_connections) io.stderr.write(`  graph: missing connection ${a} — ${b}\n`);
         for (const [a, b] of graph.extra_connections) io.stderr.write(`  graph: unexpected connection ${a} — ${b}\n`);
+        for (const [a, b] of graph.unread_connections ?? [])
+          io.stderr.write(`  graph: connection ${a} — ${b} not checked: too many demolished walls to read\n`);
       }
       if (intentResult) {
         for (const m of intentResult.measures ?? []) io.stderr.write(measureLine(m));

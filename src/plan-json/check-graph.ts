@@ -10,7 +10,7 @@
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
 import { roomToward, type VerticalStop, verticalConnections } from "../vertical.js";
-import { openRunsOf, outdoorsOf } from "../analyze.js";
+import { openRunsOf, openRunsStop, outdoorsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
@@ -36,6 +36,10 @@ export interface GraphCheck {
   missing_connections: [string, string][];
   /** Connections present in the plan but not requested (as resolved room-id pairs). */
   extra_connections: [string, string][];
+  /** Intended connections between two rooms of a storey whose demolished walls were too many to read
+   *  (`describe().access.open_runs_omitted`), and which no door or opening makes: not known to be
+   *  missing, so not listed there. Present only when there is one, and `ok` is then false. */
+  unread_connections?: [string, string][];
 }
 
 /**
@@ -150,7 +154,9 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   // Actual interior adjacency, as the same undirected pairs — per storey, then the
   // cross-storey edges each vertical shaft contributes.
   const actual: Edges = new Map();
+  const unreadRooms: ReadonlySet<number>[] = [];
   storeys.forEach(({ ir: p }, s) => {
+    if (openRunsStop(p, DEFAULT_TOL)) unreadRooms.push(new Set(byStorey[s]!.values()));
     const pr = p.elements.filter((e): e is RRoom => e.kind === "room");
     const pd = p.elements.filter((e): e is RDoor => e.kind === "door");
     const po = p.elements.filter((e): e is ROpening => e.kind === "opening");
@@ -178,21 +184,31 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
     }
   }
 
-  /** The edges of `a` that `b` lacks, in rank order, as the ids the output prints. */
-  const lacking = (a: Edges, b: Edges): [string, string][] =>
+  /** The edges of `a` that `b` lacks, in rank order. */
+  const lacking = (a: Edges, b: Edges): [number, number][] =>
     [...a]
       .filter(([k]) => !b.has(k))
       .map(([, pair]) => pair)
-      .sort((p, q) => p[0] - q[0] || p[1] - q[1])
-      .map(([x, y]) => [shown(x), shown(y)]);
-  const missing = lacking(intended, actual);
-  const extra = lacking(actual, intended);
+      .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  /** As the ids the output prints. */
+  const named = (pairs: [number, number][]): [string, string][] => pairs.map(([x, y]) => [shown(x), shown(y)]);
+  const isUnread = (pair: [number, number]): boolean => unreadRooms.some((s) => pair.every((i) => s.has(i)));
+  const absent = lacking(intended, actual);
+  const missing = named(absent.filter((p) => !isUnread(p)));
+  const unread = named(absent.filter(isUnread));
+  const extra = named(lacking(actual, intended));
 
   return {
-    ok: missingRooms.size === 0 && ambiguous.size === 0 && missing.length === 0 && extra.length === 0,
+    ok:
+      missingRooms.size === 0 &&
+      ambiguous.size === 0 &&
+      missing.length === 0 &&
+      extra.length === 0 &&
+      unread.length === 0,
     missing_rooms: [...missingRooms],
     ...(ambiguous.size > 0 ? { ambiguous_rooms: [...ambiguous.values()] } : {}),
     missing_connections: missing,
     extra_connections: extra,
+    ...(unread.length > 0 ? { unread_connections: unread } : {}),
   };
 }

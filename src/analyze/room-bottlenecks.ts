@@ -15,6 +15,8 @@ import {
   extentOrigin,
   buildNav,
 } from "./nav-grid.js";
+import type { AccessConnector } from "./connectors.js";
+import { openRunCaps, runHold } from "./open-run-widths.js";
 import { perRoomMax } from "./nav-reach.js";
 
 /**
@@ -34,7 +36,8 @@ import { perRoomMax } from "./nav-reach.js";
  * every cell left is free there with the same clearance (clearance is the furniture distance;
  * the stamps on the other connectors are the same). The walk the main search took is tried
  * first and costs nothing when it already avoids them; otherwise one more search runs on this
- * grid, shared by rooms avoiding the same set — never another grid build.
+ * grid, shared by rooms avoiding the same set — never another grid build. What demolished walls leave
+ * open (`runHold`) adds one search to the whole call, never one per set.
  */
 export function roomBottlenecks(
   rooms: RRoom[],
@@ -50,6 +53,8 @@ export function roomBottlenecks(
   avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
+  /** The storey's open runs, in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -95,10 +100,13 @@ export function roomBottlenecks(
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
   const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
+  const caps = openRunCaps(access, [...doors, ...openings]);
+  const start = { cells: nav.sources, seed: nav.sourceClear };
+  const held = runHold(caps, nav.g, nav.roomCells, openRuns, origin, start, !!avoiding);
   const indexOf = new Map<string, number>();
   rooms.forEach((r, ri) => {
     if (!doorReachable.has(r.id)) return;
-    out.set(r.id, Math.round(roomWidest[ri]!));
+    out.set(r.id, Math.round(held.room(ri, r.id, roomWidest[ri]!).clearMm));
     indexOf.set(r.id, ri);
   });
   if (!avoiding || !pred) return out;
@@ -106,42 +114,51 @@ export function roomBottlenecks(
   const touches = (k: number, ex: ReadonlySet<string>): boolean =>
     (g.openedBy?.get(k) ?? []).some((id) => ex.has(id)) ||
     nav.sources.some((src, i) => src === k && ex.has(nav.sourceIds[i]!));
-  const searched = new Map<string, Float64Array>();
+  /** The grid and its ways in with those connectors' doorways and entrances left out, made on first need. */
+  const without = (ex: ReadonlySet<string>) => {
+    const free = g.free.slice();
+    for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
+    const cells: number[] = [];
+    const seed: number[] = [];
+    nav.sources.forEach((src, i) => {
+      if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
+    });
+    nav.sources.forEach((src, i) => {
+      if (free[src]) {
+        cells.push(src);
+        seed.push(nav.sourceClear[i]!);
+      }
+    });
+    const left = { ...g, free };
+    let widest: Float64Array | undefined;
+    return {
+      widest: () => (widest ??= widestBottleneck(left, cells, seed)),
+    };
+  };
+  const searched = new Map<string, ReturnType<typeof without>>();
   for (const [roomId, ex] of avoiding.request) {
     const ri = indexOf.get(roomId);
     if (ri === undefined) continue;
+    const key = [...ex].sort().join("\u0000");
+    let w = searched.get(key);
+    if (!w) {
+      w = without(ex);
+      searched.set(key, w);
+    }
     const cells = nav.roomCells[ri]!;
     // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
     let at = -1;
     for (const k of cells) if (at < 0 || widest[k]! > widest[at]!) at = k;
     let clean = at >= 0;
     for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
-    if (clean) {
-      avoiding.result.set(roomId, out.get(roomId)!);
-      continue;
-    }
+    let best = clean ? roomWidest[ri]! : Number.NEGATIVE_INFINITY;
     // 2. Otherwise a search on this grid with those doorways and entrances left out.
-    const key = [...ex].sort().join("\u0000");
-    let w = searched.get(key);
-    if (!w) {
-      const free = g.free.slice();
-      for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
-      const srcs: number[] = [];
-      const seeds: number[] = [];
-      nav.sources.forEach((src, i) => {
-        if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
-      });
-      nav.sources.forEach((src, i) => {
-        if (free[src]) {
-          srcs.push(src);
-          seeds.push(nav.sourceClear[i]!);
-        }
-      });
-      w = widestBottleneck({ ...g, free }, srcs, seeds);
-      searched.set(key, w);
-    }
-    let best = Number.NEGATIVE_INFINITY;
-    for (const k of cells) best = Math.max(best, w[k]!);
+    if (!clean) for (const k of cells) best = Math.max(best, w.widest()[k]!);
+    // 3. Where demolished walls leave runs, the widths this grid was held to above, never a search of its
+    // own: they stand while the ways they were read off avoid those connectors. Where one does not, the
+    // reading is not known: 0, the bound that proves nothing.
+    if (caps?.passes(roomId, ex)) best = 0;
+    else best = held.room(ri, roomId, best, (k) => !touches(k, ex)).clearMm;
     avoiding.result.set(roomId, Math.round(Math.max(0, best)));
   }
   return out;

@@ -35,6 +35,7 @@ import { validateProfile, validateRuleset } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
+import { OPEN_RUN_CODES } from "./lint/open-run-codes.js";
 import { pure } from "./pure.js";
 import { pushAll } from "./many.js";
 
@@ -396,9 +397,22 @@ function lintOne(
     runtime,
   );
   const out: Diagnostic[] = [];
+  const unread = ctx.openRunsStop;
   for (const rule of LINT_RULES) {
     current = rule;
-    for (const d of rule.check(ctx)) out.push(withFixProvenance(d));
+    const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c)) : [];
+    const all = held.length === rule.codes.length;
+    if (held.length > 0)
+      notes.push({
+        rule: rule.name,
+        family: rule.family,
+        reason: unread === "plan-budget" ? unread : "open-run-budget",
+        ...(level !== undefined ? { level } : {}),
+        ...(all ? {} : { codes: held }),
+      });
+    if (all) continue;
+    for (const d of rule.check(ctx))
+      if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
   }
   return out;
 }

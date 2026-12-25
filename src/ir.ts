@@ -69,7 +69,7 @@ import { hostInfoForWalls, WallGrid } from "./geometry.js";
 import type { LevelStamp } from "./chrome-layout.js";
 import { titleRows } from "./chrome-layout.js";
 import type { ResolvedSheet, SheetFitInput } from "./sheet.js";
-import { resolveSheetDrawn, resolveSheetScale, SHEET_MM } from "./sheet.js";
+import { resolveSheetDrawn, resolveSheetScale } from "./sheet.js";
 import {
   type CeilingFacts,
   deriveCeilings,
@@ -82,8 +82,7 @@ import {
   STOREY_HEIGHT,
 } from "./datum.js";
 import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-areas.js";
-import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth } from "./sheet-tables.js";
-import { sheetText } from "./sheet-text.js";
+import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
 import { idSpanOf } from "./id-spans.js";
@@ -94,7 +93,6 @@ import type {
   RInstance,
   RWall,
   RRoom,
-  RFurniture,
   ROutdoor,
   ResolvedElement,
   RAxis,
@@ -133,13 +131,14 @@ import {
   yieldedWalls,
 } from "./ir/side-tables.js";
 import { drawnLotLine, lotLinePages } from "./lot-line.js";
-import { exteriorDoorCells, type PaperOpeningTags } from "./opening-schedule.js";
+import type { PaperOpeningTags } from "./opening-schedule.js";
 import {
   axesDrawn,
   axesMeasured,
   sheetExtents,
   drawnView,
   fmtDenom,
+  tableRowOf,
   resolveSheet,
   scaleInRange,
   scaleOverflowDiagnostic,
@@ -533,34 +532,7 @@ function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, regi
 /** The whole plan a storey's synthetic one ({@link makeLevelPlan}) was made from. */
 const buildingOf = new WeakMap<PlanNode, PlanNode>();
 
-/** The margin-table row one resolved storey will draw: how many rows deep, which a shared sheet
- *  reserves the maximum of (the second thing after the extent), and how wide (sheet mm), which is
- *  measured on the storey's own page, its exterior doors' cells under its share of the building's
- *  allowance (`exteriorDoorCells`). */
-function tableRowOf(plan: ResolvedPlan, storeys: number): { rows: number; width: number } {
-  const ir = drawnView(plan);
-  const tables = {
-    schedule: ir.schedule,
-    legend: ir.legend,
-    legendAll: ir.legendAll,
-    rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
-    zones: ir.zones,
-    walls: ir.walls,
-    furniture: ir.elements.filter((e): e is RFurniture => e.kind === "furniture"),
-    outdoor: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-    openingSchedule: ir.openingSchedule,
-    outdoorSchedule: ir.outdoorSchedule,
-    elements: ir.elements,
-    notes: ir.notes,
-    text: sheetText(ir.sheetText?.entries),
-  };
-  return {
-    rows: planTableRows(tables),
-    width: planTableWidth({ ...tables, exteriorCells: exteriorDoorCells(tables, storeys) }, SHEET_MM.ref),
-  };
-}
-
-/** The outer-wall-face extent of a resolved plan (what a sheet fit is measured on). */
+/** The extents of a resolved plan as drawn (what a sheet fit is measured on). */
 function outerExtent(
   ir: ResolvedPlan,
   registry: Registry,
@@ -651,7 +623,7 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      const row = tableRowOf(probe.ir, blocks.length);
+      const row = tableRowOf(drawnView(probe.ir), blocks.length);
       tableRows = Math.max(tableRows, row.rows);
       tableWidths.push(row.width);
     }
@@ -670,7 +642,12 @@ function resolveLevelsImpl(
       extents.map((e) => e.drawn),
       tableWidths,
     );
-    const scale = resolveSheetScale(ast.paper, scaleInRange(ast, shared), fit);
+    const scale = resolveSheetScale(
+      ast.paper,
+      scaleInRange(ast, shared),
+      fit,
+      extents.flatMap((e) => e.leaving),
+    );
     // The geometry probes have finished. Reserve each page's frames at the shared
     // denominator on the same building-wide meter, even when the building overflows.
     if (ast.openingScheduleSizes) {
