@@ -1,8 +1,8 @@
 /**
  * The core's `RoofValleys` and the type of its `dormeredSurfaces`, spelled here. `BuildOptions.valleys` and
- * `BuildOptions.dormered` are public, so the types they name reach the published declarations, and a core at the
- * peer floor exports no type of those names, nor an `RRoof` with `surfaces`: a consumer there who does not
- * set `skipLibCheck` could not compile. Only names the floor has are imported.
+ * `BuildOptions.dormered` are public, so the types they name reach the published declarations, and a core older
+ * than 1.76.0 exports no type of those names: a consumer there who does not set `skipLibCheck` could not
+ * compile. Only names the peer floor has are imported.
  * `test/contract.test.ts` holds the two spellings equal, and `e2e/pack.e2e.ts` holds every core name in the
  * built declarations to the floor's exports.
  */
