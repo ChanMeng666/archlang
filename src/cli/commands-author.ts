@@ -279,8 +279,12 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   // the architectural-soundness lint warnings (some of which now carry a machine-applicable
   // fix, e.g. W_ALIAS_MATCH). lint() is silent on an unresolvable plan, so this is exactly
   // compile's diagnostics whenever there is a fatal error.
+  // The errors `compile()` alone raised for the source the last pass read: what a pass's re-check,
+  // which compiles alone, is compared with (card RM9.537).
+  let compiledErrors = 0;
   const diagsOf = (src: string): Diagnostic[] => {
     const compiled = compile(src, { noCache: true, world });
+    compiledErrors = compiled.diagnostics.filter((d) => d.severity === "error").length;
     const linted = lint(src, { world });
     const ds = [...compiled.diagnostics, ...linted];
     // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
@@ -339,7 +343,9 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
     if (report.applied.length === 0) break; // zero progress (all skipped/placeholders)
 
-    const errBefore = diagnostics.filter((d) => d.severity === "error").length;
+    // Compile's errors on both sides: with lint's in the count before, an error only lint raises
+    // (a fixture check past its meter) hid one the pass added.
+    const errBefore = compiledErrors;
     const after = compiledDiagsOf(report.output);
     const errAfter = after.filter((d) => d.severity === "error").length;
     if (errAfter > errBefore && !args.force) {
