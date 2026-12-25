@@ -234,5 +234,49 @@ export function sampleCsv(): string {
   flat(t, 1012, (q) => ({ x: q.x * c - q.y * s, y: q.x * s + q.y * c }));
   flat(t, 1013, (q) => ({ x: -q.x, y: q.y }));
 
+  // 1014: one edge that faces two things. The living room's far edge has a bedroom behind a
+  // 200 wall for 6 m and then an open kitchen for 4 m: the wall stops where the kitchen begins.
+  t.add(1014, "area", "LIVING_ROOM", [rect(0, 3000, 10000, 7000)]);
+  t.add(1014, "area", "KITCHEN", [rect(6000, 0, 10000, 3000)]);
+  t.add(1014, "area", "BEDROOM", [rect(0, 0, 5800, 2800)]);
+  t.add(1014, "separator", "WALL", [rect(0, 2800, 6000, 3000)]);
+  t.add(1014, "separator", "WALL", [rect(5800, 0, 6000, 3000)]);
+
+  // 1015: a short wall standing into a room, the room's outline notched round it.
+  t.add(1015, "area", "ROOM", [
+    [p(0, 0), p(1900, 0), p(1900, 1000), p(2050, 1000), p(2050, 0), p(4000, 0), p(4000, 4000), p(0, 4000)],
+  ]);
+  t.add(1015, "separator", "WALL", [rect(-200, -200, 4200, 0)]);
+  t.add(1015, "separator", "WALL", [rect(-200, 4000, 4200, 4200)]);
+  t.add(1015, "separator", "WALL", [rect(-200, 0, 0, 4000)]);
+  t.add(1015, "separator", "WALL", [rect(4000, 0, 4200, 4000)]);
+  t.add(1015, "separator", "WALL", [rect(1900, 0, 2050, 1000)]);
+
+  // 1016: all four walls of a room written as ONE polygon, its inside the polygon's hole.
+  t.add(1016, "area", "ROOM", [rect(0, 0, 4000, 4000)]);
+  t.add(1016, "separator", "WALL", [rect(-200, -200, 4200, 4200), rect(0, 0, 4000, 4000)]);
+  t.add(1016, "opening", "ENTRANCE_DOOR", [rect(1000, 4000, 1900, 4200)]);
+  t.add(1016, "opening", "WINDOW", [rect(4000, 1500, 4200, 3000)]);
+
+  // 1017: a corridor whose one side is a 100 wall for 4 m and then a 300 wall for 4 m.
+  t.add(1017, "area", "CORRIDOR", [rect(0, 0, 8000, 1500)]);
+  t.add(1017, "area", "BEDROOM", [rect(0, 1600, 3950, 5000)]);
+  t.add(1017, "area", "BEDROOM", [rect(4050, 1800, 8000, 5000)]);
+  t.add(1017, "separator", "WALL", [rect(0, 1500, 4000, 1600)]);
+  t.add(1017, "separator", "WALL", [rect(4000, 1500, 8000, 1800)]);
+  t.add(1017, "separator", "WALL", [rect(3950, 1600, 4050, 5000)]);
+
   return `${t.lines.join("\n")}\n`;
 }
+
+/**
+ * Where the sample table came from, in the form every run must be given. It is made up, and
+ * says so in every file written from it.
+ */
+export const SAMPLE_SOURCE = {
+  name: "ArchLang converter sample (fictional floors written for this repository; not open data, not from any dataset)",
+  version: "2",
+  reference: "dataset/convert/sample.ts",
+  licence: "MIT, as the repository",
+  licence_checked: "not applicable: written here",
+} as const;

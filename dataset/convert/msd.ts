@@ -4,18 +4,28 @@
  * Reads the vector table the Swiss Dwellings family of datasets ships (one row per entity: an
  * `entity_type`, an `entity_subtype`, and a WKT polygon in metres, y up) and writes one `.arch`
  * plan per floor: `room … polygon` on wall centrelines, one `wall` per centreline run, and each
- * door or window hosted `at (x,y) … wall <id>`. It is a CONVERSION, not a survey: every step
- * that changes the source (a hole dropped, an opening moved, an entity left out) is counted in
- * the result's `issues` and `left_out`, never applied silently.
+ * door or window hosted `at (x,y) … wall <id>`. It is a CONVERSION, not a survey.
+ *
+ * What is counted and what is not. A row or entity that is dropped, moved, re-shaped or written
+ * as something else is counted by name in the result's `issues` and `left_out`. Four changes
+ * apply to every floor and are NOT counted, because they are the conversion itself: metres
+ * become whole millimetres; a room's clear-floor outline is pushed out to the wall centrelines;
+ * coordinates within 3 mm on one axis become one coordinate; a wall's thickness is read to the
+ * nearest 10 mm.
  *
  * How a room becomes a centreline polygon: the source draws each room as its clear floor, so two
- * rooms either side of a wall are a wall's thickness apart. Each edge is pushed out to the middle
- * of what it faces (half the gap to the room across, else half the wall drawn on it), the
- * corners are re-cut from the moved edge lines, and near-equal coordinates are snapped together
- * so both rooms share the centreline. Walls are then read back off the finished rings.
+ * rooms either side of a wall are a wall's thickness apart. Each edge is cut wherever what it
+ * faces changes (another room begins, a wall ends or changes thickness), and each piece is pushed
+ * out to the middle of what it faces: half the gap to the room across when a wall fills it, else
+ * half the wall drawn on it, else nothing. The corners are re-cut from the moved pieces, and
+ * near-equal coordinates are snapped together so both rooms share the centreline. Walls are then
+ * read back off the finished rings, piece by piece, and a wall polygon no room edge runs along is
+ * added from its own outline.
  *
- * Pure: no I/O, no clock, no randomness; the same rows give the same text. Imports nothing but
- * its own geometry helpers, so the core gains no dependency.
+ * Pure: no I/O, no clock, no randomness; the same rows give the same text. Every loop over the
+ * geometry is charged to a work meter BEFORE it runs, and a floor that would exceed
+ * {@link MAX_WORK} is skipped by name. Imports nothing but its own helpers, so the core gains no
+ * dependency.
  */
 
 import {
@@ -45,9 +55,21 @@ import {
   sub,
   unit,
 } from "./geom.js";
+import {
+  MAX_PLAN_ENTITIES,
+  MAX_PLAN_POLYGONS,
+  MAX_PLAN_VERTICES,
+  type SourceInfo,
+  type SourceRow,
+  readWkt,
+  safeName,
+  sourceHeader,
+} from "./table.js";
+
+export * from "./table.js";
 
 /** Bumped whenever the emitted text can change for the same rows. */
-export const CONVERTER_VERSION = "msd-arch/1";
+export const CONVERTER_VERSION = "msd-arch/2";
 
 // ---------------------------------------------------------------------------
 // Tolerances, all in millimetres. Counts and lengths only: never time.
@@ -63,6 +85,14 @@ const MAX_BARE_GAP_MM = 100;
 const SNAP_MM = 3;
 /** A wall thinner than this after measuring is treated as no wall. */
 const MIN_WALL_MM = 30;
+/** An edge is never cut into a piece shorter than this. */
+const MIN_PIECE_MM = 20;
+/**
+ * A stretch of an edge at most this long is not measured on its own: it takes the value of the
+ * stretches either side. Where two walls meet, what a line across the edge passes through says
+ * nothing about the wall along the edge.
+ */
+const MIN_STRETCH_MM = 150;
 /** A room smaller than this is a sliver of bad data. */
 const MIN_ROOM_M2 = 0.05;
 /** An opening narrower than this is dropped. */
@@ -73,11 +103,13 @@ const OPENING_REACH_MM = 100;
 const ORIGIN_MARGIN_MM = 1000;
 /** The largest plan extent accepted (2 km): beyond it the units are not metres. */
 const MAX_EXTENT_MM = 2_000_000;
-/** The most vertices one room ring may carry (the simple-ring check is quadratic in it). */
-export const MAX_RING_VERTICES = 2_000;
-/** The most entities one plan may carry (edge-to-edge work is quadratic in it). */
-export const MAX_PLAN_ENTITIES = 5_000;
-/** Fractions along an edge where its wall is measured. */
+/**
+ * The most work one floor may cost, in charged steps (one step is one vertex or edge looked at
+ * by one loop). The largest regular floor the entity cap admits (992 rooms, 4,962 rows) costs
+ * 406 million; a floor built to be slow reaches the limit and is skipped as `work_limit`.
+ */
+export const MAX_WORK = 600_000_000;
+/** Fractions along a chord where its wall is measured. */
 const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** An arc is recovered from at least this many consecutive chords. */
 const ARC_MIN_CHORDS = 4;
@@ -89,218 +121,6 @@ const ARC_MIN_TURN = (0.5 * Math.PI) / 180;
 const ARC_CHORD_RATIO = 3;
 /** One emitted arc sweeps at most this much, so `major` is never needed (170°). */
 const ARC_MAX_SWEEP = (170 * Math.PI) / 180;
-
-// ---------------------------------------------------------------------------
-// CSV
-// ---------------------------------------------------------------------------
-
-/**
- * Incremental RFC 4180 reader: feed it text in any chunking, it calls back once per record.
- * Quoted fields may hold commas, quotes (doubled) and line breaks.
- */
-export class CsvReader {
-  private field = "";
-  private row: string[] = [];
-  private quoted = false;
-  private quotePending = false;
-  private started = false;
-  constructor(private readonly onRow: (row: string[]) => void) {}
-
-  push(chunk: string): void {
-    for (let i = 0; i < chunk.length; i++) {
-      const c = chunk[i];
-      if (this.quoted) {
-        if (this.quotePending) {
-          this.quotePending = false;
-          if (c === '"') {
-            this.field += '"';
-            continue;
-          }
-          this.quoted = false; // the quote closed the field; `c` is handled below
-        } else if (c === '"') {
-          this.quotePending = true;
-          continue;
-        } else {
-          this.field += c;
-          continue;
-        }
-      }
-      if (c === '"' && this.field === "") {
-        this.quoted = true;
-        this.started = true;
-      } else if (c === ",") {
-        this.row.push(this.field);
-        this.field = "";
-        this.started = true;
-      } else if (c === "\n") {
-        this.endRow();
-      } else if (c !== "\r") {
-        this.field += c;
-        this.started = true;
-      }
-    }
-  }
-
-  end(): void {
-    this.quoted = false;
-    this.quotePending = false;
-    this.endRow();
-  }
-
-  private endRow(): void {
-    if (!this.started && this.field === "" && this.row.length === 0) return; // blank line
-    this.row.push(this.field);
-    this.onRow(this.row);
-    this.row = [];
-    this.field = "";
-    this.started = false;
-  }
-}
-
-/** One entity row, reduced to what the converter reads. */
-export interface SourceRow {
-  type: string;
-  subtype: string;
-  wkt: string;
-}
-
-/** Column positions resolved from a header row. `error` names what is missing. */
-export interface Columns {
-  plan: number;
-  type: number;
-  subtype: number;
-  roomtype: number;
-  geom: number;
-  error?: string;
-}
-
-/**
- * Find the columns by name. The geometry column is `geom` in Modified Swiss Dwellings and
- * `geometry` in Swiss Dwellings; a floor is `floor_id`, else `plan_id`.
- */
-export function resolveColumns(header: readonly string[], groupBy?: string): Columns {
-  const names = header.map((h) => h.trim().toLowerCase());
-  const find = (...want: string[]): number => {
-    for (const w of want) {
-      const i = names.indexOf(w);
-      if (i >= 0) return i;
-    }
-    return -1;
-  };
-  const cols: Columns = {
-    plan: groupBy ? find(groupBy.toLowerCase()) : find("floor_id", "plan_id"),
-    type: find("entity_type"),
-    subtype: find("entity_subtype"),
-    roomtype: find("roomtype"),
-    geom: find("geom", "geometry"),
-  };
-  const missing = [
-    cols.plan < 0 ? (groupBy ?? "floor_id|plan_id") : "",
-    cols.type < 0 ? "entity_type" : "",
-    cols.subtype < 0 && cols.roomtype < 0 ? "entity_subtype|roomtype" : "",
-    cols.geom < 0 ? "geom|geometry" : "",
-  ].filter(Boolean);
-  if (missing.length > 0) cols.error = `missing column: ${missing.join(", ")}`;
-  return cols;
-}
-
-/**
- * Group a whole table held in memory by floor. For a file too large to hold as one string, feed
- * {@link CsvReader} in chunks and call {@link resolveColumns} on its first record (the CLI does).
- */
-export function groupRows(text: string, groupBy?: string): { plans: Map<string, SourceRow[]>; error?: string } {
-  const plans = new Map<string, SourceRow[]>();
-  let cols: Columns | null = null;
-  const reader = new CsvReader((row) => {
-    if (cols === null) {
-      cols = resolveColumns(row, groupBy);
-      return;
-    }
-    if (cols.error) return;
-    addRow(plans, cols, row);
-  });
-  reader.push(text);
-  reader.end();
-  const resolved = cols as Columns | null;
-  if (resolved === null) return { plans, error: "empty table" };
-  return resolved.error ? { plans, error: resolved.error } : { plans };
-}
-
-/** File one record under its floor. A record with no floor id is filed under `""`. */
-export function addRow(plans: Map<string, SourceRow[]>, cols: Columns, row: readonly string[]): void {
-  const id = (row[cols.plan] ?? "").trim();
-  const sub = (row[cols.subtype] ?? "").trim() || (cols.roomtype >= 0 ? (row[cols.roomtype] ?? "").trim() : "");
-  const list = plans.get(id);
-  const entry: SourceRow = {
-    type: (row[cols.type] ?? "").trim().toLowerCase(),
-    subtype: sub.toUpperCase().replaceAll(" ", "_"),
-    wkt: row[cols.geom] ?? "",
-  };
-  if (list) list.push(entry);
-  else plans.set(id, [entry]);
-}
-
-// ---------------------------------------------------------------------------
-// WKT
-// ---------------------------------------------------------------------------
-
-/**
- * Parse `POLYGON` / `MULTIPOLYGON` text into polygons, each a list of rings (outer first) in
- * source units. Returns null for anything else: empty geometry, another type, an unbalanced
- * bracket, a non-finite number.
- */
-export function parseWkt(text: string): Pt[][][] | null {
-  const m = /^\s*(MULTI)?POLYGON\s*(?:ZM|Z|M)?\s*(\(.*\))\s*$/is.exec(text);
-  if (!m) return null;
-  const multi = Boolean(m[1]);
-  const body = m[2]!;
-  let i = 0;
-  const ws = (): void => {
-    while (i < body.length && /\s/.test(body[i]!)) i++;
-  };
-  const ring = (): Pt[] | null => {
-    ws();
-    if (body[i] !== "(") return null;
-    i++;
-    const pts: Pt[] = [];
-    for (;;) {
-      const end = body.indexOf(")", i);
-      const comma = body.indexOf(",", i);
-      const stop = comma >= 0 && comma < end ? comma : end;
-      if (stop < 0) return null;
-      const nums = body.slice(i, stop).trim().split(/\s+/).map(Number);
-      if (nums.length < 2 || !Number.isFinite(nums[0]) || !Number.isFinite(nums[1])) return null;
-      pts.push({ x: nums[0]!, y: nums[1]! });
-      i = stop + 1;
-      if (stop === end) return pts;
-    }
-  };
-  const list = <T>(item: () => T | null): T[] | null => {
-    ws();
-    if (body[i] !== "(") return null;
-    i++;
-    const out: T[] = [];
-    for (;;) {
-      const v = item();
-      if (v === null) return null;
-      out.push(v);
-      ws();
-      if (body[i] === ",") {
-        i++;
-        continue;
-      }
-      if (body[i] === ")") {
-        i++;
-        return out;
-      }
-      return null;
-    }
-  };
-  const polys = multi ? list(() => list(ring)) : [list(ring)];
-  if (polys === null || polys.some((p) => p === null)) return null;
-  ws();
-  return i === body.length ? (polys as Pt[][][]) : null;
-}
 
 // ---------------------------------------------------------------------------
 // Subtype mapping
@@ -354,19 +174,40 @@ export const AREA_MAP: Readonly<Record<string, AreaMap>> = Object.freeze({
 
 const DOOR_SUBTYPES = new Set(["DOOR", "ENTRANCE_DOOR"]);
 const WALL_SUBTYPES = new Set(["WALL"]);
+const isRoomRow = (row: SourceRow): boolean =>
+  row.type === "area" && (AREA_MAP[row.subtype]?.kind ?? "room") === "room";
 
 // ---------------------------------------------------------------------------
 // Result
 // ---------------------------------------------------------------------------
 
-/** Facts read from the SOURCE geometry alone, by code that shares nothing with the conversion. */
+/** A room row of the table that no room of the output stands for. */
+export interface DroppedRoom {
+  /** 0-based position among the floor's rows. */
+  row: number;
+  subtype: string;
+  reason: string;
+}
+
+/**
+ * What the table says about a floor, for comparing with the output.
+ *
+ * `room_rows`, `door_rows` and `window_rows` are counted from the RAW rows before any geometry
+ * is read, so a row the converter cannot use still counts. `rooms`, `door_pairs` and
+ * `wall_pairs` cover only the rooms the converter kept: they share its parsing, unit change and
+ * ring cleaning, and differ from it in reading adjacency off the clear-floor rings as drawn
+ * (`sourceFacts`), never off the centreline rings or the emitted walls.
+ */
 export interface SourceFacts {
+  room_rows: number;
+  door_rows: number;
+  window_rows: number;
   rooms: { id: string; subtype: string; area_m2: number }[];
+  dropped_rooms: DroppedRoom[];
   /** Sorted `a|b` pairs of rooms a door joins; `exterior` stands for no room. */
   door_pairs: string[];
   /** Sorted `a|b` pairs of rooms that face each other across at most one wall. */
   wall_pairs: string[];
-  windows: number;
 }
 
 export interface Conversion {
@@ -375,11 +216,13 @@ export interface Conversion {
   arch: string | null;
   /** Why the floor was skipped. */
   skipped?: string;
-  /** Every change the conversion made to the source, by name → count. */
+  /** Every counted change the conversion made to the source, by name → count. */
   issues: Record<string, number>;
   /** Source entities that have no counterpart in the output, by name → count. */
   left_out: Record<string, number>;
   source: SourceFacts;
+  /** Charged steps this floor cost (see {@link MAX_WORK}). */
+  work: number;
 }
 
 interface Area {
@@ -390,6 +233,13 @@ interface Area {
   net: Ring;
   /** The centreline ring. */
   ring: Ring;
+}
+
+/** A source polygon with its holes. */
+interface Poly {
+  outer: Ring;
+  holes: Ring[];
+  box: Box;
 }
 
 interface Run {
@@ -406,45 +256,101 @@ interface Run {
   arc?: { radius: number; cw: boolean; centre: Pt; via: Pt[] };
 }
 
+/** One stretch of an edge and the value measured on it. */
+interface Stretch {
+  s0: number;
+  s1: number;
+  v: number;
+}
+
+const WORK_LIMIT = Symbol("work limit");
+
 // ---------------------------------------------------------------------------
 // Conversion
 // ---------------------------------------------------------------------------
 
-/** Convert one floor. Never throws on bad rows: it reports them. */
-export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion {
+/** Convert one floor. Never throws on bad rows: it reports them. `source` is copied into the plan. */
+export function convertPlan(id: string, rows: readonly SourceRow[], source: SourceInfo): Conversion {
   const issues: Record<string, number> = {};
   const leftOut: Record<string, number> = {};
-  const note = (bag: Record<string, number>, key: string, n = 1): void => {
-    bag[key] = (bag[key] ?? 0) + n;
+  const facts: SourceFacts = {
+    room_rows: 0,
+    door_rows: 0,
+    window_rows: 0,
+    rooms: [],
+    dropped_rooms: [],
+    door_pairs: [],
+    wall_pairs: [],
   };
-  const empty: SourceFacts = { rooms: [], door_pairs: [], wall_pairs: [], windows: 0 };
+  const meter = { used: 0 };
+  const charge = (n: number): void => {
+    meter.used += n;
+    if (meter.used > MAX_WORK) throw WORK_LIMIT;
+  };
   const skip = (reason: string): Conversion => ({
     id,
     arch: null,
     skipped: reason,
     issues,
     left_out: leftOut,
-    source: empty,
+    source: facts,
+    work: meter.used,
   });
   if (id === "") return skip("no_floor_id");
   if (rows.length > MAX_PLAN_ENTITIES) return skip("too_many_entities");
+  // Counted from the rows as they came, before any geometry is read.
+  for (const row of rows) {
+    if (isRoomRow(row)) facts.room_rows++;
+    else if (row.type === "opening" && DOOR_SUBTYPES.has(row.subtype)) facts.door_rows++;
+    else if (row.type === "opening" && row.subtype === "WINDOW") facts.window_rows++;
+  }
+  try {
+    const out = convert(id, rows, source, issues, leftOut, facts, charge);
+    return typeof out === "string"
+      ? skip(out)
+      : { id, arch: out.arch, issues, left_out: leftOut, source: facts, work: meter.used };
+  } catch (e) {
+    if (e === WORK_LIMIT) return skip("work_limit");
+    throw e;
+  }
+}
 
-  // 1. Parse every polygon, in source units.
+/** The body of {@link convertPlan}: the plan text, or the reason the floor is skipped. */
+function convert(
+  id: string,
+  rows: readonly SourceRow[],
+  source: SourceInfo,
+  issues: Record<string, number>,
+  leftOut: Record<string, number>,
+  facts: SourceFacts,
+  charge: (n: number) => void,
+): { arch: string } | string {
+  const note = (bag: Record<string, number>, key: string, n = 1): void => {
+    bag[key] = (bag[key] ?? 0) + n;
+  };
+
+  // 1. Parse every polygon, in source units, against the floor's budget.
   interface Raw {
+    index: number;
     row: SourceRow;
     polys: Pt[][][];
   }
   const raw: Raw[] = [];
-  for (const row of rows) {
-    const polys = parseWkt(row.wkt);
-    if (polys === null) {
-      note(issues, "bad_geometry");
+  const budget = { polygons: MAX_PLAN_POLYGONS, vertices: MAX_PLAN_VERTICES };
+  for (let index = 0; index < rows.length; index++) {
+    const row = rows[index]!;
+    charge(1);
+    const read = row.overlong ? ({ error: "geometry_too_long" } as const) : readWkt(row.wkt, budget);
+    if ("error" in read) {
+      if (read.error === "too_many_polygons" || read.error === "too_many_vertices") return read.error;
+      note(issues, read.error);
+      if (isRoomRow(row)) facts.dropped_rooms.push({ row: index, subtype: row.subtype, reason: read.error });
       continue;
     }
-    raw.push({ row, polys });
+    raw.push({ index, row, polys: read.polys });
   }
   const areaRaw = raw.filter((r) => r.row.type === "area");
-  if (areaRaw.length === 0) return skip("no_areas");
+  if (areaRaw.length === 0) return "no_areas";
 
   // 2. Metres, y up → whole millimetres, y down, origin at the areas' top-left corner.
   let minX = Number.POSITIVE_INFINITY;
@@ -462,8 +368,8 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     }
   }
   const extent = Math.max(maxX - minX, maxY - minY) * 1000;
-  if (!(extent > 0)) return skip("no_extent");
-  if (extent > MAX_EXTENT_MM) return skip("out_of_range");
+  if (!(extent > 0)) return "no_extent";
+  if (extent > MAX_EXTENT_MM) return "out_of_range";
   const toPage = (p: Pt): Pt => ({
     x: Math.round((p.x - minX) * 1000) + ORIGIN_MARGIN_MM,
     y: Math.round((maxY - p.y) * 1000) + ORIGIN_MARGIN_MM,
@@ -474,8 +380,6 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
 
   // 3. Areas.
   const areas: Area[] = [];
-  const holes: Ring[] = [];
-  const sourceRooms: SourceFacts["rooms"] = [];
   let roomN = 0;
   let outdoorN = 0;
   let structN = 0;
@@ -484,42 +388,41 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     const known = AREA_MAP[r.row.subtype];
     if (!known) note(issues, "unmapped_subtype");
     const map: AreaMap = known ?? { kind: "room", label: titleCase(r.row.subtype) };
+    const drop = (reason: string): void => {
+      note(issues, reason);
+      if (map.kind === "room") facts.dropped_rooms.push({ row: r.index, subtype: r.row.subtype, reason });
+    };
     for (const poly of r.polys) {
-      if (poly[0]!.length > MAX_RING_VERTICES) {
-        note(issues, "ring_too_long");
-        continue;
-      }
       const net = pageRing(poly[0]!);
+      charge(net.length * net.length);
       if (net.length >= 4 && !isSimple(net)) {
-        note(issues, "self_intersecting_area");
+        drop("self_intersecting_area");
         continue;
       }
       if (net.length < 3 || ringArea(net) / 1e6 < MIN_ROOM_M2) {
-        note(issues, "sliver_area");
+        drop("sliver_area");
         continue;
       }
       let area = ringArea(net);
       for (const h of poly.slice(1)) {
-        const hole = pageRing(h);
-        if (hole.length < 3 || hole.length > MAX_RING_VERTICES) continue;
         // The language's room ring has no hole: the outline is kept and the loss is counted.
+        const hole = pageRing(h);
         note(issues, "hole_dropped");
         note(issues, "hole_dropped_mm2", Math.round(ringArea(hole)));
         area -= ringArea(hole);
-        holes.push(hole);
       }
       const aid = map.kind === "room" ? `r${++roomN}` : map.kind === "outdoor" ? `o${++outdoorN}` : `s${++structN}`;
       areas.push({ id: aid, subtype: r.row.subtype, map, net, ring: net });
       if (map.kind === "room")
-        sourceRooms.push({ id: aid, subtype: r.row.subtype, area_m2: Math.round(area / 1e4) / 100 });
+        facts.rooms.push({ id: aid, subtype: r.row.subtype, area_m2: Math.round(area / 1e4) / 100 });
       else if (map.kind === "structure") note(leftOut, `area_${map.label.toLowerCase()}`);
     }
   }
   const rooms = areas.filter((a) => a.map.kind === "room");
-  if (rooms.length === 0) return skip("no_rooms");
+  if (rooms.length === 0) return "no_rooms";
 
   // 4. Separators and openings.
-  const wallRings: Ring[] = [];
+  const wallPolys: Poly[] = [];
   const columns: Ring[] = [];
   interface OpeningSrc {
     door: boolean;
@@ -529,35 +432,49 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
   for (const r of raw) {
     if (r.row.type === "area") continue;
     for (const poly of r.polys) {
-      if (poly[0]!.length > MAX_RING_VERTICES) {
-        note(issues, "ring_too_long");
-        continue;
-      }
       const ring = pageRing(poly[0]!);
       if (ring.length < 3 || !inReach(ring)) {
         note(issues, "sliver_entity");
         continue;
       }
-      if (r.row.type === "separator" && WALL_SUBTYPES.has(r.row.subtype)) wallRings.push(ring);
-      else if (r.row.type === "separator" && r.row.subtype === "COLUMN") columns.push(ring);
+      if (r.row.type === "separator" && WALL_SUBTYPES.has(r.row.subtype)) {
+        // A wall drawn as an outline with holes (one ring of wall round a room) is solid only between them.
+        const holes = poly
+          .slice(1)
+          .map(pageRing)
+          .filter((h) => h.length >= 3);
+        wallPolys.push({ outer: ring, holes, box: bbox(ring) });
+      } else if (r.row.type === "separator" && r.row.subtype === "COLUMN") columns.push(ring);
       else if (r.row.type === "opening" && (DOOR_SUBTYPES.has(r.row.subtype) || r.row.subtype === "WINDOW"))
         openings.push({ door: r.row.subtype !== "WINDOW", ring });
       else note(leftOut, `${r.row.type || "untyped"}_${r.row.subtype.toLowerCase() || "unnamed"}`);
     }
   }
   // A wall cut at its openings and a wall drawn through them both read as solid here.
-  const solid: Ring[] = [...wallRings, ...openings.map((o) => o.ring)];
-  const solidBoxes = solid.map(bbox);
+  const solid: Poly[] = [...wallPolys, ...openings.map((o) => ({ outer: o.ring, holes: [], box: bbox(o.ring) }))];
 
   /** The solid stretch of the line `o + s·n` that holds `s = at`, or null. */
   const solidAt = (o: Pt, n: Pt, at: number): [number, number] | null => {
     const iv: [number, number][] = [];
-    for (let k = 0; k < solid.length; k++) {
-      const b = solidBoxes[k]!;
-      // The line stays within MAX_WALL_MM of `o` for every stretch that can matter.
+    charge(solid.length);
+    for (const poly of solid) {
+      const b = poly.box;
+      // Every stretch that can matter lies within twice a wall's reach of `o`.
       if (o.x < b.minX - MAX_WALL_MM * 2 || o.x > b.maxX + MAX_WALL_MM * 2) continue;
       if (o.y < b.minY - MAX_WALL_MM * 2 || o.y > b.maxY + MAX_WALL_MM * 2) continue;
-      for (const s of lineInsideRing(o, n, solid[k]!)) iv.push(s);
+      charge(poly.outer.length);
+      let inside = lineInsideRing(o, n, poly.outer);
+      for (const hole of poly.holes) {
+        charge(hole.length);
+        for (const [h0, h1] of lineInsideRing(o, n, hole)) {
+          inside = inside.flatMap(([a, b2]): [number, number][] =>
+            h1 <= a || h0 >= b2
+              ? [[a, b2]]
+              : [...(h0 > a ? [[a, h0] as [number, number]] : []), ...(h1 < b2 ? [[h1, b2] as [number, number]] : [])],
+          );
+        }
+      }
+      for (const s of inside) iv.push(s);
     }
     for (const s of mergeIntervals(iv, 2)) {
       if (s[0] <= at + TOUCH_MM && s[1] >= at - TOUCH_MM) return s;
@@ -565,57 +482,176 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     return null;
   };
 
-  // 5. Push each edge out to the middle of what it faces.
-  const areaBoxes = areas.map((a) => bbox(a.net));
+  /**
+   * Where along the edge p→q what it faces can change: the foot of every nearby vertex, and every
+   * place a nearby outline crosses a line drawn `front` millimetres off the edge. `rings` are the
+   * outlines to read; `near` and `far` bound the off-edge distance (outward positive) of a vertex.
+   */
+  const cutsFor = (
+    p: Pt,
+    q: Pt,
+    rings: readonly { ring: Ring; box: Box }[],
+    near: number,
+    far: number,
+    front: readonly number[],
+  ): number[] => {
+    const l = dist(p, q);
+    if (l < MIN_PIECE_MM * 2) return [];
+    const u = unit(sub(q, p));
+    const out = outward(u);
+    const lo = { x: Math.min(p.x, q.x) - MAX_WALL_MM, y: Math.min(p.y, q.y) - MAX_WALL_MM };
+    const hi = { x: Math.max(p.x, q.x) + MAX_WALL_MM, y: Math.max(p.y, q.y) + MAX_WALL_MM };
+    const found: number[] = [];
+    charge(rings.length);
+    for (const { ring, box } of rings) {
+      if (box.maxX < lo.x || box.minX > hi.x || box.maxY < lo.y || box.minY > hi.y) continue;
+      charge(ring.length * (1 + front.length));
+      for (let k = 0; k < ring.length; k++) {
+        const v = ring[k]!;
+        const w = ring[(k + 1) % ring.length]!;
+        const d = dot(sub(v, p), out);
+        if (d >= near && d <= far) found.push(dot(sub(v, p), u));
+        for (const f of front) {
+          const s = lineHitsSeg(add(p, mul(out, f)), u, v, w);
+          if (s !== null) found.push(s);
+        }
+      }
+    }
+    found.sort((a, b) => a - b);
+    const cuts: number[] = [];
+    for (const s of found) {
+      if (s < MIN_PIECE_MM || s > l - MIN_PIECE_MM) continue;
+      if (cuts.length === 0 || s - cuts[cuts.length - 1]! >= MIN_PIECE_MM) cuts.push(s);
+    }
+    return cuts;
+  };
+
+  /**
+   * Measure the edge p→q stretch by stretch. `measure` reads one point and may answer NaN for
+   * "this point is inside a wall running along the line of sight" (a junction): such a stretch
+   * takes its neighbours' values, half each. Neighbouring stretches that agree are joined.
+   */
+  const stretches = (p: Pt, q: Pt, cuts: readonly number[], measure: (o: Pt) => number): Stretch[] => {
+    const l = dist(p, q);
+    const whole = (): Stretch[] => [
+      { s0: 0, s1: l, v: median(SAMPLES.map((f) => measure(lerp(p, q, f))).map((v) => (Number.isNaN(v) ? 0 : v))) },
+    ];
+    if (cuts.length === 0 || l < MIN_STRETCH_MM * 2) return whole();
+    const bounds = [0, ...cuts, l];
+    const raw2: Stretch[] = [];
+    for (let k = 0; k + 1 < bounds.length; k++) {
+      const s0 = bounds[k]!;
+      const s1 = bounds[k + 1]!;
+      if (s1 - s0 <= MIN_STRETCH_MM) {
+        raw2.push({ s0, s1, v: Number.NaN });
+        continue;
+      }
+      const vals = [0.2, 0.5, 0.8].map((f) => measure(lerp(p, q, (s0 + (s1 - s0) * f) / l)));
+      const mid = median(vals.filter((v) => !Number.isNaN(v)));
+      // The same reading along the whole stretch, or it is not a wall running along this edge.
+      const steady = vals.every((v) => !Number.isNaN(v) && Math.abs(v - mid) <= Math.max(2, mid * 0.02));
+      raw2.push({ s0, s1, v: steady ? mid : Number.NaN });
+    }
+    if (raw2.every((r) => Number.isNaN(r.v))) return whole();
+    const settled: Stretch[] = [];
+    for (let k = 0; k < raw2.length; ) {
+      if (!Number.isNaN(raw2[k]!.v)) {
+        settled.push(raw2[k]!);
+        k++;
+        continue;
+      }
+      let j = k;
+      while (j < raw2.length && Number.isNaN(raw2[j]!.v)) j++;
+      const before = k > 0 ? raw2[k - 1]!.v : Number.NaN;
+      const after = j < raw2.length ? raw2[j]!.v : Number.NaN;
+      const s0 = raw2[k]!.s0;
+      const s1 = raw2[j - 1]!.s1;
+      if (Number.isNaN(before) && Number.isNaN(after)) settled.push({ s0, s1, v: 0 });
+      else if (Number.isNaN(after)) settled.push({ s0, s1, v: before });
+      else if (Number.isNaN(before)) settled.push({ s0, s1, v: after });
+      else settled.push({ s0, s1: (s0 + s1) / 2, v: before }, { s0: (s0 + s1) / 2, s1, v: after });
+      k = j;
+    }
+    const joined: Stretch[] = [];
+    for (const s of settled) {
+      const last = joined[joined.length - 1];
+      if (last && Math.abs(last.v - s.v) <= 1) last.s1 = s.s1;
+      else joined.push({ ...s });
+    }
+    return joined;
+  };
+
+  // 5. Push each stretch of each edge out to the middle of what it faces.
+  const netRings = areas.map((a) => ({ ring: a.net, box: bbox(a.net) }));
+  const solidRings = solid.flatMap((s) => [s.outer, ...s.holes].map((ring) => ({ ring, box: bbox(ring) })));
   for (let ai = 0; ai < areas.length; ai++) {
     const a = areas[ai]!;
     const n = a.net.length;
-    const offsets: number[] = [];
+    const others = [...netRings.filter((_, k) => k !== ai), ...solidRings];
+    const otherAreas = netRings.filter((_, k) => k !== ai);
+    interface Sub {
+      a: Pt;
+      b: Pt;
+      off: number;
+      edge: number;
+    }
+    const subs: Sub[] = [];
     for (let i = 0; i < n; i++) {
       const p = a.net[i]!;
       const q = a.net[(i + 1) % n]!;
+      const l = dist(p, q);
       const out = outward(unit(sub(q, p)));
-      const measured: number[] = [];
-      for (const f of SAMPLES) {
-        const o = lerp(p, q, f);
+      let bareGap = false;
+      const measure = (o: Pt): number => {
         // Nearest face of another area straight ahead.
         let ahead = Number.POSITIVE_INFINITY;
-        for (let bi = 0; bi < areas.length; bi++) {
-          if (bi === ai) continue;
-          const bb = areaBoxes[bi]!;
-          if (o.x < bb.minX - MAX_WALL_MM || o.x > bb.maxX + MAX_WALL_MM) continue;
-          if (o.y < bb.minY - MAX_WALL_MM || o.y > bb.maxY + MAX_WALL_MM) continue;
-          const ring = areas[bi]!.net;
+        charge(otherAreas.length);
+        for (const { ring, box } of otherAreas) {
+          if (o.x < box.minX - MAX_WALL_MM || o.x > box.maxX + MAX_WALL_MM) continue;
+          if (o.y < box.minY - MAX_WALL_MM || o.y > box.maxY + MAX_WALL_MM) continue;
+          charge(ring.length);
           for (let j = 0; j < ring.length; j++) {
             const s = lineHitsSeg(o, out, ring[j]!, ring[(j + 1) % ring.length]!);
             if (s !== null && s > -TOUCH_MM && s < ahead) ahead = Math.max(0, s);
           }
         }
+        if (ahead <= TOUCH_MM) return 0;
         const wall = solidAt(o, out, 0);
         const wallEnd = wall ? wall[1] : 0;
-        if (ahead <= TOUCH_MM) measured.push(0);
-        else if (ahead <= MAX_WALL_MM && wallEnd >= ahead - TOUCH_MM) measured.push(ahead / 2);
-        else if (wallEnd > 0 && wallEnd <= MAX_WALL_MM) measured.push(wallEnd / 2);
-        else if (ahead <= MAX_BARE_GAP_MM) measured.push(ahead / 2);
-        else measured.push(0);
+        if (ahead <= MAX_WALL_MM && wallEnd >= ahead - TOUCH_MM) return ahead / 2;
+        if (wallEnd > 0 && wallEnd <= MAX_WALL_MM) return wallEnd / 2;
+        if (wallEnd > MAX_WALL_MM) return Number.NaN; // looking along a wall: a junction
+        if (ahead <= MAX_BARE_GAP_MM) {
+          bareGap = true;
+          return ahead / 2;
+        }
+        return 0;
+      };
+      const cuts = cutsFor(p, q, others, -TOUCH_MM, MAX_WALL_MM, [TOUCH_MM + 1]);
+      for (const s of stretches(p, q, cuts, measure)) {
+        subs.push({ a: lerp(p, q, l === 0 ? 0 : s.s0 / l), b: lerp(p, q, l === 0 ? 1 : s.s1 / l), off: s.v, edge: i });
       }
-      offsets.push(median(measured));
+      if (bareGap) note(issues, "bare_gap_closed");
     }
     const grown: Ring = [];
-    for (let i = 0; i < n; i++) {
-      const prev = (i - 1 + n) % n;
-      const v = a.net[i]!;
-      const d0 = unit(sub(v, a.net[prev]!));
-      const d1 = unit(sub(a.net[(i + 1) % n]!, v));
-      const p0 = add(a.net[prev]!, mul(outward(d0), offsets[prev]!));
-      const p1 = add(v, mul(outward(d1), offsets[i]!));
+    for (let k = 0; k < subs.length; k++) {
+      const cur = subs[k]!;
+      const prev = subs[(k - 1 + subs.length) % subs.length]!;
+      const v = cur.a;
+      const d0 = unit(sub(prev.b, prev.a));
+      const d1 = unit(sub(cur.b, cur.a));
+      if (prev.edge === cur.edge && subs.length > 1 && k > 0) {
+        // Two stretches of one edge: step from one offset to the other at the cut.
+        grown.push(add(v, mul(outward(d1), prev.off)), add(v, mul(outward(d1), cur.off)));
+        continue;
+      }
+      const p0 = add(prev.a, mul(outward(d0), prev.off));
+      const p1 = add(v, mul(outward(d1), cur.off));
       const hit = lineLine(p0, d0, p1, d1);
-      const limit = 3 * Math.max(offsets[prev]!, offsets[i]!) + 1;
+      const limit = 3 * Math.max(prev.off, cur.off) + 1;
       // A needle-sharp corner would throw the mitre far away: move the vertex by both offsets instead.
       grown.push(
-        hit && dist(hit, v) <= limit
-          ? hit
-          : add(v, add(mul(outward(d0), offsets[prev]!), mul(outward(d1), offsets[i]!))),
+        hit && dist(hit, v) <= limit ? hit : add(v, add(mul(outward(d0), prev.off), mul(outward(d1), cur.off))),
       );
     }
     a.ring = grown.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
@@ -626,6 +662,7 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
   const snapY = snapper(areas.flatMap((a) => a.ring.map((p) => p.y)));
   for (const a of areas) {
     const ring = orient(cleanRing(a.ring.map((p) => ({ x: snapX(p.x), y: snapY(p.y) }))));
+    charge(ring.length * ring.length);
     if (ring.length >= 3 && isSimple(ring)) a.ring = ring;
     else {
       note(issues, "centreline_failed");
@@ -647,11 +684,13 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
       const l = dist(p, q);
       const u = unit(sub(q, p));
       const on: { s: number; v: Pt }[] = [];
+      charge(areas.length);
       for (let bi = 0; bi < areas.length; bi++) {
         if (bi === ai) continue;
         const bb = cornerBoxes[bi]!;
         if (Math.max(p.x, q.x) < bb.minX - SNAP_MM || Math.min(p.x, q.x) > bb.maxX + SNAP_MM) continue;
         if (Math.max(p.y, q.y) < bb.minY - SNAP_MM || Math.min(p.y, q.y) > bb.maxY + SNAP_MM) continue;
+        charge(corners[bi]!.length);
         for (const v of corners[bi]!) {
           const s = dot(sub(v, p), u);
           const off = cross(sub(q, p), sub(v, p));
@@ -665,39 +704,51 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
         if (dist(out[out.length - 1]!, o.v) > 0) out.push(o.v);
       }
     }
-    if (out.length !== ring.length && isSimple(out)) areas[ai]!.ring = out;
+    if (out.length !== ring.length) {
+      charge(out.length * out.length);
+      if (isSimple(out)) areas[ai]!.ring = out;
+    }
   }
 
-  // 7. Read the walls back off the finished rings.
+  // 7. Read the walls back off the finished rings, stretch by stretch.
   const roomBoxes = rooms.map((r) => bbox(r.ring));
-  const insideRoom = (p: Pt): boolean =>
-    rooms.some((r, k) => {
+  const insideRoom = (p: Pt): boolean => {
+    charge(rooms.length);
+    return rooms.some((r, k) => {
       const b = roomBoxes[k]!;
-      return p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY && pointInRing(p, r.ring);
+      if (p.x < b.minX || p.x > b.maxX || p.y < b.minY || p.y > b.maxY) return false;
+      charge(r.ring.length);
+      return pointInRing(p, r.ring);
     });
-  const measureEdge = (p: Pt, q: Pt): { thickness: number; category: Run["category"] } => {
-    const out = outward(unit(sub(q, p)));
-    const widths: number[] = [];
-    for (const f of SAMPLES) {
-      const s = solidAt(lerp(p, q, f), out, 0);
-      const w = s ? s[1] - s[0] : 0;
-      widths.push(w > MAX_WALL_MM * 1.5 ? 0 : w);
-    }
-    const w = median(widths);
-    const thickness = w < MIN_WALL_MM ? 0 : Math.max(50, Math.round(w / 10) * 10);
-    const mid = lerp(p, q, 0.5);
+  };
+  /** The wall's thickness across the centreline at `o`; NaN inside a wall that runs across the edge. */
+  const thicknessAt = (o: Pt, out: Pt): number => {
+    const s = solidAt(o, out, 0);
+    const w = s ? s[1] - s[0] : 0;
+    if (w > MAX_WALL_MM) return Number.NaN;
+    // A wall along this edge is centred on it; anything lopsided is another wall crossing here.
+    if (s && Math.abs(s[0] + s[1]) > Math.max(20, w * 0.15)) return Number.NaN;
+    return w < MIN_WALL_MM ? 0 : Math.max(50, Math.round(w / 10) * 10);
+  };
+  const categoryAt = (mid: Pt, out: Pt, thickness: number): Run["category"] => {
     const reach = thickness / 2 + 40;
-    const both = insideRoom(add(mid, mul(out, reach))) && insideRoom(add(mid, mul(out, -reach)));
-    return { thickness, category: both ? "partition" : "exterior" };
+    return insideRoom(add(mid, mul(out, reach))) && insideRoom(add(mid, mul(out, -reach))) ? "partition" : "exterior";
+  };
+  const chordThickness = (p: Pt, q: Pt): number => {
+    const out = outward(unit(sub(q, p)));
+    return median(SAMPLES.map((f) => thicknessAt(lerp(p, q, f), out)).map((v) => (Number.isNaN(v) ? 0 : v)));
   };
 
+  const finalRings = areas.map((a) => ({ ring: a.ring, box: bbox(a.ring) }));
   const straight: Run[] = [];
   const curved: Run[] = [];
   const roomText: string[] = [];
   const outdoorText: string[] = [];
-  for (const a of areas) {
-    const pieces = findArcs(a.ring);
+  for (let ai = 0; ai < areas.length; ai++) {
+    const a = areas[ai]!;
+    const pieces = findArcs(a.ring, charge);
     const n = a.ring.length;
+    const others = [...finalRings.filter((_, k) => k !== ai), ...solidRings];
     // Start the listing where no arc is under way, so only the last clause can close the ring.
     const first = pieces.find((pc) => pc.arc === undefined)?.from ?? pieces[0]!.from;
     const order = [...pieces.filter((pc) => pc.from >= first), ...pieces.filter((pc) => pc.from < first)];
@@ -709,25 +760,51 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
       const closing = pc.to % n === first;
       if (pc.arc) {
         words.push(`arc ${pt(to)} radius ${pc.arc.radius} ${pc.arc.cw ? "cw" : "ccw"}`);
+        if (a.map.kind === "room" && lastCurve !== pc.arc.curve) note(issues, "arc_recovered");
         const widths: number[] = [];
-        for (let k = pc.from; k < pc.to; k++) widths.push(measureEdge(a.ring[k % n]!, a.ring[(k + 1) % n]!).thickness);
+        for (let k = pc.from; k < pc.to; k++) widths.push(chordThickness(a.ring[k % n]!, a.ring[(k + 1) % n]!));
         const thickness = median(widths);
         const midK = Math.floor((pc.from + pc.to) / 2);
-        const { category } = measureEdge(a.ring[midK % n]!, a.ring[(midK + 1) % n]!);
+        const m0 = a.ring[midK % n]!;
+        const m1 = a.ring[(midK + 1) % n]!;
+        const category = categoryAt(lerp(m0, m1, 0.5), outward(unit(sub(m1, m0))), thickness);
         // The parts of one curve (cut so none needs `major`) are one wall, so an opening may sit on a cut.
-        const last = curved[curved.length - 1]!;
+        const last = curved[curved.length - 1];
+        const sameCurve = lastCurve === pc.arc.curve;
+        lastCurve = pc.arc.curve;
         if (thickness === 0) continue;
-        if (last?.arc && lastCurve === pc.arc.curve && last.b === from && last.thickness === thickness) {
+        if (last?.arc && sameCurve && last.b === from && last.thickness === thickness) {
           last.arc.via.push(from);
           last.b = to;
         } else {
           curved.push({ a: from, b: to, thickness, category, arc: { ...pc.arc, via: [] } });
         }
-        lastCurve = pc.arc.curve;
       } else {
-        if (!closing) words.push(pt(to));
-        const m = measureEdge(from, to);
-        if (m.thickness > 0) straight.push({ a: from, b: to, ...m });
+        lastCurve = -1;
+        const l = dist(from, to);
+        const u = unit(sub(to, from));
+        const out = outward(u);
+        const cuts = cutsFor(from, to, others, -MAX_WALL_MM, MAX_WALL_MM, [MIN_WALL_MM, -MIN_WALL_MM]);
+        const parts = stretches(from, to, cuts, (o) => thicknessAt(o, out));
+        let start = from;
+        for (let k = 0; k < parts.length; k++) {
+          const part = parts[k]!;
+          const lastPart = k === parts.length - 1;
+          const cut = lerp(from, to, l === 0 ? 1 : part.s1 / l);
+          const end = lastPart ? to : { x: Math.round(cut.x), y: Math.round(cut.y) };
+          if (!lastPart && (dist(end, start) < 1 || dist(end, to) < 1)) continue;
+          if (part.v > 0)
+            straight.push({
+              a: start,
+              b: end,
+              thickness: part.v,
+              category: categoryAt(lerp(start, end, 0.5), out, part.v),
+            });
+          start = end;
+        }
+        if (!closing) {
+          words.push(pt(to));
+        }
       }
     }
     if (a.map.kind === "room") {
@@ -754,24 +831,69 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     }
   }
 
+  // 8. A wall polygon no room edge runs along (a spur into a room, a wall out in the open): a
+  // plain rectangle is written from its own outline; any other shape is left out by name.
+  const onEdges: Run[] = [...straight, ...curved];
+  const runBoxes = onEdges.map((r) => {
+    const b = bbox(r.arc ? [r.a, r.b, ...r.arc.via] : [r.a, r.b]);
+    const pad = r.thickness + 20 + (r.arc ? r.arc.radius : 0);
+    return { minX: b.minX - pad, maxX: b.maxX + pad, minY: b.minY - pad, maxY: b.maxY + pad };
+  });
+  const covered = (v: Pt): boolean => {
+    charge(onEdges.length);
+    return onEdges.some((r, k) => {
+      const b = runBoxes[k]!;
+      if (v.x < b.minX || v.x > b.maxX || v.y < b.minY || v.y > b.maxY) return false;
+      return distToRun(v, r) <= r.thickness * 0.75 + 20;
+    });
+  };
+  for (const poly of wallPolys) {
+    if ([poly.outer, ...poly.holes].every((ring) => ring.every(covered))) continue;
+    const r = poly.outer;
+    const e0 = r.length === 4 ? dist(r[0]!, r[1]!) : 0;
+    const e1 = r.length === 4 ? dist(r[1]!, r[2]!) : 0;
+    const thickness = Math.max(50, Math.round(Math.min(e0, e1) / 10) * 10);
+    if (poly.holes.length > 0 || r.length !== 4 || ringArea(r) < e0 * e1 * 0.98 || Math.min(e0, e1) < MIN_WALL_MM) {
+      note(leftOut, "wall_not_on_room_edge");
+      continue;
+    }
+    // The centreline joins the middles of the two short sides.
+    const k = e0 <= e1 ? 0 : 1;
+    let a = lerp(r[k]!, r[k + 1]!, 0.5);
+    let b = lerp(r[(k + 2) % 4]!, r[(k + 3) % 4]!, 0.5);
+    // An end that stops at the face of a wall already written runs on to that wall's centreline.
+    const meet = (end: Pt, other: Pt): Pt => {
+      const d = unit(sub(end, other));
+      charge(straight.length);
+      for (const run of straight) {
+        if (distPointSeg(end, run.a, run.b) > run.thickness / 2 + TOUCH_MM) continue;
+        const hit = lineLine(end, d, run.a, sub(run.b, run.a));
+        if (hit && dist(hit, end) <= run.thickness && distPointSeg(hit, run.a, run.b) <= 1) return hit;
+      }
+      return end;
+    };
+    [a, b] = [meet(a, b), meet(b, a)];
+    a = { x: Math.round(a.x), y: Math.round(a.y) };
+    b = { x: Math.round(b.x), y: Math.round(b.y) };
+    if (dist(a, b) < MIN_PIECE_MM) {
+      note(leftOut, "wall_not_on_room_edge");
+      continue;
+    }
+    note(issues, "wall_off_room_edge_kept");
+    straight.push({ a, b, thickness, category: categoryAt(lerp(a, b, 0.5), outward(unit(sub(b, a))), thickness) });
+  }
+
   const walls: (Run & { id: string; taken: [number, number][] })[] = [
-    ...mergeCollinear(straight),
+    ...mergeCollinear(straight, charge),
     ...dedupeArcs(curved),
   ].map((w, i) => ({ ...w, id: `w${i + 1}`, taken: [] }));
-  // Source wall polygons no finished edge runs along (free-standing or outside every room).
-  let orphanWalls = 0;
-  for (const ring of wallRings) {
-    const c = centroid(ring);
-    const near = walls.some((w) => distToRun(c, w) <= Math.max(w.thickness, 300) + maxRadius(ring, c));
-    if (!near) orphanWalls++;
-  }
-  if (orphanWalls > 0) note(leftOut, "wall_away_from_rooms", orphanWalls);
 
-  // 8. Host each opening on the wall it sits in.
+  // 9. Host each opening on the wall it sits in.
   const openingText: string[] = [];
   for (const o of openings) {
     const c = centroid(o.ring);
     let best: { wall: (typeof walls)[number]; d: number } | null = null;
+    charge(walls.length);
     for (const w of walls) {
       const d = distToRun(c, w);
       if (d <= w.thickness / 2 + OPENING_REACH_MM && (best === null || d < best.d)) best = { wall: w, d };
@@ -815,11 +937,11 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     }
     const clamped = Math.min(Math.max(from, width / 2), runLength - width / 2);
     if (Math.abs(clamped - from) > 1) {
-      note(issues, `${what}_moved_onto_wall`);
       if (w.arc) {
         note(issues, `${what}_off_wall`);
         continue;
       }
+      note(issues, `${what}_moved_onto_wall`);
       at = alongRun(w, clamped);
       from = clamped;
     }
@@ -831,7 +953,7 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     openingText.push(`  ${what} at ${pt({ x: Math.round(at.x), y: Math.round(at.y) })} width ${width} wall ${w.id}`);
   }
 
-  // 9. Columns: the language draws an axis-aligned rectangle and nothing else.
+  // 10. Columns: the language draws an axis-aligned rectangle and nothing else.
   const columnText: string[] = [];
   for (const ring of columns) {
     const b = bbox(ring);
@@ -848,9 +970,10 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     return `  wall id=${w.id} ${w.category} thickness ${w.thickness} { ${body} }`;
   });
 
+  sourceFacts(areas, openings, facts, charge);
+  facts.dropped_rooms.sort((p, q) => p.row - q.row);
   const arch = [
-    `# Converted from open floor-plan data by ${CONVERTER_VERSION}. A conversion, not a survey:`,
-    "# rooms run to wall centrelines; entities the language has no form for were left out.",
+    ...sourceHeader(source, CONVERTER_VERSION),
     `plan "Floor ${safeName(id)}" {`,
     "  units mm",
     ...roomText,
@@ -861,18 +984,11 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     "}",
     "",
   ].join("\n");
-
-  return {
-    id,
-    arch,
-    issues,
-    left_out: leftOut,
-    source: sourceFacts(areas, sourceRooms, openings),
-  };
+  return { arch };
 }
 
 // ---------------------------------------------------------------------------
-// Facts from the source alone (shares no step with the conversion above)
+// Adjacency read from the source's own clear-floor rings
 // ---------------------------------------------------------------------------
 
 /** A door within this distance of a room's clear floor opens onto it. */
@@ -880,11 +996,17 @@ const DOOR_TOUCH_MM = 250;
 /** Two facing edges must overlap by this much to count as sharing a wall. */
 const FACING_OVERLAP_MM = 300;
 
+/**
+ * Fill in `door_pairs` and `wall_pairs` from the clear-floor rings as the source drew them. It
+ * reads the rooms the conversion kept (same parsing and cleaning) and none of its later steps:
+ * not the centreline rings, not the walls, not where an opening was hosted.
+ */
 function sourceFacts(
   areas: readonly Area[],
-  rooms: SourceFacts["rooms"],
   openings: readonly { door: boolean; ring: Ring }[],
-): SourceFacts {
+  facts: SourceFacts,
+  charge: (n: number) => void,
+): void {
   const rs = areas.filter((a) => a.map.kind === "room");
   const boxes = rs.map((r) => bbox(r.net));
   const apart = (a: Box, b: Box, gap: number): boolean =>
@@ -893,9 +1015,13 @@ function sourceFacts(
   for (const o of openings) {
     if (!o.door) continue;
     const ob = bbox(o.ring);
+    charge(rs.length);
     const near = rs
       .filter((_, k) => !apart(ob, boxes[k]!, DOOR_TOUCH_MM))
-      .map((r) => ({ id: r.id, d: ringDistance(o.ring, r.net) }))
+      .map((r) => {
+        charge(o.ring.length * r.net.length);
+        return { id: r.id, d: ringDistance(o.ring, r.net) };
+      })
       .filter((x) => x.d <= DOOR_TOUCH_MM)
       .sort((p, q) => p.d - q.d || (p.id < q.id ? -1 : 1));
     if (near.length === 0) continue;
@@ -903,17 +1029,15 @@ function sourceFacts(
   }
   const wallPairs = new Set<string>();
   for (let i = 0; i < rs.length; i++) {
+    charge(rs.length - i);
     for (let j = i + 1; j < rs.length; j++) {
-      if (!apart(boxes[i]!, boxes[j]!, MAX_WALL_MM) && facing(rs[i]!.net, rs[j]!.net))
-        wallPairs.add(pairKey(rs[i]!.id, rs[j]!.id));
+      if (apart(boxes[i]!, boxes[j]!, MAX_WALL_MM)) continue;
+      charge(rs[i]!.net.length * rs[j]!.net.length);
+      if (facing(rs[i]!.net, rs[j]!.net)) wallPairs.add(pairKey(rs[i]!.id, rs[j]!.id));
     }
   }
-  return {
-    rooms,
-    door_pairs: [...doorPairs].sort(),
-    wall_pairs: [...wallPairs].sort(),
-    windows: openings.filter((o) => !o.door).length,
-  };
+  facts.door_pairs = [...doorPairs].sort();
+  facts.wall_pairs = [...wallPairs].sort();
 }
 
 /** Two rings have a pair of opposed parallel edges within a wall's width that overlap. */
@@ -953,11 +1077,6 @@ function titleCase(subtype: string): string {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
   return words === "" ? "Room" : words[0]!.toUpperCase() + words.slice(1);
-}
-
-/** A floor id reduced to what a plan title may carry. */
-function safeName(id: string): string {
-  return id.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 64) || "unnamed";
 }
 
 interface Box {
@@ -1000,8 +1119,6 @@ function centroid(ring: Ring): Pt {
   }
   return { x: x / (3 * a), y: y / (3 * a) };
 }
-
-const maxRadius = (ring: Ring, c: Pt): number => Math.max(...ring.map((p) => dist(p, c)));
 
 /** Extent of a ring measured along a unit direction. */
 function spanAlong(ring: Ring, u: Pt): number {
@@ -1078,7 +1195,7 @@ interface Piece {
  * by similar amounts, with every vertex on one circle, is written as an arc (cut so no arc
  * sweeps more than {@link ARC_MAX_SWEEP}).
  */
-export function findArcs(ring: Ring): Piece[] {
+export function findArcs(ring: Ring, charge: (n: number) => void = () => {}): Piece[] {
   const n = ring.length;
   const turnAt = (i: number): number => {
     const a = ring[(i - 1 + n) % n]!;
@@ -1122,6 +1239,7 @@ export function findArcs(ring: Ring): Piece[] {
     let made = false;
     // One retry a chord shorter: the last chord may be a straight edge of a similar length.
     for (let tries = 0; tries < 2 && !made && j - i >= ARC_MIN_CHORDS; tries++, j--) {
+      charge(j - i + 1);
       const fit = fitCircle(ring, i, j);
       if (fit) {
         const total = fit.sweep;
@@ -1186,7 +1304,7 @@ function fitCircle(ring: Ring, i: number, j: number): { centre: Pt; radius: numb
 }
 
 /** Join wall runs that lie on one line and overlap, or touch with the same thickness and category. */
-function mergeCollinear(runs: Run[]): Run[] {
+function mergeCollinear(runs: Run[], charge: (n: number) => void): Run[] {
   interface Line {
     o: Pt;
     u: Pt;
@@ -1224,6 +1342,7 @@ function mergeCollinear(runs: Run[]): Run[] {
     .sort((p, q) => q.l - p.l || p.i - q.i)
     .map((x) => x.run);
   for (const run of byLength) {
+    charge(lines.length);
     let u = unit(sub(run.b, run.a));
     if (u.x < -1e-9 || (Math.abs(u.x) <= 1e-9 && u.y < 0)) u = mul(u, -1);
     let line = lines.find(
