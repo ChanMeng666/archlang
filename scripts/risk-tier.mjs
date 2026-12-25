@@ -33,7 +33,7 @@ export const RULES = [
   ],
   [
     "high",
-    /^scripts\/(ci-proven|merge-train|main-red|release-ship|sync-main|sync-pr|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
+    /^scripts\/(ci-proven|early-tests|merge-train|new-guards|main-red|release-ship|sync-main|sync-pr|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
     "merge machinery",
   ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],

@@ -31,7 +31,7 @@
  * `--only <substring>` (repeatable: only files whose path contains one), `--jobs <n>` (default 1: worker
  * processes, files balanced by `test/.durations.json`; one heavy process at a time is the local rule, so
  * raise it only on an idle machine), `--root <dir>` (the tree to read, default this checkout; the tests use
- * it). Exit: 0 nothing moved or failed, 1 a row moved or a test failed, 2 zero work or a file the stand-in
+ * it). Each file prints its line as it finishes, in any order with `--jobs`; with `--json` those lines go to stderr. Exit: 0 nothing moved or failed, 1 a row moved or a test failed, 2 zero work or a file the stand-in
  * could not run.
  */
 
@@ -39,6 +39,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   aliases,
@@ -53,7 +54,7 @@ import {
 
 const SELF = fileURLToPath(import.meta.url);
 const SHIM = pathToFileURL(join(dirname(SELF), "digest-preview", "vitest-shim.ts")).href;
-/** The line a worker prints its result on, so a test's own console output cannot be mistaken for it. */
+/** A worker prints each file's result on a line of its own that starts so: a test's own output cannot be mistaken for it. */
 const RESULT_MARK = "@@digest-preview-result@@";
 
 const argv = process.argv.slice(2);
@@ -177,12 +178,13 @@ const fileLine = (r: FileResult): string =>
       `${r.moved.length || r.failed.length ? `${r.moved.length} moved, ${r.failed.length} failed` : "unchanged"}, ` +
       `${r.secs.toFixed(1)}s)`;
 
-// ---- worker mode: run the named files, print the results on one marked line -----------------
+// ---- worker mode: run the named files, print each result on a marked line as it is ready -----
 if (WORKER) {
   const tree = readTree(ROOT);
-  const out: FileResult[] = [];
-  for (const f of values("--file")) out.push(await runFile(tree, f));
-  process.stdout.write(`\n${RESULT_MARK}${JSON.stringify(out)}\n`);
+  for (const f of values("--file")) {
+    const line = `\n${RESULT_MARK}${JSON.stringify(await runFile(tree, f))}\n`;
+    await new Promise<void>((done) => process.stdout.write(line, () => done()));
+  }
   process.exit(0);
 }
 
@@ -224,21 +226,25 @@ function balance(files: string[], n: number): string[][] {
   return groups.map((g) => g.files).filter((g) => g.length > 0);
 }
 
-function runWorker(files: string[]): Promise<FileResult[]> {
+function runWorker(files: string[], onFile: (r: FileResult) => void): Promise<FileResult[]> {
   return new Promise((done, fail) => {
     // The same Node flags this process runs under (tsx's loader), so the worker resolves `.ts` alike.
     const args = [...process.execArgv, SELF, "--worker", "--root", ROOT, ...files.flatMap((f) => ["--file", f])];
     const child = spawn(process.execPath, args, { cwd: ROOT, stdio: ["ignore", "pipe", "inherit"], env: process.env });
-    let stdout = "";
-    child.stdout.setEncoding("utf8");
-    child.stdout.on("data", (s: string) => {
-      stdout += s;
+    const got: FileResult[] = [];
+    // `line` waits for the whole of it: a result longer than a pipe's buffer comes in several pieces.
+    createInterface({ input: child.stdout }).on("line", (line) => {
+      if (!line.startsWith(RESULT_MARK)) return;
+      const r = JSON.parse(line.slice(RESULT_MARK.length)) as FileResult;
+      got.push(r);
+      onFile(r);
     });
     child.on("error", fail);
     child.on("close", (code) => {
-      const line = stdout.split("\n").find((l) => l.startsWith(RESULT_MARK));
-      if (line === undefined) fail(new Error(`a digest:preview worker exited ${code} without a result`));
-      else done(JSON.parse(line.slice(RESULT_MARK.length)) as FileResult[]);
+      const lost = files.filter((f) => !got.some((r) => r.file === f));
+      if (lost.length > 0)
+        fail(new Error(`a digest:preview worker exited ${code} without a result for ${lost.join(", ")}`));
+      else done(got);
     });
   });
 }
@@ -246,19 +252,25 @@ function runWorker(files: string[]): Promise<FileResult[]> {
 const started = Date.now();
 const files = selected.map((f) => f.file);
 let results: FileResult[];
+let finished = 0;
+/** One line per file, the moment it is done: the run takes minutes. */
+const progress = (r: FileResult) => {
+  const line = `[${++finished}/${files.length}] ${fileLine(r)}`;
+  if (JSON_OUT) console.error(line);
+  else console.log(line);
+};
 if (JOBS === 1) {
   results = [];
   for (const f of files) {
     const r = await runFile(tree, f);
     results.push(r);
-    if (!JSON_OUT) console.log(fileLine(r));
+    progress(r);
   }
 } else {
   const order = new Map(files.map((f, i) => [f, i]));
-  results = (await Promise.all(balance(files, JOBS).map(runWorker)))
+  results = (await Promise.all(balance(files, JOBS).map((g) => runWorker(g, progress))))
     .flat()
     .sort((a, b) => (order.get(a.file) ?? 0) - (order.get(b.file) ?? 0));
-  if (!JSON_OUT) for (const r of results) console.log(fileLine(r));
 }
 const secs = (Date.now() - started) / 1000;
 
