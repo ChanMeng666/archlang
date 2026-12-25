@@ -5546,6 +5546,14 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每句都能用当前命令行重现；不承诺新字段。
 
+<a id="rm9-541"></a>
+
+### RM9.541 · `W_ROOM_NO_CLEAR_PATH` 每个入口都读遍整间房的网格（#2399 评审余项） — `todo` · P3 · 0.25 日 · opus · 依赖 RM9.519
+
+`src/analyze/occupancy.ts:321-329` 为每个入口扫两遍房间网格，双扇门现在扫三次，已经慢的图最多慢三倍。只看够得着的那几格（341 mm 内）。同时把 `W_PATH_TOO_NARROW` 的提示在只剩窄扇时也指出是哪扇门（`src/lint/rules/circulation-facts.ts:636`、`:692-694`）。
+
+**验收。** 结果逐字节不变，只有第二条的提示变；大房间多门的方案给出前后时间。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
