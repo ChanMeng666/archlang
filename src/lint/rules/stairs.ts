@@ -57,7 +57,8 @@
 
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
-import { actOnSide, oppositeSide, type Side } from "../../algebra/d4.js";
+import { oppositeSide, type Side } from "../../algebra/d4.js";
+import { actOnSide } from "../../algebra/d4-letters.js";
 import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
@@ -90,7 +91,8 @@ import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
 import { deficitMm, mm, pasted } from "../measure.js";
-import { climbRise, climbsTo, endsHere } from "../shaft-neighbours.js";
+import { climbRise, climbsTo } from "../shaft-neighbours.js";
+import { endsHere } from "../shaft-climbs.js";
 import { surfaceNames } from "./outdoor.js";
 import { cite } from "../rule-ref.js";
 import { fmt0, fmt2, MODEL_RANGE_MM } from "../../num-format.js";

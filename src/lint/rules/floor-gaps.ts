@@ -13,7 +13,7 @@
  */
 
 import { rectOf } from "../../analyze.js";
-import { roomHoldingMost } from "../../analyze.js";
+import { roomHoldingMost } from "../../analyze/room-holding-most.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import type { ResolvedElement, RVoid } from "../../ir.js";

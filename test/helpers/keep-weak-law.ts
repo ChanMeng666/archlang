@@ -34,7 +34,7 @@ import { cmdImpact, cmdValidate } from "../../src/cli/commands-analyze.js";
 import { type CliIo, nodeIo, parseArgs } from "../../src/cli/io.js";
 import { link } from "../../src/import.js";
 import { compile, describe, lint } from "../../src/index.js";
-import { evaluationSteps } from "../../src/ir.js";
+import { evaluationSteps } from "../../src/ir/side-table-reads.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
 import type { World } from "../../src/world.js";

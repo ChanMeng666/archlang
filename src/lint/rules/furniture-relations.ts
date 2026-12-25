@@ -28,7 +28,7 @@ import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
 import { mm } from "../measure.js";
-import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";

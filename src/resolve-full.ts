@@ -10,7 +10,8 @@
  * resolved with none says of each site keep that it was not checked, never that it holds.
  */
 import type { PlanNode } from "./ast.js";
-import { type AnalyzeOptions, resolvePlanWith } from "./analyze.js";
+import type { AnalyzeOptions } from "./analyze.js";
+import { resolvePlanWith } from "./resolve-plan.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
   type PlanResolution,

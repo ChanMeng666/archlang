@@ -37,7 +37,7 @@ import { parse } from "./parser.js";
 import { lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
-import { resolveParsed } from "./analyze.js";
+import { resolveParsed } from "./resolve-plan.js";
 import { resolveAllUnmemoised } from "./resolve-full.js";
 import { NULL_WORLD } from "./world.js";
 import { collectIdScopes, idSpanOf, type IdScope } from "./id-spans.js";

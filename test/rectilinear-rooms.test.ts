@@ -19,7 +19,8 @@ import { compile, describe, joinWallSet, lint, planJsonToArch, planToJson, resol
 import type { Point } from "../src/ast.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { impact } from "../src/impact.js";
-import { clearResolveCache, DERIVED_ELEMENTS_PER_ROOM, evaluationSteps, MAX_ELEMENTS } from "../src/ir.js";
+import { clearResolveCache, DERIVED_ELEMENTS_PER_ROOM, MAX_ELEMENTS } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { edgeOfPair, wallPhraseOf } from "../src/wall-ref.js";
 import { loopWinding } from "../src/geometry/band.js";
 import { link } from "../src/import.js";

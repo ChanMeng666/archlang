@@ -25,7 +25,7 @@ import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { rectOf } from "../src/analyze.js";
 import { centreFreedomToClearWidth, DEFAULT_BODY_RADIUS_MM } from "../src/analyze/circulation.js";
-import { solidFurniture } from "../src/fixtures-catalog.js";
+import { solidFurniture } from "../src/fixture-layers.js";
 import { SIDE_NORMAL, sideOfNormal } from "../src/algebra/d4.js";
 import { measureExtent, probeSide, SIDE_AXIS, type Side, SIDES } from "../src/facade.js";
 import { composeFrame, type Frame, tp } from "../src/frame.js";

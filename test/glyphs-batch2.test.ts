@@ -47,7 +47,8 @@ import type { PathEdge, RenderSizes, SceneNode } from "../src/scene.js";
 import { pathExtentPoints } from "./helpers/glyph-extent.js";
 import type { Rect } from "../src/elements/glyph-lib.js";
 import { fixtureGlyph, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
-import { defaultFootprint, isUnderlay, solidFurniture } from "../src/fixtures-catalog.js";
+import { defaultFootprint, isUnderlay } from "../src/fixtures-catalog.js";
+import { solidFurniture } from "../src/fixture-layers.js";
 
 /** Real pen sizes, taken from a real scene rather than invented. */
 const SIZES: RenderSizes = toScene(

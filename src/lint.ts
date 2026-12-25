@@ -17,7 +17,7 @@
  */
 
 import { resolvePlan } from "./resolve-full.js";
-import { roomUses } from "./analyze.js";
+import { roomUses } from "./analyze/room-uses.js";
 import { createRegistry, type Runtime } from "./registry.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
 import type { PlanNode } from "./ast.js";

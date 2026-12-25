@@ -3,7 +3,9 @@
  * equivariance law: test-only, so it lives here and not in `src/`.
  */
 
-import { actOnSide, applyVec, type D4 } from "../../src/algebra/d4.js";
+import type { D4 } from "../../src/algebra/d4.js";
+import { applyVec } from "../../src/algebra/d4-letters.js";
+import { actOnSide } from "../../src/algebra/d4-letters.js";
 import type { KeepNode, KeepRef, Point } from "../../src/ast.js";
 import type { Expr } from "../../src/expr.js";
 import { COMPASS_DATUM_ALIASES, type DatumWord } from "../../src/room-datums.js";

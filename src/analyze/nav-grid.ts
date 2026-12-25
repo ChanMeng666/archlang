@@ -33,14 +33,14 @@ import {
 import {
   rectOf,
   roomBox,
-  roomUses,
   EXTERIOR_NODE,
   type AccessEdge,
   type AccessGraph,
   type BBox,
   type RoomBox,
 } from "../analyze.js";
-import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pairs.js";
+import { roomUses } from "./room-uses.js";
+import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -51,7 +51,7 @@ import {
   polygonLabelPoint,
 } from "../geometry/polygon.js";
 import { matchesLivingDining } from "../vocabulary.js";
-import { solidFurniture } from "../fixtures-catalog.js";
+import { solidFurniture } from "../fixture-layers.js";
 import { neighbours4 } from "./grid.js";
 import { maxOf, minOf } from "../many.js";
 

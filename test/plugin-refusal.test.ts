@@ -23,7 +23,8 @@ import {
   type ResolveCtx,
 } from "../src/index.js";
 import { link } from "../src/import.js";
-import { clearResolveCache, evaluationSteps } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
 import { pluginShapeGaps } from "../src/plugin-shape.js";

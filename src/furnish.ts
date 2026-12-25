@@ -50,7 +50,8 @@
 
 import { resolvePlan } from "./resolve-full.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
-import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2, roomUses } from "./analyze.js";
+import { type AnalyzeOptions, ROOM_CONTAINMENT_SLACK_MM, roomAreaMm2 } from "./analyze.js";
+import { roomUses } from "./analyze/room-uses.js";
 import type { Span } from "./diagnostics.js";
 import { Data } from "./fix-apply.js";
 import type { FinishChange, FinishNote, FinishResult } from "./finish.js";

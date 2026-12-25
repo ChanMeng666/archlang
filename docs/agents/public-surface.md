@@ -978,7 +978,7 @@ Totals: 810 exports (264 values, 546 types), 494 flagged (68 values).
 | `LintOptions` | type | `playground` |
 | `LintRuleset` | type | `test` |
 
-## `src/lint/shaft-neighbours.ts`
+## `src/lint/shaft-climbs.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |

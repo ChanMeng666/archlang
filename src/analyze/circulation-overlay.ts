@@ -11,16 +11,10 @@ import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js"
 import type { Point } from "../ast.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
-import {
-  accessDigraph,
-  isBedroom,
-  isKitchen,
-  isWetRoom,
-  reachFrom,
-  type AccessConnector,
-  type AccessGraph,
-} from "../analyze.js";
-import { edgeConnector } from "./door-pairs.js";
+import { accessDigraph, type AccessConnector, type AccessGraph } from "../analyze.js";
+import { isBedroom, isKitchen, isWetRoom } from "./room-uses.js";
+import { reachFrom } from "./reach-from.js";
+import { edgeConnector } from "./door-pair-spans.js";
 import { openRunCaps, runHold } from "./open-run-widths.js";
 import type { NavGrid } from "./nav-grid.js";
 import {

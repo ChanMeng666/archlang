@@ -42,7 +42,8 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
-import { climbRise, endsHere } from "./shaft-neighbours.js";
+import { climbRise } from "./shaft-neighbours.js";
+import { endsHere } from "./shaft-climbs.js";
 import { storedBehind } from "./reach-in-closet.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
 import { approachColumns } from "./standing-columns.js";

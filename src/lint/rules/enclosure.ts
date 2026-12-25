@@ -54,15 +54,8 @@ import { MAX_GROSS_AREA_TESTS } from "../../analyze/gross-area.js";
 import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
-import {
-  type AccessConnector,
-  edgeWallCover,
-  type RoomBox,
-  pointInRoomBox,
-  rectOf,
-  roomRing,
-  roomUses,
-} from "../../analyze.js";
+import { type AccessConnector, edgeWallCover, type RoomBox, pointInRoomBox, rectOf, roomRing } from "../../analyze.js";
+import { roomUses } from "../../analyze/room-uses.js";
 import {
   END_STATIONS,
   endsOfWall,
@@ -110,7 +103,8 @@ import type { RDoor, ROpening, ResolvedPlan, RRoom, RWall } from "../../ir.js";
 import { fmt2 } from "../../num-format.js";
 import { piecesOf } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import { FREE_PAIR_STEPS, pairAllowance, type StepStop, storeyAllowance } from "../plan-steps.js";
+import type { StepStop } from "../plan-steps.js";
+import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../storey-allowance.js";
 import { meterStorey, payReads } from "../storey-steps.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";

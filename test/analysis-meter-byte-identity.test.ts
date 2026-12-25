@@ -44,7 +44,7 @@ import {
   rerollWithin,
   resetRerollCache,
 } from "../src/reroll.js";
-import { evaluationSteps } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse as parseUnmemoised } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

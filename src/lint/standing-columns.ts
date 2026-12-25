@@ -14,7 +14,8 @@ import type { RColumn, RDoor, ROpening } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import type { LintContext } from "./context.js";
 import { distPointToRect } from "./measure.js";
-import { pairAllowance, type StepStop, type StoreyAllowance } from "./plan-steps.js";
+import type { StepStop } from "./plan-steps.js";
+import { pairAllowance, type StoreyAllowance } from "./storey-allowance.js";
 import { pairReads } from "./pair-steps.js";
 
 /** File why columns went unread: one with no size, or an allowance that ran short. */

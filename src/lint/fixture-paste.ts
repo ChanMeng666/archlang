@@ -68,7 +68,8 @@ import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "
 import { aboveAt, clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
-import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
+import { drawStorey } from "./plan-steps.js";
+import { type StoreyAllowance, storeyAllowance } from "./storey-allowance.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { floorGapsOf } from "./rules/floor-gaps.js";
 import { onStairZones, type StairZone, zoneReads } from "./rules/stairs.js";

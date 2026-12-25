@@ -346,8 +346,9 @@ export type {
 export { carriedRoofs } from "./analyze/carried-roof.js";
 // How far each `dir up` stair climbs, storey by storey (card RM9.576): the figure `lint()` and
 // `describe --facts stairs` read, for the 3D preview to build the same climb.
-export { stairClimbs } from "./lint/shaft-neighbours.js";
-export type { StairClimb } from "./lint/shaft-neighbours.js";
+export {} from "./lint/shaft-neighbours.js";
+export { stairClimbs } from "./lint/shaft-climbs.js";
+export type { StairClimb } from "./lint/shaft-climbs.js";
 export type { CarriedRoof, DormerBay, FloorLine, PlanBox } from "./analyze/carried-roof.js";
 // The valleys between a wing's roof and the main roof of one storey, and both roofs as they leave them; and a roof as
 // its wall dormers leave it.

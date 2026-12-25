@@ -3,7 +3,8 @@
  * `W_FURN_CLEARANCE` offered it by the shortfall alone, so a cabinet 300 mm deep was to be 300 mm shallower.
  */
 
-import { actOnSide, backEdgeOfDeg, oppositeSide, type Side } from "../algebra/d4.js";
+import { backEdgeOfDeg, oppositeSide, type Side } from "../algebra/d4.js";
+import { actOnSide } from "../algebra/d4-letters.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { defaultFootprint } from "../fixtures-catalog.js";
 import { backsOntoWall, requiresWall } from "../fixtures-catalog-facts.js";

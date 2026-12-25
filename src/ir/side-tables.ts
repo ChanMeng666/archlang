@@ -7,7 +7,7 @@
  *
  * Invariant: only `src/ir.ts` writes these tables, while it resolves; everything else reads them
  * through the accessors here. The one exception is {@link carryWallEnds}, for a copy of a wall. Step meter: charges nothing. `stepsSpent` records what a
- * resolution's meter counted, and {@link evaluationSteps} reads it back.
+ * resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
 
 import type { Point } from "../ast.js";
@@ -18,8 +18,7 @@ import type { DatumTable } from "../room-datums.js";
 import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
-import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, ROutdoor, RWall } from "./types.js";
-import { pushAll } from "../many.js";
+import type { ResolvedElement, ResolvedPlan, ROutdoor, RWall } from "./types.js";
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
@@ -148,17 +147,6 @@ export interface InstanceBody {
 /** Each resolved storey's instance bodies, by instance prefix, in commit order. */
 export const instanceBodiesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, InstanceBody>>();
 
-/**
- * The bodies of one storey's `place`d instances, keyed by prefix (`west`, `west.inner`) in the
- * order `ir.instances` lists them: each is what the component compiled as a plan resolves to
- * (an instance never reaches out, ADR 0016 §3). Empty for a plan with no instance or one not
- * resolved here. Internal: Plan JSON reads it to carry a component's statement as written
- * (PS3.9); it never reaches the Scene, `describe()` or `lint()`.
- */
-export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, InstanceBody> {
-  return instanceBodiesOfIr.get(ir) ?? new Map();
-}
-
 /** Each resolved storey's `place` statements, by instance prefix. */
 export const instancePlacesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, InstancePlace>>();
 
@@ -166,16 +154,6 @@ export const instancePlacesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, 
 export interface InstancePlace {
   span?: Span;
   file?: string;
-}
-
-/**
- * Where the `place` statement of each of one storey's instances is, keyed as
- * {@link instanceBodiesOf} keys them (card AF17). Two `place`s may share an alias (one in each
- * branch of an `if`), so the alias does not find the statement; its span does. Internal:
- * `describe --facts provenance` reads it, and nothing else.
- */
-export function instancePlacesOf(ir: ResolvedPlan): ReadonlyMap<string, InstancePlace> {
-  return instancePlacesOfIr.get(ir) ?? new Map();
 }
 
 /**
@@ -264,67 +242,7 @@ export const stepsGroundOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<ROutdoor, W
  *  steps start from is not known. Set only on a storey that has one. */
 export const lowerLandingsOfIr = new WeakMap<ResolvedPlan, ReadonlySet<ROutdoor>>();
 
-export const lowerLandingsOf = (ir: ResolvedPlan): ReadonlySet<ROutdoor> | undefined => lowerLandingsOfIr.get(ir);
-
-/** One storey's steps' ground; `undefined` when the plan has no (valid) terrain, or the storey no steps. */
-export const stepsGroundOf = (ir: ResolvedPlan): ReadonlyMap<ROutdoor, WallGround> | undefined =>
-  stepsGroundOfIr.get(ir);
-
-/** One storey's walls' ground facts; `undefined` when the plan has no (valid) terrain. */
-export function groundOf(ir: ResolvedPlan): ReadonlyMap<RWall, WallGround> | undefined {
-  return groundOfIr.get(ir);
-}
-
-/** One storey's elevation above its plan's `datum` storey, in mm; `undefined` on a plan that writes
- *  no `datum` (its elevations are then measured from the lowest storey, `ResolvedPlan.elevation`). */
-export function datumElevationOf(ir: ResolvedPlan): number | undefined {
-  return datumElevationOfIr.get(ir);
-}
-
-/** One storey's clear-height facts as `describe()` reports them: completed when the plan has
- *  storeys, else the storey's own; `undefined` on a plan that writes no `slab` or `clear`. */
-export function ceilingOf(ir: ResolvedPlan): CeilingFacts | undefined {
-  return ceilingOfIr.get(ir) ?? ir._ceiling;
-}
-
-/**
- * Every accepted keep of a resolved plan, measured, in source order: each storey's keeps by level,
- * then the plan's (`stacked`). `undefined` when the plan declares none, so a reader adds no key.
- * Internal: read by `describe()` and `validate`; never on the IR, never in the drawing.
- */
-export function keepResultsOf(ir: ResolvedPlan, levels: readonly ResolvedLevel[]): KeepResult[] | undefined {
-  const storeys = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
-  const out: KeepResult[] = [];
-  let any = false;
-  for (const s of storeys) {
-    const st = keepStateOfIr.get(s);
-    if (st?.results) {
-      any = true;
-      pushAll(out, st.results);
-    }
-  }
-  const plan = stackedResultsOfIr.get(storeys[0]!);
-  if (plan) {
-    any = true;
-    pushAll(out, plan);
-  }
-  return any ? out : undefined;
-}
-
 /** The steps a resolved plan's resolution left the counter at (0 for a plan from elsewhere). */
 export function stepsOf(ir: ResolvedPlan): StepsSpent {
   return stepsSpent.get(ir) ?? { used: 0, exhausted: false };
-}
-
-/** The evaluation steps a whole resolution spent (every storey). Internal: for the tests
- *  that pin the budget against the corpus; not part of the public surface. */
-export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): number {
-  const top = res.levels.length > 0 ? res.levels[res.levels.length - 1]!.ir : res.ir;
-  let used = stepsOf(top).used;
-  // A storey left unevaluated above a crossing carries no count; the crossing storey's does.
-  for (const l of res.levels) used = Math.max(used, stepsOf(l.ir).used);
-  // The plan's `stacked` keeps are measured after the last storey, on the same counter.
-  const first = res.levels[0]?.ir;
-  if (first) used = Math.max(used, stackedStepsOfIr.get(first) ?? 0);
-  return used;
 }

@@ -19,7 +19,8 @@ import {
   pasteFixture,
   placementClear,
 } from "../src/lint/fixture-paste.js";
-import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { storeyAllowance } from "../src/lint/storey-allowance.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";

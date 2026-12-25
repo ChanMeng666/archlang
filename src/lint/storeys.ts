@@ -13,7 +13,7 @@ import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
-import { datumElevationOf } from "../ir/side-tables.js";
+import { datumElevationOf } from "../ir/side-table-reads.js";
 import { storeyOverBasement } from "../terrain.js";
 import { verticalsOf } from "../vertical.js";
 import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from "../vertical-links.js";

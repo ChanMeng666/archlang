@@ -57,7 +57,8 @@ import {
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { shrinkWords } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
-import { drawStorey, pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { drawStorey } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";

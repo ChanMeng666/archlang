@@ -64,11 +64,11 @@ import {
   pointInRoomBox,
   type RoomBox,
   roomBox,
-  roomUses,
 } from "../analyze.js";
+import { roomUses } from "./room-uses.js";
 import type { UseKind } from "../ast.js";
 import { outwardProbe } from "./connectors.js";
-import { PUBLIC_USES } from "./rooms.js";
+import { PUBLIC_USES } from "./room-uses.js";
 import type { RDoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
 import { openRunsOf } from "../analyze.js";

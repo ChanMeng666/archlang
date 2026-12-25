@@ -45,7 +45,8 @@
 import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { standingRoof } from "../elements/standing-roof.js";
-import { ceilingOf, type ResolvedPlan, type RStair, type RVoid } from "../ir.js";
+import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
+import { ceilingOf } from "../ir/side-table-reads.js";
 import { beyond } from "../lint/stair-facts.js";
 import { analysisMeter } from "../describe/analysis-meter.js";
 import { clipToConvex } from "../geometry/polygon.js";

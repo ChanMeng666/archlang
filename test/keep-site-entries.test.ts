@@ -206,11 +206,11 @@ suite("every entry of the package hands the reader in", () => {
         .filter((f) => re.test(code(f)))
         .sort();
     expect(naming(REQUIRED)).toEqual([
-      "src/analyze.ts", // resolvePlanWith: declares it
       "src/describe.ts", // hands on the reader it was handed (its `site`)
       "src/ir.ts", // declares the three
       "src/pipeline.ts", // hands on the reader `compileUncached` or the playground gave it
       "src/resolve-full.ts", // the wrappers every other file imports
+      "src/resolve-plan.ts", // resolvePlanWith: declares it
     ]);
     expect(naming(OPTIONAL)).toEqual([
       "src/compile-memo.ts", // the playground's compile: its caller's reader, or none

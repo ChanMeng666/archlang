@@ -11,7 +11,7 @@ import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDx
 import { type EdgeLoop, loopArea, loopBBox, PointInterner, wallBand } from "../src/geometry/band.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { wallCorners } from "../src/geometry/corners.js";
-import { evaluationSteps } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { MITER_LIMIT } from "../src/scene.js";
 

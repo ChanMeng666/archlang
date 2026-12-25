@@ -126,7 +126,7 @@ import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-
 import { type Frame, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import { inverse } from "./frame-inverse.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
-import { keepResultsOf } from "./ir.js";
+import { keepResultsOf } from "./ir/side-table-reads.js";
 import type {
   ComponentDef,
   FurnitureAnchor,

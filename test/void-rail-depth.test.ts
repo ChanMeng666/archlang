@@ -17,7 +17,8 @@ import { compile } from "../src/index.js";
 import { resolvePlan } from "../src/resolve-full.js";
 import { railClearSteps, voidPieces } from "../src/elements/void.js";
 import { resolveAll } from "../src/resolve-full.js";
-import { evaluationSteps, type RVoid } from "../src/ir.js";
+import type { RVoid } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 

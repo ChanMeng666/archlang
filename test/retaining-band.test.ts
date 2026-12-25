@@ -14,7 +14,7 @@ import { inflateSync } from "node:zlib";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, registerElement } from "../src/index.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { evaluationSteps } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { link } from "../src/import.js";
 import { NULL_WORLD } from "../src/world.js";

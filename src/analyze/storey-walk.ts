@@ -8,9 +8,11 @@ import type { StepStop } from "../lint/plan-steps.js";
 import { openRunsRead } from "./demolished-runs.js";
 import { EXTERIOR_NODE, DEFAULT_CLEAR_ALLOWANCE_MM } from "./connectors.js";
 import type { Point } from "../ast.js";
-import { ringsAdjacent, polygonsOverlap, polygonBounds, rectRing, pointInPolygon } from "../geometry/polygon.js";
+import { polygonsOverlap, polygonBounds, rectRing, pointInPolygon } from "../geometry/polygon.js";
+import { ringsAdjacent } from "../geometry/rings-adjacent.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
-import { edgeConnector, edgeIds, pairLeaves } from "./door-pairs.js";
+import { edgeIds, pairLeaves } from "./door-pairs.js";
+import { edgeConnector } from "./door-pair-spans.js";
 import type { Digraph } from "../algebra/paths.js";
 import { storeyGroundOf } from "./ground-walk.js";
 import { pointInRoomBox, roomBox, type RoomBox } from "./rooms.js";
@@ -35,8 +37,8 @@ import {
   pointOutside,
   connectorEdges,
   balconyReader,
-  reachFrom,
 } from "../analyze.js";
+import { reachFrom } from "./reach-from.js";
 
 /** Which count stopped {@link openRunsOf} on this storey, or `undefined`: what no run joins there is then
  *  unknown, so no caller may say that a room is cut off. */

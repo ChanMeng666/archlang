@@ -9,7 +9,8 @@ import { compile, describe, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { voidPieces } from "../src/elements/void.js";
-import { evaluationSteps, type RVoid } from "../src/ir.js";
+import type { RVoid } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { compareScenes, D4_ELEMENTS, frameFor, sceneOf } from "./helpers/d4-oracle.js";
 
 const L = "(1000,1000) (4000,1000) (4000,2000) (2000,2000) (2000,4000) (1000,4000)";

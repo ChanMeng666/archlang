@@ -16,7 +16,7 @@
 
 import { resolvePlan } from "../resolve-full.js";
 import type { Diagnostic } from "../diagnostics.js";
-import { instanceBodiesOf } from "../ir/side-tables.js";
+import { instanceBodiesOf } from "../ir/side-table-reads.js";
 import type { ResolvedElement } from "../ir.js";
 import { ROW_ORDER } from "./place-order.js";
 import type { InstanceMark, PlanBodyJson, PlanJson } from "./types.js";

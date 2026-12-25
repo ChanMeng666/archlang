@@ -8,11 +8,10 @@
  * `analyze.ts` re-exports everything here, so existing importers are untouched.
  */
 
-import type { Point, UseKind } from "../ast.js";
+import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
 import { pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, pointOnPolygonEdge, rectRing } from "../geometry/polygon.js";
-import { classifyLabelUses } from "../vocabulary.js";
 
 /** Default mm tolerance for edge-touch / point-on-edge tests (≈ one partition wall). */
 export const DEFAULT_TOL = 200;
@@ -57,46 +56,6 @@ export function pointInRoomBox(p: Point, b: RoomBox): boolean {
 }
 
 /**
- * The room that holds most of `pieces` (rectangles that together are one shape: a void's cells, a
- * shaft's footprint), or `undefined` when no room holds any. Each piece votes its area for every
- * room whose floor holds its centre, and the largest total wins. Nothing in the count reads an
- * order (CRF2): a centre on a party line is on both floors and votes for both, a room's votes are
- * added smallest first, so the total is the same whichever piece a frame lists first, and of two
- * rooms with equal totals the one whose id sorts first wins, wherever each is written.
- * `describe()`'s `voids[].room` and `W_FURNITURE_ON_VOID`'s room are both this.
- */
-export function roomHoldingMost<R extends { id: string }>(
-  pieces: readonly BBox[],
-  rooms: readonly R[],
-  boxOf: (room: R) => RoomBox | undefined,
-): R | undefined {
-  const votes = new Map<string, number[]>();
-  for (const p of pieces) {
-    const c = { x: p.x + p.w / 2, y: p.y + p.h / 2 };
-    for (const r of rooms) {
-      const b = boxOf(r);
-      if (b === undefined || !pointInRoomBox(c, b)) continue;
-      const cast = votes.get(r.id);
-      if (cast) cast.push(p.w * p.h);
-      else votes.set(r.id, [p.w * p.h]);
-    }
-  }
-  let best: R | undefined;
-  let bestTotal = 0;
-  for (const r of rooms) {
-    const cast = votes.get(r.id);
-    if (!cast) continue;
-    let total = 0;
-    for (const a of cast.sort((x, y) => x - y)) total += a;
-    if (total > bestTotal || (total === bestTotal && best !== undefined && r.id < best.id)) {
-      best = r;
-      bestTotal = total;
-    }
-  }
-  return best;
-}
-
-/**
  * How far (mm) a fixture's footprint may hang outside the room it declares before the
  * `in <room>` reads as wrong.
  *
@@ -107,51 +66,6 @@ export function roomHoldingMost<R extends { id: string }>(
  * standing in the next room".
  */
 export const ROOM_CONTAINMENT_SLACK_MM = 100;
-
-/**
- * The function(s) a room is classified as. Explicit `uses …` are authored intent
- * and win; otherwise we fall back to a conservative keyword match on the label (or
- * id). Returns a set (a studio is `living kitchen`).
- *
- * The keyword match is the shared closed vocabulary in `src/vocabulary.ts`
- * ({@link classifyLabelUses}) — the token-bounded, data-driven form of the label
- * regexes that used to live here, and the only label classifier: it emits every kind
- * it has a row for, `living` and `dining` included. Behaviour on the committed corpus
- * is pinned by `test/vocabulary-equivalence.test.ts`.
- */
-export function roomUses(room: { label?: string; id: string; uses?: UseKind[] }): Set<UseKind> {
-  if (room.uses && room.uses.length > 0) return new Set(room.uses);
-  return new Set(classifyLabelUses(room.label ?? room.id).uses);
-}
-
-/** Does the room read as a bedroom? */
-export const isBedroom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
-  roomUses(room).has("bedroom");
-/** Uses that make a room one people pass through or live in by design, whatever else it is used for. */
-export const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
-  "living",
-  "dining",
-  "kitchen",
-  "hall",
-  "circulation",
-  "entry",
-]);
-
-/** A bedroom with no {@link PUBLIC_USES} use beside it: the room a route to a bathroom may not cross. A
- *  studio's `uses living bedroom` is where its front door opens, so it is none (card RM9.528). */
-export const isPrivateBedroom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
-  const uses = [...roomUses(room)];
-  return uses.includes("bedroom") && !uses.some((u) => PUBLIC_USES.has(u));
-};
-
-/** Does the room read as a wet room (full bath or WC)? */
-export const isWetRoom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
-  const u = roomUses(room);
-  return u.has("bath") || u.has("wc");
-};
-/** Does the room read as a kitchen? */
-export const isKitchen = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
-  roomUses(room).has("kitchen");
 
 /** Does point `p` lie on the perimeter of a room (within tolerance)? A polygon room
  *  is measured against its own edges; a rectangle keeps the historical test. This is

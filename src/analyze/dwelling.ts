@@ -28,7 +28,7 @@
  */
 
 import type { UseKind } from "../ast.js";
-import { roomUses } from "../analyze.js";
+import { roomUses } from "./room-uses.js";
 import { nonResidentialWord } from "../vocabulary-words.js";
 
 /** What {@link dwellingReading} reads a plan as. */

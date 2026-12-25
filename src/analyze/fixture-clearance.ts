@@ -9,7 +9,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { Arc } from "../geometry/arc.js";
 import { backEdgeForRotate, RECT_EDGES } from "../fixture-orientation.js";
 import { wallBackedEdges } from "../fixture-backing.js";
-import { isWetRoom } from "./rooms.js";
+import { isWetRoom } from "./room-uses.js";
 
 /**
  * The wet rooms `W_BATH_VIA_BEDROOM` names on one storey: reachable (`reachAll`), but not

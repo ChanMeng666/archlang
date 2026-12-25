@@ -39,7 +39,8 @@ import {
   toDxf,
   validateIntent,
 } from "../src/index.js";
-import { evaluationSteps, type RRoom } from "../src/ir.js";
+import type { RRoom } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

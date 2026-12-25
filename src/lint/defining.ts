@@ -5,7 +5,8 @@
  * `W_ROOM_NO_FIXTURE` (whose hint quotes them, so applying it leaves no defining piece missing).
  */
 
-import { rectOf, roomUses } from "../analyze.js";
+import { rectOf } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { navCellSizeMm, navExtent } from "../analyze/circulation.js";
 import type { UseKind } from "../ast.js";
 import { defaultFootprint } from "../fixtures-catalog.js";

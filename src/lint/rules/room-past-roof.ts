@@ -22,7 +22,8 @@
  */
 
 import { noteAnalysisSteps } from "../../analysis-steps.js";
-import { isWetRoom, rectOf } from "../../analyze.js";
+import { rectOf } from "../../analyze.js";
+import { isWetRoom } from "../../analyze/room-uses.js";
 import type { CarriedRoof, DormerBay, FloorLine, PlanBox } from "../../analyze/carried-roof.js";
 import {
   carriedOver,

@@ -211,7 +211,8 @@ import {
 } from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
-import { keepResultsOf, type ResolvedLevel } from "./ir.js";
+import type { ResolvedLevel } from "./ir.js";
+import { keepResultsOf } from "./ir/side-table-reads.js";
 import { type KeepAt, type KeepResult, mmNumber } from "./keep.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";

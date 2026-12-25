@@ -65,7 +65,6 @@ import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
-  resolvePlanWith,
   rectOf,
   roomBox,
   accessGraphOf,
@@ -74,8 +73,9 @@ import {
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
-  roomHoldingMost,
 } from "./analyze.js";
+import { resolvePlanWith } from "./resolve-plan.js";
+import { roomHoldingMost } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
@@ -95,8 +95,9 @@ import { isBlockStair, type RVertical, type VerticalKind, verticalsOf } from "./
 import { type ArrivingRun, roomOfVertical } from "./vertical-links.js";
 import type { SiteKeepReader } from "./keep.js";
 import { keepSummary } from "./keep-summary.js";
-import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
-import { embedmentOf, groundAbove } from "./terrain.js";
+import { drawnView } from "./ir.js";
+import { ceilingOf, datumElevationOf, groundOf, keepResultsOf, stepsGroundOf } from "./ir/side-table-reads.js";
+import { embedmentOf, groundAbove } from "./terrain-above.js";
 import { northQuarterTurns } from "./algebra/d4.js";
 import { openRunsRead } from "./analyze/demolished-runs.js";
 import type {
@@ -127,8 +128,10 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
-import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } from "./lint/plan-steps.js";
-import { r2, r3 } from "./describe/shared.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
+import { storeyAllowance } from "./lint/storey-allowance.js";
+import { r2 } from "./describe/shared.js";
+import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import { siteBlock } from "./site-block.js";

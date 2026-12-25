@@ -11,11 +11,11 @@ import {
   accessGraphOf,
   EXTERIOR_NODE,
   isOutsideNode,
-  reachFrom,
   type RoomBox,
 } from "../analyze.js";
+import { reachFrom } from "./reach-from.js";
 import { doorFacesBalcony } from "./storey-walk.js";
-import { edgeConnector } from "./door-pairs.js";
+import { edgeConnector } from "./door-pair-spans.js";
 import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
 
 /** What this module reads off one storey. */

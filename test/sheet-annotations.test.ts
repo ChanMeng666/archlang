@@ -26,7 +26,8 @@ import { clearCache, compile, describe as describePlan, finish, lint } from "../
 import { completion } from "../src/lsp.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { evaluationSteps, extrasKey, openingTagsOf } from "../src/ir.js";
+import { extrasKey, openingTagsOf } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import type { RDoor, ResolvedElement } from "../src/ir.js";
 import { chargeOpeningTagSetup, doorHand, openingRows, openingTagFrames } from "../src/opening-schedule.js";
 import { chargeSteps, MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";

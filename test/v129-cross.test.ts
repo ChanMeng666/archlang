@@ -23,7 +23,7 @@ import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { ROOF_LAYER } from "../src/elements/roof.js";
 import { VOID_LAYER } from "../src/elements/void.js";
-import { solidFurniture } from "../src/fixtures-catalog.js";
+import { solidFurniture } from "../src/fixture-layers.js";
 
 // ---------------------------------------------------------------------------
 // 1. A rug UNDER a void's X — both dashed, one walkable and one not

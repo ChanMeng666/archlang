@@ -4,7 +4,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import { type KeepResult, type KeepSummary, mmNumber } from "./keep.js";
-import { fmtMillionths } from "./num-format.js";
+import { fmtMillionths } from "./num-format-ratio.js";
 
 /** A result's residual as a JSON number: mm, or for a ratio (`site coverage`, `site far`) the
  *  ratio's own `limit − measured`. */

@@ -39,7 +39,7 @@ import { chargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
-import { resolveParsed } from "./analyze.js";
+import { resolveParsed } from "./resolve-plan.js";
 import { levelBlocks } from "./ir.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { lex } from "./lexer.js";

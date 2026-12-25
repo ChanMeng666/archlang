@@ -61,15 +61,8 @@ import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToConvex, polygonsOverlap, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, meetIntervals, ringArea2, sideCover, type SlabEdge } from "../geometry/slab-area.js";
-import {
-  ceilingOf,
-  type ResolvedPlan,
-  type RRoof,
-  type RRoofSurface,
-  type RRoom,
-  type RVoid,
-  type RWall,
-} from "../ir.js";
+import type { ResolvedPlan, RRoof, RRoofSurface, RRoom, RVoid, RWall } from "../ir.js";
+import { ceilingOf } from "../ir/side-table-reads.js";
 import { atDblDig, fmt2, MODEL_RANGE_MM } from "../num-format.js";
 import { r2 } from "../describe/shared.js";
 import {

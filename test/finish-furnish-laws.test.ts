@@ -2,7 +2,7 @@
 
 import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { roomUses } from "../src/analyze.js";
+import { roomUses } from "../src/analyze/room-uses.js";
 import { USE_KINDS } from "../src/ast.js";
 import { codesOf } from "../src/finish.js";
 import { type FurnishCodes, furnishCheckBound, furnishStage, MAX_PIECES_PER_ROOM } from "../src/furnish.js";

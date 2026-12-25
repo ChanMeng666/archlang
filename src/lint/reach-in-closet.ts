@@ -31,7 +31,8 @@
  * the coverage report says so ({@link fileClosets}).
  */
 
-import { rectOf, roomUses } from "../analyze.js";
+import { rectOf } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { charge } from "../analyze/ring-charge.js";
 import { edgeIds } from "../analyze/door-pairs.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";

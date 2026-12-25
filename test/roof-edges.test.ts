@@ -32,7 +32,7 @@ import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { parse } from "../src/parser.js";
 import { link } from "../src/import.js";
 import { NULL_WORLD } from "../src/world.js";
-import { evaluationSteps } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { RING_READS_PER_STEP, polygonArea } from "../src/geometry/polygon.js";
 import { atDblDig } from "../src/num-format.js";

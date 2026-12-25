@@ -9,7 +9,7 @@ import { parse } from "../src/parser.js";
 import { link } from "../src/import.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { resolveAll } from "../src/resolve-full.js";
-import { evaluationSteps } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import type { RDoor } from "../src/ir.js";
 
 const plan = (...body: string[]): string => `plan "P" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;

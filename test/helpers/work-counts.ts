@@ -59,7 +59,7 @@ import { drawUnits, storeyPassUnits } from "../../src/draw-budget.js";
 import { link } from "../../src/import.js";
 import { lintWork } from "../../src/lint.js";
 import { compileWork } from "../../src/pipeline.js";
-import { evaluationSteps } from "../../src/ir.js";
+import { evaluationSteps } from "../../src/ir/side-table-reads.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
 import type { World } from "../../src/world.js";

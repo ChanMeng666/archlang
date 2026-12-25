@@ -15,7 +15,8 @@ import { compile, describe, format, lint, planFromJson, planToJson } from "../sr
 import { toDxf } from "../src/export/dxf.js";
 import { PLAN_JSON_SCHEMA } from "../src/plan-json/schema.js";
 import { TWO_ROOMS } from "./tables/floor-boards-plans.js";
-import { clearResolveCache, evaluationSteps } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

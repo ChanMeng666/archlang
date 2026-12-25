@@ -47,7 +47,8 @@ import {
   roomBox,
 } from "../../analyze.js";
 import { storeyWalkDigraph } from "../../analyze/storey-walk.js";
-import { edgeConnector, edgeIds, narrowerLeaf } from "../../analyze/door-pairs.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
+import { edgeConnector, narrowerLeaf } from "../../analyze/door-pair-spans.js";
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
@@ -67,7 +68,7 @@ import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
 import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
-import { solidFurniture } from "../../fixtures-catalog.js";
+import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
 import { rectsOverlap } from "../../geometry/rect.js";
 import { maxOf } from "../../many.js";

@@ -207,7 +207,7 @@ export type LintSkipReason =
    *  no wall hid it (`furn-clear-declared`, `furn-clearance`). */
   | "front-budget"
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
-   *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
+   *  budget (`pairAllowance`, `src/lint/storey-allowance.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
   /** Reading which rooms the storey's demolished walls leave joined passed the step budget
    *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */

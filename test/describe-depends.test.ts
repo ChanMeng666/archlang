@@ -19,7 +19,8 @@
 
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
-import { actOnSide, fromSpelling } from "../src/algebra/d4.js";
+import { fromSpelling } from "../src/algebra/d4.js";
+import { actOnSide } from "../src/algebra/d4-letters.js";
 import { type DependsEntry, type DependsFacts, describe, type SceneSummary } from "../src/index.js";
 import { buildManifest } from "../src/manifest.js";
 import { planSpec, withInstance } from "./helpers/arbitrary-plan.js";

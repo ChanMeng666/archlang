@@ -12,7 +12,7 @@
  */
 import { type AccessGraph, EXTERIOR_NODE } from "../analyze.js";
 import { doorFacesBalcony } from "../analyze/storey-walk.js";
-import { edgeConnector } from "../analyze/door-pairs.js";
+import { edgeConnector } from "../analyze/door-pair-spans.js";
 import type { RDoor, ROpening } from "../ir.js";
 import type { Spoken, SpokenInputs } from "./caption.js";
 import { diameterText, radiusText } from "../geometry/arc.js";

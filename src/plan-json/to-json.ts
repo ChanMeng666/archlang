@@ -28,19 +28,14 @@ import type {
   ResolvedPlan,
   ResolvedElement,
 } from "../ir.js";
-import { drawnView, instanceBodiesOf, keepResultsOf } from "../ir.js";
+import { drawnView } from "../ir.js";
+import { instanceBodiesOf, keepResultsOf } from "../ir/side-table-reads.js";
 import { yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
-import {
-  roomUses,
-  roomAreaMm2,
-  buildDoorAccessGraph,
-  DEFAULT_TOL,
-  type AccessGraph,
-  type AnalyzeOptions,
-} from "../analyze.js";
+import { roomAreaMm2, buildDoorAccessGraph, DEFAULT_TOL, type AccessGraph, type AnalyzeOptions } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";

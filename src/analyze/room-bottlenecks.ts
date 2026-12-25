@@ -6,7 +6,8 @@ import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { RVertical } from "../vertical.js";
 import type { ArrivingRun } from "../vertical-links.js";
-import { accessDigraph, reachFrom, type AccessGraph } from "../analyze.js";
+import { accessDigraph, type AccessGraph } from "../analyze.js";
+import { reachFrom } from "./reach-from.js";
 import type { NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,

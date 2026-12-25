@@ -11,7 +11,7 @@ import type { PlanNode, UseKind } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { TITLE_FIELDS } from "../grammar/tokens.js";
 import { parse } from "../parser.js";
-import { roomUses } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { roomTypeForUses } from "./room-types.js";
 import { usesForRoomType } from "./room-type-uses.js";

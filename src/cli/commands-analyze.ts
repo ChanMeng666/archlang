@@ -51,7 +51,7 @@ import type {
   NextItem,
 } from "../index.js";
 import { DESCRIBE_KEYS } from "../describe/select-keys.js";
-import { keepResultsOf } from "../ir.js";
+import { keepResultsOf } from "../ir/side-table-reads.js";
 import { withSee } from "../spec-reference.js";
 import { cell, takeoffCsv, takeoffStoreys, takeoffSummary } from "../analyze/takeoff.js";
 import { MAX_WASTE_PCT } from "../describe.js";

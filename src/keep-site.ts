@@ -68,7 +68,8 @@ import { LABEL_GRID, polygonLabelPoint } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
 import type { RRoom, RWall } from "./ir.js";
 import { keepFormWord, keepGradeOf, halfOf as keepHalfOf, type KeepResult, type SiteKeepReader } from "./keep.js";
-import { fmt3, fmt6, fmtHalfLattice, fmtMillionths, fmtMillionthsPercent } from "./num-format.js";
+import { fmt3, fmt6, fmtHalfLattice } from "./num-format.js";
+import { fmtMillionths, fmtMillionthsPercent } from "./num-format-ratio.js";
 
 /** Most exterior wall segments one storey may have for a site keep to read its outline. */
 export const MAX_SITE_SHELL_SEGMENTS = 500;

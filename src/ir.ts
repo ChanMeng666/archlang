@@ -254,18 +254,7 @@ export type {
 } from "./ir/types.js";
 export { MAX_ELEMENTS, whileSpanKey } from "./ir/expand.js";
 export type { InstanceBody } from "./ir/side-tables.js";
-export {
-  ceilingOf,
-  datumElevationOf,
-  datumTablesOf,
-  droppedForErrorValue,
-  groundOf,
-  stepsGroundOf,
-  instanceBodiesOf,
-  keepResultsOf,
-  evaluationSteps,
-  openingTagsOf,
-} from "./ir/side-tables.js";
+export { datumTablesOf, droppedForErrorValue, openingTagsOf } from "./ir/side-tables.js";
 export { axesDrawn, sheetExtents, drawnView } from "./ir/sheet.js";
 export { lineWeightOutOfRange, MAX_OVERLAP_PAIRS_LISTED, checkRoomOverlaps } from "./ir/checks.js";
 export { DERIVED_ELEMENTS_PER_ROOM } from "./ir/groups.js";

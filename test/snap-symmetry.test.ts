@@ -7,7 +7,8 @@
 
 import { describe, expect, it } from "vitest";
 import { r2 as navR2 } from "../src/analyze/nav-grid.js";
-import { r2, r3 } from "../src/describe/shared.js";
+import { r2 } from "../src/describe/shared.js";
+import { r3 } from "../src/describe/shared-rows.js";
 import { mm as impactMm } from "../src/impact-geometry.js";
 import { describe as describePlan } from "../src/index.js";
 import { mm } from "../src/lint/measure.js";

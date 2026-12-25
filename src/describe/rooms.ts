@@ -8,13 +8,14 @@
 import type { RRoom } from "../ir.js";
 import { roomCorners } from "../geometry/room-ring.js";
 import type { NetAreaBand } from "../analyze/net-area.js";
-import { roomUses, type RoomBox } from "../analyze.js";
+import type { RoomBox } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { roomTypeForUses } from "../plan-json/room-types.js";
 import type { EdgeLoop } from "../geometry/band.js";
 import type { FloorArcSummary, RoomSummary } from "./types.js";
 import type { Adjacency } from "./adjacency.js";
 import { roomAreaFigures } from "./caption.js";
-import { instanceOf } from "./shared.js";
+import { instanceOf } from "./shared-rows.js";
 
 /** An arc-edged ring's curved edges as `floor_arcs` (card ARC2), in ring order. */
 function floorArcs(edges: EdgeLoop): FloorArcSummary[] {
