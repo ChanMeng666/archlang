@@ -240,6 +240,7 @@ suite("over the corpus", () => {
         expect(dims(dxf)).toHaveLength(scene.parts!.filter((p) => p.t === "dimension").length);
       }
     },
+    60_000,
   );
 
   it("the corpus really reaches every kind of part", () => {

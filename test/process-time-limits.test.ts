@@ -26,8 +26,8 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
  */
 const EXISTING: Record<string, number> = {
   "test/agent-gallery.test.ts": 5,
-  "test/biome-steps.test.ts": 2,
-  "test/ci-push-range.test.ts": 2,
+  "test/biome-steps.test.ts": 1,
+  "test/ci-push-range.test.ts": 1,
   "test/cloud-no-prompt-hook.test.ts": 3,
   "test/dist-lock.test.ts": 3,
   "test/docs-sync-list.test.ts": 1,

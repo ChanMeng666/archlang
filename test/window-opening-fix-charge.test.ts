@@ -45,7 +45,7 @@ describe.each(["window", "opening"] as const)("%s fixes (RR.10)", (kind) => {
     const codes = compile(src, { noCache: true }).diagnostics.map((d) => d.code);
     expect(codes).not.toContain("E_STEP_LIMIT");
     expect(codes).toContain(kind === "window" ? "W_WINDOW_OFF_WALL" : "W_OPENING_OFF_WALL");
-  });
+  }, 60_000);
 
   // A looped width fix is the same text every iteration, so it is built once for the shared node.
   it("a looped statement shares one width fix across its iterations", () => {

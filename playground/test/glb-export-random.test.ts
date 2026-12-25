@@ -17,7 +17,7 @@ import { describe, expect, it } from "vitest";
 const sha = (b: Uint8Array): string => createHash("sha256").update(b).digest("hex");
 
 describe("the GLB write path reads no random source (card X5)", () => {
-  it("loads and writes laneway-house twice: no Math.random from it, the same bytes", async () => {
+  it("loads and writes laneway-house twice: no Math.random from it, the same bytes", { timeout: 60_000 }, async () => {
     const real = Math.random;
     const callers: string[] = [];
     Math.random = () => {

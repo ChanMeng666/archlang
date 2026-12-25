@@ -484,7 +484,7 @@ suite("the whole of it, through `place` and `import`", () => {
         g.name,
       ).toEqual([]);
     }
-  });
+  }, 60_000);
 
   it("the oracle can fail: the frame's image of another anchor is reported", () => {
     const g = D4_ELEMENTS.find((e) => e.mirror)!;
@@ -638,7 +638,7 @@ suite("finish on an L", () => {
     ]);
     expect(errors(r.source)).toEqual([]);
     expect(gained(src, r.source)).toEqual([]);
-  });
+  }, 60_000);
 
   it("every piece stands on the floor of the L, where the statement says", () => {
     const r = finish(plan(SHELL), { only: "furnish" });

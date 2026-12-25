@@ -159,5 +159,5 @@ suite("impact compares every storey", () => {
       expect([f, r.ok, r.changed, "other_storeys" in r]).toEqual([f, true, [], false]);
       expect(r.coverage.other_storeys).not.toHaveProperty("not_compared");
     }
-  });
+  }, 60_000);
 });

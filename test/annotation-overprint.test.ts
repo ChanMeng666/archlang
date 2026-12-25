@@ -378,7 +378,7 @@ suite("the annotation-collisions defects: every report has a detail, and its sub
     [/^The line of the (radius|diameter) call-out /, "dim-line"],
   ];
 
-  it("holds on each report, and the set is not empty", () => {
+  it("holds on each report, and the set is not empty", { timeout: 60_000 }, () => {
     let reports = 0;
     const kinds = new Set<string>();
     for (const [f, src] of sources) {

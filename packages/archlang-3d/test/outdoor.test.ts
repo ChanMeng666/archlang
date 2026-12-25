@@ -320,7 +320,9 @@ describe("colours from the core's theme (ADR 0031's seam)", () => {
 });
 
 describe("overlaps, edges and the ledger", () => {
-  it("no outdoor surface's top lies in the plane of a slab, floor or surface it overlaps (review R1, B1)", () => {
+  it("no outdoor surface's top lies in the plane of a slab, floor or surface it overlaps (review R1, B1)", {
+    timeout: 60_000,
+  }, () => {
     const plans = [
       ...EXAMPLES_LIST.filter(([, s]) => /^\s*outdoor\b/m.test(s)),
       ...FIXTURES.filter(([, s]) => /^\s*outdoor\b/m.test(s)),

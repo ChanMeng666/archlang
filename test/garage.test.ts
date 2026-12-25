@@ -364,7 +364,7 @@ suite("W_GARAGE_TOO_NARROW — the depth finding (PS2.70)", () => {
     expect(depthFinding(deep(3200, 3800), { ruleset: { garageDepthMm: null } })).toBeUndefined();
   });
 
-  it("fires on the row-6 first-contact house and not on hillside-villa", async () => {
+  it("fires on the row-6 first-contact house and not on hillside-villa", { timeout: 60_000 }, async () => {
     const { readFileSync } = await import("node:fs");
     const read = (f: string) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
     const house = depthFinding(

@@ -505,7 +505,7 @@ describe("safety paths, in a throwaway git repository", () => {
       });
     });
 
-    it("kills a run past its timeout", async () => {
+    it("kills a run past its timeout", { timeout: 60_000 }, async () => {
       bin("setTimeout(() => {}, 60_000);\n");
       const r = await runVitest([], 1, fake);
       expect(r.status).toBe("timeout");

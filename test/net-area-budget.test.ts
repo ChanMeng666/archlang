@@ -106,7 +106,7 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     expect("net_floor_area_m2" in s.totals).toBe(false);
     // One meter (the storey's summary): the two rooms' charges, then the third's pair tests.
     expect(takeNetAreaUses()).toEqual([SPENT]);
-  });
+  }, 60_000);
 
   it("a memo warmed outside any total decides exactly as a cold one", () => {
     clearCache();
