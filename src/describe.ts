@@ -74,7 +74,7 @@ import {
   buildDoorAccessGraph,
   buildingGround,
   storeyWalkEdges,
-  storeyGroundOf,
+  outdoorsOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
@@ -878,7 +878,7 @@ function summarizeStorey(
     undefined,
     openingEls,
     openRunsOf(ir, tol),
-    storeyGroundOf(ir),
+    outdoorsOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
   // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it

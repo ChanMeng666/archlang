@@ -15,7 +15,7 @@ import {
   DEFAULT_TOL,
   largestPerimeterGapEdges,
   openRunsOf,
-  storeyGroundOf,
+  outdoorsOf,
   roomAreaMm2,
 } from "../analyze.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "../analyze/net-area-memo.js";
@@ -177,7 +177,7 @@ function captionSource(ir: ResolvedPlan, tol: number): CaptionSource {
       undefined,
       openingEls,
       openRunsOf(ir, tol),
-      storeyGroundOf(ir),
+      outdoorsOf(ir),
     );
     const totals = {
       rooms: rooms.length,

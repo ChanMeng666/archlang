@@ -6,9 +6,8 @@
  *
  * **Not a thin wall.** It hosts no opening (`door on <fence>` finds nothing, because a
  * fence is not in `ir.walls` at all), has no thickness and no poché, never enters
- * `describe().walls` or the wall joinery, and takes no part in the nav grid or any clearance
- * rule. A person on the ground cannot cross its line (`KIND_FACETS.barrier`), which is all the
- * access graph reads of it (`src/analyze/ground-walk.ts`, RM1.3e). A gate is a real thing and it is deferred BY NAME
+ * `describe().walls` or the wall joinery, and takes no part in the access graph, the nav
+ * grid or any clearance rule. A gate is a real thing and it is deferred BY NAME
  * rather than approximated by letting a `door` host onto a fence —
  * which would drag a fence into the room-connectivity graph and make a garden a room's
  * neighbour. Until then a gate is the `garden_gate` fixture family, stood in a gap left between

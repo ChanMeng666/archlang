@@ -81,12 +81,7 @@ const r4 = (v: number): number => Number(fmt4(v));
 export function syntaxFacts(access: AccessGraph): SyntaxFacts {
   chargeSteps(1 + access.rooms.length + 2 * access.edges.length);
   const roomIds = access.rooms.map((r) => r.id);
-  // A door onto ground closed off from the street is no step of the system: that ground is neither a
-  // room nor `exterior`, so it has no row and no depth to count (RM1.3e).
-  const graph = accessDigraph(
-    roomIds,
-    access.edges.filter((e) => e.closedGround === undefined),
-  );
+  const graph = accessDigraph(roomIds, access.edges);
   const nodes = graph.nodes;
   // bestPaths asks for out once per settled node, even for an isolated vertex.
   // Count both arcs of parallel doors too, before the path engine scans them.

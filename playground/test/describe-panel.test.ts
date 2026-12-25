@@ -44,20 +44,4 @@ describe("adjacencyOmittedNote", () => {
     const facts = describePlan('plan "T" { units mm room id=a at (0,0) size 4000x3000 }');
     expect(adjacencyOmittedNote(facts, "playground")).toBe("");
   });
-
-  it("with no way in, says so of a plan whose one outside door opens onto closed ground too (RM1.3e)", () => {
-    const facts = describePlan(`plan "H" {
-  units mm
-  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
-  room id=hall at (0,0) size 8000x5000 label "Hall"
-  outdoor id=drive driveway at (-2000,-6000) size 12000x5900
-  outdoor id=lawn lawn at (0,5100) size 8000x5000
-  fence { (0,5000) (0,10100) (8000,10100) (8000,5000) }
-  door id=back on shell at 15000 width 900
-}`);
-    expect(facts.access.edges[0]!.closedGround).toBe("lawn");
-    const panel = { innerHTML: "" } as HTMLElement;
-    renderDescribe(panel, facts, true, facts);
-    expect(panel.innerHTML).toContain("No way in from outside");
-  });
 });

@@ -405,8 +405,7 @@ const R7: TasteCriterionDef = {
 /**
  * Each system room's integer TOTAL DEPTH T: the sum of step distances to every other node of
  * the system (the component of `exterior`, the carrier included), on the simple access graph
- * `describe --facts syntax` reads (`accessDigraph`, an ambiguous connector joining nothing, nor a door
- * onto ground closed off from the street).
+ * `describe --facts syntax` reads (`accessDigraph`, an ambiguous connector joining nothing).
  * Within one storey, ranking by T is ranking by RRA (RRA = 2(T/(k−1) − 1)/((k−2)·D_k), one
  * D_k per storey), with no `log2`. Work: E for the graph, V + 2E for the neighbour lists, V for
  * the system, then V + 2E per system room's breadth-first walk.
@@ -416,7 +415,7 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
   work.n += access.edges.length;
   const g = accessDigraph(
     access.rooms.map((r) => r.id),
-    access.edges.filter((e) => e.closedGround === undefined),
+    access.edges,
   );
   const nbrs = new Map<string, string[]>();
   for (const n of g.nodes) {
@@ -424,8 +423,6 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
     work.n += 1 + out.length;
     nbrs.set(n, [...new Set(out.map((e) => e.to))]);
   }
-  // A room walked to only across closed ground has a depth and is not of the component.
-  const closed = access.edges.some((e) => e.closedGround !== undefined);
   const system: string[] = [];
   for (const r of access.rooms) {
     work.n++;
@@ -445,7 +442,6 @@ function totalDepths(s: TasteStorey, work: Work): Map<string, number> {
         queue.push(m);
       }
     }
-    if (closed && !dist.has("exterior")) continue;
     let t = 0;
     for (const d of dist.values()) t += d;
     out.set(id, t);
@@ -1170,11 +1166,10 @@ const R15: TasteCriterionDef = {
       const uses = usesOf(s, work);
       const isCirc = (id: string): boolean => isCirculationRoom(uses.get(id) ?? []);
       work.n += s.summary.access.edges.length;
-      // The access graph without the exterior node (and without an ambiguous connector, or one whose
-      // far end is no node at all: ground closed off from the street, water, no floor).
+      // The access graph without the exterior node (and without an ambiguous connector).
       const nbrs = new Map<string, string[]>();
       for (const e of s.summary.access.edges) {
-        if (e.ambiguous || e.between.includes("exterior") || e.between.includes("")) continue;
+        if (e.ambiguous || e.between.includes("exterior")) continue;
         const [a, b] = e.between;
         work.n += 2;
         for (const [x, y] of [

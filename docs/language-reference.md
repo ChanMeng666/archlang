@@ -3582,33 +3582,9 @@ Both halves matter, and both are invisible from the syntax:
   clearance measure: a stair landing that stands on no room's floor stands on walkable
   ground, as deep as that ground covers the middle half of the flight's width
   (`W_STAIR_NO_LANDING`; every kind but `water`, the surface drawn last deciding where they
-  overlap).
-
-What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
-door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
-called either, so the material says it: `paving`, `driveway` and `gravel` are a street or a path, and
-every other kind, a `patio` and a `deck` included, is not. Any one of them counts, wherever it lies: a
-storey whose only `paving` is a terrace in the garden has drawn a street too. Draw that terrace as a
-`patio` where no street or path is meant. Ground is closed off when walls, `fence`s
-and water shut it in on every side and no street or path lies in there with it: a courtyard, or a back
-garden behind an unbroken fence. The rooms with doors onto it are still joined to one another across
-it. What closes nothing:
-
-- **Ground you did not draw.** A person may cross it, so a lawn drawn apart from the drive is reached
-  unless something stands between them.
-- **A gap of 600 mm or more** at the loose end of a fence or a wall, to the next one's line or face. A
-  narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
-  run past each other stays open, and so does one beside an end that stands on another wall or fence.
-- **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
-  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
-- **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
-- **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
-  stair of a basement's sunken yard does.
-
-A storey that draws no street or path is read as if every lawn led to one.
-Each closed ground is its own: two gardens a dividing fence parts do not join the rooms behind them, even
-where one `outdoor` is drawn under both. `describe().access.edges[]` names the ground such a door opens
-onto, as [`closedGround`](analysis.md#the-access-graph).
+  overlap). You can walk on a lawn — and on the water, which is a deliberate v1
+  simplification rather than an oversight: a pond with a bridge over it would need the
+  same answer, so the whole question is deferred by name in `docs/backlog.md` (§4.5).
 
 What it *is* part of is the drawing: it joins the page bounds. On a plan with **no**
 `paper`, every stroke and font is sized from the drawing's own extent, so putting a garden
@@ -3811,11 +3787,10 @@ corner gets ONE post tick along the bisector in every style, rather than two cro
 
 **A fence is not a thin wall.** It has no thickness and no poché, it **hosts no opening**
 (`door on <fence>` finds no such wall, because a fence is not in the wall list at all), it
-never appears in `describe().walls`, and it takes no part in the navigation grid or any clearance
-rule. It does stop a person on the ground: a door onto a lawn that fences shut off from the street or
-path the storey draws is [no way in](#it-is-not-a-room-and-it-obstructs-nothing). A gate in it is the
-[`garden_gate`](furniture.md) piece, which that reading lets a person through; a door does not host
-onto a fence.
+never appears in `describe().walls`, and it takes no part in the access graph, the
+navigation grid or any clearance rule. A gate is a real thing and it is deferred by name
+rather than approximated by letting a door host onto a fence — which would drag a garden
+into the room-connectivity graph and make it a room's neighbour.
 
 What it does is draw and measure. `describe --json` gains `fences[]` when the plan
 declares one:

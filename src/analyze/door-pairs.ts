@@ -212,7 +212,6 @@ export function pairLeaves(
       !a.straddles &&
       !b.straddles &&
       a.onto === b.onto &&
-      a.closedGround === b.closedGround &&
       a.between.every((n) => b.between.includes(n)) &&
       b.between.every((n) => a.between.includes(n)) &&
       (!a.exterior || balconyOf(doors[i]!) === balconyOf(doors[j]!))

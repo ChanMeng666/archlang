@@ -390,47 +390,6 @@ describe("each criterion's acceptance line (design §3)", () => {
     expect(crit(taste(read("examples/clinic.arch")), "R12").reason).toBe("non-dwelling");
   });
 
-  it("R14, R15: a back garden shut off from the street joins no two rooms (RM1.3e)", () => {
-    // Three houses, each with a bedroom behind its living room and a door onto a garden of its own.
-    const row = (fenced: boolean) => {
-      const house = (i: number) => {
-        const [x, X] = [i * 6000, i * 6000 + 5000];
-        return `wall id=s${i} exterior thickness 200 { (${x},0) (${X},0) (${X},8000) (${x},8000) close }
-  wall id=p${i} partition thickness 100 { (${x},4000) (${X},4000) }
-  room id=liv${i} at (${x},0) size 5000x4000 uses living
-  room id=bed${i} at (${x},4000) size 5000x4000 uses bedroom
-  door id=f${i} on s${i} at 2500 width 1000
-  door id=m${i} on p${i} at 2500 width 900
-  door id=g${i} on s${i} at 15500 width 900
-  outdoor id=y${i} lawn at (${x},8100) size 5000x3900
-  ${fenced ? `fence { (${x},8000) (${x},12000) (${X},12000) (${X},8000) }` : ""}`;
-      };
-      return `plan "Row" {\n  units mm\n  outdoor paving at (0,-2000) size 17000x1900\n  ${[0, 1, 2].map(house).join("\n  ")}\n}`;
-    };
-    for (const fenced of [false, true]) expect(crit(taste(row(fenced)), "R15").reason).toBe("too-few-items");
-    // A studio walked to only across the closed garden is not of the building R14 ranks: three rooms, not four.
-    const studio = `plan "S" {
-  units mm
-  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
-  wall id=a partition thickness 100 { (3000,0) (3000,4000) }
-  wall id=b partition thickness 100 { (6000,0) (6000,4000) }
-  room id=hall at (0,0) size 3000x4000 uses hall
-  room id=living at (3000,0) size 3000x4000 uses living
-  room id=bed at (6000,0) size 3000x4000 uses bedroom
-  door id=front on shell at 1500 width 1000
-  door id=d1 on a at 2000 width 900
-  door id=d2 on b at 2000 width 900
-  door id=back on shell at 17500 width 900
-  outdoor paving at (0,-2000) size 9000x1900
-  outdoor id=yard lawn at (0,4100) size 9000x7900
-  fence { (0,4000) (0,12000) (9000,12000) (9000,4000) }
-  wall id=st exterior thickness 200 { (1000,7000) (4000,7000) (4000,10000) (1000,10000) close }
-  room id=studio at (1000,7000) size 3000x3000 uses office
-  door id=ds on st at 1500 width 900
-}`;
-    expect(crit(taste(studio), "R14").measured).toEqual({ num: 1, den: 3 });
-  });
-
   it("R15: bedroom-via-bedroom scores 0 on both twins; two bedrooms off one hall score 1; terrace-row pairs no two houses", () => {
     const bvb = "test/defect-corpus/circulation-privacy/bedroom-via-bedroom";
     expect(crit(taste(read(`${bvb}.arch`)), "R15").measured).toEqual({ num: 0, den: 1 });
