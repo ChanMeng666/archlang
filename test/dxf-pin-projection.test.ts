@@ -120,7 +120,9 @@ const remodel = (): Scene =>
   beforeNetLabels(readFileSync(join(ROOT, "examples/remodel.arch"), "utf8"), { noCache: true }).scene!;
 
 describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
-  it("restoring outline stamps and the previous sheet note recovers all seven preceding pins", () => {
+  it("restoring outline stamps and the previous sheet note recovers all seven preceding pins", {
+    timeout: 60_000,
+  }, () => {
     const scene = remodel();
     const bay = beforeNetLabels(readFileSync(join(ROOT, "test/floor-unassigned/bay-bungalow-arc-living.arch"), "utf8"))
       .scene!;

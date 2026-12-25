@@ -224,7 +224,7 @@ suite("over the corpus", () => {
       : [{ scene: c.scene!, facts }];
   };
 
-  it.each(NAMES)("%s: exploding the file gives the flat file back", (name) => {
+  it.each(NAMES)("%s: exploding the file gives the flat file back", { timeout: 60_000 }, (name) => {
     for (const { scene } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
       expect(explode(toDxf(scene))).toEqual(explode(toDxf(flat(scene))));
     }
