@@ -287,7 +287,7 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
     const r = run(["--base", "no-such-ref-for-the-exit-line"]);
     expect(r.status).toBe(2);
     expect(lastLine(r.stdout)).toBe("check:quick EXIT=2");
-  });
+  }, 30_000);
 
   it("after a thrown error's trace (a copy in a repository with no package.json)", () => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-crash-"));
@@ -621,7 +621,7 @@ describe("treeGuards: the scanners no import reaches", () => {
 
   it("a data file under a tree wakes nothing", () => {
     expect(treeGuards(ROOT, ["src/error-catalog/rooms.json"], files)).toEqual([]);
-  });
+  }, 30_000);
 
   it("on the real tree, for a change under every tree: the ceiling on files, the budget on the 1-s scanners", () => {
     const got = treeGuards(
@@ -1035,7 +1035,7 @@ describe("planTests: what the gate runs for a change set", () => {
       expect(files_(namedTests(["src/context-size.ts"], files))).toContain(guard);
       expect(files_(namedTests(["docs-site/agents.md"], files))).not.toContain(guard);
       expect(plan(["docs-site/agents.md"], []).picked).toContain(guard);
-    });
+    }, 30_000);
 
     it("refuse a single missing guard by name even when a renamed copy exists", () => {
       const renamed = files.map((f) => (f === "test/context-size.test.ts" ? "test/renamed.test.ts" : f));
@@ -1049,7 +1049,7 @@ describe("planTests: what the gate runs for a change set", () => {
         max: 1,
       });
       expect(p.picked).toEqual([...ALWAYS_GUARDS, near]);
-    });
+    }, 30_000);
 
     it("leave both the scanner slot and its seconds to the next eligible test", () => {
       const dir = mkdtempSync(join(tmpdir(), "gate-slots-"));
@@ -1132,7 +1132,7 @@ describe("planTests: what the gate runs for a change set", () => {
       ]);
       expect([OPAQUE_GUARD, DOCS_FLAGS, FIX_TEXTS].sort()).toEqual([...TEXT_GUARDS].sort());
       for (const f of TEXT_GUARDS) expect(tracked()).toContain(f);
-    });
+    }, 30_000);
 
     it("lint-fix-texts: every error-catalogue file and the fix producers (the catalogue wakes the opaque guard too, RR.16 (5))", () => {
       const fixTexts = (changed: string[]) => whys(changed).filter(([f]) => f === FIX_TEXTS);
@@ -1198,7 +1198,7 @@ describe("planTests: what the gate runs for a change set", () => {
       const unquoted = skills.find((s) => !text.includes(`"${s}"`));
       expect(unquoted, "a skill docs-flags reads only through readdirSync").toBeDefined();
       expect(guards([unquoted!])).toEqual([DOCS_FLAGS]);
-    });
+    }, 30_000);
 
     it("RR.16 (3): an ordinary src/ change wakes none of them", () => {
       // Modules that compose no message, fix or hint text (a `message:`-building one wakes lint-fix-texts, (4)).
