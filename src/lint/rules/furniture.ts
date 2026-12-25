@@ -370,7 +370,8 @@ export const furnClearance: LintRule = {
 
 /** The reads of {@link wallBackedEdges}: every wall segment, once an edge. */
 const backingReads = (segments: number): number => 4 * segments;
-/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners and the middle of the back. */
+/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners and the middle of the back. The
+ *  curves found there are compared with each other, which it asks for itself (`pay`): how many shows only then. */
 const againstReads = (segs: LintContext["wallSegs"]): number =>
   backingReads(segs.length) + 3 * segs.filter((s) => s.arc).length;
 
@@ -386,10 +387,11 @@ export const fixtureFloating: LintRule = {
     const out: Diagnostic[] = [];
     const pairs = pairAllowance(building.planSteps);
     const reads = pairReads(againstReads(wallSegs));
+    const pay = (n: number): boolean => pairs.take(pairReads(n));
     for (const f of furniture) {
       if (!requiresWall(f.category)) continue;
       if (!pairs.take(reads)) break;
-      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0)) {
+      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0, pay)) {
         const name = f.label ?? f.category;
         out.push({
           severity: "warning",

@@ -150,6 +150,8 @@ const SLACK_MM = 30;
 const MAX_SNAP_MM = 1200;
 /** Nesting depth the statement scan walks (matches resolve's component-depth cap). */
 const MAX_WALK_DEPTH = 64;
+/** The comparisons one pass over a storey may make between the curves near its fixtures. */
+const MAX_CURVE_READS = 5_000_000;
 
 export interface RepairChange {
   id: string;
@@ -698,6 +700,8 @@ interface FixCtx {
   category: string;
   /** The piece's quarter-turn, which says where its back is: against a curved wall only the back counts. */
   rotate: number;
+  /** Take the comparisons of the curves near a piece's back ({@link isAgainstWall}). */
+  pay: (reads: number) => boolean;
   room?: BBox;
   earlier: Array<{ id: string; rect: BBox }>;
   walls: RWall[];
@@ -820,7 +824,7 @@ function nextFix(fr: BBox, ctx: FixCtx): NextFix {
 
   if (
     requiresWall(ctx.category) &&
-    !isAgainstWall(fr, ctx.walls, DEFAULT_RULESET.fixtureWallTolMm, undefined, ctx.rotate)
+    !isAgainstWall(fr, ctx.walls, DEFAULT_RULESET.fixtureWallTolMm, undefined, ctx.rotate, ctx.pay)
   ) {
     const snap = computeFloatingSnap(fr, ctx.walls, ctx.grid, ctx.category, ctx.isFreeAt);
     if (snap === "too-far")
@@ -2447,6 +2451,13 @@ function repairStorey(
   const onStair = (p: Piece): boolean =>
     stairs.some((z) => zoneReads(z, p.f.category) && rectsOverlap(rectOfPiece(p), z.rect));
 
+  // Shared by every pass: past it, a piece among many curves is left where it stands.
+  let curveReads = MAX_CURVE_READS;
+  const payCurves = (reads: number): boolean => {
+    if (reads > curveReads) return false;
+    curveReads -= reads;
+    return true;
+  };
   const MAX_PASSES = Math.min(64, pieces.length * 6 + 8);
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     let moved = false;
@@ -2457,6 +2468,7 @@ function repairStorey(
       const fix = nextFix(fr, {
         category: p.f.category,
         rotate: p.rotate,
+        pay: payCurves,
         ...(p.room ? { room: p.room } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
@@ -2698,6 +2710,7 @@ function repairStorey(
     const fix = nextFix(fr, {
       category: o.category,
       rotate: o.rotate,
+      pay: payCurves,
       ...(o.room ? { room: o.room } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,

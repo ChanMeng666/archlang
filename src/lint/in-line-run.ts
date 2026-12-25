@@ -308,7 +308,7 @@ export function runJunctions(
 
 /**
  * The walls meeting `view`'s run anywhere in `[lo, hi]` of the HOST's coordinates, in those
- * coordinates, skipping the walls `skip` names. A binary search, charged one test per probe and
+ * coordinates, skipping the junctions `skip` names ({@link junctionWallKey}). A binary search, charged one test per probe and
  * one per junction it reads.
  */
 export function runJunctionsWithin(
@@ -336,11 +336,13 @@ export function runJunctionsWithin(
     const j = list[i]!;
     charge(ctx, 1);
     if (j.lo < from - maxSpan) break;
-    if (j.hi <= from || skip.has(segKey(j.wall))) continue;
+    if (j.hi <= from || skip.has(junctionWallKey(j))) continue;
     out.push({ ...j, lo: j.lo - view.offset, hi: j.hi - view.offset });
   }
   return out.reverse();
 }
 
-/** The segment key a junction's wall goes by, for {@link runJunctionsWithin}'s `skip`. */
-export const junctionWallKey = (j: JunctionSpan): string => segKey(j.wall);
+/** The key a junction goes by, for {@link runJunctionsWithin}'s `skip`: its wall's segment, and on one of a
+ *  curve's two feet the end it stands at. The feet can stand on two segments of the run. */
+export const junctionWallKey = ({ wall, meets }: JunctionSpan): string =>
+  meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);

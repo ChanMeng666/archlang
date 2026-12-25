@@ -1285,6 +1285,9 @@ export function frontClearanceRect(
  * face of one curve, and the middle of its back within `2 * tol`: in a small round room both corners of
  * a wide piece in the middle of the floor are near the wall, and its back is not. That says only THAT it
  * stands there: which way it should face is still derived from straight walls alone.
+ *
+ * `pay` is asked for the comparisons of the curves near the back with each other, before they are made.
+ * Refused, they are not, and the answer is true: a piece nobody judged is not reported or moved.
  */
 export function isAgainstWall(
   rect: BBox,
@@ -1293,30 +1296,34 @@ export function isAgainstWall(
   // Callers looping over many fixtures hoist the segment list once and pass it in.
   segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
   rotate?: number,
+  pay: (reads: number) => boolean = () => true,
 ): boolean {
   const backing = wallBackedEdges(rect, walls, tol, segs);
   if (RECT_EDGES.some((e) => backing[e] !== null)) return true;
   if (rotate === undefined) return false;
   const [p, q] = backCorners(rect, rotate);
   const middle = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
-  // Which of the three each curve has beside it. The pieces a round wall is written in are one curve.
-  const beside = new Map<string, number>();
+  // Which of the three each curve has beside it: 1 and 2 the corners, 4 the middle.
+  const close: Array<{ arc: Arc; has: number }> = [];
+  let any = 0;
   for (const s of segs) {
     if (!s.arc) continue;
     const near = (at: Point, by: number): boolean => distPointToWallSegment(at, s) - s.thickness / 2 <= by;
-    const here = (near(p, tol) ? 1 : 0) | (near(q, tol) ? 2 : 0) | (near(middle, 2 * tol) ? 4 : 0);
-    if (here === 0) continue;
-    const key = circleKey(s.arc);
-    const seen = (beside.get(key) ?? 0) | here;
-    if (seen === 7) return true;
-    beside.set(key, seen);
+    const has = (near(p, tol) ? 1 : 0) | (near(q, tol) ? 2 : 0) | (near(middle, 2 * tol) ? 4 : 0);
+    if (has === 7) return true;
+    if (has > 0) close.push({ arc: s.arc, has });
+    any |= has;
   }
-  return false;
+  if (any !== 7) return false;
+  // The pieces a round wall is written in are one curve.
+  if (!pay(close.length ** 2)) return true;
+  return close.some((c) => close.reduce((has, d) => (sameCircle(c.arc, d.arc) ? has | d.has : has), 0) === 7);
 }
 
-/** The circle an arc lies on, to 1 mm. Two arcs of one circle work its centre out from their own ends, so
- *  the last bits can differ: the shift keeps the numbers people write (halves, tenths) off a rounding edge. */
-const circleKey = ({ center, r }: Arc): string => [center.x, center.y, r].map((v) => Math.round(v + 0.23717)).join(",");
+/** Do two arcs lie on one circle? Each works its centre out from its own ends, and ends written in whole
+ *  millimetres put it a millimetre or so off. */
+const sameCircle = (a: Arc, b: Arc): boolean =>
+  Math.abs(a.r - b.r) <= 1 && Math.hypot(a.center.x - b.center.x, a.center.y - b.center.y) <= 5;
 
 /** The two corners of the edge a piece's back is on, at this quarter-turn. */
 function backCorners({ x, y, w, h }: BBox, rotate: number): [Point, Point] {

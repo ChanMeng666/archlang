@@ -266,11 +266,12 @@ const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
  * run follow, in the host segment's coordinates: those the opening's span, or a nib beyond it, can
  * reach past either end of the host. Each run's meeting walls are read once for the lint run, and
  * each opening's reach into them by a binary search, charged to `ctx.work.inLineRunTests`
- * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading, and one
+ * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading (a
+ * curve that meets the run at both ends, each foot by itself), and one
  * meeting a corner of the run carries that corner.
  */
 export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
-  const cache = new Map<string, { own: Junction[]; walls: ReadonlySet<string> }>();
+  const cache = new Map<string, { own: Junction[]; read: ReadonlySet<string> }>();
   const open = openBoundaryIds(ctx.ir.walls);
   return (o) => {
     const { el, seg } = o;
@@ -279,7 +280,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
     let hit = cache.get(k);
     if (!hit) {
       const own = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
-      hit = { own, walls: new Set(own.map(junctionWallKey)) };
+      hit = { own, read: new Set(own.map(junctionWallKey)) };
       cache.set(k, hit);
     }
     const view = inLineRunOf(ctx, seg);
@@ -292,7 +293,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
       derived,
       Math.min(0, o.lo) - reach,
       Math.max(len, o.hi) + reach,
-      hit.walls,
+      hit.read,
     );
     return more.length === 0 ? hit.own : [...hit.own, ...more];
   };

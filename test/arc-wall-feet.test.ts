@@ -5,6 +5,7 @@
  * at a curved wall's face is not floating.
  */
 import { describe as suite, expect, it } from "vitest";
+import { isAgainstWall } from "../src/analyze.js";
 import { arcFromChord } from "../src/geometry/arc.js";
 import type { WallSegment } from "../src/geometry.js";
 import { compile, lint } from "../src/index.js";
@@ -82,6 +83,25 @@ suite("a door between the two feet of a curved wall", () => {
       door id=qd on q at ${at} width 900`;
     expect(codes(framed(round(3000), "at (0,0)"))).not.toContain("W_OPENING_AT_JUNCTION");
     expect(codes(framed(round(560), "at (0,0)"))).toContain("W_OPENING_AT_JUNCTION");
+  });
+});
+
+suite("a curve with a foot on each of two segments of one straight run", () => {
+  const run = (from: number, to: number, at: number, width: number): string => `
+    wall id=h exterior thickness 200 { (0,0) (3000,0) (6000,0) }
+    wall id=c garden thickness 200 { (${from},0) arc (${to},0) radius 1500 cw }
+    window id=k on h at ${at} width ${width}`;
+  const found = (body: string, where: string) =>
+    codes(framed(body, where)).filter((c) => c === "W_OPENING_AT_JUNCTION");
+
+  it.each(FRAMES)("reports a window on the foot past its own segment, %s", (_, where) => {
+    // Hosted on the first segment, over the foot on the second, and the other way round.
+    expect(found(run(500, 3500, 2900, 1500), where)).toHaveLength(1);
+    expect(found(run(2500, 5500, 3100, 1500), where)).toHaveLength(1);
+    // On its own segment's foot, and on both: one report each.
+    expect(found(run(500, 3500, 700, 900), where).length).toBe(1);
+    // Between the feet, across the joint.
+    expect(found(run(1000, 4000, 2900, 1500), where)).toEqual([]);
   });
 });
 
@@ -246,6 +266,44 @@ suite("a fixture against a curved wall", () => {
       wall id=q garden thickness 100 { (3000,2000) arc (4000,3000) radius ${radius} cw }
       furniture counter id=k at (2000,2200) size 1000x500`;
     expect(codes(framed(pair(1000), "at (0,0)"))).toContain(FLOATING);
+  });
+
+  it.each(FRAMES)(
+    "reads a round wall of three pieces, whose centres are worked out 0.5 mm apart, as one, %s",
+    (_, where) => {
+      const three = `
+      wall id=w exterior thickness 200 { (3000,5700) arc (5338,1650) radius 2700 arc (662,1650) radius 2700 arc (3000,5700) radius 2700 }
+      furniture counter id=k at (2400,4920) size 1200x600 rotate 180`;
+      expect(codes(framed(three, where))).not.toContain(FLOATING);
+      expect(codes(framed(three.replace("4920", "4300"), where))).toContain(FLOATING);
+    },
+  );
+
+  it("asks before it compares the curves near a piece, and does not judge it when refused", () => {
+    const [a, b] = [
+      arcFromChord({ x: 0, y: 1000 }, { x: 1000, y: 0 }, 1000, "cw", false)!,
+      arcFromChord({ x: 1000, y: 0 }, { x: 2000, y: 1000 }, 1000, "cw", false)!,
+    ];
+    const segs: WallSegment[] = [a, b].map((arc, index) => ({
+      a: arc.a,
+      b: arc.b,
+      arc,
+      index,
+      thickness: 100,
+      category: "garden",
+      wallId: "w",
+    }));
+    const asked: number[] = [];
+    const against = (y: number, yes: boolean) =>
+      isAgainstWall({ x: 500, y, w: 1000, h: 400 }, [], 300, segs, 0, (n) => {
+        asked.push(n);
+        return yes;
+      });
+    expect([against(100, true), against(100, false)]).toEqual([true, true]);
+    expect(asked).toEqual([4, 4]);
+    // Nothing near all of the back: nothing to compare.
+    expect(against(900, false)).toBe(false);
+    expect(asked).toHaveLength(2);
   });
 
   it("is left where it stands by repair", () => {
