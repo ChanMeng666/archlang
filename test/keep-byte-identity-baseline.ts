@@ -10,10 +10,14 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.567 on main 8fc0d42c with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
+ * Taken: RM9.567 on main e5718fcb with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
  * A stair is read in the room beyond the edge it is stepped onto, not the room over its flight's centre: `describe()` and two lint messages name that room. No drawing moves.
- * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch — the foot is at a door into the living room: stairhall, now living (was 3d18b74e)
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch — the foot is at a door into the living room: stairhall, now living (was 79300698)
  * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch — the foot is on the open boundary with the hall: stairhall, now hall (was 7ce9a339)
+ * Taken: RM1.2f on main 52e2fce26 with #2401 merged, same 351 inputs; decided by the coordinator (option A of the branch review). Resolution steps are unchanged.
+ * The catalogue's fix text of W_STAIR_RISER_TOO_HIGH, which `validate --json` carries. Nothing else moves.
+ * test/defect-corpus/stair-safety/riser-too-high.arch (was 911b7c53)
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch (was 3d18b74e)
  * Taken: RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
  * examples/museum-wings.arch — RM1.3c: its two main door leaves are one doorway (was 51298c0f)
  * Taken: RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
@@ -1454,7 +1458,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/riser-too-high.arch",
-    "911b7c53e8bda6366617ad7989053b09a46dfec580e1ce6a1622596d36f22f83",
+    "ff39d107ef8ec3bce8ba7ada6e2f358484e3c3cc7502eeaac7eaf065961f75eb",
     217,
   ],
   [
@@ -1854,7 +1858,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "6e86c96858b0f26b502ec0ca1b5aece3c47816ee90e4ac227f9d4b1fc6765d8c",
+    "417571841620e68fcb6ca1031227c9811e1a3163c19804f8305ef7f6bc67f8b4",
     1702,
   ],
   [
@@ -1894,7 +1898,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/1-apartment.arch",
-    "54ed62e165e6f35c52265f5bf2cc7aeedf4d80d2beab18f71e7d003692296e02",
+    // RM9.138: the balcony keeps no rail along its wall. Grid 100 draws the 250 wall 300 thick and the
+    // balcony 200 off its centreline, which is on the face with half a grid step. Same steps (was 54ed62e1).
+    "f0c4fe8c6d7c23ab069e24a91527683ef2c0a532989844c74040b5d10266fab9",
     2148,
   ],
   [

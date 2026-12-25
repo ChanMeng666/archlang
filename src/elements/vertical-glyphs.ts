@@ -30,7 +30,6 @@ import type { Paint, RenderSizes, SceneNode } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { RElevator, REscalator, RStair, RStairPiece } from "../ir.js";
 import { rectCorners } from "../geometry.js";
-import type { BBox } from "../geometry/rect.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
 import {
   flightEnd,
@@ -42,6 +41,7 @@ import {
   type RVertical,
   tailEdge,
   travelVector,
+  verticalRect,
   winderCorner,
   winderTreads,
 } from "../vertical.js";
@@ -206,9 +206,6 @@ function runWord(
   };
 }
 
-/** A piece's rectangle as a box. */
-const rectOfPiece = (v: RStairPiece): BBox => ({ x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h });
-
 /** The footprint rectangle every run draws under its symbol. */
 function footprint(v: RStairPiece, layerName: string, theme: Theme, sizes: RenderSizes): SceneNode {
   return {
@@ -354,7 +351,7 @@ function winderArc(
   width: number,
 ): { center: Point; r: number; sweep: 0 | 1 } | null {
   if (landing.winders === undefined) return null;
-  const center = winderCorner(landing, rectOfPiece(before), rectOfPiece(after));
+  const center = winderCorner(landing, verticalRect(before), verticalRect(after));
   const d0 = travelVector(before);
   const d1 = travelVector(after);
   const cross = d0.x * d1.y - d0.y * d1.x;
@@ -433,7 +430,7 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
     if (landing) {
       nodes.push(footprint(landing, layer, theme, sizes));
       const stroke: Paint = { stroke: theme.furnitureStroke, width: sizes.thin, fill: "none" };
-      for (const [a, b] of winderTreads(landing, rectOfPiece(f), pastLanding(s, i)))
+      for (const [a, b] of winderTreads(landing, verticalRect(f), pastLanding(s, i)))
         nodes.push(line(a, b, layer, stroke));
     }
   });
@@ -508,7 +505,7 @@ function endWalk(
   const landing = s.landings[i];
   if (landing?.exit === undefined) return null;
   const before = flightsOf(s)[i]!;
-  const center = winderCorner(landing, rectOfPiece(before), pastLanding(s, i));
+  const center = winderCorner(landing, verticalRect(before), pastLanding(s, i));
   if (center === null) return null;
   const run = flightEnd(s, true).flight;
   const frame = runFrame(run, s.width);
