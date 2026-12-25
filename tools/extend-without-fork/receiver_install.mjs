@@ -70,6 +70,11 @@ function check() {
   const plans = Object.values(JSON.parse(readFileSync(preview, "utf8")));
   assert.equal(plans.length, 1, "expected a single npm pack preview");
   const [plan] = plans;
+  // A failed `npm pack --json` prints one object too, `{ "error": … }`.
+  assert.ok(
+    Array.isArray(plan?.files),
+    `the preview is not an npm pack file list: ${JSON.stringify(plan).slice(0, 300)}`,
+  );
   const actual = run("tar", ["-tzf", "host.tgz"]).stdout.trimEnd().split(/\r?\n/).sort();
   assert.deepEqual(actual, plan.files.map((f) => "package/" + f.path.replaceAll("\\", "/")).sort());
   const integrity =

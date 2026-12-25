@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { packedList } from "./helpers/npm-pack.js";
+import { npmPrinted, packedList } from "./helpers/npm-pack.js";
 import { mkTmp, withTmpDir } from "./helpers/tmp.js";
 
 it("names the missing declaration even when npm's list agrees and the root loads", async () => {
@@ -178,6 +178,14 @@ it("refuses a preview of two packages in either shape", () => {
     expect(r.status, shape).toBe(1);
     expect(r.stderr, shape).toContain("expected a single npm pack preview");
   }
+}, 60_000);
+
+it("refuses the error npm prints in place of a preview, and says what it read", () => {
+  const r = receive("npm-error-preview", { preview: () => JSON.parse(npmPrinted("pack-error.npm-12")) });
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("the preview is not an npm pack file list");
+  expect(r.stderr).toContain("ENOENT");
+  expect(r.stderr).not.toContain("TypeError");
 }, 60_000);
 
 /** Each fault: the last step that still passed, and what the message must name. */

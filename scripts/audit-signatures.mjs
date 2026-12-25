@@ -68,13 +68,13 @@ export function auditSignatures({ root, run, log }) {
   const own = `${pkg.name}@${pkg.version}`;
   if (!isMissingVersion(first.output, pkg.name, pkg.version)) return stands();
 
-  const versions = [viewed(run(["view", pkg.name, "versions", "--json"]))].flat();
+  // npm 12 wraps what it prints in an array of one, 12.0 the version list too; npm 10 and 11 do not.
+  const versions = [viewed(run(["view", pkg.name, "versions", "--json"]))].flat(2);
   const newest = versions.at(-1);
   if (!versions.every((v) => typeof v === "string") || !newest)
     return stands(`cannot read ${pkg.name}'s versions on npm`);
   if (versions.includes(pkg.version)) return stands(`${own} is on npm`);
   // A version taken down after its publish leaves `versions` but keeps its date in `time`.
-  // npm 12 prints the dates inside an array of one; npm 10 and 11 print them alone.
   const [time] = [viewed(run(["view", pkg.name, "time", "--json"]))].flat();
   if (!time || !Object.hasOwn(time, newest)) return stands(`cannot read ${pkg.name}'s publish dates on npm`);
   if (Object.hasOwn(time, pkg.version)) return stands(`${own} was published and then taken down`);

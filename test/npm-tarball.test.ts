@@ -23,7 +23,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { packedList } from "./helpers/npm-pack.js";
+import { npmPrinted, packedList } from "./helpers/npm-pack.js";
 
 interface PackEntry {
   path: string;
@@ -49,15 +49,18 @@ function packedFiles(): PackEntry[] {
 }
 
 describe("npm pack --json, in either shape npm prints", () => {
-  const [a, b] = [{ name: "@scope/a" }, { name: "b" }];
-
-  it("reads npm 10's and 11's array and npm 12's object, keyed by name, as the same list", () => {
-    expect(packedList(JSON.stringify([a, b]))).toEqual([a, b]);
-    expect(packedList(JSON.stringify({ [a.name]: a, [b.name]: b }))).toEqual([a, b]);
+  it("reads npm 10's array and npm 12's object, as each printed them, as the same list", () => {
+    for (const [file, ids] of [
+      ["pack-one", ["@scope/a@1.0.0"]],
+      ["pack-two", ["@scope/a@1.0.0", "b@1.0.0"]],
+    ] as const) {
+      const ten = packedList<{ id: string }>(npmPrinted(`${file}.npm-10`));
+      expect(ten.map((p) => p.id)).toEqual(ids);
+      expect(packedList(npmPrinted(`${file}.npm-12`))).toEqual(ten);
+    }
   });
 
-  it("keeps a second package and an empty answer visible to the count", () => {
-    expect(packedList(JSON.stringify({ [a.name]: a, [b.name]: b }))).toHaveLength(2);
+  it("keeps an empty answer visible to the count", () => {
     for (const none of ["[]", "{}"]) expect(packedList(none)).toHaveLength(0);
   });
 });

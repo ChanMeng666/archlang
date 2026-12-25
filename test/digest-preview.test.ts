@@ -16,6 +16,7 @@ import { spawnSync } from "node:child_process";
 import { sha256 } from "./helpers/digest.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import ts from "typescript";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -132,6 +133,53 @@ describe("digest:preview selection", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("every member of a vitest name a selected file or its helpers use is one the stand-in has", () => {
+    // From the syntax tree, so prose such as "it. Every" is not read as a member. `describe.skipIf` was
+    // missing once: the file that used it could not load, and every preview exited 2.
+    const missing: string[] = [];
+    let members = 0;
+    for (const f of new Set(selected.flatMap((s) => [...reach(tree, s)]))) {
+      if (!f.endsWith(".ts")) continue;
+      const source = ts.createSourceFile(f, tree.text.get(f)!, ts.ScriptTarget.Latest);
+      const names = new Map<string, string>();
+      for (const s of source.statements) {
+        if (!ts.isImportDeclaration(s) || (s.moduleSpecifier as ts.StringLiteral).text !== "vitest") continue;
+        const named = s.importClause?.namedBindings;
+        if (named === undefined || !ts.isNamedImports(named)) continue;
+        for (const e of named.elements) names.set(e.name.text, (e.propertyName ?? e.name).text);
+      }
+      const walk = (n: ts.Node): void => {
+        if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && names.has(n.expression.text)) {
+          const owner = names.get(n.expression.text)!;
+          const has = (shim as unknown as Record<string, Record<string, unknown>>)[owner]?.[n.name.text];
+          members++;
+          if (has === undefined) missing.push(`${f}: ${owner}.${n.name.text}`);
+        }
+        ts.forEachChild(n, walk);
+      };
+      walk(source);
+    }
+    expect(members).toBeGreaterThan(100);
+    expect(missing).toEqual([]);
+  });
+
+  it("a skipped describe registers its tests as skipped, by skipIf and by runIf", () => {
+    shim.takeTests();
+    for (const [name, d] of [
+      ["skipIf true", shim.describe.skipIf(true)],
+      ["skipIf false", shim.describe.skipIf(false)],
+      ["runIf true", shim.describe.runIf(true)],
+      ["runIf false", shim.describe.runIf(false)],
+    ] as const)
+      d(name, () => shim.it("t", () => {}));
+    expect(shim.takeTests().map((t) => [t.name, t.skip])).toEqual([
+      ["skipIf true > t", true],
+      ["skipIf false > t", false],
+      ["runIf true > t", false],
+      ["runIf false > t", true],
+    ]);
   });
 
   it("loads vitest's setup files, read from vitest.config.ts", () => {

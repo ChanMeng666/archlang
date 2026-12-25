@@ -8,6 +8,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { npmPrinted } from "./helpers/npm-pack.js";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { auditSignatures as audit } from "../scripts/audit-signatures.mjs";
 
@@ -42,8 +43,8 @@ const dates = (...versions: string[]): Reply => ({
 const TIME = dates("1.60.0", "1.61.0");
 
 /** Run the audit against stubbed replies: `audits` in order, then the version list and the publish dates. */
-function night(audits: Reply[], versions: Reply = VERSIONS, time: Reply = TIME) {
-  writeFileSync(file, TEXT);
+function night(audits: Reply[], versions: Reply = VERSIONS, time: Reply = TIME, text = TEXT) {
+  writeFileSync(file, text);
   const roots: string[] = [];
   const log: string[] = [];
   let views = 0;
@@ -63,7 +64,7 @@ function night(audits: Reply[], versions: Reply = VERSIONS, time: Reply = TIME) 
     },
     log: (s) => log.push(s),
   });
-  expect(readFileSync(file, "utf8")).toBe(TEXT);
+  expect(readFileSync(file, "utf8")).toBe(text);
   return { exit, roots, views, log: log.join("\n") };
 }
 
@@ -126,11 +127,31 @@ describe("the nightly signature audit", () => {
     expect(night([own], { status: 0, stdout: "[]" }).exit).toBe(1);
   });
 
-  it("reads the publish dates npm 12 prints inside an array of one", () => {
-    const wrapped = (r: Reply): Reply => ({ ...r, stdout: `[${r.stdout}]` });
-    const own = etarget(`${NAME}@1.62.0`);
-    expect(night([own, CLEAN], VERSIONS, wrapped(TIME))).toMatchObject({ exit: 0, roots: ["1.62.0", "1.61.0"] });
-    const down = night([own], VERSIONS, wrapped(dates("1.60.0", "1.61.0", "1.62.0")));
+  it("reads the version list and the dates as npm 10, 12.0 and 12.2 printed them", () => {
+    const ok = (name: string): Reply => ({ status: 0, stdout: npmPrinted(name) });
+    const unpublished = TEXT.replace("1.62.0", "99.0.0");
+    for (const [versions, time] of [
+      ["view-versions.npm-10", "view-time.npm-10"],
+      ["view-versions.npm-12.0", "view-time.npm-12"],
+      ["view-versions.npm-12.2", "view-time.npm-12"],
+    ] as const) {
+      const r = night([etarget(`${NAME}@99.0.0`), CLEAN], ok(versions), ok(time), unpublished);
+      expect(r, versions).toMatchObject({ exit: 0, roots: ["99.0.0", "1.77.0"] });
+      // The root's own version is on npm: nothing is excused.
+      const on = night([etarget(`${NAME}@1.62.0`)], ok(versions), ok(time));
+      expect(on, versions).toMatchObject({ exit: 1, roots: ["1.62.0"] });
+      expect(on.log).toContain("1.62.0 is on npm");
+    }
+    // npm's error for a version it does not have, exit 1, is no list.
+    const missing = { status: 1, stdout: npmPrinted("view-missing.npm-12") };
+    expect(night([etarget(`${NAME}@99.0.0`)], missing, TIME, unpublished).exit).toBe(1);
+  });
+
+  it("reads a takedown from dates npm 12 wraps", () => {
+    const { "1.62.0": _gone, ...rest } = JSON.parse(npmPrinted("view-time.npm-12"))[0] as Record<string, string>;
+    expect(_gone).toBeDefined();
+    const left: Reply = { status: 0, stdout: JSON.stringify([Object.keys(rest).slice(2)]) };
+    const down = night([etarget(`${NAME}@1.62.0`)], left, { status: 0, stdout: npmPrinted("view-time.npm-12") });
     expect(down).toMatchObject({ exit: 1, roots: ["1.62.0"] });
     expect(down.log).toContain("was published and then taken down");
   });
