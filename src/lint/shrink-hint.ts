@@ -37,14 +37,26 @@ export function canShrink(f: Pick<RFurniture, "category" | "size" | "rotate">, a
 }
 
 /**
- * How to write `f` smaller by `by` mm at the edge that faces `toward`, measured on `axis`: `""` where the `size`
- * alone does it, the words that give the new `at` too where the piece is placed by the corner that must move, and
- * `null` where it is not to be shrunk ({@link canShrink}) or its placement would not move that edge: a piece a
+ * How to write `f` smaller by `by` mm at the edge that faces `toward`, measured on `axis`: the length, rounded up to
+ * the plan's `grid`, which would else round the new size back (`more` where it did), then nothing where the `size`
+ * alone does it, or the new `at` too where the piece is placed by the corner that must move; and `null` where it is not to be shrunk ({@link canShrink}) or its placement would not move that edge: a piece a
  * room centres, one along its wall, one of several a loop draws, or one that would leave the wall it backs onto.
  */
-export function shrinkWords(ctx: LintContext, f: RFurniture, axis: "x" | "y", by: number, toward: BBox): string | null {
+export function shrinkWords(
+  ctx: LintContext,
+  f: RFurniture,
+  axis: "x" | "y",
+  by: number,
+  toward: BBox,
+): { words: string; more: boolean } | null {
   const { grid } = ctx.ir;
   const cut = grid > 0 ? Math.ceil((by - VERTEX_EPS) / grid) * grid : by;
+  const rest = placedSmaller(ctx, f, axis, cut, toward);
+  return rest === null ? null : { words: `by ${mm(cut)} mm${rest}`, more: cut > by + VERTEX_EPS };
+}
+
+/** What follows the length in {@link shrinkWords}, or `null`. */
+function placedSmaller(ctx: LintContext, f: RFurniture, axis: "x" | "y", cut: number, toward: BBox): string | null {
   if (!canShrink(f, axis, cut)) return null;
   const { at, size } = f;
   const low = axis === "x" ? toward.x + toward.w / 2 < at.x + size.w / 2 : toward.y + toward.h / 2 < at.y + size.h / 2;

@@ -20,7 +20,6 @@
  * `<name>.svg`), and an embed of a file not written here is ungenerated (and would rot again).
  * So a drawing the README or the overview embeds has to be added here. What the gate does not
  * see is a committed SVG that is on neither side: in neither list and embedded by neither page.
- * `examples/clinic.svg` is one today, with no generator (card RM7.4).
  *
  * {@link renderExampleSvg} is pure with respect to the repo (it takes the source text, not
  * a path) so the drift test can render in-memory and byte-compare. Like every other

@@ -211,9 +211,9 @@ plan "Kit of Parts" {
     furniture floor_lamp at (9450, 5450) size 400x400 in r_living
 
     # ---- the balcony ----
-    # At the outer face, W + e (12425), off the 50 grid: it snaps to 12450, 25 mm outside the
-    # band a derived rail reads as wall (half a thickness + 1 mm from the centreline), so the
-    # rail is written out: the three free sides, none along the door.
+    # At the outer face, W + e (12425), off the 50 grid: it snaps to 12450, 25 mm clear of the
+    # wall. A derived rail allows for that, half a grid step along a wall; the rail is written
+    # out here all the same: three free sides, none along the door.
     outdoor id=g_balcony balcony at (W + e, 4800) size 1500x3000 label "Balcony" rail top bottom right
     # A bistro set along the balustrade, clear of the dimension chains on the east front.
     furniture id=t_bal outdoor_table at (13350, 6050) size 500x500

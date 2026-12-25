@@ -193,6 +193,18 @@ describe("a piece is shrunk only by what its size alone does, or with its new `a
     }
   });
 
+  it("says the length the plan's grid keeps, not one it would round back", () => {
+    for (const [edge, at, to] of [
+      ["top", "at (2600,200)", "at (2600,400) size 800x700"],
+      ["bottom", "at (2600,2900)", "at (2600,2900) size 800x700"],
+    ] as const) {
+      const src = box(edge, at, "800x900").replace("units mm\n", "units mm\n  grid 100\n");
+      expect(shrink(src)).toContain("Or shrink it by 200 mm");
+      expect(shrink(src)).toContain("so it stops at least 300 mm short");
+      settles(src, src.replace(`${at} size 800x900`, to), DOORWAY);
+    }
+  });
+
   it("quotes no `at` for a piece a loop draws with others, which one `at` would pile up", () => {
     const one = "furniture aquarium_wall id=q at (2600,200) size 800x900";
     const looped = (n: number): string =>

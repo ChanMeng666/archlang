@@ -359,9 +359,7 @@ export const furnClearance: LintRule = {
               : []
             : [
                 `Move "${gn}" ${short} mm further from the front of "${fn}".`,
-                ...(typeof less === "string"
-                  ? [`Or shrink "${gn}" by ${short} mm${less} on the axis facing "${fn}".`]
-                  : []),
+                ...(less ? [`Or shrink "${gn}" ${less.words} on the axis facing "${fn}".`] : []),
               ]),
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
           `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,

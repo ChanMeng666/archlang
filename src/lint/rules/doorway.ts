@@ -154,8 +154,9 @@ function shrinks(ctx: LintContext, c: RDoor | ROpening, f: RFurniture, short: nu
   const { exitApproachMm, doorwayLandingMm } = ctx.rules;
   const outside = (e: AccessEdge): boolean => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(c.id);
   if (exitApproachMm !== null && exitApproachMm > doorwayLandingMm && ctx.access().edges.some(outside)) return [];
-  const words = shrinkWords(ctx, f, c.host!.a.y === c.host!.b.y ? "y" : "x", short, { ...c.at, w: 0, h: 0 });
-  return words === null ? [] : [`Or shrink it by ${mm(short)} mm${words} ${so}.`];
+  const less = shrinkWords(ctx, f, c.host!.a.y === c.host!.b.y ? "y" : "x", short, { ...c.at, w: 0, h: 0 });
+  if (less === null) return [];
+  return [`Or shrink it ${less.words} ${less.more ? so.replace("stops", "stops at least") : so}.`];
 }
 
 /** A door, or a cased opening judged as one, with a column in its approach (RM9.491). Whether a column can

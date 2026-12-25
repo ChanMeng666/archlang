@@ -110,6 +110,7 @@ import {
   datumTablesOfIr,
   droppedForErrorValueOfIr,
   frozenPluginElements,
+  gridOfWalls,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
@@ -1226,6 +1227,7 @@ function resolveBody(
       snap,
       seenInstances: new Set<string>(),
       executedWhiles,
+      roofCalls: new Set(),
       budget,
       modules: { builtins: builtinScope, envs: new Map() },
       keeps: keepSink,
@@ -1924,6 +1926,7 @@ function resolveBody(
     };
     /** After the derivers: let each early kind refresh what it read off the walls. */
     const rewall = (): void => {
+      gridOfWalls.set(grpWalls, g);
       for (const j of early) {
         const def = order[j]!;
         if (!def.rewall) continue;
