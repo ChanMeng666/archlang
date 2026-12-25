@@ -19,7 +19,7 @@ not-reflected
   check.mjs          entry, wet-wall
 reflected-at-the-wrong-corner
   validate --strict  exit 2: W_DOORWAY_BLOCKED, W_FURNITURE_OVERLAP, W_PATH_TOO_NARROW, W_ROOM_NO_FIXTURE, W_SWING_OBSTRUCTED
-  check.mjs          origin, wet-wall
+  check.mjs          origin
 centreline-size
   validate --strict  exit 2: W_FURNITURE_WALL_COLLISION, W_WC_SIDE_CLEARANCE
   check.mjs          size
@@ -28,7 +28,7 @@ size-of-a-smaller-room
   check.mjs          size
 width-and-depth-swapped
   validate --strict  exit 2: W_FIXTURE_BACK_TO_ROOM, W_FIXTURE_FLOATING, W_FURNITURE_OVERLAP, W_FURNITURE_WALL_COLLISION, W_FURN_CLEARANCE, W_ROOM_NO_FIXTURE, W_WC_SIDE_CLEARANCE
-  check.mjs          no-room, wet-wall
+  check.mjs          no-room
 room-too-shallow
   validate --strict  exit 2: W_FURNITURE_OVERLAP, W_KEEP_VIOLATED
   check.mjs          out-of-range
@@ -37,7 +37,7 @@ bed-too-wide
   check.mjs          nothing
 id-left-out
   validate --strict  exit 0: nothing
-  check.mjs          missing-id, wet-wall
+  check.mjs          missing-id
 
 Candidates for task.json
 one-number

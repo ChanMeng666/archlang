@@ -3,13 +3,13 @@
  * every candidate of the task replayed through the command line, and what `check.mjs` measures at the ends of
  * each part's range, in every turn and reflection, on two storeys and beside walls it cannot measure.
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { lint, makeVirtualWorld, parse } from "../src/index.js";
 // @ts-expect-error plain repository example outside the TypeScript program
-import { checkParts, PARTS, readFiles } from "../tools/reusable-parts/check.mjs";
+import { checkParts, PARTS, readPlan } from "../tools/reusable-parts/check.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { apply, CASES, judge, present, problems, replay, TASK } from "../tools/reusable-parts/replay.mjs";
 import { runArch } from "./helpers/cli.js";
@@ -19,10 +19,10 @@ const DIR = fileURLToPath(new URL("../tools/reusable-parts/", import.meta.url));
 const PAIR = "guest-pair.arch";
 /** The list with one entry changed. */
 const put = <T>(list: T[], at: number, next: T) => list.map((x, i) => (i === at ? next : x));
-const pair: Record<string, string> = readFiles(DIR, PAIR);
+const pair: Record<string, string> = readPlan(DIR, PAIR);
 const run = (args: string[], cwd: string) => runArch(args, { cwd });
 const codes = (files: Record<string, string>, entry: string, options = {}): string[] =>
-  checkParts(files, entry, options).map((f: { code: string }) => f.code);
+  checkParts(files, entry, options).findings.map((f: { code: string }) => f.code);
 /** One plan around the two parts, as a caller would hold it. */
 const plan = (body: string) => ({
   ...pair,
@@ -41,10 +41,10 @@ suite("the replay", () => {
 
   it("reports a wrong input that nothing caught, a right one that failed and a changed refusal", () => {
     const row = { exit: 0, codes: [], check: [], misplaced: [] };
-    const cases = CASES.cases.map((c: { name: string; correct: boolean }) => ({
+    const cases = CASES.cases.map((c: { name: string; expect?: string }) => ({
       ...row,
       name: c.name,
-      check: c.correct ? [] : ["size"],
+      check: c.expect ? [c.expect] : [],
     }));
     const candidates = TASK.candidates.map((c: { name: string; expect: string[] }) => ({
       name: c.name,
@@ -52,14 +52,34 @@ suite("the replay", () => {
     }));
     expect(problems({ cases, candidates })).toEqual([]);
     const wrong = cases.findIndex((c: { name: string }) => c.name === "size-of-a-smaller-room");
-    expect(problems({ cases: put(cases, wrong, { ...cases[wrong], check: [] }), candidates })).toEqual([
-      "size-of-a-smaller-room",
+    // Silent, or refused for another reason than the one it is there for.
+    for (const check of [[], ["entry"]])
+      expect(problems({ cases: put(cases, wrong, { ...cases[wrong], check }), candidates })).toEqual([
+        "size-of-a-smaller-room: size did not come",
+      ]);
+    expect(problems({ cases: put(cases, 0, { ...cases[0], check: ["entry"] }), candidates })).toEqual([
+      "guest-pair: a right input failed",
     ]);
     expect(problems({ cases: put(cases, 0, { ...cases[0], misplaced: ["bath_a.wc"] }), candidates })).toHaveLength(1);
     expect(problems({ cases, candidates: put(candidates, 0, { ...candidates[0], reasons: ["x"] }) })).toEqual([
       "task one-number",
     ]);
   });
+
+  it("fails after every command has ended, and names each input that failed", async () => {
+    let running = 0;
+    const slow = async (_args: string[], cwd: string) => {
+      running++;
+      await new Promise((done) => setTimeout(done, cwd.includes("cabin") ? 0 : 20));
+      running--;
+      if (/cabin|credit/.test(cwd)) throw new Error("stopped");
+      return { status: 0, stdout: '{"diagnostics":[],"furniture":[],"lock":{"checked":false}}', stderr: "" };
+    };
+    await withTmpDir(async (dir) => {
+      await expect(replay(dir, slow, 4)).rejects.toThrow("cabin: stopped\ncredit-withdrawn: stopped");
+      expect(running).toBe(0);
+    });
+  }, 30_000);
 
   it("locks every named object of the start but the three the task may change", () => {
     const ids = [...pair[PAIR]!.matchAll(/^ {2}(?:room|door|window) id=(\w+)/gm)].map((m) => m[1]);
@@ -82,7 +102,14 @@ suite("the replay", () => {
 });
 
 /** A room of one clear size with one part in it, its door on the side the part is entered from. */
-function single(part: string, w: number, d: number, args: string, how: { rotate: number; mirror?: "x" | "y" }) {
+function single(
+  part: string,
+  w: number,
+  d: number,
+  args: string,
+  how: { rotate: number; mirror?: "x" | "y" },
+  door = part === "wet_room" ? 500 : w - 500,
+) {
   const E = 200;
   const turned = how.rotate % 180 !== 0;
   const [W, D] = turned ? [d, w] : [w, d];
@@ -94,8 +121,7 @@ function single(part: string, w: number, d: number, args: string, how: { rotate:
   };
   const corners = [map(0, 0), map(w, d)];
   const at = [0, 1].map((k) => 100 - Math.min(corners[0]![k]!, corners[1]![k]!)) as [number, number];
-  // The leaf opens by the wet room's basin and by the bedroom's wardrobe side, clear of both.
-  const [dx, dy] = map(part === "wet_room" ? 500 : w - 500, -100);
+  const [dx, dy] = map(door, -100);
   const [px, py] = [at[0] + dx, at[1] + dy];
   const side = px === 0 ? "left" : px === W + E ? "right" : py === 0 ? "top" : "bottom";
   const from = side === "left" || side === "right" ? py : px;
@@ -113,17 +139,23 @@ suite("what check.mjs measures", () => {
   it.each([
     ["wet_room", ", true", []],
     ["bedroom", ", 1800, true", ["W_BEDROOM_NO_WINDOW"]],
-  ])("%s fits at both ends of its range, in every turn and reflection", (part, args, known) => {
-    const { w, d } = PARTS[part].clear;
-    for (const wide of w)
-      for (const deep of d)
-        for (const how of frames) {
-          const files = single(part, wide, deep, args, how);
-          const where = `${wide}x${deep} ${JSON.stringify(how)}`;
-          expect(codes(files, "p.arch"), where).toEqual([]);
-          expect(findings(files), where).toEqual(known);
-        }
-  });
+  ])(
+    "%s fits at both ends of its range, in every turn and reflection",
+    (part, args, known) => {
+      const { w, d } = PARTS[part].clear;
+      // The README's two ends of the door's place.
+      for (const wide of w)
+        for (const deep of d)
+          for (const how of frames)
+            for (const door of part === "wet_room" ? [500, 1050] : [2450, wide - 500]) {
+              const files = single(part, wide, deep, args, how, door);
+              const where = `${wide}x${deep} door ${door} ${JSON.stringify(how)}`;
+              expect(codes(files, "p.arch"), where).toEqual([]);
+              expect(findings(files), where).toEqual(known);
+            }
+    },
+    30_000,
+  );
 
   it("refuses a room one millimetre outside the range", () => {
     for (const part of ["wet_room", "bedroom"]) {
@@ -184,18 +216,87 @@ suite("what check.mjs measures", () => {
       "",
     ])
       expect(codes(room(walls), "p.arch"), walls).toEqual(["not-measured"]);
+    // The same rectangle as four points, and with a point to spare on one side, is measured.
+    for (const points of ["(0,0) (2650,0) (2650,2100) (0,2100)", "(0,0) (900,0) (2650,0) (2650,2100) (0,2100)"])
+      expect(codes(room(ring, `polygon ${points}`), "p.arch"), points).toEqual(["entry"]);
     const cut = "polygon (0,0) (2000,0) (2000,300) (2650,300) (2650,2100) (0,2100)";
     expect(codes(room("walls from rooms exterior 200 partition 100", cut), "p.arch")).toEqual(["not-measured"]);
   });
 
+  it("finds the room a part stands in inside the bend of an L-shaped one", () => {
+    const files = plan(`  room id=l polygon (0,0) (4650,0) (4650,3100) (2650,3100) (2650,1000) (0,1000) uses hall entry
+  room id=r at (0,1000) size 2650x2100 uses bath
+  walls from rooms exterior 200 partition 200
+  place wet_room(2450, 1900, true) as it at (100, 1100)
+  door id=in between l and r at 700 from r.left width 800 swing into r`);
+    expect(codes(files, "p.arch")).toEqual([]);
+  });
+
   it("measures a side of two thicknesses to the thicker wall's face, as the cabin does", () => {
-    const cabin = readFiles(DIR, "cabin.arch");
+    const cabin = readPlan(DIR, "cabin.arch");
     expect(codes(cabin, "cabin.arch")).toEqual([]);
     const thin = {
       ...cabin,
       "cabin.arch": cabin["cabin.arch"].replace("bedroom(W - X - E,", "bedroom(W - X - e - p,"),
     };
     expect(codes(thin, "cabin.arch")).toEqual(["size"]);
+  });
+
+  it("reports a part that was imported under another name or drawn by a bare call", () => {
+    const named = 'import "parts/wet-room.arch": wet_room';
+    const size = "wet_room(W - X - p - e, Y - B - P, true)";
+    // The second takes the whole file. It draws nothing, so nothing is placed.
+    for (const [other, call, others] of [
+      [`${named} as wr`, "wr(W - X - p - e, 1800, true)", ["bath_a", "bath_b"]],
+      ['import "parts/wet-room.arch" as wr', "wr()", []],
+    ] as const) {
+      const files = { ...pair, [PAIR]: pair[PAIR]!.replace(named, other).replaceAll(size, call) };
+      const result = checkParts(files, PAIR, share);
+      expect(
+        result.findings.map((f: { code: string }) => f.code),
+        other,
+      ).toEqual(["not-compared"]);
+      expect(result.compared).toEqual(["sleep_a", "sleep_b"]);
+      expect(result.others).toEqual(others);
+    }
+    const bare = pair[PAIR]!.replace(/place (wet_room\(.*\)) as bath_b .*/, "$1");
+    expect(codes({ ...pair, [PAIR]: bare }, PAIR)).toEqual(["not-compared"]);
+  });
+
+  it("says nothing of a wet wall when one of the two could not be measured", () => {
+    const lost = pair[PAIR]!.replace("(X + p, 2 * Y - B - p) mirror y", "(X + p, Y + p) mirror y");
+    expect(codes({ ...pair, [PAIR]: lost }, PAIR, share)).toEqual(["origin"]);
+  });
+
+  it("reads a plan's own files and one part alone, and names what it cannot read", async () => {
+    const one = `plan "P" {
+  units mm
+  import "parts/wet-room.arch": wet_room
+  import "lib/mat.arch": mat
+  room id=r at (0,0) size 2650x2100 uses bath
+  walls from rooms exterior 200 partition 100
+  place wet_room(2450, 1900, true) as it at (100, 100)
+  place mat() as rug at (1000, 900)
+  door id=in on r.top at 700 from r.left width 800 swing inward
+}`;
+    await withTmpDir((dir) => {
+      mkdirSync(join(dir, "job/parts"), { recursive: true });
+      mkdirSync(join(dir, "job/lib"));
+      const mat = 'plan "M" { component mat() { furniture id=m rug at (0,0) size 600x400 } }';
+      writeFileSync(join(dir, "job/parts/wet-room.arch"), pair["parts/wet-room.arch"]!);
+      writeFileSync(join(dir, "job/lib/mat.arch"), mat);
+      writeFileSync(join(dir, "mat.arch"), mat);
+      const check = (text: string) => {
+        writeFileSync(join(dir, "job/p.arch"), text);
+        return checkParts(readPlan(join(dir, "job"), "p.arch"), "p.arch");
+      };
+      expect(check(one)).toEqual({ findings: [], compared: ["it"], others: ["rug"] });
+      for (const path of ["lib/gone.arch", "../mat.arch"])
+        expect(check(one.replace("lib/mat.arch", path)).findings).toEqual([
+          { code: "cannot-resolve", text: expect.stringMatching(/^E_IMPORT_NOT_FOUND: /) },
+        ]);
+      expect(() => readPlan(dir, "typo.arch")).toThrow("ENOENT");
+    });
   });
 
   it("never passes a plan it did not compare", () => {

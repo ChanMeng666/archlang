@@ -1,10 +1,10 @@
 // Compare each placed part with the room it stands in: node check.mjs [--same-wet-wall a,b] plan.arch
 // `archlang validate` judges the drawing. It cannot know the size a part was given, so a part made for a
 // smaller room passes there while it stands off its walls. This reads plan text only and runs no code from it.
-import { readFileSync, realpathSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, join, relative, sep, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
-import { makeVirtualWorld, resolvePlan } from "@chanmeng666/archlang";
+import { makeVirtualWorld, parse, resolvePlan } from "@chanmeng666/archlang";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const PARTS = JSON.parse(readFileSync(join(HERE, "parts.json"), "utf8"));
@@ -28,8 +28,32 @@ const rect = ({ at, size }) => box(at, { x: at.x + size.w, y: at.y + size.h });
 const near = (a, b) => Math.abs(a - b) < 0.5;
 const SIDES = ["left", "right", "top", "bottom"];
 const sameBox = (a, b) => SIDES.every((side) => near(a[side], b[side]));
-const inside = (b, { x, y }) => x > b.left && x < b.right && y > b.top && y < b.bottom;
 const mid = (b) => ({ x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2 });
+
+/** The corners of a room, in order. A round room comes as many short sides. */
+function outline(room) {
+  const b = rect(room);
+  return (
+    room.poly ?? [
+      { x: b.left, y: b.top },
+      { x: b.right, y: b.top },
+      { x: b.right, y: b.bottom },
+      { x: b.left, y: b.bottom },
+    ]
+  );
+}
+
+const sides = (points) => points.map((a, i) => [a, points[(i + 1) % points.length]]);
+const inside = (points, { x, y }) =>
+  sides(points).filter(([a, b]) => a.y > y !== b.y > y && x < a.x + ((y - a.y) / (b.y - a.y)) * (b.x - a.x)).length %
+    2 ===
+  1;
+/** Whether an outline fills its own box, however many points it is written with. */
+const isRectangle = (points, b) =>
+  near(
+    Math.abs(sides(points).reduce((sum, [p, q]) => sum + p.x * q.y - q.x * p.y, 0)) / 2,
+    (b.right - b.left) * (b.bottom - b.top),
+  );
 
 /** Every straight run of a wall. A curved run is left out, so a side it stands on counts as open. */
 const runs = (walls) =>
@@ -68,26 +92,64 @@ function sideOf(map, a, b, clear) {
   return SIDES.find((s) => near(s === "left" || s === "right" ? m.x : m.y, clear[s]));
 }
 
+/** Every statement of a parsed plan, at any depth. */
+function* statements(node) {
+  if (node === null || typeof node !== "object") return;
+  if (typeof node.kind === "string") yield node;
+  for (const value of node instanceof Map ? node.values() : Object.values(node)) yield* statements(value);
+}
+
+/** Uses of a part that leave nothing to compare: under another name, or drawn by a bare call without `place`. */
+function hidden(files, parts) {
+  const known = (name, spec) => Object.hasOwn(parts, name) && basename(parts[name].file) === basename(spec);
+  const found = [];
+  for (const [path, text] of Object.entries(files))
+    for (const s of statements(parse(text).plan)) {
+      if (s.kind === "instance" && Object.hasOwn(parts, s.name))
+        found.push({ text: `${path} calls ${s.name}(…) without place, so there is no placed name to compare` });
+      if (s.kind !== "import") continue;
+      const names = s.wholeAs ? Object.keys(parts).map((name) => ({ name, alias: s.wholeAs })) : s.items;
+      for (const { name, alias = name } of names)
+        if (alias !== name && known(name, s.spec))
+          found.push({ alias, text: `${path} imports ${name} as ${alias}. Import it under its own name` });
+    }
+  return found;
+}
+
 /**
- * What is wrong with the parts of one plan. `files` maps each path to its text and `entry` names the plan.
+ * Compare the parts of one plan with their rooms. `files` maps each path to its text and `entry` names the plan.
  * `sameWetWall` lists pairs of placed names meant to share one wet wall.
- * Each finding has a `code` and a `text`. An empty list means that every placed part was compared.
+ * Each finding has a `code` and a `text`. `compared` names the placed parts, and `others` the placed
+ * components that are none of these parts: nothing here looked at them.
  */
 export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {}) {
   const { ir, levels, diagnostics } = resolvePlan(files[entry], { world: makeVirtualWorld(files) });
-  if (!ir || diagnostics.some((d) => d.severity === "error"))
-    return [{ code: "cannot-resolve", text: "The plan has errors. Run archlang validate first." }];
+  const [error] = diagnostics.filter((d) => d.severity === "error");
+  if (!ir || error) {
+    const text = error ? `${error.code}: ${error.message}` : "the plan gave no drawing";
+    return { findings: [{ code: "cannot-resolve", text }], compared: [], others: [] };
+  }
+  const compared = [];
+  const others = [];
+  const unmeasured = new Set();
   const findings = [];
   const storeys = [];
-  let compared = 0;
+  const unseen = hidden(files, parts);
+  for (const { text } of unseen) findings.push({ code: "not-compared", text });
   for (const storey of levels.length ? levels.map((l) => l.ir) : [ir]) {
     const wet = new Map();
     storeys.push(wet);
     const walls = runs(storey.walls);
     const rooms = storey.elements.filter((e) => e.kind === "room");
     for (const placed of storey.instances ?? []) {
-      if (!Object.hasOwn(parts, placed.component)) continue;
-      compared++;
+      if (!Object.hasOwn(parts, placed.component)) {
+        others.push(placed.name);
+        if (unseen.some(({ alias }) => alias === placed.component)) unmeasured.add(placed.name);
+        continue;
+      }
+      compared.push(placed.name);
+      // Taken off again once the part is measured.
+      unmeasured.add(placed.name);
       const part = parts[placed.component];
       const say = (code, text) => findings.push({ code, part: placed.name, text: `${placed.name}: ${text}` });
       const pieces = new Map(
@@ -100,12 +162,12 @@ export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {
         say("missing-id", `no piece with the id ${missing.join(", ")}`);
         continue;
       }
-      const room = rooms.find((r) => part.ids.every((id) => inside(rect(r), mid(pieces.get(id)))));
+      const room = rooms.find((r) => part.ids.every((id) => inside(outline(r), mid(pieces.get(id)))));
       if (!room) {
         say("no-room", "its pieces do not stand in one room");
         continue;
       }
-      const square = !room.poly;
+      const square = isRectangle(outline(room), rect(room));
       const { clear, open } = square ? clearOf(room, walls) : {};
       if (!clear) {
         const why = open ? `its ${open} side has no wall all the way` : "it is not a plain rectangle";
@@ -132,6 +194,7 @@ export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {
         say("origin", `placed at ${placed.at.x}, ${placed.at.y}, it does not cover the floor of ${room.id}`);
         continue;
       }
+      unmeasured.delete(placed.name);
       // The corner piece touches both far walls, so it shows the size the part was given.
       const corner = pieces.get(part.corner);
       const far = map(br);
@@ -168,20 +231,43 @@ export function checkParts(files, entry, { sameWetWall = [], parts = PARTS } = {
     }
   }
   for (const [one, two] of sameWetWall) {
+    // A part that could not be measured, or that is hidden behind another name, has its own finding already.
+    const hiddenPart = (name) => unseen.length > 0 && !compared.includes(name) && !others.includes(name);
+    if ([one, two].some((name) => unmeasured.has(name) || hiddenPart(name))) continue;
     const both = storeys.filter((wet) => wet.has(one) && wet.has(two)).map((wet) => [wet.get(one), wet.get(two)]);
     const shared = ([a, b]) => a.upright === b.upright && near(a.line, b.line) && a.from < b.to && b.from < a.to;
     if (!both.length || !both.every(shared))
       findings.push({ code: "wet-wall", text: `${one} and ${two} do not stand on one wet wall` });
   }
-  if (!compared) findings.push({ code: "no-parts", text: "The plan places none of these parts." });
-  return findings;
+  if (!compared.length) findings.push({ code: "no-parts", text: "the plan places none of these parts" });
+  return { findings, compared, others };
 }
 
-/** The plan and the parts beside it, as text. Only the files named in parts.json are read. */
-export function readFiles(dir, entry) {
-  const files = {};
-  for (const path of [entry, ...Object.values(PARTS).map((p) => p.file)])
-    files[path] = readFileSync(join(dir, path), "utf8");
+const MODULE_BYTES = 1 << 20;
+
+/** One `.arch` file inside `dir`, or null: missing, outside (through a link too), too large or something else. */
+function readModule(dir, path) {
+  try {
+    const root = realpathSync(dir);
+    const real = realpathSync(join(dir, path));
+    const from = relative(root, real);
+    if (isAbsolute(from) || from.split(sep)[0] === ".." || !real.endsWith(".arch")) return null;
+    return statSync(real).size > MODULE_BYTES ? null : readFileSync(real, "utf8");
+  } catch {
+    return null;
+  }
+}
+
+/** A plan and every file it imports from its own folder, as text. `also` names more files to read if they are there. */
+export function readPlan(dir, entry, also = []) {
+  const files = { [entry]: readFileSync(join(dir, entry), "utf8") };
+  const read = (path) => {
+    const text = readModule(dir, path);
+    if (text !== null) files[path] = text;
+    return text;
+  };
+  for (const path of also) if (path !== entry) read(path);
+  resolvePlan(files[entry], { world: { read } });
   return files;
 }
 
@@ -198,11 +284,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
     console.error("usage: node check.mjs [--same-wet-wall name,name] plan.arch");
     process.exitCode = 3;
   } else {
-    const dir = dirname(plans[0]);
-    const entry = basename(plans[0]);
-    const findings = checkParts(readFiles(dir, entry), entry, { sameWetWall });
-    for (const { code, text } of findings) console.log(`${code}  ${text}`);
-    if (!findings.length) console.log("Every placed part fits its room.");
-    process.exitCode = findings.length ? 2 : 0;
+    try {
+      const entry = basename(plans[0]);
+      const { findings, compared, others } = checkParts(readPlan(dirname(plans[0]), entry), entry, { sameWetWall });
+      for (const { code, text } of findings) console.log(`${code}  ${text}`);
+      if (!findings.length) console.log(`Fits its room: ${compared.join(", ")}`);
+      if (others.length) console.log(`Not looked at: ${others.join(", ")}`);
+      process.exitCode = findings.length ? 2 : 0;
+    } catch (error) {
+      console.error(error.message);
+      process.exitCode = 1;
+    }
   }
 }

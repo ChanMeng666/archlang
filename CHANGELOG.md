@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `tools/reusable-parts` is an internal sample of plan content made to be reused (card AF40): a wet room and a bedroom as components with written ids, two plans that use them, and right and wrong inputs replayed through the command line. `check.mjs` compares each placed part with the room's clear size, its entry side and a shared wet wall, and finds a part made for a smaller room, which `validate` passes. One task with six candidates shows what is refused and why. Outside contributions are not open.
+- `tools/reusable-parts` is an internal sample of plan content made to be reused (card AF40): a wet room and a bedroom as components with written ids, two plans that use them, and right and wrong inputs replayed through the command line. `check.mjs` compares each placed part with the room's clear size, its entry side and a shared wet wall, and finds a part made for a smaller room, which `validate` passes. It says which placed components it did not look at. One task with six candidates shows what is refused and why. Outside contributions are not open.
 
 ### Changed
 

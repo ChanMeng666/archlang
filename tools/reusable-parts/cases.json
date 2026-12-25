@@ -3,7 +3,6 @@
   "cases": [
     {
       "name": "guest-pair",
-      "correct": true,
       "plan": "guest-pair.arch",
       "shows": "Both parts as drawn and reflected. The two bathrooms share one wet wall.",
       "pieces": {
@@ -14,7 +13,6 @@
     },
     {
       "name": "cabin",
-      "correct": true,
       "plan": "cabin.arch",
       "shows": "Another project with other walls. The wet room is turned and the bedroom reflected.",
       "pieces": {
@@ -24,7 +22,6 @@
     },
     {
       "name": "other-bed-width",
-      "correct": true,
       "plan": "guest-pair.arch",
       "shows": "Another configuration: a 1400 mm bed in unit A.",
       "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 1400" }],
@@ -32,7 +29,6 @@
     },
     {
       "name": "optional-content-removed",
-      "correct": true,
       "plan": "cabin.arch",
       "shows": "No towel rail and no nightstands. Every other piece stays where it was.",
       "edits": [
@@ -49,7 +45,6 @@
     },
     {
       "name": "credit-withdrawn",
-      "correct": true,
       "plan": "cabin.arch",
       "shows": "The author's name taken out of a copy. The licence line stays and the plan is the same.",
       "edits": [
@@ -63,14 +58,14 @@
     },
     {
       "name": "not-reflected",
-      "correct": false,
+      "expect": "wet-wall",
       "plan": "guest-pair.arch",
       "shows": "Unit B's wet room placed as drawn. Its plumbing lands on the hall wall, behind the door.",
       "edits": [{ "file": "guest-pair.arch", "old": "at (X + p, 2 * Y - B - p) mirror y", "new": "at (X + p, Y + p)" }]
     },
     {
       "name": "reflected-at-the-wrong-corner",
-      "correct": false,
+      "expect": "origin",
       "plan": "guest-pair.arch",
       "shows": "`mirror y` with the corner the part would have without it. The part lands in unit A.",
       "edits": [
@@ -79,7 +74,7 @@
     },
     {
       "name": "centreline-size",
-      "correct": false,
+      "expect": "size",
       "plan": "guest-pair.arch",
       "shows": "The size between wall centres where the clear size belongs.",
       "edits": [
@@ -92,7 +87,7 @@
     },
     {
       "name": "size-of-a-smaller-room",
-      "correct": false,
+      "expect": "size",
       "plan": "guest-pair.arch",
       "shows": "100 mm too shallow. The fixtures stand off the wet wall and `archlang validate` passes.",
       "edits": [
@@ -105,7 +100,7 @@
     },
     {
       "name": "width-and-depth-swapped",
-      "correct": false,
+      "expect": "no-room",
       "plan": "guest-pair.arch",
       "shows": "The two sizes in the wrong order.",
       "edits": [
@@ -118,21 +113,21 @@
     },
     {
       "name": "room-too-shallow",
-      "correct": false,
+      "expect": "out-of-range",
       "plan": "guest-pair.arch",
       "shows": "A room 1400 mm deep, less than the part is for.",
       "edits": [{ "file": "guest-pair.arch", "old": "let B = 2700", "new": "let B = 3200" }]
     },
     {
       "name": "bed-too-wide",
-      "correct": false,
+      "expect": "W_FURNITURE_WALL_COLLISION",
       "plan": "guest-pair.arch",
       "shows": "A 2400 mm bed pushes both nightstands into the walls.",
       "edits": [{ "file": "guest-pair.arch", "old": "let bed_a = 1600", "new": "let bed_a = 2400" }]
     },
     {
       "name": "id-left-out",
-      "correct": false,
+      "expect": "missing-id",
       "plan": "guest-pair.arch",
       "shows": "The WC without its id. The drawing is the same, but no lock can hold the WC.",
       "edits": [{ "file": "parts/wet-room.arch", "old": "furniture id=wc wc at", "new": "furniture wc at" }]
