@@ -607,6 +607,7 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
   if (w.footprint.length > 1) return onHouse();
   if (!piece || (piece.holes?.length ?? 0) > 1) return;
   if (!piece.holes?.length) return sharedStack(w, lv, cuts) ?? onHouse();
+  if (houseStack(w, lv, cuts)?.annexe) return;
   const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
   if (w.category === "exterior") {
@@ -623,7 +624,7 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
 
 /** What the ledger adds of a wall that is no chimney ({@link flue}) for its width alone. */
 function annexe(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): { no_chimney?: string } {
-  const asked = w.heightAuthored && !w.cuts.length && !w.footprint[0]?.holes?.length;
+  const asked = w.heightAuthored && !w.cuts.length;
   return asked && houseStack(w, lv, cuts)?.annexe ? { no_chimney: ANNEXE_REASON } : {};
 }
 

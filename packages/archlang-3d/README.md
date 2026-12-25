@@ -146,8 +146,9 @@ counts, except one built on the house where nothing else stands under the outlin
 A closed chimney of the same storey built on an exterior wall opens the roof over it too, flat or pitched, along the
 chimney's whole outside. The wall can be straight, two walls that meet behind it, or an inner corner of the house. The
 chimney is at most 1,200 mm wide, across the shorter side of its outside: a wider ring is taken for a porch or an annexe
-(`no_chimney` in its row). In a row of flues that share sides one opens the roof, and the others have a
-`roof-chimney-closed` row. One on a curved wall, or one that starts on a storey below, opens none.
+(`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
+`roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
+has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the

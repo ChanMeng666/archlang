@@ -51,7 +51,7 @@ const LEVEL_UM = 3;
 
 /**
  * The widest that a ring built on a house wall may be (µm), across the shorter side of its outside, to be a chimney
- * (owner ruling). A wider one is a porch, a store or an annexe: a wall like any other. One that stands free is
+ * (the coordinator's decision, in review). A wider one is a porch, a store or an annexe: a wall like any other. One that stands free is
  * not asked.
  */
 const HOUSE_STACK_MAX_UM = 1_200_000;
@@ -312,7 +312,15 @@ function onHouseWall(w: Wall, lv: Level, cuts: Meter): HouseStack | null | undef
   if (own.has(w)) return own.get(w);
   const made = ((): HouseStack | null | undefined => {
     for (const { outer: ring, holes } of w.footprint) {
-      if (holes?.length) return;
+      if (holes?.length) {
+        // A strip of its own brick on the face closes it. It is a chimney by itself, unless it is too wide.
+        if (holes.length > 1 || w.footprint.length > 1) return;
+        const [on] = contactsOf(w, ring, true, lv, cuts) ?? [null];
+        const width = on && widthOf(ring, cuts);
+        if (on === null || (on && width === undefined)) return null;
+        if (!on || !width || width <= HOUSE_STACK_MAX_UM + LEVEL_UM) return;
+        return { plan: { outer: ring }, house: on.on.id, annexe: true };
+      }
       if (ring.length < BENT) continue;
       const found = contactsOf(w, ring, true, lv, cuts);
       if (!found) return null;
@@ -429,7 +437,12 @@ export function sharedStack(
     seen.add(next);
     const piece = next.footprint[0];
     if (!piece) return;
-    if (piece.holes?.length === 1) return first;
+    if (piece.holes?.length === 1) {
+      if (!first || !onHouseWall(next, lv, cuts)?.annexe) return first;
+      // Beside an annexe, one as wide is another.
+      const width = widthOf(first.plan.outer, cuts);
+      return width !== undefined && width <= HOUSE_STACK_MAX_UM + LEVEL_UM ? first : undefined;
+    }
     if (!cuts.charge(piece.outer.length)) return;
     const bounds = boxOf(piece.outer);
     let owner: Wall | undefined;
@@ -461,7 +474,10 @@ export function sharedStack(
       break;
     }
     // The row can end at a flue that a house wall closes.
-    if (!owner) return first && onHouseWall(next, lv, cuts) ? first : undefined;
+    if (!owner) {
+      const here = first && onHouseWall(next, lv, cuts);
+      return here && !here.annexe ? first : undefined;
+    }
     next = owner;
   }
   return;
