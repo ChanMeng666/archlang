@@ -26,12 +26,7 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/analyze/column-inside.ts", null],
   ["src/analyze/connector-facts.ts", "src/analyze/connectors.ts"],
   ["src/analyze/fixture-clearance.ts", "src/analyze.ts"],
-<<<<<<< HEAD
-  ["src/analyze/nav-reach.ts", "src/analyze/nav-grid.ts"],
-=======
   ["src/analyze/nav-reach.ts", null],
-  ["src/analyze/room-kinds.ts", "src/analyze/rooms.ts"],
->>>>>>> f9e43c762 (trial: C's own cut)
   ["src/cursor-walk.ts", "src/cursor.ts"],
   ["src/diagnostics-format.ts", "src/diagnostics.ts"],
   ["src/elements/furniture-frame.ts", "src/elements/furniture.ts"],
@@ -58,11 +53,8 @@ const CIRCULATION_ONLY = [
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [
-<<<<<<< HEAD
-  "src/analyze/room-kinds.ts",
-=======
   ...CIRCULATION_ONLY,
->>>>>>> f9e43c762 (trial: C's own cut)
+  "src/analyze/room-kinds.ts",
   "src/elements/fixture-families.ts",
   "src/elements/roof-dormer-exterior.ts",
   "src/vocabulary-match.ts",
