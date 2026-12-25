@@ -17,9 +17,9 @@
  */
 
 import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM, rectOf } from "../analyze.js";
-import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
+import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
   blockedApproach,

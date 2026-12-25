@@ -1178,7 +1178,7 @@
 /* The language's words in a message, a hint or a fix (prose.ts): the source's type, the line's ink. */
 .lang-word {
   font-family: var(--font-mono);
-  font-size: 0.94em;
+  font-size: max(12px, 0.94em);
 }
 .diag-loc {
   padding: 0;
@@ -2751,6 +2751,7 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .diag-head code,
   .diag-meta code,
   .diag-more > summary,
+  .diag-line,
   .diag-loc,
   .diag-toggle,
   .diag-fix b,
@@ -2763,15 +2764,18 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   .embed-box label,
   .snap-head strong,
   .snap-time,
+  .snap-del,
   .to-table caption,
   .p3d-limits,
+  .p3d-notice code,
   .sug-problem code,
   .sug-stmt,
   .intent-count,
   .intent-sub-val,
   .intent-list code,
   .intent-tag,
-  .diag-apply {
+  .diag-apply,
+  .contrib-p code {
     font-size: 12px;
   }
   /* A field under 16 px makes iOS zoom the page when it takes focus (the lint profile, the
@@ -3197,6 +3201,11 @@ html[data-stale] .pz-stage > svg {
     top: 0;
     min-height: 44px;
     min-width: 44px;
+  }
+}
+@media (max-width: 900px) {
+  .knobs-reset {
+    font-size: 12px;
   }
 }
 

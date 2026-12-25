@@ -32,7 +32,6 @@
 import type { Point, UseKind } from "../../ast.js";
 import {
   type AccessEdge,
-  connectorFacePath,
   connectorFaces,
   EXTERIOR_NODE,
   isBedroom,
@@ -41,17 +40,18 @@ import {
   rectOf,
   type RoomBox,
   roomRing,
-  roomsAdjacent,
   roomUses,
   storeyWalkDigraph,
-  wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
+import { connectorFacePath } from "../../analyze/connector-checks.js";
+import { roomsAdjacent } from "../../analyze/room-kinds.js";
+import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
 import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
 import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
 import type { Digraph } from "../../algebra/paths.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../../elements/fixture-families.js";
 import type { WallSegment } from "../../geometry.js";
 import { collinearOverlapLength, distPointToSegment, polygonEdges, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
@@ -59,7 +59,8 @@ import { fmt0, fmt2, roundAway } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
-import { FALLBACK_USE_VOCABULARY, matchVocabulary, type VocabEntry } from "../../vocabulary.js";
+import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
+import { matchVocabulary } from "../../vocabulary-match.js";
 import { capFirst } from "../../naming.js";
 import { cite } from "../rule-ref.js";
 

@@ -44,7 +44,7 @@
 
 import type { Point } from "../ast.js";
 import { faceOrder, standingRoof } from "../elements/roof.js";
-import { dormered, wayIn } from "../elements/roof-dormers.js";
+import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
 import { withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,

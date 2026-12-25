@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import { approachGapMm, deficitMm, distPointToRect, frontGapMm, mm, shortfall } from "../src/lint/measure.js";
-import { frontClearanceRect } from "../src/analyze.js";
+import { frontClearanceRect } from "../src/analyze/fixture-clearance.js";
 import type { BBox } from "../src/geometry/rect.js";
 import { runs } from "./setup/fast-check.js";
 

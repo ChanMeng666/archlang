@@ -65,12 +65,8 @@ import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import {
-  CANONICAL_FIXTURES,
-  canonicalFixture,
-  FIXTURE_CATEGORIES,
-  hasFixtureGlyph,
-} from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES, FIXTURE_CATEGORIES, hasFixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../src/elements/fixture-families.js";
 import { THEMES } from "../src/theme.js";
 import type { World } from "../src/world.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";

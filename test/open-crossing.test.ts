@@ -33,7 +33,7 @@ import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toScene } from "../src/index.js";
 import { loopWinding } from "../src/geometry/band.js";
-import { classifyWallSet } from "../src/wall-lowering.js";
+import { classifyWallSet } from "../src/wall-classify.js";
 import {
   type CompilerApi,
   allStoreysDigestWithDiagnostics,

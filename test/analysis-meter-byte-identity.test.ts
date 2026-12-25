@@ -27,7 +27,8 @@ import { boundaryNoWall, boundaryNoWallPairs } from "../src/lint/rules/enclosure
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { DEFAULT_TOL, type RoomBox, resolvePlan, roomBox, roomsAdjacent } from "../src/analyze.js";
+import { DEFAULT_TOL, type RoomBox, resolvePlan, roomBox } from "../src/analyze.js";
+import { roomsAdjacent } from "../src/analyze/room-kinds.js";
 import type { RRoom } from "../src/ir.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { roomAdjacency } from "../src/describe.js";

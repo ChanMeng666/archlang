@@ -5,7 +5,8 @@
  * work. The compiles and the comparison run outside them, under their own budgets.
  */
 import type { LetNode, PlanNode, RoomNode, Statement, StripNode } from "./ast.js";
-import { eachStatement, exprChildren, statementBodies, statementExprs } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { eachStatement, statementBodies, statementExprs } from "./cursor-walk.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, type Expr, withoutStepMeter, withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";

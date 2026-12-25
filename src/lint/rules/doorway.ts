@@ -8,7 +8,7 @@ import { rectOf } from "../../analyze.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import { type ApproachBlock, blockedApproach, isServiceCounter } from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";

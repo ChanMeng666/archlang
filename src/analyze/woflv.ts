@@ -55,7 +55,7 @@
 
 import type { Point, UseKind } from "../ast.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
 import { RING_READS_PER_STEP, rectRing } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -67,7 +67,8 @@ import { isBlockStair, isVertical, piecesOf } from "../vertical.js";
 import { joinedOf } from "./carried-roof.js";
 import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
-import { isOpenAir, rectOf, roomUses } from "./rooms.js";
+import { rectOf, roomUses } from "./rooms.js";
+import { isOpenAir } from "./room-kinds.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { maxOf, minOf } from "../many.js";
 
