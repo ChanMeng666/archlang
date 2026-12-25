@@ -2,6 +2,8 @@
 
 import { execFileSync } from "node:child_process";
 import {
+  appendFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -36,20 +38,15 @@ afterAll(() => {
   for (const d of temps) rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 });
 
-/** A throwaway repository: `commit` writes files and returns the new SHA. */
-function repo() {
+const temp = () => {
   const dir = mkdtempSync(join(tmpdir(), "early-tests-test-"));
   temps.push(dir);
+  return dir;
+};
+/** A repository at `dir`: `commit` writes files and returns the new SHA. */
+function at(dir: string) {
   const git = (...args: string[]) =>
     execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: dir, encoding: "utf8" }).trim();
-  git("init", "-q", "-b", "main");
-  for (const [k, v] of [
-    ["core.autocrlf", "false"],
-    ["commit.gpgsign", "false"],
-    ["gc.auto", "0"],
-    ["maintenance.auto", "false"],
-  ] as const)
-    git("config", k, v);
   const commit = (files: Record<string, string>) => {
     for (const [f, text] of Object.entries(files)) {
       mkdirSync(dirname(join(dir, f)), { recursive: true });
@@ -61,6 +58,25 @@ function repo() {
   };
   return { dir, git, commit };
 }
+/** What `make` builds, once; each call gets a copy of the folder. Windows starts a process slowly, git above all. */
+function template<T extends { dir: string }>(make: () => T): () => T & ReturnType<typeof at> {
+  let made: T | undefined;
+  return () => {
+    made ??= make();
+    const dir = temp();
+    cpSync(made.dir, dir, { recursive: true });
+    return { ...made, ...at(dir) };
+  };
+}
+/** A throwaway repository without a commit. */
+const repo = template(() => {
+  const r = at(temp());
+  r.git("init", "-q", "-b", "main");
+  const settings =
+    "[core]\n\tautocrlf = false\n[commit]\n\tgpgsign = false\n[gc]\n\tauto = 0\n[maintenance]\n\tauto = false\n";
+  appendFileSync(join(r.dir, ".git", "config"), settings);
+  return r;
+});
 
 describe("the tests an ordinary PR runs on Windows", () => {
   const pick = (changed: string[], files = FILES, durations = {}, max?: number) =>
@@ -92,7 +108,7 @@ describe("the tests an ordinary PR runs on Windows", () => {
     expect(early.windowsTests(r.dir, ["test/a.test.ts"], early.trackedFiles(r.dir), {}).picked).toEqual([
       { file: "test/a.test.ts", why: "starts a process via test/helpers/run.ts" },
     ]);
-  });
+  }, 30_000);
 
   it("follows a script the test imports directly, as a generator that calls git", () => {
     expect(pick(["test/module-map.test.ts"]).picked).toEqual([
@@ -129,7 +145,7 @@ describe("the read-only guards", () => {
     expect(pick({ "test/a.test.ts": 2 })).toHaveLength(1);
     // A push that brings it runs it alone, timed or not.
     expect(pick({}, { untimed: true })).toHaveLength(1);
-  });
+  }, 30_000);
 
   it("stays an early check: under a minute and a half of recorded seconds on one worker", () => {
     const secs = (early.readOnlyGuards(ROOT, FILES) as { secs: number | null }[]).reduce(
@@ -334,10 +350,10 @@ describe("what a failure points at, and whose it is", () => {
       expect(early.ownerOf(t.git, t.members[0]?.pinned, { base: t.base, members })).toBe("#1");
       expect(early.ownerOf(t.git, four.pinned, { base: t.base, members })).toBe("#4");
     }
-  });
+  }, 30_000);
 
   /** `main` with one line, then two members that each add a file and one that changes the guard, merged in turn. */
-  const train = () => {
+  const train = template(() => {
     const r = repo();
     const base = r.commit({ "src/m.ts": "old\n", "test/g.test.ts": 'read("../src/m.ts")\n' });
     const members = [1, 2].map((number) => {
@@ -349,7 +365,7 @@ describe("what a failure points at, and whose it is", () => {
     r.git("checkout", "-q", "-b", "train/x", base);
     for (const m of members) r.git("merge", "-q", "--no-ff", "-m", "merge", m.pinned);
     return { ...r, base, members };
-  };
+  });
 
   it("names the member that wrote each line, main for an old one, and who changed the guard", () => {
     const t = train();
@@ -364,7 +380,7 @@ describe("what a failure points at, and whose it is", () => {
       "  #2  src/p2.ts:2  b",
       "  main  src/m.ts:1  c",
     ]);
-  });
+  }, 30_000);
 
   it("names the member of an entry that has a path and no line, and tells a failure that is main's alone", () => {
     const t = train();
@@ -376,11 +392,10 @@ describe("what a failure points at, and whose it is", () => {
     // Changed guard, a member's line, or nothing to go by: not main's alone.
     for (const f of [at('+ "m.ts:1 c"'), at('+ "p1.ts:2 a"', "src/m.ts"), at("", "src/m.ts")])
       expect(mains(f)).toBe(false);
-  });
+  }, 30_000);
 
   it("without a line to name, gives the message and who changed what the guard reads", () => {
     const t = train();
-    writeFileSync(join(t.dir, "src/m.ts"), "new\n");
     const third = t.commit({ "src/m.ts": "new\n" });
     const report: string[] = early.guardReport(
       t.dir,
@@ -392,7 +407,7 @@ describe("what a failure points at, and whose it is", () => {
       "  expected 3 to be 2",
       "  it reads src/m.ts, changed by #3",
     ]);
-  });
+  }, 30_000);
 });
 
 describe("a guard new to main, on the open PRs", () => {
@@ -408,7 +423,7 @@ describe("a guard new to main, on the open PRs", () => {
     });
     expect(fresh.newGuards(r.dir, before, sha)).toEqual(["test/new.test.ts", "test/old.test.ts"]);
     expect(fresh.newGuards(r.dir, sha, sha)).toEqual([]);
-  });
+  }, 30_000);
 
   it("judges each PR merged with main: a conflicting file is main's and named, the PR's lines are its own", () => {
     const r = repo();
@@ -449,7 +464,7 @@ describe("a guard new to main, on the open PRs", () => {
     // No worktree, branch or index change stays behind.
     expect(r.git("worktree", "list").split("\n")).toHaveLength(1);
     expect(r.git("status", "--porcelain")).toBe("");
-  });
+  }, 30_000);
 
   it("scans this repository's PRs into main only: no fork, no other base, no train", () => {
     const pr = (number: number, ref: string, full_name = "o/r", base = "main") => ({
@@ -467,7 +482,7 @@ describe("a guard new to main, on the open PRs", () => {
     const run = () => ({ ran: 1, failures: [], unloaded: [{ file: "test/g.test.ts", message: "m" }] });
     const [row] = fresh.scan(r.dir, { sha, guards: ["test/g.test.ts"], prs: [{ number: 7, sha }], run });
     expect(row).toEqual({ number: 7, head: sha, error: "could not judge: test/g.test.ts did not load" });
-  });
+  }, 30_000);
 
   const S = "a".repeat(40);
   const H = "b".repeat(40);
