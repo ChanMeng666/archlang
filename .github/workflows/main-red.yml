@@ -7,8 +7,12 @@ name: Main red alarm
 # records run re-reads the run of its direct `before` when it ends and fails if that run has been
 # re-run and is red or still running; it does not follow a chain of records runs back to the last
 # full run. CI re-runs on every push to main; this turns any completed push run that concluded
-# `failure`, a re-run of an older commit's run included, into one pinned issue (or a comment on the
-# open one), and closes it on the next green push run, a records run included, whatever its commit.
+# `failure`, `startup_failure` or `timed_out`, a re-run of an older commit's run included, into one pinned issue (or a comment on the
+# open one), and closes it on the next green push run, unless a run of another commit that the issue
+# lists is still not green and that green run does not answer for it (card TR26): a records run answers
+# for no other run, since it ran no platform leg, and a code run for the runs older than itself, so a
+# re-run of an old commit's run never hides a newer red. A red run with a newer green code push run
+# neither opens the issue nor keeps it open: the newer run passed on a tree that holds its commit.
 
 on:
   workflow_run:
@@ -40,8 +44,54 @@ jobs:
               await github.paginate(github.rest.issues.listForRepo, { owner, repo, state: 'open', per_page: 100 })
             ).find((i) => !i.pull_request && (i.body ?? '').includes(marker));
 
+            // A records push's run: the `Node 22` step that only such a run runs did run. Doubt (no such
+            // step, no answer) counts as one, so it never closes an issue or stops one from opening.
+            const isRecords = async (run_id) => {
+              try {
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id, per_page: 100 });
+                const step = jobs.find((j) => j.name === 'Node 22')?.steps?.find((s) => s.name === "Is before's push run still green?");
+                return step?.conclusion !== 'skipped';
+              } catch (e) {
+                core.warning(`cannot read the jobs of run ${run_id}: ${e.message}`);
+                return true;
+              }
+            };
+            // The id of a green code push run newer than `run`, among the newest 100 green push runs.
+            const greenCodeAfter = async (run) => {
+              try {
+                const { data } = await github.rest.actions.listWorkflowRuns({
+                  owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', status: 'success', per_page: 100,
+                });
+                for (const r of data.workflow_runs)
+                  if (r.conclusion === 'success' && r.run_number > run.run_number && !(await isRecords(r.id))) return r.id;
+              } catch (e) {
+                core.warning(`cannot list the green push runs: ${e.message}`);
+              }
+              return undefined;
+            };
+
             if (wr.conclusion === 'success') {
               if (!open) return core.info('main is green; nothing open');
+              const records = await isRecords(wr.id);
+              const comments = await github.paginate(github.rest.issues.listComments, { owner, repo, issue_number: open.number, per_page: 100 });
+              // Only what this workflow wrote: anyone can comment on the issue.
+              const texts = [open, ...comments].filter((c) => c.user?.login === 'github-actions[bot]').map((c) => c.body ?? '');
+              const listed = new Set(texts.flatMap((t) => [...t.matchAll(/\/actions\/runs\/(\d+)/g)].map((m) => Number(m[1]))));
+              listed.delete(wr.id);
+              for (const run_id of listed) {
+                // A green code run holds every older commit; run ids grow, and a re-run keeps its own.
+                if (!records && run_id < wr.id) continue;
+                let run;
+                try {
+                  run = (await github.rest.actions.getWorkflowRun({ owner, repo, run_id })).data;
+                } catch (e) {
+                  // Unknown is not green: the issue stays open on purpose, for a code push or a person to close.
+                  return core.warning(`cannot read run ${run_id} (${e.message}); #${open.number} stays open`);
+                }
+                if (run.status === 'completed' && run.conclusion === 'success') continue;
+                if (await greenCodeAfter(run)) continue;
+                return core.info(`${records ? 'records' : 'code'} run ${wr.id} is green, but run ${run_id} (${run.head_sha.slice(0, 8)}) is ${run.status}/${run.conclusion}; #${open.number} stays open`);
+              }
               await github.rest.issues.createComment({
                 owner, repo, issue_number: open.number,
                 body: `main is green again at ${sha} (${wr.html_url}).`,
@@ -51,10 +101,14 @@ jobs:
               });
               return core.info(`main green; closed #${open.number}`);
             }
-            if (wr.conclusion !== 'failure') return core.info(`CI on main: ${wr.conclusion}; no action`);
+            // Red as `scripts/main-red.mjs` reads it (test/main-red-alarm.test.ts pins the three).
+            const RED = ['failure', 'startup_failure', 'timed_out'];
+            if (!RED.includes(wr.conclusion)) return core.info(`CI on main: ${wr.conclusion}; no action`);
+            const newer = await greenCodeAfter(wr);
+            if (newer) return core.info(`run ${wr.id} is red, but the newer code run ${newer} is green; no action`);
 
             const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, { owner, repo, run_id: wr.id, per_page: 100 });
-            const failedJobs = jobs.filter((j) => j.conclusion === 'failure').map((j) => j.name).join(', ') || 'unknown';
+            const failedJobs = jobs.filter((j) => RED.includes(j.conclusion)).map((j) => j.name).join(', ') || 'unknown';
             const line = `- ${sha} "${wr.head_commit?.message?.split('\n')[0] ?? ''}": ${wr.html_url}\n  Failed jobs: ${failedJobs}`;
             // `ci-red` is what a session checks first (`gh issue list -l ci-red`).
             await github.rest.issues.createLabel({ owner, repo, name: 'ci-red', color: 'b60205', description: 'CI or nightly is red' }).catch(() => {});

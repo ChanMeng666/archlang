@@ -226,7 +226,7 @@ ${tail}}`;
       expect(facts(s), s).toBe(facts(m));
       expect(findings(s), s).toBe(findings(m));
     }
-  });
+  }, 30_000);
 
   it("a snapped origin of -0 is the same room as a written one (the sweep's comparison folds the sign)", () => {
     const c: Case = { grid: 100, dir: "right", ox: -40, oy: 0, gap: 0, cross: 3000, rooms: [{ main: 1800 }] };

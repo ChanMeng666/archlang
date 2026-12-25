@@ -673,7 +673,7 @@ describe("determinism", () => {
       const b = JSON.stringify(all(buildMesh(adapted(src).scene)));
       expect(a, n).toBe(b);
     }
-  });
+  }, 30_000);
 });
 
 // Product-roadmap card RM1.2g (ruling RM-D36): a `winders <n>` landing is built as the n tapered

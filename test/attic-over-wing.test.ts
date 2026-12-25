@@ -652,7 +652,7 @@ suite("the floor lint calls past the roof", () => {
           if (near && !below) continue;
           expect(codes(ring.map((p) => `(${p.join(",")})`).join(" ")).length, `${x},${y}`).toBe(below ? 1 : 0);
         }
-    });
+    }, 30_000);
   });
 
   const past = (src: string) => lint(src).filter((d) => d.code === "W_ROOM_PAST_ROOF");

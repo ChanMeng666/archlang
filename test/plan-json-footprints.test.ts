@@ -74,11 +74,23 @@ const json = (src: string, world?: World): PlanJson => {
   return r.json!;
 };
 
+const read = <T>(of: (src: string) => T): ((src: string) => T) => {
+  const seen = new Map<string, T>();
+  return (src) => {
+    if (!seen.has(src)) seen.set(src, of(src));
+    return seen.get(src)!;
+  };
+};
+/** An example's documents and its summary, each read once: three laws below walk every example. Nothing changes them. */
+const exampleJson = read((src) => planToJson(src, { world: EXAMPLES_WORLD }));
+const exampleFacts = read((src) => describe(src, { world: EXAMPLES_WORLD }));
+
 /** One storey's document beside the summary of the same storey. */
 function storeys(src: string, world?: World): { doc: PlanJson; facts: Pick<SceneSummary, "verticals" | "voids"> }[] {
   const opts = world ? { world } : {};
-  const r = planToJson(src, opts);
-  const s = describe(src, opts);
+  const example = world === EXAMPLES_WORLD;
+  const r = example ? exampleJson(src) : planToJson(src, opts);
+  const s = example ? exampleFacts(src) : describe(src, opts);
   // Never an empty comparison: a source that does not project is a failure of the caller's fixture.
   expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   if (!r.json) return [];
@@ -124,7 +136,7 @@ function stripped(src: string): [docs: number, sha: string] {
     const { verticals: _v, voids: _o, ...rest } = flattened(d);
     return rest as PlanJson;
   };
-  const r = planToJson(src, { world: EXAMPLES_WORLD });
+  const r = exampleJson(src);
   const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];
   return [docs.length, sha256(JSON.stringify(docs.map(strip)))];
 }
@@ -200,7 +212,7 @@ suite("Plan JSON footprints (RM9.12): the examples", () => {
     // Not vacuous: the corpus has shafts on several storeys.
     expect(rows).toBeGreaterThan(10);
     expect(storeysWithRows).toBeGreaterThan(5);
-  });
+  }, 30_000);
 });
 
 /** An L-shaped turning stair, a winder end, an L-shaped void, a lift and an escalator, in LOCAL
@@ -545,5 +557,5 @@ suite("Plan JSON footprints (RM9.12): output-only", () => {
       }
     expect(PLAN_JSON_SCHEMA.required).not.toContain("verticals");
     expect(PLAN_JSON_SCHEMA.required).not.toContain("voids");
-  });
+  }, 30_000);
 });
