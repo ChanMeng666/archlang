@@ -70,7 +70,8 @@ npx archlang3d check plan.glb --json
 
 `build` runs its checks before it writes, and writes nothing when one fails. They hold the GLB to the
 plan: its nodes are the ones built from the plan, each named for its element (`wall:<id>`, `door:<id>`,
-under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
+a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extras.archlang`. A `:`, `/`, `%` or space
+of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
 To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a
@@ -79,7 +80,8 @@ Each keeps its original position and the same nodes as in the combined GLB. Omit
 use `--storey all` for the whole building. A number outside the range exits 3 without writing.
 Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
 in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
-the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+the storey under `view` and gives counts and bounds for the exported nodes: walls, floors, doors, windows, furniture,
+columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground of a terrain) and fences, a railing among the fences. Input levels, warnings
 and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
@@ -173,7 +175,8 @@ When at least one roof has planes and the roofs together cover less than half th
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
-`roof-beside-rooms-unresolved` says where the preview could not tell.
+`roof-beside-rooms-unresolved` says where the preview could not tell of a room, and `roof-cover-unresolved` where it
+could not tell of the footprint: it then counts as covered.
 A room drawn further from its walls than the thickest of them, or any way short of a curved one, can leave floor between
 with no roof over it. `roof-beside-gap-open` gives the area (`mm2`), and `roof-beside-gap-unresolved` says where the
 preview could not tell. Draw the room to its walls. Where the open floor is a terrace or a yard within the same walls,
