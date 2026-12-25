@@ -19,6 +19,7 @@ import { prism } from "./extrude.js";
 import { FENCE_PROFILES, type FenceProfile, fenceRuns, fenceUprights } from "./outdoor.js";
 import { chained, planArea, polygonsOf, type SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
+import type { OffRooms } from "./over-rooms.js";
 import { edgesOn, type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
 import { flightsBelow, solidSteps } from "./steps.js";
 import type { MeshNode, Shell } from "./types.js";
@@ -51,7 +52,7 @@ export interface Sloped {
   tri: number;
 }
 
-const perimeter = (p: Polygon): number =>
+export const perimeter = (p: Polygon): number =>
   [p.outer, ...(p.holes ?? [])].reduce(
     (s, r) =>
       s +
@@ -496,6 +497,7 @@ export function layTerrain(
   footOf: (i: number) => Um,
   flatAt: (i: number) => Um | undefined,
   cuts = new SlabCuts(),
+  off: ReadonlyArray<OffRooms | undefined> = [],
 ): LaidTerrain | { ledger: Assumption[] } {
   const ledger: Assumption[] = [];
   const refused = { ledger: [notCut("not built: the cuts take more than the allowance")] };
@@ -548,7 +550,7 @@ export function layTerrain(
   const grounds = levels.map((lv, i): StoreyGround | undefined => {
     const flat = flatAt(i);
     const here = terrain.levels.includes(lv.level);
-    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined, cuts.curveTolMm);
+    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined, cuts.curveTolMm, off[i]);
     if (!ground || !here) return ground;
     for (const [n, { id }] of lv.outdoor.entries()) {
       const whole = ground.parts.get(id);

@@ -40,11 +40,12 @@
 
 import { exampleNames } from "./helpers/corpus.js";
 import { importSource } from "./helpers/tmp.js";
+import { CANARY_HOLDS, PINNED_ZLIB } from "./helpers/zlib-bytes.js";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { inflateRawSync } from "node:zlib";
+import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   b64urlToBytes,
@@ -125,8 +126,18 @@ const FIXTURES: ReadonlyArray<{ name: string; source: string; z: string; raw: st
   },
 ];
 
+/**
+ * The `z` payload expected of an encoder at `level` (zlib's default when left out). The pin, in CI and
+ * wherever Node's zlib writes the bundled zlib's bytes. A Node linked to another zlib writes other
+ * bytes for the same source (`test/helpers/zlib-bytes.ts`), so there the scheme is held byte for byte
+ * against that zlib called directly: raw deflate at the encoder's level, base64url, no padding.
+ */
+const expectedZ = (f: (typeof FIXTURES)[number], level?: number): string =>
+  PINNED_ZLIB ? f.z : deflateRawSync(f.source, { level }).toString("base64url");
+
 /** The payload `share.ts` produces on THIS Node — compressed when it can, legacy otherwise. */
-const expectedHash = (f: (typeof FIXTURES)[number]): string => (HAS_DEFLATE_RAW ? `#z=${f.z}` : `#src=${f.raw}`);
+const expectedHash = (f: (typeof FIXTURES)[number]): string =>
+  HAS_DEFLATE_RAW ? `#z=${expectedZ(f)}` : `#src=${f.raw}`;
 
 const tmp = mkdtempSync(join(tmpdir(), "arch-share-"));
 afterAll(() => rmSync(tmp, { recursive: true, force: true }));
@@ -175,6 +186,12 @@ function archLiveCodec(): (src: string) => Promise<string> {
 }
 
 describe("the #z= share scheme is pinned (playground/src/share.ts is canonical)", () => {
+  it.runIf(process.env.CI)("the zlib canary still holds in CI, where every pin applies", () => {
+    expect(CANARY_HOLDS, "test/helpers/zlib-bytes.ts: re-take the canary, or the pins stop applying outside CI").toBe(
+      true,
+    );
+  });
+
   it.each(FIXTURES)("$name encodes to its pinned hash", async (f) => {
     expect(
       await encodeSrc(f.source),
@@ -223,7 +240,7 @@ describe(`${GEN_PERMALINK} mints hashes in the canonical scheme`, () => {
       `${GEN_PERMALINK} and playground/src/share.ts disagree on the \`#z=\` payload for a pinned ` +
         `fixture. The generator mints the README's permalinks and the playground decodes them, so ` +
         `the two must speak one scheme — fix whichever copy moved.`,
-    ).toBe(`z=${f.z}`);
+    ).toBe(`z=${expectedZ(f, 9)}`);
   });
 
   it("a long real example round-trips through the playground's own decoder", async () => {

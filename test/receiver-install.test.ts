@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join, resolve } from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
+import { npmPrinted, packedList } from "./helpers/npm-pack.js";
 import { mkTmp, withTmpDir } from "./helpers/tmp.js";
 
 it("names the missing declaration even when npm's list agrees and the root loads", async () => {
@@ -38,9 +39,9 @@ it("names the missing declaration even when npm's list agrees and the root loads
       return r.stdout;
     }
     write("preview.json", pack("./host", "--dry-run"));
-    const [host, compiler] = JSON.parse(pack("./host", "./compiler"));
+    const [host, compiler] = packedList<{ filename: string }>(pack("./host", "./compiler"));
     const script = resolve("tools/extend-without-fork/receiver_install.mjs");
-    const r = spawnSync(process.execPath, [script, host.filename, "preview.json", "1.0.0", compiler.filename], {
+    const r = spawnSync(process.execPath, [script, host!.filename, "preview.json", "1.0.0", compiler!.filename], {
       cwd,
       encoding: "utf8",
       timeout: 55_000,
@@ -96,6 +97,8 @@ type Fault = {
   manifest?: Partial<typeof MANIFEST>;
   noTsc?: boolean;
   tamper?: Tamper;
+  /** The preview file, from npm's two entries: npm 10's array of the host alone, unless said. */
+  preview?: (host: object, compiler: object) => unknown;
 };
 
 let root: string;
@@ -104,7 +107,7 @@ beforeAll(() => {
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-function receive(name: string, { files, manifest, noTsc, tamper }: Fault) {
+function receive(name: string, { files, manifest, noTsc, tamper, preview = (host) => [host] }: Fault) {
   const cwd = join(root, name);
   const write = (file: string, text: string) => {
     mkdirSync(join(cwd, file, ".."), { recursive: true });
@@ -121,8 +124,8 @@ function receive(name: string, { files, manifest, noTsc, tamper }: Fault) {
     timeout: 25_000,
   });
   expect(r.status, r.stderr).toBe(0);
-  const [host, compiler] = JSON.parse(r.stdout);
-  write("preview.json", JSON.stringify([host]));
+  const [host, compiler] = packedList<{ filename: string }>(r.stdout);
+  write("preview.json", JSON.stringify(preview(host!, compiler!)));
 
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^path$/i.test(k)));
   let path = process.env.PATH!;
@@ -144,7 +147,7 @@ process.exitCode = r.status ?? 1;`,
     chmodSync(join(cwd, "shim/npm"), 0o755);
     path = join(cwd, "shim") + delimiter + path;
   }
-  return spawnSync(process.execPath, [SCRIPT, host.filename, "preview.json", "1.0.0", compiler.filename], {
+  return spawnSync(process.execPath, [SCRIPT, host!.filename, "preview.json", "1.0.0", compiler!.filename], {
     cwd,
     encoding: "utf8",
     env: { ...env, PATH: path },
@@ -157,6 +160,32 @@ it("passes a host that is right, to the last line", () => {
   expect(r.status, r.stderr).toBe(0);
   expect(r.stderr).toBe("");
   expect(r.stdout.trimEnd().split("\n").at(-1)).toBe("uninstalled: no packages, shims or resolvable host");
+}, 60_000);
+
+it("passes with the preview npm 12 writes, an object keyed by package name", () => {
+  const r = receive("npm-12-preview", { preview: (host) => ({ [HOST]: host }) });
+  expect(r.status, r.stderr).toBe(0);
+  expect(r.stdout.trimEnd().split("\n").at(-1)).toBe("uninstalled: no packages, shims or resolvable host");
+}, 60_000);
+
+it("refuses a preview of two packages in either shape", () => {
+  const two: Array<[string, Fault["preview"]]> = [
+    ["array", (host, compiler) => [host, compiler]],
+    ["object", (host, compiler) => ({ [HOST]: host, typescript: compiler })],
+  ];
+  for (const [shape, preview] of two) {
+    const r = receive(`two-packages-${shape}`, { preview });
+    expect(r.status, shape).toBe(1);
+    expect(r.stderr, shape).toContain("expected a single npm pack preview");
+  }
+}, 60_000);
+
+it("refuses the error npm prints in place of a preview, and says what it read", () => {
+  const r = receive("npm-error-preview", { preview: () => JSON.parse(npmPrinted("pack-error.npm-12")) });
+  expect(r.status).toBe(1);
+  expect(r.stderr).toContain("the preview is not an npm pack file list");
+  expect(r.stderr).toContain("ENOENT");
+  expect(r.stderr).not.toContain("TypeError");
 }, 60_000);
 
 /** Each fault: the last step that still passed, and what the message must name. */

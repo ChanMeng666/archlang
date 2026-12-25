@@ -46,8 +46,12 @@ export function rangeMinimum(range: string): string {
   return v;
 }
 
-/** The subpaths a core's `exports` field (as `npm view … exports --json` prints it) lacks. */
-export function missingExports(subpaths: readonly string[], exportsField: unknown): string[] {
+/**
+ * The subpaths a core's `exports` field (as `npm view … exports --json` prints it) lacks. npm 12 prints
+ * the field inside an array of one; npm 10 and 11 print it alone.
+ */
+export function missingExports(subpaths: readonly string[], printed: unknown): string[] {
+  const exportsField: unknown = Array.isArray(printed) && printed.length === 1 ? printed[0] : printed;
   const keys =
     exportsField !== null && typeof exportsField === "object" && !Array.isArray(exportsField)
       ? Object.keys(exportsField)

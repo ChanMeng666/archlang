@@ -1,0 +1,43 @@
+name: npm-cache
+description: >-
+  Off `main`, restore the npm cache `actions/setup-node` saved on `main`, and save nothing (card TR14).
+  Every other ref can read `main`'s caches, so a job there still installs when the npm registry is
+  slow or down, while a cache saved on that ref would serve that ref alone. On `main` it does nothing:
+  setup-node's own `cache: npm` restores and saves. Goes right after the setup-node step.
+
+runs:
+  using: composite
+  steps:
+    # The key and the path setup-node uses, so its entry on `main` is found.
+    - name: Name main's npm cache
+      if: github.ref != 'refs/heads/main'
+      id: npm
+      shell: bash
+      run: |
+        echo "path=$(npm config get cache)" >> "$GITHUB_OUTPUT"
+        echo "prefix=node-cache-$RUNNER_OS-$(node -p process.arch)-npm-" >> "$GITHUB_OUTPUT"
+
+    # A changed lockfile (every release has one) has no entry on `main` yet: the newest one still holds
+    # most of its packages, and npm checks each against the lockfile's integrity hash.
+    - name: Restore main's npm cache
+      if: github.ref != 'refs/heads/main'
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.npm.outputs.path }}
+        key: ${{ steps.npm.outputs.prefix }}${{ hashFiles('package-lock.json') }}
+        restore-keys: ${{ steps.npm.outputs.prefix }}
+
+    # A miss is green, so it says so: nothing else would show that setup-node now names its key otherwise.
+    - name: Did it find one?
+      if: github.ref != 'refs/heads/main'
+      shell: bash
+      env:
+        MATCHED: ${{ steps.restore.outputs.cache-matched-key }}
+        PREFIX: ${{ steps.npm.outputs.prefix }}
+      run: |
+        if [ -n "$MATCHED" ]; then
+          echo "npm cache restored from $MATCHED"
+        else
+          echo "::warning::No npm cache of main's starts with $PREFIX. Main has saved none lately, or actions/setup-node changed its key (.github/actions/npm-cache)."
+        fi

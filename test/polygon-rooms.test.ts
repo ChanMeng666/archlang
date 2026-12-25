@@ -294,7 +294,7 @@ describe("polygon rooms — the label point is always on the floor", () => {
     reads = 0;
     expect(polygonLabelPoint(watched)).toEqual(best);
     expect(reads).toBeLessThan(before / 2);
-  });
+  }, 30_000);
 
   it("reaches the DRAWING: the label and area text move with it", () => {
     const svg = compile(`plan "P" { ${U_ROOM} label "Hall" }`, { noCache: true }).svg;

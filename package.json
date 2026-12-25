@@ -163,6 +163,7 @@
     "e2e:mcp-viewer": "playwright test -c packages/mcp-worker",
     "dataset:gen": "tsx dataset/generate.ts",
     "dataset:model-authoring": "tsx dataset/model-authoring/cli.ts",
+    "dataset:convert": "tsx dataset/convert/cli.ts",
     "docs:dev": "npm run build && npm -w docs-site run dev",
     "docs:build": "node scripts/dist-lock.mjs docs:build build docs:build:site",
     "mcp:build": "npm run build && npm -w @chanmeng666/archlang-mcp run build",
