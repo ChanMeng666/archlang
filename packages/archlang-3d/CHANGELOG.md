@@ -6,6 +6,8 @@
 
 - `build --json` counts each storey's ground surfaces (`outdoor`) and fences (`fence`, a balcony's or a void's railing
   among them) beside its walls and rooms (card RM8.3b).
+- Where two roofs of one storey lie one over the other, a wall or a column follows the one written first. Where its top
+  goes up through the other one, the list of assumptions now says so (`top-through-lower-roof`, card RM9.280).
 
 ### Fixed
 
@@ -19,6 +21,8 @@
   board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
 - A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over,
   ends on a newel (card RM8.6c).
+- A flat roof outline of many points beside a pitched roof no longer slows the build: 800 points took 5 s and now
+  take 0.2 s (card RM9.280).
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

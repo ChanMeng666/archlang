@@ -1098,6 +1098,8 @@ export interface FollowedSolid {
   shells: Array<Shell | null>;
   low: number;
   high: number;
+  /** The ids of the storey's other roofs its top goes up through: written after the one it follows, and lower there. */
+  through?: Set<string>;
 }
 
 export interface Underside {
@@ -1714,6 +1716,20 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
           const l = f && contour(f, level, cells, pts);
           if (l) cells = cutCells(cells, l, pts);
         }
+      const through = new Set<string>();
+      /** Adds the roofs over the cell `c` that the top `f` gives it passes by more than a rounding (card RM9.280). */
+      const passed = (c: Cell, f: Face, top: ReadonlyMap<number, number>): void => {
+        if (roofs.length < 2) return;
+        const at = centreOf(c, pts);
+        const own = roofs[f.roof] as Overhead;
+        for (const g of shaping(roofsOver, at).flatMap((r) => faceAt(at, [r]) ?? [])) {
+          const other = roofs[g.roof] as Overhead;
+          // One storey's roofs alone: a storey's own roof is meant to come before one carried up from below.
+          if (g.roof === f.roof || own.level !== other.level) continue;
+          if (c.some((i) => (top.get(i) as number) - Math.max(bottom, g.under(pts.at[i] as Pt)) > MM))
+            through.add(other.id);
+        }
+      };
       const snap = (z: number): number => {
         const at = Math.round(z);
         if (to.cap !== undefined && at > to.cap - SAME_Z_UM) return Math.max(bottom, to.cap);
@@ -1742,6 +1758,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         for (const i of c)
           if (!g.top.has(i))
             g.top.set(i, meet(i, f ? snap(f.under(pts.at[i] as Pt)) : Math.max(bottom, to.outside ?? bottom)));
+        if (f) passed(c, f, g.top);
       }
       const out: FollowedSolid = { shells: [], low: Infinity, high: -Infinity };
       for (const [, g] of [...groups].sort((a, b) => a[0] - b[0])) {
@@ -1795,7 +1812,7 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
             ),
           );
       }
-      return out;
+      return through.size > 0 ? { ...out, through } : out;
     },
   };
 }

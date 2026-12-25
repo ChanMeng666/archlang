@@ -13,7 +13,10 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, timeline, validateScene3D } from "../src/index.js";
 import { checkNaming, openEdges, readGlbNodes, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { takesWallLines, wallOutline, withFaces } from "../src/replay/wall-lines.js";
+import { MAX_UNION_EDGES } from "../src/mesh/build.js";
 import { WORLD } from "./corpus.js";
+import { PIN_TOOL } from "./pins.js";
+import { sha256 } from "../../../test/helpers/digest.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const COTTAGE = readFileSync(join(DIR, "gable-cottage.arch"), "utf8");
@@ -437,4 +440,68 @@ describe("a gable whose sides differ, with a verge of its own (card RM9.207)", (
     const [, top] = span(nodeOf(mesh, "L1/wall:main"));
     expect(top).toBeCloseTo(ridgeZ - 150, 1);
   });
+});
+
+describe("two roofs of one storey, one over the other (card RM9.280)", () => {
+  // The same outline to the left of x = 3000: `HIGH` over the whole house, `LOW` under it on the left.
+  const HIGH = "roof polygon (-300,-300) (6300,-300) (6300,4300) (-300,4300) rise up pitch 20 eaves 2600";
+  const LOW = "roof polygon (-300,-300) (3000,-300) (3000,4300) (-300,4300) rise up pitch 5 eaves 2300";
+  const house = (...roofs: string[]) =>
+    built(`plan "Two roofs" { units mm
+      height 2600
+      wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      wall id=mid partition thickness 100 { (4000,0) (4000,4000) }
+      room id=r at (0,0) size 6000x4000
+      column id=post at (1000,1000) size 200x200
+      ${roofs.join("\n")}
+    }`).mesh;
+  const through = (m: Mesh3D) => rules(m, "top-through-lower-roof").map((a) => [a.kind, a.id, a.field, a.value]);
+
+  it("a top follows the first written, and says where it goes up through a lower one", () => {
+    const m = house(HIGH, LOW);
+    expect(through(m)).toEqual([
+      ["column", "post", "through(L1)", ["roof_2"]],
+      ["wall", "shell", "through(L1)", ["roof_2"]],
+    ]);
+    // `mid` stands past the lower roof. The other way round every top stays under both.
+    expect(through(house(LOW, HIGH))).toEqual([]);
+  });
+
+  it("says nothing of one roof, of two side by side, or of two at one height", () => {
+    expect(through(house(HIGH))).toEqual([]);
+    expect(through(house(HIGH, HIGH))).toEqual([]);
+    const right = LOW.replaceAll("(3000,", "(6300,").replaceAll("(-300,", "(3000,").replace("2300", "2700");
+    expect(through(house(LOW, right))).toEqual([]);
+    expect(through(house(right, LOW))).toEqual([]);
+  });
+});
+
+describe("a long outline beside a pitched roof (card RM9.280)", () => {
+  /** A saw-tooth outline of `n` points over the lower part of the house. */
+  const saw = (n: number): string =>
+    `${Array.from({ length: n - 2 }, (_, i) => `(${Math.round((20000 * i) / (n - 3))},${i % 2 ? 200 + ((i * 89) % 97) : (i * 79) % 97})`).join(" ")} (20000,4500) (0,4500)`;
+  const house = (n: number, depth: number) =>
+    built(`plan "Saw" { units mm
+      height 2600
+      wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+      room id=r at (0,0) size 20000x10000
+      roof polygon ${saw(n)}
+      roof polygon (0,4000) (20000,4000) (20000,${4000 + depth}) (0,${4000 + depth}) rise up pitch 20 eaves 2600
+    }`).mesh;
+  const flat = (m: Mesh3D) => m.nodes.some((n) => n.key === "L1/roof:roof");
+
+  it("reads the same cover on either side of the limit, and 2000 points well within the time", () => {
+    // Each covers some 45 % of the walls' outline and the slope the rest, 500 mm of it under both: together over half,
+    // or, with a slope of 700 mm, the sum over half and the union not.
+    for (const n of [MAX_UNION_EDGES - 10, MAX_UNION_EDGES + 10, 2000]) {
+      expect(flat(house(n, 5000)), String(n)).toBe(flat(house(40, 5000)));
+      expect(flat(house(n, 900)), String(n)).toBe(flat(house(40, 900)));
+    }
+  }, 30_000);
+});
+
+it("the gable cottage: one digest of its mesh on every machine (design § 8; card RM9.280)", () => {
+  const { scene } = built(COTTAGE);
+  const mesh = buildMesh({ ...scene, meta: { ...scene.meta, tool: PIN_TOOL } });
+  expect(sha256(JSON.stringify(mesh))).toBe("a90655a19191bbf660109849c76e3bd98777670947ee504fd85332e7230f0ae2");
 });

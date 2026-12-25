@@ -459,6 +459,14 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
 }
 
 /**
+ * The most edges of roof outlines `areaUnder` is asked with (card RM9.280): it cuts by every edge's whole line, so
+ * its cells grow with their square (800 edges of a saw-tooth outline took over 2 s, 256 some 0.2 s).
+ */
+export const MAX_UNION_EDGES = 256;
+/** The most a longer outline's cut may take, the square of all the corners in it: a roof's own allowance (`RoofCuts`). */
+export const MAX_UNION_WORK = 8_000_000;
+
+/**
  * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
  * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
  */
@@ -473,7 +481,22 @@ function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: 
   const margin = least * 1e-6;
   if (most > least + margin) return true;
   if (sum < least - margin) return false;
-  return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
+  const edges = rings.reduce((n, r) => n + r.length, 0);
+  if (edges <= MAX_UNION_EDGES) return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
+  // A long outline is cut along its own edges alone. Past the limit, where the outlines cross more than twice an edge,
+  // or where the pieces do not add up, the sum stands: the rooms those roofs leave bare are still asked for one by one (`besidePlanes`).
+  let under = 0;
+  for (const outer of footprint) {
+    if ((edges + outer.length) ** 2 > MAX_UNION_WORK) return true;
+    const cut = cutUnder(
+      { outer },
+      rings.map((ring) => ({ outer: ring })),
+      "roof-opening",
+    );
+    if (!cut) return true;
+    under += planArea(cut.under);
+  }
+  return under >= least;
 }
 
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
@@ -1696,6 +1719,19 @@ function levelNodes(
       rule: "top-follows-roof",
     });
   };
+  /** Two roofs of one storey one over the other: a top follows the first written, up through a lower one (RM9.280). */
+  const throughLedger = (kind: "wall" | "column", id: string, built: readonly FollowedSolid[]): void => {
+    const lower = new Set(built.flatMap((b) => [...(b.through ?? [])]));
+    if (lower.size > 0)
+      ledger.push({
+        kind,
+        id,
+        field: `through(L${lv.level})`,
+        value: [...lower].sort(),
+        provenance: "derived",
+        rule: "top-through-lower-roof",
+      });
+  };
 
   /**
    * How far a post outdoors goes to the ground (µm over the floor; card RM9.427), its foot and its top. One
@@ -1747,6 +1783,7 @@ function levelNodes(
         });
         const [low, high] = [Math.min(...built.map((b) => b.low)), Math.max(...built.map((b) => b.high))];
         followLedger("column", c.id, low, high);
+        throughLedger("column", c.id, built);
         node(
           "column",
           c.id,
@@ -1761,6 +1798,7 @@ function levelNodes(
       const s = underRoof(box, post.foot, field.solid(box, post.foot, e, to), undefined, false, tops?.tops);
       if (stop && s.high === ceiling) stopLedger("column", c.id);
       followLedger("column", c.id, s.low, s.high);
+      throughLedger("column", c.id, [s]);
       node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
       return;
     }
@@ -2364,6 +2402,7 @@ function levelNodes(
         if (stop && high === ceiling) stopLedger("wall", w.id);
         if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
         followLedger("wall", w.id, Math.min(high, ...tops.map((t) => t.low)), high);
+        throughLedger("wall", w.id, tops);
         for (const o of cut) {
           const low = Math.min(...cutOf(o).map((x) => solid(x.graze ? { ...x, stop: false } : x).low));
           topOver.set(o.id, low);
