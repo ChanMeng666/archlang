@@ -271,8 +271,6 @@ export interface RunCandidates {
   /** The positions in {@link straight} and {@link links} a run is measured against, ascending. */
   hits(run: SharedRun): { segs: number[]; links: number[] };
   counters: Point[][];
-  /** The storey's walls by id. */
-  walls: ReadonlyMap<string, RWall>;
 }
 
 /** How far (mm) the {@link RunCandidates} boxes are padded beyond their exact bounds: far above
@@ -321,7 +319,6 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       return { segs: segsNear(box), links: linksNear(box) };
     },
     counters: ctx.furniture.filter((f) => BOUNDARY_FIXTURES.has(f.category)).map((f) => rectRing(rectOf(f))),
-    walls: new Map(ctx.ir.walls.map((w) => [w.id, w])),
   };
 }
 
@@ -570,7 +567,7 @@ const ringLength = (b: RoomBox): number => (b.poly ? b.poly.length : 4);
  * `stmt` is quoted, with what such a door needs. It reads the walls near the run once, which the stretch's own
  * measure was charged for.
  */
-function closingHint(s: OpenStretch, walls: RunCandidates["walls"], stmt: string): string {
+function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: string): string {
   const { p, q, len } = s.run;
   const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
   const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
@@ -685,6 +682,8 @@ export function boundaryNoWallPairs(
   const max = ctx.rules.maxBoundaryGapMm;
   const tol = ctx.rules.tolMm;
   const rooms = ctx.rooms;
+  let byId: ReadonlyMap<string, RWall> | undefined;
+  const wallsById = () => (byId ??= new Map(ctx.ir.walls.map((w) => [w.id, w])));
   const thinnest = ctx.ir.walls.reduce(
     (t, w) => (w.category === "partition" ? Math.min(t, w.thickness) : t),
     Number.POSITIVE_INFINITY,
@@ -776,7 +775,7 @@ export function boundaryNoWallPairs(
           ...ctx.at(b),
           message,
           hints: [
-            closingHint(worst, near!.walls, stmt),
+            closingHint(worst, wallsById(), stmt),
             `If they are one space by design, draw that wall with a cased \`opening\` across the gap, so the plan says how they join.`,
             `Accept it if the boundary is closed by something the plan does not draw (a fixed screen, a balustrade, a level change).`,
             `The rooms are "${a.id}" and "${b.id}".`,
