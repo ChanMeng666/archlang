@@ -216,6 +216,7 @@ suite("PR #736's review", () => {
       return x / 2147483647;
     };
     let fired = 0;
+    let cramped = 0;
     for (let k = 0; k < 60; k++) {
       const max = Math.round((140 + next() * 120) * 100) / 100;
       // Above 2300 mm, so the template's 2100 mm door and window heads stay inside their walls.
@@ -229,11 +230,28 @@ suite("PR #736's review", () => {
       if (!steep) expect(ds.length, `${h} ${max} ${run}`).toBe(drawnRisers(st) < fewestRisers(h, max) ? 1 : 0);
       for (const d of ds) {
         fired++;
-        expect(d.hints![0], `${h} ${max} ${run}`).toMatch(/^Redraw `st` from `size \d+x900` to `size \d+x900`/);
-        expect(of(pasteHint(src, d.hints![0]!), opts), `${h} ${max} ${run}`).toEqual([]);
+        const at = `${h} ${max} ${run}`;
+        const added = (after: string): (string | undefined)[] => {
+          const before = new Set(lint(src, opts).map((e) => e.code));
+          return lint(after, opts).flatMap((e) => (before.has(e.code) ? [] : [e.code]));
+        };
+        // Where the shaft has no room at either end, the length is named and not offered (RM9.553): drawn
+        // all the same, it takes the landing.
+        const need = /^Make room for `st` first: it needs a (\d+) mm run/.exec(d.hints![0]!)?.[1];
+        if (need !== undefined) {
+          cramped++;
+          expect(added(src.replaceAll(`size ${run}x900`, `size ${need}x900`)), at).toContain("W_STAIR_NO_LANDING");
+          continue;
+        }
+        expect(d.hints![0], at).toMatch(/^Redraw `st` from `size \d+x900` to `size \d+x900`/);
+        const fixed = pasteHint(src, d.hints![0]!);
+        expect(of(fixed, opts), at).toEqual([]);
+        expect(added(fixed), at).toEqual([]);
       }
     }
     expect(fired).toBeGreaterThan(5);
+    expect(cramped).toBeGreaterThan(0);
+    expect(fired).toBeGreaterThan(cramped);
   }, 30_000);
 
   it("S3: L flights of 1400 and 1250 mm at 2750: both lengthened, the west one's `at` moved, and the paste clears it", () => {

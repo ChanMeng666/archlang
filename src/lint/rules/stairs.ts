@@ -1187,6 +1187,8 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: 
   }
   if (max === null || !(max > 0) || !drawsTooFewRisers(v, rise, max)) {
     // The rule's own length is enough. An end is named only where the one that `size` alone moves has no room.
+    // A block stair's flights share the length as the author likes, so its hint names none.
+    if (isBlockStair(v)) return null;
     const plan = fittedRedraw(v, ctx, 0, limits);
     if (plan === null || plan.room === "unread" || (plan.room && plan.asIs)) return null;
     if (!plan.room) return { text: noRoom(v, plan), room: false };
