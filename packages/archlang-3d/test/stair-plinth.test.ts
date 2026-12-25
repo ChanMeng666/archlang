@@ -86,18 +86,25 @@ describe("a stair whose foot hangs over the ground", () => {
   });
 
   it("a section that has the stair in view and not its foot says nothing of the plinth", () => {
-    const sheet = (line: string) => {
-      const d = drawView(plan({ line }), { kind: "section", at: "A" });
+    const sheet = (line: string, ground = "") => {
+      const d = drawView(plan({ line, ground }), { kind: "section", at: "A" });
       if (!d.ok) throw new Error(d.refusal.message);
       return [
         d.notes.filter((n) => NOTE.test(n.en)).length,
         d.assumptions.filter((a) => a.rule === "section-stair-plinth-assumed").length,
       ];
     };
-    // Looking north from y 3000 the foot at y 4800 is behind the treads in front of it; from y 4700 it is cut.
+    // Looking north from y 3000 the plinth, y 4523 to 4800, is behind the viewer (the plan's y runs south); from 4700
+    // it is cut.
     expect(sheet("(-2000,3000)->(11000,3000) look north")).toEqual([0, 0]);
     expect(sheet("(-2000,4700)->(11000,4700) look north")).toEqual([1, 1]);
     expect(sheet(LOOK_WEST)).toEqual([1, 1]);
+    // In front of the viewer, and behind a deck: one with steps is solid down to the ground, one without stands open.
+    const past = "(14000,-2000)->(14000,9000) look west";
+    const deck = "outdoor deck id=d at (10000,3000) size 1000x3000";
+    expect(sheet(past)).toEqual([1, 1]);
+    expect(sheet(past, deck)).toEqual([1, 1]);
+    expect(sheet(past, `${deck} steps down right risers 4 going 300 drop 600`)).toEqual([0, 0]);
   });
 
   it("low risers: as many treads deep as stand under the waist", () => {
@@ -189,6 +196,8 @@ describe("what the foot stands on already", () => {
   it("a strip of it 10 mm wide beside a deck gets none", () => {
     expect(plinths(meshOf({ ground: "outdoor deck id=d at (8110,4000) size 2000x3000" }))).toEqual([]);
     expect(plinths(meshOf({ ground: "outdoor deck id=d at (8130,4000) size 2000x3000" }))).toHaveLength(1);
+    // Two such strips round the deck's corner are an L no box shows to be thin.
+    expect(plinths(meshOf({ ground: "outdoor deck id=d at (8110,4000) size 2000x790" }))).toEqual([]);
   });
 
   it("drawn into the wall: from the wall's face on", () => {

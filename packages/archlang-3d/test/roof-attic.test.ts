@@ -759,6 +759,34 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
     expect(gaps(400)).toBe(1);
   });
 
+  it("a narrow straight shaft is recorded at every tolerance, also on the top storey and beside a curve (RM9.523)", () => {
+    const rooms = "room id=a at (8100,1100) size 1800x3800 room id=b at (10002,1100) size 1898x3800";
+    const round = `wall id=annex exterior thickness 200 {
+      (8000,1000) (12000,1000) arc (12000,5000) radius 2000 cw (8000,5000) }`;
+    const src = beside(`${OUTER}\n${rooms}`);
+    const curved = beside(`${round}\n${rooms}`);
+    const upper = (s: string) =>
+      s.replace(
+        /height 2600 \{/,
+        'height 2600 { wall id=w0 exterior thickness 200 { (0,0) (16000,0) (16000,6000) (0,6000) close } room id=r0 at (0,0) size 16000x6000 }\n level 2 "Top" height 2600 {',
+      );
+    for (const [name, plan, areas] of [
+      ["straight", src, 1],
+      ["curved", curved, 2],
+      ["straight, upstairs", upper(src), 1],
+      ["curved, upstairs", upper(curved), 2],
+    ] as const)
+      for (const curveTolMm of [2, 100]) {
+        const r = adaptPlan(plan, { curveTolMm });
+        if (!r.ok) throw new Error(r.refusal.message);
+        const rows = buildMesh(r.scene).assumptions.filter((a) => a.rule.startsWith("roof-beside-gap"));
+        expect(
+          rows.map((a) => (a.value as { areas: number }).areas),
+          `${name} at ${curveTolMm}`,
+        ).toEqual([areas]);
+      }
+  });
+
   it("says so where it could not tell how much is open (RM9.523)", () => {
     const own = SlabCuts.prototype.cut;
     const { scene } = built(beside(`${OUTER}\n${store(500)}`));

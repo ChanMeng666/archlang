@@ -20,6 +20,7 @@
 - A room drawn further from its walls than the thickest wall of the storey is thick, or short of a curved wall, got its
   assumed flat roof with a gap beside it, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
   `roof-beside-gap-open` row now gives its area, and `roof-beside-gap-unresolved` says where that could not be told.
+  For this, Scene3D's `wallArcPoints` is also written for a plan with a roof at a chord tolerance of your own choice.
 - `archlang3d roof-plan` lists a roof as hidden where a steeper one covers it and the two share an oblique eave, also
   when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). In a random
   run of 36,000 covered roofs 83 were missing from the list, and 10 still are.

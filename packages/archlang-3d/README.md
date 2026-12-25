@@ -122,7 +122,8 @@ the preview and these drawings put a plain plinth under the stair's foot, down t
 write it: `assumptions` has a `stair-plinth-assumed` row, or `stair-plinth-unresolved` where the preview could not tell
 what stands there and draws none. A sheet that shows a plinth says so (`section-stair-plinth-assumed`). The drawings
 show it where the plan writes `ground <mm>`: they do not draw a `terrain`, and with a `terrain` alone they show
-level ground at the ground floor.
+level ground at the ground floor. Where the foot stands over the steps of a deck there is no plinth and no row: draw
+the stair's foot clear of the steps, or on the deck.
 
 Pitched roofs are drawn at an assumed thickness of 150 mm, taken upright, and the walls and posts under one go up
 to it; the sheet says so. Drawn with them are the boards that close a dormer's sides, the sloping edge of a floor

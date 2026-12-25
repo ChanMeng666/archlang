@@ -4,18 +4,23 @@
  * (`stair-plinth-assumed`) and on a sheet. The stair stays the core's: its risers and their heights do not change.
  *
  * Only where the plan has a ground (`StoreyGround`), and only over it: what of the foot lies over the building, a deck or
- * a balcony stands on that floor already, and over a deck's own steps nothing is put. On a slope the plinth goes down to the lowest ground round it.
+ * a balcony stands on that floor already, and over a deck's own steps nothing is put. On a slope the plinth goes down
+ * to the lowest ground round it.
  */
 import type { Polygon, Stair, Um } from "../scene3d/types.js";
 import { heightsMm } from "./terrain.js";
 import type { StoreyGround } from "./site-ground.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import { thinStrip } from "./roof.js";
+import { isSliver } from "./slab.js";
 import { stairFoot } from "./stair.js";
 
 export const STAIR_PLINTH_RULE = "stair-plinth-assumed";
 
-/** A piece of the foot narrower than this (µm) hangs over by a slip of the drawing, not by a plinth's width. */
+/**
+ * A piece of the foot narrower than this (µm), one end to the other or on the average round a corner, hangs over by a
+ * slip of the drawing, not by a plinth's width.
+ */
 const LEAST_UM = 20_000;
 
 /** A piece of a plinth: its plan, and the ground it goes down to. */
@@ -41,7 +46,7 @@ export function stairPlinth(
   if (!cut) return undefined;
   const out: Plinth[] = [];
   for (const poly of cut.clear) {
-    if (thinStrip(poly, LEAST_UM)) continue;
+    if (thinStrip(poly, LEAST_UM) || isSliver(poly, LEAST_UM / 1000)) continue;
     const foot = ground.lowestUnder(poly, (n) => cuts.charge(n));
     if (foot === undefined) return undefined;
     if (foot !== "none" && foot < floor) out.push({ poly, foot });

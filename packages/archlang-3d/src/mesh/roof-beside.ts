@@ -486,14 +486,27 @@ export function defaultRoofPieces(lv: Level, cuts: SlabCuts, ledger: Assumption[
   return { omit, uncut, keep };
 }
 
+/** An edge this near (µm) a chord lies on it: a cut rounds each corner to a micrometre. */
+const CHORD_UM = 2;
+
+/** The chords of `lv`'s curved walls: every edge of a wall with an end in `samples`, which hold one end of each chord. */
+function chordsOf(lv: Level, samples: readonly Pt[]): Edged {
+  const inside = new Set(samples.map((p) => p.join(",")));
+  const edges = lv.walls
+    .flatMap((w) => w.body)
+    .flatMap((b) => edged(b).edges)
+    .filter(([a, b]) => inside.has(a.join(",")) || inside.has(b.join(",")));
+  return { edges, box: edged({ outer: edges.flat() }).box };
+}
+
 /**
  * Record the floor beside the rooms laid over that the walls hold and the plan draws no `room` for, where neither a
  * roof nor the slab comes over it: a room drawn further from its walls than the thickest of them leaves one all round.
  * No slab is laid there, for a shaft looks the same; the ledger says how much is open. It has an allowance of its own,
  * so that asking takes nothing from the slab.
  *
- * A room drawn to a curved wall has other chords than the wall has, up to `curveTolMm` apart: a piece no wider on the
- * average is that and no floor.
+ * A room drawn to a curved wall has other chords than the wall has, up to `curveTolMm` apart: a piece along such a
+ * chord and no wider on the average is that and no floor. Any other is a gap from the default tolerance on.
  */
 function openFloor(
   lv: Level,
@@ -507,6 +520,15 @@ function openFloor(
     ledger.push({ kind: "roof", id: `L${lv.level}`, field: "beside_open", value, provenance: "derived", rule });
   };
   const areas = rooms.map(edged);
+  let chords: Edged | undefined;
+  /** Whether `p` lies along a chord of a curved wall; `undefined` past the allowance. */
+  const curved = (p: Polygon): boolean | undefined => {
+    if (!lv.wallArcPoints) return false;
+    chords ??= chordsOf(lv, lv.wallArcPoints);
+    // Asked of the chord, for a piece's own edge may be too short to give a direction.
+    const along = contact(chords, [edged(p)], cuts, CHORD_UM);
+    return along === undefined ? undefined : along > ALONG_UM;
+  };
   let open: number | undefined = 0;
   let count = 0;
   for (const p of undrawnOf(lv, cuts) ?? [undefined]) {
@@ -518,7 +540,13 @@ function openFloor(
       open = undefined;
       break;
     }
-    const bare = left.clear.filter((q) => !thinStrip(q) && !isSliver(q, curveTolMm) && planArea([q]) > OVERLAP_MIN_UM2);
+    const wide = left.clear.filter((q) => !thinStrip(q) && !isSliver(q) && planArea([q]) > OVERLAP_MIN_UM2);
+    const slivers = wide.map((q) => isSliver(q, curveTolMm) && curved(q));
+    if (slivers.includes(undefined)) {
+      open = undefined;
+      break;
+    }
+    const bare = wide.filter((_, i) => !slivers[i]);
     count += bare.length;
     open += planArea(bare);
   }

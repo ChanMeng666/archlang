@@ -690,6 +690,7 @@ function levelOf(
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
+  roofed: boolean,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -704,7 +705,7 @@ function levelOf(
   const samples: Pt[] = [];
   const seen = new Set<string>();
   const sample =
-    (hasAbove || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
+    (hasAbove || roofed || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
       ? (p: Point) => {
           const q = umPoint(p);
           const key = q.join(",");
@@ -906,6 +907,7 @@ export function assembleScene(
       allowance?.surfaces,
       opts.steps?.[i],
       i + 1 < storeys.length,
+      standing.some((roofs) => roofs.length > 0),
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
