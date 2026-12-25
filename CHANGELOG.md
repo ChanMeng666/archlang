@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A `door double` with furniture before its middle and one leaf is still a way through by the other leaf (card RM9.519). The walk looked only at one leaf's width about the middle, so a shelf there read as sealing the doorway: `W_PATH_TOO_NARROW` said no route reached the room behind, and `describe()` left it out of `circulation.rooms`. A front `door double` into a polygon room had the same fault. A `glazed_sliding` door still reads its middle, since one panel is open at a time.
+- Two unequal leaves written as a pair read the narrower leaf's clear width where furniture leaves only that one to walk through (card RM9.519). `circulation.rooms[].bottleneckClearWidthMm` and `W_PATH_TOO_NARROW` gave the wider leaf's, 940 mm for a 700 mm leaf that clears 640. `access.edges[]` does not change.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

@@ -1,0 +1,141 @@
+/**
+ * How wide a door is when furniture stands before part of it (card RM9.519): a `door … double` is a
+ * way through while either leaf is clear, and an unequal pair reads the leaf that is left.
+ */
+import { describe as suite, expect, it } from "vitest";
+import { describe as describePlan, lint } from "../src/index.js";
+
+type P = [number, number];
+type Frame = { name: string; map: (p: P) => P };
+const W = 10000;
+const FRAMES: Frame[] = [
+  { name: "as drawn", map: ([x, y]) => [x, y] },
+  { name: "turned 90 degrees", map: ([x, y]) => [8000 - y, x] },
+  { name: "turned 180 degrees", map: ([x, y]) => [W - x, 8000 - y] },
+  { name: "mirrored", map: ([x, y]) => [W - x, y] },
+];
+
+const box = (f: Frame, x: number, y: number, w: number, h: number): string => {
+  const [a, b] = [f.map([x, y]), f.map([x + w, y + h])];
+  return `at (${Math.min(a[0], b[0])},${Math.min(a[1], b[1])}) size ${Math.abs(a[0] - b[0])}x${Math.abs(a[1] - b[1])}`;
+};
+const pts = (f: Frame, ...ps: P[]): string => ps.map((p) => `(${f.map(p).join(",")})`).join(" ");
+const shelf = (f: Frame, x: number, y: number, w: number, h: number): string =>
+  `furniture bookshelf ${box(f, x, y, w, h)}`;
+
+/** A door of one or two leaves over [x0, x0 + widths] of the wall at `y`; a pair hangs on its outer jambs. */
+const door = (f: Frame, id: string, wall: string, y: number, x0: number, widths: number[], kind = "double"): string => {
+  const total = widths.reduce((a, b) => a + b, 0);
+  if (widths.length === 1) return `door ${kind} id=${id} at ${pts(f, [x0 + total / 2, y])} width ${total} wall ${wall}`;
+  return `door id=${id} at ${pts(f, [x0 + widths[0]! / 2, y])} width ${widths[0]} wall ${wall} hinge left
+  door id=${id}2 at ${pts(f, [x0 + widths[0]! + widths[1]! / 2, y])} width ${widths[1]} wall ${wall} hinge right`;
+};
+const plan = (f: Frame, front: string, inner: string, extra = ""): string => `plan "P" {
+  units mm
+  wall id=shell exterior thickness 200 { ${pts(f, [0, 0], [W, 0], [W, 8000], [0, 8000])} close }
+  wall id=mid partition thickness 100 { ${pts(f, [0, 4000], [W, 4000])} }
+  room id=hall ${box(f, 0, 0, W, 4000)} label "Hall" uses hall
+  room id=back ${box(f, 0, 4000, W, 4000)} label "Living" uses living
+  ${front}
+  ${inner}
+  ${extra}
+}`;
+const FRONT = (f: Frame) => door(f, "f", "shell", 0, 4000, [2000]);
+const widthOf = (src: string, room: string): number | undefined => {
+  expect(lint(src).filter((d) => d.severity === "error")).toEqual([]);
+  return describePlan(src).circulation?.rooms.find((r) => r.roomId === room)?.bottleneckClearWidthMm;
+};
+const narrow = (src: string) => lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW");
+
+for (const f of FRAMES)
+  suite(`a door part-blocked by furniture, ${f.name}`, () => {
+    const inner = door(f, "n", "mid", 4000, 2000, [2000]);
+
+    it("a double door between rooms is walked through the leaf that is clear", () => {
+      // The shelf hides one leaf and the whole of the middle.
+      for (const x of [1700, 2700]) {
+        const src = plan(f, FRONT(f), inner, shelf(f, x, 3350, 1600, 600));
+        expect(widthOf(src, "back")).toBe(940);
+        expect(narrow(src)).toEqual([]);
+      }
+      const sealed = plan(f, FRONT(f), inner, shelf(f, 1500, 3350, 3000, 600));
+      expect(widthOf(sealed, "back")).toBeUndefined();
+      expect(narrow(sealed)).toHaveLength(1);
+    });
+
+    it("a double front door into a polygon room is entered by the leaf that is clear", () => {
+      const poly = `polygon ${pts(f, [0, 0], [W, 0], [W, 4000], [0, 4000])}`;
+      const at = (x: number, w: number) =>
+        plan(f, FRONT(f), inner, shelf(f, x, 150, w, 1500)).replace(
+          `room id=hall ${box(f, 0, 0, W, 4000)}`,
+          `room id=hall ${poly}`,
+        );
+      for (const x of [3700, 4700]) expect(widthOf(at(x, 1600), "hall")).toBe(940);
+      expect(widthOf(at(3500, 3000), "hall")).toBeUndefined();
+    });
+
+    it("a glazed sliding door opens one panel at a time, so its middle still decides", () => {
+      const glazed = door(f, "n", "mid", 4000, 2000, [2000], "glazed_sliding");
+      expect(widthOf(plan(f, FRONT(f), glazed, shelf(f, 1700, 3350, 1600, 600)), "back")).toBeUndefined();
+    });
+
+    it("an unequal pair between rooms reads the leaf furniture leaves", () => {
+      for (const widths of [
+        [1000, 700],
+        [700, 1000],
+      ]) {
+        const pair = door(f, "n", "mid", 4000, 2000, widths);
+        const at = (extra: string) => plan(f, FRONT(f), pair, extra);
+        expect(widthOf(at(""), "back")).toBe(940);
+        // Before the narrower leaf: the wider one is left. Before the wider: the narrower, 700 - 60.
+        const [overWide, overNarrow] =
+          widths[0] === 1000
+            ? [shelf(f, 1700, 3350, 1300, 600), shelf(f, 3000, 3350, 900, 600)]
+            : [shelf(f, 2700, 3350, 1300, 600), shelf(f, 1800, 3350, 900, 600)];
+        expect(widthOf(at(overNarrow), "back"), String(widths)).toBe(940);
+        expect(widthOf(at(overWide), "back"), String(widths)).toBe(640);
+        expect(narrow(at(overNarrow))).toEqual([]);
+        const [d, ...rest] = narrow(at(overWide));
+        expect(rest).toEqual([]);
+        expect(d!.message).toContain("640 mm");
+        // The edge itself is the doorway's, furniture or none.
+        expect(describePlan(at(overWide)).access.edges.find((e) => e.doorId === "n")!.estimatedClearWidth).toBe(940);
+      }
+    });
+
+    it("an unequal front pair reads the leaf furniture leaves", () => {
+      const pair = door(f, "f", "shell", 0, 4000, [1000, 700]);
+      const at = (extra: string) => plan(f, pair, inner, extra);
+      expect(widthOf(at(""), "hall")).toBe(940);
+      expect(widthOf(at(shelf(f, 3700, 150, 1300, 600)), "hall")).toBe(640);
+      expect(widthOf(at(shelf(f, 5000, 150, 900, 600)), "hall")).toBe(940);
+    });
+  });
+
+suite("off the axes", () => {
+  it("a slanted wall's double door and unequal pair read as a straight wall's do", () => {
+    // `mid` runs 3-4-5 from (0,1000); a door centre s along it is at (0.8 s, 1000 + 0.6 s).
+    const on = (s: number): string => `(${0.8 * s},${1000 + 0.6 * s})`;
+    const src = (doors: string, extra = ""): string => `plan "Slant" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,10000) (0,10000) close }
+  wall id=mid partition thickness 100 { (0,1000) (8000,7000) (12000,7000) }
+  room id=hall polygon (0,0) (12000,0) (12000,7000) (8000,7000) (0,1000) label "Hall" uses hall
+  room id=back polygon (0,1000) (8000,7000) (12000,7000) (12000,10000) (0,10000) label "Living" uses living
+  door id=f at (10000,0) width 1000 wall shell
+  ${doors}
+  ${extra}
+}`;
+    // Pieces stepped along the wall, before the wider leaf and the middle.
+    const dbl = `door double id=n at ${on(5000)} width 2000 wall mid`;
+    const pair = `door id=n at ${on(4500)} width 1000 wall mid hinge left
+  door id=n2 at ${on(5350)} width 700 wall mid hinge right`;
+    const cover = `furniture bookshelf at (2900,2200) size 300x850
+  furniture bookshelf at (3200,2500) size 500x800
+  furniture bookshelf at (3700,2900) size 400x750`;
+    expect(widthOf(src(dbl), "back")).toBe(940);
+    expect(widthOf(src(dbl, cover), "back")).toBe(940);
+    expect(widthOf(src(pair), "back")).toBe(940);
+    expect(widthOf(src(pair, cover), "back")).toBe(640);
+  });
+});

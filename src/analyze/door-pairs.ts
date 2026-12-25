@@ -3,8 +3,9 @@
  * on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared
  * latch jamb. A person passes through it as through a `door … double`, so the access graph gives it
  * ONE edge ({@link pairLeaves}) and every reader of that edge measures the pair's own span
- * ({@link edgeConnector}). Unlike a `double` door's, its threshold is walked across its whole width
- * ({@link pairSpan}): either leaf is a way through when furniture stands before the other. The two `door`s stay two elements everywhere else: what is drawn, and
+ * ({@link edgeConnector}). Its threshold is walked across its whole width ({@link pairSpan}): either
+ * leaf is a way through when furniture stands before the other, as at a `double` door
+ * ({@link doubleSpan}). The two `door`s stay two elements everywhere else: what is drawn, and
  * the rules about one leaf (its swing, its width), do not read this module.
  *
  * The pair is the one `isDoubleDoorPair` (`src/geometry/swing-overlap.ts`) names, read here off the
@@ -57,6 +58,49 @@ export function pairSpan(
   if (!e.leaves) return undefined;
   const wider = maxOf(e.leaves.map((id) => byId.get(id)?.width ?? 0));
   return e.nominalWidth - (wider - e.estimatedClearWidth);
+}
+
+/**
+ * {@link pairSpan} of a `door … double`, walked only where furniture leaves less than one leaf's
+ * width of its middle (card RM9.519).
+ * `undefined` for any other door: only one panel of a `glazed_sliding` door is open at a time.
+ */
+export function doubleSpan(
+  e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth" | "on">,
+  byId: { get(id: string): { width: number; doorKind?: string } | undefined },
+): number | undefined {
+  if (e.leaves || e.on || byId.get(e.doorId)?.doorKind !== "double") return undefined;
+  return e.nominalWidth - (e.nominalWidth / 2 - e.estimatedClearWidth);
+}
+
+/** The narrower leaf of an unequal pair ({@link narrowerLeaf}). */
+export interface NarrowerLeaf {
+  /** Its own clear width, by the allowance its edge gives up. */
+  clear: number;
+  /** Does a point of the doorway stand in it? The shared jamb counts as its. */
+  holds(p: Point): boolean;
+}
+
+/**
+ * The narrower leaf of a pair whose two widths differ: an edge's clear width is the wider leaf's, so
+ * where furniture leaves only this one to walk through the walk reads this one's (card RM9.519).
+ * `undefined` for an edge that is no pair, and for equal leaves.
+ */
+export function narrowerLeaf(
+  e: Pick<AccessEdge, "doorId" | "leaves" | "estimatedClearWidth">,
+  byId: { get(id: string): { at: Point; width: number } | undefined },
+): NarrowerLeaf | undefined {
+  const [a, b] = (e.leaves ?? []).map((id) => byId.get(id));
+  if (!a || !b || a.width === b.width) return undefined;
+  const [wide, narrow] = a.width > b.width ? [a, b] : [b, a];
+  const dx = narrow.at.x - wide.at.x;
+  const dy = narrow.at.y - wide.at.y;
+  // The leaves meet end to end, so the jamb is half the wider leaf along from its centre.
+  const jamb = (Math.hypot(dx, dy) * wide.width) / 2;
+  return {
+    clear: Math.max(0, narrow.width - (wide.width - e.estimatedClearWidth)),
+    holds: (p) => (p.x - wide.at.x) * dx + (p.y - wide.at.y) * dy >= jamb - VERTEX_EPS * Math.hypot(dx, dy),
+  };
 }
 
 /** A hinged leaf on a straight run: its latch jamb, and the way from there to its hinge. */
