@@ -53,7 +53,7 @@ import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import { atMicron } from "../datum.js";
 import type { StairRoofReading } from "../lint/stair-step-facts.js";
-import { flightEnd, isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import { flightEnd, isBlockStair, isVertical, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
 import {
   type CarriedRoof,
   carrier,
@@ -196,7 +196,7 @@ function arrivalTable(
     if (onlyIndex !== undefined && i > onlyIndex) return [];
     const { elements } = ir;
     planed.push(elements.some(hasPlanes));
-    const own = verticalsOf({ elements });
+    const own = elements.filter(isVertical);
     const arrivals = onlyIndex === undefined || i === onlyIndex ? arrivalsOn(own, (id) => below.get(id)) : [];
     const first = new Set<string>();
     for (const v of own) {

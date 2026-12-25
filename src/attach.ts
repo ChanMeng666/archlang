@@ -79,7 +79,7 @@ const SPOT_TRIES = 3;
 function attachPosFix(
   f: OutOfRange,
   others: readonly Standing[],
-): { fixes: FixSuggestion[]; stands: Standing } | undefined {
+): { code: "E_ATTACH_POS_RANGE"; fixes: FixSuggestion[]; stands: Standing } | undefined {
   const { attach, wall, segs, total, past, rel } = f;
   // A wall that comes down or is not built hosts nothing, and what stands on a placed component's
   // wall is not all known here.
@@ -120,7 +120,7 @@ function attachPosFix(
         fixId: "attach-pos-range",
         edits: [{ span: attach.span, newText: `on ${attach.wall} at ${at}` }],
       };
-      return { fixes: [fix], stands: { ...rel.leaf, at: p, width: f.width, host } };
+      return { code: "E_ATTACH_POS_RANGE", fixes: [fix], stands: { ...rel.leaf, at: p, width: f.width, host } };
     }
     c = nearestClear(c + dir * step, half, outs, dir, step, -before);
   }

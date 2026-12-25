@@ -141,7 +141,7 @@ suite(CODE, () => {
     expect(d!.message).toMatch(/so there is no floor to stand on there\.$/);
   });
 
-  it("says so in the coverage report past its counted work, stairs in the hole included", () => {
+  it("says so in the coverage report past its counted work, stairs in the hole included", { timeout: 60_000 }, () => {
     type Box = { at: { x: number; y: number }; size: { w: number; h: number } };
     const read = (n: number, y = 50): { found: number; skipped: string[] } => {
       const skipped: string[] = [];

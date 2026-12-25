@@ -1984,7 +1984,13 @@ function refuseOnEdge(
     reportParty(d, plainAdvice(party, run), between, ctx, (others) =>
       partyAdvice(party, c, width, run, kind, where, ctx, others),
     );
-  else ctx.diag({ ...d, hints: [...fit.hints, ...between], ...fixesFrom(openingMoveFix(fit.moves)) });
+  else
+    ctx.diag({
+      ...d,
+      code: "E_OPENING_HOST_AMBIGUOUS",
+      hints: [...fit.hints, ...between],
+      ...fixesFrom(openingMoveFix(fit.moves)),
+    });
 }
 
 /**

@@ -2033,7 +2033,7 @@ function resolveBody(
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
         // As `stampProvenance` does: a fix names the module its spans are measured in.
-        if (got.fixes) d.fixes = d.file === undefined ? got.fixes : got.fixes.map((x) => ({ ...x, file: d.file! }));
+        if (got.fixes) d.fixes = got.fixes.map((x) => ({ ...x, ...(d.file === undefined ? {} : { file: d.file }) }));
         if (got.stands) standing.push(got.stands);
       }
     };

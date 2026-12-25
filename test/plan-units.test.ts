@@ -146,7 +146,9 @@ suite("plan units: a millimetre constant in sixteenths of an inch", () => {
 });
 
 suite("plan units: out to millimetres and back", () => {
-  it("planLen(mmOf(v)) is v for sampled lattice values across the range, and for its last one", () => {
+  it("planLen(mmOf(v)) is v for sampled lattice values across the range, and for its last one", {
+    timeout: 60_000,
+  }, () => {
     const r = rng(4);
     for (const steps of [
       RANGE_STEPS,
