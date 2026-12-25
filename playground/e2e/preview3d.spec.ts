@@ -2043,8 +2043,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
  * pdfkit and the PDF exporter, the takeoff panel) is reachable from them, from the `import()`s a visit
- * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
- * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
+ * makes on its first use or just after it (compiler, describe, compile worker, examples, samples and
+ * header actions), from the files embed.html names, nor, but for the editor itself, from the editor's
+ * chunk.
  *
  * Five size gates, all on SUMS of gzip sizes, never per chunk (a per-chunk ±1 % fired on ordinary
  * core growth, a re-bless hazard that teaches re-blessing; a sum is indifferent to the bundler
@@ -2052,8 +2053,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * - `viewBudget` (60,000 B, PS-D5 / PG-D7): the view path — what the entry and every preload
  *   reach, the whole startup set since MP5 — is a hard ceiling, not a growth allowance.
- * - `compilerPathBudget`: the view path and the static imports of both the compiler and describe
- *   chunks, including the chunks themselves. The baseline file records how the ceiling was set.
+ * - `compilerPathBudget`: the view path and the compiler chunk with what it imports statically. The
+ *   describe chunk is not on it: it loads after the first drawing. The baseline file records how the
+ *   ceiling was set.
  * - `embedPathBudget`: what embed.html's script and preloads reach. The embed loads the compiler
  *   without the describe chunk.
  * - `firstUsePathBudget` (card RM0.7f): that compiler path and the header actions with what they
@@ -2066,8 +2068,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *   A hard ceiling, set the same way.
  * - `growthBudget` (20,000 B): that compiler path, against the baseline. The 3D
  *   chunk is ~150,500 B gzip (three.js and the package, measured at A8), so a leak of even an eighth
- *   of it trips the gate, while ordinary core growth (hundreds of bytes per feature) takes dozens of
- *   PRs to reach it, and reaching it is a deliberate re-baseline with its reason in the commit.
+ *   of it trips the gate. Its ceiling (baseline + budget) stays under `compilerPathBudget`, or it could
+ *   never trip first (card RM0.7b, `playground/test/chunk-walk.test.ts`); ordinary core growth reaches it
+ *   too, and reaching it is a deliberate re-baseline with its reason in the commit.
  *
  * Code leaks smaller than the budgets are the markers' job: three.js's renderer and camera class
  * names and the package's label, CodeMirror's own class names, each first checked to be in its lazy
