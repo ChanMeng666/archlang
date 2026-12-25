@@ -126,6 +126,10 @@ it("widens the sketch's hall through its `let`, and `impact` on the two files ag
   expect(out.source).toBe(source);
   expect(out.output_hash).toBe(sha256(source));
   expect(await separately(sketch, source, lock)).toEqual({ status: 0, out: out.impact });
+});
+
+it("the widened hall takes its width from the bath, and the hash it returned is the way back", async () => {
+  const source = sketch.replace("let split = 3000", "let split = 3200");
   // The other two rooms, by `describe`: the bath gives the 200 mm, the living room keeps its width.
   const widths = async (text: string) => {
     const at = seed(text);
@@ -136,9 +140,9 @@ it("widens the sketch's hall through its `let`, and `impact` on the two files ag
   };
   expect(await widths(sketch)).toEqual({ r_main: 5400, r_hall: 3000, r_bath: 2400 });
   expect(await widths(source)).toEqual({ r_main: 5400, r_hall: 3200, r_bath: 2200 });
-  // The hash it returned is the next edit's, and the way back gives the first bytes.
+  // The hash the first edit returned (the test above) is the next edit's, and the way back gives the first bytes.
   const back = await both(source, { ...HALL, set: "size.w=3000", old: "3200" });
-  expect(back).toMatchObject({ ok: true, source_hash: out.output_hash, source: sketch });
+  expect(back).toMatchObject({ ok: true, source_hash: sha256(source), source: sketch });
 });
 
 it("slides a shared wall with the entrance and windows locked, and refuses it with the whole room locked", async () => {
