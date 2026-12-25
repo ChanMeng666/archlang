@@ -99,6 +99,12 @@
  * per-change log this header carried until it outgrew it: verbatim in
  * `archlang-lab/plans/byte-identity/remeasure-log.md`, and publicly in the last commit that held
  * it, `git show 3d6d0225:test/byte-identity-baseline.ts`.
+ *
+ * One omission in that log (RM1.2f): its "RM1.2a review round" does not name `inline:stair-arrival`
+ * among the plans whose `lint()` moved, though the row was re-pinned then and carries `RM1.2a review`.
+ * Its `W_STAIR_RISER_TOO_HIGH` (3000 mm flights, 11 treads, 12 risers of about 229 mm up 2750 mm) had
+ * its message and hint reworded with the rest, the log's case (1): text only, the same verdict. The first round
+ * ("RM1.2a") does name it.
  */
 
 /** SHA-256 over every storey's SVG + `describe()` + `lint()`, measured on `f4548db`. */

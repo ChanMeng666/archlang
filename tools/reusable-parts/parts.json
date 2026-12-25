@@ -1,0 +1,18 @@
+{
+  "wet_room": {
+    "file": "parts/wet-room.arch",
+    "clear": { "w": [2350, 3200], "d": [1700, 2600] },
+    "wetWall": true,
+    "corner": "shower",
+    "ids": ["shower", "wc", "basin"],
+    "optional": ["rail"]
+  },
+  "bedroom": {
+    "file": "parts/bedroom.arch",
+    "clear": { "w": [3300, 4500], "d": [2800, 4200] },
+    "wetWall": false,
+    "corner": "wardrobe",
+    "ids": ["bed", "wardrobe"],
+    "optional": ["near", "far"]
+  }
+}

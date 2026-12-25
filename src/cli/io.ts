@@ -167,7 +167,7 @@ export interface Args {
   taste?: string;
   /** `--stage <stage>`: (validate) report only the findings meaningful up to this authoring stage (PS7.1). */
   stage?: string;
-  /** `--at <byteOffset>`: (complete) source offset to list completions at. */
+  /** `--at <offset>`: (complete) source offset, in UTF-16 code units, to list completions at. */
   at?: number;
   /** `--room <id[,id…]>`: (describe) keep only these rooms and what touches them; (edit) the one room to change. */
   room?: string;

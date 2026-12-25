@@ -1,0 +1,31 @@
+# Wet room, revision 1: a shower, a WC and a basin on one wet wall.
+# Source: tools/reusable-parts in the ArchLang repository. Made up for this sample.
+# Author: ArchLang maintainers. Licence: MIT.
+# Corrections and withdrawal: the repository's issue tracker.
+#
+#   import "parts/wet-room.arch": wet_room
+#   place wet_room(2450, 1900, true) as bath at (x, y)
+#
+# `w` and `d` are clear sizes, between wall faces. (0,0) is the inner corner at the near wall's
+# left end. The wet wall is the far one (y = d). The door is in the near wall (y = 0),
+# towards its left end.
+# `rail` is optional content: false leaves the towel rail out.
+plan "Wet room part" {
+  units mm
+
+  let SHOWER = 900
+  let WC_W = 400
+  let WC_D = 700
+  let BASIN_W = 600
+  let BASIN_D = 450
+
+  # Counted from the right-hand wall, so a wider room gains its floor beside the basin.
+  component wet_room(w, d, rail) {
+    furniture id=shower shower at (w - SHOWER, d - SHOWER) size SHOWER x SHOWER
+    furniture id=wc wc at (w - 1550, d - WC_D) size WC_W x WC_D rotate 180
+    furniture id=basin basin at (w - 2350, d - BASIN_D) size BASIN_W x BASIN_D rotate 180
+    if rail {
+      furniture id=rail towel_rail at (w - 100, 200) size 100x500 rotate 90
+    }
+  }
+}

@@ -47,7 +47,7 @@ export interface CompileOptions {
   noCache?: boolean;
   /**
    * When set, tag each drawn primitive that carries a source span with a
-   * `data-span="start:end"` attribute (byte offsets into the source). This is an
+   * `data-span="start:end"` attribute (UTF-16 code units into the source). This is an
    * **opt-in editor affordance** — it lets a tool map a clicked SVG element back
    * to the source that produced it. Default output is unaffected (byte-identical)
    * so shipped SVGs stay clean; see ADR 0007.
@@ -199,7 +199,7 @@ export interface CompileResult {
   /** Non-fatal advisories (e.g. a door not lying on any wall). Derived from {@link diagnostics}. */
   warnings: CompileWarning[];
   /**
-   * All problems from every stage, with byte-offset spans and optional codes/hints.
+   * All problems from every stage, with spans in UTF-16 code units and optional codes/hints.
    * `errors`/`warnings` are projections of this list; use it for rich, framed output.
    */
   diagnostics: import("./diagnostics.js").Diagnostic[];

@@ -44,7 +44,7 @@ export function countAnalysisSteps<T>(fn: () => T): { value: T; steps: number } 
  * `stopped` then, with the steps noted so far, that note's included. A metered analysis notes when
  * it ends, so what runs past the limit is at most the one that crossed it (a storey's, itself under
  * the evaluator's budget) and the unmetered work before it. An outer limit is not read while `fn`
- * runs: the one caller, `reroll()`'s baseline, nests none.
+ * runs: its callers, the baselines of `reroll()` and of the `while` proofs (`src/while-fix.ts`), nest none.
  */
 export function countAnalysisWithin<T>(
   limit: number,
