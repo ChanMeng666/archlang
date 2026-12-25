@@ -157,6 +157,9 @@ await build({
   logLevel: "warning",
 });
 
+// What this build serves /svg/ as: the post-deploy smoke compares the live Worker with it.
+writeFileSync(join(DIST, "render-version.txt"), RENDER_VERSION);
+
 const size = (f) => {
   const bytes = statSync(f).size;
   return `${(bytes / 1024).toFixed(0)} KiB (${(gzipSync(readFileSync(f)).length / 1024).toFixed(0)} KiB gzip)`;
