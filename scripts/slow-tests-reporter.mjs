@@ -10,7 +10,10 @@
 import { writeFileSync } from "node:fs";
 import { relative } from "node:path";
 
-/** A test over this many milliseconds here needs a limit of its own. The owner's number. */
+/**
+ * A test over this many milliseconds here needs a limit of its own: a Windows runner is several times
+ * slower, so 1.5 s here is close to vitest's default 5 s there.
+ */
 export const SLOW_MS = 1500;
 
 /** What the gate says about `rows` (`{ file, test, ms }`), or undefined for none. */
