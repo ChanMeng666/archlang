@@ -154,8 +154,10 @@ const WHY_BARE: Record<Exclude<LabelMiss, "budget">, string> = {
   strokes: "a label off its line needs a leader, and the plan is at the most primitives a drawing may hold",
   recheck: "the place found did not stay clear once the other labels stood",
 };
-const BARE_HINT =
-  "The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, or draw the plan at a larger scale, to make room for the label.";
+/** What to do about it. The name is moved for a label that found no place, not where the reads ran out. */
+const bareHint = (name: string): string =>
+  `The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, ${name}or draw the plan at a larger scale, to make room for the label.`;
+const BARE_HINT = bareHint('move the room\'s name off it with `label "…" at (x,y)`, ');
 
 /** Why a `roof-outline` room has no lines: the outlines over it, by their spelling and storey, and the roofs they hide. */
 function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) => number | undefined): string {
@@ -469,7 +471,7 @@ function bareWarnings(
         `${Math.floor(share)} reads, the most one storey of this plan may take; ${spent} of ${lines.length} lines are drawn without a label. ` +
         "Draw fewer rooms on the storey, or split it",
       code: "W_HEADROOM_NOT_DRAWN",
-      hints: [BARE_HINT],
+      hints: [bareHint("")],
       ...(span ? { span } : {}),
       ...at,
     });

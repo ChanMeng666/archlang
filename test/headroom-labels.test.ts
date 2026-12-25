@@ -682,6 +682,19 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
     expect(bare(guest())).toEqual([]);
   });
 
+  it.each([
+    ["a name narrower than the label", 'label "1"'],
+    ["a one-character name", 'label "厅"'],
+    ["a name off the middle, where half of a label would still fit", 'label "Guest room" at (3100,1450)'],
+  ])("%s: the label has its whole length beside drawn line", (_, name) => {
+    const src = guest().replace('label "Guest room"', name);
+    expect(src).not.toBe(guest());
+    const [only] = pagesOf(src);
+    expect(strokes(only!.scene, "extraThin").length).toBeGreaterThan(1);
+    expect(standing(only!.scene)).toEqual({ beside: [1], led: [] });
+    expect(collisions(only!)).toEqual([]);
+  });
+
   it("furniture at both ends: a leader, from a drawn piece", () => {
     const [only] = pagesOf(guest(ENDS));
     const { beside, led } = standing(only!.scene);
@@ -755,10 +768,12 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return (seed / 2147483648) * n;
     };
-    const seen = { beside: 0, led: 0, half: 0 };
+    const seen = { beside: 0, led: 0, half: 0, partial: 0, whole: 0 };
     for (let n = 0; n < 400; n++) {
       const cuts = Array.from({ length: 2 * (1 + Math.floor(next(4))) }, () => next(RUN)).sort((p, q) => p - q);
-      const pieces = cuts.flatMap((p, k): [number, number][] => (k % 2 ? [] : [[p, cuts[k + 1]!]]));
+      // In every other plan no piece is as long as the label: half of it is the most some have.
+      const most = n % 2 ? 0.9 * INK : RUN;
+      const pieces = cuts.flatMap((p, k): [number, number][] => (k % 2 ? [] : [[p, Math.min(cuts[k + 1]!, p + most)]]));
       const taken = Array.from({ length: Math.floor(next(5)) }, (): [number, number, -1 | 0 | 1] => {
         const from = next(RUN);
         return [from, from + next(14 * T), n % 3 ? 0 : next(2) < 1 ? -1 : 1];
@@ -784,6 +799,13 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
         seen.beside++;
         const part = drawn(back(answer.prim.at)[0]);
         if (part < 0.51 * INK) seen.half++;
+        // Less than the whole length only where no place has the whole of it.
+        if (part < INK - 0.01) {
+          seen.partial++;
+          for (let u = CLEAR + INK / 2; u <= RUN - CLEAR - INK / 2; u += T / 20)
+            for (const side of [1, -1] as const)
+              expect(drawn(u) > INK - 1e-6 && free(u, side), `${n}: whole at ${u}`).toBe(false);
+        } else seen.whole++;
         expect(part, `${n}`).toBeGreaterThanOrEqual(INK / 2 - 0.01);
       }
     }
@@ -791,6 +813,8 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
     expect(seen.beside).toBeGreaterThan(150);
     expect(seen.led).toBeGreaterThan(20);
     expect(seen.half).toBeGreaterThan(10);
+    expect(seen.partial).toBeGreaterThan(20);
+    expect(seen.whole).toBeGreaterThan(100);
   });
 
   it("drawn only between the points a leader may start from: it starts at the middle of the longest piece", () => {
@@ -815,6 +839,23 @@ ${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 
       expect(answer.prim).toEqual(whole.prim);
       expect(answer.leader).toEqual(whole.leader);
     }
+  });
+
+  it("a name that leaves its line no label: moved as the hint says, the line has one", () => {
+    const named = (label: string) => `plan "Wide" {
+  units mm
+  wall id=ring exterior thickness 400 { (0,0) (1800,0) (1800,2900) (0,2900) close }
+  room id=guest at (0,0) size 1800x2900 ${label} uses bedroom
+  furniture bed at (210,210) size 1380x990 in guest
+  furniture desk at (210,1450) size 1380x1240 in guest
+  roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 flat 2400
+}
+`;
+    const name = 'label "Guest bedroom two"';
+    expect(bare(named(`${name} at (900,1373)`))).toHaveLength(1);
+    const moved = named(`${name} at (900,2300)`);
+    expect(bare(moved)).toEqual([]);
+    expect(labels(pagesOf(moved)[0]!.scene)).toHaveLength(1);
   });
 
   it("nowhere to stand: the reason is given as for any line", () => {
@@ -926,6 +967,7 @@ suite("the warning", () => {
     );
     expect(STEEP.slice(got[0]!.span!.start, got[0]!.span!.end)).toContain("room id=attic");
     expect(got[0]!.hints![0]).toBe("The room is `attic`.");
+    expect(got[0]!.hints![1]).toContain('move the room\'s name off it with `label "…" at (x,y)`');
     expect(compile(STEEP, { noCache: true }).diagnostics.some((d) => d.code === "W_HEADROOM_NOT_DRAWN")).toBe(false);
     // Each line without a label is counted by it: none is left out in silence.
     const { scene } = pagesOf(STEEP)[0]!;
