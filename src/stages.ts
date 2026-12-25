@@ -85,6 +85,8 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   // millimetres; how the plan writes its numbers is the brief's, as its units are.
   W_AREA_AS_LENGTH: "brief",
   W_SET_VALUE_WORD: "brief",
+  // A roof's clause word read as a call (RM9.136): a roof stands on the walls, as `roof`'s errors are staged.
+  W_ROOF_WORD_PLACED: "walls",
   // A storey's written clear height against its height less the slab above (RM6.1): the storey
   // heights are the brief's, as the plan's `height` is.
   W_CLEAR_HEIGHT_MISMATCH: "brief",

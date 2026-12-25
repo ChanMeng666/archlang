@@ -127,6 +127,8 @@ describe("the stage ladder and the per-rule table", () => {
       // AF10 step 2 (first slice): a length that is a name times itself, the brief's as the units are.
       W_AREA_AS_LENGTH: "brief",
       W_SET_VALUE_WORD: "brief",
+      // RM9.136 (2): a roof's clause word that placed a component of its name.
+      W_ROOF_WORD_PLACED: "walls",
       // RM6.1: the storey heights, slabs and clear heights are the brief's.
       W_CLEAR_HEIGHT_MISMATCH: "brief",
       // RM9.125: a terrain or datum measured from a basement's floor; the storeys are the brief's.

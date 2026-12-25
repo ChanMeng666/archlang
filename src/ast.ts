@@ -1439,6 +1439,9 @@ export interface InstanceNode extends NodeBase {
   kind: "instance";
   name: string;
   args: Expr[];
+  /** The roof clause a call after a roof on its line may have been meant as (`eaves (2400)`), written as one:
+   *  `eaves 2400` (card RM9.136). */
+  _roofClause?: string;
 }
 
 /** A quarter-turn a `place` may apply to a component instance. */

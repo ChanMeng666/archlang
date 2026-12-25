@@ -76,7 +76,7 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
-import { missingClause, readClauses, type TailClause } from "./clause-order.js";
+import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
@@ -2535,17 +2535,33 @@ class Parser {
   }
 
   private parseInstance(): InstanceNode {
+    const at = this.pos;
     const nameTok = this.eatIdent();
-    this.eat("lparen");
+    const open = this.eat("lparen");
     const args: Expr[] = [];
     while (!this.isType("rparen") && !this.isType("eof")) {
       args.push(parseExprPratt(this.ctx));
       if (this.isType("comma")) this.next();
       else break;
     }
-    this.eat("rparen");
-    return { kind: "instance", id: "", name: nameTok.value, args, line: nameTok.line };
+    const close = this.eat("rparen");
+    const node: InstanceNode = { kind: "instance", id: "", name: nameTok.value, args, line: nameTok.line };
+    // A clause takes one value, and the calls after it on the roof's line may each be another clause.
+    if (
+      args.length === 1 &&
+      (this.lead === "roof" || this.roofCallEnd === at) &&
+      this.toks[at - 1]?.line === nameTok.line &&
+      Object.hasOwn(ROOF_CLAUSE_EXAMPLES, nameTok.value)
+    ) {
+      const value = this.src.slice(open.end, close.start).trim();
+      node._roofClause = `${nameTok.value} ${/[\n\r]/.test(value) ? "<value>" : value}`;
+      this.roofCallEnd = this.pos;
+    }
+    return node;
   }
+
+  /** Where the last call marked `_roofClause` ended, so that the next on its line is asked too. */
+  private roofCallEnd = -1;
 
   /** `NAME = <expr>` — reassign an existing binding. */
   private parseAssign(): AssignNode {
