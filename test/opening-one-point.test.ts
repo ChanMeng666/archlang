@@ -313,6 +313,24 @@ describe("a building of two storeys", () => {
   });
 });
 
+describe("Plan JSON, where two walls of one category pass the written point", () => {
+  it("asks the way back's host of the point it writes, not of the one on the line", () => {
+    const plan = (kind: string, wall: string): string => `plan "K" {
+  units mm
+  wall id=k garden thickness 200 { (4000,0) (10000,0) }
+  wall id=k2 garden thickness 200 { (4000,40) (10000,40) }
+  ${kind} id=n at (7000,20) width 900 wall ${wall}
+}`;
+    for (const kind of KINDS) {
+      const { json, dropped } = planToJson(plan(kind, "k2"));
+      expect(n(plan(kind, "k2")).at, kind).toEqual({ x: 7000, y: 40 });
+      expect([json!.openings![0]!.x, json!.openings![0]!.y], kind).toEqual([7000, 20]);
+      expect(dropped, kind).toEqual([{ clause: "opening host", count: 1, ids: ["n"] }]);
+      expect(planToJson(plan(kind, "k")).dropped, kind).toBeUndefined();
+    }
+  });
+});
+
 describe("a wall that is demolished", () => {
   it("hands its opening to the standing wall by the point it was written at", () => {
     const src = `plan "D" {
