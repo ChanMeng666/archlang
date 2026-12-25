@@ -5582,6 +5582,12 @@ and the rest 0.18 mm. Every entity takes its lineweight and colour from its laye
 a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY` on so the
 weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
 
+**DXF text.** A name or a dimension text is read back as you wrote it, even where a CAD program
+has a code for it (`%%d`, `^J`, `\P`, `{}`, `<>`): the file escapes the code. Three things have no
+safe escape: a character past the Basic Multilingual Plane (an emoji) is written `?`, the old
+double-byte code `\M+` followed by five hexadecimal digits may be decoded, and some readers drop a
+`^` that ends a text.
+
 **DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape
 share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1500`,

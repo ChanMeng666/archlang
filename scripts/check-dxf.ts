@@ -75,6 +75,33 @@ function everyKind(): string {
   return `plan "every kind" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
 }
 
+/**
+ * Room names and dimension texts holding what a CAD program reads as a code (card RM9.527): `%%d`, `^J`, a
+ * `\\U+` escape, and in a DIMENSION also `<>`, `[]`, a backslash and braces.
+ */
+function controlCodes(): string {
+  const texts = [
+    "20%%d",
+    "%%%u",
+    "5%% off",
+    "%%065",
+    "a^Jb",
+    "c^ d",
+    "x\\Py",
+    "{a}",
+    "\\U+0041",
+    "<>",
+    "[]<<>>",
+    "é%%c\\S1/2;",
+  ];
+  const escaped = (s: string) => Array.from(s, (c) => ("\\{}".includes(c) ? `\\${c}` : c)).join("");
+  const body = texts.flatMap((t, i) => [
+    `room id=r${i} at (${9000 * i},0) size 9000x9000 label "${escaped(t)}"`,
+    `dim (${9000 * i},0)->(${9000 * (i + 1)},0) offset 500 text "${escaped(t)}"`,
+  ]);
+  return `plan "control codes" {\n  units mm\n  ${body.join("\n  ")}\n}\n`;
+}
+
 interface Row {
   name: string;
   dxf: string;
@@ -557,6 +584,7 @@ function main(): number {
   }
 }`,
       },
+      { name: "control-codes", src: controlCodes() },
       { name: "every-kind", src: everyKind() },
       { name: "corner-window", src: readFileSync("test/fixtures/corner-window/corner-window.arch", "utf8") },
       { name: "window-kinds", src: readFileSync("test/fixtures/window-kinds/window-kinds.arch", "utf8") },
@@ -842,6 +870,22 @@ function main(): number {
       ["stamp-outline", base, setGroup(data, stamp, "1", "36.0 m\\U+00B2"), "wrong area stamp for left"],
       ["missing-star", fallback, setGroup(fallbackData, starred, "1", "150.0 m\\U+00B2"), "wrong area stamp for"],
     ];
+    // Each code the writer escapes, put back as the plan wrote it.
+    const codes = pageOf("control-codes");
+    const codeData = linesOf(codes);
+    const unescaped = (kind: string, written: string, raw: string): string[] => {
+      const at = recordsOf(codeData, "ENTITIES", kind).find((i) => groupIn(codeData, i, "1")?.value === written);
+      if (at === undefined) throw new Error(`no ${kind} reads ${written}`);
+      return setGroup(codeData, at, "1", raw);
+    };
+    faults.push(
+      ["raw-degree", codes, unescaped("TEXT", "20%%%%%%d", "20%%d"), "wrong room name for r0"],
+      ["raw-caret", codes, unescaped("TEXT", "a^ Jb", "a^Jb"), "wrong room name for r4"],
+      ["raw-escape", codes, unescaped("TEXT", "\\U+005CU+0041", "\\U+0041"), "wrong room name for r8"],
+      ["raw-dim-degree", codes, unescaped("DIMENSION", "20%%%%%%d", "20%%d"), mismatch],
+      ["raw-measure", codes, unescaped("DIMENSION", "<{}>", "<>"), mismatch],
+      ["raw-braces", codes, unescaped("DIMENSION", "\\{a\\}", "{a}"), mismatch],
+    );
     const damaged = faults.map(([name, page, text]) => ({ ...page, name, dxf: plantFile(name, text) }));
     const damagedList = join(dir, "damaged.json");
     writeFileSync(damagedList, JSON.stringify(damaged));

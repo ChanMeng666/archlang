@@ -1336,3 +1336,51 @@ it("keeps room, layer and APPID handles ahead of the headroom and WoFlV overlays
   expect(records(["woflv"])).toEqual(base);
   expect(records(["headroom", "woflv"])).toEqual(base);
 }, 30_000);
+
+/**
+ * Card RM9.527: a room name or a dimension text holding what a CAD program reads as a code. The written
+ * forms are the ones ezdxf 1.4.5 reads back as the source wrote them; `scripts/check-dxf.ts`
+ * (`control-codes`) reads this same drawing back in CI.
+ */
+describe("dxf: text that looks like a CAD code (card RM9.527)", () => {
+  /** Group 1 of the room's name, of the dimension, and of the figure its block draws. */
+  const written = (text: string): { name?: string; dim?: string; figure?: string } => {
+    const escaped = Array.from(text, (c) => ("\\{}".includes(c) ? `\\${c}` : c)).join("");
+    const src = `plan "T" {
+  room id=a at (0,0) size 20000x9000 label "${escaped}"
+  dim (0,0)->(20000,0) offset 500 text "${escaped}"
+}`;
+    const { scene, errors } = compile(src, { noCache: true });
+    expect(errors).toEqual([]);
+    const dxf = toDxf(scene!);
+    const one = (section: string, type: string) => {
+      const record = dxfRecords(dxfSection(dxf, section)).find((r) => r.type === type);
+      return record && groupOf(record, 1);
+    };
+    return { name: one("ENTITIES", "TEXT"), dim: one("ENTITIES", "DIMENSION"), figure: one("BLOCKS", "TEXT") };
+  };
+  it.each([
+    // [the plan's text, group 1 of a TEXT, group 1 of the DIMENSION]
+    ["20%%d", "20%%%%%%d", "20%%%%%%d"],
+    ["%%%u", "%%%%%%%%%u", "%%%%%%%%%u"],
+    ["%%065", "%%%%%%065", "%%%%%%065"],
+    ["a^Jb", "a^ Jb", "a^ Jb"],
+    [String.raw`x\Py`, String.raw`x\Py`, String.raw`x\\Py`],
+    [String.raw`a\S1/2;`, String.raw`a\S1/2;`, String.raw`a\\S1/2;`],
+    ["{a}", "{a}", String.raw`\{a\}`],
+    [String.raw`\U+0041`, String.raw`\U+005CU+0041`, String.raw`\U+005C\U+005CU+0041`],
+    ["<> m", "<> m", "<{}> m"],
+    ["[]", "[]", "[{}]"],
+    ["é%%c", String.raw`\U+00E9%%%%%%c`, String.raw`\U+00E9%%%%%%c`],
+  ])("%s is written so that it is read back as itself", (text, name, dim) => {
+    expect(written(text)).toEqual({ name, dim, figure: name });
+  });
+
+  it.each(["60% glazed", "a^", "R+K <1> [2]", "U+0041", "Küche"])(
+    "%s holds no code, and only the letters past ASCII are escaped",
+    (text) => {
+      const same = text.replace("ü", String.raw`\U+00FC`);
+      expect(written(text)).toEqual({ name: same, dim: same, figure: same });
+    },
+  );
+});

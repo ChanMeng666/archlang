@@ -134,6 +134,39 @@ export function dxfUnicode(s: string): string {
   return out;
 }
 
+/** What a CAD program would read as a command: see {@link cadText}. */
+const CAD_CODES = /%{2,}|\^(?=.)|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
+
+/**
+ * A text value as its group 1 holds it, so that a reader shows the characters the plan wrote (card
+ * RM9.527). Read back through ezdxf 1.4.5, strictly and with `recover`:
+ *
+ * - `%%d` is a degree sign, `%%u` underlines, `%%nnn` is a character: each `%` of a run becomes
+ *   `%%%`, the code for one percent sign. A lone `%` is no code.
+ * - `^J` is a line break: a caret becomes `^ `, the code for one (at the end of a text nothing follows
+ *   it to be read with it, so it stays).
+ * - A backslash that would start a `\U+XXXX` escape becomes that escape's own `\U+005C`; a reader
+ *   decodes those once, on load, before any other code, so nothing else here can be written with one.
+ *
+ * A DIMENSION's text is an MTEXT (`mtext`), which reads more: a backslash, `{` and `}` are escaped with
+ * a backslash, and `<>` (the measured length) and `[]` (the same in alternate units) are parted by an
+ * empty group, which draws nothing.
+ *
+ * Not escaped, for want of a form every reader takes back: `\M+nXXXX`, an old code for one
+ * double-byte character, and a `^` that ends a TEXT, which ezdxf's `plain_text` drops.
+ */
+function cadText(value: string, mtext = false): string {
+  return dxfUnicode(
+    plainText(value).replace(CAD_CODES, (code, mtextOnly?: string) => {
+      if (code[0] === "%") return "%%%".repeat(code.length);
+      if (code === "^") return "^ ";
+      if (mtextOnly === undefined) return mtext ? "\\U+005C\\U+005C" : "\\U+005C";
+      if (!mtext) return code;
+      return code.length === 2 ? `${code[0]}{}${code[1]}` : `\\${code}`;
+    }),
+  );
+}
+
 /** Map a Scene line type to a DXF LTYPE name; undefined (or continuous) → BYLAYER. */
 function dxfLineType(t: LineType | undefined): string | undefined {
   switch (t) {
@@ -314,7 +347,7 @@ class DxfBuilder {
     this.point(10, part.line);
     this.point(11, textAt);
     this.pair(70, 160);
-    if (part.text !== undefined) this.pair(1, dxfUnicode(plainText(part.text)) || " ");
+    if (part.text !== undefined) this.pair(1, cadText(part.text, true) || " ");
     this.pair(3, style);
     this.pair(100, "AcDbAlignedDimension");
     this.point(13, part.a);
@@ -351,7 +384,7 @@ class DxfBuilder {
     // value would desynchronize a reader (LF and CR both end a record) or drive a
     // terminal (ESC). `plainText` blanks every one of them — for a newline that is
     // exactly the space this line has always substituted, so output is unchanged.
-    this.pair(1, dxfUnicode(plainText(value)));
+    this.pair(1, cadText(value));
     const angle = this.deg(align.rotate ? ((-align.rotate % 360) + 360) % 360 : 0);
     if (angle) this.pair(50, num(angle));
     this.pair(72, align.anchor === "start" ? 0 : align.anchor === "middle" ? 1 : 2);

@@ -47,6 +47,7 @@ import ezdxf
 from ezdxf import recover
 from ezdxf.lldxf.const import VALID_DXF_LINEWEIGHTS
 from ezdxf.tools import pattern as pattern_tool
+from ezdxf.tools.text import plain_mtext, plain_text
 
 # The metric pattern table ($MEASUREMENT 1), ezdxf's own.
 ISO_PATTERNS = pattern_tool.load(measurement=1)
@@ -275,6 +276,18 @@ def point(p):
     return p.x, p.y
 
 
+def shown_text(raw):
+    """What a CAD program shows for a TEXT's group 1: \\U+XXXX decoded on load, then the %% and ^ codes."""
+    return plain_text(ezdxf.decode_dxf_unicode(raw))
+
+
+def shown_override(raw):
+    """The same for a DIMENSION's text, an MTEXT, whose <> and [] first take the measured length."""
+    if not raw:
+        return raw  # absent: the measure itself
+    return plain_mtext(ezdxf.decode_dxf_unicode(raw).replace("<>", "MEASURE").replace("[]", "ALTERNATE"))
+
+
 def check_dimensions(name, space, expected, fails):
     """Keep repeated dimensions and zero counts. Compare stations before looking at a measurement."""
     want = Counter()
@@ -290,7 +303,7 @@ def check_dimensions(name, space, expected, fails):
             fails.append(f"{name}: wrong DIMENSION type or layer at {d.handle}: {entity.dimtype}, {d.layer}")
             continue
         key = (point(d.defpoint2), point(d.defpoint3), point(d.defpoint), point(d.text_midpoint),
-               d.angle, ezdxf.decode_dxf_unicode(d.get("text", "")))
+               d.angle, shown_override(d.get("text", "")))
         got[key] += 1
         if key not in want:
             continue
@@ -431,13 +444,19 @@ def check_area_text(name, space, expected, fails):
     stamps = Counter()
     notes = []
     for e in space.query("TEXT"):
-        text = ezdxf.decode_dxf_unicode(e.dxf.text)
+        text = shown_text(e.dxf.text)
         if e.dxf.layer == "A-ANNO-TEXT":
             stamps[(point(e.dxf.align_point), text)] += 1
             if e.dxf.halign == 0 and (text == expected["basis"] or text.startswith("Room areas ")):
                 notes.append(text)
     if notes != ([expected["basis"]] if expected["needsNote"] else []):
         fails.append(f"{name}: wrong area basis note {notes}")
+    for line in expected["names"]:
+        key = (tuple(line["at"]), line["text"])
+        if not stamps[key]:
+            fails.append(f"{name}: wrong room name for {line['id']}, expected {key}")
+        else:
+            stamps[key] -= 1
     for stamp in expected["stamps"]:
         key = (tuple(stamp["at"]), stamp["text"])
         if not stamps[key]:
