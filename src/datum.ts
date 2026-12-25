@@ -48,7 +48,7 @@
 
 import type { DoorNode, LevelNode, OpeningNode, PlanNode, Statement, WallNode, WindowNode } from "./ast.js";
 import { nonElementKind } from "./elements/facets.js";
-import type { Diagnostic, Span } from "./diagnostics.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { WallSegment } from "./geometry.js";
 import type { RWall } from "./ir.js";
@@ -256,6 +256,56 @@ export function hostHeightAuthored(host: WallSegment | null, walls: readonly RWa
 }
 
 /**
+ * What `E_SILL_ABOVE_HEAD` offers (RM9.551). Two written heights the wrong way round are exchanged: the clause
+ * words change places, so the author's numbers and expressions keep their bytes. Dropping the `sill` loses a
+ * number the author wrote, so it is only ever `maybe-incorrect`, and is not offered where the default sill is
+ * no lower than the head either.
+ */
+function sillFix(
+  { sillSpan, headSpan }: OpeningHeightClauses,
+  { sill, head, written }: Raised,
+  defaults: { sill: number },
+  wallHeight: number,
+): FixSuggestion[] {
+  if (!sillSpan) return [];
+  const word = (s: Span): Span => ({ start: s.start, end: s.start + 4 });
+  if (headSpan && written !== undefined && sill > head && sill <= wallHeight)
+    return [
+      {
+        title: `exchange the two: \`sill ${fmtMessage(head)}\` and \`head ${fmtMessage(sill)}\``,
+        applicability: "machine-applicable",
+        edits: [
+          { span: word(sillSpan), newText: "head" },
+          { span: word(headSpan), newText: "sill" },
+        ],
+      },
+    ];
+  if (defaults.sill >= head) return [];
+  return [
+    {
+      title: `drop the \`sill\` clause and inherit ${defaults.sill} mm`,
+      applicability: "maybe-incorrect",
+      edits: [{ span: sillSpan, newText: "" }],
+    },
+  ];
+}
+
+/** The two heights in the way of each other, and the `head` as written (absent: the default). */
+interface Raised {
+  sill: number;
+  head: number;
+  written: number | undefined;
+}
+
+/** What `E_SILL_ABOVE_HEAD` asks for in words: a `head` above the sill where the wall has room for one. */
+function sillHint({ sill, head, written }: Raised, wallHeight: number): string {
+  const wall = `the ${fmtMessage(wallHeight)} mm wall`;
+  if (sill >= wallHeight)
+    return `Lower the \`sill\`: it must be below the \`head\`, which can be no higher than ${wall}.`;
+  return `${written === undefined ? "For a high window, write its `head` too" : "Raise the `head`"}: above the \`sill\` of ${fmtMessage(sill)} mm and no higher than ${wall}. Or lower the \`sill\` below ${fmtMessage(head)} mm.`;
+}
+
+/**
  * Resolve one opening's `sill`/`head` against its defaults and refuse anything impossible.
  *
  * Three refusals, all of them refusals rather than clamps (the `E_ROOF_*` precedent):
@@ -303,6 +353,8 @@ export function resolveOpeningHeights(
 
   if (sill >= head) {
     const span = clauses.sillSpan ?? clauses.headSpan ?? stmtSpan;
+    const raised = { sill, head, written };
+    const fix = sillFix(clauses, raised, defaults, wallHeight);
     ctx.diag({
       severity: "error",
       code: "E_SILL_ABOVE_HEAD",
@@ -310,17 +362,8 @@ export function resolveOpeningHeights(
         `${subject} has a \`sill\` of ${fmtMessage(sill)} mm at or above its \`head\` of ${fmtMessage(head)} mm — ` +
         `there is no opening between them`,
       ...(span ? { span } : {}),
-      ...(clauses.sillSpan && ownStatement(ctx, [clauses.sill, clauses.head])
-        ? {
-            fixes: [
-              {
-                title: `drop the \`sill\` clause and inherit ${defaults.sill} mm`,
-                applicability: "machine-applicable" as const,
-                edits: [{ span: clauses.sillSpan, newText: "" }],
-              },
-            ],
-          }
-        : {}),
+      hints: [sillHint(raised, wallHeight)],
+      ...(fix.length > 0 && ownStatement(ctx, [clauses.sill, clauses.head]) ? { fixes: fix } : {}),
     });
     sill = defaults.sill;
     if (sill >= head) head = defaults.head;
