@@ -2601,7 +2601,8 @@ function resolveBody(
   //     pinned stamp prints), so every reader of a wall's band has the same corner. The range check
   //     above reads square caps, since it decides which walls there are; nothing keeps what it read,
   //     and neither makes a face that would leave the range. The standing walls and the demolished ones are
-  //     two sets: neither is part of the other's solid. A crossing of the step budget names a wall.
+  //     two sets: neither is part of the other's solid. The standing ones come first, since a demolished end
+  //     may meet one as it is drawn. A crossing of the step budget names a wall.
   const siteBeforeCorners = currentStepSite();
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
@@ -2610,7 +2611,8 @@ function resolveBody(
     const below = (extras.wallsBelow ?? []).filter(
       (w) => w.category === "exterior" && !w._derived?.open && (demolished || w.status !== "demolish"),
     );
-    const faces = wallEndFaces(set, below);
+    const beside = demolished ? walls.filter((w) => w.status !== "demolish") : [];
+    const faces = wallEndFaces(set, { below, beside });
     for (const [i, w] of set.entries()) wallEndsOfPoints.set(w.points, faces?.[i] ?? null);
   }
   stepSite(siteBeforeCorners?.span, siteBeforeCorners?.file, siteBeforeCorners?.frame);

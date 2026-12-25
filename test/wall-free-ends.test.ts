@@ -251,6 +251,50 @@ describe("every reader has the same end", () => {
   );
 });
 
+describe("a demolished wall's end looks at the standing walls beside it", () => {
+  const boxOf = (src: string, id: string) =>
+    loopBBox(
+      wallBand(drawnView(resolveAll(parse(src).plan!).ir).walls.find((w) => w.id === id)!, new PointInterner())[0]!,
+    );
+  const between = (how: string, from = 140, to = 4860): string =>
+    plan(
+      `wall id=n exterior thickness 200 { (0,0) (6000,0) }\n  wall id=s exterior thickness 200 { (0,5000) (6000,5000) }\n  wall id=x partition thickness 200${how} { (3000,${from}) (3000,${to}) }`,
+    );
+
+  it("one that stops just short of them runs into them, as one that stands does", () => {
+    for (const how of ["", " status new", " status demolish"]) {
+      const { minY, maxY } = boxOf(between(how), "x");
+      expect([minY, maxY], how).toEqual([40, 4960]);
+    }
+    // Its cap reaches the face and no further, then stops a millimetre clear of it.
+    expect(boxOf(between(" status demolish", 200, 4799), "x")).toMatchObject({ minY: 100, maxY: 4799 });
+  });
+
+  it("a standing wall's end does not look at a demolished one", () => {
+    const src = between("").replace(/thickness 200 \{ \(0,/g, "thickness 200 status demolish { (0,");
+    expect(boxOf(src, "x")).toMatchObject({ minY: 140, maxY: 4860 });
+  });
+
+  it("a wall that takes a demolished one's place leaves both as long as written", () => {
+    const line = "{ (0,0) (4000,0) }";
+    const src = plan(
+      `wall id=x partition thickness 200 status demolish ${line}\n  wall id=n partition thickness 200 status new ${line}`,
+    );
+    for (const id of ["x", "n"]) expect(boxOf(src, id)).toMatchObject({ minX: 0, maxX: 4000 });
+  });
+
+  it("a cloned scene writes the same DXF", () => {
+    const scene = compile(between(" status demolish")).scene!;
+    expect(scene.walls!.map((w) => w._capped)).toEqual([undefined, undefined, { start: true, end: true }]);
+    expect(toDxf(structuredClone(scene))).toBe(toDxf(scene));
+  });
+});
+
+it("a column closes nothing: an end beside one, or under it, is free", () => {
+  const src = plan("wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  column at (4000,0) size 300x300");
+  expect(wallEndsOf(wallsOf(src)[0]!)).toMatchObject({ start: { free: true }, end: { free: true } });
+});
+
 describe("openings near a free end", () => {
   const at = (x: number): string =>
     plan(`wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  door id=d on a at ${x} width 800`);
@@ -407,6 +451,76 @@ describe("an end on an exterior wall of the storey below keeps its cap", () => {
     expect(freeIn(over(gable))).toEqual(["g:--"]);
   });
 
+  /** A 6000 x 5000 mm shell on every storey, a wall of `fins` on each, and the x its drawn band runs to. */
+  const finsTo = (...fins: string[]): number[] => {
+    const storey = (fin: string, i: number): string => `level ${i} {
+    wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+    ${fin}
+    room id=r at (0,0) size 6000x5000 label "Room"
+  }`;
+    const r = resolveAll(parse(plan(fins.map(storey).join("\n  "))).plan!);
+    expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return r.levels.map((l) => {
+      const fin = drawnView(l.ir).walls.find((w) => w.id === "fin")!;
+      return +loopBBox(wallBand(fin, new PointInterner())[0]!).maxX.toFixed(3);
+    });
+  };
+  const fin = (to: number, t = 200, y = 0): string =>
+    `wall id=fin exterior thickness ${t} { (6000,${y}) (${to},${y}) }`;
+
+  it("a wall exactly over a free-ended one is as long as it, on every storey", () => {
+    expect(finsTo(fin(8000), fin(8000))).toEqual([8000, 8000]);
+    expect(finsTo(fin(8000), fin(8000), fin(8000))).toEqual([8000, 8000, 8000]);
+    const back = "wall id=fin exterior thickness 200 { (8000,0) (6000,0) }";
+    expect(finsTo(fin(8000), back)).toEqual([8000, 8000]);
+    const bent = "wall id=fin exterior thickness 200 { (6000,1000) (7000,1000) (8000,3000) }";
+    expect(new Set(finsTo(bent, bent)).size).toBe(1);
+    const curved = "wall id=fin exterior thickness 200 { (6000,0) arc (8000,2000) radius 2000 cw }";
+    expect(finsTo(curved, curved)).toEqual([8100, 8100]);
+  });
+
+  it("the wall below has to pass under the cap: contact is not enough", () => {
+    // Longer than the wall below, or thicker, or thinner: nothing stands under the cap.
+    expect(finsTo(fin(8000), fin(8050))).toEqual([8000, 8050]);
+    expect(finsTo(fin(8000), fin(8000, 300))).toEqual([8000, 8000]);
+    expect(finsTo(fin(8000), fin(8000, 100))).toEqual([8000, 8000]);
+    // Beside the wall below, face to face; a millimetre nearer it stands on it.
+    expect(finsTo(fin(8000, 200, 1000), fin(7000, 200, 1200))).toEqual([8000, 7000]);
+    expect(finsTo(fin(8000, 200, 1000), fin(7000, 200, 1199))).toEqual([8000, 7100]);
+    // The wall below runs on past the end, as one at the knee line does.
+    expect(finsTo(fin(8000), fin(7000))).toEqual([8000, 7100]);
+  });
+
+  it("a wall below that keeps its cap is read with it, and one bent past the mitre limit with its bevel", () => {
+    const met = `${fin(8000)}\n    wall id=x partition thickness 200 { (8000,0) (8000,2000) }`;
+    expect(finsTo(met, fin(8000))).toEqual([8100, 8100]);
+    // The bevel runs from (7995,98) to (7995,-98) or so: it stands under a cap that comes back to x 7990.
+    const sharp = "wall id=fin exterior thickness 200 { (6000,100) (8000,0) (6000,-100) }";
+    const facing = (x: number): string => `wall id=fin exterior thickness 200 { (${x},0) (9000,0) }`;
+    const starts = (x: number): boolean | undefined =>
+      wallEndsOf(resolveAll(parse(over(facing(x), sharp)).plan!).levels[1]!.ir.walls[0]!)?.start?.free;
+    expect([starts(8050), starts(8110)]).toEqual([undefined, true]);
+  });
+
+  it("a cloned scene of an upper storey writes the same DXF, and says which ends keep their cap", () => {
+    const pages = compile(over(gable)).pages!;
+    const scene = pages[1]!.scene;
+    expect(JSON.parse(JSON.stringify(scene.walls))[0]._capped).toEqual({ start: true, end: true });
+    expect(pages[0]!.scene.walls!.some((w) => w._capped)).toBe(false);
+    for (const attic of [
+      gable,
+      "wall id=p partition thickness 100 { (0,4000) (3000,4000) }",
+      "wall id=p partition thickness 100 { (3000,4000) (0,4000) }\n    wall id=q partition thickness 100 { (0,4000) (3000,4000) }",
+      gable.replace("300 {", "300 status demolish {"),
+      gable.replace("300 {", "300 status new {"),
+      "wall id=p partition thickness 100 { (1000,4000) arc (0,3000) radius 1000 cw }",
+    ]) {
+      const { scene: s } = compile(over(attic)).pages![1]!;
+      expect(toDxf(structuredClone(s)), attic).toBe(toDxf(s));
+      expect(toDxf(structuredClone(s), { loadBearingLayer: true }), attic).toBe(toDxf(s, { loadBearingLayer: true }));
+    }
+  });
+
   it("a large storey below charges its index, a small one nothing", () => {
     const stubs = (n: number): string =>
       Array.from(
@@ -455,6 +569,30 @@ describe("the work is bounded", () => {
       "wall partition thickness 100 { (4000,0) (4000,3000) }\n  wall partition thickness 100 { (4000,0) (7000,0) }";
     for (const one of [curve, straight, `${straight}\n  ${met}`])
       expect(outline(`${one}\n  ${one}`)).toEqual(outline(one));
+  });
+
+  it("a wall written again from its other end, or in parts, is one wall as long as it is written", () => {
+    const box = (...walls: string[]) => {
+      const loops = joinWallSet(wallsOf(plan(walls.join("\n  "))), [])!.result.outline;
+      return { area: +(areaOf(loops) / 200).toFixed(3), loops: loops.length };
+    };
+    const w = (pts: string): string => `wall partition thickness 200 { ${pts} }`;
+    const line = w("(0,0) (4000,0)");
+    const back = w("(4000,0) (0,0)");
+    for (const again of [[line], [back], [back, line], [w("(0,0) (1500,0)"), w("(4000,0) (1500,0)")]])
+      expect(box(line, ...again), again.join()).toEqual({ area: 4000, loops: 1 });
+    const oblique = w("(0,0) (3000,4000)");
+    expect(box(oblique, w("(3000,4000) (0,0)"))).toEqual({ area: 5000, loops: 1 });
+    // A curve, whole and in halves, and a bent wall.
+    const curve = w("(0,0) arc (2000,2000) radius 2000 cw");
+    const quarter = +((Math.PI / 2) * 2000).toFixed(3);
+    expect(box(curve, w("(2000,2000) arc (0,0) radius 2000 ccw"))).toEqual({ area: quarter, loops: 1 });
+    const bent = w("(0,0) (4000,0) arc (5000,1000) radius 1000 cw (5000,3000)");
+    const turned = w("(5000,3000) (5000,1000) arc (4000,0) radius 1000 ccw (0,0)");
+    expect(box(bent, turned)).toEqual(box(bent));
+    // A third wall still closes on both.
+    const met = w("(4000,0) (4000,3000)");
+    expect(box(line, back, met)).toEqual(box(line, met));
   });
 
   it("a crowd of walls is refused by a count, never scanned pair by pair", () => {

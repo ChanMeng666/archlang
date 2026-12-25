@@ -51,11 +51,12 @@ import { maxOf } from "./many.js";
 export type JoinableWall = Pick<
   RWall,
   "thickness" | "points" | "arcs" | "closed" | "material" | "hatchScale" | "hatchAngle" | "openings" | "_derived"
-> & { id?: string };
+> & { id?: string; _capped?: SceneWall["_capped"] };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
  *  an opening is only the `at`/`width` it cuts (and its `seg`, where it has one). Arrays are shared with the wall, not copied. */
 function sceneWall(w: RWall): SceneWall {
+  const capped = wallEndsOf(w)?.kept;
   return {
     category: w.category,
     ...(w.status !== undefined ? { status: w.status } : {}),
@@ -69,6 +70,8 @@ function sceneWall(w: RWall): SceneWall {
           },
         }
       : {}),
+    // The ends capped for a wall no re-join of this list can see (`geometry/free-ends.ts`).
+    ...(capped ? { _capped: { ...capped } } : {}),
     thickness: w.thickness,
     points: w.points,
     ...(w.arcs ? { arcs: w.arcs } : {}),

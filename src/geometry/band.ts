@@ -415,10 +415,15 @@ export interface WallEndFace {
   free?: true;
 }
 
-/** The ends of one wall that another wall's end meets or that nothing does; an end not listed is capped square. */
+/**
+ * The ends of one wall that another wall's end meets or that nothing does; an end not listed is capped square.
+ * `kept` names those capped for a wall that is not joined with this one: one of the storey below, or a standing
+ * wall beside a demolished one (`./free-ends.ts`).
+ */
 export interface WallEnds {
   start?: WallEndFace;
   end?: WallEndFace;
+  kept?: { start?: true; end?: true };
 }
 
 /** What {@link wallBand} needs of a resolved wall — id and category are not read. */
