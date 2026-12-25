@@ -466,7 +466,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 3. `../checker-reach/README.md:135` 的种子只写了一部分（3 个种子里 2 个，5 条 AECBench 检查）。
 4. `joint` 标记只证明必要性与无引文：还要求另一把键使其沉默，或一份联合持有的代码清单。
 5. ~~README 的"落下"清单（3 个代码）没有测试钉住。~~ 已做：`test/check-set.test.ts` 把清单与推导出的代码逐个比对。
-6. ~~引文覆盖审计：凡读规则集数字却没调 `cite()` 的规则（默认列只和 `cite()` 覆盖一样干净；`W_STAIR_TOO_STEEP` 由 m5 发现）。~~ 已做：`test/cite-coverage.test.ts` 与它的缺口清单（10 个代码；只列缺口，没有补引文）。
+6. ~~引文覆盖审计：凡读规则集数字却没调 `cite()` 的规则（默认列只和 `cite()` 覆盖一样干净；`W_STAIR_TOO_STEEP` 由 m5 发现）。~~ 已做：`test/cite-coverage.test.ts`、`test/cite-coverage-rooms.test.ts` 与它们的缺口清单（10 个代码；只列缺口，没有补引文）。
 7. `W_BED_UNDERSIZED`、`W_EXIT_APPROACH_BLOCKED`、`W_LEAF_TOO_WIDE` 可加入检查集的 opt-in 列。
 证明：每条一条测试。
 

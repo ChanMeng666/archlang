@@ -46,7 +46,7 @@ number its finding cites (the `rule` field of `lint --json`), or by none.
 
 A case's column is only as good as the citations: a finding that cites no number is in the default
 column, even if its rule reads a `convention` number it does not cite. `test/cite-coverage.test.ts`
-lists the codes with such a finding that it found on the plans it runs.
+and `test/cite-coverage-rooms.test.ts` list the codes with such a finding that they found on the plans they run.
 
 The profiles are advisory. A plan that passes them has not been shown to comply with any code or
 standard.
