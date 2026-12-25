@@ -1063,16 +1063,21 @@ Totals: 796 exports (257 values, 539 types), 494 flagged (75 values).
 | --- | --- | --- |
 | `buildInputGraph` | value | none |
 
-## `src/plan-json/room-types.ts`
+## `src/plan-json/room-type-uses.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `ROOM_TYPES` | value | `test` |
 | `ROOM_TYPE_TO_USE` | value | `test` |
+| `usesForRoomType` | value | `test` |
+
+## `src/plan-json/room-types.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
 | `RoomType` | type | none |
 | `USE_TO_ROOM_TYPE` | value | `test` |
 | `roomTypeForUses` | value | `test` |
-| `usesForRoomType` | value | `test` |
 
 ## `src/plan-json/schema.ts`
 
@@ -1391,26 +1396,31 @@ Totals: 796 exports (257 values, 539 types), 494 flagged (75 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
+## `src/vertical-links.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StoreyRoomReach` | type | `test` |
+| `StoreySeeds` | type | none |
+| `VerticalConnection` | type | none |
+| `VerticalLevelInput` | type | `test` |
+| `VerticalObstacle` | type | none |
+| `VerticalReach` | type | `test` |
+| `VerticalStop` | type | none |
+| `verticalConnections` | value | `test` |
+| `verticalReach` | value | `test` |
+
 ## `src/vertical.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `RVertical` | type | none |
 | `StairTurn` | type | none |
-| `StoreyRoomReach` | type | `test` |
-| `StoreySeeds` | type | none |
 | `VERTICAL_KINDS` | value | `test` |
-| `VerticalConnection` | type | none |
 | `VerticalKind` | type | none |
-| `VerticalLevelInput` | type | `test` |
-| `VerticalObstacle` | type | none |
-| `VerticalReach` | type | `test` |
-| `VerticalStop` | type | none |
 | `entryEdges` | value | `packages/archlang-3d`, `test` |
 | `flightAxis` | value | `test` |
 | `isVertical` | value | none |
-| `verticalConnections` | value | `test` |
-| `verticalReach` | value | `test` |
 | `verticalsOf` | value | `test` |
 | `winderTreads` | value | `packages/archlang-3d`, `test` |
 
