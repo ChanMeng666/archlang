@@ -31,7 +31,7 @@ import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
-import { validateRuleset } from "./lint/ruleset-values.js";
+import { validateProfile, validateRuleset } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
@@ -91,7 +91,9 @@ export { LINT_RULES } from "./lint/rules/index.js";
 /**
  * Lint ArchLang `source` and return architectural-soundness warnings. Returns `[]`
  * when the plan has fatal errors (resolution failed — there is nothing sound to
- * check; compile/validate surfaces those). Never throws.
+ * check; compile/validate surfaces those). A `profile` that is no built-in one, or a `ruleset`
+ * number no rule can use, is refused as its own error with no rule run (`E_UNKNOWN_PROFILE`,
+ * `E_RULESET_VALUE`). Never throws.
  *
  * **Multi-storey** (`level <n> { … }`): every storey is a building in its own right —
  * each needs its own reachable rooms and its own windows — so the rules run per level and
@@ -112,7 +114,8 @@ export function lint(source: string, opts: LintOptions = {}): Diagnostic[] {
  * families ran, which skipped and why, and the rooms with no classified use. One run of the
  * rules produces both. `diagnostics` is exactly what `lint()` returns, element for element;
  * the report sits beside it and never inside it, so nothing that reads diagnostics can see a
- * difference. `coverage` is `null` when the plan does not resolve (nothing ran). `layers` is
+ * difference. `coverage` is `null` when nothing ran: the plan does not resolve, or the
+ * `profile` or `ruleset` is refused ({@link lint}). `layers` is
  * {@link LINT_CODE_LAYERS}, each code's soundness layer (ADR 0032), beside the diagnostics and
  * never inside them: `taste()` reads it to cap on validity warnings only. Pure.
  */
@@ -144,11 +147,13 @@ function lintRun(
   work: LintWork,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
-  const profileRules = opts.profile ? (LINT_PROFILES[opts.profile] ?? {}) : {};
+  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
+  const unknown = validateProfile(opts.profile);
+  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
   const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
   // A non-finite or out-of-range number would reach the rules and their grids: refuse the
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = validateRuleset(rules);
+  const bad = [...unknown, ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
@@ -223,7 +228,8 @@ function lintResolved(
   };
 }
 
-/** {@link lintWithCoverage}'s report alone; `null` when the plan does not resolve. */
+/** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
+ *  the `profile` or `ruleset` is refused, which {@link lintWithCoverage}'s diagnostics say. */
 export function lintCoverage(source: string, opts: LintOptions = {}): LintCoverage | null {
   return lintWithCoverage(source, opts).coverage;
 }

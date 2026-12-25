@@ -8,23 +8,22 @@
  */
 
 import type { ResolvedLevel, RRoom } from "../ir.js";
-import { rectOf, buildingGround, type ShaftArrivalSeed } from "../analyze.js";
+import { rectOf, type ShaftArrivalSeed } from "../analyze.js";
+import { buildingGround } from "../analyze/building-ground.js";
 import { landedOn, runWidth } from "../analyze/nav-grid.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
+import { flightsOf, type RBlockStair, tailEdge } from "../vertical.js";
 import {
   type ArrivingRun,
   arrivalRuns,
   flightRun,
-  flightsOf,
   levelsEnteredFromBelow,
-  type RBlockStair,
   roomToward,
   stairTurns,
-  tailEdge,
   type VerticalConnection,
   verticalConnections,
   verticalReach,
-} from "../vertical.js";
+} from "../vertical-reach.js";
 import type { VerticalSummary, VerticalReport } from "./types.js";
 export { buildingArrivals } from "../analyze/building-arrivals.js";
 
@@ -76,7 +75,7 @@ export function buildVerticalReport(
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
   const connections = verticalConnections(inputs);
   if (connections.length === 0) return undefined;
-  const { grounded, roomReach } = ground ?? buildingGround(inputs, tol);
+  const { grounded, roomReach, notWayIn } = ground ?? buildingGround(inputs, tol);
   const reach = verticalReach(inputs, grounded, roomReach);
   const arrivals = arrivalRuns(inputs, grounded, roomReach);
   return {
@@ -86,7 +85,7 @@ export function buildVerticalReport(
     arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, reach.arrivalRooms),
     fromBelow: levelsEnteredFromBelow(inputs, connections, (n) => {
       const l = levels.find((x) => x.level === n);
-      return l ? storeyHasEntranceCandidate(l.ir, tol) : false;
+      return l ? storeyHasEntranceCandidate(l.ir, tol, notWayIn(n)) : false;
     }),
   };
 }

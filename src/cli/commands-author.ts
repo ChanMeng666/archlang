@@ -19,6 +19,8 @@ import {
   rerollChecked,
   astToJson,
   completion,
+  parseRefactor,
+  refactor,
   diagnosticToJson,
   unifiedDiff,
 } from "../index.js";
@@ -272,6 +274,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
   const { source } = read;
 
   const world = makeNodeWorld(baseDirOf(io, input));
+  if (Object.hasOwn(args, "refactor")) return fixRefactor(args, io, input, read, world);
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
   const MAX_PASSES = 4;
 
@@ -428,6 +431,113 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     }
   }
   return ok ? EXIT.OK : EXIT.USER;
+}
+
+/**
+ * `arch fix --refactor <name>`: one named refactoring (card AF16) through `fix`'s write path, so
+ * `--dry-run`, `-o`, `--backup` and `--expected-hash` mean what they mean there. The library proves that
+ * every page's SVG, `describe()` and `lint()` are the same before and after; a refusal writes nothing,
+ * says which output moved and where, and exits 2 (3 when the request itself cannot be read).
+ */
+function fixRefactor(
+  args: Args,
+  io: CliIo,
+  input: string,
+  read: Exclude<ReturnType<typeof readGuarded>, { code: number }>,
+  world: ReturnType<typeof makeNodeWorld>,
+): number {
+  for (const flag of ["unsafe", "force"] as const)
+    if (args[flag]) return usageErrorFor(io, "fix", `--${flag} chooses among fixes; --refactor applies none`);
+  const request = parseRefactor(args.refactor ?? "");
+  if ("error" in request) return usageErrorFor(io, "fix", `--refactor: ${request.error}`);
+  const { source } = read;
+  const r = refactor(source, request, { world });
+  const label = args.refactor ?? "";
+
+  if (!r.ok) {
+    if (args.json) {
+      const { diagnostics, ...rest } = r;
+      emitJson(
+        io,
+        {
+          ...rest,
+          refactor: label,
+          wrote: false,
+          // The rewritten text is not handed back, so its errors carry no position into it.
+          ...(diagnostics
+            ? {
+                diagnostics:
+                  r.side === "after"
+                    ? diagnostics.map((d) => ({ code: d.code, severity: d.severity, message: d.message }))
+                    : diagnostics.map((d) => diagnosticToJson(source, d)),
+              }
+            : {}),
+          source_hash: read.hash,
+        },
+        r.reason === "compile-error" && r.side === "before" ? "source" : "arguments",
+      );
+    } else if (!args.quiet) {
+      io.stderr.write(`✗ ${input} not refactored (${r.reason}): ${r.message}\n`);
+      for (const o of r.occurrences ?? []) io.stderr.write(`  written at ${o.line}:${o.col ?? 1}\n`);
+      if (r.side === "after")
+        for (const d of r.diagnostics ?? []) io.stderr.write(`  ${d.code ?? "error"}: ${d.message}\n`);
+      else if (r.diagnostics?.length) emitDiagnosticsHuman(io, source, r.diagnostics, args.quiet);
+    }
+    return EXIT.USER;
+  }
+
+  const target = args.o ?? (input === "-" ? "-" : input);
+  const wrote = !args.dryRun;
+  const diff = unifiedDiff(
+    source,
+    r.source,
+    `a/${input === "-" ? "stdin" : input}`,
+    `b/${target === "-" ? "stdout" : target}`,
+  );
+  let backup: string | undefined;
+  if (wrote && target !== "-") {
+    const w = writeBack({ io, args, read, target, bytes: r.source, backup: args.backup });
+    if ("code" in w) return w.code;
+    backup = w.backup;
+  }
+  const what =
+    r.kind === "inline-let"
+      ? `inlined \`${r.name}\` at ${r.replaced} read${r.replaced === 1 ? "" : "s"}`
+      : `named ${r.replaced} number${r.replaced === 1 ? "" : "s"} \`${r.name}\``;
+  if (args.json) {
+    const out: Record<string, unknown> = {
+      ok: true,
+      refactor: label,
+      kind: r.kind,
+      name: r.name,
+      replaced: r.replaced,
+      pages: r.pages,
+      ...(r.mentions ? { mentions: r.mentions } : {}),
+      ...(r.wrapped ? { wrapped: true } : {}),
+      wrote,
+      target,
+    };
+    if (backup) out.backup = backup;
+    out.diff = diff;
+    out.source_hash = read.hash;
+    if (wrote && target !== "-") out.written_hash = sha256Hex(r.source);
+    out.output_hash = sha256Hex(r.source);
+    emitJson(io, out);
+  } else {
+    if (target === "-" && wrote) io.stdout.write(r.source);
+    if (!args.quiet) {
+      io.stderr.write(diff);
+      io.stderr.write(`  ${what}; ${r.pages} page${r.pages === 1 ? "" : "s"}, describe() and lint() identical\n`);
+      if (r.mentions)
+        io.stderr.write(
+          `  a comment still names \`${r.name}\` on line ${r.mentions.slice(0, 5).join(", ")}${r.mentions.length > 5 ? ` and ${r.mentions.length - 5} more` : ""} of the text read; kept as written\n`,
+        );
+      if (backup) io.stderr.write(`  backup: ${backup}\n`);
+      if (args.dryRun) io.stderr.write("  (dry run — nothing written)\n");
+      else if (target !== "-") io.stderr.write(`✓ ${input} → ${target} (${label})\n`);
+    }
+  }
+  return EXIT.OK;
 }
 
 /**

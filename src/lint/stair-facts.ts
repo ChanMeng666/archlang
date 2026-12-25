@@ -22,7 +22,6 @@ import type { ROpening, ROutdoor, RStair, RStairPiece, RVoid } from "../ir.js";
 import {
   boardedFlight,
   flightEnd,
-  flightRun,
   flightsOf,
   isBlockStair,
   piecesOf,
@@ -32,11 +31,13 @@ import {
   writesRisers,
   verticalRect as rectOf,
 } from "../vertical.js";
+import { flightRun } from "../vertical-reach.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
+import { climbRise } from "./shaft-neighbours.js";
 import { maxOf, minOf } from "../many.js";
 
 export { drawnRisers, drawnTreads, landingRisers, rectOf, winderRisers };
@@ -189,7 +190,9 @@ function turnLegs(v: RStair, ctx: LintContext): Array<[Landing, Landing]> {
     // Winders are steps, not floor to stand on: there is no landing to measure.
     if (piece.winders !== undefined) return [];
     // Compare the wall and the landing above the same floor, before rounding for display.
-    const level = below ? landingRise(below[i]!, ctx.ir.storeyHeight, total) : Number.POSITIVE_INFINITY;
+    const level = below
+      ? landingRise(below[i]!, climbRise(v, ctx.ir, ctx.building.shaftNeighbours?.get(v.id)), total)
+      : Number.POSITIVE_INFINITY;
     const leg = (f: RStair, edge: Side, flight: TurnLeg["flight"]): Landing => ({
       end: "turn",
       edge,

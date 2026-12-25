@@ -365,7 +365,7 @@ function rules(): [string, string][] {
     ],
     [
       "element",
-      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt`,
+      `wall-stmt | room-stmt | door-stmt | window-stmt | opening-stmt | furniture-stmt | dim-stmt | column-stmt | stair-stmt | elevator-stmt | escalator-stmt | roof-stmt | roof-window-stmt | void-stmt | outdoor-stmt | fence-stmt | walls-stmt`,
     ],
 
     // ---- plan settings ---------------------------------------------------
@@ -760,6 +760,13 @@ function rules(): [string, string][] {
     [
       "roof-pitch",
       `"pitch" ws expr ( rws "eaves" ws expr )? ( rws "ceiling" ws expr ( rws "slope" ws expr )? ( rws "flat" ws expr )? )?`,
+    ],
+    // `id=` or `at` must follow the word (`ElementDef.contextual`), then every clause in this one order. `roof` and
+    // `status` stand on the line of the word before them (`blank`). The word after `roof` may be on the next line, and
+    // the parser takes any as the id, `overhang` and `polygon` too; no roof has such an id, so resolve refuses it.
+    [
+      "roof-window-stmt",
+      `"roof_window" rws id-opt "at" ws point ws "width" ws expr rws "length" ws expr ( blank "roof" rws ident )? ( blank wall-status )?`,
     ],
     /*
      * `void` (plan decision CR-D8): the rectangle or a ring of four points or more, each with

@@ -166,6 +166,8 @@ export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, Instance
 interface StepsSpent {
   used: number;
   exhausted: boolean;
+  /** The part of `used` that went on hints and fixes (`tryChargeAdvice`); absent: none. */
+  advice?: number;
 }
 export const stepsSpent = new WeakMap<ResolvedPlan, StepsSpent>();
 

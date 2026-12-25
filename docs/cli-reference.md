@@ -392,7 +392,7 @@ semantic facts: rooms, areas, adjacency, what doors connect
 | `--zone <path[,path…]>` | keep only the rooms declared in these `zone` blocks (nested zones roll up; paths are dotted, e.g. west.galleries) — a DISPLAY filter: `ok` and the exit code still weigh the whole plan |
 | `--select <key[,key…]>` | emit only these top-level keys of the --json object (rooms, doors, totals, access, circulation, freedom, …); the ok/plan/units/diagnostics envelope is always kept |
 | `--level <n>` | report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan) |
-| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default |
+| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv\|walls[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known) and `walls` (per storey, every wall as drawn, one row a wall in the order of `heights.walls[]`: its centreline points, thickness, category and status, and on a piece `walls from rooms` derived, the `derived_walls[]` name it is a piece of and its ring or its two rooms; a run `open between` voids over its whole clear span is a row too, marked `open.whole`, though no wall is built there; an empty list on a storey with no wall); absent by default |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -428,7 +428,7 @@ $ archlang describe plan.arch --facts depends --json --select depends
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 
-# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides that roof
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides it or a storey between writes no height
 $ archlang describe house.arch --facts stairs --json --select stairs
 
 # each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them
@@ -607,7 +607,7 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply
 
 | Flag | Does |
 | --- | --- |
@@ -616,6 +616,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count |
+| `--refactor <name>` | instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:&lt;name&gt;`, or `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -629,6 +630,12 @@ $ archlang fix plan.arch --dry-run
 
 # the same preview as data: which fixes would be applied, plus the `diff` they produce
 $ archlang fix plan.arch --dry-run --json
+
+# preview naming every 200 as `let WALL = 200`; refused unless the drawing, describe() and lint() stay identical
+$ archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run
+
+# write the value of `let WALL` at each read and remove the `let`, under the same proof
+$ archlang fix plan.arch --refactor inline-let:WALL --json
 
 # apply the machine-applicable fixes in place, keeping the original as plan.arch.bak
 $ archlang fix plan.arch --backup --json
@@ -832,8 +839,8 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 209 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 209 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 48 KB; errors = the diagnostic catalog, 96 KB) |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 213 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 213 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 49 KB; errors = the diagnostic catalog, 100 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
@@ -846,7 +853,7 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (96 KB) — read one section instead of paying for the whole 209 KB bundle
+# just the diagnostic catalog (100 KB) — read one section instead of paying for the whole 213 KB bundle
 $ archlang context --section errors
 
 # just the door and furniture lines of the spec, each with its clauses, codes and an error corrected

@@ -24,7 +24,8 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
-import { buildingGround, DEFAULT_TOL, resolvePlan } from "../analyze.js";
+import { DEFAULT_TOL, resolvePlan } from "../analyze.js";
+import { buildingGround } from "../analyze/building-ground.js";
 import type { SceneSummary } from "../describe.js";
 import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
@@ -98,9 +99,9 @@ const num = (p: number): number => Number(fmtPermyriad(p));
  * resolve returns `ok: false` with nothing scored.
  *
  * **An unknown `profile` throws a `RangeError`** naming the available profiles
- * ({@link TASTE_PROFILE_NAMES}). This differs from `lint()`, which ignores an unknown profile
- * and runs the defaults: a taste report names its profile and its thresholds come from it, so a
- * silent fallback would report a score under a profile the caller did not ask for. The profile
+ * ({@link TASTE_PROFILE_NAMES}). `lint()` refuses one too, as the diagnostic
+ * `E_UNKNOWN_PROFILE`; a taste report has no place for an error that is not the plan's. The
+ * report names its profile and its thresholds come from it, so a silent fallback would report a score under a profile the caller did not ask for. The profile
  * is the caller's argument, never user source, and `arch score --taste` validates it first
  * (exit 3 with a did-you-mean). ADR 0032, Consequences.
  */

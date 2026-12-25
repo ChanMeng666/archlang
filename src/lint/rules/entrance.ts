@@ -23,18 +23,14 @@
  * about the plan, which is true of them.
  */
 
-import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, groundName, storeyGroundOf, type StoreyGround } from "../../analyze.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
-import {
-  escalatorTravel,
-  type RVertical,
-  roomToward,
-  type VerticalConnection,
-  type VerticalStop,
-} from "../../vertical.js";
+import type { RVertical } from "../../vertical.js";
+import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-reach.js";
 import type { LintContext, LintRule } from "../context.js";
+import { openGround } from "../ground-hint.js";
 
 /** What the warning says: the storey's fact, and in the hint the ids to act on. */
 interface Gap {
@@ -43,6 +39,9 @@ interface Gap {
 }
 
 const ADD_DOOR = "Add a `door` (or a cased `opening`) on an `exterior` wall.";
+
+/** The same, where some of the exterior walls face closed ground. */
+const ADD_DOOR_OUT = "Add a `door` (or a cased `opening`) on an `exterior` wall the street or path reaches.";
 
 /** A plan of one storey, or a building no storey of which is reached from outside. */
 const NO_WAY_IN: Gap = {
@@ -163,6 +162,32 @@ function waterGap(water: readonly AccessEdge[], level: number | undefined): Gap 
   };
 }
 
+/**
+ * A plan (or storey `level`) whose doors to the outside open onto ground barriers close off from the
+ * street or path it draws (`AccessEdge.closedGround`, RM1.3e), and onto water if onto anything else.
+ */
+function closedGap(
+  closed: readonly AccessEdge[],
+  others: number,
+  level: number | undefined,
+  ground: StoreyGround,
+): Gap {
+  const where = level === undefined ? "The plan" : `Level ${level}`;
+  const doors =
+    closed.length + others === 1
+      ? "only door to the outside opens"
+      : `${closed.length + others} doors to the outside ${others > 0 ? "" : "all "}open`;
+  const list = closed.map(
+    (e) =>
+      `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto the closed ground of \`${groundName(e.closedGround!)}\``,
+  );
+  const open = openGround(ground, new Set(closed.map((e) => e.closedGround!)));
+  return {
+    message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
+    hint: `${list.join("; ")}, shut in on every side${open === null ? " by the building itself. " : `: ${open}. Or: `}${ADD_DOOR_OUT}`,
+  };
+}
+
 export const noEntrance: LintRule = {
   name: "no-entrance",
   family: "reachability",
@@ -174,15 +199,18 @@ export const noEntrance: LintRule = {
     const reachedByShaft = building.arrivalRooms.length > 0;
     if (rooms.length > 0 && !access().hasEntrance && !reachedByShaft) {
       const named = (building.storeyCount ?? 1) > 1 && ir.level !== undefined;
-      // A door to the outside that opens onto water exists, and leads nowhere (backlog 4.5): say so
+      // A door that opens onto water, or onto ground shut off from the street, exists (backlog 4.5, RM1.3e): say so
       // rather than deny the door. A storey with no such door reads exactly as before.
       const water = access().edges.filter((e) => e.onto !== undefined);
+      const closed = access().edges.filter((e) => e.closedGround !== undefined);
       const gap =
-        water.length > 0
-          ? waterGap(water, named ? ir.level : undefined)
-          : named
-            ? storeyGap(ctx, ir.level!)
-            : NO_WAY_IN;
+        closed.length > 0
+          ? closedGap(closed, water.length, named ? ir.level : undefined, storeyGroundOf(ir))
+          : water.length > 0
+            ? waterGap(water, named ? ir.level : undefined)
+            : named
+              ? storeyGap(ctx, ir.level!)
+              : NO_WAY_IN;
       return [{ severity: "warning", code: "W_NO_ENTRANCE", message: gap.message, hints: [gap.hint] }];
     }
     return [];
@@ -196,7 +224,8 @@ export const noEntrance: LintRule = {
  * a LOWER storey's drawn footprint (one of its rooms, or inside its closed exterior rings read
  * even-odd), its own storey draws no `outdoor` surface there, and the storey also has a door from
  * the ground that opens over no footprint or a shaft from a storey grounded by one. Such a door is
- * no way in (`buildingGround().notWayIn`): every walk leaves it out as a start. Where it is the
+ * no way in (`buildingGround().notWayIn`): every walk leaves it out as a start. So is one onto a deck
+ * on that roof, which is not reported: the deck is the hint's own answer (RM9.532). Where it is the
  * storey's only arrival it keeps the role it always had and is not reported.
  *
  * The plan states no ground level, so the footprint below may be a roof or the part of a storey
@@ -211,7 +240,7 @@ export const exteriorDoorOntoRoof: LintRule = {
   stage: "openings",
   codes: ["W_EXTERIOR_DOOR_ONTO_ROOF"],
   check(ctx: LintContext): Diagnostic[] {
-    const roof = ctx.building.roofDoors;
+    const roof = ctx.building.bareRoofDoors;
     if (!roof || roof.size === 0) return [];
     const { rooms, connectors, access, at, nameOf } = ctx;
     const out: Diagnostic[] = [];
@@ -228,7 +257,7 @@ export const exteriorDoorOntoRoof: LintRule = {
         ...at(c),
         message: `The exterior ${what}${room ? ` from ${nameOf(room)}` : ""} opens over the footprint of level ${below}; if that is a roof, nobody arrives through it: draw a deck or balcony there, or make it a window.`,
         hints: [
-          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there; or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
+          `${edgeNames(e ?? { doorId: c.id }, (id) => `\`${id}\``)} ${e?.leaves ? "open" : "opens"} over level ${below}: draw an \`outdoor deck\` or \`balcony\` outside it if that is a roof, or the ground (an \`outdoor paving\` or \`lawn\`) if the site meets this storey there (a deck that stands on the ground writes \`steps\`, or touches such a surface); or make it a window. Until then nobody arrives through it: the storey is walked from its other ways in.`,
         ],
       });
     }

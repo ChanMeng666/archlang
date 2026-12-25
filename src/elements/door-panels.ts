@@ -110,6 +110,12 @@ export function doorSwatch(
 }
 
 /**
+ * How far a `barn` panel is longer than its leaf at each end, as a share of the leaf: fully open, a panel
+ * ends this much past its track. A `slide both` leaf has both ends' overlap at its jamb (`lap`).
+ */
+export const BARN_LAP = 0.05;
+
+/**
  * Draw the panel(s), track(s) and cavity of one non-hinged door.
  *
  * Returns the nodes that go AFTER the opening cover polygon (which `door.render`
@@ -141,7 +147,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
       renderDoorPanels(
         { ...dr, at: add(dr.at, mul(d, (s * w) / 4)), width: hw, slide: s < 0 ? "left" : "right" },
         ctx,
-        0.05 * hw,
+        BARN_LAP * hw,
       ),
     );
   // Which face a hung/folded panel sits on. `swing in` is the wall's +normal side,

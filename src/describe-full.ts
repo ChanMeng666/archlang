@@ -1,6 +1,6 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom` and `woflv` facts and of the net floor
+ * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `walls` facts and of the net floor
  * rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the playground's first use reaches it
@@ -16,7 +16,9 @@ import { woflvFacts } from "./analyze/woflv.js";
 import { type DescribeOptions, describeSource, type FactReaders } from "./describe.js";
 import { quantityFactsWithRings } from "./describe/net-floor.js";
 import type { SceneSummary } from "./describe/types.js";
+import { wallFacts } from "./describe/walls.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
+import { shaftNeighbours } from "./lint/shaft-neighbours.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
 
 const READERS: FactReaders = {
@@ -24,10 +26,12 @@ const READERS: FactReaders = {
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
   clearances: clearanceFacts,
   stairSteps: stairStepFacts,
+  stops: shaftNeighbours,
   measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),
   headroom: headroomFacts,
   woflv: woflvFacts,
   stairs: stairUnderRoofFacts,
+  walls: wallFacts,
 };
 
 /**

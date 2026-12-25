@@ -61,7 +61,7 @@ import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
@@ -87,7 +87,7 @@ import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
-import { isCorner, tightestCorner } from "../corner-nib.js";
+import { isCorner, tightestCorner } from "../../corner-nib.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -1302,7 +1302,7 @@ export const connectorAmbiguous: LintRule = {
             undefined,
             move(ctx.openings),
             ctx.openRuns,
-            outdoorsOf(ctx.ir),
+            storeyGroundOf(ctx.ir),
           ),
         );
         if (![...reachedNow].every((id) => after.has(id))) return null;

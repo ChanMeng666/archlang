@@ -6,8 +6,9 @@
  */
 
 import type { RRoom, ResolvedPlan } from "../ir.js";
-import type { ArrivingRun } from "../vertical.js";
-import { storeyWalkEdges, type AccessGraph } from "../analyze.js";
+import type { ArrivingRun } from "../vertical-reach.js";
+import type { AccessGraph } from "../analyze.js";
+import { storeyWalkEdges } from "./building-ground.js";
 import { landedOn } from "./nav-grid.js";
 
 /**

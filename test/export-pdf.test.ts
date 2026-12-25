@@ -72,7 +72,7 @@ import { historicalNorth, layoutChrome } from "../src/chrome-layout.js";
 import { compile } from "../src/index.js";
 import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/to-scene.js";
 import { toPdf } from "../src/export/pdf.js";
 import { EXTRA_THIN_RATIO, RENDER_PASSES, type Scene, type SceneNode } from "../src/scene.js";
 import { OUTDOOR_KINDS } from "../src/ast.js";

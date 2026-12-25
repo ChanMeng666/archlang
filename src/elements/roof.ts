@@ -770,7 +770,7 @@ function sidedLining(
 
 /** A notch bounded by verges can leave a concave face. Peel ears only until the rest is convex,
  * charging the candidate triangles and their point tests before each search. */
-function convexParts(points: Point[]): Point[][] {
+export function convexParts(points: readonly Point[]): Point[][] {
   const parts: Point[][] = [];
   let r = effectiveVertices(points);
   while (r.length > 3) {

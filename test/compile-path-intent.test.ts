@@ -44,6 +44,8 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/lint/clearance-facts.ts",
     "src/lint/clearance-measure.ts",
     "src/lint/stair-step-facts.ts",
+    // The `walls` fact (card RM7.2): no default summary runs it.
+    "src/describe/walls.ts",
   ];
 
   it("the public describe() reaches them (the walk is live)", () => {

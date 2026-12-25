@@ -542,6 +542,7 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  fitOnLanding = undefined;
   pendingLinkLevel = null;
   // Keep the switcher with the last good drawing until the replacement compiles.
   lastPages = undefined;
@@ -844,11 +845,12 @@ function selectStorey(level: number | "all", follow = false) {
     }
     return;
   }
+  fitOnLanding = undefined; // the visitor's own pick: a "Plan" still waiting for its storey is let go
   const next = level === "all" ? null : level;
   if (selectedLevel === next) return;
   selectedLevel = next;
   if (next !== null) lastPicked = next;
-  // Keep the current pan/zoom: the storeys of one building share a page box.
+  // The view keeps every plan point where it is (card RM9.214, `show`).
   redraw();
 }
 const levelSwitch = mountLevelSwitcher({ el: storeysEl, onChange: selectStorey });
@@ -973,6 +975,10 @@ function gutterReady(source: string, diags: readonly Diagnostic[]) {
     else gutterWaits.push(w);
   }
 }
+
+/** The storey the 3D inspector's "Plan" picked is still to land: its sheet is fitted when it does,
+ *  unless the visitor picks a storey or another plan is opened first. */
+let fitOnLanding: number | undefined;
 
 /** The plan on `paper` last opened, whose drawing's box the worker is measuring (card SR4c). */
 let framing: { seq: number; source: string } | undefined;
@@ -1116,6 +1122,7 @@ function renderState(): unknown[] {
 function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, key: string): boolean {
   const { source } = req;
   const refit = refitPending;
+  const levelWas = activeLevel; // the storey of the drawing on the stage
   // Every render waiting on this request or an older one is over: the drawing is at least theirs.
   const ok = result.errors.length === 0;
   // An import that was not read may be a library that failed to load: the same source asks again.
@@ -1233,7 +1240,16 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // the one built into the page) and every recompile of the plan on screen never do.
   const fade =
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
-  previewCtl.show(displaySvg, refit, fade);
+  // Another storey of the plan on screen (the built-in drawing's first render among them) is laid
+  // under the view, so a stair and the walls around it stay where they were (card RM9.214).
+  // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
+  const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
+  previewCtl.show(displaySvg, refit, fade, storey);
+  // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
+  if (fitOnLanding === activeLevel) {
+    previewCtl.fit();
+    fitOnLanding = undefined;
+  }
   if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
@@ -1355,10 +1371,12 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
           if (editor?.getDoc() === text) editor.selectRange(a, b);
         },
         plan(level) {
+          // Another storey lands later, laid under the view (RM9.214): fitted then, not the one it replaces.
+          fitOnLanding = lastPages && level !== activeLevel ? level : undefined;
           selectStorey(level, true);
           if (isNarrow() && editing) mobileViews.show("plan");
           else openTab("preview");
-          previewCtl.fit();
+          if (fitOnLanding === undefined) previewCtl.fit();
         },
       }),
     () => {

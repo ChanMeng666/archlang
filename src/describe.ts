@@ -72,17 +72,16 @@ import {
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
-  buildingGround,
-  storeyWalkEdges,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
+import { buildingGround, storeyWalkEdges } from "./analyze/building-ground.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
-import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
+import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
 import type {
@@ -103,14 +102,8 @@ import { stepsHeight } from "./steps-height.js";
 // layer's lint rule asks the same question of the same windows, and a second place to
 // apply the north rotation is a second place to get it wrong.
 import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
-import {
-  type ArrivingRun,
-  isBlockStair,
-  type RVertical,
-  roomOfVertical,
-  type VerticalKind,
-  verticalsOf,
-} from "./vertical.js";
+import { isBlockStair, type RVertical, type VerticalKind, verticalsOf } from "./vertical.js";
+import { type ArrivingRun, roomOfVertical } from "./vertical-reach.js";
 import { keepSummary } from "./keep.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
@@ -118,6 +111,8 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
+import type { shaftNeighbours } from "./lint/shaft-neighbours.js";
+import type { wallFacts } from "./describe/walls.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
@@ -160,7 +155,8 @@ import { siteBlock } from "./site-block.js";
 
 export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
 
-export type { VerticalConnection, VerticalKind, VerticalStop } from "./vertical.js";
+export type { VerticalKind } from "./vertical.js";
+export type { VerticalConnection, VerticalStop } from "./vertical-reach.js";
 
 export type {
   CirculationModel,
@@ -251,6 +247,7 @@ export type {
   StairFlightSummary,
   StairLandingSummary,
   VoidSummary,
+  WallFact,
   OutdoorStepsSummary,
   OutdoorSummary,
   FenceSummary,
@@ -287,7 +284,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
+   * `"walls"` adds {@link SceneSummary.walls}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -316,6 +314,7 @@ export const DESCRIBE_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -330,6 +329,7 @@ const HANDED_IN_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "walls",
 ] as const satisfies readonly DescribeFact[];
 
 /** One of {@link HANDED_IN_FACTS}. */
@@ -354,6 +354,8 @@ export interface FactReaders {
   clearances: typeof clearanceFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
   stairSteps: typeof stairStepFacts;
+  /** Each storey's neighbouring stops, which {@link stairSteps} reads a climb by. */
+  stops: typeof shaftNeighbours;
   /** The one measurement both facts are read from: each storey's rooms, lowest storey first. */
   measure(storeys: readonly ResolvedPlan[]): HeadroomMeasure[][];
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
@@ -361,6 +363,8 @@ export interface FactReaders {
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
   stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
+  /** Each wall as drawn (the `walls` fact). */
+  walls: typeof wallFacts;
 }
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
@@ -860,7 +864,7 @@ function summarizeStorey(
   // and on a storey a shaft reaches and no door from the ground does, the rooms the shafts land
   // in are where a person arrives (PS0.3: `reachable` is then the answer `W_ROOM_UNREACHABLE`
   // reads). A plan with neither has the graph it always had, byte for byte.
-  const inputs = entranceInputs(ir, roomRects, upperStorey);
+  const inputs = entranceInputs(ir, roomRects, upperStorey, notWayIn);
   const doorGraph = buildDoorAccessGraph(
     roomEls,
     doorEls,
@@ -868,20 +872,30 @@ function summarizeStorey(
     undefined,
     openingEls,
     openRunsOf(ir, tol),
-    outdoorsOf(ir),
+    storeyGroundOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
+  // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it
+  // drops the balcony doors the walk drops, and no other.
+  const dropped = new Set(doorGraph.entrances.filter((id) => !notWayIn.has(id)));
+  for (const id of arrivalGraph.entrances) dropped.delete(id);
+  const throughEdges =
+    arrivalGraph === doorGraph ? doorGraph.edges : doorGraph.edges.filter((e) => !dropped.has(e.doorId));
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
   const counted =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
           // Walked through, not from: one node per balcony (RM1.3b, `storeyWalkEdges`).
-          [...storeyWalkEdges(arrivalGraph.edges, ir, false)],
+          [...storeyWalkEdges(throughEdges, ir, false)],
           seeds,
         ).rooms
       : notWayIn.size > 0
-        ? walkAccessGraph(arrivalGraph, new Set(arrivalGraph.entrances.filter((id) => !notWayIn.has(id)))).rooms
+        ? accessGraphOf(
+            roomEls.map((r) => r.id),
+            // A door over a storey below is no start, and a roof deck is walked across (RM9.532).
+            [...storeyWalkEdges(throughEdges, ir, true, notWayIn)],
+          ).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
   // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.
@@ -1352,11 +1366,13 @@ export function summarizeResolved(
         0,
         onlyIndex,
       );
+      const stops = readers.stops(levels);
       perLevel.forEach((l, i) => {
-        if (onlyIndex === undefined || i === onlyIndex) l.stairs = readers.stairSteps(levels[i]!.ir, under[i]);
+        if (onlyIndex === undefined || i === onlyIndex)
+          l.stairs = readers.stairSteps(levels[i]!.ir, under[i], stops[i]);
       });
       top.stairs = structuredClone(perLevel[onlyIndex ?? 0]?.stairs);
-    } else top.stairs = readers.stairSteps(ir);
+    } else top.stairs = readers.stairSteps(ir, readers.stairs([ir], 0)[0]);
   }
   // RM9.73: the clear-height bands under a declared lining, after the stairs, on each storey and the
   // top (the lowest storey's, measured once). A storey with one above is capped at its clear height.
@@ -1380,6 +1396,14 @@ export function summarizeResolved(
         l.woflv = w[i]!;
       });
     }
+  }
+  // RM7.2: every wall as drawn, last among the opt-in facts, on each storey and the top (the lowest
+  // storey's, as every top-level fact is). Read off the resolved walls; nothing is measured.
+  if (readers && opts.facts?.includes("walls")) {
+    perLevel?.forEach((l, i) => {
+      l.walls = readers.walls(levels[i]!.ir);
+    });
+    top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : readers.walls(ir);
   }
   return {
     ok: true,

@@ -282,6 +282,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
     const reasons = Object.keys(SKIP_WHY);
     for (const r of PLAN_SKIPS) expect(reasons).toContain(r);
     expect(reasons.filter((r) => !PLAN_SKIPS.includes(r))).toEqual([
+      "arrival-no-floor",
       "block-stair",
       "unsupported-host-geometry",
       "enclosure-budget",
@@ -306,6 +307,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "overlapping-roofs",
       "roof-line-budget",
       "stair-roof-unclear",
+      "door-void-budget",
       "roof-outline",
       "roof-conflict-budget",
       "curved-front-wall",
@@ -316,6 +318,7 @@ suite("when the list cannot be made, it says why, keeps both results, and lets n
       "landing-door",
       "column-budget",
       "roof-not-carried",
+      "stair-roof-height",
     ]);
     const withSkip = (reason: string) => ({
       rules: "default",

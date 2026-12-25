@@ -16,7 +16,8 @@ import { compile, describe as describePlan, type Diagnostic, format, lint } from
 import type { RStair } from "../src/ir.js";
 import { geometryChange } from "../src/impact-geometry.js";
 import { rename } from "../src/lsp.js";
-import { entryEdges, flightEnd, isBlockStair, verticalsOf } from "../src/vertical.js";
+import { flightEnd, isBlockStair, verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-reach.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
 type Side = "top" | "bottom" | "left" | "right";
@@ -438,8 +439,11 @@ describe("the measured house of issue #532", () => {
 
   it("the head has its landing: the partition stands 1220 mm past it, 660 past the stand-in", () => {
     // The partition's centreline is y 2435 and its half-thickness 75: 2360 - 1140, and 2360 - 1700.
-    expect(codes(HAUS)).toEqual(["W_STAIR_NO_VOID", "W_SWING_OVER_STAIR"].sort());
-    expect(codes(STAND_IN)).toEqual(["W_STAIR_NO_LANDING", "W_STAIR_NO_VOID", "W_SWING_OVER_STAIR"].sort());
+    // On the top storey the stair is `dir up` with nothing above it (RM9.568): one component draws all three.
+    expect(codes(HAUS)).toEqual(["W_STAIR_DIR_MISMATCH", "W_STAIR_NO_VOID", "W_SWING_OVER_STAIR"].sort());
+    expect(codes(STAND_IN)).toEqual(
+      ["W_STAIR_DIR_MISMATCH", "W_STAIR_NO_LANDING", "W_STAIR_NO_VOID", "W_SWING_OVER_STAIR"].sort(),
+    );
     expect(lint(STAND_IN).find((d) => d.code === "W_STAIR_NO_LANDING")!.message).toContain("stands 660 mm past");
     // The door's 800 mm leaf reaches y 1635: over the floor stepped off onto, and over the stand-in flight.
     const swing = (src: string) => lint(src).find((d) => d.code === "W_SWING_OVER_STAIR")!.message;

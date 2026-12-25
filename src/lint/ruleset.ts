@@ -11,7 +11,7 @@ import { DEFAULT_TOL } from "../analyze.js";
 import { FIXTURE_WALL_TOL_MM } from "../fixture-orientation.js";
 import { HOB_LANDING_MM } from "../fixtures-catalog.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
-import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
+import { JUNCTION_NIB_DEFAULTS, POCKET_RUN_DEFAULTS } from "../opening-junctions.js";
 
 /** Tunable thresholds for the lint rules. All distances in mm, areas in m². */
 export interface LintRuleset {
@@ -535,7 +535,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   minClearAreaM2: 1.0,
   minPathClearWidthMm: 700,
   maxDetourRatio: 3.0,
-  pocketRunClearanceMm: 50,
+  pocketRunClearanceMm: POCKET_RUN_DEFAULTS.clearanceMm,
   minCornerNibRatio: 1.0,
   minJunctionNibMm: JUNCTION_NIB_DEFAULTS.minJunctionNibMm,
   junctionNibThicknessRatio: JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio,
@@ -807,7 +807,9 @@ export type TableKey = {
 }[keyof LintRuleset];
 
 export interface LintOptions extends AnalyzeOptions {
-  /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`). */
+  /** A named profile from {@link LINT_PROFILES} (applied before `ruleset`); `""` is none. Any other
+   *  name runs no rule: `lint()` returns `E_UNKNOWN_PROFILE` (`validateProfile`,
+   *  `./ruleset-values.ts`). */
   profile?: string;
   /** Override any subset of {@link DEFAULT_RULESET} (wins over `profile`). Every number of the
    *  resolved ruleset must be a finite number within ±{@link MODEL_RANGE_MM} (the modelling

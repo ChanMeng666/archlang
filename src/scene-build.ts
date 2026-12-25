@@ -74,7 +74,7 @@ import { drawnLotLine } from "./lot-line.js";
 import { groundMaterialsUsed, outdoorLabelAnchor, outdoorRing } from "./elements/outdoor.js";
 import { roomLabelAnchor } from "./elements/room.js";
 import { isUnderlay } from "./fixtures-catalog.js";
-import { type ArrivingRun, isVertical } from "./vertical.js";
+import { isVertical } from "./vertical.js";
 import { clippedArea, rectRing } from "./geometry/polygon.js";
 import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
@@ -114,7 +114,8 @@ import {
   sheetTableNodes,
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
-import { circulationOverlayNodes } from "./overlays/circulation.js";
+import type { StoreyArrivals } from "./analyze/building-arrivals.js";
+import type { CirculationWalks } from "./overlays/circulation.js";
 import { captionForPlan } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
@@ -1303,9 +1304,18 @@ export function planTheme(ir: ResolvedPlan, opts: CompileOptions, runtime: Runti
  * One storey of a building, drawn alone, cannot know which stairs or lifts arrive on it, so its
  * `--overlay circulation` is walked as a storey no shaft reaches; `compile().pages` passes each
  * page the building's arriving runs (M.4), and is the page `describe()` measures.
+ *
+ * The package exports `src/to-scene.ts`'s `toScene`, this one with the `circulation` overlay's drawer
+ * handed in: without `walks` that overlay is not drawn. The playground's compiler chunk holds this file and
+ * no drawer (RM9.500's rule: what the embed page never draws stays off its first load).
  */
-export function toScene(plan: ResolvedPlan, opts: CompileOptions = {}, runtime: Runtime = BUILTIN_RUNTIME): Scene {
-  return drawScene(plan, opts, runtime, undefined);
+export function toScene(
+  plan: ResolvedPlan,
+  opts: CompileOptions = {},
+  runtime: Runtime = BUILTIN_RUNTIME,
+  walks?: CirculationWalks,
+): Scene {
+  return drawScene(plan, opts, runtime, undefined, undefined, undefined, walks);
 }
 
 /**
@@ -1320,12 +1330,14 @@ export function drawScene(
   opts: CompileOptions,
   runtime: Runtime,
   work: CompileWork | undefined,
-  /** The runs this storey is reached by, for the circulation overlay alone (`compile()` reads
-   *  them off the whole building when that overlay is asked for; M.4). Nothing else reads them. */
-  arrivals: readonly ArrivingRun[] = [],
+  /** How this storey is reached, for the circulation overlay alone (`compile()` reads it off the
+   *  whole building when that overlay is asked for; M.4). Nothing else reads it. */
+  arrivals: StoreyArrivals | undefined = undefined,
   /** An accessible page's `<desc>` on a plan of two or more storeys, which reads the whole
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
+  /** What draws the circulation overlay; without it `overlays: ["circulation"]` draws nothing. */
+  walks?: CirculationWalks,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1877,9 +1889,9 @@ export function drawScene(
   // Opt-in diagnostic overlays (ADR 0008): appended AFTER all nodes and after chrome
   // layout, so the default Scene (no overlays) is byte-identical and the overlay never
   // shifts the page or chrome. Off by default — never on the shipped-SVG path.
-  if (opts.overlays?.includes("circulation")) {
+  if (walks && opts.overlays?.includes("circulation")) {
     // The walks describe() measures: the plan after the demolition (B3b).
-    for (const pushed of circulationOverlayNodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
+    for (const pushed of walks.nodes(plan, theme, sizes, arrivals)) nodes.push(pushed);
   }
 
   const scene: Scene = {

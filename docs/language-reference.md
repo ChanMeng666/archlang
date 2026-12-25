@@ -478,6 +478,10 @@ let n = widths[1]              # indexing (0-based; out-of-range is an error)
 for i in 0..3 { … }           # 0..3 is the array [0, 1, 2] (half-open)
 ```
 
+An index that is not a whole number drops its fraction, with no diagnostic: `widths[1.9]` is
+`widths[1]`, and `widths[-0.9]` is `widths[0]`. An index of `-1` or less is out of range
+(`E_INDEX`). Write `round(x)` or `floor(x)` where the index is computed, to say which you mean.
+
 ### Conditional expression
 
 `if` is also an **expression** that yields a value (the `else` is required):
@@ -2076,7 +2080,8 @@ pinned to that wall by construction (it can never be reported "off wall"). On a
 slanted or curved wall the plan's `grid` can carry the point beside the wall; the
 opening then stands on the wall's line straight across from it. An
 unknown/ambiguous wall is [`E_ATTACH_WALL_REF`](error-codes.md); a position past
-the wall is `E_ATTACH_POS_RANGE`.
+the wall is `E_ATTACH_POS_RANGE`, whose fix moves the opening to the nearest place at
+that end where it fits.
 
 **`<pos>` is an expression (v1.27.0).** It takes the same arithmetic every other
 numeric slot does — literals, `let` bindings, unit suffixes, calls — so a
@@ -2962,7 +2967,8 @@ of furniture — you cannot walk over a lift shaft — **except** that the body-
 lifted outside its entry edge(s), so the landing you cross to reach the flight stays
 walkable. A stair has one entry edge (the arrow's tail, so it moves with `dir`), an
 escalator has both narrow ends (you step on at one and off at the other), a lift car is
-entered from its south edge.
+entered from its south edge, or, with no floor in front of that, from the opposite side, else from
+whichever of the other two has some ([how it is read](analysis.md#vertical-circulation--the-building-graph-v121)).
 
 **Vertical identity.** In a plan made of [`level` blocks](#levels--a-multi-storey-building-v121),
 a run carrying the **same id on two storeys is one shaft**. That single rule buys three
@@ -2978,11 +2984,13 @@ things:
 Nothing is inferred from geometry: two flights at the same coordinates with different ids
 are two different shafts. A run whose id appears on exactly one storey of a multi-storey
 plan is [`W_STAIR_UNMATCHED`](error-codes.md#w_stair_unmatched) — advisory, so a top-floor
-flight to a roof hatch simply carries the warning.
+flight to a roof hatch simply carries the warning. The last stop of a stair is `dir down`; written `up`,
+it is [`W_STAIR_DIR_MISMATCH`](error-codes.md#w_stair_dir_mismatch).
 
 A turning stair joins storeys the same way, by its id, and each stop draws the same block: the same
 flights and landings in the same order, at the same `width`. Change one piece on one storey and
-[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. A straight
+[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. It also names a straight
+flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up. A straight
 flight over or under a block is always that warning; if it really is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.
@@ -3398,7 +3406,13 @@ with planes, the window is refused with
 footprint has to lie within one face of that roof: across a ridge, a hip or a valley, or past
 the roof's outline, the window is refused with
 [`E_ROOF_WINDOW_FACE`](error-codes.md#e_roof_window_face), as is a `width` or `length` of
-zero or less. A refused window draws nothing. A `roof_window` belongs to its storey; inside a
+zero or less. A refused window draws nothing. The roof belongs to the same plan or placed
+file as the window: a window in a `place`d file does not sit in the plan's own roof, the plan's window
+does not sit in the file's, nor one placed copy's in another copy's. A file called without `place`
+(`m()`) is part of the plan. The words
+`roof` and `status` are read only on the line of the word before them. There, `roof` always takes the next word
+as a roof's id, so a `roof overhang …` or `roof polygon …` statement starts a line of its own; a
+`roof` left at the end of the line takes the first word of the next. A `roof_window` belongs to its storey; inside a
 `component` it is refused as a roof is ([`E_ROOF_PLACEMENT`](error-codes.md#e_roof_placement)),
 and a placed whole-file import carries it, turned and mirrored with the rest.
 
@@ -3568,9 +3582,33 @@ Both halves matter, and both are invisible from the syntax:
   clearance measure: a stair landing that stands on no room's floor stands on walkable
   ground, as deep as that ground covers the middle half of the flight's width
   (`W_STAIR_NO_LANDING`; every kind but `water`, the surface drawn last deciding where they
-  overlap). You can walk on a lawn — and on the water, which is a deliberate v1
-  simplification rather than an oversight: a pond with a bridge over it would need the
-  same answer, so the whole question is deferred by name in `docs/backlog.md` (§4.5).
+  overlap).
+
+What a door opens onto does decide whether it is a way in. A door onto `water` is not one. Nor is a
+door onto ground closed off from the street, on a storey that draws a street or a path. No kind is
+called either, so the material says it: `paving`, `driveway` and `gravel` are a street or a path, and
+every other kind, a `patio` and a `deck` included, is not. Any one of them counts, wherever it lies: a
+storey whose only `paving` is a terrace in the garden has drawn a street too. Draw that terrace as a
+`patio` where no street or path is meant. Ground is closed off when walls, `fence`s
+and water shut it in on every side and no street or path lies in there with it: a courtyard, or a back
+garden behind an unbroken fence. The rooms with doors onto it are still joined to one another across
+it. What closes nothing:
+
+- **Ground you did not draw.** A person may cross it, so a lawn drawn apart from the drive is reached
+  unless something stands between them.
+- **A gap of 600 mm or more** at the loose end of a fence or a wall, to the next one's line or face. A
+  narrower gap there is closed. Only loose ends are measured: a narrow passage between two lines that
+  run past each other stays open, and so does one beside an end that stands on another wall or fence.
+- **A `garden_gate`** standing in the fence: it opens the fence that runs along its back edge, within
+  1 mm of it. Farther off it opens nothing, and the hint of `W_NO_ENTRANCE` names it.
+- **A door or `opening` in a garden wall**, one with no room on either side, whatever its width.
+- **A `stair`, `elevator` or `escalator`** standing on the ground, in no room: it leads out, as the
+  stair of a basement's sunken yard does.
+
+A storey that draws no street or path is read as if every lawn led to one.
+Each closed ground is its own: two gardens a dividing fence parts do not join the rooms behind them, even
+where one `outdoor` is drawn under both. `describe().access.edges[]` names the ground such a door opens
+onto, as [`closedGround`](analysis.md#the-access-graph).
 
 What it *is* part of is the drawing: it joins the page bounds. On a plan with **no**
 `paper`, every stroke and font is sized from the drawing's own extent, so putting a garden
@@ -3773,10 +3811,11 @@ corner gets ONE post tick along the bisector in every style, rather than two cro
 
 **A fence is not a thin wall.** It has no thickness and no poché, it **hosts no opening**
 (`door on <fence>` finds no such wall, because a fence is not in the wall list at all), it
-never appears in `describe().walls`, and it takes no part in the access graph, the
-navigation grid or any clearance rule. A gate is a real thing and it is deferred by name
-rather than approximated by letting a door host onto a fence — which would drag a garden
-into the room-connectivity graph and make it a room's neighbour.
+never appears in `describe().walls`, and it takes no part in the navigation grid or any clearance
+rule. It does stop a person on the ground: a door onto a lawn that fences shut off from the street or
+path the storey draws is [no way in](#it-is-not-a-room-and-it-obstructs-nothing). A gate in it is the
+[`garden_gate`](furniture.md) piece, which that reading lets a person through; a door does not host
+onto a fence.
 
 What it does is draw and measure. `describe --json` gains `fences[]` when the plan
 declares one:
@@ -5192,7 +5231,7 @@ machine-readable, image-free output:
 
   Profiles are **advisory soundness checks, never a building-code guarantee.** The
   programmatic form is `lint(src, { profile })`; the names come from
-  `LINT_PROFILES` (see `src/lint.ts`).
+  `LINT_PROFILES` (see `src/lint.ts`), and any other name returns `E_UNKNOWN_PROFILE` with no rule run.
 
 These are deliberately **facts and advice, not an auto-arranger** — ArchLang never
 moves your geometry behind your back (see

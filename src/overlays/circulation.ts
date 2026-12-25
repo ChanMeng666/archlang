@@ -11,12 +11,13 @@
  * so every backend serializes it with no changes.
  */
 
-import { buildDoorAccessGraph, DEFAULT_TOL, openRunsOf, outdoorsOf, roomBox } from "../analyze.js";
+import { buildDoorAccessGraph, DEFAULT_TOL, openRunsOf, storeyGroundOf, roomBox } from "../analyze.js";
 import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
-import { type ArrivingRun, verticalsOf } from "../vertical.js";
+import { buildingArrivals, type StoreyArrivals } from "../analyze/building-arrivals.js";
+import { verticalsOf } from "../vertical.js";
 import type { Point } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";
@@ -27,9 +28,9 @@ export function circulationOverlayNodes(
   ir: ResolvedPlan,
   theme: Theme,
   sizes: RenderSizes,
-  /** The runs this storey is reached by (`arrivalRuns`, `src/vertical.ts`): non-empty only on a
+  /** What the building says of this storey's ways in ({@link StoreyArrivals}): its runs are given only on a
    *  storey a shaft reaches and no door from the ground does. Append-only. */
-  arrivals: readonly ArrivingRun[] = [],
+  { runs: arrivals, notWayIn }: StoreyArrivals = { runs: [] },
 ): SceneNode[] {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -47,11 +48,19 @@ export function circulationOverlayNodes(
   // does, it is walked from the runs that arrive, exactly as `describe().circulation` is: its
   // balcony doors are no entrance (`walkedFromShafts`, PS0.3), so `garden-house`'s upper floor
   // is drawn from its stair, and a storey with no exterior door at all is drawn rather than empty.
-  // A door onto water joins nothing (`outdoorsOf`, backlog 4.5), as in every other access graph.
+  // A door onto water joins nothing (`storeyGroundOf`, backlog 4.5), as in every other access graph.
   const access = walkedFromShafts(
     arrivalAccess(
-      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRunsOf(ir, DEFAULT_TOL), outdoorsOf(ir)),
-      entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)]))),
+      buildDoorAccessGraph(
+        rooms,
+        doors,
+        DEFAULT_TOL,
+        undefined,
+        openings,
+        openRunsOf(ir, DEFAULT_TOL),
+        storeyGroundOf(ir),
+      ),
+      entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)])), false, notWayIn),
     ),
     arrivals,
     rooms,
@@ -119,3 +128,14 @@ export function circulationOverlayNodes(
 
   return nodes;
 }
+
+/** What draws the overlay, handed in by the callers that ask for it (`compileUncached`, `compileWithWalks`,
+ *  the package's `toScene`), so that the compile path does not import it (`src/compile-path.ts`). */
+export interface CirculationWalks {
+  /** One storey's marks. */
+  nodes: typeof circulationOverlayNodes;
+  /** The runs a person arrives by, for every storey of a building. */
+  arrivals: typeof buildingArrivals;
+}
+
+export const circulationWalks: CirculationWalks = { nodes: circulationOverlayNodes, arrivals: buildingArrivals };

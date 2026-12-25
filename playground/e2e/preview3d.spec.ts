@@ -2462,6 +2462,93 @@ test.describe("3D inspection", () => {
     await expect(page.locator(".cut-handle")).toBeHidden();
     await expect(page.locator(".walk-toggle")).toBeVisible();
   });
+  // Card RM9.214: "Plan" on a part of another storey fits that storey's sheet, once it has landed. Fitted at
+  // once, it was the sheet being replaced that was fitted, and the new one was then laid under that view:
+  // riverside-house's first floor came up about 2.5 % of its height off the top of the stage.
+  test("Plan on a part of another storey shows that storey's whole sheet, centred", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all");
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByRole("button", { name: "Select", exact: true }).click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    // From above, the first floor's landing (plan point 5000, 2000) is what the pointer meets.
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([5000, 3000, 2000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("code").first()).toHaveText(/^L2 \/ /);
+    await dock.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+    const sheet = page.locator(".pz-stage svg");
+    await expect(sheet).toHaveAttribute("viewBox", "-7762.5 -12850 29700 42000");
+    /** The sheet's margins inside the stage, px: top, bottom, left, right. */
+    const margins = () =>
+      sheet.evaluate((el) => {
+        const s = el.getBoundingClientRect();
+        const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+        return [s.top - v.top, v.bottom - s.bottom, s.left - v.left, v.right - s.right];
+      });
+    await expect.poll(async () => Math.min(...(await margins()))).toBeGreaterThan(0);
+    const [top, bottom, left, right] = (await margins()) as [number, number, number, number];
+    expect(Math.abs(top - bottom), "centred top to bottom").toBeLessThan(1);
+    expect(Math.abs(left - right), "centred left to right").toBeLessThan(1);
+  });
+  // "Plan" waits for its storey to land before it fits. A storey the visitor picks first means that one never
+  // lands from "Plan": the wait is let go, so going to it later keeps the view, as any storey switch does.
+  test("a storey picked before Plan's has landed lets Plan's fit go", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByRole("button", { name: "Select", exact: true }).click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    // From above, a part of an upper storey (the stair, as it is drawn now): "Plan" asks for its storey.
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([4200, 9000, 3500])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("code").first()).toHaveText(/^L[23] \/ /);
+    const asked = Number((await dock.locator("code").first().textContent())![1]);
+    const other = asked === 2 ? 3 : 2;
+    // In one task, so that nothing lands between the two: "Plan" asks for a storey, and the visitor picks the other.
+    await page.evaluate((level) => {
+      const plan = [...document.querySelectorAll<HTMLElement>(".inspect-dock button")].find(
+        (b) => b.textContent === "Plan",
+      )!;
+      plan.click();
+      document.querySelector<HTMLElement>(`#storeys [data-level="${level}"]`)!.click();
+    }, other);
+    const sheet = page.locator(".pz-stage svg");
+    await expect(page.locator(`#storeys [data-level="${other}"]`)).toHaveAttribute("aria-pressed", "true");
+    await waitForPlan(page);
+    await expect(sheet).toBeVisible();
+    // A view of the visitor's own, then the storey "Plan" had asked for.
+    const box = (await page.locator(".pz-viewport").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -700);
+    const where = () =>
+      sheet.evaluate((el) => {
+        const p = new DOMPoint(1000, 1000).matrixTransform((el as SVGSVGElement).getScreenCTM()!);
+        return [p.x, p.y, el.getAttribute("viewBox")] as [number, number, string];
+      });
+    const before = await where();
+    await page.locator(`#storeys [data-level="${asked}"]`).click();
+    await expect(page.locator(`#storeys [data-level="${asked}"]`)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await where())[2]).not.toBe(before[2]);
+    await waitForPlan(page);
+    const after = await where();
+    expect(Math.hypot(after[0] - before[0], after[1] - before[1]), "the plan point stays put").toBeLessThanOrEqual(1);
+  });
   test("places mixed-height warnings in the scene", async ({ page }) => {
     await page.goto(`/${await shareHash(JOINT_PLAN)}&3d`);
     await waitFor3d(page);

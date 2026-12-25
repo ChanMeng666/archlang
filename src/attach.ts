@@ -12,20 +12,23 @@
  * `snapPt` the rest of resolve uses, so output is byte-stable.
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): only when a named wall is `status demolish`, the
- * copy of the named walls is charged one step per wall before it is made (`wallsNamed`).
+ * copy of the named walls is charged one step per wall before it is made (`wallsNamed`), and the
+ * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
-import { chargeSteps } from "./expr.js";
+import { chargeSteps, tryChargeAdvice } from "./expr.js";
 import { evaluateIn } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
+import { alongHost, clearAt, halfOn, keepOuts, nearestClear, panelOf, type Standing } from "./host-spot.js";
 import type { OpeningRelation, WindowCorner } from "./ir.js";
+import { openBoundaryIds } from "./opening-junctions.js";
 import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
@@ -43,22 +46,84 @@ import {
   type RelationCtx,
 } from "./opening-relation.js";
 
+/** What an attachment reads of a wall. */
+type AttachWall = WallLike & { status?: string; _instance?: string; _derived?: { open?: object } };
+
+/** What the fix for `E_ATTACH_POS_RANGE` needs to know of the opening and its wall. */
+interface OutOfRange {
+  attach: OpeningAttach;
+  wall: AttachWall;
+  segs: readonly WallSegment[];
+  total: number;
+  /** Past the wall's end, or before its start. */
+  past: boolean;
+  unit: "percent" | "mm";
+  door: boolean;
+  width: number;
+  rel: RelationCtx;
+}
+
+/** How many grid steps further in a position is tried, when the one found reads back off by a snap. */
+const SPOT_TRIES = 3;
+
 /**
- * The fix for `E_ATTACH_POS_RANGE`: clamp the out-of-range attach position to the
- * nearer valid endpoint and rewrite the `on <wall> at <pos>` clause over its own
- * span. Machine-applicable — the clamped position is always on the wall, so the
- * applied edit compiles to a hosted opening (golden-tested).
+ * The fix for `E_ATTACH_POS_RANGE`: the position nearest the end the author ran past at which the
+ * opening fits (RM9.564), written over the clause's own span. It keeps the nib to every wall that
+ * meets the run, a door's nib to a corner, a mullion to the `others` that stand on it, and a pocket
+ * door's run, on the wall's end segment alone: turning the corner would put the opening on another side. None when
+ * nothing there fits, and none on a wall that hosts nothing (coming down, or voided by an `open
+ * between`). Where a leaf swings is not judged. Machine-applicable: the printed text is read back and
+ * checked where it lands.
  */
-function attachClampFix(attach: OpeningAttach, valueText: string): FixSuggestion[] | undefined {
-  if (!attach.span) return undefined;
-  return [
-    {
-      title: `clamp the attachment position to ${valueText}`,
-      applicability: "machine-applicable",
-      fixId: "attach-pos-range",
-      edits: [{ span: attach.span, newText: `on ${attach.wall} at ${valueText}` }],
-    },
-  ];
+function attachPosFix(
+  f: OutOfRange,
+  others: readonly Standing[],
+): { fixes: FixSuggestion[]; stands: Standing } | undefined {
+  const { attach, wall, segs, total, past, rel } = f;
+  // A wall that comes down or is not built hosts nothing, and what stands on a placed component's
+  // wall is not all known here.
+  if (!attach.span || !(f.width > 0) || wall.status === "demolish" || wall._instance !== undefined) return undefined;
+  if (wall._derived?.open) return undefined;
+  const voided = openBoundaryIds(rel.walls);
+  const host = past ? segs[segs.length - 1] : segs[0];
+  const half = host && halfOn(host, f.width);
+  if (!host || half === undefined) return undefined;
+  // A curve takes a hinged leaf or a pair of them, no straight panel (`E_DOOR_KIND_CURVED`).
+  if (host.arc && rel.leaf && rel.leaf.doorKind !== "double") return undefined;
+  let points = 1;
+  for (const w of rel.walls) points += w.points.length;
+  if (!tryChargeAdvice(rel.walls.length + 7 * points + others.length)) return undefined;
+  const all = rel.walls.flatMap((w) => segmentsOfWall(w));
+  const outs = keepOuts(host, all, voided, f.door, others, panelOf({ ...rel.leaf, width: f.width }));
+  const len = segmentLength(host);
+  const before = past ? total - len : 0;
+  const step = rel.grid > 0 ? rel.grid : 1;
+  const dir = past ? -1 : 1;
+  let c = nearestClear(past ? len : 0, half, outs, dir, step, -before);
+  for (let i = 0; i < SPOT_TRIES && c !== undefined; i++) {
+    // A percentage prints to three decimals: rounded away from the end, so it never lands nearer it.
+    const pct = ((before + c) / total) * 100;
+    const text =
+      f.unit === "mm"
+        ? numStr(before + c)
+        : numStr((past ? Math.floor(pct * 1000 + 1e-6) : Math.ceil(pct * 1000 - 1e-6)) / 1000);
+    const v = Number(text);
+    const s = (f.unit === "mm" ? v : percentOf(total, v)) - before;
+    const p = rel.snapPt(segmentPointAlong(host, Math.min(Math.max(s, 0), len)));
+    const lands = alongHost(host, p);
+    if (lands !== undefined && clearAt(lands, half, outs)) {
+      const at = f.unit === "mm" ? text : `${text}%`;
+      const fix: FixSuggestion = {
+        title: `move it to ${at}, the nearest position where it fits`,
+        applicability: "machine-applicable",
+        fixId: "attach-pos-range",
+        edits: [{ span: attach.span, newText: `on ${attach.wall} at ${at}` }],
+      };
+      return { fixes: [fix], stands: { ...rel.leaf, at: p, width: f.width, host } };
+    }
+    c = nearestClear(c + dir * step, half, outs, dir, step, -before);
+  }
+  return undefined;
 }
 
 /**
@@ -420,7 +485,7 @@ function wallsNamed<W extends WallLike & { status?: string }>(walls: readonly W[
  */
 export function resolveAttachment(
   attach: OpeningAttach,
-  walls: readonly (WallLike & { status?: string })[],
+  walls: readonly AttachWall[],
   snapPt: (p: Point) => Point,
   diag: (d: Diagnostic) => void,
   what: string,
@@ -432,6 +497,9 @@ export function resolveAttachment(
   unplacedWall?: (ref: string) => boolean,
   /** Can the statement stand on a stair landing (a `door`)? The hint then says where that goes. */
   onLanding = false,
+  /** The opening's width and the report whose fix waits for the group's openings (RM9.564);
+   *  without it an out-of-range position carries no fix. */
+  opening?: { width: number; report: NonNullable<ResolveCtx["diagWithOpenings"]> },
 ): { at: Point; host: WallSegment } | null {
   const matches = wallsNamed(walls, attach.wall);
   if (matches.length === 0) {
@@ -461,6 +529,18 @@ export function resolveAttachment(
   }
   const wall = matches[0]!;
   const segs = segmentsOfWall(wall);
+  /** Report a literal position off the run, with the fix `ownStatement` allows. */
+  const outOfRange = (message: string, past: boolean, unit: "percent" | "mm"): null => {
+    const d: Diagnostic = { severity: "error", message, code: "E_ATTACH_POS_RANGE", span: attach.span };
+    // Where it fits depends on this wall: never one position for a statement that draws several.
+    if (!opening || !rel || !ownStatement(rel)) diag(d);
+    else {
+      const f = { attach, wall, segs, total, past, unit, door: onLanding, width: opening.width, rel };
+      // What a placed component is written into, a wall of the plan round it, is not known inside it.
+      opening.report(d, (others, inInstance) => (inInstance ? undefined : attachPosFix(f, others)));
+    }
+    return null;
+  };
   // RUN LENGTH, not chord length: an arc edge contributes its arc length `r·theta`, so
   // `on <wall> at 50%` lands halfway along the wall as WALKED — mid-curve on a curved
   // run — rather than halfway along a chord shorter than the wall it stands for.
@@ -517,34 +597,17 @@ export function resolveAttachment(
     dist = total / 2;
   } else if (p.kind === "percent") {
     const pct = raw;
-    if (pct < 0 || pct > 100) {
-      const clamped = Math.min(Math.max(pct, 0), 100);
-      const fixes = ownStatement(rel ?? {}, [value]) ? attachClampFix(attach, `${numStr(clamped)}%`) : undefined;
-      diag({
-        severity: "error",
-        message: `${what} attachment position ${fmtMessage(pct)}% is outside 0–100%`,
-        code: "E_ATTACH_POS_RANGE",
-        span: attach.span,
-        ...(fixes ? { fixes } : {}),
-      });
-      return null;
-    }
+    if (pct < 0 || pct > 100)
+      return outOfRange(`${what} attachment position ${fmtMessage(pct)}% is outside 0–100%`, pct > 100, "percent");
     dist = percentOf(total, pct);
   } else {
     const mm = raw;
-    if (mm < 0 || mm > total) {
-      const clamped = Math.min(Math.max(mm, 0), total);
-      // The wall's length is this element's own: never one clamp for a statement that draws several.
-      const fixes = ownStatement(rel ?? {}) ? attachClampFix(attach, numStr(clamped)) : undefined;
-      diag({
-        severity: "error",
-        message: `${what} attachment position ${fmtMessage(mm)} mm is outside the wall run (0…${fmtMessage(total)})`,
-        code: "E_ATTACH_POS_RANGE",
-        span: attach.span,
-        ...(fixes ? { fixes } : {}),
-      });
-      return null;
-    }
+    if (mm < 0 || mm > total)
+      return outOfRange(
+        `${what} attachment position ${fmtMessage(mm)} mm is outside the wall run (0…${fmtMessage(total)})`,
+        mm > total,
+        "mm",
+      );
     dist = mm;
   }
 
@@ -594,7 +657,7 @@ export function leadOf(
  * both a wall and a room edge of the group is refused (`E_DATUM_NAME`), never read either way.
  */
 export function resolveOpeningLead(
-  n: { attach?: OpeningAttach; between?: OpeningBetween },
+  n: { attach?: OpeningAttach; between?: OpeningBetween; doorKind?: string; slide?: string },
   kind: "door" | "window" | "opening",
   width: number,
   ctx: ResolveCtx,
@@ -612,6 +675,8 @@ export function resolveOpeningLead(
     evaluate: (e) => evaluateIn(ctx, e),
     ...(ctx.datums ? { datums: ctx.datums } : {}),
     ...(ctx.imperial ? { imperial: ctx.imperial } : {}),
+    ...(ctx.diagWithOpenings ? { diagWithOpenings: ctx.diagWithOpenings } : {}),
+    ...(n.doorKind ? { leaf: { doorKind: n.doorKind, ...(n.slide ? { slide: n.slide } : {}) } } : {}),
   };
   const none = { at: { x: 0, y: 0 }, host: null };
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
@@ -646,6 +711,7 @@ export function resolveOpeningLead(
     rel,
     ctx.unplacedWall,
     kind === "door",
+    ctx.diagWithOpenings ? { width, report: ctx.diagWithOpenings } : undefined,
   );
   return a ?? none;
 }

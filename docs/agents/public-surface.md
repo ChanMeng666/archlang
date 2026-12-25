@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
+Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -436,6 +436,7 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | `VerticalReport` | type | none |
 | `VerticalSummary` | type | none |
 | `VoidSummary` | type | none |
+| `WallFact` | type | `test` |
 | `WallHeightRow` | type | none |
 | `WallStatusFacts` | type | none |
 | `WindowSummary` | type | none |
@@ -1080,6 +1081,22 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | `WallPointJson` | type | none |
 | `WallsFromRoomsJson` | type | none |
 
+## `src/refactor.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `REFACTOR_FORMS` | value | `test` |
+| `RefactorDifference` | type | none |
+| `RefactorDone` | type | none |
+| `RefactorEdit` | type | none |
+| `RefactorPlace` | type | none |
+| `RefactorReason` | type | none |
+| `RefactorRefusal` | type | none |
+| `RefactorRequest` | type | `test` |
+| `RefactorResult` | type | `test` |
+| `parseRefactor` | value | `src/cli`, `test` |
+| `refactor` | value | `src/cli`, `test` |
+
 ## `src/registry.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1125,12 +1142,6 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | --- | --- | --- |
 | `isDisallowedConfigValue` | value | `test` |
 | `sanitizeConfig` | value | `test` |
-
-## `src/scene-build.ts`
-
-| Export | Kind | In-repo consumers |
-| --- | --- | --- |
-| `toScene` | value | `packages/archlang-3d`, `test` |
 
 ## `src/scene.ts`
 
@@ -1314,6 +1325,12 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | `hslToHex` | value | `test` |
 | `mergeTheme` | value | none |
 
+## `src/to-scene.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `toScene` | value | `packages/archlang-3d`, `test` |
+
 ## `src/types.ts`
 
 | Export | Kind | In-repo consumers |
@@ -1330,26 +1347,31 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | --- | --- | --- |
 | `unifiedDiff` | value | `dataset`, `src/cli`, `test`, `tools` |
 
-## `src/vertical.ts`
+## `src/vertical-reach.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `RVertical` | type | none |
 | `StairTurn` | type | none |
 | `StoreyRoomReach` | type | `test` |
 | `StoreySeeds` | type | none |
-| `VERTICAL_KINDS` | value | `test` |
 | `VerticalConnection` | type | none |
-| `VerticalKind` | type | none |
 | `VerticalLevelInput` | type | `test` |
 | `VerticalObstacle` | type | none |
 | `VerticalReach` | type | `test` |
 | `VerticalStop` | type | none |
 | `entryEdges` | value | `packages/archlang-3d`, `test` |
-| `flightAxis` | value | `test` |
-| `isVertical` | value | none |
 | `verticalConnections` | value | `test` |
 | `verticalReach` | value | `test` |
+
+## `src/vertical.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RVertical` | type | none |
+| `VERTICAL_KINDS` | value | `test` |
+| `VerticalKind` | type | none |
+| `flightAxis` | value | `test` |
+| `isVertical` | value | none |
 | `verticalsOf` | value | `test` |
 | `winderTreads` | value | `packages/archlang-3d`, `test` |
 
