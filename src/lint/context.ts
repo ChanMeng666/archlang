@@ -112,6 +112,9 @@ export interface BuildingContext {
    * storey). Absent on a single-storey plan; an id with no other stop has no entry.
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
+  /** What is left of the grids that say which furniture pinches a walk (`MAX_PINCH_MEASURES`, `./work.ts`), where
+   *  it is not the run's own count: a verification pass is given none (`ownBudget`, `./defining.ts`). */
+  pinchMeasures?: { left: number };
   /** Another storey of the plan and what its rules read it with, by level: what a stair redrawn on every storey
    *  is checked against (`stair-redraw.ts`). Absent on a single-storey plan. */
   storeyAt?: (level: number) => { ir: ResolvedPlan; building: BuildingContext } | undefined;
@@ -183,10 +186,11 @@ export interface RoofsAbove {
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
    * (`src/analyze/stair-headroom.ts`). Read once per arrivals table: the same table again returns that reading, a
    * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
-   * past it.
+   * past it. `redrawn` reads them under other voids of the storey, out of steps of its own.
    */
   stairs: (
     arrivals: readonly StairArrival[],
+    redrawn?: { voids: readonly RVoid[]; steps: PlanSteps },
   ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | StepStop;
 }
 

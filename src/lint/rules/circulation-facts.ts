@@ -311,8 +311,10 @@ function sealedBy(ctx: LintContext): string {
 
 /** What is known of a pinch no door is named for (RM9.553). */
 interface Pinch {
-  /** A way there passes only connectors that clear the minimum already, so a wider door would not help. */
+  /** A way there passes only connectors that clear the minimum already: what narrows that one is no door. */
   doorsClear: boolean;
+  /** Another way there has a connector under the minimum. */
+  narrowElsewhere?: boolean;
   /** The furniture that stands where the walk is narrowest, and that place; without a place, the furniture that
    *  closes a doorway on the way. */
   pieces?: { names: string[]; at?: Point };
@@ -321,19 +323,19 @@ interface Pinch {
 /** The remedy for a pinch no door is named for. Whether a column can move is not in the plan. */
 function pinchRemedy(min: number, ctx: LintContext, { doorsClear, pieces }: Pinch): string {
   const left = `so ${mm(min)} mm of clear width survives.`;
-  const doors = doorsClear ? " A wider door does not help: a way there has doors wide enough already." : "";
   if (pieces) {
     const [a, b] = pieces.names;
+    const which = b === undefined ? a : `${a}, ${b} or both`;
     if (pieces.at === undefined)
-      return `Move ${b === undefined ? a : `${a} and ${b}`} clear of the doorway${b === undefined ? " it closes" : "s they close"}, ${left}${doors}`;
+      return `Move ${which} clear of the doorway${b === undefined ? " it closes" : "s they close"}, ${left}`;
     const where = `near (${fmt2(pieces.at.x)},${fmt2(pieces.at.y)})`;
-    return `Move ${b === undefined ? `${a}, ${left} The walk is narrowest beside it` : `${a} or ${b}, ${left} The walk is narrowest between them`}, ${where}.${doors}`;
+    return `Move ${which}, ${left} The walk is narrowest ${b === undefined ? "beside it" : "between them"}, ${where}.`;
   }
   const move = doorsClear ? "Move" : "Or move";
-  if (!walkOf(ctx).columns) return `${move} the furniture pinching the route ${left}${doors}`;
+  if (!walkOf(ctx).columns) return `${move} the furniture pinching the route ${left}`;
   return solidFurniture(ctx.furniture).length > 0
-    ? `${move} the furniture pinching the route, or lead the route clear of the columns, ${left}${doors}`
-    : `${doorsClear ? "Lead" : "Or lead"} the route clear of the columns ${left}${doors}`;
+    ? `${move} the furniture pinching the route, or lead the route clear of the columns, ${left}`
+    : `${doorsClear ? "Lead" : "Or lead"} the route clear of the columns ${left}`;
 }
 
 /**
@@ -365,14 +367,84 @@ function clearParts(edges: readonly AccessEdge[], min: number, outside: boolean)
   return (id) => label.get(id) ?? id;
 }
 
-/** What is left of {@link MAX_PINCH_MEASURES}, by the object a run's storeys share. */
+/**
+ * The nodes another way to which, from `from`, has a connector under the minimum: a way that passes no node
+ * twice. Two connectors lie on one such way when they are in one biconnected part of the graph, so the parts are
+ * found once (Tarjan), and a node is told by the parts any one way to it passes. Reads each connector twice.
+ */
+function narrowWays(edges: readonly AccessEdge[], min: number, from: readonly string[]): (id: string) => boolean {
+  const START = "\0start";
+  const links = [
+    ...from.map((id) => ({ ends: [START, id] as const, narrow: false })),
+    ...edges
+      .filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "" && e.between[0] !== e.between[1])
+      .map((e) => ({ ends: e.between, narrow: e.estimatedClearWidth < min })),
+  ];
+  const at = new Map<string, number[]>();
+  links.forEach(({ ends }, i) => {
+    for (const n of ends) {
+      const l = at.get(n);
+      if (l) l.push(i);
+      else at.set(n, [i]);
+    }
+  });
+  // Depth first from the start: `low` is the earliest node a subtree reaches back to.
+  const seen = new Map<string, number>([[START, 0]]);
+  const low = new Map<string, number>([[START, 0]]);
+  const read = new Set<number>();
+  const open: number[] = [];
+  /** By node: does the part of the link it was found by hold a narrow one? And the node before it. */
+  const part = new Map<string, boolean>();
+  const before = new Map<string, string>();
+  const stack: Array<{ n: string; next: number; via: number }> = [{ n: START, next: 0, via: -1 }];
+  const found = new Map<string, number>();
+  for (let top = stack[stack.length - 1]; top; top = stack[stack.length - 1]) {
+    const i = (at.get(top.n) ?? [])[top.next++];
+    if (i !== undefined) {
+      if (read.has(i)) continue;
+      read.add(i);
+      open.push(i);
+      const [a, b] = links[i]!.ends;
+      const m = a === top.n ? b : a;
+      const was = seen.get(m);
+      if (was !== undefined) {
+        low.set(top.n, Math.min(low.get(top.n)!, was));
+        continue;
+      }
+      seen.set(m, seen.size);
+      low.set(m, seen.size - 1);
+      before.set(m, top.n);
+      found.set(m, i);
+      stack.push({ n: m, next: 0, via: i });
+      continue;
+    }
+    stack.pop();
+    const up = stack[stack.length - 1];
+    if (!up) break;
+    low.set(up.n, Math.min(low.get(up.n)!, low.get(top.n)!));
+    if (low.get(top.n)! < seen.get(up.n)!) continue;
+    // `up` cuts this part off: its links are those opened since the one that led into it.
+    const mine = open.splice(open.lastIndexOf(top.via));
+    const narrow = mine.some((k) => links[k]!.narrow);
+    for (const k of mine) for (const n of links[k]!.ends) if (found.get(n) === k) part.set(n, narrow);
+  }
+  return (id) => {
+    for (let n: string | undefined = id; n !== undefined && n !== START; n = before.get(n))
+      if (part.get(n)) return true;
+    return false;
+  };
+}
+
+/** What is left of {@link MAX_PINCH_MEASURES}, by the run's own work counters, which every storey's context and
+ *  every copy of one share. */
 const PINCH_LEFT = new WeakMap<object, { left: number }>();
 
 /**
  * The furniture at the narrowest place of the walk to each of `rooms` (RM9.553). The place is read off a grid
  * for a body of no width; the pieces are the nearest one there and another as near, on the walk's other side.
- * They are named only where the walk clears the minimum once all of them are out of it, measured on a second
- * grid. Never a column.
+ * The second grid has all of them out of it, so they are named only where that proves them: the walk clears the
+ * minimum then, and every room's pieces are the same ones. Where they differ, one room's may clear only with
+ * another's gone, and none is named. Never a column.
  */
 function pinchPieces(
   ctx: LintContext,
@@ -383,10 +455,12 @@ function pinchPieces(
   const out = new Map<string, NonNullable<Pinch["pieces"]>>();
   const pieces = solidFurniture(ctx.furniture);
   if (rooms.size === 0 || pieces.length === 0) return out;
-  const key = ctx.building.attributionMeasures ?? ctx.ir;
-  const budget = PINCH_LEFT.get(key) ?? { left: MAX_PINCH_MEASURES };
-  PINCH_LEFT.set(key, budget);
-  if (budget.left < 2) return out;
+  const budget = ctx.building.pinchMeasures ?? PINCH_LEFT.get(ctx.work) ?? { left: MAX_PINCH_MEASURES };
+  if (!ctx.building.pinchMeasures) PINCH_LEFT.set(ctx.work, budget);
+  if (budget.left < 2) {
+    ctx.skip("hint-budget");
+    return out;
+  }
   budget.left -= 2;
   const solids = walkOf(ctx).solids;
   const measure = (left: RFurniture[], narrowest?: Map<string, Point>): Map<string, number> =>
@@ -447,7 +521,7 @@ function pinchPieces(
     found.set(roomId, set);
     for (const f of set) away.add(f);
   }
-  if (found.size === 0) return out;
+  if (found.size === 0 || [...found.values()].some((set) => set.length !== away.size)) return out;
   const without = measure(solids.filter((f) => !away.has(f)));
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;
@@ -483,6 +557,9 @@ function narrowRemedies(
     ? [
         ...(pinch.doorsClear ? [] : [`Widen the tightest door/opening on the way to at least ${mm(min)} mm.`]),
         pinchRemedy(min, ctx, pinch),
+        ...(pinch.doorsClear && pinch.narrowElsewhere
+          ? [`Or widen the tightest door/opening on another way there until it is at least ${mm(min)} mm clear.`]
+          : []),
         "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
       ]
     : [
@@ -1279,13 +1356,21 @@ export const pathTooNarrow: LintRule = {
           })
           .map((r) => r.id),
       );
-    const pieces = {
-      walk: pinchPieces(ctx, unnamed("walk"), walk, min),
-      full: own.size > 0 ? pinchPieces(ctx, unnamed("full"), full, min) : new Map<string, never>(),
+    const readView = (name: "walk" | "full", view: View) => {
+      const ids = own.size > 0 || name === "walk" ? unnamed(name) : new Set<string>();
+      return {
+        pieces: pinchPieces(ctx, ids, view, min),
+        narrow: ids.size > 0 ? narrowWays(view.access.edges, min, arrives) : () => false,
+      };
     };
+    const pinches = { walk: readView("walk", walk), full: readView("full", full) };
     const pinchOf = (id: string, view: "walk" | "full" = own.has(id) ? "full" : "walk"): Pinch => {
-      const at = pieces[view].get(id);
-      return { doorsClear: doorsClear[view](id), ...(at ? { pieces: at } : {}) };
+      const at = pinches[view].pieces.get(id);
+      return {
+        doorsClear: doorsClear[view](id),
+        narrowElsewhere: pinches[view].narrow(id),
+        ...(at ? { pieces: at } : {}),
+      };
     };
     const routePart = clearParts(ctx.access().edges, min, false);
     const wayInFlight = (c: CirculationModel, rc: CirculationModel["rooms"][number]): string[] => {

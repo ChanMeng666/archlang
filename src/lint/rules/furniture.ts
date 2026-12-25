@@ -61,7 +61,7 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
-import { canShrink } from "../shrink-hint.js";
+import { shrinkWords } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
 import {
   drawStorey,
@@ -337,6 +337,7 @@ export const furnClearance: LintRule = {
       if (gn === undefined) continue;
       const fn = f.label ?? f.category;
       const { required, available, short } = deficitMm(clear, gap);
+      const less = named && shrinkWords(ctx, named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap, rectOf(f));
       const body = ctx.rules.frontBodyDepthMm;
       const pieces = column && beside ? blockers.filter((g) => g.kind !== "column") : [];
       const away =
@@ -358,8 +359,8 @@ export const furnClearance: LintRule = {
               : []
             : [
                 `Move "${gn}" ${short} mm further from the front of "${fn}".`,
-                ...(named && canShrink(named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap)
-                  ? [`Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`]
+                ...(typeof less === "string"
+                  ? [`Or shrink "${gn}" by ${short} mm${less} on the axis facing "${fn}".`]
                   : []),
               ]),
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,

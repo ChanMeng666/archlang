@@ -4,7 +4,8 @@
  * must not import doorway.ts; both modules read the shared blockedApproach measure from clearance-measure.ts.
  */
 
-import { rectOf } from "../../analyze.js";
+import { type AccessEdge, EXTERIOR_NODE, rectOf } from "../../analyze.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
@@ -16,7 +17,7 @@ import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
 import { cite } from "../rule-ref.js";
-import { canShrink } from "../shrink-hint.js";
+import { shrinkWords } from "../shrink-hint.js";
 import { approachColumns } from "../standing-columns.js";
 
 /**
@@ -75,11 +76,13 @@ export const doorwayBlocked: LintRule = {
           message: `Doorway is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
             `Move "${gn}" ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
-            ...(shrinks(d, blocker, short)
-              ? [
-                  `Or shrink it by ${mm(short)} mm on the axis facing the door, so it stops ${mm(depth)} mm short of the opening.`,
-                ]
-              : []),
+            ...shrinks(
+              ctx,
+              d,
+              blocker,
+              short,
+              `on the axis facing the door, so it stops ${mm(depth)} mm short of the opening`,
+            ),
             `Or move the door along its wall (\`on <wall> at <pos>\`) so its landing misses "${gn}".`,
           ],
           ...fixesFrom(
@@ -118,11 +121,13 @@ export const doorwayBlocked: LintRule = {
           message: `${name[0]!.toUpperCase()}${name.slice(1)} is blocked — the approach needs ${mm(depth)} mm clear on each side but "${gn}" leaves ${mm(gap)} mm (${mm(short)} mm short).`,
           hints: [
             `Move ${ref} ${mm(short)} mm clear of the opening — \`${CLI_NAME} repair\` computes the smallest clearing shift.`,
-            ...(shrinks(o, blocker, short)
-              ? [
-                  `Or shrink it by ${mm(short)} mm on the axis facing the opening, so it stops ${mm(depth)} mm short of the wall's face.`,
-                ]
-              : []),
+            ...shrinks(
+              ctx,
+              o,
+              blocker,
+              short,
+              `on the axis facing the opening, so it stops ${mm(depth)} mm short of the wall's face`,
+            ),
             o._derived
               ? "The opening is derived by `open between` and spans the rooms' shared edge, so the piece is what moves."
               : `Or move the opening along its wall (\`on <wall> at <pos>\`) so its landing misses ${ref}.`,
@@ -142,9 +147,16 @@ export const doorwayBlocked: LintRule = {
   },
 };
 
-/** May the hint offer to shrink `f`, which stands `short` mm too near `c`'s wall ({@link canShrink})? */
-const shrinks = (c: RDoor | ROpening, f: RFurniture, short: number): boolean =>
-  canShrink(f, c.host!.a.y === c.host!.b.y ? "y" : "x", short);
+/** The line that offers to shrink `f`, which stands `short` mm too near `c`'s wall, where one may
+ *  ({@link shrinkWords}). Not at a door from outside: the clear floor inside an exit is deeper than a doorway's
+ *  landing, so a piece cut back by `short` would be `W_EXIT_APPROACH_BLOCKED`'s next. */
+function shrinks(ctx: LintContext, c: RDoor | ROpening, f: RFurniture, short: number, so: string): string[] {
+  const { exitApproachMm, doorwayLandingMm } = ctx.rules;
+  const outside = (e: AccessEdge): boolean => e.between.includes(EXTERIOR_NODE) && edgeIds(e).includes(c.id);
+  if (exitApproachMm !== null && exitApproachMm > doorwayLandingMm && ctx.access().edges.some(outside)) return [];
+  const words = shrinkWords(ctx, f, c.host!.a.y === c.host!.b.y ? "y" : "x", short, { ...c.at, w: 0, h: 0 });
+  return words === null ? [] : [`Or shrink it by ${mm(short)} mm${words} ${so}.`];
+}
 
 /** A door, or a cased opening judged as one, with a column in its approach (RM9.491). Whether a column can
  *  move is not in the plan, so only the door or opening is offered. */

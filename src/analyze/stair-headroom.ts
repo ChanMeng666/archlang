@@ -556,11 +556,13 @@ export function stairsUnderRoof(
   ir: ResolvedPlan,
   layers: RoofLayers,
   arrivals: readonly StairArrival[],
+  /** The storey's voids, where they are not the ones drawn. */
+  given?: readonly RVoid[],
 ): Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> {
   const out = new Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }>();
   if (arrivals.length === 0) return out;
   charge(ir.elements.length);
-  const voids = ir.elements.filter((e): e is RVoid => e.kind === "void");
+  const voids = given ?? ir.elements.filter((e): e is RVoid => e.kind === "void");
   for (const a of arrivals) {
     const r = readStairUnderRoof(layers, a, voids, capOf(ir));
     if (r) out.set(a.v, r);

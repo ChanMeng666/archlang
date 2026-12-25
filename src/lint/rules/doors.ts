@@ -43,6 +43,7 @@ import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
+import { leavesSweepStair, stairReads } from "./stairs.js";
 import { pairAllowance, pairReads } from "../plan-steps.js";
 import { blockedApproach } from "../clearance-measure.js";
 import { junctionLookup, type Keepout, keepouts, moveUnit, type OnRun, openingsOnRuns } from "./openings.js";
@@ -899,18 +900,28 @@ function clipToBox(
  * The width to make a too-wide hinged door a `double` one, or `null` where the hint should not offer it
  * (RM9.553). A person passes through one leaf, so each is at least {@link passableDoorWidthMm}: a 1300 mm door
  * is a pair only at 1520. A door that must grow for it has to fit its wall ({@link keepouts}), and either way
- * the two leaves and the approach must meet no piece, column or other door that the one leaf misses. The reads
- * are paid for from the storey's allowance; past it no pair is offered.
+ * the two leaves and the approach must meet no piece, column, stair or other door that the one leaf misses, and no
+ * leaf may newly stand across a doorway ({@link leafOverApproach}). The reads are paid for from the storey's
+ * allowance; past it no pair is offered, and the rule files `hint-budget`.
  */
 function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
   const grid = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const least = Math.ceil((2 * passableDoorWidthMm(ctx.rules)) / grid) * grid;
   const allowance = pairAllowance(ctx.building.planSteps);
   const clr = ctx.rules.swingClearanceMm;
+  const depth = ctx.rules.doorwayLandingMm;
+  let short = false;
   let runs: { all: OnRun[]; junctions: ReturnType<typeof junctionLookup> } | undefined;
   return (d) => {
-    const reads = 2 * (ctx.furniture.length + ctx.doors.length + ctx.ir.elements.length + ctx.wallSegs.length);
-    if (!allowance.take(pairReads(reads))) return null;
+    // Each other door is read for its swing, and both ways for a leaf across a doorway.
+    const reads =
+      2 * (ctx.furniture.length + 4 * ctx.doors.length + ctx.ir.elements.length + ctx.wallSegs.length) +
+      3 * stairReads(ctx);
+    if (!allowance.take(pairReads(reads))) {
+      if (!short) for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "hint-budget" : stop);
+      short = true;
+      return null;
+    }
     const pair: RDoor = { ...d, doorKind: "double", width: Math.max(d.width, least) };
     if (pair.width > d.width) {
       runs ??= { all: openingsOnRuns(ctx), junctions: junctionLookup(ctx) };
@@ -927,8 +938,16 @@ function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
     if (!d.on && ctx.furniture.some((f) => gains((s) => sectorIntersectsRect(s, rectOf(f), clr)))) return null;
     for (const e of ctx.doors) {
       if (e === d || !sameStanding(d, e)) continue;
-      if (doorLeaves(e).some((t) => gains((s) => swingsCollide(s, t, clr)))) return null;
+      const theirs = doorLeaves(e);
+      if (theirs.some((t) => gains((s) => swingsCollide(s, t, clr)))) return null;
+      // As `W_LEAF_ACROSS_DOORWAY` reads it: a pair of doors whose swings collide is the other rule's.
+      const across = (s: DoorSwing, of: RDoor, its: readonly DoorSwing[]): boolean =>
+        (leafOverApproach(s, of, depth)?.free ?? Number.POSITIVE_INFINITY) <
+          Math.min(of.width, ctx.rules.minDoorWidthMm) && !its.some((t) => swingsCollide(s, t, clr));
+      if (orthogonalHost(d) && gains((s) => across(s, e, theirs))) return null;
+      if (orthogonalHost(e) && theirs.some((t) => across(t, pair, then) && !across(t, d, now))) return null;
     }
+    if (leavesSweepStair(ctx, pair, then) && !leavesSweepStair(ctx, d, now)) return null;
     const columns = leafColumns(ctx);
     if (gains((s) => !columns.clears(s.hinge, s.radius, 1)(s))) return null;
     if (blockedApproach(pair, ctx) !== null && blockedApproach(d, ctx) === null) return null;

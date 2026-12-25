@@ -223,7 +223,7 @@ describe("W_PATH_TOO_NARROW: furniture first, and no wider door where the doors 
     const src = row(PAIR);
     const d = only(src, P);
     expect(d.hints![0]).toMatch(
-      /^Move `sb` or `ct`, so 700 mm of clear width survives\. The walk is narrowest between them, near/,
+      /^Move `sb`, `ct` or both, so 700 mm of clear width survives\. The walk is narrowest between them, near/,
     );
     expect(d.hints!.join(" ")).not.toContain("Widen");
     for (const id of ["sb", "ct"]) settles(src, src.replace(new RegExp(`\\n  furniture \\w+ id=${id} .*`), ""), P);

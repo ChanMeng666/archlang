@@ -433,9 +433,11 @@ export function foldCoverage(
           why:
             n.reason === "hint-budget" && (family === "openings" || family === "doors")
               ? "too many positions to check along the wall, so later moves are not offered"
-              : n.cap
-                ? ENCLOSURE_CAP_WHY[n.cap]
-                : SKIP_WHY[n.reason],
+              : n.reason === "hint-budget" && (family === "stairs" || family === "circulation")
+                ? "too many ways to lengthen a stair or clear a walk to check, so later hints name less"
+                : n.cap
+                  ? ENCLOSURE_CAP_WHY[n.cap]
+                  : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

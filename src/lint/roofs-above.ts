@@ -38,7 +38,13 @@ export const roofsAbove: RoofReader = (levels, plan) => {
   // Keep only the last arrivals table and its reading, local to this storey and this lint call.
   const stairsOn = (i: number, layers: RoofLayers): RoofsAbove["stairs"] => {
     let last: { arrivals: readonly StairArrival[]; result: ReturnType<RoofsAbove["stairs"]> } | undefined;
-    return (arrivals) => {
+    return (arrivals, redrawn) => {
+      if (redrawn) {
+        const run = meterStorey(redrawn.steps, 0, () =>
+          stairsUnderRoof(levels[i]!.ir, layers, arrivals, redrawn.voids),
+        );
+        return run.stop ?? run.value;
+      }
       if (last?.arrivals === arrivals) return last.result;
       const result = metered(() => stairsUnderRoof(levels[i]!.ir, layers, arrivals));
       last = { arrivals, result };

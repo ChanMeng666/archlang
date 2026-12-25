@@ -57,7 +57,7 @@
 
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze.js";
-import { det, oppositeSide, type Side } from "../../algebra/d4.js";
+import { actOnSide, det, oppositeSide, type Side } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
 import { cutPlaneLayer } from "../../fixtures-catalog.js";
@@ -283,6 +283,22 @@ const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
     .some((fl) => sectorIntersectsRect(s, inset(rectOf(fl), 1), 0))
     ? "flight"
     : null;
+
+/** How many rectangles {@link leavesSweepStair} reads for one leaf: each stair's pieces and landings. */
+export function stairReads(ctx: LintContext): number {
+  const f = storeyStairs(ctx);
+  return f === null ? 0 : f.stairs.reduce((n, sf) => n + piecesOf(sf.v).length + sf.landings.length, 0);
+}
+
+/** Would {@link swingOverStair} report door `d` hung with these leaves? For a hint of another rule, which
+ *  charges {@link stairReads} first. False where the storey's stairs were not read. */
+export function leavesSweepStair(ctx: LintContext, d: RDoor, leaves: readonly DoorSwing[]): boolean {
+  const { on } = d;
+  return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
+    if (on && sf.v.id !== on.stair) return false;
+    return leaves.some((s) => (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null);
+  });
+}
 
 /**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's
@@ -1046,12 +1062,25 @@ interface Fitted extends Redrawing {
   voids: VoidMove[];
   /** It is the redrawing {@link redrawFor} gives first, and no void moves with it. */
   asIs: boolean;
+  /** No room, and a void over the stair is one the reader never lengthens. */
+  leavesVoid?: true;
+}
+
+/** The end a longer `size` alone moves: on a straight stair, the bottom or right edge of the frame it is written
+ *  in, which a turned or mirrored component carries to another side of the page. */
+function sizeEnd(v: RStair, ctx: LintContext): GrowEnd | undefined {
+  if (isBlockStair(v)) return undefined;
+  const g = ctx.frameOf(v);
+  const along: Side[] = runAxis(v) === "y" ? ["top", "bottom"] : ["left", "right"];
+  const to = (["bottom", "right"] as const).map((s) => (g ? actOnSide(g, s) : s)).find((s) => along.includes(s));
+  return to === tailEdge(v) ? "tail" : "far";
 }
 
 /**
- * {@link redrawFor}, at an end that has room for it (RM9.553): its own first answer, then growth at one end only,
- * then the same with the voids of the storeys above lengthened over the new head. The first of them that sets off
- * no other stair rule ({@link redrawReader}) is given; where none does, the first with `room: false`.
+ * {@link redrawFor}, at an end that has room for it (RM9.553): the end `size` alone moves ({@link sizeEnd}; on a
+ * block stair, the flights that lengthen least), then growth at one end only, then the same with the voids of the
+ * storeys above lengthened over the new head. The first of them that sets off no other rule
+ * ({@link redrawReader}) is given; where none does, the first with `room: false`.
  */
 function fittedRedraw(
   v: RStair,
@@ -1059,21 +1088,51 @@ function fittedRedraw(
   risers: number,
   steep?: { rise: number; rules: StairLimits },
 ): Fitted | null {
-  const first = redrawFor(v, risers, ctx.ir.grid, steep);
+  return fitted(v, ctx, (end) => redrawFor(v, risers, ctx.ir.grid, steep, end));
+}
+
+/** {@link fittedRedraw} for any redrawing `planAt` one end of `v`. */
+function fitted(v: RStair, ctx: LintContext, planAt: (end?: GrowEnd) => Redrawing | null): Fitted | null {
+  const at = sizeEnd(v, ctx);
+  const first = planAt(at);
   if (first === null || first.redrawn.length === 0) return null;
   const plans = [first];
   for (const end of ["tail", "far"] as const) {
-    const p = redrawFor(v, risers, ctx.ir.grid, steep, end);
+    if (end === at) continue;
+    const p = planAt(end);
     if (p !== null && p.redrawn.length > 0 && !plans.some((q) => samePlan(q, p))) plans.push(p);
   }
-  const read = redrawReader(ctx, v);
+  const reader = redrawReader(ctx, v);
   for (const withVoid of [false, true])
     for (const p of plans) {
-      const voids = read(p.redrawn, withVoid);
-      if (voids === "unread") return { ...first, room: "unread", voids: [], asIs: true };
+      const voids = reader.read(p.redrawn, withVoid);
+      if (voids === "unread") {
+        ctx.skip("hint-budget");
+        return { ...first, room: "unread", voids: [], asIs: true };
+      }
       if (voids !== null) return { ...p, room: true, voids, asIs: p === first && voids.length === 0 };
     }
-  return { ...first, room: false, voids: [], asIs: true };
+  const leavesVoid = plans.some((p) => reader.leavesVoid(p.redrawn));
+  return { ...first, room: false, voids: [], asIs: true, ...(leavesVoid ? { leavesVoid } : {}) };
+}
+
+/** A straight stair drawn `run` mm long, or on the next grid line past it: the least length that answers
+ *  `W_STAIR_TOO_STEEP` where the riser the drawing implies asks for no more. */
+function fittedRun(v: RStair, ctx: LintContext, run: number): Fitted | null {
+  const { grid } = ctx.ir;
+  const from: PieceAt = { at: v.at, size: v.size };
+  const now = flightRun(v);
+  const to = grid > 0 ? Math.ceil((run - VERTEX_EPS) / grid) * grid : run;
+  if (!(to > now) || !(to <= MODEL_RANGE_MM)) return null;
+  return fitted(v, ctx, (end) => {
+    const piece = grown(from, runAxis(v), freeEdge(v, [v], 0, end)!, to - now);
+    const then: RStair = { ...v, ...piece };
+    return {
+      redrawn: [{ flight: 1, from, to: piece, run: { from: now, to } }],
+      treads: treadCount(to),
+      risers: drawnRisers(then),
+    };
+  });
 }
 
 /** Do two redrawings draw the same pieces? Their texts can agree where they do not: a component's stair is told no place. */
@@ -1104,11 +1163,11 @@ function withVoids(v: RStair, { redrawn, voids, asIs }: Fitted): string {
 }
 
 /** What a hint opens on where no end of `v` has room for the run it needs. */
-function noRoom(v: RStair, { redrawn }: Redrawing): string {
+function noRoom(v: RStair, { redrawn, leavesVoid }: Fitted): string {
   const need = isBlockStair(v)
     ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
     : `a ${mm(redrawn[0]!.run.to)} mm run`;
-  return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing or the floor above. Move it, or what stands past one of its ends`;
+  return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing, the floor above or a roof. Move it, or what stands past one of its ends${leavesVoid ? ", or extend the `void` above over its new length" : ""}`;
 }
 
 /** Said after a redrawing whose room was not worked out. */
@@ -1168,7 +1227,9 @@ const countSource = (v: RStair): string => {
  * How `W_STAIR_TOO_STEEP`'s hint opens on a stair whose drawing also draws too few risers
  * ({@link drawsTooFewRisers}): one redrawing long enough for both rules, so pasting it never raises
  * the other with a longer ask (ruled on PR #736); the hint's own alternatives follow it. `null`
- * when the riser rule is off or does not bind, or no redrawing is found: the hint is then its own.
+ * when the hint's own words stand: no redrawing is found, or the riser rule is off or does not bind and either
+ * the stair is a block one or its `size` alone, made that much longer, has room. Where the readings ran out before
+ * the room was worked out, the text ends on {@link UNREAD}.
  * A stair that writes `risers` always opens with one: its steps are counted, so a longer run alone would
  * not say how many to write.
  */
@@ -1187,10 +1248,18 @@ export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: 
   }
   if (max === null || !(max > 0) || !drawsTooFewRisers(v, rise, max)) {
     // The rule's own length is enough. An end is named only where the one that `size` alone moves has no room.
-    // A block stair's flights share the length as the author likes, so its hint names none.
+    // A block stair's flights share the length as the author likes, so its hint names none, and none is read.
     if (isBlockStair(v)) return null;
-    const plan = fittedRedraw(v, ctx, 0, limits);
-    if (plan === null || plan.room === "unread" || (plan.room && plan.asIs)) return null;
+    const need = minimumRun(rise, ctx.rules, 0);
+    if (need === null) return null;
+    const { required } = deficitMm(need.run, flightRun(v));
+    const plan = fittedRun(v, ctx, Number(required));
+    if (plan === null || (plan.room === true && plan.asIs)) return null;
+    if (plan.room === "unread")
+      return {
+        text: `Lengthen \`${v.id}\` along its flight to at least ${required} mm on every storey it is drawn on (its \`size\`)${UNREAD}`,
+        room: true,
+      };
     if (!plan.room) return { text: noRoom(v, plan), room: false };
     return { text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} on every storey it is drawn on`, room: true };
   }

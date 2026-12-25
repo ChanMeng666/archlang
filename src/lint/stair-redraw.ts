@@ -5,7 +5,7 @@
  * storey the stair is drawn on, the stair rules themselves say nothing of it that they do not say today.
  *
  * Each storey is read with that stair alone on it: the other stairs are passed over, except as something a grown
- * end may come too near. {@link MAX_REDRAW_READS} bounds the readings of a whole `lint()` run, and each reading
+ * end may come too near, and under the roof of a storey below as redrawn. {@link MAX_REDRAW_READS} bounds the readings of a whole `lint()` run, and each reading
  * is one of the stair rules' own, held to their `MAX_STAIR_WORK`.
  */
 
@@ -20,6 +20,7 @@ import type { ResolvedPlan, RStair, RVoid } from "../ir.js";
 import { isBlockStair, piecesOf } from "../vertical.js";
 import { type BuildingContext, buildLintContext, type LintContext, type ShaftStop } from "./context.js";
 import { beyond, rectOf } from "./stair-facts.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { newLintWork } from "./work.js";
 
 /** One piece of a stair as written: where it stands and its size. */
@@ -43,12 +44,29 @@ export interface VoidMove extends PieceMove {
 /** The storeys one `lint()` run reads a redrawn stair on, over the whole plan. A count, never a time. */
 export const MAX_REDRAW_READS = 200;
 
-/** What is left of {@link MAX_REDRAW_READS}, by the object a run's storeys share. */
-const LEFT = new WeakMap<object, { reads: number }>();
-/** The neighbouring storeys' contexts, built once each. */
-const OTHER = new WeakMap<ResolvedPlan, LintContext>();
+/** What one `lint()` run holds of its redrawings. */
+interface RedrawRun {
+  /** What is left of {@link MAX_REDRAW_READS}. */
+  reads: number;
+  /** The steps the readings may take: as many as the plan's own total, and apart from it, so no rule goes short. */
+  steps: PlanSteps;
+  /** The neighbouring storeys' contexts, built once each. */
+  others: Map<ResolvedPlan, LintContext>;
+}
+/** Keyed by the run's own work counters, which every storey's context and every copy of one share. Never by the
+ *  resolved plan, which outlives the run: the same source would then read differently the second time. */
+const RUNS = new WeakMap<object, RedrawRun>();
+function runOf(ctx: LintContext): RedrawRun {
+  const run = RUNS.get(ctx.work) ?? {
+    reads: MAX_REDRAW_READS,
+    steps: { left: MAX_LINT_PLAN_STEPS },
+    others: new Map<ResolvedPlan, LintContext>(),
+  };
+  RUNS.set(ctx.work, run);
+  return run;
+}
 
-/** The stair rules a longer run can set off; not the two that ask for it, nor the shaft-wide one. */
+/** The rules a longer run can set off; not the two that ask for it, nor the shaft-wide one. */
 const REDRAWN: ReadonlySet<string> = new Set([
   "W_SWING_OVER_STAIR",
   "W_STAIR_NO_LANDING",
@@ -56,6 +74,8 @@ const REDRAWN: ReadonlySet<string> = new Set([
   "W_STAIR_HEAD_VOID",
   "W_STAIR_NO_VOID",
   "W_FURNITURE_ON_STAIR",
+  "W_STAIR_PAST_ROOF",
+  "W_STAIR_HEADROOM_LOW",
 ]);
 
 /** One storey the stair is drawn on. */
@@ -67,17 +87,15 @@ interface Stop {
 
 /** Every storey `v` is drawn on, this one first. */
 function stopsOf(ctx: LintContext, v: RStair): Stop[] {
-  const out: Stop[] = [{ ctx, v }];
+  const { others } = runOf(ctx);
+  const out: Stop[] = [{ ctx, v, ...(ctx.ir.level === undefined ? {} : { level: ctx.ir.level }) }];
   for (const way of ["below", "above"] as const) {
     let next: ShaftStop | undefined = ctx.building.shaftNeighbours?.get(v.id)?.[way];
     while (next?.run.kind === "stair") {
       const at = ctx.building.storeyAt?.(next.level);
       if (!at) break;
-      let c = OTHER.get(at.ir);
-      if (!c || c.rules !== ctx.rules) {
-        c = buildLintContext(at.ir, ctx.rules, ctx.lintRules, at.building);
-        OTHER.set(at.ir, c);
-      }
+      const c = others.get(at.ir) ?? buildLintContext(at.ir, ctx.rules, ctx.lintRules, at.building);
+      others.set(at.ir, c);
       out.push({ ctx: c, v: next.run, level: next.level });
       next = at.building.shaftNeighbours?.get(v.id)?.[way];
     }
@@ -139,13 +157,26 @@ function clears(moves: readonly PieceMove[], stop: Stop): boolean {
   });
 }
 
-/** The storey with `v` alone on it, `v` and its neighbouring stops redrawn, and its voids as given. */
-function storeyWith({ ctx, v }: Stop, moves: readonly PieceMove[], voids: RVoid[]): LintContext {
+/** The storey with `v` alone on it, `v` and its neighbouring stops redrawn, and its voids as given. The roofs
+ *  carried onto it are read over that stair and those voids too. */
+function storeyWith(
+  { ctx, v }: Stop,
+  moves: readonly PieceMove[],
+  voids: RVoid[],
+  steps: PlanSteps,
+  skip: LintContext["skip"],
+): LintContext {
   const near = ctx.building.shaftNeighbours?.get(v.id);
   const stop = (s: ShaftStop): ShaftStop => (s.run.kind === "stair" ? { ...s, run: moved(s.run, moves) } : s);
+  const { roofs } = ctx.building;
+  const under = (): ReturnType<NonNullable<typeof roofs>> => {
+    const r = roofs?.();
+    return typeof r === "object" ? { ...r, stairs: (arriving) => r.stairs(arriving, { voids, steps }) } : r;
+  };
+  const own: BuildingContext = { ...ctx.building, planSteps: steps, ...(roofs ? { roofs: under } : {}) };
   const building: BuildingContext = near
     ? {
-        ...ctx.building,
+        ...own,
         shaftNeighbours: new Map([
           [
             v.id,
@@ -153,7 +184,7 @@ function storeyWith({ ctx, v }: Stop, moves: readonly PieceMove[], voids: RVoid[
           ],
         ]),
       }
-    : ctx.building;
+    : own;
   // A copy of the segments, since the stair facts are kept by that array.
   return {
     ...ctx,
@@ -161,14 +192,25 @@ function storeyWith({ ctx, v }: Stop, moves: readonly PieceMove[], voids: RVoid[
     verticals: [moved(v, moves)],
     voids,
     wallSegs: [...ctx.wallSegs],
-    skip: () => {},
+    skip,
     work: newLintWork(),
   };
 }
 
-/** What the stair rules say of a storey, counted by code and place. */
-function findings(ctx: LintContext): Map<string, number> {
+/** What the stair rules say of a storey redrawn so, counted by code and place, with what they could not judge;
+ *  `null` when one of them ran short of its budget. */
+function findings(
+  stop: Stop,
+  moves: readonly PieceMove[],
+  voids: RVoid[],
+  steps: PlanSteps,
+): Map<string, number> | null {
   const out = new Map<string, number>();
+  let short = false;
+  const ctx = storeyWith(stop, moves, voids, steps, (reason) => {
+    if (reason.endsWith("budget")) short = true;
+    out.set(`skip ${reason}`, 1);
+  });
   for (const rule of ctx.lintRules) {
     if (!rule.codes.some((c) => REDRAWN.has(c))) continue;
     for (const d of rule.check(ctx)) {
@@ -176,7 +218,22 @@ function findings(ctx: LintContext): Map<string, number> {
       out.set(key, (out.get(key) ?? 0) + 1);
     }
   }
-  return out;
+  return short ? null : out;
+}
+
+/** Is `h` a rectangle cut from a `polygon` void? No statement writes it, so no hint can lengthen it. */
+const ringPiece = (ctx: LintContext, h: RVoid): boolean =>
+  ctx.ir.elements.some((e) => e.kind === "void" && e.id === h.id && (e as RVoid).parts !== undefined);
+
+/** Does the flight that arrives at `stop` pass a void this does not lengthen: one drawn round an outline, or a
+ *  second one? */
+function otherVoid(stop: Stop, moves: readonly PieceMove[]): boolean {
+  const below = stop.ctx.building.shaftNeighbours?.get(stop.v.id)?.below?.run;
+  if (below?.kind !== "stair" || below.dir !== "up") return false;
+  return moves.some((m) => {
+    const over = stop.ctx.voids.filter((h) => rectsOverlap(rectOf(h), rectOf(m.from)));
+    return over.length > 1 || over.some((h) => ringPiece(stop.ctx, h));
+  });
 }
 
 /** The void over the flight that arrives at `stop`, grown to take in the flight as redrawn. */
@@ -187,9 +244,7 @@ function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; ho
     const add = added(m);
     if (!add) continue;
     const old = rectOf(m.from);
-    const hole = stop.ctx.voids.find(
-      (h) => h.poly === undefined && h.parts === undefined && rectsOverlap(rectOf(h), old),
-    );
+    const hole = stop.ctx.voids.find((h) => rectsOverlap(rectOf(h), old) && !ringPiece(stop.ctx, h));
     if (!hole) continue;
     const [a, b] = [rectOf(hole), rectOf(m.to)];
     const [x, y] = [Math.min(a.x, b.x), Math.min(a.y, b.y)];
@@ -207,39 +262,45 @@ function voidOver(stop: Stop, moves: readonly PieceMove[]): { move: VoidMove; ho
   return null;
 }
 
-/**
- * A reader of redrawings of `v`: the voids to lengthen with it (none, when it fits as it is) where a redrawing
- * raises nothing new, `null` where it does, and `"unread"` past {@link MAX_REDRAW_READS}. `withVoid` lets the
- * voids of the storeys above grow with the stair.
- */
-export function redrawReader(
-  ctx: LintContext,
-  v: RStair,
-): (moves: readonly PieceMove[], withVoid: boolean) => VoidMove[] | null | "unread" {
-  const key = ctx.building.planSteps ?? ctx.ir;
-  const left = LEFT.get(key) ?? { reads: MAX_REDRAW_READS };
-  LEFT.set(key, left);
+/** What reads the redrawings of one stair. */
+export interface RedrawReader {
+  /** The voids to lengthen with a redrawing (none, when it fits as it is) that raises nothing new, `null` where
+   *  it does, and `"unread"` past {@link MAX_REDRAW_READS}. `withVoid` lets the voids above grow with the stair. */
+  read(moves: readonly PieceMove[], withVoid: boolean): VoidMove[] | null | "unread";
+  /** Is a void over it one the reader never lengthens ({@link otherVoid})? */
+  leavesVoid(moves: readonly PieceMove[]): boolean;
+}
+
+export function redrawReader(ctx: LintContext, v: RStair): RedrawReader {
+  const run = runOf(ctx);
   let stops: Stop[] | undefined;
-  const today = new Map<Stop, Map<string, number>>();
-  return (moves, withVoid) => {
-    if (left.reads <= 0) return "unread";
-    stops ??= stopsOf(ctx, v);
-    const grown: VoidMove[] = [];
-    for (const stop of stops) {
-      if (left.reads <= 0) return "unread";
-      left.reads--;
-      const hole = withVoid ? voidOver(stop, moves) : null;
-      if (hole) grown.push(hole.move);
-      if (!clears(hole ? [...moves, hole.move] : moves, stop)) return null;
-      const voids = hole
-        ? stop.ctx.voids.map((h) => (h === hole.hole ? { ...h, ...hole.move.to } : h))
-        : stop.ctx.voids;
-      const then = findings(storeyWith(stop, moves, voids));
-      if (then.size === 0) continue;
-      const now = today.get(stop) ?? findings(storeyWith(stop, [], stop.ctx.voids));
-      today.set(stop, now);
-      for (const [k, n] of then) if (n > (now.get(k) ?? 0)) return null;
-    }
-    return grown;
+  const today = new Map<Stop, Map<string, number> | null>();
+  return {
+    leavesVoid: (moves) => (stops ?? []).some((s) => otherVoid(s, moves)),
+    read(moves, withVoid) {
+      if (run.reads <= 0) return "unread";
+      stops ??= stopsOf(ctx, v);
+      const grown: VoidMove[] = [];
+      for (const stop of stops) {
+        if (run.reads-- <= 0) return "unread";
+        const hole = withVoid ? voidOver(stop, moves) : null;
+        if (hole) grown.push(hole.move);
+        if (!clears(hole ? [...moves, hole.move] : moves, stop)) return null;
+        const voids = hole
+          ? stop.ctx.voids.map((h) => (h === hole.hole ? { ...h, ...hole.move.to } : h))
+          : stop.ctx.voids;
+        const then = findings(stop, moves, voids, run.steps);
+        if (then === null) return "unread";
+        if (then.size === 0) continue;
+        if (!today.has(stop)) {
+          if (run.reads-- <= 0) return "unread";
+          today.set(stop, findings(stop, [], stop.ctx.voids, run.steps));
+        }
+        const now = today.get(stop);
+        if (!now) return "unread";
+        for (const [k, n] of then) if (n > (now.get(k) ?? 0)) return null;
+      }
+      return grown;
+    },
   };
 }
