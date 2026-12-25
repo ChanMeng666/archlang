@@ -1,6 +1,6 @@
 # Codex offline use and context cost
 
-**Status.** Pathway record, 11 December 2026, source baseline `0b9737b6b`. A preinstalled CLI completed both turns with the default workspace-write network policy. There was no npm fetch in either Codex run. A first install on a machine without the CLI remains untested. Evidence is kept in the private lab.
+**Status.** Pathway record, 11 December 2026, source baseline `0b9737b6b`. A preinstalled CLI completed both turns with the default workspace-write network policy. There was no npm fetch in either Codex run. A first install on a machine without the CLI was measured on 25 December 2026, without Codex: disconnected, every install route fails; installed online first, the CLI then works disconnected ([First use without the CLI](#first-use-without-the-cli)). A Codex session on such a machine has not been run. Evidence for the Codex runs is kept in the private lab.
 
 ## Shared brief and method
 
@@ -17,7 +17,7 @@
 
 `docs/integrations.md` describes two Codex entry points. The Plugins tab installs a ZIP with five skills and the hosted MCP connection. Manual installation copies selected skill folders to `.agents/skills/`. Each CLI run started in its own empty directory with the workflow and edit skills copied there. The ZIP builder pins npm install instructions to a release. The two source skills used here already call a global CLI. They direct the agent to MCP if the CLI is missing. Neither requires `npx`.
 
-Each CLI turn used a fresh `codex exec` with the same model, low effort and the shared text above. The harness named the local path and output files and pointed turn 2 to the saved turn-one source. “Offline” refers to the shell sandbox. The Codex client still contacted its model service. Network-on made network access available to shell commands. Neither trace contains a registry request, a network-denial message or a hosted fallback. On a cold machine, the skill's global install would need the package from a registry or local cache, and the hosted fallback would need network access. The runs supply no observed npm error or recovery hint for that case.
+Each CLI turn used a fresh `codex exec` with the same model, low effort and the shared text above. The harness named the local path and output files and pointed turn 2 to the saved turn-one source. “Offline” refers to the shell sandbox. The Codex client still contacted its model service. Network-on made network access available to shell commands. Neither trace contains a registry request, a network-denial message or a hosted fallback. On a cold machine, the skill's global install would need the package from a registry or local cache, and the hosted fallback would need network access. These runs supply no observed npm error or recovery hint for that case; the npm side was measured separately, [below](#first-use-without-the-cli).
 
 For each completed path, we saved both drawings and compared the full bathroom room object and all three bathroom furniture rows from `describe`, in returned order, serialized to compact UTF-8 JSON. The SHA-256 prefixes below identify the matching bytes. Furniture rows identify the pieces and their room. A separate comparison of the three full Plan JSON furniture objects verified their resolved locations, dimensions and rotations.
 
@@ -61,6 +61,65 @@ For each completed path, we saved both drawings and compared the full bathroom r
 
 **Failures, retries and time.** No tool errors. Two strict-validation rounds failed on turn 1 and each was followed by edits. Turn 1 took about 9 minutes; turn 2 about 2 minutes with one strict validation. Screenshots of the viewer and the turn-2 summary are kept in the private lab.
 
+## First use without the CLI
+
+**Host and version.** 25 December 2026, a Linux x64 cloud container (Ubuntu 24.04) with Node 22.24.0, npm 10.9.9 and no ArchLang. The package was the published `@chanmeng666/archlang@1.77.0`. These are shell runs of the npm commands. **No Codex client was installed or signed in**, so how an agent reacts to these errors, whether its sandbox lets npm write its cache or global folder, and the hosted fallback were not tested. Windows, macOS and other npm versions were not tested either.
+
+**Method.** Each run started with `env -i`, its own empty home, npm cache (`npm_config_cache`), global prefix and working directory, all under one `mktemp -d` folder. Online runs used the real registry. "Disconnected" was simulated in three ways:
+
+1. `npm_config_registry=http://127.0.0.1:9/`, a registry address where nothing listens.
+2. `HTTPS_PROXY=http://127.0.0.1:9`, a dead proxy. The container's own `no_proxy` lists `registry.npmjs.org`, so without the `env -i` this setting would have been ignored and the run would have been online.
+3. `unshare -rn`, a network namespace with no interface and no DNS. This is the closest to an unplugged machine, and every disconnected run after the first table used it.
+
+Times are one run each, several side by side, and include npm's default retries unless `--offline` is shown.
+
+**Before any install, disconnected.** `archlang` gives `command not found` (exit 127). In all three simulations each of the three routes failed after about 71 s with exit 1, printing nothing useful until the retries ended. Nothing usable was left behind.
+
+| Command | Dead registry or dead proxy | No network | With `--offline` |
+|---|---|---|---|
+| `npx -y @chanmeng666/archlang@1.77.0 --version` | `ECONNREFUSED` | `EAI_AGAIN` | `ENOTCACHED` in 0.4 s |
+| `npm i -g @chanmeng666/archlang@1.77.0` | `ECONNREFUSED` | `EAI_AGAIN` | `ENOTCACHED` in 0.4 s |
+| `npm init -y`, then `npm i @chanmeng666/archlang@1.77.0` | `ECONNREFUSED`; only `package.json` exists | `EAI_AGAIN`; only `package.json` exists | `ENOTCACHED` in 0.6 s |
+
+The failure point is always the first request, for the package's metadata: `request to https://registry.npmjs.org/@chanmeng666%2farchlang failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org`. The refused-connection text adds advice about proxy settings. Neither text says the machine is offline or names a way forward. Rerunning the same command in the same folders once the network was back succeeded in about 5 s on all three routes, with no cleanup.
+
+**Before any install, online.** All three routes worked first time. Each installed, printed `1.77.0`, passed `validate --strict --json` on a one-room plan with no diagnostics and compiled a 3,336-byte SVG, in about 3 s altogether. npm added 23 packages, including the optional PNG, PDF and CJK font packages: 63 MB installed and a 28 MB cache.
+
+**After an online install, disconnected.** "Later" means more than five minutes after the install, when npm no longer treats its cached metadata as fresh.
+
+| Route primed online | Command run disconnected | Result |
+|---|---|---|
+| Global install | `archlang --version`, `validate`, `compile` to SVG, PNG and PDF, `spec` | All worked, no npm involved |
+| Project install | `npx archlang --version`, `npx archlang validate` in that project | Worked in 1 to 3 s |
+| `npx` | `npx -y @chanmeng666/archlang@1.77.0 --version` | Worked, but only after about 71 s of retries on every call, although the version is pinned |
+| `npx` | The same command without a version, or with `@latest` | Within five minutes: worked after about 71 s. Later: still retrying package by package when stopped at 400 s. With `--fetch-retries=0` it then worked in 2 s from the stale cache |
+| `npx` | Either form with `npx --offline` | Worked in 2 to 4 s |
+| Global or project install, reusing only its npm cache | `npm i -g --offline` or `npm i --offline`, version pinned | Worked in 2 to 4 s |
+| Global install, reusing only its npm cache | `npm i -g`, no `--offline` | Within five minutes: worked in 2 s. Later: still retrying when stopped at 400 s. With `--fetch-retries=0` it then worked in 2 s |
+| Global install, reusing only its npm cache | `npx -y @chanmeng666/archlang@1.77.0` | **Failed**: `EAI_AGAIN` after about 71 s, `ENOTCACHED` with `--offline` |
+| `npx`, reusing only its npm cache | `npm i -g --offline @chanmeng666/archlang@1.77.0` | Worked in 4 s |
+
+So a cache filled by `npm i` does not serve `npx`, while a cache filled by `npx` does serve `npm i`.
+
+**Recovery on a machine that never had the network.** On a connected machine run `npm pack @chanmeng666/archlang@1.77.0` (6,347,328 bytes; its SHA-512 matched the registry's `dist.integrity`) and carry the file over. With an empty cache and no network:
+
+| Command | Result |
+|---|---|
+| `npm i -g --offline ./chanmeng666-archlang-1.77.0.tgz` | Worked in 3 s; `archlang --version` and strict validation passed |
+| `npm i --offline ./chanmeng666-archlang-1.77.0.tgz` in a project | Worked in 4 s |
+| `npx --offline -y -p ./chanmeng666-archlang-1.77.0.tgz archlang --version` | Worked in 5 s. Without `-p`, `npx` tried to execute the file itself: `Permission denied`, exit 126 |
+| `npm i -g ./chanmeng666-archlang-1.77.0.tgz`, no `--offline` | Worked, after 4 min 41 s of retries for the optional packages. `--omit=optional` did not shorten it |
+
+The tarball alone gives SVG, `validate` and `spec`. PNG and PDF export stop with `E_PNG_DEPENDENCY`, and `--install` cannot help without a network (it failed after 70 s). For those, copy a whole global install or npm cache from a connected machine with the same system and processor: a copied global prefix started from its new location, and a copied cache served the `--offline` installs above.
+
+**What to do, in order.**
+
+1. While connected, run `npm i -g @chanmeng666/archlang@<version>` and check `archlang --version`. Nothing else is needed later.
+2. If only `npx` was used while connected, add `--offline` to each later `npx` call.
+3. If nothing was installed, carry the packed file over and install it with `--offline`.
+4. Always write the scoped name. The unscoped `archlang` on npm is another publisher's package (0.0.1 on the test date), so `npx archlang` is only right inside a project that already has this one installed.
+5. If an install fails with `EAI_AGAIN`, `ECONNREFUSED` or `ENOTCACHED` and no file can be carried over, stop retrying. A draft can still be written from a carried spec, but it stays unchecked until a compiler is available.
+
 ## Offline delivery options
 
 On the built worktree (package manifest 1.73.0), `npm pack --dry-run --json` reported **5,023,915 bytes packed** and 18,368,569 unpacked. The published-file selection under `dist/` totaled 14,243,312 bytes, including source maps and declarations. The 146,978-byte CLI entry and its recursively referenced relative JavaScript modules together occupied 3,414,851 bytes across 13 files. This static count excludes data files and optional backends.
@@ -70,7 +129,7 @@ For the CLI used in the runs, `npm pack --dry-run --json` over the installed 1.7
 | Offline option | Bytes and behavior | Update and provenance |
 |---|---|---|
 | Bundle a pinned CLI with the plugin | Budget roughly one packed core package per plugin download. With a compatible Node already present, a plugin-relative executable could compile, validate, describe and export SVG on first use. | Vendor the exact released npm artifact. Verify its registry integrity and OIDC provenance against the release, record the version and digest in the plugin build, and check the extracted files. A plugin ZIP adds a distribution step. Each CLI upgrade needs a rebuilt and redistributed plugin. |
-| Document a global install | Zero CLI bytes added to the plugin. Provision the npm package once before disconnecting. For the measured release, `npm i -g @chanmeng666/archlang@1.72.1` followed by `archlang --version` selects the tested CLI. The on-disk install can grow with optional dependencies. | The operator chooses when to update the pin and checks the published npm provenance and integrity directly. Record the resolved executable and version per run. The CLI and the skills can age independently. |
+| Document a global install | Zero CLI bytes added to the plugin. Provision the npm package once before disconnecting. For the release used in the Codex runs, `npm i -g @chanmeng666/archlang@1.72.1` followed by `archlang --version` selects the tested CLI. The same steps with 1.77.0 [worked disconnected afterwards](#first-use-without-the-cli), PNG and PDF included. The on-disk install can grow with optional dependencies. | The operator chooses when to update the pin and checks the published npm provenance and integrity directly. Record the resolved executable and version per run. The CLI and the skills can age independently. |
 | Carry a read-only spec | 30,009 uncompressed bytes at this baseline, plus a short instruction. An agent can draft or edit source offline. Compilation, the drawing, diagnostics and measured protection remain pending until a compiler is available. | Copy the generated spec from the pinned release. Check it byte-for-byte against the source artifact and update it with the plugin. A detached copy needs its own version and digest to trace the language forms it describes. |
 
 ## Context cost
@@ -101,4 +160,4 @@ Each event reported zero cache-write input tokens. These are per-turn observatio
 
 ## Options and recommendation for the owner
 
-For users who can provision a machine before going offline, prefer documenting a pinned global install and a version check first. It already completes both turns and retains the published package's provenance. Give a missing-CLI message a concrete offline next step and identify which checks require a compiler. If a first-use requirement includes a disconnected machine with only the plugin installed, consider shipping the verified npm payload with the plugin. Keep a spec-only draft available for hosts that cannot execute Node. Any change to packaging, skill loading or spec sections is an owner decision.
+For users who can provision a machine before going offline, prefer documenting a pinned global install and a version check first. It already completes both turns and retains the published package's provenance. Give a missing-CLI message a concrete offline next step, such as the [measured recovery order](#first-use-without-the-cli), and identify which checks require a compiler. If a first-use requirement includes a disconnected machine with only the plugin installed, consider shipping the verified npm payload with the plugin. Keep a spec-only draft available for hosts that cannot execute Node. Any change to packaging, skill loading or spec sections is an owner decision.
