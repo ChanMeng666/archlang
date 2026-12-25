@@ -8,7 +8,7 @@ import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 import { compile, ERROR_CATALOG } from "../../../src/index.js";
 import { HOSTED_REFUSAL_FIXES } from "../src/hosted-fixes.js";
@@ -40,8 +40,24 @@ import {
   RATE_PERIOD_SECONDS,
   SOURCE_CAP_BYTES,
   SVG_PER_PERIOD,
+  WHILE_PROOF_WORK,
 } from "../src/limits.js";
 import { PNG_HOSTED, VIEWER_URI } from "../src/server.js";
+
+// Every call `fix` makes to the core's `while` prover, with the budget it had before and after it.
+const proofCalls = vi.hoisted(() => [] as { before?: number; after?: number; proven: number }[]);
+vi.mock("../../../src/while-fix.js", async (original) => {
+  const real = await original<typeof import("../../../src/while-fix.js")>();
+  return {
+    ...real,
+    proveWhileFixes: (...args: Parameters<typeof real.proveWhileFixes>) => {
+      const before = args[1]?.budget?.left;
+      const out = real.proveWhileFixes(...args);
+      proofCalls.push({ before, after: args[1]?.budget?.left, proven: out.length });
+      return out;
+    },
+  };
+});
 
 // Node 18 (a CI leg) has no global `crypto`, which the SDK's Web-standard transport calls
 // (`crypto.randomUUID()`) and the /svg/ ETag hashes with. workerd and Node 20+ have it; give Node
@@ -332,6 +348,65 @@ describe("hosted MCP over Streamable HTTP", () => {
     expect(over).toMatchObject({ ok: false, error_kind: "arguments", written: false, reason: "source-too-large" });
     expect(over).not.toHaveProperty("source");
   });
+
+  it("fix proves `while` rewrites on one budget for the whole request, and says what it did not try", async () => {
+    // Nested pairs: a pass proves both loops of a pair and rewrites one, so the next pass proves again.
+    const pairs = (n: number) =>
+      `plan "P" {\n${Array.from(
+        { length: n },
+        (_, k) =>
+          `let a${k} = 0\nwhile a${k} < 2 {\nlet b${k} = 0\nwhile b${k} < 2 {\ncolumn at (a${k} * 900 + b${k} * 400, ${k * 900}) size 200x200\nb${k} = b${k} + 1\n}\na${k} = a${k} + 1\n}\n`,
+      ).join("")}}\n`;
+    const fix = async (source: string) => {
+      proofCalls.length = 0;
+      const out = toolText(await rpc("tools/call", { name: "fix", arguments: { source } }));
+      return { out, calls: [...proofCalls], proofs: proofCalls.reduce((n, c) => n + c.proven, 0) };
+    };
+    const NOT_TRIED = expect.stringContaining("not tried: proving that a `for` draws the same plan");
+
+    const few = await fix(pairs(4));
+    expect(few.out.applied).toHaveLength(8);
+    expect(few.out.skipped.some((s: { reason: string }) => s.reason.includes("not tried"))).toBe(false);
+    expect(few.calls.length).toBeGreaterThan(1);
+    expect(few.calls[0]!.before).toBe(WHILE_PROOF_WORK);
+    for (const [i, c] of few.calls.entries()) {
+      expect(c.after!).toBeLessThan(c.before!);
+      if (i > 0) expect(c.before).toBe(few.calls[i - 1]!.after);
+    }
+
+    // A batch is one request: its `fix` calls share the budget, and one that finds it spent says so.
+    proofCalls.length = 0;
+    const res = await post(
+      Array.from({ length: MAX_BATCH_MESSAGES }, (_, i) => ({
+        jsonrpc: "2.0",
+        id: i,
+        method: "tools/call",
+        params: { name: "fix", arguments: { source: pairs(8) } },
+      })),
+    );
+    const replies = ((await res.json()) as Array<{ result: Record<string, any> }>).map((m) => toolText(m.result));
+    expect(replies).toHaveLength(MAX_BATCH_MESSAGES);
+    expect(proofCalls.length).toBeGreaterThanOrEqual(MAX_BATCH_MESSAGES);
+    expect(proofCalls[0]!.before).toBe(WHILE_PROOF_WORK);
+    for (const [i, c] of proofCalls.entries()) if (i > 0) expect(c.before).toBe(proofCalls[i - 1]!.after);
+    expect(proofCalls.at(-1)!.after).toBe(0);
+    expect(replies[0].applied).toHaveLength(16);
+    expect(replies.at(-1)).toMatchObject({ applied: [], skipped: [{ code: "W_WHILE_DEPRECATED", reason: NOT_TRIED }] });
+
+    const many = await fix(pairs(100));
+    expect(many.proofs).toBeLessThan(20);
+    expect(many.calls.at(-1)!.after).toBe(0);
+    expect(many.out.skipped).toContainEqual({ code: "W_WHILE_DEPRECATED", reason: NOT_TRIED });
+    expect(many.out.skipped.length).toBeLessThan(20);
+
+    // Not one proof fits: each warning says why, not that no edit exists.
+    const large = `plan "P" {\nlet i = 0\nwhile i < 1500 {\ncolumn at (i * 400, 0) size 200x200\ni = i + 1\n}\n}\n`;
+    const none = await fix(large);
+    expect(none).toMatchObject({ proofs: 0, out: { ok: true, passes: 0, applied: [], source: large } });
+    expect(none.out.unfixedWarnings).toContainEqual(
+      expect.objectContaining({ code: "W_WHILE_DEPRECATED", reason: NOT_TRIED }),
+    );
+  }, 30000);
 
   it("read_me explains the server: its caps, its images, and what it keeps", async () => {
     const text = (await rpc("tools/call", { name: "read_me", arguments: {} })).content[0].text as string;

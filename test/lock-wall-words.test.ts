@@ -41,10 +41,22 @@ suite("openings paired by a number that shifted (RM9.491)", () => {
       .changed.filter((c) => c.kind === "door")
       .map((c) => [c.id, c.change, c.by_number]);
 
-  it("marks every row of the doors when one was put in before them, or taken out", () => {
+  it("marks no row where the places tell them apart: the one put in, or taken out, is the row (RM9.509)", () => {
     const [two, three] = [
       [door(4000), door(8000)],
       [door(2000), door(4000), door(8000)],
+    ];
+    expect(rows(two, three)).toEqual([["door_1", "added", undefined]]);
+    expect(rows(three, two)).toEqual([["door_1", "removed", undefined]]);
+    expect(impact(plan(ROOM, NORTH, ...two), plan(ROOM, NORTH, ...three)).summary.join("\n")).not.toContain(
+      "write id= on them",
+    );
+  });
+
+  it("marks every row of the doors when one was put in before them, or taken out, and another moved", () => {
+    const [two, three] = [
+      [door(4000), door(8000)],
+      [door(2000), door(4000), door(8500)],
     ];
     for (const [a, b] of [
       [two, three],
@@ -62,7 +74,12 @@ suite("openings paired by a number that shifted (RM9.491)", () => {
   it("marks them on another storey, and says so once", () => {
     const storeys = (upper: string[], lower: string[] = []) =>
       plan(`level 1 { ${[ROOM, NORTH, ...lower].join("\n")} }`, `level 2 { ${[ROOM, NORTH, ...upper].join("\n")} }`);
-    const r = impact(storeys([door(4000), door(8000)]), storeys([door(2000), door(4000), door(8000)]));
+    const told = impact(storeys([door(4000), door(8000)]), storeys([door(2000), door(4000), door(8000)]));
+    expect(told.other_storeys![0]!.changed.map((c) => [c.id, c.change, c.by_number])).toEqual([
+      ["door_1", "added", undefined],
+    ]);
+    expect(told.summary.filter((l) => l.includes("write id= on them"))).toHaveLength(0);
+    const r = impact(storeys([door(4000), door(8000)]), storeys([door(2000), door(4000), door(8500)]));
     expect(r.changed).toEqual([]);
     expect(r.other_storeys!.map((s) => s.level)).toEqual([2]);
     const doors = r.other_storeys![0]!.changed.filter((c) => c.kind === "door");

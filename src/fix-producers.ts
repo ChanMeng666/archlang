@@ -6,7 +6,7 @@
  * pure text rewrite of the offending `.arch` source (per the ADR-0005/0006
  * boundary — geometric solver faults stay with `arch repair`). They run inside an
  * element's `resolve`, where the real span + resolved geometry are known, and the
- * spans they emit are ORIGINAL-source byte offsets so {@link
+ * spans they emit are ORIGINAL-source offsets (UTF-16 code units) so {@link
  * import("./fix-apply.js").applyFixes} can apply them deterministically.
  *
  * Dependency-light on purpose (geometry + expression re-emission only, plus
@@ -282,7 +282,7 @@ export function attachableWall(
  * resolved fixture): a non-empty span is the authored `rotate <expr>` run and is
  * REPLACED; a zero-width span is the insertion point — a clause boundary after the
  * placement, `size` and `label` (`FurnitureNode.rotateSpan`) — and gets a leading space. Either way
- * the offsets are original-source bytes, so {@link import("./fix-apply.js").applyFixes}
+ * the offsets are into the original source, so {@link import("./fix-apply.js").applyFixes}
  * can apply it deterministically. `machine-applicable`: the caller only asks for a
  * rotation when exactly one edge of the fixture is walled, so `n` is the unique
  * answer, not a guess (ADR 0005). Returns `null` without a span to write into.
@@ -487,7 +487,7 @@ export function dimSwapFix(dm: DimLike & { span?: Span; _swapText?: string }, ex
  * dimension — ADR 0005, "no invisible architect"), so the fix edits exactly that clause and
  * nothing else: `_offsetSpan` is the authored `offset <expr>` run, REPLACED, or a zero-width
  * insertion point — always before the optional trailing `text "…"`, which the grammar puts
- * last — which gets a leading space. Offsets are original-source bytes, so
+ * last — which gets a leading space. Offsets are into the original source, so
  * {@link import("./fix-apply.js").applyFixes} can apply it deterministically.
  *
  * `newOffset` is computed by the rule (the smallest whole number of `CHAIN_STEP` tiers that

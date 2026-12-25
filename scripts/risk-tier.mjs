@@ -28,7 +28,7 @@ export const RULES = [
   ],
   [
     "high",
-    /^scripts\/(direct-run\.ts|(release-guard|gitleaks-selftest)\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
+    /^scripts\/(direct-run\.ts|(release-guard|gitleaks-selftest)\.sh|(audit-signatures|ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
     "generator, CI, nightly, secret-scan or release gate",
   ],
   [

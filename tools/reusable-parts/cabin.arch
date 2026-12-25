@@ -1,0 +1,32 @@
+# Another project, with other wall thicknesses. The wet room is turned, so its wet wall is the
+# left one. The bedroom is reflected, so the bed's head is on the right.
+plan "Lakeside cabin" {
+  units mm
+  import "parts/wet-room.arch": wet_room
+  import "parts/bedroom.arch": bedroom
+
+  let E = 300         # exterior wall
+  let P = 150         # partition
+  let e = E / 2
+  let p = P / 2
+  let W = 7000
+  let D = 5000
+  let X = 2400        # bathroom | hall, bedroom
+  let H = 1700        # hall | bedroom
+  let B = 2900        # the bathroom's outside wall
+
+  room id=wash at (0,0) size X x B label "Bath" uses bath
+  room id=hall at (X,0) size (W - X) x H label "Hall" uses hall entry
+  room id=sleep at (X,H) size (W - X) x (D - H) label "Bedroom" uses bedroom
+  walls from rooms exterior E partition P
+
+  place wet_room(B - E, X - e - p, true) as bath at (X - p, e) rotate 90
+  # Its left wall is partly outside wall, the thicker one, so half of that comes off.
+  place bedroom(W - X - E, D - H - e - p, 1600, true) as main at (W - e, H + p) mirror x
+
+  door id=d_front on hall.top at 3000 from hall.left width 1000 swing inward
+  door id=d_wash between hall and wash at 900 from wash.top width 800 swing into wash
+  door id=d_sleep between hall and sleep at 700 from sleep.left width 800 swing into sleep
+  window id=w_main on sleep.right at center width 1200
+  keep min clear wash 1700
+}
