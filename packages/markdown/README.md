@@ -51,7 +51,7 @@ showing source.
 
 A fence draws one storey. Without `level`, that is the lowest one, and nothing on the page says the
 plan has others. In any release after 0.1.1, write `level=` and the storey's number after the language
-to draw another, with no space around the `=`:
+to draw another, with no space around the `=` and no curly braces:
 
 ````markdown
 ```arch level=2
@@ -67,7 +67,8 @@ plan "Two floors" {
 ````
 
 To show every storey, repeat the block with each number. A number the plan does not declare puts a
-line that lists its levels where the drawing would be, or fails the build with `onError: "throw"`.
+line that lists its levels where the drawing would be. When the plugin compiles the plan itself (any
+`output` but `"element"`), `onError: "throw"` fails the build instead.
 
 ## Install
 

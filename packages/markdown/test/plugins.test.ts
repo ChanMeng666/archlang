@@ -7,6 +7,7 @@ import { build } from "esbuild";
 import MarkdownIt from "markdown-it";
 import { describe, expect, it } from "vitest";
 import {
+  type ArchCompile,
   ArchFenceError,
   archMarkdownIt,
   formatDiagnostics,
@@ -21,6 +22,7 @@ const PLAN =
 const BROKEN = 'plan "Broken" {\n  room id=r at (0,0) size\n}\n';
 const TWO =
   'plan "Two floors" {\n  level 1 {\n    room id=living at (0,0) size 5000x4000 label "Living" uses living\n  }\n  level 2 {\n    room id=bedroom at (0,0) size 4000x3000 label "Bedroom" uses bedroom\n  }\n}\n';
+const BASEMENT = TWO.replace("level 1", "level -1").replace("level 2", "level 1");
 const NO_9 = 'error level="9" is not a storey of this plan (its levels are 1, 2)';
 const fence = (info: string, body: string) => `\`\`\`${info}\n${body}\`\`\`\n`;
 
@@ -165,7 +167,7 @@ describe("remarkArch", () => {
 describe("a fence's level", () => {
   const pages = compile(TWO).pages ?? [];
   const svgOf = (level: number) => pages.find((p) => p.level === level)?.svg ?? "";
-  type Options = { onError?: "show" | "throw"; output?: "svg" | "element" };
+  type Options = { compile?: ArchCompile; onError?: "show" | "throw"; output?: "svg" | "element" };
   const remark = (meta: string | null, value: string, options: Options & { as?: "html" | "image" }) => {
     const t: MdastNode = { type: "root", children: [{ type: "code", lang: "arch", meta, value }] };
     remarkArch({ compile, idPrefix: false, ...options })(t, { path: "a.md" });
@@ -216,8 +218,45 @@ describe("a fence's level", () => {
         expect(draw("level=9", TWO)).toBe(problem(NO_9));
         expect(draw("level=", TWO)).toBe(problem(NO_9.replace("9", "")));
         expect(draw("level=1", PLAN)).toBe(
-          problem('error level="1" is not a storey of this plan (it declares no levels)'),
+          problem('error level="1" cannot be drawn: the compiler returned no separate storeys for this plan'),
         );
+      });
+
+      it("draws a storey below ground", () => {
+        const basement = compile(BASEMENT).pages ?? [];
+        expect(basement.map((p) => p.level)).toEqual([-1, 1]);
+        expect(basement[0]?.svg).not.toBe(basement[1]?.svg);
+        expect(draw("level=-1", BASEMENT)).toBe(drawn(basement[0]?.svg ?? ""));
+        expect(draw("level=1", BASEMENT)).toBe(drawn(basement[1]?.svg ?? ""));
+      });
+
+      it("does not say a plan has no levels when compile passed no pages on", () => {
+        const noPages = (source: string) => {
+          const { svg, diagnostics } = compile(source);
+          return { svg, diagnostics };
+        };
+        expect(draw("level=2", TWO, { compile: noPages })).toBe(
+          problem('error level="2" cannot be drawn: the compiler returned no separate storeys for this plan'),
+        );
+        expect(draw(null, TWO, { compile: noPages })).toBe(drawn(svgOf(1)));
+      });
+
+      it("reads no level= out of a quoted value or a bracketed title with spaces", () => {
+        const titles = [
+          'title="Plan, level=2 of 3"',
+          "title='Plan, level=2 of 3'",
+          "[Upper floor level=2]",
+          "{1}[a level=2 b]",
+        ];
+        for (const title of titles) {
+          expect(draw(title, TWO), title).toBe(drawn(svgOf(1)));
+          expect(draw(`${title} level=2`, TWO), title).toBe(drawn(svgOf(2)));
+          expect(draw(`level=2 ${title}`, TWO), title).toBe(drawn(svgOf(2)));
+        }
+        // An apostrophe or a bracket that nothing closes hides no level.
+        for (const meta of ["Bob's level=2 Ann's", "[open level=2", "'open level=2", "[plan] level=2"]) {
+          expect(draw(meta, TWO), meta).toBe(drawn(svgOf(2)));
+        }
       });
 
       it("shows the plan's own errors first", () => {
@@ -264,6 +303,14 @@ describe("a fence's level", () => {
   it("leaves `static level=2` as code", () => {
     const src = fence("arch static level=2", TWO);
     expect(new MarkdownIt().use(archMarkdownIt, { compile }).render(src)).toBe(new MarkdownIt().render(src));
+    for (const as of ["html", "image"] as const) {
+      expect(remark("static level=2", TWO, { as })).toEqual({
+        type: "code",
+        lang: "arch",
+        meta: "static level=2",
+        value: TWO,
+      });
+    }
   });
 });
 

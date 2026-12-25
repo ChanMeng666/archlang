@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `@chanmeng666/archlang-markdown`: ` ```arch level=2 ` draws that storey of the plan, as the `level` attribute of `<arch-plan>` does, in both plugins and with `output: "element"` (card RM9.550). A level the plan does not declare shows a line that lists its levels, or fails the build with `onError: "throw"`. Without `level` a plan with several storeys still draws its lowest one, which the README now says.
+- `@chanmeng666/archlang-markdown`: ` ```arch level=2 ` draws that storey of the plan, as the `level` attribute of `<arch-plan>` does, in both plugins and with `output: "element"` (card RM9.550). A level the plan does not declare shows a line that lists its levels; when the plugin compiles the plan itself, `onError: "throw"` fails the build instead. Without `level` a plan with several storeys still draws its lowest one, which the README now says.
 
 ### Changed
 

@@ -146,10 +146,18 @@ export function scoped(svg: string, fence: ArchFence, options: ArchRenderOptions
 /**
  * The storey a fence asks for (```arch level=2 → "2"), as text like the `level` attribute of
  * `<arch-plan>`; quotes around it are dropped. `undefined` when it names none. The first one counts,
- * as with a repeated HTML attribute.
+ * as with a repeated HTML attribute. A quoted value or a `[…]` title with a space in it is another
+ * tool's text, not options, so a `level=` inside one is not read.
  */
 export function levelOf(flags: readonly string[]): string | undefined {
-  const flag = flags.find((f) => f.startsWith("level="));
+  const flag = flags
+    .join(" ")
+    // No nested quantifier, and a `[` ends the search from the one before it, so this stays linear.
+    .replace(/(^|[\s=])("[^"]*"|'[^']*')|\[[^[\]]*\]/g, (text, before?: string, quoted?: string) =>
+      /\s/.test(quoted ?? text) ? (before ?? "") : text,
+    )
+    .split(/\s+/)
+    .find((f) => f.startsWith("level="));
   return flag?.slice("level=".length).replace(/^(["'])(.*)\1$/, "$2");
 }
 
@@ -175,8 +183,12 @@ export function drawFence(
   const pages = result.pages ?? [];
   const page = pages.find((p) => String(p.level) === level);
   if (page) return { svg: page.svg };
-  const has = pages.length > 0 ? `its levels are ${pages.map((p) => p.level).join(", ")}` : "it declares no levels";
-  const missing = { severity: "error", message: `level="${level}" is not a storey of this plan (${has})` };
+  // Without `pages`, a plan with no levels and a `compile` that does not pass them on look the same.
+  const message =
+    pages.length > 0
+      ? `level="${level}" is not a storey of this plan (its levels are ${pages.map((p) => p.level).join(", ")})`
+      : `level="${level}" cannot be drawn: the compiler returned no separate storeys for this plan`;
+  const missing = { severity: "error", message };
   const problems = formatDiagnostics(fence.source, [missing]);
   if (onError !== "throw") return { problems };
   throw new ArchFenceError(`an arch block${where} cannot be drawn:\n${problems.join("\n")}`, [missing]);
