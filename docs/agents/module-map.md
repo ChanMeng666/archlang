@@ -361,7 +361,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `actions-path.ts` | A build entry, not a package export (card 3.18), the third of the playground's four (after `src/compile-path.ts` and `src/first-use-path.ts`, before `src/lint-path.ts`): the core values the header actions run only when a button is pressed… | none |
 | `analysis-steps.ts` | The steps analysis outside a resolution spends under meters of its own: room adjacency in `describe()` (`meteredAdjacency`, `src/describe/adjacency.ts`) runs under a fresh step meter per storey and reports what that meter counted here, as… | none |
-| `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | charges the step meter |
+| `analyze.ts` | Shared semantic-analysis layer for the agent-facing tools. | none |
 | `any-catalog-fix.ts` | The catalogued remediation for any catalogue code (card NR.10): {@link catalogFix}'s table, the codes `compile()` raises, then the intent violations' (`E_INTENT_*`, which only `validateIntent` raises). The two generated tables are… | none |
 | `ast.ts` | Abstract syntax tree for an ArchLang `plan`. All distances are in millimetres. | none |
 | `attach.ts` | Opening attachment (`door\|window\|opening … on <wall> at <pos>`). | charges the step meter |
@@ -568,6 +568,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `door-pairs.ts` | A pair of door leaves written by hand is one doorway (RM1.3c, ruling RM-D137): two hinged `door`s on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared latch jamb. A person passes through it as… | none |
 | `dormer-at-wing.ts` | Where a wall dormer of the main roof ends under, crosses or stands in the part of that roof a wing takes away (card RM9.461): three planes over one floor, and the highest of them is the roof. {@link dormersAtWings} works out, for one face… | none |
 | `dwelling.ts` | Does the plan read as a dwelling? (plan-soundness PS2.18.) | none |
+| `egress-walk.ts` | The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay out of `analyze.ts`, which… | charges the step meter |
 | `egress.ts` | EGRESS FACTS: `describe(src, { facts: ["egress"] })`. Opt-in (card RM1.2b, backlog M.16). | charges the step meter |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
 | `face-cover.ts` | How much of a walled face its rooms cover, for `lint()`. Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this. | none |

@@ -51,7 +51,8 @@
  * so the fact does not change when the plan is turned or mirrored.
  */
 
-import { type AccessEdge, type EgressEnd, egressWalk, roomUses } from "../analyze.js";
+import { type AccessEdge, roomUses } from "../analyze.js";
+import { type EgressEnd, egressWalk } from "./egress-walk.js";
 import type { UseKind } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { wallFaces } from "./wall-faces.js";

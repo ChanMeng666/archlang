@@ -30,7 +30,6 @@ import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
   buildDoorAccessGraph,
-  closedAlongEdge,
   storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
@@ -47,6 +46,7 @@ import {
   buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";
 import { wetRoomsOnlyViaBedroom } from "./analyze/fixture-clearance.js";
 import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";

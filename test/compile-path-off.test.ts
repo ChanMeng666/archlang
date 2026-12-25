@@ -86,6 +86,7 @@ describe("RM9.500: files no drawing reads are off the compile path", () => {
 const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/analyze/building-outlines.ts", "src/analyze/gross-area.ts"],
   ["src/analyze/connector-checks.ts", "src/analyze/connector-facts.ts"],
+  ["src/analyze/egress-walk.ts", "src/analyze.ts"],
   ["src/analyze/room-kind-checks.ts", "src/analyze/room-kinds.ts"],
   ["src/analyze/face-cover.ts", "src/analyze/wall-faces.ts"],
   ["src/analyze/room-bottlenecks.ts", "src/analyze/circulation.ts"],

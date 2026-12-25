@@ -44,9 +44,9 @@ import {
   roomUses,
   storeyWalkDigraph,
   storeyGroundOf,
-  closedAlongEdge,
   groundName,
 } from "../../analyze.js";
+import { closedAlongEdge } from "../../analyze/egress-walk.js";
 import { connectorFacePath } from "../../analyze/connector-checks.js";
 import { roomsAdjacent } from "../../analyze/room-kinds.js";
 import { wetRoomsOnlyViaBedroom } from "../../analyze/fixture-clearance.js";
