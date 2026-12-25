@@ -1,7 +1,7 @@
 /**
  * The way out of a storey (`describe({ facts: ["egress"] })`, card RM1.2b), and where a new door on a
  * room's edge would open onto closed ground. Neither a drawing nor the default summary reads either, so they stay
- * out of `analyze.ts`, which both load whole (`test/compile-path-off.test.ts`).
+ * out of `analyze.ts`, which both load whole (`test/compile-path-off.test.ts`). Pure; charges the step meter.
  */
 import type { StoreyGround } from "./ground-walk.js";
 import { type RoomBox, pointInRoomBox, roomBox } from "./rooms.js";
