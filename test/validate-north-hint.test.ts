@@ -9,7 +9,7 @@
  * carries it for as long as it is outstanding, and the stage is not clean until it is answered.
  */
 
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -43,6 +43,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }));
 type Out = {
   ok: boolean;
   summary: string;
+  diagnostics: { code: string }[];
   next: { tier: string; code: string | null; message: string; hint?: string } | null;
   at_stage?: { clean: boolean };
 };
@@ -106,6 +107,34 @@ describe("validate --stage drafting: the north hint", () => {
     const told = run([file("taste-told.arch", studio("north up")), "--stage", "drafting", "--taste", "generic"]).out;
     expect(told.next?.tier).toBe("taste");
     expect(told.at_stage?.clean).toBe(true);
+  });
+
+  it("ranks above W_GRID_SNAPPED, the other `info` item: the snap is next only once north is written (RM1.2e)", () => {
+    const snapped = (north: string | null): string =>
+      studio(north).replace("units mm\n", "units mm\n  grid 100\n").replace("size 8000x5000", "size 4050x3000");
+    const f = file("snapped.arch", snapped(null));
+    for (const taste of [[], ["--taste", "generic"]]) {
+      const { exit, out } = run([f, "--stage", "drafting", ...taste]);
+      expect(exit).toBe(0);
+      expect(out.diagnostics.map((d) => d.code)).toContain("W_GRID_SNAPPED");
+      expect([out.next?.tier, out.next?.code, out.next?.message]).toEqual(["info", null, MESSAGE]);
+      expect(out.at_stage?.clean).toBe(false);
+    }
+    // Without the drafting stage, or with `north` written, the snap is the one `info` item.
+    expect(run([f]).out.next?.code).toBe("W_GRID_SNAPPED");
+    const told = run([file("snapped-north.arch", snapped("north up")), "--stage", "drafting"]).out;
+    expect([told.next?.tier, told.next?.code]).toEqual(["info", "W_GRID_SNAPPED"]);
+  });
+
+  it("the docs' table lists the north hint, `taste` and W_GRID_SNAPPED in the order they rank (RM1.2e)", () => {
+    const rows = readFileSync("docs/analysis.md", "utf8")
+      .split("\n")
+      .filter((l) => /^\| `(error|warning|validity|drafting|intent|profile|taste|info)` \|/.test(l));
+    const at = (s: string): number => rows.findIndex((l) => l.includes(s));
+    expect(rows).toHaveLength(9);
+    expect([at("| `profile` |"), at("the north hint"), at("| `taste` |"), at("`W_GRID_SNAPPED`")]).toEqual([
+      5, 6, 7, 8,
+    ]);
   });
 
   it("a --graph mismatch (intent tier, it gates) ranks above it; a matching graph leaves the hint", () => {
