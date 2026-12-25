@@ -70,7 +70,7 @@ import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs";
 import { availableParallelism, tmpdir } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -100,7 +100,9 @@ const ONLY = process.argv.includes("--only");
 process.on("exit", (code) => writeSync(1, `check:quick${ONLY ? " --only" : ""} EXIT=${code}\n`));
 
 // fileURLToPath decodes %20 etc., so a checkout under a path with spaces resolves correctly.
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+// The long form: a Windows path can hold an 8.3 short name (`C:\Users\RUNNER~1`), and Vite loads no file from a path
+// with a `~` in it, so vitest started there reports every test file as missing.
+const ROOT = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), ".."));
 const argv = process.argv.slice(2);
 const flag = (name) => argv.includes(name);
 const opt = (name, dflt) => {

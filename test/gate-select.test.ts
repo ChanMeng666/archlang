@@ -614,7 +614,9 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
 
 describe("check-quick.mjs --only under the real vitest (RM9.573)", () => {
   it("runs the file you named and not one whose path holds its path; a file it did not foresee is an error", () => {
-    const dir = mkdtempSync(join(tmpdir(), "check-quick-only-real-"));
+    // `given` is the path the system hands out, on a Windows runner with an 8.3 short name in it (`RUNNER~1`).
+    const given = mkdtempSync(join(tmpdir(), "check-quick-only-real-"));
+    const dir = realpathSync.native(given);
     try {
       copyGate(dir);
       symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
@@ -637,18 +639,23 @@ describe("check-quick.mjs --only under the real vitest (RM9.573)", () => {
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
       );
-      const only = (...files: string[]) => {
-        const r = spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), "--only", ...files], {
-          cwd: dir,
+      const onlyIn = (root: string, ...files: string[]) => {
+        const r = spawnSync(process.execPath, [join(root, "scripts", "check-quick.mjs"), "--only", ...files], {
+          cwd: root,
           encoding: "utf8",
           env: { ...env, NO_COLOR: "1" },
         });
         return { status: r.status, out: r.stdout + r.stderr };
       };
+      const only = (...files: string[]) => onlyIn(dir, ...files);
       const one = only("test/roof.test.ts");
       expect(one.status, one.out).toBe(0);
       expect(one.out).toMatch(/Test Files {2}1 passed \(1\)/);
       expect(one.out).not.toContain("packages/x/test/");
+      // Vite loads nothing from a Windows path with a `~`, so the script must take the long form of its own root.
+      const short = onlyIn(given, "test/roof.test.ts");
+      expect(short.status, short.out).toBe(0);
+      expect(short.out).toMatch(/Test Files {2}1 passed \(1\)/);
       const both = only("test/roof.test.ts", "packages/x/test/roof.test.ts");
       expect(both.status, both.out).toBe(0);
       expect(both.out).toMatch(/Test Files {2}2 passed \(2\)/);
