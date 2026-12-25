@@ -71,6 +71,13 @@ export const OPENINGS_ENTRIES = defineEntries({
     "level 1 height 3000 clear 2400 { }\n  level 2 slab 300 { }   # warning: 3000 - 300 = 2700",
     "level 1 height 3000 clear 2700 { }\n  level 2 slab 300 { }   # fixed: 3000 - 300 = 2700",
   ),
+  W_STOREY_TOO_LOW: w(
+    "A storey's written height is too low for its clear height or for the slab above.",
+    "A storey's `height` runs from its floor to the floor above, so it holds both the clear height and the `slab` the storey above writes. It is reported when that `slab` is as deep as the `height` or deeper, or when the storey's own `clear` is more than its `height` and no slab above gives a value to compare (`W_CLEAR_HEIGHT_MISMATCH` does that). A storey that writes no `height` is not judged. Nothing is changed: `describe()` reports what was written.",
+    "Raise the `height`, or lower the `slab` of the storey above or the `clear`, whichever number is wrong.",
+    "level 1 height 300 { }\n  level 2 slab 320 { }   # warning: the slab above is deeper than the storey",
+    "level 1 height 3000 { }\n  level 2 slab 320 { }   # fixed: 2680 clear",
+  ),
   E_SILL_ABOVE_HEAD: e(
     "A window's sill sits at or above its head.",
     "A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two is wrong is for the author to say.",
