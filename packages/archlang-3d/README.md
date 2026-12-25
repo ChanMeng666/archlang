@@ -134,6 +134,13 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
+In a plan that writes no roof at all, that roof is open over a courtyard or a walled garden: an area between the walls
+with no `room`, where an `outdoor` surface lies mostly in it or covers half of it, or where a wall lower than the house
+that goes round no room, or a `garden` wall, closes it off. The walls out there, and a low wing wall, carry none of it.
+An `outdoor balcony` opens nothing, nor does a surface under half of a room or more, which is the plot's ground. A yard
+behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. `assumptions` lists what is
+open (`roof-open-to-sky`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m²), and where it could not be
+told (`roof-open-to-sky-unresolved`).
 It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
 `roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without

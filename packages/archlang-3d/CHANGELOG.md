@@ -12,6 +12,11 @@
   (`roof-chimney-closed`).
 - The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
   chimney no longer lifts it to the storey height (card RM9.326).
+- In a plan that writes no roof, the flat roof the preview assumes no longer covers a courtyard, a walled garden or a
+  roof terrace, nor the walls round one, nor a low wing wall (card RM9.547). An area between the walls is open where an
+  `outdoor` surface other than a `balcony` lies there and no `room` does, and where a wall lower than the house that
+  goes round no room closes it off. `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the
+  plan names no room there (`roof-over-no-room`). A plan that writes a roof keeps its mesh, byte for byte.
 
 ## [0.15.0] - 2026-12-25
 

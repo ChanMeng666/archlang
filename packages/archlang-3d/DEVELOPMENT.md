@@ -99,7 +99,10 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   passes. The core carries
   each roof onto an attic as declared, the preview as joined; where the wing is not carried up too, the main
   roof's declared planes go with it, `Level.carried[].planes`). The top storey
-  gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
+  gets a flat slab on its wall footprint if it has no roof over it. That footprint is the walls' outer ring, filled, so
+  `openAir` (`mesh/open-air.ts`, card RM9.547) first takes out the yards and gardens in it, and the walls that run along
+  no roofed area. A plan with nothing open keeps the footprint as it is, corner for corner, and so does one that writes
+  a roof on any storey. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). When at least one roof has planes and
   all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
   outside the planes and above walls that retain storey height. It subtracts the bands of those
   walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
