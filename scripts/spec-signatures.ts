@@ -6,7 +6,8 @@
  *   `STATEMENT_GRAMMAR` in `scripts/gen-llm-spec.ts`, whose value lists come from `src/`), a clause
  *   in square brackets being optional; `<placement as door>` is replaced with the door line's
  *   placement, and a second form is the line's own `OR …:` form;
- * - which door and window kinds take a clause from `DOOR_KIND_CLAUSES` and `WINDOW_KIND_HINGED`;
+ * - which door and window kinds take a clause from `DOOR_KIND_CLAUSES`, `DOOR_SLIDE_BOTH_KINDS` and
+ *   `WINDOW_KIND_HINGED`;
  * - the free clause order from `ORDER_FREE_STATEMENTS`;
  * - the codes from the topic table's code map and the codes the grammar line names;
  * - the wrong and right snippets from the error catalogue (only the code is stored).
@@ -16,7 +17,7 @@
  */
 import { ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { DOOR_KIND_CLAUSES, DOOR_KINDS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../src/grammar/tokens.js";
+import { type DoorClauseName, DOOR_KIND_CLAUSES, DOOR_KINDS, DOOR_SLIDE_BOTH_KINDS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import type { SignatureForm, SignatureParam, SpecSignature } from "../src/spec-slice.js";
 
 /** The statements with a signature: openings, furniture, and stairs with the storeys they join. */
@@ -90,11 +91,13 @@ export function readForm(usage: string): SignatureParam[] {
 }
 
 /** The kinds that take `clause` on `topic`, where a table in `src/grammar/tokens.ts` says. */
-function kindsOf(topic: string, clause: string): string[] | undefined {
-  if (topic === "door" && Object.hasOwn(DOOR_KIND_CLAUSES.hinged, clause))
-    return DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][clause as keyof (typeof DOOR_KIND_CLAUSES)["hinged"]]);
-  if (topic === "window" && clause === "hinge") return WINDOW_KINDS.filter((k) => WINDOW_KIND_HINGED[k]);
-  return undefined;
+function kindsOf(topic: string, clause: string): Pick<SignatureParam, "kinds" | "value_kinds"> {
+  if (topic === "door" && Object.hasOwn(DOOR_KIND_CLAUSES.hinged, clause)) {
+    const kinds = DOOR_KINDS.filter((k) => DOOR_KIND_CLAUSES[k][clause as DoorClauseName]);
+    return clause === "slide" ? { kinds, value_kinds: { both: DOOR_SLIDE_BOTH_KINDS } } : { kinds };
+  }
+  if (topic === "window" && clause === "hinge") return { kinds: WINDOW_KINDS.filter((k) => WINDOW_KIND_HINGED[k]) };
+  return {};
 }
 
 /** Each {@link SIGNATURE_TOPICS} statement's signature, from the grammar lines and the code map. */
@@ -132,11 +135,7 @@ export function buildSignatures(
     const forms = usages.map(
       (u): SignatureForm => ({
         usage: u,
-        params: readForm(u).map((p) => {
-          const kinds = kindsOf(topic, p.name);
-          return kinds === undefined ? p : { ...p, kinds };
-        }),
-      }),
+        params: readForm(u).map((p) => ({ ...p, ...kindsOf(topic, p.name) })),
     );
 
     const named = new Set(usages.flatMap((u) => u.match(/[a-z]+(?=Id>|\.edge>|>| <id)/g) ?? []));

@@ -47,6 +47,8 @@ export interface SignatureParam {
   required: boolean;
   /** The kind words that take it, where only some do; with any other kind it is refused. */
   kinds?: readonly string[];
+  /** A value of `syntax` that fewer kinds take than the clause does, with those kinds. */
+  value_kinds?: Readonly<Record<string, readonly string[]>>;
 }
 
 /** One way to write a statement. */

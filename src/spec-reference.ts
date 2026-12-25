@@ -177,7 +177,8 @@ export function renderSignature(topic: string, s: TopicSignature): string {
     lines.push(`${topic}, ${s.forms.length > 1 ? `form ${i + 1} of ${s.forms.length}` : "clause by clause"}:`);
     const wide = Math.max(...form.params.map((p) => p.name.length));
     for (const p of form.params) {
-      const kinds = p.kinds ? `   (only ${p.kinds.join(", ")})` : "";
+      const values = Object.entries(p.value_kinds ?? {}).map(([v, ks]) => `; ${v} only ${ks.join(", ")}`);
+      const kinds = p.kinds ? `   (only ${p.kinds.join(", ")}${values.join("")})` : "";
       lines.push(`  ${p.required ? "required" : "optional"}  ${p.name.padEnd(wide)}  ${p.syntax}${kinds}`.trimEnd());
     }
   }

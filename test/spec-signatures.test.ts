@@ -5,7 +5,7 @@
  * - Drift: the committed table is what `gen:spec` renders, and every form is on the spec's own line.
  * - Truth: statements built from a signature compile. Each placement works; leaving out a clause it
  *   calls required is an error, and adding one it calls optional, with each value it lists, is not; a
- *   clause limited to some kinds is refused on every other kind and on none of its own.
+ *   clause or value limited to some kinds is refused on every other kind and on none of its own.
  * - The example raises its code and the corrected one does not; every code is catalogued.
  * - A covered topic carries its signature through `lookupReference` and both CLI outputs, below the
  *   spec's own text, which is unchanged; any other topic carries none.
@@ -134,7 +134,7 @@ describe("the generated signatures", () => {
 
   it("every form is on the spec's line, a shared placement written out", () => {
     for (const [, topic, form] of FORMS) {
-      const line = SPEC.split("\n").find((l) => l.startsWith(`${topic} `))!;
+      const line = SPEC.split("\n").find((l) => l.startsWith(`${topic} [`) || l.startsWith(`${topic} <`))!;
       const placement = form.params.find((p) => p.name === "placement")?.syntax ?? "";
       const shared = /<placement as door(?:, no between)?>/.exec(line)?.[0];
       expect(line, form.usage).toContain(shared ? form.usage.replace(`(${placement})`, shared) : form.usage);
@@ -191,7 +191,7 @@ describe("a statement built from its signature", () => {
       for (const v of values(topic, p)) {
         const s = statement(topic, form, (q) => {
           if (q === p) return v;
-          if (q.name === "kind" && p.kinds) return p.kinds[0];
+          if (q.name === "kind" && p.kinds) return (p.value_kinds?.[v] ?? p.kinds)[0];
           // A landing door stands on the wall beside the landing; a bed facing the table needs its long side turned.
           if (q.name === "placement" && p.name === "on") return "on n at 1000";
           if (q.name === "size" && v.startsWith("facing")) return "2000x1500";
@@ -207,13 +207,12 @@ describe("a statement built from its signature", () => {
     const limited = form.params.filter((p) => p.kinds);
     expect(limited.map((p) => p.name)).toEqual(topic === "door" ? ["hinge", "swing", "slide", "open"] : ["hinge"]);
     for (const p of limited)
-      for (const kind of kinds) {
-        const s = statement(topic, form, (q) =>
-          q.name === "kind" ? kind : q === p ? values(topic, p)[0] : first(topic)(q),
-        );
-        const refused = errors(s, topic).some((e) => e.startsWith(`E_${topic.toUpperCase()}_KIND_CLAUSE`));
-        expect(refused, s).toBe(!p.kinds!.includes(kind));
-      }
+      for (const kind of kinds)
+        for (const v of values(topic, p)) {
+          const s = statement(topic, form, (q) => (q.name === "kind" ? kind : q === p ? v : first(topic)(q)));
+          const refused = errors(s, topic).some((e) => e.startsWith(`E_${topic.toUpperCase()}_KIND_CLAUSE`));
+          expect(refused, s).toBe(!(p.value_kinds?.[v] ?? p.kinds!).includes(kind));
+        }
   });
 });
 
