@@ -108,15 +108,23 @@ export const dimSwapped = (dm: DimLike): DimLike => ({ from: dm.to, to: dm.from,
 /** Margin (mm) the drawn line must clear the room-extents box by to count as outside. */
 const DIM_INSIDE_EPS = 1;
 
-/** Does this dimension's drawn LINE (not its witness lines) read inside `box`,
- *  the room extents of the building it annotates? */
-export function dimReadsInside(dm: DimLike, box: Bounds): boolean {
+/** The building a dimension annotates: the box of its room extents, and whether a point stands on a
+ *  room's floor or in a wall. The box alone also holds the notch of an L-shaped house and a courtyard. */
+export interface DimBuilding {
+  box: Bounds;
+  holds(p: Point): boolean;
+}
+
+/** Does this dimension's drawn LINE (not its witness lines) read inside the building it annotates:
+ *  its middle past the box's edges, and on a floor or in a wall? */
+export function dimReadsInside(dm: DimLike, { box, holds }: DimBuilding): boolean {
   const p = dimLineMid(dm);
   return (
     p.x > box.minX + DIM_INSIDE_EPS &&
     p.x < box.maxX - DIM_INSIDE_EPS &&
     p.y > box.minY + DIM_INSIDE_EPS &&
-    p.y < box.maxY - DIM_INSIDE_EPS
+    p.y < box.maxY - DIM_INSIDE_EPS &&
+    holds(p)
   );
 }
 
