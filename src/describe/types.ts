@@ -425,7 +425,8 @@ export interface VerticalSummary {
   landings?: StairLandingSummary[];
   /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
    *  climbing turns: the net of
-   *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
+   *  {@link StairLandingSummary.turn}, so two right turns read `half`, three read `right` and four, a full
+   *  round, `none`. A block stair only. */
   turn?: StairTurn;
 }
 

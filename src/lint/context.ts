@@ -37,6 +37,7 @@ import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
+import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
@@ -95,6 +96,8 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /** This is the highest storey of a multi-storey plan: no storey stands above it. */
+  topStorey?: true;
   /** The storey a `datum level` should name: a storey lies below level 0, and the plan writes no `datum level`
    *  (`storeyOverBasement`, `src/terrain.ts`). */
   datumLevelMissing?: number;
@@ -194,18 +197,6 @@ export interface RoofsAbove {
    * past it.
    */
   stairs: (arrivals: readonly StairArrival[]) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
-}
-
-/** One neighbouring stop of a shaft: the storey and the run as drawn there. */
-export interface ShaftStop {
-  level: number;
-  run: RVertical;
-}
-
-/** A run's neighbouring stops ({@link BuildingContext.shaftNeighbours}). */
-export interface ShaftNeighbours {
-  below?: ShaftStop;
-  above?: ShaftStop;
 }
 
 export const NO_BUILDING: BuildingContext = {

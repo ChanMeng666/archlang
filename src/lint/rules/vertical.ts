@@ -17,8 +17,17 @@
  */
 
 import type { Diagnostic } from "../../diagnostics.js";
-import { boardedFlight, isBlockStair, runAxis, verticalRect as rect } from "../../vertical.js";
+import { oppositeSide, type Side } from "../../algebra/d4.js";
+import {
+  boardedFlight,
+  isBlockStair,
+  runAxis,
+  type RVertical,
+  tailEdge,
+  verticalRect as rect,
+} from "../../vertical.js";
 import { blockDiffers } from "../block-stair-match.js";
+import { endsHere, type ShaftNeighbours } from "../shaft-neighbours.js";
 import { mm } from "../measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -58,11 +67,23 @@ export const stairUnmatched: LintRule = {
   },
 };
 
+/** The hint of a stop whose statement also draws another stop: its `dir` cannot be changed on one storey alone. */
+const sharedHint = (near: ShaftNeighbours | undefined): string[] =>
+  near?.shared
+    ? [
+        "One statement draws this stair on several storeys, so an edit to it changes them all: take the stair out of the `component` they share and write it on each `level`, with one id and that storey's own `dir`.",
+      ]
+    : [];
+
 /**
  * `W_STAIR_DIR_MISMATCH` (product roadmap RM9.533): a stair whose next stop up stands on a storey above, and which this
  * storey draws `dir down`. The climb between the two is then drawn from neither: the storey it climbs from is the one
  * that writes `up`, and the checks of that climb (`W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_VOID`) read
  * only such a stop, so the plan read as sound with all three off. Reported on the lower stop, the one to rewrite.
+ *
+ * And a stair drawn `dir up` on the last stop of its shaft (RM9.568): it comes up from below, and no storey above draws
+ * it, so its `UP` arrow leads nowhere ({@link endsHere}). Whether the `dir` or the next stop is wrong only the author
+ * knows, so the hint asks. The rules of the climb leave such a stair alone: the climb they would measure is not drawn.
  *
  * An escalator is left out: a pair of them is drawn one up and one down, and a machine that carries people down is
  * `down` on both storeys. So is a storey that draws another run of the id `up`, and a next stop that is no stair
@@ -80,11 +101,31 @@ export const stairDirMismatch: LintRule = {
       if (verticals.length > 0) skip("single-storey");
       return [];
     }
+    const asked = new Set<string>();
     const climbs = new Set(verticals.flatMap((v) => (v.kind === "stair" && v.dir === "up" ? [v.id] : [])));
     const out: Diagnostic[] = [];
     for (const v of verticals) {
+      const near = building.shaftNeighbours?.get(v.id);
+      if (v.kind === "stair" && endsHere(v, near) && !asked.has(v.id)) {
+        asked.add(v.id);
+        const top = building.topStorey === true;
+        out.push({
+          severity: "warning",
+          code: "W_STAIR_DIR_MISMATCH",
+          ...at(v),
+          message: `${capFirst(stairName(v, ctx))} is drawn \`dir up\`, but ${top ? "there is no storey above" : "no storey above draws it"}: it comes up from level ${near!.below!.level}, and its \`UP\` arrow leads nowhere.`,
+          hints: [
+            `Is it \`dir down\` here? Write \`dir down\` on \`${v.id}\` on level ${ctx.ir.level} if the stair ends on this storey.`,
+            ...sharedHint(near),
+            top
+              ? `If it climbs on, to a roof terrace say, draw that as a \`level\` above, with a stop of the same id \`${v.id}\`, \`dir down\` there if it ends there.`
+              : `If it climbs on, draw its next stop, with the same id \`${v.id}\`, on the storey above, \`dir down\` there if it ends there.`,
+          ],
+        });
+        continue;
+      }
       if (v.kind !== "stair" || v.dir !== "down" || climbs.has(v.id)) continue;
-      const above = building.shaftNeighbours?.get(v.id)?.above;
+      const above = near?.above;
       if (above?.run.kind !== "stair") continue;
       climbs.add(v.id); // one finding for an id drawn twice
       out.push({
@@ -94,6 +135,7 @@ export const stairDirMismatch: LintRule = {
         message: `${capFirst(stairName(v, ctx))} is drawn \`dir down\`, but its next stop is above it, on level ${above.level}: no storey draws the climb between the two, so nothing checks how steep it is or that the floor above opens over it.`,
         hints: [
           `Write \`dir up\` on \`${v.id}\` on level ${ctx.ir.level}, the storey this climb starts from; the top storey of a stair is the one that writes \`dir down\`.`,
+          ...sharedHint(near),
         ],
       });
     }
@@ -116,6 +158,10 @@ export const stairDirMismatch: LintRule = {
  * and its two footprints must overlap by at least half of the smaller one. Half is this
  * programme's threshold, not a code's: it catches a run drawn in another place or turned, and
  * leaves a footprint redrawn a little longer or shifted by a wall's thickness.
+ *
+ * Two stops that draw one climb, `up` below and `down` here, must also climb it toward the same end of that footprint
+ * (RM9.568): a component mirrored or turned on one storey alone keeps the footprint and swaps its ends. A stop that
+ * goes on `up` draws the next climb, which may well run the other way.
  *
  * **A block stair is the same block on both stops:** the same pieces in the same climbing order,
  * each where the other is, at the same width, because the author copies the block and changes only
@@ -159,6 +205,7 @@ export const shaftFootprintMismatch: LintRule = {
       const lift = v.kind === "elevator" || below.run.kind === "elevator";
       let why: string | null = null;
       let hint: string | null = null;
+      let defect = `does not stand over the run it continues from level ${below.level}`;
       if (v.kind !== below.run.kind) why = `it is drawn as ${word(below.run.kind)} there and ${word(v.kind)} here`;
       else if (lift) {
         if (a.x !== b.x || a.y !== b.y || a.w !== b.w || a.h !== b.h)
@@ -173,6 +220,14 @@ export const shaftFootprintMismatch: LintRule = {
         why = "the flight runs across the page on one storey and up it on the other";
       else if (share < SHAFT_MIN_OVERLAP_SHARE)
         why = `the footprints overlap by ${pct(share)} of the smaller, under half`;
+      else {
+        const [there, here] = [headEdge(below.run), headEdge(v)];
+        if (dirOf(v) === "down" && dirOf(below.run) === "up" && there !== here) {
+          defect = `climbs the other way from the run it continues from level ${below.level}`;
+          why = `its top step is at the ${there} end of the footprint there and at the ${here} end here`;
+          hint = `Draw \`${v.id}\` the same way round on both storeys, changing only \`dir\`: where a \`place\` draws it, write the same \`mirror\` and \`rotate\` on both, and the same \`at\`, as a mirrored part stands on the other side of its \`at\``;
+        }
+      }
       if (why === null) continue;
       const name = v.kind === "elevator" ? "elevator" : v.kind === "escalator" ? "escalator" : "stair";
       const r = block ? rect(boardedFlight(v)) : a;
@@ -180,7 +235,7 @@ export const shaftFootprintMismatch: LintRule = {
         severity: "warning",
         code: "W_SHAFT_FOOTPRINT_MISMATCH",
         ...at(v),
-        message: `The ${name} ${placeAt({ x: r.x + r.w / 2, y: r.y + r.h / 2 })} on level ${ir.level} does not stand over the run it continues from level ${below.level}: ${why}.`,
+        message: `The ${name} ${placeAt({ x: r.x + r.w / 2, y: r.y + r.h / 2 })} on level ${ir.level} ${defect}: ${why}.`,
         hints: [
           `${hint ?? `Draw \`${v.id}\` with the same footprint on both storeys: on level ${below.level} it is at (${mm(b.x)},${mm(b.y)}) size ${mm(b.w)}x${mm(b.h)}, here at (${mm(a.x)},${mm(a.y)}) size ${mm(a.w)}x${mm(a.h)}`}. If they are two different runs, give them different ids.`,
         ],
@@ -189,6 +244,11 @@ export const shaftFootprintMismatch: LintRule = {
     return out;
   },
 };
+
+const dirOf = (v: RVertical): "up" | "down" | null => (v.kind === "elevator" ? null : v.dir);
+
+/** The edge of its footprint a run's high end is at: a stop coming down is boarded there. */
+const headEdge = (v: RVertical): Side => (dirOf(v) === "down" ? tailEdge(v) : oppositeSide(tailEdge(v)));
 
 const word = (k: string): string => (k === "elevator" ? "an elevator" : k === "escalator" ? "an escalator" : "a stair");
 const pct = (share: number): string => `${mm(share * 100)}%`;

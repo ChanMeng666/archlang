@@ -13,16 +13,10 @@ import { standingRoof } from "../elements/roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
-import {
-  arrivalRuns,
-  levelsEnteredFromBelow,
-  type RVertical,
-  verticalConnections,
-  verticalReach,
-  verticalsOf,
-} from "../vertical.js";
-import { type BuildingContext, NO_BUILDING, type RoofReader, type ShaftNeighbours } from "./context.js";
+import { arrivalRuns, levelsEnteredFromBelow, verticalConnections, verticalReach, verticalsOf } from "../vertical.js";
+import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
+import { shaftNeighbours } from "./shaft-neighbours.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
 
 /** One storey `lint()` folds its rules over: its resolved plan, its level (absent for a
@@ -120,30 +114,8 @@ export function buildingContexts(
     const l = levels.find((x) => x.level === n);
     return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
   });
-  // Each run's neighbouring stops (PS2.11e, PS2.15): the first run of an id per storey, as
-  // `verticalConnections` reads it; levels are ascending, so the neighbours are adjacent entries.
-  const firstRuns = levels.map((l) => {
-    const m = new Map<string, RVertical>();
-    for (const v of verticalsOf(l.ir)) if (!m.has(v.id)) m.set(v.id, v);
-    return m;
-  });
-  const neighbours = levels.map((l, i) => {
-    const m = new Map<string, ShaftNeighbours>();
-    for (const id of firstRuns[i]!.keys()) {
-      if (!peerIds.has(id)) continue;
-      const n: ShaftNeighbours = {};
-      for (let j = i - 1; j >= 0 && !n.below; j--) {
-        const run = firstRuns[j]!.get(id);
-        if (run) n.below = { level: levels[j]!.level, run };
-      }
-      for (let j = i + 1; j < levels.length && !n.above; j++) {
-        const run = firstRuns[j]!.get(id);
-        if (run) n.above = { level: levels[j]!.level, run };
-      }
-      m.set(id, n);
-    }
-    return { level: l.level, m };
-  });
+  // Each run's neighbouring stops (PS2.11e, PS2.15).
+  const neighbours = shaftNeighbours(inputs);
   const out = new Map<number, BuildingContext>();
   // One re-measure budget for the whole building, not one per storey.
   const attributionMeasures = { left: MAX_ATTRIBUTION_MEASURES, storeys: levels.length };
@@ -178,6 +150,7 @@ export function buildingContexts(
       ...(fromBelow.has(l.level) ? { enteredFromBelow: true } : {}),
       // Levels arrive ascending, so the first is the lowest.
       ...(i === 0 ? { lowestStorey: true as const } : {}),
+      ...(i === levels.length - 1 ? { topStorey: true as const } : {}),
       ...(datumLevelMissing !== undefined ? { datumLevelMissing } : {}),
       ...(i > 0 ? { roofs: () => above(i) } : {}),
       ...(i > 0 || above.stairs ? { stairRoofs: () => (above.stairs ?? above)(i) } : {}),
@@ -188,7 +161,7 @@ export function buildingContexts(
               levels.slice(0, i).every((b, j) => spend(footprintCost[j]!) && !onFootprint(p, b.ir)),
           }
         : {}),
-      shaftNeighbours: neighbours.find((x) => x.level === l.level)!.m,
+      shaftNeighbours: neighbours[i]!,
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
       connections,

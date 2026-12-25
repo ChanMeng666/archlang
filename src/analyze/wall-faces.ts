@@ -261,6 +261,8 @@ const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
 export type FaceRoom = Pick<RRoom, "id" | "at" | "size" | "poly" | "circle" | "edges"> & {
   /** Parts of a roof strip under another roof. Only the strip outside their union assigns floor. */
   except?: readonly Point[][];
+  /** It is a lift car: the gap round it in its shaft is no floor. */
+  lift?: true;
 };
 
 /**
