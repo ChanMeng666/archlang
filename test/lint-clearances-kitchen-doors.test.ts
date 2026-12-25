@@ -766,9 +766,10 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
     expect(ds.map((d) => d.message)).toEqual([
       "The island's hob in Kitchen stands under 621 mm of a 1200 mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.",
     ]);
-    // Plate x 1705–2326, the window 1400–2600: sliding the island 895 mm puts the plate past the end.
+    // Plate x 1705–2326, the window 1400–2600: sliding the island 895 mm would put the plate
+    // past the end, and 900 mm is the next step of the plan's 50 mm grid.
     expect(ds[0]!.hints![0]).toContain('"isl" stands under 621 mm of window "w_k"');
-    expect(ds[0]!.hints![0]).toContain("slide it 895 mm along the wall past the window's end");
+    expect(ds[0]!.hints![0]).toContain("slide it 900 mm along the wall past the window's end");
   });
 
   it("W_HOB_UNDER_WINDOW: the same island with its plate clear of the window is silent", () => {
@@ -810,10 +811,10 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
     expect(over.map((d) => d.message)).toEqual([
       "The island in Kitchen stands against 1200 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",
     ]);
-    // The low unit's slide clears the outline (1200 mm), not just the plate (the hob rule's 895 mm).
+    // The low unit's slide clears the outline (1200 mm), not just the plate (the hob rule's 900 mm).
     expect(over[0]!.hints![0]).toContain("slide it 1200 mm along the wall past the window's end");
-    // Slid only the hob rule's 895 mm, the plate is clear and the outline still stands against 300 mm.
-    const slid = kitchen(ISLAND_AT_WINDOW.replace("(1400,100)", "(2295,100)") + " in r_k", FLOOR);
+    // Slid only the hob rule's 900 mm, the plate is clear and the outline still stands against 300 mm.
+    const slid = kitchen(ISLAND_AT_WINDOW.replace("(1400,100)", "(2300,100)") + " in r_k", FLOOR);
     expect(of(slid, HU)).toEqual([]);
     expect(of(slid, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
       "The island in Kitchen stands against 300 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",

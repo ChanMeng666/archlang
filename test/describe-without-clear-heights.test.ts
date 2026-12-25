@@ -1,11 +1,11 @@
 /**
  * `describeWithoutClearHeights` (`src/describe.ts`), the `describe` the playground's compiler chunk
  * serves: `describe()` without the readers of its opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`,
- * `woflv` and `walls` facts and of net floor rings.
+ * `woflv`, `walls`, `provenance` and `egress` facts and of net floor rings.
  *
  * Held here: over every example, single and multi storey, and over broken plans, its summary is the
  * public `describe()`'s byte for byte, with no `facts` and with every fact it can read; and asked for
- * one of the seven facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
+ * one of the eleven facts it cannot read, or for the rings, it is refused by type and throws a `RangeError` that
  * names it, whatever the source, where the public `describe()` answers. That its import graph holds neither
  * reader is `test/compile-path-intent.test.ts`.
  */
@@ -27,6 +27,8 @@ const HANDED_IN = [
   "headroom",
   "woflv",
   "walls",
+  "provenance",
+  "egress",
 ] as const satisfies readonly DescribeFact[];
 type HandedIn = (typeof HANDED_IN)[number];
 const REST = DESCRIBE_FACTS.filter(

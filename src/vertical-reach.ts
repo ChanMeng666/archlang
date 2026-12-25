@@ -3,8 +3,10 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import type { RStair } from "./ir.js";
-import { endRun, flightsOf, runAxis, travelVector, escalatorTravels } from "./vertical.js";
-import type { RVertical, RBlockStair, StairTurn, VerticalLevelInput, VerticalConnection } from "./vertical.js";
+import { endRun, flightsOf, runAxis, travelVector } from "./vertical.js";
+import { escalatorTravels } from "./vertical-links.js";
+import type { RVertical, RBlockStair, StairTurn } from "./vertical.js";
+import type { VerticalLevelInput, VerticalConnection } from "./vertical-links.js";
 
 /** A flight's length along its run. */
 export function flightRun(f: RVertical): number {

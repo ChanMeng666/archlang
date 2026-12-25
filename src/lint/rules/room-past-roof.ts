@@ -32,7 +32,8 @@ import {
   SLIVER,
   stripUpTo as beyond,
 } from "../../analyze/carried-roof.js";
-import { area, charge, edges } from "../../analyze/charged-slabs.js";
+import { area, edges } from "../../analyze/charged-slabs.js";
+import { charge } from "../../analyze/ring-charge.js";
 import type { ExprPoint, InstanceNode, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
 import { chargeSteps, type Expr, MAX_EVAL_STEPS } from "../../expr.js";

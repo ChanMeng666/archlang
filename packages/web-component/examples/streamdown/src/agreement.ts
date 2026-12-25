@@ -579,8 +579,31 @@ interface Changed extends Omit<Layer, "of"> {
   /** What the after side calls it, and the before side. */
   name: string;
   was: string;
+  /** The id of {@link was}: a piece with no written id can have another number on each side. */
+  idWas: string;
+  /** Added, removed, or on both sides: an old number and a new one can be the same text for two pieces. */
+  on: "added" | "removed" | "both";
   detail: string;
   because?: string;
+}
+const onSides = (change: unknown): Changed["on"] => (change === "added" || change === "removed" ? change : "both");
+/**
+ * Which number each piece had before and has after, by storey, where the report's `id_deltas` says that one it
+ * did not write moved to another. Doors, windows, cased openings and furniture: the kinds whose rows are
+ * paired that way.
+ */
+function numbersOf(report: unknown) {
+  const [before, after] = [new Map<string, string>(), new Map<string, string>()];
+  const key = (storey: unknown, kind: unknown, id: unknown) => JSON.stringify([num(storey) ?? null, kind, id]);
+  for (const d of rows(at(report, "id_deltas"))) {
+    if (d.status !== "matched" || !["door", "window", "opening", "furniture"].includes(String(d.kind))) continue;
+    before.set(key(d.level, d.kind, d.after), String(d.before));
+    after.set(key(d.level, d.kind, d.before), String(d.after));
+  }
+  return {
+    before: (storey: number | undefined, kind: string, id: string) => before.get(key(storey, kind, id)) ?? id,
+    after: (storey: number | undefined, kind: string, id: string) => after.get(key(storey, kind, id)) ?? id,
+  };
 }
 /** The figures a roof or roof window row gives of both sides, or of the one that has it. */
 const FIGURES: readonly [key: string, words: string, unit: string][] = [
@@ -604,6 +627,8 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
     id: String(r.id),
     name: `${kind} ${r.id}`,
     was: `${kind} ${r.idBefore ?? r.id}`,
+    idWas: String(r.idBefore ?? r.id),
+    on: onSides(r.change),
     detail: line(`${r.change}${said.length ? ` (${said.join("; ")})` : ""}`),
     before: storey,
     after: storey,
@@ -619,9 +644,15 @@ const WHOLE_PLAN: ReadonlySet<string> = new Set(["section"]);
  */
 function changedOf(report: unknown): Changed[] {
   const own = at(at(report, "coverage"), "elements");
+  const renumbered = numbersOf(report);
   const row = (c: Record<string, unknown>, where: Omit<Layer, "of">): Changed => {
     const last = rows(c.why).at(-1);
     const name = `${c.kind} ${c.name}`;
+    const id = String(c.id);
+    const on = onSides(c.change);
+    // The name of a door, window or piece is its id. One only one side has is called what that side calls it.
+    const idWas =
+      on === "both" && where.before === where.after ? renumbered.before(where.before, String(c.kind), id) : id;
     // A long text of a `let` is in the report's `lets`, which a receipt does not carry.
     const change = String(last?.change).startsWith("changed;") ? "changed" : last?.change;
     const because = c.why_omitted
@@ -630,9 +661,11 @@ function changedOf(report: unknown): Changed[] {
     return {
       ...where,
       kind: String(c.kind),
-      id: String(c.id),
+      id,
       name,
-      was: name,
+      was: idWas === id ? name : `${c.kind} ${idWas}`,
+      idWas,
+      on,
       detail: line(c.detail),
       ...(because ? { because } : {}),
     };
@@ -1098,7 +1131,10 @@ async function differences(
   // Everything is keyed by the number the parent gives the storey: it is the after side of one report and
   // the before side of the other.
   const key = (storey: number | undefined, what: string) => JSON.stringify([storey ?? null, what]);
-  const moved = new Set(changedOf(compared.got).map((c) => key(c.before, c.was)));
+  // What the parent has is looked for among the rows of what the parent had; what it lacks, among those added.
+  const [moved, came] = [new Set<string>(), new Set<string>()];
+  for (const c of changedOf(compared.got)) (c.on === "added" ? came : moved).add(key(c.before, c.was));
+  const renumbered = numbersOf(compared.got);
   // The parent's storeys whose elements the comparison read. An older compiler does not say.
   const coverage = at(compared.got, "coverage");
   const lowest = lowestPair(compared.got);
@@ -1160,7 +1196,7 @@ async function differences(
     for (const n of all) out.push({ name: `storey ${n}`, detail, kept: inCandidate.has(n) === has });
   }
   for (const c of changedOf(apart.got)) {
-    const [a, b] = [was.get(key(c.before, c.id)), is.get(key(c.after, c.id))];
+    const [a, b] = [was.get(key(c.before, c.idWas)), is.get(key(c.after, c.id))];
     const turn = c.kind === "furniture" && a !== undefined && b !== undefined && a !== b;
     // Compared whatever storeys each side has.
     const always = c.kind.startsWith("roof") || WHOLE_PLAN.has(c.kind);
@@ -1172,10 +1208,12 @@ async function differences(
     }
     // A turned piece keeps its direction though the change resized or moved it.
     const here = lowest && c.after === lowest.before ? lowest.after : c.after;
+    const changedToo = (c.on === "removed" ? came : moved).has(key(c.after, c.name));
+    const idHere = renumbered.after(c.after, c.kind, c.id);
     out.push({
       name: line(`${c.name}${onStorey(c.storey)}`),
       detail: line(turn ? `turned ${b}°, not ${a}°` : c.detail),
-      kept: !gone && (turn && after !== undefined ? now.get(key(here, c.id)) === b : !moved.has(key(c.after, c.name))),
+      kept: !gone && (turn && after !== undefined ? now.get(key(here, idHere)) === b : !changedToo),
     });
   }
   if (gaps.size === 0) return { from, rows: out };

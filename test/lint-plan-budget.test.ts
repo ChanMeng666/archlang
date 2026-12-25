@@ -284,6 +284,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
     }
     expect([...stopped].sort()).toEqual([
       "boundary-no-wall",
+      "doorway-blocked",
       "exterior-ring-open",
       "floor-unassigned",
       "furn-clear-declared",
@@ -291,6 +292,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       "furniture-wall-collision",
       "opening-head-slope",
       "outdoor-overlaps-room",
+      "path-too-narrow",
       "roof-conflict",
       "room-past-roof",
       "stair-no-transfer",

@@ -56,7 +56,7 @@
  */
 
 import type { Point } from "../../ast.js";
-import { onFootprint } from "../../analyze.js";
+import { onFootprint } from "../../analyze/storey-walk.js";
 import { oppositeSide, type Side } from "../../algebra/d4.js";
 import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -78,13 +78,14 @@ import {
   isBlockStair,
   piecesOf,
   type RBlockStair,
-  roomOfVertical,
   runAxis,
   tailEdge,
   verticalRect,
 } from "../../vertical.js";
+import { roomOfVertical } from "../../vertical-links.js";
 import { flightRun } from "../../vertical-reach.js";
 import { writesRisers } from "../run-standing.js";
+import { barriersOf } from "../../wall-band.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingName, wallPhrase, withStorey } from "../element-phrases.js";
@@ -135,7 +136,7 @@ export const STAIR_HEADROOM_MM = 2000;
 /** How a message names a stair: by the room it stands in, else where it stands; the storey on a
  *  plan of several. Never its id (the id is in the hint). */
 export function stairName(v: RStair, ctx: LintContext): string {
-  const roomId = roomOfVertical(v, ctx.rooms);
+  const roomId = roomOfVertical(v, ctx.rooms, barriersOf(ctx.ir));
   const room = roomId === null ? undefined : ctx.rooms.find((r) => r.id === roomId);
   const f = boardedFlight(v);
   const where = room ? `in ${ctx.nameOf(room)}` : ctx.placeAt({ x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 });
@@ -315,6 +316,30 @@ const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
     .some((fl) => sectorIntersectsRect(s, inset(rectOf(fl), 1), 0))
     ? "flight"
     : null;
+
+/** How many rectangles {@link leavesSweepStair} reads for one leaf: each stair's pieces and landings. */
+export function stairReads(ctx: LintContext): number {
+  const f = storeyStairs(ctx);
+  return f === null ? 0 : f.stairs.reduce((n, sf) => n + piecesOf(sf.v).length + sf.landings.length, 0);
+}
+
+/** Would {@link swingOverStair} report door `d` hung with `leaves` over a stair that `old`, its leaves today, stay
+ *  off? For a hint of another rule, which charges {@link stairReads} first. False where the storey's stairs were
+ *  not read. */
+export function leavesSweepStair(
+  ctx: LintContext,
+  d: RDoor,
+  leaves: readonly DoorSwing[],
+  old: readonly DoorSwing[],
+): boolean {
+  const { on } = d;
+  return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
+    if (on && sf.v.id !== on.stair) return false;
+    const over = (s: DoorSwing): boolean =>
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+    return leaves.some(over) && !old.some(over);
+  });
+}
 
 /**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's

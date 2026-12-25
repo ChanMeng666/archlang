@@ -4,11 +4,17 @@
  */
 
 import { exteriorRuns } from "../analyze/gross-area.js";
-import { type OpenShellsRefused, roomsLeftOut } from "../analyze/open-shell.js";
+import { type LeftOut, type OpenShellsRefused, roomsLeftOut } from "../analyze/open-shell.js";
+import type { FaceRoom } from "../analyze/wall-faces.js";
 import type { RWall, RRoom } from "../ir.js";
 
-/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps. */
-export function roomsOutside(walls: readonly RWall[], rooms: readonly RRoom[]): readonly RRoom[] | OpenShellsRefused {
+/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps,
+ *  and whether they close round any of `ground`. */
+export function roomsOutside(
+  walls: readonly RWall[],
+  rooms: readonly RRoom[],
+  ground: readonly FaceRoom[] = [],
+): LeftOut | OpenShellsRefused {
   const read = exteriorRuns(walls);
-  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings);
+  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings, ground);
 }

@@ -193,6 +193,8 @@ function holdsOf(held: readonly RFurniture[]): (i: FurnishItem) => boolean {
  *  (Approved Document G: a basin in a space giving direct access to the WC, not one used to
  *  prepare food)? */
 function basinNextDoor(ctx: LintContext, r: RRoom, item: FurnishItem): boolean {
+  // Past the budget any room could be the next one (`openRunsStop`), so none is said to lack it.
+  if (ctx.openRunsStop) return true;
   for (const e of ctx.access().edges) {
     if (!e.between.includes(r.id)) continue;
     const other = ctx.rooms.find((x) => x.id === (e.between[0] === r.id ? e.between[1] : e.between[0]));

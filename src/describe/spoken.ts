@@ -10,7 +10,8 @@
  * So nothing that entry reaches may import this file (`test/compile-path-intent.test.ts`), and a
  * compile that is handed no {@link Spoken} writes the caption with its ids and names no figure.
  */
-import { type AccessGraph, doorFacesBalcony, EXTERIOR_NODE } from "../analyze.js";
+import { type AccessGraph, EXTERIOR_NODE } from "../analyze.js";
+import { doorFacesBalcony } from "../analyze/storey-walk.js";
 import { edgeConnector } from "../analyze/door-pairs.js";
 import type { RDoor, ROpening } from "../ir.js";
 import type { Spoken, SpokenInputs } from "./caption.js";

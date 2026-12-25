@@ -524,7 +524,8 @@ seating is arranged, not installed.
 **A `garden_gate` is a piece, not a door in a fence.** A `fence` takes no `door`, and the bare word
 `gate` is kept for a gate in a fence line, which the language defers by name. Write the fence as two
 runs with a gap between them, and stand the gate in the gap with `at` and `rotate`; its depth is the
-leaves' swing. Like every piece, it is not part of the access graph.
+leaves' swing. It is a way through on the ground: a fence drawn along its back edge is open where it
+stands, so a door onto the lawn behind is [still a way in](language-reference.md#it-is-not-a-room-and-it-obstructs-nothing).
 
 **A `pool` is an object with its coping, not a ground surface**: an `outdoor water` region is still
 the water surface it was. In the 3D preview the water is a slab at grade inside the coping, never

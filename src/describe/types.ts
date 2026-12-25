@@ -15,12 +15,15 @@ import type { Diagnostic } from "../diagnostics.js";
 import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
+import type { EgressFacts } from "../analyze/egress.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
+import type { ProvenanceFacts } from "../analyze/placement-written.js";
 import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
-import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
+import type { StairTurn, VerticalKind } from "../vertical.js";
+import type { VerticalConnection } from "../vertical-links.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
@@ -407,9 +410,10 @@ export interface VerticalSummary {
   kind: VerticalKind;
   /** `up`/`down` as declared on THIS storey; absent for an `elevator`. */
   dir?: VerticalDir;
-  /** The room whose rectangle contains the footprint's centre, or `null`; on a block stair, the
-   *  centre of the flight boarded on this storey, because that of its {@link bbox} can stand off the
-   *  stair. */
+  /** The room the run is boarded in, or `null`: for a stair the room beyond the edge it is stepped
+   *  onto (on a block stair, that of the flight boarded on this storey), never the room over the
+   *  flight's centre; for a lift or an escalator the room that holds the footprint's centre
+   *  (`roomOfVertical`, `src/vertical.ts`). */
   room: string | null;
   /** The footprint; on a block stair the bounding box of its pieces, which holds floor that is no
    *  stair (read {@link flights} and {@link landings}). */
@@ -836,7 +840,7 @@ export interface WallFact {
  * access, circulation, totals, freedom, …). So an agent reads `levels[i]` with the code it
  * already has for a whole plan — a storey IS a plan.
  */
-export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical"> {
+export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical" | "egress"> {
   /** The authored storey number (integer; 0/negative legal). */
   level: number;
   /** The storey's name (`level 1 "Ground floor"`), when the source gave one. */
@@ -1177,11 +1181,26 @@ export interface SceneSummary {
    */
   syntax?: SyntaxFacts;
   /**
+   * The building's egress graph: per room, what every route outside passes and whether a second
+   * route shares no door with the first. A whole-building fact, so it stands on the top-level
+   * summary only, never on a `levels[]` entry. Present **only when requested**
+   * (`facts: ["egress"]`). See {@link EgressFacts}.
+   */
+  egress?: EgressFacts;
+  /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.
    * Present **only when requested** (`facts: ["depends"]`). See {@link DependsFacts}.
    */
   depends?: DependsFacts;
+  /**
+   * How each element's position was written: a written number, an expression (with the names,
+   * room datums and axes it reads), a relation to another element, or derived; the loops, the
+   * component and the placed instance around its statement; and the rooms written at numbers
+   * that stand exactly where a relation would put them (`hints`). Card AF17.
+   * Present **only when requested** (`facts: ["provenance"]`). See {@link ProvenanceFacts}.
+   */
+  provenance?: ProvenanceFacts;
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear

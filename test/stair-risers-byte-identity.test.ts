@@ -23,14 +23,14 @@ import { BLOCK_STAIRS, planOf } from "./tables/block-stair-plans.js";
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
 const BASELINE: [digest: string, row: string][] = [
-  ["39f255c2f893c50f325f1bf5a9317212bb285f6ce68275850d5aef309c20bdc3", "a shaft"],
-  ["dfbebf858e05534b3e9ce9caaa809428bc16dfe390749e5d44fa4fb0369a482d", "a shaft, too few risers: the hint"],
-  ["ef95fd69728e61d669fcecd4a5dc55c5fd7727897e5bd8af9b74d187163e3e80", "a shaft, too steep: the hint"],
-  ["15f644660dcefa76a2bedf099b89037cd642ef8777aa8a4333b1c490c76073a5", "winders between the flights"],
-  ["1bb46139363f95a38feb9910b7ce474127a374f927e20712e1bd1a48f17b0447", "winders at the end"],
+  ["619d3e2c713a63a4ebe6955211d1688d7efae5aa1dcd9ef0987e54f3ca783d12", "a shaft"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 39f255c2).
+  ["374a8278981059b83cdd8fd040a68f8deaeffb89a4a4716e8aa0b6dcc2c0c2aa", "a shaft, too few risers: the hint"], // RM9.528: what lights a room, stair arrivals and slides that fit (was dfbebf85).
+  ["71f7c8dd94064111efa1ab6f68ed7c42b9fb947103650977c856541a1dc0831c", "a shaft, too steep: the hint"], // RM9.528: what lights a room, stair arrivals and slides that fit (was ef95fd69).
+  ["ed91550f13f40de3c6edb90d7499f59621ec1350c1fc10a47c05bbc17df25e12", "winders between the flights"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 15f64466).
+  ["9a00e58de716108a937222572f8d929e851092369421f8832bddc14837820a43", "winders at the end"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 1bb46139).
   // RM8.8d: the door stands 50 mm off its wall's line and now cuts the wall right through (was f3d3f933; with the cut back at the opening's own point it returns).
-  ["00bb364ebdda71ab0dad7e456095481cc21366352675b7c1d32a8f2663fb4d08", "a door on the landing"], // RM9.520: a door written 50 mm off its wall is drawn in it (was 62e35c75)
-  ["078fde7a406cb7e48405749708fccc94a6a578e3c0552ec882d40c4a146e9b4e", "furniture and a door under the flights"],
+  ["13db6337a6422a942c7db49dd76fd7b61cd6eba55952c7b7b29ff696a3c84aff", "a door on the landing"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 00bb364e). RM9.520: a door written 50 mm off its wall is drawn in it (was 62e35c75)
+  ["3e505be830b8045fc8004c270b11fb873fdb5bd45807c7580f893adb8cc5df66", "furniture and a door under the flights"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 078fde7a).
   ["ec418e55367846e3b5181830e2eb157dc72a722d32106d302d577848dc0c3ac5", "`risers` as a name"],
 ];
 
