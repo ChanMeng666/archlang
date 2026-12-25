@@ -263,7 +263,6 @@ describe("every rule that draws on the total says so when it is spent", () => {
       "outdoor-overlaps-room",
       "path-too-narrow",
       "roof-conflict",
-      "room-no-clear-path",
       "room-past-roof",
       "stair-no-transfer",
       "stair-under-roof",

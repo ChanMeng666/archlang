@@ -316,7 +316,7 @@ describe("a reach-in closet (RM9.35)", () => {
     expect(spent.skips).toContain("plan-budget");
   });
 
-  it("`W_ROOM_NO_CLEAR_PATH` asks for no way through what a closet holds", () => {
+  it("floor in a closet that no doorway leads to is still reported; a cabinet behind the solid wall is not judged", () => {
     const long = `plan "Long" {
   units mm
   wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4350) (0,4350) close }
@@ -330,23 +330,42 @@ describe("a reach-in closet (RM9.35)", () => {
 }
 `;
     const sealed = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH").length;
-    expect(sealed(long)).toBe(0);
-    // One millimetre deeper it is a room to walk into.
-    expect(sealed(long.replaceAll("4350", "4351").replace("8800x700", "8800x701").replace("400x700", "400x701"))).toBe(
-      1,
-    );
+    // A shelf the closet's whole depth, beside the door: nobody gets to the 7.4 m past it.
+    expect(sealed(long)).toBe(1);
+    // A cabinet all along the rest leaves no floor there, and that its far end is out of reach is not said.
+    const cabinet = long.replace("400x700", "7820x700");
+    expect(sealed(cabinet)).toBe(0);
+    expect(codes(cabinet)).toEqual([]);
+    // Filled from end to end.
+    expect(sealed(long.replace("(1080,3550) size 400x700", "(100,3550) size 8800x700"))).toBe(0);
   });
 
   it("a closet with a door outside is no closet", () => {
     expect(codes(closet([PIECE, EXT]))).toContain(BLOCKED);
   });
 
-  it("the depth is the ruleset's own `minPathClearWidthMm`", () => {
-    expect(codes(deep(850))).toEqual([BLOCKED, NARROW]);
-    // At 900 mm the doors themselves are too narrow to walk through, so the doorway alone is asked.
-    const wide = { ruleset: { minPathClearWidthMm: 900 } };
-    expect(codes(deep(900), wide).includes(BLOCKED!)).toBe(false);
-    expect(codes(deep(901), wide)).toContain(BLOCKED);
+  it("the depth is 700 mm whatever the ruleset, as `repair` reads it", () => {
+    const at = (n: number) => ({ ruleset: { minPathClearWidthMm: n } });
+    expect(codes(deep(701), at(1500))).toContain(BLOCKED);
+    expect(codes(deep(1500), at(1500))).toContain(BLOCKED);
+    expect(codes(deep(700), at(500))).toEqual([]);
+    expect(codes(deep(700), at(1500))).not.toContain(BLOCKED);
+  });
+
+  it("a wall lower than a door closes no closet off", () => {
+    const end = (height: string) =>
+      closet(
+        ["wall id=part", `wall id=end partition thickness 100 ${height}{ (3300,3500) (3300,4250) }\n    wall id=part`],
+        ["at (0,3500) size 4000x750", "at (0,3500) size 3300x750"],
+        ["3800x600", "3150x600"],
+        [
+          "door id=dc double at (2000",
+          'room id=nook at (3300,3500) size 700x750 label "Nook" uses hall\n    door id=dc double at (2000',
+        ],
+      );
+    expect(codes(end(""))).toEqual([]);
+    expect(codes(end("height 2100 "))).toEqual([]);
+    expect(codes(end("height 1000 "))).toContain(BLOCKED);
   });
 
   it("a flight of stairs in it makes it a way through", () => {
@@ -422,6 +441,11 @@ describe("a reach-in closet (RM9.35)", () => {
     const full = repair(deep(1800));
     expect(full.changed || full.unresolved.length > 0).toBe(true);
     expect([...hardConflicts(deep(1800))]).toHaveLength(1);
+    // Written out, not read off the closet test: 40 mm into the partition the wardrobe stands in the doorway.
+    expect([...hardConflicts(closet(["(100,3550)", "(100,3510)"]))].sort()).toEqual([
+      "doorway|1|dc|wardrobe_1",
+      "wall|1|wardrobe_1",
+    ]);
   });
 
   it("an opening blocked by a bed is offered its move, past the shelf the closet holds", () => {

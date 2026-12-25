@@ -2,25 +2,29 @@
  * **Reach-in closets** (card RM9.35): a storage room so shallow that nobody walks into it. What is kept there is
  * reached from the room its doors open off, so a wardrobe across the doorway, on the closet's side of the wall,
  * is what the closet is for, and blocks nothing. `W_DOORWAY_BLOCKED` ({@link storedBehind}), the closet's own
- * reading in `W_PATH_TOO_NARROW` ({@link walkedRound}), `W_ROOM_NO_CLEAR_PATH`, `describe --facts clearances` and
- * `repair` read the one test. The walk to any OTHER room goes round what a closet holds: emptied, a closet with two
+ * reading in `W_PATH_TOO_NARROW` ({@link walkedRound}), `describe --facts clearances` and `repair` read the one test. The walk to any OTHER room goes round what a closet holds: emptied, a closet with two
  * doors would be a way past whatever closes the room outside it. For the same reason the emptied walk enters a closet
  * and never crosses one, so it does not lead to another closet through it.
  *
  * A room is one when all of these hold:
  *
  *  1. it is a rectangle, and `storage` is its only use;
- *  2. straight walls run the whole of its four sides, on the room's edge by their centreline or a face;
+ *  2. straight walls at least a door head ({@link DOOR_HEAD}) high run the whole of its four sides, on the room's
+ *     edge by their centreline or a face;
  *  3. it has a door or cased opening, and all of them stand in the wall of one long side (no shorter than
  *     the room is deep), join it to one and the same room, and none leads outside: a closet with a way out at
  *     the back or the end is a passage;
  *  4. no stair or shaft reaches it;
- *  5. between the faces of the walls on its two long sides it is at most `minPathClearWidthMm` deep: with less
+ *  5. between the faces of the walls on its two long sides it is at most {@link REACH_MM} deep: with less
  *     floor than a walk is wide, it is not walked into even when it is empty.
  *
  * Only furniture standing wholly inside is set aside, up to the walls' faces and as far into them as
  * `W_FURNITURE_WALL_COLLISION` lets a piece stand. A column is not (it is no content of the closet), nor
  * a piece on the other side of the wall or reaching into the doorway.
+ *
+ * What is beside the doorway is not judged: a long piece that runs on behind the solid wall next to the door is taken
+ * for reached. Floor that no doorway leads to is another matter, and `W_ROOM_NO_CLEAR_PATH` reports it here as in any
+ * room, with the contents in place.
  *
  * Bounded: the test runs under a step meter of the storey's own, charged before each piece of work, and only
  * where a furnished storey has a rectangular storage room. Past it no room is a closet, every warning stays, and
@@ -32,12 +36,18 @@ import { charge } from "../analyze/charged-slabs.js";
 import { edgeIds } from "../analyze/door-pairs.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { BBox } from "../geometry/rect.js";
+import { DOOR_HEAD } from "../datum.js";
 import { rectsOverlap } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import type { LintContext } from "./context.js";
 import { WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { drawStorey, type StepStop } from "./plan-steps.js";
+import { DEFAULT_RULESET } from "./ruleset.js";
 
+/** The deepest a reach-in closet may be between its walls (mm): the default `minPathClearWidthMm`, whatever ruleset
+ *  `lint()` is given. How far a person reaches does not change with the walk a rule asks for, and `repair` reads the
+ *  default. */
+const REACH_MM = DEFAULT_RULESET.minPathClearWidthMm;
 /** How far off the room's edge a door's wall may still stand and be the wall of that side (mm). */
 const EDGE_MM = 1;
 /** Float noise on a coordinate (mm): what {@link lineKey} rounds to. */
@@ -54,13 +64,15 @@ interface Closets {
   byConnector: ReadonlyMap<string, Closet>;
   /** The pieces of furniture standing wholly in one. */
   stored: ReadonlySet<RFurniture>;
-  /** The closets, by their rooms. */
-  byRoom: ReadonlyMap<string, Closet>;
+  /** The closets' rooms, by id. */
+  rooms: ReadonlySet<string>;
+  /** Does the footprint stand wholly in one? */
+  has: (r: BBox) => boolean;
   /** The count that stopped the test. */
   stop?: StepStop;
 }
 
-const NONE: Closets = { byConnector: new Map(), stored: new Set(), byRoom: new Map() };
+const NONE: Closets = { byConnector: new Map(), stored: new Set(), rooms: new Set(), has: () => false };
 const READ = new WeakMap<LintContext, Closets>();
 
 /** Does `r` stand wholly in the closet? */
@@ -77,11 +89,14 @@ interface Along {
 type Axis = "x" | "y";
 const lineKey = (axis: Axis, at: number): string => `${axis}${Math.round(at / NOISE)}`;
 
-/** Every axis-aligned straight wall, by the lines its centreline and its two faces lie on. */
+/** Every axis-aligned straight wall a door high or more, by the lines its centreline and its two faces lie on. */
 function wallLines(ctx: LintContext): Map<string, Along[]> {
   const out = new Map<string, Along[]>();
-  charge(3 * ctx.wallSegs.length);
-  for (const { a, b, thickness, arc } of ctx.wallSegs) {
+  charge(3 * ctx.wallSegs.length + ctx.ir.walls.length);
+  // A lower wall closes nothing off: a person steps or reaches over it.
+  const low = new Set(ctx.ir.walls.filter((w) => w.height < DOOR_HEAD).map((w) => w.id));
+  for (const { a, b, thickness, arc, wallId } of ctx.wallSegs) {
+    if (low.has(wallId)) continue;
     const axis: Axis | null = arc ? null : a.y === b.y ? "y" : a.x === b.x ? "x" : null;
     if (axis === null) continue;
     const [p, q] = axis === "y" ? [a.x, b.x] : [a.y, b.y];
@@ -178,7 +193,7 @@ function closetOf(
   const near = sideReach(lines, axis, edge, from, to);
   const far = sideReach(lines, axis, low ? hi : lo, from, to);
   if (near === null || far === null) return null;
-  if (size[axis] - near - far > ctx.rules.minPathClearWidthMm + NOISE) return null;
+  if (size[axis] - near - far > REACH_MM + NOISE) return null;
   const [start, end] = [sideReach(lines, o, from, lo, hi), sideReach(lines, o, to, lo, hi)];
   if (start === null || end === null) return null;
   const box: BBox = { x: r.at.x, y: r.at.y, w: r.size.w, h: r.size.h };
@@ -213,14 +228,14 @@ function closetsOf(ctx: LintContext): Closets {
       const into = connectorsInto(ctx, new Set(rooms.map((r) => r.id)));
       const lines = wallLines(ctx);
       const byConnector = new Map<string, Closet>();
-      const byRoom = new Map<string, Closet>();
+      const ids = new Set<string>();
       const all: Closet[] = [];
       for (const r of rooms) {
         const cs = into.get(r.id);
         const closet = cs ? closetOf(ctx, r, cs, lines) : null;
         if (!closet) continue;
         all.push(closet);
-        byRoom.set(r.id, closet);
+        ids.add(r.id);
         for (const { c } of cs!) byConnector.set(c.id, closet);
       }
       if (all.length === 0) return NONE;
@@ -228,13 +243,15 @@ function closetsOf(ctx: LintContext): Closets {
         all.map((c) => c.inside),
         charge,
       );
+      const has = (r: BBox): boolean => {
+        const [x, y] = [r.x + r.w / 2, r.y + r.h / 2];
+        return near({ minX: x, maxX: x, minY: y, maxY: y }).some((i) => holds(all[i]!, r));
+      };
       const stored = new Set<RFurniture>();
       for (const f of ctx.furniture) {
-        const r = rectOf(f);
-        const [x, y] = [r.x + r.w / 2, r.y + r.h / 2];
-        if (near({ minX: x, maxX: x, minY: y, maxY: y }).some((i) => holds(all[i]!, r))) stored.add(f);
+        if (has(rectOf(f))) stored.add(f);
       }
-      return { byConnector, stored, byRoom };
+      return { byConnector, stored, rooms: ids, has };
     });
     out = run.stop ? { ...NONE, stop: run.stop } : run.value;
   }
@@ -255,11 +272,10 @@ export function walkedRound(ctx: LintContext, solids: RFurniture[]): RFurniture[
 }
 
 /** The reach-in closets, by their rooms' ids. */
-export const reachInRooms = (ctx: LintContext): ReadonlySet<string> => new Set(closetsOf(ctx).byRoom.keys());
+export const reachInRooms = (ctx: LintContext): ReadonlySet<string> => closetsOf(ctx).rooms;
 
 /** Does the footprint `r` stand wholly in a reach-in closet of the storey, wherever its piece stood when it was read? */
-export const inReachIn = (ctx: LintContext, r: BBox): boolean =>
-  [...closetsOf(ctx).byRoom.values()].some((c) => holds(c, r));
+export const inReachIn = (ctx: LintContext, r: BBox): boolean => closetsOf(ctx).has(r);
 
 /** File what the step budget left unread. Each rule that reads the closets calls it. */
 export function fileClosets(ctx: LintContext): void {
