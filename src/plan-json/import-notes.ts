@@ -29,8 +29,24 @@ const LISTED = 12;
 
 const rest = (n: number): string => (n > LISTED ? `, and ${n - LISTED} more` : "");
 
-/** One frame (the root, or a component body) with every id declared once; `renames` grows. */
-function uniqueIds<T extends PlanBodyJson>(frame: T, base: string, renames: string[]): T {
+/** The stem of the id the plan gives a row that writes none (`<stem>_<n>`, counted per kind). */
+const AUTO: Record<(typeof ID_ROWS)[number] | "dims", (row: Record<string, unknown>) => [group: string, stem: string]> =
+  {
+    walls: (r) => ["wall", typeof r.category === "string" ? r.category : "partition"],
+    rooms: () => ["room", "room"],
+    outdoor: (r) => ["outdoor", String(r.kind)],
+    openings: (r) => [String(r.kind), String(r.kind)],
+    furniture: (r) => ["furniture", typeof r.category === "string" && r.category !== "" ? r.category : "furniture"],
+    columns: () => ["column", "column"],
+    fences: () => ["fence", "fence"],
+    dims: () => ["dim", "dim"],
+  };
+
+/**
+ * One frame (the root, or a component body) with every id declared once; `renames` grows, and
+ * `rewrites` with the path of each wall reference that was moved to a renamed wall.
+ */
+function uniqueIds<T extends PlanBodyJson>(frame: T, base: string, renames: string[], rewrites: string[]): T {
   const taken = new Set<string>();
   const declared = (id: unknown): id is string => typeof id === "string" && id !== "";
   const each = (visit: (row: IdRow, path: string, put: (row: IdRow) => void) => void): void => {
@@ -74,17 +90,69 @@ function uniqueIds<T extends PlanBodyJson>(frame: T, base: string, renames: stri
     const held = keeper.get(row.id);
     if (held === undefined || (rooms.has(row) && !rooms.has(held))) keeper.set(row.id, row);
   });
+  let rows = 0;
+  each((row) => {
+    if (declared(row.id)) rows++;
+  });
+  if (rows === keeper.size) return frame;
+  // The ids the plan gives the rows that write none are taken too: `room_2` is the second room's.
+  const counts = new Map<string, number>();
+  for (const key of [...ID_ROWS, "dims"] as const)
+    for (const row of (frame[key] ?? []) as IdRow[]) {
+      if (row.instance !== undefined) continue;
+      const [group, stem] = AUTO[key](row as Record<string, unknown>);
+      const n = (counts.get(group) ?? 0) + 1;
+      counts.set(group, n);
+      if (!declared(row.id)) taken.add(`${stem}_${n}`);
+    }
+  const walls = new Set<IdRow>((frame.walls ?? []) as IdRow[]);
+  /** The new name of the first wall that declared an id no wall keeps. */
+  const moved = new Map<string, string>();
   const next = new Map<string, number>();
   each((row, path, put) => {
     if (!declared(row.id) || keeper.get(row.id) === row) return;
+    if (walls.has(row) && !walls.has(keeper.get(row.id)!) && !moved.has(row.id)) moved.set(row.id, "");
+    const was = row.id;
     let n = next.get(row.id) ?? 2;
     while (taken.has(`${row.id}_${n}`)) n++;
     next.set(row.id, n + 1);
     const id = `${row.id}_${n}`;
     taken.add(id);
     renames.push(`${path}/id "${row.id}" is now "${id}"`);
+    if (moved.get(was) === "") moved.set(was, id);
     put({ ...row, id });
   });
+  // A reference that can only name a wall follows the wall: with no wall left under the id it
+  // would name nothing (`E_ATTACH_WALL_REF`). A category word still names its walls, and is left.
+  if (moved.size > 0) {
+    const categories = new Set(
+      ((frame.walls ?? []) as Array<{ category?: unknown }>).map((w) => w.category ?? "partition"),
+    );
+    const follows = (ref: unknown): ref is string => typeof ref === "string" && moved.has(ref) && !categories.has(ref);
+    type Opening = IdRow & { wall?: unknown; on?: { wall?: unknown } };
+    ((frame.openings ?? []) as Opening[]).forEach((o, i) => {
+      if (o.instance !== undefined) return;
+      const row = (out("openings")[i] ?? o) as Opening;
+      let to = row;
+      if (follows(row.wall)) {
+        to = { ...to, wall: moved.get(row.wall)! };
+        rewrites.push(`${base}/openings/${i}/wall`);
+      }
+      if (row.on !== null && typeof row.on === "object" && follows(row.on.wall)) {
+        to = { ...to, on: { ...row.on, wall: moved.get(row.on.wall)! } };
+        rewrites.push(`${base}/openings/${i}/on/wall`);
+      }
+      if (to !== row) out("openings")[i] = to;
+    });
+    type Piece = IdRow & { against_wall?: unknown };
+    ((frame.furniture ?? []) as Piece[]).forEach((f, i) => {
+      if (f.instance !== undefined) return;
+      const row = (out("furniture")[i] ?? f) as Piece;
+      if (!follows(row.against_wall)) return;
+      out("furniture")[i] = { ...row, against_wall: moved.get(row.against_wall)! } as IdRow;
+      rewrites.push(`${base}/furniture/${i}/against_wall`);
+    });
+  }
   return copy ?? frame;
 }
 
@@ -94,10 +162,11 @@ function uniqueIds<T extends PlanBodyJson>(frame: T, base: string, renames: stri
  */
 export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Diagnostic } {
   const renames: string[] = [];
-  let out = uniqueIds(model, "", renames);
+  const rewrites: string[] = [];
+  let out = uniqueIds(model, "", renames, rewrites);
   const components = (model.components ?? []).map((c, i) => {
-    const body = uniqueIds(c.body, `/components/${i}/body`, renames);
-    const variants = c.variants?.map((b, n) => uniqueIds(b, `/components/${i}/variants/${n}`, renames));
+    const body = uniqueIds(c.body, `/components/${i}/body`, renames, rewrites);
+    const variants = c.variants?.map((b, n) => uniqueIds(b, `/components/${i}/variants/${n}`, renames, rewrites));
     return body === c.body && (variants ?? []).every((b, n) => b === c.variants![n])
       ? c
       : { ...c, body, ...(variants ? { variants } : {}) };
@@ -105,6 +174,12 @@ export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Di
   if (components.some((c, i) => c !== model.components![i])) out = { ...out, components };
   if (renames.length === 0) return { model };
   const n = renames.length;
+  const refs =
+    rewrites.length === 0
+      ? "A reference to such an id (a door's `relation`, a fixture's `room`) still means the row that keeps it: the first room that declares it, else the first row."
+      : `A reference that names a room (a door's \`relation\`, a fixture's \`room\`) still means the room that keeps the id. One that names a wall (\`wall\`, \`on.wall\`, \`against_wall\`) was rewritten to follow a renamed wall: ${rewrites
+          .slice(0, LISTED)
+          .join(", ")}${rest(rewrites.length)}.`;
   return {
     model: out,
     note: {
@@ -112,7 +187,7 @@ export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Di
       code: "W_JSON_RENAMED_ID",
       message: `plan JSON: ${n} id${n === 1 ? " is" : "s are"} declared by more than one row, and a plan declares an id once, so ${
         n === 1 ? "the other row was" : "each other row was"
-      } renamed: ${renames.slice(0, LISTED).join("; ")}${rest(n)}. A reference to such an id (a door's \`relation\`, a fixture's \`room\`) still means the row that keeps it: the first room that declares it, else the first row.`,
+      } renamed: ${renames.slice(0, LISTED).join("; ")}${rest(n)}. ${refs}`,
     },
   };
 }
@@ -148,13 +223,19 @@ export function swingConflicts(model: PlanJson, source: string): Diagnostic | un
     });
   };
   check(model, "", ir.elements);
-  // A body is checked in its own frame, where its first instance resolved it.
+  // A body is checked in its own frame, where its first instance resolved it. The first
+  // instance of each body is found in one pass over the instances, not one per body.
   const local = instanceBodiesOf(ir);
+  const firstOf = new Map<string, string>();
+  for (const p of model.instances ?? []) {
+    const key = `${p.variant ?? 0} ${p.component}`;
+    if (!firstOf.has(key)) firstOf.set(key, p.name);
+  }
   (model.components ?? []).forEach((c, i) => {
     [c.body, ...(c.variants ?? [])].forEach((body, n) => {
-      const first = model.instances?.find((p) => p.component === c.name && (p.variant ?? 0) === n);
+      const first = firstOf.get(`${n} ${c.name}`);
       const at = n === 0 ? `/components/${i}/body` : `/components/${i}/variants/${n - 1}`;
-      if (first) check(body, at, local.get(first.name)?.local);
+      if (first !== undefined) check(body, at, local.get(first)?.local);
     });
   });
   if (found.length === 0) return undefined;

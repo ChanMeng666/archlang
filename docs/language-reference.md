@@ -710,6 +710,9 @@ the root statements, and a `place` per instance:
   arrays cannot hold is reported as `place order` in `dropped`: a root that is not grouped round
   the `place`, or a `place` written between two kinds that share a drawing pass (after the
   root's rooms and before its `outdoor`; after its furniture and before a column or fence). So
+  is a `place` written before the root's `walls from rooms`, when its component has a
+  `walls from rooms` of its own, or an opening while the root's statement has an `open` clause:
+  the way back writes the root's statement before every `place`. So
   is a component's `dim` written after a root `dim`, or after a later component's: `lint` names
   one of two overlapping dimensions by which stands first in the source. An opening's
   `relation` comes back with its position as a number, where the body wrote a parameter.

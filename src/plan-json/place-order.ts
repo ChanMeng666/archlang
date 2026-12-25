@@ -8,18 +8,22 @@
  * that position off the rows, and says whether it restates the order the plan drew in.
  *
  * The rule: each `place` is printed as late as its rows allow, which is before the first root row
- * that follows one of its rows in the same array (a door, a window and a cased opening are three
- * arrays here), and never before a `place` written before it. One that no root row follows is
+ * that follows one of its rows in the same array (doors, windows and cased openings are the one
+ * `openings` array, which holds the three in source order), and never before a `place` written
+ * before it. One that no root row follows is
  * printed after the last root row, where PS3.9 printed them all.
  *
  * What has to come back is the order within each drawing pass, since the scene keeps source order
- * within a pass and nothing else reads the order of two statements of different passes. Rooms and
- * `outdoor` share a pass, and so do furniture, columns and fences ({@link PASSES}); the document
+ * within a pass. Rooms and `outdoor` share a pass, and so do furniture, columns and fences
+ * ({@link PASSES}). Doors, windows and cased openings draw in three passes but are one order
+ * here: `lint` reads the three together (two openings that overlap are named in that order), so
+ * a `place` with a door stands where it stood among the root's windows too. The document
  * holds each kind in its own array, so the order of two kinds within a pass is not in it. The
  * caller that knows it (`planToJson`, which holds the resolved elements) passes `position`, and
  * {@link placeOrder} then says whether the printed order is that order (`exact`), one step per row.
  * The walls are no pass here: the resolver holds every instance's walls before the root's,
- * wherever the `place` is written.
+ * wherever the `place` is written. Nor is the root's `walls from rooms`, which the way back writes
+ * before every `place`: the caller reports a `place` that stood before it (`planToJson`).
  *
  * Invariant: pure, and linear in the rows and instances it is given (one sort of each shared pass
  * when `position` is given). It charges nothing to the step meter: its input is a document already
@@ -32,23 +36,13 @@ import type { InstanceMark, PlanBodyJson } from "./types.js";
 export const ROW_ORDER = ["walls", "rooms", "outdoor", "openings", "furniture", "columns", "fences", "dims"] as const;
 export type RowKey = (typeof ROW_ORDER)[number];
 
-type Row = InstanceMark & { kind?: unknown };
+type Row = InstanceMark;
 
-/** The arrays a `place` is ordered in, one kind each. */
-const KINDS: ReadonlyArray<readonly [RowKey, string?]> = [
-  ["rooms"],
-  ["outdoor"],
-  ["furniture"],
-  ["columns"],
-  ["fences"],
-  ["openings", "door"],
-  ["openings", "window"],
-  ["openings", "opening"],
-  ["dims"],
-];
+/** The arrays a `place` is ordered in. */
+const KINDS: readonly RowKey[] = ["rooms", "outdoor", "furniture", "columns", "fences", "openings", "dims"];
 
-/** The drawing passes, as the {@link KINDS} each draws in document order. */
-const PASSES: ReadonlyArray<readonly number[]> = [[0, 1], [2, 3, 4], [5], [6], [7], [8]];
+/** The orders that have to come back, as the {@link KINDS} each holds in document order. */
+const PASSES: ReadonlyArray<readonly number[]> = [[0, 1], [2, 3, 4], [5], [6]];
 
 /** One entry of a pass: a root row by its print index, or an instance by its index in `instances`. */
 type Token = { root: number; row: Row } | { place: number; row: Row };
@@ -81,10 +75,9 @@ export function placeOrder(
   let rootCount = 0;
   for (const key of ROW_ORDER)
     for (const row of (doc[key] ?? []) as Row[]) if (row.instance === undefined) indexOf.set(row, rootCount++);
-  const kinds = KINDS.map(([key, kind]) => {
+  const kinds = KINDS.map((key) => {
     const list: Token[] = [];
     for (const row of (doc[key] ?? []) as Row[]) {
-      if (kind !== undefined && row.kind !== kind) continue;
       if (row.instance === undefined) list.push({ root: indexOf.get(row)!, row });
       else {
         // A row that names no instance of the document is refused by the validator.

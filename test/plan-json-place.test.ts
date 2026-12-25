@@ -18,9 +18,11 @@ import { sha256 } from "./helpers/digest.js";
  * where each `place` stands among the root statements. The document's way back prints each `place`
  * before the first root row that follows one of its rows in the same array, and the law is:
  *
- * 1. Whatever `planToJson` does not report comes back: the same SVG, the same `describe()` (but
- *    `freedom`, which names how the SOURCE wrote a position), the same `lint()` and compile
- *    diagnostics (but spans), and JSON → arch → JSON is the same document.
+ * 1. Whatever `planToJson` does not report comes back: the same SVG, the same `describe()`, the
+ *    same `lint()` and compile diagnostics (but spans), and JSON → arch → JSON is the same
+ *    document. Two parts of `describe()` are outside it: `freedom`, which names how the SOURCE
+ *    wrote a position, and the text of an opening's `relation` where a body wrote a parameter,
+ *    which comes back as its number (`test/position-roundtrip.test.ts`).
  * 2. For a root in the order the document prints it whose drawing passes hold one kind each (no
  *    `outdoor` beside its rooms, no column or fence beside its furniture), nothing is reported,
  *    wherever the `place`s stand: every position round-trips.
@@ -28,6 +30,9 @@ import { sha256 } from "./helpers/digest.js";
  *    first, and a `place` written between them (after the root's rooms and before its `outdoor`)
  *    is printed after both. That, and an ungrouped root round a `place`, is reported as
  *    `place order`; it is never silent.
+ * 4. The root's `walls from rooms` is written before every `place`. A `place` that stood before
+ *    it is reported the same way where the order can be read: its component derives walls too,
+ *    or it has an opening and the root's statement an `open` clause.
  */
 
 /** One root statement of each row kind the document prints, in the order it prints them. */
@@ -285,6 +290,12 @@ describe("storeys, frames and hand-written documents", () => {
       expect(planToJson(source).json).toEqual(p.json);
       expect(describePlan(source).rooms.map((r) => r.id)).toEqual(describePlan(src).levels![i]!.rooms.map((r) => r.id));
       expect(pages[i]!.svg.length).toBeGreaterThan(0);
+      // The drawing, not its length: the storey's own statements as a plan of one storey.
+      const body = src.split(/\n {2}level \d "\w+" \{\n/)[i + 1]!.split("\n  }")[0]!;
+      const alone = `${src.slice(0, src.indexOf("  level 0"))}${body}\n}\n`;
+      expect(compile(alone).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(compile(source).svg).toBe(compile(alone).svg);
+      expect(facts(source)).toBe(facts(alone));
     });
   });
 
@@ -369,14 +380,17 @@ describe("placeOrder", () => {
     expect(placeOrder(d, X)).toEqual({ slots: [2], exact: false });
   });
 
-  it("a door, a window and a cased opening are three arrays of `openings`", () => {
+  it("a door, a window and a cased opening are one order, the `openings` array's", () => {
     const o = (id: string, kind: string, instance?: string) => ({ ...row(id, instance), kind });
-    const d = doc({ openings: [o("d", "door"), o("x.d", "door", "x"), o("w", "window"), o("x.w", "window", "x")] });
-    // After the root door and the root window both: nothing of either kind follows its rows.
-    expect(placeOrder(d, X)).toEqual({ slots: [2], exact: true });
-    const e = doc({ openings: [o("x.d", "door", "x"), o("d", "door"), o("w", "window"), o("x.w", "window", "x")] });
-    // Before the root door, and so before the root window, which the windows hold the other way.
-    expect(placeOrder(e, X)).toEqual({ slots: [0], exact: false });
+    // A unit's door and window between the root's door and the root's window: one position.
+    const d = doc({ openings: [o("d", "door"), o("x.d", "door", "x"), o("x.w", "window", "x"), o("w", "window")] });
+    expect(placeOrder(d, X)).toEqual({ slots: [1], exact: true });
+    // A unit's door before a root window, where no root door follows: before the window, not last.
+    const e = doc({ openings: [o("d", "door"), o("x.d", "door", "x"), o("w", "window")] });
+    expect(placeOrder(e, X)).toEqual({ slots: [1], exact: true });
+    // Rows one `place` cannot have made (a root window between its door and its window) are said.
+    const f = doc({ openings: [o("d", "door"), o("x.d", "door", "x"), o("w", "window"), o("x.w", "window", "x")] });
+    expect(placeOrder(f, X)).toEqual({ slots: [1], exact: false });
   });
 
   it("is linear: ten thousand rows and a thousand instances", () => {
@@ -442,4 +456,107 @@ describe("what review found: each is carried or reported, never silent", () => {
     const two = `plan "p" {\n  units mm\n  component d() { dim (0,0)->(3000,0) offset 300 }\n  component c() { dim (0,0)->(1000,0) offset 500 }\n  room id=q at (0,9000) size 3000x3000\n  place c() as a at (0,0)\n  place d() as b at (0,0)\n}\n`;
     expect(report(two)).toEqual(["place order: a,b"]);
   });
+});
+
+describe("review round 1: the root's `walls from rooms`, openings of two kinds", () => {
+  const said = (src: string): string[] => clauses(src);
+  /** The law for one source: nothing reported and the same plan back, or `place order` and no more. */
+  const lawful = (src: string, tag = ""): boolean => {
+    expect(
+      compile(src).diagnostics.filter((d) => d.severity === "error"),
+      tag,
+    ).toEqual([]);
+    const out = planToJson(src);
+    if (said(src).length > 0) {
+      expect(said(src), tag).toEqual(["place order"]);
+      return false;
+    }
+    const source = back(out.json);
+    expect(facts(source), tag).toBe(facts(src));
+    expect(planToJson(source).json, tag).toEqual(out.json);
+    return true;
+  };
+  const plan = (...lines: string[]): string => `plan "p" {\n  units mm\n${lines.map((l) => `  ${l}\n`).join("")}}\n`;
+  const WFR = "walls from rooms exterior 200 partition 100";
+
+  it("(a) a `place` that derives its walls, written before the root's `walls from rooms`, is reported", () => {
+    const unit = `component u() {\n    room id=a at (0,0) size 4000x3000\n    ${WFR}\n  }`;
+    const hall = "room id=h at (0,0) size 4000x3000";
+    const x = "place u() as x at (10000,0)";
+    // `describe().derived_walls` lists the instance's walls where its `place` stands.
+    const before = plan(unit, hall, x, WFR);
+    expect(lawful(before)).toBe(false);
+    expect(facts(back(planToJson(before).json))).not.toBe(facts(before));
+    // After the statement, where the way back writes it: the same plan.
+    expect(lawful(plan(unit, hall, WFR, x))).toBe(true);
+    expect(lawful(plan(unit, WFR, hall, x))).toBe(true);
+  });
+
+  it("(b) a `place` with an opening, written before a root `walls from rooms { open … }`, is reported", () => {
+    const unit =
+      "component c() {\n    wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n    room id=r at (0,0) size 4000x3000\n    opening id=k at (2000,0) width 900 wall w\n  }";
+    const rooms = ["room id=p at (0,0) size 3000x3000", "room id=q at (3000,0) size 3000x3000"];
+    const a = "place c() as a at (20000,0)";
+    const open = `${WFR} { open id=o between p and q }`;
+    const before = plan(unit, ...rooms, a, open);
+    expect(lawful(before)).toBe(false);
+    expect(compile(back(planToJson(before).json)).svg).not.toBe(compile(before).svg);
+    expect(lawful(plan(unit, ...rooms, open, a))).toBe(true);
+    // With no `open` clause the statement derives no opening, and the `place` may stand anywhere.
+    expect(lawful(plan(unit, ...rooms, a, WFR))).toBe(true);
+    expect(lawful(plan(unit, a, ...rooms, WFR))).toBe(true);
+  });
+
+  it("a door of a component and a root window that overlap: `lint` reads the three kinds as one order", () => {
+    const unit =
+      "component c() {\n    wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n    room id=r at (0,0) size 4000x3000\n    door id=d at (2000,0) width 900 wall w\n  }";
+    const a = "place c() as a at (0,0)";
+    const v = "window id=v at (2600,0) width 900 wall exterior";
+    const first = plan(unit, a, v);
+    const last = plan(unit, v, a);
+    // Not vacuous: the two orders are two `lint()` texts, so one position cannot serve both.
+    expect(facts(first)).not.toBe(facts(last));
+    expect(lawful(first)).toBe(true);
+    expect(lawful(last)).toBe(true);
+    expect(back(planToJson(first).json).indexOf("place c()")).toBeLessThan(
+      back(planToJson(first).json).indexOf("window id=v"),
+    );
+    expect(back(planToJson(last).json).indexOf("window id=v")).toBeLessThan(
+      back(planToJson(last).json).indexOf("place c()"),
+    );
+  });
+
+  it("every position among a root with `walls from rooms`, a cased opening and each kind of opening", () => {
+    const root = [
+      "room id=p at (0,0) size 3000x3000",
+      "room id=q at (3000,0) size 3000x3000",
+      `${WFR} { open id=o between p and q }`,
+      "door id=rd on p.top at center width 800",
+      "window id=rw on q.top at center width 900",
+      "opening id=ro on p.bottom at center width 900",
+      "furniture id=rb bed at (200,200) size 1400x2000",
+    ];
+    const shell =
+      "wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n    room id=r at (0,0) size 4000x3000";
+    const units: Array<[string, string]> = [
+      ["door", `component c() {\n    ${shell}\n    door id=d at (2000,0) width 900 wall w\n  }`],
+      ["window", `component c() {\n    ${shell}\n    window id=n at (2000,0) width 900 wall w\n  }`],
+      ["opening", `component c() {\n    ${shell}\n    opening id=k at (2000,0) width 900 wall w\n  }`],
+      ["derives", `component c() {\n    room id=r at (0,0) size 4000x3000\n    ${WFR}\n  }`],
+      ["bare", "component c() {\n    room id=r at (0,0) size 4000x3000\n  }"],
+    ];
+    const exact: string[] = [];
+    for (const [name, unit] of units)
+      for (let i = 0; i <= root.length; i++) {
+        const lines = root.slice();
+        lines.splice(i, 0, "place c() as a at (20000,0)");
+        if (lawful(plan(unit, ...lines), `${name} ${i}`)) exact.push(`${name} ${i}`);
+      }
+    // Reported: a `place` with an opening, or one that derives its walls, written before the
+    // root's statement (positions 0 to 2). One that has neither comes back from anywhere.
+    const want: string[] = [];
+    for (const [name] of units)
+      for (let i = 0; i <= root.length; i++) if (name === "bare" || i > 2) want.push(`${name} ${i}`);
+    expect(exact).toEqual(want);
+  }, 120_000);
 });

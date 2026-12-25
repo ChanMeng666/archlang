@@ -160,6 +160,118 @@ describe("W_JSON_RENAMED_ID: an id declared by two rows", () => {
     expect([placed.x, placed.y]).toEqual([1000, 500]);
   });
 
+  it("a reference to a renamed wall follows it, where no other wall keeps the id", () => {
+    // Found in review: the room kept `k`, the wall became `k_2`, and `on k` named no wall.
+    const wall = {
+      id: "k",
+      category: "exterior",
+      thickness: 200,
+      closed: true,
+      points: [
+        { x: 0, y: 0 },
+        { x: 4000, y: 0 },
+        { x: 4000, y: 3000 },
+        { x: 0, y: 3000 },
+      ],
+    };
+    const k = { id: "k", x: 0, y: 0, width: 4000, height: 3000 };
+    const j = doc({
+      walls: [wall],
+      rooms: [k],
+      openings: [
+        { kind: "door", id: "d", on: { wall: "k", at: "1000" }, width: 900 },
+        { kind: "window", id: "n", x: 2500, y: 0, width: 900, wall: "k" },
+      ],
+      furniture: [
+        { id: "f", category: "bed", against_wall: "k", segment_select: "south", room: "k", width: 1400, height: 2000 },
+        { id: "g", category: "table", room: "k", centered: true, width: 800, height: 800 },
+      ],
+    });
+    const before = JSON.stringify(j);
+    const r = planJsonToArch(j);
+    expect(JSON.stringify(j)).toBe(before);
+    expect(r.source).toContain("wall id=k_2 exterior");
+    expect(r.source).toContain("door id=d on k_2 at 1000 width 900");
+    expect(r.source).toContain("window id=n at (2500,0) width 900 wall k_2");
+    expect(r.source).toContain("against wall k_2");
+    // A room reference is not a wall's: it still means the room.
+    expect(r.source).toContain("in k centered");
+    expect(errors(r.source!)).toEqual([]);
+    expect(r.diagnostics.map((d) => d.message)).toEqual([
+      'plan JSON: 1 id is declared by more than one row, and a plan declares an id once, so the other row was renamed: /walls/0/id "k" is now "k_2". A reference that names a room (a door\'s `relation`, a fixture\'s `room`) still means the room that keeps the id. One that names a wall (`wall`, `on.wall`, `against_wall`) was rewritten to follow a renamed wall: /openings/0/on/wall, /openings/1/wall, /furniture/0/against_wall.',
+    ]);
+    // Two walls `k` and no room: the first keeps the id, so every reference still means it.
+    const two = planJsonToArch(
+      doc({
+        ...j,
+        walls: [wall, { ...wall, points: wall.points.map((q) => ({ x: q.x + 9000, y: q.y })) }],
+        rooms: [{ ...k, id: "r" }],
+        furniture: [],
+      }),
+    );
+    expect(two.source).toContain("door id=d on k at 1000 width 900");
+    expect(two.diagnostics[0]!.message).toBe(
+      'plan JSON: 1 id is declared by more than one row, and a plan declares an id once, so the other row was renamed: /walls/1/id "k" is now "k_2". A reference to such an id (a door\'s `relation`, a fixture\'s `room`) still means the row that keeps it: the first room that declares it, else the first row.',
+    );
+    expect(errors(two.source!)).toEqual([]);
+    // A category word is no id: `wall: "exterior"` is left alone though a wall is renamed.
+    const cat = planJsonToArch(
+      doc({
+        walls: [{ ...wall, id: "exterior" }],
+        rooms: [{ ...k, id: "exterior" }],
+        openings: [{ kind: "window", x: 2500, y: 0, width: 900, wall: "exterior" }],
+      }),
+    );
+    expect(cat.source).toContain("wall id=exterior_2 exterior");
+    expect(cat.source).toContain("width 900 wall exterior\n");
+    expect(cat.diagnostics[0]!.message).not.toContain("was rewritten");
+    expect(errors(cat.source!)).toEqual([]);
+  });
+
+  it("a new name is never one the plan gives a row with no id", () => {
+    // Found in review: the unnamed room is `room_2` to the plan, so the third could not be.
+    const r = planJsonToArch(
+      doc({ rooms: [room("room", 0), { x: 3000, y: 0, width: 3000, height: 3000 }, room("room", 6000)] }),
+    );
+    expect(r.source!.match(/room( id=\w+)? at/g)).toEqual(["room id=room at", "room at", "room id=room_3 at"]);
+    expect(errors(r.source!)).toEqual([]);
+    // The same for the other kinds' own numbering: a bed with no id is `bed_1`, a door `door_1`.
+    const mixed = planJsonToArch(
+      doc({
+        rooms: [
+          room("bed", 0),
+          room("bed", 3000),
+          room("door", 6000),
+          room("door", 9000),
+          room("dim", 12000),
+          room("dim", 15000),
+        ],
+        furniture: [
+          { category: "bed", x: 200, y: 200, width: 1000, height: 2000 },
+          { category: "bed", x: 3200, y: 200, width: 1000, height: 2000 },
+        ],
+        openings: [
+          { kind: "window", x: 1000, y: 0, width: 600 },
+          { kind: "door", x: 4000, y: 0, width: 800 },
+          { kind: "door", x: 7000, y: 0, width: 800 },
+        ],
+        dims: [
+          { from: { x: 0, y: -500 }, to: { x: 3000, y: -500 } },
+          { from: { x: 0, y: -900 }, to: { x: 6000, y: -900 } },
+        ],
+      }),
+    );
+    expect(mixed.source!.match(/room id=\w+/g)).toEqual([
+      "room id=bed",
+      "room id=bed_3",
+      "room id=door",
+      "room id=door_3",
+      "room id=dim",
+      "room id=dim_3",
+    ]);
+    expect(errors(mixed.source!)).toEqual([]);
+  });
+
   it("each component body is a frame of its own, and a flattened row is not read", () => {
     const body = { rooms: [room("r", 0), room("r", 3000)], walls: [], openings: [], furniture: [] };
     const j = doc({

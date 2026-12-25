@@ -125,7 +125,9 @@ Everything else that is wrong is an error with its JSON path, and no plan comes 
 A reference to a repeated id still means the row that keeps it: the first room that declares it,
 or the first row when no room does. In the example, the door `d1` is between
 `LivingRoom` and the first `MasterRoom`. If the recogniser meant the second, give the rows their
-own ids in the document.
+own ids in the document. A wall is the one case that is followed: when a wall is renamed because
+a room has its id, an opening's `wall` or `on.wall` and a fixture's `against_wall` that named it
+are rewritten to the new name, and the warning lists them.
 
 ## What the checks do and do not tell you
 

@@ -897,6 +897,22 @@ export function planToJson(
     // which the document's arrays do not hold.
     const at = new Map(s.elements.map((e, i) => [e.id, i]));
     if (!placeOrder(doc, doc.instances, (row) => at.get((row as { id?: string }).id ?? "") ?? 0).exact) return false;
+    // The way back writes the root's `walls from rooms` before every `place`. What the statement
+    // derives stands where it is written: its walls in `describe().derived_walls`, among those an
+    // instance derives, and the opening of an `open` clause among the plan's openings. So a
+    // `place` written before it, with a statement of its own or an opening, is not restated.
+    const statement = s.elements.findIndex((e) => e.kind === "walls" && e._instance === undefined);
+    if (statement >= 0) {
+      const opens = s.elements.some(
+        (e) => e.kind === "opening" && e._derived !== undefined && e._instance === undefined,
+      );
+      for (let i = 0; i < statement; i++) {
+        const e = s.elements[i]!;
+        if (e._instance === undefined) continue;
+        if (e.kind === "walls") return false;
+        if (opens && (e.kind === "door" || e.kind === "window" || e.kind === "opening")) return false;
+      }
+    }
     // The way back writes the components first, in the document's order, and the root's
     // dimensions after them. A rule that names one of two dimensions by which statement stands
     // first in the source (`W_DIM_OVERLAP`) reads that order, so it has to be the source's: each
