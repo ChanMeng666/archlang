@@ -15,6 +15,7 @@ import type {
   RDoor,
   RWindow,
   ROpening,
+  OpeningRelation,
   RFurniture,
   RDim,
   RColumn,
@@ -59,6 +60,7 @@ import type {
   WallsFromRoomsJson,
   WallJson,
   OpeningJson,
+  OpeningRelationJson,
   FurnitureJson,
   DimJson,
   ColumnJson,
@@ -106,6 +108,15 @@ export function rectPolygon(x: number, y: number, w: number, h: number): PointJs
  */
 function arcJson(a: Arc): WallArcJson {
   return { radius: a.r, dir: a.sweep > 0 ? "cw" : "ccw", ...(Math.abs(a.sweep) > Math.PI ? { major: true } : {}) };
+}
+
+/**
+ * A relational placement as {@link OpeningRelationJson}. Its `at` is the text as written, unless
+ * that reads a name the document does not carry (a `let`, a loop variable, a component's
+ * parameter): then the number it came to, so it reads back where it stood (RM9.563).
+ */
+function relationJson({ _atValue, ...written }: OpeningRelation): OpeningRelationJson {
+  return _atValue === undefined ? written : { ...written, at: _atValue };
 }
 
 /** The sheet as {@link PaperJson}. */
@@ -242,7 +253,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       // re-imported (E_OPENING_DATUM): it is exported by its coordinates instead, lossy the way
       // axes already are, never a compile error.
       const onAxis = e._relation?.at !== undefined && /^axis\s/.test(e._relation.at);
-      if (e._relation && e._instance === undefined && !onAxis) base.relation = { ...e._relation };
+      if (e._relation && e._instance === undefined && !onAxis) base.relation = relationJson(e._relation);
       else if (e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because

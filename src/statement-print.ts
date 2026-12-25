@@ -40,7 +40,7 @@ import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
-import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
+import { exprToSource as exprStr, numLiteral as numStr, positionToSource } from "./expr-source.js";
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -109,8 +109,8 @@ function againstStr(ag: NonNullable<FurnitureNode["against"]>): string {
 }
 
 /** An attached opening's position: `40%` | `1200` (mm) | `bay * i + 600` | `center`.
- *  The value is an expression, so it round-trips through `exprToSource` like every
- *  other numeric slot — a literal renders exactly the digits it always did. */
+ *  The value is an expression, so it round-trips through `positionToSource`, which keeps the
+ *  parentheses this one slot needs — a literal renders exactly the digits it always did. */
 export function attachPosStr(pos: OpeningAttach["pos"]): string {
   switch (pos.kind) {
     case "center":
@@ -121,9 +121,9 @@ export function attachPosStr(pos: OpeningAttach["pos"]): string {
     case "corner":
       return `corner ${pos.edge}`;
     case "from":
-      return `${exprStr(pos.value)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}`;
+      return `${positionToSource(pos.value)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}`;
     default: {
-      const v = pos.value ? exprStr(pos.value) : numStr(0);
+      const v = pos.value ? positionToSource(pos.value) : numStr(0);
       return pos.kind === "percent" ? `${v}%` : v;
     }
   }

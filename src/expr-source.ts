@@ -112,3 +112,44 @@ export function exprToSource(e: Expr): string {
       return `if ${exprToSource(e.cond)} { ${exprToSource(e.then)} } else { ${exprToSource(e.else)} }`;
   }
 }
+
+/** Words `parseAttachPos` reads as a position's own word when they come first. */
+const POSITION_WORDS: ReadonlySet<string> = new Set(["center", "axis", "corner"]);
+
+/** Is the first token {@link exprToSource} prints for `e` one of {@link POSITION_WORDS}? */
+function startsWithPositionWord(e: Expr): boolean {
+  let x = e;
+  for (;;) {
+    if (x.t === "ref") return POSITION_WORDS.has(x.name);
+    if (x.t === "call") return POSITION_WORDS.has(x.callee);
+    // A left operand printed in parentheses is none of these: it starts with `(`.
+    if (x.t === "bin" && precOf(x.l) >= BIN_PREC[x.op]!) x = x.l;
+    else if (x.t === "range" && precOf(x.lo) >= RANGE_PREC) x = x.lo;
+    else if (x.t === "index" && precOf(x.base) >= 99) x = x.base;
+    else return false;
+  }
+}
+
+/** Does a `%` stand outside every bracket of `e` as {@link exprToSource} prints it? Down the
+ *  operators only (anything else that holds an expression prints it in brackets), and the parser
+ *  caps how deep those nest, a flat `a + b + …` included. */
+function hasOpenModulo(e: Expr): boolean {
+  if (e.t === "bin") {
+    const p = BIN_PREC[e.op]!;
+    return e.op === "%" || (precOf(e.l) >= p && hasOpenModulo(e.l)) || (precOf(e.r) > p && hasOpenModulo(e.r));
+  }
+  if (e.t === "range")
+    return (precOf(e.lo) >= RANGE_PREC && hasOpenModulo(e.lo)) || (precOf(e.hi) > RANGE_PREC && hasOpenModulo(e.hi));
+  return false;
+}
+
+/**
+ * An expression as the position after an opening's `at` (RM9.563). There a bare `%` is the percent
+ * suffix, never the operator, and a leading `center`, `axis` or `corner` is the position's word, so
+ * an expression that would print either keeps parentheses round the whole of it. Every other one
+ * prints as {@link exprToSource} does.
+ */
+export function positionToSource(e: Expr): string {
+  const s = exprToSource(e);
+  return hasOpenModulo(e) || startsWithPositionWord(e) ? `(${s})` : s;
+}

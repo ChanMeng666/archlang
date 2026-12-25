@@ -51,7 +51,7 @@ import { chargeSteps } from "./expr.js";
 import type { Expr } from "./expr.js";
 import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
-import { fmt3 as numStr } from "./num-format.js";
+import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -163,6 +163,56 @@ export function relationOf(src: { between: OpeningBetween } | { edge: OpeningAtt
     ...("edge" in src ? { edge: src.edge.wall } : {}),
     ...(at !== undefined ? { at } : {}),
   };
+}
+
+/** Per offset expression, whether its printed text stands alone (see {@link standsAlone}). */
+const ALONE = new WeakMap<Expr, boolean>();
+
+/**
+ * Does the printed text of an offset give the same number in a document that carries the rooms but
+ * no `let`, loop or component parameter (Plan JSON, RM9.563)? A room datum (`a.right`) does, as does
+ * arithmetic on literals the 3-decimal printer keeps whole. A call does not: a plan may define the
+ * function. Memoised by node, so a loop of openings walks each expression once, not once a pass.
+ */
+function standsAlone(e: Expr): boolean {
+  const known = ALONE.get(e);
+  if (known !== undefined) return known;
+  const read = (): boolean => {
+    switch (e.t) {
+      case "num":
+        return Number(fmtSource(e.value)) === e.value;
+      case "bool":
+        return true;
+      case "ref":
+        return splitDatum(e.name) !== undefined;
+      case "str":
+        return e.parts.every((p) => typeof p === "string" || standsAlone(p));
+      case "arr":
+        return e.items.every(standsAlone);
+      case "unary":
+        return standsAlone(e.e);
+      case "bin":
+        return standsAlone(e.l) && standsAlone(e.r);
+      case "range":
+        return standsAlone(e.lo) && standsAlone(e.hi);
+      case "index":
+        return standsAlone(e.base) && standsAlone(e.idx);
+      case "if":
+        return standsAlone(e.cond) && standsAlone(e.then) && standsAlone(e.else);
+      case "call":
+      case "fnlit":
+        return false;
+    }
+  };
+  const alone = read();
+  ALONE.set(e, alone);
+  return alone;
+}
+
+/** `relation` with the offset's value beside its text, when the text does not stand alone. */
+function withValue(relation: OpeningRelation, pos: AttachPos, v: number | undefined): OpeningRelation {
+  if (pos.kind !== "from" || v === undefined || standsAlone(pos.value)) return relation;
+  return { ...relation, _atValue: `${plainDigits(v)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}` };
 }
 
 /** The relation as one phrase: `between a and b at 800 from end`, `on r.top`. */
@@ -1271,7 +1321,7 @@ function placeOnRun(
     );
     return null;
   }
-  return { at, host, relation };
+  return { at, host, relation: withValue(relation, pos, placed.v) };
 }
 
 /**
