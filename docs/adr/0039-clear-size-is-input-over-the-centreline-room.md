@@ -59,10 +59,11 @@ After `walls from rooms` derives its walls, each `clear` room's four edges are h
 that stand on them. An edge must carry a wall along its whole length, of the one thickness
 assumed. The class is not compared: an exterior wall and a partition of one thickness leave the
 same clear size, so an edge whose class was guessed wrong at equal thicknesses is no error.
-Otherwise `E_ROOM_CLEAR_EDGE` names the edge, what was assumed, the thicknesses that stand there
-and how far off the clear size is. Where the whole edge carries the other class's wall the hint
-quotes the `faces` clause that agrees with it; in every other case it says to write the room's
-`size`. An authored wall on the edge is compared by thickness like any other; its thickness is
+Otherwise `E_ROOM_CLEAR_EDGE` names the edge, the wall that was assumed and the thicknesses that
+stand there; the clear size is off by half their difference. The hint quotes a `faces` clause,
+and that amount, only where the whole edge carries the other class's wall at the thickness the
+clause would take (a pair's own `between … thickness` is not it); in every other case it says to
+write the room's `size`. An authored wall on the edge is compared by thickness like any other; its thickness is
 never read into a room.
 
 When the derivation itself fails (`E_ROOMS_OVERLAP`, `E_ROOMS_NOT_TILING`) and a room of the set
@@ -109,6 +110,13 @@ differently.
   its four edges reads the wall pieces on its own line, charged before the read.
 - `grid` still snaps the centreline size; when it moves it, `W_GRID_SNAPPED` names both numbers.
 - Plan JSON carries the centreline size, so a plan made from an export is written with `size`.
+
+- `describe --facts depends` and `impact` name, for a `clear` room, what the thicknesses it is
+  measured to read: `exterior` where an edge took the exterior wall; where one took a partition,
+  `partition` and every `between … thickness` that names the room.
+- One exception to "the net area is the taped area": a `walls from rooms` whose walls are all
+  `status demolish`. The clear size is still worked from the thicknesses written, while the net
+  area is measured to walls that stand, so the two differ. It is not refused.
 
 ## Not decided here
 

@@ -1772,11 +1772,17 @@ is the room `size 4300x4000` and `size 3700x4000` would have written: the same d
   writes `faces top partition`.
 - **Each edge is checked** once the walls are derived. An edge that carries a wall of another
   thickness, walls of two thicknesses, or none along part of it reports `E_ROOM_CLEAR_EDGE`: it
-  names the edge, the thicknesses that stand there and how far off the clear size is. Where the
-  whole edge carries the other class's wall, the hint quotes the `faces` clause to write;
-  otherwise it says to write the room's `size`. Only the thickness is compared, so a class
-  guessed wrong where both walls are equally thick is no error. Nothing is moved to make it fit. Where the wrong
+  names the edge, the wall that was assumed and the thicknesses that stand there (the clear size
+  is off by half the difference). Where the whole edge carries the other class's wall at that
+  class's own thickness, the hint quotes the `faces` clause to write and the amount; otherwise it
+  says to write the room's `size`. Only the thickness is compared, so a class guessed wrong where
+  both walls are equally thick is no error. Nothing is moved to make it fit. Where the wrong
   class makes the rooms overlap or leave a gap first, that error gains a hint that says so.
+- **A demolished wall set.** Where every wall of the statement is `status demolish`, the clear
+  size is still worked from the thicknesses written, but `net_area_m2` is measured to walls that
+  stand, so it is not the taped area.
+- **What it depends on.** `describe --facts depends` and `impact` list, for a room written
+  `clear`, the names its walls' thicknesses read: change `exterior` and the room changes size.
 - **Measurements that disagree.** Write the overall measurement as a
   [`keep fixed`](#keep--declared-invariants-checked-and-never-solved). The rooms stand where their
   clear sizes put them and `W_KEEP_VIOLATED` reports the difference in millimetres. The compiler

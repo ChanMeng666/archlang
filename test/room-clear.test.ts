@@ -8,7 +8,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe as describePlan, format, lint } from "../src/index.js";
+import { compile, describe as describePlan, format, impact, lint } from "../src/index.js";
 import { rename } from "../src/lsp.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -24,14 +24,15 @@ const plan = (body: string): string => `plan "t" {\n${body}\n}\n`;
 function surface(src: string): string {
   const out = compile(src, { noCache: true });
   const pages = out.pages ? out.pages.map((p) => p.svg) : [out.svg];
-  // `depends` reads the statements themselves, where the two spellings differ.
-  return JSON.stringify([
-    pages,
-    out.diagnostics,
-    describePlan(src),
-    describePlan(src, { facts: ["depends"] }),
-    lint(src),
-  ]);
+  // `depends` reads the statements themselves. One thing in it differs by design: a room written
+  // `clear` follows the wall thicknesses it is measured to, so its row's `params` names them (its
+  // own test is below); everything else, the keep-implied facts included, is the same.
+  const facts = describePlan(src, { facts: ["depends"] });
+  const depends = facts.depends && {
+    ...facts.depends,
+    elements: facts.depends.elements.map((e) => (e.kind === "room" ? { ...e, params: [] } : e)),
+  };
+  return JSON.stringify([pages, out.diagnostics, describePlan(src), { ...facts, depends }, lint(src)]);
 }
 
 const codes = (src: string): string[] => compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "?");
@@ -311,6 +312,19 @@ ${WALLS}`,
     for (const d of e) expect(JSON.stringify(d.hints)).not.toMatch(/place |right-of|left-of|below|above/);
   });
 
+  it("`faces` is offered only where the clause would take the thickness that stands there", () => {
+    // The wall between a and b is the pair's 150 mm; `faces right partition` would take 100.
+    const body = (a: string, b: string): string =>
+      `  room id=a at (0,0) ${a}\n  room id=b at ${b}\n` +
+      `  walls from rooms exterior 200 partition 100 { between a and b thickness 150 }`;
+    const e = errors(plan(body("clear 3000x3000", "(3200,0) clear 3000x3000 faces left partition")));
+    expect(e.map((d) => d.code)).toEqual(["E_ROOM_CLEAR_EDGE", "E_ROOM_CLEAR_EDGE"]);
+    for (const d of e)
+      expect(d.hints).toEqual(["Write the room's centreline `size`: the clear size plus half of each wall."]);
+    // Doing as the hint says, room by room: 3000 + 100 + 75 wide, 3000 + 100 + 100 deep.
+    expect(errors(plan(body("size 3175x3200", "(3175,0) size 3175x3200")))).toEqual([]);
+  });
+
   it("a pair's thickness on an edge only `faces` names is not read: `size` is the way out", () => {
     const src = plan(
       `  room id=a at (0,0) clear 3000x3000 faces right partition\n` +
@@ -456,10 +470,39 @@ suite("clear <W>x<D>: where the form does not apply", () => {
     const e = errors(src).filter((d) => d.code === "E_ROOM_CLEAR");
     expect(e).toHaveLength(1);
     expect(e[0]!.message).toBe(
-      'Room "a" cannot be written by its clear size here: the exterior thickness of `walls from rooms` is not known before the rooms are placed',
+      'Room "a" cannot be written by its clear size here: the exterior thickness of `walls from rooms` for its left edge is not known before the rooms are placed',
     );
     expect(src.slice(e[0]!.span!.start, e[0]!.span!.end)).toBe("3000x3000");
     expect(codes(src)).not.toContain("E_ROOM_CLEAR_EDGE");
+  });
+
+  it("a thickness whose name is unknown is the statement's one error, not one more a room", () => {
+    const src = plan(
+      `  room id=a at (0,0) clear 3000x3000\n  room id=b right-of a clear 3000x3000\n` +
+        `  walls from rooms exterior tt partition 100`,
+    );
+    expect(errors(src).map((d) => d.code)).toEqual(["E_UNKNOWN_REF"]);
+  });
+
+  it("after `units ft` a bare clear size gets the hint a bare `size` gets", () => {
+    const hint = (word: string): unknown =>
+      compile(`plan "t" {\n  units ft\n  room id=a at (0,0) ${word} 12x10\n${WALLS}\n}\n`, {
+        noCache: true,
+      }).diagnostics.find((d) => d.code === "W_LENGTH_IN_METRES")?.hints;
+    expect(hint("clear")).toEqual(["If you meant feet, write `clear 12ftx10ft`."]);
+    expect(hint("size")).toEqual(["If you meant feet, write `size 12ftx10ft`."]);
+  });
+
+  it("a clear room follows the thicknesses it is measured to: depends and impact say so", () => {
+    const src = (t: number): string =>
+      plan(`  let t = ${t}\n  room id=a at (0,0) clear 3000x3000\n  walls from rooms exterior t partition 100`);
+    const facts = describePlan(src(200), { facts: ["depends"] });
+    expect(facts.depends!.elements.find((e) => e.id === "a")!.params).toEqual(["t"]);
+    const row = impact(src(200), src(300)).changed.find((c) => c.id === "a");
+    expect(row?.why?.map((w) => [w.via, w.name])).toEqual([["param", "t"]]);
+    // The same room written `size` reads no wall.
+    const sized = describePlan(src(200).replace("clear 3000x3000", "size 3200x3200"), { facts: ["depends"] });
+    expect(sized.depends!.elements.find((e) => e.id === "a")!.params).toEqual([]);
   });
 
   it("`size` and then a call of a component named `clear` on one line is still the call", () => {
@@ -479,6 +522,16 @@ suite("clear <W>x<D>: where the form does not apply", () => {
     // A call on that line is the old message.
     const call = errors(plan(`  room id=a at (0,0)\n  clear(2000)`))[0]!;
     expect(call.message).toBe('Room "a" has no `size <W>x<H>`: expected "size" but found "clear"');
+  });
+
+  it.each([
+    ["a size with units", "clear 3m x 2m", "3200x2200@0,0"],
+    ["a size with spaces", "clear 3000 x 3000", "3200x3200@0,0"],
+    ["a size that reads a name", "clear w x 3000", "3200x3200@0,0"],
+  ])("after `floor boards`, %s is the room's clear size", (_n, clear, size) => {
+    const src = plan(`  let w = 3000\n  room id=a at (0,0) floor boards ${clear}\n${WALLS}`);
+    expect(errors(src)).toEqual([]);
+    expect(sizes(src)).toEqual({ a: size });
   });
 
   it("after `floor boards` the two words are the room's clauses, never a board width", () => {

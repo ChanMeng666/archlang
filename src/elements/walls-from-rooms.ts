@@ -335,7 +335,7 @@ export const wallsFromRooms: ElementDef = {
         }
       }
     }
-    checkClearRooms(rooms, excluded, out._derivedWalls, authored, ctx);
+    checkClearRooms(rooms, excluded, out._derivedWalls, authored, tExt, tInt, ctx);
     return out;
   },
 
@@ -549,6 +549,8 @@ function checkClearRooms(
   excluded: ReadonlySet<string>,
   derived: readonly RWall[],
   authored: readonly TileWallSeg[],
+  tExt: number,
+  tInt: number,
   ctx: ResolveCtx,
 ): void {
   if (!rooms.some((r) => clearInputOf(r) !== undefined)) return;
@@ -593,9 +595,15 @@ function checkClearRooms(
       const took = c.edges[edge];
       const found = [...new Set(on.map((o) => o[2][2]))];
       if (whole && found.length === 1 && found[0] === took.thickness) continue;
-      // The other class's wall, whole: the one case a `faces` clause settles.
+      // The other class's wall, whole, at the thickness a `faces` clause for that class would
+      // take (a pair's own thickness is not it): the one case such a clause settles.
       const as = on[0]?.[2][3];
-      const flip = whole && found.length === 1 && as !== undefined && as !== took.as;
+      const flip =
+        whole &&
+        found.length === 1 &&
+        as !== undefined &&
+        as !== took.as &&
+        found[0] === (as === "exterior" ? tExt : tInt);
       ctx.diag({
         severity: "error",
         code: "E_ROOM_CLEAR_EDGE",

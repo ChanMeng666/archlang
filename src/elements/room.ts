@@ -456,7 +456,12 @@ function boardsSizeAt(ctx: ParseCtx, line: number): boolean {
   if (t.type === "number" || t.type === "dimension" || t.type === "lparen" || t.type === "minus") return true;
   // The room's own `clear <W>x<D>` and `faces <edge> <class>` (neither could follow as a board size:
   // a name there goes on with `x`), so a binding of either name is still a board's width.
-  if (t.value === "clear" && ctx.peek(1).type === "dimension") return false;
+  const after = ctx.peek(1);
+  if (
+    t.value === "clear" &&
+    (after.type === "dimension" || after.type === "number" || (after.type === "ident" && after.value !== "x"))
+  )
+    return false;
   if (t.value === "faces" && (ROOM_EDGES as readonly string[]).includes(ctx.peek(1).value)) return false;
   return (
     t.type === "ident" &&
@@ -603,7 +608,7 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
       refuseClear(
         ctx,
         id,
-        `the ${edges[e].as} thickness of \`walls from rooms\` is not known before the rooms are placed`,
+        `the ${edges[e].as} thickness of \`walls from rooms\` for its ${e} edge is not known before the rooms are placed`,
         span,
       );
       return { size };

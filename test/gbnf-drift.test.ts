@@ -468,6 +468,16 @@ const AGREEMENT: [string, string][] = [
   ["room circle + uses", P(`  room id=r2 circle at (9000,0) radius 1000 uses living`)],
   ["room uses before label", P(`  room id=r2 at (6000,0) size 1000x1000 uses living label "x"`)],
   ["room size last", P(`  room id=r2 at (6000,0) floor tile label "x" uses living size 1000x1000`)],
+  // A rectangle by its clear size (ADR 0039): `clear` stands where `size` does.
+  ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
+  ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],
+  ["room clear + faces", P(`  room id=r2 right-of r1 clear 1000x1000 faces left partition faces top exterior`)],
+  ["room faces before clear", P(`  room id=r2 at (6000,0) faces left exterior clear 1000x1000`)],
+  ["room clear after label", P(`  room id=r2 at (6000,0) label "x" uses living clear 1000x1000`)],
+  ["room clear, no value", P(`  room id=r2 at (6000,0) clear label "x"`)],
+  ["room faces, not an edge", P(`  room id=r2 at (6000,0) clear 1000x1000 faces middle partition`)],
+  ["room faces, not a class", P(`  room id=r2 at (6000,0) clear 1000x1000 faces left thick`)],
+  ["room polygon + clear expression", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) clear 500 + 500 x 1000`)],
   ["room no size", P(`  room id=r2 at (6000,0) label "x" uses living`)],
   ["room polygon then size", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) size 1000x1000`)],
   ["room label twice", P(`  room id=r2 at (6000,0) size 1000x1000 label "x" label "y"`)],
@@ -704,6 +714,11 @@ const AGREEMENT: [string, string][] = [
  * compiler itself flags is the grammar doing its job, not a hole in it.
  */
 const NARROWER: [string, string, string][] = [
+  // A room is written by its centreline size or by its clear size: each of these parses and is
+  // always `E_ROOM_CLEAR`.
+  ["room size + clear", P(`  room id=r2 at (6000,0) size 1000x1000 clear 900x900`), "E_ROOM_CLEAR"],
+  ["room size + faces", P(`  room id=r2 at (6000,0) size 1000x1000 faces left exterior`), "E_ROOM_CLEAR"],
+  ["room polygon + clear", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) clear 1000x1000`), "E_ROOM_CLEAR"],
   // A ring has no named side to lead steps off.
   [
     "outdoor polygon + steps",

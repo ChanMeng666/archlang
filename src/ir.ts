@@ -1706,8 +1706,12 @@ function resolveBody(
         if (!def?.yieldsWalls || !def.wallsToCome) continue;
         // In the statement's own environment, and silently: it reports its values when it resolves.
         const read = (x: Expr): number => {
-          const v = evalExpr(x, e.env, () => undefined);
-          return isBad(v) || v.t !== "num" ? Number.NaN : v.v;
+          // NaN only where it reads a room datum; any other failure is the statement's to report.
+          let datum = false;
+          const v = evalExpr(x, e.env, (d) => {
+            datum ||= d.code === "E_DATUM_BEFORE_ROOMS";
+          });
+          return isBad(v) || v.t !== "num" ? (datum ? Number.NaN : 0) : v.v;
         };
         toCome = def.wallsToCome(e.node, read, snap);
         break;
