@@ -552,7 +552,7 @@ function joinAt(faces: Face[], i: number, j: number, V: Point, h: number, any = 
 /**
  * The corners of one side that a curve cannot be mitred at: where its face would be re-cut too far, or be
  * carried round to a full turn or more, over itself. Each corner is weighed on the faces as they are before
- * any corner is cut, and a face's two ends together, so a wall with one such curve draws the same from either
+ * any corner is cut, and a face's two ends together, so a wall draws the same from either
  * end: of two corners that carry a face round too far, the one that reaches further goes, or both where they
  * reach as far.
  */
@@ -568,22 +568,27 @@ function cutOff(offset: readonly Face[], segs: readonly WallSegment[], joins: nu
     if (joinAt(now, 0, 1, segs[k]!.b, h)) reach.set(k, [further(was[0]!, now[0]!), further(was[1]!, now[1]!)]);
     else out.add(k);
   }
-  const look = offset.flatMap((f, i) => (f.t === "arc" ? [i] : []));
-  for (let i = look.pop(); i !== undefined; i = look.pop()) {
-    const f = offset[i]!;
-    if (f.t !== "arc") continue;
-    const before = (i + n - 1) % n; // the corner at its start (an open run's first face has none)
-    const start = reach.get(before)?.[1] ?? 0;
-    const end = reach.get(i)?.[0] ?? 0;
-    if (Math.abs(f.arc.sweep) + start + end < FULL_TURN) continue;
-    for (const [k, mine, other] of [
-      [before, start, end],
-      [i, end, start],
-    ] as const) {
-      // Both faces of a corner given up may now reach further than they did: they are looked at again.
-      if (!(mine > other - 1e-9) || !reach.delete(k)) continue;
+  // In rounds: every curve still carried too far names its corners on what the round began with, and they all go
+  // together, so which curve is read first changes nothing. A round after the first reads only curves that lost one.
+  let look = new Set(offset.flatMap((f, i) => (f.t === "arc" ? [i] : [])));
+  while (look.size > 0) {
+    const gone = new Set<number>();
+    for (const i of look) {
+      const f = offset[i]!;
+      if (f.t !== "arc") continue;
+      const before = (i + n - 1) % n; // the corner at its start (an open run's first face has none)
+      const start = reach.get(before)?.[1] ?? 0;
+      const end = reach.get(i)?.[0] ?? 0;
+      if (Math.abs(f.arc.sweep) + start + end < FULL_TURN) continue;
+      if (start > end - 1e-9 && reach.has(before)) gone.add(before);
+      if (end > start - 1e-9 && reach.has(i)) gone.add(i);
+    }
+    look = new Set();
+    for (const k of gone) {
+      reach.delete(k);
       out.add(k);
-      look.push(k, (k + 1) % n);
+      // Both faces of a corner given up may now reach further than they did: they are looked at again.
+      look.add(k).add((k + 1) % n);
     }
   }
   return out;
@@ -599,6 +604,12 @@ interface Side {
   /** By the first face's index: the points a bevel passes through (none: straight across). */
   bevels: Map<number, readonly Point[]>;
 }
+
+/** The cosine of the turn from which a corner counts as turning back: a right angle, and 1 degree for rounding. */
+const TURNS_BACK = -Math.sin(Math.PI / 180);
+
+/** The most corners on one side of a wall, each between two short straights that turn back, drawn face by face. */
+const MAX_TURNS_BACK = 32;
 
 /**
  * The corners of one side whose two faces must not be cut back to each other. On the INSIDE of a corner a
@@ -616,10 +627,12 @@ function overrun(
 ): Set<number> {
   const out = new Set<number>();
   const inside = new Set<number>();
+  const back: number[] = [];
   for (let i = 0; i < joins; i++) {
     const j = (i + 1) % segs.length;
     const [prev, next] = [segs[i]!, segs[j]!];
-    if (!(sigma * cross2(travelAt(prev, prev.b), travelAt(next, next.a)) > 1e-9)) continue;
+    const [into, from] = [travelAt(prev, prev.b), travelAt(next, next.a)];
+    if (!(sigma * cross2(into, from) > 1e-9)) continue;
     inside.add(i);
     const mitred = !side.bevels.has(i);
     const M = mitred ? [faceEnd(side.faces[i]!)] : [];
@@ -631,7 +644,10 @@ function overrun(
     // Where two straights both fall short, the mitre stays: without it a wall of many tiny steps would be drawn
     // face by face, each crossing all the others. In a ring too narrow for its wall, `runsBack` below takes them.
     if (curved ? short[0] || short[1] || !mitred : short[0] !== short[1]) out.add(i);
+    else if (!curved && short[0] && dot2(into, from) < TURNS_BACK) back.push(i);
   }
+  // A few corners where the wall turns back on itself are drawn that way after all; a long saw edge keeps its mitres.
+  if (back.length <= MAX_TURNS_BACK) for (const i of back) out.add(i);
   // Cut back from both its ends past its own middle, a face runs backwards: neither cut stands.
   side.faces.forEach((f, i) => {
     if (!(joins === segs.length || segs[i]!.arc) || !runsBack(f, offset[i]!)) return;
