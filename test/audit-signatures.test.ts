@@ -84,6 +84,9 @@ describe("the nightly signature audit", () => {
     const invalid: Reply = { status: 1, stdout: "1 package has an invalid registry signature:\n\nleft-pad@1.3.0\n" };
     const r = night([etarget(`${NAME}@1.62.0`), invalid]);
     expect(r.exit).toBe(1);
+    // The heading claims nothing about the result: this second run failed.
+    const heading = `second audit, with the root at 1.61.0, because ${NAME}@1.62.0 is not on npm yet:`;
+    expect(r.log.split("\n")[0]).toBe(`audit-signatures: ${heading}`);
     // The issue quotes the first 2,000 bytes: the finding comes before the expected error.
     expect(r.log.indexOf("left-pad@1.3.0")).toBeGreaterThan(-1);
     expect(r.log.indexOf("left-pad@1.3.0")).toBeLessThan(r.log.indexOf("EXPECTED"));

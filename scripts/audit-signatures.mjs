@@ -85,7 +85,7 @@ export function auditSignatures({ root, run, log }) {
   } finally {
     writeFileSync(file, text);
   }
-  log(`audit-signatures: every package audited with the root at ${newest}, because ${own} is not on npm yet:`);
+  log(`audit-signatures: second audit, with the root at ${newest}, because ${own} is not on npm yet:`);
   log(second.output.trimEnd());
   log(
     `audit-signatures: EXPECTED: ${own} is this repository's own version and was never on npm, so the ETARGET ` +
