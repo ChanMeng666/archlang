@@ -93,8 +93,9 @@
  *   `roof overhang` follows; for a `roof polygon` the storey height over a column or a wall without a
  *   `height` of its own, else the height the greatest length of wall under it has. Where the top
  *   storey needs a default slab, it covers the footprint clear of planes and walls keeping storey
- *   height, at the storey height. A taller wall goes through either (`wall-through-roof`), the slab
- *   stopping at its faces, and a closed chimney opens it as in a sloped roof;
+ *   height, at the storey height, or on the tallest wall that is no chimney where all are lower. A
+ *   taller wall goes through either (`wall-through-roof`), the slab stopping at its faces, and a closed
+ *   chimney opens it as in a sloped roof;
  * - outdoor surface (card RM8.3): a thin slab [e - 50 mm, e], its top the floor level, lifted a step
  *   where it overlaps the slab, a floor or an earlier surface; fence: its style's posts (on the core's
  *   ticks), rails and pickets on the floor level (`outdoor.ts`, every default ledgered);
@@ -499,8 +500,9 @@ function defaultRoof(
   following: ReadonlyMap<string, Follow>,
   ledger: Assumption[],
   widths: SlabCuts,
+  z: number,
 ): Polygon[] {
-  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM);
+  if (beside) return layBeside(lv, roofs, beside, following, ledger, ROOF_MM * MM, z);
   const planes = roofs.flatMap((r) => (r.planes ?? []).map(({ ring }) => ({ outer: ring })));
   const standing = planes.length
     ? lv.walls.flatMap((w) => (!w.heightAuthored && !following.has(w.id) ? w.footprint : []))
@@ -3041,6 +3043,11 @@ function levelNodes(
     }
     return flues.get(w.id);
   };
+  /** {@link flueOf} as the flat roofs' heights ask it. */
+  const isChimney = (w: Level["walls"][number]): boolean | undefined => {
+    const stack = flueOf(w);
+    return stack === null ? undefined : stack !== undefined;
+  };
   const unlit = (id: string, reason: string): void => {
     ledger.push(windowOmitted(lv.level, id, reason));
   };
@@ -3272,21 +3279,7 @@ function levelNodes(
   };
   lv.roofs.forEach((r, i) => {
     if (!r.planes) {
-      layFlat(
-        r.id,
-        i,
-        [{ outer: r.ring }],
-        flatHeight(
-          lv,
-          r,
-          (w) => {
-            const stack = flueOf(w);
-            return stack === null ? undefined : stack !== undefined;
-          },
-          chimneys.flat,
-        ),
-        r.form,
-      );
+      layFlat(r.id, i, [{ outer: r.ring }], flatHeight(lv, r, isChimney, chimneys.flat), r.form);
       if (r.top === undefined) return;
       // The slab is where the plan writes it: in the floor it is over, or under that (card RM9.493).
       if (r.top < ROOF_MM * MM)
@@ -3454,8 +3447,9 @@ function levelNodes(
   if (flatRoof && (lv.footprint.length || flatRoof.gaps.length)) {
     // `roof`, unless the plan names one of its own so.
     const id = lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof";
-    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab);
-    if (pieces.length) layFlat(id, lv.roofs.length, pieces, assumedHeight(lv, id), "flat");
+    const height = assumedHeight(lv, id, isChimney);
+    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab, height.z);
+    if (pieces.length) layFlat(id, lv.roofs.length, pieces, height, "flat");
   }
 
   // The site (card RM8.3, `outdoor.ts`): each surface a thin slab whose top is the floor level; each

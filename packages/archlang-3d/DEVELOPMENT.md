@@ -107,7 +107,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
   `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
   `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
-  under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
+  under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
   (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies

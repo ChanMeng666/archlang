@@ -8,6 +8,8 @@
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. Such a chimney has a `wall-through-roof` row only where a roof stays closed, and a
   flue beside it now says why it opens none (`roof-chimney-closed`).
+- The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
+  chimney no longer lifts it to the storey height (card RM9.326).
 
 ## [0.15.0] - 2026-12-25
 

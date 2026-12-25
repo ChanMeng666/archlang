@@ -134,7 +134,7 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
-It lies at the storey height, or on the walls where all of them are lower. A flat roof you write with
+It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
 `roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of

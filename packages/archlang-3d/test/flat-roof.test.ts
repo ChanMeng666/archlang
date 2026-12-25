@@ -350,6 +350,40 @@ describe("a flat roof lies on what carries it", () => {
     if (view.ok) expect(JSON.stringify(view.assumptions)).not.toContain("section-no-roof-written");
   });
 
+  it("lays the assumed roof on the tallest wall that is no chimney, with one and without (RM9.326)", () => {
+    const low = house.replace("thickness 300", "thickness 300 height 2200");
+    const high = low.replace("height 2200", "height 2400");
+    const onGable =
+      "wall id=gable partition thickness 120 height 4200 { (9000,3000) (9500,3000) (9500,3600) (9000,3600) close }";
+    const pair = `${onGable}\n${onGable.replace("id=gable", "id=twin").replaceAll("3600", "4200").replaceAll("3000", "3600")}`;
+    for (const [walls, z] of [
+      [low, 2200],
+      [high, 2400],
+      // Another wall, lower or higher than the house's.
+      [`${high}\nwall id=p partition thickness 100 height 2100 { (3000,1000) (3000,4000) }`, 2400],
+      [`${low}\nwall id=p partition thickness 100 height 2300 { (3000,1000) (3000,4000) }`, 2300],
+      // Never above the storey, whatever stands beside the house (#2062).
+      [`${low}\nwall id=p partition thickness 100 height 4000 { (20000,1000) (20000,4000) }`, 2600],
+      // A wall with no height of its own has the storey's.
+      [house, 2600],
+    ] as const)
+      for (const stack of ["", chimney, chimney.replace("4200", "2500"), onGable, pair]) {
+        const { mesh } = built(plan(`${walls}\n${stack}`));
+        const label = `${z} ${stack.slice(0, 60)}`;
+        expect(span(mesh, "L1/roof:roof"), label).toEqual([z, z + 150]);
+        expect(flush(mesh), label).toBe(0);
+        const said = rows(mesh, "roof-flat-height").map((a) => a.value);
+        if (stack.includes("4200"))
+          expect(said, label).toEqual([{ bottom: z, from: z < 2600 ? "tallest wall but a chimney" : "storey height" }]);
+        else if (!stack && z < 2600) expect(said).toEqual([]);
+        // One of 2500 opens it where it clears the slab, 150 thick.
+        const top = stack.includes("4200") ? 4200 : stack ? 2500 : 0;
+        expect(rows(mesh, "roof-opened-for-chimney"), label).toHaveLength(top > z + 150 ? 1 : 0);
+      }
+    // Nothing but the chimney: the storey height, as before.
+    expect(span(built(plan(chimney)).mesh, "L1/roof:roof")[0]).toBe(2600);
+  });
+
   const garage = `wall id=garage exterior thickness 300 height 6000 { (20000,0) (26000,0) (26000,6000) (20000,6000) close }
     room id=g at (20000,0) size 6000x6000 label "Garage" uses garage`;
 

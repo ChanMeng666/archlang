@@ -10,7 +10,8 @@
  *   each other are a tie, and the lower height is taken. A chimney never counts; without any wall it is the
  *   storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
  *   order of the statements decides; one that only runs into a joint under the outline does not count;
- * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower.
+ * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower. A chimney is
+ *   none of them (card RM9.326): the slab lies on the tallest of the others.
  *
  * A wall that reaches higher goes on through (`build.ts`). A height that was chosen, or that is not the
  * tallest wall's, is ledgered (`roof-flat-height`). Under a written top the walls and posts keep their own height,
@@ -46,11 +47,20 @@ const rowOf = (lv: Level, id: string, z: Um, from: Record<string, unknown>): Ass
   rule: "roof-flat-height",
 });
 
-/** The assumed roof over a storey that has none. */
-export function assumedHeight(lv: Level, id: string): FlatHeight {
+/**
+ * The assumed roof over a storey that has none. `chimney`, as for {@link flatHeight}, is asked only where no wall
+ * reaches the storey height by itself, from the tallest down to the first that is none. One it cannot tell counts as
+ * a wall.
+ */
+export function assumedHeight(lv: Level, id: string, chimney: (w: Wall) => boolean | undefined): FlatHeight {
   const tallest = tallestOf(lv);
-  const z = Math.min(tallest, lv.storeyHeight);
-  return z === tallest ? { z } : { z, row: rowOf(lv, id, z, { from: "storey height" }) };
+  let z = Math.min(tallest, lv.storeyHeight);
+  if (!lv.walls.some((w) => !w.heightAuthored && w.height >= lv.storeyHeight)) {
+    const wall = [...lv.walls].sort((a, b) => b.height - a.height).find((w) => !w.heightAuthored || !chimney(w));
+    z = Math.min(wall?.height ?? z, z);
+  }
+  if (z === tallest) return { z };
+  return { z, row: rowOf(lv, id, z, { from: z < lv.storeyHeight ? "tallest wall but a chimney" : "storey height" }) };
 }
 
 /**
