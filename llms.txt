@@ -90,7 +90,7 @@ Linux, macOS and Git Bash.
 ```bash
 npx -y @chanmeng666/archlang context --for rules,start   # start here: the rules and a plan that lints clean; then --for <topic,…> as needed (door, furniture, …); a release without --for: spec below
 npx -y @chanmeng666/archlang context              # the whole bundled agent context (spec + skill + CLI + errors) in one call
-npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 193 KB in all; the catalog alone is about 86 KB)
+npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 207 KB in all; the catalog alone is about 96 KB)
 npx -y @chanmeng666/archlang spec                 # the whole language in one page (the fallback when topics are not enough)
 npx -y @chanmeng666/archlang help compile         # per-command help + worked examples, rendered from the manifest (`archlang <cmd> --help` works too)
 npx -y @chanmeng666/archlang manifest --json      # the whole CLI API as data: commands, flags, formats, lint rules, error codes

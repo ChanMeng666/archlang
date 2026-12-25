@@ -1726,7 +1726,7 @@ function drawnTwice(standing: readonly PartyWall[], run: Run): string {
   const owners = [...new Set(standing.map(({ w }) => (w._instance === undefined ? "the plan" : `"${w._instance}"`)))];
   // Walls that only follow each other along the line share no opening.
   const ext = standing.map(({ s }) => extent(s, run.vertical));
-  const lapped = Math.max(...ext.map(([lo]) => lo)) < Math.min(...ext.map(([, hi]) => hi)) - JUNCTION_EPS;
+  const lapped = maxOf(ext.map(([lo]) => lo)) < minOf(ext.map(([, hi]) => hi)) - JUNCTION_EPS;
   return `${list(names)} stand on one line, drawn by ${list(owners)}${lapped ? ": where they lie on each other an opening in one is cut through them all, so none has to go" : ", so none has to go"}.`;
 }
 
