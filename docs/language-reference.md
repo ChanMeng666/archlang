@@ -1180,6 +1180,33 @@ under `dropped` as `wall retaining`.
 wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # earth below, on the page
 ```
 
+**Load-bearing** (an annotation): the bare word `load_bearing` marks a wall the author considers
+load-bearing. It may stand between the head clauses (`material`, `height`, `status`, `retaining`),
+before the first or after the last, once; a second one is `E_DUP_CLAUSE`, and `loadbearing` or
+`load-bearing` is a parse error that names the spelling. It is an annotation, not a structural
+check, and it does not say the wall really carries load: the compiler infers nothing from it,
+`describe` does not list it, and no lint rule or `keep` reads it. A marked wall draws a core band
+along its centreline: a clear casing 0.6 of the thickness wide with a core 0.28 wide in the wall
+pen, over the wall's own hatch or a `status new` wall's solid fill. The band is the wall's own
+shape, narrower: it turns the wall's corners, follows an arc as an arc, ends as the wall ends (at a
+corner with any wall, annotated or not, on the wall's own end face drawn in by the band's share) and
+is cut by every opening that cuts the wall, one carried by another wall on the same line included.
+It never leaves its own wall's fill.
+A `status demolish` wall draws the core alone, inside its dashed outline and under every wall that
+stands, so a wall built on the same line does not look annotated. With a `legend`, the table gains
+one row, `load-bearing (annotation only)`, when a band is drawn; `sheet text { load_bearing "…" }`
+rewords it. SVG and PDF draw the band. A DXF does not, and by default files the wall on the layer it
+always had; `toDxf(scene, { loadBearingLayer: true })` files each marked wall on `A-WALL-LOAD`
+(`A-WALL-LOAD-NEWW` or `A-WALL-LOAD-DEMO` beside a `status`), declared only when used. That layer
+records the author's annotation; it is no structural finding. `walls from rooms` takes no such
+word: write the wall you mean as a `wall` (by its points, `between` or `around`). Plan JSON has no
+field for it and lists it under `dropped` as `wall load_bearing`. The band is joined as the walls
+are, and that work counts toward the drawing budget (`E_DRAWING_LIMIT`).
+
+```arch static
+wall id=spine partition thickness 200 load_bearing { (4500,0) (4500,6000) }   # the author's note; nothing is checked
+```
+
 ### Walls from rooms
 
 ```
@@ -4296,7 +4323,9 @@ a reader cannot read off the plan unaided:
   the very pattern the drawing is filled with (`brick`, `poche`, …), in the Scene's stable order;
 - a `demolished` row after the materials, its swatch a dashed outline, only when the storey
   draws a `status demolish` wall, then a `new` row, its swatch solid in the wall pen, only when
-  it draws a `status new` wall (see [Wall](#wall), its status);
+  it draws a `status new` wall (see [Wall](#wall), its status), then a
+  `load-bearing (annotation only)` row, its swatch the core band, only when it draws a wall
+  annotated `load_bearing`;
 - one row per **window kind** in use and one for a `glazed_sliding` door, each swatch the real
   symbol. The other door kinds have no row.
 
@@ -4423,7 +4452,7 @@ authored window kind or `glazed_sliding` stands alone in the legend, where the E
 | `opening_schedule` `tag` `rooms` `width` `type` `hand` | `DOOR & WINDOW SCHEDULE` `TAG` `ROOM(S)` `WIDTH` `TYPE` `HAND` | The door and window schedule's caption and headings |
 | `outdoor_schedule` `kind` `outdoor_area` | `OUTDOOR SCHEDULE` `KIND` `AREA (m²)` | The outdoor schedule's caption and headings. Its `NAME` heading and its closing rows use `name`, `subtotal`, `total` and `no_zone` |
 | `left` `right` `exterior` `window` | `left` `right` `exterior` `window` | Its cells: a hand, the outside, a window with no kind |
-| `legend` `demolished` `new` `floor` `notes` | `LEGEND` `demolished` `new` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished and a new wall, and the word after a `tile` or `concrete` floor's row |
+| `legend` `demolished` `new` `load_bearing` `floor` `notes` | `LEGEND` `demolished` `new` `load-bearing (annotation only)` `floor` `NOTES` | The legend's and the notes' captions, the rows of a demolished wall, a new wall and a wall annotated `load_bearing`, and the word after a `tile` or `concrete` floor's row |
 | `area_basis` | `Room areas net of walls (* room outline)` | One note per sheet, including DXF, when a wall deduction changes a printed figure or a stamp carries an asterisk. An asterisk identifies an outline measurement where exact net area is unavailable |
 | `net` `up` `down` `north` | `net` `UP` `DN` `N` | In the drawing: the net stamp's word, a stair's or escalator's word, the north arrow's letter |
 | `route_ped` `route_veh` `route_fire` `route_service` | `pedestrian route` `vehicle route` `fire access route` `service route` | The legend's row for each route kind the plan shows |
@@ -5714,7 +5743,8 @@ architectural `A-` (`A-DOOR`, `A-GLAZ`, `A-FLOR`, `A-ANNO-DIMS`, …), landscape
 civil `C-` for the ground, and `V-` for an axonometric view. Walls go on two layers: a
 wall of category `exterior` on `A-WALL-EXTR`, every other wall on `A-WALL-INTR`, so you
 can freeze the partitions and keep the envelope (a remodel's `status demolish` and
-`status new` walls go on `A-WALL-DEMO` and `A-WALL-NEWW`). That is the rule the rest of ArchLang
+`status new` walls go on `A-WALL-DEMO` and `A-WALL-NEWW`; with `toDxf`'s `loadBearingLayer`, a wall
+annotated `load_bearing` goes on `A-WALL-LOAD`). That is the rule the rest of ArchLang
 uses for an outside wall (an `exterior` host's door opens to the outside, a roof follows
 the closed `exterior` ring), so name the envelope `exterior`. Where walls join, the
 thicker wall owns the junction. Between two walls of equal thickness and the same

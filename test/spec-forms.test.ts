@@ -158,6 +158,17 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "wall",
+    // RM9.63: the author's annotation, a bare word anywhere among the head clauses.
+    note: "`load_bearing` after the other head clauses, before them, and on a pairwise wall",
+    src: plan(
+      `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +
+        `  wall id=t garden thickness 300 status new retaining right load_bearing { (0,6000) (6000,6000) }\n` +
+        `  wall id=u garden thickness 300 load_bearing material brick { (0,7000) (6000,7000) }\n` +
+        `  wall id=p partition thickness 100 load_bearing between a and b`,
+    ),
+  },
+  {
+    keyword: "wall",
     note: "the pairwise forms (ADR 0028 §4): `between <A> and <B>`, `around [<A> …]`",
     src: plan(
       `  room id=a at (0,0) size 4000x5000\n  room id=b at (4000,0) size 4000x5000\n` +

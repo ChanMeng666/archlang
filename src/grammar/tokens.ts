@@ -203,6 +203,9 @@ export const ATTRIBUTE_KEYWORDS = [
   // `status`, so contextual: `room id=retaining` and `let retaining = 1` keep parsing. Its values
   // (`RETAINING_SIDES`) are the `enum` words `left` and `right`.
   "retaining",
+  // `wall … load_bearing` (RM9.63): a bare annotation word among a wall's head clauses, read only
+  // there, so contextual: `room id=load_bearing` and `let load_bearing = 1` keep parsing.
+  "load_bearing",
   // `site { … terrain { tri (x,y,z) … } }` (BW15.2): `terrain` leads a field of the `site` block and
   // `tri` a line inside it, read only there, so `room id=terrain` and `let tri = 1` keep parsing.
   "terrain",
@@ -438,6 +441,13 @@ export type WallStatus = (typeof WALL_STATUSES)[number];
 export const RETAINING_SIDES = ["left", "right"] as const;
 /** One of {@link RETAINING_SIDES}. */
 export type RetainingSide = (typeof RETAINING_SIDES)[number];
+
+/**
+ * `wall … load_bearing` (RM9.63, RM-D163): the one word a wall's author may write to annotate it as
+ * load-bearing. An annotation only, never a structural check: the marked wall draws a core band, the
+ * legend gains a row and a DXF may file it on its own layer on request. Nothing is inferred from it.
+ */
+export const LOAD_BEARING = "load_bearing";
 
 /**
  * Door clause value sets — the ONE source for the `hinge` / `swing` / `slide`
@@ -754,6 +764,7 @@ export const UNRESERVED_KEYWORDS: readonly string[] = [
   "fire",
   "service",
   "retaining",
+  "load_bearing",
   "terrain",
   "tri",
   "datum",

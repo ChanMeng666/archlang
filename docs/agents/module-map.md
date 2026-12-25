@@ -707,6 +707,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `standing-roof.ts` | Which roofs stand overhead, for the clear-height readers. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `vertical-glyphs.ts` | Plan symbols for the vertical-circulation elements (`stair`, `elevator`, `escalator`). | none |
 | `void.ts` | `void [id=] (at (x,y) size WxH \| polygon (x,y) …) [rail <edges>]` — a hole in this storey's floor plate. | charges the step meter |
+| `wall-core-band.ts` | The core band of `wall … load_bearing` (RM9.63, RM-D163): how the drawing shows the author's annotation. It is an annotation only, never a structural check: nothing here reads what the wall carries, and nothing reads the band back. | none |
 | `wall-soil-band.ts` | The soil band of `wall … retaining left\|right` (BW15.5; design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.4): on the written side only, a band one wall thickness wide along that face, from half a thickness to 1.5… | charges the step meter |
 | `wall.ts` | `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. | none |
 | `walls-from-rooms.ts` | `walls from rooms exterior <t_ext> partition <t_int> [{ except <room> … }]` — derive the whole wall set of a group from its rooms (ADR 0028 §3, plan decision D5). | charges the step meter |

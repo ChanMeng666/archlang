@@ -36,6 +36,7 @@ import { autoDimCount } from "./scene-build.js";
 import {
   drawnLegend,
   legendEntries,
+  drawsLoadBearing,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
   noteLineCount,
@@ -156,6 +157,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         hatched.length < standing.length,
         all,
         boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+        drawsLoadBearing(ir.walls),
       ),
       all,
     );

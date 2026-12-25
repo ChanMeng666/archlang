@@ -58,9 +58,16 @@ export interface ImpactCoverage {
 }
 
 /** What the wall comparison leaves out: it reads a standing wall's line, closure and thickness. */
-const WALLS_NOT_READ = ["category", "demolished", "height", "material", "retaining", "status", "within_tolerance"].map(
-  (k) => `wall.${k}`,
-);
+const WALLS_NOT_READ = [
+  "category",
+  "demolished",
+  "height",
+  "load_bearing",
+  "material",
+  "retaining",
+  "status",
+  "within_tolerance",
+].map((k) => `wall.${k}`);
 /** What the storeys above the lowest leave to `elements`: a mark of the whole plan, all of it. */
 const MARKS_NOT_READ = ["section"];
 /** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window

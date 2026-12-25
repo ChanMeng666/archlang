@@ -230,6 +230,10 @@ suite("the estimate is an upper bound on what is drawn", () => {
       "  wall id=w exterior thickness 300 retaining left { (0,0) (9000,0) (9000,6000) (0,6000) close }\n  room id=r at (0,0) size 9000x6000",
       "  wall exterior thickness 200 retaining right { (0,0) arc (6000,0) radius 3000 (6000,4000) (0,4000) close }",
       "  wall garden thickness 200 retaining left { (0,0) (4000,0) arc (8000,0) radius 2500 (8000,3000) }",
+      // RM9.63: a `load_bearing` wall's core band, two nodes a wall, cut by openings; and its legend row.
+      "  wall id=w exterior thickness 300 load_bearing { (0,0) (9000,0) (9000,6000) (0,6000) close }\n  door at (3000,0) width 900 wall w\n  window at (9000,3000) width 1200 wall w\n  legend",
+      "  wall exterior thickness 200 load_bearing { (0,0) arc (6000,0) radius 3000 (6000,4000) (0,4000) close }",
+      "  wall id=o partition thickness 100 status demolish load_bearing { (0,0) (4000,0) }\n  wall partition thickness 100 status new load_bearing { (0,2000) (4000,2000) }\n  legend",
       `${shell}\n  furniture bed at (300,300) size 1500x2000\n  furniture upper_cabinet at (300,4000) size 3000x400\n  schedule rooms\n  legend`,
       `${shell}\n  zone a "A" { room id=z1 at (0,0) size 3000x3000 }\n  zone b "B" { room id=z2 at (3000,0) size 3000x3000 }\n  schedule rooms`,
     ];

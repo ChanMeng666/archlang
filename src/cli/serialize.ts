@@ -161,6 +161,11 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
+  "wall load_bearing": [
+    "`load_bearing` annotations on walls",
+    "wall's `load_bearing` annotation",
+    "walls' `load_bearing` annotations",
+  ],
   // The landing itself is listed (a ring of its stair's `footprint`): what is lost is which door stands on it.
   "door landing": [
     "links from a door to its stair landing",

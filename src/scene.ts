@@ -536,12 +536,14 @@ export function cadTurnOf(dir: Point): CadTurn {
  * present only on a derived wall, as `{ from }`, with an empty `open` on an `open between` run,
  * which the joinery reads to clear a crossing. Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
- * `status` is present only when the plan wrote one.
+ * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated
+ * `load_bearing` (RM9.63).
  */
 export type SceneWall = Pick<
   import("./ir.js").RWall,
   | "category"
   | "status"
+  | "loadBearing"
   | "_derived"
   | "thickness"
   | "points"

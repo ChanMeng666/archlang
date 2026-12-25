@@ -181,6 +181,8 @@ export function wallHeadStr(s: WallNode): string {
   if (s.status !== undefined) head += ` status ${s.status}`;
   // `retaining` (BW15.4) follows `status`, as the parser reads it.
   if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
+  // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
+  if (s.loadBearing) head += " load_bearing";
   return head;
 }
 
