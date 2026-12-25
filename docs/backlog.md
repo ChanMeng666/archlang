@@ -291,9 +291,8 @@ Non-blockers from the second review of #968:
 Found in the review of the CG39 hook change, which reverted to `main`'s matching (no reader exemption
 survived review: sed `e`, awk `system()`, write-then-run, `xargs`/`read` from a file, PowerShell
 `npm run (cat f)`). Measured against `.claude/hooks/local-gate.mjs` `verdict()`:
-(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job, returns null);
-the rows for CI's `npm test` and `npm run check` miss `npm -s run check`, `npm run --silent check`,
-`npm.cmd run check` and `npm t` (each returns null); (2) **false blocks** of read-only commands that
+(1) **bypasses** of CI's suites: a quoted name (`npm run "check:drift"`, CI's job) and `npm t` (each
+returns null; the option and `npm.cmd` forms are refused since TR4); (2) **false blocks** of read-only commands that
 name a script unquoted: `git -C <repo> log -S check:drift`, CI's script read by `npm pkg get scripts.check:3d`,
 `grep -rn check:3d …` (quote the name to search; this is the accepted cost). A fix pins each case in `test/local-gate-hook.test.ts`, blocked or allowed, and
 keeps `test/agent-docs-gate.test.ts` flagging the same doc lines; a reader allow-list is not the fix.
@@ -1188,19 +1187,14 @@ On `grid 100` the resolver rounds a door's `at` (`Math.round`: `src/ir.ts`,
 nothing says so. No diagnostic reports the snap. Found via 6.8, which sidestepped it with even
 1000 mm leaves; behaviour deliberately unchanged.
 
-### 6.11 · The analysis reads a double door as two narrow doors, not one wide opening (no code) — `todo`
+### 6.11 · A pair of door leaves is one doorway, and its clear width is one leaf's — `note`
 
-`describe()`'s access graph and circulation treat each leaf of a double door as its own door.
-`museum-wings.arch`'s main entrance (two 1000 mm leaves, 940 mm clear each) therefore counts
-as two 940 mm doorways, not one ~1940 mm opening, and every room's `bottleneckClearWidth` is now
-1140 mm: the widest way in is a wing's 1200 mm exit, not the main door. A pair of leaves on a
-shared jamb with both open is one opening to anyone walking through. Open: whether (and how)
-the analysis should recognise a pair: shared jamb, same host, both hinged on the outer jambs.
-The deferred egress facts (M.16) would settle it as a side effect: a max-flow door capacity
-has to merge a pair (`isDoubleDoorPair`) before it can count one.
-
-**Carded 2026-11-11 as RM1.3c** (`docs/plans/product-roadmap/cards.md`, split out of RM1.3a): a
-design ruling on the open question comes before any code.
+Done by #2388. Ruling RM-D137 (card RM1.3c): the analysis recognises a pair of leaves, so `museum-wings.arch`'s main
+entrance (two 1000 mm leaves) is one doorway, one edge and one entrance. Its clear width is that of ONE
+leaf, 940 mm, as a `door double`'s is, and not the ~1940 mm of both: the figure is what a person passes
+with one leaf open. Of two unequal leaves it is the wider's; where furniture leaves only the narrower to
+walk through, the walk reads the narrower's (card RM9.519). The egress capacity of a doorway with both
+leaves open stays with M.16.
 
 - 6.12 · The swing-overlap sampler missed real overlaps — closed → archived (lab)
 
@@ -1352,7 +1346,7 @@ imported outside their modules (grep re-run).
 Recorded with reasons in ADR 0022; none was built this round.
 
 - **Egress facts** (an opt-in `describe --facts egress`): room dominators, a door-disjoint second
-  route, max-flow door capacity (which would also settle 6.11's double door), the capacity left
+  route, max-flow door capacity (6.11 settled the clear width only), the capacity left
   when any single exit fails (a minimum cut), exit separation.
 - **A daylight-ratio fact**: glazing over floor area from the height datum already authored.
 - **Roof ridges from the straight skeleton**: exact on ½ℤ for an integer rectilinear outline,
