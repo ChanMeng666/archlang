@@ -21,9 +21,11 @@ import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
+import type { LiftSides } from "../lift-sides.js";
 import {
   type ArrivingRun,
   isBlockStair,
+  liftSidesAmong,
   outsideOpenEdge,
   roomOfVertical,
   type RVertical,
@@ -1210,6 +1212,8 @@ function buildGrid(
   /** On a storey walked from a shaft, the arriving runs: each also has its halo lifted
    *  outside its arrival edge(s), where a person steps off. Empty otherwise. */
   arrivals: readonly ShaftArrival[] = [],
+  /** The sides each lift is entered on ({@link liftSidesAmong}). */
+  lifts?: ReadonlyMap<string, LiftSides>,
 ): NavGrid | null {
   const rects = rooms.map((r) => roomBox(r));
   const ex = navExtent(rooms);
@@ -1223,7 +1227,7 @@ function buildGrid(
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
   const obstacles: VerticalObstacle[] = [
     ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), open: [] as VerticalObstacle["open"] })),
-    ...withArrivalEdges(verticalObstacles(verticals), arrivals),
+    ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same
     // mechanism a stair's entry edge uses, with the whole rectangle "open".
@@ -1678,6 +1682,7 @@ export function buildNav(
     }))
     .filter((c) => c.at !== undefined);
 
+  const lifts = liftSidesAmong(verticals, { rooms, walls, connectors: [...doors, ...openings], voids });
   let built: NavGrid | null;
   if (cache && cache.grid !== undefined) built = cache.grid;
   else {
@@ -1693,6 +1698,7 @@ export function buildNav(
       bodyRadius,
       entranceStairs,
       viaShaft ? arrivals : [],
+      lifts,
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -1751,7 +1757,7 @@ export function buildNav(
     ri: number,
     own: (o: VerticalObstacle) => boolean,
   ): number[] => {
-    obstacles ??= verticalObstacles(verticals);
+    obstacles ??= verticalObstacles(verticals, lifts);
     const runs = obstacles.filter((o) => !own(o));
     const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius, !viaShaft);
     return landingCells(g, f, edges, ri, bodyRadius, open);

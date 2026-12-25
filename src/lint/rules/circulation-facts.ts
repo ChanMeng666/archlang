@@ -112,6 +112,9 @@ const fullView = (ctx: LintContext): View => ({ from: "nearest", access: ctx.arr
 function measuredCirculationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): CirculationModel | null {
   const circ = circulationOf(ctx, from);
   if (!circ && ctx.rooms.length > 0 && !ctx.access().hasEntrance) ctx.skip("no-entrance");
+  // Walked from the shafts, and not one seed: the model is there, and measured no room.
+  if (circ && circ.rooms.length === 0 && circ.blocked === undefined && ctx.building.arrivalShafts.length > 0)
+    ctx.skip("arrival-no-floor");
   // TODO(coverage): the model is also null for a degenerate extent (zero-width or non-finite
   // room bounds, `navExtent` in `src/analyze/nav-grid.ts`) and when `buildGrid` returns null
   // (`buildNav`'s "none"). Neither is reached by a real plan; when one is, declare it here with

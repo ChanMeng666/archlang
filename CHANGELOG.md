@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A door onto an `outdoor deck` on the roof of a storey below is no way in when the storey is also reached by a stair, a lift or a door from the ground (card RM9.532). Drawing the deck, as `W_EXTERIOR_DOOR_ONTO_ROOF` asks, made that door an entrance: `W_ENTRANCE_INTO_PRIVATE` fired, and walks started from it. A deck with `steps`, or touching paving or other ground, is still the ground.
+- A lift against a wall is stepped out of on a side with floor in front (card RM9.532). Every walk began at its bottom side, so with a wall there the storey was not walked, `W_PATH_TOO_NARROW` was silent and the coverage report still said the check had run. Where no side has floor, the report gives the new reason `arrival-no-floor`.
 - A `door double` with furniture before its middle and one leaf is still a way through by the other leaf (card RM9.519). The walk looked only at one leaf's width about the middle, so a shelf there read as sealing the doorway: `W_PATH_TOO_NARROW` said no route reached the room behind, and `describe()` left it out of `circulation.rooms`. A front `door double` into a polygon room had the same fault, there with `W_ROOM_NO_CLEAR_PATH` too. A `glazed_sliding` door still reads its middle, since one panel is open at a time.
 - Two unequal leaves written as a pair read the narrower leaf's clear width where furniture leaves less than that of the wider one (card RM9.519). `circulation.rooms[].bottleneckClearWidthMm` and `W_PATH_TOO_NARROW` gave the wider leaf's, 940 mm for a 700 mm leaf that clears 640. `access.edges[]` does not change.
 

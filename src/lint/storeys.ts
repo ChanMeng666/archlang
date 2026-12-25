@@ -179,6 +179,7 @@ export function buildingContexts(
       connections,
       grounded: grounded(l.level),
       roofDoors: ground.notWayIn(l.level),
+      bareRoofDoors: ground.ontoBareRoof(l.level),
     });
   });
   return out;

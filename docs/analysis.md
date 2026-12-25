@@ -748,10 +748,12 @@ such stop.
 of its own: an exterior door that does not open onto an `outdoor balcony`. A door opens over a
 lower storey's footprint when the point just outside it (one wall thickness off the wall at its
 centre) lies on one of that storey's rooms or inside its closed exterior wall rings (even-odd,
-edges included), and its own storey draws no `outdoor` surface there. Such a door stops being a
+edges included), and its own storey draws no `outdoor` surface there but a roof deck: an
+`outdoor deck` that no `steps` and no other walkable surface it touches (`planting` is not one)
+joins to the ground. A door onto the rest of that deck counts with it. Such a door stops being a
 way in only when its storey still has another arrival: a door from the ground over no footprint,
-or a shaft from a storey grounded by one (`W_EXTERIOR_DOOR_ONTO_ROOF` names it, and no walk
-starts from it). Where it is the storey's only arrival it grounds the storey as it always did.
+or a shaft from a storey grounded by one (no walk starts from it, and
+`W_EXTERIOR_DOOR_ONTO_ROOF` names it unless the deck is drawn). A person may still cross the deck from one room to another. Where it is the storey's only arrival it grounds the storey as it always did.
 Reachability then spreads along the connections to a fixpoint over
 storeys **and rooms**: a shaft carries you on only from a stop whose room you can walk to
 on its own storey — from the front door if the storey is grounded, or from a room another
@@ -806,7 +808,9 @@ exception: the body-radius halo is lifted outside its **entry edge(s)**, so the 
 cross to reach it stays walkable. A stair has one entry edge — the arrow's tail, which is
 the foot of a `dir up` flight and the head of a `dir down` one, so the same shaft is
 approached from opposite ends on the two storeys it joins. An escalator has both narrow
-ends; a lift car its south edge.
+ends; a lift car the side it is stepped out of. That is its south edge where there is floor in front
+of it at least 600 mm deep and wide, clear of voids, other runs and walls (but for a doorway cut in one); else the
+opposite side; else its flanks, whichever have floor. Where no side has any, the coverage report says so (`arrival-no-floor`).
 
 A storey with no door from the ground of its own is **walked from the runs that arrive on it**:
 each arriving run is an entrance whose walk starts in the row of cells in front of the edge a
@@ -874,7 +878,7 @@ below, the end opposite where the storey below boards that run (its arrow's tail
 likewise from above. It is not this storey's own tail: on a middle storey whose flight
 climbs on, you arrive at the head of the flight below, not at the foot of the next one. The
 run's halo is lifted there too, so the landing is walkable. An escalator is stepped off at
-that one end only; a lift car at its door side. An escalator's direction of travel is read
+that one end only; a lift car on the side with floor, as above. An escalator's direction of travel is read
 from its two stops' `dir` ("which way this run travels from THIS storey"): `dir up` at both
 ends is an up escalator, which nobody arrives on the lower storey by, and `dir down` at both is
 a down one, which nobody arrives on the upper storey by. Drawn the stair way (`up` below,
@@ -2351,6 +2355,7 @@ label, as in every lint message. The reasons:
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
 | `non-rectangular-room` | room and furniture checks | a polygon room: the garage-width and garage-depth checks decline a `uses garage` one (the depth check a circle one too), the fixture-orientation check (`W_FIXTURE_BACK_TO_ROOM`) any one, and under a residential-advisory profile `W_ROOM_TOO_NARROW` a polygon or circle room it would ask a width |
 | `no-entrance` | reachability, circulation walk, privacy checks | a storey with rooms and no way in (`W_NO_ENTRANCE` still runs) |
+| `arrival-no-floor` | circulation walk | people arrive on the storey by stairs, lifts or escalators alone, and none has floor in front of the side it is stepped off on (a lift: on any side), so no walk is measured there |
 | `balcony-only-entrance` | privacy checks | every door to the outside opens onto a balcony or terrace, which these rules do not count as a way in (the access graph and the walk do) |
 | `unsupported-host-geometry` | door checks | a door on an angled or curved wall, which the doorway-landing and pocket-run checks do not measure |
 | `no-kitchen-fixtures` | privacy checks | a bath or WC door onto a room that is a kitchen and also the living room, which holds no sink, hob, oven, fridge, worktop, island or dishwasher, so `W_WET_ROOM_DOOR` cannot tell whether the door opens onto the kitchen |

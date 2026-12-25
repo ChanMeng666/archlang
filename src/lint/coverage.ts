@@ -63,6 +63,9 @@ export type LintSkipReason =
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
   | "no-entrance"
+  /** A person arrives on the storey by stairs, lifts or escalators alone, and none of them has floor in
+   *  front of the side it is stepped off on (a lift: on any side, `src/lift-sides.ts`), so no walk starts (RM9.532). */
+  | "arrival-no-floor"
   /** Reserved: an intent brief is needed (PS4.4). No caller yet. */
   | "no-brief"
   /** Rooms must be grouped into declared dwellings (PS2.14) for the rule to judge: filed by the
@@ -251,6 +254,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
+  "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",
   "block-stair": "a stair drawn as flights and landings is read in part",
   "no-brief": "no brief is given",
   "no-dwelling": "no dwelling is declared",
