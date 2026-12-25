@@ -1,0 +1,99 @@
+name: New guards on open PRs
+
+# A read-only guard (a quick test that judges the tree by reading it, such as a scan of `src/`) that has just reached `main` is
+# run on every open PR merged with `main` (card RM9.518, scripts/new-guards.mjs). A PR it fails gets one
+# comment naming the lines, instead of going red on a later train. Reports only: no check, nothing required.
+#
+# Two jobs, as the first runs the open PRs' code (branches of this repository only, never a fork's): it holds a
+# token that can only read, and no cache, since a cache written on `main` is read by every later run. The
+# second holds the token that comments, and runs none of that code: what the first hands over is unpacked outside
+# the checkout, so it can replace no script there, and is read as data.
+#
+# It starts only when a push to `main` changes a test file, and ends in seconds unless that file is a
+# read-only guard. No `concurrency`: a pending run that a newer push replaced would lose its guard.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "test/**/*.test.ts"
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Run new guards on the open PRs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      judged: ${{ steps.scan.outputs.judged }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # each PR is merged with this commit
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+
+      # The install is the slow part, so the diff is read first.
+      - name: Does this push bring a guard?
+        id: new
+        env:
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/new-guards.mjs list --before "$PUSH_BEFORE"
+
+      - name: Install dependencies
+        if: steps.new.outputs.guards != ''
+        run: npm ci
+
+      - name: Run them on the open PRs
+        id: scan
+        if: steps.new.outputs.guards != ''
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: node scripts/new-guards.mjs scan --before "$PUSH_BEFORE" --out new-guards.json
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.scan.outputs.judged == 'true'
+        with:
+          name: new-guards
+          path: new-guards.json
+          retention-days: 7
+
+  comment:
+    name: Tell the PRs
+    needs: scan
+    if: needs.scan.outputs.judged == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: new-guards
+          path: ${{ runner.temp }}/new-guards
+
+      - name: Comment on each PR that fails one
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/new-guards.mjs post "$RUNNER_TEMP/new-guards/new-guards.json"
