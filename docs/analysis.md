@@ -2022,7 +2022,7 @@ warnings already found stand and the pairs left are not judged: the coverage rep
 `enclosure-budget` with the cap `room-pairs` when the count ran out comparing the pairs, and
 `wall-index` when it ran out building the index of the walls, openings and furniture those
 comparisons read, or when building and querying that index had spent more than half of the count. A plan
-of two storeys or more has a total as well, 15,547,000 steps for one `lint()` run, which every
+of two storeys or more has a total as well, 16,041,000 steps for one `lint()` run, which every
 rule counted in these steps draws on, the lowest storey first. Past it a rule keeps what it has
 found and the coverage report records `plan-budget`, with the rule's `codes` and the storeys it did
 not finish. A 24-storey tower of 200 flats a floor spends a tenth of it. `W_WALL_END_SHORT` and

@@ -378,9 +378,9 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     expect(MAX_TAG_TESTS).toBeGreaterThanOrEqual(10 * tags);
     expect(MAX_JOINERY_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * joineryTotal, MAX_JOINERY_WORK));
     expect(MAX_TAG_TESTS_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * tagsTotal, MAX_TAG_TESTS));
-    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,700,184 reads
-    // when measured (`tower24`'s 3,093,353, `test/fixtures/chain30.arch` the corpus file's 541,284), and
-    // `tower24`'s 24 storeys sum to 74,211,188, the largest whole plan.
+    // The room-label relocation (card RM9.152): the largest storey is `comb(200)`'s, 14,561,282 reads
+    // when measured (`tower24`'s 3,046,512, `test/fixtures/chain30.arch` the corpus file's 541,284), and
+    // `tower24`'s 24 storeys sum to 73,088,840, the largest whole plan.
     expect(labels, "no corpus plan relocates a label").toBeGreaterThan(100_000);
     expect(MAX_LABEL_WORK).toBeGreaterThanOrEqual(10 * labels);
     expect(MAX_LABEL_WORK_TOTAL).toBeGreaterThanOrEqual(Math.max(10 * labelsTotal, MAX_LABEL_WORK));
