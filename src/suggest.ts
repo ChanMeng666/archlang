@@ -34,6 +34,7 @@ import {
   DEFAULT_TOL,
   EXTERIOR_NODE,
   isBedroom,
+  isPrivateBedroom,
   isCirculation,
   isKitchen,
   isWetRoom,
@@ -47,6 +48,7 @@ import {
   buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { litOtherwise, otherLight } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
@@ -220,11 +222,11 @@ function neighbourRunsOnEdge(
 /**
  * How well a room serves as the way into another (PS0.6, `skills/archlang/SKILL.md`: never route
  * a room through a bedroom): circulation first, then a living, dining or kitchen space, then any
- * other room that is neither private, then a wet room, then a bedroom last. Lower is better.
+ * other room that is neither private, then a wet room, then a bedroom last (a studio is a living space). Lower is better.
  */
 function wayInTier(r: RRoom): number {
   if (isCirculation(r)) return 0;
-  if (isBedroom(r)) return 4;
+  if (isPrivateBedroom(r)) return 4;
   if (isWetRoom(r)) return 3;
   if (isLivingOrDining(r) || isKitchen(r)) return 1;
   return 2;
@@ -432,6 +434,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   if (rooms.length === 0 || walls.length === 0) return [];
 
   const tol = DEFAULT_TOL;
+  const light = otherLight(ir, rooms, new Map(rooms.map((r) => [r.id, roomBox(r)])), tol);
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
@@ -465,7 +468,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const byId = new Map(rooms.map((r) => [r.id, r]));
   const avoiding = (test: (r: RRoom) => boolean) =>
     reachFrom(graph, { ...seeds, avoid: (id) => (byId.has(id) ? test(byId.get(id)!) : false) });
-  const noBedroom = avoiding(isBedroom);
+  const noBedroom = avoiding(isPrivateBedroom);
   const noWetRoom = avoiding(isWetRoom);
   const throughTier = (n: RRoom): number =>
     !noBedroom.has(n.id) ? 4 : !noWetRoom.has(n.id) ? Math.max(3, wayInTier(n)) : wayInTier(n);
@@ -633,7 +636,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
       }
       return false;
     });
-    if (isBedroom(room) && !hasWindow) {
+    if (isBedroom(room) && !hasWindow && !litOtherwise(light, room.id, rect)) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);
@@ -673,7 +676,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   const g = graph;
   const isBedroomId = (id: string): boolean => {
     const r = rooms.find((x) => x.id === id);
-    return r ? isBedroom(r) : false;
+    return r ? isPrivateBedroom(r) : false;
   };
   if (fromArrivals || (view.from === "outside" && g.out(EXTERIOR_NODE).length > 0)) {
     const reachAll = reachFrom(g, seeds);

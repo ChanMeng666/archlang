@@ -21,7 +21,7 @@
 import {
   accessDigraph,
   EXTERIOR_NODE,
-  isBedroom,
+  isPrivateBedroom,
   reachFrom,
   roomUses,
   storeyWalkDigraph,
@@ -83,7 +83,7 @@ export const reachability: LintRule = {
         });
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);
-      return r ? isBedroom(r) : false;
+      return r ? isPrivateBedroom(r) : false;
     };
     if (g.out(EXTERIOR_NODE).length > 0 || arrivals.length > 0) {
       // Where a shaft arrives, the storey has no door from the ground (`arrivalRooms` is empty on

@@ -1994,7 +1994,9 @@ every bathroom or WC reachable only through a bedroom when **no** bathroom or WC
 storey is reachable from the entrance without passing through one. An en-suite beside a
 family bathroom — or just a WC — that is reached without crossing a bedroom (off the hall,
 say) is the conventional case and is not flagged. The check runs per storey, so a WC on
-the ground floor does not excuse a first floor whose only bathroom is an en-suite.
+the ground floor does not excuse a first floor whose only bathroom is an en-suite. A room that is
+also a living, dining, kitchen, hall, circulation or entry space is no bedroom here, so a studio
+(`uses living bedroom`) may hold the only door to its bathroom.
 
 `W_ROOM_VIA_PRIVATE` is the general case. Take one bedroom, bathroom or WC out of the access
 graph: any room that is then cut off from the entrance is reached only through it, and the

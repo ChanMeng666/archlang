@@ -208,7 +208,7 @@ Two consumers read those names. An [intent](intent.md)'s `windows.facing` may as
 of them instead of a letter — `"facing": "equator_side"` is the same assertion as
 `"facing": "S"` once the site is known — and one advisory lint rule,
 [`W_ROOM_NOT_EQUATOR_FACING`](error-codes.md#w_room_not_equator_facing), reports a
-habitable room whose windows all miss the equator-facing aspect.
+habitable room whose windows (and `glazed_sliding` doors to the outside) all miss the equator-facing aspect.
 
 > **These names are a drafting heuristic, not a daylight measurement.** "Habitable rooms
 > want the equator-facing aspect" is a rule of thumb; a south window in Reykjavík and one

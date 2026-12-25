@@ -2,7 +2,8 @@
  * `W_ROOM_NOT_EQUATOR_FACING` — the site layer's one advisory rule.
  *
  * A habitable room (bedroom / living / dining) has **at least one** window and **none**
- * of them faces the equator side the plan's `site` block derives.
+ * of them faces the equator side the plan's `site` block derives. A glazed door to the outside is read as
+ * a window here (`src/analyze/daylight.ts`), as the no-window rules read it.
  *
  * **The code is named for what it checks, not for an outcome.** It says the room's
  * windows do not face the equator; it does not say the room is dark. There is no sun
@@ -34,6 +35,7 @@ import { pointOnRoomEdge, roomUses, windowServesRoom } from "../../analyze.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { RRoom } from "../../ir.js";
 import { planCenterOfRooms, siteOrientation, toCompass, windowFacingPage } from "../../site.js";
+import { otherLightOf } from "./per-room.js";
 import { siteBlock } from "../../site-block.js";
 import { northQuarterTurns } from "../../describe.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -67,7 +69,12 @@ export const roomNotEquatorFacing: LintRule = {
       // Declared only when the rule had something to judge: a habitable room with a window.
       const judgeable = ctx.rooms.some((r) => {
         const rect = ctx.roomRects.get(r.id);
-        return isHabitable(r) && rect && ctx.windows.some((w) => pointOnRoomEdge(w.at, rect, ctx.rules.tolMm));
+        return (
+          isHabitable(r) &&
+          rect &&
+          (ctx.windows.some((w) => pointOnRoomEdge(w.at, rect, ctx.rules.tolMm)) ||
+            otherLightOf(ctx).glazedDoors.has(r.id))
+        );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
       if (judgeable) ctx.skip(siteBlock(ctx.ir) ? "no-orientation" : "no-site");
@@ -85,13 +92,14 @@ export const roomNotEquatorFacing: LintRule = {
       const rect = ctx.roomRects.get(r.id);
       if (!rect) continue;
       const wins = ctx.windows.filter((w) => windowServesRoom(w, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs));
-      if (wins.length === 0) continue;
+      const doors = otherLightOf(ctx).glazedDoors.get(r.id) ?? [];
+      if (wins.length + doors.length === 0) continue;
       // `ctx.roomRects` is passed so a window on a polygon/circle room — or on a courtyard
       // wall — is answered by the outward-face probe, exactly as `describe()` answers it.
       // The two must never disagree about which way a window looks. A window on an arc edge
       // the room's edge does not touch (a bay, PS0.12) is asked with no room box, as
       // `describe()` asks it.
-      const facings = wins.map((w) =>
+      const facings = [...wins, ...doors].map((w) =>
         toCompass(
           windowFacingPage(
             w.at,
@@ -109,7 +117,7 @@ export const roomNotEquatorFacing: LintRule = {
         code: "W_ROOM_NOT_EQUATOR_FACING",
         ...ctx.at(r),
         message:
-          `${capFirst(ctx.nameOf(r, "room"))} has ${wins.length} window(s), none facing ${equator} ` +
+          `${capFirst(ctx.nameOf(r, "room"))} has ${[...(wins.length > 0 ? [`${wins.length} window(s)`] : []), ...(doors.length > 0 ? [`${doors.length} glazed door(s)`] : [])].join(" and ")}, none facing ${equator} ` +
           `(the equator side in the ${hemisphere}ern hemisphere) — they face ${[...new Set(facings)].join(", ")}.`,
         hints: [
           `A drafting heuristic, not a daylight measurement: it reports the aspect, not the light. Move a window onto the ${equator} facade, or accept it.`,

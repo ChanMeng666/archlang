@@ -3918,7 +3918,7 @@ outdoor balcony at (2000,7200) size 4000x1600   # fixed: a door opens onto it
 
 *warning* — Bathroom is reachable only through a bedroom.
 
-**Cause.** Every door path from the entrance to this bathroom/WC passes through a bedroom, and no other bathroom/WC on the same storey is reachable from the entrance without passing through one. A private en-suite is fine — and is not flagged — once another bathroom or WC on the same storey is reached without passing through a bedroom.
+**Cause.** Every door path from the entrance to this bathroom/WC passes through a bedroom, and no other bathroom/WC on the same storey is reachable from the entrance without passing through one. A private en-suite is fine — and is not flagged — once another bathroom or WC on the same storey is reached without passing through a bedroom. A room that is also a living, dining, kitchen, hall, circulation or entry space (a studio's `uses living bedroom`) is no bedroom here.
 
 **Fix.** Connect it to a hall or living space — or, if it is an en-suite, add a second bathroom or WC on the same storey that is reached without passing through a bedroom.
 
@@ -3930,7 +3930,7 @@ door id=d_bath at (5200,4000) width 800 wall partition   # lint: bath only off t
 
 *warning* — Bedroom has no window.
 
-**Cause.** A room labelled as a bedroom has no window on its perimeter (natural light / egress).
+**Cause.** A room labelled as a bedroom has no window on its perimeter (natural light / egress). A `glazed_sliding` door to the outside, a terrace or a balcony counts as one, and so does a `roof_window` whose centre is over the room (not one with `status demolish`).
 
 **Fix.** Add a `window` on an exterior wall of the room.
 
@@ -4805,9 +4805,9 @@ room at (0,0) size 2800x3000   # fixed: on the grid
 
 *warning* — A living room, dining room or kitchen has no window.
 
-**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
+**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window, so lint and describe agree. A `glazed_sliding` door to the outside, a terrace or a balcony counts as a window, and so does a `roof_window` whose centre is over the room (not one with `status demolish`). A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
 
-**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a roof light or a light well. There is no machine fix: where a window goes on a facade is a design decision.
+**Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. Accept the warning if the room is lit in a way the plan cannot draw, such as a light well. There is no machine fix: where a window goes on a facade is a design decision.
 
 ```arch static
 room id=liv at (0,0) size 4000x4000 label "Living"   # lint: no window on its walls
@@ -5350,7 +5350,7 @@ roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 
 *warning* — Room has no door — it can't be entered.
 
-**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms.
+**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms. A stair, lift or escalator that stops in the room and on another storey is a way in, so a loft or a cellar needs no door.
 
 **Fix.** Add a `door` on one of the room's walls.
 
@@ -5421,7 +5421,7 @@ wall partition thickness 100 { (4000,0) (4000,4000) }   # lint: stops short, bat
 
 *warning* — A habitable room has windows, but none faces the equator side.
 
-**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule cannot fire at all in a plan with no `site`, and a room with NO window is `W_BEDROOM_NO_WINDOW`'s report, not this one.
+**Cause.** The plan declares `site`, so the equator-facing side is known (`S` in the northern hemisphere, `N` in the southern), and a habitable room — a bedroom, living or dining space — has at least one window with none of them on that aspect. A `glazed_sliding` door to the outside is read as a window; a `roof_window`, which faces up, is not. **This is a drafting heuristic, not a measured daylight outcome:** it says the room's windows do not face the equator, and nothing more. A south window in Reykjavík and one in Singapore are not the same daylight, and this rule does not distinguish them (there is no sun model, latitude or date anywhere in ArchLang). The rule cannot fire at all in a plan with no `site`, and a room with NO window is `W_BEDROOM_NO_WINDOW`'s report, not this one.
 
 **Fix.** Move a window onto the room's equator-facing facade, or accept the aspect — an urban plot often has no equator-facing wall to spare. There is deliberately NO machine fix: the remedy is a geometric decision (which facade, which wall, what else it displaces) and the compiler does not make those (ADR 0005).
 

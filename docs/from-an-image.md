@@ -88,10 +88,9 @@ plan "Sketch Studio" {
 }
 ```
 
-A draft of this plan with the bath door opening off the living room, and no fixture in the bath,
-got `W_BATH_VIA_BEDROOM` (the only way into the bath was through a room that is also a bedroom)
-and `W_ROOM_NO_FIXTURE` (a bath with nothing in it) from `lint`. Both are things a sketch leaves
-unsaid, and both are fixed in the source, not in the image.
+A draft of this plan with no fixture in the bath got `W_ROOM_NO_FIXTURE` (a bath with nothing in it)
+from `lint`. A sketch leaves that unsaid, and it is fixed in the source, not in the image. A bath door
+that opens off "Living / Bed" gets no warning: a studio is a living space as well as a bedroom.
 
 `archlang describe` on the final plan reports:
 
