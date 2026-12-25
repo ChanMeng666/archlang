@@ -1355,7 +1355,7 @@ export function mountReplay(
     const later = resizeLater;
     resizeLater = undefined;
     // A new size draws the frame itself; without one, or with the size the canvas has, draw it here.
-    if (!(later && resize(...later)) && drawn) draw(tNow);
+    if (!(later && resize(later[0], later[1])) && drawn) draw(tNow);
     opts.onContextRestored?.();
   };
   gl.addEventListener("webglcontextlost", gone);
