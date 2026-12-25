@@ -33,7 +33,7 @@ import { parse } from "../parser.js";
 import { formatChecked } from "../format.js";
 import { repairErrors } from "../repair-check.js";
 // The W7 `while`→`for` fix is proved OUTSIDE `compile()` (see `src/while-fix.ts`'s
-// header) — `arch fix` is its one caller, on the public surface or not.
+// header): only `arch fix` and the MCP `fix` tool call it.
 import { proveWhileFixes } from "../while-fix.js";
 import {
   type Args,
@@ -283,8 +283,8 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     const compiled = compile(src, { noCache: true, world });
     const linted = lint(src, { world });
     const ds = [...compiled.diagnostics, ...linted];
-    // Only `arch fix` ever proves a `while`→`for` rewrite — never `compile()` itself (see
-    // `src/while-fix.ts`'s header) — so it is the one place a `W_WHILE_DEPRECATED`
+    // `fix` (here and in the MCP tool) proves a `while`→`for` rewrite, never `compile()` itself (see
+    // `src/while-fix.ts`'s header), so this is where a `W_WHILE_DEPRECATED`
     // diagnostic gains a `fixes` array, matched back onto it by span. `compiled`/`linted`
     // are handed straight to `proveWhileFixes` as its ORIGINAL — both were computed with
     // this exact `src`/`world`, `noCache: true`, so it skips recomputing either itself.
