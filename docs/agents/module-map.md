@@ -582,6 +582,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `share-codec.web.mjs` | The Web-standard decoder of the playground's `#z=` share payload, beside the Node one in `share-codec.mjs`: `#z=<base64url(deflate-raw(utf8))>`, read with `DecompressionStream` and `atob` instead of `zlib` and `Buffer`, so a runtime with… | none |
 | `source-hash.ts` | The write-back revision guard, `--expected-hash <sha256>` (card CR5). | none |
 | `summary.ts` | The one-line summary `lint` and `validate` open with (plan-soundness PS7.6): the count and the codes, first in the text report and first key of the JSON, so a reader who cuts the output short (`head -c`, a 200-byte tool preview) still… | none |
+| `templates.ts` | The plans `archlang new --template` can write (backlog U.16): the built-in starter, and the example plans the package ships, copied as they are. No template is written by hand here, so one can never fall behind the example it is. | none |
 
 ## `src/describe/`
 

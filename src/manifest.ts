@@ -1259,8 +1259,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "new",
     aliases: ["init"],
-    summary: "scaffold a starter .arch",
+    summary: "scaffold a starter .arch, or copy a shipped example",
     flags: [
+      {
+        flag: "--template",
+        arg: "<name>",
+        description: "write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names)",
+      },
+      { flag: "--list", description: "print the template names, each with its plan's name; writes nothing" },
       {
         flag: "--out",
         alias: "-o",
@@ -1272,10 +1278,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "none",
-    output: "starter source",
+    output:
+      "the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list",
     examples: [
       { cmd: "archlang new --json", note: "get the starter plan as a `template` string, writing nothing" },
       { cmd: "archlang new -o plan.arch", note: "scaffold a starter file to edit" },
+      {
+        cmd: "archlang new --template remodel -o plan.arch",
+        note: "start a remodel: walls that come out are dashed, new ones solid",
+      },
     ],
   },
   {

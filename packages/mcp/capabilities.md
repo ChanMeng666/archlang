@@ -95,5 +95,5 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang doctor`: report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)
-- `archlang new`: scaffold a starter .arch
+- `archlang new`: scaffold a starter .arch, or copy a shipped example
 - `archlang import`: convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out

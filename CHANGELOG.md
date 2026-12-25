@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `archlang doctor` reports what an install can do (card RM5.2): the Node version, whether PNG and PDF output works, the fonts, which program `archlang` and `arch` run from the PATH, the compiler version the installed MCP shim loads, and installed skills or plugins that do not match this CLI. Each problem comes with the command that fixes it, worded for a global, project or `npx` install. It writes nothing, and it goes online only with `--check-updates`. A missing optional part is not a failure; a part that is installed but does not load is, and the exit code is then 1.
+- `archlang new --template <name>` copies a shipped example instead of writing the starter (card RM5.2), and `archlang new --list` prints the names. `--template remodel` starts a remodel: the walls that come out are drawn dashed and the new ones solid. Examples that import another module are left out, because they do not compile alone. Plain `archlang new` is unchanged.
 
 ### Changed
 

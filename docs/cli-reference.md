@@ -820,12 +820,14 @@ $ archlang context --for door,furniture
 
 ### `archlang new` _(alias: `init`)_
 
-scaffold a starter .arch
+scaffold a starter .arch, or copy a shipped example
 
-**Input:** `none` · **Output:** starter source
+**Input:** `none` · **Output:** the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list
 
 | Flag | Does |
 | --- | --- |
+| `--template <name>` | write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) |
+| `--list` | print the template names, each with its plan's name; writes nothing |
 | `--out, -o <file\|->` | output file — refuses to overwrite an existing one without --force (default: stdout) |
 | `--force` | overwrite an existing file |
 | `--json` | structured result on stdout, messages on stderr |
@@ -839,6 +841,9 @@ $ archlang new --json
 
 # scaffold a starter file to edit
 $ archlang new -o plan.arch
+
+# start a remodel: walls that come out are dashed, new ones solid
+$ archlang new --template remodel -o plan.arch
 ```
 
 ### `archlang import`

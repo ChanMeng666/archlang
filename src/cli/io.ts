@@ -205,6 +205,10 @@ export interface Args {
   theme?: string;
   /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
   importRoot?: string;
+  /** `--template <name>`: (new) the shipped plan to write; `""` when no value follows the flag. */
+  template?: string;
+  /** `--list`: (new) print the template names instead of writing one. */
+  listTemplates?: boolean;
   /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
   checkUpdates?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
@@ -306,6 +310,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
+  "--template": { key: "template", kind: "string", valueRequired: true },
+  "--list": { key: "listTemplates", kind: "boolean" },
   "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 

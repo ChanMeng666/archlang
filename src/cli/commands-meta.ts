@@ -10,10 +10,23 @@ import { resolve as resolvePath } from "node:path";
 import { buildManifest, ERROR_CATALOG, explain } from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
+import { maxOf } from "../many.js";
 import { CLI_NAME } from "../manifest.js";
 import { lookupReference, renderSignature } from "../spec-reference.js";
 import { CONTEXT_LEVELS, leadExampleFromSpec, renderStarter } from "./context-starter.js";
-import { type Args, type CliIo, EXIT, HERE, VERSION, emitJson, ioError, usageError, writeOutput } from "./io.js";
+import {
+  type Args,
+  type CliIo,
+  EXIT,
+  HERE,
+  VERSION,
+  emitJson,
+  ioError,
+  usageError,
+  usageErrorFor,
+  writeOutput,
+} from "./io.js";
+import { DEFAULT_TEMPLATE, listTemplates } from "./templates.js";
 
 /** `manifest` — the whole CLI API surface as one structured document for agents. */
 export function cmdManifest(args: Args, io: CliIo): number {
@@ -49,23 +62,60 @@ const STARTER = `plan "New Plan" {
 }
 `;
 
+const NO_EXAMPLES = "the examples folder of this install is missing, so there are no templates";
+
+/** `new --list`: the names `--template` takes, each with its plan's name. */
+function cmdNewList(args: Args, io: CliIo): number {
+  if (args.o !== undefined || args.force || args.template !== undefined)
+    return usageErrorFor(io, "new", "--list only prints the template names; drop --out, --force and --template");
+  const all = listTemplates(STARTER);
+  if (all === null) return ioError(io, NO_EXAMPLES, args.json);
+  if (args.json) emitJson(io, { ok: true, templates: all.map(({ name, title }) => ({ name, title })) });
+  else {
+    const width = maxOf(all.map((t) => t.name.length));
+    io.stdout.write(all.map((t) => `${t.name.padEnd(width)}  ${t.title}\n`).join(""));
+  }
+  return EXIT.OK;
+}
+
+/** `new`: the built-in starter, or with `--template <name>` a copy of the example of that name. */
 export function cmdNew(args: Args, io: CliIo): number {
+  if (args.listTemplates) return cmdNewList(args, io);
+  const name = args.template ?? DEFAULT_TEMPLATE;
+  if (name === DEFAULT_TEMPLATE) return writeTemplate(args, io, STARTER, "starter plan");
+  const all = listTemplates(STARTER);
+  if (all === null) return ioError(io, NO_EXAMPLES, args.json);
+  const found = all.find((t) => t.name === name);
+  if (found === undefined) {
+    const hint = closest(
+      name,
+      all.map((t) => t.name),
+    );
+    const mean = hint === null ? "" : `did you mean "${hint}"? `;
+    const what = name === "" ? "--template needs a name" : `unknown template "${name}"`;
+    return usageErrorFor(io, "new", `${what} (${mean}\`${CLI_NAME} new --list\` prints them all)`);
+  }
+  return writeTemplate(args, io, found.source, `the ${name} template`);
+}
+
+/** Write `source` where the call asks: a new file, a `--json` string, or stdout. */
+function writeTemplate(args: Args, io: CliIo, source: string, what: string): number {
   if (args.o && args.o !== "-") {
     const target = resolvePath(args.o);
     if (existsSync(target) && !args.force) {
       return ioError(io, `${args.o} already exists (use --force to overwrite)`, args.json);
     }
     try {
-      writeOutput(target, STARTER);
+      writeOutput(target, source);
     } catch (e) {
       return ioError(io, (e as Error).message, args.json);
     }
     if (args.json) emitJson(io, { ok: true, output: target });
-    else if (!args.quiet) io.stdout.write(`✓ wrote starter plan to ${args.o}\n`);
+    else if (!args.quiet) io.stdout.write(`✓ wrote ${what} to ${args.o}\n`);
     return EXIT.OK;
   }
-  if (args.json) emitJson(io, { ok: true, template: STARTER });
-  else io.stdout.write(STARTER);
+  if (args.json) emitJson(io, { ok: true, template: source });
+  else io.stdout.write(source);
   return EXIT.OK;
 }
 
