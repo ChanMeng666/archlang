@@ -30,7 +30,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## The loop
 
 1. Write the plan as `.arch` source.
-2. `compile` it. Errors are diagnostics, usually with a byte span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
+2. `compile` it. Errors are diagnostics, usually with a span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
 3. `describe` it; check rooms, areas and doors against the brief.
 4. `validate` with strict:true (parse, resolve, `lint`); fix its next item first, then every warning, then back to 2.
 5. `finish` once lint is clean, before export: it adds what the plan lacks and deletes nothing.
@@ -81,6 +81,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.
   - `W_LABEL_LIMIT`: Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
 - The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server refuses a plan argument over 4 MiB the same way, before parsing it, and has no request cap. The CLI has neither.
+- The platform the hosted server runs on limits a request to about 5 s of CPU time and can end one that goes over with an error of its own, not a catalogued code. The npm server and the CLI have no such limit.
 
 ## CLI commands no tool serves
 
@@ -91,7 +92,7 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
-- `archlang manifest`: this document: the whole CLI API as structured data
+- `archlang manifest`: the CLI manifest, the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)
 - `archlang new`: scaffold a starter .arch

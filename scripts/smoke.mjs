@@ -16,7 +16,10 @@
  * Retry envelope: a request is retried up to 6 times, 5s apart, on a network error or a
  * non-200 (a `wrangler deploy` takes a few seconds to propagate to every edge); a redirect check
  * likewise retries a wrong status or `Location`. A 200 whose BODY fails its assertion is a real
- * failure and is never retried — waiting can't fix wrong bytes.
+ * failure and is never retried — waiting can't fix wrong bytes. The one exception: the mcp site's
+ * drawing (`checkStudio`) is asked for again, 5s apart for up to 120s, while a Worker with another
+ * core than the deployed one still answers. The previous version has answered more than 50s after a
+ * deploy. An old Worker with the same core has the same render version and is not told apart.
  *
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
@@ -33,6 +36,8 @@ const CANONICAL_LINE_HTML = CANONICAL_LINE.replace(/&/g, "&amp;").replace(/</g, 
 
 const ATTEMPTS = 6;
 const RETRY_MS = 5000;
+/** How long the mcp drawing may come from the previous Worker: as long as deploy-bridge.mjs's ARRIVE_CAP_MS. */
+const STUDIO_CAP_MS = 120_000;
 const DOCS_SCRIPT_TIMEOUT_MS = 15_000;
 
 // ---------------------------------------------------------------------------
@@ -720,7 +725,8 @@ async function shortLinkChecks() {
 // The hosted MCP Worker (packages/mcp-worker). Its contract is the protocol and two plan URLs:
 // `initialize` must carry the server's instructions, `tools/list` the tool set, and an /svg/ URL
 // minted by the SHARED encoder (the one `archlang link` uses) must answer exactly the bytes
-// `compile()` produces for that plan — so this site reads the built core (`npm run build` first).
+// `compile()` produces for that plan, from the core just built — so this site reads the built core
+// and Worker (`npm run mcp-worker:build` first).
 // The /dxf/ URL of the same payload must answer `toDxf`'s bytes as a file download, and the hosted
 // `link` must name that URL.
 // ---------------------------------------------------------------------------
@@ -749,9 +755,68 @@ const rpcResult = (body) => {
   return msg.result;
 };
 
-// A Worker that no longer serves this pin sends a 302 back to /svg/. Never follow it:
-// the resulting 200 is revalidatable. Ask the Worker for its current pin on each retry.
-// `kind` is what the path answers: the image (the default), or the DXF download.
+// `deployed` is the render version of the build just deployed: it names the CORE, not the Worker's own
+// code, so it changes only when the core does. While such a deploy spreads, a request can still reach
+// the Worker before it: that one names another version, may draw other bytes, and answers a pin it
+// does not serve with a redirect to /svg/ (never followed: the resulting 200 is revalidatable). Each
+// of those asks again, from the unpinned URL, until STUDIO_CAP_MS. Wrong bytes from the deployed
+// version itself fail at once.
+async function checkStudio(base, svgPath, want, deployed, kind = SVG_KIND) {
+  const end = Date.now() + STUDIO_CAP_MS;
+  let last;
+  for (let attempt = 1; ; attempt++) {
+    if (attempt > 1) {
+      if (Date.now() + RETRY_MS > end)
+        throw new Error(`${last} on attempt ${attempt - 1}, after ${STUDIO_CAP_MS / 1000}s`);
+      await sleep(RETRY_MS);
+    }
+    const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
+    contentType(kind.type)(body, res);
+    header("cache-control", "max-age=300")(body, res);
+    header("etag", '"')(body, res);
+    kind.shape()(body, res);
+    const pinned = res.headers.get("content-location");
+    if (!pinned?.startsWith("/v/") || !pinned.endsWith(svgPath))
+      throw new Error(`content-location is ${JSON.stringify(pinned)}, expected /v/…${svgPath}`);
+    const version = pinned.split("/")[2];
+    const stale = version !== encodeURIComponent(deployed);
+    if (body !== want) {
+      last = `body (${body.length} chars, version ${version}) is not ${kind.what} (${want.length} chars)`;
+      if (!stale) throw new Error(last);
+      last += `; the deployed version is ${deployed}`;
+      continue;
+    }
+
+    let copy;
+    let bytes;
+    try {
+      copy = await fetch(new URL(pinned, base).href, {
+        redirect: "manual",
+        headers: { "user-agent": "archlang-smoke/1" },
+      });
+      bytes = await copy.text();
+    } catch (error) {
+      last = `the pinned copy ${version}: network error: ${error.message}`;
+      continue;
+    }
+    if (copy.status !== 200) {
+      last = `the pinned copy ${version} returned HTTP ${copy.status} (location ${copy.headers.get("location")})`;
+      continue;
+    }
+    if (!(copy.headers.get("cache-control") ?? "").split(",").some((s) => s.trim() === "immutable"))
+      throw new Error(`the pinned copy is not immutable: ${copy.headers.get("cache-control")}`);
+    if (bytes !== want) throw new Error(`the pinned copy's bytes are not ${kind.what}`);
+    if (stale) {
+      last = `the Worker serves version ${version}, but the deployed version is ${deployed}`;
+      continue;
+    }
+    return [`studio.arch, ${body.length} chars = ${kind.is}; pinned ${version} immutable`];
+  }
+}
+
+// Declared after checkStudio, which reads them only when called: packages/mcp-worker/test/smoke.test.ts
+// loads this file from `async function checkStudio` on.
+// `kind` is what a plan URL answers: the image (checkStudio's default), or the DXF download.
 const SVG_KIND = { type: "image/svg+xml", what: "compile()'s SVG", is: "compile()", shape: () => isSvg() };
 const DXF_KIND = {
   type: "application/dxf",
@@ -763,43 +828,14 @@ const DXF_KIND = {
       throw new Error(`not a DXF file (starts with ${JSON.stringify(body.slice(0, 40))})`);
   },
 };
-async function checkStudio(base, svgPath, want, kind = SVG_KIND) {
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
-    contentType(kind.type)(body, res);
-    header("cache-control", "max-age=300")(body, res);
-    header("etag", '"')(body, res);
-    kind.shape()(body, res);
-    if (body !== want) throw new Error(`body (${body.length} chars) is not ${kind.what} (${want.length} chars)`);
-    const pinned = res.headers.get("content-location");
-    if (!pinned?.startsWith("/v/") || !pinned.endsWith(svgPath))
-      throw new Error(`content-location is ${JSON.stringify(pinned)}, expected /v/…${svgPath}`);
 
-    let copy;
-    let bytes;
-    try {
-      copy = await fetch(new URL(pinned, base).href, {
-        redirect: "manual",
-        headers: { "user-agent": "archlang-smoke/1" },
-      });
-      bytes = await copy.text();
-    } catch (error) {
-      if (attempt === ATTEMPTS) throw error;
-      await sleep(RETRY_MS);
-      continue;
-    }
-    if (copy.status !== 200) {
-      if (attempt === ATTEMPTS)
-        throw new Error(
-          `the pinned copy ${pinned.split("/")[2]} returned HTTP ${copy.status} (location ${copy.headers.get("location")}) on attempt ${attempt}`,
-        );
-      await sleep(RETRY_MS);
-      continue;
-    }
-    if (!(copy.headers.get("cache-control") ?? "").split(",").some((s) => s.trim() === "immutable"))
-      throw new Error(`the pinned copy is not immutable: ${copy.headers.get("cache-control")}`);
-    if (bytes !== want) throw new Error(`the pinned copy's bytes are not ${kind.what}`);
-    return [`studio.arch, ${body.length} chars = ${kind.is}; pinned ${pinned.split("/")[2]} immutable`];
+/** The render version packages/mcp-worker/scripts/build.mjs bundled into the Worker it built. */
+function builtRenderVersion() {
+  const file = "packages/mcp-worker/dist/render-version.txt";
+  try {
+    return readFileSync(join(ROOT, file), "utf8").trim();
+  } catch {
+    throw new Error(`no ${file}: run \`npm run mcp-worker:build\` at the deployed commit first`);
   }
 }
 
@@ -835,12 +871,15 @@ async function mcpChecks() {
     }),
     {
       name: "/svg/<studio.arch payload>",
-      run: (base) => checkStudio(base, svgPath, compile(studio, { noCache: true }).svg),
+      run: (base) => checkStudio(base, svgPath, compile(studio, { noCache: true }).svg, builtRenderVersion()),
     },
     {
       name: "/dxf/<studio.arch payload>",
       run: (base) =>
-        checkStudio(base, dxfPath, toDxf(compile(studio, { noCache: true }).scene, { roomAreas: true }), DXF_KIND),
+        checkStudio(base, dxfPath, toDxf(compile(studio, { noCache: true }).scene, { roomAreas: true }),
+          builtRenderVersion(),
+          DXF_KIND,
+        ),
     },
     // The URL an agent is given is the one that was just checked: `link` names it, at this origin.
     mcpCall(
