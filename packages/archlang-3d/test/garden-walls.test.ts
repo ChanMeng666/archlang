@@ -155,6 +155,18 @@ describe("a wall round no room", () => {
     expect(heights(m, "L1/furniture:tv")).toEqual(heights(flat, "L1/furniture:tv").map((z) => z - 600));
   });
 
+  it("a passage in it keeps its lining and casing: its ends still meet the wall (card RM8.6c)", () => {
+    const body = `wall garden id=gw thickness 200 height 2400 { (-3000,-3000) (9000,-3000) }
+  opening id=pass at (5000,-3000) wall gw width 1000 head 2100`;
+    const [low, flat] = [meshOf(plan(body)), meshOf(plan(body, ""))];
+    expect(low.assumptions.filter((a) => a.rule === "opening-end-bare")).toEqual([]);
+    for (const part of ["lining", "casing"]) {
+      const key = `L1/opening:pass:${part}`;
+      const [bottom, top] = heights(flat, key) as [number, number];
+      expect(heights(low, key), part).toEqual([bottom - 600, top - 600]);
+    }
+  });
+
   it("keeps its top and reaches down where it carries the storey above", () => {
     const m = meshOf(SECOND_FLOOR);
     expect(heights(m, "L1/wall:under")).toEqual([-600, 3000]);

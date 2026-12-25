@@ -417,7 +417,8 @@ const LEADS_ON = Math.cos((75 * Math.PI) / 180);
  * Not told apart: a wall in line that stands out by 10 mm or less past a face (`FACE_UM`) reads as this one going on;
  * and a second wall close behind the one across, at the very point looked at, reads as a thicker wall in line does.
  *
- * `t` is the wall's thickness, `head` the opening's (µm over the floor). Seven points an end at most.
+ * `t` is the wall's thickness, `head` the opening's (µm over the floor) where it is built, as the walls' heights are:
+ * a wall that went to the ground took its openings along. Seven points an end at most.
  */
 function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [string | null, string | null] {
   const f = jambFrame(o);
@@ -662,7 +663,9 @@ export function storeyTrim(
   const walls = wallBodies(level);
   for (const input of inputs) {
     const plan =
-      input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, walls, e, prism);
+      input.o.kind === "window"
+        ? planWindow(input, level, cuts, e, prism)
+        : planDoor(input, cuts, walls, e, prism, down(input.o.id));
     out.set(input.o.id, plan.result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
@@ -820,6 +823,7 @@ function planDoor(
   walls: () => BoxIndex<Body>,
   e: number,
   prism: Prism,
+  down: number,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
   const result: TrimResult = { parts: [], ledger: [] };
@@ -850,7 +854,7 @@ function planDoor(
   const z0 = e + o.sill;
   const zh = e + head;
   const withHead = head < top;
-  const bare = door || withHead ? ([null, null] as const) : bareEnds(o, t, head, walls());
+  const bare = door || withHead ? ([null, null] as const) : bareEnds(o, t, head + down, walls());
   if (bare.some((x) => x !== null))
     ledger.push({
       kind,
