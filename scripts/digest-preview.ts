@@ -27,7 +27,12 @@
  * report is in file order and declaration order whatever `--jobs` is, so it is deterministic; only the
  * timings vary.
  *
- * Flags: `--list` (print the selected files, run nothing), `--json` (one JSON object on stdout),
+ * What it leaves out (`scripts/digest-preview/unmoved.ts`): when the change set is text only (comments and types in
+ * code, words on a page), no pinned value can move except through a test that reads such text, so only those run and
+ * the report says what was proved, against which commit. A change that proves nothing runs everything. `--all` runs
+ * everything whatever changed, and so does an `--only`, for the files it names.
+ *
+ * Flags: `--all`, `--base <ref>` (what the change is measured against, default origin/main), `--list` (print the selected files, run nothing), `--json` (one JSON object on stdout),
  * `--only <substring>` (repeatable: only files whose path contains one), `--jobs <n>` (default 1: worker
  * processes, files balanced by `test/.durations.json`; one heavy process at a time is the local rule, so
  * raise it only on an idle machine), `--root <dir>` (the tree to read, default this checkout; the tests use
@@ -51,6 +56,7 @@ import {
   TEST_ROOTS,
   type Tree,
 } from "./digest-preview/select.js";
+import { type Unmoved, unmoved } from "./digest-preview/unmoved.js";
 
 const SELF = fileURLToPath(import.meta.url);
 const SHIM = pathToFileURL(join(dirname(SELF), "digest-preview", "vitest-shim.ts")).href;
@@ -191,8 +197,23 @@ if (WORKER) {
 // ---- main ------------------------------------------------------------------------------------
 const tree = readTree(ROOT);
 const only = values("--only");
-const selected = digestFiles(tree).filter((f) => only.length === 0 || only.some((o) => f.file.includes(o)));
-const snapshotLaws = snapshotFiles(tree).filter((f) => !selected.some((s) => s.file === f));
+const matching = digestFiles(tree).filter((f) => only.length === 0 || only.some((o) => f.file.includes(o)));
+const snapshotLaws = snapshotFiles(tree).filter((f) => !matching.some((s) => s.file === f));
+const proof: Unmoved =
+  flag("--all") || only.length > 0
+    ? { proven: false, why: flag("--all") ? "--all" : "--only names the files" }
+    : unmoved(
+        ROOT,
+        matching.map((f) => f.file),
+        values("--base")[0],
+      );
+const selected = proof.proven ? matching.filter((f) => proof.readers.has(f.file)) : matching;
+const leftOut = matching.length - selected.length;
+const proofNote = proof.proven
+  ? `left out: ${leftOut} of ${matching.length} digest test files, which cannot have moved since ${proof.base.slice(0, 9)}. ` +
+    `Only comments, types or page text differ in the ${proof.changed.length} changed file${proof.changed.length === 1 ? "" : "s"}, ` +
+    `and these tests read no such text. ${selected.length === 0 ? "None is left to run" : `The ${selected.length} that may read it run`}; --all runs every one.`
+  : "";
 const notCovered =
   snapshotLaws.length > 0
     ? `not covered: snapshot laws ${snapshotLaws.map((f) => f.replace(/^test\//, "").replace(/\.test\.ts$/, "")).join(", ")}; CI checks them`
@@ -201,15 +222,18 @@ const notCovered =
 if (flag("--list")) {
   for (const f of selected) console.log(`${f.file}${f.via.length ? `  (pins in ${f.via.join(", ")})` : ""}`);
   console.log(`${selected.length} digest test files`);
+  if (proofNote) console.log(proofNote);
   if (notCovered) console.log(notCovered);
-  process.exit(selected.length === 0 ? 2 : 0);
+  process.exit(matching.length === 0 ? 2 : 0);
 }
-if (selected.length === 0) {
+if (matching.length === 0) {
   console.error(
     `digest:preview: no digest test file matches${only.length ? ` --only ${only.join(", ")}` : ""}; nothing ran.`,
   );
   process.exit(2);
 }
+
+if (proofNote && !JSON_OUT) console.log(`digest:preview: ${proofNote}`);
 
 /** `files` split into `n` groups of near-equal recorded time (longest first onto the lightest group). */
 function balance(files: string[], n: number): string[][] {
@@ -296,6 +320,8 @@ if (JSON_OUT) {
       notRun,
       snapshotsNotCompared: snapshots,
       notCovered: snapshotLaws,
+      leftOut,
+      ...(proof.proven ? { base: proof.base, changed: proof.changed } : { ranAllBecause: proof.why }),
       jobs: JOBS,
       secs,
     }),
@@ -325,6 +351,7 @@ if (JSON_OUT) {
         ? " A moved row is a finding to explain (docs/testing.md § 3), never a re-pin; CI is the gate."
         : ""),
   );
+  if (proofNote) console.log(proofNote);
   if (notCovered) console.log(notCovered);
 }
 process.exit(unloadable.length > 0 ? 2 : moved.length > 0 || failed.length > 0 ? 1 : 0);

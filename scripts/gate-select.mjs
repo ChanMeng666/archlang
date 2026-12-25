@@ -507,8 +507,19 @@ export function textGuards(ROOT, changed, files, gone = []) {
  *     text moved those two of the 94 digest files and no other. A lint rule's messages also move the narrower
  *     laws of its own subject, which only `digest:preview` lists. `lint-fix-texts` has its own rule.
  *   - A stair's reading (its facts, risers, headroom, shaft) is what the block-stair suites pin.
+ *   - The caption and the drawing's title and description are pinned by hand, one of them in `playground/`
+ *     (RM9.573): `digest:preview` sees none of the three.
  */
 export const WAKE_RULES = [
+  {
+    why: "what an accessible drawing says",
+    // The caption, the facts it is written from, and the two places that write it into the page.
+    touches: (f) =>
+      /^src\/(?:describe(?:\/[\w-]+)?|analyze\/net-area[\w-]*|scene-build|pipeline|text-safe|backends\/svg)\.ts$/.test(
+        f,
+      ),
+    tests: ["test/accessible-svg.test.ts", "test/acc-metadata.test.ts", "playground/test/embed-caption.test.ts"],
+  },
   {
     why: "the CLI manifest",
     touches: (f) => f === "src/manifest.ts",
@@ -524,6 +535,12 @@ export const WAKE_RULES = [
     why: "the catalogue's texts",
     touches: isErrorCatalogue,
     tests: ["test/visual.test.ts", "test/keep-byte-identity.test.ts"],
+  },
+  {
+    why: "a decision record",
+    // Each is a page of the site by being there, through a module of `docs-site/`: no literal in the test names it.
+    touches: (f) => /^docs\/adr\/[^/]+\.md$/.test(f),
+    tests: ["test/docs-page-meta.test.ts"],
   },
   {
     why: "a lint rule",
@@ -547,6 +564,106 @@ export function wokenTests(changed, files, rules = WAKE_RULES) {
       ? rule.tests.filter((t) => files.includes(t))
       : files.filter((t) => rule.tests.test(t));
     for (const file of hits) if (!out.some((o) => o.file === file)) out.push({ file, why: `${rule.why} (${f})` });
+  }
+  return out;
+}
+
+// ---- hand-written expectations ----------------------------------------------------------------
+/**
+ * The recorded seconds of the hand-written expectations a change takes beyond every other rule (RM9.573): room for
+ * the dearest test named exactly after a module that a change of one module should run (`fixable-codes`, 51.3 s).
+ */
+export const HAND_SECS = 60;
+const SNAPSHOT_MATCHER = /\.to(?:Match(?:Inline|File)?|ThrowErrorMatching(?:Inline)?)Snapshot\(/;
+const HEX64 = /\b[0-9a-f]{64}\b/;
+
+/** How a test's name holds a module's stem, a plural `s` on either aside: 0 is the stem, 1 starts with it, 2 has it. */
+export function stemRank(test, stem) {
+  const name = `-${posix.basename(test).replace(/\.test\.ts$/, "")}-`;
+  const forms = [stem, `${stem}s`, ...(stem.endsWith("s") ? [stem.slice(0, -1)] : [])].map((s) => `-${s}-`);
+  if (forms.includes(name)) return 0;
+  if (forms.some((s) => name.startsWith(s))) return 1;
+  return forms.some((s) => name.includes(s)) ? 2 : 3;
+}
+
+/** An import's specifier: the import graph answers those, so they are no path a test opens. */
+const NOT_OPENED = new RegExp(SPEC.source, "g");
+/** The repository paths the literals of test `t` may name: from the root, or from its own folder. */
+function openedPaths(t, text) {
+  const out = new Set();
+  // A test of the selection itself names paths as data.
+  if (/["'][./\w-]*\/(?:gate-select|early-tests)\.mjs["']/.test(text)) return out;
+  for (const m of text.replace(NOT_OPENED, "").matchAll(/["'`]([^"'`\s]+)["'`]/g)) {
+    const p = m[1];
+    if (!p.includes("/")) continue;
+    out.add(posix.normalize(p.replace(/^(?:\.{0,2}\/)+/, "")).replace(/\/$/, ""));
+    if (p.startsWith(".")) out.add(posix.normalize(posix.join(posix.dirname(t), p)).replace(/\/$/, ""));
+  }
+  return out;
+}
+/** A module-boundary test: it walks the import graph from an entry and forbids a module on the way. */
+const WALKS_IMPORTS = /from\s+["'][./\w-]*\/helpers\/import-walk\.js["']/;
+/** The lint entry and its profile table, and a test that lints under a profile it names. */
+const LINT_PROFILE = /^src\/(?:lint|lint\/ruleset)\.ts$/;
+const NAMES_PROFILE = /\bprofile\b\s*[:,}]/;
+
+/**
+ * The tests whose expected values someone wrote by hand and a change can redden without the rules above seeing it.
+ * One queue per reason, and the queues take turns, so no module starves another:
+ *   - per changed module, the tests that open it by its path (`scripts/smoke.mjs`, cut into pieces as text) or that
+ *     are named after it. `namedTests` leaves out a stem that is short (`door`), plural in the test (`doors`) or
+ *     shared by a family (`lint`, `roof`), and takes five files for the whole change set, so a change of several
+ *     modules lost its own tests. Nearest name first, then cheapest. A named test counts only when the change
+ *     reaches it by import (`related`), so a common stem brings no stranger;
+ *   - the vitest snapshots a source change reaches;
+ *   - for a change under `src/`, the module-boundary tests: a new import reddens them from any distance;
+ *   - for the lint entry or its profile table, the tests that lint under a profile by name.
+ * A test that itself holds a 64-hex pin is left to `digest:preview`, unless its name starts with the module's.
+ * Each is `{ file, why, secs }`.
+ */
+export function handTests(ROOT, changed, files, related, durations = readDurations(ROOT)) {
+  const modules = changed.filter((f) => CODE.test(f) && !isTest(f) && !TEST_DIRS.test(f));
+  if (modules.length === 0) return [];
+  const reach = new Set(related);
+  const median = medianSecs(durations);
+  const tests = [];
+  for (const file of files) {
+    if (!isTest(file) || !existsSync(join(ROOT, file))) continue;
+    const text = readFileSync(join(ROOT, file), "utf8");
+    tests.push({ file, text, secs: durations[file] ?? median, hex: HEX64.test(text), opens: openedPaths(file, text) });
+  }
+  const queueOf = (list, why) =>
+    list
+      .sort((a, b) => a.rank - b.rank || a.secs - b.secs || (a.file < b.file ? -1 : 1))
+      .map((t) => ({ file: t.file, why: t.why ?? why, secs: t.secs }));
+  const matching = (keep, why) =>
+    queueOf(
+      tests.filter((t) => !t.hex && keep(t)).map((t) => ({ ...t, rank: 0 })),
+      why,
+    );
+  const queues = modules.map((f) => {
+    const stem = posix.basename(f).replace(/\.[^.]+$/, "");
+    const hits = tests.flatMap((t) => {
+      if (t.opens.has(f) && !t.hex) return [{ ...t, rank: 0, why: `opens ${f}` }];
+      const rank = GENERIC_STEMS.has(stem) || !reach.has(t.file) ? 3 : stemRank(t.file, stem);
+      return rank < (t.hex ? 2 : 3) ? [{ ...t, rank }] : [];
+    });
+    return queueOf(hits, `named after ${f}`);
+  });
+  queues.push(matching((t) => reach.has(t.file) && SNAPSHOT_MATCHER.test(t.text), "a snapshot the change reaches"));
+  if (modules.some((f) => f.startsWith("src/")))
+    queues.push(matching((t) => WALKS_IMPORTS.test(t.text), "walks the import graph of src/"));
+  const lint = modules.find((f) => LINT_PROFILE.test(f));
+  if (lint)
+    queues.push(matching((t) => reach.has(t.file) && NAMES_PROFILE.test(t.text), `lints under a profile (${lint})`));
+  const out = [];
+  const seen = new Set();
+  for (let i = 0; queues.some((q) => i < q.length); i++) {
+    for (const q of queues) {
+      if (i >= q.length || seen.has(q[i].file)) continue;
+      seen.add(q[i].file);
+      out.push(q[i]);
+    }
   }
   return out;
 }
@@ -736,7 +853,9 @@ export const FIRST_SECS = 1.5;
  *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
  *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
  * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
- * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total }`; each extra is
+ * Last, the hand-written expectations (`handTests`) within `handSecs`, which displace nothing either; those that do
+ * not fit are `unrun`, for `check:quick` to name.
+ * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total, unrun }`; each extra is
  * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
 export function planTests({
@@ -748,6 +867,7 @@ export function planTests({
   gone = [],
   max = 20,
   pinSecs = PIN_SECS,
+  handSecs = HAND_SECS,
   durations = readDurations(ROOT),
 }) {
   // Charge these once, to their own budget, before any other rule spends a slot on them.
@@ -791,13 +911,24 @@ export function planTests({
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
+  const held = new Set([...capped, ...extras.map((e) => e.file)]);
+  const unrun = [];
+  let handSpent = 0;
+  for (const g of handTests(ROOT, changed, candidates, nearest, durations)) {
+    if (held.has(g.file)) continue;
+    if (handSpent + g.secs > handSecs) unrun.push(g);
+    else {
+      handSpent += g.secs;
+      addExtras("handTests", [g]);
+    }
+  }
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||
     ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
   const first = extras.filter(cheap).map((e) => e.file);
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
   const picked = [...extras.map((e) => e.file), ...capped];
-  return { own, authored, woken, guards, guardPick, extras, picked, first, total };
+  return { own, authored, woken, guards, guardPick, extras, picked, first, total, unrun };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------

@@ -12,7 +12,7 @@
  * This file holds no 64-hex literal (each is built at run time), so the preview never selects it.
  */
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { sha256 } from "./helpers/digest.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -30,6 +30,7 @@ import {
   setupFiles,
   snapshotFiles,
 } from "../scripts/digest-preview/select.js";
+import { behaves, emitted, readsText, textReaders, unmoved } from "../scripts/digest-preview/unmoved.js";
 import * as shim from "../scripts/digest-preview/vitest-shim.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -507,4 +508,136 @@ describe("digest:preview end to end on a synthetic tree", () => {
       ["test/empty.test.ts", "registered no test"],
     ]);
   }, 60_000);
+});
+
+describe("digest:preview leaves out only what a change cannot move (RM9.573)", () => {
+  it("a comment, a type or a blank line is text; a value, a string, an import or a pin in a comment is not", () => {
+    const base = `import { a } from "./a.js";\nexport const f = (n: number) => \`x \${n}\` + a; // one\n`;
+    const text = (after: string) => behaves("src/x.ts", base, after);
+    expect(text(base.replace("// one", "/* two\n lines */"))).toBeUndefined();
+    expect(text(base.replace("n: number", "n: 1 | 2"))).toBeUndefined();
+    expect(text(base.replaceAll("\n", "\r\n"))).toBeUndefined();
+    expect(text(base.replace("`x ", "`y "))).toBe("its code changed");
+    expect(text(`import "./b.js";\n${base}`)).toBe("its code changed");
+    // Kept as written: loading a module can do something even when no name of it is used.
+    expect(text(`import { b } from "./b.js";\n${base}`)).toBe("its code changed");
+    expect(text(base.replace("// one", `// ${HEX_A}`))).toBe("a 64-hex literal moved");
+    expect(text(`${base}const = ;`)).toBe("it does not parse");
+    // A comment look-alike inside a string or a pattern is code.
+    expect(behaves("src/x.ts", `const s = "// one";`, `const s = "// two";`)).toBe("its code changed");
+    expect(behaves("src/x.ts", `const r = /\\/\\/ one/;`, `const r = /\\/\\/ two/;`)).toBe("its code changed");
+  });
+
+  it("a new or deleted module, a plan, a table, a lockfile and a corpus folder's page prove nothing", () => {
+    expect(behaves("src/x.ts", null, "")).toBe("a new module");
+    expect(behaves("src/x.ts", "", null)).toBe("a deleted module");
+    for (const f of ["examples/studio.arch", "test/tables/work-counts.json", "package-lock.json", "brand/x.svg"])
+      expect(behaves(f, "a", "a"), f).toBe("not code or a page");
+    expect(behaves("examples/README.md", "a", "b")).toBe("a page in a corpus folder");
+    expect(behaves("docs/lighting.md", "a", "b")).toBeUndefined();
+    expect(behaves("CHANGELOG.md", "a", "b")).toBeUndefined();
+  });
+
+  it("a test that can read source or page text is a reader, by the paths and patterns its modules name", () => {
+    const reads = (code: string, file = "test/x.test.ts") => readsText(file, emitted(file, code) as string);
+    for (const code of [
+      `readFileSync("docs/lighting.md", "utf8");`,
+      `walk(join(ROOT, "src"));`,
+      `const keep = /\\.(arch|md|ts)$/;`,
+      `const keep = (n) => n.endsWith(".ts");`,
+      `readdirSync("packages/mcp/src");`,
+      "readFileSync(`docs/${name}`);",
+      `import { spawnSync } from "node:child_process"; spawnSync("x");`,
+      `const ext = "md";`,
+    ])
+      expect(reads(code), code).toBe(true);
+    for (const code of [
+      `import { compile } from "../src/index.js"; compile("");`,
+      `// docs/lighting.md\nreadFileSync("examples/studio.arch");`,
+      `vi.mock("../src/mesh/slab.js", () => ({}));`,
+      `throw new Error("see docs/testing.md and src/lint.ts");`,
+      `readFileSync("packages/archlang-3d/test/fixtures/roofs/set-back.arch");`,
+    ])
+      expect(reads(code), code).toBe(false);
+    // The core only opens files in its CLI.
+    expect(reads(`export const page = "docs/x.md";`, "src/a.ts")).toBe(false);
+    expect(reads(`import { readFileSync } from "node:fs"; readFileSync("../spec.llm.md");`, "src/cli/a.ts")).toBe(true);
+  });
+
+  it("on this tree: the tests known to read source text are readers, and most digest tests are not", () => {
+    const all = digestFiles(readTree(ROOT)).map((f) => f.file);
+    const readers = textReaders(ROOT, all);
+    for (const f of [
+      "test/clause-order-byte-identity.test.ts",
+      "test/new-families-byte-identity.test.ts",
+      "test/rm89-families-byte-identity.test.ts",
+      "test/taste-invisible.test.ts",
+      "packages/archlang-3d/test/replay.test.ts",
+      "packages/archlang-3d/test/browser-safety.test.ts",
+    ])
+      expect(readers.has(f), f).toBe(true);
+    expect(readers.size).toBeLessThan(all.length / 2);
+  }, 60_000);
+
+  it("end to end: a comment leaves out all but the reader, a value runs all, --all and --only run what they say", () => {
+    const dir = mkdtempSync(join(tmpdir(), "digest-unmoved-"));
+    try {
+      const git = (...a: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], {
+          cwd: dir,
+          stdio: "pipe",
+        });
+      mkdirSync(join(dir, "test"));
+      mkdirSync(join(dir, "src"));
+      const src = (text: string) => writeFileSync(join(dir, "src", "word.ts"), text);
+      src(`export const word = "ok"; // one\n`);
+      writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
+      const law = (extra: string) =>
+        `import { createHash } from "node:crypto";\nimport { expect, it } from "vitest";\n` +
+        `import { word } from "../src/word.js";\n${extra}\n` +
+        `it("w", () => { expect(createHash("sha" + "256").update(word).digest("hex")).toBe("${sha256("ok")}"); });\n`;
+      writeFileSync(join(dir, "test", "plain.test.ts"), law(""));
+      writeFileSync(join(dir, "test", "reader.test.ts"), law(`export const looks = "src/word.ts";`));
+      git("init", "-q", "-b", "main");
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+      const preview = (...args: string[]) => {
+        const r = spawnSync(
+          process.execPath,
+          [
+            "--import",
+            tsx,
+            join(ROOT, "scripts", "digest-preview.ts"),
+            "--root",
+            dir,
+            "--json",
+            "--base",
+            "main",
+            ...args,
+          ],
+          { cwd: ROOT, encoding: "utf8" },
+        );
+        return { status: r.status, report: JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") };
+      };
+      expect(unmoved(dir, ["test/plain.test.ts"], "main")).toMatchObject({ proven: false });
+      const clean = preview();
+      expect([clean.report.files, clean.report.ranAllBecause]).toEqual([2, "nothing changed against main"]);
+
+      src(`export const word = "ok"; // another word\n`);
+      const comment = preview();
+      expect(comment.status).toBe(0);
+      expect([comment.report.files, comment.report.leftOut, comment.report.changed]).toEqual([1, 1, ["src/word.ts"]]);
+      expect(preview("--all").report.files).toBe(2);
+      expect(preview("--only", "plain").report.files).toBe(1);
+
+      src(`export const word = "moved"; // one\n`);
+      const value = preview();
+      expect(value.status).toBe(1);
+      expect([value.report.files, value.report.moved.length]).toEqual([2, 2]);
+      expect(value.report.ranAllBecause).toBe("src/word.ts: its code changed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });
