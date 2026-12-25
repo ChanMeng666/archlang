@@ -198,7 +198,7 @@ describe("digestRowReport", () => {
   it("gives a committed line's fingerprint, and a name with no passing form its own advice", () => {
     const fingerprint = `${"c".repeat(40)}:test/tables/a.ts:generic-api-key:7`;
     expect(digestRowReport([row({ commit: "c".repeat(40), fingerprint })])).toContain(fingerprint);
-    expect(digestRowReport([row({ name: "keystone.arch" })])).toContain("no form that passes");
+    expect(digestRowReport([row({ name: "keystone.arch" })])).toContain("no form passes");
     expect(digestRowReport([])).toBeUndefined();
   });
 
