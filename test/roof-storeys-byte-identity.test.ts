@@ -201,9 +201,9 @@ const BASELINE: [string, string][] = [
   ["test/recovery-corpus/materials.arch", "ab47e6b06764b66476b422fb2220c317e21e677df9917bfacfae8274c6f59b39"], // RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   ["test/recovery-corpus/parametric.arch", "d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf"],
   // RM9.299: fridge redrawn (was f33d2325)
-  ["test/recovery-corpus/studio.arch", "cf29579b2e7c1212501d8e8765f49abf930b43321a4400904123757423fdae24"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85)
+  ["test/recovery-corpus/studio.arch", "28b186d2978bc25161ddc0e8b09ee3ea526b2cc42b242a5eaed6b7e0086e01a4"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
   // RM9.299: fridge redrawn (was e675c101)
-  ["test/recovery-corpus/terrace-row.arch", "2ba32fb845e652017a5a73f4cbe3c7047e111924bbac2ab2d20545e4a4e4b404"],
+  ["test/recovery-corpus/terrace-row.arch", "02ae53077a7ee271dbd22c7de26bac5bf8155527670563a9ab9385f35a34912f"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
   ["test/recovery-corpus/two-storey.arch", "64704cb678fd6193b81215ec080ac8a5c5337f9a1cf1774bfb4fde911be8b7cb"], // RM9.438: the suggested shower stands clear of the basin (was 367887b6)
   ["eval/goldens/accessible-bath.arch", "c452bc67828c096a39d7bb8402e03f6e464936c9b8eb5eb696fcc860fad284c4"],
@@ -225,15 +225,15 @@ const BASELINE: [string, string][] = [
   ["eval/goldens/scripting-units.arch", "9d273c352fca9afad0b8187f8f09899c7cd36451199bbd2be27f94ba01ba7f0e"],
   ["eval/goldens/sized-bedrooms.arch", "0d6cb81a6a118b56fdffcad61ecfe06a24a6a8fd8250bf4ff47d528762db1359"],
   // RM9.299: fridge redrawn (was b9aec50d)
-  ["eval/goldens/sized-kitchen-flat.arch", "701f4a735a021b7c4431e45ae5dec4e055ae346dd1926f6aa3d63a9ab4648a5c"],
+  ["eval/goldens/sized-kitchen-flat.arch", "eaac3d542d4a09e260e24024b40bbfd1cfce631647360e2261c698ec300f110d"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 701f4a73)
   // RM9.299: fridge redrawn (was 23e512a1)
   ["eval/goldens/sized-office-mix.arch", "387742a2399f2bd52a51874546e89ad08d23a2013eb65efc277feb0c03c88503"],
   // RM9.299: fridge redrawn (was c4a3f22b)
-  ["eval/goldens/sized-wet-room.arch", "6de77e3d38b7a1e4abc4860e5e5f0cda8365e9fe46aaa6d66ceeb252f79441c1"],
+  ["eval/goldens/sized-wet-room.arch", "57e628bb6a1ffa2462e7612c0e3d9e4a1d19b7e49e4a2ba324708674283d3435"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 6de77e3d)
   ["eval/goldens/strip-attach-clean.arch", "8c2005bcb8f883157bba82d621c2289f3bd515123406351cab46c4380e2eb003"],
   ["eval/goldens/strip-corridor.arch", "96e675ed7af30b91846458e7827eea187198ff48c02e318a8571bc1472492088"],
   // RM9.299: fridge redrawn (was 627e3d8e)
-  ["eval/goldens/three-bed-2bath.arch", "ab24c116ab676c522c580364203dd0a1b86d2ca2481626520e44e54618edce20"],
+  ["eval/goldens/three-bed-2bath.arch", "0c979d3ca82b763c47b76ac9e3a989127daf13b7bd281d4c951dd5b5dd7e5829"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
   ["eval/goldens/two-bath-flat.arch", "931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91"],
   ["eval/goldens/two-bed-hall.arch", "cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53"],
   ["eval/faults/blocked-doorway.arch", "9b28603c677428ebcdbdbdef008a65e4bab54d99e8341b75a64642ea1b11d293"],
