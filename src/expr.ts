@@ -16,7 +16,7 @@ import type { Token, TokenType } from "./lexer.js";
 import { lex } from "./lexer.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum, exponentOf, isMixed } from "./dimension.js";
+import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum } from "./dimension.js";
 
 /** Binary operators, by category (arithmetic, comparison, equality, logical). */
 export type BinOp = "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||";
@@ -63,9 +63,7 @@ export type Value =
   | { t: "num"; v: number; sq?: string; sqOf?: Value; sqN?: number; d?: Dim }
   | { t: "bool"; v: boolean }
   | { t: "str"; v: string }
-  /** `rb`: set on the array a range makes when a bound of the range is proven NOT to be a plain
-   *  number (`0..W`, `W` a length): that bound's dimension. A `for` over it reports it. */
-  | { t: "arr"; v: Value[]; rb?: Dim }
+  | { t: "arr"; v: Value[] }
   /** A user value-function (closure): captures the bindings visible where it
    *  was defined. */
   | { t: "fn"; params: string[]; body: Expr; closure: Env }
@@ -99,7 +97,8 @@ function lookup(env: Env, name: string): Value | undefined {
   return env.get(name) ?? fallbacks.get(env)?.(name);
 }
 
-/** The most factors {@link selfProduct} counts; a longer product of one name is not named. */
+/** The most factors a product of one name is named with (`W*W*W*W`): {@link selfProduct} counts
+ *  no more, and a value's `sqN` grows no further; a longer product is not named. */
 const MAX_SELF_FACTORS = 4;
 
 /**
@@ -138,9 +137,22 @@ function selfProduct(e: Expr): { name: string; n: number } | undefined {
 function squareOf(e: Expr, env: Env): { name: string; n: number } | undefined {
   if (e.t === "bin") {
     const p = selfProduct(e);
-    if (p === undefined) return undefined;
-    const x = lookup(env, p.name);
-    return x !== undefined && x.t === "num" && x !== POISON && x !== BUDGET_SUBSTITUTE ? p : undefined;
+    if (p !== undefined) {
+      const x = lookup(env, p.name);
+      return x !== undefined && x.t === "num" && x !== POISON && x !== BUDGET_SUBSTITUTE && maybeLength(x)
+        ? p
+        : undefined;
+    }
+    // A square times its binding, written inline (`A*W`, `W*A`): the product a `let` of it names.
+    if (e.op !== "*" || e.l.t !== "ref" || e.r.t !== "ref") return undefined;
+    const l = lookup(env, e.l.name);
+    const r = lookup(env, e.r.name);
+    for (const [made, base, name] of [[l, r, e.r.name] as const, [r, l, e.l.name] as const]) {
+      if (made?.t !== "num" || made.sq !== name || made.sqOf !== base || base === BUDGET_SUBSTITUTE) continue;
+      const n = (made.sqN ?? 2) + 1;
+      return n <= MAX_SELF_FACTORS && maybeLength(base!) ? { name, n } : undefined;
+    }
+    return undefined;
   }
   if (e.t !== "ref") return undefined;
   const v = lookup(env, e.name);
@@ -150,8 +162,17 @@ function squareOf(e: Expr, env: Env): { name: string; n: number } | undefined {
   // by a peek that never runs a module nobody read (a square made in a body from a module name,
   // `let A = W*W` in an imported component, has already read it).
   const x = env.get(v.sq) ?? fallbacks.get(env)?.peek?.(v.sq);
-  return x !== undefined && x === v.sqOf && x !== BUDGET_SUBSTITUTE ? { name: v.sq, n: v.sqN ?? 2 } : undefined;
+  return x !== undefined && x === v.sqOf && x !== BUDGET_SUBSTITUTE && maybeLength(x)
+    ? { name: v.sq, n: v.sqN ?? 2 }
+    : undefined;
 }
+
+/**
+ * "An area if `X` is a length" is said only of a binding that may be one: nothing proven of it
+ * (a bare number), or proven a length. A binding proven to be something else (a count, a ratio,
+ * an area) is the dimension check's to judge, by what its product is proven to be.
+ */
+const maybeLength = (x: Value): boolean => x.t === "num" && (x.d === undefined || x.d === DIM_LENGTH);
 
 /** The binding the length `e` multiplies by itself, if it is one ({@link squareOf}). */
 export function squaredName(e: Expr, env: Env): string | undefined {
@@ -1130,9 +1151,7 @@ export function evalExpr(e: Expr, env: Env, onError: (d: Diagnostic) => void, de
           }
           items.push({ t: "num", v, d: DIM_COUNT });
         }
-        // A bound proven to be no plain number (a length, an area, a mixed sum) is said on the array.
-        const rb = notPlain(lv.d) ? lv.d : notPlain(hv.d) ? hv.d : undefined;
-        return rb === undefined ? { t: "arr", v: items } : { t: "arr", v: items, rb };
+        return { t: "arr", v: items };
       }
       case "index": {
         const base = evalExpr(e.base, env, onError, depth);
@@ -1280,9 +1299,6 @@ function valueEq(a0: Value, b0: Value): boolean {
   return true;
 }
 
-/** A dimension proven to be no plain number: a length, an area, a per-length, a mixed sum. */
-const notPlain = (d: Dim | undefined): d is Dim => d !== undefined && (isMixed(d) || exponentOf(d) !== 0);
-
 /** An arithmetic result as a number Value; a non-finite one is diagnosed at the operation's
  *  span and becomes 0. `d`: its proven dimension. `sq`/`sqOf`/`sqN`: the result is the binding
  *  `sq`, read as `sqOf`, multiplied `sqN` times. One object either way, as before. */
@@ -1352,12 +1368,13 @@ function evalBin(e: Extract<Expr, { t: "bin" }>, env: Env, onError: (d: Diagnost
       // A binding times itself (`W*W`) says so on the value it makes, so a length that reads it
       // can report the square (`W_AREA_AS_LENGTH`, AF10 step 2): two more fields on the one object the
       // product allocates in any case, so it costs no step and every step count stays as it was.
-      // A square times its binding once more (`W*W*W`, `A*W`) is that binding one more time.
+      // A square times its binding once more (`W*W*W`, `A*W`) is that binding one more time, up
+      // to MAX_SELF_FACTORS: past it the product carries no name (a loop `P = P*W` never grows one).
       if (e.l.t === "ref" && e.r.t === "ref" && e.l.name === e.r.name)
         return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), e.l.name, lv, 2);
-      if (e.r.t === "ref" && lv.sq === e.r.name && lv.sqOf === rv)
+      if (e.r.t === "ref" && lv.sq === e.r.name && lv.sqOf === rv && (lv.sqN ?? 2) < MAX_SELF_FACTORS)
         return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), lv.sq, rv, (lv.sqN ?? 2) + 1);
-      if (e.l.t === "ref" && rv.sq === e.l.name && rv.sqOf === lv)
+      if (e.l.t === "ref" && rv.sq === e.l.name && rv.sqOf === lv && (rv.sqN ?? 2) < MAX_SELF_FACTORS)
         return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1), rv.sq, lv, (rv.sqN ?? 2) + 1);
       return finiteNum(l * r, e, onError, dimProduct(lv.d, rv.d, 1));
     case "/":

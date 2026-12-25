@@ -10,9 +10,9 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
-- **correctness** (10): the plan contradicts itself or cannot be built as drawn; no judgement threshold is read.
-- **suspicious** (62): very likely a mistake, though a deliberate design can look like this.
-- **style** (11): a drafting or layout convention that sound plans also break.
+- **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and no design intends it.
+- **suspicious** (72): very likely a mistake, though a deliberate design can look like this.
+- **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
 | Code | Severity | Summary |
@@ -3868,7 +3868,7 @@ furniture bed at (1650,900) size 1500x2000   # fixed: the pinned point moved cle
 
 *warning* — A length is an area: a name times itself, or two lengths multiplied.
 
-**Cause.** A room `size` side or circle radius, a wall point or thickness (`walls from rooms` too), a door, window or opening `width`, or a coordinate of any element is an area or a higher power, and the plan draws it as a length. Two signals, neither reading a size threshold. (1) A name times itself (`W*W`, `W*W*W`), or a name bound to one (`let A = W*W`, then `size A x 3000`): an area if the name is a length, whatever the name holds; `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. A product whose name reads another value where the length is read is not named, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` of a bare `W`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). (2) A value PROVEN to be an area or more: a product of lengths, where a length is a literal written with a unit (`4m`, `300mm`, `12ft`), a room-edge datum (`hall.right`), or arithmetic that keeps one (`W + 200`, `-W`, `min(W, D)`, a count times a length). The proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing (`3000` may be a length, a count or an area), so `W * 3000` and `W / 2` are never reported; neither is anything in a plan that writes no unit and reads no datum, beyond signal (1). A value drawn as 0 is not reported. A length again is quiet: `A / W`, `sqrt(W*W + D*D)`. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.
+**Cause.** A room `size` side or circle radius, a wall point or thickness (`walls from rooms` too), a door, window or opening `width`, or a point an element is placed by (its `at`, a polygon's or a wall's points) is an area or a higher power, and the plan draws it as a length. Two signals, neither reading a size threshold. (1) A name times itself (`W*W`, `W*W*W`), or a name bound to one (`let A = W*W`, then `size A x 3000`): an area if the name is a length, said of a bare number and of a name proven a length, never of one proven to be something else (a loop's `i*i`); `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. A product whose name reads another value where the length is read is not named, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` of a bare `W`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). (2) A value PROVEN to be an area or more: a product of lengths, where a length is a literal written with a unit (`4m`, `300mm`, `12ft`), a room-edge datum (`hall.right`), or arithmetic that keeps one (`W + 200`, `-W`, `min(W, D)`). The proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing (`3000` may be a length, a count or an area), so `W * 3000` and `W / 2` are never reported; neither is anything in a plan that writes no unit and reads no datum, beyond signal (1). What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so `i * W` is never reported and `i * W * D` is. A value drawn as 0 is not reported. A length again is quiet: `A / W`, `sqrt(W*W + D*D)`. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.
 
 **Fix.** Write the length itself; for a product of two lengths, divide by one of them or take `sqrt(…)`; for a room of that area, a `size` whose two sides are the length. The hint names the element.
 
@@ -4172,9 +4172,9 @@ accTitle "a"   # … 600 such lines: 500 W_DUP_ACC_METADATA, then W_DIAGNOSTIC_L
 
 *warning* — A value proven to have one dimension is read as another.
 
-**Cause.** A slot reads a value that is PROVEN not to be what the slot takes. A length slot (a room `size` side or circle radius, a wall point or thickness, a door, window or opening `width`, any coordinate) reads a ratio (`W / D` of two lengths), a number per length, or a sum or difference of two dimensions (`W + W*D`). An angle slot (a furniture `rotate`, a roof `pitch`) reads a length or an area. A `for` range has a bound that is a length (`0..W` runs once per millimetre). What is proven: a literal written with a unit (`4m`, `12ft`) and a room-edge datum are lengths; a range's items and `len(…)` are counts; products, quotients and `sqrt` follow from those; the proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing, so a plan that writes no unit and reads no datum is never reported. A count read as a length is not reported either (`at (i, 0)` in a loop means `i` millimetres); a count times a length is a length. An area read as a length is `W_AREA_AS_LENGTH`. A value drawn as 0 is not reported. Units are never converted, and the plan draws the value as written. Like every warning, it fails `validate --strict`.
+**Cause.** A slot reads a value that is PROVEN not to be what the slot takes. A length slot (a room `size` side or circle radius, a wall point or thickness, a door, window or opening `width`, a point an element is placed by) reads a ratio (`W / D` of two lengths), a number per length, or a sum or difference of two dimensions (`W + W*D`). An angle slot (a furniture `rotate`, a roof `pitch`) reads a length or an area. What is proven: a literal written with a unit (`4m`, `12ft`) and a room-edge datum are lengths; products, quotients and `sqrt` follow from those; the proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing, so a plan that writes no unit and reads no datum is never reported. What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so it is never held against a length (`at (i, 0)`, `W + i`, `i / 2`), and a range over a length (`0..W`) is not reported. An area read as a length is `W_AREA_AS_LENGTH`. A value drawn as 0 is not reported. Units are never converted, and the plan draws the value as written. Like every warning, it fails `validate --strict`.
 
-**Fix.** Write a value of the dimension the slot reads: multiply a ratio by the length it scales, divide a length by the step a range should take, add only values of one dimension. The hint names the element.
+**Fix.** Write a value of the dimension the slot reads: multiply a ratio by the length it scales, add only values of one dimension. The hint names the element.
 
 ```arch static
 let W = 4m
@@ -4338,7 +4338,7 @@ door at (0,0) width 800 wall exterior   # fixed: 800 mm
 
 *warning* — A door leaves less wall between its jamb and a corner than the wall is thick.
 
-**Category.** style
+**Category.** suspicious
 
 **Cause.** The nib of wall between a door's jamb and the corner its host wall turns at is shorter, along the run, than the wall is thick across it. The run is the door's whole straight run, so a redundant in-line vertex, or a joint where another wall of the same thickness carries the line on, does not hide the corner beyond it. **The drawing is correct** — the nib IS drawn, and mitred into the neighbouring run — so this is a fact about the plan, not a rendering fault; it was first mis-diagnosed as one during the v1.30 joinery review before it was measured. At page scale such a sliver stops reading as wall continuing to the corner and reads as a chamfer on the corner, and its returned face has nowhere to carry the frame and architrave a jamb is fixed to. The warning states the nib required, the nib measured, and the shortfall. **The threshold is the wall's own thickness** (× `minCornerNibRatio` in the lint ruleset, default 1.0): it is the only length in the drawing intrinsic to the wall being measured, so the rule needs no new absolute constant and scales by itself — a 100 mm partition asks for 100 mm, a 400 mm shell for 400 — and it is the dimension the defect is about. Unlike `W_POCKET_RUN` the threshold is one-limbed, because both sides of the comparison belong to the same wall and there is no narrow-door pathology to guard against. **What counts as a corner:** the host segment's run must END at that point and the wall must go somewhere else from it, so a wall's free end, a redundant collinear vertex, a partition teeing into a wall that carries straight past it, and a TANGENT arc/straight hand-over are all excluded — nothing is mitred at any of them. **On a curve the nib is an arc length, not a chord**, measured at the wall's centreline radius from the radial jambs, in closed form (nothing tessellates, so the number cannot move with a facet count). Kind-independent: a jamb is a jamb whether the leaf swings, slides, folds or parks overhead. Scoped to doors deliberately — a window nib is a different detail with no frame to hang.
 
@@ -4603,7 +4603,7 @@ furniture wc against wall w side left size 400x700   # fixed: a wall behind it
 
 *warning* — Fixture is not inside its declared room.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A furniture item declared `in <roomId>` has part of its FOOTPRINT off that room's floor, so it is drawn partly (or mostly) in the wrong space. A 100 mm overhang is allowed on every side, because a room's outline runs down wall centrelines and a piece pushed against a room edge legitimately shares that band. Measured against the room's true floor, so a `polygon` or `circle` room is judged by its own shape and not by a bounding box.
 
@@ -4685,7 +4685,7 @@ furniture sofa at (500,1000) size 900x2000 rotate 90   # fixed: moved clear of t
 
 *warning* — Furniture stands on a void, a lift shaft or an escalator.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A piece's footprint covers more than 1 mm both ways of a `void` of its own storey (a hole in that floor: a stairwell, an atrium, a double-height room), an `elevator`'s shaft or an `escalator`'s footprint. There is no floor there to stand on, so whatever stands there is read, a rug as much as a wardrobe. A `void` on the storey above is headroom, not a hole in this floor, and is not read. A `stair` itself is not read here (its flights and landings are `W_FURNITURE_ON_STAIR`'s), but a `void` is read whatever else stands on it, so a stairwell drawn as a `stair` and a `void` on one rectangle can raise both codes for one piece. `finish` keeps every piece off the same rectangles. One warning per piece and void or shaft.
 
@@ -4755,7 +4755,7 @@ furniture fridge at (3000,100) size 600x650   # fixed: beside the window
 
 *warning* — Furniture penetrates a wall.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A furniture/fixture rectangle intrudes into a wall's solid (it crosses the wall's thickness band rather than sitting flush against its face), so it would physically pass through the wall — a coordinate or size mistake. A piece merely touching the wall face is fine. Measured in the wall's own frame, so a wall at any angle is checked; a CURVED wall edge (`arc`) is not checked at all.
 
@@ -4975,7 +4975,7 @@ roof overhang 500 ridge y pitch 45 eaves 600 ceiling 500
 
 *warning* — A fridge or other tall unit stands too close beside a hob.
 
-**Category.** style
+**Category.** suspicious
 
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) has a fridge or other tall unit (a wardrobe, bookcase or locker) beside it nearer than `hobLandingMm` (305 mm by default): measured from the hob's side face, over its depth, to the unit's drawn footprint. The hob's sides are the two edges beside its back (its `rotate`). A long `island`'s hob is the plate its symbol draws, measured where it is drawn, so the worktop the island keeps beyond its plate counts as landing. The NKBA Kitchen Planning Guidelines (guideline 17) ask for 12 in (305 mm) of landing area on one side of a cooking surface and 15 in on the other, so a tall unit inside 12 in leaves either side short. A wall between them ends the measure (a fridge behind a partition is not beside the hob); rooms do not, so a dining room's fridge across an open-plan join counts. A wall beside the hob is not judged by this rule. Every plan is read. Set `hobLandingMm: null` to turn it off.
 
@@ -5001,7 +5001,7 @@ furniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a wo
 
 *warning* — A hob has too little worktop beside it to land a pan on.
 
-**Category.** style
+**Category.** suspicious
 
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) lands on less worktop than the NKBA Kitchen Planning Guidelines ask (guideline 17: 12 in, 305 mm, on one side and 15 in, 381 mm, on the other): the shorter of its two side landings is under `hobLandingMm` (305 mm) or the longer under `hobLandingLongMm` (381 mm). A side's landing is the run of counters (`counter`, `worktop`) that abuts the hob's side face with no gap, each abutting the one before, measured along the run over the hob's depth; a sink, a dishwasher, an oven, a fridge, a bar counter, an island or bare floor lands nothing. The hob's sides are the two edges beside its back (its `rotate`). Not judged: a hob `W_HOB_FRIDGE_GAP` reports (its tall unit moves first); a hob whose side walls alone leave no room for the pair (the end of a run); a plan that reads as non-residential (a café's or an office's kitchen), which the coverage report declares as `non-dwelling` (`residential-basic` judges it). Set both figures to `null` to turn it off.
 
@@ -5025,7 +5025,7 @@ furniture counter at (2200,100) size 400x600   # fixed: 400 mm of worktop each s
 
 *warning* — A hob stands under a window.
 
-**Category.** style
+**Category.** suspicious
 
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) stands against a window's wall across part of its span, on either side of the wall: its footprint overlaps, with positive area, the window's span within `fixtureWallTolMm` (300 mm) of the wall's centreline, the band `W_FURNITURE_OVER_WINDOW` reads for a tall unit. A long `island` draws a hob plate into itself and is read as one: the span covered is the drawn plate's, where the symbol draws it (turn and mirror included), and the side against the wall is the island's. A curtain or blind then hangs over the flames, and opening the window means reaching across the burners: the NKBA Kitchen Planning Guidelines (guideline 20, cooking surface safety) say not to locate the cooking surface under an operable window. Every window is judged, whatever its kind, because a curtain hangs in front of a pane that does not open too; one whose sill is at or above 2100 mm is out of reach and is not, and one on a curved wall is not measured. Every plan is read, a café's kitchen as a dwelling's.
 
@@ -5260,7 +5260,7 @@ window at (3000,0) width 1000 head 2100   # fixed: under the ridge
 
 *warning* — An opening's head stands above the roof plane over it.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the outer roof plane a `roof … pitch …` declares over its wall is lower than that head: the opening would run out through the roof. The plane is read at both faces of the host wall and the lower one governs, because the opening is cut through the whole wall. On a storey that declares no plane of its own, the roof of a storey below that is carried up over the room is read instead, lowered to this floor: its lining where that rises above the floor, and then only `W_OPENING_ABOVE_LINING` is raised, else its outer planes. Only a written `head` is compared, as written (from the landing, for a door on a stair landing); a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head under the roof but above the ceiling lining is `W_OPENING_ABOVE_LINING`.
 
@@ -5308,7 +5308,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 
 *warning* — An opening is wider than its host wall run.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The run carries on over the wall's in-line vertices and over another wall of the same thickness drawn on along the same line, either way round (within 5 degrees at the joint and 1 mm of one straight line); a wall of another thickness ends the run. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall, but an opening that fits its run and passes a free end is `W_OPENING_PAST_WALL_END`'s report.
 
@@ -5391,7 +5391,7 @@ window on shell at 2500 width 1200   # fixed: clear of the door
 
 *warning* — An opening runs past the free end of its wall.
 
-**Category.** correctness
+**Category.** suspicious
 
 **Cause.** A door, window or cased opening fits its straight wall run or its host arc, but sits so that its span passes an end of it where no wall meets it: the wall just stops there. Nothing is built past the end for its frame to close on, and the drawing cuts no wall there. The message gives how far it passes the end. An opening with a wall meeting its run between its centre and the end it passes (the wall it runs into) is `W_OPENING_AT_JUNCTION`'s report (for a door at a corner, `W_DOOR_NEAR_CORNER`'s), and this warning is not given; a wall meeting the other half of its span is a separate defect, reported beside this warning. An opening wider than its whole run is `W_OPENING_LONGER_THAN_WALL`'s. Where a wall of another thickness carries the line on past the end, nothing is reported: that wall stands past the end, so the end is not free, and no rule reports an opening running into it (a known limit). The run carries on over the wall's in-line vertices and over another wall drawn on along the same line, as `W_OPENING_LONGER_THAN_WALL` reads it.
 

@@ -868,12 +868,19 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(raised(plan(`${bare}\n  room at (A, n) size A x n * 1000`))).toEqual([]);
   });
 
-  it("a count is never proof against a length; a count times a length is a length", () => {
+  it("what counts may be millimetres: never proof against a length, in a sum, a product or a quotient", () => {
     expect(at("  for i in 0..3 { room at (i, i * W) size W + i x D }")).toEqual([]);
     expect(at("  for i in 1..3 { room at (0, i * 5000) size 100 + i x len([1, 2]) * D }")).toEqual([]);
-    expect(at("  for i in 1..3 { room at (0, i * 5000) size i * W * D x D }")).toEqual([
-      "W_AREA_AS_LENGTH",
-      "W_AREA_AS_LENGTH",
+    // `x` millimetres in a product or a quotient: a length times a ratio, a snap to a module.
+    expect(at("  for x in 1..3 { room at (x * W / D, x * 5000) size floor(x / 600mm + 1) * 600mm x D }")).toEqual([]);
+    expect(raised(plan("  for i in 1..4 { column at (i / len([1,2]) + 1000 * i, 0) size 300x300 }"))).toEqual([]);
+    // A loop over a length steps by the millimetre: ranges have no step, so this is how it is written.
+    expect(at("  for x in 0..W { if x % 2000 == 1 { room at (x, 0) size 1000 x D } }")).toEqual([]);
+    // A parabola: `i` is proven to count, so `i*i` is no "area if `i` is a length".
+    expect(raised(plan("  for i in 1..4 { column at (i * 600, i * i) size 300x300 }"))).toEqual([]);
+    // But a count times an area is an area or a volume, never a length.
+    expect(said("  for i in 1..2 { room at (0, i * 5000) size i * W * D x D }")).toEqual([
+      "This value is an area or a volume, but a room's size reads it as a length of 12000000 mm",
     ]);
   });
 
@@ -908,6 +915,17 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     }
     // A name times itself at a coordinate (SR.27: "an element's `at`"), bare numbers and all.
     expect(raised(plan("  let k = 40\n  room at (k*k, 0) size 4000x3000"))).toEqual(["W_AREA_AS_LENGTH"]);
+    // A ratio times itself is the ratio's own report, not "an area if `r` is a length".
+    expect(said("  let r = W / D\n  room at (0,0) size r*r x 3000")).toEqual([
+      "`r * r` is a ratio (a plain number), but a room's size reads it as a length of 1.778 mm",
+    ]);
+    // A square times its binding is named the same inline and through a `let`.
+    expect(
+      messages(plan("  let k = 30\n  let s = k*k\n  let v = s*k\n  room at (0,0) size s*k x v"), "W_AREA_AS_LENGTH"),
+    ).toEqual([
+      "`s * k` is `k*k*k`, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
+      "`v` is `k*k*k`, a volume if `k` is a length, but a room's size reads it as a length of 27000 mm",
+    ]);
     // A cube names its binding (SR.27), directly and through a `let`.
     expect(messages(plan("  let k = 30\n  let c = k*k*k\n  room at (0,0) size k*k*k x c"), "W_AREA_AS_LENGTH")).toEqual(
       [
@@ -923,10 +941,13 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(said(`${bed} 90mm`)).toEqual([
       "This value is a length, but a furniture `rotate` reads it as an angle of 90 degrees",
     ]);
-    expect(said("  for i in 0..W / 2000 { room at (i * 5000, 0) size W x D }")).toEqual([]);
-    expect(said("  for i in 0..D - 2998mm { room at (i * 5000, 0) size W x D }")).toEqual([
-      "A bound of this `for` range is a length, but a range counts: it runs 2 times, once per whole number",
-    ]);
+    // A roof's pitch is an angle too; a ratio or a count is a plain number, and quiet.
+    const roofed = (pitch: string): string[] =>
+      said(
+        `  wall id=main exterior thickness 200 { (0,0) (W,0) (W,D) (0,D) close }\n  roof overhang 400 wall main ridge x pitch ${pitch} eaves 2500`,
+      );
+    expect(roofed("W / D * 26")).toEqual([]);
+    expect(roofed("35mm")).toEqual(["This value is a length, but a roof's `pitch` reads it as an angle of 35 degrees"]);
     // A room-edge datum is a length too: a product of two is an area (a wall reads datums; a room may not).
     const room = "  room id=a at (0,0) size 4000x3000\n";
     expect(raised(plan(`${room}  wall interior thickness 100 { (a.right, 0) (a.right * a.bottom, 3000) }`))).toEqual([
@@ -944,8 +965,29 @@ suite("the dimension check (AF10 step 2): only what is proven", () => {
     expect(at("  room at (0,0) size sqrt(A) x 3000")).toEqual([]);
     // Ratio: multiply by the length it scales.
     expect(at("  room at (0,0) size W / D * D x 3000")).toEqual([]);
-    // Range: divide the length by a step.
-    expect(at("  for i in 0..W / 2m { room at (i * 5000, 0) size W x D }")).toEqual([]);
+  });
+
+  it("a product of one name is named up to four factors, so a loop never grows a message", () => {
+    // `P = P*W` 2,000 times: past four factors the value carries no name, and nothing is written out.
+    const src = plan("  let W = 1\n  let P = W*W\n  for i in 0..2000 { P = P*W }\n  room at (0,0) size P x 3000");
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH")).toEqual([]);
+    expect(Math.max(0, ...out.diagnostics.map((d) => d.message.length))).toBeLessThan(400);
+    const four = plan("  let k = 10\n  let q = k*k*k*k\n  room at (0,0) size q x 3000");
+    expect(messages(four, "W_AREA_AS_LENGTH")).toEqual([
+      "`q` is `k*k*k*k`, no length if `k` is a length, but a room's size reads it as a length of 10000 mm",
+    ]);
+    expect(raised(plan("  let k = 10\n  let q = k*k*k*k*k\n  room at (0,0) size q x 3000"))).toEqual([]);
+  });
+
+  it("an opening that goes with an out-of-range wall takes its warning with it", () => {
+    // The wall is out of range; the door on it is dropped silently, as its other reports are.
+    const src = plan(
+      "  let k = 30\n  wall id=w exterior thickness 200 { (0,0) (40000000,0) }\n  door at (450,0) width k*k wall w",
+    );
+    const codes = compile(src, { noCache: true }).diagnostics.map((d) => d.code);
+    expect(codes).toContain("E_OUT_OF_RANGE");
+    expect(codes).not.toContain("W_AREA_AS_LENGTH");
   });
 
   it("stays beside the range error that drops its statement (SR.27)", () => {

@@ -2329,6 +2329,8 @@ function resolveBody(
   //     diagnostic about a dropped element (its resolve-time errors and warnings) is removed,
   //     so an element out of range is reported exactly once.
   const outside = checkNumberDomain(resolvedElements, registry, diagnostics);
+  /** The elements out of range THEMSELVES, before what goes with them is added to `outside`. */
+  const rangeDropped = new Set(outside);
   //     An element that read the error value (AF3, `POISON`: an unknown name, a refused type, …)
   //     is dropped the same way, with the same companions, and every diagnostic it raised goes
   //     but the evaluator's own: that report is the root cause, and the rest (a size that is
@@ -2477,8 +2479,11 @@ function resolveBody(
       const owner = ownerOf.get(d);
       // A dimension warning explains its statement's range error (a square of a name past the
       // modelling range), so it stays when the statement is dropped for that (SR.27).
+      // Only its own statement's: an opening that goes with an out-of-range wall goes silently.
       const explains =
-        droppedEntries.has(owner!) && (d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH");
+        (d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH") &&
+        owner?.resolved !== undefined &&
+        rangeDropped.has(owner.resolved);
       if (
         owner === undefined ||
         explains ||

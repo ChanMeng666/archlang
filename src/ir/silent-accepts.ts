@@ -13,7 +13,7 @@
  */
 
 import type { Span } from "../diagnostics.js";
-import { type Dim, DIM_AREA, DIM_COUNT, DIM_LENGTH, dimName, exponentOf, isMixed } from "../dimension.js";
+import { atLeastArea, type Dim, DIM_AREA, dimName, isMixed, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
@@ -109,9 +109,13 @@ export function noteSquare(
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
   if (times > 2) {
+    // `times` is at most MAX_SELF_FACTORS (`src/expr.ts`), so the product written out is short.
     const product = Array.from({ length: times }, () => n).join("*");
+    const written = shownExpr(e);
     const shown =
-      e.t === "ref" ? `\`${e.name}\` is \`${product}\`` : `\`${product}\` is \`${n}\` multiplied ${times} times`;
+      written === "this value"
+        ? `\`${product}\` is \`${n}\` multiplied ${times} times`
+        : `${written} is \`${product}\``;
     ctx.diag({
       severity: "warning",
       code: "W_AREA_AS_LENGTH",
@@ -161,32 +165,33 @@ export function noteDimension(
   if (value === 0) return;
   const d: Dim | undefined = ctx.dimOf?.(e);
   if (d === undefined) return;
-  const plain = !isMixed(d) && exponentOf(d) === 0;
-  // A count in a length slot is not proof: `for i in 0..500 { column at (i, 0) }` means `i` mm.
-  if (angle ? plain : d === DIM_LENGTH || d === DIM_COUNT) return;
+  // Reported only when what the slot reads lies outside everything the value may be: a count may
+  // be millimetres (`for i in 0..500 { column at (i, 0) }`), so it is no proof against a length.
+  if (mayBe(d, angle ? 0 : 1)) return;
   const quoted = shownExpr(e);
   const shown = `${quoted.charAt(0).toUpperCase()}${quoted.slice(1)}`;
   const at = exprSpan(e) ?? span;
   const as = angle ? "an angle" : "a length";
   const drawn = quotable(value) ? ` of ${fmt3(value)} ${angle ? "degrees" : "mm"}` : "";
   const never = "Lengths are millimetres and are never converted.";
-  const area = !angle && !isMixed(d) && d >= DIM_AREA && d !== DIM_COUNT;
+  const area = !angle && atLeastArea(d);
   const hint = angle
     ? `${subject}: write the angle as a plain number of degrees.`
     : isMixed(d)
       ? `${subject}: add or subtract only values of one dimension. ${never}`
       : d === DIM_AREA
         ? `${subject}: write a length: divide the area by a length, or take \`sqrt(…)\` of it for the side of a square of that area. ${never}`
-        : plain
+        : !isMixed(d) && !area
           ? `${subject}: write a length: multiply the number by the length it scales. ${never}`
           : `${subject}: write a length. ${never}`;
-  ctx.diag({
-    severity: "warning",
-    code: area ? "W_AREA_AS_LENGTH" : "W_DIMENSION_MISMATCH",
+  const report = {
+    severity: "warning" as const,
     message: `${shown} is ${dimName(d)}, but ${what} reads it as ${as}${drawn}`,
     hints: [hint],
     ...(at ? { span: at } : {}),
-  });
+  };
+  if (area) ctx.diag({ ...report, code: "W_AREA_AS_LENGTH" });
+  else ctx.diag({ ...report, code: "W_DIMENSION_MISMATCH" });
 }
 
 /** The written room `size` reads as metres: both sides positive and under {@link METRE_ROOM_SIDE_MM}. */
