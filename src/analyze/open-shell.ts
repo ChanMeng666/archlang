@@ -63,6 +63,7 @@ import { edgeStart, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { wallEndsOf } from "../ir/side-tables.js";
 import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
+import { pushAll } from "../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -361,7 +362,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     // A loop that closes a ring holds walls that are no part of the shell: only the ones with an
     // end say what it is. A loop that closes nothing is the shell, all of it.
     runs.push(run.closes ? [...new Set(found.map((e) => e.wall))] : run.walls);
-    ends.push(...found);
+    pushAll(ends, found);
   }
   if (runs.length === 0 || isStraightRun(runs.flat())) return NONE;
   return { runs, ends, rooms: [...left] };

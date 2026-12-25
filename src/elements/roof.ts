@@ -104,6 +104,7 @@ import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../gramma
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
 import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /**
  * The CAD layer a roof projection lands on.
@@ -404,7 +405,7 @@ function planesOf(
   const sg = dir === "up" || dir === "left" ? -1 : 1;
   const xs = v.map((p) => p.x);
   const ys = v.map((p) => p.y);
-  const R = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const R = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   // `d` past the outline's own projection, which a `verge` may make another one along the ridge.
   const inset = (d: number) => {
     const [dx, dy] =
@@ -510,7 +511,7 @@ function planesOf(
     return sided.pitch[lo && hi ? (ss[0] >= ss[1] ? 0 : 1) : lo ? 0 : 1]![1];
   };
   // A steep pitch over a wide span derives a peak no storey has; the lining stays below the roof.
-  const top = Math.max(...out.flatMap((p) => p.z));
+  const top = maxOf(out.flatMap((p) => p.z));
   if (top > MAX_HEIGHT)
     return diag(
       "E_HEIGHT_RANGE",
@@ -519,7 +520,7 @@ function planesOf(
     );
   // The plane runs on past its support line to the outline's edge: a long overhang at a steep pitch
   // derives a depth no building has, and terrain's ground is bounded at the same −100 m.
-  const bottom = Math.min(...out.flatMap((p) => p.z));
+  const bottom = minOf(out.flatMap((p) => p.z));
   if (bottom < -MAX_HEIGHT)
     return diag(
       "E_HEIGHT_RANGE",
@@ -547,9 +548,7 @@ function planesOf(
       if ("refused" in r) return diag("E_ROOF_EDGES", r.refused, n.edges!.span);
       inside = r.faces;
     }
-    const run = inside
-      ? Math.max(...inside.flatMap((f) => f.d))
-      : (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
+    const run = inside ? maxOf(inside.flatMap((f) => f.d)) : (gable ? 0.5 : 1) * (ay ? I[3]! - I[1]! : I[2]! - I[0]!);
     // The lining's rise over run: its own `slope` (C7, exact as written), else the roof's.
     const k = lin ?? s;
     if (lin !== undefined && !(lin > 0 && Number.isFinite(lin)))
@@ -599,7 +598,7 @@ function planesOf(
     if (inside) {
       const lining = liningPatches(inside, h0, k, flat);
       if (!lining) return diag("E_ROOF_EDGES", "has a degenerate lining face", n.edges!.span);
-      out.push(...lining);
+      pushAll(out, lining);
     } else sheet("ceiling", I, I, [h0, h0], [k, k], IN, flat);
   }
   return n.edges ? { surfaces: out, edges: [...n.edges.words], hips } : { surfaces: out, ...again };
@@ -1156,7 +1155,7 @@ function resolveRoof(n: RoofNode, ctx: ResolveCtx): RRoof {
     // middle of a wall went with the offset.
     const c = dir === "x" ? "x" : "y";
     const ends = ring.map((p) => p[c]);
-    const [lo, hi] = [Math.min(...ends), Math.max(...ends)];
+    const [lo, hi] = [minOf(ends), maxOf(ends)];
     const by = verge - overhang;
     ring = ring.map((p) => ({ ...p, [c]: p[c] + (p[c] === lo ? -by : p[c] === hi ? by : 0) }));
   }
@@ -1279,7 +1278,7 @@ export const roof: ElementDef = {
       const ring: Point[] = pts(s.ring);
       const xs = ring.map((p) => p.x);
       const ys = ring.map((p) => p.y);
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
       const rect = [
         [x0, y0],
         [x1, y0],

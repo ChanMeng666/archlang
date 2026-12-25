@@ -122,6 +122,7 @@ import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
 import { endKey, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Uses that make an open-plan pair: two rooms each with one of these need no wall between them. */
 const OPEN_PLAN: ReadonlySet<string> = new Set(["kitchen", "dining", "living"]);
@@ -469,12 +470,12 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     ];
     const acr = quad.map(across);
     const half = sep / 2;
-    if (!(Math.min(...acr) < -half - EPS && Math.max(...acr) > half + EPS)) continue;
+    if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
     const clipped = clipStrip(quad, across, half);
     if (clipped.length === 0) continue;
     const al = clipped.map(along);
-    const lo = Math.min(...al);
-    const hi = Math.max(...al);
+    const lo = minOf(al);
+    const hi = maxOf(al);
     // A wall across an END of the run is the wall the two rooms are drawn to, ending it: it
     // splits nothing, and the run is still measured centreline to centreline.
     if (lo <= EPS || hi >= len - EPS) continue;
@@ -493,9 +494,9 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const counters: Array<[number, number]> = [];
   for (const corners of near.counters) {
     const ns = corners.map(across);
-    if (!(Math.min(...ns) < 0 && Math.max(...ns) > 0)) continue;
+    if (!(minOf(ns) < 0 && maxOf(ns) > 0)) continue;
     const ss = corners.map(along);
-    counters.push([Math.min(...ss), Math.max(...ss)]);
+    counters.push([minOf(ss), maxOf(ss)]);
   }
   const bareRun = covered.length === 0 && counters.length === 0;
   const out: OpenStretch[] = [];
@@ -1350,7 +1351,7 @@ export const wallOutsideShell: LintRule = {
     }
     if (!loops.length) return [];
     const edges = loops.flatMap(curvesOfLoop);
-    const gap = (p: Point) => (loopsContain(loops, p) ? 0 : Math.min(...loops.map((l) => distanceToLoop(p, l))));
+    const gap = (p: Point) => (loopsContain(loops, p) ? 0 : minOf(loops.map((l) => distanceToLoop(p, l))));
     // A storey whose partitions all stand inside the shell never needs the floor reading.
     let floors: EdgeLoop[] = [];
     let floorEdges: ReturnType<typeof curvesOfLoop> | undefined;
@@ -1532,8 +1533,8 @@ function stepsInside(
   if (outline) {
     const along = outline.map((v) => (v.x - tip.x) * d.x + (v.y - tip.y) * d.y);
     const across = outline.map((v) => (v.x - tip.x) * d.y - (v.y - tip.y) * d.x);
-    clip(0, 0, Math.min(...across), Math.max(...across));
-    clip(0, 1, Math.min(...along), Math.max(...along));
+    clip(0, 0, minOf(across), maxOf(across));
+    clip(0, 1, minOf(along), maxOf(along));
     return [lo, hi];
   }
   const h = s.thickness / 2;

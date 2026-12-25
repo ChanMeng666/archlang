@@ -561,7 +561,9 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
   const { prim, paint } = node;
   switch (prim.t) {
     case "polygon":
-      doc.polygon(...prim.pts.map((p) => [p.x, p.y]));
+      // pdfkit's own `polygon`, which takes every point as an argument, written out: a ring may have any length.
+      for (const [i, p] of prim.pts.entries()) i === 0 ? doc.moveTo(p.x, p.y) : doc.lineTo(p.x, p.y);
+      doc.closePath();
       applyPaint(doc, paint, theme);
       break;
     case "line":

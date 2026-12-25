@@ -75,6 +75,7 @@ import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { onStairZones } from "./rules/stairs.js";
 import { floorColumns } from "./standing-columns.js";
+import { minOf, pushAll } from "../many.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -377,7 +378,7 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       if (poly.length < 3) return false;
       const ahead = poly.map((p) => (u.x !== 0 ? (p.x - face) * u.x : (p.y - face) * u.y));
       const across = poly.map((p) => (u.x !== 0 ? p.y : p.x));
-      out.push({ ahead, across, near: Math.min(...ahead), curved });
+      out.push({ ahead, across, near: minOf(ahead), curved });
       return true;
     };
     for (const seg of segments) {
@@ -759,7 +760,7 @@ export function frontBlockers<T extends FrontOf>(
     else if (how !== false) near.push(how);
   }
   const columns = columnsInFront(ctx, f, clear, onCurve);
-  near.push(...columns);
+  pushAll(near, columns);
   for (const g of acrossMiddle(f, near)) blocks.add(g);
   return [...others.filter((g) => blocks.has(g)), ...columns.map((n) => n.piece).filter((c) => blocks.has(c))];
 }
