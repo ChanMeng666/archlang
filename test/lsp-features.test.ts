@@ -375,3 +375,15 @@ describe("T5.3 — signature help", () => {
     expect(sig!.params).toEqual(["w", "h"]);
   });
 });
+
+describe("completion lists what the block binds (RM9.560)", () => {
+  it("an `if` block's names are not its `else`'s", () => {
+    const src =
+      'plan "T" {\n  if true { let p = 1 column at (0,0) size p x p } else { let q = 2 column at (0,0) size q x q }\n}';
+    const at = (needle: string) => completion(src, src.indexOf(needle)).map((i) => i.label);
+    expect(at("p x p")).toContain("p");
+    expect(at("p x p")).not.toContain("q");
+    expect(at("q x q")).toContain("q");
+    expect(at("q x q")).not.toContain("p");
+  });
+});

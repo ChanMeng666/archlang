@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `rename`, `definition` and `hover` bind names as the compiler does (card RM9.560). A rename no longer changes another binding of the same name, or misses a use, when a function is called inside a string's `{…}`, when two blocks or two storeys each have their own `let`, when a function's parameter hides a `let`, and when a `let` or a loop's range reads the outer name it is about to hide. It also reaches a component's `place` uses. A name that storeys bind separately and one component reads is renamed in all of them. An id spelled like a `let` is no longer taken for it, and `hover` on one named `constructor` shows nothing. `rename` returns null for a new name that cannot be a name where it would be written (`if`, `my width`, `center` in a door's `at`), and when the old name stands in a statement that does not parse. A new name that is already in use is still accepted.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

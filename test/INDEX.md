@@ -502,6 +502,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
 - `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
+- `test/lsp-rename.test.ts` — A rename follows the compiler's scoping (RM9.560): the renamed plan compiles to the same drawing, whatever block, storey, function, string or component reads the name. Imports `src/index.ts`, `src/lexer.ts`, `test/helpers/corpus.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
 - `test/markdown-in-place.test.ts` — EMB.15: `archlang md --in-place` — the Markdown file keeps its ```arch blocks, each folded under its image, and a second run changes nothing. Imports `src/cli/source-hash.ts`, `src/index.ts`, `src/markdown.ts`, `test/helpers/cli.ts`.

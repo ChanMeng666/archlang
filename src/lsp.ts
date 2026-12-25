@@ -7,12 +7,12 @@
  * adapter that converts byte offsets ↔ LSP ranges and these results ↔ LSP types.
  *
  * It is built on `parse()` + `lex()` (both memoized), the AST cursor
- * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and a
- * lexical-scope walk that mirrors `ir.ts`. Hover, completion, go-to-definition,
- * rename, and signature help are all derived from the same symbol model.
+ * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and the
+ * scope walk of `src/lsp-scope.ts`, which binds names as `src/ir/expand.ts` does. Hover, completion,
+ * go-to-definition, rename, and signature help are all derived from the same symbol model.
  */
 
-import type { PlanNode, Statement } from "./ast.js";
+import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import type { FixEdit, Span } from "./diagnostics.js";
 import { type Expr, exprSpan } from "./expr.js";
 import type { ParamDoc, Registry } from "./registry.js";
@@ -20,7 +20,8 @@ import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { pluginDefOf } from "./registry.js";
 import { lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { eachExpr, eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
+import { eachStatement, exprChildren, statementBodies, statementExprs, statementReads } from "./cursor.js";
+import { type Binding, fnSig, type Names, type Occurrence, resolveNames, rootOf } from "./lsp-scope.js";
 import { resolvePlan } from "./analyze.js";
 import { diagnosticToJson, type DiagnosticJson } from "./diagnostic-json.js";
 import { rankFixes } from "./fix-apply.js";
@@ -115,136 +116,14 @@ function identAt(tokens: Token[], offset: number): Token | undefined {
   return tokens.find((t) => t.type === "ident" && inTok(t, offset));
 }
 
-/** First identifier token named `name` at or after `from` (a binding's name). */
-function findNameSpan(tokens: Token[], from: number, name: string): Span | undefined {
-  const t = tokens.find((tk) => tk.start >= from && tk.type === "ident" && tk.value === name);
-  return t ? { start: t.start, end: t.end } : undefined;
-}
-
-// ---- symbol model ----
-
-type BindKind = "let" | "fn" | "component" | "param" | "loopvar";
-interface Binding {
-  name: string;
-  nameSpan: Span;
-  kind: BindKind;
-  detail: string;
-  /** Block this binding is visible in; undefined = plan-wide (global). */
-  scope?: Span;
-}
-
-const fnSig = (name: string, params: string[]): string => `${name}(${params.join(", ")})`;
-
-/** Collect every binding (lets, functions, components, params, loop vars). */
-function collectBindings(plan: PlanNode, tokens: Token[]): Binding[] {
-  const out: Binding[] = [];
-  const letDetail = (s: Extract<Statement, { kind: "let" }>): string =>
-    s.value.t === "fnlit" ? `let ${fnSig(s.name, s.value.params)} = …` : `let ${s.name} = …`;
-
-  const visit = (stmts: Statement[], scope?: Span): void => {
-    for (const s of stmts) {
-      if (s.kind === "let") {
-        const nameSpan = findNameSpan(tokens, s.span!.start, s.name);
-        if (nameSpan)
-          out.push({ name: s.name, nameSpan, kind: s.value.t === "fnlit" ? "fn" : "let", detail: letDetail(s), scope });
-      } else if (s.kind === "for") {
-        const nameSpan = findNameSpan(tokens, s.span!.start, s.varName);
-        if (nameSpan)
-          out.push({ name: s.varName, nameSpan, kind: "loopvar", detail: `for ${s.varName} in …`, scope: s.span });
-      }
-      // Every block kind recurses through the one shared `statementBodies` (`cursor.ts`):
-      // `if`'s `then`/`else` and `for`/`while`/`level`'s single body all inherit THIS
-      // statement's span as their scope — except `zone`, which is NOT a scope (see
-      // `expandScope`): a `let` inside one is visible after the closing brace exactly as
-      // if it were not written, so its bindings are collected with no `scope` narrowing.
-      const childScope = s.kind === "zone" ? undefined : s.span;
-      for (const body of statementBodies(s)) visit(body, childScope);
-    }
-  };
-  visit(plan.body, undefined);
-
-  for (const comp of plan.components.values()) {
-    const cstart = comp.span?.start ?? 0;
-    const nameSpan = findNameSpan(tokens, cstart, comp.name);
-    if (nameSpan)
-      out.push({
-        name: comp.name,
-        nameSpan,
-        kind: "component",
-        detail: `component ${fnSig(comp.name, comp.params)}`,
-        scope: undefined,
-      });
-    for (const p of comp.params) {
-      const ps = findNameSpan(tokens, nameSpan ? nameSpan.end : cstart, p);
-      if (ps)
-        out.push({ name: p, nameSpan: ps, kind: "param", detail: `parameter ${p} of ${comp.name}`, scope: comp.span });
-    }
-    visit(comp.body, comp.span);
-  }
-  return out;
-}
-
 const inSpan = (s: Span | undefined, off: number): boolean => s !== undefined && off >= s.start && off <= s.end;
 
-/** The binding a name resolves to at `offset` (innermost enclosing scope wins). */
-function resolveBinding(bindings: Binding[], name: string, offset: number): Binding | undefined {
-  let best: Binding | undefined;
-  for (const b of bindings) {
-    if (b.name !== name) continue;
-    if (b.scope === undefined) {
-      if (!best) best = b; // global — a fallback if no local matches
-    } else if (inSpan(b.scope, offset)) {
-      // Prefer the innermost (smallest) enclosing local scope.
-      if (!best || best.scope === undefined || spanLen(b.scope) < spanLen(best.scope!)) best = b;
-    }
-  }
-  // A local binding always shadows a global of the same name at this offset.
-  const local = bindings.find((b) => b.name === name && b.scope !== undefined && inSpan(b.scope, offset));
-  return local ?? best;
-}
-const spanLen = (s: Span): number => s.end - s.start;
+const isBuiltin = (name: string): boolean => Object.hasOwn(BUILTIN_SIGS, name);
 
-// ---- reference occurrences (for rename / definition) ----
-
-interface Ref {
-  name: string;
-  span: Span;
-}
-
-/** Every name *use* in the plan: variable refs, component calls, function calls; a plugin
- *  statement's through its declared `reads` (`exprsOf`, AF27). */
-function collectRefs(plan: PlanNode, tokens: Token[], exprsOf: (s: Statement) => readonly Expr[]): Ref[] {
-  const refs: Ref[] = [];
-  eachExpr(
-    plan,
-    (e: Expr) => {
-      if (e.t === "ref" && e.span) refs.push({ name: e.name, span: e.span });
-      if (e.t === "call" && e.span) {
-        const s = findNameSpan(tokens, e.span.start, e.callee);
-        if (s) refs.push({ name: e.callee, span: s });
-      }
-    },
-    exprsOf,
-  );
-  eachStatement(plan, (s) => {
-    if (s.kind === "instance") {
-      const sp = findNameSpan(tokens, s.span!.start, s.name);
-      if (sp) refs.push({ name: s.name, span: sp });
-    } else if (s.kind === "assign" && s.span) {
-      // `NAME = expr` writes the binding it names, so the target is a use for rename.
-      const sp = findNameSpan(tokens, s.span.start, s.name);
-      if (sp) refs.push({ name: s.name, span: sp });
-    }
-  });
-  return refs;
-}
-
-interface Analysis {
+interface Analysis extends Names {
   plan: PlanNode;
   tokens: Token[];
-  bindings: Binding[];
-  refs: Ref[];
-  /** The spans of the plugin statements whose expressions are unknown (no `reads`, a malformed
+  /** The spans of the statements the parser could not read, and of the plugin statements whose expressions are unknown (no `reads`, a malformed
    *  one, one naming an id no statement of the plan writes, or one with a span outside its
    *  statement, which an edit must never reach): a rename whose name is written in one is
    *  refused (AF27). */
@@ -252,7 +131,8 @@ interface Analysis {
 }
 
 /** Whether every span in `e`, a checked plugin expression (`statementReads`), lies in `sp`,
- *  and a `ref`'s span holds its name as written in `source` (an edit replaces exactly that). */
+ *  and a `ref`'s span holds its name as written in `source`, and a `call`'s begins with its
+ *  callee (an edit replaces exactly that). */
 const within = (e: Expr, sp: Span, source: string): boolean => {
   const x = exprSpan(e);
   return (
@@ -262,7 +142,8 @@ const within = (e: Expr, sp: Span, source: string): boolean => {
         sp.start <= x.start &&
         x.start <= x.end &&
         x.end <= sp.end &&
-        (e.t !== "ref" || source.slice(x.start, x.end) === e.name))) &&
+        (e.t !== "ref" || source.slice(x.start, x.end) === e.name) &&
+        (e.t !== "call" || source.startsWith(e.callee, x.start)))) &&
     exprChildren(e).every((c) => within(c, sp, source))
   );
 };
@@ -280,6 +161,7 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
   const plugged = new Map<Statement, readonly Expr[]>();
   const opaque: Span[] = [];
   eachStatement(plan, (s) => {
+    if (s.kind === "error" && s.span) opaque.push(s.span);
     const p = pluginDefOf(registry, s.kind);
     if (!p) return;
     const r = statementReads(s, p);
@@ -289,7 +171,27 @@ function analyze(source: string, registry: Registry): Analysis | undefined {
     if (!ok && sp) opaque.push(sp);
   });
   const exprsOf = (s: Statement): readonly Expr[] => plugged.get(s) ?? statementExprs(s);
-  return { plan, tokens, bindings: collectBindings(plan, tokens), refs: collectRefs(plan, tokens, exprsOf), opaque };
+  return { plan, tokens, opaque, ...resolveNames(plan, tokens, exprsOf, isBuiltin) };
+}
+
+/** The name written at `offset` and what it means: an id, a label or a keyword spelt like a
+ *  binding is none. The cursor just after a name is on it. */
+const occurrenceAt = (a: Analysis, offset: number): Occurrence | undefined => {
+  const near = a.occurrences.filter((o) => inSpan(o.span, offset));
+  return near.find((o) => offset < o.span.end) ?? near[0];
+};
+
+/** What the word at `offset` means, to show it. In a statement that could not be read (one being
+ *  typed), the binding of its name in the innermost block around it. */
+function bindingAt(a: Analysis, offset: number): Occurrence | undefined {
+  const found = occurrenceAt(a, offset);
+  const tok = identAt(a.tokens, offset);
+  if (found || !tok || !a.opaque.some((sp) => inSpan(sp, offset))) return found;
+  const size = (b: Binding): number => (b.scope ? b.scope.end - b.scope.start : Infinity);
+  let to: Binding | undefined;
+  for (const b of a.bindings)
+    if (b.name === tok.value && (!b.scope || inSpan(b.scope, offset)) && (!to || size(b) < size(to))) to = b;
+  return to && { span: { start: tok.start, end: tok.end }, to };
 }
 
 // ---- element signature synthesis (from the param schema) ----
@@ -309,6 +211,8 @@ function elementSignature(keyword: string, params: readonly ParamDoc[] | undefin
 export function hover(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): HoverResult | null {
   const a = analyze(source, registry);
   if (!a) return null;
+  const named = bindingAt(a, offset);
+  if (named) return { contents: `\`\`\`arch\n${named.to.detail}\n\`\`\``, span: named.span };
   const tok = identAt(a.tokens, offset);
   if (!tok) return null;
   const span = { start: tok.start, end: tok.end };
@@ -322,13 +226,9 @@ export function hover(source: string, offset: number, registry: Registry = BUILT
       lines.push(`- \`${p.name}\` — ${p.doc}${p.default ? ` (default ${p.default})` : ""}`);
     return { contents: lines.join("\n\n"), span };
   }
-  if (word in SETTING_KW) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
-  if (word in CONTROL_KW) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
-  if (word in BUILTIN_SIGS)
-    return { contents: `\`\`\`arch\n${BUILTIN_SIGS[word]}\n\`\`\`\n\nBuilt-in function.`, span };
-
-  const b = resolveBinding(a.bindings, word, offset);
-  if (b) return { contents: `\`\`\`arch\n${b.detail}\n\`\`\``, span };
+  if (Object.hasOwn(SETTING_KW, word)) return { contents: `**${word}** — ${SETTING_KW[word]}`, span };
+  if (Object.hasOwn(CONTROL_KW, word)) return { contents: `**${word}** — ${CONTROL_KW[word]}`, span };
+  if (isBuiltin(word)) return { contents: `\`\`\`arch\n${BUILTIN_SIGS[word]}\n\`\`\`\n\nBuilt-in function.`, span };
 
   if (ENUM_KW.has(word)) return { contents: `**${word}** — a keyword value.`, span };
   return null;
@@ -766,13 +666,15 @@ export function completion(source: string, offset: number, registry: Registry = 
 export function definition(source: string, offset: number, registry: Registry = BUILTIN_REGISTRY): Span | null {
   const a = analyze(source, registry);
   if (!a) return null;
-  const tok = identAt(a.tokens, offset);
-  if (!tok) return null;
-  const b = resolveBinding(a.bindings, tok.value, offset);
-  return b ? b.nameSpan : null;
+  return bindingAt(a, offset)?.to.nameSpan ?? null;
 }
 
-/** All edit sites to rename the symbol at `offset` to `newName`, or null. */
+/**
+ * All edit sites to rename the symbol at `offset` to `newName`, or null: no binding is named
+ * there, `newName` cannot be a name in every place it would be written (`if`, `my width`, a word a
+ * clause reads there), or a use may stand where it cannot be seen. A `newName` already in use is
+ * the author's call.
+ */
 export function rename(
   source: string,
   offset: number,
@@ -781,32 +683,80 @@ export function rename(
 ): TextEdit[] | null {
   const a = analyze(source, registry);
   if (!a) return null;
-  const tok = identAt(a.tokens, offset);
-  if (!tok) return null;
-  const target = resolveBinding(a.bindings, tok.value, offset);
-  if (!target) return null;
+  const target = occurrenceAt(a, offset)?.to;
+  if (!target || !/^[A-Za-z_]\w*$/.test(newName) || /^(if|true|false)$/.test(newName)) return null;
+  const root = rootOf(target);
+  if (root.mixed) return null;
   // The name written anywhere in a plugin statement whose expressions are unknown (a string's
-  // `{…}` included) may be a use that cannot be edited: refuse the whole rename rather than
-  // leave one bound to nothing (AF27). An identifier is word characters, so `\b` bounds it.
+  // `{…}` included), or in a statement that does not parse, may be a use that cannot be edited:
+  // refuse the whole rename rather than leave one bound to nothing (AF27). An identifier is word
+  // characters, so `\b` bounds it.
   const word = new RegExp(`\\b${target.name}\\b`);
   if (a.opaque.some((sp) => word.test(source.slice(sp.start, sp.end)))) return null;
 
-  const spans: Span[] = [target.nameSpan];
-  for (const r of a.refs) {
-    if (r.name !== target.name) continue;
-    const b = resolveBinding(a.bindings, r.name, r.span.start);
-    if (b && b.nameSpan.start === target.nameSpan.start && b.nameSpan.end === target.nameSpan.end) spans.push(r.span);
+  const starts = new Set<number>();
+  for (const o of a.occurrences) if (rootOf(o.to) === root) starts.add(o.span.start);
+  const edits = [...starts].map((start) => ({ span: { start, end: start + target.name.length }, newText: newName }));
+
+  // Read the renamed statements back: each site must still be a name there. Only the grammar knows
+  // which words an expression, a call or a clause takes for its own at each place. (A second
+  // component of one name is not read at all, and is a name in use.)
+  if (target.kind === "component" && a.plan.components.has(newName)) return edits;
+  const sites = [...starts].sort((x, y) => x - y);
+  let out = "";
+  let from = 0;
+  const wanted: number[] = [];
+  let k = 0;
+  for (const cut of [...unread(a.plan, source, sites), { start: source.length, end: source.length }]) {
+    for (; k < sites.length && sites[k]! < cut.start; k++) {
+      out += source.slice(from, sites[k]);
+      wanted.push(out.length);
+      out += newName;
+      from = sites[k]! + target.name.length;
+    }
+    while (k < sites.length && sites[k]! < cut.end) k++;
+    out += source.slice(from, cut.start);
+    from = cut.end;
   }
-  // De-dup spans (a def site may also be collected as a ref).
+  const named = new Set(analyze(out, registry)?.occurrences.map((o) => o.span.start));
+  return wanted.every((at) => named.has(at)) ? edits : null;
+}
+
+/**
+ * The statements of `plan`, at any depth and in source order, that a check of `sites` (sorted) need
+ * not read: one that holds no site, and one written like another that is read, ids, numbers and
+ * plain strings aside, since the two parse alike (a `let` is always read: the names it binds are
+ * looked up). A statement just before one that starts with a
+ * site is read too: how it ends may turn on that word.
+ */
+function unread(plan: PlanNode, source: string, sites: number[]): Span[] {
+  const out: Span[] = [];
   const seen = new Set<string>();
-  const edits: TextEdit[] = [];
-  for (const s of spans) {
-    const key = `${s.start}:${s.end}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    edits.push({ span: s, newText: newName });
-  }
-  return edits;
+  // Backwards, so the sites still in `left` start before the end of the statement at hand.
+  let k = sites.length;
+  const walk = (body: readonly (Statement | ComponentDef)[]): void => {
+    let kept = false;
+    for (let i = body.length - 1; i >= 0; i--) {
+      const s = body[i]!;
+      const sp = s.span;
+      if (!sp) continue;
+      while (k > 0 && sites[k - 1]! >= sp.end) k--;
+      const holds = k > 0 && sites[k - 1]! >= sp.start;
+      const bodies = "kind" in s ? statementBodies(s) : [s.body];
+      let read = holds || kept;
+      if (holds) for (const b of [...bodies].reverse()) walk(b);
+      while (k > 0 && sites[k - 1]! > sp.start) k--;
+      kept = sites[k - 1] === sp.start;
+      if (holds && !kept && bodies.length === 0 && (s as Statement).kind !== "let") {
+        const shape = source.slice(sp.start, sp.end).replace(/\bid\s*=\s*\w+|\b\d[\dx.]*|"[^"{\\]*"/g, "0");
+        read = !seen.has(shape);
+        seen.add(shape);
+      }
+      if (!read) out.push(sp);
+    }
+  };
+  walk([...plan.body, ...plan.components.values()].sort((x, y) => (x.span?.start ?? 0) - (y.span?.start ?? 0)));
+  return out.reverse();
 }
 
 // ---- code actions (quickfix) ----
@@ -932,7 +882,7 @@ export function signatureHelp(
     const params = m?.[1] ? m[1].split(",").map((s) => s.trim()) : [];
     return { label: fn.detail.replace(/ = …$/, ""), params, activeParameter: top.commas };
   }
-  if (top.callee in BUILTIN_SIGS) {
+  if (isBuiltin(top.callee)) {
     const sig = BUILTIN_SIGS[top.callee]!;
     const m = /\(([^)]*)\)/.exec(sig);
     const params = m?.[1] ? m[1].split(",").map((s) => s.trim()) : [];

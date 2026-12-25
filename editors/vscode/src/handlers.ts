@@ -19,7 +19,9 @@ import {
   CodeActionKind,
   CodeActionTriggerKind,
   CompletionItemKind,
+  LSPErrorCodes,
   MarkupKind,
+  ResponseError,
   TextDocumentSyncKind,
   type CodeAction,
   type CompletionItem,
@@ -175,6 +177,8 @@ export interface Handlers {
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
+  /** Null when nothing at `position` can be renamed; a `newName` that cannot stand there throws the
+   *  `ResponseError` that carries the reason to the editor. */
   rename(text: string, uri: string, position: Position, newName: string): WorkspaceEdit | null;
   formatting(text: string): TextEdit[];
   signatureHelp(text: string, position: Position): SignatureHelp | null;
@@ -216,8 +220,17 @@ export function createHandlers(core: CoreLsp): Handlers {
     },
 
     rename(text, uri, position, newName) {
-      const edits = core.rename(text, positionToOffset(text, position), newName);
-      if (!edits) return null;
+      const offset = positionToOffset(text, position);
+      const edits = core.rename(text, offset, newName);
+      if (!edits) {
+        // The symbol takes its own name back, so the new name is what was refused: say why.
+        const own = /\w*$/.exec(text.slice(0, offset))![0] + /^\w*/.exec(text.slice(offset))![0];
+        if (own === "" || !core.rename(text, offset, own)) return null;
+        throw new ResponseError(
+          LSPErrorCodes.RequestFailed,
+          `"${newName}" cannot be a name here: a name is letters, digits and _, does not start with a digit, and is no word ArchLang reads for itself where "${own}" is written.`,
+        );
+      }
       return {
         changes: { [uri]: edits.map((e) => ({ range: spanToRange(text, e.span), newText: e.newText })) },
       };

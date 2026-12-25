@@ -205,6 +205,13 @@ describe("rename", () => {
 
   it("returns null (no edit) when the cursor is not on a renameable symbol", () => {
     expect(h.rename(SRC, uri, pos(SRC, 0), "X")).toBeNull(); // the `plan` keyword
+    expect(h.rename(SRC, uri, pos(SRC, 0), "if")).toBeNull();
+  });
+
+  it.each(["if", "my width"])("a new name that cannot be one (%j) is refused with the reason (RM9.560)", (name) => {
+    expect(() => h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 5), name)).toThrow(
+      `"${name}" cannot be a name here`,
+    );
   });
 });
 

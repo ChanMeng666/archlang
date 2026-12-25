@@ -1,0 +1,208 @@
+/**
+ * Which binding every name of a plan means, for the language services (`src/lsp.ts`): one walk of
+ * the AST in the order `src/ir/expand.ts` runs it (RM9.560). Its rules, each the compiler's:
+ *
+ * - a `let` is visible after itself: its own value reads the outer binding of the same name, and
+ *   so do a `for`'s range, an `if`'s and a `while`'s condition;
+ * - each block has a scope of its own (`if` and `else` are two), and a `zone` has none;
+ * - a function's parameters hide what is outside it, and its body sees the function itself;
+ * - a second `let` of a name in one scope binds nothing (`E_REDEF`): the first one is read;
+ * - a storey runs after the plan-level statements, in the plan's own scope, and a component's body,
+ *   a plan setting and a storey header read that scope as it stands at the end, so a name may mean
+ *   one binding per storey there: those are joined, and renamed together;
+ * - components are a namespace of their own.
+ */
+
+import type { PlanNode, Statement } from "./ast.js";
+import { eachExpr, exprChildren } from "./cursor.js";
+import type { Span } from "./diagnostics.js";
+import type { Expr } from "./expr.js";
+import type { Token } from "./lexer.js";
+
+export interface Binding {
+  name: string;
+  nameSpan: Span;
+  kind: "let" | "fn" | "component" | "param" | "loopvar";
+  detail: string;
+  /** Block this binding is visible in; undefined = plan-wide (global). */
+  scope?: Span;
+  /** The binding this one is renamed with: one read may mean either ({@link rootOf}). */
+  twin?: Binding;
+  /** A component reads the name, which is a built-in's too: which of the two depends on where the
+   *  component is called, so no rename is safe. */
+  mixed?: boolean;
+}
+
+/** A written name and the binding it means. A binding's own name is one too. */
+export interface Occurrence {
+  span: Span;
+  to: Binding;
+}
+
+export interface Names {
+  bindings: Binding[];
+  occurrences: Occurrence[];
+}
+
+/** One scope: what it binds so far, and the scope around it. */
+interface Block {
+  vars: Map<string, Binding | null>;
+  up?: Block;
+}
+
+export const fnSig = (name: string, params: string[]): string => `${name}(${params.join(", ")})`;
+
+/** The binding that stands for every one renamed with `b`. */
+export function rootOf(b: Binding): Binding {
+  while (b.twin) b = b.twin;
+  return b;
+}
+
+/** The statements whose own words hold a name: a binding, its target, or a component's use. */
+const NAMING = new Set(["let", "for", "assign", "instance", "place"]);
+
+/** Index of the first token starting at or after `offset`. */
+function tokenFrom(tokens: Token[], offset: number): number {
+  let lo = 0;
+  let hi = tokens.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (tokens[mid]!.start < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/** Every binding and every name read in `plan`; `exprsOf` gives a statement's expressions, and
+ *  `isBuiltin` says whether a name nothing binds is a built-in's. */
+export function resolveNames(
+  plan: PlanNode,
+  tokens: Token[],
+  exprsOf: (s: Statement) => readonly Expr[],
+  isBuiltin: (name: string) => boolean,
+): Names {
+  const bindings: Binding[] = [];
+  const occurrences: Occurrence[] = [];
+  const root: Block = { vars: new Map() };
+  /** What the storeys bind in the plan's scope, for the reads that come once they have run. */
+  const storeyNames = new Map<string, Binding[]>();
+  const components = new Map<string, Binding>();
+  /** Reads nothing bound yet: a plan being edited may read a name above its `let`. */
+  const early: [string, number, Block][] = [];
+  /** Whether the plan's scope is read as it stands at the end (a component, a setting). */
+  let late = false;
+
+  /** A binding whose name is the token `i`; a dotted one (`E_DOTTED_DECL`) binds its last part. */
+  const bind = (name: string, i: number, kind: Binding["kind"], detail: string, scope?: Span): Binding => {
+    const end = tokens[i]!.end;
+    return { name, nameSpan: { start: end - name.length, end }, kind, detail, scope };
+  };
+  const add = (b: Binding): Binding => {
+    bindings.push(b);
+    occurrences.push({ span: b.nameSpan, to: b });
+    return b;
+  };
+  const params = (names: string[], open: number, of: string, scope?: Span): Map<string, Binding> =>
+    new Map(names.map((p, i) => [p, add(bind(p, open + 1 + 2 * i, "param", `parameter ${p} of ${of}`, scope))]));
+
+  const use = (to: Binding, name: string, start: number): void => {
+    occurrences.push({ span: { start, end: start + name.length }, to });
+  };
+  const read = (name: string, start: number, from: Block, again = false): void => {
+    let block: Block | undefined = from;
+    while (block && !block.vars.has(name)) block = block.up;
+    let to = block?.vars.get(name);
+    if (to === null) return; // a plugin's own function parameter
+    if (!to && late) {
+      const each = storeyNames.get(name);
+      to = each?.[0];
+      block = root;
+      // Joined once: later reads find the first alone.
+      for (const b of each?.splice(1) ?? []) b.twin = to;
+    }
+    if (to) {
+      if (late && block === root && isBuiltin(name)) to.mixed = true;
+      use(to, name, start);
+    } else if (!again && !isBuiltin(name)) early.push([name, start, from]);
+  };
+  const readNode = (e: Expr, from: Block): void => {
+    if (e.t === "ref" && e.span) read(e.name, e.span.start, from);
+    else if (e.t === "call" && e.span) read(e.callee, e.span.start, from);
+  };
+  const expr = (e: Expr, from: Block): void => {
+    readNode(e, from);
+    const inner = e.t === "fnlit" ? { vars: new Map(e.params.map((p) => [p, null])), up: from } : from;
+    for (const c of exprChildren(e)) expr(c, inner);
+  };
+
+  const levels = plan.body.filter((s) => s.kind === "level");
+  const block = (up: Block, vars: Block["vars"] = new Map()): Block => ({ vars, up });
+  const walk = (body: Statement[], from: Block, scope?: Span, storey = false): void => {
+    for (const s of body) {
+      // Only a statement that writes a name of its own is looked up among the tokens.
+      const at = s.span && NAMING.has(s.kind) ? tokenFrom(tokens, s.span.start) : 0;
+      if (s.kind === "let") {
+        const v = s.value;
+        const isFn = v.t === "fnlit";
+        const sig = isFn ? fnSig(s.name, v.params) : s.name;
+        const b = add(bind(s.name, at + 1, isFn ? "fn" : "let", `let ${sig} = …`, scope));
+        if (isFn) expr(v.body, block(block(from, new Map([[s.name, b]])), params(v.params, at + 2, s.name, s.span)));
+        else expr(v, from);
+        // A storey's `let` may not take a plan-level name either: it runs in the same scope.
+        if (from.vars.has(s.name) || (storey && root.vars.has(s.name))) continue;
+        from.vars.set(s.name, b);
+        if (!storey) continue;
+        const each = storeyNames.get(s.name);
+        if (each) each.push(b);
+        else storeyNames.set(s.name, [b]);
+        continue;
+      }
+      // Storeys, and a plan-level `keep` beside them, are read once the plan-level statements have run.
+      if (s.kind === "level" || (s.kind === "keep" && from === root && levels.length > 0 && !late)) continue;
+      if (s.kind === "assign") read(s.name, tokens[at]!.start, from);
+      if (s.kind === "instance" || s.kind === "place") {
+        const c = components.get(s.name);
+        if (c) use(c, s.name, tokens[s.kind === "place" ? at + 1 : at]!.start);
+      }
+      for (const e of exprsOf(s)) expr(e, from);
+      if (s.kind === "zone") walk(s.body, from, scope, storey);
+      else if (s.kind === "while") walk(s.body, block(from), s.span);
+      else if (s.kind === "for") {
+        const b = add(bind(s.varName, at + 1, "loopvar", `for ${s.varName} in …`, s.span));
+        walk(s.body, block(from, new Map([[s.varName, b]])), s.span);
+      } else if (s.kind === "if" && s.span) {
+        // The `}` after the last statement of the first block parts the two.
+        const last = s.then[s.then.length - 1]?.span;
+        const cut = last ? tokens[tokenFrom(tokens, last.end)]!.end : s.span.start;
+        walk(s.then, block(from), { start: s.span.start, end: cut });
+        walk(s.else ?? [], block(from), { start: cut, end: s.span.end });
+      }
+    }
+  };
+
+  for (const c of plan.components.values())
+    components.set(
+      c.name,
+      bind(c.name, tokenFrom(tokens, c.span!.start) + 1, "component", `component ${fnSig(c.name, c.params)}`),
+    );
+
+  walk(plan.body, root);
+  for (const l of levels) {
+    const storey = block(root);
+    walk(l.body, storey, l.span, true);
+    for (const e of exprsOf(l)) expr(e, storey);
+  }
+  for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
+  late = true;
+  for (const c of plan.components.values()) {
+    const b = add(components.get(c.name)!);
+    const open = tokenFrom(tokens, b.nameSpan.end);
+    walk(c.body, block(root, params(c.params, open, c.name, c.span)), c.span);
+  }
+  // The plan's settings are expressions of no statement.
+  eachExpr({ ...plan, body: [], components: new Map() }, (e) => readNode(e, root));
+  const keeps = levels.length > 0 ? plan.body.filter((s) => s.kind === "keep") : [];
+  walk(keeps, root);
+  for (const [name, start, from] of early) read(name, start, from, true);
+  return { bindings, occurrences };
+}

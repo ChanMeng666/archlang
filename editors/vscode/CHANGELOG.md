@@ -14,6 +14,13 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Fixed
+
+- **Rename Symbol** changes the name you picked and every use of it, and nothing else: calls inside a label's `{…}`,
+  names that two blocks or two storeys each bind for themselves, function parameters and `place` uses are followed as the
+  compiler reads them (card RM9.560). Go to Definition and Hover follow the same rules. A new name that cannot be a name
+  there, such as `if` or `my width`, is refused with the reason.
+
 ## [0.63.0] - 2026-12-25
 
 ### Changed
