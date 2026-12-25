@@ -6,12 +6,14 @@
  *
  * The face is the one the CLI embeds, so the two files letter alike. The optional CJK face is an
  * 11 MB file the CLI reads from disk and this page does not carry. A drawing with a character Roboto
- * lacks is therefore not saved as that file, whose text would be empty boxes: actions.ts saves a
- * picture of it (`picturePdf`), lettered by the browser's fonts, and says so in the status.
+ * lacks is therefore not saved as that file, whose text would be empty boxes: `planPdf` returns a
+ * picture of it (`picturePdf`), lettered by the browser's fonts, with the note the status shows.
  */
 import type { Scene } from "archlang";
 import { toPdf } from "archlang/pdf-path";
 import PDFDocument from "pdfkit";
+import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "./picture-pdf.js";
+import { svgToCanvas } from "./raster-export.js";
 import fontUrl from "../../assets/fonts/Roboto-Regular.ttf?url";
 
 let face: Promise<Uint8Array> | undefined;
@@ -54,7 +56,7 @@ interface PictureDoc {
 
 /**
  * One page that is a picture of the drawing: the way out for text the bundled face cannot draw,
- * which the browser's own fonts can (actions.ts). `png` is a `data:` URL; the page is `width` by
+ * which the browser's own fonts can ({@link planPdf}). `png` is a `data:` URL; the page is `width` by
  * `height` points.
  */
 export function picturePdf(png: string, width: number, height: number): Promise<Uint8Array> {
@@ -77,4 +79,15 @@ export function picturePdf(png: string, width: number, height: number): Promise<
     doc.image(png, 0, 0, { width, height });
     doc.end();
   });
+}
+
+/** The PDF to save for the drawing on screen: `scene`, and `svg`, the same drawing's clean SVG. */
+export async function planPdf(scene: Scene, svg: string): Promise<{ bytes: Uint8Array; note?: string }> {
+  const { bytes, undrawn } = await vectorPdf(scene);
+  if (undrawn === 0) return { bytes };
+  // The page carries one face, and some of this text is not in it (a CJK label). Vector, it would be
+  // empty boxes: save a picture instead, lettered by the browser's fonts.
+  const canvas = await svgToCanvas(svg);
+  const page = picturePageSize(paperSizeMm(svg), canvas);
+  return { bytes: await picturePdf(canvas.toDataURL("image/png"), page.width, page.height), note: PDF_PICTURE_NOTE };
 }

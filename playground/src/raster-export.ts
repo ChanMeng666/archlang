@@ -55,38 +55,6 @@ export function rasterSize(svg: string): RasterSize {
   return { vbW, vbH, scale, width: Math.max(1, Math.round(vbW * scale)), height: Math.max(1, Math.round(vbH * scale)) };
 }
 
-/**
- * The sheet a plan with a `paper` statement declares, in mm, read from the root `<svg>`'s
- * `width`/`height`. `null` for a plan with no paper: it has no physical size.
- */
-export function paperSizeMm(svg: string): { width: number; height: number } | null {
-  const root = svg.match(/<svg\b[^>]*>/)?.[0] ?? "";
-  const w = root.match(/\swidth="([\d.]+)mm"/);
-  const h = root.match(/\sheight="([\d.]+)mm"/);
-  return w && h ? { width: parseFloat(w[1]), height: parseFloat(h[1]) } : null;
-}
-
-/** Points in a millimetre (a PDF's unit is the point, 1/72 inch). */
-const PT_PER_MM = 72 / 25.4;
-
-/**
- * The page, in points, of a PDF that is a picture of the drawing (pdf-export.ts `picturePdf`). A
- * plan with a sheet prints at its paper size, so its scale holds; a plan with none has no physical
- * size and keeps the picture's, one point to the pixel.
- */
-export function picturePageSize(
-  paper: { width: number; height: number } | null,
-  picture: { width: number; height: number },
-): { width: number; height: number } {
-  return paper
-    ? { width: paper.width * PT_PER_MM, height: paper.height * PT_PER_MM }
-    : { width: picture.width, height: picture.height };
-}
-
-/** The status after a PDF was saved as a picture: what happened, why, and where vector text is. */
-export const PDF_PICTURE_NOTE =
-  "PDF saved as a picture: some of its text is not in the font this page carries. For vector lines and text, download SVG or use the command line.";
-
 /** Rasterize the current SVG to a canvas, scaled to fit within MAX_RASTER_EDGE. */
 export function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
   const { vbW, vbH, width: W, height: H } = rasterSize(svg);
@@ -110,4 +78,10 @@ export function svgToCanvas(svg: string): Promise<HTMLCanvasElement> {
     };
     img.src = url;
   });
+}
+
+/** The current SVG as a PNG, through {@link svgToCanvas}. */
+export async function svgToPng(svg: string): Promise<Blob> {
+  const canvas = await svgToCanvas(svg);
+  return (await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png")))!;
 }

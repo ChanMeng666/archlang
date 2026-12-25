@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { MAX_RASTER_EDGE, PDF_PICTURE_NOTE, paperSizeMm, picturePageSize, rasterSize } from "../src/raster-export.js";
+import { PDF_PICTURE_NOTE, paperSizeMm, picturePageSize } from "../src/picture-pdf.js";
+import { MAX_RASTER_EDGE, rasterSize } from "../src/raster-export.js";
 
 const svgWith = (vb: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}"><g/></svg>`;
 
