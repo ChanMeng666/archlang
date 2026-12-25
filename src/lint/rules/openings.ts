@@ -32,7 +32,8 @@
  *
  * **Known limits**, each measured and left as it is:
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
- *    warnings (300 windows at one point: about 30,000 warnings, 3 s).
+ *    warnings (300 windows at one point: 44,850 warnings, about 1 s; each opening's moves and
+ *    name are worked out once, card RM9.135, and what is left is writing the warnings).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
@@ -1073,6 +1074,71 @@ export const openingOverlap: LintRule = {
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
+    // An opening's moves are the same for every pair it is in, and openings stacked on one run are
+    // in a pair with each of the others: searched once for each wording, then handed back for what
+    // the search took, read by read in its order, so the allowance stands where a fresh search would
+    // leave it and a refusal part-way gives what that search would have given (card RM9.135).
+    const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
+    const movesOf = (o: OnRun, what: string): string[] => {
+      const hit = kept.get(o)?.get(what);
+      if (hit) {
+        for (let k = 0; k < hit.takes.length; k++) {
+          if (work.take(hit.takes[k]!)) continue;
+          // Refused at the search's read `k`: the search again, over an allowance that grants what
+          // was granted and refuses there, takes nothing more and stops where it would have.
+          let asked = 0;
+          let stopped = false;
+          return moveHints(
+            ctx,
+            {
+              refused: work.refused,
+              get stop() {
+                return stopped ? work.stop : undefined;
+              },
+              take() {
+                if (stopped || asked++ === k) stopped = true;
+                return !stopped;
+              },
+            },
+            o,
+            all,
+            jsOf(o),
+            what,
+          );
+        }
+        return hit.hints;
+      }
+      const takes: number[] = [];
+      const hints = moveHints(
+        ctx,
+        {
+          refused: work.refused,
+          get stop() {
+            return work.stop;
+          },
+          take(reads) {
+            takes.push(reads);
+            return work.take(reads);
+          },
+        },
+        o,
+        all,
+        jsOf(o),
+        what,
+      );
+      if (!work.stop) {
+        const mine = kept.get(o) ?? new Map<string, { takes: number[]; hints: string[] }>();
+        kept.set(o, mine.set(what, { takes, hints }));
+      }
+      return hints;
+    };
+    // Likewise its name, which reads the rooms on both of its faces.
+    const names = new Map<Hosted, string>();
+    const nameOf = (el: Hosted): string => {
+      let name = names.get(el);
+      if (name === undefined) names.set(el, (name = openingName(ctx, el)));
+      return name;
+    };
     for (const [j, i] of overlapCandidates(ctx, all, min)) {
       const later = all[j]!;
       {
@@ -1084,8 +1150,8 @@ export const openingOverlap: LintRule = {
         // Two hinged leaves closing onto one shared latch jamb are ONE double door, which is how
         // the language draws a pair (`isDoubleDoorPair`, the rule `W_SWING_OBSTRUCTED` exempts).
         if (overlap <= EPS && doubleDoor(later.el, earlier.el)) continue;
-        const nameL = openingName(ctx, later.el);
-        const nameE = openingName(ctx, earlier.el);
+        const nameL = nameOf(later.el);
+        const nameE = nameOf(earlier.el);
         const kL = KIND_WORD[later.el.kind];
         const kE = KIND_WORD[earlier.el.kind];
         const spans = `this ${kL} spans ${runSpan(later.seg, later.lo, later.hi)} and the ${kE} ${runSpan(later.seg, e.lo, e.hi)}`;
@@ -1098,8 +1164,8 @@ export const openingOverlap: LintRule = {
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...(work.stop ? [] : moveHints(ctx, work, later, all, jsOf(later), `this ${kL}`)),
-          ...(work.stop ? [] : moveHints(ctx, work, earlier, all, jsOf(earlier), `the ${kE}`))
+          ...(work.stop ? [] : movesOf(later, `this ${kL}`)),
+          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`))
             .filter((h) => h.startsWith("Move"))
             .map((h) => `Or m${h.slice(1)}`),
           ...(overlap > EPS
