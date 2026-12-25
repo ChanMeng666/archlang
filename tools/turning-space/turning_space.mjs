@@ -17,8 +17,8 @@ import { describe, doorLeaves, formatDiagnostic, resolvePlan } from "@chanmeng66
  *  bound reaches the assumed diameter counts as fitting, so a verdict is right to this figure. */
 export const PRECISION_MM = 0.1;
 /** Distance readings one circle or one area may take, and a whole run. Counts, never time. */
-export const ROOM_READS = 2_000_000;
-export const RUN_READS = 60_000_000;
+export const ROOM_READS = 8_000_000;
+export const RUN_READS = 15_000_000;
 /** Categories not on the floor, or walked on. No public fact says so: this list is the script's own
  *  judgement, and `--ignore` replaces it. */
 export const NOT_IN_THE_WAY =
@@ -414,15 +414,16 @@ function openEdgeLength(ring, room, walls, meter) {
 
 const mm = (v) => Math.round(v * 10) / 10;
 const bounds = (c) => ({
-  low_mm: mm(c.low),
-  high_mm: mm(c.high),
+  // Rounded away from each other, so the pair still holds the figure.
+  low_mm: Math.floor(c.low * 10 + 1e-6) / 10,
+  high_mm: Math.ceil(c.high * 10 - 1e-6) / 10,
   at: c.at ? { x: mm(c.at.x), y: mm(c.at.y) } : null,
 });
 
 /** Does a circle of diameter `d` fit: true, false, or null where the search stopped too early. */
 function fits(c, d) {
   if (c.low >= d) return true;
-  if (c.high < d) return false;
+  if (c.high < d - 1e-6) return false;
   return c.high - c.low <= PRECISION_MM ? true : null;
 }
 
