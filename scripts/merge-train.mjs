@@ -60,6 +60,12 @@
  * merge (to name the member at fault) and again on the tip against the base, on the root changelog, as CI's
  * `changelog` job will, and on each package's own.
  *
+ * Then the read-only guards run on the tip ({@link runGuards}, `scripts/early-tests.mjs`: the tests that only read
+ * files, under a minute), before anything is pushed. Two members, each green alone, collide there first: a guard one
+ * brings refuses what another wrote. A red one stops the build (exit 2), listing every line hit with the member that
+ * wrote it, so the next train goes without that member. Guards that cannot run are logged and never stop a train:
+ * the train PR's full CI runs every one of them again.
+ *
  * The train head is always a fresh commit, never the base or a member's head ({@link headIsFresh}, checked
  * before the push and again at landing): check-runs are matched to a SHA by name, so a head shared with a
  * member PR would show that PR's ordinary run (Node 18, Node 20, Windows green by skipping) as the train's.
@@ -102,6 +108,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardReport, runGuards } from "./early-tests.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
@@ -863,7 +870,7 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
- * `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
+ * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
  * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). Returns the exit code.
  */
@@ -874,6 +881,7 @@ export function main(argv, opts = {}) {
   const err = (l) => warn(logText(l));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
+  const guards = opts.guards ?? ((root) => runGuards(root));
   const install = opts.install ?? defaultInstall;
   const env = opts.env ?? process.env;
   const now = opts.now ?? (() => new Date());
@@ -1241,6 +1249,17 @@ export function main(argv, opts = {}) {
       // already contained; checked anyway, before anything is pushed.
       const stale = headIsFresh({ head, base, members });
       if (stale) throw new Stop(2, [`${stale}; nothing was pushed`]);
+      // The read-only guards, before the push: the members' code, so without the credentials, as `gen:all`.
+      log("the read-only guards, on the train tip");
+      const g = withoutSecrets(() => guards(wt));
+      if (g.failures.length > 0)
+        throw new Stop(2, [
+          `${g.failures.length} read-only guard test(s) fail on the train tip; nothing was pushed:`,
+          ...guardReport(wt, g.failures, { base, members }).map((l) => `  ${l}`),
+          "build again without the member that has the lines, or once it is fixed (main's lines need a fix of their own)",
+        ]);
+      for (const u of g.unloaded) log(`guard ${u.file} could not load here (${u.message}); CI judges it`);
+      log(g.ran > 0 ? `${g.ran} read-only guards passed` : `no read-only guard ran (${g.why}); CI runs them`);
       const law = law3({
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),

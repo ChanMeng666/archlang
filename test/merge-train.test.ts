@@ -1616,6 +1616,42 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     return f;
   };
 
+  it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", () => {
+    const r = setup();
+    r.commit(r.origin, { "test/g.test.ts": "guard\n" }, "a guard");
+    r.git(r.work, "fetch", "-q", "origin");
+    r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
+    r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
+    r.git(r.work, "checkout", "-q", "--detach");
+    const run = (failures: unknown[]) => {
+      const err: string[] = [];
+      const seen: string[] = [];
+      const guards = (root: string) => {
+        // The merged tip: both members' files are there.
+        seen.push(readFileSync(join(root, "src/a.ts"), "utf8") + readFileSync(join(root, "src/b.ts"), "utf8"));
+        return { ran: 1, failures, unloaded: [] };
+      };
+      const fake = fakeGh(r);
+      const code = main(["1", "2"], {
+        cwd: r.work,
+        out: () => {},
+        err: (l: string) => err.push(l),
+        gh: fake.gh,
+        now: NOW,
+        runGen: () => true,
+        guards,
+      });
+      return { code, err: err.join("\n"), seen, created: fake.calls.filter((c) => c[1] === "create").length };
+    };
+    const diff = '+ "a.ts:1 f"\n+ "b.ts:1 f"';
+    const red = run([{ file: "test/g.test.ts", test: "scan", message: "", diff }]);
+    expect(red).toMatchObject({ code: 2, created: 0, seen: ["export const a = 2;\nexport const b = 2;\n"] });
+    expect(red.err).toMatch(/#1 {2}src\/a\.ts:1 {2}f[\s\S]*#2 {2}src\/b\.ts:1 {2}f/);
+    expect(r.git(r.origin, "branch", "--list", "train/*")).toBe("");
+    expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
+    expect(run([])).toMatchObject({ code: 0, created: 1 });
+  });
+
   it("retries a read's 5xx at a build; lists an import of a file main deleted", async () => {
     await settleWorkerRpc();
     const { r, go, err, sleeps, out } = flakyTrain();

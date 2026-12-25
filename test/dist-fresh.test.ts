@@ -1,0 +1,73 @@
+/** scripts/dist-fresh.mjs: a `dist/` built from another `src/` is named before a typecheck reads it. */
+
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { distNote, distState, stamp } from "../scripts/dist-fresh.mjs";
+
+const ROOT = fileURLToPath(new URL("..", import.meta.url));
+const root = mkdtempSync(join(tmpdir(), "dist-fresh-"));
+afterAll(() => rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+
+/** Write a file with a modification time of `at` seconds. */
+const put = (f: string, text: string, at: number) => {
+  writeFileSync(join(root, f), text);
+  utimesSync(join(root, f), at, at);
+};
+
+describe("scripts/dist-fresh.mjs", () => {
+  beforeEach(() => {
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    mkdirSync(join(root, "src", "deep"), { recursive: true });
+    mkdirSync(join(root, "dist"));
+    execFileSync("git", ["init", "-q"], { cwd: root });
+    put("src/deep/a.ts", "a", 100);
+    put("dist/index.d.ts", "d", 200);
+  });
+
+  it("without a record, a source newer than the build is behind", () => {
+    expect(distState(root)).toBe("fresh");
+    put("src/deep/a.ts", "a2", 300);
+    expect(distState(root)).toBe("behind");
+  });
+
+  it("with a record, the text decides: a rewrite with the same text is fresh, another text is behind", () => {
+    stamp(root);
+    put("src/deep/a.ts", "a", 300);
+    expect(distState(root)).toBe("fresh");
+    // An older time with another text: what a cached container's checkout can look like.
+    put("src/deep/a.ts", "b", 50);
+    expect(distState(root)).toBe("behind");
+    put("src/deep/a.ts", "a", 300);
+    put("src/b.ts", "new", 50);
+    expect(distState(root)).toBe("behind");
+  });
+
+  it("a record older than the build says nothing about it", () => {
+    stamp(root);
+    const later = Date.now() / 1000 + 1000;
+    put("dist/index.d.ts", "another build", later);
+    put("src/deep/a.ts", "b", 100);
+    expect(distState(root)).toBe("fresh");
+  });
+
+  it("no build is missing, and both notes say what to run", () => {
+    rmSync(join(root, "dist"), { recursive: true });
+    expect(distState(root)).toBe("missing");
+    for (const s of ["missing", "behind"]) expect(distNote(s)).toContain("npm run build");
+    expect(distNote("fresh")).toBeUndefined();
+  });
+
+  it("the build records itself; the 3D typecheck and cloud-setup.sh ask", () => {
+    const scripts = (f: string) => JSON.parse(readFileSync(join(ROOT, f), "utf8")).scripts;
+    expect(scripts("package.json").build).toBe("tsup && node scripts/dist-fresh.mjs --stamp");
+    expect(scripts("packages/archlang-3d/package.json").typecheck).toBe(
+      "node ../../scripts/dist-fresh.mjs && tsc --noEmit",
+    );
+    expect(readFileSync(join(ROOT, "scripts/cloud-setup.sh"), "utf8")).toContain("scripts/dist-fresh.mjs");
+  });
+});
