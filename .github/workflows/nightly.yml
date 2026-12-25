@@ -265,7 +265,14 @@ jobs:
       - run: npm ci
 
       - run: npm test
-        if: ${{ !(matrix.os == 'ubuntu-latest' && matrix.node == 22) }}
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node != 22 }}
+
+      # The slowest runner also names, in the job summary, the tests at 70 % or more of their own
+      # limit (scripts/slow-tests-reporter.mjs): a report, it fails nothing.
+      - name: Test (with the tests near their limit)
+        if: ${{ matrix.os == 'windows-latest' }}
+        shell: bash
+        run: NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm test -- --reporter=default --reporter=./scripts/slow-tests-reporter.mjs
 
       # The Node 22 ubuntu leg also records per-file durations, import and collect included
       # (test/durations-reporter.ts): download the `test-durations` artifact and merge it into
@@ -376,7 +383,11 @@ jobs:
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=blob
+        # Also names the tests near their limit in the job summary, as the Windows leg does.
+        run: >-
+          NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm run test:coverage --
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=default --reporter=blob --reporter=./scripts/slow-tests-reporter.mjs
 
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}

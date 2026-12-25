@@ -6,8 +6,11 @@
  * The limit is the one vitest gave the test (`task.timeout`), so one inherited from a `describe` or set for the file
  * by `vi.setConfig` counts, and one written as the default does not. The time is vitest's own for the test, its
  * `beforeEach` and `afterEach` hooks included.
+ *
+ * With `NEAR_LIMIT_SUMMARY` set to a file (the nightly's Windows and coverage jobs give the job summary) it also
+ * appends the tests that took {@link NEAR_LIMIT} or more of the limit they have, whatever it is. A report: it fails nothing.
  */
-import { writeFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { relative } from "node:path";
 
 /**
@@ -15,6 +18,17 @@ import { relative } from "node:path";
  * slower, so 1.5 s here is close to vitest's default 5 s there.
  */
 export const SLOW_MS = 1500;
+
+/** The share of its own limit from which the nightly names a test: a runner a third slower takes it past. */
+export const NEAR_LIMIT = 0.7;
+
+/** The job summary's list of `rows` (`{ file, test, ms, limit }`), nearest to its limit first. */
+export function nearLimitReport(rows) {
+  const share = (r) => Math.round((100 * r.ms) / r.limit);
+  const list = rows.map((r) => ({ ...r, share: share(r) })).sort((a, b) => b.share - a.share);
+  const line = (r) => `- ${r.share} % of ${r.limit / 1000} s: \`${r.file} > ${r.test.replaceAll("`", "'")}\`\n`;
+  return `### Tests at ${NEAR_LIMIT * 100} % or more of their own limit: ${rows.length}\n\n${list.map(line).join("")}\n`;
+}
 
 /** What the gate says about `rows` (`{ file, test, ms }`), or undefined for none. */
 export function slowTestsReport(rows) {
@@ -38,16 +52,21 @@ export default class SlowTestsReporter {
 
   onFinished(files = []) {
     const rows = [];
+    const near = [];
     for (const f of files) {
       const file = relative(this.root, f.filepath).replaceAll("\\", "/");
       const visit = (task, names) => {
         if (task.type === "suite") for (const t of task.tasks) visit(t, [...names, t.name]);
-        // 0 and Infinity are "no limit at all", which is a written one.
-        else if (task.timeout > 0 && task.timeout <= this.limit && task.result?.duration > SLOW_MS)
-          rows.push({ file, test: names.join(" > "), ms: task.result.duration });
+        else {
+          const row = { file, test: names.join(" > "), ms: task.result?.duration ?? 0 };
+          // 0 and Infinity are "no limit at all", which is a written one.
+          if (task.timeout > 0 && task.timeout <= this.limit && row.ms > SLOW_MS) rows.push(row);
+          if (row.ms >= task.timeout * NEAR_LIMIT && task.timeout > 0) near.push({ ...row, limit: task.timeout });
+        }
       };
       for (const t of f.tasks) visit(t, [t.name]);
     }
-    writeFileSync(process.env.SLOW_TESTS_OUT, JSON.stringify(rows));
+    if (process.env.SLOW_TESTS_OUT) writeFileSync(process.env.SLOW_TESTS_OUT, JSON.stringify(rows));
+    if (process.env.NEAR_LIMIT_SUMMARY) appendFileSync(process.env.NEAR_LIMIT_SUMMARY, nearLimitReport(near));
   }
 }

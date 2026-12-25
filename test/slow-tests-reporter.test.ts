@@ -8,7 +8,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
+import { nearLimitReport, SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,6 +33,7 @@ describe("the slow tests vitest reports", () => {
   it("quick", () => {});
   it("the default written out", slow, 5000);
   it("a number", slow, 60_000);
+  it("near its own", slow, 2200);
   it("an option", { timeout: 60_000 }, slow);
   it("none at all", slow, 0);
   it.each([1])("row %i: { timeout: 60_000 } is only its name", slow);
@@ -47,6 +48,8 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       );
       put("test/b.test.ts", `${head}vi.setConfig({ testTimeout: 60_000 });\nit("the file's own", slow);\n`);
       const out = join(dir, "out.json");
+      const summary = join(dir, "summary.md");
+      writeFileSync(summary, "before\n");
       // A run inside a run: this worker's own variables are not the child's.
       const env = Object.fromEntries(
         Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
@@ -55,7 +58,7 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
         const r = spawnSync(
           process.execPath,
           [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=default", "--reporter=./reporter.mjs"],
-          { cwd: dir, encoding: "utf8", env: { ...env, SLOW_TESTS_OUT: out } },
+          { cwd: dir, encoding: "utf8", env: { ...env, SLOW_TESTS_OUT: out, NEAR_LIMIT_SUMMARY: summary } },
         );
         expect(r.status, r.stdout + r.stderr).toBe(0);
       } finally {
@@ -66,11 +69,21 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       expect(rows.map((r) => [r.file, r.test])).toEqual([
         ["test/a.test.ts", "group > no limit"],
         ["test/a.test.ts", "group > the default written out"],
+        ["test/a.test.ts", "group > near its own"],
         ["test/a.test.ts", "group > row 1: { timeout: 60_000 } is only its name"],
       ]);
+      // The nightly's section, after what the summary held: the one test near its limit, and the run stayed green.
+      const said = readFileSync(summary, "utf8");
+      expect(said).toMatch(/^before\n.* limit: 1\n\n- \d+ % of 2\.2 s: `test\/a\.test\.ts > group > near its own`\n/);
       for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
     });
   }, 120_000);
+
+  it("the nightly's list puts the nearest to its limit first", () => {
+    const row = (file: string, ms: number, limit: number) => ({ file, test: "x", ms, limit });
+    const text = nearLimitReport([row("a.test.ts", 45_000, 60_000), row("b.test.ts", 5363, 5000)]) as string;
+    expect(text).toContain("limit: 2\n\n- 107 % of 5 s: `b.test.ts > x`\n- 75 % of 60 s: `a.test.ts > x`\n");
+  });
 
   it("names file, test and time, and the limit to write; nothing for no row", () => {
     const text = slowTestsReport([{ file: "test/a.test.ts", test: "group > x", ms: 2345.6 }]) as string;
