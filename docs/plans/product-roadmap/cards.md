@@ -5400,6 +5400,64 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每条先有改前失败的例子；没有这些情形的模型逐字节不变。
 
+<a id="rm9-524"></a>
+
+### RM9.524 · `fix` 把循环或组件里的每扇门窗叠到同一处 — `todo` · **P1** · 0.5 日 · opus · 依赖无
+
+一条语句代表多扇门窗时（在 `for` 里，或在放了多次的组件里），`offWallFix`（`src/fix-producers.ts:218-240`）仍给出一个固定位置，`arch fix` 照改并报告成功，几扇窗就叠在一处。回滚只看错误，不看新增的 `W_OPENING_OVERLAP`。
+
+**做法。** 语句代表不止一个元素，或它的 `at` 不是字面数字时，不给这条修复；不能只降为 `maybe-incorrect`，`--unsafe` 仍会叠。其他修复逐个核对同一问题。
+
+**验收。** 循环、组件各一例，改前失败；`repair` 的结果不变。
+
+<a id="rm9-525"></a>
+
+### RM9.525 · `fmt` 和 `repair` 会重复或删掉注释 — `todo` · **P1** · 0.5–1 日 · opus · 依赖无
+
+(1) `if … else` 里的注释每跑一次 `fmt` 就翻倍，还抄进另一支（`src/format.ts:131-133`，两支用了整条语句的跨度）。(2) `title { }`、`axes { }` 里的注释被删掉（`src/format.ts:404,406`）。(3) `strip`、`site`、`theme` 和墙的点列里的注释会移出原来的块：修起来不大就一起修。
+
+**验收。** 每条注释恰好出现一次，仍在原来的块里；`fmt` 跑两次结果相同；没有这些情形的文件逐字节不变。
+
+<a id="rm9-526"></a>
+
+### RM9.526 · TXT 输出把 L 形房间写成邻居的名字 — `todo` · P2 · 0.5 日 · opus · 依赖无
+
+`src/backends/ascii.ts:395` 取外接框里的第一个标签，L 形房间就可能得到缺口里那间的名字；`:382` 跳过 `path`，带弧边的房间没有名字。`examples/courtyard-family.arch`、`examples/aquarium.arch` 都有。按 `elementId` 配对，写在标签自己的位置。
+
+**验收。** L 形、弧边各一例，改前失败；会变的 TXT 示例逐个列出新旧结果。
+
+<a id="rm9-527"></a>
+
+### RM9.527 · DXF 文字没有转义 CAD 控制码 — `todo` · P3 · 0.5 日 · opus · 依赖无
+
+`src/export/dxf.ts:317,354`：文字里的 `%%d` 会被读成度数符号，尺寸文字里的 `<>` 会被换成量得的数。先在 CI 的 ezdxf 里确认哪种写法读回原文，再改。
+
+**验收。** 两种文字经 ezdxf 读回与原文相同；没有这些字符的 DXF 逐字节不变。
+
+<a id="rm9-528"></a>
+
+### RM9.528 · 三条检查对单间公寓、玻璃门和阁楼误报 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
+
+(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。
+
+**验收。** 每条先有改前误报的例子，也各有一个仍须报告的反例；语料报告的变化逐条列出。
+
+<a id="rm9-529"></a>
+
+### RM9.529 · 家具提示给出做不到的建议 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
+
+(1) `W_FURNITURE_OVER_WINDOW`、`W_HOB_UNDER_WINDOW` 的“沿墙移 N 毫米”会把衣柜或灶台移出墙外（`clearances.ts:392-400`、`:475-484`）；同一文件的 `lowUnitSlide` 已会查两个方向，两处都用它。(2) `W_ROOM_NO_FIXTURE` 说“没有一面墙有空位”，其实有整面空墙：`pasteFixture`（`src/lint/fixture-paste.ts:918`）只试墙角和边的中点。灶台一组也用 `landingRun` 找；没找到时只说“试过的位置都不空”。
+
+**验收。** 照提示改后警告消失，也不出现新的；工作量仍由现有上限管住，上限不动。
+
+<a id="rm9-530"></a>
+
+### RM9.530 · L 形房子缺口里的尺寸线被说成画在屋内 — `todo` · P3 · 0.5 日 · opus · 依赖 RM9.521
+
+`dimReadsInside`（`src/geometry.ts:113`）读整栋的外接框（`src/lint/rules/dims.ts:69-73`）。改为尺寸线的中点还要落在某间房的地面或墙里；`dimSwapFix` 同样处理。
+
+**验收。** L 形缺口一例改前误报；真正画在屋内的仍报告。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
 
