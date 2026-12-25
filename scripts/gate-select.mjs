@@ -679,7 +679,9 @@ export function handTests(ROOT, changed, files, related, durations = readDuratio
       spent += t.secs;
       own.add(t.file);
     }
-    return [...matching((t) => t.opens.has(f), `opens ${f}`), ...queue].sort((a, b) => a.pinned - b.pinned);
+    const opened = tests.filter((t) => t.opens.has(f)).map((t) => ({ ...t, rank: t.hex ? 4 : 0, why: `opens ${f}` }));
+    const rest = named.filter((t) => !t.opens.has(f) || t.hex);
+    return queueOf([...opened, ...rest], `named after ${f}`);
   });
   queues.push(matching((t) => reach.has(t.file) && SNAPSHOT_MATCHER.test(t.text), "a snapshot the change reaches"));
   if (modules.some((f) => f.startsWith("src/")))
@@ -992,12 +994,11 @@ export function planTests({
   let handSpent = 0;
   for (const g of handTests(ROOT, changed, candidates, nearest, durations)) {
     if (held.has(g.file)) continue;
-    if (g.own) addExtras("handTests", [g]);
-    else if (g.pinned || handSpent + g.secs > handSecs) unrun.push(g);
-    else {
-      handSpent += g.secs;
-      addExtras("handTests", [g]);
-    }
+    // A module's own test pays while there is budget, so running it never lets a dearer test in before a later one.
+    const fits = handSpent + g.secs <= handSecs && (g.own || !g.pinned);
+    if (fits) handSpent += g.secs;
+    if (fits || g.own) addExtras("handTests", [g]);
+    else unrun.push(g);
   }
   const cheap = (e) =>
     e.rule === "alwaysGuards" ||

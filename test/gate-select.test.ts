@@ -1124,7 +1124,8 @@ describe("handTests: the expectations written by hand (RM9.573)", () => {
       // The module's own tests need no budget.
       expect(hands(none)).toEqual([doors, corner]);
       expect(names(none.unrun)).toEqual([snap, inline, lint, pinned]);
-      const some = plan(2);
+      // `doors` (9) and `snap` (1) spend ten of eleven; `corner` (5) runs anyway and leaves the last to `lint` (1).
+      const some = plan(11);
       expect(hands(some)).toEqual([doors, snap, corner, lint]);
       expect(names(some.unrun)).toEqual([inline, pinned]);
       expect(some.picked.filter((f) => !hands(some).includes(f))).toEqual(
