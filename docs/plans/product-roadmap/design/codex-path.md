@@ -91,7 +91,7 @@ The failure point is always the first request, for the package's metadata: `requ
 |---|---|---|
 | Global install | `archlang --version`, `validate`, `compile` to SVG, PNG and PDF, `spec` | All worked, no npm involved |
 | Project install | `npx archlang --version`, `npx archlang validate` in that project | Worked in 1 to 3 s |
-| `npx` | `npx -y @chanmeng666/archlang@1.77.0 --version` | Worked, but only after about 71 s of retries on every call, although the version is pinned |
+| `npx` | `npx -y @chanmeng666/archlang@1.77.0 --version` | Worked, but only after about 71 s of retries, on both tries (just after priming and later), although the version is pinned |
 | `npx` | The same command without a version, or with `@latest` | Within five minutes: worked after about 71 s. Later: still retrying package by package when stopped at 400 s. With `--fetch-retries=0` it then worked in 2 s from the stale cache |
 | `npx` | Either form with `npx --offline` | Worked in 2 to 4 s |
 | Global or project install, reusing only its npm cache | `npm i -g --offline` or `npm i --offline`, version pinned | Worked in 2 to 4 s |
