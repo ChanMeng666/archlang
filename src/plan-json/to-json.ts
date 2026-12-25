@@ -608,7 +608,8 @@ function droppedFromStorey(
   // `retaining left|right` (BW15.4): an annotation the document has no field for.
   const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
   add("wall retaining", retained.length, retained);
-  // A door `on <stair>.landing`: the document has no stair, so the door comes back on the floor.
+  // A door `on <stair>.landing`: the document lists the stair's landings (`verticals`), and has no
+  // field for the door's link to one, so the door comes back on the floor.
   const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);
   add("door landing", raised.length, raised);
   const moved = rehosted(storey, carried, registry);
@@ -788,7 +789,9 @@ export interface PlanJsonPage {
  * {@link PlanJsonDropped} per clause, the keeps among them, over the whole plan; a row held by one
  * storey says which, so a caller exporting one storey keeps that storey's rows and the plan-wide
  * ones. Absent when nothing was dropped. What the document restates in another form is not
- * dropped: a loop is exported as what it made, a relational position by its result. A `place`d
+ * dropped: a loop is exported as what it made, a relational position by its result. A stair, a
+ * lift, an escalator and a `void` are reported though the document lists them (`verticals`, `voids`):
+ * it lists them to be read and cannot write them back. A `place`d
  * element is exported by its plan coordinates under its dotted id, and the `place` itself is
  * reported (`place`), unless the storey carries it as `components`/`instances`.
  */

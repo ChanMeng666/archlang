@@ -4478,7 +4478,8 @@ axes) and says so with a note on stderr naming how many it left out; `planToJson
 count as `droppedKeeps`. The `.arch` source is the only home of a keep.
 
 **What else Plan JSON leaves out.** The same report covers every clause the format has no field
-for. `compile -f json` prints one `note:` on stderr per clause, exits as it would have, and adds
+for, and the four kinds it lists to be read and cannot write back (a stair, a lift, an escalator, a
+`void`). `compile -f json` prints one `note:` on stderr per clause, exits as it would have, and adds
 `dropped[]` to the `--json` envelope; `planToJson()` returns the same rows as `dropped`. A plan that
 drops nothing has no note and no key. A row is `clause`, `count`, and where they apply `ids` (who
 carries it), `text` (the clause in words) and `level` (the storey that holds it; with `--level`
@@ -4493,7 +4494,9 @@ no ground, because it ignores keys it does not know.
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
 that storey declares it) and its `void`s under `voids` (`id`), under the ids `describe --json`
-gives them, so the same id in two storeys' documents is one shaft. Each row has a `footprint`: the
+gives them. A run with the same id in two storeys' documents is one shaft. A void's id says no
+such thing: each storey numbers its unnamed voids from `void_1`, so two storeys' `void_1` are two
+holes. Each row has a `footprint`: the
 floor it takes, as rings of points in millimetres, each ring closed without repeating its first
 point. A straight run, a lift and a rectangular void are one ring of four corners. A turning stair
 is one ring per flight and landing, in climbing order, never the box around them, which holds floor
@@ -4506,7 +4509,7 @@ the four kinds stay in the report below.
 |---|---|
 | `keep` | every `keep` |
 | `poche hatch` | `scale` or `angle` on a wall of the default `poche` material |
-| `door landing` | a door's `on <stair>.landing`: the document cannot write a stair back, so the door comes back on the floor, at its own height |
+| `door landing` | a door's `on <stair>.landing`: the document lists the stair's landings (`verticals`) and has no field for which door stands on one, so the door comes back on the floor, at its own height |
 | `opening host` | which wall a door, window or opening stands in, where another wall of the same category passes its point too: the document writes the point and the category, so the way back stands it in the other wall. An opening of an instance carried as `components`/`instances` is checked too and named by its plan id (`u.o`); one of a flattened instance is part of `place` |
 | `dim radius` | under `dims auto overall`, `rooms` or `all`, that a `dim radius` measures an arc: the document writes it as two points and its text, so `dims auto` draws the same radius a second time. `ids` names the walls |
 | `circle` | a circular room: the document keeps its 48-sided polygon |

@@ -349,10 +349,13 @@ describe("roof/void and the Plan JSON projection", () => {
     ]);
   });
 
-  it("neither keyword appears in either committed schema", () => {
+  it("neither committed schema has a `roof` or a `void` member; the plan's lists voids under `voids`", () => {
     for (const f of ["schemas/plan.schema.json", "schemas/intent.schema.json"]) {
       expect(readFileSync(f, "utf8")).not.toMatch(/"(roof|void)"/);
     }
+    // Card RM9.12: the one member a void has, output-only. The intent schema has none.
+    expect(Object.keys(JSON.parse(readFileSync("schemas/plan.schema.json", "utf8")).properties)).toContain("voids");
+    expect(readFileSync("schemas/intent.schema.json", "utf8")).not.toMatch(/"voids"/);
   });
 });
 

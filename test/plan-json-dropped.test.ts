@@ -122,14 +122,26 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     expect(rendered.notes).toHaveLength(1);
     // `auto id` has words of its own: the document carries the ids, not that they were unwritten.
     // So have the four kinds the document lists and cannot write back (RM9.12).
-    const listed = ["stair", "elevator", "escalator", "void"].includes(clause);
-    expect(rendered.notes?.[0]).toMatch(
-      clause === "auto id"
-        ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
-        : listed
-          ? /^note: Plan JSON lists .+ for reading only \(`(verticals|voids)`\); a plan made from this export leaves out 1 .+: .+ \(the \.arch source still holds it\)$/
+    // Each under the key that lists it, by name.
+    const listedUnder: Record<string, string> = {
+      stair: "verticals",
+      elevator: "verticals",
+      escalator: "verticals",
+      void: "voids",
+    };
+    const key = listedUnder[clause];
+    if (key !== undefined)
+      expect(rendered.notes?.[0]).toMatch(
+        new RegExp(
+          `^note: Plan JSON lists ${clause}s for reading only \\(\`${key}\`\\); a plan made from this export leaves out 1 ${clause}: .+ \\(the \\.arch source still holds it\\)$`,
+        ),
+      );
+    else
+      expect(rendered.notes?.[0]).toMatch(
+        clause === "auto id"
+          ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
           : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
-    );
+      );
   });
 
   it("an `opening` with no `id=` is an auto id, a written one is not (card RM9.450)", () => {

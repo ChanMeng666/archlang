@@ -682,7 +682,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     verticals: {
       type: "array",
       description:
-        "Output-only: the vertical circulation drawn on this storey (`stair`, `elevator`, `escalator`), in source order, each with the floor it stands on. The ids are those of `describe().verticals[]`, and the same id in another storey's document is the same shaft. Omitted when the storey draws none. Ignored on input: the document cannot write these statements back, so they are also reported as dropped.",
+        "Output-only: the vertical circulation drawn on this storey (`stair`, `elevator`, `escalator`), in source order, each with the floor it stands on. The ids are those of `describe().verticals[]`, and the same id in another storey's document is the same shaft. Omitted when the storey draws none. Ignored on input: the document cannot write these statements back, so they are also reported as dropped. A row never has the `instance` marker, in a document that carries `components`/`instances` too: a component's body has no member for a run, so nothing regenerates it.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -705,7 +705,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     voids: {
       type: "array",
       description:
-        "Output-only: the holes in this storey's floor plate (`void`), in source order, under the ids of `describe().voids[]`. Omitted when the storey declares none. Ignored on input, and reported as dropped.",
+        "Output-only: the holes in this storey's floor plate (`void`), in source order, under the ids of `describe().voids[]`. An id says nothing across storeys: each storey numbers its unnamed voids from `void_1`. Omitted when the storey declares none. Ignored on input, and reported as dropped. A row never has the `instance` marker (see `verticals`); one inside a placed component is listed under its dotted id.",
       items: {
         type: "object",
         additionalProperties: false,

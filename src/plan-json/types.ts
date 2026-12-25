@@ -380,7 +380,8 @@ export type TitleJson = { [K in TitleField]?: string };
 /**
  * One run of vertical circulation drawn on this storey (output-only, RM9.12): a `stair`, an
  * `elevator` shaft or an `escalator`, under the id `describe().verticals[]` lists it by. The same
- * id on another storey's document is the same shaft. Ignored on input: the statement itself is
+ * id on another storey's document is the same shaft. No row carries {@link InstanceMark}: a
+ * component's body has no member for a run, so nothing would regenerate a marked one. Ignored on input: the statement itself is
  * still reported in `dropped`, because the document cannot write it back.
  */
 export interface VerticalJson {
@@ -401,7 +402,8 @@ export interface VerticalJson {
 
 /**
  * One hole in this storey's floor plate (`void`), output-only (RM9.12), under the id
- * `describe().voids[]` lists it by. Ignored on input, and still reported in `dropped`.
+ * `describe().voids[]` lists it by. Unlike a run's, the id joins nothing across storeys: each storey
+ * numbers its unnamed voids from `void_1`. Ignored on input, and still reported in `dropped`.
  */
 export interface VoidJson {
   id: string;

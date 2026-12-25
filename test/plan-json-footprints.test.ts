@@ -11,15 +11,21 @@
  *    room's own path;
  *  - every storey of a shaft lists it under one id;
  *  - the keys are output-only and absent where there is nothing to list, and nothing else in any
- *    example's document moves ({@link STRIPPED_DIGEST}, taken on `main` with this file's digest).
+ *    example's document moves ({@link STRIPPED}, one row per example, taken on `main` with this
+ *    file's digest).
+ *
+ * The examples are read through a world that holds `examples/` (`EXAMPLES_WORLD`), as the CLI reads
+ * them from disk: without one `imports.arch` and `museum-wings.arch` do not resolve and would be
+ * compared as nothing at all.
  */
-import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { describe, type SceneSummary } from "../src/index.js";
+import { describe, makeVirtualWorld, type SceneSummary } from "../src/index.js";
+import type { World } from "../src/world.js";
 import { PLAN_JSON_SCHEMA, planJsonToArch, planToJson, type PlanJson, type PointJson } from "../src/plan-json.js";
 import { VERTICAL_KINDS } from "../src/vertical.js";
 import { droppedNotes } from "../src/cli/serialize.js";
 import { exampleNames } from "./helpers/corpus.js";
+import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 import { sha256 } from "./helpers/digest.js";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -61,16 +67,19 @@ const cycle = (r: Ring): string => {
   return fwd < back ? fwd : back;
 };
 
-const json = (src: string): PlanJson => {
-  const r = planToJson(src);
+const json = (src: string, world?: World): PlanJson => {
+  const r = planToJson(src, world ? { world } : {});
   expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   return r.json!;
 };
 
 /** One storey's document beside the summary of the same storey. */
-function storeys(src: string): { doc: PlanJson; facts: Pick<SceneSummary, "verticals" | "voids"> }[] {
-  const r = planToJson(src);
-  const s = describe(src);
+function storeys(src: string, world?: World): { doc: PlanJson; facts: Pick<SceneSummary, "verticals" | "voids"> }[] {
+  const opts = world ? { world } : {};
+  const r = planToJson(src, opts);
+  const s = describe(src, opts);
+  // Never an empty comparison: a source that does not project is a failure of the caller's fixture.
+  expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
   if (!r.json) return [];
   if (!r.pages) return [{ doc: r.json, facts: s }];
   return r.pages.map((p, i) => ({ doc: p.json, facts: s.levels![i]! }));
@@ -103,39 +112,81 @@ function expectAgrees(doc: PlanJson, facts: Pick<SceneSummary, "verticals" | "vo
   return (doc.verticals?.length ?? 0) + (doc.voids?.length ?? 0);
 }
 
-const EXAMPLES = exampleNames().map((n) => ({ name: n, src: readFileSync(`examples/${n}`, "utf8") }));
+const EXAMPLES = exampleNames().map((n) => ({ name: n, src: EXAMPLE_FILES[n]! }));
 
-/**
- * SHA-256 over every example's documents (`json`, then each of `pages`) with `verticals` and `voids`
- * taken out: what the card must not move. Taken on `main` (99c63f0a, and the same on 8fc0d42c), where no document has either
- * key, with {@link strippedDigest} itself.
- */
-const STRIPPED_DIGEST = "c7268b2097c452fcddad135d66392643fb3c9fa57c38a809f9705a516741500e";
-
-function strippedDigest(): string {
+/** One example's documents (`json`, then each of `pages`) with `verticals` and `voids` taken out:
+ *  how many there are, and their SHA-256. */
+function stripped(src: string): [docs: number, sha: string] {
   const strip = (d: PlanJson): PlanJson => {
     const { verticals: _v, voids: _o, ...rest } = d;
     return rest as PlanJson;
   };
-  return sha256(
-    EXAMPLES.map(({ name, src }) => {
-      const r = planToJson(src);
-      const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];
-      return `${name}\n${JSON.stringify(docs.map(strip))}`;
-    }).join("\n"),
-  );
+  const r = planToJson(src, { world: EXAMPLES_WORLD });
+  const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];
+  return [docs.length, sha256(JSON.stringify(docs.map(strip)))];
 }
 
+/**
+ * What the card must not move, one row per example so a moved row names its plan: the count of
+ * documents and {@link stripped}'s digest. Taken on `main` (8fc0d42c4), where no document has either
+ * key, with the same function over the same world.
+ */
+const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] = [
+  ["accessible.arch", 1, "2743e6d1cdf329b35448d3220e50181f918b78205b33d56507c60827be61b2f0"],
+  ["aquarium.arch", 1, "44221411e6599edfdef21cb3159806ea91b741398ab1fefeb860e8c65a421f91"],
+  ["attached.arch", 1, "1553731ca66ab7cc1eee27f61a1e48be408c5edc65d231e89b121c52332dd00b"],
+  ["bungalow.arch", 1, "43d6b6cdb5905000eb26029e42ba7ecd911554deecf3c6e847c7d6206cd75fce"],
+  ["classroom-block.arch", 1, "3ec412f7679eaa410c13a7545ffef1994cb20d8b502f3fc298ef3a0cc70af374"],
+  ["clinic.arch", 1, "77840d9705a5ba8642fb714e954f8ba8e168dac98bedd4fbcb3fc5821328fbb1"],
+  ["corner-cafe.arch", 1, "d7a7ad5f91f47e1a78c1124b220f0af2501b463cdfa01e52b707bccffe44cb9d"],
+  ["courtyard-family.arch", 1, "7cac40ba7cc212755ce85ff6860d15b69553520fffe2633b6807ba2aedb0e116"],
+  ["courtyard-house.arch", 1, "f51479709205c43ea5f73e568bb986d3e9f40edb3a0a19ba1b34cac91a8d212f"],
+  ["furnished-flat.arch", 1, "12a1e2671a2b85c9a79d7341f967f1897037fa2dfbe6c58f6bc0fca98d3717f2"],
+  ["gallery-l.arch", 1, "31d1d34a3e177faa0149e523bf224a27623a545dcf599c30bd997c367f11f2fc"],
+  ["garden-house.arch", 3, "1fee9ff8133e577f0ebfd6fefb4692e822a7492aa3b81bfc17a9885e11e14d7a"],
+  ["garden-loft.arch", 1, "47a051e76824e50db40d002bca7d2a5007f0740a30fa186771b0fc5bc23de8e0"],
+  ["hexagon-pavilion.arch", 1, "352b2dab3678c48d2ec7f0a61c6f77206c8ef1b313efb85e741cf5e7503c77a0"],
+  ["hillside-villa.arch", 3, "bc37d12f3ac1744a9e3694f445d98176c6defb24bb9d4e15ec34336e01b256dc"],
+  ["imports.arch", 1, "9ffce3ae4d10a5839ecc13772019cce93bebbbe98f2bf32d83302755bc1db380"],
+  ["knob-flat.arch", 1, "d648e5419fc6d7e7b6e9db8e26d75498edef745a7c41b72e39b414a8cd13f281"],
+  ["laneway-house.arch", 1, "439a23d2ceb2a88b5a676677674f8b23b712a4697b741fd9797658aacc2d557f"],
+  ["library.arch", 1, "63f526651637c8a77edcdf536cd959f85be6c9762f3ebb9777288bfa8b572e47"],
+  ["materials.arch", 1, "926a56a7cdf6457b6e6a8464526c7f4a0104eceebc74e2bf8a85a0c975ec5e9e"],
+  ["museum-wing.arch", 1, "4a8604c68edf29374c8c4c136a68c86bbafabe4e611b08ead43d312945d0d1f3"],
+  ["museum-wings.arch", 1, "1d2954383fa4108a5e88c2cd665b8f80de177ebe57f845631b5f5fe92d0d0767"],
+  ["museum.arch", 1, "e122b247875f08e68a3af94877f60dc3b2e76aa11ec97f874025fde9aa03977b"],
+  ["one-room.arch", 1, "4aaf70c0644fc2e6519746c42ba61759f50af4cacfc034cf1c4e290926fb72bc"],
+  ["parametric.arch", 1, "14c3466ef01edfbad37a7b03f07b47b806965b631c30bb0b56e9c7845f9c4038"],
+  ["practice-office.arch", 1, "5f57ed77e154c39ee8de73b0b4a2f867b1a4b5d5c4c60d2a523141fad4525544"],
+  ["relational.arch", 1, "11fd194bde937207e267764ddfe22a100b58f1498dca0c537fe16ade02c04a33"],
+  ["remodel.arch", 1, "48d8a33c2741b423847f09d0c65047843d90c6d63a71ca2d96077b53fbd2436f"],
+  ["sheet-notes.arch", 1, "f1808999ce633ff22bff5aa7e89a34eaf0a8041e55a20615f40298f0d8c0186f"],
+  ["studio.arch", 1, "7b946a7f59f1188394c3ce595ea97b6923b7cce7fa950ff2f066c9149bfa5b21"],
+  ["terrace-row.arch", 1, "89dc9c0be2806a27eb695cdb0ddc8e8ff27e0b54d079aa473588407aa5fdf497"],
+  ["themed.arch", 1, "da5b69714a5e7eef70552f66571453e4d13032c4093df0f3b6f655ce75de2ebd"],
+  ["tiny-house.arch", 1, "53ce6619abd7b4ede4964c06bca802385059aecb39a78a32b3dc609087bbc668"],
+  ["townhouse.arch", 4, "620d818a8a2b713dd39645c04dd94e7c86247b7adf04b837442c1253fc8ced32"],
+  ["transit-hall.arch", 1, "bbfde883e2753b8bf9035b86ed010297967c05b265e8939ccce722eb03defefe"],
+  ["turning-stair.arch", 3, "dc0fbe30b717c8cba21fe59daffbfaf6e0b35f3e5dcb4b256e1a19196ca6f010"],
+  ["two-bed.arch", 1, "f0dce4fb814bc56949152d5c04b6ca2cf31a543461935b003a1c4cf7c8588e26"],
+  ["two-storey.arch", 3, "123dfc7620749cee594db75c7c6063829389a8292bb8963f081a164ac2c36949"],
+];
+
 suite("Plan JSON footprints (RM9.12): the examples", () => {
-  it("nothing but the two new keys moves in any example's document", () => {
-    expect(strippedDigest()).toBe(STRIPPED_DIGEST);
+  it("the table names every example, and each projects at least one document", () => {
+    expect(STRIPPED.map(([name]) => name)).toEqual(exampleNames());
+    for (const [name, docs] of STRIPPED) expect(docs, name).toBeGreaterThan(0);
+  });
+
+  it.each(STRIPPED)("%s: nothing but the two new keys moves in its %i document(s)", (name, docs, sha) => {
+    expect(stripped(EXAMPLE_FILES[name]!)).toEqual([docs, sha]);
   });
 
   it("every storey's rows are the runs and voids describe() lists, piece for piece", () => {
     let rows = 0;
     let storeysWithRows = 0;
     for (const { src } of EXAMPLES)
-      for (const { doc, facts } of storeys(src)) {
+      for (const { doc, facts } of storeys(src, EXAMPLES_WORLD)) {
         const n = expectAgrees(doc, facts);
         rows += n;
         if (n > 0) storeysWithRows++;
@@ -301,6 +352,86 @@ suite("Plan JSON footprints (RM9.12): a place frame carries them", () => {
   });
 });
 
+suite("Plan JSON footprints (RM9.12): an imported component, and a carried one", () => {
+  it("a component from another file lists its runs and voids, through the world that holds the file", () => {
+    const lib = `plan "lib" {\n  units mm\n${CORE}}\n`;
+    const host = `plan "h" {\n  units mm\n  import "lib/core.arch": core\n  place core() as c at (20000,20000) rotate 90\n}\n`;
+    const world = makeVirtualWorld({ "lib/core.arch": lib });
+    const doc = json(host, world);
+    // The very rows the same component gives when written in the host file.
+    const local = json(placed(" rotate 90"));
+    expect(doc.verticals).toEqual(local.verticals);
+    expect(doc.voids).toEqual(local.voids);
+    expect(doc.verticals!.map((v) => v.id)).toEqual(["c.st", "c.lift", "c.esc"]);
+    expect(storeys(host, world).map(({ doc: d, facts }) => expectAgrees(d, facts))).toEqual([5]);
+    // Without the world the import does not resolve: there is no document to read.
+    expect(planToJson(host).json).toBeUndefined();
+  });
+
+  it("in a document that carries components/instances the rows have no `instance` marker", () => {
+    const src = `plan "k" {
+  units mm
+  component unit() {
+    room id=liv at (0,0) size 5000x4000 label "Living" uses living
+    room id=hall at (5000,0) size 3000x4000 label "Hall" uses hall
+    walls from rooms exterior 200 partition 100 { open between liv and hall }
+    stair id=st at (6000,500) size 1000x3000 dir up
+    void id=well at (1000,1000) size 1500x1500
+  }
+  place unit() as a at (0,0)
+  place unit() as b at (20000,0) mirror x
+}
+`;
+    const r = planToJson(src);
+    const doc = r.json!;
+    expect(doc.instances!.map((i) => i.name)).toEqual(["a", "b"]);
+    // The rooms of the same instances are marked; the new rows are not, and say so by their ids alone.
+    expect(doc.rooms.map((room) => room.instance)).toEqual(["a", "a", "b", "b"]);
+    expect(doc.verticals!.map((v) => Object.keys(v))).toEqual([
+      ["kind", "id", "dir", "footprint"],
+      ["kind", "id", "dir", "footprint"],
+    ]);
+    expect(doc.voids!.map((v) => Object.keys(v))).toEqual([
+      ["id", "footprint"],
+      ["id", "footprint"],
+    ]);
+    expect(doc.verticals!.map((v) => v.id)).toEqual(["a.st", "b.st"]);
+    expect(doc.voids!.map((v) => v.id)).toEqual(["a.well", "b.well"]);
+    expect(doc.verticals![0]!.footprint.map(boxOf)).toEqual([{ x: 6000, y: 500, w: 1000, h: 3000 }]);
+    // The mirrored instance's stair is carried with it, not copied from the first.
+    expect(doc.verticals![1]!.footprint).not.toEqual(doc.verticals![0]!.footprint);
+    expectAgrees(doc, describe(src));
+    // A component's body has no member for either: nothing regenerates the rows on the way back.
+    for (const c of doc.components!) expect("verticals" in c.body || "voids" in c.body).toBe(false);
+    const back = planJsonToArch(doc);
+    expect(back.diagnostics).toEqual([]);
+    expect(back.source).not.toMatch(/stair|void/);
+    expect(r.dropped!.filter((d) => d.clause === "stair" || d.clause === "void")).toEqual([
+      { clause: "stair", count: 2, ids: ["a.st", "b.st"] },
+      { clause: "void", count: 2, ids: ["a.well", "b.well"] },
+    ]);
+    const schema = PLAN_JSON_SCHEMA.properties;
+    expect("instance" in schema.verticals.items.properties || "instance" in schema.voids.items.properties).toBe(false);
+  });
+
+  it("an unnamed void is numbered on each storey, so one id on two storeys joins nothing", () => {
+    const r = planToJson(`plan "u" {
+  units mm
+  level 0 {
+    room id=g at (0,0) size 8000x6000 label "Hall" uses hall
+    void at (1000,1000) size 1000x1000
+  }
+  level 1 {
+    room id=f at (0,0) size 8000x6000 label "Hall" uses hall
+    void at (5000,3000) size 2000x2000
+  }
+}
+`);
+    expect(r.pages!.map((p) => p.json.voids!.map((v) => v.id))).toEqual([["void_1"], ["void_1"]]);
+    expect(r.pages![0]!.json.voids![0]!.footprint).not.toEqual(r.pages![1]!.json.voids![0]!.footprint);
+  });
+});
+
 suite("Plan JSON footprints (RM9.12): storeys", () => {
   const SHAFT = `plan "t" {
   units mm
@@ -403,7 +534,7 @@ suite("Plan JSON footprints (RM9.12): output-only", () => {
     expect(props.voids.items.additionalProperties).toBe(false);
     // Every key a row writes is a key the schema declares.
     for (const { src: example } of EXAMPLES)
-      for (const { doc } of storeys(example)) {
+      for (const { doc } of storeys(example, EXAMPLES_WORLD)) {
         for (const v of doc.verticals ?? [])
           for (const k of Object.keys(v)) expect(Object.keys(props.verticals.items.properties)).toContain(k);
         for (const v of doc.voids ?? [])

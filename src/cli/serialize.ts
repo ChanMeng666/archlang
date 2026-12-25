@@ -146,7 +146,12 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
-  "door landing": ["stair landings doors stand on", "door on a landing", "doors on landings"],
+  // The landing itself is listed (a ring of its stair's `footprint`): what is lost is which door stands on it.
+  "door landing": [
+    "links from a door to its stair landing",
+    "door's link to its landing",
+    "doors' links to their landings",
+  ],
   "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
   // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
   "dim radius": [

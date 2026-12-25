@@ -816,8 +816,20 @@ describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions",
     }
   });
 
-  it("projects no `_tail`: a plan with no vertical run has no member for one", () => {
+  it("projects no `_tail`: a mirrored stair is listed by kind, id, dir and footprint alone", () => {
     const j = planToJson(placed(" mirror x")).json as unknown as Record<string, unknown>;
     expect(Object.keys(j).some((k) => /stair|escalator|elevator|tail/i.test(k))).toBe(false);
+    // With a stair in the reflected component (RM9.12): its row says where it stands, and nothing
+    // of the frame's reflection or the edge it is entered across.
+    const withStair = placed(" mirror x").replace(
+      "    dim (0,3400)",
+      "    stair id=st at (500,500) size 1000x2000 dir up\n    dim (0,3400)",
+    );
+    expect(withStair).toContain("stair id=st");
+    const k = planToJson(withStair).json!;
+    expect(Object.keys(k).some((key) => /stair|escalator|elevator|tail/i.test(key))).toBe(false);
+    expect(k.verticals!.map((v) => Object.keys(v))).toEqual([["kind", "id", "dir", "footprint"]]);
+    expect(k.verticals![0]).toMatchObject({ kind: "stair", id: "a.st", dir: "up" });
+    expect(JSON.stringify(k.verticals)).not.toMatch(/tail|mirror/);
   });
 });
