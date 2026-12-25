@@ -297,7 +297,7 @@ openings) and walks it from the exterior. For the studio:
 | Field | Meaning |
 |-------|---------|
 | `entrances` / `hasEntrance` | the door(s) that connect the exterior to a room, and whether any exist at all |
-| `edges[].doorId` | the door's or opening's id; on the run a `status demolish` wall leaves open between two rooms, the **wall's** id with `kind: "opening"` (one edge per pair of rooms along it) |
+| `edges[].doorId` | the door's or opening's id; on the run a `status demolish` wall leaves open between two rooms, the **wall's** id with `kind: "opening"` (one edge per pair of rooms along it, or per stretch where a wall that stays divides it, as wide as the clear run between the faces of the walls that stay) |
 | `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk may cross either leaf (furniture before one of them leaves the other to walk through); `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
 | `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
 | `edges[].estimatedClearWidth` | the usable opening: a **door** loses ~60 mm to its leaf and stop (from one leaf of a `double` door, half its width; from the wider leaf of a pair), an **opening** keeps its full width |

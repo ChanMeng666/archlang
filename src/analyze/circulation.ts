@@ -68,6 +68,7 @@ import {
   roomRep,
   routeBetween,
 } from "./nav-grid.js";
+import { openRunCaps } from "./open-run-widths.js";
 export { walkedFromShafts } from "./shaft-walk.js";
 
 export type { NavCache, NavGrid, NavExtent, NavStats } from "./nav-grid.js";
@@ -303,10 +304,11 @@ export function roomBottlenecks(
   const pred = avoiding ? new Int32Array(nav.g.nx * nav.g.ny).fill(-1) : undefined;
   const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
+  const caps = openRunCaps(access, [...doors, ...openings]);
   const indexOf = new Map<string, number>();
   rooms.forEach((r, ri) => {
     if (!doorReachable.has(r.id)) return;
-    out.set(r.id, Math.round(roomWidest[ri]!));
+    out.set(r.id, Math.round(Math.min(roomWidest[ri]!, caps?.(r.id)?.clearMm ?? Infinity)));
     indexOf.set(r.id, ri);
   });
   if (!avoiding || !pred) return out;
@@ -318,6 +320,8 @@ export function roomBottlenecks(
   for (const [roomId, ex] of avoiding.request) {
     const ri = indexOf.get(roomId);
     if (ri === undefined) continue;
+    // The open runs' cap with those connectors left out too: nothing but another way beats it.
+    const cap = caps ? (openRunCaps(access, [...doors, ...openings], ex)?.(roomId)?.clearMm ?? 0) : Infinity;
     const cells = nav.roomCells[ri]!;
     // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
     let at = -1;
@@ -325,7 +329,7 @@ export function roomBottlenecks(
     let clean = at >= 0;
     for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
     if (clean) {
-      avoiding.result.set(roomId, out.get(roomId)!);
+      avoiding.result.set(roomId, Math.min(out.get(roomId)!, Math.round(cap)));
       continue;
     }
     // 2. Otherwise a search on this grid with those doorways and entrances left out.
@@ -350,7 +354,7 @@ export function roomBottlenecks(
     }
     let best = Number.NEGATIVE_INFINITY;
     for (const k of cells) best = Math.max(best, w[k]!);
-    avoiding.result.set(roomId, Math.round(Math.max(0, best)));
+    avoiding.result.set(roomId, Math.round(Math.max(0, Math.min(best, cap))));
   }
   return out;
 }
@@ -617,6 +621,8 @@ export function computeCirculation(
   // Widest route from ANY entrance, each seeded at its own clear width.
   const widest = widestBottleneck(g, sources, sourceClear);
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
+  // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
+  const caps = openRunCaps(access, [...doors, ...openings]);
   // Name each room's entrance only when there is a choice, so a single-entrance plan's
   // facts keep their bytes.
   const perRoomEntrance = (access.hasEntrance ? access.entrances.length : shafts.length) > 1;
@@ -658,7 +664,7 @@ export function computeCirculation(
     roomFacts.push({
       roomId: rooms[ri]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(roomWidest[ri]!),
+      bottleneckClearWidthMm: Math.round(Math.min(roomWidest[ri]!, caps?.(rooms[ri]!.id)?.clearMm ?? Infinity)),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
       ...(perRoomEntrance ? { entranceId: sourceIds[from[a]!]! } : {}),
     });
@@ -686,7 +692,9 @@ export function computeCirculation(
       fromRoomId: rooms[fromIdx]!.id,
       toRoomId: rooms[best]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(wide[best]!),
+      bottleneckClearWidthMm: Math.round(
+        Math.min(wide[best]!, caps?.(rooms[best]!.id, rooms[fromIdx]!.id)?.clearMm ?? Infinity),
+      ),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
     });
   };

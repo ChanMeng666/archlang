@@ -12,6 +12,7 @@ import type { Point } from "../ast.js";
 import type { ArrivingRun, RVertical } from "../vertical.js";
 import { accessDigraph, isBedroom, isKitchen, isWetRoom, reachFrom, type AccessGraph } from "../analyze.js";
 import { edgeConnector } from "./door-pairs.js";
+import { openRunCaps } from "./open-run-widths.js";
 import type { NavGrid } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -129,6 +130,9 @@ export function computeCirculationOverlay(
    *  has no entrance, so a storey a shaft reaches is drawn walked from its landings, as its
    *  facts are measured (M.4). Append-only: omitting it changes nothing. */
   arrivals: readonly ArrivingRun[] = [],
+  /** The storey's open runs (`openRunsOf`), in the order `access` was built from: where a walk is
+   *  narrowest on one, the pinch is drawn there. Append-only. */
+  openRuns: readonly { at: Point }[] = [],
 ): CirculationOverlay | null {
   // Measured in the nav extent's own frame, exactly as the facts are; every point drawn
   // is moved back by the same origin (`o + (i + ½)·cell` is the old absolute centre).
@@ -200,6 +204,7 @@ export function computeCirculationOverlay(
     repSeed.push(r.seed);
   }
 
+  const caps = openRunCaps(access, [...doors, ...openings]);
   const overlayRooms: OverlayRoom[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {
     const a = rep[ri]!;
@@ -214,6 +219,9 @@ export function computeCirculationOverlay(
       }
     }
     const pinchCell = bestCell >= 0 ? pinchOf[bestCell]! : -1;
+    // The facts' own cap (`openRunCaps`): the width and the place are the run's.
+    const cap = caps?.(rooms[ri]!.id);
+    const run = cap?.run && cap.clearMm < bestVal ? openRuns[cap.run.index] : undefined;
     overlayRooms.push({
       roomId: rooms[ri]!.id,
       entranceId: sourceIds[from[a]!]!,
@@ -222,7 +230,11 @@ export function computeCirculationOverlay(
       // Farther from the seed than the room's nearest free cell, reachable or not — so it
       // is not one of the (possibly several, equidistant) cells a free walk would end at.
       fallback: sqDistTo(g, a, repSeed[ri]!) > nearestFreeSq(g, nav.roomCells[ri]!, repSeed[ri]!),
-      pinch: pinchCell >= 0 ? { at: back(centreOf(g, pinchCell)), clearMm: Math.round(bestVal) } : null,
+      pinch: run
+        ? { at: run.at, clearMm: Math.round(cap!.clearMm) }
+        : pinchCell >= 0
+          ? { at: back(centreOf(g, pinchCell)), clearMm: Math.round(bestVal) }
+          : null,
     });
   }
 

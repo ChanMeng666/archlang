@@ -32,6 +32,7 @@ import {
   roomBottlenecks,
   walkedFromShafts,
 } from "../../analyze/circulation.js";
+import { openRunCaps } from "../../analyze/open-run-widths.js";
 import { bestPaths } from "../../algebra/paths.js";
 import { MAX_MIN } from "../../algebra/semiring.js";
 import {
@@ -980,6 +981,36 @@ function connectorPhrase(e: AccessEdge, ctx: LintContext, view: View): string {
   return `the ${what} between ${name(first)} and ${name(second)}${leaf}`;
 }
 
+/**
+ * What a walk to `roomId` (from room `from`, else from its entrance) squeezed to `width` meets where a
+ * demolished wall stood (`openRunsOf`, RM9.543): the clause naming the passage and its remedies, or
+ * `null` when no such passage is what holds it. There is no door to widen: the walls that stay do.
+ */
+function openRunPinch(
+  ctx: LintContext,
+  view: View,
+  roomId: string,
+  width: number,
+  min: number,
+  from?: string,
+): { clause: string; hints: string[] } | null {
+  if (ctx.openRuns.length === 0) return null;
+  const caps = openRunCaps(
+    walkedFromShafts(view.access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
+    ctx.connectors,
+  );
+  const cap = caps?.(roomId, from);
+  if (!cap?.run || Math.round(cap.clearMm) !== width) return null;
+  const { edge } = cap.run;
+  return {
+    clause: ` — the bottleneck is ${connectorPhrase(edge, ctx, view).replace(/^the opening/, "the passage where a demolished wall stood")}, ${mm(width)} mm between the walls that stay`,
+    hints: [
+      `Leave at least ${mm(min)} mm between the walls that stay where \`${edge.doorId}\` came out.`,
+      "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
+    ],
+  };
+}
+
 /** The message clause naming the connectors a walk squeezes through, or nothing. */
 function namedClause(doors: readonly AccessEdge[] | null, width: number, ctx: LintContext, view: View): string {
   if (doors === null) return "";
@@ -1152,15 +1183,17 @@ export const pathTooNarrow: LintRule = {
         Math.round(w) === Math.round(viaRun.widest) &&
         (viaRun.doorCap.get(r.id) ?? Number.POSITIVE_INFINITY) >= min;
       const atRun = runOrFurniture && clearsWithRunWidened(r.id);
+      const gap = doors === null && viaRun === null ? openRunPinch(ctx, viewOf(r.id), r.id, w, min) : null;
       const kinds = new Set(viaRun?.runs.map((x) => x.kind) ?? []);
       const runWord = viaRun?.runs.length === 1 ? `${[...kinds][0]} it is reached by` : "widest run it is reached by";
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(r),
-        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : namedClause(doors, w, ctx, viewOf(r.id))}.`,
-        hints:
-          viaRun === null
+        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? namedClause(doors, w, ctx, viewOf(r.id)))}.`,
+        hints: gap
+          ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
+          : viaRun === null
             ? [
                 // No door is named: the flight below the landing door it is walked from still holds the walk.
                 ...(doors === null ? wayInFlight(own.has(r.id) ? circFull : circ, rc) : []),
@@ -1196,13 +1229,14 @@ export const pathTooNarrow: LintRule = {
       // A route through an end room's connectors that an earlier warning already named.
       const w = rt.bottleneckClearWidthMm;
       if (already(endConnectorsAt(ctx, rt.toRoomId, w)) || already(endConnectorsAt(ctx, rt.fromRoomId, w))) continue;
+      const gap = openRunPinch(ctx, walk, rt.toRoomId, w, min, rt.fromRoomId);
       out.push({
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
         ...at(from),
-        message: `The route from ${nameOf(from)} to ${to ? nameOf(to) : "another room"} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum).`,
+        message: `The route from ${nameOf(from)} to ${to ? nameOf(to) : "another room"} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${gap?.clause ?? ""}.`,
         // A route runs room to room: where the walk starts says nothing about it.
-        hints: narrowRemedies(min, null, ctx),
+        hints: gap?.hints ?? narrowRemedies(min, null, ctx),
       });
     }
     // RM1.6b: every pinch here is measured against the one minimum.
