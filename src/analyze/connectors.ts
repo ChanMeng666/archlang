@@ -66,6 +66,9 @@ export interface AccessConnector {
    *  stair climbs from, not the one drawn beside it ({@link landingConnection}). */
   on?: { stair: string; landing: number };
   _foot?: RDoor["_foot"];
+  /** A run a demolished wall leaves open (`openRunsOf`): on a curve it can be the whole arc, so its
+   *  faces are probed along the curve rather than from jamb to centre to jamb ({@link connectorFaces}). */
+  openRun?: true;
 }
 
 /**
@@ -87,6 +90,9 @@ export function activeLeafWidth(d: { width: number; doorKind?: string }): number
  * further inside is. The quarter-width cap keeps a very narrow connector's probes apart.
  */
 export const JAMB_PROBE_INSET_MM = 50;
+
+/** The angle (radians) between two probes along a curved open run: half a room ring's 7.5° chord. */
+const OPEN_RUN_PROBE_RAD = Math.PI / 48;
 
 /** What one side of a connector's host wall holds, probed one wall thickness from the
  *  host's CENTRELINE ({@link wallFaceProbes}) — half a thickness past that face. Exported
@@ -190,7 +196,7 @@ export function faceLengthInRoom(
  * FILTERS candidates — every answer still comes from the shape.
  */
 export function connectorFaces(
-  c: Pick<AccessConnector, "at" | "host"> & { width?: number },
+  c: Pick<AccessConnector, "at" | "host" | "openRun"> & { width?: number },
   roomRects: Map<string, RoomBox>,
 ): [FaceReading, FaceReading] | null {
   const host = c.host;
@@ -199,15 +205,22 @@ export function connectorFaces(
   const width = c.width ?? 0;
   const half = Math.max(0, width / 2 - Math.min(JAMB_PROBE_INSET_MM, width / 4));
   const centre = wallFaceProbes(host, c.at, dist);
-  const jambLo = wallFaceProbes(host, alongHost(host, c.at, -half), dist);
-  const jambHi = wallFaceProbes(host, alongHost(host, c.at, half), dist);
+  // How many probes stand between the centre and each jamb, the jamb included: one, or on a curved
+  // open run as many as keep a leg between two of them on its own side of the curve.
+  const legs = c.openRun && host.arc ? Math.max(1, Math.ceil(half / host.arc.r / OPEN_RUN_PROBE_RAD)) : 1;
+  const probes: Array<{ minus: Point; plus: Point }> = [];
+  for (let i = -legs; i <= legs; i++)
+    probes.push(i === 0 ? centre : wallFaceProbes(host, alongHost(host, c.at, (half * i) / legs), dist));
   const read = (side: "minus" | "plus"): FaceReading => {
     const mid = centre[side];
-    const path = [jambLo[side], mid, jambHi[side]];
-    const x0 = Math.min(path[0]!.x, mid.x, path[2]!.x) - dist;
-    const x1 = Math.max(path[0]!.x, mid.x, path[2]!.x) + dist;
-    const y0 = Math.min(path[0]!.y, mid.y, path[2]!.y) - dist;
-    const y1 = Math.max(path[0]!.y, mid.y, path[2]!.y) + dist;
+    const path = probes.map((p) => p[side]);
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const p of path) {
+      x0 = Math.min(x0, p.x - dist);
+      x1 = Math.max(x1, p.x + dist);
+      y0 = Math.min(y0, p.y - dist);
+      y1 = Math.max(y1, p.y + dist);
+    }
     const holders: string[] = [];
     const cover: FaceReading["cover"] = [];
     for (const [id, box] of roomRects) {
@@ -403,7 +416,7 @@ function straddledRooms(faces: readonly FaceReading[], roomRects: Map<string, Ro
  * clear span on a face covers more than one room.
  */
 export function connectorConnection(
-  c: Pick<AccessConnector, "at" | "host" | "_foot"> & { width?: number },
+  c: Pick<AccessConnector, "at" | "host" | "_foot" | "openRun"> & { width?: number },
   roomRects: Map<string, RoomBox>,
   tol: number,
   policy: AmbiguityPolicy = "probe",

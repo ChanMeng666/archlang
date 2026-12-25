@@ -529,6 +529,8 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `net-area-memo.ts` | Net internal area, computed once per storey and once per room (ADR 0027's figures, unchanged), and held to a total per storey read (U.22). | none |
 | `net-area.ts` | **Net internal area** — the part of a room's floor that no wall stands on (`describe().rooms[].net_area_m2`; the rule and why: `docs/adr/0027-net-internal-area.md`). | none |
 | `occupancy.ts` | Room circulation as a fact: can a person actually step through a room's door and reach its floor, or do furniture, fixtures and door swings seal it off? | none |
+| `open-run-widths.ts` | How wide a walk stays where it crosses the runs demolished walls leave open (`openRunsOf`, `src/analyze.ts`; card RM9.543). | none |
+| `open-runs.ts` | Which parts of a wall that comes out (`status demolish`) a wall that stays closes off, for `openRunsOf` (`src/analyze.ts`, card RM9.543). | charges the step meter |
 | `open-shell.ts` | **Open shells:** exterior walls that should enclose a room and do not. `W_EXTERIOR_RING_OPEN` reports them, and `describe()` says which rooms the gross internal area leaves out because of them (`totals.gross_internal_area_leaves_out`)… | none |
 | `perimeter-gap.ts` | How much of a room's perimeter has no wall on it, for a rectangle, a ring and a circle: what the per-room rules read. Apart from `src/analyze.ts` (card RM9.500), which every compile loads. | none |
 | `quantities.ts` | `describe --facts quantities` and `arch takeoff`: the geometric quantities of one storey, as an estimator reads them. Geometry only, never a claim: every figure is a length, an area or a count measured from the shapes, and its convention… | none |

@@ -236,7 +236,7 @@ export interface LintContext {
    *  joined in the access graph and read as a way in by the reachability rules. Empty on a plan
    *  with no demolished wall. Not in {@link LintContext.connectors}: no door or opening rule
    *  judges them. */
-  openRuns: AccessConnector[];
+  openRuns: readonly AccessConnector[];
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */

@@ -19,7 +19,7 @@ import { parse, type ParseResult } from "./parser.js";
 import { link } from "./import.js";
 import { checkRoomOverlaps, resolveAll } from "./ir.js";
 import { withStepMeter } from "./expr.js";
-import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
+import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening, RWall } from "./ir.js";
 import type { OutdoorKind, PlanNode, UseKind } from "./ast.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
@@ -29,7 +29,20 @@ import { capDiagnostics } from "./diagnostics.js";
 import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
-import { hasClosingSegment, segmentsOfWall, type WallLike, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  hasClosingSegment,
+  segBox,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallLike,
+  type WallSegment,
+} from "./geometry.js";
+import { costedOverlapIndex, type GridBox } from "./geometry/grid-index.js";
+import { charge } from "./analyze/charged-slabs.js";
+import { roomCorners } from "./geometry/room-ring.js";
+import { closedStretches, stationOn } from "./analyze/open-runs.js";
 import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
@@ -567,63 +580,135 @@ export function buildDoorAccessGraph(
   );
 }
 
+/** Each resolved storey's {@link openRunsOf}, by tolerance: the access graph, the walk's entrances,
+ *  the overlay and the lint rules each ask for them, and they are read off the storey alone. */
+const openRunsCache = new WeakMap<ResolvedPlan, Map<number, readonly AccessConnector[]>>();
+
 /**
  * The runs a `status demolish` wall leaves open between two rooms (preview-and-remodel B3a), as
  * connectors of kind `opening` named by the wall's id: where the wall stood, the two rooms are one
  * space, so the access graph, the circulation walk and the reachability rules join them there.
  *
- * Each straight segment of a demolished wall is cut at every room vertex that lies within the
- * wall's half thickness (plus `tol`) of its centreline, so each piece faces at most one room on
- * each side; a piece is kept only when it joins two rooms, unambiguously and straddling none
- * (`connectorConnection`, the `probe` policy every access graph uses). A piece with the outside
- * on one face is not kept: a demolished facade is not an entrance (the access graph's entrances
- * are doors and openings). A curved segment opens nothing. Empty for a plan with no demolished
- * wall, so every access graph of such a plan is the one it always was.
+ * Each segment of a demolished wall, straight or arc, is cut at every room vertex that lies within
+ * the wall's half thickness (plus `tol`) of its centreline, so each piece faces at most one room on
+ * each side, and every stretch a wall that stays closes off is taken out ({@link closedStretches},
+ * RM9.543): a new wall on the old line leaves no way through, and a piece ends at the face of a wall
+ * it meets, so its width is what a person passes. A piece is kept only when it joins two rooms,
+ * unambiguously and straddling none (`connectorConnection`, the `probe` policy every access graph
+ * uses). Pieces one after the other that join the same two rooms are one way through. A piece with
+ * the outside on one face is not kept: a demolished facade is not an entrance (the access graph's
+ * entrances are doors and openings).
+ *
+ * Its work is counted on a step meter of its own, so it is bounded and never depends on who asks
+ * first. A storey past it (thousands of demolished walls drawn over thousands that stay) keeps the
+ * runs found so far: the walls after those join nothing.
+ *
+ * Empty for a plan with no demolished wall, so every access graph
+ * of such a plan is the one it always was.
  */
-export function openRunsOf(ir: ResolvedPlan, tol: number): AccessConnector[] {
+export function openRunsOf(ir: ResolvedPlan, tol: number): readonly AccessConnector[] {
   const demolished = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
   if (demolished.length === 0) return [];
+  let byTol = openRunsCache.get(ir);
+  if (!byTol) {
+    byTol = new Map();
+    openRunsCache.set(ir, byTol);
+  }
+  let runs = byTol.get(tol);
+  if (!runs) {
+    const found: AccessConnector[] = [];
+    withStepMeter(0, () => computeOpenRuns(ir, demolished, tol, found));
+    runs = found;
+    byTol.set(tol, runs);
+  }
+  return runs;
+}
+
+/** Every {@link openRunsOf} run into `out`, each stretch of work charged before it is done. */
+function computeOpenRuns(ir: ResolvedPlan, demolished: readonly RWall[], tol: number, out: AccessConnector[]): void {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const out: AccessConnector[] = [];
+  // A room's written corners, for a curve: its ring's points along the curve are no corner of it.
+  const corners = rooms.map(roomCorners);
+  const standing = ir.walls.flatMap(segmentsOfWall);
+  const near = costedOverlapIndex(
+    standing.map((s) => grownBox(s, s.thickness / 2)),
+    charge,
+  );
+  const rings = [...roomRects.values()].map(roomRing);
+  const corner = [corners, rings].map((of) => of.reduce((n, ring) => n + ring.length, 0));
   for (const w of demolished) {
     for (const seg of segmentsOfWall(w)) {
-      if (seg.arc) continue;
-      const dx = seg.b.x - seg.a.x;
-      const dy = seg.b.y - seg.a.y;
-      const len2 = dx * dx + dy * dy;
-      if (!(len2 > 0)) continue;
-      const len = Math.sqrt(len2);
+      const len = segmentLength(seg);
+      if (!(len > 0)) continue;
+      charge(corner[seg.arc ? 0 : 1]! * CORNER_READS);
       const reach = seg.thickness / 2 + tol;
-      const cuts = new Set<number>([0, 1]);
-      for (const box of roomRects.values()) {
-        for (const v of roomRing(box)) {
-          const t = ((v.x - seg.a.x) * dx + (v.y - seg.a.y) * dy) / len2;
-          if (!(t > 0 && t < 1)) continue;
-          const off = Math.abs((v.x - seg.a.x) * dy - (v.y - seg.a.y) * dx) / len;
-          if (off <= reach) cuts.add(t);
+      const cuts = new Set<number>([0, len]);
+      for (const ring of seg.arc ? corners : rings)
+        for (const v of ring) {
+          const at = stationOn(seg, v);
+          if (at > 0 && at < len && distPointToWallSegment(v, seg) <= reach) cuts.add(at);
         }
-      }
+      const closed = closedStretches(
+        seg,
+        near(grownBox(seg, Math.max(seg.thickness, 1))).map((i) => standing[i]!),
+      );
+      for (const [from, to] of closed) cuts.add(from).add(to);
       const ts = [...cuts].sort((p, q) => p - q);
-      for (let k = 0; k + 1 < ts.length; k++) {
-        const width = (ts[k + 1]! - ts[k]!) * len;
-        if (!(width >= 1)) continue;
-        const tm = (ts[k]! + ts[k + 1]!) / 2;
+      /** The run between two stations as a connector, with the two rooms it joins, or `null`. */
+      const piece = (from: number, to: number): { c: AccessConnector; joins: string } | null => {
+        if (!(to - from >= 1)) return null;
+        charge(PIECE_READS + rooms.length * ROOM_READS);
         const c: AccessConnector = {
           id: w.id,
-          at: { x: seg.a.x + dx * tm, y: seg.a.y + dy * tm },
-          width,
-          host: { a: seg.a, b: seg.b, thickness: seg.thickness, category: w.category, wallId: w.id },
+          at: segmentPointAlong(seg, (from + to) / 2),
+          width: to - from,
+          host: {
+            a: seg.a,
+            b: seg.b,
+            ...(seg.arc ? { arc: seg.arc } : {}),
+            thickness: seg.thickness,
+            category: w.category,
+            wallId: w.id,
+          },
           kind: "opening",
+          openRun: true,
         };
         const { between, ambiguous, straddles } = connectorConnection(c, roomRects, tol, "probe");
-        if (ambiguous || straddles || between.length !== 2 || between.includes(EXTERIOR_NODE)) continue;
-        if (between[0] === between[1]) continue;
-        out.push(c);
+        if (ambiguous || straddles || between.length !== 2 || between.includes(EXTERIOR_NODE)) return null;
+        return between[0] === between[1] ? null : { c, joins: JSON.stringify(between) };
+      };
+      let last: { c: AccessConnector; joins: string; from: number; to: number } | undefined;
+      let shut = 0;
+      for (let k = 0; k + 1 < ts.length; k++) {
+        const [from, to] = [ts[k]!, ts[k + 1]!];
+        while (shut < closed.length && closed[shut]![1] <= from) shut++;
+        if (shut < closed.length && closed[shut]![0] <= from) continue;
+        const here = piece(from, to);
+        if (!here) continue;
+        const whole = last && last.to === from && last.joins === here.joins ? piece(last.from, to) : null;
+        if (last && whole?.joins === here.joins) {
+          last = { ...whole, from: last.from, to };
+          out[out.length - 1] = whole.c;
+        } else {
+          last = { ...here, from, to };
+          out.push(here.c);
+        }
       }
     }
   }
-  return out;
+}
+
+/** Ring reads ({@link charge}, about 10 ns each) one room corner against one run is charged. */
+const CORNER_READS = 4;
+/** Ring reads one piece of a run is charged for the rooms it joins: its own, and per room tested. */
+const PIECE_READS = 400;
+const ROOM_READS = 6;
+
+/** A wall segment's box, grown `by` mm on every side. */
+function grownBox(s: WallSegment, by: number): GridBox {
+  const b = segBox(s);
+  return { minX: b.minX - by, minY: b.minY - by, maxX: b.maxX + by, maxY: b.maxY + by };
 }
 
 /**

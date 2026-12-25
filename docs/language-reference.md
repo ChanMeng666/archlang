@@ -1055,7 +1055,9 @@ encloses nothing, hosts nothing (a door, window or opening in it is
 `against <room>.<edge>` where it is the only wall on the edge, is
 `E_FURN_AGAINST_DEMOLISHED_WALL`; `against wall <category>` names only the walls that stay) and
 counts in no net area, and where it stood between two
-rooms the access graph, circulation and the reachability rules join them across its run.
+rooms the access graph, circulation and the reachability rules join them across its run, a curved
+one too, as wide as the walls that stay leave it: a standing wall on the old line, or crossing it,
+closes the stretch between its faces.
 `describe --json` adds `wall_status` (the count by status and each wall's status) only on a
 storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_rooms`.
 

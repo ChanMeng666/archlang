@@ -48,9 +48,10 @@ export function circulationOverlayNodes(
   // balcony doors are no entrance (`walkedFromShafts`, PS0.3), so `garden-house`'s upper floor
   // is drawn from its stair, and a storey with no exterior door at all is drawn rather than empty.
   // A door onto water joins nothing (`outdoorsOf`, backlog 4.5), as in every other access graph.
+  const openRuns = openRunsOf(ir, DEFAULT_TOL);
   const access = walkedFromShafts(
     arrivalAccess(
-      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRunsOf(ir, DEFAULT_TOL), outdoorsOf(ir)),
+      buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRuns, outdoorsOf(ir)),
       entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)]))),
     ),
     arrivals,
@@ -69,6 +70,7 @@ export function circulationOverlayNodes(
     verticalsOf(ir),
     voids,
     arrivals,
+    openRuns,
   );
   if (!overlay) return [];
 

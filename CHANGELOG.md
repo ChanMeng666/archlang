@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The way a `status demolish` wall leaves open is measured against the walls that stay (card RM9.543). A new wall on the old line, or crossing it, closes its stretch, so a room walled in again reports `W_ROOM_DISCONNECTED` instead of a 4 m passage. The width runs between the faces of the walls that stay, no longer between centrelines, and `W_PATH_TOO_NARROW`, `describe().circulation` and `--overlay circulation` read it. A demolished curved wall joins its two rooms too.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
