@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
+- Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
+
 ### Fixed
 
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.

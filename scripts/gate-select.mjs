@@ -63,12 +63,12 @@ export function listedDirs(text, scanned = SCANNED_DIRS) {
   return dirs;
 }
 
-/** A test and the test-folder helpers it imports, breadth first. Scan each source once per pass. */
-function* scansViaHelpers(ROOT, files, scan) {
+/** A test (each that `wanted` keeps) and the test-folder helpers it imports, breadth first. Scan each source once per pass. */
+export function* scansViaHelpers(ROOT, files, scan, wanted = () => true) {
   const modules = files.filter((f) => TEST_DIRS.test(f) && CODE.test(f) && existsSync(join(ROOT, f)));
   const text = new Map(modules.map((f) => [f, readFileSync(join(ROOT, f), "utf8")]));
   const direct = new Map(modules.map((f) => [f, scan(text.get(f), f)]));
-  for (const t of modules.filter(isTest)) {
+  for (const t of modules.filter((f) => isTest(f) && wanted(f))) {
     // Breadth-first over the helpers it imports; a test file is never a helper.
     const reached = new Set([t]);
     let frontier = [t];
