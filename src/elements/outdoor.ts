@@ -81,6 +81,7 @@ import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { ROutdoor, RWall } from "../ir.js";
+import { gridOfWalls } from "../ir/side-tables.js";
 import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
@@ -292,18 +293,41 @@ function edgeMidpoint(at: Point, size: { w: number; h: number }, side: RailSide)
  * distance 0, one drawn to the outer face is at exactly `t/2` — and it says the thing the
  * rule actually means: *is there a wall along this edge?*
  *
- * The `+ 1` is a millimetre of slack so the outer-face convention, which lands exactly on
- * the boundary, is not decided by a floating-point comparison.
+ * A millimetre of slack keeps the outer face, which lands exactly on the boundary, from being
+ * decided by a floating-point comparison. An edge that a straight wall runs ALONG (parallel to it,
+ * with the foot of the midpoint on the wall's length) gets more: half a `grid` step, what rounding
+ * can move the balcony by, and never more than the wall's own half thickness, so an edge drawn clear
+ * of a wall on a coarse grid is not read as against it (RM9.138, RM-D438). An edge that meets the
+ * wall square on, or whose middle is past the wall's end, has open air along it and gets none.
  */
-function deriveRail(at: Point, size: { w: number; h: number }, walls: readonly RWall[]): RailSide[] {
+function deriveRail(
+  at: Point,
+  size: { w: number; h: number },
+  walls: readonly RWall[],
+  grid: number | undefined,
+): RailSide[] {
+  const step = (grid ?? 0) / 2;
   const segs = walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ s, t: w.thickness })));
   const out: RailSide[] = [];
   for (const side of RAIL_SIDES) {
     const m = edgeMidpoint(at, size, side);
-    const against = segs.some(({ s, t }) => distPointToWallSegment(m, s) <= t / 2 + 1);
+    const against = segs.some(
+      ({ s, t }) =>
+        distPointToWallSegment(m, s) <= t / 2 + (runsAlong(s, side, m) ? Math.max(1, Math.min(step, t / 2)) : 1),
+    );
     if (!against) out.push(side);
   }
   return out;
+}
+
+/** Does the straight wall run `s` lie along the balcony edge `side`: parallel to it, the edge's middle `m` abreast of it? */
+function runsAlong(s: { a: Point; b: Point; arc?: unknown }, side: RailSide, m: Point): boolean {
+  if (s.arc) return false;
+  const [u, v] = side === "top" || side === "bottom" ? (["x", "y"] as const) : (["y", "x"] as const);
+  const run = Math.abs(s.b[u] - s.a[u]);
+  // A wall turned to the edge's direction may miss it by a rounding of the last digits.
+  if (Math.abs(s.b[v] - s.a[v]) > run * 1e-6) return false;
+  return m[u] >= Math.min(s.a[u], s.b[u]) && m[u] <= Math.max(s.a[u], s.b[u]);
 }
 
 /** Expand an authored `rail` word list to the concrete side set it means (a `void`'s too). */
@@ -530,7 +554,7 @@ export const outdoor: ElementDef = {
       }
       return base({ at, size, rail: railSides(words) });
     }
-    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls)), railDerived: true });
+    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls), ctx.grid), railDerived: true });
   },
 
   /**
@@ -541,7 +565,7 @@ export const outdoor: ElementDef = {
    */
   rewall(resolved, walls): void {
     const o = resolved as ROutdoor;
-    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls));
+    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls), gridOfWalls.get(walls));
   },
 
   bounds(resolved): Point[] {
