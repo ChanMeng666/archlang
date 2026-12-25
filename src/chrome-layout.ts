@@ -22,7 +22,7 @@ import type { OpeningRow } from "./opening-schedule.js";
 import type { OutdoorSchedule } from "./sheet-tables.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
 import { inkExtent, textBox } from "./text-layout.js";
-import { inkWidth, textWidth } from "./text-metrics.js";
+import { cellCount, EM_PER_CHAR, inkWidth, textWidth } from "./text-metrics.js";
 
 /**
  * Chrome geometry as fractions of the drawing's reference dimension. Named (rather
@@ -54,15 +54,21 @@ export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs
 }
 
 /**
- * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: the shared width
- * estimate ({@link textWidth}) at the value's size, against the row between the two side pads.
+ * The width a title-block VALUE is judged at, at font size `fs`: the shared estimate, with a CJK
+ * character at the whole em it draws ({@link cellCount}).
+ */
+export const titleValueWidth = (value: string, fs: number): number => cellCount(value) * fs * EM_PER_CHAR;
+
+/**
+ * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: its estimated width
+ * ({@link titleValueWidth}) at the value's size, against the row between the two side pads.
  * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
  * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
  * the two can never disagree about how long a value may be.
  */
 export function titleValueFits(value: string): boolean {
   const { w, fs, pad } = titleBlockMetrics(1);
-  return !(textWidth(value, fs) > w - 2 * pad);
+  return !(titleValueWidth(value, fs) > w - 2 * pad);
 }
 
 /**

@@ -129,6 +129,43 @@ export function isCjkCodePoint(cp: number): boolean {
   );
 }
 
+/** {@link EM_PER_CHAR} in whole hundredths of the em, so a count of mixed characters adds up exactly. */
+const LATIN_UNITS = 62;
+
+/**
+ * How many of `text`'s characters from `from` on fit in the width of `cells` Latin ones (each
+ * {@link EM_PER_CHAR}), as the index the fit ends at. A Han, kana, Hangul or full-width character is
+ * drawn a whole em wide and counts so; a half-width form (U+FF61 to U+FFDC, U+FFE8 to U+FFEE) and
+ * every other character count as a Latin one, so a text with no wide character ends at
+ * `from + cells`, as a character count does. Per UTF-16 unit: a surrogate pair counts as two Latin
+ * ones (1.24 em). Reads no further than the width reaches.
+ */
+export function fitEnd(text: string, from: number, cells: number): number {
+  let left = cells * LATIN_UNITS;
+  let i = from;
+  for (; i < text.length; i++) {
+    left -= unitsAt(text, i);
+    if (left < 0) break;
+  }
+  return i;
+}
+
+const unitsAt = (text: string, i: number): number => {
+  const c = text.charCodeAt(i);
+  return isCjkCodePoint(c) && !((c > 0xff60 && c < 0xffdd) || c > 0xffe7) ? 100 : LATIN_UNITS;
+};
+
+/**
+ * The width of `text` counted in Latin characters, each character priced as {@link fitEnd} prices
+ * it: exactly `text.length` when it holds no wide character. The sheet tables and the title block
+ * measure authored text by it, since {@link textWidth} reads a CJK line at 0.62 of what it draws.
+ */
+export function cellCount(text: string): number {
+  let units = 0;
+  for (let i = 0; i < text.length; i++) units += unitsAt(text, i);
+  return units / LATIN_UNITS;
+}
+
 /** Estimated drawn width of `text` at `fontSize`, in the same units as `fontSize`. */
 export function textWidth(text: string, fontSize: number): number {
   return text.length * fontSize * EM_PER_CHAR;

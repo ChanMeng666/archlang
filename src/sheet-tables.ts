@@ -79,7 +79,7 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.
 import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
-import { inkWidth, textWidth } from "./text-metrics.js";
+import { cellCount, fitEnd, inkWidth, textWidth } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
 
@@ -781,9 +781,9 @@ const NOTES_NO = 0.035;
 const NOTES_TEXT = 0.7;
 
 /**
- * How many characters fit a column `colFrac` of the reference dimension wide, at the table
+ * How many Latin characters fit a column `colFrac` of the reference dimension wide, at the table
  * font, leaving one font of padding — by the one shared width estimate (`textWidth` is
- * `characters × font × EM_PER_CHAR`). Both fractions scale with the sheet, so the answer is
+ * `characters × font × EM_PER_CHAR`; a CJK character takes more of that count, {@link fitEnd}). Both fractions scale with the sheet, so the answer is
  * the same at every paper, scale and theme: it is a fact of the text, which is what lets the
  * resolver's sheet fit and the drawing budget count wrapped NOTES lines with no drawing.
  */
@@ -821,9 +821,12 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
 const legendKey = (e: LegendEntry): string =>
   e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key;
 
-/** Characters per NOTES line, and per ROOM(S) cell. */
+/** Latin characters per NOTES line, and per ROOM(S) cell. */
 export const NOTE_LINE_CHARS = charsIn(NOTES_TEXT);
 const ROOMS_CELL_CHARS = charsIn(COL_ROOMS);
+/** The same for a ROOM SCHEDULE's NAME cell, and for its zone heading, which spans the table. */
+const NAME_CHARS = charsIn(COL_NAME);
+const ZONE_HEADING_CHARS = charsIn(COL_NO + COL_NAME + COL_AREA + COL_NET);
 /** The OUTDOOR SCHEDULE's KIND column holds the longest `outdoor` kind word, so no kind is cut. */
 const COL_KIND = wordsColumn(OUTDOOR_KINDS.reduce((n, k) => Math.max(n, k.length), 0));
 /** Characters per OUTDOOR SCHEDULE name cell, and per zone heading (which spans the table). */
@@ -870,16 +873,22 @@ const cutAt = (s: string, i: number, from = 0): number => {
   return i - 1 > from ? i - 1 : i + 1;
 };
 
-/** `s` cut to `max` characters, the cut marked with `...` (ASCII, like every table cell). */
+/** `s` cut to the width of `max` Latin characters ({@link fitEnd}), the cut marked with `...` (ASCII,
+ *  like every table cell). */
 export const clip = (s: string, max: number): string =>
-  s.length <= max ? s : `${s.slice(0, cutAt(s, Math.max(0, max - 3)))}...`;
+  fitEnd(s, 0, max) >= s.length ? s : `${s.slice(0, cutAt(s, fitEnd(s, 0, max - 3)))}...`;
+
+/** {@link clip}, for the ROOM SCHEDULE, which has never cut a name: only one holding a wide character
+ *  is cut, so a sheet in Latin letters keeps its bytes. */
+const clipWide = <T extends { name: string }>(row: T, max: number): T =>
+  cellCount(row.name) === row.name.length ? row : { ...row, name: clip(row.name, max) };
 
 /**
  * Walk a note's wrapped lines WITHOUT building them: `line(ranges)` is called once per drawn
  * line with the `[start, end)` ranges of its words in `note` (absent, nothing is collected),
  * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
  * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
- * cut into line-length pieces ({@link cutAt}: never splitting a surrogate pair, a mark kept with
+ * cut into line-length pieces at the width of `width` Latin characters ({@link fitEnd}, {@link cutAt}: never splitting a surrogate pair, a mark kept with
  * its letter when that costs a few units at most). Returns the count, so a note past the cap
  * costs the cap, not its length; it is the count of lines {@link wrapNote} returns.
  */
@@ -909,26 +918,18 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
       if (we < 0 || we > end) we = end;
       let ws = i;
       i = we;
-      while (we - ws > width) {
+      for (let fit = fitEnd(note, ws, width); fit < we; fit = fitEnd(note, ws, width)) {
         if (len > 0 && flush()) return count;
-        const cut = cutAt(note, ws + width, ws);
+        const cut = cutAt(note, Math.max(fit, ws + 1), ws);
         words = [[ws, cut]];
-        len = cut - ws;
         if (flush()) return count;
         ws = cut;
       }
       if (we === ws) continue;
-      if (len === 0) {
-        words = [[ws, we]];
-        len = we - ws;
-      } else if (len + 1 + (we - ws) <= width) {
-        words.push([ws, we]);
-        len += 1 + (we - ws);
-      } else {
-        if (flush()) return count;
-        words = [[ws, we]];
-        len = we - ws;
-      }
+      const wide = cellCount(note.slice(ws, we));
+      if (len > 0 && len + 1 + wide > width && flush()) return count;
+      len += (len > 0 ? 1 : 0) + wide;
+      words.push([ws, we]);
     }
     // Close the paragraph's open line — or draw it empty when it drew nothing at all (an empty
     // note, a blank line between two `\n`). A paragraph whose last word was cut exactly at the
@@ -1251,10 +1252,10 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
       pad: [refDim * COL_NO, refDim * COL_NAME, refDim * PAD_AREA_W].reduce((s, c) => s + c, 0) * 0.02,
       caption: text.word("room_schedule"),
       cols,
-      rows: sched.rows,
+      rows: sched.rows.map((r) => clipWide(r, NAME_CHARS)),
       total_m2: sched.total_m2,
       ...(sched.net_total_m2 !== undefined ? { net_total_m2: sched.net_total_m2 } : {}),
-      groups: sched.groups,
+      groups: sched.groups.map((g) => clipWide(g, ZONE_HEADING_CHARS)),
     };
     x += w + refDim * TABLE_GAP;
     bottom = Math.max(bottom, top + h);
@@ -1268,7 +1269,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // gained on the English, so the room beside it keeps the characters it had, and the column holds
     // the cell. A row that reads no authored word keeps its clip and leaves the column alone.
     const outside = text.word("exterior");
-    const gained = Math.max(0, outside.length - PLAIN_SHEET_TEXT.word("exterior").length);
+    const gained = Math.max(0, Math.ceil(cellCount(outside)) - PLAIN_SHEET_TEXT.word("exterior").length);
     const cell = (rooms: string): string => clip(rooms, ROOMS_CELL_CHARS + gained * (rooms.split(outside).length - 1));
     const roomCells = openingData.map((r) => cell(r.rooms));
     const at = (n: number, c: string): number =>
@@ -1457,6 +1458,7 @@ export function anchorX(x0: number, w: number, pad: number, align: TableColumn["
 }
 
 /** Scene-node helpers bound to one table's paint, so both tables draw identically. */
+type Drawer = ReturnType<typeof drawer>;
 export function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
   const ink = theme.annotation;
   const muted = theme.annotationMuted;
@@ -1529,6 +1531,56 @@ export const cellOf =
 const colLeft = (t: ScheduleTableBox, i: number): number =>
   t.x0 + t.cols.slice(0, i + 1).reduce((s, c) => s + c.w, 0) - t.cols[i]!.w;
 
+/** A table begun: its frame, its caption merged across the first row, and the rule under it. */
+function opened(t: TableBox, d: Drawer): Drawer {
+  const { x0, y0, w, h, rowH, fs, pad } = t;
+  d.frame(x0, y0, w, h);
+  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
+  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
+  return d;
+}
+
+/** A row's cells, one a column, on the centre line `y`: the row every schedule draws. With no `cells`,
+ *  the column headings. */
+function cellNodes(t: TableBox & { cols: TableColumn[] }, d: Drawer, y: number, cells?: readonly string[]): void {
+  let x = t.x0;
+  t.cols.forEach((c, i) => {
+    const at = { x: anchorX(x, c.w, t.pad, c.align), y };
+    if (cells) d.text(at, cells[i]!, t.fs, c.align);
+    else d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
+    x += c.w;
+  });
+}
+
+/** A room's cells, left to right. */
+const roomCells = (r: ScheduleRow, text: SheetText): string[] => [
+  r.no,
+  r.name,
+  cellOf(text)(r.area_m2),
+  cellOf(text)(r.net_area_m2),
+];
+
+/**
+ * A SUBTOTAL or TOTAL row on the centre line `y`: its word spans the NO. + NAME columns, the values
+ * sit under AREA and NET AREA.
+ */
+function totalNodes(
+  t: ScheduleTableBox,
+  d: Drawer,
+  text: SheetText,
+  key: string,
+  y: number,
+  values: readonly (number | undefined)[],
+  opts: { weight: number; muted?: boolean } = { weight: BOLD },
+): void {
+  d.text({ x: t.x0 + t.pad, y }, text.word(key), t.fs, "start", opts);
+  values.forEach((m2, k) => {
+    const col = t.cols[AREA_COL + k]!;
+    const x = anchorX(colLeft(t, AREA_COL + k), col.w, t.pad, col.align);
+    d.text({ x, y }, cellOf(text)(m2), t.fs, col.align, opts);
+  });
+}
+
 /**
  * The ROOM SCHEDULE table's primitives.
  *
@@ -1542,15 +1594,11 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
     groupedScheduleNodes(t, theme, sizes, text, out);
     return;
   }
-  const areaCell = cellOf(text);
-  const d = drawer(theme, sizes, out);
+  const d = opened(t, drawer(theme, sizes, out));
   const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
 
   // Row 0 caption (merged across all columns), row 1 the column headings.
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
 
   // The TOTAL row is the last one; the merged caption row is the first. Column rules run
   // between the two so neither merged cell is cut in half — except the rules bounding the
@@ -1568,32 +1616,14 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
   d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
 
   t.rows.forEach((r, i) => {
-    const y = rowMid(2 + i);
-    const cells = [r.no, r.name, areaCell(r.area_m2), areaCell(r.net_area_m2)];
-    let x = x0;
-    t.cols.forEach((c, ci) => {
-      d.text({ x: anchorX(x, c.w, pad, c.align), y }, cells[ci]!, fs, c.align);
-      x += c.w;
-    });
+    cellNodes(t, d, rowMid(2 + i), roomCells(r, text));
     if (i > 0) d.rule({ x: x0, y: y0 + rowH * (2 + i) }, { x: x0 + w, y: y0 + rowH * (2 + i) }, true);
   });
 
-  // TOTAL closes the table: the label spans the NO. + NAME columns, the values sit under
-  // AREA and NET AREA. The same numbers as `describe().totals.floor_area_m2` and
+  // TOTAL closes the table: the same numbers as `describe().totals.floor_area_m2` and
   // `.net_floor_area_m2`.
   d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
-  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
-  const totals = [t.total_m2, t.net_total_m2];
-  totals.forEach((m2, k) => {
-    const col = t.cols[AREA_COL + k]!;
-    d.text(
-      { x: anchorX(colLeft(t, AREA_COL + k), col.w, pad, col.align), y: totalTop + rowH / 2 },
-      areaCell(m2),
-      fs,
-      col.align,
-      { weight: BOLD },
-    );
-  });
+  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
 }
 
 /**
@@ -1612,31 +1642,15 @@ function groupedScheduleNodes(
   text: SheetText,
   out: SceneNode[],
 ): void {
-  const d = drawer(theme, sizes, out);
-  const areaCell = cellOf(text);
+  const d = opened(t, drawer(theme, sizes, out));
   const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
 
   const rowTop = (i: number): number => y0 + rowH * i;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
 
   // Rows 0/1: the merged caption and the column headings (identical to the flat table).
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: rowTop(1) }, { x: x0 + w, y: rowTop(1) });
-  let cx = x0;
-  for (const c of t.cols) {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    cx += c.w;
-  }
+  cellNodes(t, d, rowMid(1));
   d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
-
-  const areaCol = t.cols[AREA_COL]!;
-  const areaX = anchorX(colLeft(t, AREA_COL), areaCol.w, pad, areaCol.align);
-  const netCol = t.cols[AREA_COL + 1]!;
-  const netX = anchorX(colLeft(t, AREA_COL + 1), netCol.w, pad, netCol.align);
 
   // One block per group: heading, its rows, its subtotal.
   let row = 2;
@@ -1651,12 +1665,7 @@ function groupedScheduleNodes(
     for (let i = 0; i < g.count; i++) {
       const r = t.rows[firstRow + i]!;
       if (i > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) }, true);
-      const cells = [r.no, r.name, areaCell(r.area_m2), areaCell(r.net_area_m2)];
-      let x = x0;
-      t.cols.forEach((c, ci) => {
-        d.text({ x: anchorX(x, c.w, pad, c.align), y: rowMid(row) }, cells[ci]!, fs, c.align);
-        x += c.w;
-      });
+      cellNodes(t, d, rowMid(row), roomCells(r, text));
       row++;
     }
     firstRow += g.count;
@@ -1671,9 +1680,8 @@ function groupedScheduleNodes(
     });
 
     d.rule({ x: x0, y: dataBottom }, { x: x0 + w, y: dataBottom }, true);
-    d.text({ x: x0 + pad, y: rowMid(row) }, text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
-    d.text({ x: areaX, y: rowMid(row) }, areaCell(g.subtotal_m2), fs, areaCol.align, { weight: BOLD, muted: true });
-    d.text({ x: netX, y: rowMid(row) }, areaCell(g.net_subtotal_m2), fs, netCol.align, { weight: BOLD, muted: true });
+    const sums = [g.subtotal_m2, g.net_subtotal_m2];
+    totalNodes(t, d, text, "subtotal", rowMid(row), sums, { weight: BOLD, muted: true });
     row++;
   }
 
@@ -1681,9 +1689,7 @@ function groupedScheduleNodes(
   // `.net_floor_area_m2`, including floor shared between different groups.
   const totalTop = y0 + h - rowH;
   d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
-  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
-  d.text({ x: areaX, y: totalTop + rowH / 2 }, areaCell(t.total_m2), fs, areaCol.align, { weight: BOLD });
-  d.text({ x: netX, y: totalTop + rowH / 2 }, areaCell(t.net_total_m2), fs, netCol.align, { weight: BOLD });
+  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
 }
 
 /**
@@ -1729,11 +1735,8 @@ function legendNodes(
   out: SceneNode[],
   themes: SwatchThemes,
 ): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad, swatchW } = t;
-  d.frame(x0, y0, w, h);
-  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, w, rowH, fs, pad, swatchW } = t;
 
   t.entries.forEach((e, i) => {
     const top = y0 + rowH * (1 + i);
@@ -1864,12 +1867,9 @@ function legendNodes(
  * At most `13 + 6 × rows` primitives — the drawing budget's count.
  */
 function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = drawer(theme, sizes, out);
+  const d = opened(t, drawer(theme, sizes, out));
   const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
   let cx = x0;
   t.cols.forEach((c, i) => {
     d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
@@ -1881,12 +1881,7 @@ function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes,
   });
   d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
   t.rows.forEach((r, i) => {
-    const cells = [r.tag, r.rooms, r.width, r.type, r.hand];
-    let x = x0;
-    t.cols.forEach((c, ci) => {
-      d.text({ x: anchorX(x, c.w, pad, c.align), y: rowMid(2 + i) }, cells[ci]!, fs, c.align);
-      x += c.w;
-    });
+    cellNodes(t, d, rowMid(2 + i), [r.tag, r.rooms, r.width, r.type, r.hand]);
     if (i > 0) d.rule({ x: x0, y: y0 + rowH * (2 + i) }, { x: x0 + w, y: y0 + rowH * (2 + i) }, true);
   });
 }
@@ -1904,23 +1899,17 @@ function outdoorTableNodes(
   text: SheetText,
   out: SceneNode[],
 ): void {
-  const d = drawer(theme, sizes, out);
+  const d = opened(t, drawer(theme, sizes, out));
   const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
   const rowTop = (i: number): number => y0 + rowH * i;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: rowTop(1) }, { x: x0 + w, y: rowTop(1) });
   const lefts: number[] = [];
   let cx = x0;
   for (const c of t.cols) {
     lefts.push(cx);
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
     cx += c.w;
   }
+  cellNodes(t, d, rowMid(1));
   for (let i = 1; i < lefts.length; i++) d.rule({ x: lefts[i]!, y: rowTop(1) }, { x: lefts[i]!, y: rowTop(2) }, true);
   d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
 
@@ -1937,9 +1926,7 @@ function outdoorTableNodes(
     const dataTop = rowTop(row);
     b.cells.forEach((cells, i) => {
       if (i > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) }, true);
-      t.cols.forEach((c, ci) => {
-        d.text({ x: anchorX(lefts[ci]!, c.w, pad, c.align), y: rowMid(row) }, cells[ci]!, fs, c.align);
-      });
+      cellNodes(t, d, rowMid(row), cells);
       row++;
     });
     const dataBottom = rowTop(row);
@@ -1967,11 +1954,8 @@ function outdoorTableNodes(
 /** The NOTES table's primitives: frame, caption, a rule, then each line's number and text.
  *  At most `3 + 2 × lines`. */
 function notesNodes(t: NotesTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad, noW } = t;
-  d.frame(x0, y0, w, h);
-  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, rowH, fs, pad, noW } = t;
   t.lines.forEach((l, i) => {
     const y = y0 + rowH * (1.5 + i);
     if (l.no !== "") d.text({ x: x0 + noW - pad, y }, l.no, fs, "end");

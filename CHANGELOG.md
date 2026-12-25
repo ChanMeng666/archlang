@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
+Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_TITLE_OVERFLOW` on a long Chinese, Japanese or Korean title and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
 
 ### Added
 
@@ -51,6 +51,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- Chinese, Japanese and Korean text keeps to its place in the sheet tables, and a title-block value too long for its row is reported (card RM9.556). Such a character was counted at 0.62 of the width it draws. A room's name covered the door width in the DOOR & WINDOW SCHEDULE and the area in the ROOM SCHEDULE; it is now cut with `...`, as is a long name in the OUTDOOR SCHEDULE, a zone's heading and a name in the `woflv` table. NOTES lines wrap inside their column, so a long note can take more lines. `W_TITLE_OVERFLOW` now warns past about 16 such characters, not 25: `--strict` can fail where it passed, and `finish` shortens a plan's name to fit. A sheet in Latin letters is drawn as before.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
