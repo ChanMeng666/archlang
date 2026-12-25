@@ -37,6 +37,8 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/carried-roof.ts",
     "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
+    "src/describe/opt-in-facts.ts",
+    "src/describe/analysis-meter.ts",
     "src/analyze/symmetry.ts",
     "src/analyze/syntax.ts",
     "src/analyze/quantities.ts",
@@ -71,7 +73,6 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
   const DESCRIBE_ONLY = [
     "src/describe.ts",
     "src/describe/adjacency.ts",
-    "src/describe/analysis-meter.ts",
     "src/describe/fabric.ts",
     "src/describe/rooms.ts",
     "src/analyze/gross-area.ts",
