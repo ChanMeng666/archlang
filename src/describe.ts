@@ -860,7 +860,7 @@ function summarizeStorey(
   // and on a storey a shaft reaches and no door from the ground does, the rooms the shafts land
   // in are where a person arrives (PS0.3: `reachable` is then the answer `W_ROOM_UNREACHABLE`
   // reads). A plan with neither has the graph it always had, byte for byte.
-  const inputs = entranceInputs(ir, roomRects, upperStorey);
+  const inputs = entranceInputs(ir, roomRects, upperStorey, notWayIn);
   const doorGraph = buildDoorAccessGraph(
     roomEls,
     doorEls,
@@ -871,20 +871,22 @@ function summarizeStorey(
     outdoorsOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
+  // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532).
+  const throughGraph = notWayIn.size > 0 ? arrivalAccess(doorGraph, { ...inputs, notWayIn: undefined }) : arrivalGraph;
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
   const counted =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
           // Walked through, not from: one node per balcony (RM1.3b, `storeyWalkEdges`).
-          [...storeyWalkEdges(arrivalGraph.edges, ir, false)],
+          [...storeyWalkEdges(throughGraph.edges, ir, false)],
           seeds,
         ).rooms
       : notWayIn.size > 0
         ? accessGraphOf(
             roomEls.map((r) => r.id),
             // A door over a storey below is no start, and a roof deck is walked across (RM9.532).
-            [...storeyWalkEdges(arrivalGraph.edges, ir, true, notWayIn)],
+            [...storeyWalkEdges(throughGraph.edges, ir, true, notWayIn)],
           ).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);

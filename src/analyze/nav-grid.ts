@@ -21,7 +21,6 @@ import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
-import type { LiftSides } from "../lift-sides.js";
 import {
   type ArrivingRun,
   isBlockStair,
@@ -135,6 +134,8 @@ function distPointToRect(px: number, py: number, r: BBox): number {
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
 export interface NavCache {
   grid?: NavGrid | null;
+  /** The sides each lift is entered on, which that grid was built with ({@link liftSidesAmong}). */
+  lifts?: ReadonlyMap<string, RectEdge[]>;
   /** The rooms' floors on that grid ({@link roomFloors}). */
   floors?: { roomCells: number[][]; seed: Point[]; poles: Point[][] };
 }
@@ -1220,7 +1221,7 @@ function buildGrid(
    *  outside its arrival edge(s), where a person steps off. Empty otherwise. */
   arrivals: readonly ShaftArrival[] = [],
   /** The sides each lift is entered on ({@link liftSidesAmong}). */
-  lifts?: ReadonlyMap<string, LiftSides>,
+  lifts?: ReadonlyMap<string, RectEdge[]>,
 ): NavGrid | null {
   const rects = rooms.map((r) => roomBox(r));
   const ex = navExtent(rooms);
@@ -1690,7 +1691,8 @@ export function buildNav(
     }))
     .filter((c) => c.at !== undefined);
 
-  const lifts = liftSidesAmong(verticals, { rooms, walls, connectors: [...doors, ...openings], voids });
+  const lifts = cache?.lifts ?? liftSidesAmong(verticals, { rooms, walls, connectors: [...doors, ...openings], voids });
+  if (cache) cache.lifts = lifts;
   let built: NavGrid | null;
   if (cache && cache.grid !== undefined) built = cache.grid;
   else {

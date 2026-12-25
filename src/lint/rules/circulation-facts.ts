@@ -178,12 +178,13 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
   return model;
 }
 
-/** The doors from outside that open onto an `outdoor balcony`: no way in from the ground. */
-function balconyDoors(ctx: LintContext): ReadonlySet<string> {
+/** The doors from outside that are no way in from the ground: onto an `outdoor balcony`, or over the roof of a
+ *  storey below (`BuildingContext.roofDoors`). */
+function offGroundDoors(ctx: LintContext): ReadonlySet<string> {
   const rects = new Map(ctx.rooms.map((r) => [r.id, roomBox(r)]));
   return new Set(
     entranceWays(ctx.access(), entranceInputs(ctx.ir, rects))
-      .filter((w) => w.balcony)
+      .filter((w) => w.balcony || ctx.building.roofDoors?.has(w.doorId))
       .map((w) => w.doorId),
   );
 }
@@ -199,9 +200,9 @@ function ownDoorRooms(ctx: LintContext): ReadonlyMap<string, string[]> {
   const keep = ctx.walkWays();
   const out = new Map<string, string[]>();
   if (keep === null) return out;
-  const balcony = balconyDoors(ctx);
+  const offGround = offGroundDoors(ctx);
   for (const e of ctx.access().edges) {
-    if (!ctx.access().entrances.includes(e.doorId) || keep.has(e.doorId) || balcony.has(e.doorId)) continue;
+    if (!ctx.access().entrances.includes(e.doorId) || keep.has(e.doorId) || offGround.has(e.doorId)) continue;
     const room = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
     out.set(room, [...(out.get(room) ?? []), ...edgeIds(e)]);
   }
@@ -271,20 +272,21 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
   const dropped = ctx.access().entrances.filter((id) => !keep.has(id));
   const edgeOf = new Map(ctx.access().edges.map((e) => [e.doorId, e]));
   if (dropped.length === 0) return [];
+  const offGround = offGroundDoors(ctx);
+  const roof = dropped.filter((id) => ctx.building.roofDoors?.has(id));
   const why =
     fact.basis === "street"
       ? "the hinged door on the `site` street side"
       : fact.basis === "entry-room"
         ? "the door into the entry, hall or circulation space"
-        : "the only door from outside, garage and balcony doors aside";
+        : `the only door from outside, garage and balcony doors aside${roof.length > 0 ? ", and doors over the storey below" : ""}`;
   const roomOf = (id: string): string | undefined => {
     const e = edgeOf.get(id);
     return e ? (e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]) : undefined;
   };
-  const onBalcony = balconyDoors(ctx);
-  const bal = dropped.filter((id) => onBalcony.has(id));
-  const lost = dropped.filter((id) => !onBalcony.has(id) && unreached.has(roomOf(id) ?? ""));
-  const kept = dropped.filter((id) => !onBalcony.has(id) && !lost.includes(id));
+  const bal = dropped.filter((id) => offGround.has(id) && !roof.includes(id));
+  const lost = dropped.filter((id) => !offGround.has(id) && unreached.has(roomOf(id) ?? ""));
+  const kept = dropped.filter((id) => !offGround.has(id) && !lost.includes(id));
   const named = (id: string): string => wayName(id, ctx);
   const list = (ids: readonly string[]) => ids.map(named).join(", ");
   const parts = [`Measured from the main entrance ${named(fact.door)} (${why}).`];
@@ -298,6 +300,8 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
     );
   if (bal.length > 0)
     parts.push(`${list(bal)} ${bal.length === 1 ? "opens" : "open"} onto a balcony, which is no way in.`);
+  if (roof.length > 0)
+    parts.push(`${list(roof)} ${roof.length === 1 ? "opens" : "open"} over the storey below, which is no way in.`);
   return [parts.join(" ")];
 }
 
