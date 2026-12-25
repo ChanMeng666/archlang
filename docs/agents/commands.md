@@ -70,13 +70,10 @@ job map is `ci.yml` itself: its header and each job's comment.
   `before`'s push run green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
   legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. A records
   run re-reads the run of its direct `before` when it ends and fails if that run has been re-run and is
-  red or still running, or if GitHub cannot answer. It does not follow a chain of records runs back to
-  the last full run: a full run re-run to red after a records run leaned on it is seen by that re-run's
-  own red result (`main-red.yml` opens or updates its issue for any push run that concludes `failure`,
-  and the next green push run closes it) and by nightly's `full-matrix`, not by later records runs.
+  red or still running, or if GitHub cannot answer; it follows no longer chain (`ci.yml` header).
   Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 18, Node 20 and Windows report green with a job-summary line and run nothing on an
-  ordinary PR. The owner accepted the trade-off: the platform legs run on every unproven code push to
+  ordinary PR, but its changed test files that start a process or delete files run on Windows (`windows-early`). The owner accepted the trade-off: the platform legs run on every unproven code push to
   `main`, on train and release PRs and in nightly's `full-matrix`; a records push runs Node 22 only, covered by the
   portable-path check (`test/no-control-bytes.test.ts`, in every Node 22 run), the release guard and
   nightly. A break only on those legs appears after the merge, and law 2 below does not hold for them on
@@ -112,7 +109,8 @@ job map is `ci.yml` itself: its header and each job's comment.
   caches); `nightly.yml` (prod smoke, audit, gitleaks over full history, `full-matrix`, report-only
   coverage and mutants, advisory `digest:engines` and `community-canary`, the `@prod` e2e subset,
   and `report`, the pinned issue's single writer); `deploy.yml` (both sites after a green push run, the docs site only once npm has
-  the core version); `main-red.yml` (a red run on `main` → one pinned issue); `release.yml` (a `v*`
+  the core version); `main-red.yml` (a red run on `main` → one pinned issue, closed by a green one); `new-guards.yml`
+  (a read-only guard new to `main` runs on every open PR and comments if red); `release.yml` (a `v*`
   tag); `publish-openvsx.yml` (the same tag; a dispatch on it retries). The `eval-*.yml` workflows are manual
   and owner-only; never dispatch `eval-l2.yml`.
 
