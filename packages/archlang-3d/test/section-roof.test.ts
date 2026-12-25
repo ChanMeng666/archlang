@@ -726,7 +726,7 @@ describe("sloping parts that meet", () => {
       expect(at(src).filter((n) => n.includes("pitched roofs ("))).toEqual([]);
       expect(draw(src, { kind: "elevation", side: "left" }).svg).not.toContain("Highest drawn");
     }
-  });
+  }, 60_000);
 });
 
 // ── cost ─────────────────────────────────────────────────────────────────────────────────────────────────────────

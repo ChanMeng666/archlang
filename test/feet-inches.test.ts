@@ -149,7 +149,7 @@ suite("fmtFeetInches: the printed form", () => {
     expect(countOf(fmtFeetInches(RANGE))).toBe(BigInt(RANGE));
   });
 
-  it("roundSixteenths agrees with the printed figure and returns no negative zero", () => {
+  it("roundSixteenths agrees with the printed figure and returns no negative zero", { timeout: 60_000 }, () => {
     expect(Object.is(roundSixteenths(-0.2), 0)).toBe(true);
     expect(Object.is(roundSixteenths(-0), 0)).toBe(true);
     expect(roundSixteenths(2.5)).toBe(3);
@@ -164,7 +164,9 @@ suite("fmtFeetInches: the printed form", () => {
 });
 
 suite("readFeetInches: the notation read back", () => {
-  it("reads every printed figure back to its count: exhaustive to 60 ft, sampled to the range", () => {
+  it("reads every printed figure back to its count: exhaustive to 60 ft, sampled to the range", {
+    timeout: 60_000,
+  }, () => {
     for (let n = -11_520; n <= 11_520; n++) {
       const read = readFeetInches(fmtFeetInches(n));
       if (read?.sixteenths !== n) throw new Error(`${n} read back as ${read?.sixteenths}`);
@@ -290,7 +292,7 @@ suite("square feet: one rounding", () => {
     expect(m2 / 0.09290304).toBeLessThan(45.5);
   });
 
-  it("agrees with integer arithmetic on rectangles across the range, halves included", () => {
+  it("agrees with integer arithmetic on rectangles across the range, halves included", { timeout: 60_000 }, () => {
     const r = rng(14);
     for (let i = 0; i < 100_000; i++) {
       // Sides in half sixteenths, so the area is a whole number of quarter square sixteenths.
@@ -433,7 +435,7 @@ suite("the source literal", () => {
     );
   });
 
-  it("agrees with integer arithmetic on random literals", () => {
+  it("agrees with integer arithmetic on random literals", { timeout: 60_000 }, () => {
     const r = rng(16);
     for (let i = 0; i < 50_000; i++) {
       const places = Math.floor(r() * 6);

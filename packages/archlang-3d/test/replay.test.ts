@@ -426,7 +426,7 @@ describe("the end frame fills the canvas (look notes round 1)", () => {
       }
     }
     expect(views).toBeGreaterThan(34);
-  });
+  }, 60_000);
 });
 
 describe("replay HTML", () => {

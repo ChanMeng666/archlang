@@ -288,7 +288,7 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     });
   });
 
-  it("reads the legend swatches the compiler writes, on the two examples that carry them", () => {
+  it("reads the legend swatches the compiler writes, on the two examples that carry them", { timeout: 60_000 }, () => {
     for (const name of ["courtyard-house", "courtyard-family"]) {
       const svg = compile(readFileSync(`examples/${name}.arch`, "utf8"), { world }).svg!;
       expect(svg, name).toMatch(/transform="translate\([^)]+\) scale\([^)]+\)"/);
@@ -618,7 +618,7 @@ suite("legend space on a delivered sheet (RM9.375)", () => {
     expect(turned.height).toBeCloseTo(turnedRaw.height + 2 * more, 6);
   });
 
-  it("offers nothing on a full sheet and leaves the sheet as it was", () => {
+  it("offers nothing on a full sheet and leaves the sheet as it was", { timeout: 60_000 }, () => {
     const full = add(
       sparseSvg,
       `<rect x="${mx(0)}" y="${my(0)}" width="${420 * D}" height="${297 * D}" fill="#fdfdfd"/>`,

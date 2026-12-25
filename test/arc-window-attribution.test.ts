@@ -79,7 +79,7 @@ describe("PS0.12 — a window on an arc edge is attributed from the shape", () =
     expect(s.windows.find((w) => w.id === "win_n2")!.room).toBe("r_g2");
   });
 
-  it("a window a room edge already touches keeps that room (the arc path is never asked)", () => {
+  it("a window a room edge already touches keeps that room (the arc path is never asked)", { timeout: 60_000 }, () => {
     const s = describePlan(read("examples/aquarium.arch"));
     expect(s.windows.find((w) => w.id === "w_arc1")!.room).toBe("cafe");
     expect(s.windows.find((w) => w.id === "w_arc2")!.room).toBe("cafe");

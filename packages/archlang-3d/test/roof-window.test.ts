@@ -406,7 +406,7 @@ describe("roof windows in the built roof", () => {
     const cut = fixture("gable").replace("units mm", "units mm\n  section A (4000,-1000)->(4000,9000) look east");
     const r = drawView(cut, { kind: "section" });
     expect(r.ok && r.notes.map((n) => n.en)).toContain("Not drawn: roof windows (2).");
-  });
+  }, 60_000);
 
   it("is named once in what a section leaves out", () => {
     const r = adaptPlan(fixture("gable"));

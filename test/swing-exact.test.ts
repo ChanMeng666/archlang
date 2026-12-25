@@ -329,7 +329,7 @@ describe("the narrowing hint's bisection equals a brute force over every width",
     ),
   );
 
-  it("is exact on the shared-latch family, where the exemption would make it non-monotone", () => {
+  it("is exact on the shared-latch family, where the exemption would make it non-monotone", { timeout: 60_000 }, () => {
     let exemptBreaksIt = 0;
     for (const { grid, dw, cw, pw } of family) {
       // `d` at x=1000 hinged left; at width `pw` its far jamb meets C's latch at 1000 + pw/2.

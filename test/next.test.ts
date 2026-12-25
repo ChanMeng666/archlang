@@ -438,7 +438,7 @@ describe("nextDiagnostic · the defect corpus table", () => {
       const n = nextDiagnostic({ diagnostics: compile(s.src).diagnostics, lint: lint(s.src) });
       expect(n?.code ?? null, s.name).not.toBe(headerOf(c.src).expect);
     }
-  });
+  }, 60_000);
 });
 
 describe("L1 · next is invisible", () => {

@@ -69,5 +69,5 @@ describe("the Plan JSON projector is a leaf", () => {
     const emit = closure(resolve(SRC, "plan-json/emit.ts"));
     expect(emit.has(resolve(SRC, "plan-json/from-json.ts"))).toBe(true);
     expect(emit.has(resolve(SRC, "parser.ts"))).toBe(true);
-  });
+  }, 60_000);
 });

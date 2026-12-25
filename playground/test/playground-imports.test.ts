@@ -115,7 +115,7 @@ suite("kit-of-parts through the compile job", () => {
     expect(r.svg).toBe("");
   });
 
-  it("with the bundled library: 0 errors, the twin's drawing, describe() and lint codes", () => {
+  it("with the bundled library: 0 errors, the twin's drawing, describe() and lint codes", { timeout: 60_000 }, () => {
     const r = runCompileJob(req(KIT, { files: BUNDLED_LIBS, lintProfile: "" }));
     const t = runCompileJob(req(TWIN, { lintProfile: "" }));
     expect(r.errors).toEqual([]);

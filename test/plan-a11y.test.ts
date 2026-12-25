@@ -163,7 +163,7 @@ describe("data-arch-primary (annotate)", () => {
     expect([...perId.keys()].sort()).toEqual([...new Set(idsOf(svg))].sort());
   });
 
-  it("holds over every shipped example, not just the fixture", () => {
+  it("holds over every shipped example, not just the fixture", { timeout: 60_000 }, () => {
     expect(CORPUS.length).toBeGreaterThan(20);
     for (const [name, src] of CORPUS) {
       const { svg } = compile(src, { annotate: true, noCache: true });

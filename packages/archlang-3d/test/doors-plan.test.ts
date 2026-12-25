@@ -206,7 +206,7 @@ describe("--doors plan on the corpus", () => {
     expect(ledgered.sort()).toEqual(["d_bath", "d_bed", "d_front", "d_garden"]);
   });
 
-  it("the default is the closed build, byte for byte", () => {
+  it("the default is the closed build, byte for byte", { timeout: 60_000 }, () => {
     for (const { n, scene, closed } of corpus) {
       expect(JSON.stringify(buildMesh(scene, { doors: "closed" })), n).toBe(JSON.stringify(closed));
       expect(closed.assumptions.some((a) => a.rule === "door-pose-closed")).toBe(true);

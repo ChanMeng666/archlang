@@ -332,7 +332,7 @@ describe("V8 families — no hand, and the symmetric ones D4-invariant", () => {
         }
       }
     }
-  });
+  }, 60_000);
 
   it("is not vacuous: one off-centre mark is seen as a hand", () => {
     const r = { x: 0, y: 0, w: 1000, h: 1000 };

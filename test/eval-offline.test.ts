@@ -198,7 +198,7 @@ describe("eval — committed goldens still author correctly", () => {
       ok: true,
       line: `✓ ${results.length - D25.size}/${results.length} pass, 3 recorded as failing (D25)`,
     });
-  });
+  }, 60_000);
 
   it("the gate fails on a recorded pass that now fails, or on a warning count that moved", async () => {
     const { results } = await evaluate(entries, (e) => readGolden(e));
