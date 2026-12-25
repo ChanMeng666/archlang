@@ -17,7 +17,8 @@
  */
 
 import type { ComponentDef, PlanNode, Statement } from "./ast.js";
-import { eachExpr, exprChildren, statementBodies } from "./cursor.js";
+import { exprChildren } from "./cursor.js";
+import { eachExpr, statementBodies } from "./cursor-walk.js";
 import type { Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import type { Token } from "./lexer.js";

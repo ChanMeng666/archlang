@@ -14,24 +14,24 @@
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
 import { hasColumnBox } from "../plugin-shape.js";
-import { drawnHobPlate } from "../elements/furniture.js";
-import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
+import { drawnHobPlate } from "../elements/furniture-frame.js";
+import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog-facts.js";
 import {
   area2,
   type ClearWorld,
   clearStrips,
   type DeclaredWorld,
   clipToRect,
-  measureStrip,
-  measureStripToColumns,
   type Strip,
 } from "../furniture-relation.js";
+import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
 import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
-import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, rectsOverlap } from "../geometry/rect.js";
+import { doorLandingRect } from "../geometry/door-rects.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
 import { type RVertical, verticalRect } from "../vertical.js";

@@ -9,23 +9,17 @@
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
-import {
-  backCandidateEdges,
-  backedEdgeList,
-  backEdgeForRotate,
-  frontClearanceRect,
-  isAgainstWall,
-  rectInRoomBox,
-  rectOf,
-  rotateForBackEdge,
-  type RectEdge,
-  wallBackedEdges,
-} from "../../analyze.js";
+import { backCandidateEdges, backEdgeForRotate, rectOf, rotateForBackEdge, type RectEdge } from "../../analyze.js";
+import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
+import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { type ColumnPart, intoColumn } from "../../analyze/column-parts.js";
+import type { ColumnPart } from "../../analyze/column-parts.js";
+import { intoColumn } from "../../analyze/column-inside.js";
 import { chargeSteps, elementSite } from "../../expr.js";
-import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
+import { doorLandingRect } from "../../geometry/door-rects.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
@@ -33,18 +27,16 @@ import type { RColumn, RFurniture } from "../../ir.js";
 import { hasColumnBox } from "../../plugin-shape.js";
 import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
-import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
+import { fixesFrom } from "../../fix-producers.js";
+import { fixtureRotateFix } from "../../lint-fix-producers.js";
+import { CATALOG_CATEGORIES, defaultFootprint, isUnderlay, orientationMatters } from "../../fixtures-catalog.js";
 import {
-  CATALOG_CATEGORIES,
   collidesInPlan,
-  defaultFootprint,
   drawsAlready,
   backsOntoWall,
   frontClearanceMm,
-  isUnderlay,
-  orientationMatters,
   requiresWall,
-} from "../../fixtures-catalog.js";
+} from "../../fixtures-catalog-facts.js";
 import type { LintContext, LintRule } from "../context.js";
 import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
 import {

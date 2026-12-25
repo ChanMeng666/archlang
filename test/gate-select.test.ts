@@ -1144,6 +1144,7 @@ describe("planTests: what the gate runs for a change set", () => {
       ])
         expect(fixTexts([f]), f).toEqual([[FIX_TEXTS, `the error catalogue changed (${f})`]]);
       expect(guards(["src/fix-producers.ts"])).toEqual([FIX_TEXTS]);
+      expect(guards(["src/lint-fix-producers.ts"])).toEqual([FIX_TEXTS]);
       expect(whys(["src/fix-producers.ts"])).toEqual([[FIX_TEXTS, "the fix producers changed (src/fix-producers.ts)"]]);
     }, 30_000);
 

@@ -12,13 +12,13 @@ import {
   type ClearWorld,
   clearStrips,
   clearWorldOf,
-  measureStripWithNext,
   type Obstacle,
   polygonStandoff,
   rectPoly,
   swingStandoff,
   wallBody,
 } from "../src/furniture-relation.js";
+import { measureStripWithNext } from "../src/furniture-strips.js";
 import { compile, lintWithCoverage } from "../src/index.js";
 import type { RDoor, RFurniture } from "../src/ir.js";
 import { buildLintContext, type LintRule } from "../src/lint/context.js";

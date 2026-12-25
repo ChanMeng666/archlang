@@ -62,7 +62,7 @@ import type { EdgeLoop } from "../geometry/band.js";
 import { pointInPolygon, polygonSignedArea2, rectRing } from "../geometry/polygon.js";
 import type { RRoom, RVoid, RWall, ResolvedPlan } from "../ir.js";
 import { fmt2 } from "../num-format.js";
-import { joinWallSet } from "../wall-lowering.js";
+import { joinWallSet } from "../wall-join.js";
 import { drawStorey } from "../draw-meter.js";
 import type { Point3 } from "./camera.js";
 
