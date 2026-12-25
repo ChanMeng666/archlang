@@ -76,7 +76,7 @@ export function buildVerticalReport(
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
   const connections = verticalConnections(inputs);
   if (connections.length === 0) return undefined;
-  const { grounded, roomReach } = ground ?? buildingGround(inputs, tol);
+  const { grounded, roomReach, notWayIn } = ground ?? buildingGround(inputs, tol);
   const reach = verticalReach(inputs, grounded, roomReach);
   const arrivals = arrivalRuns(inputs, grounded, roomReach);
   return {
@@ -86,7 +86,7 @@ export function buildVerticalReport(
     arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, reach.arrivalRooms),
     fromBelow: levelsEnteredFromBelow(inputs, connections, (n) => {
       const l = levels.find((x) => x.level === n);
-      return l ? storeyHasEntranceCandidate(l.ir, tol) : false;
+      return l ? storeyHasEntranceCandidate(l.ir, tol, notWayIn(n)) : false;
     }),
   };
 }

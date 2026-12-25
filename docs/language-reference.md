@@ -2960,7 +2960,8 @@ of furniture — you cannot walk over a lift shaft — **except** that the body-
 lifted outside its entry edge(s), so the landing you cross to reach the flight stays
 walkable. A stair has one entry edge (the arrow's tail, so it moves with `dir`), an
 escalator has both narrow ends (you step on at one and off at the other), a lift car is
-entered from its south edge.
+entered from its south edge, or, with no floor in front of that, from the opposite side, else from
+whichever of the other two has some ([how it is read](analysis.md#vertical-circulation--the-building-graph-v121)).
 
 **Vertical identity.** In a plan made of [`level` blocks](#levels--a-multi-storey-building-v121),
 a run carrying the **same id on two storeys is one shaft**. That single rule buys three

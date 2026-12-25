@@ -21,6 +21,8 @@ import { boardedFlight, isBlockStair, runAxis, verticalRect as rect } from "../.
 import { blockDiffers } from "../block-stair-match.js";
 import { mm } from "../measure.js";
 import type { LintContext, LintRule } from "../context.js";
+import { capFirst } from "../../naming.js";
+import { stairName } from "./stairs.js";
 
 export const stairUnmatched: LintRule = {
   name: "stair-unmatched",
@@ -49,6 +51,49 @@ export const stairUnmatched: LintRule = {
         })}${(building.storeyCount ?? 1) > 1 && ir.level !== undefined ? ` on level ${ir.level}` : ""} appears on only one storey, so it connects nothing.`,
         hints: [
           `Draw the matching run with the same id \`${v.id}\` on the storey above or below (each storey declares its own \`dir\`).`,
+        ],
+      });
+    }
+    return out;
+  },
+};
+
+/**
+ * `W_STAIR_DIR_MISMATCH` (product roadmap RM9.533): a stair whose next stop up stands on a storey above, and which this
+ * storey draws `dir down`. The climb between the two is then drawn from neither: the storey it climbs from is the one
+ * that writes `up`, and the checks of that climb (`W_STAIR_TOO_STEEP`, `W_STAIR_RISER_TOO_HIGH`, `W_STAIR_NO_VOID`) read
+ * only such a stop, so the plan read as sound with all three off. Reported on the lower stop, the one to rewrite.
+ *
+ * An escalator is left out: a pair of them is drawn one up and one down, and a machine that carries people down is
+ * `down` on both storeys. So is a storey that draws another run of the id `up`, and a next stop that is no stair
+ * (`W_SHAFT_FOOTPRINT_MISMATCH` reports that one).
+ */
+export const stairDirMismatch: LintRule = {
+  name: "stair-dir-mismatch",
+  family: "vertical",
+  layer: "validity",
+  stage: "rooms",
+  codes: ["W_STAIR_DIR_MISMATCH"],
+  check(ctx: LintContext): Diagnostic[] {
+    const { verticals, building, at, skip } = ctx;
+    if (!building.multiStorey) {
+      if (verticals.length > 0) skip("single-storey");
+      return [];
+    }
+    const climbs = new Set(verticals.flatMap((v) => (v.kind === "stair" && v.dir === "up" ? [v.id] : [])));
+    const out: Diagnostic[] = [];
+    for (const v of verticals) {
+      if (v.kind !== "stair" || v.dir !== "down" || climbs.has(v.id)) continue;
+      const above = building.shaftNeighbours?.get(v.id)?.above;
+      if (above?.run.kind !== "stair") continue;
+      climbs.add(v.id); // one finding for an id drawn twice
+      out.push({
+        severity: "warning",
+        code: "W_STAIR_DIR_MISMATCH",
+        ...at(v),
+        message: `${capFirst(stairName(v, ctx))} is drawn \`dir down\`, but its next stop is above it, on level ${above.level}: no storey draws the climb between the two, so nothing checks how steep it is or that the floor above opens over it.`,
+        hints: [
+          `Write \`dir up\` on \`${v.id}\` on level ${ctx.ir.level}, the storey this climb starts from; the top storey of a stair is the one that writes \`dir down\`.`,
         ],
       });
     }

@@ -226,6 +226,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_DOOR_CLEARANCE`](#w_door_clearance) | warning | Door is narrower than the minimum clear width. |
 | [`W_DOOR_NEAR_CORNER`](#w_door_near_corner) | warning | A door leaves less wall between its jamb and a corner than the wall is thick. |
 | [`W_DOOR_OFF_WALL`](#w_door_off_wall) | warning | Door does not lie on any wall. |
+| [`W_DOOR_ONTO_VOID`](#w_door_onto_void) | warning | A door or cased opening leads straight onto a void in the same floor. |
 | [`W_DRAWING_OVERFLOW`](#w_drawing_overflow) | warning | The whole drawing does not fit the declared paper, though the building, if the plan has one, does. |
 | [`W_DUP_ACC_METADATA`](#w_dup_acc_metadata) | warning | Duplicate `accTitle`/`accDescr`. |
 | [`W_EMPTY_PLAN`](#w_empty_plan) | warning | Empty plan. |
@@ -303,12 +304,13 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently overrides its value. |
 | [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A bare word in `set <kind>(…)` was taken as text and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
-| [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under the roof of a storey below with too little headroom at its head. |
+| [`W_STAIR_DIR_MISMATCH`](#w_stair_dir_mismatch) | warning | A stair is drawn `dir down` on the storey it climbs from. |
+| [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under a roof with too little headroom at its head. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
 | [`W_STAIR_NO_LANDING`](#w_stair_no_landing) | warning | A flight has no landing at its foot or head, or a landing between two flights is too short. |
 | [`W_STAIR_NO_TRANSFER`](#w_stair_no_transfer) | warning | No path connects the top of one straight stair to the foot of the next. |
 | [`W_STAIR_NO_VOID`](#w_stair_no_void) | warning | The floor of a storey covers the head of a flight that climbs to it from the storey below. |
-| [`W_STAIR_PAST_ROOF`](#w_stair_past_roof) | warning | A stair, or the void over it, runs past the line where the roof of a storey below meets the floor. |
+| [`W_STAIR_PAST_ROOF`](#w_stair_past_roof) | warning | A stair, or the void over it, runs past the line where the roof over it meets the floor. |
 | [`W_STAIR_RISER_TOO_HIGH`](#w_stair_riser_too_high) | warning | A stair's drawn treads climb its storey on risers that are too high. |
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
@@ -4300,6 +4302,42 @@ door on w1 at 3000 width 900   # fixed: clear of the corner
 door at (9999,9999) width 900   # warning: not on a wall
 ```
 
+## W_DOOR_ONTO_VOID
+
+*warning* — A door or cased opening leads straight onto a void in the same floor.
+
+**Cause.** On one side of the wall, the strip of floor in front of a door or cased `opening`, as wide as the opening and 300 mm deep from the wall's face, lies on a `void` of the same storey, all of it or some of it (50 mm or more each way). There is no floor there to step onto, although `describe()` counts the room behind as reached: reachability is read from the doors, not from the floor. A void that begins 300 mm or more from the wall is not reported. A `void` that a stair, lift or escalator of the storey stands in is its own opening, so there the strip counts only where it is 300 mm or more from that run; a door beside a flight is for `W_STAIR_SIDE_ENTRY` and `W_STAIR_NO_LANDING`. A `rail` along the void does not clear it: the door then opens onto a railing. The 300 mm, about one tread, is this programme's figure, not a code's, as is the 50 mm. A wall that stands in the strip is not read.
+
+**Fix.** Move the door or opening to where there is floor on both sides of the wall, or draw the `void` so that it leaves a landing in front of it. To look into the space below without walking there, draw a `window`. There is no machine-applicable fix: which of the two is misplaced is the author's to say.
+
+```arch static
+plan "P" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Study"
+  room id=b at (4000,0) size 4000x5000 label "Gallery"
+  door id=front on a.left at center width 900
+  door id=d on p at 2500 width 900
+  void id=v at (4050,1000) size 3000x3000   # lint: `d` opens onto the hole
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,5000) }
+  room id=a at (0,0) size 4000x5000 label "Study"
+  room id=b at (4000,0) size 4000x5000 label "Gallery"
+  door id=front on a.left at center width 900
+  door id=d on p at 2500 width 900
+  void id=v at (5200,1000) size 2500x3000   # fixed: 1150 mm of floor in front of `d`
+}
+```
+
 ## W_DRAWING_OVERFLOW
 
 *warning* — The whole drawing does not fit the declared paper, though the building, if the plan has one, does.
@@ -4422,9 +4460,9 @@ furniture sofa at (1200,500) size 1800x900   # fixed: the exit's approach is cle
 
 *warning* — An exterior door opens over a lower storey's footprint while its storey has another way in.
 
-**Cause.** On a multi-storey plan, a door or cased `opening` to the outside opens over a lower storey's footprint when the point just outside it (one wall thickness off the wall at its centre) lies on one of that storey's rooms, or inside its closed exterior wall rings read even-odd (a courtyard is a hole; a curved ring is not read), edges included, and its own storey draws no `outdoor` surface there. Such a door stops being a way in only when its storey still has another arrival: a door from the ground that opens over no footprint, or a stair, lift or escalator from a storey grounded by such a door. This warning names it then: the storey is walked from its other arrivals, so a room reached only through this door is `W_ROOM_UNREACHABLE`. Where the door is the storey's only arrival it keeps the role it always had (a bridge, an upper flat with no stair) and is not reported. The plan states no ground level, so the footprint may be a roof or the part of a lower storey that reaches further into a hill: if that is a roof, nobody arrives through the door. A connector whose outward side cannot be told (a room on both sides, or on neither) is not reported.
+**Cause.** On a multi-storey plan, a door or cased `opening` to the outside opens over a lower storey's footprint when the point just outside it (one wall thickness off the wall at its centre) lies on one of that storey's rooms, or inside its closed exterior wall rings read even-odd (a courtyard is a hole; a curved ring is not read), edges included, and its own storey draws no `outdoor` surface there. A door onto an `outdoor deck` on that roof is read the same but not reported. Such a deck is ground instead when it writes `steps`, touches a ground surface, or has another door onto it that opens over no footprint. Such a door stops being a way in only when its storey still has another arrival: a door from the ground that opens over no footprint, or a stair, lift or escalator from a storey grounded by such a door. This warning names it then: the storey is walked from its other arrivals, so a room reached only through this door is `W_ROOM_UNREACHABLE`. Where the door is the storey's only arrival it keeps the role it always had (a bridge, an upper flat with no stair) and is not reported. The plan states no ground level, so the footprint may be a roof or the part of a lower storey that reaches further into a hill: if that is a roof, nobody arrives through the door. A connector whose outward side cannot be told (a room on both sides, or on neither) is not reported.
 
-**Fix.** Draw a deck or balcony there if it is a roof, or the ground (`outdoor paving`, `lawn`) if the site meets this storey there; or make it a window.
+**Fix.** Draw a deck or balcony there if it is a roof, or the ground (`outdoor paving`, `lawn`) if the site meets this storey there; or make it a window. A deck that stands on the ground, not on the roof, writes `steps` or touches such a surface.
 
 ```arch static
 plan "P" {
@@ -5836,13 +5874,33 @@ level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }
 level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: one footprint
 ```
 
+## W_STAIR_DIR_MISMATCH
+
+*warning* — A stair is drawn `dir down` on the storey it climbs from.
+
+**Cause.** The same `id` on two `level` blocks is one stair, and each storey writes its own `dir`: `up` on the storey the climb starts from, `down` where it ends. Here the storey writes `dir down` although the next stop of that id is on a storey above, so no storey draws the climb between the two. The drawing then has an arrow the wrong way, and the checks of the climb do not run, as they read the `dir up` run: how steep it is (`W_STAIR_TOO_STEEP`), its risers (`W_STAIR_RISER_TOO_HIGH`) and whether the floor above opens over it (`W_STAIR_NO_VOID`). They may report the stair once it is corrected. An `escalator` is not judged: one that carries people down is `down` on both storeys. Nor is a storey that draws another run of the same id `up`.
+
+**Fix.** Write `dir up` on the run of the storey the climb starts from, and `dir down` only on the storey where it ends. On a storey in the middle, where the stair goes on up, that is `dir up`. There is no machine-applicable fix: which way a run goes is the author's to say.
+
+```arch static
+level 1 "G" { stair id=s at (0,0) size 900x2600 dir down }   # lint: the next stop is above, on level 2
+level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }
+```
+
+**Fixed.**
+
+```arch static
+level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }   # fixed: the climb starts here
+level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }
+```
+
 ## W_STAIR_HEADROOM_LOW
 
-*warning* — A stair arrives under the roof of a storey below with too little headroom at its head.
+*warning* — A stair arrives under a roof with too little headroom at its head.
 
-**Cause.** A storey with no roof of its own over the stair stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and where the stair arrives on it, along the edge where its top step meets the floor across the flight's width, the height from that floor up to the roof is less than `stairHeadroomMm` (default 2000 mm, Approved Document K (2013) 1.11 and Diagram 1.3; 2032 mm in `us-residential-advisory`, IRC (2021) R311.7.2). The height is read on the carried roof `describe --facts stairs` prints as `under_roof`, but judged before the cap that fact puts on it: the rule warns only when the roof itself is below the limit at the head, and then gives the capped headroom there, in hundredths of a millimetre and always as a figure under the limit (or only as less than the limit, where no hundredth says it truly), while the fact gives it to 0.001 mm. A storey above whose slab leaves less clear height than the roof does is the clear-height rules' to report, not this one's: under a roof 2553.20 mm over the head, an attic 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Where the roof declares no lining above the floor it is read to the roof's outer surface: the clear height is less by the roof's build-up, so a figure under the limit is under it for certain, and one over it says nothing, so nothing is said. A lining that does not reach above the floor is read instead of the outer surface once it is raised above it. A stair that goes past the line where the roof meets the floor is `W_STAIR_PAST_ROOF` instead. Approved Document K (2013) 1.13 and Diagram 1.4 accept less for a loft conversion of a dwelling where there is no room for the full height; set `stairHeadroomMm` to the figure that applies. `null` turns the rule off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: the command line takes only the one its `--profile` gives. Where the roof is below the limit everywhere inside the wall centrelines, the message says so with its greatest height there, as no move under it helps. The hint offers a move or turn only if the roof can clear the full width of the top step with every flight and landing under the roof and between the inside wall faces, the landing at each end included where one lies along the slope. The stair can move within a larger `void`. The headroom over the flight on the storey it climbs from is not read here. **Why:** a person climbing the stair walks into the roof at its head.
+**Cause.** The stair arrives under a `roof overhang` with planes: its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and along the edge where its top step meets the floor across the flight's width, the height from that floor up to the roof is less than `stairHeadroomMm` (default 2000 mm, Approved Document K (2013) 1.11 and Diagram 1.3; 2032 mm in `us-residential-advisory`, IRC (2021) R311.7.2). The height is read on the carried roof `describe --facts stairs` prints as `under_roof`, but judged before the cap that fact puts on it: the rule warns only when the roof itself is below the limit at the head, and then gives the capped headroom there, in hundredths of a millimetre and always as a figure under the limit (or only as less than the limit, where no hundredth says it truly), while the fact gives it to 0.001 mm. A storey above whose slab leaves less clear height than the roof does is the clear-height rules' to report, not this one's: under a roof 2553.20 mm over the head, an attic 2100 mm high under a 220 mm slab reads 1880 mm in `under_roof`, and no warning is given. Where the roof declares no lining above the floor it is read to the roof's outer surface: the clear height is less by the roof's build-up, so a figure under the limit is under it for certain, and one over it says nothing, so nothing is said. A lining that does not reach above the floor is read instead of the outer surface once it is raised above it. A stair that goes past the line where the roof meets the floor is `W_STAIR_PAST_ROOF` instead. Approved Document K (2013) 1.13 and Diagram 1.4 accept less for a loft conversion of a dwelling where there is no room for the full height; set `stairHeadroomMm` to the figure that applies. `null` turns the rule off. Only a library call sets another figure, `lint(source, { ruleset: { stairHeadroomMm: 1800 } })`: the command line takes only the one its `--profile` gives. Where the roof is below the limit everywhere inside the wall centrelines, the message says so with its greatest height there, as no move under it helps. The hint offers a move or turn only if the roof can clear the full width of the top step with every flight and landing under the roof and between the inside wall faces, the landing at each end included where one lies along the slope. The stair can move within a larger `void`. The headroom over the flight on the storey it climbs from is not read here. **Why:** a person climbing the stair walks into the roof at its head.
 
-**Fix.** Move the stair on every storey it is drawn on. If the hint suggests a turn, run the top step along the slope's level lines. Keep all flights and landings between the inside wall faces under the roof, with enough height across the top step and floor past each end for its landings. Move or resize the void if needed. Where neither move nor turn fits, raise the surface the message names, by the clauses its hint gives: the roof by its `pitch` or `eaves`; a declared lining by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`, of which one alone may not be enough. A lining below the floor is read only once it is raised above it. Or give the upper `level` its own `roof` over the stair. There is no machine fix.
+**Fix.** Move the stair on every storey it is drawn on. If the hint suggests a turn, run the top step along the slope's level lines. Keep all flights and landings between the inside wall faces under the roof, with enough height across the top step and floor past each end for its landings. Move or resize the void if needed. Where neither move nor turn fits, raise the surface the message names, by the clauses its hint gives: the roof by its `pitch` or `eaves`; a declared lining by its `ceiling`, its `slope` (the roof's `pitch` where it writes none) and its `flat`, of which one alone may not be enough. A lining below the floor is read only once it is raised above it. Or, under the roof of a storey below, give the upper `level` its own `roof` over the stair. There is no machine fix.
 
 ```arch static
 level 1 "Upper" height 2600 {
@@ -6002,9 +6060,9 @@ level 2 "First" {
 
 ## W_STAIR_PAST_ROOF
 
-*warning* — A stair, or the void over it, runs past the line where the roof of a storey below meets the floor.
+*warning* — A stair, or the void over it, runs past the line where the roof over it meets the floor.
 
-**Cause.** A storey with no roof of its own over the stair stands under the roof of a storey below (a `roof overhang` with planes, each storey between writing its `height`), and the stair that arrives on it, or the `void` over it on that storey, goes more than 1 mm past the line where that roof comes down to the floor: the line `describe --facts headroom` reads, on the same carried roof. `W_ROOM_PAST_ROOF` reads that line too, and where a wing's roof runs into the main one both read the higher of the two. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line there is no headroom at all, so a stair and its void give one warning, which names every line, the stretch it runs along, how far past it they go (`past_mm` in `under_roof`) and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs of the storeys below stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). Nor is one under a roof with no planes (an eaves outline) that keeps the roof below from it (`roof-outline`). **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
+**Cause.** The stair arrives under a `roof overhang` with planes: its storey's own or, where that storey has no roof over the stair, that of a storey below (each storey between writing its `height`), and the stair, or the `void` over it on the storey where it arrives, goes more than 1 mm past the line where that roof comes down to the floor: the line `describe --facts headroom` reads, on the same carried roof. `W_ROOM_PAST_ROOF` reads that line too, and where a wing's roof runs into the main one both read the higher of the two. A stair arrives on a storey when the stop of its id on the nearest storey below is `dir up`, or, with none, when it is drawn `dir down` there. Past that line there is no headroom at all, so a stair and its void give one warning, which names every line, the stretch it runs along, how far past it they go (`past_mm` in `under_roof`) and the storey the roof is written on; `W_STAIR_HEADROOM_LOW` is then not given as well. The surface is the declared lining where it rises above the floor, otherwise the roof's outer planes, and then the finished ceiling meets the floor further in still. A stair two roofs stand over, or one some of which no single roof covers, is not judged: the coverage report names it (`stair-roof-unclear`). Nor is one under a roof with no planes (an eaves outline) that keeps the roof below from it (`roof-outline`). **Why:** past that line the roof is under the floor, so the top of the stair and the hole for it stand in or outside the roof.
 
 **Fix.** Move the stair and its void, on every storey it is drawn on, to where the roof is above the floor, or give the upper `level` its own `roof` over the stair: a storey's own roof is read first. There is no machine fix: where a stair goes moves the rooms around it.
 

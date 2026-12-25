@@ -126,10 +126,11 @@ export interface BuildingContext {
    *  fewer than two storeys. */
   grounded?: boolean;
   /** The ids of THIS storey's doors and cased openings to the outside that open onto the roof of
-   *  a storey below, each with the level whose roof it is (`buildingGround`,
-   *  `W_EXTERIOR_DOOR_ONTO_ROOF`). Absent on a plan of fewer
-   *  than two storeys. */
+   *  a storey below, or onto a deck on it, and so are no way in, each with the level whose roof it is
+   *  (`buildingGround().notWayIn`). Absent on a plan of fewer than two storeys. */
   roofDoors?: ReadonlyMap<string, number>;
+  /** Those of {@link roofDoors} with no deck drawn outside (`W_EXTERIOR_DOOR_ONTO_ROOF`). */
+  bareRoofDoors?: ReadonlyMap<string, number>;
   /**
    * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
    * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
@@ -138,6 +139,8 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
+  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. */
+  stairRoofs?: () => StairRoofs | StepStop | undefined;
   /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
    *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
   underRoofs?: readonly ResolvedPlan[];
@@ -153,7 +156,14 @@ export interface BuildingContext {
 export type RoofReader = (
   levels: readonly ResolvedLevel[],
   plan?: PlanSteps,
-) => (i: number) => RoofsAbove | StepStop | undefined;
+) => {
+  (i: number): RoofsAbove | StepStop | undefined;
+  /** {@link BuildingContext.stairRoofs}; without it a storey's stairs are read under the roofs below alone. */
+  stairs?: (i: number) => StairRoofs | StepStop | undefined;
+};
+
+/** What the stair rule reads of the roofs over a storey. */
+export type StairRoofs = Pick<RoofsAbove, "levelOf" | "stairs">;
 
 /** What `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read of the roofs carried onto a storey. */
 export interface FloorUnderRoofs {
@@ -447,7 +457,7 @@ export function buildLintContext(
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
-      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true);
+      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);
       const fact = mainEntranceOf(access(), inp);
       waysMemo = { fact, keep: walkWays(access(), inp, fact), arrive: arrivalWays(access(), inp) };
     }

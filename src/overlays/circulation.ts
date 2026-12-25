@@ -16,7 +16,8 @@ import { arrivalAccess, entranceInputs } from "../analyze/arrival-ways.js";
 import { computeCirculationOverlay } from "../analyze/circulation-overlay.js";
 import { walkSolids } from "../analyze/column-parts.js";
 import { walkedFromShafts } from "../analyze/shaft-walk.js";
-import { type ArrivingRun, verticalsOf } from "../vertical.js";
+import type { StoreyArrivals } from "../analyze/building-arrivals.js";
+import { verticalsOf } from "../vertical.js";
 import type { Point } from "../ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../ir.js";
 import type { Paint, RenderSizes, SceneNode } from "../scene.js";
@@ -27,9 +28,9 @@ export function circulationOverlayNodes(
   ir: ResolvedPlan,
   theme: Theme,
   sizes: RenderSizes,
-  /** The runs this storey is reached by (`arrivalRuns`, `src/vertical.ts`): non-empty only on a
+  /** What the building says of this storey's ways in ({@link StoreyArrivals}): its runs are given only on a
    *  storey a shaft reaches and no door from the ground does. Append-only. */
-  arrivals: readonly ArrivingRun[] = [],
+  { runs: arrivals, notWayIn }: StoreyArrivals = { runs: [] },
 ): SceneNode[] {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
@@ -51,7 +52,7 @@ export function circulationOverlayNodes(
   const access = walkedFromShafts(
     arrivalAccess(
       buildDoorAccessGraph(rooms, doors, DEFAULT_TOL, undefined, openings, openRunsOf(ir, DEFAULT_TOL), outdoorsOf(ir)),
-      entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)]))),
+      entranceInputs(ir, new Map(rooms.map((r) => [r.id, roomBox(r)])), false, notWayIn),
     ),
     arrivals,
     rooms,
