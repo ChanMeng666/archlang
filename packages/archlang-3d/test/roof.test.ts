@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, timeline, validateScene3D } from "../src/index.js";
 import { checkNaming, openEdges, readGlbNodes, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { takesWallLines, wallOutline, withFaces } from "../src/replay/wall-lines.js";
-import { MAX_UNION_EDGES } from "../src/mesh/build.js";
+import { MAX_UNION_EDGES, PARTIAL_ROOF } from "../src/mesh/build.js";
 import { prism } from "../src/mesh/extrude.js";
 import { SolidSink } from "../src/mesh/solids.js";
 import { WORLD } from "./corpus.js";
@@ -490,15 +490,45 @@ describe("a long outline beside a pitched roof (card RM9.280)", () => {
       roof polygon ${saw(n)}
       roof polygon (0,4000) (20000,4000) (20000,${4000 + depth}) (0,${4000 + depth}) rise up pitch 20 eaves 2600
     }`).mesh;
-  const flat = (m: Mesh3D) => m.nodes.some((n) => n.key === "L1/roof:roof");
+  /** What the assumed flat roof was laid on. The slab alone would not tell: a room mostly bare gets one of its own. */
+  const laid = (m: Mesh3D) => rules(m, "roof-default-footprint").map((a) => a.value);
 
   it("reads the same cover on either side of the limit, and 2000 points well within the time", () => {
-    // Each covers some 45 % of the walls' outline and the slope the rest, 500 mm of it under both: together over half,
-    // or, with a slope of 700 mm, the sum over half and the union not.
-    for (const n of [MAX_UNION_EDGES - 10, MAX_UNION_EDGES + 10, 2000]) {
-      expect(flat(house(n, 5000)), String(n)).toBe(flat(house(40, 5000)));
-      expect(flat(house(n, 900)), String(n)).toBe(flat(house(40, 900)));
+    // The saw covers some 43 % of the walls' outline. With a slope of 5000 mm the two cover nearly all of it; with one
+    // of 900 mm, 500 mm of it over the saw's strip too, the sum is over half and the union is not.
+    for (const n of [40, MAX_UNION_EDGES - 10, MAX_UNION_EDGES + 10, 2000]) {
+      expect(laid(house(n, 5000)), String(n)).toEqual([]);
+      expect(laid(house(n, 900)), String(n)).toEqual([PARTIAL_ROOF]);
     }
+  }, 30_000);
+
+  const SQUARE = `height 2600
+    wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,20000) (0,20000) close }
+    roof polygon (0,21000) (3000,21000) (3000,23000) (0,23000) rise up pitch 30 eaves 2600`;
+  /** `k` strips `w` wide each way over the square. */
+  const weave = (k: number, w: number): string =>
+    Array.from({ length: k }, (_, i) => {
+      const [a, b] = [Math.round((i * 20000) / k) + 20, Math.round((i * 20000) / k) + 20 + w];
+      return `roof polygon (${a},0) (${b},0) (${b},20000) (${a},20000)
+        roof polygon (0,${a}) (20000,${a}) (20000,${b}) (0,${b})`;
+    }).join("\n");
+
+  it("a house with no room keeps its flat roof where outlines that cross or lie on one another add up to over half", () => {
+    // 33 strips each way cover 45 % and add up to 52 %.
+    const crossed = built(`plan "Weave" { units mm ${SQUARE}\n${weave(33, 160)} }`).mesh;
+    expect(laid(crossed)).toEqual(["wall footprint"]);
+    // One outline of 1500 points written twice: 30 %, and 60 % in the sum.
+    const comb = Array.from({ length: 1497 }, (_, i) => `(${Math.round((20000 * (i + 1)) / 1498)},${i % 2 ? 90 : 0})`);
+    const twice = `roof polygon (0,0) ${comb.join(" ")} (20000,6000) (0,6000)\n`.repeat(2);
+    expect(laid(built(`plan "Twice" { units mm ${SQUARE}\n${twice} }`).mesh)).toEqual(["wall footprint"]);
+  }, 30_000);
+
+  it("says so where the cut costs more than the allowance", () => {
+    const m = built(`plan "Weave" { units mm ${SQUARE}\n${weave(150, 36)} }`).mesh;
+    expect(rules(m, "roof-cover-unresolved").map((a) => [a.id, a.field, a.value])).toEqual([
+      ["L1", "footprint_beside", { reason: "exceeds the geometry budget" }],
+    ]);
+    expect(laid(m)).toEqual([]);
   }, 30_000);
 });
 

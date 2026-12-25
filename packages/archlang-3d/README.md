@@ -70,6 +70,7 @@ npx archlang3d check plan.glb --json
 
 `build` runs its checks before it writes, and writes nothing when one fails. They hold the GLB to the
 plan: its nodes are the ones built from the plan, each named for its element (`wall:<id>`, `door:<id>`,
+a part as `door:<id>:casing`; a `:`, `/`, `%` or space of the id as `%3A` and so on, the id itself in the facts),
 under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
@@ -80,7 +81,7 @@ use `--storey all` for the whole building. A number outside the range exits 3 wi
 Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
 in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
 the storey under `view` and gives counts and bounds for the exported nodes: walls, floors, doors, windows, furniture,
-columns, stairs, ground surfaces (`outdoor`) and fences, a railing among the fences. Input levels, warnings
+columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground of a terrain) and fences, a railing among the fences. Input levels, warnings
 and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
@@ -154,7 +155,8 @@ When at least one roof has planes and the roofs together cover less than half th
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
-`roof-beside-rooms-unresolved` says where the preview could not tell.
+`roof-beside-rooms-unresolved` says where the preview could not tell of a room, and `roof-cover-unresolved` where it
+could not tell of the footprint: it then counts as covered.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
 `height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover

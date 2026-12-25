@@ -4,10 +4,12 @@
 
 ### Added
 
-- `build --json` counts each storey's ground surfaces (`outdoor`) and fences (`fence`, a balcony's or a void's railing
+- `build --json` counts each storey's ground surfaces (`outdoor`, not the bare ground of a `site { terrain }`) and fences (`fence`, a balcony's or a void's railing
   among them) beside its walls and rooms (card RM8.3b).
-- Where two roofs of one storey lie one over the other, a wall or a column follows the one written first. Where its top
-  goes up through the other one, the list of assumptions now says so (`top-through-lower-roof`, card RM9.280).
+- Where two pitched roofs of one storey lie one over the other, a wall or a column follows the one written first (of
+  two `roof polygon`s that share a wall, the higher). Where its top goes up through the other one, the list of
+  assumptions now says so (`top-through-lower-roof`, card RM9.280). It does not for a flat `roof polygon`, nor in every
+  case where a pitched `roof polygon` that covers whole rooms lies there too.
 
 ### Fixed
 
@@ -16,13 +18,14 @@
   node in the GLB (`opening:a|b%3Aopen:lining`); `extras.archlang.id` keeps the id as it is. No other name changes.
 - Two doorways of one wall whose casings would meet on the pier between them share one leg as wide as the pier, where
   it is at least one casing wide (card RM8.6c). Both legs were left out there. Each doorway builds the half on its own
-  side, and the list of assumptions says so (`door-casing-shared`).
+  side, and the list of assumptions says so, with the half's width (`door-casing-shared`).
 - A window centred on the line between two rooms, or one wall thickness from the edge of a room, has its sill and its
   board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
 - A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over,
-  ends on a newel (card RM8.6c).
-- A flat roof outline of many points beside a pitched roof no longer slows the build: 800 points took 5 s and now
-  take 0.2 s (card RM9.280).
+  ends on a newel (card RM8.6c). Where a stretch has room for one newel alone, no rail runs past it.
+- A flat roof outline of many points beside a pitched roof no longer slows the build: the whole mesh of a house under
+  an outline of 800 points took 6 s and now takes 0.1 s (card RM9.280). Where so many edges cannot be read, the list of
+  assumptions says so (`roof-cover-unresolved`), and no flat roof is assumed for the house as a whole.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

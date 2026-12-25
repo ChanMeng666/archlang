@@ -451,7 +451,18 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
   }
   const rings = roofs.map((r) => r.ring);
   const whole = footprint.reduce((s, f) => s + planArea([{ outer: f }]), 0);
-  const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
+  const share = coversShare(footprint, rings, whole * ROOF_COVERS);
+  // Not told: taken for covered, as a room whose cut does not resolve is, and the ledger says so.
+  if (share.covers === undefined)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "footprint_beside",
+      value: { reason: share.reason },
+      provenance: "derived",
+      rule: "roof-cover-unresolved",
+    });
+  const coverFootprint = share.covers === false;
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
   if (beside) return { gaps: beside.gaps, coverFootprint, beside };
@@ -459,18 +470,22 @@ function flatRoofPlan(lv: Level, roofs: readonly Overhead[], ledger: Assumption[
 }
 
 /**
- * The most edges of roof outlines `areaUnder` is asked with (card RM9.280): it cuts by every edge's whole line, so
- * its cells grow with their square (800 edges of a saw-tooth outline took over 2 s, 256 some 0.2 s).
+ * The most edges of roof outlines that `coversShare` asks `areaUnder` with (card RM9.280): it cuts by every edge's
+ * whole line, so its cells grow with their square (`areaUnder` alone, 800 edges of a saw-tooth outline: 2.2 s; 256
+ * some 0.2 s).
  */
 export const MAX_UNION_EDGES = 256;
-/** The most a longer outline's cut may take, the square of all the corners in it: a roof's own allowance (`RoofCuts`). */
-export const MAX_UNION_WORK = 8_000_000;
 
 /**
  * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
- * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
+ * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it. Longer
+ * outlines are cut along their own edges, out of one `SlabCuts`. `undefined` where that does not tell.
  */
-function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: number): boolean {
+function coversShare(
+  footprint: readonly Pt[][],
+  rings: readonly Pt[][],
+  least: number,
+): { covers: boolean } | { covers?: undefined; reason: string } {
   const [most, sum] = rings.reduce(
     ([m, n], ring) => {
       const area = footprint.reduce((s, f) => s + overlapArea({ outer: f }, { outer: ring }), 0);
@@ -479,24 +494,19 @@ function coversShare(footprint: readonly Pt[][], rings: readonly Pt[][], least: 
     [0, 0],
   );
   const margin = least * 1e-6;
-  if (most > least + margin) return true;
-  if (sum < least - margin) return false;
-  const edges = rings.reduce((n, r) => n + r.length, 0);
-  if (edges <= MAX_UNION_EDGES) return footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least;
-  // A long outline is cut along its own edges alone. Past the limit, where the outlines cross more than twice an edge,
-  // or where the pieces do not add up, the sum stands: the rooms those roofs leave bare are still asked for one by one (`besidePlanes`).
+  if (most > least + margin) return { covers: true };
+  if (sum < least - margin) return { covers: false };
+  if (rings.reduce((n, r) => n + r.length, 0) <= MAX_UNION_EDGES)
+    return { covers: footprint.reduce((s, f) => s + areaUnder({ outer: f }, rings), 0) >= least };
+  const cuts = new SlabCuts();
+  const outlines = rings.map((outer) => ({ outer }));
   let under = 0;
   for (const outer of footprint) {
-    if ((edges + outer.length) ** 2 > MAX_UNION_WORK) return true;
-    const cut = cutUnder(
-      { outer },
-      rings.map((ring) => ({ outer: ring })),
-      "roof-opening",
-    );
-    if (!cut) return true;
+    const cut = cuts.cut({ outer }, outlines, "roof");
+    if (!cut) return { reason: cuts.refused ? "exceeds the geometry budget" : "a cut does not resolve" };
     under += planArea(cut.under);
   }
-  return under >= least;
+  return { covers: under >= least };
 }
 
 export const OUTLINED_ROOF = "uncovered rooms above a lower outline and exposed wall footprint";
@@ -1720,7 +1730,11 @@ function levelNodes(
       rule: "top-follows-roof",
     });
   };
-  /** Two roofs of one storey one over the other: a top follows the first written, up through a lower one (RM9.280). */
+  /**
+   * Two pitched roofs of one storey one over the other: a top follows the first written (of two polygons that share a
+   * wall, the higher) up through a lower one (RM9.280). Not told: a flat roof, which has no planes to follow, and a
+   * lower roof that `shapers` leaves out, where a polygon that covers the rooms of the storey is there too.
+   */
   const throughLedger = (kind: "wall" | "column", id: string, built: readonly FollowedSolid[]): void => {
     const lower = new Set(built.flatMap((b) => [...(b.through ?? [])]));
     if (lower.size > 0)
