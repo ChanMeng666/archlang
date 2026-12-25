@@ -275,7 +275,7 @@ const BASELINE: [string, string][] = [
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 473d24ba; with the cut back at the opening's own point it returns).
-    "bf6fe941ba27930877539ab0022e6fa23aaa19b58b97579112e69c7f61c5cebd",
+    "a3e1005888352a5e83bd57258b1995454fcd5c398da7ab1ba2a1a68d14b3418c", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was bf6fe941)
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:corner-window]",

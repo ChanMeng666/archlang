@@ -28,7 +28,7 @@ import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
-  "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
+  "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
   "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
   "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
   "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",

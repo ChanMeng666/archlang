@@ -38,7 +38,7 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "examples/aquarium.arch",
-    "d8653a513b8197602503725d8a607b8eacc1bdf6860d3b19402b1b9bb3b52965",
+    "13c2b00514d66592e6abbc715d171b51aee4a3e1287105c75e49a68257df767f", // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
     "407c70afa15120acc29751a41035945494205309ad41a764481fbcecfd1eb8de",
   ],
   [
@@ -122,7 +122,7 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/hillside-villa.arch",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
-    "e738f4c9b7030d95a835be1456dc29bfc1c6630fd77c67df6a5d76d022dcc737",
+    "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6", // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     "de2f94661c32f5e39b01aae855defc58c425544f44ab391645ea6d8820edbd3b",
   ],

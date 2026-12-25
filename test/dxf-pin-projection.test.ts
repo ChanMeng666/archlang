@@ -67,11 +67,11 @@ const BEFORE = {
   // RM9.299: fridge redrawn (was 4cc31ae7)
   remodelDxfFlat: "2782a3f3f4c7e102b219d4533af99c1c64249ce06d881eb278c223ef81f9dede",
   // RM9.299: fridge redrawn (was 90e952c9)
-  bayDxf: "4038ac3c915d69208c87baa19de8dc01fda2ac9e2bf0503318c669244fc854c9",
+  bayDxf: "7ddf9fd0cce8674230a17b67333374e28fee6c840e5260156edc4de3646e1e9c", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4038ac3c)
   arc: [
     "416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9",
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
-    "b80888ef8f3a419ea4f7dd7801c155e17a39797a817749a9a6f35525261db2ca",
+    "01bbd7d292bc395597a3a7ccf75317911a6c68395a9f0006650d5f4d554dcdcd", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
     "bf0c0532b3ca6519cadb74ca3451f40853d13c894a0adde99d52ca491097f569",
   ],
@@ -105,12 +105,12 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       // RM9.299: fridge redrawn (was 694adcf0)
       "d1255672b912a3ec40d5386dc4a1cc11093c7e706e2b17beafad80b62d0b8242",
       // RM9.299: fridge redrawn (was 34709126)
-      "9e3a9e8401a9ade289d3eff2624a0421ac4c84356f9e11c4e57b16eb44d5c89d",
+      "6159e0dec8332638f30f7e95bede908f19ae5c03601c1cdc9338d65c94123047", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 9e3a9e84)
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
       "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
-      "6beaef2ff28a3f3b885c6cf16a8a5a6673b1f787ba0d71538c0ba484142b82b5",
+      "f5dfc27e36e7d509a0303f37a6e25d3419a8d5bf65671135443f7154e3699f58", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
       "3d5461ede0645e95c96ae23d23e731051cae3b88e0dd6567f479f04d943e7c20",
     ]);
@@ -130,12 +130,12 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     // RM9.299: fridge redrawn (was eef4badc)
     expect(sha256(original({ ...scene }))).toBe("3c2a8cb2c0d5224b15bf3ff7aac23c5149a0db32139c2c96235be34d354453c5");
     // RM9.299: fridge redrawn (was dc5e751f)
-    expect(sha256(original(bay))).toBe("1a6936e0569d473d8ee59716b21fe5f88c99eded49b49e1a28cc7bd9f41934ec");
+    expect(sha256(original(bay))).toBe("3f88149a8f7740cf839bc0e9b26ec943bb77a7522ccefb016cc32cddefcd1e80"); // RM9.520: the opening on the bay moves 22 mm onto its arc (was 1a6936e0)
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
-      "fd4e7282ce54abca2841666e57c98bf3fbd0c9df31028622fe458f880c8252d4",
+      "f699b5a8ae4b88b01f99915ad78c3ac786e6de2ef1e1b2d3a1d70a834fc65cd9", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
       "ed11b716c7f458816d7956e5d8e0c6eeab995eb0967377ced197468cc2c2f276",
     ]);
@@ -155,7 +155,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     );
     expect(sha256(withoutAreaBasis(toDxf(bay), OLD_NOTE))).toBe(
       // RM9.299: fridge redrawn (was 6d9f136e)
-      "4270cf582b4c935167580978400509dbc9d051ab27082233608a12e9d11bf9bc",
+      "1146d109a236d9292355aa0cd4f3bca231c83a98fd397bd16855cb795b0bea5a", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4270cf58)
     );
   });
 
@@ -164,7 +164,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
-      "4f7e26890d8908ac60ccc18407be6fd31022711793863b97fd44b30527018338",
+      "6d458ef44e535c454f54f55971ebbe44ad0c3847378e0bb27c802975b65855b8", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
       "3ed1c9ef525162741f7615044430bb47aa544c25398f956692afb1b0304121e5",
     ]);
