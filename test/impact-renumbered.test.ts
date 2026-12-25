@@ -227,3 +227,107 @@ suite("the automatic id of a roof with a new outline (RM9.470)", () => {
     expect(r.id_deltas).toMatchObject([{ before: "roof_1", status: "undecided" }]);
   });
 });
+
+suite("doors, windows and cased openings with no `id=` (RM9.509)", () => {
+  const hosts = [
+    ground,
+    "wall id=n exterior thickness 200 { (0,0) (12000,0) }",
+    "wall id=s exterior thickness 200 { (0,5000) (12000,5000) }",
+  ];
+  const cut = (x: number, { id = "", width = 900, wall = "n", kind = "door" } = {}) =>
+    `${kind} ${id && `id=${id} `}on ${wall} at ${x} width ${width}`;
+  const src = (...lines: string[]) => plan(...hosts, ...lines);
+  const rows = (a: string, b: string) => {
+    const r = impact(a, b);
+    expect(r.ok).toBe(true);
+    return (r.other_storeys?.[0] ?? r).changed.map((c) => [c.id, c.change, c.detail, c.by_number ?? false]);
+  };
+
+  it.each(["door", "window", "opening"])(
+    "a %s put in, taken out or written in another order is told by its place",
+    (k) => {
+      const at = (...xs: number[]) => src(...xs.map((x) => cut(x, { kind: k })));
+      expect(rows(at(4000, 8000), at(2000, 4000, 8000))).toEqual([[`${k}_1`, "added", "added", false]]);
+      expect(rows(at(2000, 4000, 8000), at(4000, 8000))).toEqual([[`${k}_1`, "removed", "removed", false]]);
+      expect(rows(at(4000, 8000), at(8000, 4000))).toEqual([]);
+    },
+  );
+  it.each(["rotate 90", "mirror x", "mirror y"])("in a part placed with %s, each instance by itself", (how) => {
+    const part = (...xs: number[]) =>
+      plan(
+        `component c() { ${[...hosts, ...xs.map((x) => cut(x))].join("\n")} }`,
+        `place c() as u at (20000,20000) ${how}`,
+        "place c() as v at (60000,20000)",
+      );
+    expect(rows(part(4000, 8000), part(2000, 4000, 8000))).toEqual([
+      ["u.door_1", "added", "added", false],
+      ["v.door_1", "added", "added", false],
+    ]);
+  });
+  it("on another storey as on the lowest", () => {
+    const up = (...xs: number[]) =>
+      plan(`level 1 { ${hosts.join("\n")} }`, `level 2 { ${[...hosts, ...xs.map((x) => cut(x))].join("\n")} }`);
+    expect(rows(up(4000, 8000), up(2000, 4000, 8000))).toEqual([["door_1", "added", "added", false]]);
+  });
+  it("a row names the wall and rooms of the door it is about, not of the one with its number", () => {
+    // Read by number, `door_1` was re-hosted from s to n and `door_2` from n to s.
+    const [a, b] = [cut(4000, { wall: "s" }), cut(8000, { width: 1000 })];
+    expect(rows(src(a, b), src(cut(2000), a, b))).toEqual([["door_1", "added", "added", false]]);
+  });
+  it("an id written on a numbered one, or on the one put in ahead under an old number", () => {
+    expect(rows(src(cut(4000), cut(8000)), src(cut(4000, { id: "e" }), cut(8000)))).toEqual([]);
+    const taken = src(cut(2000, { id: "door_1" }), cut(4000), cut(8000));
+    expect(rows(src(cut(4000), cut(8000)), taken)).toEqual([["door_1", "added", "added", false]]);
+    expect(rows(taken, src(cut(4000), cut(8000)))).toEqual([["door_1", "removed", "removed", false]]);
+  });
+  it("two rows can carry one number: the one that is gone, and the one that has it now", () => {
+    // `door_1` is gone; the 700 one is `door_1` now, on a wall with another name.
+    const other = (id: string) => [ground, `wall id=${id} exterior thickness 200 { (0,0) (12000,0) }`];
+    const a = plan(...other("n"), cut(2000), cut(4000, { width: 700 }));
+    const b = plan(...other("m"), cut(4000, { width: 700, wall: "m" }));
+    expect(rows(a, b).filter((r) => String(r[0]).startsWith("door"))).toEqual([
+      ["door_1", "rehosted", 're-hosted: wall "n" → wall "m"', false],
+      ["door_1", "removed", "removed", false],
+    ]);
+  });
+  it("those left undecided pair in the order written, and say so", () => {
+    // Nothing matched: by number, whether or not the two sides have as many.
+    expect(rows(src(cut(4000), cut(8000)), src(cut(4500), cut(8500)))).toEqual([
+      ["door_1", "moved", "moved 500 mm right", true],
+      ["door_2", "moved", "moved 500 mm right", true],
+    ]);
+    // One edited number is no doubt.
+    expect(rows(src(cut(4000), cut(8000)), src(cut(4000), cut(8500)))).toEqual([
+      ["door_2", "moved", "moved 500 mm right", false],
+    ]);
+  });
+  it("those left beside a matched one pair in the order written, not by number", () => {
+    const [x, y] = [cut(4000), cut(8000)];
+    // Two alike: which is which stays undecided, and `door_1` became `door_3`. By number, `door_3` was gone.
+    expect(impact(src(y, x, x), src(x, x, y)).id_deltas).toMatchObject([
+      { before: "door_1", status: "matched", after: "door_3" },
+      { before: "door_2", status: "undecided" },
+      { before: "door_3", status: "undecided" },
+    ]);
+    expect(rows(src(y, x, x), src(x, x, y))).toEqual([]);
+    // One more put in ahead of the two: the rows of the two say that only an order pairs them.
+    expect(rows(src(x, x, y), src(cut(2000), x, x, y))).toEqual([
+      ["door_1", "moved", "moved 2000 mm left", true],
+      ["door_3", "added", "added", true],
+    ]);
+  });
+  it("a new number of another element's old id leaves the group paired by number", () => {
+    const a = src(cut(4000), cut(8000, { id: "door_2", kind: "window" }));
+    expect(rows(a, src(cut(2000), cut(4000))).every((r) => r[3])).toBe(true);
+  });
+  it("a finding follows its door", () => {
+    const narrow = cut(4000, { width: 300 });
+    const r = impact(src(narrow, cut(8000)), src(cut(2000), narrow, cut(8000)));
+    expect(r.diagnostics.broke.map((d) => d.code)).not.toContain("W_DOOR_CLEARANCE");
+    expect(r.diagnostics.healed.map((d) => d.code)).not.toContain("W_DOOR_CLEARANCE");
+    const gone = impact(src(narrow, cut(8000)), src(cut(8000)));
+    expect(gone.diagnostics.healed).toContainEqual(
+      expect.objectContaining({ code: "W_DOOR_CLEARANCE", element: "door_1" }),
+    );
+  });
+});
