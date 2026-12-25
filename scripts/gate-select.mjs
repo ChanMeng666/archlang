@@ -451,7 +451,7 @@ export const isIndexNowKey = (f) => /^docs-site\/public\/[0-9a-f]{32}\.txt$/.tes
 export function textGuardTrigger(guard, f, ctx) {
   if (guard === FIX_TEXTS) {
     if (isErrorCatalogue(f)) return "the error catalogue";
-    if (f === "src/fix-producers.ts") return "the fix producers";
+    if (f === "src/fix-producers.ts" || f === "src/lint-fix-producers.ts") return "the fix producers";
     const composes = ctx.root === undefined ? undefined : composesFixText(ctx.root, f);
     if (composes) return composes;
     // Its imports are the whole core (`src/index.ts`, `src/lint.ts`): not a trigger of their own.

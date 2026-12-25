@@ -17,7 +17,7 @@
  *
  * Pure, deterministic, zero-dep (rect + wall-segment arithmetic only). It sits
  * below `analyze.ts` — which re-exports it, and whose `isAgainstWall` is now the
- * boolean summary of {@link wallBackedEdges} — so an element module can import it
+ * boolean summary of `wallBackedEdges` — so an element module can import it
  * without a cycle through the registry.
  */
 
@@ -319,24 +319,4 @@ export function innerFaceOfRoomEdge(
           : (s.a.x + s.b.x) / 2 - s.thickness / 2,
   );
   return edge === "top" || edge === "left" ? maxOf(faces) : minOf(faces);
-}
-
-/** {@link backingWallForRoomEdge} for all four edges of `rect` at once. */
-export function wallBackedEdges(
-  rect: BBox,
-  walls: WallLike[],
-  tol: number = FIXTURE_WALL_TOL_MM,
-  segs: readonly WallSegment[] = walls.flatMap((w) => segmentsOfWall(w)),
-): EdgeBacking {
-  return {
-    top: backingWallForRoomEdge(rect, "top", walls, tol, segs),
-    bottom: backingWallForRoomEdge(rect, "bottom", walls, tol, segs),
-    left: backingWallForRoomEdge(rect, "left", walls, tol, segs),
-    right: backingWallForRoomEdge(rect, "right", walls, tol, segs),
-  };
-}
-
-/** The edges of `rect` that have a wall behind them, in {@link RECT_EDGES} order. */
-export function backedEdgeList(backing: EdgeBacking): RectEdge[] {
-  return RECT_EDGES.filter((e) => backing[e] !== null);
 }

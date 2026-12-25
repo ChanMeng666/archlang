@@ -8,10 +8,11 @@
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
-import { pointInRoomBox, rectInRoomBox, rectOf } from "../../analyze.js";
+import { pointInRoomBox, rectOf } from "../../analyze.js";
+import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixtures-glyphs.js";
-import { drawnSeatLanes } from "../../elements/furniture.js";
+import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
+import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";

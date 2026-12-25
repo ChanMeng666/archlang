@@ -62,14 +62,17 @@ import {
   type RectEdge,
   rotateForBackEdge,
 } from "./fixture-orientation.js";
-import { intoColumn, ownAllowance } from "./analyze/column-parts.js";
-import { defaultFootprint, frontClearanceMm } from "./fixtures-catalog.js";
+import { ownAllowance } from "./analyze/column-parts.js";
+import { intoColumn } from "./analyze/column-inside.js";
+import { defaultFootprint } from "./fixtures-catalog.js";
+import { frontClearanceMm } from "./fixtures-catalog-facts.js";
 import { FURNISH_TABLE, type FurnishItem, familyOf, servedBy, servedByPiece } from "./furnish-table.js";
 import { doorLeaves, normal, segmentsOfWall, sub, unit, type WallSegment } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { distToPolygonEdge, pointInPolygon, polygonsOverlap, rectRing } from "./geometry/polygon.js";
 import { roomRing } from "./geometry/room-ring.js";
-import { type BBox, DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, rectsOverlap } from "./geometry/rect.js";
+import { type BBox, rectsOverlap } from "./geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";

@@ -17,8 +17,9 @@
 
 import type { Diagnostic } from "../../diagnostics.js";
 import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
-import { symbolFrame } from "../../elements/fixtures-glyphs.js";
-import { backsOntoWall, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
+import { symbolFrame } from "../../elements/fixture-families.js";
+import { defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
+import { backsOntoWall } from "../../fixtures-catalog-facts.js";
 import { fmt2 } from "../../num-format.js";
 import type { RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";

@@ -4,7 +4,8 @@
  */
 import { describe as suite, expect, it } from "vitest";
 
-import { type ElementDef, registerElement } from "../src/registry.js";
+import type { ElementDef } from "../src/registry.js";
+import { registerElement } from "../src/registry-register.js";
 import { applyFixes, compile, describe, finish, type FixSuggestion, lint } from "../src/index.js";
 
 const one = (...body: string[]): string => `plan "F" {\n  units mm\n  height 2350\n    ${body.join("\n    ")}\n}\n`;
