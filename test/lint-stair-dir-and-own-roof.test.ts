@@ -38,8 +38,8 @@ suite(DIR, () => {
     expect(of(storeys(up, down, down), DIR).map((d) => d.level)).toEqual([2]);
     expect(of(storeys(up, up, down), DIR)).toEqual([]);
     expect(of(storeys(down, "", down), DIR)[0]!.message).toContain("on level 3");
-    // The two drawn the wrong way round.
-    expect(of(storeys(down, up), DIR).map((d) => d.level)).toEqual([1]);
+    // The two drawn the wrong way round: the upper one goes `up` to no storey (RM9.568).
+    expect(of(storeys(down, up), DIR).map((d) => d.level)).toEqual([1, 2]);
   });
 
   it("leaves escalators, lifts, lone runs and one-storey plans alone", () => {

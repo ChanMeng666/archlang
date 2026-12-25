@@ -24,6 +24,7 @@ import {
 import { layOutPlan, NORTH_LETTER, NORTH_R, type PlanExtent, type PlanLaid } from "../drawing/plan-sheet.js";
 import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { INK, MARGIN, TEXT, widthOf } from "../drawing/style.js";
+import { movedTops } from "../mesh/build.js";
 import { type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import type { Storey } from "../scene3d/build.js";
 import { sheetSide } from "../scene3d/roof.js";
@@ -799,6 +800,7 @@ function placeLabels(
  * than {@link HIDE_UM} higher there: the rule `roofPlan` hides by (§ 5), for where an eaves figure may stand.
  */
 function coverOf(scene: Scene3D, budget: PlacementBudget) {
+  const moved = movedTops(scene);
   const surfaces = scene.levels.flatMap((l) => [
     ...l.roofs.flatMap((r, i) =>
       (r.planes ?? []).flatMap((p) => {
@@ -820,7 +822,7 @@ function coverOf(scene: Scene3D, budget: PlacementBudget) {
           level: l.level,
           roof: -1,
           rings: [f.outer, ...(f.holes ?? [])],
-          h: { gx: 0, gy: 0, c: l.elevation + w.height },
+          h: { gx: 0, gy: 0, c: l.elevation + (moved.get(w) ?? w.height) },
         })),
       ),
   ]);

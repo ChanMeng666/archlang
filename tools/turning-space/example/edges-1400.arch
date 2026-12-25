@@ -1,0 +1,38 @@
+# Boundary cases for one ASSUMED diameter, 1400 mm. It is a number picked for this example and comes
+# from no regulation. `edges-1400.arch` and `edges-1600.arch` differ in this line and in `d`.
+plan "Edges 1400" {
+  units mm
+  grid 1
+  let d = 1400
+  # The narrowest corridor whose bend still holds the circle: d * (1 + sqrt 2) / (2 * sqrt 2), rounded up.
+  let bend = ceil(d * 0.8535534)
+
+  # A walled box whose clear size is w x h.
+  component box(w, h) {
+    wall partition id=shell thickness 100 { (0,0) (w+100,0) (w+100,h+100) (0,h+100) close }
+    room id=floor at (0,0) size (w + 100) x (h + 100)
+  }
+  # An L: two corridors, each w clear.
+  component ell(w) {
+    wall partition id=shell thickness 100 { (0,0) (3000,0) (3000,w+100) (w+100,w+100) (w+100,3000) (0,3000) close }
+    room id=floor polygon (0,0) (3000,0) (3000,w+100) (w+100,w+100) (w+100,3000) (0,3000)
+  }
+
+  place box(d, 3000) as exact at (0, 0)
+  place box(d - 1, 3000) as short at (4000, 0)
+  place ell(bend) as bend_fits at (8000, 0)
+  place ell(bend - 1) as bend_short at (12000, 0)
+
+  # More than five times the circle's area is free, all of it in a band 0.8 d wide round a table.
+  place box(1.6 * d + 800, 1.6 * d + 800) as island at (0, 5000)
+  furniture island id=table at (0.8 * d + 50, 0.8 * d + 5050) size 800x800
+
+  # Room for the circle until the door opens into it.
+  place box(d, d + 300) as door_in at (4000, 5000)
+  door id=leaf at (4050 + d / 2, d + 5400) width 900 wall door_in.shell swing in
+
+  # Two rooms with no wall between them, each 200 short: the floor goes on into the other.
+  wall partition id=around thickness 100 { (8000,5000) (8000 + 2 * d - 300,5000) (8000 + 2 * d - 300,8100) (8000,8100) close }
+  room id=open_a at (8000,5000) size (d - 150) x 3100
+  room id=open_b at (8000 + d - 150,5000) size (d - 150) x 3100
+}

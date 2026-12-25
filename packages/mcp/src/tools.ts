@@ -287,6 +287,13 @@ export interface ToolOptions {
    */
   pngUnavailable?: boolean;
   /**
+   * The origin whose `GET /dxf/<payload>` answers a plan as a DXF file (the hosted Worker's own).
+   * `link` then adds `dxf` to the result of a plan that compiles (see {@link dxfDownload}), and its
+   * description says so and says that this one URL sends the plan to that server. Unset (the npm
+   * server, which answers no URL), `link` returns and describes the two playground URLs only.
+   */
+  dxfOrigin?: string;
+  /**
    * The most UTF-8 bytes this host accepts in one plan argument: `source`, `against`, or `plan_json`
    * as compact JSON. A longer one is refused with `E_INPUT_TOO_LARGE` before it is parsed (the hosted
    * Worker refuses it, and every other argument past the same cap, before this registry runs), and
@@ -790,6 +797,38 @@ async function pngResult(
     ],
   };
 }
+
+/** What `link` adds on a host that serves DXF downloads ({@link ToolOptions.dxfOrigin}). */
+export interface DxfDownload {
+  /** The DXF file of the plan's lowest storey, or of its only one. Opening it sends the plan to that server. */
+  url: string;
+  /** How many storeys the plan has: one file each. */
+  storeys: number;
+  /** A plan with `level` blocks: each storey's level number, lowest first. Its file is `<origin>/dxf/L<level>/<payload>`. */
+  levels?: number[];
+}
+
+/**
+ * The `dxf` field of a hosted `link` result: the download URL built from the payload the `embed`
+ * URL already carries (the text after `#z=`), so both name the same plan, and the storeys the
+ * compile found. `pages` is `compile()`'s, absent on a plan without `level` blocks.
+ */
+export function dxfDownload(origin: string, embed: string, pages?: readonly { level: number }[]): DxfDownload {
+  const payload = embed.slice(embed.indexOf("#z=") + "#z=".length);
+  return {
+    url: `${origin}/dxf/${payload}`,
+    storeys: pages?.length ?? 1,
+    ...(pages ? { levels: pages.map((p) => p.level) } : {}),
+  };
+}
+
+/**
+ * What the hosted `link` description adds for {@link DxfDownload}, right after it says that the two other URLs send the
+ * plan to no server: this one does. The storeys and their URLs, the cache, and PDF and PNG are in the hosted `read_me`,
+ * for the description's bytes (`test/tool-bytes.test.ts`). Only a host that sets {@link ToolOptions.dxfOrigin} says it:
+ * the npm server has no such URL.
+ */
+export const LINK_DXF_SENTENCE = "Opening `dxf.url`, a DXF file, does send the plan to this server. ";
 
 /** The formats `compile` draws on a host with no png ({@link ToolOptions.pngUnavailable}): its `format` enum there. */
 export const NO_PNG_FORMATS = ["svg", "txt", "json"] as const;
@@ -1731,16 +1770,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Share link to the rendered plan",
       annotations: { ...TOOL_ANNOTATIONS, title: "Share link to the rendered plan" },
       description:
-        "Make two URLs that show a plan in the browser with nothing to install, for handing to a person. `playground` opens it in the hosted editor, rendered; `embed` draws it alone, for an iframe. The plan travels inside the URL, after the `#`, so it is never sent to a server and the URL carries nothing else. A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
+        "Make two URLs that show a plan in the browser with nothing to install, for handing to a person. `playground` opens it in the hosted editor, rendered; `embed` draws it alone, for an iframe. The plan travels inside the URL, after the `#`, so it is never sent to a server and the URL carries nothing else. " +
+        (opts.dxfOrigin !== undefined ? LINK_DXF_SENTENCE : "") +
+        "A plan that does not compile still gets links, and the page shows its diagnostics; `ok` says whether it compiles, and `errors` counts the errors when it does not. `bytes` is the size of the compressed plan in the URL. " +
         "Use it to show a person the plan; `compile` returns the drawing itself to you. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        '`ok:false` with `errors` is still an answer: the links work and show the errors. Where the installed core cannot make links the result is `ok:false` with `error_kind` "environment" and `error`, and no URL. The same call returns the same result.',
+        'Where the installed core cannot make links the result is `ok:false` with `error_kind` "environment" and `error`, and no URL. The same call returns the same result.',
       inputSchema: { source: z.string().describe("ArchLang source.") },
     },
     hashingGuarded(async ({ source }) => {
       const link = await opts.loadLinks();
       if ("error" in link) return failed("environment", { error: link.error });
-      return json(link.linkResult(source, compile(source, { noCache: true }).diagnostics));
+      const compiled = compile(source, { noCache: true });
+      const result = link.linkResult(source, compiled.diagnostics);
+      // A plan with an error has no file: the route would answer its diagnostics (422), as the page does.
+      if (opts.dxfOrigin === undefined || !result.ok) return json(result);
+      return json({ ...result, dxf: dxfDownload(opts.dxfOrigin, result.embed, compiled.pages) });
     }),
   );
   server.registerTool(

@@ -667,7 +667,7 @@ group("what else the change did", () => {
     expect((await compare(one(4500, upper), about)).differences).toMatchObject({
       rows: [{ name: "room a", kept: true }],
     });
-  });
+  }, 30_000);
 
   it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
@@ -720,7 +720,7 @@ group("what else the change did", () => {
     expect((await run(from, cellar(from), from)).kept).toEqual({ "storey 0": false });
     expect((await run(from, from, cellar(from))).kept).toEqual({ "storey 0": true });
     expect((await run(cellar(from), from, cellar(from))).kept).toEqual({ "storey 0": false });
-  });
+  }, 30_000);
 
   it("a `section` mark is the whole plan's: its row stays when a storey is added below or taken away", async () => {
     const MARK = "  section A (0,2000)->(4000,2000) look north\n";

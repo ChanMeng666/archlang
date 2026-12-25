@@ -11,7 +11,7 @@ import { candidate, check, request, startingPlan } from "./shared-wall.mjs";
 
 const FORMAT = "editor-host-handoff/1";
 const MAX_TRIES = 23;
-const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // What neither process looks at. A package that claims less is refused.
 export const UNCHECKED = Object.freeze([

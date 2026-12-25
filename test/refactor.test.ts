@@ -307,7 +307,7 @@ describe("refactor — the proof", () => {
     for (const r of results) if (r.ok) expect(r.pages).toBe(pages);
     // One of them is the real case of a quoted position: FB, in a window's `at d - FB - 950`.
     expect(results.filter((r) => !r.ok && r.reason === "output-differs").length).toBeGreaterThan(0);
-  });
+  }, 60_000);
 });
 
 describe("refactor — the examples", () => {

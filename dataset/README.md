@@ -30,6 +30,9 @@ model-written `model-authoring` config is described in its own section below):
 This is **not a benchmark** and **not** a held-out set: the project's 26-brief evaluation corpus is
 a public fixture (see the iron law below).
 
+`convert/` is a separate tool, not part of this dataset: it turns open floor-plan geometry tables into
+`.arch` and publishes nothing (`convert/README.md`, card RM9.29).
+
 Each module's header says what it does; `CARD.md` is the Hugging Face consumer README and `out/`
 (`repair.jsonl`, `authoring.jsonl`, `report.json`) is **git-ignored, HF-only**.
 

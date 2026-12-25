@@ -70,7 +70,8 @@ npx archlang3d check plan.glb --json
 
 `build` runs its checks before it writes, and writes nothing when one fails. They hold the GLB to the
 plan: its nodes are the ones built from the plan, each named for its element (`wall:<id>`, `door:<id>`,
-under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
+a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extras.archlang`. A `:`, `/`, `%` or space
+of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
 To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a
@@ -79,7 +80,8 @@ Each keeps its original position and the same nodes as in the combined GLB. Omit
 use `--storey all` for the whole building. A number outside the range exits 3 without writing.
 Without `-o` the file is `plan.storey-1.glb`, beside the whole building's `plan.glb`. A stair is
 in the storey it climbs from, and a roof in the storey that declares it. The `--json` report names
-the storey under `view` and gives counts and bounds for the exported nodes. Input levels, warnings
+the storey under `view` and gives counts and bounds for the exported nodes: walls, floors, doors, windows, furniture,
+columns, stairs, ground surfaces the plan writes (`outdoor`, not the bare ground of a terrain) and fences, a railing among the fences. Input levels, warnings
 and assumptions still describe the whole build, so `--strict` also refuses for a warning on another
 storey. `-f scene3d` needs all storeys because a roof can extend from one storey into another.
 
@@ -140,7 +142,7 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
-In a plan that writes no roof at all, that roof is open over a courtyard or a walled garden: an area between the walls
+Wherever no roof is over the top storey, that roof is open over a courtyard or a walled garden: an area between the walls
 with no `room` that an `outdoor` surface marks, or that a wall lower than the house that goes round no room, or a
 `garden` wall, closes off. A surface marks an area when at least half of the surface lies in such areas, and it covers
 at least half of that one or has at least half of itself in it; where the storey draws no room, it has to cover at
@@ -148,11 +150,20 @@ least half of the area. One with more than a tenth of itself outside the outline
 driveway up to a garage, or the paving round a shed. The walls out there, and a low wing wall, carry none of the roof.
 An `outdoor balcony` opens nothing, nor does a surface that lies under at least half of a room, or, where the storey
 draws no room, under at least half of its outline: that is the plot's ground. The `outdoor` surfaces read are those
-drawn on the top storey alone: a courtyard that goes up through two storeys and is drawn on the lower one alone keeps
-its roof. A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
+drawn on the top storey, and a `void` of the top storey is followed down: a courtyard that goes up through two storeys
+and is drawn on the lower one is open where the upper storey writes a `void` over it, and keeps its roof without one.
+Storey by storey, a part of the void over a stair that climbs from that storey ends indoors (a stair well); over a
+`void` of that storey it goes on down; over a room, or whatever else that storey's roof would cover by the rules above,
+it ends indoors and the roof stays whole there (a hall two storeys high). The roof is open over what is open for
+certain, and nothing else: a courtyard those rules open on that storey, or, outside that storey's walls, an `outdoor` surface drawn on it
+(a terrace, the ground). Over nothing drawn the void goes on down beside the storey; what ends on a room that way, or
+on nothing at all, keeps its roof, and `assumptions` says so (`roof-over-void-not-told-open`): draw the `outdoor`
+surface it is over. The parts are joined, and what is under 400 mm across after that opens nothing. The
+top storey's walls that carry the roof keep it over their whole thickness.
+A yard behind walls as high as the house with no `outdoor` surface in it keeps the roof: draw one. An area
 under 400 mm wide on average that no surface marks keeps it too. A garage or a carport with no `room` whose walls are
 lower than the house is taken for a yard and has no roof: write a `room` in it. `assumptions` lists what is open
-(`roof-open-to-sky`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
+(`roof-open-to-sky`, with the `voids` it is open over and `under_voids_mm2`), what is roofed though the plan names no room there (`roof-over-no-room`, from 1 m², on a storey
 with a room or an `outdoor` surface), and where it could not be told (`roof-open-to-sky-unresolved`).
 It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
@@ -169,11 +180,25 @@ chimney is at most 1,200 mm wide, across the shorter side of its outside: a wide
 (`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
 `roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
 has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
-When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
-flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
+Beside a pitched roof that the top storey writes over a part of itself, two cases.
+When the roofs with planes cover less than half of the outline of its walls, the flat roof covers that outline outside
+the planes, less a courtyard or a walled garden as above. On a wall that keeps the storey height it stays where a
+written roof stays under its top, as a canopy against the wall or the lowest part of the eaves does, and ends where
+the slope comes up through it (`roof-default-bands-unresolved` where the preview could not tell: the band then runs
+on under the slope).
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the
-walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
-`roof-beside-rooms-unresolved` says where the preview could not tell.
+walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open. A room they cover
+half of or more gets none, so what of it they leave is open: `roof-room-part-open` names the room and gives the area
+(`mm2`). Draw the roof over the whole room, or divide the room where the roof ends. `roof-default-rooms` lists the
+rooms that get the flat roof (`laid`), those wholly under the written roofs (`under_roof`) and those partly open
+(`part_open`), where not every room gets it.
+A walled garden can be so large that the roofs cover less than half of the outline though they cover half of the
+house or more. Then each room they do not cover whole gets the flat roof outside them, and the garden none.
+The storey's floor slab is another matter: it lies under the whole outline of the walls, a walled garden included,
+and an `outdoor` surface there lies on it. Where the ground is not at the floor, the garden's walls stand on the
+ground instead, and the slab goes without them (see `site { ground }` below).
+`roof-beside-rooms-unresolved` says where the preview could not tell of a room, and `roof-cover-unresolved` where it
+could not tell of the footprint: it then counts as covered.
 A room drawn further from its walls than the thickest of them, or any way short of a curved one, can leave floor between
 with no roof over it. `roof-beside-gap-open` gives the area (`mm2`), and `roof-beside-gap-unresolved` says where the
 preview could not tell. Draw the room to its walls. Where the open floor is a terrace or a yard within the same walls,
@@ -243,8 +268,14 @@ With a 2.450 m cellar, a ridge at +8.115 m then reads +5.665 m and eaves at +4.9
 `level 0`, write `datum level 0`. The section and elevation use the same zero. The
 `roof-plan-datum` entry in `--json` identifies that floor. `site { ground -280 }` sets the
 outdoor ground 280 mm below the chosen zero and leaves the zero in place. The 3D preview then lays the
-lawns, paving and fences of that floor on the ground; a `deck`, a `balcony` and a surface whose `steps` have a
-height stay at the floor.
+lawns, paving, fences and garden walls (walls that run round no room) of that floor on the ground; a
+`deck`, a `balcony` and a surface whose `steps` have a height stay at the floor. A garage or shed drawn with
+walls and no `room`, beside a house that has rooms, counts as such walls: it loses its floor slab and
+stands on the ground. Give it a `room` to keep its floor. Where a surface that stays at the floor lies over a room of
+the storey below, it stands on its own storey's
+floor slab, which goes round a chimney or a wall written high enough to pass it. The slab follows the storey right below: a room
+two storeys down, or a chimney that starts there, changes nothing. Known limit: at a free edge the side of
+the surface and the side of the slab lie in one plane in the GLB, so the two can flicker there.
 `site { terrain { tri … } }` lays them on the slope and builds the triangles themselves, open at the
 building. The section, elevation and roof plan do not draw a terrain.
 

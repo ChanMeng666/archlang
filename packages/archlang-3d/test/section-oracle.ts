@@ -1266,6 +1266,10 @@ const ON_PLANE_UM = 4;
  * alone: a sloping top belongs to the roof one of whose faces it lies in. `stop[k]` is where everything under
  * roof `k` stops: the lowest point of any sloping top under it of the outer walls, failing those of any wall,
  * failing that of any post. `undefined` for a storey with fewer, where one height serves ({@link unlikeItsShell}).
+ *
+ * A wall behind the board that closes a wing's eaves stops under the lower roof's plane, past that roof's edge and
+ * under the wing's (card RM9.558). The view draws no such board (`section-omits-roof-cheek`) and the wall up through
+ * it, so that top is read at the wing's underside (`drawn`).
  */
 interface RoofsOf {
   /** The roofs a sloping top lies under: those whose face it is in, or every one where it is in none. */
@@ -1273,6 +1277,8 @@ interface RoofsOf {
   stop: number[];
   /** The roofs over a plan point: those of the walls' sloping tops it stands under, or every one under none. */
   at(x: number, y: number): number[];
+  /** `tri` as the view draws it: {@link roofsOf}. */
+  drawn(tri: number[][]): number[][];
 }
 function roofsOf(mesh: Mesh3D, level: number): RoofsOf | undefined {
   const on = mesh.nodes.filter((n) => n.level === level && n.extras.status !== "demolish");
@@ -1284,6 +1290,22 @@ function roofsOf(mesh: Mesh3D, level: number): RoofsOf | undefined {
   }
   if (faces.size < 2) return undefined;
   const every = [...faces.keys()].map((_, k) => k);
+  const drawn = (tri: number[][]): number[][] => {
+    const [x, y] = [0, 2].map((k) => (tri[0]![k]! + tri[1]![k]! + tri[2]![k]!) / 3) as [number, number];
+    const covers = (f: number[][]): boolean => {
+      const [p, q] = inPlan(f, x, y);
+      return p >= 0 && q >= 0 && p + q <= 1;
+    };
+    const own = [...faces.values()].filter((fs) =>
+      fs.some((f) => tri.every((p) => Math.abs(planeAt(f, p[0]!, p[2]!) - p[1]!) <= ON_PLANE_UM)),
+    );
+    const above = [...faces.values()].flat().filter(covers);
+    // In a roof's plane but past every face of that roof, under another one that is higher.
+    if (own.length === 0 || own.some((fs) => fs.some(covers)) || above.length === 0) return tri;
+    const under = above.reduce((a, b) => (planeAt(b, x, y) < planeAt(a, x, y) ? b : a));
+    if (planeAt(under, x, y) <= planeAt(tri, x, y)) return tri;
+    return tri.map((p) => [p[0]!, Math.round(planeAt(under, p[0]!, p[2]!)), p[2]!]);
+  };
   const over = (tri: number[][]): number[] => {
     const ks = [...faces.values()].flatMap((fs, k) =>
       fs.some((f) => tri.every((p) => Math.abs(planeAt(f, p[0]!, p[2]!) - p[1]!) <= ON_PLANE_UM)) ? [k] : [],
@@ -1292,7 +1314,9 @@ function roofsOf(mesh: Mesh3D, level: number): RoofsOf | undefined {
   };
   const walls = on.filter((n) => n.kind === "wall");
   const tops = (ns: readonly (typeof on)[number][]): Array<{ tri: number[][]; ks: number[] }> =>
-    ns.flatMap((n) => n.shells.flatMap(slopingTris)).map((tri) => ({ tri, ks: over(tri) }));
+    ns
+      .flatMap((n) => n.shells.flatMap(slopingTris).map((t) => (n.kind === "wall" ? drawn(t) : t)))
+      .map((tri) => ({ tri, ks: over(tri) }));
   const lows = [
     walls.filter((n) => n.extras.category === "exterior"),
     walls,
@@ -1316,7 +1340,7 @@ function roofsOf(mesh: Mesh3D, level: number): RoofsOf | undefined {
     );
     return ks.size > 0 ? [...ks] : every;
   };
-  return { over, stop, at };
+  return { over, stop, at, drawn };
 }
 
 /**
@@ -1364,7 +1388,7 @@ export function unlikeItsShell({ mesh, solids, leftOut }: CollectedMesh): string
     const left = leftOut.filter((l) => l.key === n.key);
     if (left.some((l) => l.why === "under-slope")) {
       const roofs = roofsOn(n.level);
-      const tops = n.shells.flatMap(slopingTris);
+      const tops = n.shells.flatMap(slopingTris).map((t) => (n.kind === "wall" && roofs ? roofs.drawn(t) : t));
       // Two roofs or more: the lowest stop of those over the node's sloping tops, or over an opening's middle.
       const under = (ks: readonly number[]): number => least(ks.map((k) => roofs?.stop[k] as number));
       const stop = !roofs

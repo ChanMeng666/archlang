@@ -119,15 +119,41 @@ Each says what must be decided and by what evidence. None is decided here.
   (ADR 0034, which stores a plan and so needs its own ruling). That is a reason to measure early, in
   the build's first step, before the docs are written around the URL.
 
+### 2.1 What the build chose (RM9.39, 2026-12-25)
+
+Recorded by the session that built the route, on the evidence each point names; the build's review can
+change any of them. Points E and F stay open.
+
+- **A. The URL sits in the hosted `link` result only**, as `dxf: { url, storeys, levels? }`, and only for
+  a plan that compiles (the route answers 422 for any other). `compile` is unchanged. Evidence: the
+  payload lengths in § 1 (590 to 7,403 characters) would be added to every `compile` result, and `link`
+  already costs them once. The token cost of one URL a storey decided the shape too: the result gives the
+  lowest storey's URL and the level numbers, and the description gives the rule for another storey.
+- **B. The storey is a path segment before the payload: `/dxf/L<level>/<payload>`.** A query parameter
+  would sit outside the path that is the edge-cache key, the pinned path and the contract's template; a
+  suffix after the payload (`.L2.dxf`) makes two templates match one path. With the level before it, the
+  payload stays the last segment, as on `/svg/`, and the pinned path, the `ETag` and the cache key hold
+  the level because they hold the path. `/dxf/<payload>` answers the lowest storey, as `/svg/` does. A
+  level is an integer in its one spelling (`L02` names nothing); one the plan lacks is a 404 that lists
+  the levels it has.
+- **C. `application/dxf`, `Content-Disposition: attachment`, `floorplan.dxf` and `floorplan.L<level>.dxf`.**
+  The type is the one the playground's download uses; with `attachment` and `nosniff` a browser saves the
+  file whichever type it is, and an `image/*` type invites a host to draw it inline. The filename is the
+  third copy in `test/level-filename-lockstep.test.ts`. Not checked: a save in each browser and host.
+- **D. The `/svg/` binding, shared.** A `/dxf/` miss charges `RATE_SVG`, so new images and new files
+  count together against 3,000 a minute per address, and the `/dxf/` refusal names both paths (the `/svg/` refusal's text is unchanged and names its own). Evidence: a miss
+  is the same compile plus the serializer (the measurement below), and a second binding is a deploy-config
+  change with a `namespace_id` only the account can show to be free. A separate cap stays the owner's call.
+
 ## 3. Acceptance criteria for the HX.1 build card (RM9.39)
 
 The card is done when all of these hold, each shown by a test or a recorded measurement.
 
-- [ ] **Bytes.** For every example in `examples/` (and each storey of a multi-storey plan), the bytes the
+- [x] **Bytes.** For every example in `examples/` (and each storey of a multi-storey plan), the bytes the
   route serves equal `toDxf(compile(source).scene, { roomAreas: true })`, including closed `A-AREA`
   centrelines with room id and label in `ARCHLANG` XDATA, as in the CLI's `compile -f dxf` at the same core
   version (a golden test; a plan with errors gets 422, not a file).
-- [ ] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
+- [x] **Behaves as `/svg/` does.** One `/dxf/` test for each of the 14 tests in the `/svg/` describe block
   of `packages/mcp-worker/test/worker.test.ts` (lines 630 to 771), named after the one it mirrors
   (re-derived from the file on 2026-11-30; the list is the block's `it` titles in order):
   1. "/svg/ answers compile()'s SVG, fresh for five minutes, with an ETag and the pinned path" becomes
@@ -148,19 +174,19 @@ The card is done when all of these hold, each shown by a test or a recorded meas
   14. "garbage is 400".
   The refusal-reasons test outside the block (line 441, "each other refusal site writes its own reason:
   body, /svg/ rate, both /svg/ payload checks") gains the `/dxf/` rate and payload checks.
-- [ ] **Storey by storey.** A multi-storey plan is reachable storey by storey, and the result that names
+- [x] **Storey by storey.** A multi-storey plan is reachable storey by storey, and the result that names
   the URLs says how many storeys there are (open point B).
-- [ ] **Measured on the platform, not only in Node.** Response size and CPU time for the 60 KB synthetic
+- [ ] **Measured on the platform, not only in Node.** *(Half done, 2026-12-25: measured on `wrangler dev --local`, § 3.1; the platform reading waits on a deploy.)* Response size and CPU time for the 60 KB synthetic
   plan (`measure-cpu.mjs`'s generator; 61,293 bytes of source and 481,652 bytes of DXF in Node on
   2026-11-30) inside the Worker's `limits.cpu_ms: 5000`, with p50 and p95 recorded for the examples and
   for that plan, on `wrangler dev --local` and, after the deploy, from the dashboard's CPU-time
   percentiles (`packages/mcp-worker/scripts/measure-cpu.mjs` gains a `GET /dxf/ (cache miss)` row).
-- [ ] **Bundle size.** The change in `dist/worker.js` is recorded. Expected: none, since `toDxf` is already
+- [x] **Bundle size.** *(§ 3.1: not none, +4,702 bytes.)* The change in `dist/worker.js` is recorded. Expected: none, since `toDxf` is already
   bundled (a scratch build on 2026-11-30 was 3,599,227 bytes, 1,024 KiB gzip, with the DXF header text
   present once). Verify, do not assume.
-- [ ] **Additive schema.** `scripts/compat-check.mjs` (run by `test/release-compat.test.ts`) passes: the
+- [ ] **Additive schema.** *(The field is optional and only in a result; `compat-check` runs in CI, not in the session.)* `scripts/compat-check.mjs` (run by `test/release-compat.test.ts`) passes: the
   new `link` field or `compile` field is optional.
-- [ ] **Every file that carries the wording updated in the same PR: ten.** Counted from the lists in § 1
+- [ ] **Every file that carries the wording updated in the same PR: ten.** *(Nine of ten: file 3, `skills/archlang-export/SKILL.md` and its two generated copies, was outside what the build session was allowed to edit, and `plugins/archlang/README.md` line 26 with it; both wait for a follow-up.)* Counted from the lists in § 1
   and § 4.1:
   1. `packages/mcp/src/tools.ts`: the `link` description (line 871) and the per-server override in
      `ToolOptions` (lines 96 to 107);
@@ -181,10 +207,61 @@ The card is done when all of these hold, each shown by a test or a recorded meas
   (`scripts/smoke.mjs --site mcp` compares `/svg/` bytes with `compile()`; add `/dxf/`), `measure-cpu.mjs`,
   a `CHANGELOG.md` line under `[Unreleased]`, and, if open point D chooses a separate binding,
   `wrangler.jsonc`, `src/env.d.ts` and `src/limits.ts` of the Worker.
-- [ ] **The shim version.** The change touches `packages/mcp`, so the shim's version moves only through
+- [x] **The shim version.** The change touches `packages/mcp`, so the shim's version moves only through
   `npm run release:pin` at release, as `.claude/rules/mcp.md` requires. The hosted Worker deploys on a
   push to `main` when something it bundles changed (ADR 0026); the release itself stays the owner's
   decision.
+
+### 3.1 Measurements of the build (RM9.39, 2026-12-25)
+
+Where: one machine (a 4-core cloud container, Intel Xeon 2.30 GHz), the Worker built from this branch
+merged with `main` at `e5718fcbe`, run by `wrangler dev --local` (wrangler 4.108.0, workerd, no rate
+bindings so no request is refused). Times are wall time read by the client for one request, every
+request a cache miss; the handler's own clock reads 0 there. They are not CPU time on the platform, which
+was not read: the deployed host was not called.
+
+| plans | route | p50 ms | p95 ms | max ms | largest response |
+|---|---|---:|---:|---:|---:|
+| the 38 examples, 7 requests each | `/svg/` | 13 | 38 | 73 | 197,559 bytes (`library.arch`) |
+| the 38 examples, 7 requests each | `/dxf/` | 13 | 35 | 59 | 249,996 bytes (`library.arch`) |
+| the 60 KB synthetic plan (61,293 bytes, 963 rooms), 20 requests | `/svg/` | 285 | 330 | 371 | 456,725 bytes |
+| the 60 KB synthetic plan, 20 requests | `/dxf/` | 295 | 414 | 431 | 988,427 bytes |
+
+`dist/worker.js`: 4,469,911 bytes (1,366,545 gzip) on `main` at `e5718fcbe`, 4,474,613 (1,367,839) on
+this branch: +4,702 bytes, +1,294 gzip. `toDxf` was already bundled; the growth is the route and the text.
+
+**The 60 KB plan is not the most expensive one.** It has rooms and no walls. `toDxf` joins the walls a
+second time to file them by layer (`wallRefiling`, `src/export/dxf.ts`), and the drawing meter is live
+only inside `compile()` and `lint()` (`src/draw-meter.ts`), so that second pass is counted against
+nothing. Plans built to sit just under a cap, each the largest `n` that still compiles (the next one is
+`E_DRAWING_LIMIT`), 7 requests each on the same local workerd:
+
+| plan | source bytes | `/svg/` p50 ms | `/dxf/` p50 ms | `/dxf/` p95 ms | `/dxf/` response bytes |
+|---|---:|---:|---:|---:|---:|
+| 139 × 139 crossing walls in one loop each (under `MAX_JOINERY_WORK`) | 206 | 719 | 1,777 | 1,887 | 9,711,811 |
+| 803 walls drawn over one another (under `MAX_JOINERY_SPLIT_WORK`) | 99 | 1,038 | 2,057 | 2,094 | 7,433 |
+| 114 walls fanned from one point (under `MAX_JOINERY_WORK`) | 102 | 672 | 1,335 | 1,371 | 99,697 |
+| two storeys, the first grid and a 100 × 100 one (under `MAX_JOINERY_WORK_TOTAL`), level 1 asked for | 416 | 989 | 2,092 | 2,156 | 9,711,811 |
+| 5,000 cabinets, each another width | 148 | 109 | 206 | 233 | 6,795,551 |
+| refused by `compile()`: 401 walls fanned from one point (422, no file) | 102 | 2,101 | 2,039 | 2,125 | 970 |
+
+In Node 22 on the same machine, on the built core, `compile()` then `toDxf()` took 1,010 + 1,576 ms for
+the grid and 1,515 + 1,544 ms for the stacked walls: the second pass costs about what the first did.
+
+What this shows, and what it does not:
+
+- The dearest `/dxf/` request found is about 2.1 s here, twice the same plan's `/svg/`, and 42 per cent of
+  `limits.cpu_ms: 5000` if the platform's CPU ran at this machine's speed, which is not known. A request
+  that runs out answers the platform's 5xx, not JSON.
+- A plan `compile()` refuses costs the same 2.1 s on `/svg/` and every tool today: the refusal comes
+  after the work is counted. That is older than this route.
+- **Not done: charging the second pass to the drawing meter.** It needs a change in the core (`toDxf`
+  run under the meter, started from what the storey counted in `compile()`, and a way to answer
+  `E_DRAWING_LIMIT` in place of a file), which then refuses a DXF for a storey past half a cap. That is a
+  core change with its own law and an owner's question (the CLI's `-f dxf` reads the same function); it is
+  left for a decision, with these numbers. No cap was raised.
+- A response has no size cap of its own: 206 bytes of source answer a 9.7 MB file (2.3 MB as SVG). The
+  drawing budget (`MAX_DRAW_UNITS`) bounds it.
 
 **Effort estimate: about 3 days (the roadmap's unit: AI-collaboration days, plus or minus 50 per cent).**
 Basis, read on 2026-11-30: the `/svg/` route is about 125 lines (`app.ts`, lines 473 to 598) and its
@@ -344,6 +421,60 @@ for the examples within the box; the p95 CPU for any example exceeds 1,000 ms or
 states a platform limit of 10 MiB compressed, ADR 0034, and the hosted Worker was 1,024 KiB gzip on
 2026-11-30). If it passes, the next step is a `/pdf/` route like § 1, as its own card, and a new look at the
 playground's raster PDF (backlog U.18).
+
+### 6.1 Result of the test (RM9.40, 2026-12-25)
+
+**It passes: no stop condition holds.** `toPdf` ran in a Worker under `wrangler dev --local` (wrangler
+4.108.0, `nodejs_compat`) with `pdfkit` 0.20.2's `js/pdfkit.browser.mjs` and the font passed as bytes, and
+answered a valid PDF for every plan. The build was a scratch one in a temporary directory; nothing of it is
+in the repository, and `pdfkit` was added to no package.
+
+| plan | Worker PDF bytes | CLI PDF bytes | same bytes | same objects, decoded | wall p50 ms | wall p95 ms | of which `toPdf` p50 ms |
+|---|---:|---:|---|---|---:|---:|---:|
+| one-room | 9,092 | 9,059 | no | yes | 27 | 40 | 21 |
+| studio | 14,798 | 14,311 | no | yes | 33 | 37 | 23 |
+| courtyard-house | 27,616 | 26,320 | no | yes | 46 | 67 | 34 |
+| hillside-villa, level 1 | 35,240 | 33,469 | no | yes | 60 | 79 | 40 |
+| hillside-villa, level 2 | 26,510 | 25,264 | no | yes | 54 | 87 | 32 |
+| 60 KB synthetic (963 rooms) | 30,502 | 28,993 | no | yes | 330 | 432 | 71 |
+
+- **Valid, and not the CLI's bytes.** `pdfinfo` reads each file (one page, creation date 1970). Every
+  object and every stream, once inflated, equals the CLI's (read with pypdf 6.21.4), as do the trailer
+  `/ID`, the text `pdftotext` extracts and a 1,600-pixel `pdftoppm` raster. Only the compressed bytes
+  differ: the browser build deflates with `fflate`, the Node build with `zlib`. A `/pdf/` route could
+  therefore not promise "the file the CLI writes" byte for byte as `/dxf/` does; a test would compare the
+  inflated objects, or the route would state that the bytes differ.
+- **Time.** Wall time for one request on this machine, 20 requests a plan, read by the client; the
+  stop condition is written in CPU time on the platform, which was not measured. The largest example
+  p95 is 87 ms against the 1,000 ms line and the 60 KB plan 432 ms against 2,500 ms; of the 60 KB plan's
+  330 ms, 71 ms is `toPdf` and the rest is the compile a `/svg/` miss also pays.
+- **Size.** Measured on the scratch Worker (the core, the link codec and the route, minified): 1,889,973
+  bytes, 671,511 gzip without `pdfkit`; 2,431,270 and 888,172 with it and its dependencies (+541,297,
+  +216,661 gzip); 3,118,428 and 1,202,211 with the font inlined as base64 as well. The whole growth is
+  +1,228,455 bytes and +530,700 gzip (518 KiB), against the 1 MiB line. Imported as a `Data` module, as the
+  playground does, the font would cost its 515,100 bytes (261,231 gzip) in place of the base64 text; that
+  form was not built. The hosted Worker measured 1,363,935 bytes gzip on this branch.
+
+**What the scratch build had to change, and a route would have to do properly:**
+
+1. **The core has no way to take the font as bytes.** `bundledFontPath()` and `fontCoverage()`
+   (`src/backends/font.ts`) read `node:fs`, and `toPdf` registers a path. The test replaced three places in
+   the built core. A route needs a seam for the bytes in the core, which is a core change with its own
+   byte-identity law.
+2. **`pdfkit.browser.mjs` fails to load in a bundled Worker.** Its top level runs
+   `new URL('./data/sRGB_IEC61966_2_1.icc', import.meta.url)`, which throws `Invalid URL string` there;
+   the core's `catch` reports that as "needs the optional dependency 'pdfkit'". The test replaced the
+   expression with a string (the profile is read only for PDF/A output).
+3. **The browser build has no standard font.** `new PDFDocument()` opens Helvetica and throws until
+   `registerStdFonts()` is called with `pdfkit/js/standard-fonts/Helvetica.mjs` (6,173 bytes). With it
+   registered the font numbering equals the CLI's.
+
+**Not tested:** a deployed Worker and its CPU time; a plan with CJK text (the optional CJK face is an
+11 MB package and is not in the Worker, so such a plan would report missing glyphs); a sheet-sized or
+hatched plan beyond these five; memory; `pdfkit.node.mjs` under `nodejs_compat`.
+
+**Next step, if the owner wants it:** a `/pdf/` route as its own card, after the font seam in item 1. Until
+a route ships, PDF stays CLI and playground only, and no public text changes.
 
 ## 7. What this plan does not touch
 

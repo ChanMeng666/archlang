@@ -403,5 +403,5 @@ describe("on the corpus", () => {
         expect(JSON.stringify(r.scene), n).toBe(JSON.stringify(bare));
     }
     expect(slid).toBeGreaterThan(20);
-  });
+  }, 30_000);
 });

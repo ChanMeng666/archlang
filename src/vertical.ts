@@ -52,7 +52,7 @@ export function isVertical(e: ResolvedElement): e is RVertical {
 }
 
 /** The vertical-circulation elements of a resolved storey, in source order. */
-export function verticalsOf(ir: Pick<ResolvedPlan, "elements">): RVertical[] {
+export function verticalsOf(ir: ResolvedPlan): RVertical[] {
   return ir.elements.filter(isVertical);
 }
 
