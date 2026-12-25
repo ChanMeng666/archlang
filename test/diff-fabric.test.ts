@@ -455,6 +455,22 @@ suite("a room reshaped inside the same box with the same area (PS0.22)", () => {
     expect(diffPlans(room(L), room(ring)).rooms).toEqual([]);
     expect(diffPlans(room(ring), room(L)).rooms).toEqual([]);
   });
+  it("a corner written twice is still a corner: moving it is reshaped, writing it twice is nothing", () => {
+    const twice = "(0,0) (3000,0) (3000,1000) (1000,1000) (1000,1000) (1000,3000) (0,3000)";
+    expect(diffPlans(room(L), room(twice)).rooms).toEqual([]);
+    // The inner corner goes to (1500,500): the area and the box hold, the outline does not.
+    const d = diffPlans(room(twice), room(twice.replaceAll("(1000,1000)", "(1500,500)")));
+    expect(d.rooms.map((r) => r.change)).toEqual(["reshaped"]);
+  });
+  it("a curved room: an end 2 mm off, or a point more on a straight edge, is the same room", () => {
+    const curved = (end: number, more = "") =>
+      `plan "A" {\n  units mm\n  room id=a polygon (0,0) ${more}(4000,0) arc (4000,${end}) radius 2500 cw (0,4000) label "A"\n}\n`;
+    expect(diffPlans(curved(4000), curved(4000)).ok).toBe(true);
+    expect(diffPlans(curved(4000), curved(4002)).rooms).toEqual([]);
+    expect(diffPlans(curved(4000), curved(4000, "(2000,0) ")).rooms).toEqual([]);
+    // Another radius on the same ends keeps neither the area nor the outline.
+    expect(diffPlans(curved(4000), curved(4000).replace("radius 2500", "radius 3000")).rooms).not.toEqual([]);
+  });
   it("still reads a moved L as moved and a grown one as resized", () => {
     const moved = "(500,0) (3500,0) (3500,1000) (1500,1000) (1500,3000) (500,3000)";
     expect(diffPlans(room(L), room(moved)).rooms.map((r) => r.change)).toEqual(["moved"]);

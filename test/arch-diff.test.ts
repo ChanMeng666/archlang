@@ -57,12 +57,15 @@ suite("two anonymous partitions written in the other order (PS0.23)", () => {
       ["partition_2", "moved", { dx: -50, dy: 0 }],
     ]);
   });
-  it("reads a swapped wall that also moved as moved by what it really moved", () => {
-    // The y = 3000 partition, now written second, also goes 100 mm down: no other wall stands where
-    // it stood, so it keeps pairing by number, and the truth (one wall 100 mm) is not available.
-    // What must hold: nothing is silently unchanged.
+  it("pairs two exchanged walls by number when one of them also moved (the stated limit)", () => {
+    // The y = 3000 partition, now written second, also goes 100 mm down: no wall stands where it
+    // stood, so the two are not an exchange and each number reads as its own wall. The language
+    // reference states this condition; the rows are pinned so a change of the rule shows here.
     const both = edit("{ (4000,3000) (7000,3000) }", "{ (4000,3100) (7000,3100) }", swapped);
-    expect(diffPlans(studio, both).walls.length).toBeGreaterThan(0);
+    expect(diffPlans(studio, both).walls.map((w) => [w.id, w.change, w.offset])).toEqual([
+      ["partition_3", "moved", { dx: 0, dy: 1400 }],
+      ["partition_4", "moved", { dx: 0, dy: -1300 }],
+    ]);
   });
   it("keeps pairing a row by number when it moved by its own pitch", () => {
     const row = (x0: number) =>
@@ -79,33 +82,124 @@ suite("two anonymous partitions written in the other order (PS0.23)", () => {
 });
 
 suite("two courtyards (PS0.23)", () => {
-  const plan = (thickness: number) => `plan "C" {
+  const lawn = (x: number) => `outdoor lawn at (${x},2000) size 3000x3000`;
+  const plan = (thickness: number, first = lawn(2000), second = lawn(6000)) => `plan "C" {
   units mm
   room id=n at (0,0) size 11000x2000
   room id=w at (0,2000) size 2000x3000
   room id=m at (5000,2000) size 1000x3000
   room id=e at (9000,2000) size 2000x3000
   room id=s at (0,5000) size 11000x2000
-  outdoor lawn at (2000,2000) size 3000x3000
-  outdoor lawn at (6000,2000) size 3000x3000
+  ${first}
+  ${second}
   walls from rooms exterior ${thickness} partition 100
+  door id=d at (7000,5000) width 900 wall exterior
 }
 `;
-  it("names each ring apart, so two rows are two walls", () => {
-    const d = diffPlans(plan(200), plan(300));
+  const rings = (a: string, b: string) => {
+    const d = diffPlans(a, b);
     expect(d.ok).toBe(true);
-    const rings = d.walls.filter((w) => w.name.includes("courtyard")).map((w) => w.name);
-    expect(rings).toEqual([
-      "the courtyard wall derived from the rooms (courtyard 1)",
-      "the courtyard wall derived from the rooms (courtyard 2)",
+    return d.walls.filter((w) => w.name.includes("courtyard")).map((w) => [w.name, w.change]);
+  };
+  it("names each ring apart, so two rows are two walls", () => {
+    expect(rings(plan(200), plan(300))).toEqual([
+      ["the courtyard wall derived from the rooms (courtyard 1)", "rethickened"],
+      ["the courtyard wall derived from the rooms (courtyard 2)", "rethickened"],
     ]);
-    expect(new Set(d.walls.map((w) => w.name)).size).toBe(d.walls.length);
   });
   it("leaves a plan with one courtyard its name", () => {
-    const one = readFileSync(join(root, "examples/courtyard-house.arch"), "utf8");
-    const d = diffPlans(one, one.replace("exterior 300", "exterior 350"));
-    const named = d.walls.filter((w) => w.name.includes("courtyard")).map((w) => w.name);
-    if (d.ok && named.length > 0) expect(named).toEqual(["the courtyard wall derived from the rooms"]);
+    const filled = "room id=x at (2000,2000) size 3000x3000";
+    expect(rings(plan(200, filled), plan(300, filled))).toEqual([
+      ["the courtyard wall derived from the rooms", "rethickened"],
+    ]);
+  });
+  it("one courtyard is built over: the other did not move, and the door in it has its wall", () => {
+    const filled = plan(200, "room id=x at (2000,2000) size 3000x3000");
+    for (const [a, b, change] of [
+      [plan(200), filled, "removed"],
+      [filled, plan(200), "added"],
+    ] as const) {
+      expect(rings(a, b)).toEqual([["the courtyard wall derived from the rooms (courtyard 1)", change]]);
+      expect(diffPlans(a, b).openings).toEqual([]);
+      const r = impact(a, b);
+      const walls = r.changed.filter((c) => c.kind === "wall" && c.name.includes("courtyard"));
+      expect(walls.map((c) => [c.name, c.change])).toEqual([
+        ["the courtyard wall derived from the rooms (courtyard 1)", change],
+      ]);
+      expect(r.changed.filter((c) => c.name === "d")).toEqual([]);
+    }
+  });
+  it("numbers the courtyards of two instances of one component apart", () => {
+    const twice = (t: number) => `plan "C" {
+  units mm
+  component yard() {
+    room id=n at (0,0) size 5000x1000
+    room id=w at (0,1000) size 1000x3000
+    room id=e at (4000,1000) size 1000x3000
+    room id=s at (0,4000) size 5000x1000
+    outdoor lawn at (1000,1000) size 3000x3000
+    walls from rooms exterior ${t} partition 100
+  }
+  place yard() as p at (0,0)
+  place yard() as q at (8000,0)
+}
+`;
+    expect(rings(twice(200), twice(300))).toEqual([
+      ["the courtyard wall derived from the rooms (courtyard 1)", "rethickened"],
+      ["the courtyard wall derived from the rooms (courtyard 2)", "rethickened"],
+    ]);
+  });
+});
+
+suite("what the report did not compare (RM2.2 review)", () => {
+  const storeys = (...levels: string[]) => `plan "L" {\n  units mm\n${levels.join("")}}\n`;
+  const level = (n: number, id: string, more = "") => `  level ${n}${more} { room id=${id} at (0,0) size 3000x3000 }\n`;
+  const one = storeys(level(1, "a"));
+  const two = storeys(level(1, "a"), level(2, "b"));
+  it("a storey only one plan has is named first, in the text and the data", () => {
+    const added = diffReport(one, two);
+    expect(added.storeys_only).toEqual([{ level: 2, side: "after" }]);
+    expect(added.summary.slice(0, 2)).toEqual([
+      "Level 2 only in the after plan: not compared",
+      "No differences in what is compared",
+    ]);
+    const removed = diffReport(two, one);
+    expect(removed.storeys_only).toEqual([{ level: 2, side: "before" }]);
+    expect(removed.summary[0]).toBe("Level 2 only in the before plan: not compared");
+    for (const r of [added, removed]) expect(r.summary).not.toContain("No differences");
+  });
+  it("a storey given another number is said to be compared with it, never 'No differences'", () => {
+    const r = diffReport(one, storeys(level(2, "a")));
+    expect(r.summary.slice(0, 2)).toEqual([
+      "Compared: level 1 of the before plan with level 2 of the after plan",
+      "No differences in what is compared",
+    ]);
+  });
+  it("an edit with no row (a storey height) says what is not read", () => {
+    const r = diffReport(one, storeys(level(1, "a", " height 3000")));
+    expect(rowsOf(r)).toEqual([]);
+    expect(r.summary[0]).toBe("No differences in what is compared");
+    expect(r.summary.find((l) => l.startsWith("Not read, so an edit of only these has no row:"))).toContain(
+      "wall.material",
+    );
+  });
+  it("says 'No differences' of a plan against itself", () => {
+    expect(diffReport(two, two).summary[0]).toBe("No differences");
+  });
+});
+
+suite("one ring written another way (PS0.22)", () => {
+  const room = (ring: string) => `plan "L" {\n  units mm\n  room id=a polygon ${ring} label "A"\n}\n`;
+  const L = "(0,0) (3000,0) (3000,1000) (1000,1000) (1000,3000) (0,3000)";
+  it.each([
+    ["from another vertex", "(3000,0) (3000,1000) (1000,1000) (1000,3000) (0,3000) (0,0)"],
+    ["the other way round", "(0,3000) (1000,3000) (1000,1000) (3000,1000) (3000,0) (0,0)"],
+    ["with a point on an edge", "(0,0) (1500,0) (3000,0) (3000,1000) (1000,1000) (1000,3000) (0,3000)"],
+    ["with a vertex written twice", "(0,0) (3000,0) (3000,1000) (1000,1000) (1000,1000) (1000,3000) (0,3000)"],
+  ])("%s has no row in diff or impact", (_, ring) => {
+    expect(rowsOf(diffReport(room(L), room(ring)))).toEqual([]);
+    expect(impact(room(L), room(ring)).changed).toEqual([]);
+    expect(diffPlans(room(L), room(ring)).rooms).toEqual([]);
   });
 });
 
@@ -127,7 +221,7 @@ suite("arch diff: the card's single edits of the studio", () => {
     const after = edit("at (3000,6000) width 1000", "at (3005,6000) width 1000");
     const r = diffReport(studio, after);
     expect(rowsOf(r)).toEqual([]);
-    expect(r.summary[0]).toBe("No differences");
+    expect(r.summary[0]).toBe("No differences in what is compared");
     expect(impact(studio, after).diagnostics.broke.map((d) => d.code)).toEqual(["W_GRID_SNAPPED"]);
   });
   it("a wall's material alone moves nothing", () => {
@@ -268,7 +362,18 @@ suite("arch diff: the command", () => {
     const broken = write("broken.arch", "plan {");
     const run = await runArch(["diff", a, broken, "--json"]);
     expect(run.status).toBe(2);
-    expect(JSON.parse(run.stdout).ok).toBe(false);
+    const out = JSON.parse(run.stdout);
+    expect([out.ok, out.side]).toEqual([false, "after"]);
+    expect(new Set(out.diagnostics.map((d: { side: string }) => d.side))).toEqual(new Set(["after"]));
+    // Both broken: each file is named, and each diagnostic says which side it is from.
+    const other = write("other.arch", 'plan "x" { room }');
+    const both = JSON.parse((await runArch(["diff", broken, other, "--json"])).stdout);
+    expect(both.side).toBe("both");
+    expect(new Set(both.diagnostics.map((d: { side: string }) => d.side))).toEqual(new Set(["before", "after"]));
+    const text = await runArch(["diff", broken, other]);
+    expect(text.status).toBe(2);
+    expect(text.stderr).toContain("broken.arch (the before plan) does not resolve:");
+    expect(text.stderr).toContain("other.arch (the after plan) does not resolve:");
     expect((await runArch(["diff", a, join(a, "missing.arch")])).status).toBe(1);
   });
 });

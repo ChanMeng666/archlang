@@ -39,13 +39,14 @@
  *   own points changed) is in `changed`, so it is never held, contact or not. When the before
  *   side's contact search was cut (`depends.contacts_truncated`), the report says so
  *   (`contacts_truncated: true`, and a line under Held): `held` may then be incomplete.
- * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only),
- *   matched as a multiset keyed by code, element and storey, and `unchanged_count`. The
- *   element is the one whose statement contains the diagnostic's span (its byte offsets move
- *   when `--set` changes the length of a value, so spans themselves never key); for furniture
- *   with no written id it is the statement, followed through {@link alignFurniture}; when nothing on
- *   the storey changed but how it is written, then any statement that took one of its pieces, for the
- *   same message ({@link furnitureSentTo}). A side that
+ * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only), and
+ *   `unchanged_count`. A diagnostic's element is read among the elements of the statement that contains
+ *   its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
+ *   changes the length of a value, so spans themselves never key); when the statement made several and
+ *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
+ *   by code, storey and element; then, for one that says no element, on its statement; then, when
+ *   nothing on the storey changed but how it is written, on any statement that took one of its
+ *   statement's pieces, for the same message ({@link furnitureSentTo}). A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -208,6 +209,7 @@ import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
+import { canonicalRing } from "./diff-shape.js";
 import { mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
@@ -851,7 +853,11 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     else if (e.kind === "stair") side.stairs.set(e.id, e);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
-    side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
+    // A straight-edged ring written from another vertex, the other way round or with a point on an
+    // edge is the same room (PS0.22): its fingerprint reads the ring as every rewriting gives it.
+    const room = e.kind === "room" && !plugin ? (e as RRoom) : undefined;
+    const plain = room?.poly && !room.circle && !room.edges ? { ...e, poly: canonicalRing(room.poly) } : e;
+    side.fp.set(e.id, keyOf(opening ? rest : plain, plugin));
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
     const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
@@ -1248,10 +1254,9 @@ function totalsOf(areas: DiffAreas): ImpactTotals {
 /** How {@link alignFurniture} paired the furniture with no written id. */
 interface FurnitureMatch {
   pairs: NonNullable<ReturnType<typeof pairFurniture>>;
-  /** What a finding laid at a piece is compared by, on either side. A finding is laid at the first
-   *  piece its statement makes, whichever raised it, so the key is the statement: the after side's,
-   *  and for a before-side statement the one most of its pieces went to, or a private key when none
-   *  found a partner. */
+  /** The statement of each piece, on either side, for a finding that does not say which piece it is
+   *  about (most lint findings in a `for` body): the after side's statement, and for a before-side
+   *  statement the one most of its pieces went to, or a private key when none found a partner. */
   key: Map<ResolvedElement, string>;
   /** As {@link FindingKeys.piece}. */
   piece: Map<ResolvedElement, string>;
@@ -1387,6 +1392,9 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
   };
   for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs])
     rekey(m as Map<string, unknown>);
+  const derived = [...renames].filter(([id, k]) => id !== k && s.derived.has(id));
+  for (const [id] of derived) s.derived.delete(id);
+  for (const [, k] of derived) s.derived.add(k);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
 }
@@ -1807,7 +1815,11 @@ function buildChanges(
       // A wall changes only as `diffPlans` sees it: its points, arcs, closure or thickness
       // (and appearing or vanishing). The openings cut into it are theirs, never the wall's.
       const derived = (inB ? B : A).derived.has(id);
-      const w = (derived ? areas.wallRows : wallByKey).get(id);
+      // A derived ring that is gone has a private key when its number is another ring's now (PS0.23).
+      const gone = derived ? displayIds.get(id) : undefined;
+      const row = derived ? areas.wallRows.get(gone !== undefined && id === removedKey(gone) ? gone : id) : undefined;
+      const stale = gone === undefined && row?.change === "removed" && displayIds.has(removedKey(id));
+      const w = derived ? (stale ? undefined : row) : wallByKey.get(id);
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }

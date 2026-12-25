@@ -1389,18 +1389,31 @@ export function cmdDiff(args: Args, io: CliIo): number {
   const after = read(b);
   if (after === null) return ioError(io, `cannot read ${b}`, args.json);
   const worlds = [makeNodeWorld(baseDirOf(io, a)), makeNodeWorld(baseDirOf(io, b))] as const;
-  // A side that does not parse or resolve cannot be compared: exit 2 with its own errors (the report
-  // counts an error both sides share, it does not list it). The comparison reuses these resolves.
-  for (const [k, side] of [before, after].entries()) {
-    const errors = resolvePlan(side, { world: worlds[k]! }).diagnostics.filter((d) => d.severity === "error");
-    if (errors.length === 0) continue;
-    if (args.json) emitJson(io, { ok: false, diagnostics: errors.map((d) => diagnosticToJson(side, d)) });
-    else emitDiagnosticsHuman(io, side, errors, args.quiet);
+  // A side that does not parse or resolve cannot be compared: exit 2 with the errors of each such side,
+  // each marked with its side (the report counts an error both sides share, it does not list it). The
+  // comparison reuses these resolves.
+  const failed = (["before", "after"] as const).flatMap((side, k) => {
+    const source = k === 0 ? before : after;
+    const errors = resolvePlan(source, { world: worlds[k]! }).diagnostics.filter((d) => d.severity === "error");
+    return errors.length > 0 ? [{ side, path: k === 0 ? a : b, source, errors }] : [];
+  });
+  if (failed.length > 0) {
+    if (args.json)
+      emitJson(io, {
+        ok: false,
+        side: failed.length === 2 ? "both" : failed[0]!.side,
+        diagnostics: failed.flatMap((f) => f.errors.map((d) => ({ side: f.side, ...diagnosticToJson(f.source, d) }))),
+      });
+    else
+      for (const f of failed) {
+        if (!args.quiet) io.stderr.write(`${f.path} (the ${f.side} plan) does not resolve:\n`);
+        emitDiagnosticsHuman(io, f.source, f.errors, args.quiet);
+      }
     return EXIT.USER;
   }
   const report = diffReport(before, after, { world: worlds[1], beforeWorld: worlds[0] });
   if (args.json) emitJson(io, report);
   else if (!args.quiet) io.stdout.write(`${[`${a} → ${b}`, ...report.summary].join("\n")}\n`);
-  // A plan that resolves and still does not compile (a drawing past its budget) is not compared either.
+  // Both sides resolved above, so the report compared them; `ok` is `impact`'s own, kept as the gate.
   return report.ok ? EXIT.OK : EXIT.USER;
 }

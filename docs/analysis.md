@@ -1883,8 +1883,17 @@ same `name`, `kind`, `change` and `detail` and without `why`, so the two command
 as this comparison reads the element": `coverage.elements.not_read` lists what it does not read (a
 wall's material), and a change it does not locate further reads `changed` (a door's hinge side) with
 no direction guessed. Two walls with no `id=` written in the other order are a change of numbers
-(`id_deltas`), not two moves. It exits 0 on a report whether or not the plans differ, and 2 when a
-side does not parse or resolve.
+(`id_deltas`), not two moves.
+
+The text says `No differences` only of two equal sources with every storey compared. For any other
+pair with no row it says `No differences in what is compared` and ends with what is not read, since an
+edit of only those fields (a wall's material) has no row. A storey only one plan has is named first
+(`Level 2 only in the after plan: not compared`, `storeys_only[]` in the JSON): no group counts it.
+When the lowest storeys have different numbers the text says which was compared with which.
+
+It exits 0 on a report whether or not the plans differ, and 2 when a plan does not parse or resolve:
+`{ ok: false, side, diagnostics }`, `side` being `before`, `after` or `both` and each diagnostic
+carrying its own `side`; the text names each file.
 
 ### Following an automatic id across drafts
 

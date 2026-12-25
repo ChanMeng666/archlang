@@ -1,5 +1,5 @@
 {
-  "_reason": "RM2.2 adds the diff command: its two rows only, on the branch tip",
+  "_reason": "arch diff marks which plan failed: side on the user envelope (RM2.2 review)",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -150,7 +150,7 @@
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "error_kind", "ok"],
     "diff ok": ["coverage", "furniture", "ok", "openings", "other", "rooms", "summary", "totals", "walls"],
-    "diff user": ["diagnostics", "error_kind", "ok"],
+    "diff user": ["diagnostics", "error_kind", "ok", "side"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["diagnostics", "error_kind", "ok", "suggestions"],
     "manifest ok": [

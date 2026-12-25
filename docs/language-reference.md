@@ -5402,8 +5402,9 @@ The returned `PlanDiff` reports:
   after, and the signed mm delta of each bbox edge, `top`/`bottom`/`left`/`right`, after −
   before, in plan coordinates) / `relabeled` / `moved` / `reshaped`. A `reshaped` room has the
   same area inside the same bounding box and another outline (an L turned inside its box), read off
-  its floor ring's own vertices; the same ring written from another vertex, in the other direction or
-  with a point on a straight edge is no change. A `moved` room has the same shape at
+  its floor ring's own vertices; the same ring written from another vertex, in the other direction,
+  with a point on a straight edge or with a vertex written twice is no change, in `impact` too, and a
+  curved edge is the same within 10 mm at each end. A `moved` room has the same shape at
   another position and carries only its `offset` (`dx`, `dy` in mm, +y down the page), no
   area fields. The offset is the translation that carries the room's floor vertices onto the
   new ones within 10 mm each, also when the ring is written from another vertex or in the
@@ -5429,8 +5430,13 @@ The returned `PlanDiff` reports:
   their line; when others moved in the same edit, they pair by number. When the same numbers are
   written in another order (two declarations exchanged), the walls that stand where one stood pair by
   their line and the others keep their numbers, so neither exchanged wall is `moved` and a third that
-  moved still is. On a storey with several courtyards each derived ring is named apart
-  (`the courtyard wall derived from the rooms (courtyard 2)`). When two rooms swap names and both
+  moved still is. That holds only when each exchanged wall stands exactly where the other stood: if one
+  of the two also moved, no wall stands in its old place, and both pair by number (each reads `moved`
+  by the distance between the two). On a storey with several courtyards each derived ring is named apart
+  (`the courtyard wall derived from the rooms (courtyard 2)`), counted over the whole storey, whatever
+  instance a ring is in. The rings are numbered in the order derived, so when a courtyard appears or
+  goes, a ring that stands where one alone stood is that ring: it has no row, and a door in it keeps
+  its wall. When two rooms swap names and both
   border the same third room, the names pair, so those walls are reported. A wall placed by
   relation (derived, or `wall … between`/`around`) that moved or resized while its rooms did
   lists those rooms in `follows`; a derived exterior ring follows every room that changed.

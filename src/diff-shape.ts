@@ -56,11 +56,24 @@ export function ringTranslationOf(a: readonly Pt[], b: readonly Pt[]): { dx: num
   return translationOf(ca, startAt(b, kb, false)) ?? translationOf(ca, startAt(b, kb, true));
 }
 
+type ArcLike = { from: Pt; to: Pt; r: number; sweep: number };
+
+/** `r` without a vertex written twice in a row (the last and the first too): a point repeated is no
+ *  corner, and it must go before {@link withoutCollinear} reads a vertex's neighbours. Linear. */
+function withoutRepeats(r: readonly Pt[]): Pt[] {
+  const same = (p: Pt, q: Pt): boolean => Math.abs(p.x - q.x) <= 1e-3 && Math.abs(p.y - q.y) <= 1e-3;
+  const out: Pt[] = [];
+  for (const p of r) if (out.length === 0 || !same(out[out.length - 1]!, p)) out.push(p);
+  while (out.length > 1 && same(out[0]!, out[out.length - 1]!)) out.pop();
+  return out;
+}
+
 /** `r` without the vertices that stand on the straight line through their neighbours: the same floor
- *  written with one point more is the same floor. Linear. */
-function withoutCollinear(r: readonly Pt[]): Pt[] {
+ *  written with one point more is the same floor. An end of a curved edge (`kept`) stays. Linear. */
+function withoutCollinear(r: readonly Pt[], kept?: ReadonlySet<string>): Pt[] {
   const n = r.length;
   const out = r.filter((p, i) => {
+    if (kept?.has(`${p.x},${p.y}`)) return true;
     const a = r[(i + n - 1) % n]!;
     const b = r[(i + 1) % n]!;
     const [ux, uy, vx, vy] = [p.x - a.x, p.y - a.y, b.x - p.x, b.y - p.y];
@@ -70,25 +83,66 @@ function withoutCollinear(r: readonly Pt[]): Pt[] {
   return out.length >= 3 ? out : [...r];
 }
 
-type ArcLike = { from: Pt; to: Pt; r: number; sweep: number };
+/** The ring as {@link sameRingInPlace} compares it: no repeated vertex, no point on a straight edge. */
+function plainRing(r: readonly Pt[], arcs: readonly ArcLike[]): Pt[] {
+  const ends =
+    arcs.length > 0 ? new Set(arcs.flatMap((a) => [`${a.from.x},${a.from.y}`, `${a.to.x},${a.to.y}`])) : undefined;
+  return withoutCollinear(withoutRepeats(r), ends);
+}
 
-/** One curved edge, read the same from either end, each number within the edge noise floor's lattice. */
-function arcKey(a: ArcLike): string {
-  const q = (v: number): number => Math.round(v / EDGE_EPS_MM);
-  const ends = [
-    [q(a.from.x), q(a.from.y)],
-    [q(a.to.x), q(a.to.y)],
-  ];
-  const turned = ends[0]![0]! > ends[1]![0]! || (ends[0]![0] === ends[1]![0] && ends[0]![1]! > ends[1]![1]!);
-  return JSON.stringify([turned ? [ends[1], ends[0]] : ends, q(a.r), Math.round((turned ? -a.sweep : a.sweep) * 1e6)]);
+/** A straight-edged ring as every rewriting of it reads: no repeated vertex, no point on an edge, from
+ *  its lowest vertex, in one winding. Two rings of the same floor in the same place give the same
+ *  vertices exactly. Linear. */
+export function canonicalRing(r: readonly Pt[]): Pt[] {
+  const plain = plainRing(r, []);
+  let twice = 0;
+  for (let i = 0; i < plain.length; i++) {
+    const [p, q] = [plain[i]!, plain[(i + 1) % plain.length]!];
+    twice += p.x * q.y - q.x * p.y;
+  }
+  return startAt(plain, lowestVertex(plain), twice < 0);
+}
+
+/**
+ * Whether the curved edges of two rings are the same, each end within the edge noise floor, read from
+ * either end. `b`'s are indexed by the cell of each end, and an edge of `a` reads the cells around its
+ * `from`: linear in the edges.
+ */
+function sameArcs(as: readonly ArcLike[], bs: readonly ArcLike[]): boolean {
+  const cell = (v: number): number => Math.floor(v / (2 * EDGE_EPS_MM));
+  const near = (p: Pt, q: Pt): boolean => Math.abs(p.x - q.x) <= EDGE_EPS_MM && Math.abs(p.y - q.y) <= EDGE_EPS_MM;
+  const at = new Map<string, ArcLike[]>();
+  for (const b of bs)
+    for (const p of [b.from, b.to]) {
+      const k = `${cell(p.x)}:${cell(p.y)}`;
+      const list = at.get(k);
+      if (list) list.push(b);
+      else at.set(k, [b]);
+    }
+  const taken = new Set<ArcLike>();
+  for (const a of as) {
+    let found: ArcLike | undefined;
+    for (let dx = -1; dx <= 1 && !found; dx++)
+      for (let dy = -1; dy <= 1 && !found; dy++)
+        found = at.get(`${cell(a.from.x) + dx}:${cell(a.from.y) + dy}`)?.find((b) => {
+          if (taken.has(b) || Math.abs(a.r - b.r) > EDGE_EPS_MM) return false;
+          // The swept angle by the length it is on the curve, so an end 2 mm off is the same edge.
+          const along = near(a.from, b.from) && near(a.to, b.to) && Math.abs(a.sweep - b.sweep) * a.r <= EDGE_EPS_MM;
+          const back = near(a.from, b.to) && near(a.to, b.from) && Math.abs(a.sweep + b.sweep) * a.r <= EDGE_EPS_MM;
+          return along || back;
+        });
+    if (!found) return false;
+    taken.add(found);
+  }
+  return true;
 }
 
 /**
  * Whether two floor rings are the same floor where it stands (PS0.22): the same vertices within the
- * edge noise floor, written from any vertex in either direction, a point on a straight edge not
- * counted, and the same curved edges. Two rings with the same area and the same bounding box can still
- * differ (an L turned inside its box); this reads the shape's own vertices. Linear in the vertices,
- * n log n in the curved edges.
+ * edge noise floor, written from any vertex in either direction, a vertex written twice or a point on a
+ * straight edge not counted, and the same curved edges within that floor. Two rings with the same area
+ * and the same bounding box can still differ (an L turned inside its box); this reads the shape's own
+ * vertices. Linear in the vertices and the curved edges.
  */
 export function sameRingInPlace(
   a: readonly Pt[],
@@ -97,12 +151,9 @@ export function sameRingInPlace(
   arcsB: readonly ArcLike[] = [],
 ): boolean {
   if (arcsA.length !== arcsB.length) return false;
-  const curved = arcsA.length > 0;
-  const off = curved ? ringTranslationOf(a, b) : ringTranslationOf(withoutCollinear(a), withoutCollinear(b));
+  const off = ringTranslationOf(plainRing(a, arcsA), plainRing(b, arcsB));
   if (!off || isMove(off)) return false;
-  if (!curved) return true;
-  const [ka, kb] = [arcsA.map(arcKey).sort(), arcsB.map(arcKey).sort()];
-  return ka.every((k, i) => k === kb[i]);
+  return arcsA.length === 0 || sameArcs(arcsA, arcsB);
 }
 
 export const isMove = (o: { dx: number; dy: number }) => Math.abs(o.dx) > EDGE_EPS_MM || Math.abs(o.dy) > EDGE_EPS_MM;

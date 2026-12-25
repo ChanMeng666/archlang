@@ -377,6 +377,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `describe-full.ts` | `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom` and `woflv` facts and of the net floor rings handed in. `index.ts` exports… | none |
 | `describe-path.ts` | A build entry, not a package export (card RM9.285), the fifth of the playground's five (after `src/compile-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): `describe()` and `describeLevel`, which every… | none |
 | `describe.ts` | `describe(source)` — a pure, semantic summary of a floor plan. | none |
+| `diagnostic-element.ts` | Which element a diagnostic is about (card RM2.3, the locating part of PS4.6). A diagnostic carries a span, not an element id, so it is read back: the elements of the narrowest statement, in its own file, that holds the span, and among… | none |
 | `diagnostic-json.ts` | Agent-facing JSON projection of a {@link Diagnostic}. | none |
 | `diagnostics.ts` | Diagnostics for the ArchLang compiler. | none |
 | `diff-report.ts` | `arch diff <a.arch> <b.arch>` (card RM2.2): what differs between two plans, grouped by what a reader looks for (rooms; doors, windows and openings; furniture; walls; everything else), with how many of each group did not change. | none |

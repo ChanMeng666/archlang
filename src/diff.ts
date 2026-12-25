@@ -426,9 +426,37 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
     const now = a.length < b.length ? more : fewer;
     for (const w of a) out.set(w.key, now.get(at(w))?.key ?? null);
   }
+  renumberedRings(before, after, out);
   const taken = new Set(out.values());
   for (const w of before) if (!out.has(w.key) && taken.has(w.key)) out.set(w.key, null);
   return out;
+}
+
+/**
+ * The rings `walls from rooms` derived are numbered in the order derived, so a courtyard that appears or
+ * goes gives the others another number (PS0.23). A ring, or a run of one, that does not stand where the
+ * wall of its own number stands on the other side is the one wall of its category standing exactly there,
+ * when there is one alone on each side; then by its number, as before. Linear in the points.
+ */
+function renumberedRings(
+  before: readonly DiffWallFact[],
+  after: readonly DiffWallFact[],
+  out: Map<string, string | null>,
+): void {
+  const ring = (w: DiffWallFact): boolean => w.id === undefined && w.follows === "rooms";
+  const where = (ws: readonly DiffWallFact[]) => new Map(ws.filter(ring).map((w) => [w.key, centrelineKey(w)]));
+  const [wa, wb] = [where(before), where(after)];
+  /** The rings of one side that their number does not pair, by where they stand; `null` for two in one place. */
+  const loose = (mine: Map<string, string>, theirs: Map<string, string>): Map<string, string | null> => {
+    const m = new Map<string, string | null>();
+    for (const [key, at] of mine) if (theirs.get(key) !== at) m.set(at, m.has(at) ? null : key);
+    return m;
+  };
+  const now = loose(wb, wa);
+  for (const [at, from] of loose(wa, wb)) {
+    const to = now.get(at);
+    if (from !== null && to) out.set(from, to);
+  }
 }
 
 /**
