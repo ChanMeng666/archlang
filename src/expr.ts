@@ -817,6 +817,8 @@ export interface StepSite {
 interface StepMeter {
   used: number;
   limit: number;
+  /** What {@link tryChargeAdvice} has spent of `used`. */
+  advice: number;
   span: Span | undefined;
   file: string | undefined;
   frame: unknown;
@@ -837,6 +839,21 @@ export function tryChargeSteps(n: number): boolean {
   if (!meter) return true;
   if (n > meter.limit - meter.used) return false;
   meter.used += n;
+  return true;
+}
+
+/**
+ * The part of the step budget the advice on a refused element may use in one resolution: finding a
+ * place that works reads every wall, and a plan with hundreds of refusals would otherwise spend the
+ * whole budget on hints and lose the refusals themselves to `E_STEP_LIMIT` (RM9.564).
+ */
+const ADVICE_STEPS = MAX_EVAL_STEPS / 20;
+
+/** {@link tryChargeSteps} for a hint or a fix: also refused past {@link ADVICE_STEPS}. */
+export function tryChargeAdvice(n: number): boolean {
+  if (!meter) return true;
+  if (n > ADVICE_STEPS - meter.advice || !tryChargeSteps(n)) return false;
+  meter.advice += n;
   return true;
 }
 
@@ -894,7 +911,7 @@ export function withStepMeter<T>(
   fn: () => T,
 ): { value: T; used: number } | { signal: StepLimitSignal; used: number } {
   const outer = meter;
-  const m: StepMeter = { used, limit: MAX_EVAL_STEPS, span: undefined, file: undefined, frame: undefined };
+  const m: StepMeter = { used, limit: MAX_EVAL_STEPS, advice: 0, span: undefined, file: undefined, frame: undefined };
   meter = m;
   try {
     return { value: fn(), used: m.used };

@@ -47,7 +47,7 @@ import {
   ownStatement,
   type PosEdit,
 } from "./fix-producers.js";
-import { chargeSteps, tryChargeSteps } from "./expr.js";
+import { chargeSteps, tryChargeAdvice } from "./expr.js";
 import type { Expr } from "./expr.js";
 import {
   distPointToWallSegment,
@@ -1687,7 +1687,7 @@ const ONE_WALL_HINT =
  * line (two units side by side, RM9.564), or `undefined` where one of them drew every wall there. No
  * wall is to be removed: an opening in either is cut through both. The position quoted is the written
  * one, or the nearest that keeps its nibs, on the first such wall one name picks, and as a point.
- * Read on the refusal path alone, and only when the step meter has room for its scans.
+ * Read on the refusal path alone, and only while the advice allowance has room for its scans.
  */
 function sharedByPlaces(
   bodies: readonly WallSegment[],
@@ -1700,7 +1700,9 @@ function sharedByPlaces(
 ): string[] | undefined {
   let points = 0;
   for (const w of ctx.walls) points += w.points.length;
-  if (!tryChargeSteps(5 * (bodies.length + 1) * (ctx.walls.length + points))) return undefined;
+  // Without the steps to look, say what is true of any such run.
+  const plain = "Place the opening `on <wall> at …` on the wall you mean, or `at (x,y)`.";
+  if (!tryChargeAdvice(5 * (bodies.length + 1) * (ctx.walls.length + points))) return [plain];
   const standing = bodies.flatMap((s) => {
     const w = wallOfSeg(ctx.walls, s);
     return w && w.status !== "demolish" && !w._derived?.open ? [{ s, w }] : [];
@@ -1724,7 +1726,7 @@ function sharedByPlaces(
   let stretches = 0;
   for (const k of own) stretches += k.length;
   for (const { s, w } of [...standing].sort((p, q) => Number(covers(q)) - Number(covers(p)))) {
-    if (!tryChargeSteps(8 * stretches)) return undefined;
+    if (!tryChargeAdvice(8 * stretches)) return [`${drawn} ${plain}`];
     const len = segmentLength(s);
     // What each of the other walls keeps clear on its own length counts too: a point may read as
     // standing in any of them, and they may differ in thickness.

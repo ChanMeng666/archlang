@@ -42,7 +42,7 @@ import {
   asStr,
   BUDGET_SUBSTITUTE,
   chargeSteps,
-  tryChargeSteps,
+  tryChargeAdvice,
   currentStepSite,
   DIAGNOSTIC_STEPS,
   elementFrames,
@@ -1933,7 +1933,7 @@ function resolveBody(
      *  each after the ones before it, so two that run off one wall are not given one place. The
      *  list is charged once, and only for a group that waits; each answer charges its own reads. */
     const answerOpeningFixes = (): void => {
-      if (openingFixes.length === 0 || !tryChargeSteps(grp.entries.length)) return;
+      if (openingFixes.length === 0 || !tryChargeAdvice(grp.entries.length)) return;
       const standing: Standing[] = [];
       for (const { resolved: r } of grp.entries)
         if ((r?.kind === "door" || r?.kind === "window" || r?.kind === "opening") && r.host) standing.push(r);

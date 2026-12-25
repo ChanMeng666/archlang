@@ -19,7 +19,7 @@
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
-import { chargeSteps, tryChargeSteps } from "./expr.js";
+import { chargeSteps, tryChargeAdvice } from "./expr.js";
 import { evaluateIn } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
@@ -85,7 +85,7 @@ function attachClampFix(
   if (!host || half === undefined) return undefined;
   let points = 1;
   for (const w of rel.walls) points += w.points.length;
-  if (!tryChargeSteps(rel.walls.length + 5 * points + others.length)) return undefined;
+  if (!tryChargeAdvice(rel.walls.length + 5 * points + others.length)) return undefined;
   const all = rel.walls.flatMap((w) => segmentsOfWall(w));
   const outs = keepOuts(host, all, voided, f.door, others);
   const len = segmentLength(host);

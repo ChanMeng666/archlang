@@ -24,20 +24,20 @@ describe("E_ATTACH_POS_RANGE: the fix moves the opening to where it fits", () =>
     raised(src, "E_ATTACH_POS_RANGE").flatMap((d) => (d.fixes ?? []).map((f) => f.edits[0]!.newText));
 
   it.each([
-    // The jamb keeps 200 mm to the corner of the ring, and 100 mm to its face at y 2900.
-    ["past the end", [BOX, P, "door on p at 3400 width 800"], ["on p at 2500"]],
-    ["before the start", [BOX, P, "door on p at -50 width 800"], ["on p at 500"]],
-    ["a percentage", [BOX, P, "door on p at 150% width 900"], ["on p at 81.666%"]],
+    // The jamb keeps the 100 mm nib to the face at y 2900: it ends at y 2800.
+    ["past the end", [BOX, P, "door on p at 3400 width 800"], ["on p at 2400"]],
+    ["before the start", [BOX, P, "door on p at -50 width 800"], ["on p at 600"]],
+    ["a percentage", [BOX, P, "door on p at 150% width 900"], ["on p at 78.333%"]],
     ["on the grid", ["grid 200", BOX, P, "door on p at 3400 width 800"], ["on p at 2400"]],
     [
       "a wall drawn the other way",
       [BOX, "wall id=p partition thickness 100 { (4000,3000) (4000,0) }", "door on p at 9000 width 800"],
-      ["on p at 2500"],
+      ["on p at 2400"],
     ],
     [
       "a slanted wall",
       [BOX, "wall id=p partition thickness 100 { (1000,0) (4000,3000) }", "opening on p at 9000 width 800"],
-      ["on p at 3650"],
+      ["on p at 3551"],
     ],
     [
       "a free end",
@@ -173,7 +173,7 @@ describe("E_FURN_AGAINST: a piece whose place is not beside its room", () => {
 });
 
 describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
-  const plan = (door: string, q = "place v() as q at (5000,0)", p = ""): string => `plan "party" {
+  const plan = (door: string, q = "place v() as q at (5000,0)", p = "at (0,0)"): string => `plan "party" {
   component u() {
     room id=l at (0,0) size 5000x4000 label "Unit" uses living
     walls from rooms exterior 200 partition 100
@@ -182,7 +182,7 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
     room id=l at (0,0) size 5000x4000 label "Unit" uses living
     walls from rooms exterior 300 partition 100
   }
-  place u() as p at (0,0) ${p}
+  place u() as p ${p}
   ${q}
   ${door}
 }`;
@@ -195,7 +195,7 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
       "door",
       "between p.l and q.l at 1000 from start",
       undefined,
-      "",
+      "at (0,0)",
       ["on p.exterior at 6000", "at (5000,1000)"],
     ],
     [
@@ -203,7 +203,7 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
       "door",
       "between p.l and q.l at 100 from start",
       undefined,
-      "",
+      "at (0,0)",
       ["on p.exterior at 5700", "at (5000,700)"],
     ],
     [
@@ -211,7 +211,7 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
       "door",
       "on p.l.right at 1000 from start",
       undefined,
-      "",
+      "at (0,0)",
       ["on p.exterior at 6000", "at (5000,1000)"],
     ],
     [
@@ -219,26 +219,25 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
       "opening",
       "between p.l and q.l at 1000 from start",
       undefined,
-      "mirror x",
-      ["on p.exterior at 1000", "at (5000,1000)"],
+      "at (0,4000) mirror y",
+      ["on p.exterior at 8000", "at (5000,1000)"],
     ],
     [
       "one stepped back",
       "door",
       "between p.l and q.l at center",
       "place v() as q at (5000,1500)",
-      "",
+      "at (0,0)",
       ["on p.exterior at 7750", "at (5000,2750)"],
     ],
   ])("%s", (_, kind, clause, q, p, want) => {
-    const at = p === "mirror x" ? "mirror x" : p;
-    const src = plan(`${kind} id=d ${clause} width 800`, q, at);
+    const src = plan(`${kind} id=d ${clause} width 800`, q, p);
     const [d] = raised(src, "E_OPENING_HOST_AMBIGUOUS");
     expect(d!.message).toContain('wall "p.exterior", wall "q.exterior"');
     expect(d!.hints!.join(" ")).not.toContain("remove");
     expect(quotes(d!)).toEqual(want);
     for (const t of want) {
-      const out = plan(`${kind} id=d ${t} width 800`, q, at);
+      const out = plan(`${kind} id=d ${t} width 800`, q, p);
       expect(codes(out)).toEqual([]);
     }
   });
@@ -261,15 +260,21 @@ describe("E_OPENING_HOST_AMBIGUOUS: rooms of two placed components", () => {
 });
 
 describe("the work is bounded", () => {
-  it("many refused openings on many walls stay an error list, never a step limit", { timeout: 30_000 }, () => {
-    const n = 1500;
-    const src = `plan "N" {
-  wall id=p partition thickness 100 { (0,0) (3000,0) }
-  for i in 0..${n} { wall partition thickness 100 { (i*500,5000) (i*500,8000) } }
-  ${Array.from({ length: n }, () => "door on p at 3400 width 800").join("\n  ")}
-}`;
+  // Hundreds of refusals beside a thousand walls: the hints stop at their allowance, and every
+  // refusal is still reported, as it was before there were hints (never E_STEP_LIMIT).
+  const walls = "for i in 0..1500 { wall partition thickness 100 { (i*500,50000) (i*500,58000) } }";
+  const P = "wall id=p partition thickness 100 { (9000,0) (9000,9000) }";
+  it.each([
+    ["E_ATTACH_POS_RANGE", `${P}\n  ${walls}`, "door on p at 9400 width 800"],
+    ["E_FURN_AGAINST", `room id=r at (0,0) size 9000x3000\n  ${P}\n  ${walls}`, "furniture wc against wall p in r"],
+  ])("%s", { timeout: 30_000 }, (code, head, stmt) => {
+    const src = `plan "N" {\n  ${head}\n  ${`${stmt}\n  `.repeat(450)}}`;
     const ds = compile(src, { noCache: true }).diagnostics;
-    expect(ds.some((d) => d.code === "E_STEP_LIMIT")).toBe(false);
-    expect(ds.filter((d) => d.code === "E_ATTACH_POS_RANGE")).toHaveLength(n);
+    expect(ds.filter((d) => d.code !== code)).toEqual([]);
+    expect(ds).toHaveLength(450);
+    if (code === "E_FURN_AGAINST") {
+      expect(ds[0]!.hints![0]).toContain("offset 1500`");
+      expect(ds[449]!.hints![0]).toContain("Write an `offset` beside");
+    }
   });
 });

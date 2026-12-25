@@ -33,7 +33,7 @@ import { wordSpanOf, recordWordSpan } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
-import { chargeSteps, indelDistance, tryChargeSteps } from "../expr.js";
+import { chargeSteps, indelDistance, tryChargeAdvice } from "../expr.js";
 import { openBoundaryIds, standingJunctionSpans } from "../opening-junctions.js";
 import { COMPASS_DATUM_ALIASES, edgeOfRoom, splitDatum } from "../room-datums.js";
 import { rectilinear, rectInRing, runRect } from "../room-tiling.js";
@@ -714,9 +714,16 @@ export const furniture: ElementDef = {
  * piece `along` by `depth`, or `undefined` when none does (RM9.564). Measured where the resolver
  * judges a side: on the line through the piece's centre, half its depth past the face. The room's
  * outline cuts that line exactly, and each wall meeting the segment is left out, so the piece does
- * not stand in one. Only for the refusal's hint: each scan is charged, and there is none without steps.
+ * not stand in one. Only for the refusal's hint: each scan is charged to the
+ * advice allowance, and `"unread"` says it had no room.
  */
-function besideRoom(seg: WallSegment, room: RRoom, along: number, depth: number, ctx: ResolveCtx): number | undefined {
+function besideRoom(
+  seg: WallSegment,
+  room: RRoom,
+  along: number,
+  depth: number,
+  ctx: ResolveCtx,
+): number | undefined | "unread" {
   const { x, y } = room.at;
   const { w, h } = room.size;
   const ring = room.poly ?? [
@@ -727,7 +734,7 @@ function besideRoom(seg: WallSegment, room: RRoom, along: number, depth: number,
   ];
   let points = 1;
   for (const wall of ctx.walls) points += wall.points.length;
-  if (!tryChargeSteps(4 * ctx.walls.length + 4 * points)) return undefined;
+  if (!tryChargeAdvice(4 * ctx.walls.length + 4 * points)) return "unread";
   const len = length(sub(seg.b, seg.a));
   const d = unit(sub(seg.b, seg.a));
   const taken = standingJunctionSpans(
@@ -748,7 +755,7 @@ function besideRoom(seg: WallSegment, room: RRoom, along: number, depth: number,
       if (pf !== qf && Math.min(pf, qf) <= 0 && Math.max(pf, qf) >= 0) cuts.push(pt + ((qt - pt) * pf) / (pf - qf));
     }
     const stops = [...new Set(cuts.filter((t) => t >= 0 && t <= len))].sort((p, q) => p - q);
-    if (!tryChargeSteps(stops.length * (2 * ring.length + taken.length + 1))) return undefined;
+    if (!tryChargeAdvice(stops.length * (2 * ring.length + taken.length + 1))) return "unread";
     for (let i = 1; i < stops.length; i++) {
       const [lo, hi] = [stops[i - 1]!, stops[i]!];
       if (hi - lo < along || (best && hi - lo <= best.hi - best.lo)) continue;
@@ -890,9 +897,11 @@ function placeAgainst(
             : "";
       return err(
         `is placed against ${place} (${fmtMessage(off)} mm along it), where room "${roomId}" is on neither side of wall "${ag.wall}"${ag.offset === undefined ? ": with no `offset` a piece stands at the middle" : ""}`,
-        spot === undefined
-          ? `No stretch of this segment beside "${roomId}" takes the piece (${fmtMessage(along)} along the wall, ${fmtMessage(depth)} deep): name another segment of the wall, or back it onto the room's own edge, \`against ${roomId}.<edge>\`.`
-          : `Write \`against wall ${ag.wall}${segText} offset ${fmtMessage(spot)}\`, the middle of the clear wall beside "${roomId}" (offsets run from the segment's start).`,
+        spot === "unread"
+          ? `Write an \`offset\` beside "${roomId}" (offsets run from the segment's start), or name another segment.`
+          : spot === undefined
+            ? `No stretch of this segment beside "${roomId}" takes the piece (${fmtMessage(along)} along the wall, ${fmtMessage(depth)} deep): name another segment of the wall, or back it onto the room's own edge, \`against ${roomId}.<edge>\`.`
+            : `Write \`against wall ${ag.wall}${segText} offset ${fmtMessage(spot)}\`, the middle of the clear wall beside "${roomId}" (offsets run from the segment's start).`,
       );
     }
     nSide = leftIn ? nL : mul(nL, -1);
