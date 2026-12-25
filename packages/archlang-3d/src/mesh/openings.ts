@@ -480,7 +480,7 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [
     if (met.length === 0) return null;
     if (plus.length === 0 || minus.length === 0) {
       if (met.some((m) => m.cos > LEADS_ON)) return null;
-      const past = Math.max(...met.map((m) => (m.b.thickness + reach * Math.max(0, m.cos)) / m.sin)) + FACE_UM;
+      const past = maxOf(met.map((m) => (m.b.thickness + reach * Math.max(0, m.cos)) / m.sin)) + FACE_UM;
       if (at(k, past, 0).length > 0 && at(k, past, (met[0] as { v: number }).v).length === 0) return null;
     }
     return `wall ${met.map((m) => m.b.id).sort()[0]}`;
