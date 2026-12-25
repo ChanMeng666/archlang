@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- `archlang3d roof-plan`: two roofs that share an oblique eave or other edge are told apart where the shorter one ends,
+  also when the corners round to the micrometre and the two edges are no longer exactly on one line (card RM9.327). The
+  arrow of the flatter roof could stand at the top of the steeper one, not at the free end of its own eave, and the
+  eave could be drawn whole by the lower one.
+- `archlang3d roof-plan` says that the plan writes no roof over part of the building for separate exterior walls with
+  their own `height` that do not close, such as three round a yard (card RM9.327). It said so only when they closed, or
+  when they had no `height`.
+
 ## [0.14.0] - 2026-12-25
 
 The core peer range rises to `^1.76.0` (`MIN_CORE`): the valleys and the wall dormers below are read from the core's
