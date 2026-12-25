@@ -462,7 +462,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 ### CR10b · CR10 的余项（2026-11-15 加，出自 #768 评审） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 1. `test/lint-report.test.ts` 部分同义反复（`cmdLint` 与 `lintReport` 共用 `lintFindings`）：加一条对 CR10 之前输出的字节恒等测试。
-2. `lintReport({profile: 拼错})` 静默回落到默认（`src/lint.ts:136` 的 `?? {}`）：库的调用者需要一个 `Diagnostic`。
+2. ~~`lintReport({profile: 拼错})` 静默回落到默认（`src/lint.ts:136` 的 `?? {}`）：库的调用者需要一个 `Diagnostic`。~~ 已做：返回 `E_UNKNOWN_PROFILE`，不跑任何规则（ADR 0032，2026-12-25 修订）；`test/lint-unknown-profile.test.ts` 钉住。
 3. `../checker-reach/README.md:135` 的种子只写了一部分（3 个种子里 2 个，5 条 AECBench 检查）。
 4. `joint` 标记只证明必要性与无引文：还要求另一把键使其沉默，或一份联合持有的代码清单。
 5. ~~README 的"落下"清单（3 个代码）没有测试钉住。~~ 已做：`test/check-set.test.ts` 把清单与推导出的代码逐个比对。
