@@ -165,6 +165,8 @@ function copyGate(dir: string): void {
   for (const f of [
     "scripts/check-quick.mjs",
     "scripts/biome-steps.mjs",
+    "scripts/byte-caps.mjs",
+    "scripts/dist-fresh.mjs",
     "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
     "scripts/nearest-tests.mjs",

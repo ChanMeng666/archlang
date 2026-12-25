@@ -126,7 +126,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
   `test-durations-*` artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
   (it keeps every other row, then exits 1 naming any budget pick that no longer fits). Never type a number.
 - **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` or `release/*` PR runs them in full), so a
-  green ordinary PR proves only Node 22 on Linux; a break on the others shows in the train's run or in
+  green ordinary PR proves only Node 22 on Linux (and its changed process-starting tests on Windows); a break on the others shows in the train's run or in
   `main`'s push run, which you read after every merge. Suspect them for a `node:` API newer than Node 18
   (a Node 20+ global such as `globalThis.crypto`), a dependency that drops an old Node, deflate output
   (the `hillside-villa` budget), and line endings or path handling. Run a changed generator under Node 18
