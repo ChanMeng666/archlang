@@ -125,6 +125,16 @@ describe("Plan JSON exports a position it can read back", () => {
       );
   });
 
+  it("carries two instances whose numbers snap to one place, and still refuses two places", () => {
+    const pair = (first: number, second: number): string =>
+      `plan "g" {\n  grid 50\n  component unit(d) {\n    room id=a at (0,0) size 5000x4000\n    walls from rooms exterior 200 partition 100\n    door id=e on a.bottom at d from start width 900 hinge left swing inward\n  }\n  place unit(${first}) as p at (0,0)\n  place unit(${second}) as q at (10000,0)\n}\n`;
+    roundTrip(pair(1500, 1510), ["1500 from start"]);
+    roundTrip(pair(1510, 1500), ["1510 from start"]);
+    const apart = planToJson(pair(1500, 1600));
+    expect(apart.json).toBeUndefined();
+    expect(apart.diagnostics.map((d) => d.code)).toContain("E_JSON_DERIVED_IN_INSTANCE");
+  });
+
   it("keeps the text that reads back on its own", () => {
     roundTrip(between("1800 from start"), ["1800 from start"]);
     roundTrip(between("2 * 900 from start"), ["2 * 900 from start"]);

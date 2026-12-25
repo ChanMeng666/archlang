@@ -840,7 +840,7 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
         `component "${p.component}" comes in through an \`import\`, and Plan JSON carries only a component written in the compiled file`,
       );
     const body = bodyJson(ir, own.local);
-    const key = JSON.stringify(body);
+    const key = placedKey(body);
     const seen = firstOf.get(p.component);
     if (seen === undefined) {
       firstOf.set(p.component, { instance: p.name, key });
@@ -858,6 +858,16 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
     ...(p.mirror ? { mirror: p.mirror } : {}),
   }));
   return { components, instances };
+}
+
+/**
+ * What two instances' bodies must agree on to be one component: everything but a relational
+ * position's text. That may now be a number read off the instance's own arguments, and two numbers
+ * can snap to one place on the `grid`; the resolved `x`/`y` beside it say whether they did (RM9.563).
+ */
+function placedKey(body: PlanBodyJson): string {
+  const openings = body.openings.map((o) => (o.relation ? { ...o, relation: { ...o.relation, at: undefined } } : o));
+  return JSON.stringify({ ...body, openings });
 }
 
 /** One instance's LOCAL elements as a {@link PlanBodyJson}: projected exactly as the root is
