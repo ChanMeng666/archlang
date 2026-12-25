@@ -777,7 +777,7 @@ function synth(specs: Spec[], base: number) {
         ...(r.kind === "elevator" ? {} : { dir: r.kind === "escalator" ? r.dir : "up" }),
       })),
     ];
-    return { level: base + i, ir: { elements } as unknown as ResolvedPlan };
+    return { level: base + i, ir: { walls: [], elements } as unknown as ResolvedPlan };
   });
   const specOf = (level: number): Spec | undefined => specs[level - base];
   const grounded = (level: number): boolean => specOf(level)?.grounded ?? false;
