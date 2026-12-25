@@ -43,13 +43,12 @@ import {
   entryEdges,
   flightsOf,
   piecesOf,
-  roomOfVertical,
   runAxis,
   tailEdge,
-  verticalObstacles,
   verticalRect,
   verticalsOf,
 } from "../src/vertical.js";
+import { roomOfVertical, verticalObstacles } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,

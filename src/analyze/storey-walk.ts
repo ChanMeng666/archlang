@@ -15,16 +15,15 @@ import type { Digraph } from "../algebra/paths.js";
 import { storeyGroundOf } from "./ground-walk.js";
 import { pointInRoomBox, roomBox, type RoomBox } from "./rooms.js";
 import { hasClosingSegment } from "../geometry.js";
+import { verticalsOf, piecesOf } from "../vertical.js";
 import {
   type StoreyRoomReach,
   type VerticalConnection,
   verticalConnections,
   type VerticalStop,
-  verticalsOf,
-  piecesOf,
   verticalReach,
   type StoreySeeds,
-} from "../vertical.js";
+} from "../vertical-links.js";
 import {
   balconyOfDoor,
   outdoorsOf,

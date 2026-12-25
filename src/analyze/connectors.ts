@@ -330,7 +330,7 @@ export function outwardProbe(
 }
 
 /** The room a stair's first flight is climbed from: the room at its foot edge, read where
- *  `roomOfVertical` reads the room a stair is boarded in (`roomAtEdge`, `src/vertical.ts`): beyond
+ *  `roomOfVertical` reads the room a stair is boarded in (`roomAtEdge`, `src/vertical-links.ts`): beyond
  *  the edge, or on the flight's own side of it where a solid wall stands across it (`_foot.walled`,
  *  which the resolver sets with the storey's walls in hand), then over the flight's centre. */
 export function footRoom(

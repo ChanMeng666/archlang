@@ -9,7 +9,7 @@
 
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
-import { roomToward, type VerticalStop, verticalConnections } from "../vertical.js";
+import { roomToward, type VerticalStop, verticalConnections } from "../vertical-links.js";
 import { openRunsOf, storeyGroundOf } from "../analyze.js";
 import { openRunsStop } from "../analyze/storey-walk.js";
 import { roomTypeForUses } from "./room-types.js";

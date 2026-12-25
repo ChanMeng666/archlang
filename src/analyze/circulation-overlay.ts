@@ -9,7 +9,8 @@
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
-import type { ArrivingRun, RVertical } from "../vertical.js";
+import type { RVertical } from "../vertical.js";
+import type { ArrivingRun } from "../vertical-links.js";
 import {
   accessDigraph,
   isBedroom,

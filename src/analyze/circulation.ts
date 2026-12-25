@@ -47,7 +47,8 @@
  */
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
-import type { ArrivingRun, RVertical } from "../vertical.js";
+import type { RVertical } from "../vertical.js";
+import type { ArrivingRun } from "../vertical-links.js";
 import {
   accessDigraph,
   reachFrom,
@@ -269,7 +270,7 @@ export function computeCirculation(
    *  Append-only: omitting it means a storey with no voids. */
   voids: RVoid[] = [],
   /** The vertical runs this storey is REACHED by, each with the edge a person steps off
-   *  across (`arrivalRuns` in `vertical.ts`: the head of the flight they came by). Read only
+   *  across (`arrivalRuns` in `vertical-links.ts`: the head of the flight they came by). Read only
    *  when `access` has no entrance: each run is then an entrance, walked from the landing in
    *  front of that edge, and the model is measured from there instead of being null (a storey
    *  whose only exterior doors open onto balconies is handed {@link walkedFromShafts}' graph).

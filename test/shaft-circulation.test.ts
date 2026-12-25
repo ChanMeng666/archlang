@@ -30,7 +30,8 @@ import { type CirculationModel, computeCirculation, walkedFromShafts } from "../
 import { voidPieces } from "../src/elements/void.js";
 import { compile, describe as describePlan, lint, repair } from "../src/index.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RVoid, ResolvedPlan } from "../src/ir.js";
-import { type ArrivingRun, arrivalRuns, entryEdges, verticalsOf } from "../src/vertical.js";
+import { entryEdges, verticalsOf } from "../src/vertical.js";
+import { type ArrivingRun, arrivalRuns } from "../src/vertical-links.js";
 import type { World } from "../src/world.js";
 
 /** A two-storey shell: a hall with the front door and a stair (`dir groundDir`), a living

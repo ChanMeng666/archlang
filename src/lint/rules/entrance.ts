@@ -27,13 +27,8 @@ import { type AccessEdge, EXTERIOR_NODE, groundName, storeyGroundOf, type Storey
 import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
-import {
-  escalatorTravel,
-  type RVertical,
-  roomToward,
-  type VerticalConnection,
-  type VerticalStop,
-} from "../../vertical.js";
+import type { RVertical } from "../../vertical.js";
+import { escalatorTravel, roomToward, type VerticalConnection, type VerticalStop } from "../../vertical-links.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openGround } from "../ground-hint.js";
 

@@ -51,6 +51,8 @@ const CIRCULATION_ONLY = [
   "src/analyze/nav-grid.ts",
   "src/analyze/shaft-walk.ts",
   "src/analyze/storey-walk.ts",
+  "src/lift-sides.ts",
+  "src/vertical-links.ts",
   "src/overlays/circulation.ts",
 ];
 const FULL_COMPILE_ONLY = [

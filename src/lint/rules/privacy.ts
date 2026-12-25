@@ -62,7 +62,7 @@ import { fmt0, fmt2 } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { PUBLIC_USES } from "../../analyze/rooms.js";
-import { roomOfVertical } from "../../vertical.js";
+import { roomOfVertical } from "../../vertical-links.js";
 import { FALLBACK_USE_VOCABULARY, type VocabEntry } from "../../vocabulary.js";
 import { matchVocabulary } from "../../vocabulary-words.js";
 import { barriersOf } from "../../wall-band.js";

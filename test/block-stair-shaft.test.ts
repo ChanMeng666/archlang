@@ -15,7 +15,7 @@ import { LINT_RULES } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { arrivalRuns, verticalReach } from "../src/vertical.js";
+import { arrivalRuns, verticalReach } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,

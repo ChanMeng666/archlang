@@ -14,7 +14,7 @@ import { arcExtremes } from "../geometry/arc.js";
 import { distPointToSegment } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
 import type { RFurniture, RRoom } from "../ir.js";
-import { verticalObstacles } from "../vertical.js";
+import { verticalObstacles } from "../vertical-links.js";
 import type { LintContext, LintRule } from "./context.js";
 import { isCookingSurface, isWc } from "./clearance-measure.js";
 import {

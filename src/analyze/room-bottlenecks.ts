@@ -3,7 +3,8 @@
  * Apart because the playground's compiler and describe chunks take whole files (`src/compile-path.ts`, `src/describe-path.ts`), and neither reads this.
  */
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
-import type { ArrivingRun, RVertical } from "../vertical.js";
+import type { RVertical } from "../vertical.js";
+import type { ArrivingRun } from "../vertical-links.js";
 import { accessDigraph, reachFrom, type AccessGraph } from "../analyze.js";
 import type { NavStats } from "./nav-grid.js";
 import {

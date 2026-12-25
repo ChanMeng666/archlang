@@ -21,16 +21,14 @@ import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
 import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
+import { isBlockStair, type RVertical, verticalRect } from "../vertical.js";
 import {
   type ArrivingRun,
-  isBlockStair,
   liftSidesAmong,
   outsideOpenEdge,
-  type RVertical,
   type VerticalObstacle,
   verticalObstacles,
-  verticalRect,
-} from "../vertical.js";
+} from "../vertical-links.js";
 import {
   rectOf,
   roomBox,

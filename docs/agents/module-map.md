@@ -520,6 +520,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `to-scene.ts` | The package's `toScene`: `scene-build.ts`'s, with the `circulation` overlay's drawer handed in. A module of its own, so that the compile path (`src/compile-path.ts`), which imports `scene-build.ts`, holds no drawer. | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
+| `vertical-links.ts` | What a stair, lift or escalator joins: the rooms at its ends, the storeys it links, and what is reached through it. `describe()` and lint read it and no drawing does, so it stays out of `vertical.ts`, which every compile loads whole… | none |
 | `vertical-reach.ts` | Where a stair's flights turn and which storeys are entered from below, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
 | `vocabulary-match.ts` | Room names against the vocabulary, for `lint()` and `describe()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | none |

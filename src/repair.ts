@@ -105,7 +105,8 @@ import { computeCirculation, type CirculationModel, walkedFromShafts } from "./a
 import { type ColumnPart, columnParts, ownAllowance, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
-import { type ArrivingRun, arrivalRuns, verticalsOf } from "./vertical.js";
+import { verticalsOf } from "./vertical.js";
+import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
 import { wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";

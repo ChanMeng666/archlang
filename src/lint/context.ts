@@ -34,7 +34,8 @@ import type {
   ResolvedPlan,
 } from "../ir.js";
 import type { Runtime } from "../registry.js";
-import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
+import { type RVertical, verticalsOf } from "../vertical.js";
+import type { ArrivingRun, VerticalConnection } from "../vertical-links.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
 import type { PlanSteps, StepStop } from "./plan-steps.js";

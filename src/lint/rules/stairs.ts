@@ -78,11 +78,11 @@ import {
   isBlockStair,
   piecesOf,
   type RBlockStair,
-  roomOfVertical,
   runAxis,
   tailEdge,
   verticalRect,
 } from "../../vertical.js";
+import { roomOfVertical } from "../../vertical-links.js";
 import { flightRun, writesRisers } from "../../vertical-reach.js";
 import { barriersOf } from "../../wall-band.js";
 import { openingClauseOf, wallRef } from "../../wall-ref.js";

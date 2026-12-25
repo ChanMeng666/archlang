@@ -3,8 +3,10 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
 import type { RDoor, RStair } from "./ir.js";
-import { isBlockStair, endRun, flightsOf, runAxis, travelVector, escalatorTravels } from "./vertical.js";
-import type { RVertical, RBlockStair, StairTurn, VerticalLevelInput, VerticalConnection } from "./vertical.js";
+import { isBlockStair, endRun, flightsOf, runAxis, travelVector } from "./vertical.js";
+import { escalatorTravels } from "./vertical-links.js";
+import type { RVertical, RBlockStair, StairTurn } from "./vertical.js";
+import type { VerticalLevelInput, VerticalConnection } from "./vertical-links.js";
 
 /** Does a flight of `v` write its `risers`? False on every stair that leaves them to its run. */
 export const writesRisers = (v: RVertical): boolean => isBlockStair(v) && v.flights.some((f) => f.risers !== undefined);

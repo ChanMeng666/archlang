@@ -57,14 +57,8 @@ import type { UseKind } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import { wallFaces } from "./wall-faces.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
-import {
-  escalatorTravel,
-  isVertical,
-  roomToward,
-  type RVertical,
-  verticalConnections,
-  verticalsOf,
-} from "../vertical.js";
+import { isVertical, type RVertical, verticalsOf } from "../vertical.js";
+import { escalatorTravel, roomToward, verticalConnections } from "../vertical-links.js";
 
 /** What a link of the egress graph is. */
 export type EgressLinkKind = "door" | "opening" | "stair" | "escalator";
