@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-25
+
 ### Added
 
 - `archlang3d section` draws the finished lining a pitched roof declares (`ceiling`) as one thin line where the plane

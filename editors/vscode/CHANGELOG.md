@@ -14,6 +14,16 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+## [0.63.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.77.0`** (no new statement, keyword or code). A door, window or
+  opening written a little beside its wall's line opens the wall right through in the preview. A misspelt clause word of
+  a `roof` gets its hint and quick fix inside a one-line block too, and the error on `units ft` or `units in` says how to
+  write the lengths. Some plans get new warnings about doors, stairs and openings beside a wall, others lose false ones,
+  and storeys crowded with walls or rooms are checked faster.
+
 ## [0.62.0] - 2026-12-25
 
 ### Changed
