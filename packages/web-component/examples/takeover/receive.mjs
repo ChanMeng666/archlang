@@ -157,9 +157,9 @@ function readConditions(conditions, from) {
  * Take in what one more file says was agreed. Files that say the same say it once. No file outranks
  * another, so where two give one room different minimums both are kept and the difference is asked about.
  */
-const asked = [];
+const asked = []; // one list for each receipt and intent file: one note can hold two receipts
 function agree(conditions) {
-  asked.push(...conditions);
+  asked.push(conditions);
   const known = facts.agreement ?? [];
   const added = conditions.filter((c) => {
     const same = known.filter((k) => k.room === c.room && k.storey === c.storey);
@@ -208,15 +208,19 @@ facts.agreement = facts.agreement?.filter((c) => {
   return false;
 });
 /**
- * The most that every file which gives this room a minimum asks for. A plan short of that is refused
- * whichever file is right; one that is short only of what some of them ask is a question.
+ * The most that every receipt and intent file which gives this room a minimum asks for. A plan short of
+ * that is refused whichever is right; one that is short only of what some of them ask is a question. An
+ * intent file names no storey, so what it asks of a room holds on whatever storey the room is.
  */
 function undisputed({ room, storey }) {
-  const byFile = new Map();
-  for (const c of asked)
-    if (c.room === room && c.storey === storey && !withdrawn.has(c.words))
-      byFile.set(c.from, Math.max(byFile.get(c.from) ?? 0, c.minMm));
-  return Math.min(...byFile.values());
+  const least = asked.flatMap((conditions) => {
+    const mins = conditions
+      .filter((c) => c.room === room && !withdrawn.has(c.words))
+      .filter((c) => c.storey === undefined || storey === undefined || c.storey === storey)
+      .map((c) => c.minMm);
+    return mins.length ? [Math.max(...mins)] : [];
+  });
+  return Math.min(...least);
 }
 // A request's words that no condition carries: agreed, and measured by nothing.
 if (carried.size || unmeasured.length)

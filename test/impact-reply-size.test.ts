@@ -6,7 +6,7 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
-import { LET_TEXT_IN_LETS, MAX_LET_TEXT } from "../src/impact.js";
+import { LET_READS_IN_LETS, LET_TEXT_IN_LETS, MAX_LET_TEXT } from "../src/impact.js";
 import { describe, type ElementDef, impact, type ParseCtx, registerElement, type ResolveCtx } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 
@@ -47,10 +47,20 @@ suite("the text of a changed `let`", () => {
   it("stays in the steps up to the limit, and leaves them one character past it", () => {
     const step = (after: string) => impact(walls("0", 1, "T"), walls(after, 1, "T")).changed[0]!.why[0]!.change;
     const at = (n: number): string => `500${" ".repeat(n - 7)} + 0`;
-    const room = MAX_LET_TEXT - "0 → ".length;
+    // The two texts together: the arrow between them is not counted.
+    const room = MAX_LET_TEXT - "0".length;
     expect(step(at(room))).toBe(`0 → ${at(room)}`);
     expect(step(at(room + 1))).toBe(LET_TEXT_IN_LETS);
     expect(step("500")).toBe("0 → 500");
+  });
+
+  it("is not called changed when it only reads many names that did", () => {
+    const names = Array.from({ length: 9 }, (_, i) => `${"n".repeat(20)}${i}`);
+    const src = (v: number, k: number): string =>
+      `plan "p" {\n  units mm\n${names.map((n) => `  let ${n} = ${v}\n`).join("")}  let T = max(${names.slice(0, k).join(", ")}, 0)\n  wall partition thickness 100 { (T, 0) (T, 1000) }\n}\n`;
+    const step = (k: number) => impact(src(0, k), src(500, k)).changed[0]!.why[0]!;
+    expect(step(9)).toEqual({ via: "param", name: "T", change: LET_READS_IN_LETS });
+    expect(step(2)).toEqual({ via: "param", name: "T", change: `reads ${names[0]}, ${names[1]}` });
   });
 });
 
@@ -121,6 +131,65 @@ suite("the steps of a report are bounded together", () => {
   });
 });
 
+suite("what a row quotes besides its steps is paid for too", () => {
+  const cut = "(not listed: step budget exhausted)";
+  /** `detail` and the summary's copy of it: both within the one budget. */
+  const quoted = (r: ReturnType<typeof impact>) => {
+    const left = r.changed.filter((c) => c.detail_omitted);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.length).toBeLessThan(r.changed.length);
+    for (const c of left) expect(c.detail_omitted).toBe("budget");
+    expect(size(r.changed.map((c) => c.detail))).toBeLessThan(0.6 * MAX_EVAL_STEPS);
+    expect(size(r)).toBeLessThan(1.5 * MAX_EVAL_STEPS);
+    return left;
+  };
+
+  it("the two walls of a window that was re-hosted", { timeout: 30_000 }, () => {
+    const [a, b] = ["A".repeat(9000), "B".repeat(9000)];
+    const src = (on: string, width = 300): string =>
+      `plan "p" {\n  units mm\n  wall exterior id=${a} thickness 200 { (0,0) (200000,0) }\n  wall exterior id=${b} thickness 200 { (0,9000) (200000,9000) }\n  for i in 0..400 { window on ${on} at 200 + i * 400 width ${width} }\n}\n`;
+    for (const c of quoted(impact(src(a), src(b))))
+      expect(c).toMatchObject({ change: "rehosted", detail: `re-hosted ${cut}` });
+    for (const c of quoted(impact(src(a), src(b, 200))))
+      expect(c.detail).toBe(`width 300 mm → 200 mm; re-hosted ${cut}`);
+  });
+
+  it("the new label of a room", { timeout: 30_000 }, () => {
+    const src = (label: string): string =>
+      `plan "p" {\n  units mm\n  for i in 0..600 { room at (i * 3000,0) size 3000x3000 label "${label.repeat(6000)}" }\n}\n`;
+    for (const c of quoted(impact(src("x"), src("y"))))
+      expect(c).toMatchObject({ change: "relabeled", detail: `relabeled ${cut}` });
+  });
+
+  it("the targets of a keep that changed, and the copy of its text", { timeout: 30_000 }, () => {
+    const id = (i: number): string => `${"r".repeat(900)}${i}`;
+    const src = (x: number): string =>
+      `plan "p" {\n  units mm\n  let X = ${x}\n${seq(30, (i) => `  room id=${id(i)} at (X + ${i * 1000},0) size 1000x3000\n`)}  for i in 0..200 { keep align ${Array.from({ length: 30 }, (_, i) => `${id(i)}.top`).join(" ")} }\n}\n`;
+    const r = impact(src(0), src(500));
+    const { held } = r.keeps!;
+    expect(held).toHaveLength(200);
+    const left = held.filter((k) => k.changed_omitted);
+    expect(left.length).toBeGreaterThan(0);
+    expect(left.length).toBeLessThan(200);
+    for (const k of held) expect(k.changed).toHaveLength(k.changed_omitted ? 0 : 30);
+    expect(size(held.map((k) => k.changed))).toBeLessThan(0.6 * MAX_EVAL_STEPS);
+    // A keep's text identifies its row, once: the rest of the report is within the budget.
+    expect(size(r) - size(held.map((k) => k.keep))).toBeLessThan(1.3 * MAX_EVAL_STEPS);
+    expect(r.summary.filter((l) => l === `    changed: ${cut}`)).toHaveLength(left.length);
+  });
+
+  it("the summary's copy of a row's own name; a short one is always there", { timeout: 30_000 }, () => {
+    const src = (x: number): string =>
+      `plan "p" {\n  units mm\n  let X = ${x}\n  component bay() { for i in 0..800 { column at (X + i * 1000, 0) size 300x300 } }\n  place bay() as ${"p".repeat(9000)} at (0,0)\n  column id=z at (X, 5000) size 300x300\n}\n`;
+    const r = impact(src(0), src(500));
+    expect(r.changed).toHaveLength(801);
+    for (const c of r.changed) expect(c.id).toBe(c.name);
+    expect(size(r.summary)).toBeLessThan(1.1 * MAX_EVAL_STEPS);
+    expect(r.summary).toContain(`  column ${cut} moved 500 mm right`);
+    expect(r.summary).toContain("  column z moved 500 mm right");
+  });
+});
+
 suite("what the rows of `depends` repeat besides their lists", () => {
   it("the host wall's name is paid for: a window may lose it, a roof never does", { timeout: 30_000 }, () => {
     const wall = "w".repeat(9000);
@@ -181,6 +250,27 @@ ${names.map((n) => `  let ${n} = 0\n`).join("")}  component c() { room id=a at (
     expect(r.changed.find((c) => c.id === "p.a")!.unread).toBeUndefined();
     expect(r.summary.join("\n")).toContain(
       "on p.a (moved 500 mm right); no recorded dependency reaches a change, but some of what it could follow was not listed (step budget exhausted)",
+    );
+  });
+
+  it("an unnamed `open between` whose own list was left out is said to be the one", { timeout: 30_000 }, () => {
+    const names = Array.from({ length: 100 }, (_, i) => `n${i}_${"x".repeat(1000)}`);
+    const [a, b] = ["a".repeat(1000), "b".repeat(1000)];
+    const src = (w: number): string => `plan "p" {
+  units mm
+${names.map((n) => `  let ${n} = 0\n`).join("")}  for i in 0..60 { column at (max(${names.join(", ")}) - 5000 - i * 1000, -5000) size 300x300 }
+  for i in 0..200 { column at (${names[0]} - 5000 - i * 1000, -9000) size 300x300 }
+  walls from rooms exterior 200 partition 100 { open between ${a} and ${b} }
+  room id=${a} at (0,0) size 3000x${w}
+  room id=${b} at (3000,0) size 3000x${w}
+}
+`;
+    const r = impact(src(3000), src(3600));
+    expect(r.ok).toBe(true);
+    const row = r.changed.find((c) => c.kind === "opening")!;
+    expect(row).toMatchObject({ derived: true, why: [], root: "unexplained", unread: "budget" });
+    expect(r.summary[r.summary.findIndex((l) => l.includes(`${row.name} `)) + 1]).toBe(
+      "    why: its dependencies were not listed (step budget exhausted)",
     );
   });
 

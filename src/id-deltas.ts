@@ -990,6 +990,8 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
           inventory(aa, { ...marks[0], walls: [] }, a.index),
           inventory(bb, { ...marks[1], walls: [] }, b.index),
         ];
+        old.furniture.plan = a.plan;
+        next.furniture.plan = b.plan;
         const pairs = pairFurniture(old.furniture, next.furniture, loops);
         if (!pairs || "signal" in pairs.loops) return exhausted;
         loops = pairs.loops;

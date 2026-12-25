@@ -244,6 +244,30 @@ group("a process that gets only files", () => {
     expect((await judged(3700, 3700))["candidate-b.arch"]?.verdict).toBe("refuse");
   }, 60_000);
 
+  it("two receipts in one note are two, and an intent file speaks for whatever storey the room is on", async () => {
+    const [c] = AGREEMENT.conditions;
+    if (!c?.measure) throw new Error("no condition");
+    const { measure } = c;
+    const files = async (minMm: number, storey?: number) =>
+      reply({ ...AGREEMENT, conditions: [{ ...c, measure: { ...measure, minMm, ...(storey ? { storey } : {}) } }] });
+    const judged = async (handover: Record<string, string>) =>
+      (await receive(pack({ name: "x", minMm: 3600, handover }, root), cli)).verdicts;
+    const [low, high, higher] = [await files(3500), await files(3700), await files(3650)];
+    const receipt = Object.keys(low).find((f) => low[f]?.includes("archlang-agreement-receipt"));
+    if (!receipt) throw new Error("no receipt");
+    const both = await judged({ ...low, [receipt]: `${low[receipt]}\n${high[receipt]}` });
+    // The plan measures 3,600 mm: one receipt asks for less and the other for more.
+    expect(both["candidate-b.arch"]).toMatchObject({ verdict: "ask" });
+    expect(both["candidate-b.arch"]?.why).toContain("lounge is short of 3700 mm, and the files disagree on it");
+    // Short of both, it is refused.
+    const over = await judged({ ...low, [receipt]: `${higher[receipt]}\n${high[receipt]}` });
+    expect(over["candidate-b.arch"]?.verdict).toBe("refuse");
+    // The receipt names storey 1; the intent file cannot, and still asks for less.
+    const intent = { roomDimensions: [{ room: "lounge", clearSpanMm: { min: 3500, source: "3,500 will do." } }] };
+    const upper = await judged({ ...(await files(3700, 1)), "intent.json": JSON.stringify(intent) });
+    expect(upper["candidate-b.arch"]?.verdict).toBe("ask");
+  }, 60_000);
+
   it("a span the walls do not give is not measured, and the reason is said", async () => {
     const { trial } = get("picture and source, with a note and an intent file");
     const folder = pack(trial, root);

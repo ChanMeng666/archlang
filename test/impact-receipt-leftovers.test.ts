@@ -33,6 +33,8 @@ suite("a lock on a piece reads its written `clear`", () => {
 
   it("holds when it is the same one written another way", () => {
     expect(lockOf(sofa("clear front 900"), sofa("clear front 0.9m")).ok).toBe(true);
+    // They differ in the last digit of a double and print the same.
+    expect(lockOf(sofa("clear front 0.3"), sofa("clear front (0.1 + 0.2)")).ok).toBe(true);
     expect(lockOf(sofa("clear front 900 clear sides 300"), sofa("clear sides 300 clear front 900")).ok).toBe(true);
   });
 
@@ -68,6 +70,13 @@ suite("a whole-plan mark when the lowest storey is another one", () => {
     expect(said.changed).toEqual([]);
     expect(said.ids ?? []).toEqual([]);
     expect(said.text).toBe(false);
+  });
+
+  it("`coverage` says that the other storeys do not read it, on a plan that has one", () => {
+    const read = (a: string, b: string) => impact(a, b).coverage.other_storeys!.not_read;
+    expect(read(plan([1]), plan([0, 1], ""))).toContain("section");
+    expect(read(plan([1, 2], ""), plan([1, 2]))).toContain("section");
+    expect(read(plan([1, 2], ""), plan([1, 2], ""))).not.toContain("section");
   });
 
   it("a mark that did change, or went, is said once", () => {

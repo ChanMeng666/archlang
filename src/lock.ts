@@ -150,9 +150,11 @@ function clearChange(a: ResolvedLockElement, b: ResolvedLockElement): string | u
   if (a.plugin || b.plugin || a.resolved?.kind !== "furniture" || b.resolved?.kind !== "furniture") return undefined;
   const [p, q] = [a.resolved._clear, b.resolved._clear];
   const said = (mm: number | undefined): string => (mm === undefined ? "none" : `${fmt3(mm)} mm`);
-  const parts = (["front", "sides"] as const).flatMap((side) =>
-    p?.[side] === q?.[side] ? [] : [`clear ${side} ${said(p?.[side])} → ${said(q?.[side])}`],
-  );
+  const parts = (["front", "sides"] as const).flatMap((side) => {
+    // Compared as it is printed, on the 0.001 mm lattice: `0.3` and `0.1 + 0.2` are one clearance.
+    const [was, is] = [said(p?.[side]), said(q?.[side])];
+    return was === is ? [] : [`clear ${side} ${was} → ${is}`];
+  });
   return parts.length > 0 ? parts.join(", ") : undefined;
 }
 
