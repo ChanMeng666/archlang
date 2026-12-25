@@ -559,6 +559,20 @@ describe("PDF export", () => {
       expect(dashed.some((q) => near(q.pts[0]!, xy(wall.loops[0]![0]!)))).toBe(true);
     });
 
+    it("draws a dash of no length solid, as the SVG does, where pdfkit would refuse it", async () => {
+      for (const [body, dashes] of [
+        ["theme { lineWeight 0 }\n  axes { x at 0, 4000 }", 0],
+        ["axes { x at 0, 4000 }", 2],
+      ] as const) {
+        const src = `plan "Z" {\n  ${body}\n  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n}`;
+        const { scene: s, errors } = compile(src, { noCache: true });
+        expect(errors).toEqual([]);
+        const paths = drawnPaths(pageOps(await toPdf(s!)));
+        expect(paths.length).toBeGreaterThan(2);
+        expect(paths.filter((q) => q.dash.length > 0)).toHaveLength(dashes);
+      }
+    });
+
     it.each([
       ["a door, a cased opening and straight walls", REMODEL],
       ["a pocket door and a curved wall", RICH],

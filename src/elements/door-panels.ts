@@ -47,8 +47,8 @@
  *   at their ends, in the window's pane ink, `GLAZING_GAP` of the wall apart.
  *
  * Every dashed node draws with {@link dashedPattern} and sets `lineType: "dashed"` AND the
- * matching `paint.dash`, because the SVG serializer follows the name, the PDF serializer the
- * number and the DXF one the line type — a raw dash with no name read as a solid line in CAD.
+ * matching `paint.dash`: all three serializers follow the name (a raw dash with no name read as a
+ * solid line in CAD), and the number is the same pattern for a reader of `paint` alone.
  */
 
 import type { Point } from "../ast.js";
@@ -169,7 +169,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     lineWeight: "extraThin",
   });
   // Above the cut plane or hidden inside the wall: dashed, NAMED, and handed the matching
-  // pattern — SVG follows the name, PDF the number, DXF the line type.
+  // pattern — every serializer follows the name.
   const unseen = (a: Point, b: Point): SceneNode => ({
     layer: "doors",
     prim: { t: "line", a, b },

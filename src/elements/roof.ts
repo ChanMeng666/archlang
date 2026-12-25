@@ -131,9 +131,8 @@ export const roofLine = (prim: SceneNode["prim"], theme: Theme, sizes: RenderSiz
   layer: "annotations",
   layerName: ROOF_LAYER,
   prim,
-  // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
-  // the same pattern as a raw `dash`, because the SVG backend follows the name and
-  // the PDF backend follows the number.
+  // The long-dash convention `glyph-lib.ts` documents: name the line type, which the
+  // backends follow, AND hand the same pattern as a raw `dash`.
   lineType: "dashed",
   lineWeight: "thin",
   paint: {

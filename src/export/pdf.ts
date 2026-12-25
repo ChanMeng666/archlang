@@ -142,7 +142,8 @@ function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   // joint grew a spike in the PDF that the SVG never had.
   if (paint.miterLimit !== undefined) doc.miterLimit(paint.miterLimit);
   doc.lineCap(paint.linecap === "square" ? "square" : "butt");
-  if (dash) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
+  // Solid where a length prints as 0, as the SVG's `0 0` is (`theme { lineWeight 0 }`): pdfkit refuses one.
+  if (dash?.every((d) => d >= 0.005)) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
   else doc.undash();
   if (fill && stroke) doc.fillAndStroke(fill, stroke);
   else if (fill) doc.fill(fill);
