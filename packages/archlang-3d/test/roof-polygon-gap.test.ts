@@ -143,6 +143,21 @@ describe("other gaps", () => {
     expect(gaps.map((g) => g.width_mm)).toEqual(widths);
   });
 
+  it("one polygon a few millimetres short of the room's edge is named with the width (RM9.502)", () => {
+    for (const [name, to] of orientations)
+      for (const short of [0.5, 5, 20]) {
+        const { of, gaps } = built(moved(attic([slope(-650, 9000 - short)]), to));
+        expect(gaps, `${name} ${short}`).toMatchObject([{ room: "attic", storey: 1, roofs: ["roof_1"] }]);
+        expect(Math.abs((gaps[0]?.width_mm as number) - short), `${name} ${short}`).toBeLessThan(0.01);
+        expect(of(READ)).toEqual([]);
+      }
+    // To the edge it is read, and past 20 mm the room is meant to be open there. A low roof is none of it.
+    expect(built(attic([slope(-650, 9000)])).of(READ)).toHaveLength(1);
+    expect(built(attic([slope(-650, 9000)])).gaps).toEqual([]);
+    expect(built(attic([slope(-650, 8979)])).gaps).toEqual([]);
+    expect(built(attic([slope(-650, 8995, -650, 7650, 1300).replace("pitch 40", "pitch 10")])).gaps).toEqual([]);
+  });
+
   it("an open courtyard between the roofs is no gap, alone or with a narrow one beside it", () => {
     const court = [slope(-650, 4000), slope(5000, 9650), slope(4000, 5000, -650, 2500), slope(4000, 5000, 4500, 7650)];
     expect(built(attic(court)).gaps).toEqual([]);

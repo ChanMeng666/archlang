@@ -346,7 +346,7 @@ suite("what it costs", () => {
     expect(left(free)).toBe(0);
   });
 
-  it("past the shared reads the ridge is drawn whole, after the labels have had theirs", () => {
+  it("past the shared reads the ridge is drawn whole; the ridges are cut first, so the labels cannot spend theirs", () => {
     const src = LETTERED;
     const ir = resolvePlan(src).ir!;
     const roof = ir.elements.find((e) => e.kind === "roof")!;

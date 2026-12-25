@@ -18,6 +18,8 @@ import { MAX_NET_PLAN_WORK, takeNetAreaUses } from "../src/analyze/net-area-memo
 import { roomNetPerimeter, wallFaceLengths } from "../src/analyze/quantities.js";
 import type { RRoom } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
+import { exampleNames } from "./helpers/corpus.js";
+import { worldFor } from "./helpers/world.js";
 
 /**
  * One storey of `n` comb rooms side by side, `Comb 0` … `Comb n-1`, each crossing the same `s`
@@ -301,4 +303,23 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
       expect(takeoff * 50).toBeLessThan(MAX_NET_PLAN_WORK);
     }
   });
+
+  it("no shipped example is heavier than the pinned largest one, and none closes its meter (RM1.3f)", () => {
+    // The pin above names `clinic.arch` the largest shipped example; swept here, so a heavier example
+    // added later cannot leave that margin pinned on a plan that no longer is.
+    const heaviest = exampleNames().map((f) => {
+      takeNetAreaUses();
+      const src = readFileSync(`examples/${f}`, "utf8");
+      describePlan(src, { world: worldFor("examples"), facts: ["quantities"] });
+      const uses = takeNetAreaUses();
+      expect(
+        uses.filter((u) => u.closed),
+        f,
+      ).toEqual([]);
+      return { f, used: Math.max(0, ...uses.map((u) => u.used)) };
+    });
+    expect(heaviest.length).toBeGreaterThan(20);
+    heaviest.sort((a, b) => b.used - a.used);
+    expect(heaviest[0]).toEqual({ f: "clinic.arch", used: 443_028 });
+  }, 60_000);
 });

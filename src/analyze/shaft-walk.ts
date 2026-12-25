@@ -7,7 +7,7 @@
 
 import type { RRoom, ResolvedPlan } from "../ir.js";
 import type { ArrivingRun } from "../vertical.js";
-import { separateBalconies, type AccessGraph } from "../analyze.js";
+import { storeyWalkEdges, type AccessGraph } from "../analyze.js";
 import { landedOn } from "./nav-grid.js";
 
 /**
@@ -23,7 +23,7 @@ import { landedOn } from "./nav-grid.js";
  * rules, `repair`, the circulation overlay); {@link computeCirculation} itself still walks a
  * storey with an entrance from its entrances, whatever runs it is given.
  *
- * Walked through and not from, each balcony is its own node (`separateBalconies`, RM1.3b): with
+ * Walked through and not from, each balcony is its own node (`storeyWalkEdges`, RM1.3b): with
  * the storey `ir`, a door onto balcony A no longer joins a door onto balcony B. The edges are the
  * walk's own and are never reported.
  */
@@ -34,6 +34,6 @@ export function walkedFromShafts(
   ir?: ResolvedPlan,
 ): AccessGraph {
   if (!access.hasEntrance || landedOn(arrivals, rooms).length === 0) return access;
-  const edges = ir ? [...separateBalconies(access.edges, ir)] : access.edges;
+  const edges = ir ? [...storeyWalkEdges(access.edges, ir, false)] : access.edges;
   return { ...access, edges, entrances: [], hasEntrance: false };
 }

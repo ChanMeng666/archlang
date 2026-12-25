@@ -1,6 +1,6 @@
 /**
- * `npm run digest:preview` — the 64-hex digest pins the tests under `test/` hold, measured on this tree
- * WITHOUT vitest, and the rows that moved (card TR12, `archlang-lab/plans/ci-throughput-research.md` § 13.2).
+ * `npm run digest:preview` — the 64-hex digest pins the tests under `test/` and
+ * `packages/archlang-3d/test/` hold, measured on this tree WITHOUT vitest, and the rows that moved (card TR12, `archlang-lab/plans/ci-throughput-research.md` § 13.2).
  * OPTIONAL: `check:quick` stays the local gate (AGENTS.md) and CI is the merge evidence.
  *
  * Why: the largest group of real code-PR reds was a drawing change that moved a pinned corpus digest
@@ -14,9 +14,11 @@
  * 64-hex literal in the file's reach) is a MOVED ROW (recorded, and the test carries on, so a table loop
  * reports every row); two measured digests that differ are a failed law; anything else is a failure.
  *
- * Which files (`scripts/digest-preview/select.ts`): every `test/**\/*.test.ts` whose reach (itself, its
- * local `test/` imports, transitively, and the JSON tables they name) holds a 64-hex literal. NOT covered:
- * laws pinned by a vitest snapshot, which the report names, and tests outside `test/`.
+ * Which files (`scripts/digest-preview/select.ts`): every `*.test.ts` of those two folders whose reach
+ * (itself, its local test-folder imports, transitively, and the JSON tables they name) holds a 64-hex literal.
+ * NOT covered: laws pinned by a vitest snapshot, which the report names, and tests in any other folder.
+ * The stand-in cannot replace a module (`vi.mock`, or `vi.spyOn` on a module's exports): a test that needs one
+ * replaced and then fails or moves is listed as NOT RUN, for CI; its result says nothing about this tree.
  *
  * Zero work never reads as green: an `--only` that matches no file, a file that registers no test, an async
  * `describe` body (which the stand-in cannot await) or a file that fails to load is exit 2.
@@ -38,7 +40,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { register } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { digestFiles, pinsOf, readTree, setupFiles, snapshotFiles, type Tree } from "./digest-preview/select.js";
+import {
+  aliases,
+  digestFiles,
+  pinsOf,
+  readTree,
+  setupFiles,
+  snapshotFiles,
+  TEST_ROOTS,
+  type Tree,
+} from "./digest-preview/select.js";
 
 const SELF = fileURLToPath(import.meta.url);
 const SHIM = pathToFileURL(join(dirname(SELF), "digest-preview", "vitest-shim.ts")).href;
@@ -64,6 +75,8 @@ interface FileResult {
   failed: { test: string; message: string }[];
   /** Why the file could not be run under the stand-in, if it could not. */
   unloadable?: string;
+  /** Tests that need a module replaced, which the stand-in cannot do, and did not pass without: CI's. */
+  notRun: string[];
   /** Snapshot assertions the file made, which nothing here compares. */
   snapshots: number;
   secs: number;
@@ -77,15 +90,18 @@ let shimLoaded: Shim | undefined;
 /** Resolve `vitest` to the stand-in, and give `test/` modules vitest's `__dirname`/`__filename`. */
 async function loadShim(): Promise<Shim> {
   if (shimLoaded) return shimLoaded;
-  const testUrl = `${pathToFileURL(join(ROOT, "test")).href}/`;
-  // Every other specifier goes on to tsx's resolver. A module under `test/` that uses `__dirname` or
+  const testUrls = TEST_ROOTS.map((r) => `${pathToFileURL(join(ROOT, r)).href}/`);
+  const alias = Object.fromEntries(Object.entries(aliases(ROOT)).map(([k, v]) => [k, pathToFileURL(v).href]));
+  // Every other specifier goes on to tsx's resolver. A module of a test folder that uses `__dirname` or
   // `__filename` without declaring it gets the value vitest gives every ES module.
-  const hook = `export async function resolve(s, c, next) {
-  return s === "vitest" ? { url: ${JSON.stringify(SHIM)}, shortCircuit: true } : next(s, c);
+  const hook = `const alias = ${JSON.stringify(alias)};
+export async function resolve(s, c, next) {
+  if (s === "vitest") return { url: ${JSON.stringify(SHIM)}, shortCircuit: true };
+  return next(Object.hasOwn(alias, s) ? alias[s] : s, c);
 }
 export async function load(url, c, next) {
   const r = await next(url, c);
-  if (!url.startsWith(${JSON.stringify(testUrl)}) || r.format !== "module" || r.source == null) return r;
+  if (!${JSON.stringify(testUrls)}.some((t) => url.startsWith(t)) || r.format !== "module" || r.source == null) return r;
   const src = typeof r.source === "string" ? r.source : new TextDecoder().decode(r.source);
   const add = [];
   for (const name of ["__filename", "__dirname"]) {
@@ -108,7 +124,7 @@ export async function load(url, c, next) {
 async function runFile(tree: Tree, file: string): Promise<FileResult> {
   const shim = await loadShim();
   const t0 = Date.now();
-  const r: FileResult = { file, tests: 0, skipped: 0, moved: [], failed: [], snapshots: 0, secs: 0 };
+  const r: FileResult = { file, tests: 0, skipped: 0, moved: [], failed: [], notRun: [], snapshots: 0, secs: 0 };
   shim.takeTests();
   shim.takeNotes();
   shim.setPins(pinsOf(tree, file));
@@ -137,6 +153,10 @@ async function runFile(tree: Tree, file: string): Promise<FileResult> {
     }
     r.tests++;
     const out = await shim.runTest(t);
+    if (out.needsModule && (out.error !== undefined || out.moved.length > 0)) {
+      r.notRun.push(t.name);
+      continue;
+    }
     for (const m of out.moved) r.moved.push({ test: t.name, ...m });
     if (out.error !== undefined) r.failed.push({ test: t.name, message: firstLine(out.error) });
   }
@@ -247,6 +267,7 @@ const failed = results.flatMap((r) => r.failed.map((f) => ({ file: r.file, ...f 
 const unloadable = results.flatMap((r) =>
   r.unloadable === undefined ? [] : [{ file: r.file, message: r.unloadable }],
 );
+const notRun = results.flatMap((r) => r.notRun.map((test) => ({ file: r.file, test })));
 const tests = results.reduce((n, r) => n + r.tests, 0);
 const skipped = results.reduce((n, r) => n + r.skipped, 0);
 const snapshots = results.reduce((n, r) => n + r.snapshots, 0);
@@ -260,6 +281,7 @@ if (JSON_OUT) {
       moved,
       failed,
       unloadable,
+      notRun,
       snapshotsNotCompared: snapshots,
       notCovered: snapshotLaws,
       jobs: JOBS,
@@ -279,9 +301,13 @@ if (JSON_OUT) {
     console.log("\nOther failures in digest test files (a failed law between two measured digests says so):");
     for (const f of failed) console.log(`  ${f.file} > ${f.test}\n    ${f.message.slice(0, 300)}`);
   }
+  if (notRun.length > 0) {
+    console.log("\nNot run (the test replaces a module, which the stand-in cannot do); CI runs them:");
+    for (const n of notRun) console.log(`  ${n.file} > ${n.test}`);
+  }
   console.log(
     `\ndigest:preview: ${files.length} files, ${tests} tests (${skipped} skipped): ${moved.length} moved rows, ` +
-      `${failed.length} other failures, ${unloadable.length} unloadable, in ${secs.toFixed(1)}s (--jobs ${JOBS}).` +
+      `${failed.length} other failures, ${unloadable.length} unloadable, ${notRun.length} not run, in ${secs.toFixed(1)}s (--jobs ${JOBS}).` +
       (snapshots > 0 ? ` ${snapshots} snapshot assertions in these files were not compared.` : "") +
       (moved.length > 0
         ? " A moved row is a finding to explain (docs/testing.md § 3), never a re-pin; CI is the gate."

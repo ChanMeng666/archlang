@@ -10,6 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
+ * examples/museum-wings.arch — RM1.3c: its two main door leaves are one doorway (was 51298c0f)
  * Taken: RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
  * examples/materials.arch — RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 78bd9794)
  * test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch — RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was b2be6f0f)
@@ -318,7 +320,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/museum-wings.arch",
-    "51298c0fdd0c9b62f4974e3ade112f5848d80791dd4ac0e401198777a7120373",
+    "ea2145d42abb627cdfa3581ada8f087615e5688c3bb405c3041a8c9b07373785",
     781,
   ],
   [

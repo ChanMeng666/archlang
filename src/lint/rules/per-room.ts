@@ -35,6 +35,7 @@ import type { Diagnostic } from "../../diagnostics.js";
 import { zoneFixtureCategories } from "../../fixtures-catalog.js";
 import { fmt2 } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
+import { missedDoorHints } from "../missed-doors.js";
 import type { UseKind } from "../../ast.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
@@ -597,12 +598,14 @@ export const perRoomRules: LintRule = {
       // leaves open is a way in, B3a).
       if (!hasWayIn(ctx, r)) {
         const above = connectors.filter((c) => onLanding(c) && onEdge(c.at));
+        const missed = missedDoorHints(ctx, r.id);
         out.push({
           severity: "warning",
           code: "W_ROOM_DISCONNECTED",
           ...at(r),
-          message: `${capFirst(nameOf(r, "room"))} has no door or opening — it can't be entered.`,
+          message: `${capFirst(nameOf(r, "room"))} has no door or opening${missed.length > 0 ? " that reaches it" : ""} — it can't be entered.`,
           hints: [
+            ...missed,
             "Add a `door` or a cased `opening` on one of its walls.",
             ...above.map((c) => `\`${c.id}\` on its wall stands on a stair landing above it, so it does not lead in.`),
           ],

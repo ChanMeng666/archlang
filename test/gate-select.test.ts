@@ -13,8 +13,11 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,6 +43,7 @@ import {
   guardImports,
   listedTrees,
   medianSecs,
+  linkedModules,
   missingBuild,
   NAMED_MAX_SECS,
   namedTests,
@@ -55,6 +59,10 @@ import {
   textGuards,
   textGuardTrigger,
   treeGuards,
+  unseenFiles,
+  WAKE_RULES,
+  wokenTests,
+  wrongTools,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
@@ -157,6 +165,7 @@ function copyGate(dir: string): void {
   for (const f of [
     "scripts/check-quick.mjs",
     "scripts/biome-steps.mjs",
+    "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
     "scripts/nearest-tests.mjs",
     "scripts/workspaces.mjs",
@@ -306,6 +315,167 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
     const r = run(["--base", "HEAD", "--list", "--no-tests", "--no-drift"]);
     expect(r.status).toBe(0);
     expect(lastLine(r.stdout)).toBe("check:quick EXIT=0");
+  }, 30_000);
+});
+
+describe("check-quick.mjs refuses in a second what used to fail after minutes (RM9.512, RM9.343)", () => {
+  /** A repository with the gate in it, one commit on `main` and a branch `mine`; `run` takes the first `--base`. */
+  const repo = () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-early-"));
+    copyGate(dir);
+    const git = gitIn(dir);
+    const write = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+    };
+    write("package.json", `{ "workspaces": [] }\n`);
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    git("switch", "-q", "-c", "mine");
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args, "--base", "main"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+    return { dir, git, write, run };
+  };
+
+  it("a new file outside git's index: names the command, for a fixture no generator reads too", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("src/new.ts", "export const x = 1;\n");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("git add src/new.ts");
+      expect(r.stderr).toContain("npm run gen:all");
+      expect(r.stdout).not.toContain("▶");
+      expect(run("--list").status).toBe(0);
+      git("add", "-A");
+      git("commit", "-q", "-m", "new");
+      // Green here, ENOENT in CI. Drift is not due for a fixture alone.
+      write("test/fixtures/foo.arch", "x\n");
+      const f = run("--base", "HEAD");
+      expect(f.status, f.stdout).toBe(2);
+      expect(f.stdout).not.toContain("check:drift");
+      expect(f.stderr).toContain("git add test/fixtures/foo.arch`. ");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(unseenFiles([".claude/worktrees/x/src/a.ts", "node_modules", "packages/mcp/node_modules"])).toEqual([]);
+    const seen = ["test/fixtures/foo.arch", "test/a.test.ts", "docs/a.md"];
+    expect(unseenFiles(seen)).toEqual(seen);
+  }, 30_000);
+
+  it("a linked node_modules with the wrong tools: says to remove the link before npm ci, root and workspace", () => {
+    const { dir, git, write, run } = repo();
+    const main = mkdtempSync(join(tmpdir(), "check-quick-main-"));
+    try {
+      const packages = {
+        "": {},
+        "packages/mcp": {},
+        "node_modules/vitest": { version: "3.2.7" },
+        "packages/mcp/node_modules/x": { version: "1.0.0" },
+      };
+      write("package-lock.json", JSON.stringify({ packages }));
+      write("packages/mcp/package.json", "{}\n");
+      mkdirSync(join(main, "node_modules", "vitest"), { recursive: true });
+      mkdirSync(join(main, "mcp"));
+      writeFileSync(join(main, "node_modules", "vitest", "package.json"), `{ "version": "2.1.9" }`);
+      git("add", "-A");
+      expect(linkedModules(dir)).toEqual([]);
+      symlinkSync(join(main, "node_modules"), join(dir, "node_modules"), "junction");
+      symlinkSync(join(main, "mcp"), join(dir, "packages/mcp/node_modules"), "junction");
+      const links = [
+        { path: join(dir, "node_modules"), real: realpathSync(join(main, "node_modules")) },
+        { path: join(dir, "packages/mcp/node_modules"), real: realpathSync(join(main, "mcp")) },
+      ];
+      expect(linkedModules(dir)).toEqual(links);
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("vitest is 2.1.9, package-lock.json pins 3.2.7");
+      expect(r.stderr).toContain("Do NOT run `npm ci` yet");
+      const remove = process.platform === "win32" ? "[System.IO.Directory]::Delete('" : "unlink '";
+      for (const l of links) {
+        expect(r.stderr).toContain(`is a link to ${l.real}`);
+        expect(r.stderr).toContain("node_modules'");
+      }
+      expect(r.stderr.split(remove)).toHaveLength(3);
+      expect(r.stderr.indexOf(remove)).toBeLessThan(r.stderr.indexOf("Then run `npm ci`"));
+    } finally {
+      // The links first: a recursive delete must not reach through them.
+      for (const l of ["node_modules", "packages/mcp/node_modules"])
+        if (existsSync(join(dir, l))) unlinkSync(join(dir, l));
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(main, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("a tool that is not the lockfile's version, found where Node finds it (a borrowed node_modules too)", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const lock = (v: string) => JSON.stringify({ packages: { "node_modules/vitest": { version: v } } });
+      write("package-lock.json", lock("3.2.7"));
+      write("node_modules/vitest/package.json", `{ "version": "2.1.9" }`);
+      write(".gitignore", "node_modules\n");
+      git("add", "-A");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("vitest is 2.1.9, package-lock.json pins 3.2.7");
+      expect(r.stderr).toContain("npm ci");
+      write("tree/package-lock.json", lock("3.2.7"));
+      expect(wrongTools(join(dir, "tree"))).toMatchObject([
+        { installed: "2.1.9", at: join(dir, "node_modules/vitest") },
+      ]);
+      write("tree/package-lock.json", lock("2.1.9"));
+      expect(wrongTools(join(dir, "tree"))).toEqual([]);
+      expect(wrongTools(join(dir, "scripts")), "no lockfile: nothing to hold it to").toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(wrongTools(ROOT), "this checkout runs the locked tools").toEqual([]);
+  }, 30_000);
+
+  it("a docs build that holds dist/: stops and names it", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("test/fixtures/a.arch", "x\n");
+      git("add", "-A");
+      const lock = join(dir, ".git", "archlang-dist.lock");
+      writeFileSync(lock, JSON.stringify({ name: "docs:build", pid: process.pid, since: Date.now() }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain(`docs:build (process ${process.pid}`);
+      expect(r.stdout).not.toContain("▶");
+      expect(existsSync(lock), "it is not this run's to free").toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const t = `it("x", () => 1);\n`;
+      write("test/z-mine.test.ts", t);
+      git("add", "-A");
+      git("commit", "-q", "-m", "mine");
+      expect(run("--list").stdout).not.toContain("this branch merges");
+      git("switch", "-q", "-c", "train", "main");
+      for (let i = 0; i < 3; i++) write(`test/a-train-${i}.test.ts`, t);
+      git("add", "-A");
+      git("commit", "-q", "-m", "train");
+      const head = git("rev-parse", "HEAD").toString().trim();
+      git("switch", "-q", "mine");
+      git("merge", "-q", "--no-ff", "-m", "merge train", "train");
+      const out = run("--list", "--max", "1").stdout;
+      expect(out).toContain("test/z-mine.test.ts");
+      expect(out).not.toContain("a-train-");
+      expect(out).toContain(`npm run check:quick -- --base ${head}`);
+      expect(run("--list", "--base", head).stdout).not.toContain("a-train-");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 30_000);
 });
 
@@ -781,6 +951,80 @@ describe("planTests: what the gate runs for a change set", () => {
       ["textGuards", DOCS_FLAGS],
     ]);
     expect(plan(["examples/studio.arch"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
+  }, 30_000);
+
+  describe("the tests a kind of change has failed in CI (WAKE_RULES, RM9.512)", () => {
+    const woken = (changed: string[]) => files_(wokenTests(changed, files));
+    const visual = "test/visual.test.ts";
+    const keep = "test/keep-byte-identity.test.ts";
+
+    it("the CLI manifest wakes the contract, help, flag, manifest and spec-length tests", () => {
+      expect(woken(["src/manifest.ts"]).sort()).toEqual([
+        "test/cli-contract.test.ts",
+        "test/cli-flag-matrix.test.ts",
+        "test/cli-help.test.ts",
+        "test/cli-manifest.test.ts",
+        "test/llm-spec-drift.test.ts",
+      ]);
+    });
+
+    it("a catalogue text wakes the goldens and the law over every shipped plan; a lint rule the goldens", () => {
+      for (const f of ["src/error-catalog/rooms.ts", "src/error-catalog-fixes.ts"])
+        expect(woken([f])).toEqual([visual, keep]);
+      expect(woken(["src/lint/rules/doors.ts"])).toEqual([visual]);
+      expect(woken(["src/lint/rules/doors.ts", "src/error-catalog.ts"])).toEqual([visual, keep]);
+    });
+
+    it("a stair's reading wakes every block-stair suite, a new one too", () => {
+      const all = files.filter((f) => /^test\/block-stair.*\.test\.ts$/.test(f));
+      expect(all.length).toBeGreaterThan(8);
+      for (const f of [
+        "src/stair-rise.ts",
+        "src/lint/stair-facts.ts",
+        "src/elements/stair.ts",
+        "src/analyze/headroom.ts",
+        "src/analyze/shaft-walk.ts",
+      ])
+        expect(woken([f]), f).toEqual(expect.arrayContaining(all));
+      expect(files_(wokenTests(["src/stair-rise.ts"], ["test/block-stair-new.test.ts"]))).toEqual([
+        "test/block-stair-new.test.ts",
+      ]);
+    });
+
+    it("wakes nothing for another module, a test or a page, and names no test the tree lacks", () => {
+      for (const f of [
+        "src/furnish.ts",
+        "src/theme.ts",
+        "test/stair-rail.test.ts",
+        "docs/stairs.md",
+        "src/cli/lint.md",
+      ])
+        expect(woken([f]), f).toEqual([]);
+      for (const rule of WAKE_RULES)
+        if (Array.isArray(rule.tests)) for (const t of rule.tests) expect(files).toContain(t);
+    });
+
+    it("a woken test is only added: it stays when it is a nearest test, and no other pick leaves for it", () => {
+      const picked = (changed: string[], related: string[]) => plan(changed, related).picked;
+      const lint = "test/block-stair-lint.test.ts";
+      expect(picked(["src/stair-rise.ts"], [lint])).toContain(lint);
+      const near = [
+        "test/lint-hint-paste.test.ts",
+        "test/lint-furniture-on-stair.test.ts",
+        ...Array.from({ length: 18 }, (_, i) => `test/near-${i}.test.ts`),
+      ];
+      const p = picked(["src/lint/stair-facts.ts"], near);
+      expect(p).toEqual(expect.arrayContaining([...near, visual, lint]));
+    }, 30_000);
+  });
+
+  it("a branch's own changed tests are never cut by --max; tests a merged branch brought are, and come after", () => {
+    const own = Array.from({ length: 5 }, (_, i) => `test/own-${i}.test.ts`);
+    const theirs = Array.from({ length: 5 }, (_, i) => `test/a-theirs-${i}.test.ts`);
+    const p = plan([...theirs, ...own], [...theirs, ...own], { max: 3, mine: own });
+    expect(p.picked.filter((f) => /own-|theirs-/.test(f))).toEqual(own);
+    const q = plan([...theirs, ...own], [...theirs, ...own], { max: 7, mine: own });
+    expect(q.picked.filter((f) => /own-|theirs-/.test(f))).toEqual([...own, ...theirs.slice(0, 2)]);
   }, 30_000);
 
   describe("the always-run guards", () => {

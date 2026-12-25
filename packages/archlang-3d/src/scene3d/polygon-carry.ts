@@ -422,9 +422,10 @@ function shape(
         covered = true;
       }
     }
+    if (covered || !parts.length) continue;
     // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
-    if (covered || parts.length < 2) continue;
     if (
+      parts.length > 1 &&
       !short(
         whole - sum,
         parts.map(({ actor }) => actor.standing.outline),
@@ -793,7 +794,7 @@ export function carryPolygons(
   // Said only of polygons that act: past the allowance none does, and one row says that.
   const unresolved: Assumption[] = [];
   const plain = new Map(levels.map((lv) => [lv.level, lv.roofs]));
-  /** Per storey, what polygons lie over together and leave partly open. */
+  /** Per storey, what polygons lie over, one or several together, and leave partly open. */
   const partly: PartlyCovered[][] = levels.map(() => []);
   let keep = 0;
   for (const onto of levels.keys()) {

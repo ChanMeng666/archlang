@@ -11,7 +11,7 @@ import { buildManifest, ERROR_CATALOG, explain } from "../index.js";
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
 import { closest } from "../expr.js";
 import { CLI_NAME } from "../manifest.js";
-import { lookupReference } from "../spec-reference.js";
+import { lookupReference, renderSignature } from "../spec-reference.js";
 import { CONTEXT_LEVELS, leadExampleFromSpec, renderStarter } from "./context-starter.js";
 import { type Args, type CliIo, EXIT, HERE, VERSION, emitJson, ioError, usageError, writeOutput } from "./io.js";
 
@@ -170,7 +170,7 @@ function cmdContextStarter(io: CliIo, args: Args): number {
 
 /**
  * `context --for <topic,…>` (AF43): the named topics of the shipped spec, each once, in the order
- * named (`src/spec-reference.ts`). An empty, unknown or too long list is a usage error (exit 3) that
+ * named, with its typed signature where it has one (AF18, `src/spec-reference.ts`). An empty, unknown or too long list is a usage error (exit 3) that
  * lists every topic and the nearest spelling, in JSON as `{ ok: false, reason, topics_available, hint, error_kind }`.
  */
 function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
@@ -189,7 +189,13 @@ function cmdContextFor(io: CliIo, args: Args, wanted: string): number {
     return usageError(io, found.hint);
   }
   if (args.json) emitJson(io, { ok: true, topics: found.topics });
-  else io.stdout.write(found.topics.map((t) => `${t.text.replace(/\n+$/, "")}\n`).join("\n"));
+  else
+    io.stdout.write(
+      found.topics
+        .flatMap((t) => [t.text, ...(t.signature ? [renderSignature(t.topic, t.signature)] : [])])
+        .map((text) => `${text.replace(/\n+$/, "")}\n`)
+        .join("\n"),
+    );
   return EXIT.OK;
 }
 

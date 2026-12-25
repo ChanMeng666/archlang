@@ -142,7 +142,8 @@ export function compileWork(source: string, opts: CompileOptions = {}): CompileW
  * reads, offered before it draws, never holds it). `compileUncached` alone hands one, so the
  * playground's compiler chunk (`src/compile-path.ts`) does not carry the layer. A placement
  * error that only the finished Scene reveals is reported by `draw` and blocks the whole drawing. `room` is
- * what the estimate left of the drawing budget: a stroke past `units` is drawn only out of it.
+ * what the estimate left of the drawing budget: a stroke past `units` is drawn only out of it. `warn` takes a warning that only the finished
+ * Scene reveals (a headroom line drawn without its label).
  */
 export type StoreyLayer = (
   storeys: readonly { ir: ResolvedPlan; level?: number }[],
@@ -150,7 +151,13 @@ export type StoreyLayer = (
 ) => {
   units: number;
   diagnostics: Diagnostic[];
-  draw?: (i: number, scene: Scene, onError?: (error: Diagnostic) => void, room?: DrawRoom) => void;
+  draw?: (
+    i: number,
+    scene: Scene,
+    onError?: (error: Diagnostic) => void,
+    room?: DrawRoom,
+    warn?: (warning: Diagnostic) => void,
+  ) => void;
 };
 
 /**
@@ -232,6 +239,7 @@ export function compileUncachedWithoutErrorCard(
         layerError ??= error;
       },
       room,
+      (warning) => all.push(warning),
     );
     return layerError ? "" : renderSvg(page, opts);
   }

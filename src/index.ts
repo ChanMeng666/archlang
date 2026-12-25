@@ -566,7 +566,14 @@ export {
   topicsForCode,
   withSee,
 } from "./spec-reference.js";
-export type { ReferenceLookup, SpecTopic, UnknownTopic } from "./spec-reference.js";
+export type {
+  ReferenceLookup,
+  SignatureForm,
+  SignatureParam,
+  SpecTopic,
+  TopicSignature,
+  UnknownTopic,
+} from "./spec-reference.js";
 // Explicit opt-in source-to-source corrector (ADR 0006): never part of compile().
 export { repair } from "./repair.js";
 export type { RepairResult, RepairChange, RepairNote } from "./repair.js";

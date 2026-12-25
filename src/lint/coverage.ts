@@ -87,7 +87,9 @@ export type LintSkipReason =
    *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
    *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
    *  `room-pairs`), or its walls, openings and furniture cost most of that budget to index and query
-   *  (cap `wall-index`). */
+   *  (cap `wall-index`). With the cap `point-tests` it is also filed where what stands near was too much to
+   *  read: the wall ends `W_WALL_END_SHORT` had not reached and the regions `W_FLOOR_UNASSIGNED` had not are
+   *  not judged, and `W_EXTERIOR_RING_OPEN` judges nothing on the storey when an end of its shell is one of them. */
   | "enclosure-budget"
   /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
   | "open-exterior-run"

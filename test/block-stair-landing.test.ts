@@ -463,8 +463,8 @@ describe("a rising block is read to the height asked", () => {
   });
 
   it("a door's leaf swings under the high end, and into the low end it does not", () => {
-    // A door's head is 2100 mm: 1833 of the 2400 mm of flights, so the second flight is in the way
-    // from x 1667 on. Each door stands in a wall along the second flight's south side.
+    // A door's head is 2100 mm: 8.4 of the 5 + 6 risers of 250 mm, so the second flight is in the way
+    // from x 1707 on. Each door stands in a wall along the second flight's south side.
     const door = (at: number): string =>
       hallPlan(
         `${stairBlock(CLEAR_L)}\n    wall id=p partition thickness 100 { (300,2200) (2450,2200) }\n    door id=n at (${at},2200) width 700 wall p swing out`,
@@ -475,7 +475,7 @@ describe("a rising block is read to the height asked", () => {
   });
 
   it("a doorway beside the high end opens under it, and beside the low end it does not", () => {
-    // Beside the part of the second flight under 2 m, from x 1755 on, 50 mm from it.
+    // Beside the part of the second flight under 2 m, from x 1800 on, 50 mm from it.
     const door = (at: number): string =>
       hallPlan(
         `${stairBlock(CLEAR_L)}\n    wall id=p partition thickness 100 { (300,2200) (2450,2200) }\n    door id=n at (${at},2200) width 700 wall p`,

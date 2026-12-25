@@ -46,7 +46,11 @@ export interface Contact {
   other: Edged;
   from: number;
   offset: number;
+  /** The offset at either end of the stretch: an edge askew to the other's has two. */
+  offsets: readonly [number, number];
   distance: number;
+  /** How long the edge is that the stretch is along. */
+  length: number;
 }
 
 /** How far (µm) the edges of `p` run along those of `others`, no more than `off` from them; `undefined` past the allowance. */
@@ -76,7 +80,9 @@ export function contact(
         const to = (d[0] - a[0]) * dx + (d[1] - a[1]) * dy;
         const span = Math.max(0, Math.min(length, Math.max(from, to)) - Math.max(0, Math.min(from, to)));
         sum += span;
-        if (span > ALONG_UM)
+        if (span > ALONG_UM) {
+          const at = (t: number): number => u + ((v - u) * (t - from)) / (to - from);
+          const start = Math.max(0, Math.min(from, to));
           along?.({
             dx,
             dy,
@@ -85,10 +91,13 @@ export function contact(
             end: Math.max(from, to) >= length - off ? b : undefined,
             origin: a,
             other: o,
-            from: Math.max(0, Math.min(from, to)),
+            from: start,
             offset: (u + v) / 2,
+            offsets: [at(start), at(start + span)],
             distance: Math.max(Math.abs(u), Math.abs(v)),
+            length,
           });
+        }
       }
     }
   }

@@ -376,7 +376,7 @@ const CONTEXT_LEVEL_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
 const CONTEXT_FOR_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--for",
   arg: "<topic,…>",
-  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling`,
+  description: `print only these parts of the spec (at most ${MAX_REFERENCE_TOPICS}, comma-separated): a section (${SPEC_SECTION_TOPICS.map(([t]) => t).join(", ")}) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling`,
 }));
 
 /**
@@ -1234,7 +1234,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang context --for door,furniture",
-        note: "just the door and furniture lines of the spec, when a plan needs them and the starter does not say",
+        note: "just the door and furniture lines of the spec, each with its clauses, codes and an error corrected",
       },
     ],
   },

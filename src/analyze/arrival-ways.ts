@@ -14,6 +14,7 @@ import {
   reachFrom,
   type RoomBox,
 } from "../analyze.js";
+import { edgeConnector } from "./door-pairs.js";
 import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
 
 /** What this module reads off one storey. */
@@ -51,6 +52,8 @@ export function entranceInputs(
 /** One way in from outside: an entrance edge of the access graph. */
 export interface EntranceWay {
   doorId: string;
+  /** Both leaves of a pair of doors (`AccessEdge.leaves`), when the way in is one. */
+  leaves?: [string, string];
   /** The room it opens into. */
   room: string;
   kind: AccessEdge["kind"];
@@ -67,8 +70,14 @@ export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceW
   for (const e of graph.edges) {
     if (!ids.has(e.doorId)) continue;
     const room = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
-    const c = connectors.get(e.doorId);
-    out.push({ doorId: e.doorId, room, kind: e.kind, balcony: c ? doorFacesBalcony(c, inp.rooms, balconies) : false });
+    const c = edgeConnector(e, connectors);
+    out.push({
+      doorId: e.doorId,
+      ...(e.leaves ? { leaves: e.leaves } : {}),
+      room,
+      kind: e.kind,
+      balcony: c ? doorFacesBalcony(c, inp.rooms, balconies) : false,
+    });
   }
   return out;
 }

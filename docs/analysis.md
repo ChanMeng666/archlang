@@ -298,11 +298,12 @@ openings) and walks it from the exterior. For the studio:
 |-------|---------|
 | `entrances` / `hasEntrance` | the door(s) that connect the exterior to a room, and whether any exist at all |
 | `edges[].doorId` | the door's or opening's id; on the run a `status demolish` wall leaves open between two rooms, the **wall's** id with `kind: "opening"` (one edge per pair of rooms along it) |
-| `edges[].nominalWidth` | the connector's drawn width |
-| `edges[].estimatedClearWidth` | the usable opening: a **door** loses ~60 mm to its leaf and stop (from one leaf of a `double` door, half its width), an **opening** keeps its full width |
+| `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk may cross either leaf (furniture before one of them leaves the other to walk through); `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
+| `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
+| `edges[].estimatedClearWidth` | the usable opening: a **door** loses ~60 mm to its leaf and stop (from one leaf of a `double` door, half its width; from the wider leaf of a pair), an **opening** keeps its full width |
 | `edges[].exterior` | whether this connector reaches the outside |
 | `edges[].straddles` | as `doors[].straddles` |
-| `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. Only the access graph reads it: `doors[].between` still names `exterior` (the side with no room), and Plan JSON's output-only `edges` and `input_graph`, which do not read its `outdoor` surfaces, still write the door as an ordinary exterior door, so its own reachability check counts it as a way in. **Present only then** |
+| `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
 | `edges[].on` | as `doors[].on`: the stair landing the door stands on, so part of that stair lies between the door and the room. `estimatedClearWidth` is then no more than the flight's width |
 | `edges[].ambiguous` | the connector sits where three or more rooms meet, and probing one wall thickness either side of its host wall's centreline could not say which two it joins (a probe landed on a room boundary). It is listed but joins nothing, so it counts for no room's reachability. When the probe does decide, `between` is the room on each face, and lint, circulation and `suggest` all read that same pair |
 | `rooms[].depthFromEntrance` | how many connectors you pass through from the nearest way a person arrives by (`1` = opens straight off it); `null` if you can't get there. A door onto an `outdoor balcony` is no such way for a room a door from the ground reaches; on a storey a stair or lift reaches and no door from the ground does, the rooms it lands in are `1` ([shafts](#vertical-circulation--the-building-graph-v121)) |
@@ -1424,13 +1425,11 @@ A wall extending above it can obstruct the landing.
 In this example 2000 mm of headroom starts at riser 8, halfway up the second flight.
 Furniture can stand under the high end right up to that line.
 
-On a turning stair with no written `risers`, `W_STAIR_SIDE_ENTRY` and
-`W_SWING_OVER_STAIR` divide the rise by the lengths of the flights. Their headroom
-boundary can therefore differ from the one for furniture. If any flight writes
-`risers`, both door checks use the drawn counts for the whole stair too.
+`W_STAIR_SIDE_ENTRY` and `W_SWING_OVER_STAIR` count the same risers on a turning stair,
+written or not, so a door and a piece of furniture meet the flight at one boundary.
 
 `W_STAIR_TOO_STEEP` judges a run against the shortest run that climbs the storey and counts treads
-only on a flight that writes `risers`, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
+only on a flight that writes `risers`, or one of a turning stair too short for the two treads any flight draws, so its verdict and these counts can disagree: a 2900 mm flight up a 2700 mm
 storey passes it and draws 10 treads and 11 risers of about 245 mm. On a turning stair the
 count of a flight can be written (`flight … risers <n>`); otherwise it follows from the drawing. The smallest going at a winder's inner stringer,
 and the 2h + a rule, which needs a code's figures, stay with downstream checks such as
@@ -2026,7 +2025,11 @@ comparisons read, or when building and querying that index had spent more than h
 of two storeys or more has a total as well, 15,547,000 steps for one `lint()` run, which every
 rule counted in these steps draws on, the lowest storey first. Past it a rule keeps what it has
 found and the coverage report records `plan-budget`, with the rule's `codes` and the storeys it did
-not finish. A 24-storey tower of 200 flats a floor spends a tenth of it. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
+not finish. A 24-storey tower of 200 flats a floor spends a tenth of it. `W_WALL_END_SHORT` and
+`W_FLOOR_UNASSIGNED` count what they read near each wall end and each walled region against the same two limits, past
+a free part an ordinary storey stays within. Past the storey's own, the slits and regions already found stand, the
+wall ends and regions not yet reached are not judged, and the coverage report records `enclosure-budget` with the cap
+`point-tests`. Thousands of walls a few millimetres apart reach it. `W_FLOOR_UNASSIGNED` fires when a closed region of floor the
 walls enclose is less than 95 % covered by rooms (an `outdoor` surface, a `void`, a stair and the
 floor past a [lower storey's roof](#an-attic-under-a-lower-storeys-roof) also count as cover), or, whatever the share, when one connected piece of the empty floor holds
 a circle 600 mm across and 0.5 m² of floor, so a person could stand in it (a bay beyond a room's
@@ -2162,6 +2165,9 @@ none, and neither is the edge of a hole where the wall runs away from the line. 
 `describe()` still says `no-closed-exterior-ring`, and no area changes. A budget that runs out
 (`roof-line-budget`, `enclosure-budget`) is a coverage skip, and then no warning is dropped. Where the total of
 the whole plan ran out first (`plan-budget`), the storey's gaps are not reported, since the roof may close them.
+Nor are they where so many walls crowd together that the search for the slits `W_WALL_END_SHORT` reports stopped
+(`enclosure-budget` with the cap `point-tests`, or `plan-budget`) before it reached every free end of those exterior
+walls: a gap could be one of those slits.
 
 **No warning does not mean the storey is closed.** The check pairs the free ends of exterior walls that could
 make a ring. Exterior walls that all lie on one straight line could not, as a lean-to's wall or a boundary wall
@@ -2216,7 +2222,7 @@ A roof that only comes up to the wall's face is not over it, so a door towards i
 Under a `roof polygon`, a wing is told from the rooms drawn. Without them a door in a block's own wall is
 judged under that block's roof, even where it leads into a link.
 
-On a storey whose own roofs declare no planes, both rules read the roof of the storeys below instead, the
+On a storey whose own roofs declare no planes, and for an opening none of its own storey's roofs stands over, both rules read the roof of the storeys below instead, the
 surface [`headroom` reads there](#an-attic-under-a-lower-storeys-roof), and the message names its level.
 One warning is given for each roof: `W_OPENING_ABOVE_LINING` where the declared lining rises above this floor,
 else `W_OPENING_ABOVE_ROOF`, read to the roof's outer surface. The roof must stand over the room the opening
@@ -2369,7 +2375,7 @@ label, as in every lint message. The reasons:
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair and opening checks too, when the stairs or the opening heads under those roofs were not read |
 | `hint-budget` | fixture, door and opening checks | the run exhausted the allowance for checking proposed placements or moves along a wall. The warning still stands. An unfinished search cannot say that no position works |
-| `plan-budget` | enclosure, furniture, door, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
+| `plan-budget` | enclosure, furniture, door, opening, outdoor and stair checks | the storeys of the plan together took the steps one `lint()` run may spend, so the rule that raises the listed `codes` did not finish the listed `levels`. What it had found stands, except that `W_WC_SIDE_CLEARANCE` and `W_FURNITURE_WALL_COLLISION` report nothing on a storey they did not finish, and `W_FURN_CLEARANCE` and the declared `clear` checks go on without the columns and walls they could not read, as under `front-budget`, until the pieces themselves are too many (`furniture-budget`); these and the overlap, floating and back-to-room checks still judge a storey of few pieces whatever the storeys below spent. A storey that a lower storey's roof could close gets no `W_EXTERIOR_RING_OPEN` when that roof was not read, nor does one whose exterior walls have a free end that `W_WALL_END_SHORT` had not reached. Not the `plan-budget` of `faces_omitted`, which is a storey's net-area total |
 | `landing-door` | stair checks, door checks | a [door on a stair landing](language-reference.md#a-door-on-a-stair-landing) shares its storey with another stair, whose height against the landing is not worked out: `W_SWING_OVER_STAIR` and `W_STAIR_SIDE_ENTRY` do not compare the two. Or its leaf meets that of a door at another level on the plan, or one of the two parks across the other's doorway: `W_SWING_OBSTRUCTED` and `W_LEAF_ACROSS_DOORWAY` do not compare them |
 | `column-budget` | door checks, furniture checks, circulation walk | the storey has too many doors, walls and columns to read within the step budget. `W_FURNITURE_OVERLAP` then compares no piece with a column. Every walk is then measured as if no column stood on the storey. What `W_SWING_OBSTRUCTED` had found stands; the leaves not yet read are compared with no column, and no hinge flip, narrower leaf or slid door is offered as clear of them. A column and a collision with another leaf can both be reported for the same door. This skip also covers an unfinished search for that second obstruction or an unchecked move for `W_DOORWAY_BLOCKED` |
 | `stair-roof-unclear` | stair checks | a stair arrives where two roofs of the storeys below stand over it, or some of it has no single roof over it (outside the roof's ring, by another roof's eaves, or under another roof): `W_STAIR_PAST_ROOF` and `W_STAIR_HEADROOM_LOW` do not judge it |

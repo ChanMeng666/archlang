@@ -1,9 +1,9 @@
 /**
  * Which test files `npm run digest:preview` runs (`scripts/digest-preview.ts`), as a pure read of the tree.
  *
- * A PIN HOLDER is a `.ts` or `.json` file under `test/` that holds a 64-hex literal. A digest test file is
- * a `test/**\/*.test.ts` that is not {@link EXCLUDED} and whose REACH holds a pin holder: itself, the local
- * `test/` modules it imports, transitively (`test/helpers/keep-harness.ts`, `test/byte-identity-baseline.ts`,
+ * A PIN HOLDER is a `.ts` or `.json` file under one of {@link TEST_ROOTS} that holds a 64-hex literal. A
+ * digest test file is a `*.test.ts` there that is not {@link EXCLUDED} and whose REACH holds a pin holder:
+ * itself, the local test-folder modules it imports, transitively (`test/helpers/keep-harness.ts`, `test/byte-identity-baseline.ts`,
  * …), and every pin-holding JSON file whose name appears in one of them (`readFileSync` of
  * `test/tables/glyph-dispatch.json`). Derived on every run, so a new law joins by existing;
  * `test/digest-preview.test.ts` checks that every pin holder is reached or excluded by name.
@@ -31,6 +31,10 @@ export const EXCLUDED: Record<string, string> = {
     "the preview's own test: it names the JSON pin table to check that it is reached, and it runs the preview itself",
 };
 
+/** The test folders read: the core's, and the 3D package's (its GLB, mesh and drawing pins, RM9.512). */
+export const TEST_ROOTS = ["test", "packages/archlang-3d/test"];
+const inTestRoot = (f: string) => TEST_ROOTS.some((r) => f.startsWith(`${r}/`));
+
 /** Every `.ts`/`.json` file under `dir`, as a forward-slash repo path, sorted. */
 function treeFiles(root: string, dir: string, out: string[] = []): string[] {
   if (!existsSync(join(root, dir))) return out;
@@ -53,23 +57,23 @@ export interface Tree {
 }
 
 export function readTree(root: string): Tree {
-  const files = treeFiles(root, "test");
+  const files = TEST_ROOTS.flatMap((r) => treeFiles(root, r)).sort();
   const text = new Map(files.map((f) => [f, readFileSync(join(root, f), "utf8")]));
   const holders = new Set(files.filter((f) => HEX64_ANYWHERE.test(text.get(f) as string)));
   return { root, files, text, holders, jsonHolders: [...holders].filter((f) => f.endsWith(".json")) };
 }
 
-/** A relative import of `file`, as a repo path (`.js` written for a `.ts` module), or null outside `test/`. */
+/** A relative import of `file`, as a repo path (`.js` written for a `.ts` module), or null outside {@link TEST_ROOTS}. */
 function localModule(root: string, file: string, spec: string): string | null {
   const p = resolve(root, dirname(file), spec);
   for (const c of [p, p.replace(/\.js$/, ".ts"), p.replace(/\.mjs$/, ".mts"), `${p}.ts`]) {
     const rel = posix(relative(root, c));
-    if (rel.startsWith("test/") && existsSync(c) && statSync(c).isFile()) return rel;
+    if (inTestRoot(rel) && existsSync(c) && statSync(c).isFile()) return rel;
   }
   return null;
 }
 
-/** `file`, the local `test/` modules it imports transitively, and the pin-holding JSON files they name. */
+/** `file`, the local test-folder modules it imports transitively, and the pin-holding JSON files they name. */
 export function reach(tree: Tree, file: string): Set<string> {
   const seen = new Set<string>();
   const visit = (f: string): void => {
@@ -111,6 +115,18 @@ export function digestFiles(tree: Tree): { file: string; via: string[] }[] {
 /** The test files pinned by a vitest snapshot: out of the preview by construction, named in its report. */
 export function snapshotFiles(tree: Tree): string[] {
   return tree.files.filter((f) => f.endsWith(".test.ts") && SNAPSHOT_MATCHER.test(tree.text.get(f) as string));
+}
+
+/**
+ * vitest's `resolve.alias` table, read from `vitest.config.ts` (`"name": resolve(__dirname, "path")`): a bare
+ * specifier such as `@chanmeng666/archlang` to its source file, so the preview never reads `dist/`.
+ */
+export function aliases(root: string): Record<string, string> {
+  const config = join(root, "vitest.config.ts");
+  if (!existsSync(config)) return {};
+  const text = readFileSync(config, "utf8");
+  const rows = text.matchAll(/^\s*"?([@\w/.-]+)"?:\s*resolve\(__dirname,\s*"([^"]+)"\)/gm);
+  return Object.fromEntries([...rows].map((m) => [m[1] as string, resolve(root, m[2] as string)]));
 }
 
 /** vitest's `setupFiles`, read from `vitest.config.ts`, so the preview loads what every test file gets. */

@@ -542,7 +542,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     outdoor: {
       type: "array",
       description:
-        "Ground surfaces outside the building (`outdoor`): lawn, paving, deck, water, a balcony. NOT rooms: they are in no `rooms` row, no area total and no `edges`/`input_graph` fact, and they obstruct nothing. A rectangle (x/y/width/height) or an explicit `polygon` ring. Omitted when the plan has none.",
+        "Ground surfaces outside the building (`outdoor`): lawn, paving, deck, water, a balcony. NOT rooms: they are in no `rooms` row, no area total and no `input_graph` fact, and they obstruct nothing. They end no `edges` row, but a door that opens onto `water` with nothing walkable drawn over it has none. A rectangle (x/y/width/height) or an explicit `polygon` ring. Omitted when the plan has none.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -673,7 +673,8 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
     },
     edges: {
       type: "array",
-      description: "Output-only: connector edges from the modeled door/opening access graph.",
+      description:
+        "Output-only: connector edges from the modeled door/opening access graph. Two `door`s written as the leaves of one doorway are one edge.",
       items: {
         type: "object",
         additionalProperties: false,

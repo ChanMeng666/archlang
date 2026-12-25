@@ -82,7 +82,8 @@ function vecInCone(pv: Vec, closed: Vec, open: Vec): boolean {
 /**
  * A positive clearance is the minimum gap to the swept sector. At the
  * boundary the gap suffices, within the usual vertex tolerance. At zero
- * keep the original contact test, including a piece that grazes the leaf.
+ * keep the original contact test, including a piece that grazes the leaf, and
+ * add any piece that shares area with it, however the leaf is turned.
  */
 export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: number): boolean {
   if (clearance > 0) {
@@ -116,7 +117,10 @@ export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: numbe
   for (const p of [s.leafEnd, mid]) {
     if (pointInRect(p, r, clearance)) return true;
   }
-  return false;
+  // A slanted leaf can cross the piece with none of those points inside it: ask for shared area, so that a
+  // piece the leaf only touches is still clear (RM9.503).
+  const e = VERTEX_EPS;
+  return r.w > 2 * e && r.h > 2 * e && swingGap(s, { x: r.x + e, y: r.y + e, w: r.w - 2 * e, h: r.h - 2 * e }) === 0;
 }
 
 /**

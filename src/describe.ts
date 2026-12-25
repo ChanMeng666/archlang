@@ -73,9 +73,9 @@ import {
   accessGraphOf,
   buildDoorAccessGraph,
   buildingGround,
+  storeyWalkEdges,
   outdoorsOf,
   DEFAULT_TOL,
-  separateBalconies,
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
@@ -876,8 +876,8 @@ function summarizeStorey(
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
-          // Walked through, not from: one node per balcony (RM1.3b, `separateBalconies`).
-          [...separateBalconies(arrivalGraph.edges, ir)],
+          // Walked through, not from: one node per balcony (RM1.3b, `storeyWalkEdges`).
+          [...storeyWalkEdges(arrivalGraph.edges, ir, false)],
           seeds,
         ).rooms
       : notWayIn.size > 0

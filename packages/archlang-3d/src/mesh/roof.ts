@@ -1826,6 +1826,10 @@ export interface RisingStack {
   wall: string;
   top: number;
   plan: Polygon;
+  /** Why it opens no roof up there, though it stands through it. */
+  reason?: string;
+  /** What of it goes up, where the slab above stops the rest. */
+  standing?: Polygon[];
 }
 
 export class ThroughVoid {
@@ -1858,10 +1862,12 @@ export class ThroughVoid {
       if (!cuts.charge(r.planes?.length ?? 0)) return;
       for (const p of r.planes ?? []) edges += p.ring.length;
     }
-    if (!cuts.charge((edges + stack.plan.outer.length) ** 2)) return;
+    const plans = stack.standing ?? [stack.plan];
+    const corners = plans.reduce((n, p) => (p.holes ?? []).reduce((m, h) => m + h.length, n + p.outer.length), 0);
+    if (!cuts.charge((edges + corners) ** 2)) return;
     if (!this.fields.has(upper)) this.fields.set(upper, roofField(upper.roofs));
     const ranges = new Map<Roof, Underside>();
-    this.fields.get(upper)?.underside([stack.plan], ranges);
+    this.fields.get(upper)?.underside(plans, ranges);
     return ranges;
   }
 }
