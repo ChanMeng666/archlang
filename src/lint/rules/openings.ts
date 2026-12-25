@@ -61,7 +61,7 @@ import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
@@ -1302,7 +1302,7 @@ export const connectorAmbiguous: LintRule = {
             undefined,
             move(ctx.openings),
             ctx.openRuns,
-            outdoorsOf(ctx.ir),
+            storeyGroundOf(ctx.ir),
           ),
         );
         if (![...reachedNow].every((id) => after.has(id))) return null;

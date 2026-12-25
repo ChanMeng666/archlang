@@ -25,12 +25,15 @@ import {
   reachFrom,
   roomUses,
   storeyWalkDigraph,
+  storeyGroundOf,
+  groundName,
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
+import { openGround } from "../ground-hint.js";
 import { capFirst } from "../../naming.js";
 import { missedDoorHints } from "../missed-doors.js";
 import { hasWayIn } from "./per-room.js";
@@ -79,6 +82,18 @@ export const reachability: LintRule = {
             `Its ${what} ${edgeNames(e, (n) => `"${n}"`)}${wall} opens onto no room: there is no floor behind it, and the wall is ` +
             `\`${e.hostCategory}\`, not \`exterior\`, so it joins nothing. If it leads outside ` +
             `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
+          );
+        });
+    // A door of the room onto ground shut off from the street (RM1.3e): the way in it would be.
+    const closedHints = (id: string): string[] =>
+      access()
+        .edges.filter((e) => e.closedGround !== undefined && e.between.includes(id))
+        .map((e) => {
+          const what = e.kind === "opening" ? "opening" : "door";
+          const open = openGround(storeyGroundOf(ctx.ir), new Set([e.closedGround!]));
+          return (
+            `Its ${what} ${edgeNames(e, (n) => `"${n}"`)} opens onto the closed ground of "${groundName(e.closedGround!)}", ` +
+            `shut off from the street or path the plan draws${open === null ? " by the building itself: put a door in an `exterior` wall the street or path reaches." : `: ${open}.`}`
           );
         });
     const isBedroomId = (id: string): boolean => {
@@ -135,6 +150,7 @@ export const reachability: LintRule = {
             hints: [
               ...missedDoorHints(ctx, r.id),
               ...deadEndHints(r.id),
+              ...closedHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],
           });

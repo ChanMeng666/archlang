@@ -40,7 +40,7 @@ import {
   buildDoorAccessGraph,
   connectorClearWidth,
   DEFAULT_CLEAR_ALLOWANCE_MM,
-  outdoorsOf,
+  storeyGroundOf,
   EXTERIOR_NODE,
   leavesOf,
   roomBox,
@@ -757,7 +757,15 @@ function attributeBottlenecks(
     // when the view keeps fewer than every entrance without naming a main entrance): widening a
     // door moves no door off its wall, so the ways kept are the same.
     const access = walkAccessGraph(
-      buildDoorAccessGraph(ctx.rooms, doors, ctx.rules.tolMm, undefined, openings, ctx.openRuns, outdoorsOf(ctx.ir)),
+      buildDoorAccessGraph(
+        ctx.rooms,
+        doors,
+        ctx.rules.tolMm,
+        undefined,
+        openings,
+        ctx.openRuns,
+        storeyGroundOf(ctx.ir),
+      ),
       view.ways ?? (view.access === ctx.access() ? null : new Set(view.access.entrances)),
     );
     const request = new Map<string, Set<string>>();
