@@ -12,17 +12,35 @@
 // `-o` is required, and naming it as an input is refused: the old `<report> <out>` form would otherwise let
 // the old table override the new rows. A vitest JSON report (`--reporter=json`) is refused: its per-file span
 // is first test start to last test end, without import and collect time, so its rows would not compare.
+// Also refused, before anything is written (exit 2): `--median` with one run, or with one run named twice; a
+// run directory holding the output, a file two of its maps time (a parent of several runs, which would read as
+// one) or some but not all of the Node 22 shard maps; and a `--drop` that names no row (a path with backslashes never does).
+// To merge part of a run on purpose, name its map files.
 // Not a drift artifact: a stale table costs balance, never correctness.
 // Writing the repo's own table (`-o test/.durations.json`) then checks that check:quick's budget picks
 // (`BUDGET_PICKS`, scripts/gate-select.mjs) still fit on the real tree, at the table and 1.3 times it, and exits 1
 // naming each pick that no longer does: the table is written, and the budget is the owner's call.
-// `--check` alone runs that check on the current table and writes nothing.
+// `--check` alone runs that check on the current table and writes nothing; ci.yml's Node 22 checks job runs it
+// as a warning.
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FULL_RUN_JOBS } from "./ci-proven.mjs";
 import { BUDGET_PICKS, budgetMisses } from "./gate-select.mjs";
 import { nearestTests } from "./nearest-tests.mjs";
+
+/** The Node 22 shards a run uploads a map for (`FULL_RUN_JOBS` is pinned to ci.yml by its test). */
+const SHARDS = FULL_RUN_JOBS.filter((name) => /^Node 22 tests \d+\/\d+$/.test(name)).length;
+
+/** The real path of `p`, or its absolute path while it does not exist: a link and its target are one file. */
+const real = (p) => {
+  try {
+    return realpathSync(p);
+  } catch {
+    return resolve(p);
+  }
+};
 
 const usable = (s) => typeof s === "number" && Number.isFinite(s) && s >= 0;
 
@@ -66,9 +84,13 @@ export function mergeTables({ old = {}, runs, useMedian = false, exists, drop = 
   return { table: sorted, rows: seen.size, kept, dropped };
 }
 
-/** One run's map: a map file, or every `.json` map under a directory, joined. Throws on a refused input. */
-export function readRun(path) {
-  const files = statSync(path).isDirectory()
+/**
+ * One run's map: a map file, or every `.json` map under a directory, joined. Throws on a refused input: a
+ * directory that holds `out` (the table being written), two maps that time one file, or part of a run's shards.
+ */
+export function readRun(path, out) {
+  const isDir = statSync(path).isDirectory();
+  const files = isDir
     ? (function walk(d) {
         return readdirSync(d)
           .sort()
@@ -78,21 +100,35 @@ export function readRun(path) {
       })(path)
     : [path];
   if (files.length === 0) throw new Error(`${path}: no .json map in it`);
+  if (out !== undefined && files.some((f) => real(f) === real(out)))
+    throw new Error(`${path} holds the output ${out}; pass the table only as -o`);
   const run = {};
+  const from = new Map();
   for (const f of files) {
     const json = JSON.parse(readFileSync(f, "utf8"));
     const why = refusal(json);
     if (why) throw new Error(`${f} ${why} (test/.durations.README.md)`);
+    for (const file of Object.keys(json)) {
+      if (from.has(file))
+        throw new Error(`${path}: ${from.get(file)} and ${f} both time ${file}; name one directory per run`);
+      from.set(file, f);
+    }
     Object.assign(run, json);
+  }
+  if (isDir) {
+    const have = new Set(files.map((f) => /^test-durations-(\d+)\.json$/.exec(basename(f))?.[1]).filter(Boolean));
+    const missing = Array.from({ length: SHARDS }, (_, i) => String(i + 1)).filter((n) => !have.has(n));
+    if (have.size > 0 && missing.length > 0)
+      throw new Error(`${path}: shard map ${missing.join(", ")} of ${SHARDS} is missing; download the whole run`);
   }
   return run;
 }
 
 /**
  * Check the budget picks on the tree at `root` with `table`: 0 and one line when all fit, else 1 and a line
- * per pick that no longer fits.
+ * per pick that no longer fits. `written` says whether this run wrote the table.
  */
-function budgetCheck(root, table) {
+function budgetCheck(root, table, written) {
   const files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
     cwd: root,
     encoding: "utf8",
@@ -113,7 +149,7 @@ function budgetCheck(root, table) {
   }
   for (const m of misses) console.error(`budget check: ${m}`);
   console.error(
-    "budget check: the table is written, but check:quick would cut the picks above. Raising a budget in " +
+    `budget check: ${written ? "the table is written, but " : ""}check:quick would cut the picks above. Raising a budget in ` +
       "scripts/gate-select.mjs is the owner's call; bring them this list.",
   );
   return 1;
@@ -134,8 +170,8 @@ function main(argv) {
   }
   const root = process.cwd();
   const repoTable = resolve(root, "test", ".durations.json");
-  if (check && !out && inputs.length === 0 && drop.length === 0) {
-    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")));
+  if (check && !out && !useMedian && inputs.length === 0 && drop.length === 0) {
+    return budgetCheck(root, JSON.parse(readFileSync(repoTable, "utf8")), false);
   }
   if (check || !out || inputs.length === 0 || drop.some((d) => !d)) {
     console.error(
@@ -144,13 +180,17 @@ function main(argv) {
     );
     return 2;
   }
-  if (inputs.some((p) => resolve(p) === resolve(out))) {
+  if (inputs.some((p) => real(p) === real(out))) {
     console.error(`${out} is both an input and the output; pass the table only as -o`);
+    return 2;
+  }
+  if (useMedian && new Set(inputs.map(real)).size < Math.max(2, inputs.length)) {
+    console.error("--median needs two or more different runs; one run's rows are not a median");
     return 2;
   }
   let runs;
   try {
-    runs = inputs.map(readRun);
+    runs = inputs.map((p) => readRun(p, out));
   } catch (e) {
     console.error(e.message);
     return 2;
@@ -159,12 +199,17 @@ function main(argv) {
   try {
     old = JSON.parse(readFileSync(out, "utf8"));
   } catch {}
+  for (const d of drop)
+    if (![old, ...runs].some((t) => Object.hasOwn(t, d))) {
+      console.error(`--drop ${d}: no such row${d.includes("\\") ? "; write the path with / separators" : ""}`);
+      return 2;
+    }
   const exists = (f) => existsSync(resolve(root, f));
   const { table, rows, kept, dropped } = mergeTables({ old, runs, useMedian, exists, drop });
   writeFileSync(out, `${JSON.stringify(table, null, 2)}\n`);
   console.log(`${runs.length} run(s)${useMedian ? ", median" : ""}: ${rows} rows, ${kept} kept, ${dropped} dropped`);
   console.log(`${Object.keys(table).length} files -> ${out}`);
-  return resolve(out) === repoTable ? budgetCheck(root, table) : 0;
+  return resolve(out) === repoTable ? budgetCheck(root, table, true) : 0;
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url))

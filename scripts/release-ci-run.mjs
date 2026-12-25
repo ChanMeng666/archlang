@@ -60,6 +60,9 @@ export async function tagRun(get, { repo, sha }, proveFn = prove) {
   );
   if (!isObj(runs) || !Array.isArray(runs.workflow_runs))
     return { ok: false, reason: "unexpected workflow-runs response" };
+  // The newest run must be on this page, or an older green one could stand in for it.
+  if (runs.total_count !== runs.workflow_runs.length)
+    return { ok: false, reason: "workflow-runs list not on one page" };
   const mine = runs.workflow_runs
     .filter(
       (r) =>

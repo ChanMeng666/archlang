@@ -113,6 +113,7 @@ import {
   tightFlights,
   winderRisers,
 } from "../stair-facts.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -578,7 +579,7 @@ export const stairHeadVoid: LintRule = {
           { x: p.at.x, y: p.at.y + p.size.h },
           { x: p.at.x + p.size.w, y: p.at.y + p.size.h },
         ]);
-        const gap = Math.max(0, Math.min(...corners.map((p) => pastEdge(l.rect, l.edge, p))));
+        const gap = Math.max(0, minOf(corners.map((p) => pastEdge(l.rect, l.edge, p))));
         const m = deficitMm(need, gap);
         out.push({
           severity: "warning",
@@ -781,7 +782,7 @@ export const stairTooSteep: LintRule = {
 
 /** `W_STAIR_TOO_STEEP` on flights whose treads are shallower than the least going, or than their riser asks. */
 function tooTight(v: RStair, tight: readonly TightFlight[], ctx: LintContext, rise: number): Diagnostic {
-  const going = Math.max(...tight.map((t) => t.going));
+  const going = maxOf(tight.map((t) => t.going));
   const capped = going > ctx.rules.stairMinGoingMm;
   const least = `${limitMm(going)}${capped ? `, under the pitch limit at risers of ${limitMm(rise / drawnRisers(v))},` : ""}`;
   const each = tight.map((t) => {

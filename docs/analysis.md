@@ -1447,8 +1447,9 @@ carries its own), every room in source order measured under the declared roof li
 the roof of a storey below ([An attic under a lower storey's roof](#an-attic-under-a-lower-storeys-roof)).
 Opt-in like `stairs`; without `--facts` the key is absent and every other byte of the summary is unchanged. It draws nothing; the drawing option
 `--overlay headroom` (`compile(src, { overlays: ["headroom"] })`) draws its `lines[]` on each
-storey's plan, labelled, and the roof's ridge (on each storey above that the roof covers too, over the
-rooms read under it). It names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
+storey's plan, each labelled with its height where a label fits. It also draws the roof's ridge, which
+has no label: on the roof's own storey, and on each storey above that the roof covers, over the rooms
+read under it. The overlay names omitted and `unlined` rooms with `W_HEADROOM_NOT_DRAWN` and changes no figure here.
 For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace, a deck, a “Roof garden”).
 It names the others, including a “Winter garden”, if another room on the storey was measured under a
 finished roof lining, even within a single height band. A hint quotes a known `clear_height` because

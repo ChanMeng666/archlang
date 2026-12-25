@@ -1100,6 +1100,75 @@ suite("#1734: the ridge is drawn with them", () => {
     expect(units(GABLE.replace(ROOF, "roof overhang 500"))).toBe(0);
   });
 
+  /** Ridges with no headroom line: a gable with no lining, along y and (the `polygon` spelling) along x. */
+  const RIDGE_ONLY = [
+    GABLE.replace(" ceiling 500", ""),
+    GABLE.replace(ROOF, "roof polygon (0,0) (6000,0) (6000,4000) (0,4000) ridge x pitch 30 eaves 2400"),
+  ].flatMap((src) => [src, PAPER(src)]);
+
+  it("alone in the DXF: dashed LINEs on A-ROOF, numbered last; no headroom layer, entity or label, and every other record as without the option", () => {
+    for (const src of RIDGE_ONLY) {
+      const scene = compile(src, { ...ON, noCache: true }).scene!;
+      const off = dxfRecords(toDxf(compile(src, { noCache: true }).scene!));
+      const dxf = toDxf(scene);
+      const on = dxfRecords(dxf);
+      expect(headroomNodes(scene)).toEqual([]);
+      expect(dxf).not.toContain(HEADROOM_LAYER);
+      const ends = ridgesOf(scene).map(({ a, b }) => [a.x, -a.y, b.x, -b.y].map(fmt2));
+      expect(ends).toHaveLength(2);
+      const coords = (r: string[][]) => ["10", "20", "11", "21"].map((c) => groupAt(r, c));
+      const isRidge = (r: string[][]) =>
+        groupAt(r, "8") === ROOF_LAYER && ends.some((e) => coords(r).every((v, i) => v === e[i]));
+      expect(off.filter(isRidge)).toEqual([]);
+      const fresh = on.filter(isRidge);
+      expect(fresh.map(coords)).toEqual(ends);
+      const eaves = off.find((r) => groupAt(r, "0") === "LINE" && groupAt(r, "8") === ROOF_LAYER)!;
+      for (const r of fresh)
+        expect([groupAt(r, "0"), groupAt(r, "6"), groupAt(r, "370")]).toEqual([
+          "LINE",
+          groupAt(eaves, "6"),
+          groupAt(eaves, "370"),
+        ]);
+      // The LAYER count stands too: the ridge's layer is the outline's. Only the handle seed moves, by the two lines.
+      const flat = (r: string[][][]) => r.flat().map(([c, v]) => `${c}:${v}`);
+      const [a, b] = [flat(on.filter((r) => !isRidge(r))), flat(off)];
+      expect(a.length).toBe(b.length);
+      const moved = a.flatMap((x, i) => (x === b[i] ? [] : [[b[i]!, x]]));
+      expect(moved).toHaveLength(1);
+      const [from, to] = moved[0]!.map((x) => parseInt(x.slice(x.indexOf(":") + 1), 16));
+      expect(to).toBe(from! + 2);
+      expect(fresh.map((r) => parseInt(groupAt(r, "5")!, 16))).toEqual([from, from! + 1]);
+    }
+  });
+
+  it.skipIf(!HAS_PDFKIT && !process.env.CI)(
+    "alone in the PDF: two dashed strokes after everything else, no text, and no other object moves",
+    async () => {
+      if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
+      const { toPdf } = await import("../src/export/pdf.js");
+      for (const src of RIDGE_ONLY) {
+        const scene = compile(src, { ...ON, noCache: true }).scene!;
+        const [onPdf, offPdf] = [await toPdf(scene), await toPdf(compile(src, { noCache: true }).scene!)];
+        const [on, off] = [pageOps(onPdf), pageOps(offPdf)];
+        expect(on.startsWith(off.slice(0, -2))).toBe(true);
+        const run = on.slice(off.length - 2, -2);
+        const num = (x: number) => String(Number(x.toFixed(6)));
+        const strokes = ridgesOf(scene).map(({ a, b }) => `${num(a.x)} ${num(a.y)} m\n${num(b.x)} ${num(b.y)} l\n`);
+        expect(strokes).toHaveLength(2);
+        for (const s of strokes) expect(run).toContain(s);
+        expect(run.split(" l\n").length - 1).toBe(2);
+        const dash = ridgesOf(scene)[0]!.node.paint.dash!;
+        expect(run.split(`[${dash.map(num).join(" ")}] 0 d\n`).length - 1).toBe(2);
+        expect(run).not.toContain("BT\n");
+        // No label, so no glyph joins the font subset: only the page's content stream moves.
+        const [a, b] = [pdfObjects(onPdf).objs, pdfObjects(offPdf).objs];
+        expect([...a.keys()]).toEqual([...b.keys()]);
+        expect([...a.keys()].filter((n) => a.get(n) !== b.get(n))).toEqual([referenced(a, "/Contents")]);
+      }
+    },
+    30_000,
+  );
+
   it("turned and mirrored with a placed import", () => {
     const world = makeVirtualWorld({ "m.arch": GABLE });
     for (const rotate of [0, 90, 180, 270] as const)

@@ -39,6 +39,7 @@ import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessL
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr, stairHeadStr, stairPieceStr, statementText } from "./statement-print.js";
 import { siteBlock } from "./site-block.js";
+import { pushAll } from "./many.js";
 
 const PRINT_WIDTH = 80;
 
@@ -420,7 +421,7 @@ export function formatPlan(plan: PlanNode, source: string): string {
   }
   if (itemLines.length) {
     bodyParts.push("");
-    bodyParts.push(...itemLines);
+    pushAll(bodyParts, itemLines);
   }
 
   // File-header comments (before the opening `{`) sit above `plan`.

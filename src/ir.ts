@@ -178,6 +178,7 @@ import {
 } from "./terrain.js";
 import { stepsFoot } from "./elements/outdoor-steps.js";
 import { lowerLandings } from "./lower-landings.js";
+import { pushAll, spliceAll } from "./many.js";
 
 export type {
   RBase,
@@ -898,7 +899,12 @@ function checkStoreyDrawnSizes(
   if (found.length === 0) return;
   let at = l.diagnostics.length;
   while (at > 0 && l.diagnostics[at - 1]!.code === "W_KEEP_VIOLATED") at--;
-  l.diagnostics.splice(at, 0, ...found.map((d) => (inRootKeep(d) ? { ...d } : { ...d, level: l.level })));
+  spliceAll(
+    l.diagnostics,
+    at,
+    0,
+    found.map((d) => (inRootKeep(d) ? { ...d } : { ...d, level: l.level })),
+  );
 }
 
 /**
@@ -2152,7 +2158,7 @@ function resolveBody(
         if (t.points.length > 0) walls.push(t);
         else rootRefusedWalls.add(t.id);
       } else if (t.kind === "room") rooms2.push(t);
-      else derived.push(...yieldedWalls(registry.byKind.get(t.kind), t));
+      else pushAll(derived, yieldedWalls(registry.byKind.get(t.kind), t));
     }
     const prefix = grp.frame!.prefix;
     for (const r of done.refusedRooms) {
@@ -2367,7 +2373,7 @@ function resolveBody(
                 (("between" in e.node && e.node.between !== undefined) ||
                   (n.attach?.wall !== undefined && splitDatum(n.attach.wall) !== undefined))) ||
               (k === "furniture" && e.node.againstEdge !== undefined);
-            if (byRooms) out.push(...(derivers.get(inst ?? "") ?? []));
+            if (byRooms) pushAll(out, derivers.get(inst ?? "") ?? []);
             const r = el as { _againstWall?: string; _follows?: string };
             if (r._againstWall !== undefined) out.push(r._againstWall);
             if (r._follows !== undefined) out.push(r._follows);

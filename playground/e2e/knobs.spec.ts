@@ -124,6 +124,41 @@ test.describe("knobs", () => {
     await expect(knob(page, "DEPTH")).toHaveValue("6000");
   });
 
+  for (const mode of ["view", "edit"] as const) {
+    test(`a reload before a knob is let go, just after a plan was picked, opens that plan (${mode} mode, card RM2.1b)`, async ({
+      page,
+    }) => {
+      // The window: the picked plan's save waits 250 ms (main.ts `onDocChanged`), and a knob moved
+      // before then cancels it. The page's 250 ms timers are held, so the save cannot fire by itself
+      // and the knob always moves inside the window, however slow the machine is.
+      await page.addInitScript(() => {
+        const set = window.setTimeout.bind(window);
+        window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: unknown[]) =>
+          set(fn, ms === 250 ? 600_000 : ms, ...args)) as typeof window.setTimeout;
+      });
+      const draft = () => page.evaluate((k) => localStorage.getItem(k), AUTOSAVE_KEY);
+      const src = example("knob-flat");
+      if (mode === "edit") await gotoEdit(page);
+      else {
+        await page.goto("/");
+        await waitForPlan(page);
+      }
+      await pickPlan(page, "Resizable Flat (knobs)");
+      expect(await draft(), "the picked plan is not saved yet").not.toBe(src);
+      // Press the slider's right end and hold: the plan is drawn at that value, the knob not let go.
+      const width = await viewBoxWidth(page);
+      const slider = (await knob(page, "LIVING").boundingBox())!;
+      await page.mouse.move(slider.x + slider.width - 2, slider.y + slider.height / 2);
+      await page.mouse.down();
+      await expect.poll(() => viewBoxWidth(page)).toBeGreaterThan(width);
+      await expect.poll(draft).toBe(src);
+      await expect.poll(() => hashSource(page)).toBe(src);
+      await page.reload();
+      await waitForPlan(page);
+      await expect(knob(page, "LIVING")).toHaveValue("4500");
+    });
+  }
+
   test("the keyboard steps a knob by one grid step", async ({ page }) => {
     const src = example("knob-flat");
     await page.goto(`/${await shareHash(src)}`);

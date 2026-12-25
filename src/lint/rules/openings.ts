@@ -108,6 +108,7 @@ import {
   runJunctionsWithin,
   sameInLineRun,
 } from "../in-line-run.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -392,7 +393,7 @@ export function moveUnit(o: OnRun, all: readonly OnRun[]): MoveUnit {
         doubleDoor(o.el, p.el),
     ),
   ];
-  return { leaves, lo: Math.min(...leaves.map((l) => l.lo)), hi: Math.max(...leaves.map((l) => l.hi)) };
+  return { leaves, lo: minOf(leaves.map((l) => l.lo)), hi: maxOf(leaves.map((l) => l.hi)) };
 }
 
 /**

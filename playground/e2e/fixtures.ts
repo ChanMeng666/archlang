@@ -76,6 +76,8 @@ export const JOINT_PLAN = `plan "TH" {
 `;
 export const JOINT_ON_STOREY_1 = `plan "TS" {\n  units mm\n  height 3000\n${JOINT_STOREY(1, "Ground")}${PLAIN_STOREY}}\n`;
 export const JOINT_ON_BOTH = `plan "TB" {\n  units mm\n  height 3000\n${JOINT_STOREY(1, "Ground")}${JOINT_STOREY(2, "First")}}\n`;
+/** `JOINT_ON_BOTH` with a third storey: the storey chip at All, L1, L2, L3. */
+export const JOINT_ON_THREE = `plan "TT" {\n  units mm\n  height 3000\n${JOINT_STOREY(1, "Ground")}${JOINT_STOREY(2, "First")}${JOINT_STOREY(3, "Second")}}\n`;
 /** The warning's own words for those plans (the walls are `s` 2000 mm and `t` 3000 mm in each). */
 export const JOINT_MESSAGE =
   "Wall s (2000 mm high) owns 22500 mm² of the taller wall t's footprint (3000 mm), so the taller wall is notched where they meet.";

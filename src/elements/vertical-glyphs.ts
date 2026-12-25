@@ -46,6 +46,7 @@ import {
   winderTreads,
 } from "../vertical.js";
 import { symbolInk } from "./glyph-lib.js";
+import { pushAll } from "../many.js";
 
 /** The outline tone of a vertical-circulation symbol: the fixtures' derived symbol ink. */
 const inkOf = (theme: Theme): string => symbolInk(theme.furnitureStroke, theme.wallStroke);
@@ -234,7 +235,7 @@ export function stairGlyph(
   if (isBlockStair(s)) return blockStairGlyph(s, theme, sizes, text);
   const f = runFrame(s, s.width);
   const nodes = flightSymbol(s, f, "full", theme, sizes);
-  nodes.push(...arrow(f, text.word(s.dir), STAIR_LAYER, theme, sizes));
+  pushAll(nodes, arrow(f, text.word(s.dir), STAIR_LAYER, theme, sizes));
   return nodes;
 }
 
@@ -427,7 +428,7 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
   const cut = cutFlight(s);
   const nodes: SceneNode[] = [];
   climb.forEach((f, i) => {
-    nodes.push(...flightSymbol(f, runFrame(f, s.width), i === cut ? "shallow" : "none", theme, sizes));
+    pushAll(nodes, flightSymbol(f, runFrame(f, s.width), i === cut ? "shallow" : "none", theme, sizes));
     const landing = s.landings[i];
     if (landing) {
       nodes.push(footprint(landing, layer, theme, sizes));
@@ -457,7 +458,7 @@ function blockStairGlyph(s: RBlockStair, theme: Theme, sizes: RenderSizes, text:
       const before = frames[i - 1]!;
       // Counted from the flights: a stair that ends on winders has a landing after its last one, too.
       const landing = s.landings[up ? i - 1 : climb.length - 1 - i]!;
-      points.push(...acrossLanding(before.at(before.length, 0), f.at(0, 0), walk[i - 1]!, walk[i]!, landing));
+      pushAll(points, acrossLanding(before.at(before.length, 0), f.at(0, 0), walk[i - 1]!, walk[i]!, landing));
       const arc = winderArc(landing, walk[i - 1]!, walk[i]!, s.width);
       if (arc) arcs.set(points.length, arc);
       points.push(f.at(0, 0));
@@ -569,6 +570,6 @@ export function escalatorGlyph(
     nodes.push(line(f.at(a, half), f.at(a + apex, 0), layer, stroke));
   }
 
-  nodes.push(...arrow(f, text.word(e.dir), layer, theme, sizes));
+  pushAll(nodes, arrow(f, text.word(e.dir), layer, theme, sizes));
   return nodes;
 }

@@ -70,6 +70,7 @@ import {
   type StoreyAllowance,
   storeyAllowance,
 } from "../plan-steps.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -625,7 +626,7 @@ export const furnitureWallCollision: LintRule = {
 
 /** No front crosses farther than the catalogue's deepest one. WC and hob side strips
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
-const MAX_FRONT = Math.max(...CATALOG_CATEGORIES.map(frontClearanceMm));
+const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
 /** Build the index once, only for a storey with an offset search. */
 function offsetSearch(ctx: LintContext) {
@@ -725,8 +726,8 @@ function collisionHint(
     { x: fr.x, y: fr.y },
     { x: fr.x + fr.w, y: fr.y + fr.h },
   ];
-  const lo = Math.min(...corners.map(along));
-  const hi = Math.max(...corners.map(along));
+  const lo = minOf(corners.map(along));
+  const hi = maxOf(corners.map(along));
   const centre = (lo + hi) / 2;
   const half = (hi - lo) / 2;
   const written = ag.offset ?? len / 2;
@@ -751,8 +752,8 @@ function collisionHint(
     )
       return last.hint;
   }
-  const nlo = Math.min(...corners.map(across));
-  const nhi = Math.max(...corners.map(across));
+  const nlo = minOf(corners.map(across));
+  const nhi = maxOf(corners.map(across));
   chargeSteps(wallSegs.length + ctx.openings.length + 3 * ctx.doors.length);
   const raw: number[] = [Math.ceil(half), Math.floor(len - half)];
   for (const s of wallSegs) {
@@ -810,8 +811,8 @@ function collisionHint(
       { x: o.x, y: o.y },
       { x: o.x + o.w, y: o.y + o.h },
     ];
-    if (Math.max(...oc.map(across)) <= nlo || Math.min(...oc.map(across)) >= nhi) continue;
-    raw.push(Math.floor(Math.min(...oc.map(along)) - half), Math.ceil(Math.max(...oc.map(along)) + half));
+    if (maxOf(oc.map(across)) <= nlo || minOf(oc.map(across)) >= nhi) continue;
+    raw.push(Math.floor(minOf(oc.map(along)) - half), Math.ceil(maxOf(oc.map(along)) + half));
   }
   const clear = (o: number): boolean => {
     chargeSteps(1);

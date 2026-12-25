@@ -36,6 +36,7 @@ import { type BuildingContext, judgesAsDwelling, type LintContext } from "./cont
 import { MODEL_RANGE_MM } from "../num-format.js";
 import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, winderRisers } from "../stair-rise.js";
 import { sameBlock } from "./block-stair-match.js";
+import { maxOf, minOf } from "../many.js";
 
 export { drawnRisers, drawnTreads, landingRisers, winderRisers };
 
@@ -397,7 +398,7 @@ function clipToRect(poly: readonly Point[], r: BBox): Point[] {
 function hasArea(ps: readonly Point[]): boolean {
   const xs = ps.map((p) => p.x);
   const ys = ps.map((p) => p.y);
-  return Math.max(...xs) - Math.min(...xs) > VERTEX_EPS && Math.max(...ys) - Math.min(...ys) > VERTEX_EPS;
+  return maxOf(xs) - minOf(xs) > VERTEX_EPS && maxOf(ys) - minOf(ys) > VERTEX_EPS;
 }
 
 /** A wall's straight body as quads, with each leaf-less cased opening's span cut out (a doorway

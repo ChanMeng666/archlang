@@ -83,6 +83,7 @@ import { fmt2, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import { maxOf, minOf } from "./many.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
  *  words `width`, `type` and `hand` for a plan with `sheet text`, as it lays them out. */
@@ -344,7 +345,7 @@ function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number
       xs.push(o.at.x + o.dir.x * u + o.n.x * v);
       ys.push(o.at.y + o.dir.y * u + o.n.y * v);
     }
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return { minX: minOf(xs), minY: minOf(ys), maxX: maxOf(xs), maxY: maxOf(ys) };
 }
 
 /** An opening's obstacle; `floorSide` is the face with floor (`0` for both or neither). */

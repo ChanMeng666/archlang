@@ -104,6 +104,7 @@ import { inLineRunOf } from "../in-line-run.js";
 import { deficitMm, mm } from "../measure.js";
 import { atDblDig, plainDigits } from "../../num-format.js";
 import { raiseWords } from "./stair-under-roof.js";
+import { maxOf, minOf, pushAll } from "../../many.js";
 
 /** A stretch `u0..u1` of the width (mm from the first jamb) under one patch, with the height at each end. */
 interface Run {
@@ -345,7 +346,7 @@ function readHead(
     side = 0,
   ): Conflict | null => {
     const u = (lo + hi) / 2;
-    const under = (o: { planes: Run[] }, v: number): number => Math.min(...o.planes.map((r) => heightIn(r, v)));
+    const under = (o: { planes: Run[] }, v: number): number => minOf(o.planes.map((r) => heightIn(r, v)));
     const breaks = owners.filter((o) => head - under(o, u) > VERTEX_EPS);
     if (breaks.length === 0) return into;
     if (breaks.length < owners.length || owners.every((o) => joins(o.by))) {
@@ -353,7 +354,7 @@ function readHead(
       return into;
     }
     // Every roof there is lower than the head; the highest of them is what must still be cleared.
-    const at = (v: number): number => Math.max(...owners.map((o) => under(o, v)));
+    const at = (v: number): number => maxOf(owners.map((o) => under(o, v)));
     const [zl, zh] = [at(lo), at(hi)];
     const low = zl <= zh + tie ? { z: zl, u: lo } : { z: zh, u: hi };
     const width = (into?.width ?? 0) + hi - lo;
@@ -798,7 +799,7 @@ function levelSide(roof: RRoof): { plane: Slope; other: Slope; side: Slope; face
   if (!flat || !start || sides.length !== 1 || planes.length !== 2) return undefined;
   const [a, b] = [planes[0]!, planes[1]!];
   const [plane, other] = a.run(start) > b.run(start) ? [a, b] : [b, a];
-  return { plane, other, side: sides[0]!, face: Math.min(...flat.ring.map(plane.run)), collar: flat.z[0]! };
+  return { plane, other, side: sides[0]!, face: minOf(flat.ring.map(plane.run)), collar: flat.z[0]! };
 }
 
 /**
@@ -900,7 +901,7 @@ function riseNeeded({ main, wing, valleys }: RoofMeeting, raised: (from: number)
     // Up the main face from the valley: `1 / a` along its rise for each mm a wing plane alone goes up.
     const climb = (g: { gx: number; gy: number }) => (g.gx * m.plane.gx + g.gy * m.plane.gy) / steep;
     const alone = steep / (steep - climb(w.plane));
-    if (!other) return Math.max(most, (up ? by : 0) - (Math.max(...m.s.z) - z) / alone);
+    if (!other) return Math.max(most, (up ? by : 0) - (maxOf(m.s.z) - z) / alone);
     // The point where the main face and both sides are level, each side's own rise `d` with the main roof left as it is.
     const level = (d1: number, d2: number): number => {
       const [ax, ay] = [m.plane.gx - w.plane.gx, m.plane.gy - w.plane.gy];
@@ -911,7 +912,7 @@ function riseNeeded({ main, wing, valleys }: RoofMeeting, raised: (from: number)
     const all = level(1, 1);
     const mine = level(up ? 1 : 0, other.up ? 1 : 0);
     if (!(all > 0) || !Number.isFinite(mine)) return most;
-    return Math.max(most, (by * mine - (Math.max(...m.s.z) - z)) / all);
+    return Math.max(most, (by * mine - (maxOf(m.s.z) - z)) / all);
   }, Number.NEGATIVE_INFINITY);
 }
 
@@ -942,9 +943,9 @@ function mainRise(
  * lining keeps its outline when it is lowered; none where it is low enough already.
  */
 function lowered(wing: RRoof, mains: readonly RRoofSurface[]): { roof: RRoof; from: number; to: number } | undefined {
-  const top = Math.max(...mains.flatMap((s) => s.z));
-  const high = Math.max(...meetingHeights(wing, mains, 0));
-  const drop = (high - top) / (high - Math.max(...meetingHeights(wing, mains, -1)));
+  const top = maxOf(mains.flatMap((s) => s.z));
+  const high = maxOf(meetingHeights(wing, mains, 0));
+  const drop = (high - top) / (high - maxOf(meetingHeights(wing, mains, -1)));
   if (!(drop > 0 && Number.isFinite(drop))) return undefined;
   const from = wing.surfaces!.find((s) => s.kind === "ceiling")!.datum.z;
   // A `ceiling` may be written with a fraction, and the figure to write instead is whole.
@@ -1048,9 +1049,9 @@ function remedy(
       : slopesOf(own(c.by.planes));
   const whose = dormer ? "dormer" : "roof";
   // Lowest at an end of the width, as a gable's are, on the face where the plane is lower.
-  const least = slopes.map((s) => Math.min(...ends.map((q) => s.from + s.rise * s.run(q))));
+  const least = slopes.map((s) => minOf(ends.map((q) => s.from + s.rise * s.run(q))));
   // A lining level at the collar all over has no slope of its own: its `ceiling` is what stops at the collar.
-  const slope = least.length === 0 ? Number.NEGATIVE_INFINITY : Math.min(...least);
+  const slope = least.length === 0 ? Number.NEGATIVE_INFINITY : minOf(least);
   const to = Math.ceil(head - VERTEX_EPS);
   // Where a gable's sides start at heights of their own, the clause to raise is named by its value: that holds
   // in a placed plan too, whose `up` may stand on another side of this page.
@@ -1065,8 +1066,8 @@ function remedy(
   /** What a wing's lining asks of the main roof once raised by `by`, `highest` at its highest. */
   const withMain = (highest: number, by: number): string => {
     const linings = main?.surfaces?.filter((s) => s.kind === "ceiling") ?? [];
-    const top = Math.max(highest, ...meetingHeights(c.by.roof, linings, by));
-    if (dormer || linings.length === 0 || top <= Math.max(...linings.flatMap((s) => s.z)) + VERTEX_EPS) return "";
+    const top = Math.max(highest, maxOf(meetingHeights(c.by.roof, linings, by)));
+    if (dormer || linings.length === 0 || top <= maxOf(linings.flatMap((s) => s.z)) + VERTEX_EPS) return "";
     const level = linings.some((s) => s.source === "flat");
     // A rising lining asks more of the main one than it is raised by, so how far it is raised is said too.
     const far = top > highest ? `, by ${mm(by)} mm` : "";
@@ -1096,7 +1097,7 @@ function remedy(
   }
   // By whole millimetres, as the clause is written: a fraction less is not enough for the main roof beside it.
   const by = Math.ceil(to - slope - VERTEX_EPS);
-  const top = collar ?? Math.max(...c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + by;
+  const top = collar ?? maxOf(c.by.roof.surfaces!.flatMap((s) => (s.kind === "ceiling" ? s.z : []))) + by;
   const more =
     lining || dormer ? 0 : mainRise(c.by.roof, meetings, by, (from) => alike || low.some((s) => s.from === from));
   const along =
@@ -1410,7 +1411,7 @@ export function openingHeadMetered(ctx: LintContext, used: number): Diagnostic[]
   if (stop) ctx.skip(stop === "budget" ? "slope-budget" : stop);
   else if (verdicts.apart.length > 0) noteAnalysisSteps(hintAtWings(ctx, verdicts));
   // A roof over one window leaves the others under the roof they were under before it was drawn (RM9.503).
-  if (!stop && bare.size > 0) out.push(...underRoofsBelow(ctx, used + spent, [...bare.keys()], bare));
+  if (!stop && bare.size > 0) pushAll(out, underRoofsBelow(ctx, used + spent, [...bare.keys()], bare));
   return out;
 }
 

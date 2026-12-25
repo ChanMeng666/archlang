@@ -35,6 +35,7 @@
 import type { Point } from "../ast.js";
 import { chargeSteps } from "../expr.js";
 import type { BBox } from "./rect.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Two vertices closer than this (mm) are the same vertex. */
 export const VERTEX_EPS = 1e-6;
@@ -790,7 +791,7 @@ export function convexMeet(a: readonly Point[], b: readonly Point[]): boolean {
       const side = (s: readonly Point[]) => s.map((c) => (c.x - p.x) * (q.y - p.y) - (c.y - p.y) * (q.x - p.x));
       const sa = side(a);
       const sb = side(b);
-      if (Math.max(...sa) <= Math.min(...sb) || Math.max(...sb) <= Math.min(...sa)) return false;
+      if (maxOf(sa) <= minOf(sb) || maxOf(sb) <= minOf(sa)) return false;
     }
   return true;
 }
