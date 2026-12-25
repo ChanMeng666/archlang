@@ -177,8 +177,10 @@ describe("rename follows the compiler's scoping", () => {
   it("an id, a label or a keyword spelt like a binding is no use of it", () => {
     const src = plan(`let bath = 3000\n  room id=bath at (0,0) size bath x 3000 label "bath"`);
     const id = src.indexOf("id=bath") + 4;
-    expect(rename(src, id, NEW)).toBeNull();
-    expect(definition(src, id)).toBeNull();
+    // The room's id is a name of its own (RM9.53): renamed alone, never with the `let`.
+    const name = { start: id - 1, end: id + 3 };
+    expect(rename(src, id, NEW)).toEqual([{ span: name, newText: NEW }]);
+    expect(definition(src, id)).toEqual(name);
     expect(hover(src, id)).toBeNull();
     expect(rename(src, src.indexOf('"bath"') + 2, NEW)).toBeNull();
     expect(rename(src, src.indexOf("let bath") + 5, NEW)).toHaveLength(2);
@@ -398,6 +400,10 @@ describe("LAW: every name of every example can be renamed and the drawing does n
         const t = lex(text).tokens[i]!;
         const fresh = `zz${names.size}z`;
         if (t.type !== "ident" || names.has(t.value) || definition(text, t.start)?.start !== t.start) continue;
+        // An element's `id=` name is not a binding: its rename has its own law (RM9.53,
+        // `test/id-rename-law.test.ts`), which refuses where this one must not.
+        const [eq, kw] = [lex(text).tokens[i - 1], lex(text).tokens[i - 2]];
+        if (eq?.type === "equals" && kw?.type === "ident" && kw.value === "id") continue;
         const edits = rename(text, t.start, fresh);
         expect(edits, `${t.value} at line ${t.line}`).not.toBeNull();
         text = apply(text, edits!);

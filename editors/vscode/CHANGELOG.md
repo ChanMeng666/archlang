@@ -14,6 +14,15 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Go to Definition** and **Rename Symbol** work on a room's or a wall's id (card RM9.53). A reference such as
+  `swing into hall`, `hall.top`, `on w1` or `west.main` goes to the `id=` that declares it, and a rename changes that
+  `id=` with every reference that resolves to it, in its own level or component. Labels, titles and comments are never
+  changed. When a rename cannot be shown to be safe, nothing is changed and the reason is shown: the plan has an error or
+  an `import`, the new name is taken, the old or the new name is written in a statement the plan does not run as it
+  stands, or the id belongs to another kind of element.
+
 ### Fixed
 
 - **Rename Symbol** changes the name you picked and every use of it, and nothing else: calls inside a label's `{…}`,

@@ -6,6 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
+import { noteIdUse } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -628,6 +629,7 @@ export const windowEl: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RWindow {
     const n = node as WindowNode;
+    noteIdUse("wall", n.wall, n, "wall");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Window "${id}"`, "a window's width", n.width, wv, n.span);

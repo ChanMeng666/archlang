@@ -3,7 +3,7 @@
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { recordIdSpan, recordRoofClause } from "./id-spans.js";
+import { commitRefSpans, recordIdSpan, recordRoofClause, takeRefSpans } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -2762,7 +2762,9 @@ class Parser {
       if (def && !this.elementOpens(def, scope)) return this.refuseElement(def, start, t);
       if (def) {
         this.lastIdSpan = undefined;
+        const outerRefs = takeRefSpans();
         node = def.parse(this.ctx);
+        commitRefSpans(node, outerRefs);
         if (this.lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.lastIdSpan);
       }
       // An ident immediately followed by "=" is an assignment.
@@ -3092,7 +3094,9 @@ class Parser {
   private parseStripRoom(): StripRoomChild {
     const kw = this.eatKeyword("room");
     const start = kw.start;
+    this.lastIdSpan = undefined;
     const id = this.parseIdOpt();
+    const idSpan = this.lastIdSpan;
     let main: StripRoomChild["main"] | undefined;
     let cross: StripRoomChild["cross"];
     const tail: Pick<StripRoomChild, "label" | "uses"> = {};
@@ -3159,6 +3163,7 @@ class Parser {
     if (tail.uses !== undefined) child.uses = tail.uses;
     if (floor.floor !== undefined) child.floor = floor.floor;
     child.span = this.spanFrom(start);
+    if (idSpan && id) recordIdSpan(child, idSpan);
     return child;
   }
 }

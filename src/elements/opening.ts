@@ -2,6 +2,7 @@
  *  the host wall (no door leaf, no glazing) that still connects the two spaces. The clauses
  *  after the placement come in any order (`src/clause-order.ts`). */
 
+import { noteIdUse } from "../id-spans.js";
 import type { Point, OpeningNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -117,6 +118,7 @@ export const opening: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): ROpening {
     const n = node as OpeningNode;
+    noteIdUse("wall", n.wall, n, "wall");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Opening "${id}"`, "an opening's width", n.width, wv, n.span);

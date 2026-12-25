@@ -29,6 +29,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import { chargeSteps, closest, type DatumReader, POISON, type Value } from "./expr.js";
 import { DIM_LENGTH } from "./dimension.js";
 import type { RAxis, RRoom } from "./ir.js";
+import { noteIdUse } from "./id-spans.js";
 import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from "./room-tiling.js";
 
 /** A rectangular room's lines: edges and centre, in the group's own frame (mm). */
@@ -341,6 +342,7 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
     if (label !== undefined) return readAxis(scope, label, name, span, onError);
     const d = splitDatum(name);
     if (d === undefined) return nearAxis(scope, name, span, onError);
+    noteIdUse("room", d.room, span);
     const refuse = ({ code, message }: { code: string; message: string }, hint?: string): Value => {
       const out: Diagnostic = {
         severity: "error",
