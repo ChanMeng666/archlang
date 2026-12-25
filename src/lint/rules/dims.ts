@@ -56,6 +56,7 @@ export const dimInside: LintRule = {
   name: "dim-inside",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_DIM_INSIDE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -189,6 +190,7 @@ export const dimOverlap: LintRule = {
   name: "dim-overlap",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_DIM_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -343,6 +345,7 @@ export const openingNotDimensioned: LintRule = {
   name: "opening-not-dimensioned",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_OPENING_NOT_DIMENSIONED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -479,6 +482,7 @@ export const dimTextMismatch: LintRule = {
   name: "dim-text-mismatch",
   family: "annotation",
   layer: "drafting",
+  category: "correctness",
   stage: "drafting",
   codes: ["W_DIM_TEXT_MISMATCH"],
   check(ctx: LintContext): Diagnostic[] {

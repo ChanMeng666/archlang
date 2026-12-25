@@ -76,12 +76,14 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
+import { noteDimension } from "../ir/silent-accepts.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { RenderSizes, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
@@ -222,6 +224,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
 function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   if (n.wall !== undefined) {
+    noteIdUse("wall", n.wall, n, "wall");
     const named = ctx.walls.find((w) => w.id === n.wall);
     if (!named) {
       ctx.diag({
@@ -317,6 +320,7 @@ function planesOf(
     return undefined;
   };
   const pitch = evaluateIn(ctx, sl.pitch);
+  noteDimension(ctx, `Roof "${id}"`, "a roof's `pitch`", sl.pitch, pitch, n.span, true);
   const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
   // A polygon with edges refuses the ceiling clause itself, without evaluating it.
   const heights = n.edges && !wall ? undefined : sl;
@@ -1217,7 +1221,9 @@ export const roof: ElementDef = {
     }
     if (wallClauseAt(ctx)) {
       ctx.next();
-      node.wall = ctx.eatIdent().value;
+      const ref = ctx.eatIdent();
+      pendRefSpan("wall", ref);
+      node.wall = ref.value;
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
     if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);

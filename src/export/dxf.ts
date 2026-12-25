@@ -55,7 +55,7 @@
  * nodes are re-filed (never redrawn) through {@link classifyWallSet} — see
  * {@link wallRefiling}.
  *
- * Doors, windows, catalogued fixtures and dimensions go through {@link Scene.parts}: the nodes an
+ * Doors, windows, cased openings, catalogued fixtures and dimensions go through {@link Scene.parts}: the nodes an
  * element drew become a `BLOCK` with one `INSERT`, or a `DIMENSION` with its own anonymous block.
  * The entities are the ones a flat file holds, written in the block's frame; nothing is redrawn. A
  * block holds no block and no `INSERT` is an array, so the file stays linear in what the drawing
@@ -70,6 +70,7 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { ROUTE_STYLES } from "../elements/route.js";
+import { isCoreBand } from "./core-band.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
@@ -87,7 +88,7 @@ import {
   hatchDensityStep,
   printedHatchSegments,
 } from "./dxf-patterns.js";
-import { areaRooms } from "../scene-build.js";
+import { areaRooms } from "../scene-drawn.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import type { RRoom } from "../ir.js";
@@ -741,6 +742,17 @@ const wallLayerOf = (w: SceneWall): string => (w.category === "exterior" ? WALL_
 const NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-NEWW", color: 7, pen: "heavy" };
 const DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-DEMO", color: 8, pen: "heavy" };
 
+/**
+ * The layers of walls annotated `load_bearing` (RM9.63), used only under {@link toDxf}'s
+ * `loadBearingLayer`: `A-WALL-LOAD` for an annotated wall with no status or `status existing`,
+ * `A-WALL-LOAD-NEWW` for a `status new` one and `A-WALL-LOAD-DEMO` for a `status demolish` one, so
+ * both things said of the wall stay readable. Each is declared only when an entity lands on it. The
+ * layer records the author's annotation and is no structural statement about the wall.
+ */
+const LOAD_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD", color: 7, pen: "heavy" };
+const LOAD_NEW_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-NEWW", color: 7, pen: "heavy" };
+const LOAD_DEMO_WALL_LAYER: DxfLayer = { name: "A-WALL-LOAD-DEMO", color: 8, pen: "heavy" };
+
 /** A void's railing layer (`elements/void.ts`), declared only when a railing is drawn: the
  *  railing is stroked `extraThin`. */
 const RAIL_LAYER: DxfLayer = { name: VOID_RAIL_LAYER, color: 8, pen: "extraThin" };
@@ -793,7 +805,9 @@ function layerRows(used: ReadonlySet<string>): DxfLayer[] {
     return { name, color: style?.color ?? 7, pen: style?.pen ?? "thin" };
   });
   const [extr, intr, ...rest] = AIA_LAYERS;
-  const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER].filter((l) => used.has(l.name));
+  const remodel = [NEW_WALL_LAYER, DEMO_WALL_LAYER, LOAD_WALL_LAYER, LOAD_NEW_WALL_LAYER, LOAD_DEMO_WALL_LAYER].filter(
+    (l) => used.has(l.name),
+  );
   const rail = used.has(RAIL_LAYER.name) ? [RAIL_LAYER] : [];
   const routes = ROUTE_DXF_LAYERS.filter((l) => used.has(l.name));
   return [
@@ -1479,7 +1493,7 @@ type Refiled = (b: DxfBuilder) => void;
  * node's own geometry and adds none. Any other node (a hand-built one, or a Scene with no
  * `walls`) is written as itself, on its own layer. Nothing is re-derived for the drawing.
  */
-function wallRefiling(scene: Scene): Map<SceneNode, Refiled> {
+function wallRefiling(scene: Scene, loadBearingLayer: boolean): Map<SceneNode, Refiled> {
   const out = new Map<SceneNode, Refiled>();
   if (!scene.walls || scene.walls.length === 0) return out;
   if (!scene.nodes.some((n) => n.layerName === undefined && (n.layer === "wallFill" || n.layer === "wallFace"))) {
@@ -1490,18 +1504,30 @@ function wallRefiling(scene: Scene): Map<SceneNode, Refiled> {
   // sublist in its own order, so each split reproduces the nodes that call drew.
   const standing = scene.walls.filter((w) => w.status !== "demolish");
   const demolished = scene.walls.filter((w) => w.status === "demolish");
-  const classes = standing.some((w) => w.status === "new")
-    ? [...WALL_CLASS_LAYERS, NEW_WALL_LAYER.name]
-    : WALL_CLASS_LAYERS;
+  // On request, the walls annotated `load_bearing` are classes of their own, listed after the others
+  // (so an even junction stays where it was filed); with none, or unasked, the classes are unchanged.
+  const marked = loadBearingLayer && scene.walls.some((w) => w.loadBearing);
+  const classes = [
+    ...WALL_CLASS_LAYERS,
+    ...(standing.some((w) => w.status === "new") ? [NEW_WALL_LAYER.name] : []),
+    ...(marked ? [LOAD_WALL_LAYER.name, LOAD_NEW_WALL_LAYER.name] : []),
+  ];
+  const standingClass = (w: SceneWall): string =>
+    marked && w.loadBearing ? (w.status === "new" ? LOAD_NEW_WALL_LAYER : LOAD_WALL_LAYER).name : standingLayerOf(w);
+  const demolishedClass = (w: SceneWall): string =>
+    (marked && w.loadBearing ? LOAD_DEMO_WALL_LAYER : DEMO_WALL_LAYER).name;
   // Each split claims only its own call's outline by line type as well as geometry: a standing
   // set and a demolished one can join to byte-equal outlines (two coincident walls), and only
   // the line type tells the solid node from the dashed one.
-  refileSplit(scene, out, classifyWallSet(standing, standingLayerOf, classes), undefined);
+  refileSplit(scene, out, classifyWallSet(standing, standingClass, classes), undefined);
   if (demolished.length > 0) {
     refileSplit(
       scene,
       out,
-      classifyWallSet(demolished, () => DEMO_WALL_LAYER.name, [DEMO_WALL_LAYER.name]),
+      classifyWallSet(demolished, demolishedClass, [
+        DEMO_WALL_LAYER.name,
+        ...(marked ? [LOAD_DEMO_WALL_LAYER.name] : []),
+      ]),
       "dashed",
     );
   }
@@ -1568,9 +1594,12 @@ function refileSplit(
 /**
  * A door's or an opening's cover over its gap, which every theme leaves unpainted: the gap is a real
  * hole and the walls end at it. A file has no unpainted line, so it is not written (card
- * RM9.536). Any other shape with no paint of its own is a CAD outline: a room's floor on `A-FLOR`.
+ * RM9.536). Nor is a `load_bearing` wall's core band. Any other shape with no paint of its own is a CAD outline: a room's floor on `A-FLOR`.
  */
-function isUnpaintedCover({ layer, prim, paint }: SceneNode): boolean {
+function isUnpaintedCover({ layer, layerName, prim, paint }: SceneNode): boolean {
+  // A `load_bearing` wall's core band (RM9.63) is the drawing's way to show an annotation, in paper
+  // and pen fills: a file shows it by layer, and only on request ({@link toDxf}'s `loadBearingLayer`).
+  if (isCoreBand({ layerName })) return true;
   if (layer !== "doors" && layer !== "openings") return false;
   if (prim.t === "text" || prim.t === "hatch") return false;
   return (paint.fill ?? "none") === "none" && (paint.stroke ?? "none") === "none";
@@ -1752,10 +1781,15 @@ function writeAreaNote(out: DxfBuilder, scene: Scene, note: string): Box {
  * The file omits A-AREA entirely when the option is off, the Scene has no
  * original rooms, or the rooms and their edges exceed the export step budget.
  * On budget exhaustion even the loops already computed are discarded.
+ *
+ * Set `loadBearingLayer` to file each wall annotated `load_bearing` (RM9.63) on a layer of its own:
+ * `A-WALL-LOAD`, or `A-WALL-LOAD-NEWW` / `A-WALL-LOAD-DEMO` beside a `status`. Off (the default),
+ * such a wall stays on the layer it always had and the file is the unannotated plan's but for a
+ * legend row. The layer carries the author's annotation, not a structural check of the wall.
  */
-export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): string {
+export function toDxf(scene: Scene, options: { roomAreas?: boolean; loadBearingLayer?: boolean } = {}): string {
   const b = new DxfBuilder(new Set<string>(), undefined, scene.sizes.hatchGap);
-  const refiled = wallRefiling(scene);
+  const refiled = wallRefiling(scene, options.loadBearingLayer === true);
   const blocks = new BlockTable();
   const partAt = new Map((scene.parts ?? []).map((p) => [p.from, p]));
   // Buffer overlays so the headroom lines and then the WoFlV table receive

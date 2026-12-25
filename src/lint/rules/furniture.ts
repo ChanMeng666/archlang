@@ -56,14 +56,9 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { floorColumns } from "../standing-columns.js";
-import {
-  drawStorey,
-  PAIR_WARNING_STEPS,
-  pairAllowance,
-  pairReads,
-  type StoreyAllowance,
-  storeyAllowance,
-} from "../plan-steps.js";
+import { drawStorey, pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { PAIR_WARNING_STEPS } from "../pair-steps.js";
+import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
@@ -102,6 +97,7 @@ export const furnitureOverlap: LintRule = {
   name: "furniture-overlap",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -264,6 +260,7 @@ export const furnClearance: LintRule = {
   name: "furn-clearance",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -375,6 +372,7 @@ export const fixtureFloating: LintRule = {
   name: "fixture-floating",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_FLOATING"],
   check({ furniture, ir, rules, wallSegs, at, building, skip }: LintContext): Diagnostic[] {
@@ -460,6 +458,7 @@ export const fixtureBackToRoom: LintRule = {
   name: "fixture-back-to-room",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_BACK_TO_ROOM"],
   readsFurniture: true,
@@ -542,6 +541,7 @@ export const fixtureWrongRoom: LintRule = {
   name: "fixture-wrong-room",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_WRONG_ROOM"],
   check({ furniture, roomRects, rooms, nameOf, at, building, skip }: LintContext): Diagnostic[] {
@@ -579,6 +579,7 @@ export const furnitureWallCollision: LintRule = {
   name: "furniture-wall-collision",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
   check: meteredFixtureCheck("wall collisions", (ctx, offer) => {

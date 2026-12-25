@@ -118,7 +118,8 @@ import { type BuildingContext, buildLintContext, type LintContext } from "./lint
 import { canonicalFixture } from "./elements/fixture-families.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
-import { PAIR_WARNING_STEPS, pairReads } from "./lint/plan-steps.js";
+import { PAIR_WARNING_STEPS } from "./lint/pair-steps.js";
+import { pairReads } from "./lint/pair-steps.js";
 import { lintStoreys } from "./lint/storeys.js";
 import { defaultFootprint, orientationMatters, isUnderlay } from "./fixtures-catalog.js";
 import { backsOntoWall, collidesInPlan, requiresWall } from "./fixtures-catalog-facts.js";
@@ -147,6 +148,8 @@ const SLACK_MM = 30;
 const MAX_SNAP_MM = 1200;
 /** Nesting depth the statement scan walks (matches resolve's component-depth cap). */
 const MAX_WALK_DEPTH = 64;
+/** How many pieces of a scripted run an unresolved note names before "and N more" (as a caption does its rooms). */
+const SCRIPTED_IDS_SHOWN = 8;
 /** The comparisons one pass over a storey may make between the curves near its fixtures. */
 const MAX_CURVE_READS = 5_000_000;
 
@@ -2483,7 +2486,11 @@ function repairStorey(
       const f = site.f;
       if (drawn?.repeated) {
         const where = site.enc ? `${site.enc.what} at line ${site.enc.line}` : `line ${f.line}`;
-        const ids = instances.map((i) => i.id).join(", ");
+        // The first few ids name the run; every piece of it gets this note, so the whole list in
+        // each would print the square of the run's length.
+        const unnamed = instances.length - SCRIPTED_IDS_SHOWN;
+        const shown = instances.slice(0, SCRIPTED_IDS_SHOWN).map((i) => i.id);
+        const ids = unnamed > 0 ? `${shown.join(", ")}, and ${unnamed} more` : shown.join(", ");
         // The other storeys' pieces are counted, not named: each is named in its own storey's note.
         const elsewhere = drawn.pieces - instances.length;
         const more = elsewhere > 0 ? `, and ${elsewhere} on other storeys` : "";

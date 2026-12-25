@@ -32,7 +32,7 @@ import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { lint, LINT_PROFILES, lintWithCoverage } from "../lint.js";
-import { fmtPermyriad } from "../num-format.js";
+import { fmtPermyriad } from "../num-format-exact.js";
 import type { World } from "../world.js";
 import { adviceOf } from "./advice.js";
 import { meanPermyriad, ONE } from "./arith.js";

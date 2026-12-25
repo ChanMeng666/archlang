@@ -1,6 +1,13 @@
 /**
  * RM9.285 split the caption's inputs from the rest of describe(). The embed compiler must
  * still say exactly what the public summary says, including on every upper storey.
+ *
+ * Card RM7.1 (backlog A.3) made the library's `<desc>` say each element id in words. Those words
+ * are handed to `compile()` from outside the compile path (`src/describe/spoken.ts`), so that the
+ * embed page, which never compiles with `accessible`, does not load them. The playground's compile
+ * (`compileWithoutErrorCard`) is handed none: its `<desc>` is still `describe()`'s caption, ids
+ * and all, which is what this test goes on holding. `test/spoken-caption.test.ts` holds the
+ * library's.
  */
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";

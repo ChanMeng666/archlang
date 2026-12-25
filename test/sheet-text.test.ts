@@ -93,6 +93,7 @@ suite("sheet text: the keys", () => {
   it("every fixed word draws: a key that drew nothing would be a promise the sheet breaks", () => {
     // `floor` and `new` are the words no row of `everyWord` reaches: that plan is pinned by two byte
     // laws. A tile floor draws `floor`; a `status new` wall draws the legend's `new` row (SR7.32);
+    // that wall's `load_bearing` draws the annotation's row (RM9.63);
     // `schedule outdoor` draws the OUTDOOR SCHEDULE's caption and headings (RM9.80). Nor are the
     // route rows (RM9.79): a route of each kind, each kind shown, draws all four. Nor is the roof window's
     // row (RM9.146): a roof window over the ground floor draws it.
@@ -100,7 +101,7 @@ suite("sheet text: the keys", () => {
       everyWord(head)
         .replace("  schedule openings\n", "  schedule openings\n  schedule outdoor\n")
         .replace('label "Living"', 'label "Living" floor tile')
-        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new {")
+        .replace("wall id=pa partition thickness 100 {", "wall id=pa partition thickness 100 status new load_bearing {")
         .replace(
           '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n',
           '    room id=b at (4000.5,0) size 5000x6000 label "Bed 1.5"\n' +

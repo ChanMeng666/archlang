@@ -3,7 +3,7 @@
 exports[`accessible (opt-in <title>/<desc>/aria) > renders studio.arch accessibly and deterministically (golden) 1`] = `
 "<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"  viewBox="-1324 -1324 9648 10213.6" font-family="Helvetica, Arial, sans-serif" role="img" aria-labelledby="arch-title arch-desc">
 <title id="arch-title">Studio 1BR</title>
-<desc id="arch-desc">&quot;Studio 1BR&quot; — a 4-room floor plan, 42 m² to wall centrelines total: Living / Kitchen (22.33 m² net), Bedroom (8.12 m² net), Hall (3.71 m² net), Bath (4.13 m² net); 3 doors, 3 windows, entrance via d_main.</desc>
+<desc id="arch-desc">&quot;Studio 1BR&quot; — a 4-room floor plan, 42 m² to wall centrelines total: Living / Kitchen (22.33 m² net), Bedroom (8.12 m² net), Hall (3.71 m² net), Bath (4.13 m² net); 3 doors, 3 windows, entrance via the door to Living / Kitchen.</desc>
 <defs><pattern id="poche" patternUnits="userSpaceOnUse" width="93.6" height="93.6" patternTransform="rotate(45)"><rect width="93.6" height="93.6" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="93.6" stroke="#b9b1a4" stroke-width="8.06"/></pattern></defs>
 <rect x="-1324" y="-1324" width="9648" height="10213.6" fill="#ffffff"/>
 <g id="A-FLOR" inkscape:groupmode="layer" inkscape:label="A-FLOR">

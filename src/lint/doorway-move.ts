@@ -30,7 +30,7 @@ import type { RDoor, RFurniture, ROpening, RStair } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { relationText } from "../opening-relation.js";
 import { verticalRect } from "../vertical.js";
-import { sameStanding } from "../vertical-reach.js";
+import { sameStanding } from "./run-standing.js";
 import { relationalClause } from "./relational-clause.js";
 import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";

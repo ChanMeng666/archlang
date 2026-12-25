@@ -79,7 +79,7 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
  */
 const PLAN_JSON_PIN = "9d3161b4b9811e0c95e4a7a969c6c9599740456df001424b4e436095a5dbc024";
 // RM9.45: net stamps and updated note (was 34709126); the Bay Bungalow sheet gained one area-basis note (was 6d9f136e; dxf-pin-projection.test.ts).
-const DXF_PIN = "4b58f40534d48dce34ecdd026502d72375951f72c34aa95619c1e0f8c75ce9db"; // RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 59907e7a). RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a). RM9.299: fridge redrawn (was b08eaba3). net room stamps and basis note (was 34709126)
+const DXF_PIN = "e00775b9b0f1f40d05c308e56d4f01d67f8d6afeea320e2ce63766cad3506c1d"; // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was 4b58f405). RM9.536: no line across a doorway; extents and view; with that undone it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 59907e7a). RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a). RM9.299: fridge redrawn (was b08eaba3). net room stamps and basis note (was 34709126)
 
 /** An `arc` clause inside a `room … polygon` statement (one line, as every corpus room is written). */
 const ARC_IN_RING = /\broom\b[^\n]*\bpolygon\b[^\n]*\barc\s*\(/;

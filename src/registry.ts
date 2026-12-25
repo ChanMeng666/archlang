@@ -21,6 +21,7 @@ import type { Side } from "./algebra/d4.js";
 import type { DatumAccess } from "./opening-relation.js";
 import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
+import type { WallsToCome } from "./room-clear.js";
 import { BUILTIN_DEFS } from "./elements/defs.js";
 
 // The layer ordering + Scene types now live in `scene.ts` (the backend-neutral
@@ -191,6 +192,13 @@ export interface ResolveCtx {
    */
   group?(): readonly ResolvedElement[];
   /**
+   * The thicknesses the group's wall-deriving statement (`walls from rooms`) will give its walls,
+   * read before it resolves, for a room written by its clear size (ADR 0039); undefined when the
+   * group holds no such statement. Read silently: the statement reports its own values when it
+   * resolves. Optional (append-only).
+   */
+  wallsToCome?(): WallsToCome | undefined;
+  /**
    * Count `n` elements the statement being resolved is about to DERIVE toward the plan's
    * element budget (`MAX_ELEMENTS`), beyond what was charged for it at expansion. Returns false
    * once the budget is crossed: the statement must then derive nothing and report
@@ -227,6 +235,13 @@ export interface ResolveCtx {
    * `W_AREA_AS_LENGTH` (AF10 step 2, first slice). Optional (append-only); absent means never.
    */
   squaredName?(e: Expr): string | undefined;
+  /**
+   * The dimension the value `e` last evaluated to is PROVEN to have (`src/dimension.ts`: a length,
+   * an area, a ratio, a mixed sum; what counts is a plain number or that many millimetres), recorded by the compiler's own evaluator as it
+   * evaluated `e`; undefined when nothing is proven (a bare number). Read right after evaluating
+   * `e`, for the dimension check (AF10 step 2). Optional (append-only); absent means never.
+   */
+  dimOf?(e: Expr): number | undefined;
   /**
    * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
    * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
@@ -516,6 +531,12 @@ export interface ElementDef {
    *  (`E_DUP_ID`, on the later name) when ids are assigned. */
   authoredChildIds?(node: AstElement): ReadonlyArray<{ id: string; span: Span }>;
   /**
+   * For a wall-deriving statement (`yieldsWalls`): the thicknesses it will give its walls, read
+   * off its node before it resolves ({@link ResolveCtx.wallsToCome}). `read` evaluates in the
+   * statement's own environment and reports nothing (`NaN` for a value it cannot read).
+   */
+  wallsToCome?(node: AstElement, read: (e: Expr) => number, snap: (v: number) => number): WallsToCome;
+  /**
    * Judge the rest of the group once every kind has resolved: called for a
    * {@link ElementDef.yieldsWalls} kind with the group's own resolved elements (source order,
    * its own frame), after the last pass. `walls from rooms` refuses an authored door, window
@@ -605,6 +626,17 @@ export const BUILTIN_REGISTRY: Registry = createRegistry();
 export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): ElementDef | undefined => {
   const d = registry.byKind.get(kind);
   return d?.resolve === BUILTIN_REGISTRY.byKind.get(kind)?.resolve ? undefined : d;
+};
+
+/**
+ * Whether `set <kind>(key: …)` does anything: a built-in reads the keys of its
+ * {@link ElementDef.setWords} and, of a key, only its words (`word` absent: the key alone is asked).
+ * What a plugin kind reads is its own to say, so it always answers yes.
+ */
+export const setReads = (registry: Pick<Registry, "byKind">, kind: string, key: string, word?: unknown): boolean => {
+  const words = registry.byKind.get(kind)?.setWords;
+  if (!words || pluginDefOf(registry, kind)) return true;
+  return Object.hasOwn(words, key) && (word === undefined || (words[key] as readonly unknown[]).includes(word));
 };
 
 /**

@@ -63,6 +63,7 @@ function stubCore(over: Partial<CoreLsp>): CoreLsp {
     completion: nope("completion"),
     definition: nope("definition"),
     rename: nope("rename"),
+    renameOutcome: nope("renameOutcome"),
     format: nope("format"),
     signatureHelp: nope("signatureHelp"),
     codeActions: nope("codeActions"),
@@ -211,6 +212,41 @@ describe("rename", () => {
   it.each(["if", "my width"])("a new name that cannot be one (%j) is refused with the reason (RM9.560)", (name) => {
     expect(() => h.rename(SRC, uri, pos(SRC, SRC.indexOf("let W = ") + 5), name)).toThrow(
       `"${name}" cannot be a name here`,
+    );
+  });
+
+  // A room id after CJK text, on its own line and on the lines before: the ranges are UTF-16
+  // columns, and a refusal reaches the editor as the error it shows (RM9.53).
+  const IDS = [
+    'plan "户型" {',
+    "  units mm",
+    '  room id=hall at (0,0) size 4000x3000 label "门厅 hall"',
+    '  room id=den at (4000,0) size 3000x3000 label "书房"',
+    '  furniture id=f1 sofa at (500,500) size 1800x800 label "沙发" in hall',
+    "}",
+  ].join("\n");
+  const use = IDS.lastIndexOf("in hall") + 4;
+
+  it("renames a room id with its reference, in UTF-16 columns after CJK text", () => {
+    const edits = h.rename(IDS, uri, pos(IDS, use), "lobby")!.changes![uri]!;
+    const lines = IDS.split("\n");
+    const col = lines[4]!.indexOf("in hall") + 3;
+    expect(edits.map((e) => [e.range.start.line, e.range.start.character, e.range.end.character])).toEqual([
+      [2, 10, 14],
+      [4, col, col + 4],
+    ]);
+    // The label's own "hall" is not a reference, so it is not among the two.
+    expect(edits.every((e) => e.newText === "lobby")).toBe(true);
+    const def = h.definition(IDS, uri, pos(IDS, use)) as { range: unknown };
+    expect(def.range).toEqual({ start: { line: 2, character: 10 }, end: { line: 2, character: 14 } });
+  });
+
+  it("a refused id rename reaches the editor with the core's reason", () => {
+    expect(() => h.rename(IDS, uri, pos(IDS, IDS.indexOf("id=hall") + 4), "den")).toThrow(
+      'Not renamed: "den" is already declared in the same scope.',
+    );
+    expect(() => h.rename(IDS, uri, pos(IDS, IDS.indexOf("id=f1") + 4), "f2")).toThrow(
+      "Not renamed: only a room's or a wall's id can be renamed, and this is the id of a `furniture`.",
     );
   });
 });

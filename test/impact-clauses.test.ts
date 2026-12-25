@@ -94,6 +94,7 @@ suite("one clause of an element, changed", () => {
     [WALL(""), WALL("material brick"), "wall.material"],
     [WALL("material brick"), WALL("material brick scale 2"), "wall.material"],
     [WALL(""), WALL("retaining left"), "wall.retaining"],
+    [WALL(""), WALL("load_bearing"), "wall.load_bearing"],
     [WALL(""), WALL("status new"), "wall.status"],
   ])("%s → %s is named as not read", (a, b, word) => {
     const r = check(plan(a), plan(b));

@@ -18,8 +18,8 @@ import { mountSnapshots } from "./snapshots.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
-import { levelFileName, withLinkLevel } from "./levels.js";
-import { paperSizeMm, saveBlob, svgToCanvas } from "./raster-export.js";
+import { withLinkLevel } from "./levels.js";
+import { saveBlob, svgToPng } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
 import { EXPORT_FORMATS, type ExportFormat } from "../worker/event-core.js";
@@ -37,6 +37,10 @@ const loadActionsCore = lazyOnce(async (): Promise<ActionsCore> => {
   const [core, panels] = await Promise.all([import("./press-core.js"), import("./press-panels.js")]);
   return { ...core, ...panels };
 });
+/** Download PDF's door (pdf-export.ts): pdfkit and the core's exporter, on the first PDF only. */
+const loadPdfExport = lazyOnce(() => import("./pdf-export.js"));
+/** Download GLB's: the 3D preview's own path and the package's writer, on the first GLB only. */
+const loadGlbExport = lazyOnce(() => Promise.all([import("./plan3d.js"), import("./glb-export.js")]));
 /**
  * Start loading it ahead of a press (a menu opened, the pointer on the button), unless the browser
  * asks to spare data (Save-Data or 2g: then only a press loads it, ruling MP-D4). A failure is
@@ -346,9 +350,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const svg = getCleanSvg();
     if (!svg) return;
     try {
-      const canvas = await svgToCanvas(svg);
-      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob! })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": await svgToPng(svg) })]);
       flash("PNG copied");
       countEvent({ e: "export", fmt: "png-copy" });
     } catch {
@@ -567,107 +569,68 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
    * next click. While it loads and writes, the status says so and a second activation is ignored. A
    * plan the 3D package refuses says why, in the status on the stage, as the 3D view does.
    */
-  let glbChunks: Promise<[typeof import("./plan3d.js"), typeof import("./glb-export.js")]> | undefined;
   let glbBusy = false;
-  async function writeGlb() {
-    glbChunks ??= Promise.all([import("./plan3d.js"), import("./glb-export.js")]);
-    let mods: Awaited<NonNullable<typeof glbChunks>>;
-    try {
-      mods = await glbChunks;
-    } catch (err) {
-      glbChunks = undefined;
-      throw err;
-    }
-    const [plan3d, writer] = mods;
-    const source = getSource();
-    const adapted = plan3d.adapt3d(source, worldFor(source).world);
-    if (!adapted.ok) throw new Error(`no 3D preview: ${adapted.refusal.message}`);
-    await writer.downloadGlb(plan3d.mesh3d(adapted.scene));
-  }
   async function downloadGlb() {
-    if (glbBusy) return; // one GLB at a time: a double click writes one file
     glbBusy = true;
     const buttons = els.downloadBtns.filter((b) => b.dataset.download === "glb");
     for (const b of buttons) b.setAttribute("aria-busy", "true");
-    working("Preparing GLB…");
-    let failed = false;
-    let error: unknown;
     try {
-      await writeGlb();
-    } catch (err) {
-      failed = true;
-      error = err;
+      await preparing("GLB", async () => {
+        const [plan3d, writer] = await loadGlbExport();
+        const source = getSource();
+        await writer.downloadPlanGlb(plan3d, source, worldFor(source).world);
+      });
     } finally {
       glbBusy = false;
       for (const b of buttons) b.removeAttribute("aria-busy");
-      working(null);
     }
-    if (failed) onExportError("glb", error);
-    else countEvent({ e: "export", fmt: "glb" });
   }
 
   /**
-   * The press-only core for a DXF or TXT download, saying on the stage that it is being prepared
-   * while it loads (as the GLB does); the status goes back once it is in. A failed load throws to
-   * `downloadCurrent`, which reports it as that export's failure.
+   * Run `load` for a DXF, TXT, PDF or GLB download, saying on the stage that it is being prepared;
+   * the status goes back once it is in. A failed load throws to `downloadCurrent`, which
+   * reports it as that export's failure.
    */
-  async function coreForExport(format: string): Promise<ActionsCore> {
+  function preparing<T>(format: string, load: () => Promise<T>): Promise<T> {
     working(`Preparing ${format}…`);
-    try {
-      return await loadActionsCore();
-    } finally {
-      working(null);
-    }
+    return load().finally(() => working(null));
   }
 
-  // ---- multi-format download (SVG vector · DXF vector · TXT ascii · PNG/PDF raster · GLB) ----
+  // ---- multi-format download (SVG vector · DXF vector · PDF vector · TXT ascii · PNG raster · GLB) ----
   async function downloadCurrent(format: string) {
-    if (format === "glb") {
-      await downloadGlb();
-      return;
-    }
+    // One GLB at a time: a double click writes one file.
+    if (format === "glb" && glbBusy) return;
     const clean = getCleanSvg();
-    if (!clean) return;
+    // A GLB is built from the source, not from the drawing.
+    if (!clean && format !== "glb") return;
     const level = getLevel();
     try {
-      if (format === "svg") {
+      if (format === "glb") {
+        await downloadGlb();
+      } else if (format === "svg") {
         saveBlob(new Blob([clean], { type: "image/svg+xml" }), "svg", level);
       } else if (format === "dxf") {
         const scene = getScene();
         if (!scene) return;
-        const { toDxf } = await coreForExport("DXF");
+        const { toDxf } = await preparing("DXF", loadActionsCore);
         saveBlob(new Blob([toDxf(scene, { roomAreas: true })], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
         const scene = getScene();
         if (!scene) return;
-        const { renderAscii } = await coreForExport("TXT");
+        const { renderAscii } = await preparing("TXT", loadActionsCore);
         saveBlob(new Blob([renderAscii(scene)], { type: "text/plain" }), "txt", level);
       } else if (format === "png") {
-        const canvas = await svgToCanvas(clean);
-        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-        saveBlob(blob!, "png", level);
+        saveBlob(await svgToPng(clean), "png", level);
       } else if (format === "pdf") {
-        // Vector PDF needs Node-only pdfkit; in-browser we embed a high-res raster
-        // via jsPDF (lazy-loaded so it never bloats the initial bundle).
-        const canvas = await svgToCanvas(clean);
-        const { jsPDF } = await import("jspdf");
-        // A plan with a sheet prints at its paper size, so its scale holds; a plan with none
-        // has no physical size and keeps the raster's.
-        const paper = paperSizeMm(clean);
-        const [pageW, pageH] = paper ? [paper.width, paper.height] : [canvas.width, canvas.height];
-        const pdf = new jsPDF({
-          orientation: pageW >= pageH ? "landscape" : "portrait",
-          unit: paper ? "mm" : "pt",
-          format: [pageW, pageH],
-          compress: true, // Flate-compress streams — line-art on white shrinks hugely.
-        });
-        // "FAST" compression on the embedded raster keeps the PDF a sane size
-        // (an uncompressed full-res PNG embed runs to tens of MB).
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pageW, pageH, undefined, "FAST");
-        // jsPDF names its own download, so the level suffix is applied here rather than
-        // through `saveBlob` — same rule, one spelling (`levelFileName`).
-        pdf.save(levelFileName("floorplan.pdf", level));
+        // The CLI's own vector PDF (`toPdf`), drawn in this browser from the Scene on screen:
+        // pdfkit's browser build, the exporter and the bundled face are fetched on the first PDF
+        // and at no other time, and the plan is sent nowhere.
+        const scene = getScene();
+        if (!scene) return;
+        const { bytes, note } = await preparing("PDF", async () => (await loadPdfExport()).planPdf(scene, clean));
+        saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);
+        if (note) flash(note);
       }
       if (isExportFormat(format)) countEvent({ e: "export", fmt: format });
     } catch (err) {

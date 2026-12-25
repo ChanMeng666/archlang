@@ -92,7 +92,7 @@ returns, what an empty answer means, and gives an example call.
 
 | Tool | What it does |
 |------|--------------|
-| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
+| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible` (with `annotate` an operable drawing, see [below](#what-compiles-accessible-and-annotate-do-here)), `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
 | `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. `room` (ids, with commas), `level` and `select` (field names) narrow as the CLI's `describe --room`, `--level` and `--select` do; see [One room of a plan](#one-room-of-a-plan). |
 | `lint` | Advisory `W_*` soundness warnings (may include the fix-carrying `W_ALIAS_MATCH` for a room use inferred from an indirect label alias); `profile` selects a ruleset. |
 | `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks which rooms the plan joins (by a door or a cased opening or, between storeys, a stair or lift) against an intended room graph, where a room id used on two storeys is written `L1/hall`; `intent` gates on a brief's contract (per `archlang://intent-schema`) and returns `intent.measures`, each bound size's figure in `measured`, its signed `residual` and `pass`, with what it reads in `intent.scope.bases` under the same `path`; `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |
@@ -130,23 +130,30 @@ An id the storey does not have, a `level` the plan lacks, an unknown field and a
 with `error_kind:"arguments"`. The error gives the names that exist and, when the room is on another storey, says which.
 The CLI's extra facts (`--facts`) are not offered here.
 
-### What `compile`'s `accessible` does here — and what it does not
+### What `compile`'s `accessible` and `annotate` do here
 
-`accessible: true` gives the SVG its `<title>`/`<desc>` pair and `role="img"` on the root, which
-is the whole of the option as this shim exposes it. **The v1.36 element controls are not reachable
-through MCP.** They need `annotate` alongside `accessible`, and this tool passes `annotate` only
-for `format:"txt"`; it also takes `accessible` as a boolean, so the `{ idPrefix }` form that keeps
-several plans on one HTML page from sharing `arch-title`/`arch-desc` cannot be requested either.
+`accessible: true` gives the SVG its `<title>`/`<desc>` pair and `role="img"` on the root.
+`annotate: true` stamps each element with its source span and identity (`data-span`, `data-arch-id`,
+`data-arch-kind`, `data-arch-label`, and `data-arch-primary` on the one shape that stands for it).
+Together each primary shape carries `role="button"`, `tabindex="-1"` and an `aria-label`. That is
+markup a host can build on, not a drawing that works by itself: `tabindex="-1"` takes no Tab stop,
+the root is still `role="img"`, which a screen reader reads as one picture, and no script comes with
+the SVG. The host inlines it, moves focus between the controls, handles the keys and, if the controls
+are to be reached, changes the root's role.
 
-A host that needs a keyboard- and screen-reader-operable drawing — `data-arch-primary`,
-`role="button"`, `aria-label` on each element — has to call the **library**. The CLI cannot
-produce it either: `annotate` has no flag, so `archlang compile --accessible` stops at the
-`<title>`/`<desc>` pair too.
+`acc_id_prefix` names the `<title>`/`<desc>` ids (`<prefix>-title`, `<prefix>-desc`) and the hatch
+knock-out mask ids, so several plans on one HTML page do not share `arch-title` and `arch-desc`.
+Layer and hatch pattern ids take no prefix: plans on one page still share those. The prefix is ASCII
+letters, digits, `_` and `-` only, at most 64 characters. Every page of a multi-storey plan carries the same ids, so two of
+its `pages[]` on one HTML page share them: compile each with `level` and its own prefix.
 
-```ts
-import { compile } from "@chanmeng666/archlang";
-compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } });
-```
+An argument that would do nothing is refused with `error_kind:"arguments"`, as `width` is off png:
+`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with any other
+character (the core drops those, so `平面图-1` and `立面图-1` would both be `-1`). `format:"txt"` always compiled
+with `annotate`, so the argument is accepted there and changes nothing.
+
+These are the core's `compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } })` and the
+CLI's `archlang compile --accessible --annotate --acc-id-prefix plan-7`.
 
 The output contract, what an embedder still owns, and the known screen-reader limitations are in
 the [language reference](https://archlang.uk/reference#keyboard-and-screen-reader-operability-annotate-accessible).

@@ -90,6 +90,7 @@ export const doorOntoVoid: LintRule = {
   name: "door-onto-void",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_DOOR_ONTO_VOID"],
   check(ctx: LintContext): Diagnostic[] {

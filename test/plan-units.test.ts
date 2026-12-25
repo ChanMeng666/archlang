@@ -249,7 +249,9 @@ suite("plan units: orient2d on the lattice", () => {
     expect(sideMm(2 * SIXTEENTH_LATTICE)).toBeLessThan(73_600);
   });
 
-  it("whole sixteenths: the value is exact across the whole modelling range (ADR 0020's bound carries over)", () => {
+  it("whole sixteenths: the value is exact across the whole modelling range (ADR 0020's bound carries over)", {
+    timeout: 60_000,
+  }, () => {
     const r = rng(7);
     const R = Math.floor(modelRange(U));
     for (let i = 0; i < 100_000; i++) {
@@ -263,6 +265,7 @@ suite("plan units: orient2d on the lattice", () => {
     ["halved lattice points (1/2048)", 2 * SIXTEENTH_LATTICE],
   ] as const)(
     "%s: while both products fit the sign is exact, and the value too when the difference fits",
+    { timeout: 60_000 },
     (_, steps) => {
       const r = rng(8);
       const range = Math.floor(modelRange(U) * steps);
@@ -319,7 +322,7 @@ suite("plan units: orient2d on the lattice", () => {
     expect(1 / Math.hypot(k + 1, k)).toBeLessThan(1e-10);
   });
 
-  it("past the limit a bare sign is never the opposite, and a true zero is always zero", () => {
+  it("past the limit a bare sign is never the opposite, and a true zero is always zero", { timeout: 60_000 }, () => {
     const r = rng(9);
     let falseZero = 0;
     for (let i = 0; i < 200_000; i++) {

@@ -96,7 +96,7 @@ import { type ArrivingRun, roomOfVertical } from "./vertical-links.js";
 import { keepSummary } from "./keep-summary.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
-import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
+import { northQuarterTurns } from "./algebra/d4.js";
 import { openRunsRead } from "./analyze/demolished-runs.js";
 import type {
   RoomSummary,
@@ -115,7 +115,6 @@ import type {
   RouteSummary,
   RoofWindowSummary,
   SectionSummary,
-  InstanceSummary,
   FreedomElement,
   FreedomReport,
   ZoneSummary,
@@ -430,16 +429,6 @@ function wallHeightRows(ir: ResolvedPlan, elevation: number): HeightFacts["walls
  */
 function retainingFacts(ir: ResolvedPlan): RetainingWall[] {
   return drawnView(ir).walls.flatMap((w) => (w.retaining !== undefined ? [{ id: w.id, side: w.retaining }] : []));
-}
-
-/**
- * The rigid map an instance applies, as ONE canonical value: the D4 element its
- * `(rotate, mirror)` spelling denotes (`src/algebra/d4.ts`). Two spellings of one map —
- * `mirror y` and `rotate 180 mirror x` — describe differently (the summary echoes what was
- * written) and have equal transforms, so compare instances with this, never by spelling.
- */
-export function instanceTransform(i: Pick<InstanceSummary, "rotate" | "mirror">): D4 {
-  return fromSpelling(i.rotate, i.mirror);
 }
 
 export type { RoomPlacement, OpeningPlacement, FurniturePlacement, DerivedWallRow } from "./ir.js";

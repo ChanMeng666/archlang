@@ -114,19 +114,71 @@ export function inkWidth(text: string, fontSize: number, otherEm: number = EM_PE
  *  punctuation, fullwidth forms)? Words the warning for a MISSING package, and tells
  *  `inkWidth` (`src/text-metrics.ts`) a square character from a Latin one. */
 export function isCjkCodePoint(cp: number): boolean {
-  return (
-    (cp >= 0x1100 && cp <= 0x11ff) || // Hangul Jamo
-    (cp >= 0x2e80 && cp <= 0x2fdf) || // CJK radicals, Kangxi radicals
-    (cp >= 0x3000 && cp <= 0x33ff) || // CJK punctuation, kana, bopomofo, compat jamo, enclosed, compat
-    (cp >= 0x3400 && cp <= 0x4dbf) || // Extension A
-    (cp >= 0x4e00 && cp <= 0x9fff) || // Unified ideographs
-    (cp >= 0xa960 && cp <= 0xa97f) || // Hangul Jamo Extended-A
-    (cp >= 0xac00 && cp <= 0xd7ff) || // Hangul syllables + Jamo Extended-B
-    (cp >= 0xf900 && cp <= 0xfaff) || // Compatibility ideographs
-    (cp >= 0xfe30 && cp <= 0xfe4f) || // CJK compatibility forms
-    (cp >= 0xff00 && cp <= 0xffef) || // Half/fullwidth forms
-    (cp >= 0x20000 && cp <= 0x3ffff) // Supplementary ideographic planes
-  );
+  return hasWide(String.fromCodePoint(cp)) || (cp > 0xff60 && cp < 0xfff0) || (cp > 0x1ffff && cp < 0x40000);
+}
+
+/** {@link EM_PER_CHAR} in whole hundredths of the em, so a count of mixed characters adds up exactly. */
+const LATIN_UNITS = 62;
+
+/**
+ * The UTF-16 units drawn a whole em wide, block by block: Hangul Jamo; the CJK and Kangxi radicals; CJK
+ * punctuation, kana, bopomofo, the enclosed and compatibility forms and Extension A; the unified
+ * ideographs; Hangul Jamo Extended-A; the Hangul syllables and Jamo Extended-B; the compatibility
+ * ideographs; the CJK compatibility forms; the full-width forms and signs. The half-width forms are not
+ * here. Global, for `replace`: ask {@link hasWide}, never `.test()`, which keeps its place between calls.
+ */
+export const WIDE =
+  /[\u1100-\u11ff\u2e80-\u2fdf\u3000-\u4dbf\u4e00-\u9fff\ua960-\ua97f\uac00-\ud7ff\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe7]/g;
+
+/** Does `text` hold a character drawn a whole em wide? */
+export const hasWide = (text: string): boolean => text.search(WIDE) >= 0;
+
+/** A character drawn on the one before it: a Hangul vowel or final consonant (a syllable written
+ *  decomposed, as macOS names files), or a kana voicing mark. */
+export const JOINS = /[\u1160-\u11ff\ud7b0-\ud7ff\u3099\u309a]/;
+
+/**
+ * What the UTF-16 unit at `i` counts, in hundredths of the em. In a text with no wide character
+ * (`wide` false) every unit counts {@link LATIN_UNITS}. In a text with one, a wide character counts the
+ * em, and so does the punctuation a CJK face draws on the full square: `·` and U+2014 to U+2027, the
+ * curly quotes, `—` and `…` among them (`packages/font-cjk`: all 1 em but `—`, 0.894, and `‚` `„`,
+ * under 0.5). A character that {@link JOINS} counts nothing, two in a row at most: a
+ * syllable has no more, and an endless run of them is still cut. The rest, a surrogate pair's two
+ * units and a half-width form too, count as Latin.
+ */
+const unitsAt = (text: string, i: number, wide: boolean): number => {
+  if (!wide) return LATIN_UNITS;
+  const ch = text[i]!;
+  if (JOINS.test(ch) && !(JOINS.test(text[i - 1] ?? "") && JOINS.test(text[i - 2] ?? ""))) return 0;
+  const c = ch.charCodeAt(0);
+  return hasWide(ch) || c === 0xb7 || (c > 0x2013 && c < 0x2028) ? 100 : LATIN_UNITS;
+};
+
+/**
+ * How many of `text`'s characters from `from` on fit in the width of `cells` Latin ones (each
+ * {@link EM_PER_CHAR}), as the index the fit ends at, each counted as {@link unitsAt} says: a text with
+ * no wide character ends at `from + cells`, as a character count does. `wide` is {@link hasWide} of the
+ * whole text, for a caller that asks more than once.
+ */
+export function fitEnd(text: string, from: number, cells: number, wide = hasWide(text)): number {
+  let left = cells * LATIN_UNITS;
+  let i = from;
+  for (; i < text.length; i++) {
+    left -= unitsAt(text, i, wide);
+    if (left < 0) break;
+  }
+  return i;
+}
+
+/**
+ * The width of `text` counted in Latin characters, each character counted as {@link fitEnd} counts
+ * it: exactly `text.length` when it holds no wide character. The sheet tables and the title block
+ * measure authored text by it, since {@link textWidth} reads a CJK line at 0.62 of what it draws.
+ */
+export function cellCount(text: string, wide = hasWide(text)): number {
+  let units = 0;
+  for (let i = 0; i < text.length; i++) units += unitsAt(text, i, wide);
+  return units / LATIN_UNITS;
 }
 
 /** Estimated drawn width of `text` at `fontSize`, in the same units as `fontSize`. */

@@ -40,7 +40,7 @@ import type { PlanNode, Statement } from "../src/ast.js";
 import { OUTDOOR_KINDS, FENCE_STYLES } from "../src/ast.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { BUILTIN_DEFS } from "../src/elements/defs.js";
-import { CANONICAL_FIXTURES } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { canonicalFixture } from "../src/elements/fixture-families.js";
 import { DOOR_KINDS, WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { DEFAULT_MATERIAL, FLOOR_MATERIALS, KNOWN_MATERIALS } from "../src/hatches.js";

@@ -36,9 +36,10 @@ import { autoDimCount } from "./scene-build.js";
 import {
   drawnLegend,
   legendEntries,
+  drawsLoadBearing,
   MAX_NOTE_LINES,
   NOTE_LINE_CHARS,
-  noteLineCount,
+  notesRefused,
   notesRowCount,
   outdoorSchedule,
   roomScheduleFromAreas,
@@ -156,6 +157,7 @@ export function storeyPassUnits(plan: ResolvedPlan, registry: Registry): number 
         hatched.length < standing.length,
         all,
         boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
+        drawsLoadBearing(ir.walls),
       ),
       all,
     );
@@ -196,12 +198,11 @@ export function drawBudgetDiagnostic(
   // so authored text grows it only downward — and that is capped here, so a pasted essay is
   // refused rather than drawn as a page metres tall. Plan-level, so one check covers every page.
   const notes = storeys[0]?.ir.notes;
-  const noteLines = notes ? noteLineCount(notes) : 0;
-  if (noteLines > MAX_NOTE_LINES) {
+  if (notes && notesRefused(notes)) {
     return {
       severity: "error",
       message:
-        `The \`notes\` wrap to more than ${MAX_NOTE_LINES} lines of ${NOTE_LINE_CHARS} characters, the most a ` +
+        `The \`notes\` wrap to more than ${MAX_NOTE_LINES} lines of ${NOTE_LINE_CHARS} characters (Latin; about 35 Chinese), the most a ` +
         "sheet may draw; shorten them, or keep the long text in a separate document and reference it in one note",
       code: "E_DRAWING_LIMIT",
       ...(headerSpan ? { span: headerSpan } : {}),

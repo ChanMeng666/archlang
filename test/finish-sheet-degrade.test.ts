@@ -160,20 +160,21 @@ suite("finish — the sheet stage degrades instead of giving up", () => {
     expect(stage(src).calls).toBe(1 + SHEET_MAX_CHECKS);
   });
 
-  // Synchronous for up to 160 s on a slow runner: it yields after each plan (`test/helpers/event-loop.ts`).
+  // It yields after each stage, not each plan: under coverage the biggest example held the event loop for 47 to 55 s
+  // of the worker's 60 (nightly, 2026-12-25; `test/helpers/event-loop.ts`).
   it(`measures at most ${SHEET_MAX_CHECKS} candidates after the input, on every example and every planted refusal`, async () => {
     await settleWorkerRpc();
-    const worst = (src: string, planted?: RegExp): number =>
-      Math.max(stage(src, planted).calls, stage(src, planted, true).calls);
-    for (const name of NAMES) {
-      expect(worst(srcOf(name)), name).toBeLessThanOrEqual(1 + SHEET_MAX_CHECKS);
+    const worst = async (src: string, planted?: RegExp): Promise<number> => {
+      const first = stage(src, planted).calls;
       await yieldToEventLoop();
-    }
+      const reissued = stage(src, planted, true).calls;
+      await yieldToEventLoop();
+      return Math.max(first, reissued);
+    };
+    for (const name of NAMES) expect(await worst(srcOf(name)), name).toBeLessThanOrEqual(1 + SHEET_MAX_CHECKS);
     for (const planted of [/dims auto/, /paper /, /scale /, /legend/, /schedule/, /title/, /dims auto all/, /./])
-      for (const src of [BARE, SPLAY, BOW, ...NAMES.slice(0, 6).map(srcOf)]) {
-        expect(worst(src, planted), String(planted)).toBeLessThanOrEqual(1 + SHEET_MAX_CHECKS);
-        await yieldToEventLoop();
-      }
+      for (const src of [BARE, SPLAY, BOW, ...NAMES.slice(0, 6).map(srcOf)])
+        expect(await worst(src, planted), String(planted)).toBeLessThanOrEqual(1 + SHEET_MAX_CHECKS);
   }, 600_000);
 
   it("is deterministic", () => {

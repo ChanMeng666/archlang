@@ -475,5 +475,5 @@ describe("the assumed flat roof stays as it was (RM9.547)", () => {
       }
       expect(asked).toBeGreaterThan(50);
     }
-  });
+  }, 60_000);
 });

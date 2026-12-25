@@ -158,7 +158,12 @@ describe("cased opening rendering — never repaint the void the wall union open
     // The LAYER table declares every AIA layer, so assert on the ENTITIES section:
     // the cover is not written, and the doorway is the partition's two jambs (y 1100 and 2900).
     const entities = toDxf(s).slice(toDxf(s).indexOf("\nENTITIES\n"));
-    expect(entities).not.toContain("A-DOOR");
+    // Nothing but the opening's block reference (card RM4.2), whose block is empty.
+    expect(
+      dxfEntities(toDxf(s))
+        .filter((e) => e.layer === "A-DOOR")
+        .map((e) => e.type),
+    ).toEqual(["INSERT"]);
     const jambs = dxfEntities(toDxf(s))
       .filter((e) => e.type === "LINE" && e.layer === "A-WALL-INTR")
       .map((e) => [10, 20, 11, 21].map((c) => Number(e.body.find(([k]) => k === c)?.[1])))

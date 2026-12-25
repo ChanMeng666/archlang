@@ -18,7 +18,7 @@
  * - the header actions (actions.ts): once the compiler is in;
  * - the editor and its panels (edit-mode.ts: CodeMirror, completion, diagnostics, Describe,
  *   Lint, Intent): on the first entry into edit mode;
- * - the takeoff (the Facts tab), the 3D preview, Checks, jsPDF: on first use, as before.
+ * - the takeoff (the Facts tab), the 3D preview, Checks, the PDF exporter: on first use, as before.
  *
  * Modes: `view` (the default) gives the drawing the page; `edit` (the Source button, or `&edit`
  * in the hash) is the editor beside it. index.html's head script sets `html[data-mode]` before
@@ -1443,7 +1443,7 @@ document.getElementById("tab-checks")?.addEventListener("click", () => {
   });
 });
 
-// ---- 3D preview (card A5): three.js and archlang-3d load on the tab's first open, like jsPDF ----
+// ---- 3D preview (card A5): three.js and archlang-3d load on the tab's first open, like the PDF exporter ----
 let preview3d: Promise<import("./preview3d.js").Preview3d | undefined> | undefined;
 let entry: import("./walk-plan.js").Entry | undefined;
 let inspectRequest: { text: string; offset: number } | undefined;

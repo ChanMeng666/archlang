@@ -16,6 +16,7 @@
  * fix for a position off the run its reads of the group's walls and openings (`attachPosFix`).
  */
 
+import { noteIdUse, pendRefSpan } from "./id-spans.js";
 import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
@@ -310,8 +311,10 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
     startsStatement: () => ctx.peek(1).type !== "ident",
     read(keep) {
       ctx.next();
-      const ref = ctx.eatIdent().value;
-      if (keep) set(ref);
+      const ref = ctx.eatIdent();
+      if (!keep) return;
+      pendRefSpan("wall", ref);
+      set(ref.value);
     },
   };
 }
@@ -682,9 +685,11 @@ export function resolveOpeningLead(
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach;
   if (!attach) return undefined;
+  noteIdUse("wall", attach.wall, attach.wallSpan);
   if (isEdgeName(attach.wall) && ctx.datums) {
     const isWall = ctx.walls.some((w) => w.id === attach.wall || w.category === attach.wall);
     const room = attach.wall.slice(0, attach.wall.lastIndexOf("."));
+    noteIdUse("room", room, attach.wallSpan);
     const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
     if (isWall && isRoom) {
       ctx.diag({

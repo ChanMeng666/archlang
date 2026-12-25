@@ -18,8 +18,9 @@
  * `E_STEP_LIMIT`, and the plan then resolves to no elements.
  */
 
-import type { ExprPoint, LevelNode, PlanNode, Point } from "./ast.js";
+import type { ExprPoint, LevelNode, PlanNode, Point, RoomEdge } from "./ast.js";
 import { placeRelational } from "./layout.js";
+import { NAMED_EDGE, type WallsToCome } from "./room-clear.js";
 import {
   beforeRoomsReader,
   functionBodyReader,
@@ -35,6 +36,8 @@ import type { Frame } from "./frame.js";
 import { tryTransformElement } from "./frame.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
+import type { Dim } from "./dimension.js";
+import { noteDimension } from "./ir/silent-accepts.js";
 import { fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
 import {
   asNum,
@@ -85,10 +88,10 @@ import { StampAreaPlan, type StampAreas, stampAreasOf } from "./analyze/stamp-ar
 import { chargeOutdoorSchedule, measureRoomUnions } from "./sheet-tables.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
-import { idSpanOf } from "./id-spans.js";
+import { closeIdScope, idSpanOf, openIdScope, openReach } from "./id-spans.js";
 import { evaluateKeeps, evaluateStacked, expandKeep, type KeepSink, type StackedStorey, violationOf } from "./keep.js";
 import type { KeepNode } from "./ast.js";
-import { keepFormText } from "./statement-print.js";
+import { keepFormText } from "./statement-print-placed.js";
 import type {
   RInstance,
   RWall,
@@ -163,6 +166,7 @@ import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
   deepestFirst,
   descendantOpenings,
+  idDeclsOf,
   descendantView,
   groupEntries,
   openingsOf,
@@ -1212,6 +1216,7 @@ function resolveBody(
   const budget: ElementBudget = { count: 0, capped: false };
   const errorValue = { skipped: false };
   const keepSink: KeepSink = { list: [], count: extras.keepsBefore ?? 0, limited: extras.keepsLimited === true };
+  openReach();
   const entries = expandScope(
     ast.body,
     globalScope,
@@ -1225,7 +1230,7 @@ function resolveBody(
       executedWhiles,
       roofCalls: new Set(),
       budget,
-      modules: { builtins: builtinScope, envs: new Map() },
+      modules: { builtins: builtinScope, registry, envs: new Map() },
       keeps: keepSink,
       keepPlace: extras.level !== undefined ? "storey" : "plan",
       errorValue,
@@ -1319,6 +1324,9 @@ function resolveBody(
   /** The root cause (AF3 or a malformed plugin result) stays when its element and
    *  any follow-on diagnostics are dropped. */
   const rootCauses = new Set<Diagnostic>();
+  /** The proven dimension of the value each expression last evaluated to (`ctx.dimOf`, AF10 step
+   *  2): at most one entry per expression node of the source, and none in a plan that proves none. */
+  const dimsRead = new Map<Expr, Dim>();
   const evalDiag = (d: Diagnostic): void => {
     rootCauses.add(pushDiag(d));
   };
@@ -1348,8 +1356,24 @@ function resolveBody(
     const v = evalExpr(e, activeEnv, evalDiag);
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
+    // The proven dimension of what `e` just made, for the slot that reads it (`ctx.dimOf`). An
+    // entry per expression that has one, so a plan that proves none (every bare-number plan)
+    // keeps the map empty and pays one size test.
+    if (v.t === "num" && v.d !== undefined) dimsRead.set(e, v.d);
+    else if (dimsRead.size > 0) dimsRead.delete(e);
     return asNum(v, evalDiag, exprSpan(e));
   });
+  /** A coordinate is a length: the square and dimension checks, for every point but a wall's
+   *  (which reports its own, against the snapped point). */
+  const notePoint = (e: Expr, v: number): void => {
+    const node = activeEntry?.node;
+    if (node === undefined || node.kind === "wall") return;
+    const kind = node.kind;
+    const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
+    // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
+    // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
+    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+  };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;
     const causes = rootCauses.size;
@@ -1357,7 +1381,13 @@ function resolveBody(
     if (isBad(v)) countPoison(before, rootCauses.size > causes); // error value: passed on
     return asStr(v);
   };
-  const evalPt = (p: ExprPoint): Point => ({ x: evalNum(p.x), y: evalNum(p.y) });
+  const evalPt = (p: ExprPoint): Point => {
+    const x = evalNum(p.x);
+    const y = evalNum(p.y);
+    notePoint(p.x, x);
+    notePoint(p.y, y);
+    return { x, y };
+  };
   // Openings call isOnWall(at, ref) then hostSegment(at, ref) with identical
   // args back-to-back; a one-entry memo fuses those into a single wall scan.
   // ctx.walls is fully populated before any opening resolves (registry order:
@@ -1491,6 +1521,7 @@ function resolveBody(
     north: ast.north,
     ...(ast.showRoutes ? { shownRoutes: ast.showRoutes } : {}),
     squaredName: (e) => squaredName(e, activeEnv),
+    dimOf: (e) => dimsRead.get(e),
     ...(ast.imperial ? { imperial: ast.imperial } : {}),
     ...(ast.unitMeant ? { unitMeant: ast.unitMeant } : {}),
   };
@@ -1682,6 +1713,11 @@ function resolveBody(
     /** Collects the stand-ins of this group's rooms whose plugin result was refused. */
     refusedRooms: RRoom[],
   ): DatumTable => {
+    // The language service's reference index (RM9.53): a no-op in every compile.
+    openIdScope(
+      () => idDeclsOf(grp, groups, registry),
+      () => activeEntry?.file,
+    );
     ctx.walls = grpWalls;
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
@@ -1694,6 +1730,45 @@ function resolveBody(
       const own: ResolvedElement[] = [];
       for (const e of grp.entries) if (e.resolved !== undefined) own.push(e.resolved);
       return own;
+    };
+    // The thicknesses the group's wall-deriving statement will use, read at most once a group and
+    // only for a room written by its clear size (ADR 0039): one step per entry, before the scan.
+    let toCome: WallsToCome | null | undefined;
+    ctx.wallsToCome = () => {
+      if (toCome !== undefined) return toCome ?? undefined;
+      chargeSteps(grp.entries.length + 1);
+      toCome = null;
+      for (const e of grp.entries) {
+        const def = registry.byKind.get(e.node.kind);
+        if (!def?.yieldsWalls || !def.wallsToCome) continue;
+        // In the statement's own environment, and silently: it reports its values when it resolves.
+        const read = (x: Expr): number => {
+          // NaN only where it reads a room datum; any other failure is the statement's to report.
+          let datum = false;
+          const v = evalExpr(x, e.env, (d) => {
+            datum ||= d.code === "E_DATUM_BEFORE_ROOMS";
+          });
+          return isBad(v) || v.t !== "num" ? (datum ? Number.NaN : 0) : v.v;
+        };
+        toCome = def.wallsToCome(e.node, read, snap);
+        break;
+      }
+      if (toCome === null) return undefined;
+      // Which edges the group's relational rooms name, off their statements (no geometry).
+      chargeSteps(grp.entries.length);
+      const named = new Map<string, Map<RoomEdge, string[]>>();
+      for (const e of grp.entries) {
+        const rel = e.node.kind === "room" ? e.node.rel : undefined;
+        if (rel === undefined) continue;
+        const edges = named.get(rel.ref) ?? new Map<RoomEdge, string[]>();
+        named.set(rel.ref, edges);
+        const edge = NAMED_EDGE[rel.dir];
+        const by = edges.get(edge) ?? [];
+        by.push(e.id);
+        edges.set(edge, by);
+      }
+      toCome = { ...toCome, named };
+      return toCome;
     };
     wallGrid = null;
     hiKey = "";
@@ -2326,6 +2401,8 @@ function resolveBody(
   //     diagnostic about a dropped element (its resolve-time errors and warnings) is removed,
   //     so an element out of range is reported exactly once.
   const outside = checkNumberDomain(resolvedElements, registry, diagnostics);
+  /** The elements out of range THEMSELVES, before what goes with them is added to `outside`. */
+  const rangeDropped = new Set(outside);
   //     An element that read the error value (AF3, `POISON`: an unknown name, a refused type, …)
   //     is dropped the same way, with the same companions, and every diagnostic it raised goes
   //     but the evaluator's own: that report is the root cause, and the rest (a size that is
@@ -2472,7 +2549,18 @@ function resolveBody(
     const gone: Diagnostic[] = [];
     for (const d of diagnostics) {
       const owner = ownerOf.get(d);
-      if (owner === undefined || (!droppedEntries.has(owner) && (!poisonedEntries.has(owner) || rootCauses.has(d)))) {
+      // A dimension warning explains its statement's range error (a square of a name past the
+      // modelling range), so it stays when the statement is dropped for that (SR.27).
+      // Only its own statement's: an opening that goes with an out-of-range wall goes silently.
+      const explains =
+        (d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH") &&
+        owner?.resolved !== undefined &&
+        rangeDropped.has(owner.resolved);
+      if (
+        owner === undefined ||
+        explains ||
+        (!droppedEntries.has(owner) && (!poisonedEntries.has(owner) || rootCauses.has(d)))
+      ) {
         diagnostics[kept++] = d;
       } else gone.push(d);
     }
@@ -2840,5 +2928,6 @@ function resolveBody(
     keepState.results = results;
   }
   if (keepSink.count > 0 || keepState.authored || keepState.stacked) keepStateOfIr.set(ir, keepState);
+  closeIdScope();
   return { ir, diagnostics };
 }

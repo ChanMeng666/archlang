@@ -161,6 +161,11 @@ type CarriedClause = "floor" | "outdoor" | "fence";
 export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | CarriedClause>, [string, string, string]> = {
   "poche hatch": ["hatch scale or angle on `poche` walls", "wall's hatch setting", "walls' hatch settings"],
   "wall retaining": ["`retaining` markers on walls", "wall's `retaining` marker", "walls' `retaining` markers"],
+  "wall load_bearing": [
+    "`load_bearing` annotations on walls",
+    "wall's `load_bearing` annotation",
+    "walls' `load_bearing` annotations",
+  ],
   // The landing itself is listed (a ring of its stair's `footprint`): what is lost is which door stands on it.
   "door landing": [
     "links from a door to its stair landing",
@@ -457,7 +462,8 @@ export async function renderArtifact(
     // (instead of ""), so the branch below can serialize it. Off → svg stays "".
     ...(args.errorSvg ? { onError: "svg" as const } : {}),
     // `--accessible`: stamp <title>/<desc>/role/aria into the SVG (SVG-only; a raster
-    // format simply drops the metadata). Default output is byte-identical.
+    // format simply drops the metadata). Default output is byte-identical. The <desc> is
+    // describe()'s caption with its ids said in words (`captionForPlan`).
     // `--acc-id-prefix` only refines the metadata `--accessible` emits; on its own there
     // is no <title> for it to name, so it is deliberately inert rather than implying the
     // other flag.
@@ -466,7 +472,10 @@ export async function renderArtifact(
     // metadata (elementId/elementKind) to place furniture markers — the only way to
     // recover a fixture's identity from the geometry-only Scene. Other formats never
     // set it, so their output stays byte-identical.
-    ...(format === "txt" || args.ascii ? { annotate: true } : {}),
+    // `--annotate` asks for the same option on an SVG; for text it is already on, so the flag
+    // cannot move that output (backlog A.7). The dispatcher has refused it on every other
+    // format (`refuseJsonDrawingFlags`), where nothing would carry the attributes.
+    ...(format === "txt" || args.ascii || args.annotate ? { annotate: true } : {}),
     // `--view iso|axon`: the illustrative axonometric. Validated by the command
     // before it gets here, and absent on every ordinary render — so the compile options,
     // and therefore the bytes, are what they were.

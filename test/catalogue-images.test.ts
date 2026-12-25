@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { PREVIEW_LABEL, PREVIEW_LIMITS } from "../packages/archlang-3d/src/replay/payload.js";
 import { GENERATORS } from "../scripts/generators.js";
 import { CATALOGUE_HALF, SPECIMEN_SIZE, specimen, specimenSize } from "../scripts/specimen.js";
-import { CANONICAL_FIXTURES } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 import { compile } from "../src/index.js";
 

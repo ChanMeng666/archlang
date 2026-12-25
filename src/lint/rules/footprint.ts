@@ -16,7 +16,7 @@
  */
 
 import type { Diagnostic } from "../../diagnostics.js";
-import { type D4 } from "../../algebra/d4.js";
+import type { D4 } from "../../algebra/d4.js";
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { symbolFrame } from "../../elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -95,6 +95,7 @@ export const footprintTransposed: LintRule = {
   name: "footprint-transposed",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FOOTPRINT_TRANSPOSED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -173,6 +174,7 @@ export const bedUndersized: LintRule = {
   name: "bed-undersized",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_BED_UNDERSIZED"],
   check(ctx: LintContext): Diagnostic[] {

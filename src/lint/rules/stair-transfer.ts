@@ -219,6 +219,7 @@ export const stairNoTransfer: LintRule = {
   name: "stair-no-transfer",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_STAIR_NO_TRANSFER"],
   check(ctx) {

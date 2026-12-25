@@ -2042,7 +2042,7 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
- * jsPDF and html2canvas, the takeoff panel) is reachable from them, from the `import()`s a visit
+ * pdfkit and the PDF exporter, the takeoff panel) is reachable from them, from the `import()`s a visit
  * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
  * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
  *
@@ -2108,9 +2108,9 @@ test.describe("startup chunks", () => {
     // Download GLB's writer (card X5): its own chunk, so glTF-Transform grows neither the startup
     // chunks nor the 3D chunk.
     const glb = one(/^glb-export-[\w-]+\.js$/, "one GLB-writer chunk");
-    // Download PDF's jsPDF and the html2canvas it loads (card PG5a): only on the first PDF.
-    const jspdf = one(/^jspdf[-.][\w.-]+\.js$/, "one jsPDF chunk");
-    const html2canvas = one(/^html2canvas-[\w-]+\.js$/, "one html2canvas chunk");
+    // Download PDF's pdfkit and the core's exporter (card PG5a, backlog U.18): only on the first PDF.
+    const pdfkit = one(/^pdfkit[-.][\w.-]+\.js$/, "one pdfkit chunk");
+    const pdfExport = one(/^pdf-export-[\w-]+\.js$/, "one PDF-exporter chunk");
     const takeoff = one(/^takeoff-panel-[\w-]+\.js$/, "one takeoff chunk");
     expect(readFileSync(join(DIST, lazy3d), "utf8"), "the 3D chunk carries no GLB writer").not.toContain(
       "glTF-Transform",
@@ -2352,8 +2352,8 @@ test.describe("startup chunks", () => {
       [lazy3d, "the 3D chunk (three.js)"],
       [editor, "the editor's chunk (CodeMirror)"],
       [glb, "the GLB writer (glTF-Transform)"],
-      [jspdf, "jsPDF"],
-      [html2canvas, "html2canvas"],
+      [pdfkit, "pdfkit"],
+      [pdfExport, "the PDF exporter"],
       [takeoff, "the takeoff panel"],
     ];
     for (const [chunk, what] of lazy) {
@@ -2369,7 +2369,8 @@ test.describe("startup chunks", () => {
       ...["WebGLRenderer", "PerspectiveCamera", LABEL].map((m): [string, string] => [m, lazy3d]),
       ...["cm-content", "cm-gutters"].map((m): [string, string] => [m, editor]),
       ["glTF-Transform", glb],
-      ["AcroForm", jspdf],
+      ["PDFKit", pdfkit],
+      ["PDF export: unhandled scene primitive", pdfExport],
     ];
     for (const [m, chunk] of markers) {
       expect(readFileSync(join(DIST, chunk), "utf8"), `the marker "${m}" is in ${chunk}`).toContain(m);

@@ -227,5 +227,5 @@ merged after a release reaches the npm and Marketplace pages only at the next on
 Every command takes `--json` (result on stdout, messages on stderr) and `-` for stdin. Exit codes:
 `0` ok · `2` user-source error · `1` IO/internal · `3` bad usage · `4` stale source (`--expected-hash`). `arch manifest` prints the whole
 CLI as data; `arch <cmd> --help` is rendered from `src/manifest.ts`. `-f svg|dxf|txt|json|pdf|png`
-(`pdf`/`png` need the optional deps). `annotate` has no CLI flag, so the element controls that
-`accessible` + `annotate` produce are library-only.
+(`pdf`/`png` need the optional deps). `--accessible --annotate` gives the element controls;
+`--accessible` alone stops at `<title>`/`<desc>`.

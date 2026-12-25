@@ -1,7 +1,8 @@
 /**
- * Plan JSON's room types back to ArchLang's `uses`, for the import and its schema. Apart from
- * `room-types.ts`, which `describe()` reads the other way (`room_type`) and the playground's first use loads whole.
+ * The `uses` a `room_type` implies, and the wire format's list of room types: what Plan JSON reads and writes.
+ * Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this.
  */
+
 import type { UseKind } from "../ast.js";
 import type { RoomType } from "./room-types.js";
 

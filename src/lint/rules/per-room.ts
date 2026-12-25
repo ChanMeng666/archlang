@@ -540,6 +540,16 @@ export const perRoomRules: LintRule = {
   name: "per-room",
   family: "rooms",
   layer: "validity",
+  category: {
+    W_ROOM_TOO_SMALL: "suspicious",
+    W_ROOM_DISCONNECTED: "suspicious",
+    W_BEDROOM_NO_WINDOW: "suspicious",
+    W_ROOM_NOT_ENCLOSED: "suspicious",
+    W_ROOM_NO_FIXTURE: "pedantic",
+    W_GARAGE_TOO_NARROW: "suspicious",
+    W_ROOM_TOO_NARROW: "suspicious",
+    W_GARAGE_OPENING_UNDERSIZED: "suspicious",
+  },
   // One stage per code: a room's size exists with the room; a door, a window or a wall does not.
   stage: {
     W_ROOM_TOO_SMALL: "rooms",

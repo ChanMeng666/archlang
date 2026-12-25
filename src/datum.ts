@@ -71,16 +71,6 @@ export const WINDOW_SILL = 900;
 export const WINDOW_HEAD = 2100;
 
 /**
- * Head height of a leaf-less cased opening when neither the statement nor its host wall
- * declares anything — i.e. a full-height opening in a default-height storey.
- *
- * The *rule* is "as tall as the wall it sits in"; this constant is only what that rule
- * evaluates to in the default case, and a consumer should read the resolved number rather
- * than this one.
- */
-export const CASED_OPENING_HEAD = STOREY_HEIGHT;
-
-/**
  * The largest height, in mm, any clause may name — 100 m.
  *
  * A cap, not a judgement about architecture: it exists so a typo (`height 30000000`, a

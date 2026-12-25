@@ -36,6 +36,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
@@ -86,7 +87,7 @@ import {
   type SideWord,
   type TileRoom,
 } from "./room-tiling.js";
-import { attachPosStr } from "./statement-print.js";
+import { attachPosStr } from "./statement-print-placed.js";
 import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-phrase.js";
 import { maxOf, minOf } from "./many.js";
 
@@ -506,6 +507,7 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  * refused adds none: the plan already says why, as it does in `walls from rooms`.
  */
 function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
+  noteIdUse("room", room.id, room.span);
   const ring = ctx.datums?.table.rings.get(room.id);
   if (ring === null) return undefined;
   if (ring !== undefined) return { ring };
@@ -577,12 +579,6 @@ const tileOf = (id: string, r: PairRoom): TileRoom =>
 /** A room of a pair as {@link runPicks} reads it: a rectangle's edges, or a polygon's sides. */
 const edgesOf = (id: string, r: PairRoom): TileRoom =>
   "ring" in r ? { id, shape: "polygon", ring: r.ring } : { id, rect: rectOf(r) };
-
-/** Does `p` lie on the run? Exactly: an opening's centre was put on its run's line. */
-export const standsOn = (p: Point, r: Run): boolean => {
-  const [c, t] = r.vertical ? [p.x, p.y] : [p.y, p.x];
-  return c === r.c && r.r0 <= t && t <= r.r1;
-};
 
 /**
  * Every run two rooms share, or `null` after a diagnostic. Two rectangles keep their line

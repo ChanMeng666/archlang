@@ -174,10 +174,12 @@ function copyGate(dir: string): void {
     "scripts/check-quick.mjs",
     "scripts/biome-steps.mjs",
     "scripts/byte-caps.mjs",
+    "scripts/digest-rows.mjs",
     "scripts/dist-fresh.mjs",
     "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
     "scripts/nearest-tests.mjs",
+    "scripts/slow-tests-reporter.mjs",
     "scripts/workspaces.mjs",
     ".claude/hooks/local-gate.mjs",
     ...ALWAYS_GUARDS,
@@ -377,6 +379,24 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     expect(unseenFiles(seen)).toEqual(seen);
   }, 30_000);
 
+  it("names an added digest row the nightly secret scan would report, before the refusals, and fails nothing (RM9.591)", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("test/tables/t.ts", `["${"access"}ible.arch", "${"0a".repeat(32)}"],\n`);
+      const untracked = run();
+      expect(untracked.status).toBe(2); // the refusal of a file outside git's index, as before
+      expect(untracked.stderr.indexOf("test/tables/t.ts:1")).toBeGreaterThanOrEqual(0);
+      expect(untracked.stderr.indexOf("test/tables/t.ts:1")).toBeLessThan(untracked.stderr.indexOf("git add"));
+      git("add", "-A");
+      git("commit", "-q", "-m", "row");
+      const listed = run("--list");
+      expect(listed.status, listed.stderr).toBe(0);
+      expect(listed.stderr).toContain(":test/tables/t.ts:generic-api-key:1");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("a linked node_modules with the wrong tools: says to remove the link before npm ci, root and workspace", () => {
     const { dir, git, write, run } = repo();
     const main = mkdtempSync(join(tmpdir(), "check-quick-main-"));
@@ -491,7 +511,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
 
 describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
   /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
-  const rig = (fails: Record<string, number>) => {
+  const rig = (fails: Record<string, number>, slow: { file: string; test: string; ms: number }[] | null = []) => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
     copyGate(dir);
     const git = gitIn(dir);
@@ -514,6 +534,9 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
         `const at = (k) => process.argv.filter((a) => a.startsWith(k)).map((a) => a.slice(k.length).replaceAll('"', ""));\n` +
         `const [report] = at("--outputFile.json=");\n` +
         `if (report) writeFileSync(report, JSON.stringify({ testResults: at("test/").map((f) => ({ name: process.cwd() + "/test/" + f })) }));\n` +
+        // What the gate's own reporter leaves (scripts/slow-tests-reporter.mjs).
+        `const slowOut = process.env.SLOW_TESTS_OUT;\n` +
+        `if (slowOut && ${slow !== null}) writeFileSync(slowOut, ${JSON.stringify(JSON.stringify(slow))});\n` +
         `for (const [k, v] of Object.entries(${JSON.stringify(fails)})) if (args.includes(k)) process.exit(v);\n`,
     );
     for (const t of ["npx", "npm"]) {
@@ -571,6 +594,64 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(last(r.stdout)).toBe("check:quick EXIT=0");
     } finally {
       rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a src/ change runs the offline golden gate, which writes nothing; no other change does (RM9.591)", () => {
+    const { dir, run } = rig({ "eval:ci": 4 });
+    const evals = (calls: string[]) => calls.filter((c) => c.includes("eval:ci"));
+    try {
+      const none = run("--base", "main", "--no-drift");
+      expect(none.status, none.stderr).toBe(0);
+      expect(evals(none.calls)).toEqual([]);
+
+      mkdirSync(join(dir, "src"), { recursive: true });
+      writeFileSync(join(dir, "src", "rule.ts"), "export {};\n");
+      gitIn(dir)("add", "-A");
+      const r = run("--base", "main", "--no-drift", "--no-tests");
+      expect(evals(r.calls)).toEqual(["npm run -s eval:ci -- --no-write"]);
+      expect(r.status, r.stderr).toBe(4);
+      expect(r.stderr).toContain("✗ eval:ci (the offline golden gate). Find the warning that moved");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a slow test with no limit of its own fails the gate in a file the branch changed, and in no other (RM9.591)", () => {
+    const row = (file: string) => ({ file, test: `slow in ${file}`, ms: 1700 });
+    const { dir, run } = rig({}, [row("test/mine.test.ts"), row("test/agent-text-hygiene.test.ts")]);
+    try {
+      const r = run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).toBe(1);
+      const end = r.stderr.slice(r.stderr.indexOf("steps failed"));
+      expect(end).toContain("test/mine.test.ts > slow in test/mine.test.ts (1.7 s)");
+      expect(end).toContain("{ timeout: 60_000 }");
+      expect(r.stderr).not.toContain("slow in test/agent-text-hygiene.test.ts");
+      expect(r.stdout).not.toContain("check:quick passed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a test run that leaves no word on its slow tests is no pass (RM9.591)", () => {
+    const { dir, run } = rig({}, null);
+    try {
+      const r = run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).toBe(1);
+      expect(r.stderr).toContain("left no report of its slow tests");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    // Beside a red run too, which keeps its own exit code.
+    const red = rig({ "test/mine.test.ts": 7 }, null);
+    try {
+      const r = red.run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).not.toBe(0);
+      expect(r.stderr).toContain(
+        "slow tests of vitest: the test files this branch changed (1 file). vitest left no report",
+      );
+    } finally {
+      rmSync(red.dir, { recursive: true, force: true });
     }
   }, 60_000);
 
@@ -1453,6 +1534,28 @@ describe("planTests: what the gate runs for a change set", () => {
     it("a decision record wakes the page table's test, a new one too", () => {
       expect(woken(["docs/adr/9999-not-written-yet.md"])).toEqual(["test/docs-page-meta.test.ts"]);
       expect(woken(["docs/adr/README/x.md", "docs/testing.md"])).toEqual([]);
+    });
+
+    it("the syntax tree's module and the package root wake the test of the root's values (RM9.591)", () => {
+      for (const f of ["src/ast.ts", "src/index.ts"]) expect(woken([f]), f).toEqual(["test/index-values.test.ts"]);
+    });
+
+    it("every file that yields the error value wakes its law, and what the MCP servers say their two tests (RM9.591)", () => {
+      const law = "test/error-value-law.test.ts";
+      const yields = files.filter(
+        (f) => /^src\/.*\.ts$/.test(f) && readFileSync(join(ROOT, f), "utf8").includes("// error value:"),
+      );
+      expect(yields.length).toBeGreaterThan(3);
+      for (const f of [...yields, "src/builtins.ts", "src/ir/new.ts"]) expect(woken([f]), f).toContain(law);
+      for (const f of [
+        "packages/mcp/src/tools.ts",
+        "packages/mcp-worker/src/server.ts",
+        "packages/mcp/capabilities.md",
+      ])
+        expect(woken([f]), f).toEqual([
+          "packages/mcp/test/tool-bytes.test.ts",
+          "packages/mcp/test/capabilities.test.ts",
+        ]);
     });
 
     it("a stair's reading wakes every block-stair suite, a new one too", () => {

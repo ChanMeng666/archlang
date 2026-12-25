@@ -36,6 +36,8 @@ export default defineConfig({
   // `src/lint-path.ts` (card 3.19b) splits `lint` off both: no view-mode render runs it, so the
   // playground loads it with edit mode (or the Checks overlay, or a press of Format, Finish or
   // Repair or a DXF or TXT download, whose press-only core imports it), not with the first use. Not exported, not in the tarball.
+  // `src/pdf-path.ts` (backlog U.18) splits the vector PDF exporter off the rest: the playground runs
+  // it only for a PDF download, with pdfkit's browser build. Not exported, not in the tarball.
   // `src/describe-path.ts` (card RM9.285) splits `describe()` off the first: the playground's own page
   // runs it on every render, the embed page never does. Not exported, not in the tarball.
   entry: [
@@ -49,6 +51,7 @@ export default defineConfig({
     "src/first-use-path.ts",
     "src/actions-path.ts",
     "src/lint-path.ts",
+    "src/pdf-path.ts",
   ],
   format: ["esm"],
   dts: { entry: ["src/index.ts", "src/cli.ts", "src/cli/link.ts", "src/share.ts"] },

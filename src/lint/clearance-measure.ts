@@ -37,7 +37,7 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } fro
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
-import { pairReads } from "./plan-steps.js";
+import { pairReads } from "./pair-steps.js";
 import { storedBehind } from "./reach-in-closet.js";
 import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";

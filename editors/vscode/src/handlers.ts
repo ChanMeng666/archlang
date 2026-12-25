@@ -59,6 +59,7 @@ export type CoreLsp = Pick<
   | "completion"
   | "definition"
   | "rename"
+  | "renameOutcome"
   | "format"
   | "signatureHelp"
   | "codeActions"
@@ -190,8 +191,9 @@ export interface Handlers {
   hover(text: string, position: Position): Hover | null;
   completion(text: string, position: Position): CompletionItem[];
   definition(text: string, uri: string, position: Position): Definition | null;
-  /** Null when nothing at `position` can be renamed; a `newName` that cannot stand there throws the
-   *  `ResponseError` that carries the reason to the editor. */
+  /** Null when nothing at `position` can be renamed; a `newName` that cannot stand there, or a
+   *  room's or a wall's id whose rename the core refuses, throws the `ResponseError` that carries
+   *  the reason to the editor. */
   rename(text: string, uri: string, position: Position, newName: string): WorkspaceEdit | null;
   formatting(text: string): TextEdit[];
   signatureHelp(text: string, position: Position): SignatureHelp | null;
@@ -238,7 +240,10 @@ export function createHandlers(core: CoreLsp): Handlers {
 
     rename(text, uri, position, newName) {
       const offset = positionToOffset(text, position);
-      const edits = core.rename(text, offset, newName);
+      // A room's or a wall's id is refused with the core's own reason (RM9.53).
+      const out = core.renameOutcome(text, offset, newName);
+      if (out && "refused" in out) throw new ResponseError(LSPErrorCodes.RequestFailed, `Not renamed: ${out.refused}.`);
+      const edits = out?.edits;
       if (!edits) {
         // The symbol takes its own name back, so the new name is what was refused: say why.
         const own = /\w*$/.exec(text.slice(0, offset))![0] + /^\w*/.exec(text.slice(offset))![0];

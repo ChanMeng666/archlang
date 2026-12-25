@@ -50,7 +50,7 @@ import type { IntentCheckResult } from "./intent.js";
 import { feedbackForResult } from "./intent.js";
 import { LINT_CODE_LAYERS, LINT_CODE_STAGES, type LintLayer } from "./lint.js";
 import { LINT_RULES } from "./lint/rules/index.js";
-import { fmtPermyriad } from "./num-format.js";
+import { fmtPermyriad } from "./num-format-exact.js";
 import type { AmbiguousRoom, GraphCheck } from "./plan-json.js";
 import type { TasteReport } from "./taste/report.js";
 import type { KeepResult } from "./keep.js";

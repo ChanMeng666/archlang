@@ -103,7 +103,8 @@ import {
 } from "../../opening-junctions.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
-import { pairAllowance, pairReads, type StoreyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance } from "../plan-steps.js";
+import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,
@@ -198,6 +199,7 @@ export const openingLongerThanWall: LintRule = {
   name: "opening-longer-than-wall",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_LONGER_THAN_WALL"],
   check(ctx) {
@@ -756,6 +758,7 @@ export const openingAtJunction: LintRule = {
   name: "opening-at-junction",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_AT_JUNCTION"],
   check(ctx: LintContext): Diagnostic[] {
@@ -921,6 +924,7 @@ export const openingPastWallEnd: LintRule = {
   name: "opening-past-wall-end",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_PAST_WALL_END"],
   check(ctx) {
@@ -1087,6 +1091,7 @@ export const openingOverlap: LintRule = {
   name: "opening-overlap",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1272,6 +1277,7 @@ export const connectorAmbiguous: LintRule = {
   name: "connector-ambiguous",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_CONNECTOR_AMBIGUOUS"],
   check(ctx: LintContext): Diagnostic[] {

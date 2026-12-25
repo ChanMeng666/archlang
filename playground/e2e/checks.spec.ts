@@ -214,7 +214,8 @@ test.describe("checks", () => {
   });
 
   test("toggling Checks changes the drawing on screen, never an export", async ({ page }) => {
-    // jsPDF stamps the time and a random file id; the clock is fixed and the id masked.
+    // The PDF is a pure function of the Scene (a fixed date and so a fixed file id); the clock
+    // stays fixed and the id masked, as when jsPDF stamped both.
     await page.clock.setFixedTime(new Date("2026-01-01T00:00:00Z"));
     await page.goto(`/${await shareHash(CHECKS_PLAN)}`);
     await waitForPlan(page);

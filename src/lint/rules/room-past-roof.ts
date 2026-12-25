@@ -683,6 +683,7 @@ export const roomPastRoof: LintRule = {
   name: "room-past-roof",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_ROOM_PAST_ROOF"],
   check: (ctx: LintContext): Diagnostic[] => roomPastRoofMetered(ctx, 0),

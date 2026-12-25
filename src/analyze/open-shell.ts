@@ -290,7 +290,7 @@ export interface StoreyShellInput {
 export type OpenShellsRefused = { refused: "too-much-work" | "point-tests" | WallFacesRefused["refused"] };
 
 /** What {@link roomsOutside} reads. */
-interface LeftOut {
+export interface LeftOut {
   /** The rooms not open to the sky that no ring encloses, in source order. */
   rooms: readonly RRoom[];
   /** Whether a ring encloses any of the ground asked about. */
@@ -305,7 +305,7 @@ const NONE: OpenShells = { runs: [], ends: [], rooms: [] };
  * little past a ring's wall does not count. Measured from the shapes (see the module header), and
  * only on a storey with a ring: with none, every room is outside.
  */
-function roomsLeftOut(
+export function roomsLeftOut(
   walls: readonly RWall[],
   rooms: readonly RRoom[],
   rings: boolean,
@@ -333,17 +333,6 @@ function roomsLeftOut(
     if (o.inFaces > 1) groundInside = true;
   }
   return { rooms: out, groundInside };
-}
-
-/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps,
- *  and whether they close round any of `ground`. */
-export function roomsOutside(
-  walls: readonly RWall[],
-  rooms: readonly RRoom[],
-  ground: readonly FaceRoom[] = [],
-): LeftOut | OpenShellsRefused {
-  const read = exteriorRuns(walls);
-  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings, ground);
 }
 
 /** The storey's open shells (see the module header), or the count that refused them. */

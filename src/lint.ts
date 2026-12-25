@@ -22,7 +22,13 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./ana
 import type { PlanNode } from "./ast.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
+import {
+  type BuildingContext,
+  buildLintContext,
+  type LintCategory,
+  type LintLayer,
+  type LintStage,
+} from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
 import { unfitForAll } from "./lint/fix-for-all.js";
@@ -47,7 +53,16 @@ export {
   type LintOptions,
   type LintRuleset,
 } from "./lint/ruleset.js";
-export type { BuildingContext, DiagnosticSite, LintContext, LintLayer, LintRule, LintStage } from "./lint/context.js";
+export type {
+  BuildingContext,
+  DiagnosticSite,
+  LintCategory,
+  LintContext,
+  LintLayer,
+  LintRule,
+  LintStage,
+} from "./lint/context.js";
+export { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS } from "./lint/context.js";
 
 /** The per-storey contexts `lint()`'s rules read, with the reader of the roofs of the storeys below. */
 export const buildingContexts = (levels: readonly ResolvedLevel[], tolMm: number): Map<number, BuildingContext> =>
@@ -73,6 +88,23 @@ export const LINT_CODE_STAGES: Readonly<Record<string, LintStage>> = /* @__PURE_
         r.codes.flatMap((c) => {
           const s = typeof r.stage === "string" ? r.stage : r.stage[c];
           return s === undefined ? [] : [[c, s] as const];
+        }),
+      ),
+    ),
+  ),
+);
+/**
+ * Each lint code's {@link LintCategory} (ruling RM-D60, card AF11), read off the rule that declares
+ * it: its one category, or its entry for that code. Built once from `LINT_RULES`, in rule order;
+ * frozen. `lint()` never reads it and no diagnostic carries it; `explain` does.
+ */
+export const LINT_CODE_CATEGORIES: Readonly<Record<string, LintCategory>> = /* @__PURE__ */ pure(() =>
+  Object.freeze(
+    Object.fromEntries(
+      LINT_RULES.flatMap((r) =>
+        r.codes.flatMap((c) => {
+          const k = typeof r.category === "string" ? r.category : r.category[c];
+          return k === undefined ? [] : [[c, k] as const];
         }),
       ),
     ),

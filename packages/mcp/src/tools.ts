@@ -113,6 +113,9 @@ type FormatCheckedFn = typeof coreNamespace extends { formatChecked: infer F }
 type RerollCheckedFn = typeof coreNamespace extends { rerollChecked: infer F }
   ? F
   : (source: string) => { suggestions: RerollSuggestion[]; complete: boolean; diagnostics?: Diagnostic[] };
+/** Each lint code's confidence category (card AF11), `undefined` on a core older than it. */
+const lintCategories = (coreNamespace as unknown as { LINT_CODE_CATEGORIES?: Readonly<Record<string, string>> })
+  .LINT_CODE_CATEGORIES;
 const rerollCheckedFn = (coreNamespace as unknown as { rerollChecked?: RerollCheckedFn }).rerollChecked;
 
 /**
@@ -976,6 +979,14 @@ export const TOOL_ANNOTATIONS = {
   openWorldHint: false,
 } as const;
 
+/**
+ * The most characters `acc_id_prefix` may hold: the core keeps this many (`accIdPrefix`,
+ * `src/backends/svg.ts`) and writes the prefix into the `<title>`, `<desc>` and knock-out mask
+ * ids, twice per mask, so a longer one would only make the answer larger. (Layer and hatch
+ * pattern ids take no prefix.) A test holds the two numbers equal.
+ */
+export const ACC_ID_PREFIX_MAX = 64;
+
 /** Register every ArchLang tool on `server`. */
 export function registerTools(server: McpServer, opts: ToolOptions): void {
   // One for the server's life, so that the calls of a batch share it.
@@ -1019,41 +1030,46 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .boolean()
       .optional()
       .describe(
-        "Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output. Defaults to false.",
+        "Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.",
       ),
     source: z.string().optional().describe('ArchLang source (a `plan "…" { … }`). Provide this OR plan_json.'),
     plan_json: z
       .record(z.string(), z.any())
       .optional()
-      .describe("Plan JSON (RPLAN shape) as an alternative to `source`; converted to .arch then compiled."),
+      .describe("Plan JSON (RPLAN shape) instead of `source`; converted to .arch, then compiled."),
     format: z
       .enum(COMPILE_FORMATS)
       .optional()
       .describe(
-        "svg (default), txt (zero-dependency ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
+        "svg (default), txt (ASCII), json (Plan JSON, the shape `plan_json` takes) or png (an image; needs the optional renderer).",
       ),
-    accessible: z.boolean().optional().describe("Emit <title>/<desc>/role/aria accessibility metadata (SVG only)."),
-    diagnostics_only: z
+    accessible: z.boolean().optional().describe("svg: add <title>/<desc>/role/aria accessibility metadata."),
+    annotate: z
       .boolean()
       .optional()
       .describe(
-        "Return the same result without the drawing: no `output`, and `pages[]` without `output`. Defaults to false.",
+        "svg: stamp each element's source span and identity (`data-span`, `data-arch-*`); with `accessible`, each is a named control.",
       ),
+    acc_id_prefix: z
+      .string()
+      .max(ACC_ID_PREFIX_MAX)
+      .optional()
+      .describe("With `accessible`: prefix of the <title>, <desc> and mask ids (default `arch`)."),
+    diagnostics_only: z
+      .boolean()
+      .optional()
+      .describe("The same result without the drawing: no `output`, here or in `pages[]`."),
     overlay: z
       .enum(["circulation", "headroom", "woflv"])
       .optional()
       .describe(
-        "Draw an opt-in overlay on the drawing: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1.00 m and 2.00 m, on each storey's page where it does; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a separate WoFlV AREAS table at the end of each storey's table row: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts of it, with the totals, a figure withheld with its reason where it is not known). The drawing shows it; `txt` and `json` do not.",
+        "Draw an opt-in overlay: `circulation` (walking routes and bottlenecks), `headroom` (where the clear height under a declared roof lining crosses 1 m and 2 m; a room it cannot measure gets `W_HEADROOM_NOT_DRAWN`) or `woflv` (a WoFlV AREAS table per storey: per room the floor from 2 m, 1–2 m and under 1 m under a declared roof lining and the area WoFlV §4 counts, with totals; a figure it cannot know is withheld with its reason). The drawing shows it; `txt` and `json` do not.",
       ),
     overlays: z
       .array(z.enum(["circulation", "headroom", "woflv"]))
       .optional()
       .describe("Several overlays at once (values as `overlay`); not with `overlay`."),
-    level: z
-      .number()
-      .int()
-      .optional()
-      .describe("Render only this storey of a multi-storey plan. An undeclared level is an error, not a guess."),
+    level: z.number().int().optional().describe("Render only this storey; it must be declared."),
     width: z
       .number()
       .int()
@@ -1073,7 +1089,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
     format: z
       .enum(NO_PNG_FORMATS)
       .optional()
-      .describe("svg (default), txt (zero-dependency ASCII) or json (Plan JSON, the shape `plan_json` takes)."),
+      .describe("svg (default), txt (ASCII) or json (Plan JSON, the shape `plan_json` takes)."),
   };
   const noPng = opts.pngUnavailable === true;
   const compileFormats = noPng
@@ -1087,11 +1103,11 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       annotations: { ...TOOL_ANNOTATIONS, title: "Compile a floor plan to a drawing" },
       description:
         `Compile ArchLang \`.arch\` source (or a Plan-JSON object) to an SVG floor plan, or with \`format\` to ${compileFormats}. ` +
-        "Use it for the drawing; to check a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
+        "Use it for the drawing; for a plan's facts without one, use `describe`, and to gate a plan before it ships, `validate`, the check that returns no drawing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses a part of the language Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col and an E_/W_ code, and often a fix, sometimes one the `fix` tool can apply. Errors come back as data, never as exceptions: read `diagnostics` and correct the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }); pass `level` to render just one. By default a plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
+        'Format "json" returns the plan as an object, with `schema` naming its JSON Schema; passed back as `plan_json` it compiles to the same drawing, unless the plan uses what Plan JSON does not carry (sheet tables, styles, circular rooms, roofs, storeys, `place`, accessibility metadata). Returns the output plus diagnostics; a diagnostic usually carries a span with line/col, an E_/W_ code and often a fix, sometimes one the `fix` tool applies. Errors are data, never exceptions: read `diagnostics` and fix the source. A multi-storey plan (`level <n> { … }`) returns the lowest storey in `output` and every storey in `pages[]` ({ level, name, output }). A plan with nothing in it still compiles: `ok:true` with a `W_EMPTY_PLAN` warning. With `strict:true` that warning returns `ok:false`, `error_kind:"source"` and no output.' +
         (noPng ? "" : ` ${compilePngSentence()}`) +
-        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a bug in the tool). The same call fails the same way, so change the plan or the call before calling again.',
+        ' A failure this tool returns is `ok:false` with `error_kind`: "source" (the plan has error diagnostics, warnings with `strict:true`, or a placed component whose derived walls Plan JSON refuses, `E_JSON_DERIVED_IN_INSTANCE`), "arguments" (a call argument is wrong, such as a `level` the plan lacks), "environment" (this server cannot produce that format) or "internal" (a tool bug). The same call fails the same way: change the plan or the call first.',
       inputSchema: (noPng ? noPngInput : compileInput) as typeof compileInput,
       ...(opts.compileMeta ? { _meta: opts.compileMeta } : {}),
     },
@@ -1111,6 +1127,26 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           error: `width applies only to format "png"; drop it for format "${format}"`,
           diagnostics: [],
         });
+      // The same for the two arguments that only mark up an SVG. Text already compiles annotated, so
+      // `annotate` is accepted there; the id prefix needs the metadata it prefixes. The core drops
+      // every character an id may not hold, so two prefixes that differ only in those (`平面图-1`,
+      // `立面图-1`) would name the same ids: here such a prefix is refused, not reduced.
+      if (a.annotate && format !== "svg" && format !== "txt")
+        return failed("arguments", {
+          format,
+          error: `annotate applies only to format "svg"; drop it for format "${format}"`,
+          diagnostics: [],
+        });
+      if (a.acc_id_prefix !== undefined) {
+        const error = !a.accessible
+          ? "acc_id_prefix applies only with accessible:true; pass that or drop it"
+          : format !== "svg"
+            ? `acc_id_prefix applies only to format "svg"; drop it for format "${format}"`
+            : !/^[A-Za-z0-9_-]+$/.test(a.acc_id_prefix)
+              ? "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one"
+              : undefined;
+        if (error !== undefined) return failed("arguments", { format, error, diagnostics: [] });
+      }
       // `diagnostics_only` leaves the drawing out; a png is nothing but the drawing, and its render-time
       // checks (the renderer, missing glyphs) would go unrun, so the pair is refused, not answered.
       if (a.diagnostics_only && format === "png")
@@ -1137,9 +1173,11 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       const overlays = (["circulation", "headroom", "woflv"] as const).filter((n) => wantedOverlays.includes(n));
       const { svg, diagnostics, scene, pages } = compile(r.source, {
         noCache: true,
-        ...(a.accessible ? { accessible: true } : {}),
+        // `acc_id_prefix` only refines what `accessible` emits, as the CLI's `--acc-id-prefix` does.
+        ...(a.accessible ? { accessible: a.acc_id_prefix !== undefined ? { idPrefix: a.acc_id_prefix } : true } : {}),
         ...(overlays.length > 0 ? { overlays } : {}),
-        ...(format === "txt" ? { annotate: true } : {}),
+        // The text renderer needs `annotate` and always had it, so the argument changes nothing there.
+        ...(format === "txt" || a.annotate ? { annotate: true } : {}),
       });
       const diags = [...r.notes, ...toJson(r.source, diagnostics)];
       if (errorCount(diagnostics) > 0 || !scene) return failed("source", { format, diagnostics: diags });
@@ -1717,17 +1755,22 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Explain a diagnostic code",
       annotations: { ...TOOL_ANNOTATIONS, title: "Explain a diagnostic code" },
       description:
-        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes when the installed core has them, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? } }, the shape of the CLI's `explain --json`. The code is matched case-insensitively. " +
-        "Use it for a code's cause, an example that raises it and the corrected example; a diagnostic already carries the fix sentence, and the `fix` tool applies the machine-applicable fixes. " +
+        "Look up an E_/W_ diagnostic code in the catalogue: what it means, why it is raised and how to resolve it, with an example that raises it and, for most codes, `fixed`, the same example corrected. Returns { ok:true, code, entry: { code, severity, message, cause, fix, example, fixed? }, category? }, the shape of the CLI's `explain --json`; `category` is a lint warning's confidence: correctness, suspicious, style or pedantic. An older core gives neither `fixed` nor `category`. The code is matched case-insensitively. " +
+        "Use it for the cause and the examples; a diagnostic already carries the fix sentence, and the `fix` tool applies the machine-applicable fixes. " +
         'Example: { "code": "E_ROOM_SIZE" }. ' +
-        'An unknown code is `ok:false` with `error_kind` "arguments" and the code as given, upper-cased (a long one cut short). The same call returns the same result.',
+        'An unknown code is `ok:false` with `error_kind` "arguments" and the code as given, upper-cased (a long one cut short).',
       inputSchema: { code: z.string().describe("A diagnostic code, e.g. E_ROOM_SIZE or W_DOOR_CLEARANCE.") },
     },
     guarded(async ({ code }) => {
       const upper = code.toUpperCase();
       const entry = Object.hasOwn(ERROR_CATALOG, upper) ? ERROR_CATALOG[upper] : undefined;
       return entry
-        ? json({ ok: true, code: upper, entry: opts.explainEntry ? opts.explainEntry(entry) : entry })
+        ? json({
+            ok: true,
+            code: upper,
+            entry: opts.explainEntry ? opts.explainEntry(entry) : entry,
+            ...(lintCategories && Object.hasOwn(lintCategories, upper) ? { category: lintCategories[upper] } : {}),
+          })
         : failed("arguments", { code: echoName(upper) });
     }),
   );

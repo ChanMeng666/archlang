@@ -8,6 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
@@ -494,7 +495,9 @@ export const door: ElementDef = {
           const s: typeof swing = {};
           if (ctx.isKeyword("into")) {
             ctx.next();
-            s.swingInto = ctx.eatIdent().value;
+            const into = ctx.eatIdent();
+            pendRefSpan("swingInto", into);
+            s.swingInto = into.value;
           } else {
             // One read and one message for every bare word, so the refusal names all four.
             const word = ctx.peek();
@@ -561,6 +564,8 @@ export const door: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RDoor {
     const n = node as DoorNode;
+    noteIdUse("wall", n.wall, n, "wall");
+    noteIdUse("room", n.swingInto, n, "swingInto");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Door "${id}"`, "a door's width", n.width, wv, n.span);

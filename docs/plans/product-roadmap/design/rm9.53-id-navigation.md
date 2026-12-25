@@ -1,8 +1,10 @@
 # Assessment: go to definition and rename for room and wall ids (RM9.53 step 3)
 
-**Status:** this is an assessment only, written on 2026-12-11 while PR #1429 (RM9.53 step 2) was
-open. None of it is implemented. Citations are by symbol name; check each one again before
-building on it.
+**Status:** written as an assessment on 2026-12-11, while PR #1429 (RM9.53 step 2) was open, and
+since implemented as option 3 of §3 (`src/lsp-ids.ts`, `src/id-spans.ts`; tests
+`test/lsp-id-rename.test.ts`, `test/id-rename-law.test.ts`). The text below is the assessment as
+written; where the code and it differ, the code and its file headers are current. Citations are by
+symbol name; check each one again before building on it.
 
 **Scope:** room ids and wall ids. Openings, furniture, stairs and other elements also declare
 `id=`, and `facing <id>` and `keep … <id>` can name them. Those ids are out of scope here. A

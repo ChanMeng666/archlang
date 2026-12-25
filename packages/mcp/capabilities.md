@@ -46,18 +46,27 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 - `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH`, `W_DOORWAY_BLOCKED`, `W_DOOR_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED`, `W_OPENING_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE`, `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (inside a component), `W_WINDOW_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest)
 - `has-placeholders`, never applied (the edit holds a `<…>` to fill in): `E_DOOR_WIDTH`, `E_OPENING_DATUM` (the position names no datum or there is no position), `E_OPENING_NO_SHARED_WALL` (a window on a room with two or more exterior edges), `E_OPENING_WIDTH`, `E_WINDOW_WIDTH`
 
+## Lint confidence categories
+
+Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.
+
+- `correctness` (4 codes): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it
+- `suspicious` (74 codes): very likely a mistake, though a deliberate plan can look like this
+- `style` (7 codes): a drafting convention that sound plans also break
+- `pedantic` (8 codes): a strict or heuristic reading that is often not a defect
+
 ## Export formats
 
 - `svg`: no dependency
 - `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency
 - `txt`: no dependency
 - `json`: no dependency
-- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.
+- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.
 - `png`: needs the optional `@resvg/resvg-js`
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
 
-`compile` also accepts `strict`. Check compile and lint warnings across the whole plan and export warnings on the storeys it renders. A warning returns a source failure with diagnostics and no output. Defaults to false.
+`compile` also accepts `strict`. Fail, with diagnostics and no output, on a compile or lint warning anywhere in the plan or an export warning on a storey it renders.
 
 ## What it does not do
 

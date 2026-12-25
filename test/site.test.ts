@@ -24,7 +24,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, validateIntent, planToJson, planFromJson } from "../src/index.js";
 import { compassLetter, deriveSite, oppositeLetter } from "../src/site.js";
-import { SYMBOLIC_FACINGS } from "../src/site.js";
+import { SYMBOLIC_FACINGS } from "../src/symbolic-facing.js";
 import { COMPASS_DIRECTIONS, HEMISPHERES } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { INTENT_JSON_SCHEMA, intentFromJson } from "../src/intent.js";

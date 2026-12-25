@@ -512,6 +512,16 @@ const PAGE_META = [
     "ADR 37 — feet and inches as a plan unit",
     "An imperial plan will count sixteenths of an inch, so sums are exact; millimetres cross at named seams. The notation is built; the setting is not built yet.",
   ],
+  [
+    "/adr/0039-clear-size-is-input-over-the-centreline-room",
+    "ADR 39 — a room's clear size",
+    "A room may be written by its tape-measured clear size: the compiler adds half of each edge's wall, checks each edge against the derived walls and moves nothing.",
+  ],
+  [
+    "/adr/0040-load-bearing-is-an-annotation",
+    "ADR 40 — load_bearing is an annotation",
+    "A wall's load_bearing word is the author's note, drawn as a core band with a legend row and an opt-in DXF layer; nothing is checked or inferred from it.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };

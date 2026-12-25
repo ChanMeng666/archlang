@@ -126,6 +126,7 @@ export const habitableNoWindow: LintRule = {
   name: "habitable-no-window",
   family: "daylight",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_HABITABLE_NO_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -256,6 +257,7 @@ export const roomMissingDefining: LintRule = {
   name: "room-missing-defining",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_ROOM_MISSING_DEFINING"],
   check(ctx: LintContext): Diagnostic[] {
@@ -540,6 +542,7 @@ export const labelPieceMissing: LintRule = {
   name: "label-piece-missing",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_LABEL_PIECE_MISSING"],
   check(ctx: LintContext): Diagnostic[] {
@@ -728,6 +731,7 @@ export const tableNoSeat: LintRule = {
   name: "table-no-seat",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_TABLE_NO_SEAT"],
   check(ctx: LintContext): Diagnostic[] {

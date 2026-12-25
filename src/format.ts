@@ -40,8 +40,8 @@ import type { Diagnostic } from "./diagnostics.js";
 import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessLiterals } from "./expr-source.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
+import { ptStr } from "./statement-print-placed.js";
 import {
-  ptStr,
   stairHeadStr,
   stairPieceStr,
   statementText,

@@ -18,12 +18,18 @@
  *
  * An authored wall lying exactly on a derived line wins over the shared span (coexistence);
  * the drop is reported in `describe().derived_walls[]`.
+ *
+ * Where a room of the group was sized from `clear` (ADR 0039), each of its four edges is held to
+ * the walls standing on it, and the pieces it reads are charged to the step meter before the read.
  */
 
-import type { Point, WallsFromRoomsNode, WallsPairClause, WallsPairRoom } from "../ast.js";
+import { noteIdUse } from "../id-spans.js";
+import { type Point, ROOM_EDGES, type WallsFromRoomsNode, type WallsPairClause, type WallsPairRoom } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
+import { chargeSteps } from "../expr.js";
+import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
 import { parseAttachPos } from "../attach.js";
@@ -33,7 +39,7 @@ import { segmentsOfWall } from "../geometry.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { JUNCTION_NIB_DEFAULTS } from "../opening-junctions.js";
-import { attachPosStr } from "../statement-print.js";
+import { attachPosStr } from "../statement-print-placed.js";
 import {
   deriveWallsFromRooms,
   rectilinear,
@@ -179,6 +185,7 @@ export const wallsFromRooms: ElementDef = {
     // the group's rooms list holds. Empty on a plan that holds no such room.
     const gone = ctx.rooms.flatMap((r) => (r._errorValue && r._instance === undefined ? [r.id] : []));
     for (const x of n.except) {
+      noteIdUse("room", x.id, x.span);
       if (roomIds.has(x.id) || gone.includes(x.id)) continue;
       ctx.diag({
         severity: "error",
@@ -188,6 +195,7 @@ export const wallsFromRooms: ElementDef = {
       });
     }
     const excluded = new Set(n.except.map((x) => x.id));
+    refuseExceptedClear(rooms, excluded, ctx);
     // A rectilinear room that reported its own ring has no floor to derive from, so it is out of
     // the set, quietly: the plan already says why, and the gap it leaves is that error, not a
     // second one. A slanted ring stays in, and is refused as any slanted polygon is.
@@ -247,6 +255,9 @@ export const wallsFromRooms: ElementDef = {
     const res = deriveWallsFromRooms(set, covers, authored, tInt, ctx.elementBudget, { tExt, pairs });
     if (!res.ok) {
       let derives: Set<string> | undefined;
+      const clearNote = rooms.some((x) => clearInputOf(x) !== undefined && !excluded.has(x.id))
+        ? "A room sized from `clear` takes an edge no placement names as exterior: where it meets another room, write `faces <edge> partition`."
+        : undefined;
       for (const r of res.refusals) {
         if (broken.size > 0 && r.code === "E_ROOMS_NOT_TILING") continue;
         const clause = r.clause === undefined ? undefined : clauses[r.clause]!;
@@ -257,6 +268,10 @@ export const wallsFromRooms: ElementDef = {
           code: r.code,
           span: clause?.span ?? n.span,
         };
+        // Rooms sized from `clear` (ADR 0039) that took the wrong wall on an edge come out half the
+        // difference too large, which reads as an overlap or a gap: say where to look.
+        if ((r.code === "E_ROOMS_OVERLAP" || r.code === "E_ROOMS_NOT_TILING") && clearNote !== undefined)
+          d.hints = [...(d.hints ?? []), clearNote];
         ctx.diag(d);
         // The root of each opening the statement leaves with no wall (RM9.4): one set per statement.
         derives ??= new Set(set.map((x) => x.id));
@@ -328,7 +343,26 @@ export const wallsFromRooms: ElementDef = {
         }
       }
     }
+    checkClearRooms(rooms, excluded, out._derivedWalls, authored, tExt, tInt, ctx);
     return out;
+  },
+
+  /** The thicknesses the statement will derive with, as {@link thick} and `resolvePairs` read them. */
+  wallsToCome(node, read, snap): WallsToCome {
+    const n = node as WallsFromRoomsNode;
+    chargeSteps(2 + 2 * (n.pairs?.length ?? 0));
+    const t = (e: Expr): number => {
+      const v = read(e);
+      return snap(v) || v;
+    };
+    const pairs = new Map<string, number>();
+    for (const c of n.pairs ?? []) {
+      if (c.kind !== "thickness") continue;
+      const mm = t(c.thickness);
+      pairs.set(`${c.a.id} ${c.b.id}`, mm);
+      pairs.set(`${c.b.id} ${c.a.id}`, mm);
+    }
+    return { exterior: t(n.exterior), partition: t(n.partition), pairs };
   },
 
   /** The openings `open between` derives: ordinary openings, entered in the plan's elements
@@ -494,6 +528,109 @@ function parsePair(ctx: ParseCtx): WallsPairClause {
   return { kind: "thickness", a, b, thickness, span: span() };
 }
 
+/** A room written by its clear size that `except` leaves out: no wall will stand on its edges. */
+function refuseExceptedClear(rooms: readonly RRoom[], excluded: ReadonlySet<string>, ctx: ResolveCtx): void {
+  if (excluded.size === 0) return;
+  for (const r of rooms) {
+    const c = excluded.has(r.id) ? clearInputOf(r) : undefined;
+    if (c === undefined) continue;
+    refuseClear(ctx, r.id, "`except` leaves it out of `walls from rooms`", c.span);
+  }
+}
+
+/** One wall piece on a line, as {@link checkClearRooms} reads it: its two ends along the line,
+ *  its thickness and, for a derived wall, its class. */
+type EdgePiece = readonly [u: number, v: number, thickness: number, as?: string];
+
+/**
+ * Hold each `clear` room's assumptions to the walls that now stand (ADR 0039 §3): every edge must
+ * carry, along its whole length, walls of the one thickness the room's size was worked from. The
+ * class is not compared: an exterior wall and a partition of one thickness leave the same clear
+ * size. An edge that fails is `E_ROOM_CLEAR_EDGE`, naming the edge, what was assumed, what stands
+ * there and the clause that would agree with it. It reports only: nothing is moved or re-derived.
+ * Runs only where a room of the group was written with `clear`: one pass over the walls' segments
+ * to index them by line, then each such room's four edges read the pieces on their own line, every
+ * pass charged before it runs.
+ */
+function checkClearRooms(
+  rooms: readonly RRoom[],
+  excluded: ReadonlySet<string>,
+  derived: readonly RWall[],
+  authored: readonly TileWallSeg[],
+  tExt: number,
+  tInt: number,
+  ctx: ResolveCtx,
+): void {
+  if (!rooms.some((r) => clearInputOf(r) !== undefined)) return;
+  chargeSteps(rooms.length + authored.length);
+  for (const w of derived) chargeSteps(w.points.length + 1);
+  // The axis-parallel pieces by the line they lie on, so an edge reads only its own line's.
+  const byLine = new Map<string, EdgePiece[]>();
+  const put = (a: Point, b: Point, thickness: number, as?: string): void => {
+    const v = a.x === b.x;
+    if (!v && a.y !== b.y) return;
+    const key = v ? `v${a.x}` : `h${a.y}`;
+    const at = byLine.get(key) ?? [];
+    at.push(v ? [a.y, b.y, thickness, as] : [a.x, b.x, thickness, as]);
+    byLine.set(key, at);
+  };
+  for (const w of derived) for (const sg of segmentsOfWall(w)) put(sg.a, sg.b, w.thickness, w.category);
+  for (const sg of authored) put(sg.a, sg.b, sg.thickness ?? 0);
+  for (const r of rooms) {
+    const c = clearInputOf(r);
+    if (c === undefined || excluded.has(r.id)) continue;
+    const { x, y } = r.at;
+    const x1 = x + r.size.w;
+    const y1 = y + r.size.h;
+    const lines = {
+      left: [`v${x}`, y, y1],
+      right: [`v${x1}`, y, y1],
+      top: [`h${y}`, x, x1],
+      bottom: [`h${y1}`, x, x1],
+    } as const;
+    for (const edge of ROOM_EDGES) {
+      const [key, lo0, hi0] = lines[edge];
+      const lying = byLine.get(key) ?? [];
+      // One read of each piece on the line, and a sort of those on the edge.
+      chargeSteps(1 + 2 * lying.length);
+      const on = lying
+        .map((p) => [Math.max(lo0, Math.min(p[0], p[1])), Math.min(hi0, Math.max(p[0], p[1])), p] as const)
+        .filter((o) => o[1] > o[0])
+        .sort((p, q) => p[0] - q[0]);
+      let reach = lo0;
+      for (const o of on) if (o[0] <= reach) reach = Math.max(reach, o[1]);
+      const whole = reach >= hi0;
+      const took = c.edges[edge];
+      const found = [...new Set(on.map((o) => o[2][2]))];
+      if (whole && found.length === 1 && found[0] === took.thickness) continue;
+      // The other class's wall, whole, at the thickness a `faces` clause for that class would
+      // take (a pair's own thickness is not it): the one case such a clause settles.
+      const as = on[0]?.[2][3];
+      const flip =
+        whole &&
+        found.length === 1 &&
+        as !== undefined &&
+        as !== took.as &&
+        found[0] === (as === "exterior" ? tExt : tInt);
+      ctx.diag({
+        severity: "error",
+        code: "E_ROOM_CLEAR_EDGE",
+        message: `Room "${r.id}" has its clear size measured to ${took.as === "exterior" ? "the exterior wall" : "a partition"} of ${numStr(took.thickness)} mm on its ${edge} edge, but ${
+          found.length === 0
+            ? "no wall stands"
+            : `${whole ? "" : "part of it has no wall and "}the walls are ${found.map(numStr).join(" and ")} mm`
+        } there. Nothing was moved`,
+        span: took.span ?? c.span,
+        hints: [
+          flip
+            ? `Write \`faces ${edge} ${as}\`: the room's centreline size then changes by ${numStr(Math.abs(found[0]! - took.thickness) / 2)} mm, so a room placed beside it with \`at\` moves by as much.`
+            : BY_SIZE,
+        ],
+      });
+    }
+  }
+}
+
 /**
  * The statement's pair clauses, checked and evaluated in source order: each must name two
  * rectangular or rectilinear rooms of the derivation (`E_WALL_BETWEEN_ROOM`, on the name) and no
@@ -521,6 +658,7 @@ function resolvePairs(
     let ok = true;
     const word = c.kind === "open" ? "open between" : "between";
     for (const x of [c.a, c.b]) {
+      noteIdUse("room", x.id, x.span);
       // Refused already, on the room: the clause cannot act, and has nothing to add.
       if (broken.has(x.id)) {
         ok = false;

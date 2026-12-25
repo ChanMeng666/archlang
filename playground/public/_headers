@@ -14,7 +14,7 @@
 
 # Cloudflare revalidates every asset by default; Vercel marked fingerprinted files
 # immutable. Vite fingerprints everything under /assets/ (both entry bundles, the
-# CodeMirror and jspdf chunks, and all 46 font files), so those URLs can never
+# CodeMirror and pdfkit chunks, and all 46 font files), so those URLs can never
 # change identity: cache them for a year. The two HTML entries keep the
 # revalidating default, which is what makes a deploy visible immediately.
 /assets/*

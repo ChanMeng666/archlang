@@ -11,6 +11,7 @@ import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
+import { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS, LINT_CODE_CATEGORIES } from "../src/lint.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -31,6 +32,15 @@ export function renderErrorCodes(): string {
     "",
     `**${errors.length} errors** · **${warnings.length} warnings**`,
     "",
+    // The lint categories (ruling RM-D60, card AF11), from the rules' own declarations.
+    "A `lint()` warning also has a confidence category, declared by its rule. It says how far the",
+    "finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.",
+    "",
+    ...LINT_CATEGORIES.map((k) => {
+      const n = Object.values(LINT_CODE_CATEGORIES).filter((v) => v === k).length;
+      return `- **${k}** (${n}): ${LINT_CATEGORY_MEANINGS[k]}.`;
+    }),
+    "",
     "| Code | Severity | Summary |",
     "| --- | --- | --- |",
     // GitHub's anchor (`#e_acc_placement`), live where github.com renders this file; the site copy
@@ -48,6 +58,7 @@ export function renderErrorCodes(): string {
       "",
       `*${e.severity}* — ${e.message}`,
       "",
+      ...(LINT_CODE_CATEGORIES[c] === undefined ? [] : [`**Category.** ${LINT_CODE_CATEGORIES[c]}`, ""]),
       `**Cause.** ${e.cause}`,
       "",
       `**Fix.** ${e.fix}`,

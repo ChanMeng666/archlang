@@ -61,6 +61,7 @@ export const roomNotEquatorFacing: LintRule = {
   name: "room-not-equator-facing",
   family: "orientation",
   layer: "validity",
+  category: "pedantic",
   stage: "openings",
   codes: ["W_ROOM_NOT_EQUATOR_FACING"],
   check(ctx: LintContext): Diagnostic[] {

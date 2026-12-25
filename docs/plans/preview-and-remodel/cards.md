@@ -241,10 +241,10 @@ What the red-team rounds of #392–#398 left, each with its reproduction in the 
 
 ### J18 · Residue of batch 3 — `todo` · one PR per group; none blocks a release
 
-- **Interchange:** `dim radius` and `dim diameter` as radial DIMENSION types; a cased `opening` and an uncatalogued fixture as blocks; a dimension `text` holding `<>` or a backslash reads as markup in a CAD reader; `src/lint/rules/dims.ts` keeps its own tick; handles and an OBJECTS section for a stricter reader; a room labelled "Hall" flips `uses` to `entry` across a Plan JSON round trip; a piece's `hidden` or `floor` is not in `impact` or `diffPlans`, unchecked.
+- **Interchange:** `dim radius` and `dim diameter` as radial DIMENSION types; an uncatalogued fixture as a block (a cased `opening` is one since card RM4.2; the radial types stay as RM9.370 left them, written as rotated dimensions until a named recipient needs to edit one); a dimension `text` holding `<>` or a backslash reads as markup in a CAD reader; `src/lint/rules/dims.ts` keeps its own tick; handles and an OBJECTS section for a stricter reader; a room labelled "Hall" flips `uses` to `entry` across a Plan JSON round trip; a piece's `hidden` or `floor` is not in `impact` or `diffPlans`, unchecked.
 - **Sheet text:** `W_ANNOTATION_OVERLAP` can differ from an English twin's verdict, by design; a table key for each new word as it ships.
 - **Grid:** `keep stacked` refuses a wall, against D25, and a column, one word in `STACKED_KINDS`; GBNF accepts `at axis.2 from …`; `at axis.2 + 500` lands silently off the axis on a wall not starting at 0; the word "structural" in old text (`src/axes.ts`, the reference, `column`'s doc string).
-- **Gaps:** `hidden` is plan-wide, so one storey cannot hide alone; `finish --only sheet` on `scale hidden` writes a second `scale` line; a floor pattern does not turn under a `place`; PDF floors are a flat tint; a narrower `finish` route that adds only the sheet.
+- **Gaps:** `hidden` is plan-wide, so one storey cannot hide alone; `finish --only sheet` on `scale hidden` writes a second `scale` line; a floor pattern does not turn under a `place`; a narrower `finish` route that adds only the sheet.
 - **Left on #405:** L-shaped voids with a railing, `fence` and `outdoor` heights, `b/h` labels, a glass balustrade, a roof window, a bath with tub and shower from `finish`.
 
 ### Wave 6 (after the N10 read): G7 repair-convergence replay (the review rings of iteration N fading
