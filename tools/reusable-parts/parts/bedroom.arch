@@ -1,0 +1,27 @@
+# Bedroom, revision 1: a double bed, a wardrobe and two nightstands.
+# Source: tools/reusable-parts in the ArchLang repository. Made up for this sample.
+# Author: ArchLang maintainers. Licence: MIT.
+# Corrections and withdrawal: the repository's issue tracker.
+#
+#   import "parts/bedroom.arch": bedroom
+#   place bedroom(3650, 3100, 1600, true) as main at (x, y)
+#
+# `w` and `d` are clear sizes, between wall faces. (0,0) is the inner corner at the near wall's
+# left end. The bed's head is on the left wall. The door is in the near wall (y = 0), towards
+# its right end. `bw` is the bed's width: 1400, 1600 or 1800.
+# `stands` is optional content: false leaves both nightstands out.
+plan "Bedroom part" {
+  units mm
+
+  let STAND = 450
+
+  component bedroom(w, d, bw, stands) {
+    let head = (d - bw) / 2
+    furniture id=bed double_bed at (0, head) size 2000 x bw rotate 270
+    furniture id=wardrobe wardrobe at (w - 600, d - 1800) size 600x1800 rotate 90
+    if stands {
+      furniture id=near nightstand at (0, head - STAND) size 400 x STAND rotate 270
+      furniture id=far nightstand at (0, head + bw) size 400 x STAND rotate 270
+    }
+  }
+}

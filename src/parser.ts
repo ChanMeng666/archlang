@@ -3,7 +3,7 @@
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { recordIdSpan } from "./id-spans.js";
+import { recordIdSpan, recordRoofClause } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -76,7 +76,7 @@ import { idToken } from "./identity.js";
 import type { ElementDef, ParseCtx, Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
 import { floorClause, roomUsesExpected, roomUsesOutdoorHint } from "./elements/room.js";
-import { missingClause, readClauses, type TailClause } from "./clause-order.js";
+import { missingClause, readClauses, ROOF_CLAUSE_EXAMPLES, type TailClause } from "./clause-order.js";
 import {
   ATTRIBUTE_KEYWORDS,
   OUTDOOR_STEPS_WORDS,
@@ -2606,17 +2606,36 @@ class Parser {
   }
 
   private parseInstance(): InstanceNode {
+    const at = this.pos;
     const nameTok = this.eatIdent();
-    this.eat("lparen");
+    const from = this.eat("lparen").end;
+    let to = from;
     const args: Expr[] = [];
     while (!this.isType("rparen") && !this.isType("eof")) {
       args.push(parseExprPratt(this.ctx));
+      to = this.toks[this.pos - 1]!.end;
       if (this.isType("comma")) this.next();
       else break;
     }
     this.eat("rparen");
-    return { kind: "instance", id: "", name: nameTok.value, args, line: nameTok.line };
+    const node: InstanceNode = { kind: "instance", id: "", name: nameTok.value, args, line: nameTok.line };
+    // A clause takes one value, and the calls after it on the roof's line may each be another clause.
+    if (
+      args.length === 1 &&
+      (this.lead === "roof" || this.roofCallEnd === at) &&
+      this.toks[at - 1]?.line === nameTok.line &&
+      Object.hasOwn(ROOF_CLAUSE_EXAMPLES, nameTok.value)
+    ) {
+      const value = this.src.slice(from, to).trim();
+      // A value on two lines, or one that opens a parenthesis itself, would not read as the clause.
+      recordRoofClause(node, `${nameTok.value} ${/^\(|[\n\r]/.test(value) ? "<value>" : value}`);
+      this.roofCallEnd = this.pos;
+    }
+    return node;
   }
+
+  /** Where the last call given a roof clause ended, so that the next on its line is asked too. */
+  private roofCallEnd = -1;
 
   /** `NAME = <expr>` — reassign an existing binding. */
   private parseAssign(): AssignNode {
