@@ -22,7 +22,7 @@
  * name that moved is re-exported from here. `compile()` does not reach this module (card RM9.285).
  * The symmetry, syntax and stair roof readers each draw on one step meter across storeys.
  *
- * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `depends`, `placement`,
+ * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `depends`, `provenance`,
  * `clearances` and `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
  * facts' as {@link FactReaders}), and the playground's `describe` chunk, which never asks for any, serves
  * {@link describeWithoutClearHeights} without them, refusing those seven facts.
@@ -93,7 +93,7 @@ import type {
   StatementIndex,
 } from "./analyze/depends.js";
 import type { keepFacts } from "./analyze/keep-facts.js";
-import type { indexPlacement, placementFacts } from "./analyze/placement.js";
+import type { indexProvenance, provenanceFacts } from "./analyze/placement-written.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
 import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
@@ -187,13 +187,13 @@ export type {
 export type { SyntaxFacts, SyntaxRoom } from "./analyze/syntax.js";
 export type { DependsEntry, DependsFacts, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 export type {
-  DerivedWallPlacement,
-  InstancePlacement,
-  PlacementEntry,
-  PlacementFacts,
-  PlacementHint,
-  PlacementHow,
-} from "./analyze/placement.js";
+  DerivedWallProvenance,
+  InstanceProvenance,
+  ProvenanceEntry,
+  ProvenanceFacts,
+  ProvenanceHint,
+  ProvenanceHow,
+} from "./analyze/placement-written.js";
 export type {
   ApproachFact,
   ClearanceFacts,
@@ -297,7 +297,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
    * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
-   * `"placement"` adds {@link SceneSummary.placement}.
+   * `"provenance"` adds {@link SceneSummary.provenance}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -326,7 +326,7 @@ export const DESCRIBE_FACTS = [
   "stairs",
   "headroom",
   "woflv",
-  "placement",
+  "provenance",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -341,7 +341,7 @@ const HANDED_IN_FACTS = [
   "stairs",
   "headroom",
   "woflv",
-  "placement",
+  "provenance",
 ] as const satisfies readonly DescribeFact[];
 
 /** One of {@link HANDED_IN_FACTS}. */
@@ -363,8 +363,8 @@ export interface FactReaders {
     onBudget: typeof onDependsBudget;
     keeps: typeof keepFacts;
   };
-  /** The `placement` fact: the plan's statements as it reads them, and each storey's rows. */
-  placement: { index: typeof indexPlacement; storey: typeof placementFacts };
+  /** The `provenance` fact: the plan's statements as it reads them, and each storey's rows. */
+  provenance: { index: typeof indexProvenance; storey: typeof provenanceFacts };
   clearances: typeof clearanceFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
   stairSteps: typeof stairStepFacts;
@@ -1175,7 +1175,7 @@ export function describeWithAutoIds(
   const { ir, diagnostics, levels, plan } = resolved;
   const autoRoomIds = autoRoomIdsOf(ir);
   const statements =
-    readers && plan && (opts.facts?.includes("depends") || opts.facts?.includes("placement"))
+    readers && plan && (opts.facts?.includes("depends") || opts.facts?.includes("provenance"))
       ? readers.depends.index(plan, opts.plugins)
       : undefined;
   return {
@@ -1198,7 +1198,7 @@ export function summarizeResolved(
   plan?: PlanNode,
   quantities = quantityFacts,
   readers?: FactReaders,
-  /** The compiled source, read only by the `placement` fact (a hint's span). */
+  /** The compiled source, read only by the `provenance` fact (a hint's span). */
   source?: string,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
@@ -1264,12 +1264,12 @@ export function summarizeResolved(
   const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
   const dependsSpent: DependsSpent = { steps: 0 };
   const wantDepends = opts.facts?.includes("depends");
-  // AF17: the `placement` fact, on a budget of its own, last among the storey's analyses.
+  // AF17: the `provenance` fact, on a budget of its own, last among the storey's analyses.
   const placed =
-    readers && statements && plan && opts.facts?.includes("placement")
-      ? { index: readers.placement.index(plan, statements, source), spent: { steps: 0 } }
+    readers && statements && plan && opts.facts?.includes("provenance")
+      ? { index: readers.provenance.index(plan, statements, source), spent: { steps: 0 } }
       : undefined;
-  type OptionalFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "placement">;
+  type OptionalFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
   const analyses = (storey: ResolvedPlan, access: SceneSummary["access"], level?: number): OptionalFacts => {
     const result: OptionalFacts = {};
     if (symmetry && readers) {
@@ -1281,9 +1281,8 @@ export function summarizeResolved(
       const run = syntax(() => syntaxFacts(access));
       result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
-    if (readers && statements && wantDepends)
-      result.depends = readers.depends.storey(storey, statements, dependsSpent);
-    if (readers && placed) result.placement = readers.placement.storey(storey, placed.index, placed.spent, level);
+    if (readers && statements && wantDepends) result.depends = readers.depends.storey(storey, statements, dependsSpent);
+    if (readers && placed) result.provenance = readers.provenance.storey(storey, placed.index, placed.spent, level);
     return result;
   };
   let topFacts: OptionalFacts | undefined;
@@ -1305,7 +1304,8 @@ export function summarizeResolved(
             walks,
           );
           if (l.level === onlyLevel) onlyIndex = i;
-          const extra = onlyLevel === undefined || l.level === onlyLevel ? analyses(l.ir, facts.access, l.level) : undefined;
+          const extra =
+            onlyLevel === undefined || l.level === onlyLevel ? analyses(l.ir, facts.access, l.level) : undefined;
           topFacts ??= extra;
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts, ...extra };
         })

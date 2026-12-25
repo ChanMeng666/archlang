@@ -82,7 +82,7 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "stairs",
   "headroom",
   "woflv",
-  "placement",
+  "provenance",
 ];
 
 /** `describe --select k1,k2` and the MCP `describe` tool's `select` — keep the envelope plus the named keys, in the summary's own key

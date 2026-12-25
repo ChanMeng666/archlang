@@ -1208,10 +1208,10 @@ Without `--json` the human summary gains one line, e.g.
 `depends: 22 of 24 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
 (the two that do not: the living room, placed `at (0,0)`, and the `dim`, whose points are numbers).
 
-## Placement — how each position was written
+## Placement provenance — how each position was written
 
-`describe(src, { facts: ["placement"] })` — `archlang describe plan.arch --facts placement --json`
-— adds `placement`: for every element, the form its position was written in. `depends` lists
+`describe(src, { facts: ["provenance"] })` — `archlang describe plan.arch --facts provenance --json`
+— adds `provenance`: for every element, the form its position was written in. `depends` lists
 what a whole statement reads; this fact reads only what positions the element (never its size,
 thickness, label or height) and says which of five forms it is:
 
@@ -1239,7 +1239,7 @@ Where the statement stands is said beside it, each key present only when it appl
 |---|---|
 | `loops` | the `for` variables around the statement, outermost first (`while` for a `while` loop): the row repeats once per iteration |
 | `component` | the component whose body holds the statement |
-| `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `placement.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`) |
+| `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `provenance.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`) |
 | `file` | the imported file the statement is in |
 
 For `examples/relational.arch`:
@@ -1257,7 +1257,7 @@ and among the derived walls,
 
 ### Hints: a room a relation would place exactly
 
-`placement.hints[]`, present only when there is one, lists the rectangular rooms written
+`provenance.hints[]`, present only when there is one, lists the rectangular rooms written
 `at (x,y)` with two written numbers that stand exactly where `<dir> <room> align <edge>` with no
 gap would put them. For `examples/two-bed.arch`:
 
@@ -1271,16 +1271,16 @@ computes, to the bit: no tolerance, so a room one millimetre off gets none. Only
 plan's own source, outside any loop and any component, is hinted, and only against a rectangular
 room with a written id that was resolved before it, so a storey's hints can be applied one at a
 time or all together. Applied, the room lands on the same coordinates and the drawing does not
-move (every example's hints are applied in `test/describe-placement.test.ts`). `describe()` then
+move (every example's hints are applied in `test/describe-provenance.test.ts`). `describe()` then
 counts the room under `freedom.rooms.relational`, and the hint is gone. It is advice, not a
 warning: `lint` never reports it.
 
 The rows are charged to a step budget of the fact's own, shared by the storeys of a plan, one
 step per character of a list. A row that does not fit keeps its `id`, `kind` and `how`, lists
-nothing and says `omitted: "budget"`, as the storey's `placement.omitted` then does.
+nothing and says `omitted: "budget"`, as the storey's `provenance.omitted` then does.
 
 Without `--json` the human summary gains one line, e.g.
-`placement: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
+`provenance: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
 
 ## Clearances — what each clearance rule measured
 

@@ -103,16 +103,16 @@ Totals: 772 exports (253 values, 519 types), 481 flagged (75 values).
 | `KeepFact` | type | `test` |
 | `KeepRedundancy` | type | none |
 
-## `src/analyze/placement.ts`
+## `src/analyze/placement-written.ts`
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `DerivedWallPlacement` | type | none |
-| `InstancePlacement` | type | none |
-| `PlacementEntry` | type | `test` |
-| `PlacementFacts` | type | `test` |
-| `PlacementHint` | type | `test` |
-| `PlacementHow` | type | none |
+| `DerivedWallProvenance` | type | none |
+| `InstanceProvenance` | type | none |
+| `ProvenanceEntry` | type | `test` |
+| `ProvenanceFacts` | type | `test` |
+| `ProvenanceHint` | type | `test` |
+| `ProvenanceHow` | type | none |
 
 ## `src/analyze/quantities.ts`
 

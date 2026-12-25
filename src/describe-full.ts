@@ -1,6 +1,6 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `placement` facts and of the net floor
+ * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `provenance` facts and of the net floor
  * rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the playground's first use reaches it
@@ -10,7 +10,7 @@
 import { dependsFacts, indexStatements, onDependsBudget } from "./analyze/depends.js";
 import { headroomCaps, headroomFacts, measureHeadroom } from "./analyze/headroom.js";
 import { keepFacts } from "./analyze/keep-facts.js";
-import { indexPlacement, placementFacts } from "./analyze/placement.js";
+import { indexProvenance, provenanceFacts } from "./analyze/placement-written.js";
 import { stairUnderRoofFacts } from "./analyze/stair-headroom.js";
 import { symmetryFacts } from "./analyze/symmetry.js";
 import { woflvFacts } from "./analyze/woflv.js";
@@ -23,7 +23,7 @@ import { stairStepFacts } from "./lint/stair-step-facts.js";
 const READERS: FactReaders = {
   symmetry: symmetryFacts,
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
-  placement: { index: indexPlacement, storey: placementFacts },
+  provenance: { index: indexProvenance, storey: provenanceFacts },
   clearances: clearanceFacts,
   stairSteps: stairStepFacts,
   measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),

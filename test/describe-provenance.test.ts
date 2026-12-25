@@ -1,5 +1,5 @@
 /**
- * `describe --facts placement` (card AF17, ruling RM-D62): how each element's position was written.
+ * `describe --facts provenance` (card AF17, ruling RM-D62): how each element's position was written.
  *
  * Three laws beside the cases:
  *
@@ -18,9 +18,9 @@ import {
   compile,
   describe,
   lint,
-  type PlacementEntry,
-  type PlacementFacts,
-  type PlacementHint,
+  type ProvenanceEntry,
+  type ProvenanceFacts,
+  type ProvenanceHint,
 } from "../src/index.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { allStoreysDiagnosticsPayload } from "./helpers/byte-identity-payload.js";
@@ -30,12 +30,12 @@ import type { World } from "../src/world.js";
 
 const API = { compile, describe, lint };
 
-const placement = (src: string, world?: World): PlacementFacts => {
-  const s = describe(src, { facts: ["placement"], ...(world ? { world } : {}) });
+const placement = (src: string, world?: World): ProvenanceFacts => {
+  const s = describe(src, { facts: ["provenance"], ...(world ? { world } : {}) });
   expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
-  return s.placement!;
+  return s.provenance!;
 };
-const row = (p: PlacementFacts, id: string): PlacementEntry => {
+const row = (p: ProvenanceFacts, id: string): ProvenanceEntry => {
   const r = p.elements.find((e) => e.id === id);
   expect(r, `a row for ${id}`).toBeDefined();
   return r!;
@@ -71,7 +71,7 @@ const FORMS = `plan "Forms" {
   door at (2500, 4000) width 900
   furniture sofa in living anchor bottom-left inset g size 1800x800
   furniture bed at (w + 200, 9200) size 1500x2000
-  furniture counter against wall shell segment 0 offset 6000 size 600x600
+  furniture counter against wall shell segment 0 offset 6000 side right size 600x600
   dim (0,0)->(8000,0) offset 600
   column at (living.right, 2000) size 300x300
   strip right at (0, 20000) gap g height 3000 {
@@ -116,7 +116,7 @@ const NESTED = `plan "Nested" {
 }
 `;
 
-suite("describe --facts placement: how a position was written", () => {
+suite("describe --facts provenance: how a position was written", () => {
   const p = placement(FORMS);
 
   it("a room at two written numbers is literal, and says nothing else", () => {
@@ -228,30 +228,40 @@ suite("describe --facts placement: how a position was written", () => {
   });
 
   it("every element of the storey has exactly one row, sorted by id", () => {
-    const s = describe(FORMS, { facts: ["placement", "depends"] });
+    const s = describe(FORMS, { facts: ["provenance", "depends"] });
     expect(p.elements.map((e) => `${e.id} ${e.kind}`)).toEqual(s.depends!.elements.map((e) => `${e.id} ${e.kind}`));
     expect(p.derived_walls.map((w) => w.name)).toEqual(s.depends!.derived_walls.map((w) => w.name));
   });
 
   it("each storey reads its own `place`: the same instance name, written two ways", () => {
-    const s = describe(STOREYS, { facts: ["placement"] });
+    const s = describe(STOREYS, { facts: ["provenance"] });
     expect(s.ok).toBe(true);
     const [ground, first] = s.levels!;
-    expect(ground!.placement!.instances).toEqual([{ name: "wing", component: "pod", how: "literal", rotate: 0 }]);
-    expect(first!.placement!.instances).toEqual([
+    expect(ground!.provenance!.instances).toEqual([{ name: "wing", component: "pod", how: "literal", rotate: 0 }]);
+    expect(first!.provenance!.instances).toEqual([
       { name: "wing", component: "pod", how: "computed", params: ["off"], rotate: 90 },
     ]);
     // The top level repeats the lowest storey, as every fact does.
-    expect(s.placement).toEqual(ground!.placement);
-    expect(ground!.placement!.hints?.map((h) => h.id)).toEqual(["snug"]);
-    expect(first!.placement!.hints?.map((h) => h.id)).toEqual(["bed"]);
+    expect(s.provenance).toEqual(ground!.provenance);
+    expect(ground!.provenance!.hints?.map((h) => h.id)).toEqual(["snug"]);
+    expect(first!.provenance!.hints?.map((h) => h.id)).toEqual(["bed"]);
   });
 
   it("a nested instance: its origin is written in the outer component, under that loop", () => {
     const n = placement(NESTED);
+    // In the order and with the frame `describe().instances` gives: the inner one first, and its
+    // frame is the composed one (the outer `mirror x` carries it).
     expect(n.instances).toEqual([
+      {
+        name: "big.core",
+        component: "inner",
+        how: "computed",
+        params: ["step"],
+        rotate: 0,
+        mirror: "x",
+        loops: ["k"],
+      },
       { name: "big", component: "outer", how: "literal", rotate: 0, mirror: "x" },
-      { name: "big.core", component: "inner", how: "computed", params: ["step"], rotate: 0, loops: ["k"] },
     ]);
     expect(row(n, "big.core.r")).toEqual({
       id: "big.core.r",
@@ -275,13 +285,13 @@ suite("describe --facts placement: how a position was written", () => {
   });
 
   it("a plan that does not resolve has no fact, and the default summary never has the key", () => {
-    expect("placement" in describe("plan", { facts: ["placement"] })).toBe(false);
-    expect(JSON.stringify(describe(FORMS))).not.toContain('"placement"');
+    expect("provenance" in describe("plan", { facts: ["provenance"] })).toBe(false);
+    expect(JSON.stringify(describe(FORMS))).not.toContain('"provenance"');
   });
 });
 
 /** `src` with `hints` applied: each `at (x,y)` replaced by its clause, last span first. */
-function applied(src: string, hints: readonly PlacementHint[]): string {
+function applied(src: string, hints: readonly ProvenanceHint[]): string {
   let out = src;
   for (const h of [...hints].sort((a, b) => b.replaces[0] - a.replaces[0])) {
     out = out.slice(0, h.replaces[0]) + h.write + out.slice(h.replaces[1]);
@@ -297,16 +307,16 @@ function drawing(src: string, world: World | undefined): string {
 }
 
 /** Every storey's hints, lowest first, each once (the top level repeats the lowest storey). */
-function hintsOf(src: string, world: World | undefined): PlacementHint[] {
-  const s = describe(src, { facts: ["placement"], ...(world ? { world } : {}) });
+function hintsOf(src: string, world: World | undefined): ProvenanceHint[] {
+  const s = describe(src, { facts: ["provenance"], ...(world ? { world } : {}) });
   if (!s.ok) return [];
-  const storeys = s.levels ? s.levels.map((l) => l.placement) : [s.placement];
+  const storeys = s.levels ? s.levels.map((l) => l.provenance) : [s.provenance];
   return storeys.flatMap((f) => f?.hints ?? []);
 }
 
 const OWN: Readonly<Record<string, string>> = { FORMS, STOREYS, NESTED };
 
-suite("describe --facts placement: a hint is exact", () => {
+suite("describe --facts provenance: a hint is exact", () => {
   it("names the clause and the span of the `at (x,y)` it replaces", () => {
     const p = placement(FORMS);
     expect(p.hints).toEqual([
@@ -362,7 +372,7 @@ suite("describe --facts placement: a hint is exact", () => {
   ${extra}
 }
 `;
-  const hintFor = (src: string): PlacementHint[] => placement(src).hints ?? [];
+  const hintFor = (src: string): ProvenanceHint[] => placement(src).hints ?? [];
 
   it("no near miss: one millimetre off on either axis is no hint", () => {
     expect(hintFor(pair('room id=k at (5000,0) size 3000x4000 label "K"'))).toHaveLength(1);
@@ -430,27 +440,24 @@ suite("describe --facts placement: a hint is exact", () => {
   });
 });
 
-suite("describe --facts placement: bounded", () => {
-  it(
-    "a plan whose rows would print more than the step budget says so, and never prints them",
-    () => {
-      // One room per iteration, each naming 400 long names in a branch that is never evaluated.
-      const names = Array.from({ length: 400 }, (_, i) => `a_long_binding_name_number_${i}`);
-      const lets = names.map((n) => `  let ${n} = 1`).join("\n");
-      const src = `plan "Big" {\n  units mm\n${lets}\n  for i in 0..2000 {\n    room at (if i < 0 { ${names.join(" + ")} } else { i * 3000 }, 0) size 2000x2000\n  }\n}\n`;
-      const s = describe(src, { facts: ["placement"] });
-      expect(s.ok).toBe(true);
-      const p = s.placement!;
-      expect(p.omitted).toBe("budget");
-      expect(p.elements).toHaveLength(2000);
-      const cut = p.elements.filter((e) => e.omitted === "budget");
-      expect(cut.length).toBeGreaterThan(0);
-      for (const e of cut) expect(e.params).toBeUndefined();
-      // What was printed is within the budget: one step per character of a list.
-      expect(JSON.stringify(p).length).toBeLessThan(2 * MAX_EVAL_STEPS);
-    },
-    30_000,
-  );
+suite("describe --facts provenance: bounded", () => {
+  it("a plan whose rows would print more than the step budget says so, and never prints them", () => {
+    // One room per iteration, each naming 400 long names in a branch that is never evaluated
+    // (a flat list: an expression may nest 256 deep).
+    const names = Array.from({ length: 400 }, (_, i) => `a_long_binding_name_number_${i}`);
+    const lets = names.map((n) => `  let ${n} = 1`).join("\n");
+    const src = `plan "Big" {\n  units mm\n${lets}\n  for i in 0..2000 {\n    room at (if i < 0 { [${names.join(", ")}][0] } else { i * 3000 }, 0) size 2000x2000\n  }\n}\n`;
+    const s = describe(src, { facts: ["provenance"] });
+    expect(s.ok).toBe(true);
+    const p = s.provenance!;
+    expect(p.omitted).toBe("budget");
+    expect(p.elements).toHaveLength(2000);
+    const cut = p.elements.filter((e) => e.omitted === "budget");
+    expect(cut.length).toBeGreaterThan(0);
+    for (const e of cut) expect(e.params).toBeUndefined();
+    // What was printed is within the budget: one step per character of a list.
+    expect(JSON.stringify(p).length).toBeLessThan(2 * MAX_EVAL_STEPS);
+  }, 30_000);
 });
 
 /**
@@ -459,12 +466,12 @@ suite("describe --facts placement: bounded", () => {
  * here may move because it exists.
  */
 const PINS: Readonly<Record<string, string>> = {
-  FORMS: "71c8557741da1539b686b49a1deccf3f67474aa2721e5a87aa4ce99390575396",
+  FORMS: "0da74f12e46923fd035aace304e0806655af61bf6a4905dc994f8412f8b35ba5",
   STOREYS: "b975fa949346c0568e12267dc524ef3080a0b0c26bfad12a3c65d62992905ba8",
   NESTED: "e9e46aba6b5a5e5a83f8452563330c56e22363da1b0a54174fd4abc75bad795f",
 };
 
-suite("describe --facts placement: the default surface is byte-identical", () => {
+suite("describe --facts provenance: the default surface is byte-identical", () => {
   it.each(Object.keys(OWN))("%s", (name) => {
     expect(sha256(allStoreysDiagnosticsPayload(API, OWN[name]!))).toBe(PINS[name]);
   });
@@ -472,9 +479,10 @@ suite("describe --facts placement: the default surface is byte-identical", () =>
   it("asking for the fact only adds its key, on every storey", () => {
     for (const src of Object.values(OWN)) {
       const plain = describe(src);
-      const asked = describe(src, { facts: ["placement"] });
-      const { placement: _p, levels, ...rest } = asked;
-      const bare = { ...rest, ...(levels ? { levels: levels.map(({ placement: _l, ...l }) => l) } : {}) };
+      const asked = describe(src, { facts: ["provenance"] });
+      // In place, so the keys keep their order.
+      const drop = (o: object): object => Object.fromEntries(Object.entries(o).filter(([k]) => k !== "provenance"));
+      const bare = { ...drop(asked), ...(asked.levels ? { levels: asked.levels.map(drop) } : {}) };
       expect(JSON.stringify(bare)).toBe(JSON.stringify(plain));
     }
   });

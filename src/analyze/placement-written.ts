@@ -1,5 +1,5 @@
 /**
- * `describe --facts placement` (card AF17, ruling RM-D62): per element, how its position was
+ * `describe --facts provenance` (card AF17, ruling RM-D62): per element, how its position was
  * written. Opt-in; a summary that does not ask for it is unchanged by a byte.
  *
  * `depends` says what a statement READS, over all of its expressions. This fact reads only what
@@ -38,8 +38,8 @@
  * Read from the linked AST and the resolved IR, after the resolve and outside the evaluator: each
  * statement is read once (memoised), and every copy a row takes is charged, before it is made, to
  * a step meter of the fact's own (`MAX_EVAL_STEPS` for all storeys together), one step per
- * character JSON prints of it. A row that does not fit keeps its `id`, `kind` and `how`, lists
- * nothing and says `omitted: "budget"`, as the storey's fact then does. The hints are charged the
+ * character JSON prints of it. A row that does not fit keeps its `id`, `kind` and `how` (one row
+ * per element, always), lists nothing and says `omitted: "budget"`, as the storey's fact then does. The hints are charged the
  * same way, and the one pass over the source's tokens that finds their spans first.
  *
  * `--view` cannot reach it: `describe()` never sees a view, and nothing here reads one. Heights
@@ -71,10 +71,10 @@ import { listSteps, type StatementIndex } from "./depends.js";
 import { walkExprs } from "./statement-reads.js";
 
 /** How a position was written (the module header says what each means). */
-export type PlacementHow = "literal" | "computed" | "relative" | "derived" | "unknown";
+export type ProvenanceHow = "literal" | "computed" | "relative" | "derived" | "unknown";
 
 /** What the values of a position read; each list is present only when non-empty, sorted. */
-interface PlacementReads {
+interface ProvenanceReads {
   /** Bound names: a `let`, a parameter, a `for` variable, a user function. */
   params?: string[];
   /** Rooms whose datum is read (`r.right`, `from r.left`, `corner r.top`). */
@@ -84,10 +84,10 @@ interface PlacementReads {
 }
 
 /** One element's placement. */
-export interface PlacementEntry extends PlacementReads {
+export interface ProvenanceEntry extends ProvenanceReads {
   id: string;
   kind: string;
-  how: PlacementHow;
+  how: ProvenanceHow;
   /** `relative` and `derived`: the clause's word (`right-of`, `strip`, `between`, `around`, `on`,
    *  `against`, `in`, `radius`, `diameter`, `overhang`, `open-between`). */
   relation?: string;
@@ -116,7 +116,7 @@ export interface PlacementEntry extends PlacementReads {
 }
 
 /** One wall `walls from rooms` derived. */
-export interface DerivedWallPlacement {
+export interface DerivedWallProvenance {
   name: string;
   how: "derived";
   relation: "walls-from-rooms";
@@ -125,10 +125,12 @@ export interface DerivedWallPlacement {
   /** A partition: the two rooms it stands between. */
   to?: [string, string];
   instance?: string;
+  /** Its `ring`, `to` and `instance` were not made (the fact's step budget is spent). */
+  omitted?: "budget";
 }
 
 /** How one `place … as <name> at (x,y)` wrote its origin. */
-export interface InstancePlacement extends PlacementReads {
+export interface InstanceProvenance extends ProvenanceReads {
   name: string;
   component: string;
   /** `unknown` when its `place` statement is not found. */
@@ -140,7 +142,7 @@ export interface InstancePlacement extends PlacementReads {
 }
 
 /** A room written at numbers that stands exactly where a relation would put it. */
-export interface PlacementHint {
+export interface ProvenanceHint {
   id: string;
   relation: RelDir;
   to: string;
@@ -151,18 +153,19 @@ export interface PlacementHint {
   replaces: [number, number];
 }
 
-/** `describe().placement`: present only when requested (`facts: ["placement"]`). */
-export interface PlacementFacts {
+/** `describe().provenance`: present only when requested (`facts: ["provenance"]`). */
+export interface ProvenanceFacts {
   /** Present only when a row below has it, or the hints were not looked for. */
   omitted?: "budget";
   /** Every element of the storey but the `walls from rooms` statement itself, by id. */
-  elements: PlacementEntry[];
+  elements: ProvenanceEntry[];
   /** Every wall `walls from rooms` derived on the storey, by name. */
-  derived_walls: DerivedWallPlacement[];
-  /** The storey's placed instances, in source order; present only when there is one. */
-  instances?: InstancePlacement[];
+  derived_walls: DerivedWallProvenance[];
+  /** The storey's placed instances, in the order and with the frame `describe().instances` gives
+   *  them; present only when there is one. */
+  instances?: InstanceProvenance[];
   /** Present only when there is one, by room id. */
-  hints?: PlacementHint[];
+  hints?: ProvenanceHint[];
 }
 
 /** Where one statement stands in the source. */
@@ -185,7 +188,7 @@ interface PlaceSite {
 }
 
 /** The linked plan's statements as this fact reads them. */
-export interface PlacementIndex {
+export interface ProvenanceIndex {
   statements: StatementIndex;
   site(span: Span | undefined, file: string | undefined): Site | undefined;
   /** The `place` statements of an instance path on a storey, outermost first; a hole where one is
@@ -232,7 +235,8 @@ interface Parts {
   along?: string;
 }
 
-const pts = (out: Expr[], ...ps: Array<ExprPoint | undefined>): void => {
+const pts = (out: Expr[], ...ps: Array<ExprPoint | undefined>): void => ptList(out, ps);
+const ptList = (out: Expr[], ps: ReadonlyArray<ExprPoint | undefined>): void => {
   for (const p of ps) if (p) out.push(p.x, p.y);
 };
 
@@ -250,12 +254,14 @@ function partsOf(s: Statement): Parts | undefined {
           ...(s.rel.align !== undefined ? { align: s.rel.align } : {}),
         };
       }
-      pts(exprs, s.at, ...(s.polygon ?? []), s.circle?.c);
+      pts(exprs, s.at);
+      ptList(exprs, s.polygon ?? []);
+      pts(exprs, s.circle?.c);
       return { exprs };
     case "wall":
       if (s.relation?.kind === "between") return { exprs, relation: "between", to: [s.relation.a.id, s.relation.b.id] };
       if (s.relation) return { exprs, relation: "around", to: s.relation.rooms.map((r) => r.id) };
-      pts(exprs, ...s.points);
+      ptList(exprs, s.points);
       return { exprs };
     case "door":
     case "window":
@@ -317,7 +323,11 @@ function partsOf(s: Statement): Parts | undefined {
       exprs.push(s.offset);
       return { exprs };
     case "stair":
-      if (s.pieces) pts(exprs, ...s.pieces.map((p) => p.at));
+      if (s.pieces)
+        ptList(
+          exprs,
+          s.pieces.map((p) => p.at),
+        );
       else pts(exprs, s.at);
       return { exprs };
     case "roof":
@@ -325,7 +335,7 @@ function partsOf(s: Statement): Parts | undefined {
         if (s.overhang) exprs.push(s.overhang);
         return { exprs, relation: "overhang", to: [] };
       }
-      pts(exprs, ...s.polygon);
+      ptList(exprs, s.polygon);
       return { exprs };
     case "column":
     case "elevator":
@@ -335,11 +345,12 @@ function partsOf(s: Statement): Parts | undefined {
       return { exprs };
     case "void":
     case "outdoor":
-      pts(exprs, s.at, ...(s.polygon ?? []));
+      pts(exprs, s.at);
+      ptList(exprs, s.polygon ?? []);
       return { exprs };
     case "fence":
     case "route":
-      pts(exprs, ...s.points);
+      ptList(exprs, s.points);
       return { exprs };
     case "section":
       pts(exprs, s.from, s.to);
@@ -392,7 +403,7 @@ function writtenOf(parts: Parts | undefined): Written {
  * index of the same plan (which kinds are a plugin's). `source` is the compiled source, read only
  * to find a hint's span.
  */
-export function indexPlacement(plan: PlanNode, statements: StatementIndex, source?: string): PlacementIndex {
+export function indexProvenance(plan: PlanNode, statements: StatementIndex, source?: string): ProvenanceIndex {
   const sites = new Map<string, Site>();
   /** The `place` statements of the plan's own body by `<level>|<alias>`, and of each component. */
   const rootPlaces = new Map<string, PlaceSite>();
@@ -409,7 +420,8 @@ export function indexPlacement(plan: PlanNode, statements: StatementIndex, sourc
       const site: Site = { stmt: s, loops, ...(component ? { component } : {}), plain };
       if (s.span && !sites.has(key(s.span, file))) sites.set(key(s.span, file), site);
       if (s.kind === "walls")
-        for (const p of s.pairs ?? []) if (!sites.has(key(p.span, file))) sites.set(key(p.span, file), { ...site, pair: p });
+        for (const p of s.pairs ?? [])
+          if (!sites.has(key(p.span, file))) sites.set(key(p.span, file), { ...site, pair: p });
       if (s.kind === "strip")
         s.rooms.forEach((r, i) => {
           if (r.span && !sites.has(key(r.span, file))) sites.set(key(r.span, file), { ...site, strip: { node: s, i } });
@@ -418,7 +430,10 @@ export function indexPlacement(plan: PlanNode, statements: StatementIndex, sourc
         const at = { node: s, loops };
         if (component) {
           let m = compPlaces.get(component);
-          if (!m) compPlaces.set(component, (m = new Map()));
+          if (!m) {
+            m = new Map();
+            compPlaces.set(component, m);
+          }
           if (!m.has(s.alias)) m.set(s.alias, at);
         } else if (!rootPlaces.has(`${level ?? ""}|${s.alias}`)) rootPlaces.set(`${level ?? ""}|${s.alias}`, at);
       }
@@ -486,35 +501,35 @@ export function indexPlacement(plan: PlanNode, statements: StatementIndex, sourc
   };
 }
 
-/** What one plan's `placement` rows have been charged so far, over the storeys read. */
-export interface PlacementSpent {
+/** What one plan's `provenance` rows have been charged so far, over the storeys read. */
+export interface ProvenanceSpent {
   steps: number;
 }
 
-/** The `placement` fact of one storey (`level` is its number, when the plan has levels). `spent`
+/** The `provenance` fact of one storey (`level` is its number, when the plan has levels). `spent`
  *  is shared by the storeys of a plan, in level order. */
-export function placementFacts(
+export function provenanceFacts(
   ir: ResolvedPlan,
-  index: PlacementIndex,
-  spent: PlacementSpent = { steps: 0 },
+  index: ProvenanceIndex,
+  spent: ProvenanceSpent = { steps: 0 },
   level?: number,
-): PlacementFacts {
-  const run = withStepMeter(spent.steps, () => readPlacement(ir, index, level));
+): ProvenanceFacts {
+  const run = withStepMeter(spent.steps, () => readProvenance(ir, index, level));
   noteAnalysisSteps(run.used - spent.steps);
   spent.steps = run.used;
   return "value" in run ? run.value : { omitted: "budget", elements: [], derived_walls: [] };
 }
 
-/** What JSON prints of a row beside its lists: the keys and the punctuation, a bound. */
+/** What JSON prints of a hint beside its strings: the keys and the punctuation, a bound. */
 const ROW_CHARS = 160;
 
-const lists = (w: Written, prefix: (id: string) => string): PlacementReads => ({
+const lists = (w: Written, prefix: (id: string) => string): ProvenanceReads => ({
   ...(w.names.length > 0 ? { params: [...w.names] } : {}),
   ...(w.ids.length > 0 ? { on: w.ids.map(prefix) } : {}),
   ...(w.axes.length > 0 ? { axes: [...w.axes] } : {}),
 });
 
-function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | undefined): PlacementFacts {
+function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number | undefined): ProvenanceFacts {
   const { statements } = index;
   const derivedWall = new Set(ir.walls.filter((w) => w._derived).map((w) => w.id));
   let omitted = false;
@@ -523,7 +538,7 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
     omitted = true;
     return false;
   };
-  const elements: PlacementEntry[] = [];
+  const elements: ProvenanceEntry[] = [];
   /** The room each strip line made: a strip's rooms resolve in its own order. */
   const roomOfLine = new Map<StripNode, string[]>();
   for (const e of ir.elements as ResolvedElement[]) {
@@ -537,34 +552,36 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
       else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
     }
     const site = core ? index.site(e.span, e._file) : undefined;
-    const where = {
-      ...(hostWallId !== undefined ? { hostWallId } : {}),
-      ...(site && site.loops.length > 0 ? { loops: [...site.loops] } : {}),
-      ...(site?.component ? { component: site.component.name } : {}),
-      ...(e._instance !== undefined ? { instance: e._instance } : {}),
-      ...(e._file !== undefined ? { file: e._file } : {}),
-    };
-    const whereSteps =
-      ROW_CHARS +
-      e.id.length +
-      listSteps(site?.loops ?? []) +
-      listSteps([hostWallId ?? "", site?.component?.name ?? "", e._instance ?? "", e._file ?? ""]);
-    // Its identity is paid for like the rest; a row that cannot pay even that ends the storey's.
-    if (!tryChargeSteps(whereSteps)) {
-      omitted = true;
-      break;
-    }
-    const row = (how: PlacementHow, rest: Partial<PlacementEntry> = {}): void => {
+    // What stands beside its form is paid for like its lists. Its `id`, `kind` and `how` are not:
+    // one row per element, as the resolve already holds them.
+    const beside = [hostWallId, site?.component?.name, e._instance, e._file].filter((x) => x !== undefined);
+    const located = fits(listSteps(site?.loops ?? []) + listSteps(beside));
+    const where: Partial<ProvenanceEntry> = located
+      ? {
+          ...(hostWallId !== undefined ? { hostWallId } : {}),
+          ...(site && site.loops.length > 0 ? { loops: [...site.loops] } : {}),
+          ...(site?.component ? { component: site.component.name } : {}),
+          ...(e._instance !== undefined ? { instance: e._instance } : {}),
+          ...(e._file !== undefined ? { file: e._file } : {}),
+        }
+      : { omitted: "budget" };
+    const row = (how: ProvenanceHow, rest: Partial<ProvenanceEntry> = {}): void => {
       elements.push({ id: e.id, kind: e.kind, how, ...rest, ...where });
     };
     if (e.kind === "opening" && e._derived) {
       // An `open between` clause's opening: no statement of its own.
-      if (fits(listSteps(e._derived.between))) row("derived", { relation: "open-between", to: [...e._derived.between] });
+      if (fits(listSteps(e._derived.between)))
+        row("derived", { relation: "open-between", to: [...e._derived.between] });
       else row("derived", { relation: "open-between", omitted: "budget" });
       continue;
     }
     // The statement that wrote it: its own, or its `strip` line. A pair clause is no element's.
-    if (!site || site.pair || (site.stmt.kind === "strip" && !site.strip) || site.stmt.kind !== (site.strip ? "strip" : e.kind)) {
+    if (
+      !site ||
+      site.pair ||
+      (site.stmt.kind === "strip" && !site.strip) ||
+      site.stmt.kind !== (site.strip ? "strip" : e.kind)
+    ) {
       row("unknown");
       continue;
     }
@@ -582,7 +599,7 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
     to = to.filter((id) => !derivedWall.has(id));
     if (e.kind === "roof" && w.relation === "overhang" && hostWallId !== undefined && !derivedWall.has(hostWallId))
       to = [hostWallId];
-    const how: PlacementHow = w.relation !== undefined ? "relative" : w.literal ? "literal" : "computed";
+    const how: ProvenanceHow = w.relation !== undefined ? "relative" : w.literal ? "literal" : "computed";
     const instanceSteps = e._instance ? (w.ids.length + to.length) * (e._instance.length + 1) : 0;
     if (!fits(w.steps + listSteps(to) + instanceSteps)) {
       row(how, { ...(w.relation !== undefined ? { relation: w.relation } : {}), omitted: "budget" });
@@ -599,13 +616,16 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
     a.id < b.id ? -1 : a.id > b.id ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0;
   elements.sort(byId);
 
-  const derived_walls: DerivedWallPlacement[] = [];
+  const derived_walls: DerivedWallProvenance[] = [];
   for (const s of ir.elements) {
     if (s.kind !== "walls") continue;
     for (const w of (s as RWallsFromRooms)._derivedWalls) {
       if (w.status === "demolish") continue;
       const between = w._derived?.between;
-      if (!fits(ROW_CHARS + w.id.length + listSteps(between ?? []) + listSteps([s._instance ?? ""]))) break;
+      if (!fits(listSteps(between ?? []) + listSteps([s._instance ?? ""]))) {
+        derived_walls.push({ name: w.id, how: "derived", relation: "walls-from-rooms", omitted: "budget" });
+        continue;
+      }
       derived_walls.push({
         name: w.id,
         how: "derived",
@@ -618,14 +638,12 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
   }
   derived_walls.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
-  const instances: InstancePlacement[] = [];
+  const instances: InstanceProvenance[] = [];
   for (const i of ir.instances ?? []) {
     const chain = index.places(i.name, level);
     const at = chain[chain.length - 1];
     const base = { name: i.name, component: i.component };
     const frame = { rotate: i.rotate, ...(i.mirror ? { mirror: i.mirror } : {}) };
-    if (!fits(ROW_CHARS + i.name.length + i.component.length + listSteps(at?.loops ?? []))) break;
-    const loops = at && at.loops.length > 0 ? { loops: [...at.loops] } : {};
     if (!at) {
       instances.push({ ...base, how: "unknown", ...frame });
       continue;
@@ -635,10 +653,11 @@ function readPlacement(ir: ResolvedPlan, index: PlacementIndex, level: number | 
     const outer = i.name.slice(0, i.name.length - at.node.alias.length - 1);
     const prefix = (id: string): string => (outer ? `${outer}.${id}` : id);
     const how = w.literal ? "literal" : "computed";
-    if (!fits(w.steps + w.ids.length * (outer.length + 1))) {
-      instances.push({ ...base, how, ...frame, ...loops, omitted: "budget" });
+    if (!fits(w.steps + w.ids.length * (outer.length + 1) + listSteps(at.loops))) {
+      instances.push({ ...base, how, ...frame, omitted: "budget" });
       continue;
     }
+    const loops = at.loops.length > 0 ? { loops: [...at.loops] } : {};
     instances.push({ ...base, how, ...lists(w, prefix), ...frame, ...loops });
   }
 
@@ -695,7 +714,10 @@ function landsOn(dir: RelDir, align: number, room: RRoom, ref: RRoom): boolean {
 }
 
 /** The `at (x,y)` clause of a room statement starting at `start`, when it is two written numbers. */
-function atClause(tokens: { list: Token[]; at: ReadonlyMap<number, number> }, span: Span): [number, number] | undefined {
+function atClause(
+  tokens: { list: Token[]; at: ReadonlyMap<number, number> },
+  span: Span,
+): [number, number] | undefined {
   let i = tokens.at.get(span.start);
   const t = (k: number): Token | undefined => tokens.list[k];
   if (i === undefined || t(i)?.value !== "room") return undefined;
@@ -715,7 +737,7 @@ function atClause(tokens: { list: Token[]; at: ReadonlyMap<number, number> }, sp
 }
 
 /** The storey's hints: see the module header. One lookup per room, direction and alignment. */
-function hintsOf(ir: ResolvedPlan, index: PlacementIndex, fits: (steps: number) => boolean): PlacementHint[] {
+function hintsOf(ir: ResolvedPlan, index: ProvenanceIndex, fits: (steps: number) => boolean): ProvenanceHint[] {
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room" && !index.statements.plugin(e.kind));
   if (rooms.length < 2 || index.source === undefined || !fits(rooms.length)) return [];
   const order = new Map(rooms.map((r, i) => [r.id, i]));
@@ -755,8 +777,8 @@ function hintsOf(ir: ResolvedPlan, index: PlacementIndex, fits: (steps: number) 
         if (!held || far < held.reach) refs.set(k, { room: r, reach: far });
       }
   }
-  const hints: PlacementHint[] = [];
-  let tokens: ReturnType<PlacementIndex["tokens"]>;
+  const hints: ProvenanceHint[] = [];
+  let tokens: ReturnType<ProvenanceIndex["tokens"]>;
   for (const r of rooms) {
     if (!rectangle(r) || r._rel || r._file !== undefined) continue;
     const site = index.site(r.span, undefined);

@@ -18,7 +18,7 @@ import type { CirculationModel } from "../analyze/circulation.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
-import type { PlacementFacts } from "../analyze/placement.js";
+import type { ProvenanceFacts } from "../analyze/placement-written.js";
 import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
 import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
@@ -1139,9 +1139,9 @@ export interface SceneSummary {
    * room datums and axes it reads), a relation to another element, or derived; the loops, the
    * component and the placed instance around its statement; and the rooms written at numbers
    * that stand exactly where a relation would put them (`hints`). Card AF17.
-   * Present **only when requested** (`facts: ["placement"]`). See {@link PlacementFacts}.
+   * Present **only when requested** (`facts: ["provenance"]`). See {@link ProvenanceFacts}.
    */
-  placement?: PlacementFacts;
+  provenance?: ProvenanceFacts;
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear

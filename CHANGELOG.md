@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `archlang describe --facts placement` (`describe(src, { facts: ["placement"] })`) says how each element's position was written (card AF17): at written numbers, computed from names or room edges, relative to another element, or derived by `walls from rooms`; the `for` loop, the component and the placed instance around its statement; and how each `place` wrote its origin. Its `hints` list the rooms written `at (x,y)` that stand exactly where `right-of|left-of|below|above <room> align <edge>` would put them, with the clause to write and the span it replaces; applied, the drawing does not move. Opt-in: the default `describe()` is unchanged. `docs/analysis.md` § Placement has the fields.
+- `archlang describe --facts provenance` (`describe(src, { facts: ["provenance"] })`) says how each element's position was written (card AF17): at written numbers, computed from names or room edges, relative to another element, or derived by `walls from rooms`; the `for` loop, the component and the placed instance around its statement; and how each `place` wrote its origin. Its `hints` list the rooms written `at (x,y)` that stand exactly where `right-of|left-of|below|above <room> align <edge>` would put them, with the clause to write and the span it replaces; applied, the drawing does not move. Opt-in: the default `describe()` is unchanged. `docs/analysis.md` § Placement provenance has the fields.
 
 ### Changed
 
