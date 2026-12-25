@@ -87,7 +87,7 @@ export function windowSummaries(
       ...(w._corner?.with !== undefined ? { corner_with: w._corner.with } : {}),
       facing: toCompass(facingPage, northTurns),
       ...(northTurns !== 0 ? { facingPage } : {}),
-      ...(heights ? { sill: w.sill, head: w.head } : {}),
+      ...(heights ? { sill: w.sill, ...(w._sillAuthored ? {} : { sill_default: true as const }), head: w.head } : {}),
     };
   });
 }

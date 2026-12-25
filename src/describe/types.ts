@@ -217,7 +217,11 @@ export interface WindowSummary {
   /** Bottom of the glazing above this storey's floor, in mm. Present only when
    *  the plan authored a height clause somewhere — see {@link SceneSummary.heights}. */
   sill?: number;
-  /** Top of the glazing above this storey's floor, in mm. Same gating. */
+  /** `true` when the window's statement wrote no `sill`, so {@link WindowSummary.sill} is the
+   *  language's default and not the plan's word. Absent on a written sill, one equal to the default
+   *  included, and wherever `sill` is absent. */
+  sill_default?: true;
+  /** Top of the glazing above this storey's floor, in mm. Same gating as `sill`. */
   head?: number;
 }
 
