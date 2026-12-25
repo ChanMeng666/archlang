@@ -5275,16 +5275,22 @@ longer invisible to it, and it rewrites a placement **in the form you wrote it**
 | `at (x,y)` with literal coordinates | the `at` point |
 | `in <room> anchor <a> [flush] [inset N]` | the `inset`, minimally — in the wall-face frame when the placement is `flush` |
 | the same, when the move runs across the anchored axis | the whole placement becomes an absolute `at`, carrying the `rotate` the anchor had *derived* |
-| a statement with **more than one** resolved instance (a `for` body, a component used twice) | nothing — reported |
+| a statement with **more than one** resolved instance on one storey (a `for` body, a component used twice) | nothing — reported |
+| one that several storeys each draw once | the clause, when every one of those storeys needs the same edit; else nothing — reported with what each storey needs |
 | expression coordinates / an expression `inset` | nothing — reported (rewriting would discard your arithmetic) |
 | `against wall <id> …` | nothing — the wall is authoritative; reported |
 
-Anything in the last three rows is still *accounted for*: if a mover or orientation
+Anything repair leaves as written is still *accounted for*: if a mover or orientation
 pass flags it, the piece appears in `unresolved` with the fault **and** the reason it
 was left alone (naming the `for`/component and the resolved piece ids for a scripted
 statement) — so a scripted collision can never read as a clean run. Every entry, change
 or note, carries the statement's `span`. A wall-anchored fixture is also an
 *obstacle*: a movable piece placed after it is separated off it.
+
+Inside a component placed with `place … at (x,y) [rotate …] [mirror …]`, the `at`, `inset` and
+`rotate` it writes are the component's own coordinates, as you wrote them. The change log's
+positions and turns are the drawn plan's, where `describe` reports the piece under the same full id
+(`west.bed`), and the `reason` says so when the two differ.
 
 **Where two walls are equally good, it chooses by one stated order** and says which key
 decided in the change's `reason` ([ADR 0006](adr/0006-solver-as-explicit-transform.md), addendum).
