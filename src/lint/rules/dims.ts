@@ -90,9 +90,9 @@ export const dimInside: LintRule = {
       // ({@link reportKey}): each `place`d instance of the statement answers for itself.
       const key = reportKey(dm);
       if (seen.has(key)) continue;
-      // Asked of the MIDPOINT of the offset line, not the endpoints: a dimension
-      // legitimately runs corner to corner, so its endpoints sit ON the box edges —
-      // where the line ended up is what the midpoint answers. (`dimReadsInside`.)
+      // Asked of the MIDDLE and the quarter points of the offset line, not the endpoints: a
+      // dimension legitimately runs corner to corner, so its endpoints sit ON the box edges.
+      // (`dimReadsInside`.)
       if (!dimReadsInside(dm, building)) continue;
       seen.add(key);
       // The swap mirrors the line ACROSS the measured segment, so it only reaches the
@@ -121,7 +121,8 @@ export const dimInside: LintRule = {
 
 /**
  * Is a point on a room's floor or in a wall's body? Read off the shapes, through an index of their
- * boxes built at the first question: each dimension asks at most three times, and reads the rooms and
+ * boxes built at the first question: each dimension asks at most nine times (three
+ * points of its line, of the swapped one for the hint, and of that for the fix), and reads the rooms and
  * walls whose boxes hold its point.
  */
 function floorOrWall(ctx: LintContext): (p: Point) => boolean {

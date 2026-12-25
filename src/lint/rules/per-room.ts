@@ -124,7 +124,7 @@ const OTHER_LIGHT = new WeakMap<LintContext["roomRects"], OtherLight>();
 export function otherLightOf(ctx: LintContext): OtherLight {
   let light = OTHER_LIGHT.get(ctx.roomRects);
   if (light === undefined) {
-    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm);
+    light = otherLight(ctx.ir, ctx.rooms, ctx.roomRects, ctx.rules.tolMm, ctx.building.roofLit);
     OTHER_LIGHT.set(ctx.roomRects, light);
   }
   return light;
@@ -140,7 +140,7 @@ export function otherLightOf(ctx: LintContext): OtherLight {
 export function roomHasWindow(ctx: LintContext, r: RRoom): boolean {
   return (
     ctx.windows.some((win) => windowServesRoom(win, r.id, ctx.roomRects, ctx.rules.tolMm, ctx.wallSegs)) ||
-    litOtherwise(otherLightOf(ctx), r.id, ctx.roomRects.get(r.id)!)
+    litOtherwise(otherLightOf(ctx), r.id)
   );
 }
 

@@ -73,3 +73,60 @@ room id=b at (9000,0) size 3000x6000 uses living`;
     expect(inside(`${two}\ndim (3500,2000)->(8500,2000) offset 300`)).toEqual([]);
   });
 });
+
+describe.each(TURNS)("a U-shaped house, %s", (_name, turn) => {
+  const U: readonly P[] = [
+    [0, 0],
+    [12000, 0],
+    [12000, 9000],
+    [9000, 9000],
+    [9000, 3000],
+    [3000, 3000],
+    [3000, 9000],
+    [0, 9000],
+  ];
+  const at = ([x, y]: P): string => {
+    const [a, b] = turn(x, y);
+    return pt([a + 0, b + 0]);
+  };
+  const [[xx, xy], [yx, yy]] = [turn(1, 0), turn(0, 1)];
+  const [from, to]: P[] =
+    xx * yy - xy * yx < 0
+      ? [
+          [12000, 9000],
+          [0, 9000],
+        ]
+      : [
+          [0, 9000],
+          [12000, 9000],
+        ];
+  const house = (d: string): string =>
+    `room id=l polygon ${U.map(at).join(" ")} uses living\nwalls from rooms exterior 300 partition 100\n${d}`;
+
+  it("a line from wing to wing crosses both floors, though its middle is in the court", () => {
+    const ds = inside(house(`dim ${at(from!)}->${at(to!)} offset -3000`));
+    expect(ds).toHaveLength(1);
+    // The other side of it is outside, so the swap is offered.
+    expect(ds[0]!.fixes).toHaveLength(1);
+    expect(inside(house(`dim ${at(from!)}->${at(to!)} offset 3000`))).toEqual([]);
+  });
+  it("one that measures the court alone is outside", () => {
+    const [a, b]: P[] =
+      from![0] === 0
+        ? [
+            [3200, 9000],
+            [8800, 9000],
+          ]
+        : [
+            [8800, 9000],
+            [3200, 9000],
+          ];
+    expect(inside(house(`dim ${at(a!)}->${at(b!)} offset -3000`))).toEqual([]);
+  });
+  it("no swap where the line would cross the wings on its other side too", () => {
+    const ds = inside(house(`dim ${at([from![0], 6000])}->${at([to![0], 6000])} offset 1000`));
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.fixes ?? []).toEqual([]);
+    expect(ds[0]!.hints?.[0]).toContain("runs THROUGH the building");
+  });
+});

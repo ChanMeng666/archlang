@@ -23,8 +23,9 @@
  * above the cut plane, skipped by the label placer. It has no hand. Its sill and head are the
  * plane's height at its lower and upper edge, `z(at) ∓ (length / 2) · sin(pitch)`, reported by
  * `describe().roof_windows[]` behind the heights gate a door's `head` uses. It moves no clear
- * height: the window lies in the exterior plane and the lining is read as before. No lint rule
- * reads it yet, and no `schedule openings` row (later cards).
+ * height: the window lies in the exterior plane and the lining is read as before. The daylight rules
+ * count it as a window of the room under it (`src/analyze/daylight.ts`); it has no
+ * `schedule openings` row.
  *
  * `at` and `width` snap to the plan's `grid`, as a window's do; `length` is measured up the slope, not in
  * plan, so it stays as written.

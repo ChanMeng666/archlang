@@ -58,6 +58,14 @@ export interface BuildingContext {
    */
   arrivalRooms: readonly string[];
   /**
+   * On a storey with a way in of its own, the rooms a shaft lands in from a reachable storey: starts of
+   * the walk beside its doors, where {@link BuildingContext.arrivalRooms} is empty. Absent for none.
+   */
+  landedRooms?: readonly string[];
+  /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.
+   *  Absent on a single-storey plan, which reads its own. */
+  roofLit?: ReadonlySet<string>;
+  /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or
    * unreached storey). A storey with no front door is walked from their landings, so the

@@ -3401,6 +3401,12 @@ the window where [one roof replaces another](#status-in-a-remodel).
 When the plan writes `legend`, a plan with a drawn roof window gains one row, its swatch the
 dashed line; the row's words are the `sheet text` key `roof_window`.
 
+For a room lit through a pitched roof, write a `roof_window` with its centre over the room: the
+daylight checks ([`W_BEDROOM_NO_WINDOW`](error-codes.md#w_bedroom_no_window),
+[`W_HABITABLE_NO_WINDOW`](error-codes.md#w_habitable_no_window)) count it as a window of the room it
+lights, which is on the highest storey that has a room there under the roof, whichever storey writes the
+roof. A roof light in a flat roof has no statement.
+
 ```arch
 plan "Attic window" {
   units mm

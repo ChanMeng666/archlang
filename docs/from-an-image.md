@@ -111,6 +111,9 @@ that no wall stands on; say which one you quote.
   nearest straight wall first and refined once the rooms are right.
 - Ask for what it could not read, not for a guess. A door that is not visible in the image should be
   a question to you, not an invented opening.
+- A window in a pitched roof is a `roof_window` under a `roof` with a written `pitch`; `lint` then
+  counts the room under it as lit. A roof light in a flat roof cannot be written yet, so accept
+  `W_HABITABLE_NO_WINDOW` there.
 - When the source and the image disagree, change one number at a time and run `archlang impact` to see
   what moved; see the next page.
 

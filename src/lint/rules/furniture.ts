@@ -25,6 +25,7 @@ import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { type ColumnPart, intoColumn } from "../../analyze/column-parts.js";
 import { chargeSteps, elementSite } from "../../expr.js";
+import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
 import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
@@ -628,12 +629,29 @@ export const furnitureWallCollision: LintRule = {
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
 const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
-/** Build the index once, only for a storey with an offset search. */
-function offsetSearch(ctx: LintContext) {
+/** The placement checks of one rule's hints on a storey, each paid from the step meter: the slides of
+ *  `./clearances.ts` too. Build the index once, only for a storey with a search. */
+export function offsetSearch(ctx: LintContext) {
   let index: ReturnType<typeof nearbyFurniture> | undefined;
   const nearby: ReturnType<typeof nearbyFurniture> = (box) => {
     index ??= nearbyFurniture(ctx.furniture);
     return index(box);
+  };
+  // The windows a moved piece could stand against: each read as its span and the band about its wall,
+  // turned any way. Without them each check would clip the piece to every window of the storey.
+  let glass: ((box: GridBox) => number[]) | undefined;
+  const windowsBy = ({ x, y, w, h }: BBox): LintContext["windows"] => {
+    if (glass === undefined) {
+      chargeSteps(ctx.windows.length);
+      glass = costedOverlapIndex(
+        ctx.windows.map((o) => {
+          const r = Math.hypot(o.width / 2, ctx.rules.fixtureWallTolMm) + VERTEX_EPS;
+          return { minX: o.at.x - r, minY: o.at.y - r, maxX: o.at.x + r, maxY: o.at.y + r };
+        }),
+        chargeFixtureReads,
+      );
+    }
+    return glass({ minX: x, minY: y, maxX: x + w, maxY: y + h }).map((i) => ctx.windows[i]!);
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
   const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
@@ -657,7 +675,8 @@ function offsetSearch(ctx: LintContext) {
       box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
     }
     const furniture = nearby(box);
-    return placementClear({ ...ctx, furniture, payPlacement: chargeSteps }, moved, f.category, f.rotate ?? 0, f);
+    const near = { ...ctx, furniture, windows: windowsBy(moved), payPlacement: chargeSteps };
+    return placementClear(near, moved, f.category, f.rotate ?? 0, f);
   };
   return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
 }

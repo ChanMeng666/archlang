@@ -383,12 +383,19 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
       b === undefined
         ? OUTSIDE
         : b.grounded
-          ? { ...OUTSIDE, ontoRoof, notWayIn: ground?.notWayIn(l.level) }
+          ? {
+              ...OUTSIDE,
+              arrivals: b.landedRooms ?? [],
+              ontoRoof,
+              notWayIn: ground?.notWayIn(l.level),
+              roofLit: b.roofLit,
+            }
           : {
               from: arrivals.length > 0 ? "arrivals" : "nowhere",
               arrivals,
               exteriorOk: !anyGrounded && l === levels[0],
               ontoRoof,
+              roofLit: b.roofLit,
             };
     const insertAt = closes.get(l.level);
     return suggestStorey(l.ir, view).map((x) => ({
@@ -404,12 +411,16 @@ export function suggestResolved(source: string, { ir, levels, plan }: ReturnType
  *  whether a door to the outside may be offered there. */
 interface StoreyView {
   from: "outside" | "arrivals" | "nowhere";
+  /** The rooms shafts land in: the only starts of a storey walked from `"arrivals"`, more starts beside
+   *  its doors on one walked from the `"outside"`. */
   arrivals: readonly string[];
   exteriorOk: boolean;
   /** Would a door at this place open over a lower storey's footprint? Never offered there. */
   ontoRoof?: (c: Pick<RDoor, "host" | "at">) => boolean;
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10). */
   notWayIn?: ReadonlyMap<string, number>;
+  /** The storey's rooms a roof window lights, as `lint` reads them ({@link otherLight}). */
+  roofLit?: ReadonlySet<string>;
 }
 const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 
@@ -434,7 +445,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   if (rooms.length === 0 || walls.length === 0) return [];
 
   const tol = DEFAULT_TOL;
-  const light = otherLight(ir, rooms, new Map(rooms.map((r) => [r.id, roomBox(r)])), tol);
+  const light = otherLight(ir, rooms, new Map(rooms.map((r) => [r.id, roomBox(r)])), tol, view.roofLit);
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
@@ -442,7 +453,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
   const fromArrivals = view.from === "arrivals";
-  const seeds = fromArrivals ? { extraSources: view.arrivals, exterior: false } : {};
+  const seeds = { extraSources: view.arrivals, exterior: !fromArrivals };
   // Walked from the outside, a door over a lower storey's footprint that is no way in (RM9.10) is
   // no start, as `lint` walks it.
   const notWayIn = view.notWayIn ?? new Set<string>();
@@ -460,7 +471,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
           access.edges,
         );
   const reachable =
-    fromArrivals || notWayIn.size > 0
+    view.arrivals.length > 0 || notWayIn.size > 0
       ? reachFrom(graph, seeds)
       : new Set(access.rooms.filter((r) => r.reachable).map((r) => r.id));
   // What a new door gives access THROUGH (PS0.6): a neighbour reached only by passing a bedroom
@@ -636,7 +647,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
       }
       return false;
     });
-    if (isBedroom(room) && !hasWindow && !litOtherwise(light, room.id, rect)) {
+    if (isBedroom(room) && !hasWindow && !litOtherwise(light, room.id)) {
       const raw: RawCandidate[] = [];
       for (const e of edgesOf(rect)) {
         const host = hostWallForEdge(e, walls, tol);

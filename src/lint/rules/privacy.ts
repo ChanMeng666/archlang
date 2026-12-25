@@ -511,9 +511,10 @@ export const roomViaPrivate: LintRule = {
     // started from.
     const exterior = f.arrivals.length === 0;
     const walk = f.g;
-    const reachAll = reachFrom(walk, { extraSources: f.arrivals, exterior });
+    const extraSources = [...f.arrivals, ...(ctx.building.landedRooms ?? [])];
+    const reachAll = reachFrom(walk, { extraSources, exterior });
     const reachNoBed = reachFrom(walk, {
-      extraSources: f.arrivals,
+      extraSources,
       exterior,
       avoid: (id) => {
         const r = f.byId.get(id);

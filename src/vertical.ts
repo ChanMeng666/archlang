@@ -507,6 +507,12 @@ export interface VerticalReach {
    * joins in after another has reached the storey).
    */
   landed?: Map<number, ReadonlySet<string>>;
+  /**
+   * With a room reach, per GROUNDED level: the rooms live shafts land in, which {@link arrivalRooms}
+   * leaves out. Its doors stay a way in; these are further ones (a cellar store reached by the stair
+   * down from the hall alone, beside a garage with its own door). Source order of first arrival.
+   */
+  landedRooms?: Map<number, string[]>;
 }
 
 /**
@@ -550,8 +556,13 @@ export function verticalReach(
   grounded: (level: number) => boolean,
   roomReach?: StoreyRoomReach,
 ): VerticalReach {
-  const { reachable, arrivalRooms, landed } = reachOver(levels, verticalConnections(levels), grounded, roomReach);
-  return { reachable, arrivalRooms, ...(landed ? { landed } : {}) };
+  const { reachable, arrivalRooms, landed, landedRooms } = reachOver(
+    levels,
+    verticalConnections(levels),
+    grounded,
+    roomReach,
+  );
+  return { reachable, arrivalRooms, ...(landed ? { landed } : {}), ...(landedRooms ? { landedRooms } : {}) };
 }
 
 /** Note that shaft `id` carried someone to a stop on `level`. */
@@ -742,7 +753,8 @@ function roomAwareReach(
     }
     if (!grew) break;
   }
-  return { reachable, arrivalRooms, landed, active };
+  const landedRooms = new Map([...seedRooms].filter(([level]) => grounded(level)));
+  return { reachable, arrivalRooms, landed, landedRooms, active };
 }
 
 /**

@@ -112,7 +112,8 @@ const openAir = (room: RoomName, context?: "headroom"): boolean =>
 /** Does the room read as open to the sky (a terrace, a yard)? */
 export const isOpenAir = (room: RoomName): boolean => openAir(room);
 
-/** Only the overlay checks a winter garden for a missing lining. */
+/** As {@link isOpenAir}, but a winter garden, which can have a roof, is not: the overlay checks it for a
+ *  missing lining, and a glazed door onto it opens onto a room (`daylight.ts`). */
 export const isOpenAirForHeadroom = (room: RoomName): boolean => openAir(room, "headroom");
 
 /** Does the room read as a bedroom? */

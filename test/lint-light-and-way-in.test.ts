@@ -47,7 +47,7 @@ door ${door} on liv.${edge} at center width 2400`;
     expect(codes(room("living", "sliding"))).toContain("W_HABITABLE_NO_WINDOW");
     expect(codes(room("bedroom", "sliding"))).toContain("W_BEDROOM_NO_WINDOW");
   });
-  it("a glazed door to another room does not; one to a terrace does", () => {
+  it("a glazed door to another room does not; one to a terrace does, one to a winter garden does not", () => {
     const beside = (other: string, front: string): string => `
 room id=liv at (0,0) size 5000x4000 uses living
 room id=o right-of liv size 2000x4000 ${other}
@@ -56,6 +56,8 @@ door on ${front} at center width 900 swing in
 door glazed_sliding between liv and o at center width 1800`;
     expect(codes(beside("uses hall", "o.right"))).toContain("W_HABITABLE_NO_WINDOW");
     expect(codes(beside('label "Terrace"', "liv.left"))).not.toContain("W_HABITABLE_NO_WINDOW");
+    // A winter garden has walls and a roof: with no window of its own it lets no light through.
+    expect(codes(beside('label "Winter garden"', "liv.left"))).toContain("W_HABITABLE_NO_WINDOW");
   });
   it("`suggest` offers no window to a bedroom that has one", () => {
     const kinds = (door: string): string[] =>
@@ -114,10 +116,48 @@ ${windows}`;
   it("one a phase demolishes does not", () => {
     expect(dark(`${over(2200)}\n${over(6800, "status demolish")}`)).toEqual(["W_BEDROOM_NO_WINDOW"]);
   });
-  it("the hint no longer calls a roof light something the plan cannot draw", () => {
-    const hints = lint(`plan "P" {\n  units mm\n${attic("")}\n}`).flatMap((d) => d.hints ?? []);
-    expect(hints.join("\n")).toContain("(a light well)");
-    expect(hints.join("\n")).not.toContain("roof light");
+});
+
+describe("a roof written on the storey under the loft", () => {
+  /** A living room under a loft, both under the roof the LOWER storey writes. */
+  const house = (h: number, loft: string, window: string): string => `plan "P" {
+units mm
+level 0 "G" height ${h} {
+wall id=shell exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+room id=liv at (0,0) size 9000x7000 label "Living" uses living
+door on liv.bottom at 1000 from start width 1000 swing into liv
+roof overhang 500 ridge x pitch 35 eaves 2700 ceiling 2500
+${window}
+}
+level 1 "L" height 2500 {
+wall id=shell2 exterior thickness 300 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+${loft}
+}
+}`;
+  const LOFT = `room id=bed at (0,0) size 4500x7000 label "Bedroom" uses bedroom
+room id=box at (4500,0) size 4500x7000 label "Office" uses office`;
+  const over = (x: number): string => `roof_window at (${x},2200) width 1140 length 1180`;
+  const dark = (src: string): string[] =>
+    lint(src).flatMap((d) => (d.code?.endsWith("_NO_WINDOW") ? [`${d.level} ${d.code}`] : []));
+  const offered = (src: string): string[] =>
+    suggestTopology(src).flatMap((s) => (s.code.endsWith("_NO_WINDOW") ? [`${s.level} ${s.code}`] : []));
+
+  it("its window lights the loft room under it, not the storey that writes it", () => {
+    expect(dark(house(2700, LOFT, over(2200)))).toEqual(["0 W_HABITABLE_NO_WINDOW"]);
+    expect(offered(house(2700, LOFT, over(2200)))).toEqual([]);
+  });
+  it("over another room of the loft it lights that one alone; with none, neither is lit", () => {
+    const both = ["0 W_HABITABLE_NO_WINDOW", "1 W_BEDROOM_NO_WINDOW"];
+    expect(dark(house(2700, LOFT, over(6800)))).toEqual(both);
+    expect(dark(house(2700, LOFT, ""))).toEqual(both);
+    expect(offered(house(2700, LOFT, over(6800)))).toEqual(["1 W_BEDROOM_NO_WINDOW"]);
+  });
+  it("where the loft has no floor under it, the room below is lit", () => {
+    const half = LOFT.split("\n")[1]!;
+    expect(dark(house(2700, half, over(2200)))).toEqual([]);
+  });
+  it("a loft whose floor is above the roof there is not lit through it", () => {
+    expect(dark(house(6000, LOFT, over(2200)))).toEqual(["1 W_BEDROOM_NO_WINDOW"]);
   });
 });
 
@@ -174,5 +214,43 @@ describe("W_ROOM_DISCONNECTED: a stair or a lift that stops on another storey is
     ).filter((d) => d.code === "W_ROOM_DISCONNECTED");
     expect(ds.map((d) => d.message)).toHaveLength(1);
     expect(ds[0]!.message).toContain("store");
+  });
+});
+
+describe("a storey with its own door from the ground, and a room only the stair reaches", () => {
+  /** A garage with its own door beside a store reached by the stair down from the hall alone. */
+  const house = (toHall: string): string => `plan "P" {
+units mm
+level -1 "C" height 2800 {
+room id=g at (0,0) size 6000x5000 uses garage
+room id=st at (6000,0) size 3000x5000 uses storage
+${WALLS}
+door sliding on g.bottom at center width 2400
+stair id=s at (7000,600) size 1000x3000 dir up
+}
+level 0 "G" height 2800 {
+room id=liv at (0,0) size 6000x5000 uses living
+room id=h at (6000,0) size 3000x5000 uses hall
+${WALLS}
+door on liv.bottom at 1000 from start width 900 swing into liv
+${toHall}
+window on liv.left width 1800
+void at (7000,600) size 1000x3000
+stair id=s at (7000,600) size 1000x3000 dir down
+}
+}`;
+  const DOOR = "door between liv and h at 4400 from start width 900 swing into liv";
+  const cutOff = (src: string): string[] =>
+    lint(src).flatMap((d) => (/UNREACHABLE|DISCONNECTED/.test(d.code ?? "") ? [`${d.level} ${d.code}`] : []));
+  const offered = (src: string): string[] =>
+    suggestTopology(src).flatMap((s) => (s.code === "W_ROOM_UNREACHABLE" ? [`${s.level} ${s.roomId}`] : []));
+
+  it("the store is reached down the stair", () => {
+    expect(cutOff(house(DOOR))).toEqual([]);
+    expect(offered(house(DOOR))).toEqual([]);
+  });
+  it("a stair from a hall nobody can enter reaches nothing", () => {
+    expect(cutOff(house(""))).toEqual(["-1 W_ROOM_UNREACHABLE", "0 W_ROOM_UNREACHABLE"]);
+    expect(offered(house(""))).toEqual(["-1 st", "0 h"]);
   });
 });
