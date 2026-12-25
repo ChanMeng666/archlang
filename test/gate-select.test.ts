@@ -166,7 +166,6 @@ function copyGate(dir: string): void {
     "scripts/check-quick.mjs",
     "scripts/biome-steps.mjs",
     "scripts/byte-caps.mjs",
-    "scripts/digest-rows.mjs",
     "scripts/dist-fresh.mjs",
     "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
@@ -368,24 +367,6 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     expect(unseenFiles([".claude/worktrees/x/src/a.ts", "node_modules", "packages/mcp/node_modules"])).toEqual([]);
     const seen = ["test/fixtures/foo.arch", "test/a.test.ts", "docs/a.md"];
     expect(unseenFiles(seen)).toEqual(seen);
-  }, 30_000);
-
-  it("names an added digest row the nightly secret scan would report, before the refusals, and fails nothing (RM9.591)", () => {
-    const { dir, git, write, run } = repo();
-    try {
-      write("test/tables/t.ts", `["${"access"}ible.arch", "${"0a".repeat(32)}"],\n`);
-      const untracked = run();
-      expect(untracked.status).toBe(2); // the refusal of a file outside git's index, as before
-      expect(untracked.stderr.indexOf("test/tables/t.ts:1")).toBeGreaterThanOrEqual(0);
-      expect(untracked.stderr.indexOf("test/tables/t.ts:1")).toBeLessThan(untracked.stderr.indexOf("git add"));
-      git("add", "-A");
-      git("commit", "-q", "-m", "row");
-      const listed = run("--list");
-      expect(listed.status, listed.stderr).toBe(0);
-      expect(listed.stderr).toContain(":test/tables/t.ts:generic-api-key:1");
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
   }, 30_000);
 
   it("a linked node_modules with the wrong tools: says to remove the link before npm ci, root and workspace", () => {

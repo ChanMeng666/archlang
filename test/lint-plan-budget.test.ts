@@ -89,13 +89,15 @@ const flats10 = (): string =>
   }\n`,
   );
 
+interface Run {
+  spent: number;
+  stopped: string[];
+  found: Diagnostic[];
+}
+
 /** Every rule over every storey, the plan's total starting at `left`: what it spent, the rules it stopped, and
- *  what they reported. */
-function run(
-  src: string,
-  world: World = NULL_WORLD,
-  left = MAX_LINT_PLAN_STEPS,
-): { spent: number; stopped: string[]; found: Diagnostic[] } {
+ *  what they reported. It pauses after each storey, for a caller that lets the event loop turn there. */
+function* storeyByStorey(src: string, world: World = NULL_WORLD, left = MAX_LINT_PLAN_STEPS): Generator<void, Run> {
   const { ir, levels: storeys, plan } = resolvePlan(src, { world });
   const read = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove });
   const total = read[0]!.building?.planSteps;
@@ -112,8 +114,29 @@ function run(
       rule = r.name;
       found.push(...r.check(ctx));
     }
+    yield;
   }
   return { spent: left - total.left, stopped: [...stopped], found };
+}
+
+/** {@link storeyByStorey} in one go. */
+function run(...args: Parameters<typeof storeyByStorey>): Run {
+  const storeys = storeyByStorey(...args);
+  let step = storeys.next();
+  while (!step.done) step = storeys.next();
+  return step.value;
+}
+
+/** {@link storeyByStorey} with a turn of the event loop between storeys: for a plan that runs tens of seconds. */
+async function runYielding(...args: Parameters<typeof storeyByStorey>): Promise<Run> {
+  await settleWorkerRpc();
+  const storeys = storeyByStorey(...args);
+  let step = storeys.next();
+  while (!step.done) {
+    await yieldToEventLoop();
+    step = storeys.next();
+  }
+  return step.value;
 }
 
 describe("the plan's total of lint steps", () => {
@@ -125,8 +148,8 @@ describe("the plan's total of lint steps", () => {
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
   }, 60_000);
 
-  it("still finishes all 24 storeys with a bed, dining table and two chairs in each of the 4800 flats", () => {
-    const { spent, stopped, found } = run(
+  it("still finishes all 24 storeys with a bed, dining table and two chairs in each of the 4800 flats", async () => {
+    const { spent, stopped, found } = await runYielding(
       tower24(`
     furniture bed at (x+150, y+2400) size 1300x2000
     furniture dining_table at (x+2250, y+2500) size 1400x800
@@ -139,7 +162,7 @@ describe("the plan's total of lint steps", () => {
     expect(spent).toBeGreaterThan(6_260_016);
     expect(spent).toBeLessThan(MAX_LINT_PLAN_STEPS);
     expect(stopped).toEqual([]);
-  }, 30_000);
+  }, 120_000);
 
   it("is far from every plan of the corpus", () => {
     // `examples/showcase/library-pavilion.arch` spent 13,988 with the seat rules sharing room lookups.

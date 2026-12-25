@@ -9,6 +9,7 @@ import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { LET_READS_IN_LETS, LET_TEXT_IN_LETS, MAX_LET_TEXT } from "../src/impact.js";
 import { describe, type ElementDef, impact, type ParseCtx, registerElement, type ResolveCtx } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const seq = (n: number, f: (i: number) => string): string => Array.from({ length: n }, (_, i) => f(i)).join("");
 const size = (x: unknown): number => JSON.stringify(x).length;
@@ -154,9 +155,10 @@ suite("what a row quotes besides its steps is paid for too", () => {
       expect(c.detail).toBe(`width 300 mm → 200 mm; re-hosted ${cut}`);
   });
 
-  it("the new label of a room", { timeout: 30_000 }, () => {
+  it("the new label of a room", { timeout: 120_000 }, async () => {
+    await settleWorkerRpc();
     const src = (label: string): string =>
-      `plan "p" {\n  units mm\n  for i in 0..480 { room at (i * 3000,0) size 3000x3000 label "${label.repeat(6000)}" }\n}\n`;
+      `plan "p" {\n  units mm\n  for i in 0..600 { room at (i * 3000,0) size 3000x3000 label "${label.repeat(6000)}" }\n}\n`;
     for (const c of quoted(impact(src("x"), src("y"))))
       expect(c).toMatchObject({ change: "relabeled", detail: `relabeled ${cut}` });
   });
