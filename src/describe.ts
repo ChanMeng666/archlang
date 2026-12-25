@@ -1270,7 +1270,7 @@ export function summarizeResolved(
       ? { index: readers.provenance.index(plan, statements, source), spent: { steps: 0 } }
       : undefined;
   type OptionalFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
-  const analyses = (storey: ResolvedPlan, access: SceneSummary["access"], level?: number): OptionalFacts => {
+  const analyses = (storey: ResolvedPlan, access: SceneSummary["access"]): OptionalFacts => {
     const result: OptionalFacts = {};
     if (symmetry && readers) {
       const run = symmetry(() => readers.symmetry(storey));
@@ -1282,7 +1282,7 @@ export function summarizeResolved(
       result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
     if (readers && statements && wantDepends) result.depends = readers.depends.storey(storey, statements, dependsSpent);
-    if (readers && placed) result.provenance = readers.provenance.storey(storey, placed.index, placed.spent, level);
+    if (readers && placed) result.provenance = readers.provenance.storey(storey, placed.index, placed.spent);
     return result;
   };
   let topFacts: OptionalFacts | undefined;
@@ -1304,8 +1304,7 @@ export function summarizeResolved(
             walks,
           );
           if (l.level === onlyLevel) onlyIndex = i;
-          const extra =
-            onlyLevel === undefined || l.level === onlyLevel ? analyses(l.ir, facts.access, l.level) : undefined;
+          const extra = onlyLevel === undefined || l.level === onlyLevel ? analyses(l.ir, facts.access) : undefined;
           topFacts ??= extra;
           return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), ...facts, ...extra };
         })

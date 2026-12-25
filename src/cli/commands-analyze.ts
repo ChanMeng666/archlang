@@ -350,12 +350,15 @@ function factLines(s: SceneSummary): string[] {
     );
   }
   if (s.provenance) {
-    // The top level repeats the lowest storey; a plan's rows run out on any of them.
+    // Every figure is the whole plan's: the top level repeats the lowest storey (or is the one
+    // `--level` kept), so each storey is counted once.
     const storeys = s.levels ? s.levels.flatMap((l) => l.provenance ?? []) : [s.provenance];
-    const count = (how: string): number => s.provenance!.elements.filter((e) => e.how === how).length;
+    const rows = storeys.flatMap((p) => p.elements);
+    const count = (how: string): number => rows.filter((e) => e.how === how).length;
+    const walls = storeys.reduce((n, p) => n + p.derived_walls.length, 0);
     const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
     out.push(
-      `provenance: ${s.provenance.elements.length} element(s): ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${s.provenance.derived_walls.length} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+      `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
     );
   }
   if (s.clearances) {

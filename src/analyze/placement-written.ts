@@ -51,7 +51,6 @@ import {
   AXIS_ALIGNS,
   type ComponentDef,
   type ExprPoint,
-  type PlaceNode,
   type PlanNode,
   REL_DIR_AXIS,
   REL_DIRS,
@@ -60,11 +59,11 @@ import {
   type StripNode,
   type WallsPairClause,
 } from "../ast.js";
-import { statementBodies } from "../cursor.js";
+import { exprChildren, statementBodies } from "../cursor.js";
 import type { Span } from "../diagnostics.js";
 import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, RRoof, RRoom, RWallsFromRooms } from "../ir.js";
-import { isPluginElement } from "../ir/side-tables.js";
+import { instancePlacesOf, isPluginElement } from "../ir/side-tables.js";
 import { lex, type Token } from "../lexer.js";
 import { splitDatum } from "../room-datums.js";
 import { listSteps, type StatementIndex } from "./depends.js";
@@ -133,7 +132,7 @@ export interface DerivedWallProvenance {
 export interface InstanceProvenance extends ProvenanceReads {
   name: string;
   component: string;
-  /** `unknown` when its `place` statement is not found. */
+  /** `unknown` when its `place` statement is not found, or was not read (`omitted`). */
   how: "literal" | "computed" | "unknown";
   rotate: 0 | 90 | 180 | 270;
   mirror?: "x" | "y";
@@ -172,7 +171,9 @@ export interface ProvenanceFacts {
 interface Site {
   stmt: Statement;
   loops: readonly string[];
-  component?: ComponentDef;
+  /** The names its component is known by, as the plan and the modules bind them; empty in the
+   *  plan's own body. One file imported under two names has both. */
+  names: ReadonlySet<string>;
   /** A `strip` line: its strip, and its place in it. */
   strip?: { node: StripNode; i: number };
   /** A pair clause of `walls from rooms`. */
@@ -181,20 +182,12 @@ interface Site {
   plain: boolean;
 }
 
-/** A `place` statement, with the loops around it. */
-interface PlaceSite {
-  node: PlaceNode;
-  loops: readonly string[];
-}
-
 /** The linked plan's statements as this fact reads them. */
 export interface ProvenanceIndex {
   statements: StatementIndex;
   site(span: Span | undefined, file: string | undefined): Site | undefined;
-  /** The `place` statements of an instance path on a storey, outermost first; a hole where one is
-   *  not found. */
-  places(path: string, level: number | undefined): Array<PlaceSite | undefined>;
-  /** The written position of `site`, read once. */
+  /** The written position of `site`: read once, every expression node charged to the step meter
+   *  before it is visited, and not read at all once the meter refuses ({@link Written.spent}). */
   written(site: Site): Written;
   /** The source's tokens by start byte, lexed on first use; `undefined` with no source. */
   tokens(): { list: Token[]; at: ReadonlyMap<number, number> } | undefined;
@@ -214,6 +207,13 @@ interface Written {
   axes: readonly string[];
   /** What the lists cost to print once, without an instance prefix. */
   steps: number;
+  /** `to` is the wall the element is hosted on or backed onto, by the id the resolver found: the
+   *  statement may name it by category. */
+  toHost?: true;
+  /** `to` is a curve `dim`'s element, as the resolver found it. */
+  toCurve?: true;
+  /** The statement was not read: the fact's step budget was spent before it. */
+  spent?: true;
 }
 
 const key = (span: Span, file: string | undefined): string => `${file ?? ""}\u0000${span.start}:${span.end}`;
@@ -230,9 +230,13 @@ interface Parts {
   to?: string[];
   /** Dotted `<room>.<edge>` names read outside an expression. */
   datums?: string[];
+  /** Rooms read outside an expression and outside the relation's own targets. */
+  rooms?: string[];
   axes?: string[];
   align?: string;
   along?: string;
+  toHost?: true;
+  toCurve?: true;
 }
 
 const pts = (out: Expr[], ...ps: Array<ExprPoint | undefined>): void => ptList(out, ps);
@@ -284,7 +288,9 @@ function partsOf(s: Statement): Parts | undefined {
       return {
         exprs,
         relation: between ? "between" : "on",
-        to: between ? [between.a.id, between.b.id] : [edge ? edge.room : s.attach!.wall],
+        // `on <wall>` may name the wall by its category: the resolver's host is the wall.
+        to: between ? [between.a.id, between.b.id] : edge ? [edge.room] : [],
+        ...(!between && !edge ? { toHost: true as const } : {}),
         datums,
         axes,
         along: pos.kind,
@@ -295,7 +301,9 @@ function partsOf(s: Statement): Parts | undefined {
         if (s.against.segment !== undefined) exprs.push(s.against.segment);
         if (s.against.offset !== undefined) exprs.push(s.against.offset);
         const datums = s.against.segmentSelect?.kind === "containing" ? [s.against.segmentSelect.edge] : [];
-        return { exprs, relation: "against", to: [s.against.wall], datums };
+        // With no `side`, the room it is `in` says which face of the wall it stands on.
+        const rooms = s.against.side === undefined && s.room !== undefined ? [s.room] : [];
+        return { exprs, relation: "against", to: [], toHost: true, datums, rooms };
       }
       if (s.againstEdge) {
         if (s.againstEdge.offset !== undefined) exprs.push(s.againstEdge.offset);
@@ -317,7 +325,7 @@ function partsOf(s: Statement): Parts | undefined {
       if (s.curve) {
         if (s.curve.segment !== undefined) exprs.push(s.curve.segment);
         exprs.push(s.offset);
-        return { exprs, relation: s.curve.what, to: [s.curve.ref] };
+        return { exprs, relation: s.curve.what, to: [], toCurve: true };
       }
       pts(exprs, s.from, s.to);
       exprs.push(s.offset);
@@ -332,8 +340,10 @@ function partsOf(s: Statement): Parts | undefined {
       return { exprs };
     case "roof":
       if (!s.polygon) {
+        // A `ridge` roof's `verge` moves its two gable edges.
         if (s.overhang) exprs.push(s.overhang);
-        return { exprs, relation: "overhang", to: [] };
+        if (s.verge) exprs.push(s.verge);
+        return { exprs, relation: "overhang", to: [], toHost: true };
       }
       ptList(exprs, s.polygon);
       return { exprs };
@@ -372,10 +382,28 @@ function stripParts(strip: StripNode, i: number): Parts {
   return { exprs, relation: "strip", to: [strip.rooms[i - 1]!.id] };
 }
 
+/** The statement was not read: the budget was spent before it. */
+const SPENT: Written = { to: [], literal: false, names: [], ids: [], axes: [], steps: 0, spent: true };
+
+/** One step per node of `exprs`, charged before the node is visited; false once the meter refuses. */
+function chargeNodes(exprs: readonly Expr[]): boolean {
+  const stack: Expr[] = [];
+  if (!tryChargeSteps(exprs.length)) return false;
+  for (const e of exprs) stack.push(e);
+  for (let e = stack.pop(); e !== undefined; e = stack.pop()) {
+    const kids = exprChildren(e);
+    if (!tryChargeSteps(kids.length)) return false;
+    for (const k of kids) stack.push(k);
+  }
+  return true;
+}
+
+/** `parts` read: every node paid for first ({@link chargeNodes}), then walked once. */
 function writtenOf(parts: Parts | undefined): Written {
   if (!parts) return { to: [], literal: true, names: [], ids: [], axes: [], steps: 0 };
+  if (!chargeNodes(parts.exprs)) return SPENT;
   const names = new Set<string>();
-  const ids = new Set<string>();
+  const ids = new Set<string>(parts.rooms);
   const axes = new Set<string>(parts.axes);
   walkExprs(parts.exprs, names, ids, axes);
   for (const d of parts.datums ?? []) {
@@ -389,6 +417,8 @@ function writtenOf(parts: Parts | undefined): Written {
     to: parts.to ?? [],
     ...(parts.align !== undefined ? { align: parts.align } : {}),
     ...(parts.along !== undefined ? { along: parts.along } : {}),
+    ...(parts.toHost ? { toHost: true as const } : {}),
+    ...(parts.toCurve ? { toCurve: true as const } : {}),
     literal: parts.exprs.every(isNumber) && ids.size === 0 && axes.size === 0,
     names: sorted(names),
     ids: sorted(ids),
@@ -398,61 +428,56 @@ function writtenOf(parts: Parts | undefined): Written {
 }
 
 /**
- * Index the linked plan for this fact: each statement with the loops and the component around it,
- * each `strip` line and pair clause, and every `place` by its scope. `statements` is `depends`'
- * index of the same plan (which kinds are a plugin's). `source` is the compiled source, read only
- * to find a hint's span.
+ * Index the linked plan for this fact: each statement (a `place` included) with the loops around
+ * it and the names its component is bound by, and each `strip` line and pair clause, by span and
+ * file. `statements` is `depends`' index of the same plan (which kinds are a plugin's). `source`
+ * is the compiled source, read only to find a hint's span.
  */
 export function indexProvenance(plan: PlanNode, statements: StatementIndex, source?: string): ProvenanceIndex {
   const sites = new Map<string, Site>();
-  /** The `place` statements of the plan's own body by `<level>|<alias>`, and of each component. */
-  const rootPlaces = new Map<string, PlaceSite>();
-  const compPlaces = new Map<ComponentDef, Map<string, PlaceSite>>();
+  const NO_NAMES = new Set<string>();
   const go = (
     body: readonly Statement[],
     file: string | undefined,
     loops: readonly string[],
-    component: ComponentDef | undefined,
-    level: number | undefined,
+    names: Set<string>,
     plain: boolean,
   ): void => {
     for (const s of body) {
-      const site: Site = { stmt: s, loops, ...(component ? { component } : {}), plain };
-      if (s.span && !sites.has(key(s.span, file))) sites.set(key(s.span, file), site);
-      if (s.kind === "walls")
-        for (const p of s.pairs ?? [])
-          if (!sites.has(key(p.span, file))) sites.set(key(p.span, file), { ...site, pair: p });
+      const site: Site = { stmt: s, loops, names, plain };
+      // A file imported under two names is two components over the same statements: the site
+      // already there takes this name too.
+      const add = (span: Span | undefined, made: () => Site): void => {
+        if (!span) return;
+        const held = sites.get(key(span, file));
+        if (!held) sites.set(key(span, file), made());
+        else if (held.names !== names) for (const n of names) (held.names as Set<string>).add(n);
+      };
+      add(s.span, () => site);
+      if (s.kind === "walls") for (const p of s.pairs ?? []) add(p.span, () => ({ ...site, pair: p }));
       if (s.kind === "strip")
-        s.rooms.forEach((r, i) => {
-          if (r.span && !sites.has(key(r.span, file))) sites.set(key(r.span, file), { ...site, strip: { node: s, i } });
-        });
-      if (s.kind === "place") {
-        const at = { node: s, loops };
-        if (component) {
-          let m = compPlaces.get(component);
-          if (!m) {
-            m = new Map();
-            compPlaces.set(component, m);
-          }
-          if (!m.has(s.alias)) m.set(s.alias, at);
-        } else if (!rootPlaces.has(`${level ?? ""}|${s.alias}`)) rootPlaces.set(`${level ?? ""}|${s.alias}`, at);
-      }
+        for (const [i, r] of s.rooms.entries()) add(r.span, () => ({ ...site, strip: { node: s, i } }));
       const looped = s.kind === "for" || s.kind === "while";
       const inner = s.kind === "for" ? [...loops, s.varName] : s.kind === "while" ? [...loops, "while"] : loops;
-      for (const b of statementBodies(s))
-        go(b, file, inner, component, s.kind === "level" ? s.level : level, plain && !looped);
+      for (const b of statementBodies(s)) go(b, file, inner, names, plain && !looped);
     }
   };
-  const seen = new Set<ComponentDef>();
+  /** The names each component is bound by, the plan's own first. */
+  const namesOf = new Map<ComponentDef, Set<string>>();
   const comps = (m: ReadonlyMap<string, ComponentDef> | undefined): void => {
-    for (const c of m?.values() ?? []) {
-      if (seen.has(c)) continue;
-      seen.add(c);
-      go(c.body, c.file, NO_LOOPS, c, undefined, false);
+    for (const [name, c] of m ?? []) {
+      const held = namesOf.get(c);
+      if (held) {
+        held.add(name);
+        continue;
+      }
+      const names = new Set([name]);
+      namesOf.set(c, names);
+      go(c.body, c.file, NO_LOOPS, names, false);
       comps(c.scope);
     }
   };
-  go(plan.body, undefined, NO_LOOPS, undefined, undefined, true);
+  go(plan.body, undefined, NO_LOOPS, NO_NAMES, true);
   comps(plan.components);
 
   const memo = new Map<Site, Written>();
@@ -461,31 +486,13 @@ export function indexProvenance(plan: PlanNode, statements: StatementIndex, sour
     statements,
     source,
     site: (span, file) => (span ? sites.get(key(span, file)) : undefined),
-    places(path, level) {
-      const out: Array<PlaceSite | undefined> = [];
-      let scope: ReadonlyMap<string, ComponentDef> | undefined = plan.components;
-      let def: ComponentDef | undefined;
-      let lost = false;
-      for (const alias of path.split(".")) {
-        const at: PlaceSite | undefined = lost
-          ? undefined
-          : def
-            ? compPlaces.get(def)?.get(alias)
-            : (rootPlaces.get(`${level ?? ""}|${alias}`) ?? rootPlaces.get(`|${alias}`));
-        out.push(at);
-        const next: ComponentDef | undefined = at ? scope?.get(at.node.name) : undefined;
-        if (!next) lost = true;
-        else {
-          scope = next.scope ?? scope;
-          def = next;
-        }
-      }
-      return out;
-    },
     written(site) {
       let w = memo.get(site);
       if (!w) {
-        w = writtenOf(site.strip ? stripParts(site.strip.node, site.strip.i) : partsOf(site.stmt));
+        // Nothing is read once the budget is spent: not the statement's own parts either.
+        w = tryChargeSteps(1)
+          ? writtenOf(site.strip ? stripParts(site.strip.node, site.strip.i) : partsOf(site.stmt))
+          : SPENT;
         memo.set(site, w);
       }
       return w;
@@ -506,15 +513,13 @@ export interface ProvenanceSpent {
   steps: number;
 }
 
-/** The `provenance` fact of one storey (`level` is its number, when the plan has levels). `spent`
- *  is shared by the storeys of a plan, in level order. */
+/** The `provenance` fact of one storey. `spent` is shared by the storeys of a plan, in level order. */
 export function provenanceFacts(
   ir: ResolvedPlan,
   index: ProvenanceIndex,
   spent: ProvenanceSpent = { steps: 0 },
-  level?: number,
 ): ProvenanceFacts {
-  const run = withStepMeter(spent.steps, () => readProvenance(ir, index, level));
+  const run = withStepMeter(spent.steps, () => readProvenance(ir, index));
   noteAnalysisSteps(run.used - spent.steps);
   spent.steps = run.used;
   return "value" in run ? run.value : { omitted: "budget", elements: [], derived_walls: [] };
@@ -529,7 +534,7 @@ const lists = (w: Written, prefix: (id: string) => string): ProvenanceReads => (
   ...(w.axes.length > 0 ? { axes: [...w.axes] } : {}),
 });
 
-function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number | undefined): ProvenanceFacts {
+function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex): ProvenanceFacts {
   const { statements } = index;
   const derivedWall = new Set(ir.walls.filter((w) => w._derived).map((w) => w.id));
   let omitted = false;
@@ -552,15 +557,24 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number 
       else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
     }
     const site = core ? index.site(e.span, e._file) : undefined;
+    // The name its component is placed or called by: the instance's own when the statement is in
+    // that component's body (as `instances[]` names it), else the first the plan binds it by.
+    const names = site?.names;
+    const component =
+      !names || names.size === 0
+        ? undefined
+        : e._component !== undefined && names.has(e._component)
+          ? e._component
+          : names.values().next().value;
     // What stands beside its form is paid for like its lists. Its `id`, `kind` and `how` are not:
     // one row per element, as the resolve already holds them.
-    const beside = [hostWallId, site?.component?.name, e._instance, e._file].filter((x) => x !== undefined);
+    const beside = [hostWallId, component, e._instance, e._file].filter((x) => x !== undefined);
     const located = fits(listSteps(site?.loops ?? []) + listSteps(beside));
     const where: Partial<ProvenanceEntry> = located
       ? {
           ...(hostWallId !== undefined ? { hostWallId } : {}),
           ...(site && site.loops.length > 0 ? { loops: [...site.loops] } : {}),
-          ...(site?.component ? { component: site.component.name } : {}),
+          ...(component !== undefined ? { component } : {}),
           ...(e._instance !== undefined ? { instance: e._instance } : {}),
           ...(e._file !== undefined ? { file: e._file } : {}),
         }
@@ -569,8 +583,9 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number 
       elements.push({ id: e.id, kind: e.kind, how, ...rest, ...where });
     };
     if (e.kind === "opening" && e._derived) {
-      // An `open between` clause's opening: no statement of its own.
-      if (fits(listSteps(e._derived.between)))
+      // An `open between` clause's opening: no statement of its own. A row that could not pay for
+      // what stands beside it lists nothing, and is charged nothing more.
+      if (located && fits(listSteps(e._derived.between)))
         row("derived", { relation: "open-between", to: [...e._derived.between] });
       else row("derived", { relation: "open-between", omitted: "budget" });
       continue;
@@ -586,6 +601,12 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number 
       continue;
     }
     const w = index.written(site);
+    if (w.spent) {
+      // Its statement was never read: nothing says which form it is.
+      omitted = true;
+      row("unknown", { omitted: "budget" });
+      continue;
+    }
     let to = w.to.map(prefix);
     if (site.strip) {
       // The room before it in the strip, by the id the resolver gave it.
@@ -595,13 +616,14 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number 
       made[site.strip.i] = e.id;
       to = site.strip.i > 0 && before !== undefined ? [before] : [];
     }
-    // A derived wall is named only as `hostWallId`.
+    // The wall it stands on, as resolved (the statement may say `exterior` for `exterior_1`), and
+    // a curve `dim`'s element. A derived wall is named only as `hostWallId`.
+    if (w.toHost) to = hostWallId !== undefined ? [hostWallId] : [];
+    if (w.toCurve && e.kind === "dim" && e._curve) to = [e._curve.target];
     to = to.filter((id) => !derivedWall.has(id));
-    if (e.kind === "roof" && w.relation === "overhang" && hostWallId !== undefined && !derivedWall.has(hostWallId))
-      to = [hostWallId];
     const how: ProvenanceHow = w.relation !== undefined ? "relative" : w.literal ? "literal" : "computed";
     const instanceSteps = e._instance ? (w.ids.length + to.length) * (e._instance.length + 1) : 0;
-    if (!fits(w.steps + listSteps(to) + instanceSteps)) {
+    if (!located || !fits(w.steps + listSteps(to) + instanceSteps)) {
       row(how, { ...(w.relation !== undefined ? { relation: w.relation } : {}), omitted: "budget" });
       continue;
     }
@@ -639,25 +661,34 @@ function readProvenance(ir: ResolvedPlan, index: ProvenanceIndex, level: number 
   derived_walls.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 
   const instances: InstanceProvenance[] = [];
+  const placedAt = instancePlacesOf(ir);
   for (const i of ir.instances ?? []) {
-    const chain = index.places(i.name, level);
-    const at = chain[chain.length - 1];
+    // Its `place` statement, by the span the resolver's frame carries: an alias may be written
+    // twice (one in each branch of an `if`), and a component called as a macro places too.
+    const at = placedAt.get(i.name);
+    const site = index.site(at?.span, at?.file);
     const base = { name: i.name, component: i.component };
     const frame = { rotate: i.rotate, ...(i.mirror ? { mirror: i.mirror } : {}) };
-    if (!at) {
+    if (!site || site.stmt.kind !== "place") {
       instances.push({ ...base, how: "unknown", ...frame });
       continue;
     }
-    const w = writtenOf(partsOf(at.node));
+    // Read once per `place` statement however many instances it makes, and paid for first.
+    const w = index.written(site);
+    if (w.spent) {
+      omitted = true;
+      instances.push({ ...base, how: "unknown", ...frame, omitted: "budget" });
+      continue;
+    }
     // A nested instance's origin is written in the frame of the instance around it.
-    const outer = i.name.slice(0, i.name.length - at.node.alias.length - 1);
+    const outer = i.name.slice(0, Math.max(0, i.name.length - site.stmt.alias.length - 1));
     const prefix = (id: string): string => (outer ? `${outer}.${id}` : id);
     const how = w.literal ? "literal" : "computed";
-    if (!fits(w.steps + w.ids.length * (outer.length + 1) + listSteps(at.loops))) {
+    if (!fits(w.steps + w.ids.length * (outer.length + 1) + listSteps(site.loops))) {
       instances.push({ ...base, how, ...frame, omitted: "budget" });
       continue;
     }
-    const loops = at.loops.length > 0 ? { loops: [...at.loops] } : {};
+    const loops = site.loops.length > 0 ? { loops: [...site.loops] } : {};
     instances.push({ ...base, how, ...lists(w, prefix), ...frame, ...loops });
   }
 

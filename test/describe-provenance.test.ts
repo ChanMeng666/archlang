@@ -22,7 +22,10 @@ import {
   type ProvenanceFacts,
   type ProvenanceHint,
 } from "../src/index.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
+import { runArch } from "./helpers/cli.js";
+import { makeVirtualWorld } from "../src/world.js";
 import { allStoreysDiagnosticsPayload } from "./helpers/byte-identity-payload.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 import { sha256 } from "./helpers/digest.js";
@@ -30,7 +33,7 @@ import type { World } from "../src/world.js";
 
 const API = { compile, describe, lint };
 
-const placement = (src: string, world?: World): ProvenanceFacts => {
+const provenance = (src: string, world?: World): ProvenanceFacts => {
   const s = describe(src, { facts: ["provenance"], ...(world ? { world } : {}) });
   expect(s.ok, JSON.stringify(s.diagnostics)).toBe(true);
   return s.provenance!;
@@ -117,7 +120,7 @@ const NESTED = `plan "Nested" {
 `;
 
 suite("describe --facts provenance: how a position was written", () => {
-  const p = placement(FORMS);
+  const p = provenance(FORMS);
 
   it("a room at two written numbers is literal, and says nothing else", () => {
     expect(row(p, "living")).toEqual({ id: "living", kind: "room", how: "literal" });
@@ -248,7 +251,7 @@ suite("describe --facts provenance: how a position was written", () => {
   });
 
   it("a nested instance: its origin is written in the outer component, under that loop", () => {
-    const n = placement(NESTED);
+    const n = provenance(NESTED);
     // In the order and with the frame `describe().instances` gives: the inner one first, and its
     // frame is the composed one (the outer `mirror x` carries it).
     expect(n.instances).toEqual([
@@ -274,7 +277,7 @@ suite("describe --facts provenance: how a position was written", () => {
   });
 
   it("an imported file's rooms say the file, and its whole-file instance is found", () => {
-    const m = placement(EXAMPLE_FILES["museum-wings.arch"]!, EXAMPLES_WORLD);
+    const m = provenance(EXAMPLE_FILES["museum-wings.arch"]!, EXAMPLES_WORLD);
     const inWing = m.elements.filter((e) => e.instance === "west");
     expect(inWing.length).toBeGreaterThan(0);
     for (const e of inWing) expect(e.file).toBe("museum-wing.arch");
@@ -318,7 +321,7 @@ const OWN: Readonly<Record<string, string>> = { FORMS, STOREYS, NESTED };
 
 suite("describe --facts provenance: a hint is exact", () => {
   it("names the clause and the span of the `at (x,y)` it replaces", () => {
-    const p = placement(FORMS);
+    const p = provenance(FORMS);
     expect(p.hints).toEqual([
       {
         id: "kitchen",
@@ -372,7 +375,7 @@ suite("describe --facts provenance: a hint is exact", () => {
   ${extra}
 }
 `;
-  const hintFor = (src: string): ProvenanceHint[] => placement(src).hints ?? [];
+  const hintFor = (src: string): ProvenanceHint[] => provenance(src).hints ?? [];
 
   it("no near miss: one millimetre off on either axis is no hint", () => {
     expect(hintFor(pair('room id=k at (5000,0) size 3000x4000 label "K"'))).toHaveLength(1);
@@ -421,7 +424,7 @@ suite("describe --facts provenance: a hint is exact", () => {
   room id=a at (0,0) size 5000x4000 label "A"
 }
 `;
-    expect(placement(src).hints).toBeUndefined();
+    expect(provenance(src).hints).toBeUndefined();
   });
 
   it("a negative coordinate is two written numbers too, and is replaced whole", () => {
@@ -437,6 +440,191 @@ suite("describe --facts provenance: a hint is exact", () => {
     // A span is in the units of every diagnostic span: offsets into the source string.
     expect(src.slice(h!.replaces[0], h!.replaces[1])).toBe("at (5000,0)");
     expect(drawing(applied(src, [h!]), undefined)).toBe(drawing(src, undefined));
+  });
+});
+
+/** `depth` components, each placing the one below it twice; the lowest `place` carries an
+ *  expression of `items` nodes in a branch that is never evaluated. */
+function nestedPlaces(items: number, depth: number): string {
+  const list = Array.from({ length: items }, () => "0").join(",");
+  let src = `plan "N" {\n  units mm\n  component c0() {\n    room at (0,0) size 1000x1000\n  }\n  component c1() {\n    place c0() as a at (if 0 > 1 { [${list}][0] } else { 0 }, 0)\n    place c0() as b at (2000, 0)\n  }\n`;
+  for (let k = 2; k <= depth; k++)
+    src += `  component c${k}() {\n    place c${k - 1}() as a at (0, 0)\n    place c${k - 1}() as b at (0, ${3000 * 2 ** (k - 1)})\n  }\n`;
+  return `${src}  place c${depth}() as top at (0,0)\n}\n`;
+}
+
+suite("describe --facts provenance: review round 1 (778db8c3)", () => {
+  it("1. a `place` is read once however many instances it makes, and every node is paid for", () => {
+    const ITEMS = 20_000;
+    const steps = (depth: number): { steps: number; instances: number } => {
+      const run = countAnalysisSteps(() => describe(nestedPlaces(ITEMS, depth), { facts: ["provenance"] }));
+      expect(run.value.ok).toBe(true);
+      return { steps: run.steps, instances: run.value.provenance!.instances!.length };
+    };
+    const few = steps(2);
+    const many = steps(8);
+    expect(few.instances).toBe(4);
+    expect(many.instances).toBe(256);
+    // Paid for: the expression's nodes are in the count at all.
+    expect(few.steps).toBeGreaterThanOrEqual(ITEMS);
+    // Once: 128 instances come from the statement that carries it, and the count grows by what
+    // their rows cost, never by the expression again.
+    expect(many.steps).toBeLessThan(2 * ITEMS);
+  }, 30_000);
+
+  it("1. once the budget is spent a `place` is not read at all: its instance says so", () => {
+    // 1,200 rows whose loop variable costs 5,000 steps each spend the budget before the instances:
+    // under 5,000 steps are left, and the `place` has 3,000 nodes to pay for before it is read.
+    const long = `i_${"x".repeat(5000)}`;
+    const src = `plan "S" {\n  units mm\n  let w = 4000\n  component pod() {\n    column at (0,0) size 300x300\n  }\n  for ${long} in 0..1200 {\n    column at (w, 0) size 300x300\n  }\n  place pod() as late at (if 0 > 1 { [${Array.from({ length: 3000 }, () => "w").join(",")}][0] } else { w }, 0)\n}\n`;
+    const run = countAnalysisSteps(() => describe(src, { facts: ["provenance"] }));
+    expect(run.value.ok, JSON.stringify(run.value.diagnostics)).toBe(true);
+    const p = run.value.provenance!;
+    expect(p.omitted).toBe("budget");
+    expect(p.instances).toEqual([{ name: "late", component: "pod", how: "unknown", rotate: 0, omitted: "budget" }]);
+    // 7. A row that could not pay for what stands beside it lists nothing at all, though its own
+    // list (`params: ["w"]`, four steps) would still have fitted.
+    const cut = p.elements.filter((e) => e.omitted === "budget");
+    expect(cut.length).toBeGreaterThan(100);
+    for (const e of cut) {
+      const { id: _id, kind: _kind, how: _how, omitted: _o, ...rest } = e;
+      expect(rest, e.id).toEqual({});
+    }
+    // The fact never spends more than its budget.
+    expect(run.steps).toBeLessThanOrEqual(MAX_EVAL_STEPS + 1_000_000);
+  }, 30_000);
+
+  it("2. a wall named by its category is `to` by the id it resolved to, in an instance too", () => {
+    const gallery = provenance(EXAMPLE_FILES["gallery-l.arch"]!, EXAMPLES_WORLD);
+    expect(row(gallery, "entry")).toMatchObject({ relation: "on", to: ["exterior_1"], hostWallId: "exterior_1" });
+    const src = `plan "C" {
+  units mm
+  component pod() {
+    wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+    door on exterior at 50% width 900
+    furniture counter against wall exterior segment 0 offset 2000 side right size 600x600
+    wall id=arcw partition thickness 100 { (500,2000) arc (1500,2000) radius 600 }
+    dim radius arcw offset 300
+  }
+  place pod() as west at (0,0)
+}
+`;
+    const p = provenance(src);
+    const ids = new Set(describe(src, { facts: ["depends"] }).depends!.elements.map((e) => e.id));
+    for (const e of p.elements) for (const id of e.to ?? []) expect(ids.has(id), `${e.id} → ${id}`).toBe(true);
+    expect(p.elements.find((e) => e.kind === "door")).toMatchObject({ to: ["west.exterior_1"] });
+    expect(p.elements.find((e) => e.kind === "furniture")).toMatchObject({ to: ["west.exterior_1"] });
+    expect(p.elements.find((e) => e.kind === "dim")).toMatchObject({ relation: "radius", to: ["west.arcw"] });
+  });
+
+  it("2. over every example, `to` names only ids the storey has", () => {
+    for (const [rel, src] of Object.entries(EXAMPLE_FILES)) {
+      const s = describe(src, { facts: ["provenance", "depends"], world: EXAMPLES_WORLD });
+      if (!s.ok) continue;
+      for (const storey of s.levels ?? [s]) {
+        const ids = new Set(storey.depends!.elements.map((e) => e.id));
+        for (const e of storey.provenance!.elements)
+          for (const id of e.to ?? []) expect(ids.has(id), `${rel}: ${e.id} → ${id}`).toBe(true);
+      }
+    }
+  }, 60_000);
+
+  it("3. one alias in both branches of an `if`: the `place` that ran is the one read", () => {
+    const src = (w: number): string => `plan "I" {
+  units mm
+  let w = ${w}
+  component pod() {
+    room at (0,0) size 2000x2000
+  }
+  if w < 0 {
+    place pod() as wing at (0,0)
+  } else {
+    place pod() as wing at (w,0)
+  }
+}
+`;
+    expect(provenance(src(4000)).instances).toEqual([
+      { name: "wing", component: "pod", how: "computed", params: ["w"], rotate: 0 },
+    ]);
+    expect(provenance(src(-1)).instances).toEqual([{ name: "wing", component: "pod", how: "literal", rotate: 0 }]);
+  });
+
+  it("4. a file imported under two names: a row names its component as its instance does", () => {
+    const world = makeVirtualWorld({
+      "wing.arch": `plan "W" {\n  units mm\n  room id=g at (0,0) size 3000x3000\n  component pod() {\n    room id=p at (0,0) size 1000x1000\n  }\n}\n`,
+    });
+    const two = provenance(
+      `plan "T" {\n  units mm\n  import "wing.arch" as north\n  import "wing.arch" as south\n  place north() as n at (0,0)\n  place south() as s at (10000,0)\n}\n`,
+      world,
+    );
+    expect(two.elements.map((e) => [e.id, e.component])).toEqual([
+      ["n.g", "north"],
+      ["s.g", "south"],
+    ]);
+    expect(two.instances!.map((i) => [i.name, i.component])).toEqual([
+      ["n", "north"],
+      ["s", "south"],
+    ]);
+    const renamed = provenance(
+      `plan "T" {\n  units mm\n  import "wing.arch": pod as wing\n  place wing() as q at (0,0)\n}\n`,
+      world,
+    );
+    expect(renamed.elements.map((e) => [e.id, e.component])).toEqual([["q.p", "wing"]]);
+    expect(renamed.instances!.map((i) => [i.name, i.component])).toEqual([["q", "wing"]]);
+  });
+
+  it("5. the room that picks a piece's side, and a roof's `verge`, are read", () => {
+    // `against wall … in <room>` with no `side`: the room says which face.
+    const twoBed = provenance(EXAMPLE_FILES["two-bed.arch"]!, EXAMPLES_WORLD);
+    // `examples/two-bed.arch:44-47,56-57`: six pieces on the east run, each `in r_living`.
+    const backed = twoBed.elements.filter((e) => e.relation === "against" && e.hostWallId === "exterior");
+    expect(backed).toHaveLength(6);
+    for (const e of backed) expect(e.on, e.id).toEqual(["r_living"]);
+    // With a `side` written the room decides nothing.
+    const sided = provenance(FORMS).elements.find((e) => e.relation === "against")!;
+    expect(sided.on).toBeUndefined();
+    const roof = provenance(`plan "R" {
+  units mm
+  let v = 300
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  roof overhang 500 verge v wall shell ridge x pitch 30 eaves 2400
+}
+`).elements.find((e) => e.kind === "roof");
+    expect(roof).toMatchObject({ how: "relative", relation: "overhang", to: ["shell"], params: ["v"] });
+  });
+
+  it("6. a `place` in a component called as a macro is found", () => {
+    const p = provenance(`plan "M" {
+  units mm
+  let dx = 3000
+  component pod() {
+    room at (0,0) size 2000x2000
+  }
+  component twin() {
+    place pod() as a at (0,0)
+    place pod() as b at (dx,0)
+  }
+  twin()
+}
+`);
+    expect(p.instances).toEqual([
+      { name: "a", component: "pod", how: "literal", rotate: 0 },
+      { name: "b", component: "pod", how: "computed", params: ["dx"], rotate: 0 },
+    ]);
+  });
+
+  it("8. the human line counts every storey, as it counts every storey's hints", async () => {
+    const run = await runArch(["describe", "-", "--facts", "provenance"], { input: STOREYS });
+    expect(run.status).toBe(0);
+    const line = run.stdout.split("\n").find((l) => l.startsWith("provenance:"));
+    // Two storeys of three rooms each (two written, one in the placed instance), one hint each.
+    expect(line).toBe(
+      "provenance: 6 element(s) on 2 storeys: 6 at written numbers, 0 computed, 0 relative, 0 derived; 0 derived wall(s); 2 room(s) a relation would place exactly (--json for the rows)",
+    );
+    const one = await runArch(["describe", "-", "--facts", "provenance", "--level", "1"], { input: STOREYS });
+    expect(one.stdout.split("\n").find((l) => l.startsWith("provenance:"))).toBe(
+      "provenance: 3 element(s): 3 at written numbers, 0 computed, 0 relative, 0 derived; 0 derived wall(s); 1 room(s) a relation would place exactly (--json for the rows)",
+    );
   });
 });
 

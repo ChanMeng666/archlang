@@ -114,6 +114,8 @@ import {
   stepsGroundOfIr,
   lowerLandingsOfIr,
   instanceBodiesOfIr,
+  type InstancePlace,
+  instancePlacesOfIr,
   isPluginElement,
   lotLineOffIr,
   openingTagsOfIr,
@@ -2149,10 +2151,15 @@ function resolveBody(
   // 3(ii). Commit the instance groups in the original order, then resolve the root plan
   //        against the plan-wide arrays, which by then carry every instance.
   const instanceBodies = new Map<string, InstanceBody>();
+  const instancePlaces = new Map<string, InstancePlace>();
   for (const grp of groups) {
     const done = placed.get(grp);
     if (!done) continue;
     for (const d of done.diagnostics) diagnostics.push(d);
+    instancePlaces.set(grp.frame!.prefix, {
+      ...(grp.frame!.span ? { span: grp.frame!.span } : {}),
+      ...(grp.frame!.file !== undefined ? { file: grp.frame!.file } : {}),
+    });
     instanceBodies.set(grp.frame!.prefix, {
       local: grp.entries.flatMap((e, i) => (dropped.has(e) ? [] : [done.local[i]!])),
       imported: grp.entries.some((e) => e.file !== undefined),
@@ -2737,6 +2744,7 @@ function resolveBody(
   if (stepsGrounds) stepsGroundOfIr.set(ir, stepsGrounds);
   if (landings && landings.size > 0) lowerLandingsOfIr.set(ir, landings);
   if (instanceBodies.size > 0) instanceBodiesOfIr.set(ir, instanceBodies);
+  if (instancePlaces.size > 0) instancePlacesOfIr.set(ir, instancePlaces);
   // Only on a storey the AF3 sweep dropped something from, so every other IR is the one it was.
   if (poisoned.size > 0 || quietIds.length > 0) {
     droppedForErrorValueOfIr.set(ir, [...[...poisoned].map((e) => e.id), ...quietIds]);

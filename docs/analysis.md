@@ -1219,7 +1219,7 @@ thickness, label or height) and says which of five forms it is:
 |---|---|
 | `literal` | every coordinate is one written number (`at (0,0)`, a wall's points) |
 | `computed` | a coordinate is an expression: `params` are the names it reads (a `let`, a component or function parameter, a `for` variable), `on` the rooms whose edge it reads (`r.right`), `axes` the positioning-axis labels |
-| `relative` | it stands from another element: `relation` is the clause's word and `to` the ids it names. What the clause's own values read (a `gap`, an `at <pos>`, an `offset`, an `inset`) is listed as `params`, `on` and `axes`; with none of them, they are written numbers or defaults |
+| `relative` | it stands from another element: `relation` is the clause's word and `to` the ids it names. What the clause's own values read (a `gap`, an `at <pos>`, an `offset`, an `inset`, a roof's `overhang` and `verge`) is listed as `params`, `on` and `axes`, and so is the room a piece `against wall … in <room>` takes its side from when no `side` is written; with none of them, they are written numbers or defaults |
 | `derived` | no statement of its own positions it: a wall `walls from rooms` derived (in `derived_walls[]`) or the opening of an `open between` clause |
 | `unknown` | nothing proves it: a plugin's element, or one whose statement is not found |
 
@@ -1231,15 +1231,17 @@ and `in` (a furniture piece), `radius` and `diameter` (a curve `dim`), `overhang
 following a ring) and, on a `derived` row, `open-between`. `along` is how far along its host an
 opening stands (`center`, `percent`, `mm`, `from`, `axis`, `corner`, `default`), or a piece's
 anchor in its room. `hostWallId` is the wall an element is hosted on or backed onto, as `depends`
-gives it; a derived wall is named there only, never in `to`.
+gives it; a derived wall is named there only, never in `to`. Every id in `to` is an id of the
+storey as it resolved: a wall the statement names by its category (`door on exterior`) is listed
+by the id it got (`exterior_1`).
 
 Where the statement stands is said beside it, each key present only when it applies:
 
 | Field | Meaning |
 |---|---|
 | `loops` | the `for` variables around the statement, outermost first (`while` for a `while` loop): the row repeats once per iteration |
-| `component` | the component whose body holds the statement |
-| `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `provenance.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`) |
+| `component` | the component whose body holds the statement, by the name it was placed or called by (`import "wing.arch" as north` gives `north`, as `instances[].component` does) |
+| `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `provenance.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`). The `place` is found by where it stands in the source, so one alias written in both branches of an `if`, and a `place` inside a component called by name, are each read as written |
 | `file` | the imported file the statement is in |
 
 For `examples/relational.arch`:
@@ -1275,11 +1277,15 @@ move (every example's hints are applied in `test/describe-provenance.test.ts`). 
 counts the room under `freedom.rooms.relational`, and the hint is gone. It is advice, not a
 warning: `lint` never reports it.
 
-The rows are charged to a step budget of the fact's own, shared by the storeys of a plan, one
-step per character of a list. A row that does not fit keeps its `id`, `kind` and `how`, lists
-nothing and says `omitted: "budget"`, as the storey's `provenance.omitted` then does.
+The fact is charged to a step budget of its own, shared by the storeys of a plan: one step per
+expression node of a statement's position, paid before the node is read and once per statement
+however many elements or instances it makes, and one step per character of a list. A row that
+does not fit keeps its `id`, `kind` and `how`, lists nothing and says `omitted: "budget"`, as the
+storey's `provenance.omitted` then does. A statement the budget ran out before is not read at
+all: its rows say `how: "unknown"` with `omitted: "budget"`.
 
-Without `--json` the human summary gains one line, e.g.
+Without `--json` the human summary gains one line, counting every storey it describes (`34
+element(s) on 2 storeys: …` when there are several). For `examples/two-bed.arch`:
 `provenance: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
 
 ## Clearances — what each clearance rule measured
