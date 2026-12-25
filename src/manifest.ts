@@ -910,7 +910,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang ast plan.arch --json",
-        note: "span-bearing parse tree with no resolve or render — locate a statement by byte offset",
+        note: "span-bearing parse tree with no resolve or render — locate a statement by offset, in UTF-16 units",
       },
     ],
   },

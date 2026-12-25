@@ -70,7 +70,7 @@ export interface NextItem {
    *  `info` item the CLI adds when no tier has anything left; RM1.2a). */
   code: string | null;
   message: string;
-  /** `[start, end)` byte range, as in a JSON diagnostic; present only when the item has one. */
+  /** `[start, end)` range in UTF-16 code units, as in a JSON diagnostic; present only when the item has one. */
   span?: [number, number];
   /** The module `span` is measured in, when it is not the source being checked (an `import`). */
   file?: string;

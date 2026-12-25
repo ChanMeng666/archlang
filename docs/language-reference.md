@@ -798,7 +798,7 @@ exactly as the same component written inline beside a `let W = 5000` would.
 **A diagnostic raised inside an imported body names its file.** Its `span` is
 measured in *that* module, so `Diagnostic.file` says which one, and
 `archlang fix` **refuses** to apply a fix whose edits belong to another file — it
-tells you where the real edit goes instead of splicing foreign byte offsets into
+tells you where the real edit goes instead of splicing foreign offsets into
 the importer.
 
 See [`examples/museum-wing.arch`](../examples/museum-wing.arch) (the wing, a
@@ -5272,7 +5272,7 @@ Anything in the last three rows is still *accounted for*: if a mover or orientat
 pass flags it, the piece appears in `unresolved` with the fault **and** the reason it
 was left alone (naming the `for`/component and the resolved piece ids for a scripted
 statement) — so a scripted collision can never read as a clean run. Every entry, change
-or note, carries the statement's byte `span`. A wall-anchored fixture is also an
+or note, carries the statement's `span`. A wall-anchored fixture is also an
 *obstacle*: a movable piece placed after it is separated off it.
 
 **Where two walls are equally good, it chooses by one stated order** and says which key
@@ -5678,8 +5678,14 @@ interface Diagnostic {
 
 A `Span` counts UTF-16 code units, as JavaScript indexes a string, so
 `source.slice(span.start, span.end)` is the text it covers. It is not a UTF-8 byte range: `客` is one
-unit and three bytes, `🏠` two units and four bytes. Outside JavaScript, count the same units: in
-Python, `source.encode("utf-16-le")[2 * start : 2 * end].decode("utf-16-le")`.
+unit and three bytes, `🏠` two units and four bytes. Outside JavaScript, count the same units. In
+Python, read the file with its line ends as they are, and let a span cover half an emoji:
+
+```python
+source = open(path, encoding="utf-8", newline="").read()
+units = source.encode("utf-16-le", "surrogatepass")
+text = units[2 * start : 2 * end].decode("utf-16-le", "surrogatepass")
+```
 
 `formatDiagnostic(source, d)` (also exported) renders a caret-framed snippet:
 
@@ -6046,7 +6052,7 @@ of three reasons:
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 
-The other two carry the statement's byte `span`. The `impact()` summary lists
+The other two carry the statement's `span`. The `impact()` summary lists
 these elements under `Unknown dependencies (n)`. Their own statement gives them
 no dependency, and one unknown after the edit is not given what it read before
 it either, so outside a `place` they are never `held`, and a change of one ends

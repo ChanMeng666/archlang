@@ -87,7 +87,7 @@ describe("the pages say so", () => {
   const read = (p: string): string =>
     readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-  it("the reference's result, Diagnostics and offsetToLineCol, and both proposals and diagnostics on the extension page", () => {
+  it("the reference's result and Diagnostics sections and the extension page name the unit; no page calls a span bytes", () => {
     const reference = read("docs/language-reference.md");
     const result = reference.slice(
       reference.indexOf("\n## Compilation result\n"),
@@ -96,9 +96,12 @@ describe("the pages say so", () => {
     const from = reference.indexOf("\n### Diagnostics\n");
     const diagnostics = reference.slice(from, reference.indexOf("\n### ", from + 1));
     const extend = read("docs-site/extend.md");
-    for (const part of [result, diagnostics, extend]) {
-      expect(part).toContain("UTF-16");
-      expect(part).not.toMatch(/byte[- ](?:offset|span)/i);
-    }
+    for (const part of [result, diagnostics, extend]) expect(part).toContain("UTF-16");
+    // `edit` alone returns UTF-8 bytes (`src/edit.ts`): the reference does not describe its span, and a
+    // sentence that comes to must say "UTF-8 byte span", which is let through.
+    const wrong = /(?<!UTF-8\s)\bbyte[-\s]+`?(?:offset|span)/gi;
+    expect("a byte\nspan, its byte `span`, byte-offset spans, a UTF-8 byte span".match(wrong)).toHaveLength(3);
+    for (const page of [reference, extend, read("docs/says-no.md"), read("docs-site/mcp.md")])
+      expect(page.match(wrong) ?? []).toEqual([]);
   });
 });

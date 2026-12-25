@@ -30,7 +30,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## The loop
 
 1. Write the plan as `.arch` source.
-2. `compile` it. Errors are diagnostics, usually with a byte span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
+2. `compile` it. Errors are diagnostics, usually with a span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
 3. `describe` it; check rooms, areas and doors against the brief.
 4. `validate` with strict:true (parse, resolve, `lint`); fix its next item first, then every warning, then back to 2.
 5. `finish` once lint is clean, before export: it adds what the plan lacks and deletes nothing.

@@ -495,7 +495,7 @@ parse only (no resolve/render) and print the span-bearing AST as JSON
 **Examples**
 
 ```bash
-# span-bearing parse tree with no resolve or render — locate a statement by byte offset
+# span-bearing parse tree with no resolve or render — locate a statement by offset, in UTF-16 units
 $ archlang ast plan.arch --json
 ```
 
