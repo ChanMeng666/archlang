@@ -231,9 +231,14 @@ const explainUnfixed = (coreNamespace as unknown as { explainUnfixed?: ExplainUn
  * core older than the export: `fix` then leaves each `while` its warning. Typed by hand, so this
  * module also typechecks against a core older than it.
  */
+/** The core's budget for those proofs: what is left, and the loops the last call did not try for want of it. */
+interface WhileProofBudget {
+  left: number;
+  untried: { start: number; end: number }[];
+}
 type ProveWhileFixes = (
   source: string,
-  opts: { maxProofWork?: number },
+  opts: { budget?: WhileProofBudget },
   original: { compile: ReturnType<typeof compile>; lint: readonly Diagnostic[] },
 ) => { span: { start: number; end: number }; fix: FixSuggestion }[];
 const proveWhileFixes = (coreNamespace as unknown as { proveWhileFixes?: ProveWhileFixes }).proveWhileFixes;
@@ -288,7 +293,7 @@ export interface ToolOptions {
    * limit.
    */
   argumentCapBytes?: number;
-  /** The most work a pass of `fix` spends proving `while` rewrites (the core's `maxProofWork`). Unset, every loop is tried, as the CLI does. */
+  /** The most work one `fix` call spends proving `while` rewrites, over all its passes (the core's `budget`). Unset, every loop is tried, as the CLI does. */
   whileProofWork?: number;
   /** `_meta` merged into `compile`'s tool definition and every `compile` result (a UI link). */
   compileMeta?: Record<string, unknown>;
@@ -446,6 +451,10 @@ const hashingSource =
     const result = await handler(a);
     return typeof a.source === "string" || a.plan_json !== undefined ? withHashFields(result, a) : result;
   };
+
+/** Why `fix` left a `while` it made no proof for ({@link ToolOptions.whileProofWork}). */
+const WHILE_NOT_TRIED =
+  "proving that a `for` draws the same plan compiles the plan again, and that is past this server's work limit; the command line's `fix` has no such limit";
 
 /** The arguments that carry a plan: every tool's `source`, `compile`'s `plan_json`, `impact`'s `against`. */
 type PlanInput = HashedInput & { against?: string };
@@ -1472,16 +1481,21 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       let stopReason: string | undefined;
       // The last pass's diagnostics: `declined` is keyed by their fix objects.
       let last: Diagnostic[] = [];
+      // `current`'s compile diagnostics, once a pass is kept.
+      let kept: Diagnostic[] | undefined;
       // Every fix-bearing diagnostic, as `archlang fix` reads them: the compile diagnostics, then the
       // lint warnings (some carry a machine-applicable fix, e.g. `W_ALIAS_MATCH`). `lint()` is silent
       // on a plan that does not resolve, so that is the compile diagnostics alone. A deprecated `while`
-      // gets the `for` rewrite the core proves for it, matched back onto its warning by span.
+      // gets the `for` rewrite the core proves for it, matched back onto its warning by span. One budget
+      // serves every pass; once a proof did not fit it, no later pass tries another.
+      const budget: WhileProofBudget | undefined =
+        opts.whileProofWork === undefined ? undefined : { left: opts.whileProofWork, untried: [] };
       const diagsOf = (src: string): Diagnostic[] => {
         const compiled = compile(src, { noCache: true });
         const linted = lint(src);
         const ds = [...compiled.diagnostics, ...linted];
-        if (!proveWhileFixes || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
-        const proven = proveWhileFixes(src, { maxProofWork: opts.whileProofWork }, { compile: compiled, lint: linted });
+        if (!proveWhileFixes || budget?.untried.length || !ds.some((d) => d.code === "W_WHILE_DEPRECATED")) return ds;
+        const proven = proveWhileFixes(src, { budget }, { compile: compiled, lint: linted });
         const fixAt = new Map(proven.map((p) => [`${p.span.start}:${p.span.end}`, p.fix]));
         return ds.map((d) => {
           const fix = d.code === "W_WHILE_DEPRECATED" && d.span && fixAt.get(`${d.span.start}:${d.span.end}`);
@@ -1527,17 +1541,33 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           break;
         }
         current = report.output;
+        kept = after;
         passes++;
         for (const f of report.applied)
           applied.push({ code: codeOf.get(f), title: f.title, applicability: f.applicability });
       }
       // Nothing applied: `current` is what the last pass compiled, so its diagnostics stand, as the
       // CLI's do (a fresh compile need not return the same fix objects once a memo has evicted them).
-      const final = applied.length ? diagsOf(current) : last;
+      // Otherwise only the errors are read, which the kept pass's re-check already has.
+      const final = kept ?? last;
       const remaining = final.filter((d) => d.severity === "error");
       // As `archlang fix --json`: only when nothing applied, and only when a warning remains, compile's
       // and lint's alike.
-      const unfixed = applied.length || !explainUnfixed ? [] : explainUnfixed(final, { declined, unsafe, stopReason });
+      const explained =
+        applied.length || !explainUnfixed ? [] : explainUnfixed(final, { declined, unsafe, stopReason });
+      // A loop no proof was made for is not one without an edit: say so, here and in `skipped`.
+      const untried = budget?.untried ?? [];
+      if (untried.length > 0)
+        skipped.push({
+          code: "W_WHILE_DEPRECATED",
+          reason: `${untried.length} not tried: ${WHILE_NOT_TRIED}`,
+        });
+      const unfixed = (explained as { code?: string; span?: { start: number; end: number }; reason: string }[]).map(
+        (w) =>
+          w.code === "W_WHILE_DEPRECATED" && untried.some((u) => u.start === w.span?.start && u.end === w.span.end)
+            ? { ...w, reason: `not tried: ${WHILE_NOT_TRIED}` }
+            : w,
+      );
       const fields = {
         passes,
         applied,

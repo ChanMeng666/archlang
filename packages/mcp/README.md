@@ -67,7 +67,8 @@ and to that loop's order.
 Every tool takes ArchLang `source` (a `plan "…" { … }` string) and returns
 structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape).
 A plan argument over 4 MiB (UTF-8 bytes; `plan_json` as compact JSON) is refused with
-`E_INPUT_TOO_LARGE` before it is parsed. The CLI has no such limit.
+`E_INPUT_TOO_LARGE` before it is parsed. The CLI has no such limit. A whole JSON-RPC message over
+16 MiB closes the connection without an answer.
 Every result of a call that passed `source` ends with `source_hash`, the SHA-256 (hex) of that
 input's UTF-8 bytes; `repair`, `fix` and `finish`, which return a rewritten `source`, add
 `output_hash`, the SHA-256 of exactly that returned text. The result of a `compile`

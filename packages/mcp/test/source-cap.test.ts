@@ -7,7 +7,7 @@ import { PassThrough } from "node:stream";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ERROR_CATALOG } from "@chanmeng666/archlang";
 import { AST_RESPONSE_CAP_BYTES, sha256Hex, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
-import { createServer, stdioTransport } from "../src/server.js";
+import { createServer, STDIO_MESSAGE_CAP_BYTES, stdioTransport } from "../src/server.js";
 import { call, connect, payload, TINY } from "./helpers.js";
 
 const read = vi.hoisted(() => ({ calls: [] as string[] }));
@@ -80,7 +80,7 @@ describe("the stdio server's source cap", () => {
 
   // The SDK's transport closes the connection, unanswered, at 10 MiB a message unless told otherwise,
   // and the in-memory transport of the other tests has no such limit.
-  it("answers over the stdio transport itself: 11 MB refused by name, two plans at the cap served", async () => {
+  it("answers over the stdio transport itself: 11 MB refused by name, two plans at the cap served, over 16 MiB closed", async () => {
     const stdin = new PassThrough();
     const stdout = new PassThrough();
     const server = createServer();
@@ -105,14 +105,22 @@ describe("the stdio server's source cap", () => {
       clientInfo: { name: "t", version: "0" },
     });
     stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
-    const source = "\n".repeat(11_000_000);
+    const source = padded(11_000_000);
     const refused = await send(2, "tools/call", { name: "ast", arguments: { source } });
     expect(payload(refused.result)).toMatchObject(refusal("source", "11000000"));
-    // A line end is two bytes of JSON, so this message is over 16 MiB with each plan at the cap.
+    // A line end is two bytes of JSON: 8 MiB for the first plan and 4 MiB for the second, each at the cap.
     const at = TINY + "\n".repeat(CAP - TINY.length);
-    const served = await send(3, "tools/call", { name: "impact", arguments: { source: at, against: at } });
+    const served = await send(3, "tools/call", { name: "impact", arguments: { source: at, against: padded(CAP) } });
     expect(payload(served.result)).toMatchObject({ ok: true, changed: [] });
-    await server.close();
+    // Past the transport's own limit the SDK closes the connection and answers nothing.
+    expect(STDIO_MESSAGE_CAP_BYTES).toBe(16 * 1024 * 1024);
+    text = "";
+    const closed = new Promise<void>((done) => {
+      server.server.onclose = done;
+    });
+    stdin.write("x".repeat(STDIO_MESSAGE_CAP_BYTES + 1));
+    await closed;
+    expect(text).toBe("");
   }, 60000);
 
   it("holds every tool that takes a `source`", async () => {
@@ -148,5 +156,13 @@ describe("the stdio server's source cap", () => {
     expect(read.calls).toEqual([]);
     await call(client, "compile", { plan_json: json(CAP) });
     expect(read.calls).toContain("planFromJson");
+  }, 30000);
+
+  it("a `plan_json` nested 20,000 deep reaches the core's own checks, not `internal`", async () => {
+    let deep: unknown = 1;
+    for (let i = 0; i < 20_000; i++) deep = [deep];
+    const out = await call(await connect(), "compile", { plan_json: { title: deep } });
+    expect(out.ok).toBe(false);
+    expect(out.error_kind).not.toBe("internal");
   }, 30000);
 });

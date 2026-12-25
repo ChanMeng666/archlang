@@ -50,7 +50,9 @@ import type { Expr } from "./expr.js";
 import { exprToSource } from "./expr-source.js";
 import { resolvePlan } from "./analyze.js";
 import type { AnalyzeOptions } from "./analyze.js";
+import { countAnalysisSteps, countAnalysisWithin } from "./analysis-steps.js";
 import { evaluationSteps, whileSpanKey } from "./ir.js";
+import { REROLL_STEPS_PER_ANALYSIS_STEP, REROLL_STEPS_PER_EVAL_STEP, REROLL_STEPS_PER_UNIT } from "./reroll.js";
 import { compile } from "./compile.js";
 import type { CompileResult } from "./types.js";
 import { describe as describePlan } from "./describe-full.js";
@@ -344,14 +346,26 @@ function keysMinusOne(
  *  can vary (`AnalyzeOptions` is `Pick<CompileOptions, "plugins" | "world">`). */
 export interface ProveWhileFixesOptions extends AnalyzeOptions {
   /**
-   * The most work this call may spend on proofs, for a host with a CPU ceiling (the hosted MCP
-   * Worker). Each candidate's proof compiles, describes and lints the whole plan again, so it is
-   * charged, before it runs, the plan's evaluation steps plus the code units of its source and of its
-   * drawing (every storey). A candidate that does not fit gets no fix, as an unprovable one does. A
-   * count, never a time. Unset, every candidate is tried: at most one per `W_WHILE_DEPRECATED` a
-   * compile reports, so at most `MAX_DIAGNOSTICS` of them.
+   * The work the proofs may spend, for a host with a CPU ceiling (the hosted MCP Worker). The call
+   * takes what it spends off `left`, so one budget handed to several calls bounds them together.
+   * Unset, every candidate is tried: at most one per `W_WHILE_DEPRECATED` a compile reports, so at most
+   * `MAX_DIAGNOSTICS` of them.
    */
-  maxProofWork?: number;
+  budget?: WhileProofBudget;
+}
+
+/**
+ * A budget for `while` proofs, in the steps `reroll()` charges its own proofs in and at the same rates
+ * (`MAX_REROLL_PROOF_STEPS`, `src/reroll.ts`). One proof compiles, describes and lints the whole plan
+ * again, so it is charged, before it runs, the plan's evaluation steps, the code units of its source and
+ * drawing, and the steps its metered analysis notes. The baseline the proofs compare against is made
+ * once a call and charged as one more proof. A count, never a time.
+ */
+export interface WhileProofBudget {
+  /** The steps left. */
+  left: number;
+  /** The candidates the last call did not try because one more proof did not fit, by their `while`'s span. */
+  untried: { start: number; end: number }[];
 }
 
 /** Already-computed results a caller (`arch fix`) may hand in so `proveWhileFixes` does
@@ -374,6 +388,26 @@ export interface ProvenWhileFix {
 }
 
 /**
+ * The compile, `describe()` and `lint()` of `source` with the analysis steps they note
+ * (`src/analysis-steps.ts`), or `undefined` once those pass `room`. The compile is made again to be
+ * counted: a caller's own is not. Its room-label relocation is the one analysis a compile notes.
+ */
+function meteredBaseline(
+  source: string,
+  opts: AnalyzeOptions,
+  room: number,
+): { desc: ReturnType<typeof describePlan>; lint: readonly Diagnostic[]; steps: number } | undefined {
+  if (room < 0) return undefined;
+  const drawn = countAnalysisSteps(() => compile(source, { ...opts, noCache: true })).steps;
+  if (drawn > room) return undefined;
+  const run = countAnalysisWithin(room - drawn, () => ({
+    desc: describePlan(source, opts),
+    lint: lintPlan(source, opts),
+  }));
+  return run.stopped ? undefined : { ...run.value, steps: drawn + run.steps };
+}
+
+/**
  * Prove every candidate `while`→`for` rewrite `source` offers, and return the ones that
  * pass — see this module's header for the full design. NEVER called by `compile()`.
  *
@@ -388,7 +422,8 @@ export function proveWhileFixes(
   options: ProveWhileFixesOptions = {},
   precomputed?: PrecomputedOriginal,
 ): ProvenWhileFix[] {
-  const { maxProofWork = Number.POSITIVE_INFINITY, ...opts } = options;
+  const { budget, ...opts } = options;
+  if (budget) budget.untried = [];
   const original = precomputed?.compile ?? compile(source, { ...opts, noCache: true });
   if (!original.ast || original.diagnostics.some((d) => d.severity === "error")) return [];
   const whileDiags = original.diagnostics.filter(
@@ -408,16 +443,7 @@ export function proveWhileFixes(
   const plan = original.ast;
   const comments = plan.comments ?? [];
   const sites = collectWhileSites(plan);
-  const origPages = original.pages ? original.pages.map((p) => p.svg) : [original.svg];
-  const drawn = origPages.reduce((n, svg) => n + svg.length, 0);
-  const steps = analysis.ir ? evaluationSteps({ ir: analysis.ir, levels: analysis.levels }) : 0;
-  const proofWork = steps + source.length + drawn;
-  if (proofWork > maxProofWork) return [];
-  let work = 0;
-  const origDesc = describePlan(source, opts);
-  const origLint = precomputed?.lint ?? lintPlan(source, opts);
-
-  const out: ProvenWhileFix[] = [];
+  const candidates: { d: (typeof whileDiags)[number]; site: WhileSite; shape: CanonicalShape; edit: FixEdit }[] = [];
   for (const d of whileDiags) {
     const site = sites.find((s) => s.whileStmt.span!.start === d.span!.start && s.whileStmt.span!.end === d.span!.end);
     if (!site) continue;
@@ -427,9 +453,40 @@ export function proveWhileFixes(
     if (!shape) continue;
     const edit = buildCandidateEdit(shape, source, comments);
     if (!edit) continue; // an unplaceable comment, or an unsafe `}` — decline, not guess
+    candidates.push({ d, site, shape, edit });
+  }
+  if (candidates.length === 0) return [];
 
-    work += proofWork;
-    if (work > maxProofWork) break;
+  const origPages = original.pages ? original.pages.map((p) => p.svg) : [original.svg];
+  let proofSteps = 0;
+  let baseline: { desc: ReturnType<typeof describePlan>; lint: readonly Diagnostic[] } | undefined;
+  if (budget) {
+    const units = origPages.reduce((n, svg) => n + svg.length, source.length);
+    const evaluated = analysis.ir ? evaluationSteps({ ir: analysis.ir, levels: analysis.levels }) : 0;
+    const known = evaluated * REROLL_STEPS_PER_EVAL_STEP + units * REROLL_STEPS_PER_UNIT;
+    const metered = meteredBaseline(source, opts, (budget.left / 2 - known) / REROLL_STEPS_PER_ANALYSIS_STEP);
+    if (!metered) {
+      budget.left = 0;
+      budget.untried = candidates.map((c) => ({ start: c.d.span!.start, end: c.d.span!.end }));
+      return [];
+    }
+    proofSteps = known + metered.steps * REROLL_STEPS_PER_ANALYSIS_STEP;
+    budget.left -= proofSteps;
+    baseline = metered;
+  }
+  const origDesc = baseline?.desc ?? describePlan(source, opts);
+  const origLint = baseline?.lint ?? precomputed?.lint ?? lintPlan(source, opts);
+
+  const out: ProvenWhileFix[] = [];
+  for (const [i, { d, site, shape, edit }] of candidates.entries()) {
+    if (budget) {
+      if (proofSteps > budget.left) {
+        budget.left = 0;
+        budget.untried = candidates.slice(i).map((c) => ({ start: c.d.span!.start, end: c.d.span!.end }));
+        break;
+      }
+      budget.left -= proofSteps;
+    }
     const candidateSource = source.slice(0, edit.span.start) + edit.newText + source.slice(edit.span.end);
     const twin = compile(candidateSource, { ...opts, noCache: true });
     if (twin.diagnostics.some((x) => x.severity === "error")) continue;

@@ -2,12 +2,15 @@
  * The MCP `fix` tool gives what `archlang fix` gives on the same input (RM9.137): the same verdict,
  * passes, applied and skipped fixes, explanations and output text. Both run in this process, the CLI
  * through its own `runCli`. One wording differs: the CLI's rollback reason ends by naming `--force`,
- * which the tool does not have.
+ * which the tool does not have. A plan with an `import` is left out: the tool reads no files, so it
+ * reports the import unresolved where the CLI resolves it.
  */
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countAnalysisSteps } from "../../../src/analysis-steps.js";
+import { compile, describe as describePlan, lint } from "../../../src/index.js";
 import { proveWhileFixes } from "../../../src/while-fix.js";
 import { runArch } from "../../../test/helpers/cli.js";
 import { WHILE_PROOF_WORK } from "../../mcp-worker/src/limits.js";
@@ -23,6 +26,12 @@ const loop = (n: number, body: string, name = "i") =>
 
 /** The `while` rewrite covers the room statement, so the room's own fix (`uses wc`) overlaps it and is declined. */
 const ALIAS_LOOP = loop(1, 'room at (i * 3000, 5000) size 2000x2000 label "Powder"');
+
+/** Five `while`s, each inside the last: every pass rewrites one, so the four passes run out. */
+const NEST = ["a", "b", "c", "d", "e"].reduceRight(
+  (body, name) => loop(2, body, name),
+  "column at (a * 9600 + b * 4800 + c * 2400 + d * 1200 + e * 600, 0) size 300x300",
+);
 
 const CASES: Record<string, string> = {
   "a sound plan": CLEAN,
@@ -48,6 +57,8 @@ const CASES: Record<string, string> = {
   "an applied pass that also declined a fix": plan(`${OFF_WALL}\n${ALIAS_LOOP}`),
   "a fix with a placeholder, never offered to the pass": plan(`${SHELL}  door id=d at (2000,0) wall shell`),
   "a placeholder beside an applied fix": plan(`${OFF_WALL}\n  window id=w at (2000,4000) wall shell`),
+  "CRLF line ends": plan(`${OFF_WALL}\n${loop(3, "column at (i * 600, 2000) size 300x300")}`).replaceAll("\n", "\r\n"),
+  "a plan that takes all four passes": plan(NEST),
   "a source that does not parse": 'plan "P" { room at (0,0) size }',
 };
 
@@ -110,6 +121,13 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     expect(codesOf((await both(inComponent, true)).mcp)).toEqual([W]);
   }, 30000);
 
+  it("applies fixes to CRLF text, and stops after four passes", async () => {
+    expect((await both(CASES["CRLF line ends"]!, false)).mcp).toMatchObject({ ok: true, passes: 1 });
+    const nest = (await both(CASES["a plan that takes all four passes"]!, false)).mcp;
+    expect(nest).toMatchObject({ ok: true, passes: 4 });
+    expect(nest.applied).toHaveLength(4);
+  }, 30000);
+
   it("lists a declined fix also when the pass was rolled back", async () => {
     const declined = [{ code: "W_ALIAS_MATCH", reason: "overlaps an earlier fix" }];
     const rolledBack = (await both(CASES["a rolled-back pass that also declined a fix"]!, false)).mcp;
@@ -119,26 +137,38 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
   }, 30000);
 });
 
-describe("`maxProofWork`: the hosted server's bound on `while` proofs", () => {
+describe("`budget`: the hosted server's bound on `while` proofs", () => {
   const source = plan(
     [0, 1, 2].map((k) => loop(2, `column at (i${k} * 600, ${k * 900}) size 300x300`, `i${k}`)).join("\n"),
   );
-  const proven = (maxProofWork?: number) => proveWhileFixes(source, { maxProofWork }).length;
-  it("charges each proof the same work before it runs, and stops at the first that does not fit", () => {
-    expect(proven()).toBe(3);
-    // The smallest budget that admits one proof admits two at twice it, and not at one less.
-    let lo = 0;
-    let hi = WHILE_PROOF_WORK;
-    while (hi - lo > 1) {
-      const mid = Math.floor((lo + hi) / 2);
-      if (proven(mid) > 0) hi = mid;
-      else lo = mid;
-    }
-    expect(hi).toBeGreaterThan(source.length);
-    expect([proven(hi - 1), proven(hi), proven(2 * hi - 1), proven(2 * hi), proven(3 * hi)]).toEqual([0, 1, 1, 2, 3]);
-  }, 30000);
+  const run = (left: number) => {
+    const budget = { left, untried: [] as { start: number; end: number }[] };
+    const proven = proveWhileFixes(source, { budget }).length;
+    return { proven, untried: budget.untried.length, left: budget.left };
+  };
 
-  it("admits every loop of a plan with a few", () => {
-    expect(proven(WHILE_PROOF_WORK)).toBe(3);
+  it("charges the baseline and each proof alike before they run, and names what it did not try", () => {
+    expect(proveWhileFixes(source)).toHaveLength(3);
+    const all = run(WHILE_PROOF_WORK);
+    expect(all).toMatchObject({ proven: 3, untried: 0 });
+    const one = (WHILE_PROOF_WORK - all.left) / 4; // the baseline and three proofs
+    // `reroll()`'s rate: at least 32 steps a code unit of source and drawing.
+    expect(one).toBeGreaterThan(32 * (source.length + compile(source, { noCache: true }).svg.length));
+    expect([run(2 * one - 1), run(2 * one), run(3 * one), run(4 * one)]).toEqual([
+      { proven: 0, untried: 3, left: 0 },
+      { proven: 1, untried: 2, left: 0 },
+      { proven: 2, untried: 1, left: 0 },
+      { proven: 3, untried: 0, left: 0 },
+    ]);
+  });
+
+  it("charges the analysis steps `describe` and `lint` note", () => {
+    const rooms = plan(loop(12, "room at (i * 1000, 0) size 1000x1000"));
+    const budget = { left: 1e9, untried: [] };
+    expect(proveWhileFixes(rooms, { budget })).toHaveLength(1);
+    const drawn = compile(rooms, { noCache: true }).svg.length;
+    const noted = countAnalysisSteps(() => [describePlan(rooms), lint(rooms)]).steps;
+    expect(noted).toBeGreaterThan(0);
+    expect((1e9 - budget.left) / 2).toBeGreaterThan(32 * (rooms.length + drawn) + 14 * noted);
   });
 });

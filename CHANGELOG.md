@@ -13,11 +13,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The stdio MCP server refuses a plan argument over 4 MiB of UTF-8 (`source`, `impact`'s `against`, or `compile`'s `plan_json` as compact JSON) with `E_INPUT_TOO_LARGE`, before it parses anything (card RM9.159). A source of several megabytes took seconds and hundreds of megabytes of memory, and a message over 10 MiB closed the connection with no answer; the server now reads messages up to 32 MiB, so an oversized source is refused by name. The CLI and the library have no such limit, and the hosted server's 64 KB is unchanged.
+- The stdio MCP server refuses a plan argument over 4 MiB of UTF-8 (`source`, `impact`'s `against`, or `compile`'s `plan_json` as compact JSON) with `E_INPUT_TOO_LARGE`, before it parses anything (card RM9.159). A source of several megabytes took seconds and hundreds of megabytes of memory, and a message over 10 MiB closed the connection with no answer; the server now reads messages up to 16 MiB, so a source past the cap is refused by name (a longer message still closes the connection). The CLI and the library have no such limit, and the hosted server's 64 KB is unchanged.
 
 ### Fixed
 
-- The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server stops proving loops at a work budget, which a plan with a few loops does not meet.
+- The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server has a work budget for these proofs, so a large plan, or one with many loops, may keep its `while`; `skipped` and `unfixedWarnings` then say so.
 
 ## [1.77.0] - 2026-12-25
 
