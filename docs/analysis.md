@@ -2159,8 +2159,9 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   out to the line. One set further back does not break the line, so its sides are not checked.
 - A gap in a cross wall between two rooms the walls and the roof enclose is inside the house, and is not reported.
   Open-air ground on that wall's line keeps the warning, wherever along it the ground lies, unless one room on each
-  side covers the whole gap: then only ground on the gap itself does, so the corner terrace of an L-shaped attic
-  does not. A gap that runs on to the eaves is no such gap.
+  side covers the whole gap. Then ground further along does not, so the corner terrace of an L-shaped attic keeps no
+  warning, when it reaches the roof's line and no other gap on that wall's line is open. A gap that runs on to the
+  eaves is open.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
 end stops short of its nearest line gives the distance when the wall as drawn stops no more than 1000 mm inside it:
@@ -2276,8 +2277,9 @@ the walls. A door on a stair landing is read against columns only, and a move it
 the landing. What stands in a **reach-in closet** does not count, since it is reached from the room outside, not
 walked in to: a rectangular room whose only use is `storage`, walled on all four sides, at most
 `minPathClearWidthMm` deep between its walls (700 mm; 900 under `accessibility-advisory`), whose doors and openings
-are all in one long side and lead to one room. `W_PATH_TOO_NARROW` measures the walk to it as if it were empty, and
-`repair` leaves its contents where they are. A bed in front of its door, or a `column` in it, is read as anywhere
+are all in one long side and lead to one room. `W_PATH_TOO_NARROW` measures the walk to the closet itself as if it
+were empty, and the walk to every other room with its contents in place, so no route runs through it.
+`W_ROOM_NO_CLEAR_PATH` reads it empty too. `repair` does not move its contents away from the doorway. A bed in front of its door, or a `column` in it, is read as anywhere
 else. `describe().circulation` still measures the closet with its contents. `W_LEAF_ACROSS_DOORWAY` reads the same
 zone from the same face for another door's parked leaf. `W_LEAF_TOO_WIDE` fires on a swinging leaf
 over 1219 mm: a wide doorway is a `door double`, two leaves of half its width.
@@ -2379,7 +2381,7 @@ label, as in every lint message. The reasons:
 | `curved-front-wall` | furniture checks | a curved wall crosses the space in front of a sink, basin or WC, so a sanitary fixture or worktop near that front is not judged, nor an appliance or a column whose whole width the wall could hide |
 | `unsized-column` | furniture checks, door checks, circulation walk | a plugin draws a `column` with no `size`, so neither a door's swing, a walk, a piece drawn into it, the front of a sink, basin or WC, the sides of a WC nor a declared `clear` zone is measured to it; `describe().furniture[].clear` then gives the depth to everything else |
 | `front-budget` | furniture checks | the storey has too many fixtures, columns and walls to read within the step budget. A declared `clear` zone or a fixture's front not yet read is measured to no column, and an appliance is reported as if no wall hid it. In `describe()`, such a zone carries `columns_omitted` in `furniture[].clear` |
-| `furniture-budget` | furniture checks | comparing the storey's pieces with one another, or with its walls, columns and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_SEAT_FACING_AWAY`, `W_SEAT_DRAWN_TWICE` or a declared `clear` check had found stands. The pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
+| `furniture-budget` | furniture, door and circulation checks | reading which rooms are reach-in closets passed the step budget (`W_DOORWAY_BLOCKED`, `W_PATH_TOO_NARROW` and `W_ROOM_NO_CLEAR_PATH` then take no room for one, so every warning stays), or comparing the storey's pieces with one another, or with its walls, columns and polygon rooms, passed the step budget. What `W_FURNITURE_OVERLAP`, `W_FURN_CLEARANCE`, `W_FIXTURE_FLOATING`, `W_FIXTURE_BACK_TO_ROOM`, `W_FIXTURE_WRONG_ROOM`, `W_SEAT_FACING_AWAY`, `W_SEAT_DRAWN_TWICE` or a declared `clear` check had found stands. The pieces it had not reached are not judged. About 250,000 overlap warnings on one storey reach it |
 | `curved-room-under-roof` | enclosure checks | a round room, or one with a curved edge, stands under the roof of a storey below that meets its floor: `W_ROOM_PAST_ROOF` does not measure how far past the line it goes |
 | `overlapping-roofs` | enclosure checks | two roofs of one storey below stand over the same floor of a room, so which of them is its ceiling is not known and `W_ROOM_PAST_ROOF` judges neither |
 | `roof-line-budget` | enclosure checks | reading the roofs of the storeys below against this floor, or the rooms against their lines, passed the step budget: `W_ROOM_PAST_ROOF` does not judge the rooms not yet read, `W_FLOOR_UNASSIGNED` nothing on the storey when the roofs themselves passed it, and where only the wings' roofs run into a main one did not fit, both go on by the main roof's own lines; `W_EXTERIOR_RING_OPEN` drops no warning; filed by the stair and opening checks too, when the stairs or the opening heads under those roofs were not read |

@@ -51,7 +51,7 @@ import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/ent
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
 import type { Point } from "../../ast.js";
-import type { RDoor, ROpening, RStair } from "../../ir.js";
+import type { RDoor, ROpening, RStair, RFurniture } from "../../ir.js";
 import { MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -63,7 +63,7 @@ import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
-import { walkedRound } from "../reach-in-closet.js";
+import { fileClosets, reachInRooms, walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
 import { maxOf } from "../../many.js";
@@ -158,7 +158,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    walkedRound(ctx, walkOf(ctx).solids),
+    walkOf(ctx).solids,
     // The storey's own arrivals, given only where no door from the ground is (PS0.3).
     walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
@@ -174,6 +174,31 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
   );
   cache.set(ctx, model);
   return model;
+}
+
+/**
+ * The walk's model with nothing in the reach-in closets (RM9.35), read for the closets' own rooms alone: to any other
+ * room an emptied closet could be a way through. `null` when none holds anything.
+ */
+function emptiedCirculation(ctx: LintContext): { model: CirculationModel | null; solids: RFurniture[] } | null {
+  const all = walkOf(ctx).solids;
+  const solids = walkedRound(ctx, all);
+  if (solids === all) return null;
+  const model = computeCirculation(
+    ctx.rooms,
+    ctx.ir.walls,
+    ctx.doors,
+    ctx.openings,
+    solids,
+    walkedFromShafts(ctx.walkAccess(), ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
+    ctx.rules.tolMm,
+    undefined,
+    ctx.verticals,
+    ctx.voids,
+    ctx.building.arrivalShafts,
+    { routes: false, stats: ctx.work },
+  );
+  return { model, solids };
 }
 
 /** The doors from outside that open onto an `outdoor balcony`: no way in from the ground. */
@@ -467,6 +492,8 @@ function readingsWithRunsWidened(
   min: number,
   view: View,
   measures: { left: number; storeys: number },
+  /** What the walk goes round: what the reading this re-measures went round. */
+  solids: RFurniture[] = walkOf(ctx).solids,
 ): ReadonlyMap<string, number> | null {
   if (measures.left <= 0) return null;
   measures.left--;
@@ -496,7 +523,7 @@ function readingsWithRunsWidened(
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    walkedRound(ctx, walkOf(ctx).solids),
+    solids,
     walkedFromShafts(view.access, arrivals, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
     ctx.verticals.map(widen),
@@ -681,6 +708,8 @@ function attributeBottlenecks(
   view: View,
   /** The run's measures, when the caller shares one count across two views (PS0.10). */
   measures?: { left: number; storeys: number },
+  /** What the walk goes round: what the reading this re-measures went round. */
+  solids: RFurniture[] = walkOf(ctx).solids,
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
   const edges = view.access.edges.filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "");
@@ -765,7 +794,7 @@ function attributeBottlenecks(
       ctx.ir.walls,
       doors,
       openings,
-      walkedRound(ctx, walkOf(ctx).solids),
+      solids,
       walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
       ctx.rules.tolMm,
       verticals,
@@ -1016,6 +1045,7 @@ export const pathTooNarrow: LintRule = {
     const full = fullView(ctx);
     const circFull = own.size > 0 ? (circulationOf(ctx, "nearest") ?? circ) : circ;
     const viewOf = (id: string): View => (own.has(id) ? full : walk);
+    fileClosets(ctx);
     const { rooms, nameOf, at } = ctx;
     const min = ctx.rules.minPathClearWidthMm;
     const flights = narrowArrivals(ctx, min);
@@ -1038,6 +1068,22 @@ export const pathTooNarrow: LintRule = {
     const blockedIn = (c: CirculationModel) => new Map((c.blocked ?? []).map((b) => [b.roomId, b.widestWayInMm]));
     const facts = { walk: factIn(circ), full: factIn(circFull) };
     const seals = { walk: blockedIn(circ), full: blockedIn(circFull) };
+    // A reach-in closet the walk does not reach well as it is filled is read again emptied, itself alone: it has no
+    // door outside, so it is always judged by the walk.
+    const reachIn = reachInRooms(ctx);
+    const tight = [...reachIn].filter(
+      (id) => seals.walk.has(id) || (facts.walk.get(id)?.bottleneckClearWidthMm ?? min) < min,
+    );
+    const emptied = tight.length > 0 ? emptiedCirculation(ctx) : null;
+    if (emptied?.model) {
+      const [fact, seal] = [factIn(emptied.model), blockedIn(emptied.model)];
+      for (const id of tight) {
+        facts.walk.delete(id);
+        seals.walk.delete(id);
+        if (fact.has(id)) facts.walk.set(id, fact.get(id)!);
+        if (seal.has(id)) seals.walk.set(id, seal.get(id)!);
+      }
+    }
     const factOf = (id: string) => (own.has(id) ? facts.full : facts.walk).get(id);
     // What the measured walk from the main entrance does not reach (a seal, or no route at all).
     const unreached = new Set(rooms.filter((r) => !facts.walk.has(r.id)).map((r) => r.id));
@@ -1052,17 +1098,33 @@ export const pathTooNarrow: LintRule = {
     const measures = ctx.building.attributionMeasures ?? { left: MAX_ATTRIBUTION_MEASURES, storeys: 0 };
     // Re-measured once per storey, on first need, from what the door attributions left.
     let widened: ReadonlyMap<string, number> | null | undefined;
+    let widenedEmpty: ReadonlyMap<string, number> | null | undefined;
     const clearsWithRunWidened = (roomId: string): boolean => {
+      if (emptied && reachIn.has(roomId)) {
+        if (widenedEmpty === undefined)
+          widenedEmpty = readingsWithRunsWidened(ctx, min, walk, measures, emptied.solids);
+        return (widenedEmpty?.get(roomId) ?? 0) >= min;
+      }
       if (widened === undefined) widened = readingsWithRunsWidened(ctx, min, walk, measures);
       return (widened?.get(roomId) ?? 0) >= min;
     };
     const namedWalk = attributeBottlenecks(
       ctx,
       widths(circ),
-      warnedIn(facts.walk, seals.walk).filter((id) => !own.has(id)),
+      warnedIn(facts.walk, seals.walk).filter((id) => !own.has(id) && !(emptied && reachIn.has(id))),
       walk,
       measures,
     );
+    const namedEmpty = emptied?.model
+      ? attributeBottlenecks(
+          ctx,
+          widths(emptied.model),
+          warnedIn(facts.walk, seals.walk).filter((id) => reachIn.has(id)),
+          walk,
+          measures,
+          emptied.solids,
+        )
+      : null;
     const namedFull =
       own.size > 0
         ? attributeBottlenecks(
@@ -1074,7 +1136,8 @@ export const pathTooNarrow: LintRule = {
           )
         : null;
     const named = {
-      get: (id: string): AccessEdge[] | undefined => (own.has(id) ? namedFull?.get(id) : namedWalk.get(id)),
+      get: (id: string): AccessEdge[] | undefined =>
+        own.has(id) ? namedFull?.get(id) : (namedWalk.get(id) ?? namedEmpty?.get(id)),
     };
     // The warning for a room judged by its own door whose walk from the main entrance fails.
     const maskedByOwnDoor = (r: (typeof rooms)[number]): Diagnostic | null => {

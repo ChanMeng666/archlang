@@ -15,7 +15,7 @@ import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
-import { storedBehind } from "../reach-in-closet.js";
+import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { approachColumns } from "../standing-columns.js";
 
@@ -132,6 +132,7 @@ export const doorwayBlocked: LintRule = {
       );
     }
     approachColumns(ctx).file();
+    if (ctx.connectors.length > 0) fileClosets(ctx);
     return out;
   },
 };

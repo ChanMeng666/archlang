@@ -66,7 +66,7 @@
  */
 
 import { isServiceCounter } from "./lint/clearance-measure.js";
-import { landingOutside, storedBehind } from "./lint/reach-in-closet.js";
+import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
@@ -1225,7 +1225,11 @@ const rectOfOccupant = (o: Occupant): BBox => (o.piece ? rectOfPiece(o.piece) : 
  * walk it can measure. Unreachable ⇒ a bottleneck of 0, so blocking the entrance or a
  * room counts as a new pinch.
  */
-function firstNewPinch(before: CirculationModel | null, after: CirculationModel | null, min: number): string | null {
+function firstNewPinch(
+  before: Pick<CirculationModel, "rooms" | "routes"> | null,
+  after: Pick<CirculationModel, "rooms" | "routes"> | null,
+  min: number,
+): string | null {
   const bRoom = new Map((before?.rooms ?? []).map((r) => [r.roomId, r.bottleneckClearWidthMm]));
   const aRoom = new Map((after?.rooms ?? []).map((r) => [r.roomId, r.bottleneckClearWidthMm]));
   for (const id of new Set([...bRoom.keys(), ...aRoom.keys()])) {
@@ -2201,16 +2205,13 @@ function repairStorey(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   // A door on a stair landing stands above the pieces on the floor, as lint reads it: none is moved for it.
   const floorDoors = doors.filter((d) => !d.on);
-  // The approach into a reach-in closet is kept on the other side of the wall alone, as lint reads it.
   const lintCtx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
-  const landingOf = (c: RDoor | ROpening): BBox | null => {
-    const l = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
-    return l && landingOutside(lintCtx, c, l);
+  type Landing = { c: RDoor | ROpening; at: BBox };
+  const landingOf = (c: RDoor | ROpening): Landing[] => {
+    const at = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
+    return at ? [{ c, at }] : [];
   };
-  const doorLandings = floorDoors
-    .filter((d) => !isGarageDoor(d))
-    .map(landingOf)
-    .filter((l): l is BBox => l !== null);
+  const doorLandings = floorDoors.filter((d) => !isGarageDoor(d)).flatMap(landingOf);
   // A cased opening keeps the same clear approach as a door (`W_DOORWAY_BLOCKED`, PS2.11e), for
   // every piece but a service counter, which stands across one as its servery hatch. One wider
   // than a doorway is cleared only when it is blocked as the input stands (`openingBlock`): a
@@ -2226,10 +2227,13 @@ function repairStorey(
         o.width <= DOORWAY_WIDTH_MM ||
         openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, countedAt(o))?.blocked !== false,
     )
-    .map(landingOf)
-    .filter((l): l is BBox => l !== null);
-  const landingsFor = (category: string): BBox[] =>
-    isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings];
+    .flatMap(landingOf);
+  // What a reach-in closet holds, where it stands at `r`, is kept out of the approach on the other side of the wall
+  // alone, as lint reads it.
+  const landingsFor = (category: string, r: BBox): BBox[] =>
+    (isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings]).map((l) =>
+      landingFor(lintCtx, l.c, l.at, r),
+    );
   const swings: DoorSwing[] = floorDoors.flatMap((d) => doorLeaves(d));
   const roomRects = new Map<string, BBox>(
     ir.elements
@@ -2399,7 +2403,9 @@ function repairStorey(
   const labelOf = new Map(roomEls.map((r) => [r.id, r.label ?? r.id]));
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
-  const circWith = (overrideIdx: number, pos: { x: number; y: number }): CirculationModel | null => {
+  const closets = reachInRooms(lintCtx);
+  type Readings = Pick<CirculationModel, "rooms" | "routes">;
+  const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
     const dyn: RFurniture[] = pieces.map((p, i) => {
       const at = i === overrideIdx ? pos : p.cur;
       return {
@@ -2410,20 +2416,35 @@ function repairStorey(
         size: { w: p.w, h: p.h },
       };
     });
-    return computeCirculation(
-      roomEls,
-      walls,
-      doors,
-      openingEls,
-      [...staticFurniture, ...columnPieces, ...dyn],
-      // The storey's own arrivals, given only where no door from the ground is (PS0.3).
-      walkedFromShafts(access, arrivals, roomEls, ir),
-      DEFAULT_TOL,
-      undefined,
-      verticalsOf(ir),
-      ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
-      arrivals,
-    );
+    const measure = (furniture: RFurniture[]): CirculationModel | null =>
+      computeCirculation(
+        roomEls,
+        walls,
+        doors,
+        openingEls,
+        furniture,
+        // The storey's own arrivals, given only where no door from the ground is (PS0.3).
+        walkedFromShafts(access, arrivals, roomEls, ir),
+        DEFAULT_TOL,
+        undefined,
+        verticalsOf(ir),
+        ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
+        arrivals,
+      );
+    const all = [...staticFurniture, ...dyn];
+    const whole = measure([...staticFurniture, ...columnPieces, ...dyn]);
+    if (closets.size === 0 || !whole) return whole;
+    // As lint reads them (RM9.35): a reach-in closet's own walk with the closets emptied, every other room's not.
+    // By footprint: a piece may have moved since the closets were read.
+    const inWay = all.filter((f) => !inReachIn(lintCtx, { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
+    const emptied = inWay.length < all.length ? measure([...inWay, ...columnPieces]) : whole;
+    return {
+      rooms: [
+        ...whole.rooms.filter((r) => !closets.has(r.roomId)),
+        ...(emptied?.rooms ?? []).filter((r) => closets.has(r.roomId)),
+      ],
+      routes: whole.routes,
+    };
   };
   // Baseline circulation of the starting arrangement; updated in place as pieces move so
   // each candidate check is a single compute (the accepted `after` becomes the next `before`).
@@ -2477,7 +2498,7 @@ function repairStorey(
         ...(p.room ? { room: p.room } : {}),
         earlier: earlierThan(p.ord, p.f.category),
         walls,
-        landings: landingsFor(p.f.category),
+        landings: landingsFor(p.f.category, fr),
         swings,
         grid,
         stairs,
@@ -2717,7 +2738,7 @@ function repairStorey(
       ...(o.room ? { room: o.room } : {}),
       earlier: earlierThan(o.ord, o.category),
       walls,
-      landings: landingsFor(o.category),
+      landings: landingsFor(o.category, fr),
       swings,
       grid,
       stairs,

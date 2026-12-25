@@ -4,6 +4,9 @@
  * is no such closet, or stands on the other side of the wall, keeps its warning.
  */
 import { describe, expect, it } from "vitest";
+import { resolvePlan } from "../src/analyze.js";
+import { buildLintContext } from "../src/lint/context.js";
+import { DEFAULT_RULESET, LINT_RULES } from "../src/lint.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { repair } from "../src/repair.js";
 import { hardConflicts } from "./helpers/repair-conflicts.js";
@@ -92,6 +95,47 @@ const STUDY = closet(
   ],
 );
 
+/** Two doors or one wide opening along a bedroom that a bookcase shuts across, a study past it. */
+const through = (doors: string) => `plan "Through" {
+  units mm
+  level 1 height 2700 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4250) (0,4250) close }
+    wall id=part partition thickness 100 { (0,3500) (6000,3500) }
+    wall id=end partition thickness 100 { (6000,0) (6000,4250) }
+    room id=bed at (0,0) size 6000x3500 label "Bedroom" uses bedroom
+    room id=clo at (0,3500) size 6000x750 label "Closet" uses storage
+    room id=st at (6000,0) size 2000x4250 label "Study" uses office
+    door id=front at (1000,0) width 900 wall shell
+    ${doors}
+    door id=ds at (6000,1500) width 900 wall end swing into st
+    furniture bookcase at (2800,100) size 400x3300 in bed
+    furniture wardrobe at (100,3550) size 5800x600 in clo
+  }
+}
+`;
+const SHORT_SIDE = closet(
+  ["{ (0,3500) (4000,3500) }", "{ (0,3500) (3300,3500) (3300,4250) }"],
+  ["at (0,3500) size 4000x750", "at (0,3500) size 3300x750"],
+  ["3800x600", "3150x600"],
+  [
+    DOOR,
+    'room id=lob at (3300,3500) size 700x750 label "Lobby" uses hall\n    door id=dc at (3300,3875) width 550 wall part swing into lob',
+  ],
+);
+const SHARED = closet(
+  [
+    "room id=bed at (0,0) size 4000x3500",
+    `wall id=mid partition thickness 100 { (2000,0) (2000,3500) }
+    room id=two at (2000,0) size 2000x3500 label "Second" uses bedroom
+    door id=dm at (2000,1500) width 900 wall mid
+    room id=bed at (0,0) size 2000x3500`,
+  ],
+  [
+    DOOR,
+    "door id=dc at (1000,3500) width 900 wall part swing into bed\n    door id=dd at (3000,3500) width 900 wall part swing into two",
+  ],
+);
+
 const WARNS: Array<[string, string, string[]]> = [
   ["701 mm deep", deep(701), [BLOCKED!, NARROW!]],
   ["1800 mm deep and filled up", deep(1800), [BLOCKED!, NARROW!]],
@@ -145,6 +189,112 @@ describe("a reach-in closet (RM9.35)", () => {
     30_000,
   );
 
+  it.each([
+    [
+      "two doors",
+      "door id=c1 at (1000,3500) width 900 wall part swing into bed\n    door id=c2 at (5000,3500) width 900 wall part swing into bed",
+    ],
+    ["one wide opening", "opening id=c1 at (3000,3500) width 5000 wall part"],
+  ])(
+    "a filled closet with %s is no way past what shuts the bedroom: the study alone is still blocked",
+    (_name, doors) => {
+      for (const [r, m] of FRAMES) {
+        const { src, modules } = placed(through(doors), r, m);
+        const found = lint(src, { world: makeVirtualWorld(modules) }).filter((d) => d.code === NARROW);
+        expect(
+          found.map((d) => d.message.includes('"Study" is blocked')),
+          `${r} ${m}`,
+        ).toEqual([true]);
+      }
+    },
+    30_000,
+  );
+
+  it("a door in the short side, or doors to two rooms, make no closet", () => {
+    expect(codes(SHORT_SIDE)).toContain(BLOCKED);
+    expect(codes(SHARED).filter((c) => c === BLOCKED)).toHaveLength(2);
+  });
+
+  it("a door that leads to no room makes no closet", () => {
+    const nowhere = closet(
+      ['    room id=bed at (0,0) size 4000x3500 label "Bedroom" uses bedroom\n', ""],
+      [" swing into bed", ""],
+    );
+    expect(codes(nowhere)).toContain(BLOCKED);
+  });
+
+  it("at a coordinate that is no whole number, 700 mm deep is still 700", () => {
+    const shifted = (clear: number) =>
+      deep(clear).replaceAll(/\((\d+),(\d+)\)/g, (_all, x: string, y: string) => `(${x},${y}.1)`);
+    expect(codes(shifted(700))).toEqual([]);
+    expect(codes(shifted(701))).toEqual([BLOCKED, NARROW]);
+  });
+
+  it("the order the statements are written in does not matter", () => {
+    const lines = closet().trimEnd().split("\n");
+    const body = lines.slice(3, 11);
+    expect(body[0]).toContain("wall id=shell");
+    expect(body[7]).toContain("wardrobe");
+    // A door names its wall and its room, so those stay before it.
+    const turned = [...body.slice(0, 4).reverse(), ...body.slice(4).reverse()];
+    expect(codes([...lines.slice(0, 3), ...turned, ...lines.slice(11)].join("\n"))).toEqual([]);
+  });
+
+  it("walls derived from the rooms close it as written ones do", () => {
+    const src = `plan "Derived" {
+  units mm
+  room id=bed at (0,0) size 4000x3500 label "Bedroom" uses bedroom
+  room id=clo at (0,3500) size 4000x750 label "Closet" uses storage
+  walls from rooms exterior 200 partition 100
+  door id=front at (1000,0) width 900
+  window at (0,1800) width 1200
+  door id=dc double at (2000,3500) width 1600 swing into bed
+  furniture wardrobe at (100,3550) size 3800x600 rotate 180 in clo
+}
+`;
+    expect(codes(src)).toEqual([]);
+    expect(codes(src.replace("4000x750", "4000x1950").replace("3800x600", "3800x1800"))).toContain(BLOCKED);
+  });
+
+  it("past the step budget no room is a closet, the warnings stay, and the coverage says so", () => {
+    const { ir } = resolvePlan(closet());
+    const run = (left: number) => {
+      const skips = new Set<string>();
+      const building = { arrivalShafts: [], arrivalRooms: [], planSteps: { left } } as never;
+      const ctx = {
+        ...buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES, building),
+        skip: (w: string) => skips.add(w),
+      };
+      const rules = LINT_RULES.filter((r) => (r.codes as readonly string[]).includes(BLOCKED!));
+      return { found: rules.flatMap((r) => r.check(ctx as never)).map((d) => d.code), skips: [...skips] };
+    };
+    expect(run(1_000_000)).toEqual({ found: [], skips: [] });
+    const spent = run(1);
+    expect(spent.found).toEqual([BLOCKED]);
+    expect(spent.skips).toContain("plan-budget");
+  });
+
+  it("`W_ROOM_NO_CLEAR_PATH` asks for no way through what a closet holds", () => {
+    const long = `plan "Long" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4350) (0,4350) close }
+  wall id=part partition thickness 100 { (0,3500) (9000,3500) }
+  room id=bed at (0,0) size 9000x3500 label "Bedroom" uses bedroom
+  room id=clo at (100,3550) size 8800x700 label "Closet" uses storage
+  door id=front at (1000,0) width 900 wall shell
+  window at (0,1800) width 1200 wall shell
+  door id=dc at (600,3500) width 900 wall part swing into bed
+  furniture shelf at (1080,3550) size 400x700 in clo
+}
+`;
+    const sealed = (s: string) => lint(s).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH").length;
+    expect(sealed(long)).toBe(0);
+    // One millimetre deeper it is a room to walk into.
+    expect(sealed(long.replaceAll("4350", "4351").replace("8800x700", "8800x701").replace("400x700", "400x701"))).toBe(
+      1,
+    );
+  });
+
   it("a closet with a door outside is no closet", () => {
     expect(codes(closet([PIECE, EXT]))).toContain(BLOCKED);
   });
@@ -190,6 +340,36 @@ describe("a reach-in closet (RM9.35)", () => {
     expect(row(bed).approach!.blocked_by).toMatchObject({ clear_mm: 250 });
     const wide = row(closet([DOOR, "opening id=dc at (2000,3500) width 1600 wall part"]));
     expect(wide.stretch).toMatchObject({ clear_mm: 1600, pieces: [] });
+  });
+
+  it("`repair` moves no piece so that the walk to the closet becomes too narrow", () => {
+    const src = closet(
+      [DOOR, "door id=dc sliding at (2000,3500) width 1600 wall part"],
+      [
+        PIECE,
+        `${PIECE}\n    furniture desk at (3600,1400) size 300x600 in bed\n    furniture bed at (600,1400) size 3200x1500 in bed`,
+      ],
+    );
+    expect(codes(src)).toEqual([]);
+    const r = repair(src);
+    expect(r.unresolved.map((u) => u.reason).join()).toContain('would pinch the walk to "Closet"');
+    expect(codes(r.source)).toEqual([]);
+  });
+
+  it("with the room drawn to the walls' faces, lint and `repair` read a piece a little into the wall alike", () => {
+    const at = (y: number) =>
+      closet(
+        ["at (0,3500) size 4000x750", "at (100,3550) size 3800x600"],
+        [PIECE, `furniture wardrobe at (100,${y}) size 3800x600 rotate 180`],
+      );
+    for (const y of [3520, 3540, 3560, 3580]) {
+      expect(codes(at(y)), String(y)).toEqual([]);
+      expect(repair(at(y)), String(y)).toMatchObject({ changed: false, unresolved: [] });
+    }
+    // Past the 30 mm a piece may stand into a wall it is stored no more, and `repair` has something to say of it.
+    expect(codes(at(3590))).toContain(BLOCKED);
+    const r = repair(at(3590));
+    expect(r.changed || r.unresolved.length > 0).toBe(true);
   });
 
   it("`repair` leaves the wardrobe where it is and has nothing to say of it; a deeper closet's it reads as before", () => {
