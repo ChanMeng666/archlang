@@ -1710,7 +1710,7 @@ export const wallEndShort: LintRule = {
           severity: "warning",
           code: "W_WALL_END_SHORT",
           ...ctx.at(w),
-          message: `${capFirst(aKind(w.category))} ${wallLineWords(mine)} ends ${mm(gap)} mm short of ${aKind(other.category)} ${wallLineWords(target)}${level}, as drawn. The two do not meet, so the plan shows a slit of ${mm(gap)} mm between them and the walls do not close.`,
+          message: `${capFirst(aKind(w.category))} ${wallLineWords(mine)} ends ${mm(gap)} mm short of ${aKind(other.category)} ${wallLineWords(target)}${level}, counting each loose wall end as running on half its own thickness past its last point. The two do not meet, so the walls do not close.`,
           hints: [
             `Extend the end of the ${wallKindWords(w.category)} to the face of the ${wallKindWords(other.category)}, or into it so they join; if the slit is a real opening, draw a door or an \`opening\` there instead.`,
             ...(ids.length > 0 ? [`The walls are ${ids.join(" and ")}.`] : []),

@@ -300,6 +300,17 @@ describe("the checks on gaps report what they did", () => {
     expect(short(src)).toEqual([expect.stringContaining("ends 30 mm short")]);
   });
 
+  it("the message says what the figure counts, and no slit the drawing does not show", () => {
+    const src = plan(
+      "wall id=a exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }\n  wall id=p partition thickness 100 { (4000,230) (4000,5000) }",
+    );
+    expect(short(src)).toEqual([
+      expect.stringMatching(
+        /ends 80 mm short of an exterior wall on the line y 0, counting each loose wall end as running on half its own thickness past its last point\. The two do not meet, so the walls do not close\.$/,
+      ),
+    ]);
+  });
+
   it("a shell closed by its caps keeps its gross area, and an open one its warning", () => {
     const shell = (gap: number): string =>
       plan(
