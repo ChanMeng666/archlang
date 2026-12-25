@@ -130,6 +130,12 @@ function distPointToRect(px: number, py: number, r: BBox): number {
 }
 
 /** @internal The whole-plan nav grid; exported only so the grid searches' signatures can be. */
+/** Record that `g` read the unequal pair `id` at its narrower leaf ({@link NavGrid.narrowLeaf}). */
+function noteNarrowLeaf(g: NavGrid, id: string): void {
+  if (!g.narrowLeaf) g.narrowLeaf = new Set();
+  g.narrowLeaf.add(id);
+}
+
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
 export interface NavCache {
   grid?: NavGrid | null;
@@ -176,6 +182,11 @@ export interface NavGrid {
   openedBy?: Map<number, string[]>;
   /** 1 on a floor cell furniture closes ({@link seedCells}). Absent on a hand-built grid. */
   floorEroded?: Uint8Array;
+  /** The ids of the unequal pairs read at their narrower leaf, furniture leaving only that one
+   *  ({@link narrowerLeaf}): a doorway between rooms when it is carved, an entrance when a walk is
+   *  seeded at it. Bookkeeping only: nothing measured reads it; `W_PATH_TOO_NARROW` names such a
+   *  pair by it (card RM9.541). */
+  narrowLeaf?: Set<string>;
 }
 
 /**
@@ -1429,6 +1440,7 @@ function buildGrid(
     const own =
       c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
     const clear = own ? c.narrower!.clear : c.clear;
+    if (own && c.id !== undefined) noteNarrowLeaf(g, c.id);
     for (const paths of ways) {
       for (const p of paths) apply(p.cells, clear);
       if (paths.length > 0) {
@@ -1823,6 +1835,8 @@ export function buildNav(
           const before = open.map((o) => o.filter((k) => narrower.isLeft([centreOf(g, k)], bodyRadius)));
           ks = before.find((o) => o.length > 0)!;
           clear = narrower.clear;
+          // On the grid as built, which a caller that shares it keeps (`g` is this walk's copy).
+          noteNarrowLeaf(built, id);
         }
       }
       if (foot) feet.set(foot.run, ks);

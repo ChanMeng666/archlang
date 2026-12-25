@@ -623,6 +623,17 @@ function bottleneckDoors(
 }
 
 /**
+ * A connector at the width the walk read it at: an unequal pair of leaves of which furniture leaves
+ * only the narrower one is that leaf's (`NavGrid.narrowLeaf`, cards RM9.519 and RM9.541), which the
+ * edge's own width, the wider leaf's, does not show. Every other edge is itself.
+ */
+function asRead(ctx: LintContext, e: AccessEdge): AccessEdge {
+  if (!shared(ctx).grid?.narrowLeaf?.has(e.doorId)) return e;
+  const clear = narrowerLeaf(e, connectorsById(ctx))?.clear;
+  return clear !== undefined && clear < e.estimatedClearWidth ? { ...e, estimatedClearWidth: clear } : e;
+}
+
+/**
  * A route's pinch is PROVABLY a connector of one of its end rooms when that room's widest
  * connector is exactly the route's width: a route leaves its origin's floor and enters its
  * destination's through one of their connectors, so it passes one at least that narrow. The
@@ -631,7 +642,10 @@ function bottleneckDoors(
  */
 function endConnectorsAt(ctx: LintContext, roomId: string, width: number): AccessEdge[] | null {
   if (ctx.building.arrivalRooms.includes(roomId)) return null;
-  const mine = ctx.access().edges.filter((e) => !e.ambiguous && e.between.includes(roomId));
+  const mine = ctx
+    .access()
+    .edges.filter((e) => !e.ambiguous && e.between.includes(roomId))
+    .map((e) => asRead(ctx, e));
   if (mine.length === 0) return null;
   if (Math.round(maxOf(mine.map((e) => e.estimatedClearWidth))) !== width) return null;
   return mine.filter((e) => Math.round(e.estimatedClearWidth) === width);
@@ -682,40 +696,22 @@ function attributeBottlenecks(
   measures?: { left: number; storeys: number },
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
-  const edges = view.access.edges.filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "");
+  // Each connector as the walk reads it: an unequal pair of which furniture leaves only the narrower
+  // leaf is that leaf's width ({@link asRead}, RM9.541). One edge a door, so the door graph below
+  // never holds a pair twice.
+  const edges = view.access.edges
+    .filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "")
+    .map((e) => asRead(ctx, e));
   const tree = bottleneckDoors(ctx, widthOf, edges);
-  // An unequal pair of leaves reads its narrower leaf where furniture leaves only that one
-  // (`narrowerLeaf`, RM9.519), which no edge's own width shows. Each such pair as it then reads, and
-  // the door paths over them, are candidates too, for a room no path over the edges as drawn
-  // explains (RM9.541). They are verified like any other before a door is named.
-  const byId = connectorsById(ctx);
-  const narrowed = new Map<AccessEdge, AccessEdge>();
-  for (const e of edges) {
-    const clear = narrowerLeaf(e, byId)?.clear;
-    if (clear !== undefined && clear < e.estimatedClearWidth) narrowed.set(e, { ...e, estimatedClearWidth: clear });
-  }
-  const narrowTree =
-    narrowed.size > 0
-      ? bottleneckDoors(
-          ctx,
-          widthOf,
-          edges.map((e) => narrowed.get(e) ?? e),
-        )
-      : null;
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {
     const w = widthOf.get(roomId);
     if (w === undefined) continue;
-    const path = tree(roomId) ?? narrowTree?.(roomId) ?? null;
+    const path = tree(roomId);
     const atW = (path ?? []).filter((e) => Math.round(e.estimatedClearWidth) === w);
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
-    const own = edges.flatMap((e) => {
-      if (!e.between.includes(roomId)) return [];
-      if (Math.round(e.estimatedClearWidth) === w) return [e];
-      const n = narrowed.get(e);
-      return n && Math.round(n.estimatedClearWidth) === w ? [n] : [];
-    });
-    const both = [...atW, ...own.filter((e) => !atW.some((x) => x.doorId === e.doorId))];
+    const own = edges.filter((e) => e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w);
+    const both = [...atW, ...own.filter((e) => !atW.includes(e))];
     const seen = new Set<string>();
     const sets: AccessEdge[][] = [];
     for (const set of [atW, both, own, under]) {
@@ -916,7 +912,7 @@ function throughSet(
   const wider = new Map(set.map((e) => [e.doorId, clearingWidth(e, ctx)]));
   let best = Number.NEGATIVE_INFINITY;
   for (const e of set) {
-    const others = edges.filter((x) => x !== e);
+    const others = edges.filter((x) => x.doorId !== e.doorId);
     const toNear = doorCapacity(ctx, others, wider);
     for (const [near, far] of [
       [e.between[0], e.between[1]],

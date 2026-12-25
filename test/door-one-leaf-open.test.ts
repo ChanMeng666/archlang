@@ -264,3 +264,61 @@ suite("off the axes", () => {
     expect(widthOf(src("furniture bookshelf at (2500,1300) size 3000x800"), "back")).toBeUndefined();
   });
 });
+
+suite("naming an unequal pair read at its narrower leaf (RM9.541)", () => {
+  const house = (rooms: string, doors: string): string => `plan "P" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (10000,0) (10000,12000) (0,12000) close }
+  wall id=mid partition thickness 100 { (0,4000) (10000,4000) }
+  room id=hall at (0,0) size 10000x4000 label "Hall" uses hall
+  ${rooms}
+  ${doors}
+}`;
+  const PAIR = (id: string, x: number, y: number, wall: string): string =>
+    `door id=${id} at (${x},${y}) width 1000 wall ${wall} hinge left
+  door id=${id}2 at (${x + 850},${y}) width 700 wall ${wall} hinge right`;
+  const SHELF = (x: number, y: number): string => `furniture bookshelf at (${x},${y}) size 1300x600`;
+  const FRONT = "door double id=f at (5000,0) width 2000 wall shell";
+  const STACK = `wall id=mid2 partition thickness 100 { (0,8000) (10000,8000) }
+  room id=back at (0,4000) size 10000x4000 label "Living" uses living
+  room id=bed at (0,8000) size 10000x4000 label "Bed" uses bedroom`;
+
+  it("is not offered for a pair no furniture stands before", () => {
+    // The front pair is the one a shelf leaves a leaf of. The pair behind it is as wide as it was
+    // drawn: it is not named, and the room behind it is not warned of a second time.
+    const src = house(
+      'room id=back at (0,4000) size 10000x8000 label "Living" uses living',
+      `${PAIR("f", 7500, 0, "shell")}\n  ${PAIR("n", 2500, 4000, "mid")}\n  ${SHELF(6700, 150)}`,
+    );
+    const [d, ...rest] = narrow(src);
+    expect(rest).toEqual([]);
+    expect(d!.message).toContain(
+      'the bottleneck is the double door from outside into "Hall" (one of its two leaves), 640 mm clear',
+    );
+    expect(d!.hints!.join(" ")).not.toContain("`n`");
+  });
+
+  it("is told from a second route through it: no route line repeats the warning", () => {
+    const src = house(
+      `wall id=split partition thickness 100 { (5000,4000) (5000,12000) }
+  room id=bath at (0,4000) size 5000x8000 label "Bath" uses bath
+  room id=bed at (5000,4000) size 5000x8000 label "Bedroom" uses bedroom`,
+      `${FRONT}\n  ${PAIR("n", 2500, 4000, "mid")}\n  door id=b at (7500,4000) width 900 wall mid\n  ${SHELF(1700, 3350)}`,
+    );
+    expect(describePlan(src).circulation!.routes.map((r) => r.bottleneckClearWidthMm)).toEqual([640]);
+    const [d, ...rest] = narrow(src);
+    expect(rest).toEqual([]);
+    expect(d!.message).toContain('the bottleneck is the double door between "Hall" and "Bath" (one of its two leaves)');
+  });
+
+  it("is named with a narrower door behind it, which alone would not clear the walk", () => {
+    const src = house(
+      STACK,
+      `${FRONT}\n  ${PAIR("n", 2500, 4000, "mid")}\n  door id=b at (5000,8000) width 660 wall mid2\n  ${SHELF(1700, 3350)}`,
+    );
+    const bed = narrow(src).find((d) => d.message.includes('"Bed"'))!;
+    expect(bed.message).toContain("600 mm");
+    expect(bed.message).toContain('the double door between "Hall" and "Living" (one of its two leaves) (640 mm clear)');
+    expect(bed.message).toContain('the door between "Living" and "Bed"');
+  });
+});
