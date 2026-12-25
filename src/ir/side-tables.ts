@@ -289,7 +289,7 @@ export function stepsOf(ir: ResolvedPlan): StepsSpent {
 
 /** The evaluation steps a whole resolution spent (every storey). Internal: for the tests
  *  that pin the budget against the corpus; not part of the public surface. */
-export function evaluationSteps(res: PlanResolution): number {
+export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): number {
   const top = res.levels.length > 0 ? res.levels[res.levels.length - 1]!.ir : res.ir;
   let used = stepsOf(top).used;
   // A storey left unevaluated above a crossing carries no count; the crossing storey's does.
