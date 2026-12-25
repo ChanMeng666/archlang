@@ -102,6 +102,9 @@ import type {
   PlanResolution,
 } from "./ir/types.js";
 import type { Entry, ElementBudget } from "./ir/expand.js";
+import type { RDoor, ROpening } from "./ir/types.js";
+import { edgeRoomProbes } from "./vertical.js";
+import { inSolidWall } from "./wall-band.js";
 import { MAX_ELEMENTS, rootZoneFrame, Scope, expandScope, keepValueOf, stampProvenance } from "./ir/expand.js";
 import type { InstanceBody, KeepState } from "./ir/side-tables.js";
 import {
@@ -2479,6 +2482,16 @@ function resolveBody(
 
   // 3c. Register openings: each hosted door/window voids its wall's solid.
   registerOpenings(elements, walls);
+  // 3c′. A door on a stair landing: is the foot of its stair hard against a wall nobody walks
+  //      through? The room that door joins is read at that edge (`footRoom`), and the readers
+  //      that ask have no walls. Only a plan with such a door reaches the loop; each asks every
+  //      wall segment once.
+  for (const el of elements) {
+    if (el.kind !== "door" || !el._foot) continue;
+    const { beyond } = edgeRoomProbes(el._foot, el._foot.edge);
+    const cuts = elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening");
+    if (inSolidWall(beyond, { walls, connectors: cuts })) el._foot.walled = true;
+  }
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
   //     rule gave a demolished wall is re-hosted, for the analysis only, on a STANDING wall that
   //     hosts it at its point (the same rule over the standing walls: a coincident `status new`

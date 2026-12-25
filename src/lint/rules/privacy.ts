@@ -1028,7 +1028,8 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
  * storey's way in from another storey, whether or not the other storey is drawn.
  */
 function holdsVertical(ctx: LintContext, room: RRoom): boolean {
-  if (ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms) === room.id)) return true;
+  const around = { walls: ctx.ir.walls, connectors: ctx.connectors };
+  if (ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms, around) === room.id)) return true;
   return (ctx.building.connections ?? []).some((c) => {
     const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
     return off !== undefined && (off.below === room.id || off.above === room.id);

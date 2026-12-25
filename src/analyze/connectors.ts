@@ -360,9 +360,15 @@ export function outwardProbe(
 }
 
 /** The room a stair's first flight is climbed from: the room at its foot edge, read where
- *  `roomOfVertical` reads the room a stair is boarded in (`edgeRoomProbes`, `src/vertical.ts`). */
-export function footRoom({ at, size, edge }: StairFoot, roomRects: ReadonlyMap<string, RoomBox>): string | undefined {
-  for (const p of edgeRoomProbes({ at, size }, edge)) {
+ *  `roomOfVertical` reads the room a stair is boarded in (`roomAtEdge`, `src/vertical.ts`): beyond
+ *  the edge, or on the flight's own side of it where a solid wall stands across it (`_foot.walled`,
+ *  which the resolver sets with the storey's walls in hand), then over the flight's centre. */
+export function footRoom(
+  { at, size, edge, walled }: StairFoot,
+  roomRects: ReadonlyMap<string, RoomBox>,
+): string | undefined {
+  const { beyond, inside, centre } = edgeRoomProbes({ at, size }, edge);
+  for (const p of walled ? [inside, centre] : [beyond, inside, centre]) {
     const hit = [...roomRects].find(([, box]) => pointInRoomBox(p, box));
     if (hit) return hit[0];
   }

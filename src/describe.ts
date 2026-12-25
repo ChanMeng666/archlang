@@ -153,6 +153,7 @@ import { doorSummaries, openingSummaries, windowSummaries } from "./describe/ope
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } from "./lint/plan-steps.js";
 import { r2, r3 } from "./describe/shared.js";
+import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import type { DiffFabric } from "./describe/fabric.js";
 import { diffFabricOf } from "./describe/fabric.js";
@@ -730,11 +731,12 @@ function summarizeStorey(
     : furnitureSummaries(furnEls, ir.walls, doorEls, columnEls, pieces?.plan);
   pieces?.byStorey.set(ir, furniture);
 
+  const around = barriersOf(ir);
   const verticals: VerticalSummary[] = verticalEls.map((v) => ({
     id: v.id,
     kind: v.kind as VerticalKind,
     ...(v.kind === "elevator" ? {} : { dir: v.dir }),
-    room: roomOfVertical(v, roomEls),
+    room: roomOfVertical(v, roomEls, around),
     bbox: rectOf(v),
     ...(v.kind === "stair" ? { flight_width: v.width, ...(v.rail ? { rail: [...v.rail] } : {}) } : {}),
     ...(isBlockStair(v) ? blockStairFacts(v) : {}),

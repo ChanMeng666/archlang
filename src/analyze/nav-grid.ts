@@ -26,7 +26,6 @@ import {
   isBlockStair,
   liftSidesAmong,
   outsideOpenEdge,
-  roomSteppedInto,
   type RVertical,
   type VerticalObstacle,
   verticalObstacles,
@@ -538,15 +537,19 @@ function entryMidpoint(f: Pick<RVertical, "at" | "size">, e: RectEdge): Point {
 function withArrivalEdges(obstacles: VerticalObstacle[], arrivals: readonly ShaftArrival[]): VerticalObstacle[] {
   if (arrivals.length === 0) return obstacles;
   return obstacles.map((ob) => {
-    const a = arrivals.find((x) => steppedOff(ob, x) || standsOn(ob, x));
-    if (!a) return ob;
-    const extra = a.edges.filter((e) => !ob.open.includes(e));
+    // Every arrival it is, or stands on: with two stairs on one rectangle each may arrive, by its own
+    // edge, and taking the first alone made the grid depend on which was written first.
+    const extra: RectEdge[] = [];
+    for (const a of arrivals) {
+      if (!steppedOff(ob, a) && !standsOn(ob, a)) continue;
+      for (const e of a.edges) if (!ob.open.includes(e) && !extra.includes(e)) extra.push(e);
+    }
     return extra.length > 0 ? { ...ob, open: [...ob.open, ...extra] } : ob;
   });
 }
 
 /** A shaft a storey with no exterior entrance is reached by, and the room it lands in
- *  ({@link roomSteppedInto} — the room `verticalReach` names as an arrival room), read beyond the
+ *  ({@link ArrivingRun.room} — the room `verticalReach` names as an arrival room), read beyond the
  *  edge of the flight stepped off. */
 interface ShaftArrival {
   run: RVertical;
@@ -581,9 +584,11 @@ function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
 /** The arriving runs that land in a room of `rooms`, each at the flight stepped off. */
 export function landedOn(arrivals: readonly ArrivingRun[], rooms: readonly RRoom[]): ShaftArrival[] {
   const out: ShaftArrival[] = [];
-  for (const { run, edges, flight } of arrivals) {
-    const roomId = roomSteppedInto({ flight, edges }, rooms);
-    if (roomId !== null && edges.length > 0) out.push({ run, edges, flight, roomId });
+  if (arrivals.length === 0) return out;
+  // The room is read where the arrivals are, with the storey's walls ({@link ArrivingRun.room}).
+  const known = new Set(rooms.map((r) => r.id));
+  for (const { run, edges, flight, room } of arrivals) {
+    if (room !== null && known.has(room) && edges.length > 0) out.push({ run, edges, flight, roomId: room });
   }
   return out;
 }

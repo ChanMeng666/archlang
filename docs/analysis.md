@@ -716,9 +716,10 @@ Two fields carry it, and they sit at deliberately different levels:
   `{ id, kind, dir?, room, bbox, flight_width?, rail?, flights?, landings?, turn? }`. `room` is the
   room a stair is boarded in: the first room whose floor holds the point 1 mm beyond the middle of
   the edge it is stepped onto (the arrow's tail, on a block stair that of the flight boarded on that
-  storey), so a flight that runs under or over another room is not said to be in it. Where there is
-  no room beyond the edge, it is the room the edge is on the boundary of, then the room over the
-  flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
+  storey), so a flight that runs under or over another room is not said to be in it. Not through a
+  wall: where that point lies in a wall with no door or opening cut there, the stair is on its own
+  side of it. Then, and where there is no room beyond the edge, it is the room 1 mm inside the
+  flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
   (`bbox`, `turn`) and `turn`, the net of its landings' turns: `left`, `right`, `half` or `none`,
   as the person climbing turns.
@@ -789,11 +790,14 @@ that floor's doors, so the upper storey of a house with one front door reads `fa
 `access.rooms[]` count from where a person arrives: on a storey with arrival rooms, each arrival
 room that a shaft a person arrives by there (below) stops in, at either end, is `reachable` at
 `depthFromEntrance: 1`, its `bottleneckClearWidth` the width of the flight stepped off into it (the
-width the circulation walk seeds there; `null` for the far end of a turning stair arrived on from
+width the circulation walk seeds there; `null` for the far end of a stair arrived on from
 both above and below, whose landing the walk does not seed), and every other room is counted
 through the doors from those, so `reachable: false` there is exactly the room `W_ROOM_UNREACHABLE`
 names. A room that holds only a shaft boarded on that storey (a stair on up to a floor reached
 only through it, which nobody arrives by there) is no arrival: it is counted through its doors.
+So is the room at the foot of a flight a person only comes back down, from a floor reached through
+this storey: the bedroom they crossed to reach that foot is still on the way
+(`W_ROOM_VIA_PRIVATE`). It is an arrival once the floor above can be reached without this storey.
 The cross-storey answer is `vertical.reachable_levels`.
 
 **`W_STAIR_UNMATCHED`** is the other side of the identity rule: a run whose id appears on
@@ -881,10 +885,12 @@ more segments into the same budget.
 
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and
-likewise from above; coming down onto a stair that climbs on to a stop that climbs on again, its
-own foot. The walk starts in the room beyond that edge, the room `steps_off` names. A second
+likewise from above. A stair draws one flight a storey, so where the stop on that side has a
+further stop beyond it and its arrow points that way (coming down onto a stair that climbs on to a
+stop that climbs on again, or coming up past a middle stop drawn `dir down`), the flight between
+the two is this storey's own drawing, and the edge is where this storey boards it. The walk starts in the room beyond that edge, the room `steps_off` names. A second
 stair drawn on the same rectangle under another id (the flight down and the flight up of one
-stairwell) keeps no halo across that edge either. It is not this storey's own tail: on a middle storey whose flight
+stairwell) keeps no halo across that edge either, whichever of the two is written first. It is not this storey's own tail: on a middle storey whose flight
 climbs on, you arrive at the head of the flight below, not at the foot of the next one. The
 run's halo is lifted there too, so the landing is walkable. An escalator is stepped off at
 that one end only; a lift car on the side with floor, as above. An escalator's direction of travel is read

@@ -8,7 +8,11 @@ import { describe as suite, expect, it } from "vitest";
 import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
 import { compile, type Diagnostic, describe, lint } from "../src/index.js";
 import { arrivalRuns, edgeRoomProbes, roomAtEdge, roomOfVertical, verticalsOf } from "../src/vertical.js";
-import type { RRoom } from "../src/ir.js";
+import { barriersOf, NO_WALLS } from "../src/wall-band.js";
+import type { RRoom, RWall } from "../src/ir.js";
+import { exampleNames } from "./helpers/corpus.js";
+import { sha256 } from "./helpers/digest.js";
+import { readFileSync } from "node:fs";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 import { type Building, FRAMES, placed } from "./helpers/shaft-equivariance-models.js";
 
@@ -139,23 +143,70 @@ const turning = (door: boolean): string => {
 };
 
 suite("the room at a stair's end is the room beyond that edge", () => {
-  it("probes just beyond the edge, then the edge, then the centre", () => {
+  it("probes just beyond the edge, then just inside it, then the centre", () => {
     const f = { at: { x: 100, y: 1300 }, size: { w: 1000, h: 3400 } };
-    expect(edgeRoomProbes(f, "top")).toEqual([
-      { x: 600, y: 1299 },
-      { x: 600, y: 1300 },
-      { x: 600, y: 3000 },
-    ]);
-    expect(edgeRoomProbes(f, "right")[0]).toEqual({ x: 1101, y: 3000 });
+    expect(edgeRoomProbes(f, "top")).toEqual({
+      beyond: { x: 600, y: 1299 },
+      inside: { x: 600, y: 1301 },
+      centre: { x: 600, y: 3000 },
+    });
+    expect(edgeRoomProbes(f, "right").beyond).toEqual({ x: 1101, y: 3000 });
     const room = (id: string, x: number, y: number, w: number, h: number) =>
       ({ kind: "room", id, at: { x, y }, size: { w, h } }) as unknown as RRoom;
     const over = room("over", 0, 1300, 2000, 3400); // exactly the flight's length
     const beyond = room("beyond", 0, 0, 2000, 1300);
-    expect(roomAtEdge(f, "top", [over, beyond])).toBe("beyond");
-    // No floor beyond the edge: the room the edge is on the boundary of, then the one over the centre.
-    expect(roomAtEdge(f, "top", [over])).toBe("over");
-    expect(roomAtEdge(f, "top", [room("mid", 0, 2000, 2000, 2000)])).toBe("mid");
-    expect(roomAtEdge(f, "top", [room("far", 5000, 5000, 100, 100)])).toBeNull();
+    expect(roomAtEdge(f, "top", [over, beyond], NO_WALLS)).toBe("beyond");
+    // No floor beyond the edge: the room on the flight's own side of it, then the one over the centre.
+    expect(roomAtEdge(f, "top", [over], NO_WALLS)).toBe("over");
+    expect(roomAtEdge(f, "top", [room("mid", 0, 2000, 2000, 2000)], NO_WALLS)).toBe("mid");
+    expect(roomAtEdge(f, "top", [room("far", 5000, 5000, 100, 100)], NO_WALLS)).toBeNull();
+  });
+
+  it("does not look through a wall: a solid wall across the edge leaves the stair on its own side", () => {
+    const f = { at: { x: 100, y: 1300 }, size: { w: 1000, h: 3400 } };
+    const room = (id: string, y: number, h: number) =>
+      ({ kind: "room", id, at: { x: 0, y }, size: { w: 2000, h } }) as unknown as RRoom;
+    // Source order must not decide it: the far room is written first.
+    const rooms = [room("beyond", 0, 1300), room("over", 1300, 3400)];
+    const wall = {
+      kind: "wall",
+      id: "p",
+      thickness: 100,
+      closed: false,
+      points: [
+        { x: 0, y: 1300 },
+        { x: 2000, y: 1300 },
+      ],
+    } as unknown as RWall;
+    const host = { wallId: "p", index: 0 };
+    const cut = (x: number, width: number) => ({ at: { x, y: 1300 }, width, host }) as never;
+    expect(roomAtEdge(f, "top", rooms, { walls: [wall], connectors: [] })).toBe("over");
+    // A door in that wall at the head: through it. Beside the head, or on another wall: not.
+    expect(roomAtEdge(f, "top", rooms, { walls: [wall], connectors: [cut(600, 900)] })).toBe("beyond");
+    expect(roomAtEdge(f, "top", rooms, { walls: [wall], connectors: [cut(1500, 900)] })).toBe("over");
+    expect(
+      roomAtEdge(f, "top", rooms, {
+        walls: [wall],
+        connectors: [{ at: { x: 600, y: 1300 }, width: 900, host: { wallId: "q", index: 0 } } as never],
+      }),
+    ).toBe("over");
+    // A wall that stops short of the probe, or stands 60 mm beyond it, is not across the edge.
+    const short = {
+      ...wall,
+      points: [
+        { x: 0, y: 1300 },
+        { x: 400, y: 1300 },
+      ],
+    } as unknown as RWall;
+    expect(roomAtEdge(f, "top", rooms, { walls: [short], connectors: [] })).toBe("beyond");
+    const far = {
+      ...wall,
+      points: [
+        { x: 0, y: 1189 },
+        { x: 2000, y: 1189 },
+      ],
+    } as unknown as RWall;
+    expect(roomAtEdge(f, "top", rooms, { walls: [far], connectors: [] })).toBe("beyond");
   });
 
   it("a bedroom over the foot of the stair: a person arrives on the landing, not in the bedroom", () => {
@@ -200,18 +251,103 @@ suite("the room at a stair's end is the room beyond that edge", () => {
     expect(s.levels![1]!.circulation!.rooms.map((r) => r.roomId)).toEqual(["stu"]);
   });
 
-  it("names a stair by the room it is boarded in", () => {
-    // The foot is hard against the partition, so the hint's stair is the living room's.
-    const src = CUPBOARD.replace("size 1150x3200 label", "size 1150x4700 label")
-      .replace("(0,3200) (1150,3200) (1150,0)", "(0,4700) (1150,4700) (1150,0)")
-      .replace("(0,3200) (1150,3200) label", "(0,4700) (1150,4700) label");
-    expect(read(src).levels![0]!.verticals![0]!.room).toBe("liv");
+  /** The cupboard grown to the foot of the stair: the whole flight is inside it, behind a wall with no door. */
+  const SEALED = CUPBOARD.replace("size 1150x3200 label", "size 1150x4700 label")
+    .replace("(0,3200) (1150,3200) (1150,0)", "(0,4700) (1150,4700) (1150,0)")
+    .replace("(0,3200) (1150,3200) label", "(0,4700) (1150,4700) label");
+
+  it("a stair wholly inside a closed cupboard is the cupboard's, though the living room is 1 mm past its foot", () => {
+    const s = read(SEALED);
+    expect(s.levels![0]!.verticals![0]!.room).toBe("cup");
+    expect(s.vertical!.connections[0]!.stops[0]!.room).toBe("cup");
+    expect(s.vertical!.reachable_levels).toEqual([1]);
+    const [d] = of(SEALED, "W_NO_ENTRANCE");
+    expect(d!.level).toBe(2);
+    expect(d!.hints![0]).toContain("On level 1, stair `s` stands in room `cup`");
+    // Taking the hint (a door into the cupboard at the foot) clears it, and the stair is still the cupboard's.
+    const opened = SEALED.replace("door id=front", "door id=c1 on c at 600 width 800\n    door id=front");
+    expect(of(opened, "W_NO_ENTRANCE")).toEqual([]);
+    expect(read(opened).vertical!.reachable_levels).toEqual([1, 2]);
+  });
+
+  /** A hall with the front door, and a store with no door behind a solid partition at the stair's foot. */
+  const storeBehind = (door = ""): string => `plan "Store behind the foot" {
+  units mm
+  level 1 height 2700 {
+    ${SHELL(8000, 8000)}
+    wall id=p interior thickness 100 { (0,4000) (8000,4000) }
+    room id=store at (0,4000) size 8000x4000 label "Store" uses storage
+    room id=hall at (0,0) size 8000x4000 label "Hall" uses hall
+    door id=front on shell at 2000 width 1000
+    ${door}
+    stair id=s at (3000,1000) size 1000x3000 dir up
+  }
+  level 2 height 2600 {
+    ${SHELL(8000, 8000)}
+    room id=up at (0,0) size 8000x8000 label "Studio" uses office
+    stair id=s at (3000,1000) size 1000x3000 dir down
+    void id=well at (3000,1000) size 1000x3000
+  }
+}
+`;
+
+  it("a stair whose foot is hard against a solid wall is not in the room behind that wall", () => {
+    const src = storeBehind();
+    expect(read(src).vertical!.connections[0]!.stops.map((x) => x.room)).toEqual(["hall", "up"]);
+    expect(read(src).vertical!.reachable_levels).toEqual([1, 2]);
+    expect(of(src, "W_NO_ENTRANCE")).toEqual([]);
+    // With a door in that wall at the foot, the stair is stepped onto through it, from the store.
+    const through = storeBehind("door id=d on p at 3500 width 900");
+    expect(read(through).vertical!.connections[0]!.stops.map((x) => x.room)).toEqual(["store", "up"]);
+    // A door in the same wall beside the foot does not open the foot.
+    const beside = storeBehind("door id=d on p at 6000 width 900");
+    expect(read(beside).vertical!.connections[0]!.stops.map((x) => x.room)).toEqual(["hall", "up"]);
+  });
+
+  it("the same at the head: a solid wall across it keeps the arrival on the stair's side", () => {
+    const src = bedroomOverFoot(1300).replace("void id=well at (100,1300) size 1000x1550", "");
+    // The partition is now on the head (y = 1300): the landing is behind it, the bedroom on this side.
+    expect(stops(src)[0]![1]).toEqual({ level: 2, dir: "down", room: "bed" });
+  });
+
+  it("a stair that ends on winders is read at the last winder's back edge", () => {
+    // One flight climbing north into a 1000 x 1000 landing of four winders that turns left: the
+    // stair is stepped off across the landing's west edge (x = 3000). The rooms part at x = 3200,
+    // so the landing's centre (3500) is over `b` and the floor past the edge is `a`.
+    const st = (dir: string): string => `stair id=s dir ${dir} width 1000 {
+      flight at (3000,4000) size 1000x2000
+      landing at (3000,3000) size 1000x1000 winders 4 turn left
+    }`;
+    const src = `plan "Winders" {
+  units mm
+  level 1 height 2700 {
+    ${SHELL(7000, 7000)}
+    room id=g at (0,0) size 7000x7000 label "Hall" uses hall
+    door id=front on shell at 2000 width 1000
+    ${st("up")}
+  }
+  level 2 height 2700 {
+    ${SHELL(7000, 7000)}
+    room id=a at (0,0) size 3200x7000 label "Landing" uses circulation
+    room id=b at (3200,0) size 3800x7000 label "Bedroom" uses bedroom
+    ${st("down")}
+  }
+}
+`;
+    expect(stops(src)).toEqual([
+      [
+        { level: 1, dir: "up", room: "g" },
+        { level: 2, dir: "down", room: "a" },
+      ],
+    ]);
+    expect(read(src).levels![1]!.verticals![0]!.room).toBe("a");
+    expect(read(src).levels![1]!.access.rooms.find((r) => r.id === "a")!.depthFromEntrance).toBe(1);
   });
 });
 
 suite("a straight flight's foot and head on a middle storey", () => {
   /** Three storeys, one straight stair. On the middle one a partition parts the head (north) from the foot. */
-  const tower = (door: boolean): string => {
+  const tower = (door: boolean, y = 3500, north = 'label "Gallery" uses circulation'): string => {
     const at = "at (3000,2000) size 1000x3400";
     return `plan "Head and foot apart" {
   units mm
@@ -223,10 +359,10 @@ suite("a straight flight's foot and head on a middle storey", () => {
   }
   level 2 height 2800 {
     ${SHELL(9000, 8000)}
-    wall id=p interior thickness 100 { (0,3500) (3000,3500) }
-    wall id=q interior thickness 100 { (4000,3500) (9000,3500) }
-    room id=north at (0,0) size 9000x3500 label "Gallery" uses circulation
-    room id=south at (0,3500) size 9000x4500 label "Lobby" uses circulation
+    wall id=p interior thickness 100 { (0,${y}) (3000,${y}) }
+    wall id=q interior thickness 100 { (4000,${y}) (9000,${y}) }
+    room id=north at (0,0) size 9000x${y} ${north}
+    room id=south at (0,${y}) size 9000x${8000 - y} label "Lobby" uses circulation
     ${door ? "door id=d on q at 2000 width 900 swing into south" : ""}
     stair id=a ${at} dir up
     void id=v ${at}
@@ -247,6 +383,34 @@ suite("a straight flight's foot and head on a middle storey", () => {
     expect(read(tower(true)).vertical!.reachable_levels).toEqual([1, 2, 3]);
     // No door between the two: a person who steps off in the gallery cannot walk to the foot.
     expect(read(tower(false)).vertical!.reachable_levels).toEqual([1, 2]);
+  });
+
+  it("the trip back down is no arrival: the room at the foot is still reached through the bedroom", () => {
+    // The head is in a bedroom, the foot in the lobby behind its door. Level 3 is reached only through
+    // level 2, so coming back down the flight a person is in the lobby they already walked to.
+    const src = tower(true, 4000, 'label "Bedroom" uses bedroom');
+    const s = read(src);
+    expect(s.vertical!.reachable_levels).toEqual([1, 2, 3]);
+    expect(s.levels![1]!.access.rooms.map((r) => [r.id, r.depthFromEntrance, r.bottleneckClearWidth])).toEqual([
+      ["north", 1, 1000],
+      ["south", 2, 840],
+    ]);
+    expect(of(src, "W_ROOM_VIA_PRIVATE").map((d) => d.level)).toEqual([2]);
+    expect(of(src, "W_ROOM_VIA_PRIVATE")[0]!.message).toContain('"Lobby" is reached only through "Bedroom"');
+  });
+
+  it("a storey reached from above too does arrive at the foot", () => {
+    // The same floor with a door from the ground on level 3: now the lobby is an arrival of its own.
+    const src = tower(true, 4000, 'label "Bedroom" uses bedroom').replace(
+      'room id=top at (0,0) size 9000x8000 label "Attic" uses storage',
+      'room id=top at (0,0) size 9000x8000 label "Attic" uses storage\n    door id=f3 on shell at 18500 width 1000',
+    );
+    const rooms = read(src).levels![1]!.access.rooms;
+    expect(rooms.map((r) => [r.id, r.depthFromEntrance])).toEqual([
+      ["north", 1],
+      ["south", 1],
+    ]);
+    expect(of(src, "W_ROOM_VIA_PRIVATE")).toEqual([]);
   });
 
   it("points W_NO_ENTRANCE at the storey where the way breaks", () => {
@@ -273,24 +437,21 @@ suite("a straight flight's foot and head on a middle storey", () => {
     expect(of(turning(true), "W_NO_ENTRANCE")).toEqual([]);
     expect(read(turning(true)).vertical!.reachable_levels).toEqual([1, 2, 3]);
   });
+});
 
-  it("a house entered at the top steps off a middle flight at its foot", () => {
-    // Four storeys, the only door on the top one. Coming down onto level 2, the flight between 2
-    // and 3 is level 2's own: stepped off at its foot (the bottom edge), not at the tail of the
-    // flight level 3 draws on up.
+suite("the arrival edge is an end of the flight between the two stops, whichever of them draws it", () => {
+  const arrivalEdges = (dirs: readonly string[], doorOn: number): Array<string[][] | undefined> => {
     const at = "at (3000,2000) size 1000x3400";
-    const storey = (n: number, dir: string, door: boolean): string => `  level ${n} height 2800 {
+    const src = `plan "Dirs" {\n  units mm\n${dirs
+      .map(
+        (dir, i) => `  level ${i + 1} height 2800 {
     ${SHELL(9000, 8000)}
-    room id=r${n} at (0,0) size 9000x8000 label "Floor ${n}" uses hall
-    ${door ? "door id=f on shell at 18500 width 1000" : ""}
+    room id=r${i + 1} at (0,0) size 9000x8000 label "Floor ${i + 1}" uses hall
+    ${i + 1 === doorOn ? "door id=f on shell at 18500 width 1000" : ""}
     stair id=a ${at} dir ${dir}
-  }`;
-    const src = `plan "Entered at the top" {\n  units mm\n${[
-      storey(1, "up", false),
-      storey(2, "up", false),
-      storey(3, "up", false),
-      storey(4, "down", true),
-    ].join("\n")}\n}\n`;
+  }`,
+      )
+      .join("\n")}\n}\n`;
     const { levels } = resolvePlan(src);
     const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
     const runs = arrivalRuns(
@@ -298,7 +459,23 @@ suite("a straight flight's foot and head on a middle storey", () => {
       (n) => storeyGrounded(inputs.find((x) => x.level === n)!.ir, DEFAULT_TOL),
       buildingRoomReach(inputs, DEFAULT_TOL),
     );
-    expect([1, 2, 3].map((n) => runs.get(n)?.map((a) => a.edges))).toEqual([[["bottom"]], [["bottom"]], [["bottom"]]]);
+    return dirs.map((_, i) => runs.get(i + 1)?.map((a) => a.edges));
+  };
+
+  it("from below, past a stop drawn `dir down`: its tail is that flight's head", () => {
+    // Level 2 draws `dir down`: the flight down to level 1, whose head is its tail (the top edge).
+    // The flight on up is drawn by level 3 alone, `dir down` from its own tail (the top edge), and
+    // level 3 is arrived on there, not at the bottom edge opposite level 2's tail.
+    expect(arrivalEdges(["up", "down", "down"], 1)).toEqual([undefined, [["top"]], [["top"]]]);
+    // A ground stop drawn `dir down` has no flight below it to draw: it is boarded at its tail and
+    // left at the other end, as before (`test/shaft-circulation.test.ts` pins the 1400 mm walk).
+    expect(arrivalEdges(["down", "down"], 1)).toEqual([undefined, [["bottom"]]]);
+    // The ordinary drawing is unchanged.
+    expect(arrivalEdges(["up", "up", "down"], 1)).toEqual([undefined, [["top"]], [["top"]]]);
+  });
+
+  it("from above, past a stop that climbs on again: its tail is that flight's foot", () => {
+    expect(arrivalEdges(["up", "up", "up", "down"], 4)).toEqual([[["bottom"]], [["bottom"]], [["bottom"]], undefined]);
   });
 });
 
@@ -315,6 +492,28 @@ suite("the flight up and the flight down of one stairwell under two ids", () => 
     const walk = (src: string) => read(src).levels![1]!.circulation;
     expect(walk(pinch(true))).toEqual(walk(pinch(false)));
     expect(walk(pinch(true))).not.toBeNull();
+  });
+
+  it("does not depend on which of the two is written first, where each arrives", () => {
+    // A door from the ground on level 3 as well: `a` arrives on level 2 from below, at the head,
+    // and `b` from above, at the foot. Each must open its own edge on both obstacles.
+    const both = pinch(true).replace(
+      'room id=top at (0,0) size 9000x8000 label "Attic" uses storage',
+      'room id=top at (0,0) size 9000x8000 label "Attic" uses storage\n    door id=f3 on shell at 18500 width 1000',
+    );
+    const at = "at (3000,2000) size 1000x3400";
+    const swapped = both.replace(
+      `stair id=a ${at} dir down\n    stair id=b ${at} dir up`,
+      `stair id=b ${at} dir up\n    stair id=a ${at} dir down`,
+    );
+    expect(swapped).not.toBe(both);
+    // All of the walk but the storey's `entranceId`, which names the first way in as written.
+    const walk = (src: string) => ({ ...read(src).levels![1]!.circulation!, entranceId: undefined });
+    expect(walk(swapped)).toEqual(walk(both));
+    expect(walk(both).rooms.find((r) => r.roomId === "land")!.walkDistanceMm).toBe(1800);
+    expect(walk(both).rooms.map((r) => r.roomId)).toContain("land");
+    const codes = (src: string) => lint(src).map((d) => `${d.level}:${d.code}`);
+    expect(codes(swapped)).toEqual(codes(both));
   });
 
   it("opens the head only for a run on the very rectangle of the flight that arrives", () => {
@@ -350,6 +549,18 @@ suite("a door on a stair landing joins the room at the flight's foot", () => {
     const s = read(src);
     expect(s.verticals![0]!.room).toBe("kg");
     expect(s.access.edges.find((e) => e.doorId === "front")!.between).toEqual(["exterior", "kg"]);
+    // A solid partition hard against the foot (y = 3300, the rooms parted there): the stair, and the
+    // door on its landing, are on the flight's side of it. A door in that partition at the foot undoes it.
+    const walled = src
+      .replace("size 6700x2700", "size 6700x3000")
+      .replace("room id=kg at (4150,3000) size 6700x4850", "room id=kg at (4150,3300) size 6700x4550")
+      .replace("stair id=st6", "wall id=p interior thickness 100 { (4150,3300) (10850,3300) }\n  stair id=st6");
+    const joins = (x: string) => read(x).access.edges.find((e) => e.doorId === "front")!.between;
+    expect(read(walled).verticals![0]!.room).toBe("over");
+    expect(joins(walled)).toEqual(["exterior", "over"]);
+    const cut = walled.replace("door id=front", "door id=d on p at 4650 width 900\n  door id=front");
+    expect(read(cut).verticals![0]!.room).toBe("kg");
+    expect(joins(cut)).toEqual(["exterior", "kg"]);
   });
 });
 
@@ -451,9 +662,42 @@ suite("the room at a stair's end turns and flips with the building", () => {
           st.at.y + st.size.h / 2 >= q.at.y &&
           st.at.y + st.size.h / 2 <= q.at.y + q.size.h,
       );
-      if (roomOfVertical(st, rooms) !== centre?.id) parted++;
+      if (roomOfVertical(st, rooms, barriersOf(up)) !== centre?.id) parted++;
     }
     // The generator does reach the case the law is about.
     expect(parted).toBeGreaterThanOrEqual(5);
   }, 120_000);
+});
+
+suite("a stair with both its ends in one room is read as it was", () => {
+  /**
+   * SHA-256 of the SVG, `describe()` and `lint()` of every example that draws a stair on a `level`:
+   * in each of them every stair is stepped onto and off in the room over its flight's centre, so
+   * reading the room at the edge moves nothing. Taken with this test's own digest on the tree before
+   * the card (main with the RM9.532 branch merged, without RM9.567), and equal on the tree with it.
+   */
+  const digest = (src: string): string =>
+    sha256([compile(src, { noCache: true }).svg, JSON.stringify(describe(src)), JSON.stringify(lint(src))].join(" "));
+  const PINNED: ReadonlyArray<[string, string]> = [
+    ["garden-house.arch", "e01686a5e4f5e98210db8e60a23d56c56abe932db7e6fb3735b9baabd8e15048"],
+    ["hillside-villa.arch", "4a4cc11a6109b5f2b61c1f928f801b91a1d97371b6a33f75c514a1a655bd09c7"],
+    ["townhouse.arch", "8e4277dcde810b51a9788e99736fbe52cbd573008381e4288f8eae136833c63c"],
+    ["turning-stair.arch", "4e85972b747964bf5cf5120bce0b3f70e71f9d3feae728eecc3ba692ca210f26"],
+    ["two-storey.arch", "3f2be5c3005c7b07e8d5aa2d93afad00fdd75432beb96d043df0880d35a32c34"],
+  ];
+
+  it("covers every example with a stair on a level", () => {
+    const want = exampleNames()
+      .filter((n) => {
+        const src = readFileSync(`examples/${n}`, "utf8");
+        return /^\s*level /m.test(src) && /^\s*stair /m.test(src);
+      })
+      .sort();
+    expect(PINNED.map(([name]) => name).sort()).toEqual(want);
+  });
+
+  for (const [name, want] of PINNED)
+    it(`${name}: byte-identical`, () => {
+      expect(digest(readFileSync(`examples/${name}`, "utf8"))).toBe(want);
+    });
 });

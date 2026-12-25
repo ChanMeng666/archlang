@@ -15,6 +15,7 @@ import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";
 import {
   arrivalRuns,
+  roomsArrivedIn,
   levelsEnteredFromBelow,
   type RVertical,
   verticalConnections,
@@ -102,6 +103,7 @@ export function buildingContexts(
   const roomReach = ground.roomReach;
   const reach = verticalReach(inputs, grounded, roomReach);
   const runs = arrivalRuns(inputs, grounded, roomReach);
+  const arrivedIn = roomsArrivedIn(connections, reach.arrivalRooms, runs);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const l = levels.find((x) => x.level === n);
     return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
@@ -156,7 +158,7 @@ export function buildingContexts(
       multiStorey: true,
       storeyCount: levels.length,
       verticalPeerIds: peerIds,
-      arrivalRooms: reach.arrivalRooms.get(l.level) ?? [],
+      arrivalRooms: arrivedIn.get(l.level) ?? [],
       arrivalShafts: runs.get(l.level) ?? [],
       attributionMeasures,
       drawn,

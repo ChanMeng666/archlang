@@ -10,6 +10,10 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.567 on main 8fc0d42c with the RM9.532 branch (11969404) merged; agreed by the reviewer of 9dc171e9. These two rows only, with the generator's values; the rows that branch moves or adds are its own to take. Resolution steps are unchanged.
+ * A stair is read in the room beyond the edge it is stepped onto, not the room over its flight's centre: `describe()` and two lint messages name that room. No drawing moves.
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch — the foot is at a door into the living room: stairhall, now living (was 3d18b74e)
+ * test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch — the foot is on the open boundary with the hall: stairhall, now hall (was 7ce9a339)
  * Taken: RM1.3c on main 1.76.0 (76ef572a) merged, same 351 inputs; decided by the coordinator (#2388). Resolution steps are unchanged.
  * examples/museum-wings.arch — RM1.3c: its two main door leaves are one doorway (was 51298c0f)
  * Taken: RM9.460 on d62fe01a2, same 351 inputs. Resolution steps are unchanged.
@@ -1850,7 +1854,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/5-townhouse.arch",
-    "3d18b74e655784c1156727454d3e6c8159483c099d5c88fc427622f5264fb5f1",
+    "6e86c96858b0f26b502ec0ca1b5aece3c47816ee90e4ac227f9d4b1fc6765d8c",
     1702,
   ],
   [
@@ -1910,7 +1914,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
-    "7ce9a33919cfc9cdd2e00fbe2bd2df0ee86d3b40085a241492bac2dd134cc379",
+    "346415ee9a82f541ebf0991ece5b6887393b636fa80384f36ae0f911c8c41194",
     5252,
   ],
   [

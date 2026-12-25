@@ -488,6 +488,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
 | `vocabulary.ts` | Closed-vocabulary, token-bounded label matching — the one place ArchLang turns a free-text room label into a controlled classification. | none |
+| `wall-band.ts` | Is a point of the floor under a wall that nobody walks through? The one question a reader of "the room beyond this edge" must ask before it names the room on the far side (RM9.567): a stair's foot hard against a solid wall is boarded on… | none |
 | `wall-lowering.ts` | **The one wall-lowering path** — a set of resolved walls to the Scene nodes that draw them: one poché fill per material group, and ONE outline for the whole set. | none |
 | `wall-phrase.ts` | The phrase that names one wall in prose (ADR 0028 §3, "Addressing"): its id when authored, its relation when `walls from rooms` derived it. Apart from `src/wall-ref.ts` (card RM9.500), whose header has the rule and which finds the wall a… | none |
 | `wall-ref.ts` | How a diagnostic, a hint, a fix or a suggestion names a wall (ADR 0028 §3, "Addressing"). | none |

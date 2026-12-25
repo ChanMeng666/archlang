@@ -14,6 +14,7 @@ import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import {
   type ArrivingRun,
   arrivalRuns,
+  roomsArrivedIn,
   flightRun,
   flightsOf,
   levelsEnteredFromBelow,
@@ -79,11 +80,12 @@ export function buildVerticalReport(
   const { grounded, roomReach, notWayIn } = ground ?? buildingGround(inputs, tol);
   const reach = verticalReach(inputs, grounded, roomReach);
   const arrivals = arrivalRuns(inputs, grounded, roomReach);
+  const arrivalRooms = roomsArrivedIn(connections, reach.arrivalRooms, arrivals);
   return {
     report: { connections, reachable_levels: [...reach.reachable].sort((a, b) => a - b) },
     arrivals,
-    arrivalRooms: reach.arrivalRooms,
-    arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, reach.arrivalRooms),
+    arrivalRooms,
+    arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, arrivalRooms),
     fromBelow: levelsEnteredFromBelow(inputs, connections, (n) => {
       const l = levels.find((x) => x.level === n);
       return l ? storeyHasEntranceCandidate(l.ir, tol, notWayIn(n)) : false;
@@ -93,12 +95,14 @@ export function buildVerticalReport(
 
 /**
  * Per storey, the rooms `describe().access` counts a shaft-reached storey from (PS0.3): the
- * `arrivalRooms` (the sources `lint`'s reachability rule adds) that a shaft with an ARRIVING run
- * on that storey (`arrivalRuns`) stops in, at either end (`roomToward` each side, and the stop's
- * own room). It is filtered by shaft, not by the room a run is stepped off in, because a block
- * stair arrived on from both sides names only one end's room as its landing (`arrivalOn`) while a
- * person steps off in both. A room that only holds a shaft BOARDED on that storey (a stair on up to
- * a floor reached only through it, so no arriving run) is left out: it is counted through its doors.
+ * `arrivalRooms` (the rooms a person arrives in, `roomsArrivedIn`: the sources `lint`'s
+ * reachability rule adds) that a shaft with an ARRIVING run on that storey (`arrivalRuns`) stops in,
+ * at either end (`roomToward` each side, and the stop's own room). It is filtered by shaft, not by
+ * the one room an arriving run names (`ArrivingRun.room`), because a stair arrived on from both
+ * sides names one end's room there while a person steps off at both. The end a person only comes
+ * back to, from a floor reached through this storey, is already out of `arrivalRooms`. A room that
+ * only holds a shaft BOARDED on that storey (a stair on up to a floor reached only through it, so no
+ * arriving run) is left out: it is counted through its doors.
  * In `arrivalRooms` order; a storey with none is absent.
  */
 function arrivalSeedRoomsOf(
@@ -128,7 +132,7 @@ function arrivalSeedRoomsOf(
  * `seedRooms` (`arrivalSeedRooms`, above), with the width a person arrives by: the widest arriving
  * run landing in the room, measured as the circulation model seeds its landing (`runWidth` across
  * the edge stepped off, `landedOn`), or `null` when no arriving run's landing is that room (the far
- * end of a block stair arrived on from both sides: a source of reach and depth, but of no width).
+ * end of a stair arrived on from both sides: a source of reach and depth, but of no width).
  * Empty when the storey has no such room, so the access graph is then the one it always was.
  */
 export function shaftArrivalSeeds(
