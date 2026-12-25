@@ -91,9 +91,9 @@ const BASELINE: [string, string][] = [
   ["c6e1f41164eb6e4a90a7acf9da61bd8498ec79ac7cea736e87e6719bc445a992", "examples/tiny-house.arch"],
   ["2716331f2294593c2ce846611e7485b92056cc0c8556e2d62af98a01ef393f49", "examples/townhouse.arch"],
   ["0a527272b4bd5629e58a0e182189410c696514593b06b2b9bf45da25251b6344", "examples/transit-hall.arch"],
-  ["19abef79409b10ce80b796ca07cc34b5d2a8d50ab92dfd21e3624915f7d32b13", "examples/turning-stair.arch"],
+  ["fde437a08f4710fb8e04f3979040aabb2de818923cb79b2bf5b889dfcfe79dbb", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 19abef79)
   ["d93d1f616d10bc59c54f1c77f93021f971d43405afb88fd628bf0ef5c0632998", "examples/two-bed.arch"],
-  ["12ac29ade4850306587ad122617f7d2bed9bc983b9f0bf08501e7dad1e4e9666", "examples/two-storey.arch"],
+  ["677320a59e0b0a37bd865ca7248ab676686cbdebfc421b349333a058dbf33ae4", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 12ac29ad)
   ["7240cab839b2d2c8a7e6fff0207a351437a4df74047ee57da76d65129854ea76", "inline:two-rooms-by-size"],
   ["40d23d5a34ae96cd262897c5465bdff4e6ac4b80d8268706ff2c9abdb58cf289", "inline:pair-thickness-and-keep"], // RM1.5b: a printed negative half rounds away from zero (was d970a356)
   ["02acbfc87c25e1bac3d3a9ac6bbd2365b01457e8ee0e70a5d67ca7c1e795d933", "inline:the-words-as-they-were"], // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)

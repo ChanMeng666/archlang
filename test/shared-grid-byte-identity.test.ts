@@ -149,7 +149,7 @@ const BASELINE: [string, string][] = [
   ["0026d612b1b0822cb2a0643a5e9f0745983968e28083f4b8637362e786476adf", "examples/townhouse.arch"], // RM9.299: fridge redrawn (was ecbc5cdc). net room stamps and basis note (was 1d5f94ff); SR7.38 (was f9e48eb8; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV13 (was efcb311a): example source edited (chairs added); CV08 (was 8643a4e3): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b217f543); CV11-examples (was a45a94df): example source edited (hob landings added)
   ["df0b3f7eb8cccfb8040446ee66b4c6c3f3ff7c8f468a9443f736bd8626b42cbd", "examples/transit-hall.arch"], // RM9.469: overlay walk goes round columns (was b7518959). net room stamps and basis note (was 0fd9ba46)
   ["394e774c7c077e932364eca282918052375c459277af9aac4ce46248e63947b7", "examples/two-bed.arch"], // RM9.496: 150 mm gap clears the bed (was cf191ccd). RM9.299: fridge redrawn (was d8d59647). net room stamps and basis note (was 47b3d123); CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added); CV11-examples (was 6fa4bd1d): example source edited (hob landings added)
-  ["bd07f61587c0732b6f17146fde657295d42874981efb5a2f35ed185c0f682aeb", "examples/two-storey.arch"], // RM9.438: example source edited (was 7d755c1b). RM9.299: fridge redrawn (was a54c3c03). net room stamps and basis note (was 3360d2ba); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
+  ["22c2032080332b64111ec0d83ee45ba8037f980c4052a1c3cfc9f45d3b05db55", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was bd07f615). RM9.438: example source edited (was 7d755c1b). RM9.299: fridge redrawn (was a54c3c03). net room stamps and basis note (was 3360d2ba); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
   ["ad992d7eb3dfdc3c744a86bf1ffa0cb6002f769b4aded17b30a3fd381d0c431c", "test/fixtures/axes-grid.arch"], // net room stamps and basis note (was 429d048d)
   ["484f29490a0578de66b58f15917dc04db0c1b0cf3658f5b9af628536278238dc", "test/fixtures/chain30.arch"], // net room stamps and basis note (was 8b201a10)
   ["4581f4eda2b56eee1d8a54e11dccdd2acbf41726ca703b488b2d822b2ffdb54c", "test/fixtures/dense-bays.arch"], // RM1.5b: a printed negative half rounds away from zero (was 2e5eee6b). net room stamps and basis note (was c08051d0)
@@ -243,7 +243,7 @@ const BASELINE: [string, string][] = [
     "test/defect-corpus/stair-safety/riser-too-high.arch",
   ],
   [
-    "124139a013288b8d4c769bf49625cc0887a0f25c28d2c958178d5792dec0a93d", // net room stamps and basis note (was 7ed8985e); RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 1fe18c7d)
+    "d997ace8a841e28ef9a0f32890967536ecca187ed328fcccf4e09bfd0e0091d6", // RM9.516: a default sill is marked `sill_default` (was 124139a0). net room stamps and basis note (was 7ed8985e); RM1.2a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 1fe18c7d)
     "test/defect-corpus/stair-safety/riser-too-high.clean.arch",
   ],
   [
@@ -259,7 +259,7 @@ const BASELINE: [string, string][] = [
     "test/defect-corpus/stair-safety/stair-too-steep.arch",
   ],
   [
-    "c7b0953b5859c893a2bef7f77238dc76eb47d8d7560f10dfa093af4b134e1360", // net room stamps and basis note (was 5d44365d); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7c6caa77)
+    "8a43f642cdb34039928210a06576abbfd9bd5170f30c24d16afe822639bdbacc", // RM9.516: a default sill is marked `sill_default` (was c7b0953b). net room stamps and basis note (was 5d44365d); RM1.3a, see ./byte-identity-baseline.ts; RM1.3b overlay, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 7c6caa77)
     "test/defect-corpus/stair-safety/stair-too-steep.clean.arch",
   ],
   [

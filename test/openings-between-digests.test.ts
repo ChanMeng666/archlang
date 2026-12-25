@@ -18,7 +18,7 @@ const API: CompilerApi = { compile, describe, lint };
 
 const DIGESTS: [string, string][] = [
   // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  ["relational-forms", "aaf83a11d0810b9a0bbd3d6541534beb16299b72e91a74faacbfc8f364c5e1fb"], // net room stamps and basis note (was d7d72933); `centreline_at`, see ./byte-identity-baseline.ts
+  ["relational-forms", "5a459091d9b8624114c34e6a609219cc8ad6f8eea03a35588ad4e411885b085b"], // RM9.516: a default sill is marked `sill_default` (was aaf83a11). net room stamps and basis note (was d7d72933); `centreline_at`, see ./byte-identity-baseline.ts
   ["hosted-datums", "41c48aa4bcc4b1f20e1dda4dae0984af00445c498fce6364f5d798a2f1a54f71"], // net room stamps and basis note (was ed32136b)
   ["frames", "1950813ad5caae9b1b7c570c0932da158a195716d348ff7db32c143ea6c68d93"], // net room stamps and basis note (was d0465c15); PS2.29: message text only, same code, same span; `centreline_at`, see ./byte-identity-baseline.ts; AL3a: SVG only, see ./byte-identity-baseline.ts
   ["widen-4000", "fc34cc55838967e0e99c39f8e25b2052d8da695850210f45a59f9a38cd2b8637"], // net room stamps and basis note (was ac27ff05); `centreline_at`, see ./byte-identity-baseline.ts

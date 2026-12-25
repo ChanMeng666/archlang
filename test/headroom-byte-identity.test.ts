@@ -82,15 +82,15 @@ const BASELINE: [string, string][] = [
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was adec7405)
   ["f04a006fb8fdc282128dbde843987d0b833d5a529344707690ad203954024109", "examples/transit-hall.arch"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 6d5968b4)
-  ["c3d992e117cabdef9f4f27479af8c9ff8aa3da24f02daf362101d88f9ff56902", "examples/turning-stair.arch"],
+  ["f011d7f15def8710ddd1f25271984a1500bc32a3dfd1096760dc261fb6fc3848", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was c3d992e1)
   // RM9.299: fridge redrawn (was 2f57a225)
   ["b820e6b5dfc92957cdfae950be2447f894898326332fe6315d11eda29d89a106", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was bb2b156a)
-  ["790222dc4f3a9a2bf309f0fe09e2b12060a0ba9863fd9b3095ccc7dfb3cc2134", "examples/two-storey.arch"], // RM9.438: example source edited (was d78f7e11)
+  ["c3e47a056ab9a7bf24548815a36378bd459fbbb70437ebc5c6224f7662855766", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 790222dc). RM9.438: example source edited (was d78f7e11)
   ["16abd04dcd0c9aac4fe64cc96c90f3d79aba8a2def51ec325a374dea4075f67d", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["1d8f3940588b712cc53f73e5c58796989680ff1e005fb1b624620d4a5f0c316b", "test/fixtures/roof-planes/gable-room.arch"],
   [
-    "3faa7a4844d9fb2d0c5978e4ae28cfe2674ec6d3954fd077db69749b41c35eb4",
+    "5194d29186cdf1dbe576da168865abdd56ad7ecaa0869776513ee6f51ad6e217", // RM9.516: a default sill is marked `sill_default` (was 3faa7a48)
     "test/fixtures/roof-planes/measured-living-room.arch",
   ], // RM9.210
   ["b863e927fbdce469d07f089033ec4457d9c59a3d68615e55e9bea82ad510754d", "inline:gable-ceiling"],

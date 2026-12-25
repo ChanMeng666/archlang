@@ -85,15 +85,15 @@ const BASELINE: [string, string][] = [
   // RM9.458: `depends` lists what a room in a `strip` reads (`on`, `params`); owner agreed 2026-12-24 (was 0920f604)
   ["fc994ab7841d1ad4514f179661c8c9f34e55b6afea28bade47ecf439bcbc90ce", "examples/transit-hall.arch"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was ae16a064)
-  ["81d5ce39060231fb44c5cae7fb19b699f77a70ae08e26dd92bf67ac497edef11", "examples/turning-stair.arch"],
+  ["2ac33c339d8b67df197c6a70c4f9acb7dedf31da9dc5919de44d92eae80c7037", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 81d5ce39)
   // RM9.299: fridge redrawn (was 471ee7c2)
   ["bcdc7dae346ab54febec1ecfdeb37ff875723241efe88a7003a0ec7b1a5dd502", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was d98082c9)
-  ["209f5c55ab2eebf4ef2f24411ecf34e422e39d4c7bc69817fa77d95ce2266a59", "examples/two-storey.arch"], // RM9.438: example source edited (was 02a3d326)
+  ["a64a95819438efa37883852f20462e1d85c154d262b791dcfecf907f8572a670", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 209f5c55). RM9.438: example source edited (was 02a3d326)
   ["0c346a892c76c77a5b0a38968ff503056f09f6a547c46a2463e0558640229cef", "test/fixtures/roof-planes/entry-canopy.arch"],
   ["34b54058d9ccd45212621adc4217620a85fdd89fa554a7a0a9fe1b6e07ed1fca", "test/fixtures/roof-planes/gable-room.arch"],
   [
-    "8a209a52d647acac95acaf179e6d2e61706afc3251651cd5f55858308fe743e6",
+    "19441f7ea741d411ee0cb92b54da28c1382b56626b506d99a5e28165c7080fe6", // RM9.516: a default sill is marked `sill_default` (was 8a209a52)
     "test/fixtures/roof-planes/measured-living-room.arch",
   ], // RM9.210
   ["53f8c5783436374ccca27524f84a9a15f74cb62f4db34f70e283874d5e3edaf2", "inline:gable-ceiling"],
@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
   // RM9.533: the roof written on level 2 is read over the stair that arrives there: one W_STAIR_HEADROOM_LOW (1500 mm
   // at its head) and that stair's `under_roof`; without those two the digest is the old one (was 01d193df)
-  ["a846a5279f26e9f9098185d88de5a0d226ecc3a0f06898a3003969adf972d4da", "inline:woflv-turning-stair-roof"],
+  ["ed36893c3c509b06b5170a5dae5b386c6f757834c445dbb70f709bc9765997f0", "inline:woflv-turning-stair-roof"], // RM9.516: a default sill is marked `sill_default` (was a846a527)
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));

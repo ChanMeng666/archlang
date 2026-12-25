@@ -63,21 +63,21 @@ const BASELINE: [string, string][] = [
   ["734bc34c4508bf0a31866bfcee55e16079bdd4ecbc30d291ff9f81a7cdc2a3a8", "examples/tiny-house.arch"],
   ["7ee57d72949aa420b79e966f7198dbdada7a6a8aa432ba2ff1668e534ea4929c", "examples/townhouse.arch"],
   ["e18a890bfc13c69f158f962c443a28ed9be57230f6bee6e6e9fa8fd38404a73d", "examples/transit-hall.arch"],
-  ["492ef9efd96a64edb32065e412f2bb84a1d2f4557bf2a7be66b4b4fbd18948dc", "examples/turning-stair.arch"],
+  ["82a8d684a918bb25ebf829968761be9403906fdc1980e36a8f366e34a3de8916", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 492ef9ef)
   ["3a50d7b870612531d55fd208c7311581ec55c8a8e45e2071d6e49deddb85afda", "examples/two-bed.arch"],
-  ["c1d1f3f0eabacf2d4b0546c9770e7146f1f8f530824197f9ec13a2c77a30c874", "examples/two-storey.arch"],
-  ["ed85ac6ea50a705c525a965c80934640d3660e6ff849c9090633b1a65a356b99", "inline:flat-polygon"],
-  ["faa78393f9cb0da2f33f6b5c35dceac5eb456741f2c81667ce86c0e21b4eaad8", "inline:flat-polygon-status"],
+  ["3e83af1db5c058f023809a6c42a992b1f27a9a93a114611c6b9801f34335dc88", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was c1d1f3f0)
+  ["ccaf4e7d2c55f41055f326629955975693d2feb7eb7c665244cd40d9962cecdb", "inline:flat-polygon"], // RM9.516: a default sill is marked `sill_default` (was ed85ac6e)
+  ["1d1d558ddedd59959c12d6319d3fd35d54bd6abc4f60e3be9d5b59558f3ebf00", "inline:flat-polygon-status"], // RM9.516: a default sill is marked `sill_default` (was faa78393)
   ["3c3fbbd48fad6aefaa30d5176ab39bb3c8fac69f1712ad5077d663790efb2188", "inline:flat-overhang"],
   ["128c127045bc85b1313ddaa3329fc01488166ac55401232ef2343c6e94a41ef9", "inline:flat-overhang-wall"],
   ["908478f706d0423aaaf605296133f655ef063166f8690f4d0cd3fba0186cab97", "inline:flat-verge-refused"],
-  ["0cc1a38811c722b5f1d29ddd264451e758a9f5e2f58e14450a38808172976fc9", "inline:mono-eaves"],
+  ["2e65a46bd5af62ffd8c79e637d404f711f8803c5c3fb00c7eaa72fcb8324988b", "inline:mono-eaves"], // RM9.516: a default sill is marked `sill_default` (was 0cc1a388)
   ["12774ddb6af5c1de93f20ebb3a1b5cb247e254a391b8c22de2bb01910ce18f00", "inline:gable-eaves"],
   ["bd2c9ec56e1b5c86a4f2ef90ee30745f26fd2902dd17443364676666ba5494e4", "inline:edges-eaves"],
   ["a029cf18516f2a824416266c8a51a4b9677d767024d6874600cc13bb6fcef4ce", "inline:two-storeys"],
   ["207aff80632d636264f8204070ab88046e4c2287c5acad7165b69fae7e5a0efe", "inline:eaves-as-a-name"],
-  ["1c58d34f4ca349679db225e78efdb9f8fe4476048bc6df043ae4d50e2c46ef2d", "inline:eaves-reassigned-after-roof"],
-  ["f2dd6c787024b18e507a0fd23383a8d6743770939dc876c9b94effa242825e2b", "inline:eaves-called-after-roof"],
+  ["0deefe1c4b7628f7cd02d4c8f90aa566866f80eb04b845958f62d35dacc43104", "inline:eaves-reassigned-after-roof"], // RM9.516: a default sill is marked `sill_default` (was 1c58d34f)
+  ["cc3a5fc59c82aedd8adc63cb68fd6b9a4f974398139c669298735a618187c5a4", "inline:eaves-called-after-roof"], // RM9.516: a default sill is marked `sill_default` (was f2dd6c78)
   ["b2ee45495619f72f6fa7bb1a9e5bff81a33b73dce55ec052043e6b47131921c1", "inline:eaves-on-the-next-line-refused"],
   ["a92bb850f1cc5a0ec8a46ee9af4cd8908351958f311b10523b0b51c9c69b2e95", "inline:malformed-after-polygon"],
   ["0e85b3ac3b2475f830a9616f5adcb8cd02d3075c87a3dfff7e9174934025c809", "inline:malformed-after-overhang"],

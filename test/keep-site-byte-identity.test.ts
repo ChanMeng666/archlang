@@ -72,9 +72,9 @@ const BASELINE: [string, string][] = [
   ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"],
   ["examples/townhouse.arch", "ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453"],
   ["examples/transit-hall.arch", "c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de"],
-  ["examples/turning-stair.arch", "96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af"],
+  ["examples/turning-stair.arch", "00bd01aeb6e80a8503aa6a592cbda9ea530b044b7b9fd49a05d444e8a7dff80c"], // RM9.516: a default sill is marked `sill_default` (was 96bc8c1a)
   ["examples/two-bed.arch", "ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473"],
-  ["examples/two-storey.arch", "e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644"],
+  ["examples/two-storey.arch", "02be4d1f4d1ac70eaca541abdeaedf2d5320d1fd085e7fa73e48f9706810898a"], // RM9.516: a default sill is marked `sill_default` (was e40b0696)
   ["test/keep-corpus/align-equal.arch", "ca75d51c61d1979894e301f62c898c477dec0182c9a87a306ab248d4ff65513d"],
   ["test/keep-corpus/grid50-cx.arch", "bd48b4a097475f8c8647c11515c939c6cb061f51313da3cfa4f7601e1578f1b1"], // RM1.5b: a printed negative half rounds away from zero (was c06fab09)
   ["test/keep-corpus/instance.arch", "6b3a4174134cf83a18cad621a0917018725bf81419a16f9e2c3b644b8f74e676"],

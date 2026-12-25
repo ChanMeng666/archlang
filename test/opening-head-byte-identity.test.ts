@@ -80,17 +80,17 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was 8f91b7a5)
   ["6f52194202a8c941f1d16d6f3db71ec3914bf2f2e04ac5a6058cd92e1580896c", "examples/townhouse.arch"],
   ["2db4b6089eae0182b5ec66642585d58dd41e04baf5c001e1bf392e609bcfdd1e", "examples/transit-hall.arch"],
-  ["0deabf139c1e5e63e8b45a5885f56e3aceb04a749df5a6ada9f4fb28fd83d41f", "examples/turning-stair.arch"],
+  ["03c4351a02c81a41baa934be60e8bcb5b3142b35b9b1da786637075c4a6ad851", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 0deabf13)
   // RM9.299: fridge redrawn (was 0d5f0f8c)
   ["164e34140efac9fc88d5b15ccf16300686f3af8fc3481de7ca9608e1a4a37d7e", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was c8b6167e)
-  ["5ab6c32a82c3b6bf31e521f7818a91b2fd46bba8fdb4b6260b90cadbf1d2324f", "examples/two-storey.arch"], // RM9.438: example source edited (was 33e5dca2)
+  ["c9b24ef15f02d65044f2175bfeecf0f279f37176bfc0908bc4c67e156473f89d", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 5ab6c32a). RM9.438: example source edited (was 33e5dca2)
   ["4eec2c5562174238d7a2fcaba587a7d9adaeadceadccfbdd7f05a2e0e06ab8af", "inline:written-heads"],
   ["940d925248ccef0a291245bbcf07d6befe1734848cc8b968dcfc5898ca37e41c", "inline:written-heads-bare-overhang"],
   ["5aa6ab767fa8004207893c01ea0777dd4849c2b2df71a6a354f6739490f03820", "inline:written-heads-bare-polygon"],
   ["06ef00f4393d61ab545f2442e0a204718261ba7ce72c53f20f6906eb2244b4e6", "inline:head-above-wall"],
   ["2b0a9ad1217aaec3717a79fa92195bff7e9c2c881d2a0ec07a6cf26da34347c9", "inline:head-refused"], // RM9.551: lint hints name a change that was tried (was 2119572b)
-  ["9363caa1fe6d727fddfc2d8e1b97883f393b5fb5c842225a26a566337be98fe2", "inline:head-on-placed-instance"],
+  ["7c81753fc5437d7f374a08a7d1befc02f35b514694b96ca684945a95b2d83252", "inline:head-on-placed-instance"], // RM9.516: a default sill is marked `sill_default` (was 9363caa1)
   ["6bcfce22d3f69a1e72337db4590aa6cf8b5349a198a7444e9d0724f82ca62b4b", "inline:heads-on-two-storeys"],
 ];
 

@@ -127,13 +127,13 @@ const BASELINE: [string, string][] = [
   ["examples/transit-hall.arch", "d7f9d0815aab08861df0daeef07a8c651394f8ce5aec4f8a93454e7c818ea03c"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 74ece5db)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 481 to 740, for the index's columns (was 1e1fe712)
-  ["examples/turning-stair.arch", "d323fe705045e082a1cf8bca911fad688994a2661f6a3f65033a35d9ee9b2b38"],
+  ["examples/turning-stair.arch", "1a81e258883825249d170b954960ffdb89b62bbcc3fe5c9f85100e0bce07096f"], // RM9.516: a default sill is marked `sill_default` (was d323fe70)
   // RM9.299: fridge redrawn (was 3de41e72) — lint work on the new marks 2690 → 2708
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2708 to 3246, for the index's columns (was e0ab97d3)
   ["examples/two-bed.arch", "452b0c076086389f02e54cc2d6a39ac1595fed116fa70f7348e31b0b60808c2c"],
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 4113 to 4964, for the index's columns (was 724cc795)
-  ["examples/two-storey.arch", "b3cc75bb35eb1dd7704a9dc722505ba8f5e7cadaded35d42a29c520fe405ef0d"], // RM9.438: example source edited (was 9b616634)
+  ["examples/two-storey.arch", "7d4746cc4b61b32379ff9d31af90ca1eedce1fb1d2ec8012d3ec746693215c9f"], // RM9.516: a default sill is marked `sill_default` (was b3cc75bb). RM9.438: example source edited (was 9b616634)
   // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 321 to 879, for comparing the attic window with the roof below (was 1bd6df5d)
   ["inline:gable-attic", "d56acd42f5d09e22f6a6b78a450694b84858c0fe424afb969804cdbe188952e1"],
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
