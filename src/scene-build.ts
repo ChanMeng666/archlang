@@ -36,6 +36,7 @@ import {
   type Scene,
   type SceneNode,
   type ScenePart,
+  type ScenePrim,
   type SceneSheet,
 } from "./scene.js";
 import type { Bounds, Vec, WallSegment } from "./geometry.js";
@@ -134,6 +135,11 @@ import { pushAll, spliceAll } from "./many.js";
 function planBounds(ir: ResolvedPlan, lotLine: readonly Point[] | undefined, registry: Registry): Bounds {
   return drawingBounds(ir.elements, lotLine, registry);
 }
+
+/** What {@link isUnderlayPiece} elements draw, by primitive. */
+const underlaid = new WeakSet<ScenePrim>();
+/** Whether `prim` was drawn by an {@link isUnderlay} fixture: a rug, which a label may stand on as a sofa does. */
+export const drawnUnderlay = (prim: ScenePrim): boolean => underlaid.has(prim);
 
 const isUnderlayPiece = (el: ResolvedPlan["elements"][number]): boolean =>
   el.kind === "furniture" && isUnderlay((el as RFurniture).category);
@@ -1451,6 +1457,7 @@ export function drawScene(
     // to before. Purely metadata — never read by geometry/describe/lint. Walls are
     // unioned across statements, so their per-node span is ambiguous → left unset.
     const rendered = def.render(el, ctxFor(el.kind));
+    if (isUnderlayPiece(el)) for (const n of rendered) underlaid.add(n.prim);
     if (opts.annotate) {
       const span = (el as { span?: SceneNode["span"] }).span;
       const named = elementLabelOf(el);

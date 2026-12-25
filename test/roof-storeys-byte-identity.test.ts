@@ -289,7 +289,7 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["test/fixtures/roof-planes/gable-room.arch", "e9642bd3973fd1b91aae49bdeec9a62240a69942f86a7401d2d00de87a00bd23"],
   ["test/fixtures/roof-planes/measured-living-room.arch", "1f1e84e3e7ebf33586e10378d82d9e7dfa4a2830a5d913066af0764869d7a219"],
   ["inline:gable-ceiling", "52dc87efee7e999a324674ee9a858c012cc1697107641faa6375e6bbe20edc86"],
-  ["inline:gable-ceiling-flat", "340bddcb67e90d0c14c241f35fc08b861ad2388038efc355bda641a92df70cde"],
+  ["inline:gable-ceiling-flat", "bc04564f1500429fd995bf4f73f10205227d2c7f07b569c5743f3a1c415d38f0"], // RM9.201: the label leaves a door (was 340bddcb)
   ["inline:mono-ceiling-flat", "472fd692aaa3dab6ed9ab38f5a685cb13a50f8281b58dc85e5b2e1247f3cf789"],
   ["inline:constructed-section-degrees", "a9a483ff7ce8e9b0d9873dc747d94cf1f4ad96b514c92a742df6c2ff46962f16"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was 0781dd05)
@@ -297,8 +297,8 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:refused-kneewall", "b7adaa6550e5a51e8c3a270a07e5e21d1beeed66d6a44d4b12995b2952b41f41"],
   ["inline:refused-collar", "8cd4bd7797884cafb00118d5aec5c89dfea5cf9e6cd715f3c14156ea56289910"], // RM9.464 (was 3d9daee1): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 3d9daee1
   ["inline:slope-as-names", "f824c09982295fd759916a1b6b1b21b85c68b0b0570c8734102faa1240bb2293"],
-  ["inline:slope-reassigned-after-roof", "d4dee2b3b4e99f7dd7f65f22efb33b4014a3266a022d32155e10654a68aa8fd7"],
-  ["inline:slope-called-after-roof", "bf4fffe55eb2107bcee0ba5decfaf741bc8a5b09e6837d37ac494f5c1d86af1e"],
+  ["inline:slope-reassigned-after-roof", "3166506a2578a45ae9ed1dc24f526e6a08d1c635169311464d593b3c6b1e63b6"], // RM9.201: the label moves along its line (was d4dee2b3)
+  ["inline:slope-called-after-roof", "1abaf425ec3f0dccb5f67139ecbe0129997685cc11a494fca7fc07078005ddd7"], // RM9.201: the label moves, lines broken at a name (was bf4fffe5)
   ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"], // roof status (was e66b2017): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives e66b2017
   ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"], // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
   ["inline:placed-gable-turned", "ccee6c2519012f1dc9d6721a9717f9781770b6a31fa95be511ada337e1202c2b"],
@@ -324,21 +324,21 @@ const CLEAR_HEIGHT: [string, string][] = [
   ["inline:woflv-raised", "93ffc3426784a8e9c93bd0dc36e804cd585e55c9362306b21681a504465c0a42"],
   ["inline:woflv-attic-before", "3aaa2cab96542c303e0be2ac8417257e3190312ff4554a343c8c87d0fe66e90d"],
   ["inline:woflv-attic-after", "fbc986d1a350b78ba85baaa862198f59972985f84641aed08d688323a2a46bbc"],
-  ["inline:woflv-partition", "45e694fae5f37ea9be9c217de8af54a7250bf29fea02bd172400c46b9ec7cc7c"],
+  ["inline:woflv-partition", "1051c5989cda46bd262fd791a2879c165564d44a4962162ee5fe4ba6dcf267bd"], // RM9.201: a line broken at a text (was 45e694fa)
   ["inline:woflv-partly-covered", "63e0436e71d500253f5579fb3a0ff3ef48cdfe407495b356a791753823c70c88"],
   ["inline:woflv-round-room", "a5beae1355f8241efe733233f6166a6c898e68355e78ca0819c33e5eb4c3ed4c"],
-  ["inline:woflv-overlap", "da3df026a34aaca0ba2fb5bb7272eb4f91b37e0d6a1a1454079a692bf11f567c"],
+  ["inline:woflv-overlap", "8b7337b0eec333e090d85b4ae8797533a6c6ad819f8a4a303a53403316d5df45"], // RM9.201: lines broken at a text (was da3df026)
   ["inline:woflv-lift", "fdcd4287cdcbdddabb473d7135ea6cad97adc078954b3dd555c68969eea13e8a"],
   ["inline:woflv-escalator", "df2b57e94615a43defca3b1c6114314286d2133484331f54229eaf25ec7a4102"],
   ["inline:woflv-sliver", "08b474ca7c6c5acfc1213599f4c0942c1adbcff464f6bfb22a6496521d5d1289"],
-  ["inline:woflv-l-stair", "ce2428a9490ad6c15475641c43bbba342c6681dbd374a1f92ae55378e347a6c5"],
+  ["inline:woflv-l-stair", "df4d40a250d48db74f7949177748ad3390b8d20c67fa5f968bbeaa67800cd9a0"], // RM9.201: a line broken at a text (was ce2428a9)
   ["inline:woflv-column-in-wall", "a1077b2b119b8366364ae0b51b0f51c360ad87dc5b550b5ef5194dcf0b3a8217"],
   ["inline:woflv-column-in-partition", "ba782b6739577caf55b979c71710646f973b48830b78d499d79eb77fcb42890c"],
   ["inline:woflv-stair-in-partition", "393296c375715f8702b6025f5e25269b4f8031185530a157f9b0174288c8ab06"],
   ["inline:woflv-column-on-floor", "6b9b22fe1a7dcdf7d17cd488b3405141bc4772cff1c30f96c9d2068ed31da378"],
-  ["inline:woflv-pile-400", "91c9eeb6d4773874bf5fc65a67204f2d6e02ebdc27a5889e35985849c820cae6"],
-  ["inline:woflv-pile-720", "58d9f07bab544eb44b8aefcf8906017ad11047d99453b85085da969282a44813"],
-  ["inline:woflv-turning-stair-roof", "9e1ef036b08d27745b4e1b673d8fd5bd00c0c8ebb0635f03b785d3c0bdc8857f"],
+  ["inline:woflv-pile-400", "692c13ae941d6f3ae9ead0be59f80687cb7213f24d6f6619f665fb56ce60b636"], // RM9.201: lines and ridge broken at texts, spent reads named (was 91c9eeb6)
+  ["inline:woflv-pile-720", "9e912f1d8ac0cbc48f72648f13f830fe50bb939dac85b0d01c17cf11dd0131da"], // RM9.201: lines and ridge broken at texts, spent reads named (was 58d9f07b)
+  ["inline:woflv-turning-stair-roof", "2a8e5e4b48e6cfa2cdccc09d442e1f45905842ced70ea32b7c1bba0b6a3aa784"], // RM9.201: a short 2.00 m line gets its label (was 9e1ef036)
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
   ["inline:stairs-attic", "720d3f2445fa0e60895a88eb4215522a846cb073eed273c88bc9696be1f9d859"],
 ];

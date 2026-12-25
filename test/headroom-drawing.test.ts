@@ -84,8 +84,11 @@ const PAPER = (src: string) => src.replace("  units mm\n", "  units mm\n  paper 
 const pagesOf = (r: CompileResult): { svg: string; scene: Scene }[] =>
   r.pages ? r.pages.map((p) => ({ svg: p.svg, scene: p.scene })) : [{ svg: r.svg, scene: r.scene! }];
 const headroomNodes = (s: Scene): SceneNode[] => s.nodes.filter((n) => n.layerName === HEADROOM_LAYER);
+/** The lines themselves; a leader has the `thin` pen. */
 const linesOf = (s: Scene) =>
-  headroomNodes(s).flatMap((n) => (n.prim.t === "line" ? [{ a: n.prim.a, b: n.prim.b, node: n }] : []));
+  headroomNodes(s).flatMap((n) =>
+    n.prim.t === "line" && n.lineWeight === "extraThin" ? [{ a: n.prim.a, b: n.prim.b, node: n }] : [],
+  );
 const labelsOf = (s: Scene) =>
   headroomNodes(s).flatMap((n) => (n.prim.t === "text" ? [{ prim: n.prim, node: n }] : []));
 
@@ -439,7 +442,9 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
               ? [x.prim.a, x.prim.b]
               : x.prim.t === "text"
                 ? textBox(x.prim, inkWidth(x.prim.value, x.prim.size)).rect
-                : [];
+                : x.prim.t === "circle"
+                  ? [x.prim.center]
+                  : [];
           for (const q of pts) {
             // A ridge runs to the roof's outline, past the rooms and inside the drawing.
             if (!x.overlay) expect(inRoom(q)).toBe(true);
@@ -450,7 +455,10 @@ suite("the drawing law with the option on, over the headroom law's rows", () => 
         }
         // The budget: one stroke and at most one label per line.
         expect(labelsOf(s).length).toBeLessThanOrEqual(linesOf(s).length);
-        expect(s.nodes.length - n).toBe(linesOf(s).length + labelsOf(s).length + ridgesOf(s).length);
+        const leaders = headroomNodes(s).filter(
+          (x) => x.prim.t === "circle" || (x.prim.t === "line" && x.lineWeight === "thin"),
+        );
+        expect(s.nodes.length - n).toBe(linesOf(s).length + labelsOf(s).length + leaders.length + ridgesOf(s).length);
       });
     });
   }
@@ -901,13 +909,17 @@ suite("RM-D242: a room left out is named, only with the option", () => {
 /** Which of the six places `label` stands at beside `line` (`side,end`, as `labelPrim` takes them), or "none". */
 function placeOf(scene: Scene, threshold: string, x: number): string {
   const nodes = headroomNodes(scene);
-  const at = nodes.findIndex(
-    (n) => n.prim.t === "line" && Math.abs(n.prim.a.x - x) < 0.5 && Math.abs(n.prim.b.x - x) < 0.5,
-  );
+  const onIt = (n: SceneNode | undefined) =>
+    n?.prim.t === "line" && Math.abs(n.prim.a.x - x) < 0.5 && Math.abs(n.prim.b.x - x) < 0.5;
+  const from = nodes.findIndex(onIt);
+  // A text the line runs through breaks it: its pieces follow one another, then its label.
+  let at = from;
+  while (onIt(nodes[at + 1])) at++;
   expect(at, `a line at x=${x}`).toBeGreaterThanOrEqual(0);
-  const line = nodes[at]!.prim;
+  const [first, last] = [nodes[from]!.prim, nodes[at]!.prim];
+  const line = first.t === "line" && last.t === "line" ? { t: "line", a: first.a, b: last.b } : first;
   const next = nodes[at + 1]?.prim;
-  if (line.t !== "line" || next?.t !== "text") return "none";
+  if (!("a" in line) || next?.t !== "text") return "none";
   expect(next.value).toBe(threshold);
   for (const side of [1, -1])
     for (const end of [0, -1, 1]) {
@@ -967,13 +979,22 @@ suite("where a label goes when its first place is blocked", () => {
     expect(placeOf(s, "2.00 m", 1600)).toBe("1,0");
   });
 
-  it("by another height's line (a steep slope): the other side, and no label where both sides are blocked", () => {
+  it("by another height's line (a steep slope): the other side, and none, which is said, where both sides are blocked", () => {
     const s = scene(edit(["pitch 45", "pitch 80"]));
     const xs = linesOf(s).map((l) => l.a.x);
     expect(xs).toHaveLength(4);
-    // The 1.00 m lines: the 2.00 m line on one side, the wall on the other, so none rather than a wrong one.
+    // The 1.00 m lines: the 2.00 m line on one side, the wall on the other. A leader to the free floor would cross
+    // the 2.00 m line, and beyond the wall is no floor, so none rather than a wrong one, and it is said.
     expect(placeOf(s, "1.00 m", xs[0]!)).toBe("none");
     expect(placeOf(s, "1.00 m", xs[1]!)).toBe("none");
+    expect(
+      compile(edit(["pitch 45", "pitch 80"]), { ...ON, noCache: true }).diagnostics.map((d) => [d.code, d.message]),
+    ).toEqual([
+      [
+        "W_HEADROOM_NOT_DRAWN",
+        '2 headroom lines (1.00 m) in room "Attic" are drawn without their labels: no clear place was found beside them or on a leader',
+      ],
+    ]);
     expect(placeOf(s, "2.00 m", xs[2]!)).toBe("1,0");
     expect(placeOf(s, "2.00 m", xs[3]!)).toBe("-1,0");
   });
@@ -1085,9 +1106,9 @@ suite("#1734: the ridge is drawn with them", () => {
     }).scene!;
     const twos = labelsOf(s).filter((l) => l.prim.value === "2.00 m");
     const [left, right] = twos.map((l) => textBox(l.prim, inkWidth(l.prim.value, l.prim.size)).box);
-    const at = linesOf(s)
-      .filter((l) => l.node.lineType === "hidden")
-      .map((l) => l.a.x);
+    // The room's name breaks each line, so a line may be several pieces.
+    const pieces = linesOf(s).filter((l) => l.node.lineType === "hidden");
+    const at = [...new Set(pieces.map((l) => l.a.x))];
     expect([twos.length, at.length]).toEqual([2, 2]);
     expect(left!.maxX).toBeLessThan(at[0]!);
     expect(right!.minX).toBeGreaterThan(at[1]!);

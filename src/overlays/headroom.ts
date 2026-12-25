@@ -26,11 +26,11 @@
  * The pen tells the two heights apart without their labels, and both from the eaves outline
  * (`src/elements/roof.ts`: `thin`, long dashes `dashed`, `annotationMuted`): `extraThin` in
  * `annotation`, a 1.00 m line chain-dashed (`center`, long and short), a 2.00 m line short-dashed
- * (`hidden`). A label reads along its line, beside it as a shown route's label does (`labelPrim`,
- * `src/elements/route.ts`), at the first of six places that stays inside its room and clear of every
- * wall band, every text already on the page, every furniture and fixture symbol, every other headroom
- * line, every ridge and every label placed before it; a line with no such place, or too short to hold its label,
- * is drawn without one.
+ * (`hidden`). Every line is broken at a text it would run through, as a ridge is. A label reads along its line,
+ * beside it as a shown route's label does (`labelPrim`, `src/elements/route.ts`), or stands off it on a leader, clear of
+ * every wall band, text, furniture and fixture symbol, door leaf and swing, headroom line, ridge and other label:
+ * `src/overlays/headroom-labels.ts` finds the places (RM9.201). A line without a label is never silent: one more
+ * `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
  *
  * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
  * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
@@ -42,13 +42,13 @@
  * Bounded: the lines are what the measurement's step meter allowed (`src/analyze/headroom.ts`); more
  * than {@link MAX_HEADROOM_LINES} over the plan is one `E_DRAWING_LIMIT` before anything is drawn,
  * and the strokes and labels (at most one each per line, and one ridge per roof) join the drawing budget's estimate
- * (`drawBudgetDiagnostic`). The pieces a text breaks a ridge into are known only once the page is drawn, so each past
- * the first is taken from what the estimate left of the budget; a ridge with too little left is drawn whole, so no
- * plan is refused for them. Each label place tested is charged its reads against
- * {@link MAX_HEADROOM_LABEL_WORK} (shared out by storey) before it is tested, as are the obstacles
- * gathered first (each wall band piece, an arc's tessellation piece by piece, and each node on the
- * page); past it the storey's later lines are drawn unlabelled. The ridges are cut last, with the reads the labels
- * left, and past those drawn whole. Every drawn point lies inside a room, at most
+ * (`drawBudgetDiagnostic`). The pieces a text breaks a ridge or a line into, and the leaders, are known only once the
+ * page is drawn, so each is taken from what the estimate left of the budget; with too little left a line is drawn whole
+ * and a label that needs a leader is left out and named, so no plan is refused for them. Every read is charged to
+ * {@link MAX_HEADROOM_LABEL_WORK} (shared out over the storeys that have a line or a ridge) before it is made: the
+ * ridges' cuts, then the lines', then the obstacles (each wall band piece, an arc's tessellation piece by piece, and
+ * each node on the page) and the label places. Past it the ridges and lines are drawn whole and the storey is named as
+ * one whose labels are missing. Every drawn point lies inside a room, at most
  * 1 mm outside one (a 0.00 m line, drawn at its true place where the room stops that near it) or on a ridge
  * inside its roof's outline on its own storey, so inside the drawing's bounds and their margin.
  */
@@ -62,19 +62,19 @@ import { type CarriedRoof, joinedOf } from "../analyze/carried-roof.js";
 import { roofValleys } from "../analyze/roof-valleys.js";
 import { isOpenAirForHeadroom } from "../analyze/rooms.js";
 import { ceilingOf } from "../ir/side-tables.js";
+import { pushAll } from "../many.js";
 import { fmtMessage } from "../num-format.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { pointInPolygon } from "../geometry/polygon.js";
-import { arcSteps } from "../geometry/arc.js";
+import { arcExtremes, arcFromPrimitive, arcSteps } from "../geometry/arc.js";
 import { roofLine, standingRoof } from "../elements/roof.js";
-import { LABEL_CLEAR, labelPrim } from "../elements/route.js";
-import { primBBox, wallBands } from "../label-placement.js";
-import { segmentEntersRing } from "../label-fit.js";
+import { primBBox, wallQuads } from "../label-placement.js";
+import { drawnUnderlay } from "../scene-build.js";
 import { boxesMeet, symbolExtent, textBox, type Box } from "../text-layout.js";
 import { dashedPattern } from "../elements/glyph-lib.js";
+import { GridIndex, cellsFilled } from "../geometry/grid-index.js";
+import { type LabelMiss, type LabelPage, placeHeadroomLabels, turnedRect } from "./headroom-labels.js";
 import { type Ridge, ridgeCutter } from "./ridge-line.js";
-import { inkWidth } from "../text-metrics.js";
-import { weightWidth, type LineType, type RenderSizes, type SceneNode } from "../scene.js";
+import { weightWidth, type LineType, type SceneNode, type ScenePrim } from "../scene.js";
 import { sheetText } from "../sheet-text.js";
 import { makeNaming, nameableOf, type Naming } from "../naming.js";
 import { classifyLabelUses } from "../vocabulary.js";
@@ -86,7 +86,7 @@ export const HEADROOM_LAYER = "A-CLNG-HGHT";
 /** The most headroom line segments one plan may draw, over every storey. */
 export const MAX_HEADROOM_LINES = 10_000;
 
-/** The reads the label places may cost over one plan, shared out by storey. */
+/** The reads the breaks at texts and the label places may cost over one plan, shared out over the storeys that draw any. */
 export const MAX_HEADROOM_LABEL_WORK = 1_000_000;
 
 /**
@@ -147,6 +147,16 @@ export function headroomWarningScope(ir: ResolvedPlan, rooms: readonly HeadroomM
   return "value" in scan ? scan.value : undefined;
 }
 
+/** Why a line has no label, after "drawn without its label: ". `budget` is said once for the storey. */
+const WHY_BARE: Record<Exclude<LabelMiss, "budget">, string> = {
+  invalid: "there is no length to stand a label by",
+  "no-space": "no clear place was found beside it or on a leader",
+  strokes: "a label off its line needs a leader, and the plan is at the most primitives a drawing may hold",
+  recheck: "the place found did not stay clear once the other labels stood",
+};
+const BARE_HINT =
+  "The line itself is drawn, and its dashes give the height: long and short for 1.00 m, short for 2.00 m, solid for 0.00 m. Move a piece of furniture off the line, or draw the plan at a larger scale, to make room for the label.";
+
 /** Why a `roof-outline` room has no lines: the outlines over it, by their spelling and storey, and the roofs they hide. */
 function whyOutlined(m: HeadroomMeasure, i: number, levelAt: (storey: number) => number | undefined): string {
   const named = [
@@ -190,31 +200,19 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       ],
     };
   const diagnostics: Diagnostic[] = [];
+  const levelOf = (i: number): number | undefined => (storeys.length > 1 ? storeys[i]!.level : undefined);
   // These are ordinary warnings. Keep one past the cap so capDiagnostics can place its single
   // limit notice after combining all stages. Rank each name against the full storey, including
   // rooms whose warnings will never be printed, but stop asking for names across the whole plan.
   measured.forEach((rooms, i) => {
     if (diagnostics.length > MAX_DIAGNOSTICS) return;
     const ir = irs[i]!;
-    const level = storeys.length > 1 ? storeys[i]!.level : undefined;
+    const level = levelOf(i);
     const elements = ir.elements.filter((e): e is RRoom => e.kind === "room");
     const scope = headroomWarningScope(ir, rooms);
     const clear = ceilingOf(ir)?.clearHeight;
     const reaches = liningReaches(ir);
-    // A message never quotes an id (PS2.29): a labelled room by its label, an unlabelled one by the
-    // phrase its storey gives it (`src/naming.ts`); the id rides the hint, the handle an agent edits by.
-    let naming: Naming | undefined;
-    const usesOf = (r: RRoom): readonly string[] =>
-      r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses;
-    const nameOf = (r: RRoom): string => {
-      // `label ""` draws no name, so it names nothing here either (as `lint()` reads it).
-      if (r.label) return `room "${r.label}"${level !== undefined ? ` on level ${level}` : ""}`;
-      naming ??= makeNaming(
-        elements.map((x) => nameableOf(x, usesOf(x))),
-        level,
-      );
-      return naming.phrase(nameableOf(r, usesOf(r)));
-    };
+    const nameOf = roomNamer(elements, level);
     rooms.forEach((m, k) => {
       if (diagnostics.length > MAX_DIAGNOSTICS) return;
       const unlined = m.omitted === undefined && m.carried === "unlined";
@@ -268,7 +266,6 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       });
     });
   });
-  const share = MAX_HEADROOM_LABEL_WORK / storeys.length;
   // Each storey's roofs as their wings leave them, read once.
   const read = new Map<number, ReturnType<typeof roofValleys>["surfaces"]>();
   const surfacesOn = (i: number): ReturnType<typeof roofValleys>["surfaces"] => {
@@ -284,11 +281,14 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
       surfacesOn,
     ),
   ]);
+  // A storey with no line and no ridge has nothing to read for.
+  const sharing = measured.filter((rooms, i) => ridges[i]!.length > 0 || rooms.some((m) => m.lines?.length)).length;
+  const share = MAX_HEADROOM_LABEL_WORK / Math.max(1, sharing);
   return {
     // A stroke and at most one label per line; one stroke per ridge, its further pieces out of `room`.
     units: ridges.reduce((n, r) => n + r.length, 2 * count),
     diagnostics,
-    draw: (i, scene, _onError, room) => {
+    draw: (i, scene, _onError, room, warn) => {
       const ir = irs[i]!;
       const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
       const { theme, sizes } = scene;
@@ -298,117 +298,316 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         left -= n;
         return left >= 0;
       };
-      // Every line of the storey, which a label must not straddle.
-      const all = [...measured[i]!.flatMap((m): { a: Point; b: Point }[] => m.lines ?? []), ...ridges[i]!];
-      // Built only once a label is to be placed: the obstacles already on the page.
-      let fixed: Box[] | undefined;
-      let taken: Box[] | undefined;
+      /** Primitives past the estimate: all of `n`, or none. */
+      const extra = (n: number): boolean => {
+        if (!room || room.units < n) return false;
+        room.units -= n;
+        return true;
+      };
+      const dash = dashedPattern(sizes)[0];
+      const cutRidge = ridgeCutter(ir, scene.nodes, dash, spend);
+      const ridgeNodes = ridges[i]!.flatMap((ridge) => {
+        let pieces = cutRidge(ridge);
+        if (pieces && pieces.length > 1 && !extra(pieces.length - 1)) pieces = undefined;
+        return (pieces ?? [[{ ...ridge.a }, { ...ridge.b }] as [Point, Point]]).map(
+          ([a, b]): SceneNode => ({ ...roofLine({ t: "line", a, b }, theme, sizes), overlay: true }),
+        );
+      });
+      const lines = measured[i]!.flatMap((m, k) =>
+        (m.lines ?? []).map(({ t, a, b, up }) => ({
+          t,
+          a,
+          b,
+          room: k,
+          value: `${text.num((t / 1000).toFixed(2))} m`,
+          ...(up === undefined ? {} : { up }),
+        })),
+      );
       const nodes: SceneNode[] = [];
-      measured[i]!.forEach((m, k) => {
-        if (!m.lines?.length) return;
-        const ring = roomRing(rooms[k]!);
-        // The storey's lines that reach the room, found once the room has a label to place.
-        let near: { a: Point; b: Point }[] | undefined;
-        for (const line of m.lines) {
-          const { t, a, b, up } = line;
+      if (lines.length > 0) {
+        const cut = textBreaks(scene.nodes, sizes.dimFont, dash, spend);
+        const strokesOf = lines.map(({ a, b }): [Point, Point][] => {
+          const pieces = cut(a, b);
+          return pieces.length === 1 || extra(pieces.length - 1) ? pieces : [[a, b]];
+        });
+        const boxes = spend(wallPieces(ir) + scene.nodes.length) ? obstaclesOf(ir, scene.nodes) : undefined;
+        const { answers } = boxes
+          ? placeHeadroomLabels(
+              lines,
+              { sizes, rings: rooms.map((r) => roomRing(r)), boxes, lines: ridges[i]! },
+              Math.max(0, left),
+              extra,
+            )
+          : { answers: lines.map((): { miss: LabelMiss } => ({ miss: "budget" })) };
+        const stroke = (a: Point, b: Point): Pick<SceneNode, "layer" | "layerName" | "prim"> => ({
+          layer: "annotations",
+          layerName: HEADROOM_LAYER,
+          prim: { t: "line", a: { ...a }, b: { ...b } },
+        });
+        lines.forEach(({ t }, n) => {
           const lineType = headroomLineType(t);
+          for (const [a, b] of strokesOf[n]!)
+            nodes.push({
+              ...stroke(a, b),
+              lineType,
+              lineWeight: "extraThin",
+              paint: {
+                stroke: theme.annotation,
+                width: weightWidth("extraThin", sizes),
+                // The pair a backend that follows only `paint.dash` draws; `center` has four lengths and none.
+                ...(lineType === "hidden" ? { dash: [sizes.thin * 3, sizes.thin * 3] as [number, number] } : {}),
+              },
+            });
+          const answer = answers[n]!;
+          if (!("prim" in answer)) return;
+          const { prim, leader } = answer;
           nodes.push({
             layer: "annotations",
             layerName: HEADROOM_LAYER,
-            prim: { t: "line", a: { ...a }, b: { ...b } },
-            lineType,
-            lineWeight: "extraThin",
-            paint: {
-              stroke: theme.annotation,
-              width: weightWidth("extraThin", sizes),
-              // The pair a backend that follows only `paint.dash` draws; `center` has four lengths and none.
-              ...(lineType === "hidden" ? { dash: [sizes.thin * 3, sizes.thin * 3] as [number, number] } : {}),
-            },
-          });
-          const value = `${text.num((t / 1000).toFixed(2))} m`;
-          const ink = inkWidth(value, sizes.dimFont);
-          if (!(Math.hypot(b.x - a.x, b.y - a.y) >= ink + 2 * LABEL_CLEAR * sizes.dimFont)) continue;
-          if (!fixed) {
-            if (!spend(wallPieces(ir) + scene.nodes.length)) continue;
-            fixed = wallBands(ir, 0).map((w) => ({ minX: w.x, minY: w.y, maxX: w.x + w.w, maxY: w.y + w.h }));
-            // Each furniture and fixture symbol at its drawn extent (a stroke by its two ends).
-            for (const n of scene.nodes) {
-              if (n.layer !== "furniture") continue;
-              const bb = n.prim.t === "line" ? null : primBBox(n.prim);
-              if (bb) fixed.push({ minX: bb.x, minY: bb.y, maxX: bb.x + bb.w, maxY: bb.y + bb.h });
-              else if (n.prim.t === "line") fixed.push(boxOf([n.prim.a, n.prim.b]));
-            }
-            // Each text at the wider of its estimate and its ink, as `W_ANNOTATION_OVERLAP` reads it.
-            taken = scene.nodes.flatMap((n) =>
-              n.prim.t === "text" ? [textBox(n.prim, symbolExtent(n.prim).w).box] : [],
-            );
-          }
-          if (!near) {
-            if (!spend(all.length)) continue;
-            const box = boxOf(ring);
-            near = all.filter((l) => boxesMeet(boxOf([l.a, l.b]), box));
-          }
-          const others = near.filter((l) => l !== line);
-          const placed = place(value, ink, a, b, sizes, ring, [...fixed, ...taken!], others, spend, up);
-          if (!placed) continue;
-          taken!.push(textBox(placed, ink).box);
-          nodes.push({
-            layer: "annotations",
-            layerName: HEADROOM_LAYER,
-            prim: placed,
+            prim,
             paint: { fill: theme.annotation },
           });
+          if (!leader) return;
+          // A leader has the pen of a room label's, and ends in a dot on its line as that ends in its room.
+          for (const [k, b] of leader.slice(1).entries())
+            nodes.push({
+              ...stroke(leader[k]!, b),
+              lineType: "continuous",
+              lineWeight: "thin",
+              paint: { stroke: theme.annotation, width: weightWidth("thin", sizes) },
+            });
+          nodes.push({
+            layer: "annotations",
+            layerName: HEADROOM_LAYER,
+            prim: { t: "circle", center: { ...leader[0]! }, r: LEADER_DOT * sizes.dimFont },
+            paint: { fill: theme.annotation },
+          });
+        });
+        if (warn) {
+          const level = levelOf(i);
+          for (const w of bareWarnings(rooms, lines, answers, level, share, span)) warn(w);
         }
-      });
-      const cut = ridgeCutter(ir, scene.nodes, dashedPattern(sizes)[0], spend);
-      for (const ridge of ridges[i]!) {
-        let pieces = cut(ridge);
-        const more = (pieces?.length ?? 0) - 1;
-        if (more > 0 && !(room && room.units >= more)) pieces = undefined;
-        else if (more > 0) room!.units -= more;
-        for (const [a, b] of pieces ?? [[{ ...ridge.a }, { ...ridge.b }]])
-          nodes.push({ ...roofLine({ t: "line", a: a!, b: b! }, theme, sizes), overlay: true });
       }
-      for (const n of nodes) scene.nodes.push(n);
+      for (const n of [...nodes, ...ridgeNodes]) scene.nodes.push(n);
     },
   };
 };
 
-/**
- * The first of a label's six places (above the line as it reads, then below; centred, then at its
- * start, then at its end) whose box stays inside `ring`, off every box of `boxes` and off every line
- * of `lines`, and, given `up`, on that side of the line (one along x or y; `1`: the larger coordinate);
- * each charged before it is tested. `undefined` when none is clear or the work is spent.
- */
-function place(
-  value: string,
-  ink: number,
-  a: Point,
-  b: Point,
-  sizes: RenderSizes,
-  ring: readonly Point[],
-  boxes: readonly Box[],
-  lines: readonly { a: Point; b: Point }[],
-  spend: (n: number) => boolean,
-  up?: 1 | -1,
-): ReturnType<typeof labelPrim> | undefined {
-  const axis = a.y === b.y ? "y" : "x";
-  for (const side of [1, -1])
-    for (const end of [0, -1, 1]) {
-      if (!spend(4 * ring.length + boxes.length + 7 * lines.length)) return undefined;
-      const prim = labelPrim(value, a, b, sizes, side, end);
-      const { rect, box } = textBox(prim, ink);
-      if (
-        rect.every((p) => pointInPolygon(p.x, p.y, ring) && (up === undefined || (p[axis] - a[axis]) * up > 0)) &&
-        !boxes.some((o) => boxesMeet(box, o)) &&
-        !lines.some((l) => segmentEntersRing(l.a, l.b, rect))
-      )
-        return prim;
-    }
-  return undefined;
+/** The radius of a leader's dot, in text heights. */
+const LEADER_DOT = 0.15;
+
+/** How a message names a room. It never quotes an id (PS2.29): a labelled room by its label, an unlabelled one by the
+ *  phrase its storey gives it (`src/naming.ts`); the id rides the hint, the handle an agent edits by. */
+function roomNamer(rooms: readonly RRoom[], level: number | undefined): (r: RRoom) => string {
+  let naming: Naming | undefined;
+  const usesOf = (r: RRoom): readonly string[] =>
+    r.uses && r.uses.length > 0 ? r.uses : classifyLabelUses(r.label ?? r.id).uses;
+  return (r) => {
+    // `label ""` draws no name, so it names nothing here either (as `lint()` reads it).
+    if (r.label) return `room "${r.label}"${level !== undefined ? ` on level ${level}` : ""}`;
+    naming ??= makeNaming(
+      rooms.map((x) => nameableOf(x, usesOf(x))),
+      level,
+    );
+    return naming.phrase(nameableOf(r, usesOf(r)));
+  };
 }
 
-/** The wall band pieces {@link wallBands} boxes: one per straight segment, one per piece of an arc's tessellation. */
+/** One warning for each room with lines drawn without a label, by reason, and one for a storey past its reads. */
+function bareWarnings(
+  rooms: readonly RRoom[],
+  lines: readonly { room: number; value: string }[],
+  answers: readonly object[],
+  level: number | undefined,
+  share: number,
+  span: Diagnostic["span"],
+): Diagnostic[] {
+  const out: Diagnostic[] = [];
+  const bare = new Map<string, { room: number; miss: Exclude<LabelMiss, "budget">; values: string[] }>();
+  let spent = 0;
+  lines.forEach(({ room, value }, n) => {
+    const { miss } = answers[n] as { miss?: LabelMiss };
+    if (!miss) return;
+    if (miss === "budget") {
+      spent++;
+      return;
+    }
+    const key = `${room} ${miss}`;
+    const held = bare.get(key);
+    if (held) held.values.push(value);
+    else bare.set(key, { room, miss, values: [value] });
+  });
+  const at = level !== undefined ? { level } : {};
+  const nameOf = roomNamer(rooms, level);
+  for (const { room: k, miss, values } of bare.values()) {
+    if (out.length > MAX_DIAGNOSTICS) return out;
+    const room = rooms[k]!;
+    const kinds = [...new Set(values)].join(" and ");
+    out.push({
+      severity: "warning",
+      message:
+        values.length === 1
+          ? `The ${kinds} headroom line in ${nameOf(room)} is drawn without its label: ${WHY_BARE[miss]}`
+          : `${values.length} headroom lines (${kinds}) in ${nameOf(room)} are drawn without their labels: ${WHY_BARE[miss].replace("beside it", "beside them")}`,
+      code: "W_HEADROOM_NOT_DRAWN",
+      hints: [`The room is \`${room.id}\`.`, BARE_HINT],
+      ...(room.span ? { span: room.span } : {}),
+      ...(room._file !== undefined ? { file: room._file } : {}),
+      ...at,
+    });
+  }
+  if (spent > 0)
+    out.push({
+      severity: "warning",
+      message:
+        `Labelling the headroom lines${level === undefined ? "" : ` of level ${level}`} clear of what is drawn takes more than ` +
+        `${Math.floor(share)} reads, the most one storey of this plan may take; ${spent} of ${lines.length} lines are drawn without a label. ` +
+        "Draw fewer rooms on the storey, or split it",
+      code: "W_HEADROOM_NOT_DRAWN",
+      hints: [BARE_HINT],
+      ...(span ? { span } : {}),
+      ...at,
+    });
+  return out;
+}
+
+/** What is on the page that a label must stand clear of. */
+function obstaclesOf(ir: ResolvedPlan, nodes: readonly SceneNode[]): LabelPage["boxes"] {
+  const out: LabelPage["boxes"][number][] = wallQuads(ir).map((q) => ({
+    box: boxOf(q),
+    ring: turnedRect(q),
+    kind: "wall",
+  }));
+  // A symbol's outline comes before its details: one inside the last mark kept adds nothing, and would be read each time.
+  let last: Box | undefined;
+  const mark = (box: Box, kind: "door" | "symbol"): void => {
+    if (
+      last &&
+      out[out.length - 1]!.kind === kind &&
+      last.minX <= box.minX &&
+      last.minY <= box.minY &&
+      last.maxX >= box.maxX &&
+      last.maxY >= box.maxY
+    )
+      return;
+    last = box;
+    out.push({ box, kind });
+  };
+  for (const { layer, prim } of nodes) {
+    if (prim.t === "text") {
+      // The wider of its estimate and its ink, as `W_ANNOTATION_OVERLAP` reads it.
+      const { rect, box } = textBox(prim, symbolExtent(prim).w);
+      out.push({ box, ring: turnedRect(rect), kind: "text" });
+      continue;
+    }
+    // Each primitive of a symbol at its drawn extent, a stroke by its two ends. A swing's arc takes in its hinge.
+    const kind =
+      layer === "doors" ? "door" : ["furniture", "windows", "openings"].includes(layer) ? "symbol" : undefined;
+    // A rug lies under what stands in the room, and under a label too.
+    if (!kind || drawnUnderlay(prim)) continue;
+    const box = drawnBox(prim);
+    if (box) mark(box, kind);
+  }
+  return out;
+}
+
+/** The box of what a primitive draws, an arc's as far out as it swings: {@link primBBox} reads only its middle. */
+function drawnBox(prim: ScenePrim): Box | undefined {
+  if (prim.t === "line") return boxOf([prim.a, prim.b]);
+  const bb = primBBox(prim);
+  if (!bb) return undefined;
+  const pts = [
+    { x: bb.x, y: bb.y },
+    { x: bb.x + bb.w, y: bb.y + bb.h },
+  ];
+  if (prim.t === "arc") pushAll(pts, arcExtremes(arcFromPrimitive(prim)));
+  if (prim.t === "path")
+    for (const { start, edges } of prim.loops)
+      edges.forEach((e, k) => {
+        if (e.t === "arc")
+          pushAll(pts, arcExtremes(arcFromPrimitive({ ...e, start: k ? edges[k - 1]!.to : start, end: e.to })));
+      });
+  return boxOf(pts);
+}
+
+/**
+ * Breaks a headroom line at each text already on the page it would run through. A piece shorter than one dash is left
+ * out unless it is the longest; a line wholly under text, or past the reads, stays whole.
+ */
+function textBreaks(
+  nodes: readonly SceneNode[],
+  size: number,
+  dash: number,
+  spend: (n: number) => boolean,
+): (a: Point, b: Point) => [Point, Point][] {
+  let texts: GridIndex<{ rect: Point[] }> | undefined;
+  let whole = false;
+  return (a, b) => {
+    if (!texts && !whole) {
+      texts = new GridIndex(4 * size);
+      whole = !spend(nodes.length);
+      for (const { prim } of nodes) {
+        if (whole) break;
+        if (prim.t !== "text") continue;
+        const { rect, box } = textBox(prim, symbolExtent(prim).w);
+        whole = !spend(cellsFilled(box, texts.cellSize));
+        if (!whole) texts.insert(box, { rect });
+      }
+    }
+    const box = boxOf([a, b]);
+    if (whole || !texts) return [[a, b]];
+    const gaps: [number, number][] = [];
+    const pay = (n: number): void => {
+      if (!spend(n)) whole = true;
+    };
+    if (!texts.takesFallback(box)) pay(texts.rangeCells(box));
+    if (!whole)
+      texts.forEachBucket(
+        box,
+        (bucket) => {
+          pay(4 * bucket.length);
+          if (whole) return;
+          for (const { rect } of bucket) {
+            const gap = insideRect(a, b, rect);
+            if (gap) gaps.push(gap);
+          }
+        },
+        pay,
+      );
+    pay(gaps.length * (1 + Math.ceil(Math.log2(gaps.length + 1))));
+    if (whole || gaps.length === 0) return [[a, b]];
+    gaps.sort((p, q) => p[0] - q[0]);
+    const run = Math.hypot(b.x - a.x, b.y - a.y);
+    const at = (t: number): Point =>
+      t === 0 ? a : t === 1 ? b : { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const free: [number, number][] = [];
+    let from = 0;
+    for (const [lo, hi] of [...gaps, [1, 1] as const]) {
+      if (lo > from) free.push([from, lo]);
+      from = Math.max(from, hi);
+    }
+    if (free.length === 0) return [[a, b]];
+    const longest = free.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+    return free.filter((p) => p === longest || (p[1] - p[0]) * run >= dash).map(([u, v]) => [at(u), at(v)]);
+  };
+}
+
+/** The stretch of `a`–`b`, as fractions of it, inside the turned rectangle of a text; none where it only touches it. */
+function insideRect(a: Point, b: Point, rect: readonly Point[]): [number, number] | undefined {
+  let [lo, hi] = [0, 1];
+  for (let k = 0; k < 4; k++) {
+    const p = rect[k]!;
+    const q = rect[(k + 1) % 4]!;
+    const off = (s: Point): number => (q.x - p.x) * (s.y - p.y) - (q.y - p.y) * (s.x - p.x);
+    const [u, v] = [off(a), off(b)];
+    if (u <= 0 && v <= 0) return undefined;
+    if (u < 0) lo = Math.max(lo, u / (u - v));
+    else if (v < 0) hi = Math.min(hi, u / (u - v));
+  }
+  return lo < hi ? [lo, hi] : undefined;
+}
+
+/** The wall band pieces {@link wallQuads} gives: one per straight segment, one per piece of an arc's tessellation. */
 function wallPieces(ir: ResolvedPlan): number {
   let n = 0;
   for (const w of ir.walls) {
