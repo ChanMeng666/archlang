@@ -1,6 +1,7 @@
 /** The assumed flat roof stays off a walled garden, a courtyard and a wing wall (card RM9.547). */
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Scene3D } from "../src/index.js";
+import { collectMesh } from "../src/mesh/build.js";
 import { openAir } from "../src/mesh/open-air.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { checkShells } from "../src/node.js";
@@ -173,6 +174,19 @@ describe("the assumed flat roof is open over a garden (RM9.547)", () => {
     expect(hit(4000, 2500)).toBeGreaterThan(5000);
     expect(hit(4000, 7000)).toBeUndefined();
     expect(hit(100, 7000)).toBeUndefined();
+  });
+});
+
+describe("the drawings of a plan with a garden (RM9.547)", () => {
+  // `drawView` cuts these solids.
+  it("cut and show the roof the preview has: the house's alone", () => {
+    const scene = sceneOf(plan(living, shell(), garden(), lawn));
+    const { mesh, solids } = collectMesh(scene);
+    expect(mesh).toEqual(buildMesh(scene));
+    const roofs = solids.filter((s) => s.kind === "roof");
+    expect(roofs).toHaveLength(1);
+    const ys = roofs.flatMap((s) => s.rings.flat().map((p) => p[1] / 1000));
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([-150, 5150]);
   });
 });
 

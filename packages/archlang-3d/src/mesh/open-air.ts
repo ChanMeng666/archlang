@@ -12,7 +12,7 @@
  *
  * Any other area without a room (a landing, a light well) keeps the roof, and is told (`unmarked`). "Low" is lower than
  * the walls along the rooms carry the roof, never than the storey alone: a house may be written lower than its storey as
- * a whole. A `garden` wall counts as low at any height.
+ * a whole. A `garden` wall counts as low at any height; with no room drawn at all no other wall does.
  */
 import type { Level, Polygon, Pt, Um, Wall } from "../scene3d/types.js";
 import { areasBeside, type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
