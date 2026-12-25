@@ -152,7 +152,7 @@ describe("a terrace over a room", () => {
   level 0 height 2600 { outdoor id=t patio at (150,150) size 9700x5700 }
 }`).mesh;
     expect(rows(only).map((r) => r.value)).toEqual([{ area_mm2: 9700 * 5700, over_storey: -1 }]);
-    expect(slabAt(only, 5000, 3000, -100, 0)).toBe(true);
+    expect(slabAt(only, 5000, 3000, 2700, 0)).toBe(true);
   });
 });
 
