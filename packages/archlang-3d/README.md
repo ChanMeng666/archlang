@@ -155,7 +155,10 @@ When they cover half or more, each top-storey room that they cover less than hal
 walls along it. That includes a terrace drawn as a `room`: draw it as `outdoor` to leave it open.
 `roof-beside-rooms-unresolved` says where the preview could not tell.
 A roof whose eaves are on one storey also shapes the storeys above that it rises past: their walls without a
-`height` end at its underside, and no flat roof is assumed under it. A pitched `roof polygon` can cover a
+`height` end at its underside, and no flat roof is assumed under it. A `roof overhang … edges` with hips, such as
+a four-slope roof, is not carried this way: an attic over it is built as though the roof ended at its own storey,
+and `assumptions` has no row for it (the core's `describe --facts headroom` gives `roof-not-carried`). One slope
+written with `edges` is carried. A pitched `roof polygon` can cover a
 whole room that no nearer roof covers. If no single polygon qualifies, several on the same storey can cover
 the room together. Overlaps count once. At most 1 cm² of the room may remain uncovered. The preview tries
 leaving out redundant pieces in reverse declaration order. A dormer entirely within a required slope drops
