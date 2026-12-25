@@ -169,6 +169,14 @@ export type {
 export type { SyntaxFacts, SyntaxRoom } from "./analyze/syntax.js";
 export type { DependsEntry, DependsFacts, DependsUnknown, DerivedWallDepends } from "./analyze/depends.js";
 export type {
+  DerivedWallProvenance,
+  InstanceProvenance,
+  ProvenanceEntry,
+  ProvenanceFacts,
+  ProvenanceHint,
+  ProvenanceHow,
+} from "./analyze/placement-written.js";
+export type {
   ApproachFact,
   ClearanceFacts,
   ClearanceObstacle,
@@ -272,7 +280,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
    * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
-   * `"walls"` adds {@link SceneSummary.walls}.
+   * `"walls"` adds {@link SceneSummary.walls}, `"provenance"` adds {@link SceneSummary.provenance}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -302,6 +310,7 @@ export const DESCRIBE_FACTS = [
   "headroom",
   "woflv",
   "walls",
+  "provenance",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -315,7 +324,7 @@ const HANDED_IN_FACTS = DESCRIBE_FACTS;
 type HandedInFact = (typeof HANDED_IN_FACTS)[number];
 
 /** The opt-in facts of one storey's own rows, which follow its other facts on it. */
-export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends">;
+export type StoreyOptInFacts = Pick<SceneSummary, "symmetry" | "syntax" | "depends" | "provenance">;
 
 /** The summary {@link OptInRun.finish} adds the other opt-in facts to: the top level, the storeys, and what they were read from. */
 export interface OptInTarget {
@@ -342,7 +351,7 @@ export interface OptInRun {
  * imported by it, so that a build which never asks for one carries neither it nor their readers
  * (`src/describe-full.ts` hands it to `describe()`; the clear-height overlays import what they draw themselves).
  */
-export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined) => OptInRun;
+export type OptInFacts = (opts: DescribeOptions, plan: PlanNode | undefined, source?: string) => OptInRun;
 
 /** {@link DescribeOptions} without what {@link describeWithoutClearHeights} cannot read: the
  * {@link HANDED_IN_FACTS} and the net floor rings. */
@@ -1147,7 +1156,7 @@ export function describeWithAutoIds(
   const autoRoomIds = autoRoomIdsOf(ir);
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts),
+    summary: summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source),
     autoRoomIds,
     fabric: diffFabricOf(ir),
     resolved,
@@ -1163,6 +1172,8 @@ export function summarizeResolved(
   opts: DescribeOptions,
   plan?: PlanNode,
   optInFacts?: OptInFacts,
+  /** The compiled source, read only by the `provenance` fact (a hint's span). */
+  source?: string,
 ): SceneSummary {
   const tol = opts.adjacencyTolMm ?? DEFAULT_TOL;
   const keeps = ir ? keepResultsOf(ir, levels) : undefined;
@@ -1221,7 +1232,7 @@ export function summarizeResolved(
   // Spend once per storey, in level order, independently for each requested fact.
   // Keep the top copy in its original property position even when the CLI will
   // spread a higher storey over it. The CLI still uses every storey's base facts.
-  const optIn = optInFacts?.(opts, plan);
+  const optIn = optInFacts?.(opts, plan, source);
   const onlyLevel = optIn?.onlyLevel;
   let onlyIndex = onlyLevel === undefined ? undefined : -1;
   let topFacts: StoreyOptInFacts | undefined;

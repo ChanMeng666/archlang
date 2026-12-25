@@ -350,6 +350,18 @@ function factLines(s: SceneSummary): string[] {
       `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""}${unlisted > 0 ? `; ${unlisted} row(s) without their lists (step budget; each says omitted)` : ""} (--json for the lists)`,
     );
   }
+  if (s.provenance) {
+    // Every figure is the whole plan's: the top level repeats the lowest storey (or is the one
+    // `--level` kept), so each storey is counted once.
+    const storeys = s.levels ? s.levels.flatMap((l) => l.provenance ?? []) : [s.provenance];
+    const rows = storeys.flatMap((p) => p.elements);
+    const count = (how: string): number => rows.filter((e) => e.how === how).length;
+    const walls = storeys.reduce((n, p) => n + p.derived_walls.length, 0);
+    const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
+    out.push(
+      `provenance: ${rows.length} element(s)${storeys.length > 1 ? ` on ${storeys.length} storeys` : ""}: ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${walls} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+    );
+  }
   if (s.clearances) {
     const c = s.clearances;
     out.push(

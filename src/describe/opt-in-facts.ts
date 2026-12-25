@@ -13,6 +13,7 @@ import {
   measureHeadroom,
 } from "../analyze/headroom.js";
 import { keepFacts } from "../analyze/keep-facts.js";
+import { indexProvenance, provenanceFacts } from "../analyze/placement-written.js";
 import { quantityFacts } from "../analyze/quantities.js";
 import { stairUnderRoofFacts } from "../analyze/stair-headroom.js";
 import { symmetryFacts } from "../analyze/symmetry.js";
@@ -38,6 +39,8 @@ export interface FactReaders {
     onBudget: typeof onDependsBudget;
     keeps: typeof keepFacts;
   };
+  /** The `provenance` fact: the plan's statements as it reads them, and each storey's rows. */
+  provenance: { index: typeof indexProvenance; storey: typeof provenanceFacts };
   clearances: typeof clearanceFacts;
   quantities: typeof quantityFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
@@ -59,6 +62,7 @@ const READERS: FactReaders = {
   symmetry: symmetryFacts,
   syntax: syntaxFacts,
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
+  provenance: { index: indexProvenance, storey: provenanceFacts },
   clearances: clearanceFacts,
   quantities: quantityFacts,
   stairSteps: stairStepFacts,
@@ -73,13 +77,22 @@ const READERS: FactReaders = {
 /** The {@link OptInFacts} whose facts `read` reads, {@link READERS} for each it leaves out. */
 export const optInFacts =
   (read: Partial<FactReaders> = {}, onlyLevel?: number): OptInFacts =>
-  (opts, plan) => {
+  (opts, plan, source) => {
     const readers: FactReaders = { ...READERS, ...read };
     const { quantities } = readers;
-    const statements = plan && opts.facts?.includes("depends") ? readers.depends.index(plan, opts.plugins) : undefined;
+    const wantDepends = opts.facts?.includes("depends");
+    const statements =
+      plan && (wantDepends || opts.facts?.includes("provenance"))
+        ? readers.depends.index(plan, opts.plugins)
+        : undefined;
     const symmetry = opts.facts?.includes("symmetry") ? analysisMeter() : undefined;
     const syntax = opts.facts?.includes("syntax") ? analysisMeter() : undefined;
     const dependsSpent: DependsSpent = { steps: 0 };
+    // AF17: the `provenance` fact, on a budget of its own, last among the storey's analyses.
+    const placed =
+      statements && plan && opts.facts?.includes("provenance")
+        ? { index: readers.provenance.index(plan, statements, source), spent: { steps: 0 } }
+        : undefined;
     const storey = (ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts => {
       const result: StoreyOptInFacts = {};
       if (symmetry) {
@@ -91,7 +104,8 @@ export const optInFacts =
         const run = syntax(() => readers.syntax(access));
         result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
       }
-      if (statements) result.depends = readers.depends.storey(ir, statements, dependsSpent);
+      if (statements && wantDepends) result.depends = readers.depends.storey(ir, statements, dependsSpent);
+      if (placed) result.provenance = readers.provenance.storey(ir, placed.index, placed.spent);
       return result;
     };
 

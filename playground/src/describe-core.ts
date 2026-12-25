@@ -9,7 +9,7 @@
  * drawer reads the walks `describe()` measures, so it is in this chunk and not on the embed page's path.
  *
  * Its `describe` is the core's `describeWithoutClearHeights`: `describe()` without the readers of the
- * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv` and `walls` facts and net floor rings, which no page asks for (its option
+ * opt-in `symmetry`, `depends`, `clearances`, `stairs`, `headroom`, `woflv`, `walls` and `provenance` facts and net floor rings, which no page asks for (its option
  * type refuses them). Read from the build entry itself (`archlang/describe-path`, vite.config.js),
  * since `dist/index.js` does not export it.
  */

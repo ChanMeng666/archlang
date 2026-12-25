@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 782 exports (257 values, 525 types), 485 flagged (75 values).
+Totals: 788 exports (257 values, 531 types), 488 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -102,6 +102,17 @@ Totals: 782 exports (257 values, 525 types), 485 flagged (75 values).
 | --- | --- | --- |
 | `KeepFact` | type | `test` |
 | `KeepRedundancy` | type | none |
+
+## `src/analyze/placement-written.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `DerivedWallProvenance` | type | none |
+| `InstanceProvenance` | type | none |
+| `ProvenanceEntry` | type | `test` |
+| `ProvenanceFacts` | type | `test` |
+| `ProvenanceHint` | type | `test` |
+| `ProvenanceHow` | type | none |
 
 ## `src/analyze/quantities.ts`
 
