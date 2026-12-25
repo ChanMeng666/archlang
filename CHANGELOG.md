@@ -25,6 +25,8 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
+- A `door double` with furniture before its middle and one leaf is still a way through by the other leaf (card RM9.519). The walk looked only at one leaf's width about the middle, so a shelf there read as sealing the doorway: `W_PATH_TOO_NARROW` said no route reached the room behind, and `describe()` left it out of `circulation.rooms`. A front `door double` into a polygon room had the same fault, there with `W_ROOM_NO_CLEAR_PATH` too. A `glazed_sliding` door still reads its middle, since one panel is open at a time.
+- Two unequal leaves written as a pair read the narrower leaf's clear width where furniture leaves less than that of the wider one (card RM9.519). `circulation.rooms[].bottleneckClearWidthMm` and `W_PATH_TOO_NARROW` gave the wider leaf's, 940 mm for a 700 mm leaf that clears 640. `access.edges[]` does not change.
 
 ## [1.77.0] - 2026-12-25
 
