@@ -416,9 +416,9 @@ export class SolidSink {
         continue;
       }
       // What fills an opening stops where the wall round it does, its casing past the cut too.
-      const over =
-        this.lintels.get(o.id)?.flatMap((parts) => parts.flatMap(owned).flatMap((p) => p.roofs)) ??
-        split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
+      // A cut whose lintel told no cell (`[[]]`) is asked like one with no lintel at all (card RM9.345).
+      const cells = this.lintels.get(o.id)?.flat() ?? [];
+      const over = (cells.length > 0 ? cells.flatMap(owned) : split({ outer: o.cut }, regions)).flatMap((p) => p.roofs);
       const at = lowest(host, over);
       this.keep(n, (m) => [{ poly: m.poly, at }]);
     }
