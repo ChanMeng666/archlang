@@ -1,6 +1,6 @@
 # Codex offline use and context cost
 
-**Status.** Pathway record, 11 December 2026, source baseline `0b9737b6b`. A preinstalled CLI completed both turns with the default workspace-write network policy. There was no npm fetch in either Codex run. A first install on a machine without the CLI was measured on 25 December 2026, without Codex: disconnected, every install route fails; installed online first, the CLI then works disconnected ([First use without the CLI](#first-use-without-the-cli)). A Codex session on such a machine has not been run. Evidence for the Codex runs is kept in the private lab.
+**Status.** Pathway record, 11 December 2026, source baseline `0b9737b6b`. A preinstalled CLI completed both turns with the default workspace-write network policy. There was no npm fetch in either Codex run. A first install on a machine without the CLI was measured on 25 December 2026, without Codex ([First use without the CLI](#first-use-without-the-cli)). With no network, an empty npm cache and no package file carried over, every install from the registry fails. After a connected global or project install, the installed `archlang` works disconnected. `npx @chanmeng666/archlang` does not use a global install, and on a cache that `npx` itself filled it needs `--offline` to avoid long retries. A Codex session on such a machine has not been run. Evidence for the Codex runs is kept in the private lab. The raw logs of the 25 December container runs were not kept; this page is their only record.
 
 ## Shared brief and method
 
@@ -81,7 +81,7 @@ Times are one run each, several side by side, and include npm's default retries 
 | `npm i -g @chanmeng666/archlang@1.77.0` | `ECONNREFUSED` | `EAI_AGAIN` | `ENOTCACHED` in 0.4 s |
 | `npm init -y`, then `npm i @chanmeng666/archlang@1.77.0` | `ECONNREFUSED`; only `package.json` exists | `EAI_AGAIN`; only `package.json` exists | `ENOTCACHED` in 0.6 s |
 
-The failure point is always the first request, for the package's metadata: `request to https://registry.npmjs.org/@chanmeng666%2farchlang failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org`. The refused-connection text adds advice about proxy settings. Neither text says the machine is offline or names a way forward. Rerunning the same command in the same folders once the network was back succeeded in about 5 s on all three routes, with no cleanup.
+The failure point is always the first request, for the package's metadata: `request to https://registry.npmjs.org/@chanmeng666%2farchlang failed, reason: getaddrinfo EAI_AGAIN registry.npmjs.org`. The refused-connection text adds advice to check the proxy settings. Neither error says what to do when there is no network at all. Rerunning the same command in the same folders once the network was back succeeded in about 5 s on all three routes, with no cleanup.
 
 **Before any install, online.** All three routes worked first time. Each installed, printed `1.77.0`, passed `validate --strict --json` on a one-room plan with no diagnostics and compiled a 3,336-byte SVG, in about 3 s altogether. npm added 23 packages, including the optional PNG, PDF and CJK font packages: 63 MB installed and a 28 MB cache.
 
@@ -97,9 +97,11 @@ The failure point is always the first request, for the package's metadata: `requ
 | Global or project install, reusing only its npm cache | `npm i -g --offline` or `npm i --offline`, version pinned | Worked in 2 to 4 s |
 | Global install, reusing only its npm cache | `npm i -g`, no `--offline` | Within five minutes: worked in 2 s. Later: still retrying when stopped at 400 s. With `--fetch-retries=0` it then worked in 2 s |
 | Global install, reusing only its npm cache | `npx -y @chanmeng666/archlang@1.77.0` | **Failed**: `EAI_AGAIN` after about 71 s, `ENOTCACHED` with `--offline` |
+| Global install, still in place, with an empty npm cache | `npx --offline -y @chanmeng666/archlang`, with or without the version | **Failed**: `ENOTCACHED`. The scoped form did not look at the global install |
+| Global install, still in place | `npx archlang --version`, outside any project | Worked in 0.4 s, using the global install |
 | `npx`, reusing only its npm cache | `npm i -g --offline @chanmeng666/archlang@1.77.0` | Worked in 4 s |
 
-So a cache filled by `npm i` does not serve `npx`, while a cache filled by `npx` does serve `npm i`.
+So the cache filled by `npm i -g` did not serve `npx`, while the cache filled by `npx` did serve `npm i -g --offline`. The cache of a project install was not tried with `npx`.
 
 **Recovery on a machine that never had the network.** On a connected machine run `npm pack @chanmeng666/archlang@1.77.0` (6,347,328 bytes; its SHA-512 matched the registry's `dist.integrity`) and carry the file over. With an empty cache and no network:
 
@@ -110,14 +112,23 @@ So a cache filled by `npm i` does not serve `npx`, while a cache filled by `npx`
 | `npx --offline -y -p ./chanmeng666-archlang-1.77.0.tgz archlang --version` | Worked in 5 s. Without `-p`, `npx` tried to execute the file itself: `Permission denied`, exit 126 |
 | `npm i -g ./chanmeng666-archlang-1.77.0.tgz`, no `--offline` | Worked, after 4 min 41 s of retries for the optional packages. `--omit=optional` did not shorten it |
 
-The tarball alone gives SVG, `validate` and `spec`. PNG and PDF export stop with `E_PNG_DEPENDENCY`, and `--install` cannot help without a network (it failed after 70 s). For those, copy a whole global install or npm cache from a connected machine with the same system and processor: a copied global prefix started from its new location, and a copied cache served the `--offline` installs above.
+The tarball alone gives SVG, `validate` and `spec`. PNG and PDF export stop with `E_PNG_DEPENDENCY`, and `--install` cannot help without a network (it failed after 70 s). For those, make one of these two on a connected machine, each in a new directory so that it holds nothing but ArchLang and its dependencies, and carry that directory over:
+
+| On the connected machine | With no network, after copying the directory | Result |
+|---|---|---|
+| `npm i -g --prefix ./archlang-tool @chanmeng666/archlang@1.77.0` | `<copied directory>/bin/archlang compile plan.arch -f png` (and `-f pdf`, SVG) | All three exported; no npm needed |
+| `npm i -g --cache ./archlang-cache --prefix ./throwaway @chanmeng666/archlang@1.77.0` | `npm i -g --offline --cache <copied directory> @chanmeng666/archlang@1.77.0`, then the same exports | Installed in 1 s; all three exported. The `_cacache` folder alone was enough to install |
+
+Do not copy a machine's everyday npm cache or global folder: it can carry other packages, private ones included, and logs, and can overwrite what the target machine already has. Put the copy in a new directory there too.
+
+Both copies were made and used in the same container, at a different path with the original path moved away. Carrying one to a second machine was not tested. PNG export uses a native module built for one system and processor, so the two machines should match in both; that is inferred from the package, not measured.
 
 **What to do, in order.**
 
-1. While connected, run `npm i -g @chanmeng666/archlang@<version>` and check `archlang --version`. Nothing else is needed later.
+1. While connected, run `npm i -g @chanmeng666/archlang@<version>` and check `archlang --version`. Afterwards run plain `archlang`, not `npx` with the scoped name.
 2. If only `npx` was used while connected, add `--offline` to each later `npx` call.
-3. If nothing was installed, carry the packed file over and install it with `--offline`.
-4. Always write the scoped name. The unscoped `archlang` on npm is another publisher's package (0.0.1 on the test date), so `npx archlang` is only right inside a project that already has this one installed.
+3. If nothing was installed, carry the packed file over and install it with `--offline`. If PNG or PDF is needed, carry a fresh prefix or cache directory instead, as above.
+4. When installing or fetching, always write the scoped name. The unscoped `archlang` on npm is another publisher's package (0.0.1 on the test date), so use `npx archlang` only where this package is already installed, in the project or globally (both checked on npm 10.9.9).
 5. If an install fails with `EAI_AGAIN`, `ECONNREFUSED` or `ENOTCACHED` and no file can be carried over, stop retrying. A draft can still be written from a carried spec, but it stays unchecked until a compiler is available.
 
 ## Offline delivery options
