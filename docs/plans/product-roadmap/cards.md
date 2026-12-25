@@ -5526,6 +5526,16 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每个代码一例循环、一例组件：要么没有修复，要么改完全部元素都对；只画一个元素的语句，修复逐字节不变。
 
+<a id="rm9-539"></a>
+
+### RM9.539 · Plan JSON 的 `opening host` 余项（#2403） — `todo` · P3 · 0.25 日 · opus · 依赖 RM3.1c
+
+- 要拆的墙的 id 恰好是 `exterior` 这类类别词时（`walls from rooms … status demolish` 的外圈总是），门在往返后被拒绝，却没有报告（`src/plan-json/to-json.ts:165-169`）：留下拆除后的宿主，两者的墙不同、写出的词又正是被拆墙的 id 时也报告。
+- `GAP_REPORTS` 只钉住子句名：`examples/library.arch` 再钉住三扇门的 id。
+- `docs/language-reference.md:4496` 与更新日志补一句：被拆的墙换成另一类别的墙时也会报告。
+
+**验收。** 第一条有改前不报的例子（`wall id=exterior … status demolish` 加一面新墙）；没有拆除的方案输出不变。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
 

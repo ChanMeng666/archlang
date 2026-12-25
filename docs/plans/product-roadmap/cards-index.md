@@ -484,6 +484,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.536 | DXF 在门口画封闭的框，打开时只看到图的一角 | `todo` | 依赖 RM9.527 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-536) |
 | RM9.537 | 托管 `fix` 的预算看不到两条家具检查的工作量（#2404 评审余项） | `todo` | 依赖 RM9.137 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-537) |
 | RM9.538 | 检查规则给出的修复也会改坏循环里的其他元素 | `todo` | 依赖 RM9.524、RM9.528 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-538) |
+| RM9.539 | Plan JSON 的 `opening host` 余项（#2403） | `todo` | 依赖 RM3.1c |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-539) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
