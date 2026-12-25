@@ -2037,7 +2037,9 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  * - `growthBudget` (20,000 B): that compiler path, against the baseline. The 3D
  *   chunk is ~150,500 B gzip (three.js and the package, measured at A8), so a leak of even an eighth
  *   of it trips the gate, while ordinary core growth (hundreds of bytes per feature) takes dozens of
- *   PRs to reach it, and reaching it is a deliberate re-baseline with its reason in the commit.
+ *   PRs to reach it, and reaching it is a deliberate re-baseline with its reason in the commit. Since
+ *   card RM0.7b's re-take the baseline is the measured path, but the gate still ends above
+ *   `compilerPathBudget`, which trips first (`growthBudgetWhy`).
  *
  * Code leaks smaller than the budgets are the markers' job: three.js's renderer and camera class
  * names and the package's label, CodeMirror's own class names, each first checked to be in its lazy
