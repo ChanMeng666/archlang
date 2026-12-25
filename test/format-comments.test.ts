@@ -11,7 +11,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, ERROR_CATALOG, format, formatChecked } from "../src/index.js";
+import { formatPlan } from "../src/format.js";
 import { lex } from "../src/lexer.js";
+import { parse } from "../src/parser.js";
 import { repair } from "../src/repair.js";
 import { exampleNames } from "./helpers/corpus.js";
 
@@ -159,5 +161,32 @@ describe("the comment laws", () => {
       }
     }
     expect(held).toBeGreaterThan(100);
+  });
+});
+
+describe("fmt prints `north` only where the source wrote it (RM1.2d)", () => {
+  const src = (north: string): string =>
+    `plan "P" {\n  units mm\n${north}  grid 50\n  room at (0,0) size 4000x3000\n}\n`;
+
+  it("writes none for a plan that wrote none, drawing the same", () => {
+    const out = format(src(""));
+    expect(out).toBe('plan "P" {\n  units mm\n  grid 50\n\n  room at (0, 0) size 4000x3000\n}\n');
+    expect(format(out)).toBe(out);
+    expect(compile(out).svg).toBe(compile(src("")).svg);
+  });
+
+  it.each(["north up", "north right", "north 30", "north up hidden", "north 30 hidden"])("keeps `%s`", (north) => {
+    expect(format(src(`  ${north}\n`))).toContain(`\n  ${north}\n`);
+  });
+
+  it("keeps `north hidden`, as the `north up hidden` it always printed", () => {
+    expect(format(src("  north hidden\n"))).toContain("\n  north up hidden\n");
+  });
+
+  it("still prints the `north` of a plan no source wrote", () => {
+    const { plan: ast } = parse(src(""));
+    const { bodyStart: _, ...built } = ast!;
+    expect(formatPlan(built, "")).toContain("\n  north up\n");
+    expect(formatPlan({ ...ast!, bodyStart: 0 }, "")).toContain("\n  north up\n");
   });
 });

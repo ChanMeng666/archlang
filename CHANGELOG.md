@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `archlang fmt` and `archlang repair` print `north` only when the plan writes it (card RM1.2d). They used to add `north up` to a plan that said nothing, which answered the north hint of `validate --stage drafting` without the author. The drawing is the same either way, and a plan that writes `north` formats as before.
+
+### Fixed
+
+- `archlang fix` no longer stacks the doors and windows of a loop or a component on one point (card RM9.524). It wrote one element's position into the statement they all share, and reported success. `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` and `W_OPENING_OFF_WALL` now carry a fix only when the statement draws one element and its `at` is two literal numbers; that fix is unchanged. `E_ATTACH_POS_RANGE`, `E_OPENING_ABOVE_WALL`, `E_OPENING_NIB`, `E_OPENING_HOST_AMBIGUOUS`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_SILL_ABOVE_HEAD`, `E_ARC_RADIUS` and `E_ROOM_ARC_RADIUS` likewise offer no fix that would write one element's number over the others'.
+- `archlang fmt` and `archlang repair` keep every comment, once (card RM9.525). Comments inside `if … else` were printed in both blocks, so each run doubled them, and comments inside `title { }` and `axes { }` were deleted. Comments inside a `strip` and between the points of a wall now stay in their block instead of moving past it.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**

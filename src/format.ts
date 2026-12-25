@@ -516,7 +516,12 @@ export function formatPlan(plan: PlanNode, source: string): string {
     settings.push(`height ${exprStr(plan.height)}${plan.clear !== undefined ? ` clear ${exprStr(plan.clear)}` : ""}`);
   // `datum level <n>` (BW11) rides on the storey height: both are the building's vertical frame.
   if (plan.datum) settings.push(`datum level ${numStr(plan.datum.level)}`);
-  settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
+  // A source that writes no `north` keeps writing none (RM1.2d): printing the default would answer,
+  // unasked, the question the drafting lint's north hint puts to the author. A plan built rather than
+  // parsed has no span to tell by, so it prints its `north` as it always did; only the parser records
+  // where a header's `{` ended (`bodyStart`), which is never 0.
+  if (plan.northSpan || !plan.bodyStart || plan.north !== "up")
+    settings.push(`north ${northStr(plan.north)}${hidden("north")}`);
   // `site` reads as a rider on the north declaration — it is the other half of "which way
   // does this building point" — so it sits immediately after it. `hemisphere` is always
   // emitted, like `paper`'s orientation: the default is a real choice a reader should not
