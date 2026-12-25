@@ -1515,7 +1515,7 @@ function alignOpenings(
     for (const [x, y] of partner) {
       if (x.id === y.id) continue;
       const { host: _host, ...rest } = x;
-      A.fp.set(y.id, keyOf({ ...rest, id: y.id }));
+      A.fp.set(y.id, elementKey({ ...rest, id: y.id } as ResolvedElement));
     }
   }
   const placed = (es: PlainOpening[]) => es.filter((e) => !byName.has(e.id));
