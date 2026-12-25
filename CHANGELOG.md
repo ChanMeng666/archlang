@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Docs: statements that did not match the tool are corrected (card RM9.542). `compile -f txt` writes a file, and `-f txt -o -` or `preview --ascii` prints the plan. A `room polygon` ring takes `arc` edges. A rising flight entered from the north or west is a component placed with `mirror`. The JavaScript page says that `toPdf` and `renderPng` return a Promise, with an example. The studio, library, garden-house, furnished-flat and relational figures are re-read from the files, the agent guide lists exit code `4`, and a test now compares those figures and codes with the tool.
+- The classroom example passes `lint --profile accessibility-advisory` as its page says (card RM9.542). The west pupil WC moves 25 mm, because its centreline stood 425 mm from the partition where the profile asks for 450 mm.
 
 ## [1.77.0] - 2026-12-25
 
