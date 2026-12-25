@@ -6,7 +6,7 @@
  * The edits are the card's counter-examples (RM-D195), each one change to `examples/studio.arch`,
  * read off the resolved elements and the checks, never off SVG bytes.
  */
-import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import { DIFF_GROUPS, diffReport, type DiffRow } from "../src/diff-report.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { diffPlans, impact } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
+import { exampleNames } from "./helpers/corpus.js";
 
 const root = join(__dirname, "..");
 const studio = readFileSync(join(root, "examples/studio.arch"), "utf8");
@@ -146,9 +147,7 @@ suite("arch diff: the card's single edits of the studio", () => {
 });
 
 suite("arch diff says what impact says", () => {
-  const examples = readdirSync(join(root, "examples"))
-    .filter((f) => f.endsWith(".arch"))
-    .sort();
+  const examples = exampleNames();
   const world = makeNodeWorld(join(root, "examples"));
   const strip = (r: ReturnType<typeof impact>): DiffRow[] =>
     r.changed.map(({ why: _w, root: _r, truncated: _t, omitted: _o, why_omitted: _y, unread: _u, ...row }) => row);
@@ -241,6 +240,27 @@ suite("arch diff: the command", () => {
     expect(json.ok).toBe(true);
     expect(json.openings.changed[0]).toMatchObject({ id: "d_main", change: "moved", detail: "moved 300 mm left" });
     expect(json.openings.changed[0].why).toBeUndefined();
+    const quiet = await runArch(["diff", a, b, "--quiet"]);
+    expect([quiet.status, quiet.stdout]).toEqual([0, ""]);
+  });
+  it("--import-root lets both sides import a library outside the working directory", async () => {
+    const top = mkdtempSync(join(tmpdir(), "arch-diff-root-"));
+    mkdirSync(join(top, "plans"));
+    mkdirSync(join(top, "lib"));
+    writeFileSync(
+      join(top, "lib", "box.arch"),
+      'plan "lib" {\n  component box(x, y) { room at (x, y) size 1000x1000 }\n}\n',
+    );
+    const using = (x: number) => `plan "P" {\n  units mm\n  import "../lib/box.arch": box\n  box(${x}, 0)\n}\n`;
+    writeFileSync(join(top, "plans", "a.arch"), using(0));
+    writeFileSync(join(top, "plans", "b.arch"), using(500));
+    const cwd = join(top, "plans");
+    const refused = await runArch(["diff", "a.arch", "b.arch", "--json"], { cwd });
+    expect(refused.status).toBe(2);
+    expect(refused.stdout).toContain("E_IMPORT_OUTSIDE_ROOT");
+    const widened = await runArch(["diff", "a.arch", "b.arch", "--json", "--import-root", ".."], { cwd });
+    expect(widened.status, widened.stdout + widened.stderr).toBe(0);
+    expect(JSON.parse(widened.stdout).rooms.changed.map((c: DiffRow) => c.detail)).toEqual(["moved 500 mm right"]);
   });
   it("needs two plans (exit 3), and a side that does not parse is exit 2", async () => {
     const a = write("a.arch", studio);

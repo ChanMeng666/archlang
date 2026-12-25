@@ -19,7 +19,6 @@
 import type { Diagnostic } from "./diagnostics.js";
 import {
   type ImpactChange,
-  type ImpactDiagnostic,
   type ImpactOptions,
   impactOf,
   type ImpactReport,
@@ -28,6 +27,7 @@ import {
 } from "./impact.js";
 import type { ImpactCoverage } from "./impact-coverage.js";
 import type { ResolvedPlan } from "./ir.js";
+import { pushAll } from "./many.js";
 
 /** One changed element: `impact`'s row without its dependency chain. */
 export type DiffRow = Pick<
@@ -48,11 +48,9 @@ export interface DiffGroup {
 export type DiffGroups = Record<DiffGroupName, DiffGroup>;
 
 export interface DiffReport extends DiffGroups {
-  /** Both sides resolved. When false nothing was compared, and `errors` has what each side raised. */
+  /** Both sides resolved. When false nothing was compared: `impact` lists the errors only one side
+   *  has, and a caller that wants each side's reads them off that side (`arch diff` does). */
   ok: boolean;
-  /** Present when `ok` is false: the errors only one side has (those both have are not listed by
-   *  `impact`, which counts them). */
-  errors?: ImpactDiagnostic[];
   /** `impact`'s own keys, unchanged: the lowest storey's floor areas, the automatic ids that
    *  shifted, the roofs of every storey. */
   totals?: ImpactTotals;
@@ -188,9 +186,6 @@ export function diffReport(
     .map((s) => ({ level: s.level, ...groupsOf(s.changed, levelIr(s.level)) }));
   const out: DiffReport = {
     ok: r.ok,
-    ...(r.ok
-      ? {}
-      : { errors: [...r.diagnostics.broke, ...r.diagnostics.healed].filter((d) => d.severity === "error") }),
     ...groupsOf(r.changed, compared ? seen.lowest : undefined),
     ...(r.totals ? { totals: r.totals } : {}),
     ...(r.id_deltas ? { id_deltas: r.id_deltas } : {}),
@@ -218,14 +213,17 @@ export function diffReport(
       (r.roofs?.length ?? 0) +
       (r.roof_windows?.length ?? 0);
     if (rows === 0) lines.push("No differences");
-    lines.push(...groupLines(out, ""));
+    pushAll(lines, groupLines(out, ""));
     for (const s of storeys) {
       lines.push(`Level ${s.level}:`);
-      lines.push(...groupLines(s, "  "));
+      pushAll(lines, groupLines(s, "  "));
     }
   }
   // The sections `impact` words, in its words: the roofs of every storey, the storeys read, the ids.
   for (const head of ["Roofs", "Roof windows", "Storeys compared:", "Automatic ids"])
-    lines.push(...sectionOf(r.summary, (l) => l.startsWith(head)));
+    pushAll(
+      lines,
+      sectionOf(r.summary, (l) => l.startsWith(head)),
+    );
   return out;
 }

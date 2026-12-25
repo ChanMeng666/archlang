@@ -44,7 +44,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/arc-radius-exact.test.ts` — arc radius — exact semicircle on a Pythagorean chord; arc radius — the exact tie is built as the exact semicircle, whichever way hypot rounds; arc radius — the… Imports `src/ast.ts`, `src/geometry/arc.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `test/helpers/path-prim.ts`.
 - `test/arc-tessellation-error.test.ts` — arc tessellation error statements. Imports `src/geometry/arc.ts`.
 - `test/arc-window-attribution.test.ts` — PS0.12 — a window on an arc edge is attributed from the shape. Imports `src/index.ts`.
-- `test/arch-diff.test.ts` — RM2.2: `arch diff <a.arch> <b.arch>`, and the two `diffPlans` repairs it stands on (PS0.22 is in `test/diff-fabric.test.ts`; PS0.23 here). Imports `src/cli/io.ts`, `src/diff-report.ts`, `src/index.ts`, `test/helpers/cli.ts`.
+- `test/arch-diff.test.ts` — RM2.2: `arch diff <a.arch> <b.arch>`, and the two `diffPlans` repairs it stands on (PS0.22 is in `test/diff-fabric.test.ts`; PS0.23 here). Imports `src/cli/io.ts`, `src/diff-report.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`.
 - `test/arch-highlight.test.ts` — The docs site's ArchLang highlighter — the vocabulary weld and the three properties that make it safe to render through `v-html`. Imports `src/grammar/tokens.ts`, `test/helpers/tmp.ts`.
 - `test/area-partition.test.ts` — A partition moves and moves back. Imports `src/index.ts`, `test/helpers/partition-areas.ts`.
 - `test/ascii.test.ts` — ascii backend — golden text plans; ascii backend — determinism & invariants; ascii backend — degenerate scenes. Imports `src/index.ts`.

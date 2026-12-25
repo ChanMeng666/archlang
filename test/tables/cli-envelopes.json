@@ -1,5 +1,5 @@
 {
-  "_reason": "archlang edit (card AF13 step E)",
+  "_reason": "RM2.2 adds the diff command: its two rows only, on the branch tip",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -149,6 +149,8 @@
     "edit user": ["diagnostics", "error_kind", "locks", "ok", "reason", "side", "source_hash", "written"],
     "impact ok": ["changed", "coverage", "diagnostics", "held", "lets", "ok", "summary", "totals"],
     "impact user": ["diagnostics", "error_kind", "ok"],
+    "diff ok": ["coverage", "furniture", "ok", "openings", "other", "rooms", "summary", "totals", "walls"],
+    "diff user": ["diagnostics", "error_kind", "ok"],
     "suggest ok": ["ok", "suggestions"],
     "suggest user": ["diagnostics", "error_kind", "ok", "suggestions"],
     "manifest ok": [

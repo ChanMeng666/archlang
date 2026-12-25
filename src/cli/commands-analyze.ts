@@ -1388,20 +1388,19 @@ export function cmdDiff(args: Args, io: CliIo): number {
   if (before === null) return ioError(io, `cannot read ${a}`, args.json);
   const after = read(b);
   if (after === null) return ioError(io, `cannot read ${b}`, args.json);
-  for (const side of [before, after]) {
-    const parseErrors = parse(side).diagnostics.filter((d) => d.severity === "error");
-    if (parseErrors.length === 0) continue;
-    if (args.json) emitJson(io, { ok: false, diagnostics: parseErrors.map((d) => diagnosticToJson(side, d)) });
-    else emitDiagnosticsHuman(io, side, parseErrors, args.quiet);
+  const worlds = [makeNodeWorld(baseDirOf(io, a)), makeNodeWorld(baseDirOf(io, b))] as const;
+  // A side that does not parse or resolve cannot be compared: exit 2 with its own errors (the report
+  // counts an error both sides share, it does not list it). The comparison reuses these resolves.
+  for (const [k, side] of [before, after].entries()) {
+    const errors = resolvePlan(side, { world: worlds[k]! }).diagnostics.filter((d) => d.severity === "error");
+    if (errors.length === 0) continue;
+    if (args.json) emitJson(io, { ok: false, diagnostics: errors.map((d) => diagnosticToJson(side, d)) });
+    else emitDiagnosticsHuman(io, side, errors, args.quiet);
     return EXIT.USER;
   }
-  const report = diffReport(before, after, {
-    world: makeNodeWorld(baseDirOf(io, b)),
-    beforeWorld: makeNodeWorld(baseDirOf(io, a)),
-  });
+  const report = diffReport(before, after, { world: worlds[1], beforeWorld: worlds[0] });
   if (args.json) emitJson(io, report);
   else if (!args.quiet) io.stdout.write(`${[`${a} → ${b}`, ...report.summary].join("\n")}\n`);
-  if (!report.ok && !args.json && !args.quiet)
-    for (const e of report.errors ?? []) io.stderr.write(`error[${e.code}]: ${e.message}\n`);
+  // A plan that resolves and still does not compile (a drawing past its budget) is not compared either.
   return report.ok ? EXIT.OK : EXIT.USER;
 }
