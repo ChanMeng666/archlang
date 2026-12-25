@@ -433,6 +433,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lower-landings.ts` | The `outdoor` surfaces another flight's foot reaches, found once per storey by the resolver. Apart from `src/steps-height.ts` (card RM9.500), which reads them back for `describe()` and lint. Charged to the step meter before anything is… | charges the step meter |
 | `lsp.ts` | Pure language-services core for the ArchLang LSP (T5.3). | none |
 | `manifest.ts` | CLI capability manifest — the whole `archlang` API surface as one structured document, so an AI agent can discover commands, flags, formats, elements, lint profiles, error codes, and fixture categories in a single `archlang manifest… | none |
+| `many.ts` | Array operations for lists of any length (card RM9.508). | none |
 | `markdown.ts` | Markdown embedding helpers — extract ` ```arch ` fenced blocks from a Markdown document and rewrite each to an image reference, mirroring mermaid-cli's markdown mode. | none |
 | `naming.ts` | How a lint, taste or resolver MESSAGE names a room that has no label (plan-soundness PS2.22, PS2.29), and where a thing stands on the storey. | none |
 | `next.ts` | `nextDiagnostic(input)` — the ONE thing to fix first (plan-soundness PS5.3), chosen by a fixed precedence over everything `arch validate` knows about a plan: | none |
