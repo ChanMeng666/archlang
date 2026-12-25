@@ -1,13 +1,18 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
-import { partition } from "../scripts/dxf-receiver/example.js";
+import { expectedPage } from "../scripts/dxf-expectations.js";
+import { partition, source as partitionSource } from "../scripts/dxf-receiver/example.js";
 import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { corpusFiles, exampleNames } from "./helpers/corpus.js";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, type Scene, toDxf } from "../src/index.js";
+import { compile, describe, resolvePlan, type Scene, toDxf } from "../src/index.js";
+import { carryDrawnAutoDims, drawnAutoDims } from "../src/scene-build.js";
+import { drawUnits, MAX_DRAW_UNITS } from "../src/draw-budget.js";
+import { chargeSteps, withStepMeter } from "../src/expr.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
@@ -398,6 +403,45 @@ suite("a block", () => {
 
 suite("a dimension", () => {
   const W = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+
+  it("detects the same automatic dimension lost from both the layout and CAD parts", () => {
+    const scene = compile(partitionSource, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(partitionSource).ir!;
+    const { rooms } = describe(partitionSource);
+    expect(expectedPage(scene, ir, rooms).dimensions).toHaveLength(18);
+    const lost = scene.parts!.find((part) => part.t === "dimension")!;
+    const damaged = { ...scene, parts: scene.parts!.filter((part) => part !== lost) };
+    carryDrawnAutoDims(scene, damaged, (layout) => ({ ...layout, dims: layout.dims.slice(1) }));
+    expect(dims(toDxf(damaged))).toHaveLength(17);
+    expect(() => expectedPage(damaged, ir, rooms)).toThrow("Automatic dimension layout disagrees");
+  });
+
+  it("keeps repeated spans at the drawing budget's dimension and node bounds", () => {
+    // Stress the reader alone. Repeat one real chain span up to the dimension bound,
+    // then pad with unrelated ink up to the node bound. No source needs to hit both.
+    const src = plan(`dims auto overall\n  ${BOX}`);
+    const scene = compile(src, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(src).ir!;
+    const span = drawnAutoDims(scene)!.dims[0]!;
+    const count = Math.floor(MAX_DRAW_UNITS / drawUnits(span, BUILTIN_REGISTRY));
+    const part = scene.parts!.find((p) => p.t === "dimension")!;
+    const ink = scene.nodes.slice(part.from, part.to);
+    const padding = scene.nodes.find((n) => n.layer !== "dims")!;
+    const fixture = withStepMeter(0, () => {
+      chargeSteps(MAX_DRAW_UNITS + count);
+      const nodes = Array.from({ length: MAX_DRAW_UNITS }, (_, i) =>
+        i < ink.length * count ? ink[i % ink.length]! : padding,
+      );
+      const full = { ...scene, nodes };
+      carryDrawnAutoDims(scene, full, (layout) => ({ ...layout, dims: Array(count).fill(span) }));
+      return full;
+    });
+    if ("signal" in fixture) throw new Error("Reader fixture exceeded the step budget");
+    const start = performance.now();
+    const expected = expectedPage(fixture.value, ir, []);
+    console.info(`DXF reader: ${MAX_DRAW_UNITS} nodes, ${count} spans in ${(performance.now() - start).toFixed(1)} ms`);
+    expect(expected.dimensions).toHaveLength(count);
+  }, 30_000);
 
   it("is a rotated DIMENSION on its layer, measured by its two points", () => {
     const dxf = dxfOf(plan(`${W}\n  dim (0,0)->(4000,0) offset -600`));

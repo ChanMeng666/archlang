@@ -49,10 +49,10 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## Export formats
 
 - `svg`: no dependency
-- `dxf`: no dependency, CLI only
+- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency
 - `txt`: no dependency
 - `json`: no dependency
-- `pdf`: needs the optional `pdfkit`, CLI only
+- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.
 - `png`: needs the optional `@resvg/resvg-js`
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.
@@ -63,8 +63,8 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 - ArchLang does not read images. Text is the only input; the first guide above says how an assistant that sees images writes the text.
 - No tool writes a file or reaches anything outside the server: each returns text (or, for `png`, an image).
-- `dxf`, `pdf` come only from the CLI, not from `compile`.
-- `pdf`, `png` need an optional dependency the zero-dependency core does not install.
+- The MCP `compile` tool does not return `dxf` or `pdf`.
+- In Node.js, `pdf` and `png` each need an optional dependency the zero-dependency core does not install.
 - Format "png" is unavailable on the hosted server, which has no image renderer: use format "svg", or GET /svg/<payload> on the hosted server for an image URL.
 
 ## Limits
