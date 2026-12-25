@@ -98,7 +98,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
       - run: npm run build
@@ -133,7 +133,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       # NOT swallowed — a lockfile that no longer installs is a real, actionable break.
       - name: Install dependencies
@@ -248,7 +248,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 
@@ -296,7 +296,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 
@@ -353,7 +353,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 
@@ -387,7 +387,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 
@@ -481,7 +481,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 
@@ -540,7 +540,7 @@ jobs:
           # (Node ≥ 21.2) at module scope even when the tagged subset never calls it.
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -652,7 +652,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - run: npm ci
 

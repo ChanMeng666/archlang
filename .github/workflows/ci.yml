@@ -304,7 +304,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -350,7 +350,7 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -431,7 +431,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -483,7 +483,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -630,7 +630,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI != 'true'
@@ -744,7 +744,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -866,7 +866,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -895,7 +895,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         run: npm ci
@@ -971,7 +971,7 @@ jobs:
           # the Node major only changes the engine's speed; one runtime across the job is simplest).
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
       - run: npm ci
       - name: Check out the base next to the head
         run: git worktree add --detach ../bench-base HEAD^1
@@ -1077,7 +1077,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1243,7 +1243,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1401,7 +1401,7 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1564,7 +1564,7 @@ jobs:
           # `DecompressionStream("deflate-raw")`, which Node only gained in 21.2.
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
