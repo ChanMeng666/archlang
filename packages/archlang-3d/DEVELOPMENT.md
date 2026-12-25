@@ -105,17 +105,27 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   roof's declared planes go with it, `Level.carried[].planes`). The top storey
   gets a flat slab on its wall footprint if it has no roof over it. That footprint is the walls' outer ring, filled, so
   `openAir` (`mesh/open-air.ts`, card RM9.547) first takes out the yards and gardens in it, and the walls that run along
-  no roofed area. A plan with nothing open keeps the footprint as it is, corner for corner, and so does one that writes
-  a roof on any storey. The `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
-  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). When at least one roof has planes and
-  all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
-  outside the planes and above walls that retain storey height. It subtracts the bands of those
-  walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
-  slab intact. When they cover half or more, `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
-  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
-  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
-  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so (for the footprint as a whole,
-  `roof-cover-unresolved`). `openFloor` then records the floor beside those
+  no roofed area. A plan with nothing open keeps the footprint as it is, corner for corner, but for a closed ring of
+  walls inside the house, whose own ring in `Level.footprint` is left out (`outlineOf`, card RM9.574). The
+  `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
+  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). `flatRoofPlan` holds the rule
+  for a storey with planes of its own over a part of it (card RM9.574). It asks, as before, what share of the walls'
+  whole outline the roofs cover. Under half, `defaultRoof` keeps the slab on that outline less what `openAir` finds
+  open, outside the planes and above walls that retain storey height; the `roof-open-to-sky` and `roof-over-no-room`
+  rows are said as with no roof written. It subtracts the bands of those walls from what of each plane stays under
+  the slab's top (`pastSlab`, `mesh/roof-beside.ts`) before cutting the footprint, so a porch lapping just the wall
+  leaves the slab intact; where a plane of the storey's own comes up through that top no band is left
+  (`roof-default-bands-unresolved` past the allowance: the bands stay). At half or more,
+  `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
+  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included. A
+  room covered half or more gets none: `roof-room-part-open` gives what of it is left open, and `roof-default-rooms`
+  names the three kinds of room.
+  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Where the
+  share is under half of the whole outline but not of the outline less what is open (a large walled garden),
+  `besidePlanes` is asked for every room not covered whole, so the house keeps what it had. In all three the slab's
+  height is read without the walls out in the open (`FlatRoofPlan.out`). Under a roof
+  carried up from below the outline stays whole and every band stays. Past its
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so (for the footprint as a whole, `roof-cover-unresolved`). `openFloor` then records the floor beside those
   rooms that no roof, slab or `room` has (`roof-beside-gap-open`), on an allowance of its own. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written

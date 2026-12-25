@@ -11,7 +11,7 @@
  * All of it shares one `SlabCuts` allowance. A refused cut omits the piece. A refused width check
  * keeps the already cut piece untrimmed. The ledger distinguishes the two.
  */
-import type { Assumption, Level, Polygon, Pt, Wall } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, RoofPlane, Wall } from "../scene3d/types.js";
 import { ALONG_UM, type Contact, contact, type Edged, edged, undrawnOf } from "../scene3d/undrawn.js";
 import { passes, tidyRings } from "./extrude.js";
 import { wideParts } from "./flat-roof.js";
@@ -37,6 +37,15 @@ export const BESIDE_ROOF = "parts beside a carried roof polygon and exposed wall
 
 /** The same for rooms that the planes over part of a storey leave open (card RM9.471). */
 export const BESIDE_PARTIAL_ROOF = "rooms mostly outside declared planes and exposed wall footprint";
+
+/** Whether a roof over a storey is one of a storey below (`roofsOver`): it acts on the rooms it is over alone. */
+export const carriedUp = (r: Overhead): boolean => r.level !== undefined;
+
+/** The ledger's row for the rooms the slab is laid over and those left to the written roofs (card RM9.574). */
+export const BESIDE_ROOMS_RULE = "roof-default-rooms";
+
+/** The ledger's row for a room the roofs cover half of or more and leave a part of open: no slab is laid there. */
+export const PART_OPEN_RULE = "roof-room-part-open";
 
 export interface BesideRoof {
   /** The areas to lay, before the roofs over them are cut out. */
@@ -71,8 +80,10 @@ export function besideRoof(lv: Level, roofs: readonly Overhead[]): BesideRoof | 
  * The rooms of `lv` that keep a flat roof beside planes that no carried polygon is one of: those `screened` from a
  * roof carried up, and each room of which `roofs` cover less than `least`. A share, as for the storey as a whole: a
  * main roof that ends inside a room leaves no strip to roof there, and a neighbour's eaves over a room are no roof
- * for it. `undefined` when no room is so little covered, or when the allowance does not reach to tell: that, and a
- * room whose cut does not resolve, which counts as covered, is ledgered.
+ * for it. `least` 1 asks for the whole room instead, but for 1 cm²: where it is a walled garden alone that makes the
+ * roofs' share of the outline small (`flatRoofPlan`). `undefined` when no room is so little covered, or when the
+ * allowance does not reach to tell: that, and a room whose cut does not resolve, which counts as covered, is
+ * ledgered. So is each room the roofs keep and leave a part of open (`PART_OPEN_RULE`): it has no slab there.
  */
 export function besidePlanes(
   lv: Level,
@@ -97,28 +108,90 @@ export function besidePlanes(
   const outlines = roofs.map(ringOf);
   const known = new Set(screened);
   const open: Polygon[] = [];
+  /** The rooms the roofs keep though they leave a part of each open, and that part (µm²); `undefined`: not told. */
+  const part = new Map<string, number | undefined>();
   for (const { id, polygon } of lv.floors) {
     if (known.has(polygon)) continue;
-    const enough = least * planArea([polygon]);
+    const whole = planArea([polygon]);
+    // All of the room but the 1 cm² a roof may miss it by, where no share is asked.
+    const enough = least < 1 ? least * whole : whole - OVERLAP_MIN_UM2;
     let sum = 0;
+    let most = 0;
     for (const o of outlines) {
       const area = cuts.shared(polygon, o);
       if (area === undefined) return spent();
-      if (area >= enough) sum = Number.POSITIVE_INFINITY;
+      most = Math.max(most, area);
       sum += area;
     }
     // What two of them cover is in the sum twice, so only a sum past the share needs the cut.
-    if (sum === Number.POSITIVE_INFINITY) continue;
-    if (sum >= enough) {
-      const split = cuts.cut(polygon, outlines, "roof");
-      if (!split && cuts.refused) return spent();
-      if (!split) unresolved.push(id);
-      if (!split || planArea(split.under) >= enough) continue;
+    if (most < enough && sum < enough) {
+      open.push(polygon);
+      continue;
     }
-    open.push(polygon);
+    // One of them over all of it: nothing of it is open, and there is nothing to cut.
+    if (most >= whole - OVERLAP_MIN_UM2) continue;
+    const split = cuts.cut(polygon, outlines, "roof");
+    if (!split && most < enough) {
+      if (cuts.refused) return spent();
+      unresolved.push(id);
+      continue;
+    }
+    if (split && most < enough && planArea(split.under) < enough) {
+      open.push(polygon);
+      continue;
+    }
+    // The roofs keep it. What of it they leave open has no slab either (card RM9.471), and the ledger says how much.
+    const bare = split ? planArea(split.clear) : undefined;
+    if (bare === undefined || bare > OVERLAP_MIN_UM2) part.set(id, bare);
   }
   if (unresolved.length) told({ rooms: unresolved, reason: "a cut does not resolve" });
-  return open.length ? { gaps: [...screened, ...open], cuts, partial: true } : undefined;
+  for (const [id, bare] of part)
+    ledger.push({
+      kind: "room",
+      id,
+      field: `open(L${lv.level})`,
+      value: bare === undefined ? { reason: "could not be told" } : { mm2: Math.round(bare / (MM * MM)) },
+      provenance: "derived",
+      rule: bare === undefined ? `${PART_OPEN_RULE}-unresolved` : PART_OPEN_RULE,
+    });
+  if (!open.length) return undefined;
+  // Which rooms the slab is for, and which the written roofs keep (card RM9.574); nothing where it is for all.
+  const gaps = [...screened, ...open];
+  const laid = new Set(gaps);
+  const kept = lv.floors.filter((f) => !laid.has(f.polygon)).map((f) => f.id);
+  if (kept.length)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "rooms",
+      value: {
+        laid: lv.floors.filter((f) => laid.has(f.polygon)).map((f) => f.id),
+        under_roof: kept.filter((id) => !part.has(id)),
+        ...(part.size ? { part_open: kept.filter((id) => part.has(id)) } : {}),
+      },
+      provenance: "derived",
+      rule: BESIDE_ROOMS_RULE,
+    });
+  return { gaps, cuts, partial: true };
+}
+
+/**
+ * What of a plane comes up through the top of the assumed slab (`past`; `z`: the slab's underside), and what of it
+ * stays under that top (`beneath`). A wall that keeps its height has no slab under the first: laid there it would
+ * stand in the slope and out of it on the other side (card RM9.574). Under the second, a canopy against the wall or
+ * the eaves of a roof, it keeps the slab, which so ends where the slope comes out of it. `null` past the allowance.
+ */
+export function pastSlab(
+  plane: RoofPlane,
+  z: number,
+  slabDepth: number,
+  cuts: Pick<SlabCuts, "charge">,
+): { past: Polygon[]; beneath: Polygon[] } | null {
+  if (!cuts.charge(plane.z.length)) return null;
+  const top = z + slabDepth;
+  if (!plane.z.some((h) => h >= top)) return { past: [], beneath: [ringOf(plane)] };
+  const bands = planeBands(plane, z, top, cuts);
+  return bands && { past: bands.over, beneath: [...bands.beneath, ...bands.body] };
 }
 
 /** How far (µm) past a wall's faces its slab is cut off, so that no cut runs along a face. */
