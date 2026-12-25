@@ -31,7 +31,7 @@ import { type MarkCtx, marks as markOn } from "./mark-live.js";
 import { spanInText } from "./mark-span.js";
 import { renderDescribe } from "./describe-panel.js";
 import { renderLint } from "./lint-panel.js";
-import { applicableFix, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
+import { applicableFix, keepFocus, renderDiagnostics, renderFailure } from "./diagnostics-panel.js";
 import { drawnState } from "./recovery.js";
 import { offerContribution } from "./contribute.js";
 import { countEvent, eventCodes, pageEvents } from "./telemetry.js";
@@ -170,23 +170,30 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     const before = errorsEl.offsetHeight;
     // The button puts back via `offer(currentSource())` (the click handler): show it against the
     // document, never the compiled text alone (RM9.240 (2) — a knob mid-drag must not disagree).
-    // A late compile can draw the list again under the keyboard: Copy keeps the focus it had.
-    const copying = document.activeElement?.matches("#errors .diag-copy");
-    lastDiagRows = renderDiagnostics(errorsEl, diagnostics, source, wayBack());
+    redraw(() => {
+      const rows = renderDiagnostics(errorsEl, diagnostics, source, wayBack());
+      // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
+      // in the dialog the offer opens (contribute.ts, ruling RM-D87).
+      if (rows.length > 0)
+        offerContribution(
+          errorsEl,
+          rows.map((d) => d.code),
+          { getSource: currentSource, flash },
+        );
+      return rows;
+    });
     diagSource = source;
-    if (copying) errorsEl.querySelector<HTMLElement>(".diag-copy")?.focus();
-    // A plan with an error or a warning here may be sent to improve ArchLang, if the user says so
-    // in the dialog the offer opens (contribute.ts, ruling RM-D87).
-    if (lastDiagRows.length > 0)
-      offerContribution(
-        errorsEl,
-        lastDiagRows.map((d) => d.code),
-        { getSource: currentSource, flash },
-      );
     if (errorsEl.offsetHeight !== before && view.hasFocus)
       view.dispatch({
         effects: EditorView.scrollIntoView(view.state.selection.main.head, { y: "nearest", yMargin: 24 }),
       });
+  }
+
+  /** Draw the drawer's rows by `paint`; a focused control that is gone leaves the focus to the editor. */
+  function redraw(paint: () => Diagnostic[]) {
+    const { rows, lost } = keepFocus(errorsEl, lastDiagRows, paint);
+    lastDiagRows = rows;
+    if (lost) view.focus();
   }
 
   /** Diagnostics in panel display order — `data-i` on a row indexes into this. */
@@ -544,7 +551,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
       const shown =
         activeLevel === null ? lintDiags : lintDiags.filter((d) => d.level === undefined || d.level === activeLevel);
       lintSource = source;
-      lastLintRows = renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length);
+      const { rows, lost } = keepFocus(lintOutput, lastLintRows, () =>
+        renderLint(lintOutput, shown, ok, activeLevel, lintDiags.length),
+      );
+      lastLintRows = rows;
+      if (lost) view.focus();
     },
     afterCompile(source, diagnostics) {
       // Without errors exactly when `compile().errors` is empty: those are its error-severity diagnostics.
@@ -574,9 +585,11 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     },
     compileFailed() {
       clearTimeout(drawerTimer); // an earlier compile's list, still to open, is not this text's
-      lastDiagRows = [];
       const back = wayBack();
-      renderFailure(errorsEl, back);
+      redraw(() => {
+        renderFailure(errorsEl, back);
+        return [];
+      });
       mobileViews.setProblemCount(1);
       // The drawing is an earlier text's, so it dims as it does under an error (main.ts `show`).
       if (back.drawn && back.drawn !== "none") document.documentElement.dataset.stale = "";

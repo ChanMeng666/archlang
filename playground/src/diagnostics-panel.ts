@@ -173,6 +173,34 @@ export function renderDiagnostics(
   return rows;
 }
 
+/** The drawer's controls that are about the plan, not a row: at most one of each. */
+const PLAN_CONTROLS = [".diag-undo", ".diag-copy", ".diag-report", ".contrib-open"];
+
+/**
+ * Redraw a list of rows (`el`'s, which show `before`) and keep the keyboard's place in it: the focus
+ * goes to the control that took the place of the one that had it, and a row's own control only to the
+ * row of the same finding, never to another's fix. `paint` returns the rows now shown. `lost`: the
+ * focus was in the list and has no place there any more, so the caller must give it one.
+ */
+export function keepFocus(
+  el: HTMLElement,
+  before: Diagnostic[],
+  paint: () => Diagnostic[],
+): { rows: Diagnostic[]; lost: boolean } {
+  const had = el.ownerDocument.activeElement;
+  if (!had || !el.contains(had)) return { rows: paint(), lost: false };
+  const plan = PLAN_CONTROLS.find((c) => had.matches(c));
+  const key = rowKeys(before)[Number(had.closest<HTMLElement>("[data-i]")?.dataset.i)];
+  const own = had.matches("summary") ? "summary" : ".diag-apply";
+  const rows = paint();
+  const at = key === undefined ? -1 : rowKeys(rows).indexOf(key);
+  const now = plan
+    ? el.querySelector<HTMLElement>(plan)
+    : el.querySelector<HTMLElement>(`:is(.diagrow, .lintrow)[data-i="${at}"] ${own}`);
+  now?.focus({ preventScroll: true });
+  return { rows, lost: !now };
+}
+
 /**
  * The drawer for a compile that ended without a result (it threw), so with no diagnostics: the rows of
  * an earlier text go, and the ways back that need no code take their place.

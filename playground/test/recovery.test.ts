@@ -10,12 +10,13 @@ import {
   applicableFix,
   diagnosticRows,
   diagnosticsHtml,
+  keepFocus,
   renderDiagnostics,
   renderFailure,
   UNDO_LABEL,
 } from "../src/diagnostics-panel.js";
 import { renderLint } from "../src/lint-panel.js";
-import { drawnState, ISSUE_URL, recoveryHtml, reportLine } from "../src/recovery.js";
+import { drawnNoteHtml, drawnState, ISSUE_URL, recoveryHtml, reportLine } from "../src/recovery.js";
 
 /** Names and words that must never reach the line to copy or the link. */
 const plan = (body: string) =>
@@ -36,9 +37,18 @@ describe("which text the drawing is of", () => {
   it("tells the last version without errors from an earlier plan, and from no drawing", () => {
     expect(drawnState(undefined, "now", undefined)).toBe("none");
     expect(drawnState("good", "now", "good")).toBe("last-good");
-    expect(drawnState("other", "now", undefined)).toBe("earlier");
-    expect(drawnState("other", "now", "good")).toBe("earlier");
+    expect(drawnState("other", "now", undefined)).toBe("last-drawn");
+    expect(drawnState("other", "now", "good")).toBe("last-drawn");
     expect(drawnState("now", "now", "good")).toBeNull();
+  });
+
+  it("calls a drawing Undo cannot go back to neither this plan's nor another's", () => {
+    // Apply fix then Ctrl+Z (no restore point), or a slow compile landed while typing (an older one).
+    for (const last of [undefined, "older"]) {
+      const note = drawnNoteHtml(drawnState("newest good", "broken", last)!);
+      expect(note).toContain("still the last plan drawn without errors");
+      expect(note).not.toMatch(/earlier|your/);
+    }
   });
 
   it("is said over an error, never over the warnings of the plan that is drawn", () => {
@@ -131,6 +141,53 @@ describe("the line to copy, and the link", () => {
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     for (const secret of ["Secret", "Private", "r_a", "r_b", "w_secret", "opening", "edge"])
       expect(foot.outerHTML, secret).not.toContain(secret);
+  });
+});
+
+describe("the keyboard's place when the list is drawn again", () => {
+  const draw = (el: HTMLElement, src: string) => renderDiagnostics(el, diagnosticsOf(src), src, { undo: true });
+  const active = (el: HTMLElement) => el.ownerDocument.activeElement as HTMLElement;
+
+  it("stays on Apply fix, Details, Undo, Copy and the issue link", () => {
+    for (const control of [".diag-apply", "summary", ".diag-undo", ".diag-copy", ".diag-report"]) {
+      const el = panel();
+      const rows = draw(el, NO_EQUALS);
+      const old = el.querySelector<HTMLElement>(control)!;
+      old.focus();
+      const moved = `# a note\n${NO_EQUALS}`;
+      expect(keepFocus(el, rows, () => draw(el, moved)).lost, control).toBe(false);
+      expect(active(el), control).not.toBe(old);
+      expect(active(el).matches(control), control).toBe(true);
+    }
+  });
+
+  it("never moves to another finding's fix: that focus is lost, for the editor to take", () => {
+    const el = panel();
+    const rows = draw(el, NO_EQUALS);
+    el.querySelector<HTMLElement>(".diag-apply")!.focus();
+    const other = NO_EQUALS.replaceAll("r_living", "r_other");
+    const now = keepFocus(el, rows, () => draw(el, other));
+    expect(el.querySelector(".diag-apply")).not.toBeNull();
+    expect(now.lost).toBe(true);
+    expect(el.contains(active(el))).toBe(false);
+  });
+
+  it("is lost when the list empties, and is left alone when it was elsewhere", () => {
+    const el = panel();
+    const rows = draw(el, NO_EQUALS);
+    expect(keepFocus(el, rows, () => draw(el, NO_EQUALS)).lost).toBe(false);
+    expect(el.contains(active(el))).toBe(false);
+    el.querySelector<HTMLElement>(".diag-copy")!.focus();
+    expect(keepFocus(el, rows, () => renderDiagnostics(el, [], FIXED)).lost).toBe(true);
+  });
+
+  it("stays on a Lint row's fix", () => {
+    const el = panel();
+    const [d] = diagnosticRows(diagnosticsOf(NO_EQUALS));
+    const rows = renderLint(el, [d!], true);
+    el.querySelector<HTMLElement>(".diag-apply")!.focus();
+    expect(keepFocus(el, rows, () => renderLint(el, [d!], true)).lost).toBe(false);
+    expect(active(el).matches(".diag-apply")).toBe(true);
   });
 });
 

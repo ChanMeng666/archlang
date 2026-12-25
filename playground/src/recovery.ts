@@ -23,23 +23,25 @@ declare const __ARCHLANG_VERSION__: string | undefined;
 const VERSION = typeof __ARCHLANG_VERSION__ === "string" ? __ARCHLANG_VERSION__ : undefined;
 
 /** Which text the drawing on screen is of, while the editor's own text does not draw. */
-export type Drawn = "none" | "last-good" | "earlier";
+export type Drawn = "none" | "last-good" | "last-drawn";
 
 /**
  * Which drawing is on screen: `drawn` is the text it is of (undefined: nothing is drawn), `text` the
- * editor's, and `lastGood` this plan's last version without errors (restore-point.ts), if there is one.
- * Null when the drawing is of the text itself, so there is nothing to tell apart.
+ * editor's, and `lastGood` what Undo puts back (restore-point.ts), if there is one. That is not always
+ * the last text drawn: Ctrl+Z over an applied fix forgets it, and a slow compile that lands while the
+ * reader types on draws without setting it. The drawing may then be this plan's or another's, so
+ * `last-drawn` claims neither. Null when the drawing is of the text itself: nothing to tell apart.
  */
 export function drawnState(drawn: string | undefined, text: string, lastGood: string | undefined): Drawn | null {
   if (drawn === undefined) return "none";
   if (drawn === text) return null;
-  return drawn === lastGood ? "last-good" : "earlier";
+  return drawn === lastGood ? "last-good" : "last-drawn";
 }
 
 const DRAWN_NOTE: Record<Drawn, string> = {
   none: "Nothing is drawn yet: no text here has compiled without errors.",
   "last-good": "The drawing is still your last version without errors, not the text in the editor.",
-  earlier: "The drawing is still an earlier plan, not the text in the editor.",
+  "last-drawn": "The drawing is still the last plan drawn without errors, not the text in the editor.",
 };
 export const drawnNoteHtml = (drawn: Drawn): string => `<p class="diag-drawn">${DRAWN_NOTE[drawn]}</p>`;
 

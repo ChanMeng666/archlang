@@ -153,10 +153,8 @@ test.describe("editing", () => {
   opening between r_a and r_b width 900
 }`;
 
-  test("a failed edit says which text is drawn, and the fix brings text and drawing back together", async ({
-    page,
-  }) => {
-    // Hold the worker's replies while `__hold` is set: a late reply, at a moment the test chooses.
+  /** Hold the worker's replies while `__hold` is set: a late reply, at a moment the test chooses. */
+  const holdReplies = async (page: Page) => {
     await page.addInitScript(() => {
       const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
       w.__hold = false;
@@ -167,6 +165,22 @@ test.describe("editing", () => {
         return add.call(this, type, type === "message" ? late : fn);
       } as Worker["addEventListener"];
     });
+  };
+  const hold = (page: Page) =>
+    page.evaluate(() => {
+      (window as unknown as { __hold: boolean }).__hold = true;
+    });
+  const release = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
+      w.__hold = false;
+      for (const run of w.__held.splice(0)) run();
+    });
+
+  test("a failed edit says which text is drawn, and the fix brings text and drawing back together", async ({
+    page,
+  }) => {
+    await holdReplies(page);
     await gotoEdit(page);
     await setEditorSource(page, R_LIVING);
     await waitForPlan(page);
@@ -177,9 +191,7 @@ test.describe("editing", () => {
     await expect(page.locator("html")).toHaveAttribute("data-stale", "");
 
     // The fix is in the text, its compile still on the way: nothing on screen claims to be its result.
-    await page.evaluate(() => {
-      (window as unknown as { __hold: boolean }).__hold = true;
-    });
+    await hold(page);
     await errors.locator(".diag-apply").click();
     await expect(page.locator(".cm-content")).toContainText("id=r_living");
     await expect
@@ -193,16 +205,37 @@ test.describe("editing", () => {
     await expect(page.locator(".cm-content")).toContainText("room id=r_living at");
 
     // The reply lands: the error, the note and the dimming go in the one step that draws the plan.
-    await page.evaluate(() => {
-      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
-      w.__hold = false;
-      for (const run of w.__held.splice(0)) run();
-    });
+    await release(page);
     await waitForPlan(page);
     await expect(errors.locator(".diag-error")).toHaveCount(0);
     await expect(note).toHaveCount(0);
     await expect(page.locator("html")).not.toHaveAttribute("data-stale");
     await expect(page.locator(".pz-stage svg")).toContainText("Private Study");
+    // The button pressed is gone with its error: the keyboard is in the editor, not on the page.
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    // Ctrl+Z over the fix: the drawing is the fixed text's, the newest good one, and is called no older.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(".cm-content")).toContainText("room id r_living at");
+    await expect(note).toContainText("still the last plan drawn without errors");
+  });
+
+  test("a press on an old list keeps the keyboard on its button, and the second press applies", async ({ page }) => {
+    await holdReplies(page);
+    await gotoEdit(page);
+    await setEditorSource(page, NO_EQUALS);
+    const apply = page.locator("#errors .diag-apply");
+    await expect(apply).toBeVisible();
+    await hold(page);
+    await setEditorSource(page, `# a note\n${NO_EQUALS}`);
+    await apply.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("The plan changed");
+    await release(page);
+    await waitForPlan(page);
+    await expect(apply).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".cm-content")).toContainText("room id=r_living at");
+    await expect(page.locator(".cm-content")).toContainText("# a note");
   });
 
   test("Copy for a report, from the keyboard: codes, version and page only; a refusal selects the line", async ({
@@ -227,6 +260,21 @@ test.describe("editing", () => {
       "href",
       "https://github.com/ChanMeng666/archlang/issues/new/choose",
     );
+
+    // The list drawn again under the keyboard (another lint profile) leaves it on the same control.
+    for (const [control, profile] of [
+      [copy, "accessibility-advisory"],
+      [errors.locator(".diag-report"), "residential-basic"],
+    ] as const) {
+      await control.focus();
+      await control.evaluate((el) => el.setAttribute("data-old", ""));
+      await page.locator("#lintProfile").evaluate((el, value) => {
+        (el as HTMLSelectElement).value = value;
+        el.dispatchEvent(new Event("change"));
+      }, profile);
+      await expect(errors.locator("[data-old]")).toHaveCount(0);
+      await expect(control).toBeFocused();
+    }
 
     await page.evaluate(() => {
       navigator.clipboard.writeText = () => Promise.reject(new DOMException("refused", "NotAllowedError"));
