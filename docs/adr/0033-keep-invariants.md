@@ -178,6 +178,12 @@ number.
    words and axes mapped by the turn or mirror), comparing residual sets unordered; the component
    route of the D4 oracle does not apply, since keeps are refused inside components. As built, the law is stated over single-storey plans whose keeps name no axis and whose datums include no half-grid centre: a placed frame carries no positioning axis and no storey, so axis keeps and `stacked` keeps have no image under the instance route (a whole-plan transform would carry them), and the language's `snap` rounds a half toward +∞ (`Math.round`), so a mirrored half-grid centre snaps one grid away from its image: the fault is in snapping, not in the transformer.
 
+   *Note, 2026-12-25 (card RM1.5b; a fact, the decision is unchanged):* the snap now sends a half
+   away from zero (RM-D135), and the law covers a half-grid centre (`test/keep-corpus/grid50-cx.arch`),
+   turned and mirrored about the origin. About any other point a half step is not on a line of
+   symmetry of the snap, so the law is not stated there. Axis keeps and `stacked` keeps are still
+   outside it, for the reason above: the instance route carries no axis and no storey.
+
    *Amended 2026-10-27 (plan-soundness D24, ratified by delegation at the owner's request, D18):* the
    weak law's baseline (K1, `test/keep-byte-identity-baseline.ts`) is no longer only the one taken
    before code landed. A PR that moves a hashed output for a reason that is not `keep` re-takes the

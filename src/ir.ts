@@ -38,7 +38,7 @@ import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnos
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
 import { noteDimension } from "./ir/silent-accepts.js";
-import { fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt0, fmt3, MODEL_RANGE_MM, snapToGrid } from "./num-format.js";
 import {
   asNum,
   asStr,
@@ -1264,7 +1264,9 @@ function resolveBody(
   diagnostics: Diagnostic[],
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   const g = ast.grid;
-  const snap = (v: number) => (g > 0 ? Math.round(v / g) * g : v);
+  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps:
+  // a stored coordinate or length is the double the source evaluates to, as it always was.
+  const snap = (v: number) => snapToGrid(v, g);
   const snapPt = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
 
   // 0. Expand body (lets, assignments, instances, control flow) into a flat

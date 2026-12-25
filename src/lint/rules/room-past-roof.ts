@@ -51,7 +51,7 @@ import { ringArea2 } from "../../geometry/slab-area.js";
 import { wordSpanOf } from "../../id-spans.js";
 import type { RRoom } from "../../ir.js";
 import { capFirst } from "../../naming.js";
-import { fmt2, fmt3 } from "../../num-format.js";
+import { fmt2, fmt3, snapToGrid } from "../../num-format.js";
 import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { FloorUnderRoofs, LintContext, LintRule, RoofsAbove } from "../context.js";
@@ -327,7 +327,7 @@ function fixOf(
 /** The room's statement rewritten, or undefined when a coordinate of it is computed or prints inexactly. */
 function editsOf(ctx: LintContext, room: RRoom, node: RoomNode, past: readonly Past[]): FixEdit[] | undefined {
   const { grid } = ctx.ir;
-  const snap = (v: number): number => (grid > 0 ? Math.round(v / grid) * grid : v);
+  const snap = (v: number): number => snapToGrid(v, grid);
   // As written and as drawn: a number that is read otherwise is not one to rewrite.
   const same = (e: Expr, drawn: number): boolean => {
     const v = written(e);

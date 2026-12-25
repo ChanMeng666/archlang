@@ -78,7 +78,7 @@ import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
 import { newRepairErrors, repairErrors, resolvedRepairErrors } from "./repair-check.js";
 import { formatPlan } from "./format.js";
-import { fmt3 as numStr } from "./num-format.js";
+import { fmt3 as numStr, snapToGrid } from "./num-format.js";
 import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
@@ -636,7 +636,7 @@ function computeWrongRoomPush(fr: BBox, room: BBox, grid: number): { dx: number;
   const fitY = fr.h <= room.h ? Math.min(Math.max(fr.y, room.y), room.y + room.h - fr.h) : room.y + (room.h - fr.h) / 2;
   const snap = (v: number, lo: number, hi: number): number => {
     if (grid <= 0) return v;
-    const r = Math.round(v / grid) * grid;
+    const r = snapToGrid(v, grid);
     return Math.min(Math.max(r, lo), hi); // keep inside after snapping
   };
   const newX = snap(fitX, room.x, room.x + Math.max(0, room.w - fr.w));
@@ -2797,7 +2797,7 @@ function repairStorey(
   // this piece standing on?" of the piece's FINAL position rather than a proposed one.
   // Only a piece that actually moved is planned: re-pointing an untouched `in <room>`
   // placement at its own snapped coordinate would be a gratuitous rewrite.
-  const snap = (v: number): number => (grid > 0 ? Math.round(v / grid) * grid : v);
+  const snap = (v: number): number => snapToGrid(v, grid);
   const writes = pieces.map((p) => (p.cur.x === p.orig.x && p.cur.y === p.orig.y ? null : planWrite(p, snap)));
   pieces.forEach((p, i) => {
     const w = writes[i];

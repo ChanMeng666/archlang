@@ -286,7 +286,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/laneway-house.arch",
-    "e7ff193e607fec61ec3b399882d4a3dcef7c76159464d39ead0550015b5da341", // RM9.299: fridge redrawn (was fecee67b). net room stamps and basis note (was ab7e0a2c); CV13 (was 4d5dee59): example source edited (chairs added)
+    "15633b79b843668c1af61348458cf05d0acd9ec8cd6d29ba3d4cd4421c54e44d", // RM1.5b: the north arrow's last decimal rounds a half away from zero (was e7ff193e). RM9.299: fridge redrawn (was fecee67b). net room stamps and basis note (was ab7e0a2c); CV13 (was 4d5dee59): example source edited (chairs added)
     "a86cb33a28aeb327593519251b8edef5872fe606639867cbb0cd51612a5f3d44", // CV13 (was cd383a3a): example source edited (chairs added)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.
@@ -391,7 +391,7 @@ const MAIN_SOURCES: [path: string, payload: string, source: string, undo: [branc
   ],
   [
     "examples/terrace-row.arch",
-    "5ee73d24b37b774b9da65f1429fd622b2cd8f77caea899c21829513733e5fa3c", // RM9.299: fridge redrawn (was 51539b06). Net stamp precision (was 21d1178d). single rounding of room stamps (was 51539b06); net room stamps and basis note (was 682a2584); CV08 (was 5b45dd46): example source edited (sofa turned to face the room)
+    "280bdd66957738a1be719b3cce1fdb7d55fd3ffbdc52a110a95a1fc19f402f32", // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 5ee73d24). RM9.299: fridge redrawn (was 51539b06). Net stamp precision (was 21d1178d). single rounding of room stamps (was 51539b06); net room stamps and basis note (was 682a2584); CV08 (was 5b45dd46): example source edited (sofa turned to face the room)
     "c4385d43d9030ec79ae4779b307dabf19d43cbe3c4660e43c74c27de44fc41c9", // CV08 (was ce926d75): example source edited (sofa turned to face the room)
     [
       // CV11-examples: undo the hob-landing edits first, so the rows below rebuild the same source.

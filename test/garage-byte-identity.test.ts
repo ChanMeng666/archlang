@@ -188,7 +188,7 @@ const BASELINE: Readonly<Record<string, string>> = {
   "studio.arch": "590b85bc1e34382abafec99e5ce473e5e3dac6e0365d04480773108bd8c9c21c", // RM9.299: fridge redrawn (was 6801857b). net room stamps and basis note (was 47a9cb18); CV11-examples (was c1b79a49): example source edited (hob landings added)
   // laneway-house, bungalow and two-bed re-measured 2026-10-20 (PS2.17), a worktop in each kitchen;
   // see `byte-identity-baseline.ts`, "a worktop in every example kitchen", for the swap-back proof.
-  "laneway-house.arch": "a5241e3b2f210020672f06e9b5a5d41e7f612a35a87a6b9a1c8cd6c074d60b3c", // RM9.299: fridge redrawn (was a75d1945). net room stamps and basis note (was 50a5c5f0); CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
+  "laneway-house.arch": "ead8582578e17cd9ada98a26c9ff9a6c2a32db702a51310a657c0f3df13b46e9", // RM1.5b: the north arrow's last decimal rounds a half away from zero (was a5241e3b). RM9.299: fridge redrawn (was a75d1945). net room stamps and basis note (was 50a5c5f0); CV13 (was 8ede769d): example source edited (chairs added); CV11-examples (was eb03b3f2): example source edited (hob landings added)
   "bungalow.arch": "fbff4f1c7e75c5690b4e6e17952f8989aa44c8b6dfb34fca602cd0711fffcd88", // RM9.299: fridge redrawn (was 87ffab36). net room stamps and basis note (was 92c55f5e); CV13 (was ee5c6944): example source edited (chairs added); CV11-examples (was 4fd27a7c): example source edited (hob landings added)
   // Re-measured for the `overhead` flag. Its SOURCE gained two statements —
   // a `range_hood` over the stove and a `mirror` over the basin, the two correct drawings

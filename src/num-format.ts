@@ -56,6 +56,17 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
 }
 
 /**
+ * Round to an integer, a half going AWAY from zero: `roundAway(-x) === -roundAway(x)` for every x,
+ * which `Math.round` (a half toward +∞: 0.5 → 1, −0.5 → −0) does not give. The rounding of the
+ * grid snap and of every printed number (backlog M.9, RM-D135), so a plan and its mirror image snap
+ * and print as mirror images. Away from a half it is `Math.round` bit for bit, `-0` included.
+ */
+export const roundAway = (v: number): number => (v < 0 ? -Math.round(-v) : Math.round(v));
+
+/** `v` on the plan's `grid` (mm), a half-step going away from zero; `grid 0` snaps nothing. */
+export const snapToGrid = (v: number, grid: number): number => (grid > 0 ? roundAway(v / grid) * grid : v);
+
+/**
  * Build a formatter that rounds via `scale` (100 → 2 dp, 1000 → 3 dp, …) and never
  * emits `-0`. `zeroNonFinite` maps NaN/±Infinity to `"0"` — the expression-evaluator
  * and source-formatter behaviour (geometry backends never see non-finite input).
@@ -63,7 +74,7 @@ export function outOfRangeDiagnostic(message: string, span: Span | undefined, fi
 export function makeNumFmt(scale: number, zeroNonFinite = false): (n: number) => string {
   return (n: number): string => {
     if (zeroNonFinite && !Number.isFinite(n)) return "0";
-    let r = Math.round(n * scale) / scale;
+    let r = roundAway(n * scale) / scale;
     // A FINITE n whose scaled value overflows (|n| above ~1e305) is already an integer — every
     // double past 2^52 is — so rounding is a no-op: keep n rather than print `Infinity`.
     if (!Number.isFinite(r) && Number.isFinite(n)) r = n;

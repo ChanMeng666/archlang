@@ -20,6 +20,7 @@
  */
 
 import { resolvePlan } from "../src/resolve-full.js";
+import { snapToGrid } from "../src/num-format.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -56,7 +57,7 @@ function* plans(seed0: number, n: number, family: "one" | "mixed" | "L"): Genera
   } as const;
   for (let k = 0; k < n; k++) {
     const grid = pick([50, 100]);
-    const g = (v: number) => grid * Math.round(v / grid);
+    const g = (v: number) => snapToGrid(v, grid);
     const use = pick(USES[family]);
     const big = family === "mixed";
     const W = g((big ? 2400 : 1600) + rnd() * (big ? 5000 : 3400));

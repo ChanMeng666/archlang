@@ -67,7 +67,6 @@ import type { Diagnostic } from "./diagnostics.js";
 import {
   resolvePlanWith,
   rectOf,
-  pointInRoomBox,
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
@@ -75,6 +74,7 @@ import {
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
+  roomHoldingMost,
 } from "./analyze.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
@@ -735,24 +735,19 @@ function summarizeStorey(
   // poly-aware `pointInRoomBox`, never the bounding box. The box is the wrong datum for a
   // concave room (its notch is inside the box and outside the floor).
   // A `polygon` void belongs to the room that holds most of it: each grid cell of its ring
-  // votes its area for the room whose floor holds the cell's centre, and the largest total wins
-  // (the first room written on a tie). The cells are a set the frame carries onto itself, so the
-  // answer is the same however the void is placed, which a single probe point chosen in page
-  // order (`polygonLabelPoint`'s scan, or "the largest piece") is not.
-  const ownerOfRing = (v: RVoid): RRoom | undefined => {
-    const votes = new Map<string, number>();
-    for (const p of voidPieces(v)) {
-      const c = { x: p.at.x + p.size.w / 2, y: p.at.y + p.size.h / 2 };
-      const r = roomEls.find((room) => pointInRoomBox(c, roomRects.get(room.id)!));
-      if (r) votes.set(r.id, (votes.get(r.id) ?? 0) + p.size.w * p.size.h);
-    }
-    let best: RRoom | undefined;
-    for (const r of roomEls) if ((votes.get(r.id) ?? 0) > (best ? votes.get(best.id)! : 0)) best = r;
-    return best;
-  };
+  // votes its area for the room whose floor holds the cell's centre, and the largest total wins.
+  // The cells are a set the frame carries onto itself, so the answer is the same however the void
+  // is placed, which a single probe point chosen in page order (`polygonLabelPoint`'s scan, or
+  // "the largest piece") is not. Nothing in the count reads an order (`roomHoldingMost`, CRF2).
+  const ownerOfRing = (v: RVoid): RRoom | undefined =>
+    roomHoldingMost(
+      voidPieces(v).map((p) => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h })),
+      roomEls,
+      (r) => roomRects.get(r.id),
+    );
   const voids: VoidSummary[] = voidEls.map((v) => {
-    const centre = { x: v.at.x + v.size.w / 2, y: v.at.y + v.size.h / 2 };
-    const owner = v.parts ? ownerOfRing(v) : roomEls.find((r) => pointInRoomBox(centre, roomRects.get(r.id)!));
+    // A rectangle is its own one piece, so its centre casts the one vote.
+    const owner = ownerOfRing(v);
     return {
       id: v.id,
       at: { ...v.at },

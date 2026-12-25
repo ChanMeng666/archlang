@@ -18,6 +18,7 @@
  */
 
 import { resolveAll } from "../src/resolve-full.js";
+import { snapToGrid } from "../src/num-format.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, type Diagnostic, lint } from "../src/index.js";
@@ -350,7 +351,7 @@ describe("AF9: the nib moves against a brute-force oracle", () => {
       const src = k.src(k.written);
       const d = errors(src).find((x) => x.code === "E_OPENING_NIB");
       expect(d, "the written position is refused").toBeDefined();
-      const c = k.grid > 0 ? Math.round(k.written / k.grid) * k.grid : k.written;
+      const c = snapToGrid(k.written, k.grid);
       const offered = (d!.fixes ?? []).map((f) => Number(/at (-?[\d.]+) from start/.exec(f.edits[0]!.newText)![1]));
       // The bay the written centre stands in (none when it stands on a wall's body).
       const inWall = k.walls.some(([p, q]) => p < c && c < q);

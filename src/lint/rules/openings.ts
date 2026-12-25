@@ -73,7 +73,7 @@ import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { fmt3 } from "../../num-format.js";
+import { fmt3, snapToGrid } from "../../num-format.js";
 import {
   distPointToWallSegment,
   doorSwing,
@@ -445,7 +445,7 @@ function snappedCentre(ctx: LintContext, o: OnRun, shift: number): { s: number; 
   const g = ctx.ir.grid;
   const p = segmentPointAlong(o.seg, c);
   if (!(g > 0)) return { s: c, at: p };
-  const at = { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };
+  const at = { x: snapToGrid(p.x, g), y: snapToGrid(p.y, g) };
   if (o.seg.arc) {
     const span = arcOpeningVoid(o.seg.arc, at, 0, o.seg.thickness);
     return { s: span ? span[0] : Number.NaN, at };

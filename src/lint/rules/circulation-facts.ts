@@ -51,7 +51,7 @@ import { edgeConnector, edgeIds, narrowerLeaf } from "../../analyze/door-pairs.j
 import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
-import { fmt2 } from "../../num-format.js";
+import { fmt2, snapToGrid } from "../../num-format.js";
 import type { Point } from "../../ast.js";
 import type { RDoor, RFurniture, ROpening, RStair } from "../../ir.js";
 import { MEET_TOL_MM } from "../../opening-junctions.js";
@@ -675,7 +675,7 @@ function pairDoor(e: AccessEdge, ctx: LintContext, width: number): RDoor | undef
       Math.abs((h.b.x - h.a.x) * (p.y - h.a.y) - (h.b.y - h.a.y) * (p.x - h.a.x)) <= MEET_TOL_MM * len;
     at =
       [d.at, ...edgeIds(e).map((id) => byId.get(id)!.at)]
-        .map((p) => ({ x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g }))
+        .map((p) => ({ x: snapToGrid(p.x, g), y: snapToGrid(p.y, g) }))
         .find(onWall) ?? d.at;
   }
   return { ...d, at, width, doorKind: "double" };
