@@ -429,18 +429,23 @@ ${pieces.map(([x, y, w, h], i) => `    ${i % 2 === 0 ? "flight" : "landing"} at 
     expect(stairWarnings(fixed)).toEqual([]);
 
     // What a subtraction leaves in the last digits is not quoted: 10.2 less 20.4 is -10.2, and 0.4 less 0.4 is 0.
+    // The room runs on to the left, so that the flight has floor to grow over there (RM9.553).
+    const wider = (src: string): string =>
+      src
+        .replace("(0,0) (9000,0) (9000,9000) (0,9000) close", "(-3000,0) (9000,0) (9000,9000) (-3000,9000) close")
+        .replace("at (0,0) size 9000x9000", "at (-3000,0) size 12000x9000");
     const noisy = plan(`stair id=s dir up width 1000 {
     flight at (1249.8,1000.4) size 1000x1400.3
     landing at (1249.8,0.4) size 1000x1000
     flight at (10.2,0.4) size 1239.6x1000
   }`);
-    expect(of(noisy)[0]!.hints![0]).toContain("to `flight at (-10.2,0.4) size 1260x1000`");
+    expect(of(wider(noisy))[0]!.hints![0]).toContain("to `flight at (-10.2,0.4) size 1260x1000`");
     const zero = plan(`stair id=s dir up width 1000 {
     flight at (1260.3,1000) size 1000x1400
     landing at (1260.3,0) size 1000x1000
     flight at (20.1+0.2,0) size 1240x1000
   }`);
-    expect(of(zero)[0]!.hints![0]).toContain("to `flight at (0.3,0) size 1260x1000`");
+    expect(of(wider(zero))[0]!.hints![0]).toContain("to `flight at (0.3,0) size 1260x1000`");
 
     // The statement is an expression, so it is replaced whole; the landing it meets stays one.
     const [first, last] = ["flight at (1500+r,1100+r) size 1000x1400", "flight at (250+r,100+r) size 1250x1000"];
