@@ -350,6 +350,63 @@ describe("a flat roof lies on what carries it", () => {
     if (view.ok) expect(JSON.stringify(view.assumptions)).not.toContain("section-no-roof-written");
   });
 
+  it.each([
+    ["inside the house", 6800, 7400],
+    ["half on either side", 7100, 7700],
+    ["on the outside", 7400, 7900],
+  ])("takes the opening of a chimney %s for no floor without a roof (RM9.321)", (_, x0, x1) => {
+    // The pitched roof covers 2 m of the 6.8 m and the assumed slab the rest, less the chimney's opening.
+    const source = `plan "Part" { units mm height 2700
+      section A (3000,-1000)->(3000,7000) look east
+      wall id=house exterior thickness 200 { (600,600) (7400,600) (7400,5400) (600,5400) close }
+      room id=r at (600,600) size 6800x4800 label "R" uses living
+      wall id=ch partition thickness 120 height 5000 { (${x0},1200) (${x1},1200) (${x1},1800) (${x0},1800) close }
+      roof polygon (600,600) (2600,600) (2600,5400) (600,5400) ridge y pitch 30 eaves 2700
+    }`;
+    for (const ask of [
+      { kind: "elevation", side: "top" },
+      { kind: "section", at: "A" },
+    ] as const) {
+      const view = drawView(source, ask);
+      if (!view.ok) throw new Error(JSON.stringify(view));
+      expect(view.assumptions.filter((a) => a.rule === "roof-opened-for-chimney")).toHaveLength(1);
+      expect(view.assumptions.filter((a) => /^section-(no-roof-written|room-roof)/.test(a.rule))).toEqual([]);
+    }
+  });
+
+  it("lies on the porch or the annexe built on the house, which is no chimney (RM9.326)", () => {
+    const porch = (height: number, x1 = 9400, y1 = 3800) =>
+      `wall id=porch partition thickness 120 height ${height} { (7400,1200) (${x1},1200) (${x1},${y1}) (7400,${y1}) close }`;
+    const site = (house: string, body: string) => `plan "Porch" { units mm height 2700
+      wall id=house exterior thickness 200 ${house} { (600,600) (7400,600) (7400,5400) (600,5400) close }
+      ${body}
+    }`;
+    const reason = "built on a house wall and more than 1200 mm wide";
+    const own = built(site("", `${porch(2300)}\nroof polygon (7500,1000) (9600,1000) (9600,4000) (7500,4000)`));
+    expect(span(own.mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    expect(own.area).toBeCloseTo(2100 * 3000, 3);
+    expect(rows(own.mesh, "roof-flat-height")).toMatchObject([
+      { value: { bottom: 2300, from: "longest walls under the outline", no_chimney: { walls: ["porch"], reason } } },
+    ]);
+    // Narrow enough to be a chimney, it still carries a roof that nothing else stands under.
+    const small = built(
+      site("", `${porch(2300, 8400, 2200)}\nroof polygon (7500,1000) (8600,1000) (8600,2400) (7500,2400)`),
+    );
+    expect(span(small.mesh, "L1/roof:roof_1")).toEqual([2300, 2450]);
+    // One assumed slab over the low house and the annexe, on the higher of the two.
+    const low = built(site("height 2200", porch(2500)));
+    expect(span(low.mesh, "L1/roof:roof")).toEqual([2500, 2650]);
+    expect(rows(low.mesh, "roof-opened-for-chimney")).toEqual([]);
+    expect(rows(low.mesh, "roof-flat-height")).toMatchObject([
+      { value: { bottom: 2500, no_chimney: { wall: "porch", reason } } },
+    ]);
+    // A chimney in the inner corner is one: the slab lies on the house.
+    const corner = `wall id=ch partition thickness 120 height 4200 { (600,600) (1200,600) (1200,1100) (600,1100) close }`;
+    const inner = built(site("height 2200", corner));
+    expect(span(inner.mesh, "L1/roof:roof")).toEqual([2200, 2350]);
+    expect(rows(inner.mesh, "roof-opened-for-chimney")).toHaveLength(1);
+  });
+
   it("lays the assumed roof on the tallest wall that is no chimney, with one and without (RM9.326)", () => {
     const low = house.replace("thickness 300", "thickness 300 height 2200");
     const high = low.replace("height 2200", "height 2400");
@@ -673,7 +730,7 @@ describe("a flat roof lies on what carries it", () => {
     const lv = sceneOf(plan(`${garage}\nroof polygon (20000,0) (26000,0) (26000,6000) (20000,6000)`)).levels[0]!;
     const cuts = new RoofCuts();
     cuts.charge(7_999_800);
-    const heights = Array.from({ length: 20 }, () => flatHeight(lv, lv.roofs[0]!, () => false, cuts));
+    const heights = Array.from({ length: 20 }, () => flatHeight(lv, lv.roofs[0]!, () => "none", cuts));
     expect(heights[0]).toEqual({ z: 6_000_000 });
     expect(heights.at(-1)).toMatchObject({ z: 2_600_000, row: { value: { unresolved: expect.any(String) } } });
   });
@@ -852,15 +909,20 @@ describe("a flat roof lies on what carries it", () => {
     const stack =
       "wall id=ch partition thickness 120 height 4200 { (7000,2000) (7600,2000) (7600,2600) (7000,2600) close }";
     const tall = "wall id=tall partition thickness 300 height 4200 { (7000,2000) (7000,5000) }";
-    for (const wall of [stack, tall]) {
+    // On the house wall, 440 × 480 mm inside, which is over the 0.1 m² that is a gap in the roof.
+    const onHouse =
+      "wall id=ch partition thickness 120 height 4200 { (9400,2000) (10000,2000) (10000,2600) (9400,2600) close }";
+    for (const wall of [stack, tall, onHouse]) {
       const source = storeyHouse(`${wall}\n${strip}`);
       const { mesh } = built(source);
       expect(rows(mesh, "roof-default-footprint")).not.toMatchObject([{ value: "wall footprint" }]);
       // The shell stands through the strip's low eaves too, which is no flat slab's row.
       expect(rows(mesh, "wall-through-roof").map((a) => [a.id, (a.value as { roof?: string }).roof])).toEqual([
         ["shell", undefined],
-        [wall === stack ? "ch" : "tall", "roof"],
+        // Opened, one on the house has its opening's row alone.
+        ...(wall === onHouse ? [] : [[wall === stack ? "ch" : "tall", "roof"]]),
       ]);
+      expect(rows(mesh, "roof-opened-for-chimney")).toHaveLength(wall === tall ? 0 : 1);
       const view = await drawView(source, { kind: "elevation", side: "bottom" });
       expect(view.ok).toBe(true);
       if (view.ok) expect(JSON.stringify(view.assumptions)).not.toContain("section-no-roof-written");

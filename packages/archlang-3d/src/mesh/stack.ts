@@ -1,7 +1,7 @@
 /** Chimney enclosures and coverage, charged to the calling roof or slab. */
 import type { Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { where } from "./extrude.js";
-import { boxOf, boxesNear, coveredBy, planArea } from "./slab.js";
+import { boxOf, boxesNear, coveredBy, inRing, planArea } from "./slab.js";
 
 /** A neighbour can own the common side of a flue. The two contacts
  * leave two chains. Only the larger enclosure is the outside, even when
@@ -49,145 +49,356 @@ type Meter = { charge(n: number): boolean };
 /** Two edges this near (µm) one line are on it: each end was rounded to the micrometre. */
 const LEVEL_UM = 3;
 
-/** An edge of a wall's piece that lies on the face of another wall: from its corner `k` to the next. */
+/**
+ * The widest that a ring built on a house wall may be (µm), across the shorter side of its outside, to be a chimney
+ * (owner ruling). A wider one is a porch, a store or an annexe: a wall like any other. One that stands free is
+ * not asked.
+ */
+const HOUSE_STACK_MAX_UM = 1_200_000;
+/** Why such a ring is no chimney, as the ledger gives it. */
+export const ANNEXE_REASON = `built on a house wall and more than ${HOUSE_STACK_MAX_UM / 1000} mm wide`;
+
+/** The fewest corners of a piece that goes round anything: a straight wall has 4, and is never asked further. */
+const BENT = 6;
+
+/** An edge of a wall's piece that lies on a face of another wall: from its corner `k` to the next. */
 interface Contact {
   k: number;
   a: Pt;
   b: Pt;
   on: Wall;
+  face: readonly [Pt, Pt];
 }
 
-/** The fewest corners of a piece that goes round anything: a straight wall has 4, and is never asked further. */
-const BENT = 6;
+/** A ring built on a house wall. `annexe`: too wide to be a chimney. */
+export interface HouseStack {
+  plan: Polygon;
+  house: string;
+  on?: string;
+  reason?: string;
+  annexe?: true;
+}
 
-const faceOff = (a: Pt, b: Pt, p: Pt): number =>
-  Math.abs((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+/** What was worked out under one allowance, so that a row of flues does not pay for its start once for each. */
+interface Known {
+  boxes: Map<readonly Pt[], ReturnType<typeof boxOf>>;
+  contacts: [Map<readonly Pt[], Contact[]>, Map<readonly Pt[], Contact[]>];
+  own: Map<Wall, HouseStack | undefined>;
+  /** Whether the row that a flue is in begins at one built on the house. */
+  row: Map<Wall, boolean>;
+}
+const KNOWN = new WeakMap<Meter, Known>();
+function knownOf(cuts: Meter): Known {
+  let known = KNOWN.get(cuts);
+  if (!known) {
+    known = { boxes: new Map(), contacts: [new Map(), new Map()], own: new Map(), row: new Map() };
+    KNOWN.set(cuts, known);
+  }
+  return known;
+}
 
-/** Where the piece `ring` of `w` runs along a face of an exterior wall, or else of another wall with a written height. */
+/** How far `p` lies off the line from `a` to `b`, to its left positive. */
+const off = ([a, b]: readonly [Pt, Pt], p: Pt): number =>
+  ((b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+/** How far along that line. */
+const run = ([a, b]: readonly [Pt, Pt], p: Pt): number =>
+  ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / Math.hypot(b[0] - a[0], b[1] - a[1]);
+
+/** Where two lines meet, `undefined` where they are within 6° of parallel. */
+function crossing(p: readonly [Pt, Pt], q: readonly [Pt, Pt]): Pt | undefined {
+  const [ux, uy] = [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+  const [vx, vy] = [q[1][0] - q[0][0], q[1][1] - q[0][1]];
+  const turn = ux * vy - uy * vx;
+  if (Math.abs(turn) < Math.hypot(ux, uy) * Math.hypot(vx, vy) * 0.1) return;
+  const t = ((q[0][0] - p[0][0]) * vy - (q[0][1] - p[0][1]) * vx) / turn;
+  return [Math.round(p[0][0] + t * ux), Math.round(p[0][1] + t * uy)];
+}
+
+/**
+ * The edges of the piece `ring` of `w` that lie on faces of exterior walls, or else of other walls with a written
+ * height. One lies there also where two walls that meet carry a part of it each. `undefined` past the allowance.
+ */
 function contactsOf(w: Wall, ring: readonly Pt[], exterior: boolean, lv: Level, cuts: Meter): Contact[] | undefined {
+  const { boxes, contacts } = knownOf(cuts);
+  const memo = contacts[exterior ? 0 : 1];
+  const known = memo.get(ring);
+  if (known) return cuts.charge(1) ? known : undefined;
   if (!cuts.charge(lv.walls.length + ring.length)) return;
   const [x0, y0, x1, y1] = boxOf(ring);
-  const out: Contact[] = [];
+  /** What of each edge lies on a face: from and to, along the edge. */
+  const parts = new Map<number, Array<{ from: number; to: number; on: Wall; face: readonly [Pt, Pt] }>>();
   for (const on of lv.walls) {
     if (on === w || (on.category === "exterior") !== exterior || !(exterior || on.heightAuthored)) continue;
     for (const p of on.footprint) {
-      if (!cuts.charge(1 + (p.holes?.length ?? 0))) return;
-      for (const face of [p.outer, ...(p.holes ?? [])]) {
-        if (!cuts.charge(face.length)) return;
+      let box = boxes.get(p.outer);
+      if (!cuts.charge(box ? 1 : p.outer.length)) return;
+      if (!box) {
+        box = boxOf(p.outer);
+        boxes.set(p.outer, box);
+      }
+      if (!boxesNear(box, [x0, y0, x1, y1], LEVEL_UM)) continue;
+      for (const loop of [p.outer, ...(p.holes ?? [])]) {
+        if (!cuts.charge(loop.length)) return;
         // A shell's box holds all of the house, so its edges are asked one at a time.
-        for (const [i, c] of face.entries()) {
-          const d = face[(i + 1) % face.length] as Pt;
-          if (!boxesNear(boxOf([c, d]), [x0, y0, x1, y1], LEVEL_UM)) continue;
+        for (const [i, c] of loop.entries()) {
+          const d = loop[(i + 1) % loop.length] as Pt;
+          if ((c[0] === d[0] && c[1] === d[1]) || !boxesNear(boxOf([c, d]), [x0, y0, x1, y1], LEVEL_UM)) continue;
           if (!cuts.charge(ring.length)) return;
+          const face = [c, d] as const;
           for (const [k, a] of ring.entries()) {
             const b = ring[(k + 1) % ring.length] as Pt;
-            const [dx, dy] = [d[0] - c[0], d[1] - c[1]];
-            const len = Math.hypot(dx, dy);
-            const run = ([x, y]: Pt): number => ((x - c[0]) * dx + (y - c[1]) * dy) / len;
-            const along = (q: Pt): boolean =>
-              faceOff(c, d, q) <= LEVEL_UM && run(q) >= -LEVEL_UM && run(q) <= len + LEVEL_UM;
-            if (len > 0 && Math.abs(run(b) - run(a)) > LEVEL_UM && along(a) && along(b)) out.push({ k, a, b, on });
+            if (Math.abs(off(face, a)) > LEVEL_UM || Math.abs(off(face, b)) > LEVEL_UM) continue;
+            const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            const ends = len > LEVEL_UM ? [run([a, b], c), run([a, b], d)] : [0, 0];
+            const [from, to] = [Math.max(0, Math.min(...ends)), Math.min(len, Math.max(...ends))];
+            if (to - from > LEVEL_UM) parts.set(k, [...(parts.get(k) ?? []), { from, to, on, face }]);
           }
         }
       }
     }
   }
+  const out: Contact[] = [];
+  for (const [k, on] of [...parts].sort((p, q) => p[0] - q[0])) {
+    const [a, b] = [ring[k] as Pt, ring[(k + 1) % ring.length] as Pt];
+    let reached = 0;
+    for (const p of [...on].sort((p, q) => p.from - q.from))
+      if (p.from <= reached + LEVEL_UM) reached = Math.max(reached, p.to);
+    if (reached < Math.hypot(b[0] - a[0], b[1] - a[1]) - LEVEL_UM) continue;
+    const longest = on.reduce((m, p) => (p.to - p.from > m.to - m.from ? p : m));
+    out.push({ k, a, b, on: longest.on, face: longest.face });
+  }
+  memo.set(ring, out);
   return out;
 }
 
-/** `from` moved on from `back` until it is `depth` past the line through `a` and `b`. */
-function onPast(back: Pt, from: Pt, a: Pt, b: Pt, depth: number): Pt | undefined {
-  const [dx, dy] = [from[0] - back[0], from[1] - back[1]];
-  const across = faceOff(a, b, back);
-  // A leg that runs along the wall never gets past it.
-  if (across < Math.hypot(dx, dy) / 10) return;
-  return [from[0] + Math.round((dx * depth) / across), from[1] + Math.round((dy * depth) / across)];
+/** The enclosure of a piece that two contacts leave open: its outside, and where that goes on to past the faces. */
+interface Enclosure {
+  /** Its outside from the face `from` to the face `to`. */
+  chain: Pt[];
+  from: Contact;
+  to: Contact;
+  /** The corner of the two faces; none where they lie on one line. */
+  corner?: Pt;
+}
+
+function enclosed(ring: readonly Pt[], c: Contact, d: Contact): Enclosure | undefined {
+  const corner = crossing(c.face, d.face);
+  if (!corner) {
+    // Two faces on one line. The longer one tells it better.
+    const long = (f: Contact["face"]): number => Math.hypot(f[1][0] - f[0][0], f[1][1] - f[0][1]);
+    const [line, o] = long(c.face) >= long(d.face) ? [c.face, d] : [d.face, c];
+    if (Math.max(Math.abs(off(line, o.a)), Math.abs(off(line, o.b))) > LEVEL_UM) return;
+  }
+  const chain = (i: Contact, j: Contact): Enclosure => ({
+    chain: ring.concat(ring).slice(i.k + 1, (j.k > i.k ? j.k : j.k + ring.length) + 1),
+    from: i,
+    to: j,
+    ...(corner ? { corner } : {}),
+  });
+  const area = (e: Enclosure): number => planArea([{ outer: corner ? [...e.chain, corner] : e.chain }]);
+  const [p, q] = [chain(c, d), chain(d, c)];
+  const outside = area(p) > area(q) ? p : q;
+  return outside.chain.length > 2 && area(outside) > planArea([{ outer: [...ring] }]) ? outside : undefined;
 }
 
 /**
- * The whole outline of a chimney built on an exterior wall (card RM9.321). The house owns the side the two share, so
- * the chimney's own piece is open there: its two ends lie on one face of the house wall. Its fourth side runs along
- * the wall's centreline, or reaches as far as the chimney's own brick beyond the wall. No chimney where the house wall
- * has an opening into it, or it goes round a room.
+ * The whole outline of a piece built on two faces. Each leg goes on past its face, to as far as the wall's own brick
+ * shows beyond (`rest`), else to half its thickness past the centreline of the wall it meets.
  */
-function onHouseWall(w: Wall, lv: Level, cuts: Meter): { plan: Polygon; house: string } | undefined {
-  if (!cuts.charge(w.footprint.length)) return;
-  for (const { outer: ring, holes } of w.footprint) {
-    if (holes?.length) return;
-    if (ring.length < BENT) continue;
-    const found = contactsOf(w, ring, true, lv, cuts);
-    if (!found) return;
-    const [c, d] = found;
-    if (found.length !== 2 || !c || !d || c.k === d.k || c.on !== d.on || c.on.category !== "exterior") continue;
-    if (Math.max(faceOff(c.a, c.b, d.a), faceOff(c.a, c.b, d.b)) > LEVEL_UM) continue;
-    const loop = outsideChain(ring, c.k, d.k)?.outer;
-    if (!loop) continue;
-    const rest = w.footprint.filter((p) => p.outer !== ring);
-    if (!cuts.charge(ring.length + rest.reduce((n, p) => n + p.outer.length, 0))) return;
-    const [first, last] = [loop[0] as Pt, loop[loop.length - 1] as Pt];
-    const depth = rest.length
-      ? Math.max(...rest.map((p) => p.outer.reduce((m, q) => Math.max(m, faceOff(first, last, q)), 0)))
-      : (w.thickness + c.on.thickness) / 2;
-    const end = onPast(loop[loop.length - 2] as Pt, last, first, last, depth);
-    const start = onPast(loop[1] as Pt, first, first, last, depth);
-    if (!start || !end) return;
-    const plan: Polygon = { outer: [...loop, end, start] };
-    for (const p of rest) if (!stackCovers(p.outer, plan, cuts)) return;
-    if (!cuts.charge(lv.openings.length + lv.floors.length + plan.outer.length)) return;
-    const box = boxOf(plan.outer);
-    if (lv.openings.some((o) => o.host === c.on.id && boxesNear(boxOf(o.cut), box, 0))) return;
-    for (const f of lv.floors) if (stackCovers(f.polygon.outer, plan, cuts) !== false) return;
-    return { plan, house: c.on.id };
-  }
-  return;
+function outlineOf({ chain, from, to, corner }: Enclosure, thickness: number, rest: readonly Polygon[]) {
+  const past = (back: Pt, end: Pt, { face, on }: Contact): { end: Pt; line: readonly [Pt, Pt] } | undefined => {
+    const side = off(face, back);
+    // A leg that runs along the wall never gets past it.
+    if (Math.abs(side) < Math.hypot(end[0] - back[0], end[1] - back[1]) / 10) return;
+    let depth = (thickness + on.thickness) / 2;
+    const beyond = rest.reduce((m, p) => p.outer.reduce((n, q) => Math.max(n, -Math.sign(side) * off(face, q)), m), 0);
+    if (beyond > on.thickness - LEVEL_UM) depth = beyond;
+    const t = depth / Math.abs(side);
+    const at: Pt = [end[0] + Math.round((end[0] - back[0]) * t), end[1] + Math.round((end[1] - back[1]) * t)];
+    return { end: at, line: [at, [at[0] + face[1][0] - face[0][0], at[1] + face[1][1] - face[0][1]]] };
+  };
+  const last = past(chain[chain.length - 2] as Pt, chain[chain.length - 1] as Pt, to);
+  const first = past(chain[1] as Pt, chain[0] as Pt, from);
+  if (!first || !last) return;
+  const far = corner && crossing(first.line, last.line);
+  if (corner && !far) return;
+  return { outer: [...chain, last.end, ...(far ? [far] : []), first.end] };
 }
 
-/** {@link onHouseWall}, or why a flue beside one along the wall opens no roof: the first one owns the side they share. */
-export function houseStack(
-  w: Wall,
-  lv: Level,
-  cuts: Meter,
-): { plan: Polygon; house?: string; on?: string; reason?: string } | undefined {
+/** The least width of an outline, measured across each of its edges. `undefined` past the allowance. */
+function widthOf(ring: readonly Pt[], cuts: Meter): number | undefined {
+  if (!cuts.charge(ring.length ** 2)) return;
+  let least = Infinity;
+  for (const [i, a] of ring.entries()) {
+    const b = ring[(i + 1) % ring.length] as Pt;
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= LEVEL_UM) continue;
+    let [low, high] = [0, 0];
+    for (const p of ring) {
+      const d = off([a, b], p);
+      [low, high] = [Math.min(low, d), Math.max(high, d)];
+    }
+    least = Math.min(least, high - low);
+  }
+  return least;
+}
+
+/**
+ * Whether an opening of the house walls leads into the enclosure: its cut, on the wall's centreline, reaches into the
+ * stretch of the face between the two legs. A window beside the chimney does not.
+ */
+function openedInto(e: Enclosure, lv: Level): boolean {
+  const { from, to, corner } = e;
+  const back = e.chain[1] as Pt;
+  const last = e.chain[e.chain.length - 2] as Pt;
+  const into = (c: Contact, inside: Pt, hosts: readonly Wall[], other: readonly Pt[]): boolean => {
+    const [p, q] = [run(c.face, c.a), run(c.face, c.b)];
+    const others = other.map((o) => run(c.face, o));
+    const [lo, hi] = [Math.min(...others), Math.max(...others)];
+    const gap = lo >= (p + q) / 2 ? [Math.max(p, q), lo] : [hi, Math.min(p, q)];
+    const side = -Math.sign(off(c.face, inside));
+    return hosts.some((host) =>
+      lv.openings.some((o) => {
+        if (o.host !== host.id) return false;
+        const at = o.cut.map((x) => ({ s: side * off(c.face, x) - host.thickness / 2, t: run(c.face, x) }));
+        const met = at.flatMap((u, i) => {
+          const v = at[(i + 1) % at.length] as (typeof at)[number];
+          return u.s > 0 === v.s > 0 ? [] : [u.t + ((v.t - u.t) * u.s) / (u.s - v.s)];
+        });
+        return met.length > 1 && Math.min(Math.max(...met), gap[1]!) - Math.max(Math.min(...met), gap[0]!) > LEVEL_UM;
+      }),
+    );
+  };
+  if (corner) return into(from, back, [from.on], [corner]) || into(to, last, [to.on], [corner]);
+  return into(from, back, [from.on, to.on], [to.a, to.b]);
+}
+
+/** Whether `ring` lies in `plan`, each corner within rounding. `undefined` past the allowance. */
+function within(ring: readonly Pt[], plan: readonly Pt[], cuts: Meter): boolean | undefined {
+  if (!cuts.charge(ring.length * plan.length)) return;
+  return ring.every(
+    (p) =>
+      inRing(p, plan) ||
+      plan.some((a, i) => {
+        const edge = [a, plan[(i + 1) % plan.length] as Pt] as const;
+        const len = Math.hypot(edge[1][0] - a[0], edge[1][1] - a[1]);
+        if (len <= LEVEL_UM) return Math.hypot(p[0] - a[0], p[1] - a[1]) <= LEVEL_UM;
+        const along = run(edge, p);
+        return Math.abs(off(edge, p)) <= LEVEL_UM && along >= -LEVEL_UM && along <= len + LEVEL_UM;
+      }),
+  );
+}
+
+/** Whether a room lies in `plan`: none does (`false`), or the check ran out (`undefined`). */
+function roomIn(plan: Polygon, lv: Level, cuts: Meter): boolean | undefined {
+  if (!cuts.charge(lv.floors.length)) return;
+  for (const f of lv.floors) {
+    const room = stackCovers(f.polygon.outer, plan, cuts);
+    if (room !== false) return room;
+  }
+  return false;
+}
+const ROOM_UNREAD = "room check exceeds geometry budget";
+
+/**
+ * The whole outline of a chimney built on the house (card RM9.321). The house owns the sides the two share, so the
+ * chimney's own piece is open there: its two ends lie on the face of a house wall, on those of two that meet behind it,
+ * or in an inner corner. The Scene3D has the line drawn (`Wall.line`) on some storeys only, so the outline goes by the
+ * brick ({@link outlineOf}). No chimney where a house wall has an opening into it, or it goes round a room. `null` past
+ * the allowance.
+ */
+function onHouseWall(w: Wall, lv: Level, cuts: Meter): HouseStack | null | undefined {
+  const { own } = knownOf(cuts);
+  if (!cuts.charge(w.footprint.length)) return null;
+  if (own.has(w)) return own.get(w);
+  const made = ((): HouseStack | null | undefined => {
+    for (const { outer: ring, holes } of w.footprint) {
+      if (holes?.length) return;
+      if (ring.length < BENT) continue;
+      const found = contactsOf(w, ring, true, lv, cuts);
+      if (!found) return null;
+      const [c, d] = found;
+      const open = found.length === 2 && c && d && enclosed(ring, c, d);
+      if (!open) continue;
+      const rest = w.footprint.filter((p) => p.outer !== ring);
+      if (!cuts.charge(ring.length + rest.reduce((n, p) => n + p.outer.length, 0))) return null;
+      const plan = outlineOf(open, w.thickness, rest);
+      if (!plan) return;
+      for (const p of rest) {
+        const inside = within(p.outer, plan.outer, cuts);
+        if (!inside) return inside === undefined ? null : undefined;
+      }
+      if (!cuts.charge(lv.openings.length + 1)) return null;
+      const hosts = lv.openings.filter((o) => o.host === open.from.on.id || o.host === open.to.on.id);
+      if (!cuts.charge(2 * hosts.reduce((n, o) => n + o.cut.length, 0))) return null;
+      if (openedInto(open, lv)) return;
+      const width = widthOf(plan.outer, cuts);
+      if (width === undefined) return null;
+      const stack = { plan, house: open.from.on.id };
+      if (width > HOUSE_STACK_MAX_UM + LEVEL_UM) return { ...stack, annexe: true };
+      const room = roomIn(plan, lv, cuts);
+      // The outline is known, so the ledger can name what was not.
+      if (room === undefined) return { ...stack, reason: ROOM_UNREAD };
+      return room ? undefined : stack;
+    }
+    return;
+  })();
+  if (made !== null) own.set(w, made);
+  return made;
+}
+
+/**
+ * {@link onHouseWall}, or why a flue beside one opens no roof: the one before it in the row owns the side they share.
+ * A ring too wide for a chimney comes back as an `annexe`.
+ */
+export function houseStack(w: Wall, lv: Level, cuts: Meter): HouseStack | undefined {
   // An exterior ring on the house is a part of the building.
   if (w.category === "exterior") return;
   const own = onHouseWall(w, lv, cuts);
-  if (own) return own;
-  const seen = new Set<Wall>();
-  let first: { plan: Polygon; on: string; reason: string } | undefined;
-  for (let next = w; !seen.has(next); ) {
-    seen.add(next);
-    const ring = next.footprint.length === 1 ? (next.footprint[0]?.outer ?? []) : [];
-    if (ring.length < BENT || next.footprint[0]?.holes?.length) return;
-    const [house, more] = contactsOf(next, ring, true, lv, cuts) ?? [];
-    if (!house || more) return;
-    const [side, other] = contactsOf(next, ring, false, lv, cuts) ?? [];
-    if (!side || other || side.k === house.k || side.on.cuts.length) return;
-    if (!first) {
-      const plan = cornered(ring, house, side);
-      if (!plan || !cuts.charge(lv.floors.length)) return;
-      for (const f of lv.floors) if (stackCovers(f.polygon.outer, plan, cuts) !== false) return;
-      first = { plan, on: side.on.id, reason: "shared wall leaves no independent loop" };
+  if (own !== undefined) return own ?? undefined;
+  const { row } = knownOf(cuts);
+  /** Its place in a row: the one contact with the house, and the one with the flue before it. */
+  const link = (o: Wall): { house: Contact; side: Contact; ring: Pt[] } | null | undefined => {
+    const ring = o.footprint.length === 1 ? (o.footprint[0]?.outer ?? []) : [];
+    if (ring.length < BENT || o.footprint[0]?.holes?.length) return;
+    const onHouse = contactsOf(o, ring, true, lv, cuts);
+    const beside = onHouse?.length === 1 ? contactsOf(o, ring, false, lv, cuts) : [];
+    if (!onHouse || !beside) return null;
+    const [house, side] = [onHouse[0], beside[0]];
+    if (!house || !side || beside.length > 1 || side.k === house.k || side.on.cuts.length) return;
+    return { house, side, ring };
+  };
+  const first = link(w);
+  const open = first && enclosed(first.ring, first.house, first.side);
+  if (!first || !open?.corner) return;
+  const seen = new Set<Wall>([w]);
+  let begins: boolean | undefined;
+  for (let next = first.side.on; begins === undefined; ) {
+    if (!cuts.charge(1)) return;
+    begins = seen.has(next) ? false : row.get(next);
+    if (begins !== undefined) break;
+    const here = onHouseWall(next, lv, cuts);
+    if (here === null) return;
+    if (here) {
+      begins = true;
+      break;
     }
-    if (onHouseWall(side.on, lv, cuts)) return first;
-    next = side.on;
+    const before = link(next);
+    if (before === null) return;
+    seen.add(next);
+    if (before) next = before.side.on;
+    else begins = false;
   }
-  return;
-}
-
-/** The enclosure of a flue in the corner between a house wall and the flue beside it. */
-function cornered(ring: readonly Pt[], c: Contact, d: Contact): Polygon | undefined {
-  const [ux, uy] = [c.b[0] - c.a[0], c.b[1] - c.a[1]];
-  const [vx, vy] = [d.b[0] - d.a[0], d.b[1] - d.a[1]];
-  const turn = ux * vy - uy * vx;
-  if (Math.abs(turn) < Math.hypot(ux, uy) * Math.hypot(vx, vy) * 0.1) return;
-  const t = ((d.a[0] - c.a[0]) * vy - (d.a[1] - c.a[1]) * vx) / turn;
-  const at: Pt = [Math.round(c.a[0] + t * ux), Math.round(c.a[1] + t * uy)];
-  const chain = (i: number, j: number): Polygon => ({
-    outer: [...ring.concat(ring).slice(i + 1, (j > i ? j : j + ring.length) + 1), at],
-  });
-  const [a, b] = [chain(c.k, d.k), chain(d.k, c.k)];
-  const plan = planArea([a]) > planArea([b]) ? a : b;
-  return plan.outer.length > 3 ? plan : undefined;
+  for (const o of seen) row.set(o, begins);
+  if (!begins) return;
+  const whole = outlineOf(open, w.thickness, []);
+  if (!whole || !cuts.charge(open.chain.length)) return;
+  const width = widthOf(whole.outer, cuts);
+  if (width === undefined) return;
+  const stack = { plan: { outer: [...open.chain, open.corner] }, house: first.house.on.id, on: first.side.on.id };
+  if (width > HOUSE_STACK_MAX_UM + LEVEL_UM) return { ...stack, annexe: true };
+  const room = roomIn(whole, lv, cuts);
+  if (room) return;
+  return { ...stack, reason: room === undefined ? ROOM_UNREAD : "shared wall leaves no independent loop" };
 }
 
 /** An exterior flue has another exterior ring around it. The building

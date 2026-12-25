@@ -139,7 +139,16 @@ import { capsOf } from "./caps.js";
 import { besidePlanes, type BesideRoof, besideRoof, defaultRoofPieces, layBeside } from "./roof-beside.js";
 import { BoxIndex } from "./plan-index.js";
 import { SlabCuts } from "./slab-cuts.js";
-import { houseStack, nestedExterior, outsideChain, sharedStack, stackCovers, toCentre } from "./stack.js";
+import {
+  ANNEXE_REASON,
+  type HouseStack,
+  houseStack,
+  nestedExterior,
+  outsideChain,
+  sharedStack,
+  stackCovers,
+  toCentre,
+} from "./stack.js";
 import { heightsMm, layOn, layTerrain, leaning, outsideTerrain, type TerrainField } from "./terrain.js";
 import { StepsPlace } from "./steps-place.js";
 import { openOverFloor } from "./open-over-floor.js";
@@ -177,7 +186,7 @@ import { BYPASS_LEAF_MM, glazedPanel, slidLeaves } from "./door-slide.js";
 import { storeyTrim, type TrimInput } from "./openings.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
-import { assumedHeight, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
+import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
   BALCONY_RAIL_HEIGHT_MM,
@@ -586,14 +595,18 @@ interface Stack {
 
 /** A cut needs an independent loop. A nested exterior ring is distinguishable
  * from the building shell by the surrounding exterior wall. One built on a house
- * wall is closed by that wall. */
+ * wall is closed by that wall, and is one only where it is narrow ({@link annexe}). */
 function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): Stack | undefined {
   if (!w.heightAuthored || w.cuts.length) return;
   const piece = w.footprint[0];
   // A house wall can stand between two parts of the chimney built through it.
-  if (w.footprint.length > 1) return houseStack(w, lv, cuts);
+  const onHouse = (): HouseStack | undefined => {
+    const stack = houseStack(w, lv, cuts);
+    return stack?.annexe ? undefined : stack;
+  };
+  if (w.footprint.length > 1) return onHouse();
   if (!piece || (piece.holes?.length ?? 0) > 1) return;
-  if (!piece.holes?.length) return sharedStack(w, lv, cuts) ?? houseStack(w, lv, cuts);
+  if (!piece.holes?.length) return sharedStack(w, lv, cuts) ?? onHouse();
   const plan: Polygon = { outer: piece.outer };
   let reason: string | undefined;
   if (w.category === "exterior") {
@@ -606,6 +619,12 @@ function flue(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge
     if (room) return;
   }
   return { plan, reason };
+}
+
+/** What the ledger adds of a wall that is no chimney ({@link flue}) for its width alone. */
+function annexe(w: Level["walls"][number], lv: Level, cuts: Pick<RoofCuts, "charge">): { no_chimney?: string } {
+  const asked = w.heightAuthored && !w.cuts.length && !w.footprint[0]?.holes?.length;
+  return asked && houseStack(w, lv, cuts)?.annexe ? { no_chimney: ANNEXE_REASON } : {};
 }
 
 /**
@@ -2151,7 +2170,12 @@ function levelNodes(
         rule,
       });
     };
-    if (built > under.low) row("wall-through-roof", { top: built / MM, roof_underside_low: under.low / MM });
+    if (built > under.low)
+      row("wall-through-roof", {
+        top: built / MM,
+        roof_underside_low: under.low / MM,
+        ...(ring ? {} : annexe(w, lv, chimneys.cuts)),
+      });
     if (ring && ranges) register(w, ring, e + built, e, ranges);
     if (built < under.high) row("wall-below-roof", { top: built / MM, roof_underside_high: under.high / MM });
     return false;
@@ -3044,9 +3068,11 @@ function levelNodes(
     return flues.get(w.id);
   };
   /** {@link flueOf} as the flat roofs' heights ask it. */
-  const isChimney = (w: Level["walls"][number]): boolean | undefined => {
+  const isChimney = (w: Level["walls"][number]): ChimneyKind | undefined => {
     const stack = flueOf(w);
-    return stack === null ? undefined : stack !== undefined;
+    if (stack) return stack.house ? "on the house" : "free";
+    if (stack === null) return;
+    return annexe(w, lv, chimneys.flat).no_chimney ? "annexe" : "none";
   };
   const unlit = (id: string, reason: string): void => {
     ledger.push(windowOmitted(lv.level, id, reason));
@@ -3114,7 +3140,12 @@ function levelNodes(
         kind: "wall",
         id: w.id,
         field: `top_mm(L${lv.level})`,
-        value: { top: built / MM, roof_underside_low: z / MM, roof: id },
+        value: {
+          top: built / MM,
+          roof_underside_low: z / MM,
+          roof: id,
+          ...(following.has(w.id) || flueOf(w) !== undefined ? {} : annexe(w, lv, chimneys.flat)),
+        },
         provenance,
         rule: "wall-through-roof",
       });
