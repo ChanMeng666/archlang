@@ -134,15 +134,21 @@ so a gable is drawn without its triangle, and an inner wall that goes up to the 
 height is the storey's own floor nothing that ends at the roof is drawn, and the sheet names the storey. A
 wall whose `height` the plan writes keeps that height, and so does one with half or less of its plan under
 the roof. The sheet assumes a flat roof over the top storey's wall footprint when there is no roof over it.
-It lies at the storey height, or on the walls where all of them are lower. A flat roof you write with
+It lies at the storey height, or on the tallest wall where all of them are lower, a chimney not counted. A flat roof you write with
 `eaves <mm>` and no pitch has its top at that height, and walls and posts keep their own. Any other flat
 `roof overhang` you write lies on the wall it follows. Any other flat `roof polygon` lies at the storey height when a column, or a wall without
 a `height` of its own, stands under its outline. Otherwise it takes the height that the greatest length of
 wall inside the outline has, taken along each wall's own line. Lengths within 1 mm of each other are a tie,
 and the lower height is taken. A wall counts when more of it lies inside than the storey's thickest wall is
 thick (and 1 mm for rounding), or all of it: less is a neighbour that ends in a shared corner. A chimney never
-counts. Without any wall the roof lies at the storey height. `assumptions` says which it was
+counts, except one built on the house where nothing else stands under the outline. Without any wall the roof lies at the storey height. `assumptions` says which it was
 (`roof-flat-height`). A taller wall goes through a flat roof, and a closed chimney opens it.
+A closed chimney of the same storey built on an exterior wall opens the roof over it too, flat or pitched, along the
+chimney's whole outside. The wall can be straight, two walls that meet behind it, or an inner corner of the house. The
+chimney is at most 1,200 mm wide, across the shorter side of its outside: a wider ring is taken for a porch or an annexe
+(`no_chimney` in its row). In a row of flues that share sides one opens the roof. Each of the others has a
+`roof-chimney-closed` row where the plan writes the row in order from that one. A flue written after both its neighbours
+has its `wall-through-roof` row alone. One on a curved wall, or one that starts on a storey below, opens none.
 When at least one roof has planes and the roofs together cover less than half the footprint, the assumed
 flat roof covers the footprint outside those planes and stays over walls that keep the storey height.
 When they cover half or more, each top-storey room that they cover less than half of still gets the flat roof, with the

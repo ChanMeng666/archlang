@@ -107,7 +107,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
   `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
   `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
-  under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
+  under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
   (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies
@@ -174,15 +174,26 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `void … rail` rails, on the hole's side as the core draws it, from the Scene3D's `voidRails`,
   `voidRailPieces`; every default ledgered); `earcut`
   (ISC) for caps.
-  A chimney cut needs an authored height, one owned wall footprint with one inner loop,
-  no openings and no room enclosed. Exterior walls and rings enclosing a roof are excluded.
+  A chimney cut needs an authored height, no openings and no room enclosed. One that stands free has one owned wall
+  footprint with one inner loop; one on the house is open where the house owns its side (`houseStack`, below).
+  Exterior walls and rings enclosing a roof are excluded.
   On the same cells that give `wall-through-roof`, `roofField` measures the least and greatest
   underside of each roof, including overlapping roofs. The wall must clear the greatest height
   plus the vertical build-up. A partial penetration or an exterior ring inside the shell
   stays closed (`roof-chimney-closed`). In a row of flues, `sharedStack` follows each missing
   side back to the stack that owns it. A flue that depends on a neighbour stays closed.
   The room check reaches the centreline of the shared side. The building shell cannot
-  supply that side.
+  supply that side to a row of flues.
+  `houseStack` finds a flue built on the house, which owns the sides they share: the two ends of the flue's piece lie on
+  one line of house wall, of one wall or two, or on the two faces of an inner corner. Each leg goes on to half the
+  flue's thickness past that wall's centreline, or as far as its own brick shows on the other side. The Scene3D holds the
+  line drawn (`Wall.line`) only on a storey with a flat roof that follows no wall, so the outline goes by the brick. A
+  ring more than 1,200 mm wide (`HOUSE_STACK_MAX_UM`, across the shorter side of its outside) is an annexe: a wall like
+  any other, with `no_chimney` in its `wall-through-roof` or `roof-flat-height` row. A house opening counts as one into
+  the flue where its cut reaches between the two legs, measured along the face. What is found is kept for each
+  allowance (`knownOf`), so a row of flues pays for each once. `unroofed` (`section/draw.ts`)
+  asks it for that outline, so that the opening is no floor without a roof. `openRoofs` and
+  `layFlat` leave out the `wall-through-roof` row of one whose every roof is open.
   An independent stack can reach the next storey's own roof through a floor void.
   `ThroughVoid` checks that the openings contain the entire outside section and that
   the built slab clears it. The opening names the wall's storey and the roof's storey.
