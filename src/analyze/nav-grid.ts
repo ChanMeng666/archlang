@@ -31,7 +31,17 @@ import {
   verticalObstacles,
   verticalRect,
 } from "../vertical.js";
-import { rectOf, roomBox, roomUses, EXTERIOR_NODE, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+import {
+  rectOf,
+  roomBox,
+  roomUses,
+  EXTERIOR_NODE,
+  type AccessEdge,
+  type AccessGraph,
+  type BBox,
+  type RoomBox,
+} from "../analyze.js";
+import { edgeConnector, pairSpan } from "./door-pairs.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -640,7 +650,8 @@ function nearestPairs(g: NavGrid, as: readonly number[], bs: readonly number[]):
 /**
  * Threshold points to try across one connector's opening: its centre **first** (so any
  * plan whose thresholds already carve is unaffected), then alternating outward along the
- * wall in whole cells, bounded by the connector's own clear width.
+ * wall in whole cells, bounded by `clear`, the width a walk may use: the connector's own clear
+ * width, or a hand-written pair of leaves' whole span ({@link pairSpan}, RM1.3c).
  *
  * A connector is a WIDTH, not a point. While the cell was scale-relative that made no
  * difference — the opening was about one cell wide — but at a real resolution a 4 m
@@ -1157,6 +1168,8 @@ function buildGrid(
     at: Point;
     between: [string, string];
     clear: number;
+    /** The width its threshold is probed across, where wider than `clear`: a pair of leaves' whole span. */
+    span?: number;
     bandMm: number;
     hostAlongX?: boolean;
   }>,
@@ -1351,7 +1364,7 @@ function buildGrid(
     // plan with MORE furniture measured WIDER (1500 mm of gap
     // read 700 mm and 1100 mm of gap read 840). A connector is a width, not a point, and
     // which part of it a route may use cannot depend on the phase of its midpoint.
-    const points = thresholdPoints(g, c.at, rects[ai]!, c.clear, tol, c.hostAlongX);
+    const points = thresholdPoints(g, c.at, rects[ai]!, c.span ?? c.clear, tol, c.hostAlongX);
     for (const pt of points) {
       const ps = pathsAt(pt);
       for (const p of ps) apply(p);
@@ -1572,9 +1585,9 @@ export function buildNav(
 
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
   const rects = rooms.map((r) => roomBox(r));
-  const atById = new Map<string, Point>();
-  for (const d of doors) atById.set(d.id, d.at);
-  for (const o of openings) atById.set(o.id, o.at);
+  const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  /** Where an edge's doorway is centred: a pair of leaves', on the whole pair (RM1.3c). */
+  const atOf = (e: AccessEdge | undefined): Point | undefined => e && edgeConnector(e, connectorById)?.at;
   /** Which axis a connector's straight host runs along — the axis its threshold spans. */
   const alongXById = new Map<string, boolean>();
   for (const e of [...doors, ...openings]) {
@@ -1604,9 +1617,10 @@ export function buildNav(
       return !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]);
     })
     .map((e) => ({
-      at: atById.get(e.doorId)!,
+      at: atOf(e)!,
       between: e.between,
       clear: e.estimatedClearWidth,
+      span: pairSpan(e, connectorById),
       bandMm: bandOf(e.hostWallId),
       hostAlongX: alongXById.get(e.doorId),
       id: e.doorId,
@@ -1665,7 +1679,7 @@ export function buildNav(
     ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!)
     : foot0
       ? entryMidpoint(foot0, foot0.edge)
-      : atById.get(entranceId);
+      : atOf(access.edges.find((e) => e.doorId === entranceId));
 
   // Every entrance's inner seed cells, source order: the walk's sources, all at once. An
   // entrance on a lattice line seeds BOTH sides of it (`seedCells`), so one entrance may
@@ -1712,7 +1726,7 @@ export function buildNav(
     const edge = access.edges.find((e) => e.doorId === id);
     const roomId = edge?.between.find((x) => x !== EXTERIOR_NODE && x !== "");
     const ri = roomId !== undefined ? roomIndexById.get(roomId) : undefined;
-    const at = atById.get(id);
+    const at = atOf(edge);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
     let ks = foot && feet.get(foot.run);
@@ -1720,6 +1734,18 @@ export function buildNav(
       ks = foot
         ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
         : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+      // A fixture before the middle of a pair of leaves leaves the rest of them: the walk starts
+      // at the nearest open point of the pair, on both sides where they are equally near.
+      const span = ks.length === 0 && edge ? pairSpan(edge, connectorById) : undefined;
+      if (span !== undefined) {
+        const pts = thresholdPoints(g, at, rects[ri]!, span, tol, alongXById.get(id));
+        for (let i = 1; i < pts.length && ks.length === 0; i += 2) {
+          const near = pts
+            .slice(i, i + 2)
+            .flatMap((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge?.hostWallId)));
+          ks = [...new Set(near)].sort((a, b) => a - b);
+        }
+      }
       if (foot) feet.set(foot.run, ks);
     }
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be

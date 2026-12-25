@@ -329,7 +329,7 @@ export interface ColumnJson extends InstanceMark {
 /**
  * `outdoor [id=] <kind> (at (x,y) size WxH | polygon …) [label "…"] [rail …] [steps …]` (RM3.1, PS0.21): a
  * ground surface outside the building. Not a room: it is in no `rooms` row, no area total and no
- * `edges`/`input_graph` fact. `x`/`y`/`width`/`height` are the resolved extent (a polygon's
+ * `input_graph` fact, and ends no `edges` row (a door onto `water` has none). `x`/`y`/`width`/`height` are the resolved extent (a polygon's
  * bounding box), as on a room.
  */
 export interface OutdoorJson extends InstanceMark {
@@ -485,7 +485,8 @@ export interface PlanJson {
   /** The `place`d instances, in source order; present exactly when `components` is. */
   instances?: InstanceJson[];
   title?: TitleJson;
-  /** Output-only: connector edges from the access graph. */
+  /** Output-only: connector edges from the access graph. A door that opens onto `water` with nothing
+   *  walkable drawn over it joins nothing there, so it has no edge. */
   edges?: EdgeJson[];
   /** Output-only: interior-door adjacency dict, keyed by room id. */
   input_graph?: Record<string, string[]>;

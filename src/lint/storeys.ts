@@ -102,7 +102,7 @@ export function buildingContexts(
   const roomReach = ground.roomReach;
   const reach = verticalReach(inputs, grounded, roomReach);
   const runs = arrivalRuns(inputs, grounded, roomReach);
-  const fromBelow = levelsEnteredFromBelow(connections, (n) => {
+  const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
     const l = levels.find((x) => x.level === n);
     return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL) : false;
   });

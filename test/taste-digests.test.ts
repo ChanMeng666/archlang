@@ -421,7 +421,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 1213255e)
   ["57ec7655f094d6b6229d3ebd3ff81421e3f77949a6dee7443343f1ffa5f8d59b", "generic", "examples/museum-wing.arch"],
   // RM9.21 (was 58b3149e)
-  ["9025c50b5667efb6b0bd9f9182cac17a9bb8fd53108eecdcef339756e6595a07", "generic", "examples/museum-wings.arch"],
+  ["0e15831ec55cc89f9d6a335c4f5508489dca409460d645342c81d94f50f1dd31", "generic", "examples/museum-wings.arch"], // RM1.3c: museum-wings' two main leaves are one doorway (was 9025c50b)
   // RM9.21 (was 74039a4c)
   ["de5b6bf3102db3c4c4f740ece375f9d6adca27b247f7a21a4a3db3472040758b", "generic", "examples/museum.arch"],
   // RM9.21 (was 40d6ca43)
@@ -1974,7 +1974,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was d34b3e83)
   [
-    "c993ef579cdcb29fea7eec016af265ee84b78ff56e49e4fc8995f047a4484b89",
+    "fb10565a99eb1b4f1fe76141cde3daf7a5295e9155b77ae45cc26a7087c9b7dc", // RM1.3c: museum-wings' two main leaves are one doorway (was c993ef57)
     "cn-residential-advisory",
     "examples/museum-wings.arch",
   ],
@@ -3594,7 +3594,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 978a87af)
   [
-    "ab5c601ee825c8eb68ab55034c1ceb7d91296e7d303776990883705a6f2debe4",
+    "2992bcb542bc1a1b88a6cfb164da82378ceada41e2ab2d3e13828619e6e8fc26", // RM1.3c: museum-wings' two main leaves are one doorway (was ab5c601e)
     "us-residential-advisory",
     "examples/museum-wings.arch",
   ],

@@ -11,6 +11,7 @@ import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js"
 import type { Point } from "../ast.js";
 import type { ArrivingRun, RVertical } from "../vertical.js";
 import { accessDigraph, isBedroom, isKitchen, isWetRoom, reachFrom, type AccessGraph } from "../analyze.js";
+import { edgeConnector } from "./door-pairs.js";
 import type { NavGrid } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -134,7 +135,10 @@ export function computeCirculationOverlay(
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return null; // buildNav's "none", before any copy
   const o = extentOrigin(rooms);
-  const first = access.hasEntrance ? [...doors, ...openings].find((d) => d.id === access.entrances[0]) : null;
+  const entry = access.hasEntrance ? access.edges.find((e) => e.doorId === access.entrances[0]) : undefined;
+  const first = access.hasEntrance
+    ? entry && edgeConnector(entry, new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c])))
+    : null;
   // From a door on a stair landing the walk starts at the foot of the stair, as it does from a shaft.
   const doorAt = first === null || (first?.kind === "door" && first._foot) ? null : first?.at;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(o, {

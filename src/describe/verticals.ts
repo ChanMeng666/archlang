@@ -84,7 +84,7 @@ export function buildVerticalReport(
     arrivals,
     arrivalRooms: reach.arrivalRooms,
     arrivalSeedRooms: arrivalSeedRoomsOf(connections, arrivals, reach.arrivalRooms),
-    fromBelow: levelsEnteredFromBelow(connections, (n) => {
+    fromBelow: levelsEnteredFromBelow(inputs, connections, (n) => {
       const l = levels.find((x) => x.level === n);
       return l ? storeyHasEntranceCandidate(l.ir, tol) : false;
     }),

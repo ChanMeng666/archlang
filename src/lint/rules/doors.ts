@@ -18,6 +18,7 @@ import {
   pointInRoomBox,
   rectOf,
 } from "../../analyze.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorHingeFlipFix, fixesFrom, pocketRunFix } from "../../fix-producers.js";
@@ -685,7 +686,7 @@ export const leafAcrossDoorway: LintRule = {
     });
     if (swings.length === 0 || doors.length < 2) return [];
     const warned = new Set<string>();
-    const edgeOf = new Map(ctx.access().edges.map((e) => [e.doorId, e] as const));
+    const edgeOf = new Map(ctx.access().edges.flatMap((e) => edgeIds(e).map((id) => [id, e] as const)));
     const roomById = new Map(rooms.map((r) => [r.id, r] as const));
     const depth = rules.doorwayLandingMm;
     // Only a leaf that reaches door b's approach zone can stand in it (`leafOverApproach` clips the
@@ -974,8 +975,11 @@ export function exitApproachStrips(ctx: LintContext, push: number, pull: number)
   }
   const doors = new Map(ctx.doors.map((d) => [d.id, d]));
   const out: ExitApproachStrip[] = [];
-  for (const w of entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects))) {
-    const d = doors.get(w.doorId);
+  // Each leaf of a pair is approached on its own side of the wall, so each has its own strip.
+  const ways = entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects)).flatMap((w) =>
+    edgeIds(w).map((id) => ({ w, d: doors.get(id) })),
+  );
+  for (const { w, d } of ways) {
     if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony || d.on) continue;
     const room = ctx.roomRects.get(w.room);
     const seg = d.host;

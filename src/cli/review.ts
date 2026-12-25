@@ -21,6 +21,7 @@
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
 import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
 import { EXTERIOR_NODE, resolvePlan } from "../analyze.js";
+import { edgeConnector } from "../analyze/door-pairs.js";
 import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RRoom, RWall, RWindow, ResolvedElement } from "../ir.js";
@@ -525,7 +526,9 @@ export function reviewSheetAndWarnings(
   const summary = describe(source, world ? { world } : {});
   const access = (level !== undefined ? describeLevel(summary, level) : summary).access;
   const nodeAt = new Map<string, Point>(rooms.map((r) => [r.id, roomLabelAnchor(r)]));
-  const connAt = new Map<string, Point>([...doors, ...openings].map((c) => [c.id, c.at]));
+  const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  // A pair of leaves is one connector, marked at the middle of the pair.
+  const connAt = new Map(access.edges.map((e) => [e.doorId, edgeConnector(e, connectorById)?.at] as const));
   const reachable = new Map(access.rooms.map((r) => [r.id, r.reachable]));
   const graph: string[] = [];
   const captions: string[] = [];

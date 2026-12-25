@@ -10,7 +10,7 @@
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
 import { roomToward, verticalConnections } from "../vertical.js";
-import { openRunsOf } from "../analyze.js";
+import { openRunsOf, outdoorsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
@@ -123,7 +123,7 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
       pd,
       po,
       DEFAULT_TOL,
-      buildDoorAccessGraph(pr, pd, DEFAULT_TOL, undefined, po, openRunsOf(p, DEFAULT_TOL)),
+      buildDoorAccessGraph(pr, pd, DEFAULT_TOL, undefined, po, openRunsOf(p, DEFAULT_TOL), outdoorsOf(p)),
     );
     for (const a of Object.keys(graph)) for (const b of graph[a] ?? []) addActual(a, b);
   }
