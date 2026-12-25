@@ -208,6 +208,16 @@ export type {
   HeadroomUncovered,
 } from "./analyze/headroom.js";
 export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
+export type {
+  EgressExit,
+  EgressFacts,
+  EgressLinkKind,
+  EgressNode,
+  EgressNotWalked,
+  EgressPlaceKind,
+  EgressRoom,
+  EgressStep,
+} from "./analyze/egress.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -280,7 +290,7 @@ export interface DescribeOptions extends AnalyzeOptions {
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
    * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
-   * `"walls"` adds {@link SceneSummary.walls}, `"provenance"` adds {@link SceneSummary.provenance}.
+   * `"walls"` adds {@link SceneSummary.walls}, `"provenance"` adds {@link SceneSummary.provenance},
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -311,6 +321,7 @@ export const DESCRIBE_FACTS = [
   "woflv",
   "walls",
   "provenance",
+  "egress",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -335,6 +346,10 @@ export interface OptInTarget {
   keeps: ReturnType<typeof keepResultsOf>;
   /** The storey of {@link OptInRun.onlyLevel} in `levels`, `-1` when none is, absent when every storey is read. */
   onlyIndex: number | undefined;
+  /** The adjacency tolerance the storeys' `access` was read with. */
+  tol: number;
+  /** A storey's doors that are no way in (`buildingGround`). */
+  notWayInOn(level: number): ReadonlyMap<string, number>;
 }
 
 /** One summary's opt-in facts, as its options name them. */
@@ -342,8 +357,8 @@ export interface OptInRun {
   /** The CLI will keep only this storey's opt-in analyses. */
   onlyLevel?: number;
   storey(ir: ResolvedPlan, access: SceneSummary["access"]): StoreyOptInFacts;
-  /** Add the rest in place, in their order. */
-  finish(target: OptInTarget): void;
+  /** Add the rest in place, in their order; returns the building's own (`egress`), which stands on the summary alone. */
+  finish(target: OptInTarget): Pick<SceneSummary, "egress">;
 }
 
 /**
@@ -1286,13 +1301,14 @@ export function summarizeResolved(
     });
     top.caption = caps[0]!;
   }
-  optIn?.finish({ top, perLevel, ir, levels, keeps, onlyIndex });
+  const whole = optIn?.finish({ top, perLevel, ir, levels, keeps, onlyIndex, tol, notWayInOn });
   return {
     ok: true,
     ...top,
     totals: withAllLevelsGrossArea(top.totals, perLevel),
     ...(perLevel ? { levels: perLevel } : {}),
     ...(vertical ? { vertical } : {}),
+    ...whole,
     diagnostics,
     // ADR 0033: the plan's keeps, measured, LAST and only when it declares one, so every byte
     // before it is what it was (PS4.3 design §3.3).

@@ -1,7 +1,7 @@
 /**
  * The `facts` gate of `describe()` — the byte-identity law for the opt-in derived facts.
  *
- * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls` and `provenance` are computed ONLY when named in `DescribeOptions.facts`. So, over
+ * `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` are computed ONLY when named in `DescribeOptions.facts`. So, over
  * every example (multi-storey ones included, where each storey carries its own copy):
  *
  *  - the default summary never contains any of their keys, anywhere;
@@ -53,6 +53,7 @@ suite("describe facts gate — the default is byte-identical", () => {
       "woflv",
       "walls",
       "provenance",
+      "egress",
     ]);
   });
 
@@ -65,7 +66,10 @@ suite("describe facts gate — the default is byte-identical", () => {
       expect(hasFactKey(plainSummary), "the default summary carries no opt-in fact").toBe(false);
       expect(JSON.stringify(describe(src, { world: EXAMPLES_WORLD, facts: [] }))).toBe(plain);
 
-      const withFacts = describe(src, { world: EXAMPLES_WORLD, facts: DESCRIBE_FACTS });
+      const withFacts = describe(src, {
+        world: EXAMPLES_WORLD,
+        facts: DESCRIBE_FACTS,
+      });
       expect(JSON.stringify(strip(withFacts))).toBe(plain);
       if (withFacts.ok) {
         expect(withFacts.symmetry, "requested → present").toBeDefined();
@@ -78,6 +82,8 @@ suite("describe facts gate — the default is byte-identical", () => {
         expect(withFacts.woflv, "requested → present").toBeDefined();
         expect(withFacts.walls, "requested → present").toBeDefined();
         expect(withFacts.provenance, "requested → present").toBeDefined();
+        // One fact for the whole building (a route crosses storeys): on the top level only.
+        expect(withFacts.egress, "requested → present").toBeDefined();
         for (const l of withFacts.levels ?? []) {
           expect(l.symmetry, `level ${l.level} carries its own symmetry`).toBeDefined();
           expect(l.syntax, `level ${l.level} carries its own syntax`).toBeDefined();
@@ -89,6 +95,7 @@ suite("describe facts gate — the default is byte-identical", () => {
           expect(l.woflv, `level ${l.level} carries its own woflv`).toBeDefined();
           expect(l.walls, `level ${l.level} carries its own walls`).toBeDefined();
           expect(l.provenance, `level ${l.level} carries its own placement`).toBeDefined();
+          expect("egress" in l, `level ${l.level} carries no egress of its own`).toBe(false);
         }
       }
       // Deterministic: a second request reports the same bytes.

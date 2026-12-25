@@ -5,6 +5,7 @@
  * code no default summary runs (card RM9.285).
  */
 import { dependsFacts, type DependsSpent, indexStatements, onDependsBudget } from "../analyze/depends.js";
+import { egressFacts } from "../analyze/egress.js";
 import {
   headroomCaps,
   type HeadroomFacts,
@@ -54,6 +55,8 @@ export interface FactReaders {
   /** The clear height over each stair that arrives under the roof of a storey below, by storey, lowest
    *  first ({@link StairRoofReading}). */
   stairs(storeys: readonly ResolvedPlan[], used?: number, onlyIndex?: number): ReadonlyMap<RStair, StairRoofReading>[];
+  /** The building's egress graph (the `egress` fact). */
+  egress: typeof egressFacts;
   /** Each wall as drawn (the `walls` fact). */
   walls: typeof wallFacts;
 }
@@ -71,6 +74,7 @@ const READERS: FactReaders = {
   headroom: headroomFacts,
   woflv: woflvFacts,
   stairs: stairUnderRoofFacts,
+  egress: egressFacts,
   walls: wallFacts,
 };
 
@@ -109,7 +113,16 @@ export const optInFacts =
       return result;
     };
 
-    const finish = ({ top, perLevel, ir, levels, keeps, onlyIndex }: OptInTarget): void => {
+    const finish = ({
+      top,
+      perLevel,
+      ir,
+      levels,
+      keeps,
+      onlyIndex,
+      tol,
+      notWayInOn,
+    }: OptInTarget): Pick<SceneSummary, "egress"> => {
       // ADR 0033 / PS4.3b: the keeps as static facts, under `depends` (the plan's every keep on the
       // top-level object, a storey's own on its `levels[]` entry), only when the plan declares one.
       if (keeps && plan && top.depends) {
@@ -191,6 +204,20 @@ export const optInFacts =
         });
         top.walls = perLevel ? structuredClone(perLevel[0]!.walls) : readers.walls(ir);
       }
+      // RM1.2b: the building's egress graph, one fact for every storey together (a route crosses them),
+      // read off the edges each storey's `access` reports and under one step budget.
+      if (!opts.facts?.includes("egress")) return {};
+      const storeys = perLevel
+        ? perLevel.map((l, i) => ({
+            level: l.level,
+            ir: levels[i]!.ir,
+            edges: l.access.edges,
+            tol,
+            notWayIn: notWayInOn(l.level),
+          }))
+        : [{ ir, edges: top.access.edges, tol }];
+      const run = analysisMeter()(() => readers.egress(storeys));
+      return { egress: "value" in run ? run.value : { ...run, exits: [], rooms: [] } };
     };
     return { ...(onlyLevel === undefined ? {} : { onlyLevel }), storey, finish };
   };

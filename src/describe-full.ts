@@ -1,6 +1,6 @@
 /**
  * `describe()`, the public entry point: the summary `describe.ts` assembles, with the readers of the
- * opt-in `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls` and `provenance` facts and of the net floor
+ * opt-in `symmetry`, `syntax`, `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` facts and of the net floor
  * rings handed in. `index.ts`
  * exports this one, and every core module that calls `describe()` imports it from here.
  * `describe.ts` itself must not import the readers, since the playground's first use reaches it
