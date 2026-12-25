@@ -5,11 +5,11 @@ import type { WallChange } from "./diff.js";
 import { chargeSteps } from "./expr.js";
 import { type WallSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
-import type { ResolvedElement, RRoom, RWall } from "./ir.js";
+import type { ResolvedElement, RFurniture, RRoom, RWall } from "./ir.js";
 import { keepHalfOf, mmNumber } from "./keep.js";
 import type { LockViolation } from "./lock.js";
-import { fmtHalfLattice, fmtMessage } from "./num-format.js";
-import { tailEdge } from "./vertical.js";
+import { fmt3, fmtHalfLattice, fmtMessage } from "./num-format.js";
+import { isVertical, type RVertical, tailEdge } from "./vertical.js";
 import { jambs } from "./analyze/symmetry.js";
 
 export const mm = (v: number): string => `${Math.round(v)} mm`;
@@ -88,6 +88,41 @@ function shapeDetail(a: Segment[], b: Segment[]): string {
   return "curvature changed";
 }
 
+/** What `mirror` did to an element, or nothing. */
+const mirrorDetail = (a: { _mirror?: true }, b: { _mirror?: true }): string[] =>
+  a._mirror === b._mirror ? [] : [b._mirror ? "mirrored" : "no longer mirrored"];
+
+/** A piece's written `clear front|sides`, where it changed. Compared as it is printed, on the 0.001 mm
+ *  lattice: `0.3` and `0.1 + 0.2` are one clearance. */
+export function clearDetail(a: RFurniture, b: RFurniture): string {
+  const said = (v: number | undefined): string => (v === undefined ? "none" : `${fmt3(v)} mm`);
+  return (["front", "sides"] as const)
+    .flatMap((side) => {
+      const [was, is] = [said(a._clear?.[side]), said(b._clear?.[side])];
+      return was === is ? [] : [`clear ${side} ${was} → ${is}`];
+    })
+    .join(", ");
+}
+
+const entryDetail = (a: RVertical, b: RVertical): string[] =>
+  tailEdge(a) === tailEdge(b) ? [] : [`entry ${tailEdge(a)} → ${tailEdge(b)}`];
+
+/** What changed of the fields `writtenAside` (`src/id-deltas.ts`) adds to an element's key. */
+export function asideDetail(a: ResolvedElement, b: ResolvedElement): string {
+  const parts = (): string[] => {
+    if (a.kind === "furniture" && b.kind === "furniture") return [...mirrorDetail(a, b), clearDetail(a, b)];
+    if (a.kind === "stair" && b.kind === "stair") return [...entryDetail(a, b), ...mirrorDetail(a, b)];
+    if (isVertical(a) && isVertical(b)) return entryDetail(a, b);
+    if ((a.kind === "door" && b.kind === "door") || (a.kind === "dim" && b.kind === "dim")) return mirrorDetail(a, b);
+    if (a.kind === "window" && b.kind === "window")
+      return [!b._corner ? "no longer runs to a corner" : a._corner ? "runs to another corner" : "runs to a corner"];
+    return [];
+  };
+  return parts()
+    .filter((p) => p !== "")
+    .join("; ");
+}
+
 /** What a wall is drawn as, where it changed: its material, and the scale and angle of its hatch, each number
  *  compared as it prints, so the last bit of a sum is no change. Empty when nothing did. */
 export function hatchDetail(a: RWall, b: RWall): string {
@@ -142,7 +177,6 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   return undefined;
 }
 
-const vertical = (e: ResolvedElement) => e.kind === "stair" || e.kind === "elevator" || e.kind === "escalator";
 const opening = (e: ResolvedElement) => e.kind === "door" || e.kind === "window" || e.kind === "opening";
 
 /** @internal Only the facts the ordinary change rows can miss. */
@@ -151,15 +185,19 @@ export function geometryChange(a: ResolvedElement, b: ResolvedElement): Change |
   const changed = (detail: string): Change => ({ kind, change: "changed", detail });
   if (a.kind !== b.kind) return changed(`kind ${a.kind} → ${b.kind}`);
   if ((a.kind === "wall" || a.kind === "room") && (b.kind === "wall" || b.kind === "room")) return boundaryChange(a, b);
-  if (vertical(a) && vertical(b) && tailEdge(a) !== tailEdge(b))
-    return changed(`entry ${tailEdge(a)} → ${tailEdge(b)}`);
+  if (isVertical(a) && isVertical(b)) {
+    const [entry] = entryDetail(a, b);
+    if (entry) return changed(entry);
+  }
   // A stair that ends on winders can turn the other way on the same pieces, boarded where it was.
   if (a.kind === "stair" && b.kind === "stair") {
     const [p, q] = [a.landings?.at(-1)?.exit, b.landings?.at(-1)?.exit];
     if (p && q && p !== q) return changed(`arrival ${p} → ${q}`);
   }
-  if (a.kind === "furniture" && b.kind === "furniture" && a._mirror !== b._mirror)
-    return changed(b._mirror ? "mirrored" : "no longer mirrored");
+  if (a.kind === "furniture" && b.kind === "furniture") {
+    const [mirrored] = mirrorDetail(a, b);
+    if (mirrored) return changed(mirrored);
+  }
   if (opening(a) && opening(b)) {
     // A host may turn about a stationary centre. Only compare the opening's own jambs,
     // so extending or thickening the wall alone still leaves its openings alone.

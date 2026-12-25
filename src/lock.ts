@@ -26,9 +26,8 @@
 
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { keyOf, reservePluginValue } from "./id-deltas.js";
-import { geometryChange } from "./impact-geometry.js";
+import { clearDetail, geometryChange } from "./impact-geometry.js";
 import type { ResolvedElement } from "./ir.js";
-import { fmt3 } from "./num-format.js";
 import type { Span } from "./diagnostics.js";
 
 /** Where an element's statement stands on one side: its byte span, in `file` when imported. */
@@ -148,14 +147,7 @@ function sameButLabel(a: ResolvedLockElement, b: ResolvedLockElement): boolean {
 /** A piece's written `clear front|sides`, which the resolver keeps beside the fields a row reads. */
 function clearChange(a: ResolvedLockElement, b: ResolvedLockElement): string | undefined {
   if (a.plugin || b.plugin || a.resolved?.kind !== "furniture" || b.resolved?.kind !== "furniture") return undefined;
-  const [p, q] = [a.resolved._clear, b.resolved._clear];
-  const said = (mm: number | undefined): string => (mm === undefined ? "none" : `${fmt3(mm)} mm`);
-  const parts = (["front", "sides"] as const).flatMap((side) => {
-    // Compared as it is printed, on the 0.001 mm lattice: `0.3` and `0.1 + 0.2` are one clearance.
-    const [was, is] = [said(p?.[side]), said(q?.[side])];
-    return was === is ? [] : [`clear ${side} ${was} → ${is}`];
-  });
-  return parts.length > 0 ? parts.join(", ") : undefined;
+  return clearDetail(a.resolved, b.resolved) || undefined;
 }
 
 /** The change of an id on both sides: its row, or what the row leaves out or a new label hides. */

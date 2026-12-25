@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A door between the two ends of a curved wall is no longer refused or reported as standing in it (card RM9.545). An apse, a bay or a round porch that meets a wall at both ends was read as one solid stretch from one end to the other, so `E_OPENING_NIB` refused the door and `W_OPENING_AT_JUNCTION` warned about it. Each end now has its own footprint on the wall. A door on one of them, or beside a curve too shallow to leave the wall, is still refused or reported. Some plans that got no drawing now compile.
 - A fixture against a curved wall is no longer reported as floating (card RM9.545). `W_FIXTURE_FLOATING`, and `archlang repair` with it, take a piece as standing against a curved wall when both corners of its back are within the wall tolerance (300 mm) of the wall's face. Which way a piece should face is still derived from straight walls only.
+- `archlang impact` lists a piece of furniture whose `mirror` or `clear` changed, which it used to leave out as unchanged, also while `--lock` said that the piece had changed (card RM9.546). It also lists a stair, lift or escalator now entered from the other end on the same floor, a stair whose break line is mirrored, a sliding door whose track is reflected and a mirrored `dim` with `offset 0`. A row says which it was (`mirrored`, `clear front 600 mm → 1500 mm`, `entry bottom → top`) when nothing else about the element changed. `--lock` now fails on a locked stair whose break line alone was mirrored.
 
 ## [1.77.0] - 2026-12-25
 

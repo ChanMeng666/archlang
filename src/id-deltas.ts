@@ -11,6 +11,8 @@ import { BUILTIN_NAMES } from "./builtins.js";
 import { moduleBindings } from "./import.js";
 import { chargeSteps, type Expr, MAX_NEST_DEPTH, StepLimitSignal, withStepMeter } from "./expr.js";
 import { isPluginElement } from "./ir/side-tables.js";
+import { fmt3 } from "./num-format.js";
+import { tailEdge } from "./vertical.js";
 import type { ResolvedElement, ResolvedLevel, ResolvedPlan, RFurniture, ROpening, RWall } from "./ir.js";
 
 /** The `_` fields the core stamps on a resolved element of any kind (zone, file, instance,
@@ -57,6 +59,44 @@ function stripped(v: unknown, plugin = false): unknown {
   return v;
 }
 export const keyOf = (v: unknown, plugin = false): string => JSON.stringify(stripped(v, plugin)) ?? "";
+
+/**
+ * What the source says of an element that the resolver keeps under `_`, where {@link keyOf} drops it with
+ * the bookkeeping (RM9.546): a reflection where it changes what is drawn, a piece's `clear`, the end a run
+ * is boarded at, and the corner a window runs to. Each in the form it takes effect in: a number as it
+ * prints (`0.3` and `0.1 + 0.2` are one clearance), and the end boarded whether a frame carried it or not.
+ * Left out, because they change no drawing and no check: how a position, turn or height that came out the
+ * same was written (`facing`, `against`, `at corner` of a refused window, a `sill` at its default).
+ */
+export function writtenAside(e: ResolvedElement): Record<string, unknown> {
+  switch (e.kind) {
+    case "furniture":
+      return {
+        mirror: e._mirror,
+        clear: [e._clear?.front, e._clear?.sides].map((v) => (v === undefined ? null : fmt3(v))),
+      };
+    case "stair":
+      return { mirror: e._mirror, tail: tailEdge(e) };
+    case "elevator":
+    case "escalator":
+      return { tail: tailEdge(e) };
+    // Only a sliding door's fixed panel and a call-out on its own line read the reflection
+    // (`src/elements/door-panels.ts`, `src/elements/dim.ts`).
+    case "door":
+      return e.doorKind === "sliding" ? { mirror: e._mirror } : {};
+    case "dim":
+      return e.offset === 0 ? { mirror: e._mirror } : {};
+    case "window":
+      return { corner: e._corner?.at };
+    default:
+      return {};
+  }
+}
+
+/** {@link keyOf} with {@link writtenAside}: whether an element says the same on both sides. A plugin's
+ *  element is its author's shape, and has every field in its key already. */
+export const elementKey = (e: ResolvedElement, plugin = false): string =>
+  keyOf(plugin || isPluginElement(e) ? e : { ...e, ...writtenAside(e) }, plugin);
 
 /** Whether the author wrote `e`'s id: the resolver's flag where it records one (rooms and
  *  walls always; doors, windows and furniture only when written), a derived opening's clause,
@@ -188,11 +228,12 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
   };
   const place = (f: RFurniture): string => JSON.stringify([f._instance, f.category]);
   const groups = new Map<string, { a: RFurniture[]; b: RFurniture[] }>();
-  // The usual fingerprint without the positional id, and with the handedness; a plugin's
-  // furniture keeps every own field, as `readSide` fingerprinted it (AF27).
+  // The usual fingerprint without the positional id; a plugin's furniture keeps every own
+  // field, as `readSide` fingerprinted it (AF27).
   const unnamed = (side: FurnitureSide, f: RFurniture): void => {
     if (side.metered) reserveValue(f);
-    side.fp.set(f.id, keyOf({ ...f, id: undefined, mirror: f._mirror }, side.pluginKinds.has(f.kind)));
+    const plugin = side.pluginKinds.has(f.kind);
+    side.fp.set(f.id, keyOf({ ...f, id: undefined, ...(plugin ? { mirror: f._mirror } : writtenAside(f)) }, plugin));
   };
   for (const side of [A, B]) {
     for (const f of side.bodies.values()) {
