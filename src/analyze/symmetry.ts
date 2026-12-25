@@ -99,15 +99,8 @@ import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
-import {
-  flightRun,
-  flightsOf,
-  isBlockStair,
-  type RVertical,
-  tailEdge,
-  travelVector,
-  verticalsOf,
-} from "../vertical.js";
+import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
+import { flightRun } from "../vertical-reach.js";
 import { hasColumnBox } from "../plugin-shape.js";
 
 // ---------------------------------------------------------------------------

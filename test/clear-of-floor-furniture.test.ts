@@ -21,16 +21,14 @@
 import { describe, expect, it } from "vitest";
 import { lint, repair } from "../src/index.js";
 import { sourceConflicts } from "../src/repair.js";
+import { CATALOG_CATEGORIES, fixtureSpec, isOverhead } from "../src/fixtures-catalog.js";
 import {
-  CATALOG_CATEGORIES,
   collidesInPlan,
   cutPlaneLayer,
   drawsAlready,
-  fixtureSpec,
   isClearOfFloor,
   isLowUnit,
-  isOverhead,
-} from "../src/fixtures-catalog.js";
+} from "../src/fixtures-catalog-facts.js";
 
 /** A living room with a door and a window, so the only diagnostics are the furniture's. */
 const plan = (body: string): string => `plan "TV" {

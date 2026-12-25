@@ -96,15 +96,15 @@ describe("archCompletionSource", () => {
     (typed) => {
       const stair = "stair id=s1 at (0,0) size 1000x3000 dir up\n  landing at (0,0) size 1000x1000";
       const text = `plan "X" {\n  ${stair}\n  door id=d at (0,0) width 900 on ${typed}\n}`;
-      const doc = text.replace("|", "");
+      const doc = text.replaceAll("|", "");
       const result = archCompletionSource(stubContext({ doc, pos: text.indexOf("|") }))!;
-      expect(doc.slice(result.from, result.to)).toBe(typed.replace("|", ""));
+      expect(doc.slice(result.from, result.to)).toBe(typed.replaceAll("|", ""));
     },
   );
 
   it("a plain name ends at the caret, as it did", () => {
     const text = `plan "X" {\n  let width = 3\n  room at (0,0) size wi|dth x 3000\n}`;
-    const result = archCompletionSource(stubContext({ doc: text.replace("|", ""), pos: text.indexOf("|") }))!;
+    const result = archCompletionSource(stubContext({ doc: text.replaceAll("|", ""), pos: text.indexOf("|") }))!;
     expect(result.from).toBe(text.indexOf("wi|"));
     expect(result.to).toBeUndefined();
   });

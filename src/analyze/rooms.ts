@@ -10,9 +10,9 @@
 
 import type { Point, UseKind } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
-import { overlap1d, pointInRect } from "../geometry/rect.js";
-import { pointInPolygon, pointOnPolygonEdge, rectInsidePolygon, rectRing, ringsAdjacent } from "../geometry/polygon.js";
-import { classifyLabelUses, namesOpenAir } from "../vocabulary.js";
+import { pointInRect } from "../geometry/rect.js";
+import { pointInPolygon, pointOnPolygonEdge, rectRing } from "../geometry/polygon.js";
+import { classifyLabelUses } from "../vocabulary.js";
 
 /** Default mm tolerance for edge-touch / point-on-edge tests (≈ one partition wall). */
 export const DEFAULT_TOL = 200;
@@ -69,25 +69,6 @@ export function pointInRoomBox(p: Point, b: RoomBox): boolean {
 export const ROOM_CONTAINMENT_SLACK_MM = 100;
 
 /**
- * Is the footprint `fr` on the room's floor, allowing {@link ROOM_CONTAINMENT_SLACK_MM}
- * of overhang on every side? The footprint question behind `W_FIXTURE_WRONG_ROOM` — and
- * the same predicate `repair` uses to decide it has moved a piece home, so what repair
- * clears is exactly what lint flags.
- *
- * Asking about the footprint rather than the centre matters most at a CORNER: crossing
- * both the x and the y edge leaves as little as a quarter of the area inside while the
- * centre stays comfortably in, which is how a bed with three quarters of itself in three
- * other rooms used to lint clean. Furniture rotation is a quarter-turn
- * (`E_FURN_ROTATE`), so the AABB is the true footprint and no oriented-box machinery is
- * needed. A piece smaller than twice the slack shrinks to its own centre, degrading
- * gracefully to the historical point test rather than becoming impossible to place.
- */
-export function rectInRoomBox(fr: BBox, b: RoomBox, slack: number = ROOM_CONTAINMENT_SLACK_MM): boolean {
-  const m = Math.min(slack, fr.w / 2, fr.h / 2);
-  return rectInsidePolygon({ x: fr.x + m, y: fr.y + m, w: fr.w - 2 * m, h: fr.h - 2 * m }, roomRing(b));
-}
-
-/**
  * The function(s) a room is classified as. Explicit `uses …` are authored intent
  * and win; otherwise we fall back to a conservative keyword match on the label (or
  * id). Returns a set (a studio is `living kitchen`).
@@ -103,18 +84,6 @@ export function roomUses(room: { label?: string; id: string; uses?: UseKind[] })
   return new Set(classifyLabelUses(room.label ?? room.id).uses);
 }
 
-type RoomName = { label?: string; id: string; uses?: UseKind[] };
-
-/** As {@link roomUses} reads: an authored `uses` wins, else its label, else its id. */
-const openAir = (room: RoomName, context?: "headroom"): boolean =>
-  !(room.uses && room.uses.length > 0) && namesOpenAir(room.label ?? room.id, context);
-
-/** Does the room read as open to the sky (a terrace, a yard)? */
-export const isOpenAir = (room: RoomName): boolean => openAir(room);
-
-/** Only the overlay checks a winter garden for a missing lining. */
-export const isOpenAirForHeadroom = (room: RoomName): boolean => openAir(room, "headroom");
-
 /** Does the room read as a bedroom? */
 export const isBedroom = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
   roomUses(room).has("bedroom");
@@ -126,30 +95,6 @@ export const isWetRoom = (room: { label?: string; id: string; uses?: UseKind[] }
 /** Does the room read as a kitchen? */
 export const isKitchen = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
   roomUses(room).has("kitchen");
-/** Does the room read as a garage (or a carport / parking space)? */
-export const isGarage = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
-  roomUses(room).has("garage");
-/** Does the room read as circulation (hall) or an entry/foyer? */
-export const isCirculation = (room: { label?: string; id: string; uses?: UseKind[] }): boolean => {
-  const u = roomUses(room);
-  return u.has("hall") || u.has("circulation") || u.has("entry");
-};
-
-/** Do two room rectangles share an edge (touch) within tolerance? A shared corner
- *  alone does not count — the perpendicular overlap must be positive.
- *
- *  With a polygon room on either side the same question is asked of the two RINGS
- *  ({@link ringsAdjacent}): a shared boundary run of positive length, with the two
- *  edges no more than `tol` apart (a partition thickness). Two rectangles keep the
- *  closed-form test below, exactly as before. */
-export function roomsAdjacent(a: RoomBox, b: RoomBox, tol: number): boolean {
-  if (a.poly || b.poly) return ringsAdjacent(roomRing(a), roomRing(b), tol);
-  const vTouch = Math.abs(a.x + a.w - b.x) <= tol || Math.abs(b.x + b.w - a.x) <= tol;
-  if (vTouch && overlap1d(a.y, a.y + a.h, b.y, b.y + b.h) > 0) return true;
-  const hTouch = Math.abs(a.y + a.h - b.y) <= tol || Math.abs(b.y + b.h - a.y) <= tol;
-  if (hTouch && overlap1d(a.x, a.x + a.w, b.x, b.x + b.w) > 0) return true;
-  return false;
-}
 
 /** Does point `p` lie on the perimeter of a room (within tolerance)? A polygon room
  *  is measured against its own edges; a rectangle keeps the historical test. This is
