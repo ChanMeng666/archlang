@@ -117,7 +117,7 @@ export const opening: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): ROpening {
     const n = node as OpeningNode;
-    noteIdUse(n.wall, n, "wall");
+    noteIdUse("wall", n.wall, n, "wall");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Opening "${id}"`, "an opening's width", n.width, wv, n.span);

@@ -29,7 +29,7 @@ import { eachStatement } from "./cursor.js";
 import { resolveParsed } from "./analyze.js";
 import { resolveAllUnmemoised } from "./ir.js";
 import { NULL_WORLD } from "./world.js";
-import { collectIdScopes, idSpanOf } from "./id-spans.js";
+import { collectIdScopes, idSpanOf, type IdScope } from "./id-spans.js";
 
 /** The kinds whose ids this card renames; every other element's id is refused. */
 const RENAMED_KINDS: readonly string[] = ["room", "wall"];
@@ -50,6 +50,8 @@ export interface IdSymbol {
 
 interface IdIndex {
   plan: PlanNode;
+  /** Every category a resolved wall carries: a reference may name a wall by it (`on exterior`). */
+  categories: Set<string>;
   symbols: IdSymbol[];
   diagnostics: Diagnostic[];
 }
@@ -89,6 +91,20 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   const { value, scopes } = collectIdScopes(() =>
     resolveParsed(source, parsed, registry, NULL_WORLD, resolveAllUnmemoised),
   );
+  // The two categories `walls from rooms` gives the walls it derives, then every authored one.
+  const categories = new Set<string>(["exterior", "partition"]);
+  for (const ir of value.levels.length > 0 ? value.levels.map((l) => l.ir) : value.ir ? [value.ir] : [])
+    for (const e of ir.elements) if (e.kind === "wall") categories.add(e.category);
+  return { plan, symbols: symbolsOf(source, scopes), diagnostics: value.diagnostics, categories };
+}
+
+/**
+ * The symbols of `source` from what its resolution's groups declared and looked up: each use is
+ * tied to the declaration its group's name for it resolves to, and narrowed to the id's own bytes.
+ * A use that cannot be edited blocks its symbol. Exported for the tests that feed it groups no
+ * plan of the built-in language produces (a use in an imported file, a lookup with no span).
+ */
+export function symbolsOf(source: string, scopes: readonly IdScope[]): IdSymbol[] {
   const symbols = new Map<string, IdSymbol>();
   /** Which declaration each use span names: one, or the rename of both is refused. */
   const owner = new Map<string, IdSymbol>();
@@ -112,7 +128,7 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
     }
     for (const u of scope.uses) {
       const d = scope.decls.get(u.ref);
-      if (!d?.span || !RENAMED_KINDS.includes(d.kind)) continue;
+      if (!d?.span || !RENAMED_KINDS.includes(d.kind) || (u.kind !== "" && u.kind !== d.kind)) continue;
       const s = symbols.get(key(d.span))!;
       if (u.file !== undefined) {
         block(s, `"${d.local}" is referenced from the imported file "${u.file}"`);
@@ -147,7 +163,7 @@ function buildIndex(source: string, registry: Registry): IdIndex | undefined {
   }
   const list = [...symbols.values()].sort((a, b) => a.decl.start - b.decl.start);
   for (const s of list) s.uses.sort((a, b) => a.start - b.start);
-  return { plan, symbols: list, diagnostics: value.diagnostics };
+  return list;
 }
 
 const inside = (s: Span, off: number): boolean => off >= s.start && off <= s.end;
@@ -181,7 +197,11 @@ function otherIdAt(plan: PlanNode, offset: number): Statement | undefined {
 }
 
 const errorsOf = (ds: readonly Diagnostic[]): Diagnostic[] => ds.filter((d) => d.severity === "error");
-const codesOf = (ds: readonly Diagnostic[]): string => ds.map((d) => `${d.severity}:${d.code ?? ""}`).sort().join(" ");
+const codesOf = (ds: readonly Diagnostic[]): string =>
+  ds
+    .map((d) => `${d.severity}:${d.code ?? ""}`)
+    .sort()
+    .join(" ");
 
 /** The index as one string, each position moved by `move`, so two texts' indexes can be compared. */
 function shape(symbols: readonly IdSymbol[], move: (s: Span) => Span, rename?: (s: IdSymbol) => string): string {
@@ -226,14 +246,12 @@ export function renameId(
     };
   if (target.blocked !== undefined) return { refused: target.blocked };
   if (target.siblings.has(newName)) return { refused: `"${newName}" is already declared in the same scope` };
-  // A wall is also named by its category (`on exterior`): an id that is a category, before or
+  // A wall is also named by its category (`on exterior`): a wall id that is a category, before or
   // after, would change which walls such a reference names without any error.
-  let category = false;
-  eachStatement(index.plan, (s) => {
-    const c = s.kind === "wall" ? s.category : undefined;
-    if (c === old || c === newName) category = true;
-  });
-  if (category) return { refused: `"${old}" or "${newName}" is also a wall category here, which a reference may mean` };
+  if (target.kind === "wall" && (index.categories.has(old) || index.categories.has(newName)))
+    return {
+      refused: `"${index.categories.has(old) ? old : newName}" is also a wall category here, and a reference may mean either`,
+    };
 
   const spans = [target.decl, ...target.uses].sort((a, b) => a.start - b.start);
   const edits: FixEdit[] = spans.map((span) => ({ span, newText: newName }));

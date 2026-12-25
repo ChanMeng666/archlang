@@ -103,7 +103,7 @@ export function resolveWallRelation(
  */
 function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRoom | undefined {
   chargeSteps(1);
-  noteIdUse(room.id, room.span);
+  noteIdUse("room", room.id, room.span);
   const table = ctx.datums?.table;
   const lines = table?.rooms.get(room.id);
   if (lines) return { id: room.id, rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom } };

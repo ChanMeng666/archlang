@@ -605,6 +605,7 @@ export {
   completion,
   definition,
   rename,
+  renameOutcome,
   signatureHelp,
   codeActions,
   refactorActions,
@@ -618,6 +619,7 @@ export type {
   SignatureResult,
   CodeAction,
   RefactorAction,
+  RenameOutcome,
 } from "./lsp.js";
 // Topology suggestions: advisory, never-applied `.arch` statements that
 // would resolve a room-unreachable / bedroom-no-window fault (`arch suggest`).

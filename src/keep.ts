@@ -29,7 +29,7 @@
  * faces; the ids and datums as written go in `hints[0]`.
  */
 
-import { noteIdUse } from "./id-spans.js";
+import { noteIdUse, notingIds } from "./id-spans.js";
 import type { KeepGrade, KeepNode, KeepRef, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
@@ -1021,7 +1021,11 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
     const node = rec.node;
     stepSite(node.span);
     // The language service's reference index (RM9.53): a no-op in every compile.
-    for (const r of refsOf(node)) noteIdUse(r.t === "room" ? r.room : r.t === "el" ? r.id : undefined, r.span);
+    if (notingIds())
+      for (const r of refsOf(node)) {
+        if (r.t === "room") noteIdUse("room", r.room, r.span);
+        else if (r.t === "el") noteIdUse("", r.id, r.span);
+      }
     // A keep naming an element the error value took (AF3) is not measured, and says nothing:
     // that element's own report is the one report, and it has no line to read.
     if (gone.length > 0 && namesGone(node, gone)) continue;

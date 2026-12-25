@@ -2,6 +2,12 @@
  * The byte span of an element statement's `id=<name>` name, and of the one word a did-you-mean
  * fix rewrites (AF2), kept beside the AST. A leaf: the parser records spans here and the resolver
  * reads them, so reading one never loads the parser.
+ *
+ * Also the reference index of element ids (RM9.53): the span of each reference a statement holds
+ * as a bare word, and the sink the resolver's lookup sites note into while the language service
+ * collects ({@link collectIdScopes}). Step meter: charges nothing. Outside a collection a note is
+ * one comparison and allocates nothing; inside one it is a push per lookup the resolver already
+ * charged, and no `compile()` collects.
  */
 
 import type { Span } from "./diagnostics.js";
@@ -62,7 +68,8 @@ let pending: Record<string, Span> | undefined;
 
 /** The statement being parsed wrote the reference its `field` holds at `at` (a token). */
 export function pendRefSpan(field: string, at: Span): void {
-  (pending ??= {})[field] = { start: at.start, end: at.end };
+  pending ??= {};
+  pending[field] = { start: at.start, end: at.end };
 }
 
 /** A statement starts parsing: set aside the spans of the one around it, to hand back at its end. */
@@ -97,6 +104,8 @@ export interface IdDecl {
 
 /** One successful lookup of an element by id: the name looked up, and the bytes that wrote it. */
 export interface IdUse {
+  /** The kind the lookup reads (`swing into` a room, `on` a wall); `""` when it reads any element. */
+  kind: "room" | "wall" | "";
   ref: string;
   /** The reference as written; it may hold more than the id (`hall.top`, `facing hall`). Absent
    *  when the lookup site knows no span: a rename of what it names is then refused. */
@@ -131,6 +140,9 @@ export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[] }
   }
 }
 
+/** Is a resolution's reference index being collected? For a site whose note would cost a walk. */
+export const notingIds = (): boolean => scopes !== undefined;
+
 /** A group starts resolving: its lookups are noted against the ids `decls` lists. No-op unless collecting. */
 export function openIdScope(decls: () => ReadonlyMap<string, IdDecl>, file: () => string | undefined): void {
   if (!scopes) return;
@@ -144,12 +156,17 @@ export function closeIdScope(): void {
 }
 
 /**
- * Note that `ref` was looked up as an element id and found. `at` is the span that wrote it, or
+ * Note that `ref` was looked up as the id of an element of `kind` (`""`: of any kind). `at` is the span that wrote it, or
  * the object the parser recorded one for (with `field`, a {@link refSpanOf} span; without, a
  * {@link wordSpanOf} one). A lookup with no span is noted without one, so a rename of what it names
  * is refused rather than half done (`src/lsp-ids.ts`).
  */
-export function noteIdUse(ref: string | undefined, at: Span | object | undefined, field?: string): void {
+export function noteIdUse(
+  kind: "room" | "wall" | "",
+  ref: string | undefined,
+  at: Span | object | undefined,
+  field?: string,
+): void {
   if (!scopes || !fileNow || ref === undefined) return;
   const span =
     at === undefined
@@ -160,5 +177,10 @@ export function noteIdUse(ref: string | undefined, at: Span | object | undefined
           ? (at as Span)
           : wordSpanOf(at);
   const file = fileNow();
-  scopes[scopes.length - 1]!.uses.push({ ref, ...(span ? { span } : {}), ...(file === undefined ? {} : { file }) });
+  scopes[scopes.length - 1]!.uses.push({
+    kind,
+    ref,
+    ...(span ? { span } : {}),
+    ...(file === undefined ? {} : { file }),
+  });
 }

@@ -575,7 +575,7 @@ function boardsAngleThrough(angle: number, t: TransformCtx): number {
 function relConstraint(rel: NonNullable<RoomNode["rel"]>, gap: number, span: Span | undefined): RelConstraint {
   const out: RelConstraint = { dir: rel.dir, ref: rel.ref, align: rel.align, gap, span };
   const refSpan = wordSpanOf(rel);
-  noteIdUse(rel.ref, refSpan);
+  noteIdUse("room", rel.ref, refSpan);
   if (refSpan) recordWordSpan(out, refSpan);
   return out;
 }

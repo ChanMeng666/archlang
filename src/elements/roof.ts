@@ -230,7 +230,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
 function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   if (n.wall !== undefined) {
-    noteIdUse(n.wall, n, "wall");
+    noteIdUse("wall", n.wall, n, "wall");
     const named = ctx.walls.find((w) => w.id === n.wall);
     if (!named) {
       ctx.diag({

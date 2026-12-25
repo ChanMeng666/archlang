@@ -436,7 +436,7 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  * refused adds none: the plan already says why, as it does in `walls from rooms`.
  */
 function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
-  noteIdUse(room.id, room.span);
+  noteIdUse("room", room.id, room.span);
   const ring = ctx.datums?.table.rings.get(room.id);
   if (ring === null) return undefined;
   if (ring !== undefined) return { ring };

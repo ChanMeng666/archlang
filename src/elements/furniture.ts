@@ -28,7 +28,7 @@ import { pointInPolygon } from "../geometry/polygon.js";
 import { familyHobPlate, familySeats, FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
 import { noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
-import { noteIdUse, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
@@ -341,9 +341,14 @@ export const furniture: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RFurniture {
     const n = node as FurnitureNode;
-    noteIdUse(n.room, n, "room");
-    noteIdUse(n.against?.wall, n.against?.wallSpan);
-    noteIdUse(n.facing?.target, n, "facing");
+    noteIdUse("room", n.room, n, "room");
+    noteIdUse("wall", n.against?.wall, n.against?.wallSpan);
+    noteIdUse("", n.facing?.target, n, "facing");
+    // `against r.top offset r.cx`: the edge is read through the clause's span, which may write the
+    // room again, so the edge's own name is noted here.
+    const backed = notingIds() ? n.againstEdge?.edge : undefined;
+    if (backed !== undefined)
+      noteIdUse("room", backed.slice(0, Math.max(0, backed.lastIndexOf("."))), n, "againstEdge");
     const id = ctx.id;
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement

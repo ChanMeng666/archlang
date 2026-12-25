@@ -617,11 +617,11 @@ export function resolveOpeningLead(
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;
   const attach = n.attach;
   if (!attach) return undefined;
-  noteIdUse(attach.wall, attach.wallSpan);
+  noteIdUse("wall", attach.wall, attach.wallSpan);
   if (isEdgeName(attach.wall) && ctx.datums) {
     const isWall = ctx.walls.some((w) => w.id === attach.wall || w.category === attach.wall);
     const room = attach.wall.slice(0, attach.wall.lastIndexOf("."));
-    noteIdUse(room, attach.wallSpan);
+    noteIdUse("room", room, attach.wallSpan);
     const isRoom = ctx.datums.table.rooms.has(room) || ctx.datums.table.refused.has(room);
     if (isWall && isRoom) {
       ctx.diag({

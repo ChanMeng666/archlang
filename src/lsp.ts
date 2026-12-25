@@ -9,7 +9,9 @@
  * It is built on `parse()` + `lex()` (both memoized), the AST cursor
  * ({@link import("./cursor.js")}), the registry's parameter schemas (`src/element-docs.ts`), and a
  * lexical-scope walk that mirrors `ir.ts`. Hover, completion, go-to-definition,
- * rename, and signature help are all derived from the same symbol model.
+ * rename, and signature help are all derived from the same symbol model. A room's or a wall's id
+ * is the exception (RM9.53): its definition and rename come from the resolver's reference index
+ * (`src/lsp-ids.ts`), so those two requests resolve the plan when the word could be an id.
  */
 
 import type { PlanNode, Statement } from "./ast.js";

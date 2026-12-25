@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
+Totals: 768 exports (254 values, 514 types), 479 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -944,6 +944,12 @@ Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
 | `checkLocks` | value | none |
 | `parseLockList` | value | `src/cli`, `test` |
 
+## `src/lsp-ids.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `RenameOutcome` | type | none |
+
 ## `src/lsp.ts`
 
 | Export | Kind | In-repo consumers |
@@ -962,6 +968,7 @@ Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
 | `hover` | value | `editors`, `test` |
 | `refactorActions` | value | `editors`, `test` |
 | `rename` | value | `editors`, `test` |
+| `renameOutcome` | value | `test` |
 | `signatureHelp` | value | `editors`, `test` |
 
 ## `src/manifest.ts`

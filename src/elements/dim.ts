@@ -441,7 +441,7 @@ export const dim: ElementDef = {
  */
 function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
   const c = n.curve!;
-  noteIdUse(c.ref, n, "curve");
+  noteIdUse(c.what === "diameter" ? "room" : "wall", c.ref, n, "curve");
   const err = (message: string): null => {
     ctx.diag({
       severity: "error",

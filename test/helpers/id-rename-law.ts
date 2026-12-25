@@ -103,7 +103,9 @@ export function renameLaw(api: CompilerApi & RenameApi, src: string): RenameLawR
     if (a !== b) {
       let at = 0;
       while (at < a.length && a[at] === b[at]) at++;
-      failures.push(`${label(k)} differs at ${at}: …${b.slice(Math.max(0, at - 60), at + 60)}… became …${a.slice(Math.max(0, at - 60), at + 60)}…`);
+      failures.push(
+        `${label(k)} differs at ${at}: …${b.slice(Math.max(0, at - 60), at + 60)}… became …${a.slice(Math.max(0, at - 60), at + 60)}…`,
+      );
     }
   }
   // Back again, in the same order: the text must be the original, byte for byte.
@@ -112,7 +114,9 @@ export function renameLaw(api: CompilerApi & RenameApi, src: string): RenameLawR
     const s = api.idSymbols(undo)[i];
     const out = s ? api.renameOutcome(undo, s.decl.start, names[i]![1]) : null;
     if (!out || !("edits" in out)) {
-      failures.push(`renaming "${names[i]![0]}" back to "${names[i]![1]}" refused: ${out ? out.refused : "not a name"}`);
+      failures.push(
+        `renaming "${names[i]![0]}" back to "${names[i]![1]}" refused: ${out ? out.refused : "not a name"}`,
+      );
       return { renamed: names.length, exact, failures };
     }
     undo = applyEdits(undo, out.edits);

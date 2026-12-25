@@ -561,8 +561,8 @@ export const door: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RDoor {
     const n = node as DoorNode;
-    noteIdUse(n.wall, n, "wall");
-    noteIdUse(n.swingInto, n, "swingInto");
+    noteIdUse("wall", n.wall, n, "wall");
+    noteIdUse("room", n.swingInto, n, "swingInto");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Door "${id}"`, "a door's width", n.width, wv, n.span);

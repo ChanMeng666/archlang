@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Go to definition and rename work on room and wall ids (card RM9.53). `definition()` goes from a reference (`swing into hall`, `hall.top`, `on w1`, `between a and b`, `west.main`, a `keep` target) to the `id=` name, and `rename()` rewrites that name with every reference that resolves to it. Each scope is its own: a level's `hall` leaves another level's `hall` alone, and a component's `main` is renamed in `west.main` where the component is placed. Labels, titles, notes and comments are never edited. The new `renameOutcome()` returns the edits or the reason none is offered: the plan has an error or an `import`, the new name is already declared in that scope, a wall's name is also a wall category, or the id is another kind of element's (those stay out of scope). `rename()` returns `null` in each of those cases, as it does for any name it cannot rename. Both functions now resolve the plan when the word under the cursor could be an id; a `let`, a parameter, a loop variable and a component are renamed as before.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

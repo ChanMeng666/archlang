@@ -341,7 +341,7 @@ export function tableReader(table: DatumTable, opts: TableReaderOpts): DatumRead
     if (label !== undefined) return readAxis(scope, label, name, span, onError);
     const d = splitDatum(name);
     if (d === undefined) return nearAxis(scope, name, span, onError);
-    noteIdUse(d.room, span);
+    noteIdUse("room", d.room, span);
     const refuse = ({ code, message }: { code: string; message: string }, hint?: string): Value => {
       const out: Diagnostic = {
         severity: "error",

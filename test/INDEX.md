@@ -366,6 +366,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
 - `test/id-deltas.test.ts` — Automatic id handoff across insertion, deletion, reorder and ambiguous edits. Imports `src/analyze.ts`, `src/analyze/depends.ts`, `src/id-deltas.ts`, `src/impact.ts`, `src/world.ts`, `test/helpers/id-handoff.ts`, `test/tables/id-deltas.ts`.
 - `test/id-registry.test.ts` — Every id prefix in use is registered in `docs/agents/ids.md` (card, backlog item, ruling, finding), every registered prefix is still in use, and every home path exists. Imports `test/helpers/id-registry.ts`.
+- `test/id-rename-law.test.ts` — RM9.53: the rename law over the shipped examples (design `docs/plans/product-roadmap/design/rm9.53-id-navigation.md` §4). Imports `src/index.ts`, `src/lsp-ids.ts`, `test/helpers/corpus.ts`, `test/helpers/event-loop.ts`, `test/helpers/id-rename-law.ts`.
 - `test/ignore-generators.test.ts` — The root `.ignore` hides every whole-file generated artifact from search, and none of its lines is dead.
 - `test/impact-byte-identity.test.ts` — Automatic id reporting preserves impact bytes across unchanged ids. Imports `test/helpers/impact-digest.ts`.
 - `test/impact-chain-work.test.ts` — RM9.458 (4): a long row of rooms, each `right-of` the last, cost `impact` and `edit` more than the hosted server's CPU allowance and answered 4.6 MB. Imports `src/compile-uncached.ts`, `src/impact.ts`, `src/index.ts`, `src/scene-memo.ts`.
@@ -501,6 +502,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lsp-codeactions.test.ts` — codeActions. Imports `src/lsp.ts`.
 - `test/lsp-diagnostics.test.ts` — LSP diagnostics mapping. Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/lsp-features.test.ts` — T5.3 — full LSP feature core (pure functions over source + offset). Imports `src/elements/fixtures-glyphs.ts`, `src/fixtures-catalog.ts`, `src/index.ts`.
+- `test/lsp-id-rename.test.ts` — RM9.53 step 3: go to definition and rename for room and wall ids, through the resolver's reference index (`src/lsp-ids.ts`). Imports `src/id-spans.ts`, `src/index.ts`, `src/lsp-ids.ts`.
 - `test/lsp-ref-completion.test.ts` — RM9.53 step 2 — completion offers this file's room and wall ids where a reference goes. Imports `src/index.ts`.
 - `test/main-entrance.test.ts` — PS0.10 — the main entrance. Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`.
 - `test/main-red.test.ts` — scripts/main-red.mjs and .claude/hooks/red-main-gate.mjs: no agent merge on a red `main` unless declared the fix. Imports `test/helpers/tmp.ts`.
@@ -865,6 +867,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/id-handoff.ts` — imports `src/analyze.ts`, `src/index.ts`, `test/tables/id-deltas.ts`.
+- `test/helpers/id-rename-law.ts` — imports `test/helpers/byte-identity-payload.ts`.
 - `test/helpers/impact-coverage.ts` — imports `src/impact-coverage.ts`.
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
