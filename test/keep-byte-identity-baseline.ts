@@ -1894,7 +1894,9 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/1-apartment.arch",
-    "54ed62e165e6f35c52265f5bf2cc7aeedf4d80d2beab18f71e7d003692296e02",
+    // RM9.138: the balcony keeps no rail along its wall. Grid 100 draws the 250 wall 300 thick and the
+    // balcony 200 off its centreline, which is on the face with half a grid step. Same steps (was 54ed62e1).
+    "f0c4fe8c6d7c23ab069e24a91527683ef2c0a532989844c74040b5d10266fab9",
     2148,
   ],
   [
