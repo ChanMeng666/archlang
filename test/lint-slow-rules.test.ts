@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { drawnEnds, endsOfWall, inDrawnWall } from "../src/analyze/open-shell.js";
-import { resolvePlan } from "../src/analyze.js";
+import { type RoomBox, resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { distPointToWallSegment } from "../src/geometry.js";
 import { RING_READS_PER_STEP } from "../src/geometry/polygon.js";
@@ -182,32 +182,34 @@ describe("W_FLOOR_UNASSIGNED reads a storey's openings and rooms once", () => {
 });
 
 describe("W_ANNOTATION_OVERLAP names a door once", () => {
-  /** `labels` rooms with a label pinned in the swings of `doors` doors, and `rooms` more. */
-  const swings = (labels: number, doors: number, rooms: number): LintContext => {
+  /** How many times the rule walked the storey's rooms for `labels` rooms, each lettered in the swings of 30 doors. */
+  const walks = (labels: number): number => {
     const { ir } = resolvePlan(
-      plan(`for i in 0..${rooms} { room at (i*9,1000) size 220x220 label "" }
-      for h in 0..${labels} { room at (0,-9000-h*10) size 9000x9200 label "H{h}" at (4500,-400) }
+      plan(`for h in 0..${labels} { room at (0,-4000-h*10) size 9000x8200 label "H{h}" at (4500,-400) }
       wall partition thickness 100 { (0,0) (9000,0) }
-      for d in 0..${doors} { door at (4100+d,0) width 900 hinge left swing in }`),
+      for d in 0..30 { door at (4100+d,0) width 900 hinge left swing out }`),
     );
-    return buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES);
+    const ctx = buildLintContext(ir!, DEFAULT_RULESET, LINT_RULES);
+    let n = 0;
+    class Counted extends Map<string, RoomBox> {
+      override [Symbol.iterator]() {
+        n++;
+        return super[Symbol.iterator]();
+      }
+    }
+    ctx.roomRects = new Counted(ctx.roomRects);
+    n = 0;
+    const found = annotationOverlap.check(ctx);
+    expect(found).toHaveLength(labels);
+    for (const d of found)
+      expect(d.message).toContain("printed over the swing of the door on the partition wall at y 0");
+    return n;
   };
 
   it("however many labels stand in its swing", () => {
-    const ctx = swings(20, 30, 0);
-    let named = 0;
-    const { nameOf } = ctx;
-    ctx.nameOf = (r, noun) => {
-      named++;
-      return nameOf(r, noun);
-    };
-    const found = annotationOverlap.check(ctx);
-    // Every label reports the doors it is over, in the plan's own order.
-    expect(found).toHaveLength(20);
-    const swingsSaid = found.map((d) => (d.message.match(/the swing of/g) ?? []).length);
-    expect(Math.min(...swingsSaid)).toBeGreaterThan(20);
-    // Two rooms a door; before, two rooms for each door of each label.
-    expect(named).toBeLessThanOrEqual(2 * 30 + 20);
+    const few = walks(4);
+    expect(few).toBeGreaterThanOrEqual(30);
+    expect(walks(20)).toBe(few);
   });
 });
 
