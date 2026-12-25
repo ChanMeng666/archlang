@@ -291,7 +291,8 @@ table literal. Record the measured tree and the patch in the baseline's header.
   default 5 s was passed there first on `main`. Read each plan once when several laws walk them. No guard reads the
   source for this, since a walk that only reads names is fast and would be named too: `check:quick` measures instead, and
   fails a changed test file whose test takes over 1.5 s with no limit of its own (write `{ timeout: 60_000 }`). The nightly's
-  Windows and coverage jobs list the tests at 70 % or more of their own limit in the job summary; they fail nothing.
+  Windows and coverage jobs list the tests at 70 % or more of their own limit in the job summary, and the Windows one
+  those on the default limit past 2.5 s; they fail nothing.
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
 - `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red
