@@ -70,8 +70,8 @@ npx archlang3d check plan.glb --json
 
 `build` runs its checks before it writes, and writes nothing when one fails. They hold the GLB to the
 plan: its nodes are the ones built from the plan, each named for its element (`wall:<id>`, `door:<id>`,
-a part as `door:<id>:casing`; a `:`, `/`, `%` or space of the id as `%3A` and so on, the id itself in the facts),
-under a `level:L<n>` node, with its facts in `extras.archlang`), the shells are closed, and Khronos
+a part as `door:<id>:casing`) under a `level:L<n>` node, with its facts in `extras.archlang`. A `:`, `/`, `%` or space
+of the id is `%3A` and so on in the name, and as written in the facts. The shells are closed, and Khronos
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
 To export one storey, count from the lowest as in `view`. For a cellar at `level -1` and a

@@ -9,12 +9,14 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, timeline, validateScene3D } from "../src/index.js";
 import { checkNaming, openEdges, readGlbNodes, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { takesWallLines, wallOutline, withFaces } from "../src/replay/wall-lines.js";
 import { MAX_UNION_EDGES, PARTIAL_ROOF } from "../src/mesh/build.js";
 import { prism } from "../src/mesh/extrude.js";
+import { BESIDE_PARTIAL_ROOF } from "../src/mesh/roof-beside.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { SolidSink } from "../src/mesh/solids.js";
 import { WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
@@ -505,12 +507,12 @@ describe("a long outline beside a pitched roof (card RM9.280)", () => {
   const SQUARE = `height 2600
     wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,20000) (0,20000) close }
     roof polygon (0,21000) (3000,21000) (3000,23000) (0,23000) rise up pitch 30 eaves 2600`;
-  /** `k` strips `w` wide each way over the square. */
-  const weave = (k: number, w: number): string =>
+  /** `k` strips `w` wide each way over the square, or over its first `l` mm each way. */
+  const weave = (k: number, w: number, l = 20000): string =>
     Array.from({ length: k }, (_, i) => {
-      const [a, b] = [Math.round((i * 20000) / k) + 20, Math.round((i * 20000) / k) + 20 + w];
-      return `roof polygon (${a},0) (${b},0) (${b},20000) (${a},20000)
-        roof polygon (0,${a}) (20000,${a}) (20000,${b}) (0,${b})`;
+      const [a, b] = [Math.round((i * l) / k) + 20, Math.round((i * l) / k) + 20 + w];
+      return `roof polygon (${a},0) (${b},0) (${b},${l}) (${a},${l})
+        roof polygon (0,${a}) (${l},${a}) (${l},${b}) (0,${b})`;
     }).join("\n");
 
   it("a house with no room keeps its flat roof where outlines that cross or lie on one another add up to over half", () => {
@@ -523,13 +525,32 @@ describe("a long outline beside a pitched roof (card RM9.280)", () => {
     expect(laid(built(`plan "Twice" { units mm ${SQUARE}\n${twice} }`).mesh)).toEqual(["wall footprint"]);
   }, 30_000);
 
-  it("says so where the cut costs more than the allowance", () => {
+  const untold = (m: Mesh3D) => rules(m, "roof-cover-unresolved").map((a) => [a.id, a.field, a.value]);
+
+  it("says so where the cut costs more than the allowance, and a bare room keeps its flat roof all the same", () => {
+    const spent = [["L1", "footprint_beside", { reason: "exceeds the geometry budget" }]];
     const m = built(`plan "Weave" { units mm ${SQUARE}\n${weave(150, 36)} }`).mesh;
-    expect(rules(m, "roof-cover-unresolved").map((a) => [a.id, a.field, a.value])).toEqual([
-      ["L1", "footprint_beside", { reason: "exceeds the geometry budget" }],
-    ]);
+    expect(untold(m)).toEqual(spent);
     expect(laid(m)).toEqual([]);
+    // The strips end at 16 m, short of the one room.
+    const room = "room id=bare at (16500,16500) size 3400x3400";
+    const beside = built(`plan "Weave" { units mm ${SQUARE}\n${room}\n${weave(150, 70, 16000)} }`).mesh;
+    expect(untold(beside)).toEqual(spent);
+    expect(laid(beside)).toEqual([BESIDE_PARTIAL_ROOF]);
   }, 30_000);
+
+  it("says so where a cut does not resolve", () => {
+    const src = `plan "Weave" { units mm ${SQUARE}\n${weave(33, 160)} }`;
+    expect(untold(built(src).mesh)).toEqual([]);
+    const cut = vi.spyOn(SlabCuts.prototype, "cut").mockReturnValue(null);
+    try {
+      const m = built(src).mesh;
+      expect(untold(m)).toEqual([["L1", "footprint_beside", { reason: "a cut does not resolve" }]]);
+      expect(laid(m)).toEqual([]);
+    } finally {
+      cut.mockRestore();
+    }
+  });
 });
 
 it("an opening whose lintel told no cell stops under the roof all the same (card RM9.345)", () => {

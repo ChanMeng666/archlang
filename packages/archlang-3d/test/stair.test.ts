@@ -629,14 +629,15 @@ describe("the balustrade (card RM8.6)", () => {
       expect(stubs.filter(lowers), String(len2)).toEqual([]);
       // Flight 2, high over flight 1, has its balustrade there from its second tread to its head, and nothing more
       // (card RM9.559): one handrail, a baluster a tread and the one newel, which holds the handrail's end.
+      // No void is drawn here: a newel where the rail begins would stand in the slab above, so there is none (RM8.6c).
       const upper = stubs.filter((b) => !lowers(b));
       const plan = upper.map(([x0, , z0, x1, , z1]) => [x1 - x0, z1 - z0]);
       const handrail = upper.filter((_, k) => plan[k]?.[0] === 50_000 && (plan[k]?.[1] as number) > 1_000_000);
       const newel = upper.filter((_, k) => plan[k]?.[0] === 60_000 && plan[k]?.[1] === 60_000);
       const balusters = upper.filter((_, k) => plan[k]?.[0] === 30_000 && plan[k]?.[1] === 30_000);
       expect([handrail.length, balusters.length, newel.length, upper.length], String(len2)).toEqual([1, 6, 1, 8]);
-      const [[, , , , top, end]] = handrail as [number[]];
-      const [[, , n0, , post, n1]] = newel as [number[]];
+      const [, , , , top, end] = handrail[0] as number[];
+      const [, , n0, , post, n1] = newel[0] as number[];
       expect(end as number).toBeGreaterThan(n0 as number);
       expect(end as number).toBeLessThan(n1 as number);
       expect((n0 as number) <= (1_500 + len2) * MM && (n1 as number) >= (1_500 + len2 - 1) * MM, String(len2)).toBe(
@@ -701,11 +702,11 @@ describe("the balustrade (card RM8.6)", () => {
 
   it("where a short stretch has room for one newel alone, no rail runs past it (card RM8.6c)", () => {
     // Flight 1's right-hand edge is bare past the shorter second flight, over 85 mm: the newel at the flight's
-    // foot stands there, and 100 mm have a rail and a newel at either end.
+    // foot stands there, and 100 mm have a rail and a newel at either end. Flight 2's own, past x 1500, are not read.
     const between = (len2: number) =>
       (buildMesh(adapted(dogleg(len2)).scene).nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells
         .map((sh) => extent([sh]))
-        .filter(([x0, , y0, x1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && y0 > 3_000_000)
+        .filter(([x0, , y0, x1]) => x0 >= 1_400_000 && x0 + x1 < 3_000_000 && y0 > 3_000_000)
         .map(([, , y0, , , y1]) => [y0, y1]);
     expect(between(1915)).toEqual([[3_470_000, 3_530_000]]);
     expect(between(1900)).toEqual([

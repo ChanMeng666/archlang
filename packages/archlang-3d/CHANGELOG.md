@@ -22,7 +22,8 @@
 - A window centred on the line between two rooms, or one wall thickness from the edge of a room, has its sill and its
   board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
 - A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over or
-  where the upper flight of a dog-leg begins its inner one, ends on a newel (card RM8.6c). Where a stretch has room for one newel alone, no rail runs past it.
+  where the upper flight of a dog-leg begins its inner one, ends on a newel (card RM8.6c).
+  Where a stretch has room for one newel alone, no rail runs past it.
 - A flat roof outline of many points beside a pitched roof no longer slows the build: the whole mesh of a house under
   an outline of 800 points took 6 s and now takes 0.1 s (card RM9.280). Where so many edges cannot be read, the list of
   assumptions says so (`roof-cover-unresolved`), and no flat roof is assumed for the house as a whole.
