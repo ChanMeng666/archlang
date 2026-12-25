@@ -15,6 +15,8 @@
 - `archlang3d build --storey` and `view --storey` refuse a number too large to be exact as bad usage. A very long one
   was read as `Infinity`. The manifest's `--out` now also gives the default name under `--storey <n>`,
   `.storey-<n>.glb` (card RM9.433).
+- A door, window or opening written a little beside its wall's line is built in the middle of its hole, which the
+  core now cuts on the wall's line (card RM8.8d). Its `centre`, `jambs` and `leaves` in Scene3D lie there too.
 
 ## [0.14.0] - 2026-12-25
 

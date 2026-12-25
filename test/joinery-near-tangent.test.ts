@@ -151,6 +151,28 @@ const FAMILIES: Record<string, (r: Random) => WallSpec[]> = {
       curve(P(X - radius + off(), Y), P(X + radius + off(), Y), r.pick(THICKNESS), radius * 1.01, "cw"),
     ];
   },
+  // Card RM8.1e: corners too far apart for the interner to fuse, faces near enough for it to.
+  "an L whose second leg starts 0.015 to 0.022 mm off the first's end": (r) => {
+    const apart = 0.015 + 0.007 * r.num();
+    const slip = (r.num() - 0.5) * 0.02;
+    const run = Math.sqrt(apart * apart - slip * slip) * r.pick([1, -1]);
+    // Mostly along one leg, so one pair of faces is within the fusing distance; or any way at all.
+    const any = r.num() * 2 * Math.PI;
+    const [dx, dy] = r.pick([
+      [run, slip],
+      [slip, run],
+      [apart * Math.cos(any), apart * Math.sin(any)],
+    ] as const);
+    const turn = r.pick([Math.PI / 2, -Math.PI / 2, 0.2 + 2.6 * r.num()]);
+    const leg = 1000 + r.num() * 2000;
+    const first = r.pick(THICKNESS);
+    // Not through `P`: at a coarser step the offset under test would round away.
+    const a = { x: X + dx, y: Y + dy };
+    return [
+      straight({ x: X - 1500, y: Y }, { x: X, y: Y }, first),
+      straight(a, { x: a.x + leg * Math.cos(turn), y: a.y + leg * Math.sin(turn) }, r.pick([first, r.pick(THICKNESS)])),
+    ];
+  },
   "a large curve tangent to a long wall": (r) => {
     const radius = 5000 + r.num() * 40000;
     return [
@@ -165,6 +187,9 @@ const FAMILIES: Record<string, (r: Random) => WallSpec[]> = {
     ];
   },
 };
+
+/** The families whose offset is finer than the coarser steps: always written to 0.001 mm. */
+const FINE = new Set(["an L whose second leg starts 0.015 to 0.022 mm off the first's end"]);
 
 const turned = (specs: readonly WallSpec[], th: number): WallSpec[] =>
   specs.map((s) => ({
@@ -191,7 +216,7 @@ describe("a wall running almost along another boundary", () => {
       const r = scatter(20261223);
       let clear = 0;
       for (let n = 0; n < CASES; n++) {
-        grid = [1000, 1000, 100, 10, 1][n % 5]!;
+        grid = FINE.has(name) ? 1000 : [1000, 1000, 100, 10, 1][n % 5]!;
         const flat = make(r);
         const specs = n % 3 === 0 ? flat : turned(flat, n % 3 === 1 ? Math.PI / 2 : r.num() * 2 * Math.PI);
         // Two groups and two faces, so the fills and a split's fills are chained for themselves.

@@ -38,6 +38,34 @@ describe("hostInfoForWalls — equivalence with the original two functions", () 
     );
   });
 
+  it("holds a point to the reach of its nearest wall, not of a thicker one further off", () => {
+    const run = (id: string, thickness: number, y: number): WallLike => ({
+      id,
+      category: "ext",
+      thickness,
+      points: [
+        { x: 0, y },
+        { x: 5000, y },
+      ],
+      closed: false,
+    });
+    for (const walls of [
+      [run("p", 100, 0), run("e", 300, 400)],
+      [run("e", 300, 400), run("p", 100, 0)],
+    ]) {
+      for (const [y, on] of [
+        [150, true],
+        [180, false],
+        [210, true],
+      ] as const) {
+        const at = { x: 2500, y };
+        expect(hostInfoForWalls(walls, at).onWall).toBe(on);
+        expect(new WallGrid(walls).hostInfo(at).onWall).toBe(on);
+        expect(isOnSomeWall(walls, at)).toBe(on);
+      }
+    }
+  });
+
   it("handles the empty-walls case identically", () => {
     const fused = hostInfoForWalls([], { x: 0, y: 0 });
     expect(fused.host).toBeNull();
