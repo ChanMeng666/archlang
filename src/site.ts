@@ -27,17 +27,16 @@
  * `windowFacingPage` probes the window's own wall.
  */
 
-import type { CompassWord, Hemisphere, SiteNode, SiteNodeWithoutStreet } from "./ast.js";
+import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointInRoomBox } from "./analyze.js";
 import { wallFaceProbes } from "./geometry.js";
 import type { RWindow } from "./ir.js";
-import type { RenderSizes, SceneNode } from "./scene.js";
-import { weightWidth } from "./scene.js";
-import type { Theme } from "./theme.js";
 import { actOnLetter, D4_HALF_TURN, LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { pure } from "./pure.js";
+import type { SYMBOLIC_FACINGS } from "./symbolic-facing.js";
+export { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 
 /** A TRUE compass facing, the spelling every machine surface uses. */
 export type CompassLetter = "N" | "S" | "E" | "W";
@@ -132,31 +131,7 @@ export interface SiteLotFacts {
   lot_bbox: { x: number; y: number; w: number; h: number };
 }
 
-/**
- * The equator side a `site` block gives the orientation rules, read inside the compiler only:
- * from its `street` block's `hemisphere` (defaulted to `north`), or from a `hemisphere` written
- * without a `street` (RM-D144). `undefined` for a block with neither, which has no orientation,
- * so {@link equatorSide} never meets an unset hemisphere (it reads anything but `north` as the
- * southern hemisphere).
- */
-export function siteOrientation(
-  site: SiteNode | SiteNodeWithoutStreet | undefined,
-): { equator_side: CompassLetter; hemisphere: Hemisphere } | undefined {
-  const hemisphere = site?.hemisphere;
-  if (hemisphere === undefined) return undefined;
-  return { equator_side: equatorSide(hemisphere), hemisphere };
-}
-
-/** The derived names an intent may assert INSTEAD of a bare letter, in schema order.
- *  Every one of them resolves through {@link SiteFacts}, so this list is exactly the
- *  {@link SiteFacts} keys that hold a letter. */
-export const SYMBOLIC_FACINGS = ["street", "back", "equator_side", "sunrise_side", "sunset_side"] as const;
 export type SymbolicFacing = (typeof SYMBOLIC_FACINGS)[number];
-
-/** Resolve a symbolic facing to the letter this plan's site gives it. */
-export function resolveSymbolicFacing(name: SymbolicFacing, facts: SiteFacts): CompassLetter {
-  return facts[name];
-}
 
 // ---------------------------------------------------------------------------
 // page → compass. ONE implementation, shared by describe() and the lint rules.
@@ -225,8 +200,9 @@ export function windowFacingPage(
       const ox = s * n.x;
       const oy = s * n.y;
       // A stated tie (|oy| == |ox|, i.e. a 45° wall) reads as N/S, matching the
-      // horizontal-first convention the host-room and fallback rules already use.
-      return Math.abs(oy) >= Math.abs(ox) ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
+      // horizontal-first convention the host-room and fallback rules already use. To a millionth:
+      // the window's point on a curve is worked out, so its rounding differs from place to place.
+      return Math.abs(oy) >= Math.abs(ox) - 1e-6 ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
     }
   }
   const horizontal = host
@@ -259,52 +235,4 @@ export function planCenterOfRooms(roomRects: Map<string, RoomBox>): Point {
     if (rect.y + rect.h > maxY) maxY = rect.y + rect.h;
   }
   return minX === Number.POSITIVE_INFINITY ? { x: 0, y: 0 } : { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-}
-
-// ---- the lot line ----------------------------------------------------
-
-/**
- * The CAD layer a `site { boundary … }` property line lands on — the AIA/NCS civil layer
- * for a property boundary.
- *
- * Exported because `src/label-placement.ts` must skip it, for exactly the reason it skips
- * `A-ROOF`: a lot line ENCLOSES the whole site, so its bounding box buries every label in
- * the plan and the relocation pass would shove all of them at once. It is also nothing a
- * name can collide with — a property line is a legal datum, not drawn fabric.
- */
-export const PROPERTY_LAYER = "C-PROP";
-
-/**
- * The lot line as Scene nodes: one closed dash-dot polygon on {@link PROPERTY_LAYER}.
- *
- * `center` is the drafting line type for a datum — the same convention the positioning
- * axes use — and it is the reason a property line reads as a property line rather than
- * as an oddly-placed wall. The `paint.dash` pair beside it is not redundant: the SVG
- * backend follows `lineType` and resolves the full four-number dash-dot pattern, while
- * the PDF backend follows `paint.dash`, whose primitive is a single on/off PAIR. So the
- * PDF gets the closest two-number rendering of the same intent, and the two exports agree
- * about what kind of line this is even though one of them cannot draw a dot.
- *
- * Lives here, beside the rest of the site layer, for the same reason `axesNodes` lives in
- * `axes.ts`: a plan-level datum is not an element, so it has no `ElementDef` to render it,
- * and `scene-build.ts` should not be where a second drawing convention is written down.
- */
-export function siteBoundaryNodes(ring: readonly Point[], theme: Theme, sizes: RenderSizes): SceneNode[] {
-  if (ring.length < 3) return [];
-  const u = sizes.thin;
-  return [
-    {
-      layer: "annotations",
-      layerName: PROPERTY_LAYER,
-      prim: { t: "polygon", pts: ring.map((p) => ({ ...p })) },
-      lineType: "center",
-      lineWeight: "thin",
-      paint: {
-        fill: "none",
-        stroke: theme.annotationMuted,
-        width: weightWidth("thin", sizes),
-        dash: [u * 12, u * 3],
-      },
-    },
-  ];
 }

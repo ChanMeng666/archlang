@@ -126,7 +126,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
   `test-durations-*` artifacts: a map of just those files into `node scripts/gen-test-durations.mjs -o test/.durations.json <map>`
   (it keeps every other row, then exits 1 naming any budget pick that no longer fits). Never type a number.
 - **Node 18, Node 20 and Windows do not run on an ordinary PR** (a `train/*` or `release/*` PR runs them in full), so a
-  green ordinary PR proves only Node 22 on Linux; a break on the others shows in the train's run or in
+  green ordinary PR proves only Node 22 on Linux (and its changed process-starting tests on Windows); a break on the others shows in the train's run or in
   `main`'s push run, which you read after every merge. Suspect them for a `node:` API newer than Node 18
   (a Node 20+ global such as `globalThis.crypto`), a dependency that drops an old Node, deflate output
   (the `hillside-villa` budget), and line endings or path handling. Run a changed generator under Node 18
@@ -206,7 +206,7 @@ the GitHub proxy): `docs/agents/cloud.md`.
 - **The nightly gitleaks job scans every ref, PR branches included, with `main`'s `.gitleaks.toml` and
   `.gitleaksignore`.** A finding the exception does not cover on a PR branch reddens nightly until its
   fingerprint is on `main`: before the final push run gitleaks on the branch and put every new fingerprint in
-  the same PR.
+  the same PR. `check:quick` names the added digest rows it is likely to report; other findings need gitleaks.
 - **(Typecheck) A file's compiler options come from the program compiling it.** A root test that
   imports a workspace module pulls it into the root program (`noUncheckedIndexedAccess` on), and
   `exclude` cannot keep it out. Symptom: `TS2345 … | undefined` on workspace source that

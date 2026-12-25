@@ -5,7 +5,7 @@
  * (statement, component, and/or expression) plus the enclosing statement path;
  * it also walks every statement / expression for whole-document passes (rename,
  * reference search). Pure and zero-dependency — reuses the `span` fields the
- * parser already records and {@link exprSpan}. Consumed by the LSP (T5.3) and
+ * parser already records and `exprSpan`. Consumed by the LSP (T5.3) and
  * `explain` (T5.5). Borrows Typst `typst-syntax`'s `LinkedNode` cursor idea.
  *
  * Charges the step meter for one thing only: what a plugin's `ElementDef.reads` declares, one
@@ -13,27 +13,10 @@
  * (`statementReads`, RM9.287). Outside a resolution no meter runs.
  */
 
-import type {
-  AstElement,
-  ComponentDef,
-  ExprPoint,
-  FloorClause,
-  OpeningAttach,
-  PlanNode,
-  Statement,
-  WallArcNode,
-} from "./ast.js";
-import { nonElementKind } from "./elements/facets.js";
-import type { Span } from "./diagnostics.js";
+import type { AstElement, ExprPoint, FloorClause, OpeningAttach, Statement, WallArcNode } from "./ast.js";
 import type { Expr } from "./expr.js";
-import { StepLimitSignal, chargeSteps, exprSpan } from "./expr.js";
+import { StepLimitSignal, chargeSteps } from "./expr.js";
 import type { ElementDef } from "./registry.js";
-import { siteBlock } from "./site-block.js";
-
-/** Inclusive containment: `offset` lies within `[span.start, span.end]`. */
-function inSpan(span: Span | undefined, offset: number): boolean {
-  return span !== undefined && offset >= span.start && offset <= span.end;
-}
 
 /** Anything `statementExprs`' per-kind handlers can push an `Expr` onto — a real
  *  `Expr[]` satisfies this (its own `push` is strictly more capable), so no
@@ -93,7 +76,7 @@ const floor = (out: ExprSink, f: FloorClause | undefined): void => {
  * Each handler pushes in the grammar's own left-to-right order (the order
  * `statement-print.ts` prints: the source order, unless the clauses after a placement were
  * written in another one, `src/clause-order.ts`) wherever doing so costs
- * nothing extra — `collectRefs` (`lsp.ts`) feeds this straight into rename/references,
+ * nothing extra — `resolveNames` (`lsp-scope.ts`) feeds this straight into rename/references,
  * so a caller that reports "first use" or diffs two runs is reading a real position, not
  * an implementation accident. The one place this is not quite true: a `dim
  * radius|diameter` call-out's `from`/`to` are a parse-time PLACEHOLDER with no source
@@ -119,6 +102,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // the grammar prints before `size` — so it comes first here too.
     if (s.rel?.gap !== undefined) out.push(s.rel.gap);
     if (s.size) out.push(s.size.w, s.size.h);
+    if (s.clear) out.push(s.clear.w, s.clear.h);
     if (s.label) out.push(s.label);
     pt(out, s.labelAt);
     floor(out, s.floor);
@@ -175,6 +159,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
       for (const p of s.pieces) {
         pt(out, p.at);
         out.push(p.size.w, p.size.h);
+        if (p.risers !== undefined) out.push(p.risers);
         if (p.winders !== undefined) out.push(p.winders);
       }
       return;
@@ -257,9 +242,11 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   },
   let: (s, out) => out.push(s.value),
   assign: (s, out) => out.push(s.value),
-  instance: (s, out) => out.push(...s.args),
+  instance: (s, out) => {
+    for (const a of s.args) out.push(a);
+  },
   place: (s, out) => {
-    out.push(...s.args);
+    for (const a of s.args) out.push(a);
     pt(out, s.at);
   },
   for: (s, out) => out.push(s.iter),
@@ -371,59 +358,8 @@ function wellFormed(exprs: readonly unknown[]): boolean {
   return exprs.every((e) => ok(e as Expr));
 }
 
-/** The core's reading of a statement's expressions ({@link statementReads}); none for a kind it
- *  does not read (a plugin's), which the walkers built on this (the cursor, {@link eachExpr})
- *  step over without throwing. The LSP reads a plugin's through its `reads` (AF27). */
-export function statementExprs(s: Statement): Expr[] {
-  return statementReads(s)?.exprs ?? [];
-}
-
 /** Whether the core reads a statement of this kind itself: false for a plugin's own kind. */
 export const hasStatementRow = (kind: string): boolean => Object.hasOwn(STATEMENT_EXPRS, kind);
-
-/** The nested statement blocks of a control-flow statement (empty otherwise). */
-export function statementBodies(s: Statement): Statement[][] {
-  switch (s.kind) {
-    case "for":
-    case "while":
-    // A `level` block's body is an ordinary statement list, so every walker built on
-    // this helper (the cursor, `eachStatement`, `eachExpr`, and therefore the LSP) sees
-    // inside a storey exactly as it sees inside a loop.
-    case "level":
-    // A `zone` block is a pure metadata wrapper around an ordinary statement list, so
-    // every walker must see straight through it — a cursor inside a zoned room still
-    // resolves to that room, and `eachStatement` still reaches it.
-    case "zone":
-      return [s.body];
-    case "if":
-      return s.else ? [s.then, s.else] : [s.then];
-    // No element statement nests a statement list (a stair's `pieces` are clauses, not
-    // statements).
-    case "wall":
-    case "room":
-    case "door":
-    case "window":
-    case "opening":
-    case "furniture":
-    case "dim":
-    case "column":
-    case "stair":
-    case "elevator":
-    case "escalator":
-    case "roof":
-    case "void":
-    case "outdoor":
-    case "fence":
-    case "walls":
-    case "section":
-    case "route":
-    case "roof_window":
-      return [];
-    default:
-      nonElementKind(s.kind);
-      return [];
-  }
-}
 
 /** The sub-expressions of an expression, in source order. */
 export function exprChildren(e: Expr): Expr[] {
@@ -457,98 +393,4 @@ export function exprChildren(e: Expr): Expr[] {
       return [];
     }
   }
-}
-
-/** The innermost span-bearing expression at `offset`, searching children first. */
-function deepestExpr(e: Expr, offset: number): Expr | undefined {
-  for (const c of exprChildren(e)) {
-    const hit = deepestExpr(c, offset);
-    if (hit) return hit;
-  }
-  return inSpan(exprSpan(e), offset) ? e : undefined;
-}
-
-/** What the cursor found at a byte offset. */
-export interface CursorHit {
-  /** The innermost statement enclosing the offset (may be an `error` node). */
-  stmt?: Statement;
-  /** The component definition enclosing the offset, if the offset is in one. */
-  component?: ComponentDef;
-  /** The innermost expression at the offset (e.g. a `ref`), if any. */
-  expr?: Expr;
-  /** Enclosing statements, outermost-first. */
-  path: Statement[];
-}
-
-/** Locate the innermost AST node covering `offset`. */
-export function nodeAt(plan: PlanNode, offset: number): CursorHit {
-  const path: Statement[] = [];
-  let stmt: Statement | undefined;
-  let expr: Expr | undefined;
-
-  const visitBody = (body: Statement[]): void => {
-    for (const s of body) {
-      if (!inSpan(s.span, offset)) continue;
-      stmt = s;
-      path.push(s);
-      for (const e of statementExprs(s)) {
-        const hit = deepestExpr(e, offset);
-        if (hit) expr = hit;
-      }
-      for (const b of statementBodies(s)) visitBody(b);
-    }
-  };
-
-  visitBody(plan.body);
-  let component: ComponentDef | undefined;
-  for (const c of plan.components.values()) {
-    if (inSpan(c.span, offset)) {
-      component = c;
-      visitBody(c.body);
-    }
-  }
-  return { stmt, component, expr, path };
-}
-
-/** Visit every statement in the plan and its component bodies (depth-first). */
-export function eachStatement(plan: PlanNode, visit: (s: Statement) => void): void {
-  const go = (body: Statement[]): void => {
-    for (const s of body) {
-      visit(s);
-      for (const b of statementBodies(s)) go(b);
-    }
-  };
-  go(plan.body);
-  for (const c of plan.components.values()) go(c.body);
-}
-
-/** Visit every expression (and sub-expression) in the plan, INCLUDING the plan-level
- *  settings (`height`, `axes { … }`, `site { … boundary … }`) that carry one — none
- *  of these are a statement, so `statementExprs` cannot see them. `exprsOf` gives a
- *  statement's expressions (the LSP's reads a plugin's through its `reads`, AF27). */
-export function eachExpr(
-  plan: PlanNode,
-  visit: (e: Expr) => void,
-  exprsOf: (s: Statement) => readonly Expr[] = statementExprs,
-): void {
-  const goExpr = (e: Expr): void => {
-    visit(e);
-    for (const c of exprChildren(e)) goExpr(c);
-  };
-  if (plan.height !== undefined) goExpr(plan.height);
-  if (plan.clear !== undefined) goExpr(plan.clear);
-  if (plan.axes) {
-    for (const e of plan.axes.x) goExpr(e);
-    for (const e of plan.axes.y) goExpr(e);
-  }
-  const site = siteBlock(plan);
-  if (site?.boundary) {
-    for (const p of site.boundary) {
-      goExpr(p.x);
-      goExpr(p.y);
-    }
-  }
-  eachStatement(plan, (s) => {
-    for (const e of exprsOf(s)) goExpr(e);
-  });
 }

@@ -5,6 +5,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { CirculationModel } from "../src/analyze/circulation.js";
+import { roomBottlenecks } from "../src/analyze/room-bottlenecks.js";
 
 /**
  * `roomBottlenecks` is `computeCirculation`'s opening steps written out again for the lint
@@ -24,18 +25,7 @@ vi.mock("../src/analyze/circulation.js", async (importOriginal) => {
       if (body === undefined)
         pairs.push({
           model,
-          readings: real.roomBottlenecks(
-            rooms,
-            walls,
-            doors,
-            openings,
-            furniture,
-            access,
-            tol,
-            verticals,
-            voids,
-            arrivals,
-          ),
+          readings: roomBottlenecks(rooms, walls, doors, openings, furniture, access, tol, verticals, voids, arrivals),
         });
       return model;
     },

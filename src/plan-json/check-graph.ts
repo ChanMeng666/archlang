@@ -1,35 +1,51 @@
 /**
- * `checkGraph` (T3b) — compare an intended adjacency dict to a compiled plan's interior-door
- * connectivity (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported).
+ * `checkGraph` (T3b) — compare an intended adjacency dict to which rooms a compiled plan
+ * joins (first moved from `src/plan-json.ts`, which re-exports every name it exported).
  *
- * Invariant: it builds the interior-door graph the way `describe()` builds `input_graph`
+ * Invariant: it builds each storey's graph (interior doors and cased openings) the way `describe()` builds `input_graph`
  * (`buildDoorAccessGraph`, then `buildInputGraph`). It charges nothing to the step meter itself;
  * the resolve it calls does.
  */
 
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
-import { roomToward, verticalConnections } from "../vertical.js";
-import { openRunsOf } from "../analyze.js";
+import { roomToward, type VerticalStop, verticalConnections } from "../vertical-links.js";
+import { openRunsOf, storeyGroundOf } from "../analyze.js";
+import { openRunsStop } from "../analyze/storey-walk.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
+/** An intended name that fits a room on more than one storey, where an id they use repeats. */
+export interface AmbiguousRoom {
+  /** The name as the intent writes it. */
+  name: string;
+  /** What to write instead, one spelling per storey that has such a room: `L<level>/<id>`. */
+  write: string[];
+}
+
 /** The result of comparing an intended adjacency graph against a compiled plan. */
 export interface GraphCheck {
-  /** True when every intended room resolves and the intended and actual interior
-   *  adjacency graphs match exactly (no missing and no extra connections). */
+  /** True when every intended room resolves and the intended and actual
+   *  graphs match exactly (no missing and no extra connections). */
   ok: boolean;
   /** Intended room names that did not resolve to any room in the plan. */
   missing_rooms: string[];
+  /** Intended names that fit a room on several storeys, so that no one room is meant. Present only
+   *  when there is one. */
+  ambiguous_rooms?: AmbiguousRoom[];
   /** Intended connections absent from the plan (as resolved room-id pairs). */
   missing_connections: [string, string][];
   /** Connections present in the plan but not requested (as resolved room-id pairs). */
   extra_connections: [string, string][];
+  /** Intended connections between two rooms of a storey whose demolished walls were too many to read
+   *  (`describe().access.open_runs_omitted`), and which no door or opening makes: not known to be
+   *  missing, so not listed there. Present only when there is one, and `ok` is then false. */
+  unread_connections?: [string, string][];
 }
 
 /**
- * Compare an intended room-adjacency dict (`{ room: [neighbours…] }`) against the
- * interior-door connectivity of the compiled `source`.
+ * Compare an intended room-adjacency dict (`{ room: [neighbours…] }`) against the connectivity of the
+ * compiled `source`: interior doors and cased openings, and a stair, lift or escalator between storeys.
  *
  * Room-name matching (first match wins, rooms scanned in source order): exact **id**,
  * else case-insensitive **label**, else case-insensitive **room_type**. Comparisons
@@ -39,12 +55,20 @@ export interface GraphCheck {
  *
  * **Multi-storey** (`level <n> { … }`): the graph is the WHOLE BUILDING's, not
  * page 1's — storeys are scanned in ascending level order and their rooms pooled in that
- * order (a room id that repeats on two storeys resolves to the LOWER storey's room, which
- * is also the rank used for output ordering). Nodes stay rooms: a `stair`/`elevator`/
+ * order, which is also the rank used for output ordering. A room id is unique in its storey only
+ * (RM9.549): one that repeats on several storeys names no single room, so an intent that writes it bare
+ * gets it back in `ambiguous_rooms`, and `L<level>/<id>` (`L1/hall`, `L-1/store`) is how to write and
+ * how the output pairs name such a room. That spelling reads any room of a multi-storey plan, takes an id
+ * only (never a label) and is case-sensitive; a room whose id does not repeat is printed by the bare id.
+ * Labels and types are looked up on every storey, the first room of each. One that fits several storeys
+ * is ambiguous too when any of those rooms has an id that repeats; otherwise the lowest storey's is meant.
+ *
+ * Nodes stay rooms: a `stair`/`elevator`/
  * `escalator` drawn with the same id on two storeys contributes ONE extra undirected edge
- * per adjacent pair of its storeys, **between the rooms whose rectangles contain its
- * footprint centre on each of them**. A run whose footprint centre falls in no room on one
- * of the two storeys contributes no edge there, and a run that appears on only one storey
+ * per adjacent pair of its storeys, **between the rooms it is boarded in on each of them**
+ * (`VerticalStop.room`, `roomOfVertical`: for a stair the room beyond the edge stepped onto, not
+ * through a solid wall; for a lift or an escalator the room over its footprint centre). A run
+ * boarded in no room on one of the two storeys contributes no edge there, and a run that appears on only one storey
  * contributes nothing at all (that is `W_STAIR_UNMATCHED`).
  */
 export function checkGraph(source: string, intent: Record<string, string[]>, opts: AnalyzeOptions = {}): GraphCheck {
@@ -55,66 +79,86 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
   }
   // Single-storey: the plan IS the building. Multi-storey: pool every storey's rooms in
   // ascending level order, so an intended edge may span floors.
-  const plans: ResolvedPlan[] = levels.length > 0 ? levels.map((l) => l.ir) : [ir];
-  const rooms: RRoom[] = [];
-  const seenRoomIds = new Set<string>();
-  for (const p of plans) {
-    for (const r of p.elements) {
-      if (r.kind !== "room" || seenRoomIds.has(r.id)) continue;
-      seenRoomIds.add(r.id);
-      rooms.push(r);
+  const storeys: { level?: number; ir: ResolvedPlan }[] = levels.length > 0 ? levels : [{ ir }];
+  /** A room is its index here, its rank: the id alone does not tell two storeys' rooms apart. */
+  const rooms: { id: string; level: number | undefined }[] = [];
+  /** Per storey, its rooms' indices by id; and over the building, every index an id has. */
+  const byStorey: Map<string, number>[] = [];
+  const byId = new Map<string, number[]>();
+  /** The first room of each storey that has the label, or the type, lowest storey first. */
+  const byLabel = new Map<string, number[]>();
+  const byType = new Map<string, number[]>();
+  const first = (m: Map<string, number[]>, key: string, i: number): void => {
+    const has = m.get(key);
+    if (!has) m.set(key, [i]);
+    else if (rooms[has[has.length - 1]!]!.level !== rooms[i]!.level) has.push(i);
+  };
+  for (const { level, ir: plan } of storeys) {
+    const here = new Map<string, number>();
+    byStorey.push(here);
+    for (const r of plan.elements) {
+      if (r.kind !== "room" || here.has(r.id)) continue;
+      const i = rooms.length;
+      rooms.push({ id: r.id, level });
+      here.set(r.id, i);
+      const same = byId.get(r.id);
+      if (same) same.push(i);
+      else byId.set(r.id, [i]);
+      if (r.label !== undefined) first(byLabel, r.label.toLowerCase(), i);
+      first(byType, roomTypeForUses(roomUses(r)).toLowerCase(), i);
     }
   }
-  const rank = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
+  const repeats = (i: number): boolean => byId.get(rooms[i]!.id)!.length > 1;
+  const onLevel = (i: number): string => `L${rooms[i]!.level}/${rooms[i]!.id}`;
+  const shown = (i: number): string => (repeats(i) ? onLevel(i) : rooms[i]!.id);
+  const byLevelId = new Map<string, number>(levels.length > 0 ? rooms.map((_, i) => [onLevel(i), i]) : []);
 
-  // Resolve an intent name → a plan room id (or null).
-  const resolveName = (name: string): string | null => {
+  const missingRooms = new Set<string>();
+  const ambiguous = new Map<string, AmbiguousRoom>();
+
+  // Resolve an intent name → a room's index, or null with the name noted as missing or ambiguous.
+  const resolveName = (name: string): number | null => {
+    const unclear = (fits: number[]): null => {
+      if (!ambiguous.has(name)) ambiguous.set(name, { name, write: fits.map(onLevel) });
+      return null;
+    };
+    const ids = byId.get(name);
+    if (ids) return ids.length > 1 ? unclear(ids) : ids[0]!;
     const lower = name.toLowerCase();
-    for (const r of rooms) if (r.id === name) return r.id;
-    for (const r of rooms) if (r.label !== undefined && r.label.toLowerCase() === lower) return r.id;
-    for (const r of rooms) if (roomTypeForUses(roomUses(r)).toLowerCase() === lower) return r.id;
-    return null;
+    const levelled = byLevelId.get(name);
+    // The spelling `ambiguous_rooms` gives must read back as that room, so it goes before a label;
+    // one that no repeated id needs goes last, where it can take no name from another room.
+    if (levelled !== undefined && repeats(levelled)) return levelled;
+    const fits = byLabel.get(lower) ?? byType.get(lower) ?? (levelled === undefined ? [] : [levelled]);
+    if (fits.length === 0) missingRooms.add(name);
+    // Taking the lowest storey's here would pass a plan whose upper storey lacks the door (RM9.549).
+    if (fits.length > 1 && fits.some(repeats)) return unclear(fits);
+    return fits[0] ?? null;
   };
 
-  const missingRooms: string[] = [];
-  const seenMissing = new Set<string>();
-  const noteMissing = (name: string): void => {
-    if (!seenMissing.has(name)) {
-      seenMissing.add(name);
-      missingRooms.push(name);
-    }
+  /** Undirected edges, each once, its ends in rank order. */
+  type Edges = Map<string, [number, number]>;
+  const addEdge = (edges: Edges, a: number | undefined, b: number | undefined): void => {
+    if (a === undefined || b === undefined || a === b) return;
+    const pair: [number, number] = a <= b ? [a, b] : [b, a];
+    edges.set(`${pair[0]},${pair[1]}`, pair);
   };
 
-  // Intended undirected edges, as resolved id pairs (canonical order by source rank).
-  const pairKey = (a: string, b: string): string => {
-    const [x, y] = (rank.get(a) ?? 0) <= (rank.get(b) ?? 0) ? [a, b] : [b, a];
-    return `${x}\u0000${y}`;
-  };
-  const intended = new Map<string, [string, string]>();
+  const intended: Edges = new Map();
   for (const key of intentKeys) {
     const from = resolveName(key);
-    if (from === null) noteMissing(key);
     for (const nb of intent[key] ?? []) {
       const to = resolveName(nb);
-      if (to === null) {
-        noteMissing(nb);
-        continue;
-      }
-      if (from === null || from === to) continue;
-      const [x, y] = (rank.get(from) ?? 0) <= (rank.get(to) ?? 0) ? [from, to] : [to, from];
-      intended.set(pairKey(from, to), [x, y]);
+      if (from !== null && to !== null) addEdge(intended, from, to);
     }
   }
 
-  // Actual interior adjacency, as the same undirected id pairs — per storey, then the
+  // Actual interior adjacency, as the same undirected pairs — per storey, then the
   // cross-storey edges each vertical shaft contributes.
-  const actual = new Map<string, [string, string]>();
-  const addActual = (a: string, b: string): void => {
-    if (a === b || !rank.has(a) || !rank.has(b)) return;
-    const [x, y] = (rank.get(a) ?? 0) <= (rank.get(b) ?? 0) ? [a, b] : [b, a];
-    actual.set(pairKey(a, b), [x, y]);
-  };
-  for (const p of plans) {
+  const actual: Edges = new Map();
+  const unreadRooms: ReadonlySet<number>[] = [];
+  storeys.forEach(({ ir: p }, s) => {
+    if (openRunsStop(p, DEFAULT_TOL)) unreadRooms.push(new Set(byStorey[s]!.values()));
     const pr = p.elements.filter((e): e is RRoom => e.kind === "room");
     const pd = p.elements.filter((e): e is RDoor => e.kind === "door");
     const po = p.elements.filter((e): e is ROpening => e.kind === "opening");
@@ -123,36 +167,50 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
       pd,
       po,
       DEFAULT_TOL,
-      buildDoorAccessGraph(pr, pd, DEFAULT_TOL, undefined, po, openRunsOf(p, DEFAULT_TOL)),
+      buildDoorAccessGraph(pr, pd, DEFAULT_TOL, undefined, po, openRunsOf(p, DEFAULT_TOL), storeyGroundOf(p)),
     );
-    for (const a of Object.keys(graph)) for (const b of graph[a] ?? []) addActual(a, b);
-  }
+    const here = byStorey[s]!;
+    for (const a of Object.keys(graph)) for (const b of graph[a] ?? []) addEdge(actual, here.get(a), here.get(b));
+  });
   if (levels.length > 0) {
+    const storeyOf = new Map(levels.map((l, s) => [l.level, byStorey[s]!]));
+    const roomAt = (stop: VerticalStop, side: "below" | "above"): number | undefined => {
+      const id = roomToward(stop, side);
+      return id === null ? undefined : storeyOf.get(stop.level)?.get(id);
+    };
     for (const c of verticalConnections(levels.map((l) => ({ level: l.level, ir: l.ir })))) {
       // One edge per ADJACENT pair of the shaft's storeys: a lift serving 1/2/3 links
       // 1–2 and 2–3, never 1–3 (you pass through the intervening floor's room).
-      for (let i = 1; i < c.stops.length; i++) {
-        const a = roomToward(c.stops[i - 1]!, "above");
-        const b = roomToward(c.stops[i]!, "below");
-        if (a !== null && b !== null) addActual(a, b);
-      }
+      for (let i = 1; i < c.stops.length; i++)
+        addEdge(actual, roomAt(c.stops[i - 1]!, "above"), roomAt(c.stops[i]!, "below"));
     }
   }
 
-  const byRank = (p: [string, string], qy: [string, string]): number =>
-    (rank.get(p[0]) ?? 0) - (rank.get(qy[0]) ?? 0) || (rank.get(p[1]) ?? 0) - (rank.get(qy[1]) ?? 0);
-
-  const missing: [string, string][] = [];
-  for (const [k, pair] of intended) if (!actual.has(k)) missing.push(pair);
-  const extra: [string, string][] = [];
-  for (const [k, pair] of actual) if (!intended.has(k)) extra.push(pair);
-  missing.sort(byRank);
-  extra.sort(byRank);
+  /** The edges of `a` that `b` lacks, in rank order. */
+  const lacking = (a: Edges, b: Edges): [number, number][] =>
+    [...a]
+      .filter(([k]) => !b.has(k))
+      .map(([, pair]) => pair)
+      .sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  /** As the ids the output prints. */
+  const named = (pairs: [number, number][]): [string, string][] => pairs.map(([x, y]) => [shown(x), shown(y)]);
+  const isUnread = (pair: [number, number]): boolean => unreadRooms.some((s) => pair.every((i) => s.has(i)));
+  const absent = lacking(intended, actual);
+  const missing = named(absent.filter((p) => !isUnread(p)));
+  const unread = named(absent.filter(isUnread));
+  const extra = named(lacking(actual, intended));
 
   return {
-    ok: missingRooms.length === 0 && missing.length === 0 && extra.length === 0,
-    missing_rooms: missingRooms,
+    ok:
+      missingRooms.size === 0 &&
+      ambiguous.size === 0 &&
+      missing.length === 0 &&
+      extra.length === 0 &&
+      unread.length === 0,
+    missing_rooms: [...missingRooms],
+    ...(ambiguous.size > 0 ? { ambiguous_rooms: [...ambiguous.values()] } : {}),
     missing_connections: missing,
     extra_connections: extra,
+    ...(unread.length > 0 ? { unread_connections: unread } : {}),
   };
 }

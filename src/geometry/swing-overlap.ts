@@ -13,6 +13,47 @@ import type { Point } from "../ast.js";
 import { add, type DoorSwing, length, mul, normal, type RectXYWH, sub, unit, type Vec } from "../geometry.js";
 import { VERTEX_EPS } from "./polygon.js";
 
+/** Vector from p to its nearest point on the closed rectangle. */
+function toRect(p: Point, r: RectXYWH): Vec {
+  return {
+    x: Math.max(r.x, Math.min(p.x, r.x + r.w)) - p.x,
+    y: Math.max(r.y, Math.min(p.y, r.y + r.h)) - p.y,
+  };
+}
+
+/**
+ * Minimum gap between a rectangle and the closed sector swept by a leaf, in mm.
+ * If the rectangle's point nearest the hinge is in the wedge, the disc's
+ * nearest point is in the sector too. Otherwise a closest pair can be taken
+ * on a radius: an interior arc normal would point at that same nearest point,
+ * and any overlap crosses a radius on the way there inside the rectangle.
+ */
+export function swingGap(s: DoorSwing, r: RectXYWH): number {
+  const near = toRect(s.hinge, r);
+  return sectorGap(s, r, near, length(near));
+}
+
+/** Reuse the nearest point and its distance when the clearance check already has them. */
+function sectorGap(s: DoorSwing, r: RectXYWH, near: Vec, distance: number): number {
+  const h = s.hinge;
+  if (vecInCone(near, sub(s.farJamb, h), sub(s.leafEnd, h))) return Math.max(0, distance - s.radius);
+
+  // Squared distance to the box is convex along a radius. Its derivative at
+  // either end tells us if that end is closest. Otherwise the minimum is the
+  // distance to the infinite line, given by the box's projection on its normal.
+  const radiusGap = (tip: Point): number => {
+    const d = sub(tip, h);
+    if (near.x * d.x + near.y * d.y <= 0) return distance;
+    const far = toRect(tip, r);
+    if (far.x * d.x + far.y * d.y >= 0) return length(far);
+    const n = normal(d);
+    const mid = (r.x - h.x + r.w / 2) * n.x + (r.y - h.y + r.h / 2) * n.y;
+    const half = (r.w * Math.abs(n.x) + r.h * Math.abs(n.y)) / 2;
+    return Math.max(0, Math.abs(mid) - half) / s.radius;
+  };
+  return Math.min(radiusGap(s.leafEnd), radiusGap(s.farJamb));
+}
+
 /** Is point `p` inside (or on) the axis-aligned rect, with an optional inflate? */
 function pointInRect(p: Point, r: RectXYWH, pad: number): boolean {
   return p.x >= r.x - pad && p.x <= r.x + r.w + pad && p.y >= r.y - pad && p.y <= r.y + r.h + pad;
@@ -39,14 +80,20 @@ function vecInCone(pv: Vec, closed: Vec, open: Vec): boolean {
 }
 
 /**
- * Conservative test: does the 90° quarter-disc the door leaf sweeps overlap the
- * axis-aligned rectangle `r` (inflated by `clearance`)? True when the hinge is in
- * the rect, when any rect corner falls inside the swept wedge within the radius,
- * or when the rect spans the hinge's row/column inside the radius. Used by the
- * `W_SWING_OBSTRUCTED` lint rule — biased to flag (a clearance heuristic), so a
- * door leaf that grazes a bed or fixture is reported.
+ * A positive clearance is the minimum gap to the swept sector. At the
+ * boundary the gap suffices, within the usual vertex tolerance. At zero
+ * keep the original contact test, including a piece that grazes the leaf, and
+ * add any piece that shares area with it, however the leaf is turned.
  */
 export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: number): boolean {
+  if (clearance > 0) {
+    // The sector lies inside the full disc. Most pieces clear even that disc.
+    const near = toRect(s.hinge, r);
+    const distance = length(near);
+    if (distance - s.radius >= clearance) return false;
+    const gap = sectorGap(s, r, near, distance);
+    return gap === 0 || gap + VERTEX_EPS < clearance;
+  }
   const R = s.radius + clearance;
   if (pointInRect(s.hinge, r, clearance)) return true;
   // Nearest point of the rect to the hinge — if it is beyond the radius, no overlap.
@@ -70,7 +117,10 @@ export function sectorIntersectsRect(s: DoorSwing, r: RectXYWH, clearance: numbe
   for (const p of [s.leafEnd, mid]) {
     if (pointInRect(p, r, clearance)) return true;
   }
-  return false;
+  // A slanted leaf can cross the piece with none of those points inside it: ask for shared area, so that a
+  // piece the leaf only touches is still clear (RM9.503).
+  const e = VERTEX_EPS;
+  return r.w > 2 * e && r.h > 2 * e && swingGap(s, { x: r.x + e, y: r.y + e, w: r.w - 2 * e, h: r.h - 2 * e }) === 0;
 }
 
 /**
@@ -149,7 +199,7 @@ export function isDoubleDoorPair(a: DoorSwing, b: DoorSwing): boolean {
 }
 
 /** `s` with its radius grown by `by` about the hinge (`s` itself when `by` is 0, exactly). */
-function inflateSwing(s: DoorSwing, by: number): DoorSwing {
+export function inflateSwing(s: DoorSwing, by: number): DoorSwing {
   if (by === 0) return s;
   const k = (s.radius + by) / s.radius;
   return {

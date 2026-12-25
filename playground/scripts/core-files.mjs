@@ -63,7 +63,7 @@ export const DESCRIBE_ENTRY = "describe-path.js";
  * The built core's files that make the playground's `describe` chunk (card RM9.285): the chunks
  * `describe-path.js` imports, transitively, that are not the compiler chunk's, and the entry itself,
  * which the door (playground/src/describe-core.ts) imports as the compiler's door imports
- * `compile-path.js`. The page's first use loads them with the compiler; the embed page loads none.
+ * `compile-path.js`. The page loads them once a plan is drawn; the embed page loads none.
  * Pure over `read`/`exists`.
  *
  * @param {(rel: string) => string} read the text of a file under dist/, by its relative path

@@ -1254,6 +1254,179 @@ describe("roofs rising from the same eave", () => {
     },
     30000,
   );
+  /**
+   * Two roofs on one oblique eave, 5 up in 12: `[x0, x1]` of it is the steep one's, `deep` mm from eave to ridge.
+   * Off the thirds of a millimetre a corner rounds, and the two eaves are no longer on one line. `off` moves it across.
+   */
+  const oblique = (x0: number, x1: number, deep: number, pitch: number, off = 0): string => {
+    const at = (x: number, d: number): string =>
+      `(${x - (5 * d) / 13},${((x * 5) / 12 + (12 * d) / 13 + off).toFixed(3)})`;
+    return `roof polygon ${at(x0, 0)} ${at(x1, 0)} ${at(x1, deep)} ${at(x0, deep)} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+  };
+  it.each(transforms)(
+    "%s: an oblique eave whose corners round off the line is cut at the steeper roof's two ends",
+    (_, move) => {
+      const eave = (x: number): XY => [x * MM, Math.round((x * 5 * MM) / 12)];
+      // The first pair rounds to two parallel lines a third of a micrometre apart; the others cross or miss.
+      // The steep pairs are a micrometre out or in: read off its own edge, each plane is out by that times its slope.
+      for (const [x0, x1, flat, steep, off] of [
+        [3100, 9100, 20, 40, 0],
+        [3101, 9100, 20, 40, 0],
+        [3100, 8000, 20, 40, 0],
+        [2400, 9500, 20, 40, 0],
+        [2400, 9500, 60, 70, -0.001],
+        [2400, 9500, 60, 70, 0.001],
+        [2400, 9500, 20, 80, -0.001],
+        [2400, 9500, 20, 80, 0.001],
+        [2400, 9500, 80, 84, -0.001],
+        [2400, 9500, 80, 84, 0.001],
+      ] as const) {
+        const src = pair(oblique(0, 12000, 6500, flat), oblique(x0, x1, 3250, steep, off));
+        for (const [order, both] of [
+          ["flat first", src],
+          ["steep first", swapRoofs(src)],
+        ] as const) {
+          const rp = planOf(moved(sceneOf(both), move));
+          const label = `${x0} to ${x1}, ${flat} and ${steep} degrees, ${off} mm, ${order}`;
+          const free = move(eave(x0 > 12000 - x1 ? x0 / 2 : (x1 + 12000) / 2));
+          const { head, reach } = rp.faces.find((f) => f.pitch === flat)?.arrow ?? {};
+          expect(Math.hypot(free[0] - (head?.[0] ?? 0), free[1] - (head?.[1] ?? 0)), label).toBeLessThanOrEqual(1.5);
+          expect(reach, label).toBe(6500000);
+          // The whole eave is inked once, whoever inks it.
+          const ink = rp.lines
+            .filter((l) => l.kind === "eave")
+            .map((l) => Math.hypot(l.a[0] - l.b[0], l.a[1] - l.b[1]));
+          expect(ink, label).toHaveLength(order === "flat first" ? 1 : 3);
+          expect(Math.abs(ink.reduce((s, l) => s + l, 0) - 13000 * MM), label).toBeLessThan(5);
+        }
+      }
+    },
+    30000,
+  );
+  it("two roofs of all but one pitch over each other: neither is hidden where the lower one runs level with the upper (RM9.523)", () => {
+    // 0.02 degrees apart, the upper one passes over by a micrometre only some way up the verge.
+    const eave = (corners: string, pitch: number): string =>
+      `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+    const src = pair(
+      eave("(20000,20000) (31951.28,13000.145) (34921.689,18071.706) (22970.409,25071.561)", 49.85),
+      eave("(20476.137,19721.126) (30922.082,13602.944) (33337.223,17726.461) (22891.277,23844.643)", 49.83),
+    );
+    for (const both of [src, swapRoofs(src)]) {
+      const scene = sceneOf(both);
+      const rp = planOf(scene);
+      expect(rp.hidden).toEqual([]);
+      expect(check(rp, surfacesOf(both, WORLD, scene)).wrong.hidden).toEqual([]);
+    }
+  });
+  it("a verge that leaves a rounded oblique eave a hair late shows nothing there (RM9.523)", () => {
+    // Of a random run of covered roofs: what the plane read a hair out, or the crossing with the eave a hair up the
+    // verge, left a strip of 1 to 2 micrometres at its foot, and the roof counted as seen.
+    const eave = (corners: string, pitch: number): string =>
+      `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+    const pairs = [
+      [
+        "(20699.621,18350.256) (23924.193,10746.537) (28999.945,12899.054) (25775.373,20502.773)",
+        18.43,
+        "(20000,20000) (24336.668,9773.901) (30756.942,12496.6) (26420.275,22722.7)",
+        80.44,
+      ],
+      [
+        "(20444.551,20132.223) (32293.52,23656.452) (30574.566,29435.822) (18725.598,25911.592)",
+        31.71,
+        "(20000,20000) (33154.326,23912.482) (31189.895,30517.184) (18035.568,26604.702)",
+        40.73,
+      ],
+      [
+        "(18675.573,20115.295) (7320.835,21103.759) (6838.08,15558.231) (18192.819,14569.768)",
+        14.28,
+        "(20000,20000) (6897.529,21140.608) (6293.895,14206.499) (19396.365,13065.891)",
+        29.01,
+      ],
+    ] as const;
+    for (const [low, flat, high, steep] of pairs) {
+      const src = pair(eave(low, flat), eave(high, steep));
+      expect(
+        planOf(sceneOf(src)).hidden.map((h) => h.roof.roof),
+        low,
+      ).toEqual([0]);
+      expect(
+        planOf(sceneOf(swapRoofs(src))).hidden.map((h) => h.roof.roof),
+        low,
+      ).toEqual([1]);
+    }
+    // 5 mm past the end of the steep roof's eave the low one is seen.
+    const [low, flat, high, steep] = pairs[1];
+    const shorter = high.replace(
+      "(33154.326,23912.482) (31189.895,30517.184)",
+      "(32288.727,23655.027) (30324.296,30259.729)",
+    );
+    expect(planOf(sceneOf(pair(eave(low, flat), eave(shorter, steep)))).hidden).toEqual([]);
+  });
+
+  it.each(transforms)(
+    "%s: a roof wholly under a steeper one on an oblique eave shows nothing at the eave",
+    (_, move) => {
+      for (const [flat, steep, off] of [
+        [20, 40, 0],
+        // A micrometre in: a strip that wide at the eave is written, and is seen.
+        [20, 40, 0.001],
+        [60, 70, -0.001],
+        [60, 70, 0],
+        [10, 80, -0.001],
+        [10, 80, 0],
+      ] as const) {
+        const src = pair(oblique(100, 11900, 3250, flat), oblique(-1000, 12700, 3900, steep, off));
+        for (const [low, both] of [
+          [0, src],
+          [1, swapRoofs(src)],
+        ] as const) {
+          const rp = planOf(moved(sceneOf(both), move));
+          const label = `${flat} under ${steep} degrees, ${off} mm`;
+          expect(
+            rp.hidden.map((h) => h.roof.roof),
+            label,
+          ).toEqual(off > 0 ? [] : [low]);
+          expect(
+            rp.faces.map((f) => f.pitch).filter((p) => off <= 0 || p === steep),
+            label,
+          ).toEqual([steep]);
+        }
+      }
+    },
+    30000,
+  );
+  it.each(transforms)(
+    "%s: of two roofs of one steep pitch, eaves a micrometre apart, the outer one is on top",
+    (_, move) => {
+      const at = (x: number, y: number): string => `(${x},${y.toFixed(3)})`;
+      const roof = (corners: string, pitch: number): string =>
+        `roof polygon ${corners} edges eave verge verge verge pitch ${pitch} eaves 3000`;
+      for (const pitch of [70, 80])
+        for (const deep of [2000, 3000])
+          for (const off of [0.001, -0.001]) {
+            const [u, v] = [0.6 * deep, 0.8 * deep + off];
+            const small = [at(4000, 3000 + off), at(8000, 6000 + off), at(8000 - u, 6000 + v), at(4000 - u, 3000 + v)];
+            const src = pair(roof("(0,0) (12000,9000) (9000,13000) (-3000,4000)", pitch), roof(small.join(" "), pitch));
+            for (const [big, both] of [
+              [0, src],
+              [1, swapRoofs(src)],
+            ] as const) {
+              const rp = planOf(moved(sceneOf(both), move));
+              const label = `${pitch} degrees, ${deep} deep, ${off} mm, big roof ${big}`;
+              const head = (k: number) => rp.faces.find((f) => f.roof.roof === k)?.arrow?.head;
+              expect(
+                rp.hidden.map((h) => h.roof.roof),
+                label,
+              ).toEqual(off > 0 ? [1 - big] : []);
+              expect(head(1 - big), label).toEqual(off > 0 ? undefined : move([6000000, 4499999]));
+              // Both free ends are 5 m long.
+              const mine = off > 0 ? [move([6000000, 4500000])] : [move([2000000, 1500000]), move([10000000, 7500000])];
+              expect(mine, label).toContainEqual(head(big));
+            }
+          }
+    },
+    30000,
+  );
   it("catches a short arrow planted back at the covered middle of a partly visible eave", () => {
     const scene = sceneOf(overlap);
     const rp = planOf(scene);
@@ -1322,6 +1495,75 @@ describe("coverage inside the parapet", () => {
     expect(rp.noRoofWritten).toBe(false);
     expect(rp.looks).toBe(8101);
   });
+});
+
+describe("separate walls with their own height that do not close", () => {
+  const wall = (id: string, a: string, b: string): string =>
+    `wall id=${id} exterior thickness 200 height 3600 { (${a}) (${b}) }`;
+  const [n, e, s, w] = [
+    wall("n", "0,0", "8000,0"),
+    wall("e", "8000,0", "8000,6000"),
+    wall("s", "8000,6000", "0,6000"),
+    wall("w", "0,6000", "0,0"),
+  ];
+  const shed = `wall id=shed exterior thickness 200 { (20000,0) (24000,0) (24000,4000) (20000,4000) close }
+    roof overhang 300 wall shed ridge x pitch 30 eaves 2600`;
+  const flat = (x: number, y: number): string =>
+    `roof polygon (100,100) (${x},100) (${x},${y}) (100,${y}) rise up pitch 5 eaves 3000`;
+  const plan = (...parts: string[]): string => `plan "Yard" { units mm
+    ${parts.join("\n    ")}
+  }`;
+  it.each(transforms)(
+    "%s: three round a yard with no roof are a part with none, joined or drawn as one",
+    (_, move) => {
+      for (const parts of [
+        [n, e, w, shed],
+        ["wall id=u exterior thickness 200 height 3600 { (0,6000) (0,0) (8000,0) (8000,6000) }", shed],
+        [wall("n", "0,0", "8000,3000"), wall("e", "8000,3000", "6000,8000"), wall("w", "-2000,5000", "0,0"), shed],
+        [n, e, s, w, shed],
+        [n, e, s, w, flat(7900, 5900), wall("a", "9000,3000", "12000,3000"), wall("b", "12000,3000", "12000,5000")],
+      ])
+        expect(planOf(moved(sceneOf(plan(...parts)), move)).noRoofWritten, parts.join("\n")).toBe(true);
+    },
+    30000,
+  );
+  it.each(transforms)(
+    "%s: a roof between them or on the wall they join answers for all, and a straight wall asks for none",
+    (_, move) => {
+      for (const parts of [
+        [n, e, w, flat(7900, 6000), shed],
+        [n, e, w, "roof polygon (100,100) (7900,100) (7900,6000) (100,6000)", shed],
+        // One and two more leaves outside the north wall, and a yard wall off the east one: no roof touches them.
+        [n, e, s, w, flat(7900, 5900), wall("leaf", "0,-200", "8000,-200")],
+        [n, e, s, w, flat(7900, 5900), wall("leaf", "0,-200", "8000,-200"), wall("leaf2", "0,-400", "8000,-400")],
+        [n, e, s, w, flat(7900, 5900), wall("yard", "8000,3000", "12000,3000")],
+        // A free wall encloses nothing while it runs straight: along an axis, oblique, and in two lengths.
+        [n, e, s, w, flat(7900, 5900), wall("free", "9000,3000", "12000,3000")],
+        [n, e, s, w, flat(7900, 5900), wall("free", "9000,3000", "12000,4250")],
+        [
+          n,
+          e,
+          s,
+          w,
+          flat(7900, 5900),
+          wall("a", "9000,3000", "12100,4291.667"),
+          wall("b", "12100,4291.667", "15000,5500"),
+        ],
+        // Whole millimetres put the joint 0.3 mm off the line, in two walls and in one with a short first length.
+        [n, e, s, w, flat(7900, 5900), wall("a", "9000,3000", "12100,4292"), wall("b", "12100,4292", "15000,5500")],
+        [
+          n,
+          e,
+          s,
+          w,
+          flat(7900, 5900),
+          "wall id=a exterior thickness 200 height 1800 { (9000,3000) (9310,3129) (15000,5500) }",
+        ],
+      ])
+        expect(planOf(moved(sceneOf(plan(...parts)), move)).noRoofWritten, parts.join("\n")).toBe(false);
+    },
+    30000,
+  );
 });
 
 describe("an outside wall that touches nothing (#1734)", () => {

@@ -37,15 +37,14 @@ import { compile, describe, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 import {
-  CANONICAL_FIXTURES,
   FIXTURE_CATEGORIES,
   FIXTURE_FAMILY_MATERIALS,
-  FIXTURE_MATERIALS,
   type FixtureMaterial,
-  canonicalFixture,
   fixtureGlyph,
-  familyMaterials,
 } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
+import { FIXTURE_MATERIALS } from "../src/elements/fixture-families.js";
+import { canonicalFixture, familyMaterials } from "../src/elements/fixture-families.js";
 import { glyphCtx, parseHexColor, symbolInk } from "../src/elements/glyph-lib.js";
 import type { SceneNode } from "../src/scene.js";
 import { DEFAULT_THEME, mergeTheme, sanitizeTheme, THEMES, type Theme } from "../src/theme.js";
@@ -91,7 +90,7 @@ const BASELINE: [string, string][] = [
   ["4f3169d7986e2da7983e2ca5fc42a5ba49108eb974042eaa2a547aa8be2aa21c", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was f0cd2165). RM9.299: fridge redrawn (was 6fd85c98). net room stamps and basis note (was 3b688e56); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 39bf1331); CV11-examples (was e2c4c9a0): example source edited (hob landings added)
   ["388397e1125b9a9482d68b94c5792017dc677402f394947fd91453351f70c21b", "examples/materials.arch"], // net room stamps and basis note (was bbcd18ba); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was e7c86098); RM9.424: the corner of two walls is mitred (was 7f6e6f32); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 493dbb7d)
   ["c01b345acc7a586c68da13c12306970f5e81503528faa96e2ae3475a58bdb74f", "examples/museum-wing.arch"], // net room stamps and basis note (was 5012abb6)
-  ["f558d882a0c1fc4ce3aa3442c5f68abb636a4aab90eb444ae2d43d2015cc3c30", "examples/museum-wings.arch"], // net room stamps and basis note (was 82e7a2f4)
+  ["7d1494c103aa8691e18f9087f706ce1291b8e272346fbc51c2257f395de90921", "examples/museum-wings.arch"], // RM1.3c: museum-wings' two main leaves are one doorway (was f558d882). net room stamps and basis note (was 82e7a2f4)
   ["4b49694d586b3d63be8c79b1251578d871e71ccf24098028c478ce2b2db6e672", "examples/museum.arch"], // Net stamp precision (was 4b49694d). net room stamps and basis note (was baf86b84). RM9.45 round 4: half-up net rounding (was c959bbc2)
   ["b9efdb8ac630eaa3aa0c88ca25262ea700dae0847be15c40a4acbbdebeffa2b2", "examples/one-room.arch"], // net room stamps and basis note (was 1a39f73a)
   ["a78fd25f92e71839a1574d738282ebe6436d4d23fbed2deca8df0811cd4fd6ff", "examples/parametric.arch"], // net room stamps and basis note (was f029b53c); RM-D228, RM9.124 (4) B (was 6cf458eb): the example declares `paper A4 landscape`

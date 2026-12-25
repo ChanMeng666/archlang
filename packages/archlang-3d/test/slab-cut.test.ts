@@ -19,7 +19,8 @@ import {
   slabRegion,
 } from "../src/mesh/slab.js";
 import { MAX_SLAB_CUT_WORK, SlabCuts } from "../src/mesh/slab-cuts.js";
-import type { Assumption, Floor, Polygon } from "../src/scene3d/types.js";
+import { withFlight } from "../src/scene3d/steps.js";
+import type { Assumption, Floor, OutdoorSteps, Polygon } from "../src/scene3d/types.js";
 
 /** What `cutUnder` is really given: the corners of each cut's polygon and region. */
 const given = vi.hoisted(() => ({
@@ -277,6 +278,24 @@ describe("a wall under the slab above", () => {
     expect(poor.cut(own, [theirs])).toBeNull();
     expect(given.corners).toEqual([]);
   });
+
+  it("pays before indexing the wall chords and shares the index only within their storey", () => {
+    const wall = rectPolygon([0, 0, 200000, 6000000]);
+    const slab = rectPolygon([40000, 0, 200000, 6000000]);
+    const sample: Pt = [0, 0];
+    const read = vi.spyOn(sample, "join");
+    const samples = [sample];
+    const poor = new SlabCuts(50);
+    poor.charge(MAX_SLAB_CUT_WORK);
+    expect(poor.cut(wall, [slab], "slab", samples)).toBeNull();
+    expect(read).not.toHaveBeenCalled();
+    const cuts = new SlabCuts(50);
+    expect(cuts.cut(wall, [slab], "slab", samples)?.clear).toHaveLength(0);
+    expect(cuts.cut(wall, [slab], "slab", samples)?.clear).toHaveLength(0);
+    expect(read).toHaveBeenCalledTimes(1);
+    expect(cuts.cut(wall, [slab])?.clear).toHaveLength(1);
+    expect(cuts.cut(wall, [slab], "slab", [[500000, 0]])?.clear).toHaveLength(1);
+  }, 30_000);
 });
 
 /** A room with `n` square teeth, each `step` µm deeper than the one before, its left lower corner at `x`, `y`. */
@@ -553,4 +572,18 @@ it("a slab cut under a carried roof is paid for with the corners that lie on one
   }
   expect(given.cuts.some(({ least, edges }) => least > edges ** 2)).toBe(true);
   for (const { least, paid } of given.cuts) expect(paid).toBeGreaterThanOrEqual(least);
+});
+
+describe("a ring longer than an engine's argument limit (RM9.523)", () => {
+  it("has its reach with steps read without a RangeError", () => {
+    const n = 300_000;
+    const outer = Array.from({ length: n }, (_, i): Pt => [i, i % 2]);
+    const steps = { side: "bottom", risers: 2, run: 300 } as OutdoorSteps;
+    expect(withFlight({ outer }, steps).outer).toEqual([
+      [0, 0],
+      [n - 1, 0],
+      [n - 1, 301],
+      [0, 301],
+    ]);
+  });
 });

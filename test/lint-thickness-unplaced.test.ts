@@ -17,7 +17,8 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compile, type Diagnostic, lint } from "../src/index.js";
 import { resolvePlan } from "../src/analyze.js";
-import { autoDimCount, autoDimensions, drawnAutoDims, toScene } from "../src/scene-build.js";
+import { autoDimCount, toScene } from "../src/scene-build.js";
+import { autoDimensions, drawnAutoDims } from "../src/scene-drawn.js";
 import { dimTextPrim } from "../src/elements/dim.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import { fmt2 } from "../src/num-format.js";
@@ -27,7 +28,7 @@ import { NOT_GATED_DRAFTING } from "../src/furnish.js";
 import { doorLeaves } from "../src/geometry.js";
 import { clippedArea } from "../src/geometry/polygon.js";
 import { sectorOf } from "../src/label-fit.js";
-import { drawnView, type RDim, type RDoor } from "../src/ir.js";
+import type { RDim, RDoor } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
 
 const UNPLACED = "W_DIM_THICKNESS_UNPLACED";
@@ -148,6 +149,9 @@ const REMODEL_DROP = `plan "Remodel silent drop" {
   wall id=old partition thickness 150 status demolish { (3000,0) (3000,1200) }
   room id=r at (0,0) size 6000x1200 label "Long corridor name" at (3000,600)
 }`;
+/** The same wall standing: its figure has no clear place, and is dropped. */
+const STANDING_DROP = REMODEL_DROP.replace(" status demolish", "");
+/** A figure whose longest run comes out: only a stub under a pinned label is left of its thickness. */
 const REMODEL_KEPT = `plan "Remodel false unplaced" {
   units mm
   paper A4 landscape
@@ -159,6 +163,9 @@ const REMODEL_KEPT = `plan "Remodel false unplaced" {
   room id=r at (0,0) size 9000x4000 label "Long open hall name" at (6000,600)
   window at (8500,0) width 600 wall shell
 }`;
+
+/** The same with nothing coming out: the figure moves to the long wall. */
+const STANDING_KEPT = REMODEL_KEPT.replace(" status demolish", "");
 
 /** The drawn thickness figure for `value`, or undefined when none is drawn. */
 function figure(scene: Scene, value: string): { x: number; y: number } | undefined {
@@ -194,7 +201,8 @@ function audit(src: string): { over: string[]; laidOut: number; drawn: number; u
   }
   return {
     over,
-    laidOut: autoDimensions(drawnView(ir!), scene.sizes, BUILTIN_RUNTIME.registry).filter(isThickness).length,
+    // The plan after the demolition: a wall that comes out has no figure to lay out (RM9.544).
+    laidOut: autoDimensions(ir!, scene.sizes, BUILTIN_RUNTIME.registry).filter(isThickness).length,
     drawn: thick.length,
     unplaced: of(src, UNPLACED).length,
   };
@@ -245,8 +253,10 @@ suite("a moved figure is clear of everything drawn, and none is left out silentl
     ["onto an opening tag", TAG],
     ["two figures onto each other", PAIR],
     ["into a door's swing", SWING],
-    ["a remodel whose figure is dropped", REMODEL_DROP],
-    ["a remodel whose figure moves", REMODEL_KEPT],
+    ["a partition whose figure is dropped", STANDING_DROP],
+    ["a remodel whose demolished wall has no figure", REMODEL_DROP],
+    ["a plan whose figure stands on the longer wall", STANDING_KEPT],
+    ["a remodel that leaves the figure no other wall", REMODEL_KEPT],
     ["the witness", WITNESS],
     ["two stores", CROWDED],
     ["the WC", WC],
@@ -259,21 +269,29 @@ suite("a moved figure is clear of everything drawn, and none is left out silentl
   }
 
   it("each of the red team's plans really moved or dropped a figure (so the audit above ran on one)", () => {
-    for (const src of [TAG, PAIR, SWING, REMODEL_DROP, REMODEL_KEPT]) {
+    for (const src of [TAG, PAIR, SWING, STANDING_DROP, REMODEL_KEPT]) {
       const { ir } = resolvePlan(src);
       const scene = toScene(ir!);
-      const before = autoDimensions(drawnView(ir!), scene.sizes, BUILTIN_RUNTIME.registry).filter(isThickness);
+      const before = autoDimensions(ir!, scene.sizes, BUILTIN_RUNTIME.registry).filter(isThickness);
       const after = (drawnAutoDims(scene)?.dims ?? []).filter(isThickness);
       expect(JSON.stringify(after)).not.toBe(JSON.stringify(before));
     }
   });
 
-  it("the remodel that drops its 150 figure says so, at the demolished wall it belongs on", () => {
-    const [d, ...rest] = of(REMODEL_DROP, UNPLACED);
+  it("the plan that drops its 150 figure says so, at the wall it belongs on; a demolished wall has none to drop", () => {
+    const [d, ...rest] = of(STANDING_DROP, UNPLACED);
     expect(rest).toEqual([]);
     expect(d!.message).toMatch(/^The wall-thickness figure 150 that `dims auto all` writes is not drawn/);
-    expect(REMODEL_DROP.slice(d!.span!.start, d!.span!.end)).toMatch(/^wall id=old/);
-    expect(of(REMODEL_KEPT, UNPLACED)).toEqual([]);
+    expect(STANDING_DROP.slice(d!.span!.start, d!.span!.end)).toMatch(/^wall id=old/);
+    expect(audit(STANDING_DROP)).toMatchObject({ laidOut: 2, drawn: 1, unplaced: 1 });
+    expect(audit(REMODEL_DROP)).toMatchObject({ laidOut: 1, drawn: 1, unplaced: 0 });
+    expect(of(STANDING_KEPT, UNPLACED)).toEqual([]);
+    // With the long wall coming out the figure has the stub alone, as in the plan that never had the wall (RM9.544).
+    const without = REMODEL_KEPT.replace(/^ *wall id=old.*\n/m, "");
+    expect(without).not.toBe(REMODEL_KEPT);
+    const messages = (src: string) => of(src, UNPLACED).map((x) => x.message);
+    expect(messages(REMODEL_KEPT)).toHaveLength(1);
+    expect(messages(REMODEL_KEPT)).toEqual(messages(without));
   });
 });
 
@@ -320,7 +338,8 @@ suite("no clear place: the figure is not drawn, and W_DIM_THICKNESS_UNPLACED say
   });
 
   it("fires only where the drawing leaves a figure out", () => {
-    for (const src of [WITNESS, CROWDED, CLEAR, TAG, PAIR, REMODEL_KEPT]) expect(of(src, UNPLACED)).toEqual([]);
+    for (const src of [WITNESS, CROWDED, CLEAR, TAG, PAIR, STANDING_KEPT, REMODEL_DROP])
+      expect(of(src, UNPLACED)).toEqual([]);
     // The swing plan's figure has no clear place: it is left out, and said to be.
     expect(of(SWING, UNPLACED)).toHaveLength(1);
   });
@@ -331,6 +350,7 @@ suite("the drawing and the lint read one layout", () => {
     ["the witness", WITNESS],
     ["two stores", CROWDED],
     ["the WC", WC],
+    ["a partition", STANDING_DROP],
     ["a remodel", REMODEL_DROP],
   ] as const) {
     it(`${name}: the layout kept beside the Scene is what it draws, annotated or not`, () => {

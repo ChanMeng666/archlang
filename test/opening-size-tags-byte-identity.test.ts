@@ -42,7 +42,7 @@ const pins = [
   ["examples/library.arch", "d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
   ["examples/materials.arch", "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195"], // RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
   ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
-  ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"],
+  ["examples/museum-wings.arch", "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479"], // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8)
   ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"], // Net stamp precision (was 65efe54e). RM9.45 round 4: half-up net rounding (was 04de0961)
   ["examples/one-room.arch", "3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5"],
   ["examples/parametric.arch", "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce"], // RM-D228, RM9.124 (4) B (was 9d5cc323): the example declares `paper A4 landscape`
@@ -54,7 +54,7 @@ const pins = [
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948). RM9.299: dishwasher, fridge redrawn (was fa34161f). Net stamp precision (was fa34161f). RM9.45 round 4: half-up net rounding (was bc9c9712)
   ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0); Net stamp precision (was ce3110e0). RM9.45 round 4: half-up net rounding (was 91c69802)
-  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148)
+  ["examples/showcase/courtyard-home.arch", "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   [
@@ -109,9 +109,9 @@ const pins = [
   ["examples/showcase/renovation.arch", "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102"], // RM9.438: example source edited (was bb22ad57)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
-  ["examples/showcase/row-houses.arch", "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb"], // RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
+  ["examples/showcase/row-houses.arch", "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c). RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f"],
+  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   ["examples/terrace-row.arch", "590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d"], // RM9.299: fridge redrawn (was 84613296). Net stamp precision (was 5d42ac0c).

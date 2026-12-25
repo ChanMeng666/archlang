@@ -10,6 +10,11 @@
  * apart: the generator refuses a page the table does not cut back into itself, and
  * `test/spec-reference.test.ts` cuts the committed spec and joins the topics back byte for byte.
  *
+ * The openings, furniture, stair and storey topics also carry a typed signature (card AF18,
+ * {@link TopicSignature}): the statement's forms clause by clause, the statements it names, its codes,
+ * and one catalogued error wrong and right. It is generated from the same grammar lines
+ * (`src/spec-signatures.ts`), with the snippets read from the catalogue here, never copied.
+ *
  * `validate`'s `next` names the topics that teach its code as `see` ({@link withSee}), from the
  * table of catalogued codes by subject (`CODE_TOPICS`, generated with the topics). A code with no
  * subject topic gets no `see`.
@@ -19,19 +24,23 @@
  * and the nearest spelling, never as a throw.
  */
 
+import { ERROR_CATALOG } from "./error-catalog.js";
 import { closest } from "./expr.js";
+import { maxOf } from "./many.js";
 import {
   MAX_REFERENCE_TOPICS,
   type SpecTopic,
   type SpecTopicTable,
+  type TopicSignature,
   servedTopicText,
   splitSpecTopics,
   topicNames,
 } from "./spec-slice.js";
+import { SPEC_SIGNATURES } from "./spec-signatures.js";
 import { CODE_TOPICS, SPEC_ELEMENT_TOPICS, SPEC_SECTION_TOPICS } from "./spec-topics.js";
 
 export { MAX_REFERENCE_TOPICS };
-export type { SpecTopic, SpecTopicTable } from "./spec-slice.js";
+export type { SignatureForm, SignatureParam, SpecTopic, SpecTopicTable, TopicSignature } from "./spec-slice.js";
 
 /** The generated table. */
 export const SPEC_TOPIC_TABLE: SpecTopicTable = { sections: SPEC_SECTION_TOPICS, elements: SPEC_ELEMENT_TOPICS };
@@ -55,7 +64,7 @@ export type ReferenceLookup =
       ok: false;
       /**
        * `empty`: no topic named; `unknown`: a name is not a topic; `too_many`: more than
-       * {@link MAX_REFERENCE_TOPICS} names; `layout`: the spec read has not the layout the table describes.
+       * {@link MAX_REFERENCE_TOPICS} distinct names; `layout`: the spec read has not the layout the table describes.
        */
       reason: "empty" | "unknown" | "too_many" | "layout";
       unknown?: UnknownTopic[];
@@ -121,7 +130,59 @@ export function lookupReference(
       hint: `the spec read here does not have the layout its topic table describes: read the whole spec (${whole})`,
     };
   const byName = new Map(split.topics.map((t) => [t.topic, t]));
-  return { ok: true, topics: names.map((n) => ({ topic: n, text: servedTopicText(byName.get(n)!, table) })) };
+  return {
+    ok: true,
+    topics: names.map((n) => {
+      const signature = signatureOf(n);
+      return { topic: n, text: servedTopicText(byName.get(n)!, table), ...(signature ? { signature } : {}) };
+    }),
+  };
+}
+
+/** The typed signature of a topic, or `undefined` for one that has none. */
+export function signatureOf(topic: string): TopicSignature | undefined {
+  if (!Object.hasOwn(SPEC_SIGNATURES, topic)) return undefined;
+  const { pair, ...signature } = SPEC_SIGNATURES[topic]!;
+  const { code, message, example, fixed } = ERROR_CATALOG[pair]!;
+  return { ...signature, example: { code, message, wrong: example, right: fixed! } };
+}
+
+/**
+ * A signature as `context --for` prints it under the topic's text: one line per clause (required or
+ * optional, its name, what it takes, and the kinds and placements that take it where only some do), then what it
+ * names, its codes and the wrong and right snippets.
+ */
+export function renderSignature(topic: string, s: TopicSignature): string {
+  const lines: string[] = [];
+  for (const [i, form] of s.forms.entries()) {
+    lines.push(`${topic}, ${s.forms.length > 1 ? `form ${i + 1} of ${s.forms.length}` : "clause by clause"}:`);
+    const wide = maxOf(form.params.map((p) => p.name.length));
+    for (const p of form.params) {
+      const limits = [
+        ...(p.kinds ? [`only ${p.kinds.join(", ")}`] : []),
+        ...Object.entries(p.value_kinds ?? {}).map(([v, ks]) => `${v} only ${ks.join(", ")}`),
+        ...Object.entries(p.value_placements ?? {}).map(([v, ps]) => `${v} only with ${ps.join(", ")}`),
+        ...(p.placements ? [`only with ${p.placements.join(", ")}`] : []),
+        ...(p.name === "kind" ? [`left out: ${p.default ?? "no kind, and no clause only some kinds take"}`] : []),
+        ...(p.needed_code ? [`${p.needed_code}: ${ERROR_CATALOG[p.needed_code]!.message}`] : []),
+      ];
+      const limit = limits.length > 0 ? `   (${limits.join("; ")})` : "";
+      lines.push(`  ${p.required ? "required" : "optional"}  ${p.name.padEnd(wide)}  ${p.syntax}${limit}`.trimEnd());
+    }
+  }
+  lines.push(s.any_order ? "the clauses after the placement come in any order" : "the clauses come in this order");
+  if (s.position) lines.push(s.position);
+  if (s.refers_to.length > 0) lines.push(`can name: ${s.refers_to.join(", ")}`);
+  if (s.related.length > 0) lines.push(`see also: ${s.related.join(", ")}`);
+  lines.push(`codes (not every one): ${s.codes.join(" ")}`);
+  const { code, message, wrong, right } = s.example;
+  return [
+    `\`\`\`text\n${lines.join("\n")}\n\`\`\``,
+    `${code}: ${message}`,
+    `\`\`\`arch\n${wrong}\n\`\`\``,
+    "Corrected:",
+    `\`\`\`arch\n${right}\n\`\`\`\n`,
+  ].join("\n\n");
 }
 
 /** The topics that teach a catalogued code, or `undefined` when the code has no subject topic. */

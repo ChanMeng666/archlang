@@ -13,6 +13,14 @@
  *   npm run train -- --land <train pr> [--wait] [--json]   verify, merge, clean up (the coordinator only)
  *   npm run train -- --abandon <train pr> [--json]         close it; the members are untouched
  *
+ * `train.yml` builds in two jobs, so that no member's code runs where the token is; the same build in three steps:
+ *   merge-train.mjs <pr> [<pr>…] --hand-over <dir>         no token: build, then write the bundle and manifest
+ *   merge-train.mjs <pr> [<pr>…] --from <dir> --ready <f>  other machine, runs no member's code: build again from
+ *                                                          GitHub's facts, taking only the generated artifacts from
+ *                                                          `<dir>`; the head must be the one handed over
+ *   merge-train.mjs --open <f>                             the only step with the token: push it, open the train PR
+ * `scripts/train-handover.mjs` holds what passes between them and why it is safe to read.
+ *
  * A build, and a landing (before a `--wait` and again just before it merges), stop (exit 2) while `main` is
  * red (`scripts/main-red.mjs`), unless `--fixes-red-main` declares the train the fix. When that cannot be
  * read within `MAIN_RED_TIMEOUT_MS` they go on, and say so.
@@ -20,13 +28,16 @@
  * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
- *      review asking for fixes, worded otherwise, never pins). A low-tier PR (`classify()` of
+ *      review asking for fixes, worded otherwise, never pins). A newer `withdrawn <full sha>` comment from
+ *      the same people takes that approval back: the SHA neither boards nor lands at any tier, and a later
+ *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A low-tier PR (`classify()` of
  *      `scripts/risk-tier.mjs` over what it changed since its merge base with `main`) needs none. The train
  *      merges exactly that SHA; at landing each member's head must still be it, its tier is recomputed,
  *      the pin must be in the train head, and the train PR merges with `--match-head-commit <train head>`.
  *   2. At build, each member's own CI workflow RUN on its pin must be `completed` and successful; at
  *      landing, the train PR's own run on the train head ({@link latestCiRun}: event `pull_request`, the
- *      train branch, the head SHA, the run's `pull_requests` naming the train PR), then every check-run on
+ *      train branch, the head SHA, the run's `pull_requests` naming the train PR; a run that names no PR
+ *      is reported as that, never accepted: {@link unlinkedCiRun}), then every check-run on
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
@@ -39,9 +50,10 @@
  * Build: each PR must be open, target `main`, come from this repository, not be a draft or a `train/` PR,
  * have a pinned SHA and a green CI run on it; any refusal stops the build before anything is created
  * (exit 2). Then a worktree at `<primary>/.claude/worktrees/train-<stamp>` (next to the agents' worktrees,
- * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`, which `train.yml`
- * sets, a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
- * without the credentials in {@link SECRET_ENV}; not on Windows), and per member `git merge --no-ff --no-commit <pinned>`
+ * with a `node_modules` junction to the primary's; with `TRAIN_NODE_MODULES=install`
+ * a fresh `npm ci` of the base instead, so no link is made, and the install and `gen:all` run
+ * without the credentials in {@link SECRET_ENV}; with `container`, which `train.yml` sets, `gen:all` and the guards run in a
+ * container over a clone of its own, and the worktree gets no `node_modules`; neither on Windows), and per member `git merge --no-ff --no-commit <pinned>`
  * (a fresh merge commit even for one up-to-date member), conflicts resolved by `sync:main`'s rules with the
  * sides reversed ({@link resolveUnmerged} with `keep` 2: ours is the train, main plus the earlier members).
  * A hand conflict, or CHANGELOG lines the merge leaves outside `[Unreleased]`, aborts that merge and DROPS
@@ -57,6 +69,13 @@
  * merge (to name the member at fault) and again on the tip against the base, on the root changelog, as CI's
  * `changelog` job will, and on each package's own.
  *
+ * Then the read-only guards run on the tip ({@link runGuards}, `scripts/early-tests.mjs`: the quick tests that
+ * judge the tree by reading it, about a minute), before anything is pushed. Two members, each green alone, collide there first: a guard one
+ * brings refuses what another wrote. A red one stops the build (exit 2), listing every line hit with the member that
+ * wrote it, so the next train goes without that member (with `--fixes-red-main`, a failure that is all
+ * `main`'s is only logged). Guards that cannot run are logged and never stop a train:
+ * the train PR's full CI runs every one of them again.
+ *
  * The train head is always a fresh commit, never the base or a member's head ({@link headIsFresh}, checked
  * before the push and again at landing): check-runs are matched to a SHA by name, so a head shared with a
  * member PR would show that PR's ordinary run (Node 18, Node 20, Windows green by skipping) as the train's.
@@ -68,7 +87,8 @@
  * nothing, removes its worktree.
  *
  * Land: refuse unless every check of {@link landVerdict} holds; `--wait` polls every 30 s, at most 90
- * minutes, while only CI (or law 3's comment, or GitHub's UNKNOWN merge state) is pending, and re-reads a
+ * minutes, while only CI (or law 3's comment, or GitHub's UNKNOWN merge state) is pending, printing a line
+ * when what it waits for changes and otherwise one in {@link WAIT_REPORT_POLLS} polls, and re-reads a
  * BLOCKED merge state that lags green CI for a short bounded grace ({@link BLOCKED_POLL}). Before merging
  * it prints FT1's answer, `node scripts/ci-proven.mjs --run <that run>` (`proves: yes|no|unknown (…)`):
  * information, never a refusal. Then `gh pr merge --merge --match-head-commit <full sha>`, then the state
@@ -77,7 +97,8 @@
  * merged on its own once its head is reachable from `main`; each is polled, bounded, and cleaned up by
  * {@link cleanupPlan}. Then the train branch (only at the recorded head) and the train's own worktree.
  *
- * {@link forbidden} is checked before every `git` and `gh` call.
+ * {@link forbidden} is checked before every `git` and `gh` call. A `gh` read ({@link isGhRead}) that fails
+ * on a transient error (HTTP 5xx, a network timeout) is retried, bounded ({@link READ_RETRY}); a write never is.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error or a problem after the merge. Zero dependencies.
  */
 import { spawnSync } from "node:child_process";
@@ -97,6 +118,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { guardFindings, MAX_FAILURES, runGuards } from "./early-tests.mjs";
 import { FIXES_FLAG, judgeMain, mainRunsPath, redMessage } from "./main-red.mjs";
 import { classify } from "./risk-tier.mjs";
 import {
@@ -108,6 +130,7 @@ import {
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
+  goneFiles,
   importLinked,
   importReader,
   isChangelog,
@@ -121,6 +144,16 @@ import {
   stageRegenerated,
   treeDiff,
 } from "./sync-main.mjs";
+import { applyPayload } from "./sync-pr.mjs";
+import {
+  Refused,
+  dockerBox,
+  parseBoxReport,
+  readHandover,
+  stampOf,
+  takeRegenerated,
+  writeHandover,
+} from "./train-handover.mjs";
 
 export const TRAIN_PREFIX = "train/";
 const MAIN = "main";
@@ -138,15 +171,22 @@ export const INFORMATIONAL_CHECKS = ["Benchmark (informational)"];
 /** A `mergeStateStatus` the train PR may merge from. BEHIND and DIRTY mean `main` moved: rebuild. */
 export const MERGEABLE_STATES = ["CLEAN", "UNSTABLE", "HAS_HOOKS"];
 export const WAIT = { intervalMs: 30_000, timeoutMs: 90 * 60_000 };
+/** While `--wait` waits for the same thing, print one line in this many polls (every 5 minutes at 30 s). */
+export const WAIT_REPORT_POLLS = 10;
+/** A read that fails on a transient error is tried this often in all, waiting 2, 4, then 8 s between. */
+export const READ_RETRY = { intervalMs: 2_000, attempts: 4 };
 /** GitHub marks indirect merges asynchronously: poll each member this often, this many times. */
 export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 /** GitHub computes `mergeStateStatus` lazily: an UNKNOWN is re-read this often, this many times. */
 export const UNKNOWN_POLL = { intervalMs: 5_000, attempts: 3 };
-/** `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's) or `install` (`npm ci`). */
-export const NODE_MODULES_MODES = ["link", "install"];
+/**
+ * `TRAIN_NODE_MODULES` values: `link` (default: a junction to the primary's), `install` (`npm ci`) or `container`
+ * (`npm ci` of the base in a clone, then the members' code in a container over it: `train-handover.mjs`).
+ */
+export const NODE_MODULES_MODES = ["link", "install", "container"];
 
 /**
- * Credentials the train's own `git` and `gh` calls use (`train.yml` passes them in the environment) and
+ * Credentials the train's own `git` and `gh` calls use (the environment holds them) and
  * that the code it runs for the train tree (`npm ci`'s install scripts, `gen:all`) must never see.
  */
 export const SECRET_ENV =
@@ -164,8 +204,8 @@ export function withoutSecrets(fn) {
 }
 
 /**
- * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. It runs at the base,
- * before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
+ * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`) or in the container's clone (`container`);
+ * true on success. It runs at the base, before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
  */
 export function defaultInstall(cwd) {
   const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
@@ -200,7 +240,7 @@ function nodeModulesBelow(dir, depth) {
 }
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
-/** The cap on reading `main`'s push runs; slower is "cannot tell", and the train goes on. */
+/** The cap on one read of `main`'s push runs; slower is "cannot tell" (not retried), and the train goes on. */
 const MAIN_RED_TIMEOUT_MS = 5_000;
 /** The refusal for a merge state outside MERGEABLE_STATES; {@link onlyBlocked} matches its BLOCKED text. */
 const stateRefusal = (state) => `the train PR's mergeStateStatus is ${state}`;
@@ -280,25 +320,87 @@ export function forbidden(cmd, args) {
   return null;
 }
 
+/** Whether a `gh` call only reads; anything unlisted counts as a write (`gh api`: {@link forbidden} allows a GET only). */
+export const isGhRead = (args) =>
+  args[0] === "api" ||
+  (args[0] === "repo" && args[1] === "view") ||
+  (args[0] === "pr" && (args[1] === "view" || args[1] === "list"));
+
+const TRANSIENT_GH =
+  /\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection reset|unexpected EOF|error connecting to|Something went wrong while executing your query/i;
+
+/** Whether `gh`'s stderr names an error a repeated read may not meet: a 5xx, a timeout, a dropped connection. */
+export const isTransientGh = (stderr) => TRANSIENT_GH.test(String(stderr ?? ""));
+
 const FIRST_LINE_REVIEW = /^reviewed ([0-9a-f]{40})[ \t]*$/;
+/**
+ * A withdrawal only ever refuses, so its first line is read generously: any case, blanks or backticks around
+ * it, seven or more leading characters of the SHA, text after it. One that starts with the word and names no
+ * SHA that way is still a withdrawal ({@link withdrawalsOf}: `hex` null).
+ */
+const WITHDRAWN_LINE = /^[\s`]*withdrawn/i;
+const WITHDRAWN_SHA = /^[\s`]*withdrawn[\s`:]+([0-9a-f]{7,40})(?![0-9a-z])/i;
+
+const isNewer = (a, b) => a.at > b.at || (a.at === b.at && a.i > b.i);
+
+/** The owner's and collaborators' comments as `{ at, i, body }`, line ends normalised. */
+const reviewerComments = (comments) =>
+  (Array.isArray(comments) ? comments : []).flatMap((c, i) =>
+    REVIEWERS.includes(c?.authorAssociation) && typeof c?.body === "string"
+      ? [{ at: Date.parse(c.createdAt ?? "") || 0, i, body: c.body.replace(/\r\n?/g, "\n") }]
+      : [],
+  );
+
+/** Every approval, `{ at, i, sha }`: the first line is exactly `reviewed <40-hex>`. */
+const approvalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const m = FIRST_LINE_REVIEW.exec(body.split("\n")[0]);
+    return m ? [{ at, i, sha: m[1] }] : [];
+  });
+
+/** Every withdrawal, `{ at, i, hex, line }`: `hex` the SHA or its start, null when the line names none. */
+const withdrawalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const line = body.trimStart().split("\n")[0];
+    if (!WITHDRAWN_LINE.test(line)) return [];
+    return [{ at, i, hex: WITHDRAWN_SHA.exec(line)?.[1].toLowerCase() ?? null, line: line.trim() }];
+  });
+
+/**
+ * Why the withdrawals among `comments` keep `sha` from merging, or null; `what` names it in the answer.
+ *   1. The newest comment about `sha` is a withdrawal. One that fits neither `sha` nor any approved SHA (not
+ *      readable, or mistyped) counts as being about `sha`: only a newer `reviewed <sha>` answers it.
+ *   2. Another SHA's approval was withdrawn and not given again. The content may live on in `sha` (a sync),
+ *      so `sha` needs its own approval, whatever its tier.
+ */
+export function withdrawalRefusal(comments, sha, what) {
+  const approvals = approvalsOf(comments);
+  const answer = `a new \`reviewed ${sha}\` approves it`;
+  const quote = (w) => `\`${w.line.replaceAll("`", "").slice(0, 80)}\``;
+  const standing = withdrawalsOf(comments).filter(
+    (w) => !approvals.some((a) => isNewer(a, w) && (a.sha === sha || (w.hex !== null && a.sha.startsWith(w.hex)))),
+  );
+  const fits = (w, s) => w.hex !== null && s.startsWith(w.hex);
+  const own = standing.find((w) => fits(w, sha));
+  if (own) return `${what} was withdrawn (${quote(own)}); ${answer}`;
+  const unread = standing.find((w) => !approvals.some((a) => fits(w, a.sha)));
+  if (unread) return `${what} is held by a withdrawal that names no commit approved here (${quote(unread)}); ${answer}`;
+  const newest = approvals.reduce((best, a) => (!best || isNewer(a, best) ? a : best), null);
+  if (standing.length > 0 && newest?.sha !== sha)
+    return `${what} needs its own approval, at any tier: an earlier commit was withdrawn (${quote(standing[0])}); ${answer}`;
+  return null;
+}
 
 /**
  * The SHA the newest approving comment names, or null: among comments by the owner or a collaborator,
  * those whose FIRST line is exactly `reviewed <40-hex>` (trailing blanks allowed; further lines may
  * follow), the newest by `createdAt` (array order breaks ties). It means "approved to merge at this SHA";
- * `reviewed <sha>: needs fixes` on the first line is not one.
+ * `reviewed <sha>: needs fixes` on the first line is not one. Null too when that newest approval was
+ * withdrawn ({@link withdrawalRefusal}): an older approval, of another SHA, never comes back into force.
  */
 export function reviewOf(comments) {
-  let best = null;
-  (Array.isArray(comments) ? comments : []).forEach((c, i) => {
-    if (!REVIEWERS.includes(c?.authorAssociation) || typeof c?.body !== "string") return;
-    const first = c.body.replace(/\r\n/g, "\n").split("\n")[0] ?? "";
-    const m = FIRST_LINE_REVIEW.exec(first);
-    if (!m) return;
-    const at = Date.parse(c.createdAt ?? "") || 0;
-    if (!best || at > best.at || (at === best.at && i > best.i)) best = { at, i, sha: m[1] };
-  });
-  return best?.sha ?? null;
+  const sha = approvalsOf(comments).reduce((best, a) => (!best || isNewer(a, best) ? a : best), null)?.sha ?? null;
+  return sha !== null && withdrawalRefusal(comments, sha, "it") === null ? sha : null;
 }
 
 /** Whether the newest approving comment names `sha`. */
@@ -309,6 +411,23 @@ export const approvedAt = (comments, sha) => SHA.test(sha ?? "") && reviewOf(com
  * names PR `pr` with base `main` (the run belongs to that PR), or null.
  */
 export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
+  return newestRun(
+    runsResponse,
+    { sha, branch, repo },
+    (r) => Array.isArray(r.pull_requests) && r.pull_requests.some((p) => p?.number === pr && p?.base?.ref === MAIN),
+  );
+}
+
+/**
+ * The newest `pull_request` run for `sha` on `branch` of `repo` that names no PR at all (GitHub leaves
+ * `pull_requests` empty at times), or null. Such a run cannot be told to be this PR's, so it never counts as
+ * its CI; {@link judgeRun} names it instead of saying there is no run.
+ */
+export function unlinkedCiRun(runsResponse, { sha, branch, repo }) {
+  return newestRun(runsResponse, { sha, branch, repo }, (r) => (r.pull_requests ?? []).length === 0);
+}
+
+function newestRun(runsResponse, { sha, branch, repo }, linked) {
   const runs = Array.isArray(runsResponse?.workflow_runs) ? runsResponse.workflow_runs : [];
   const mine = runs.filter(
     (r) =>
@@ -317,8 +436,7 @@ export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
       r.event === "pull_request" &&
       r.head_branch === branch &&
       r.head_repository?.full_name === repo &&
-      Array.isArray(r.pull_requests) &&
-      r.pull_requests.some((p) => p?.number === pr && p?.base?.ref === MAIN),
+      linked(r),
   );
   return mine.sort((a, b) => b.id - a.id)[0] ?? null;
 }
@@ -327,9 +445,16 @@ export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
  * A CI run's verdict: `{ pending }` while there is none or it runs, `{ failed }` once it has not passed,
  * `{ ok, note }` when it passed. A run that concluded `failure` passes when its only failed jobs (the
  * latest attempt's, from `jobsResponse`) are informational; `note` then says so (a proof needs a
- * successful run, so `main`'s push run will run in full).
+ * successful run, so `main`'s push run will run in full). `unlinked` ({@link unlinkedCiRun}) only words the
+ * pending item when there is no run: it is never accepted.
  */
-export function judgeRun(run, jobsResponse, what) {
+export function judgeRun(run, jobsResponse, what, unlinked = null) {
+  if (!run && unlinked)
+    return {
+      pending:
+        `${what}: CI run ${unlinked.id} (${unlinked.conclusion ?? unlinked.status}) names no pull request ` +
+        "(GitHub returned its `pull_requests` empty), so it cannot be told to be this PR's",
+    };
   if (!run) return { pending: `${what}: no CI run yet` };
   if (run.status !== "completed") return { pending: `${what}: CI run ${run.id} is ${run.status}` };
   if (run.conclusion === "success") return { ok: true, note: null };
@@ -371,19 +496,21 @@ export function shapeReasons(pr, repo) {
  * Whether a PR may board, from its `gh pr view` JSON, its tier, its own CI run on its head and that run's
  * jobs. Returns `{ ok, pinned, reasons, note }`; `pinned` is the SHA the train merges (law 1).
  */
-export function memberVerdict({ pr, repo, tier, run, jobs }) {
+export function memberVerdict({ pr, repo, tier, run, jobs, unlinked = null }) {
   const reasons = shapeReasons(pr, repo);
   const head = pr?.headRefOid;
   if (!SHA.test(head ?? "")) reasons.push("no head SHA");
   let pinned = null;
   if (!TIERS.includes(tier)) reasons.push("its risk tier could not be read");
   else if (SHA.test(head ?? "")) {
-    if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
+    const withdrawn = withdrawalRefusal(pr.comments, head, "its head");
+    if (withdrawn) reasons.push(withdrawn);
+    else if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
     else reasons.push(`its newest approval is not \`reviewed ${head}\` (tier ${tier}; law 1)`);
   }
   let note = null;
   if (pinned) {
-    const s = judgeRun(run, jobs, "its own CI on the pin");
+    const s = judgeRun(run, jobs, "its own CI on the pin", unlinked);
     if (s.pending || s.failed) reasons.push(s.pending ?? s.failed);
     else note = s.note;
   }
@@ -515,10 +642,20 @@ export function parseRecord(body) {
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
 /**
+ * What a reviewer must read of the regenerated artifacts themselves: those a generator writes only in part
+ * (`partial` in the artifact list). It keeps the text outside its markers, so `check:drift` stays green on a
+ * change there, and no other check judges it.
+ */
+export const partialLines = (partial) =>
+  partial.map(
+    (p) => `not covered by drift: read its whole diff: ${p} (its generator keeps what is outside its markers)`,
+  );
+
+/**
  * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
  * {@link FOCUS_CAP}). Returns `{ body, cut }`; `cut` says the full focus belongs in a comment.
  */
-export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
+export function renderBody({ rec, law, focusText, partial = [], cap = FOCUS_CAP }) {
   const lines = [
     "Merge train built by `scripts/merge-train.mjs`: one full CI run lands every member below, each merged at its",
     "pinned (reviewed) head. The coordinator lands it by dispatching `train.yml` with",
@@ -548,6 +685,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
       ? `Law 3: ${law.why}; the red team reads this head, then posts \`reviewed ${rec.head}\` here.`
       : `Law 3: ${law.why}; no new review is needed to land.`,
   );
+  if (partial.length > 0) lines.push("", ...partialLines(partial).map((l) => htmlText(bodyLine(l))));
   const cut = Boolean(focusText) && focusText.length > cap;
   if (focusText) {
     const shown = cut ? `${focusText.slice(0, cap)}\n… (cut here; the full focus is in a comment below)` : focusText;
@@ -570,7 +708,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
  * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
+ * head), `ciRun` and its `jobs` (`unlinked`: {@link unlinkedCiRun}, when there is no `ciRun`), the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
  * `memberTree`), git's {@link treeDiff} between them (`changed`) and what main brought (`brought`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
  */
 export function landVerdict(f) {
@@ -607,8 +745,10 @@ export function landVerdict(f) {
       refuse("member", `${who} is ${r}`);
     if (v.headRefOid !== m.pinned)
       refuse("member", `${who}'s head is ${v.headRefOid}, not its pinned ${m.pinned}: abandon and rebuild`);
+    const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`);
     if (!TIERS.includes(d?.tier)) refuse("member", `${who}'s tier could not be recomputed`);
     else if (d.tier !== m.tier) refuse("member", `${who} is tier ${d.tier} now, not the recorded ${m.tier}: rebuild`);
+    else if (withdrawn) refuse("member", withdrawn);
     else if (d.tier !== "low" && !approvedAt(v.comments, m.pinned))
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
@@ -620,9 +760,11 @@ export function landVerdict(f) {
     changed: f.changed,
     brought: f.brought,
   });
-  if (law.required && !approvedAt(train?.comments, rec.head))
+  const withdrawn = withdrawalRefusal(train?.comments, rec.head, "the train head");
+  if (withdrawn) refuse("review", withdrawn);
+  else if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
-  const s = judgeRun(f.ciRun, f.jobs, "the train head");
+  const s = judgeRun(f.ciRun, f.jobs, "the train head", f.unlinked);
   if (s.pending) pending.push(s.pending);
   if (s.failed) refuse("ci", `${s.failed}: read the failing job; abandon and rebuild without the culprit`);
   if (s.note) notes.push(s.note);
@@ -647,6 +789,25 @@ export function landVerdict(f) {
 
 /** Whether a `--wait` keeps polling: something is pending and nothing but law 3 is refused. */
 export const keepWaiting = (v) => v.pending.length > 0 && v.refusals.every((r) => r.kind === "review");
+
+const PENDING_CHECK = /^check "(.*)" is \S+$/;
+
+/**
+ * What a `--wait` line says of the pending items: every other item whole, the unfinished checks as a count
+ * and the first three names. `key` changes when something other than the set of unfinished checks does.
+ */
+export function waitSummary(pending) {
+  const names = pending.map((p) => PENDING_CHECK.exec(p)?.[1]).filter((n) => n !== undefined);
+  const items = pending.filter((p) => !PENDING_CHECK.test(p));
+  const key = JSON.stringify([...items, names.length > 0]);
+  if (names.length > 0) {
+    const shown = names.slice(0, 3).join(", ");
+    items.push(
+      `${names.length} check${names.length === 1 ? "" : "s"} not finished (${shown}${names.length > 3 ? ", …" : ""})`,
+    );
+  }
+  return { key, text: items.join("; ") };
+}
 
 /** Whether the only thing in the way is a BLOCKED merge state, everything else (CI included) having passed. */
 export const onlyBlocked = (v) =>
@@ -680,9 +841,16 @@ export function cleanupPlan({ merged, members }) {
   });
 }
 
+/** The comment a landing leaves on each member, only once the merge SHA is known (a resume compares it whole). */
+export const landedComment = (trainPr, mergeSha) => `landed by train #${trainPr} (${mergeSha})`;
+/** Whether `comments` hold exactly that comment: one that only starts like it, or names another merge, does not count. */
+export const hasLandedComment = (comments, trainPr, mergeSha) =>
+  (comments ?? []).some((c) => String(c?.body ?? "").trim() === landedComment(trainPr, mergeSha));
+
 /** The flags; an unknown one throws. */
 export function parseArgs(argv) {
   const args = { mode: "build", prs: [], pr: null, wait: false, dryRun: false, json: false, fixesRedMain: false };
+  const paths = { "--hand-over": "handOver", "--from": "from", "--ready": "ready", "--open": "open" };
   const num = (s) => {
     const m = /^#?(\d+)$/.exec(s ?? "");
     if (!m || Number(m[1]) <= 0) throw new Error(`not a PR number: ${s}`);
@@ -694,6 +862,11 @@ export function parseArgs(argv) {
       if (args.mode !== "build") throw new Error("--land and --abandon take one train PR, once");
       args.mode = a.slice(2);
       args.pr = num(argv[++i]);
+    } else if (Object.hasOwn(paths, a)) {
+      const value = argv[++i];
+      if (!value || value.startsWith("-")) throw new Error(`${a} takes a path`);
+      if (args[paths[a]] !== undefined) throw new Error(`${a} is given twice`);
+      args[paths[a]] = value;
     } else if (a === "--wait") args.wait = true;
     else if (a === FIXES_FLAG) args.fixesRedMain = true;
     else if (a === "--dry-run") args.dryRun = true;
@@ -701,6 +874,18 @@ export function parseArgs(argv) {
     else if (a.startsWith("-")) throw new Error(`unknown argument ${a}`);
     else args.prs.push(num(a));
   }
+  if (args.open !== undefined) {
+    if (argv.some((a) => a !== "--open" && a !== args.open && a !== "--json"))
+      throw new Error("--open takes the checked train alone");
+    args.mode = "open";
+    return args;
+  }
+  if ((args.from === undefined) !== (args.ready === undefined)) throw new Error("--from and --ready go together");
+  if (args.handOver !== undefined && args.from !== undefined) throw new Error("--hand-over and --from are two jobs");
+  if (args.dryRun && (args.handOver ?? args.from) !== undefined)
+    throw new Error("--dry-run hands nothing over and checks nothing handed over");
+  if (args.mode !== "build" && (args.handOver ?? args.from) !== undefined)
+    throw new Error("--hand-over and --from go with a build");
   if (args.mode === "build") {
     if (args.prs.length === 0) throw new Error("name the PRs to board: npm run train -- <pr> [<pr>…]");
     if (new Set(args.prs).size !== args.prs.length) throw new Error("a PR is named twice");
@@ -737,9 +922,11 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
- * `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
+ * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install` or `container`), `env` (default `process.env`),
+ * `box` (default {@link dockerBox}, only with `TRAIN_NODE_MODULES=container`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
- * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
+ * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). `reread(facts, again)` answers
+ * a poll of a landing (default `again()`: every fact from GitHub and git), so a test of the waiting need not read git each time. Returns the exit code.
  */
 export function main(argv, opts = {}) {
   const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
@@ -748,6 +935,7 @@ export function main(argv, opts = {}) {
   const err = (l) => warn(logText(l));
   const log = (l) => err(`train: ${l}`);
   const runGen = opts.runGen ?? defaultRunGen;
+  const guards = opts.guards ?? ((root) => runGuards(root));
   const install = opts.install ?? defaultInstall;
   const env = opts.env ?? process.env;
   const now = opts.now ?? (() => new Date());
@@ -756,6 +944,7 @@ export function main(argv, opts = {}) {
   const memberPoll = opts.memberPoll ?? MEMBER_POLL;
   const unknownPoll = opts.unknownPoll ?? UNKNOWN_POLL;
   const blockedPoll = opts.blockedPoll ?? BLOCKED_POLL;
+  const readRetry = opts.readRetry ?? READ_RETRY;
   let args;
   try {
     args = parseArgs(argv);
@@ -768,15 +957,15 @@ export function main(argv, opts = {}) {
     err(`train: TRAIN_NODE_MODULES must be one of ${NODE_MODULES_MODES.join(", ")} (got ${nodeModules})`);
     return 1;
   }
-  if (nodeModules === "install" && process.platform === "win32") {
-    err("train: TRAIN_NODE_MODULES=install is for Linux and macOS (train.yml); on Windows leave it unset");
+  if (nodeModules !== "link" && process.platform === "win32") {
+    err(`train: TRAIN_NODE_MODULES=${nodeModules} is for Linux and macOS (train.yml); on Windows leave it unset`);
     return 1;
   }
 
-  const run = (cmd, cmdArgs, { cwd, ok = [0] } = {}) => {
+  const run = (cmd, cmdArgs, { cwd, ok = [0], env: extra } = {}) => {
     const no = forbidden(cmd, cmdArgs);
     if (no) throw new Error(`refusing to run ${cmd} ${cmdArgs.join(" ")}: ${no}`);
-    const r = spawnSync(cmd, cmdArgs, { cwd, maxBuffer: 1 << 28 });
+    const r = spawnSync(cmd, cmdArgs, { cwd, maxBuffer: 1 << 28, ...(extra && { env: { ...process.env, ...extra } }) });
     if (r.error) throw new Error(`${cmd} ${cmdArgs.join(" ")}: ${r.error.message}`);
     if (ok !== "any" && !ok.includes(r.status)) {
       throw new Error(`${cmd} ${cmdArgs.join(" ")} exited ${r.status}: ${r.stderr.toString().trim()}`);
@@ -808,7 +997,14 @@ export function main(argv, opts = {}) {
   const gh = (ghArgs, { ok = [0], timeout } = {}) => {
     const no = forbidden("gh", ghArgs);
     if (no) throw new Error(`refusing to run gh ${ghArgs.join(" ")}: ${no}`);
-    const r = ghRun(ghArgs, here.root, timeout);
+    const attempts = isGhRead(ghArgs) ? readRetry.attempts : 1;
+    let r = ghRun(ghArgs, here.root, timeout);
+    for (let i = 1; i < attempts && r.status !== 0 && isTransientGh(r.stderr); i++) {
+      const ms = readRetry.intervalMs * 2 ** (i - 1);
+      log(`gh ${ghArgs.join(" ")}: ${String(r.stderr).trim()}; read again in ${ms / 1000} s (${i} of ${attempts - 1})`);
+      sleep(ms);
+      r = ghRun(ghArgs, here.root, timeout);
+    }
     const status = r.status;
     if (ok !== "any" && !ok.includes(status))
       throw new Error(`gh ${ghArgs.join(" ")} exited ${status}: ${String(r.stderr ?? "").trim()}`);
@@ -822,17 +1018,23 @@ export function main(argv, opts = {}) {
       throw new Error(`gh ${ghArgs.join(" ")}: not JSON: ${text.slice(0, 200)}`);
     }
   };
-  const PR_FIELDS =
-    "number,state,isDraft,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,title,url,labels,comments,mergeStateStatus";
+  // What a build reads: nothing a read-only token may not see.
+  const BUILD_FIELDS =
+    "number,state,isDraft,baseRefName,headRefName,headRefOid,headRepository,headRepositoryOwner,isCrossRepository,title,url,labels,comments";
+  const PR_FIELDS = `${BUILD_FIELDS},mergeStateStatus`;
   const viewPr = (n, fields = PR_FIELDS) => ghJson(["pr", "view", String(n), "--json", fields]);
   const ciRuns = (repo, sha) =>
     ghJson(["api", `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`]);
   const runJobs = (repo, id) => ghJson(["api", `repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100`]);
-  /** The run for a PR's SHA and, when it concluded `failure`, its jobs (to tell a Benchmark-only failure). */
+  /**
+   * The run for a PR's SHA and, when it concluded `failure`, its jobs (to tell a Benchmark-only failure);
+   * without one, the run that names no PR (`unlinked`), if any.
+   */
   const ciRunOf = (repo, { sha, branch, pr }) => {
-    const r = v0(() => latestCiRun(ciRuns(repo, sha), { sha, branch, repo, pr }));
+    const all = v0(() => ciRuns(repo, sha));
+    const r = latestCiRun(all, { sha, branch, repo, pr });
     const jobs = r?.status === "completed" && r.conclusion === "failure" ? v0(() => runJobs(repo, r.id)) : null;
-    return { run: r, jobs };
+    return { run: r, jobs, unlinked: r ? null : unlinkedCiRun(all, { sha, branch, repo }) };
   };
   const remoteTip = (branch) => {
     const line = here.git("ls-remote", REMOTE, `refs/heads/${branch}`);
@@ -926,12 +1128,17 @@ export function main(argv, opts = {}) {
     const repo = ghJson(["repo", "view", "--json", "nameWithOwner"]).nameWithOwner;
     if (typeof repo !== "string" || !repo.includes("/")) throw new Error("gh repo view gave no nameWithOwner");
     if (args.mode === "build") return build(repo);
+    if (args.mode === "open") return open();
     if (args.mode === "land") return land(repo);
     return abandon(repo);
   } catch (e) {
     if (e instanceof Stop) {
       for (const l of e.lines) err(`train: ${l}`);
       return e.code;
+    }
+    if (e instanceof Refused) {
+      err(`train: ${e.message}; nothing was pushed`);
+      return 2;
     }
     err(`train: error: ${e.message}`);
     return 1;
@@ -942,21 +1149,38 @@ export function main(argv, opts = {}) {
     log(`fetching ${REMOTE} ${MAIN}`);
     here.git("fetch", "-q", REMOTE, MAIN);
     const base = here.git("rev-parse", `refs/remotes/${REMOTE}/${MAIN}`);
+    // Checking a hand-over: read as untrusted, and never what this build decides from. It is compared with it.
+    const handed = args.from === undefined ? null : readHandover(args.from, repo);
+    if (handed && handed.base !== base)
+      throw new Stop(2, [`${MAIN} moved from ${handed.base} to ${base} since the build; dispatch again`]);
     const mainRun = redMainGate(repo);
+    // Made here, so its image is pulled while the members are read.
+    const box = nodeModules === "container" && !handed ? (opts.box ?? dockerBox()) : null;
+    try {
+      return buildOn(repo, { base, handed, mainRun, box });
+    } finally {
+      try {
+        box?.remove();
+      } catch (e) {
+        log(`could not remove the container's clone: ${e.message}`);
+      }
+    }
+  }
 
+  function buildOn(repo, { base, handed, mainRun, box }) {
     // 1. Preconditions, every PR, before anything is created.
     const candidates = [];
     const refusals = [];
     for (const n of args.prs) {
       let pr;
       try {
-        pr = viewPr(n);
+        pr = viewPr(n, BUILD_FIELDS);
       } catch (e) {
         refusals.push(`#${n}: cannot read it: ${e.message}`);
         continue;
       }
       let tier = null;
-      let ci = { run: null, jobs: null };
+      let ci = { run: null, jobs: null, unlinked: null };
       const head = pr?.headRefOid;
       if (SHA.test(head ?? "")) {
         const f = here.gitRaw(["fetch", "-q", REMOTE, `refs/pull/${n}/head`], { ok: "any" });
@@ -967,7 +1191,7 @@ export function main(argv, opts = {}) {
         tier = tierOf(base, head);
         ci = ciRunOf(repo, { sha: head, branch: pr.headRefName, pr: n });
       }
-      const v = memberVerdict({ pr, repo, tier, run: ci.run, jobs: ci.jobs });
+      const v = memberVerdict({ pr, repo, tier, ...ci });
       if (!v.ok) refusals.push(`#${n}: ${v.reasons.join("; ")}`);
       else {
         if (v.note) log(`#${n}: ${v.note}`);
@@ -986,7 +1210,10 @@ export function main(argv, opts = {}) {
       throw new Stop(2, ["refusing to build; nothing was created:", ...refusals.map((r) => `  ${r}`)]);
 
     // 2. The worktree.
-    const branch = trainBranch(now());
+    const branch = handed?.branch ?? trainBranch(now());
+    // Every train commit carries the time in the train's name, so the same merges are the same commits.
+    const stamp = stampOf(branch);
+    const dated = { env: { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp } };
     const primary = primaryRoot();
     const wt = trainWorktree(primary, branch);
     if (existsSync(wt)) throw new Error(`${wt} exists already`);
@@ -999,7 +1226,11 @@ export function main(argv, opts = {}) {
       if (nodeModules === "install") {
         log(`npm ci in ${wt}`);
         if (!withoutSecrets(() => install(wt))) throw new Error("npm ci failed in the train worktree");
-      } else {
+      } else if (box) {
+        log("npm ci of the base, in the container's clone");
+        if (!withoutSecrets(() => box.prepare({ primary, base, install })))
+          throw new Error("npm ci failed in the container's clone");
+      } else if (!handed) {
         const nmTarget = join(primary, "node_modules");
         if (existsSync(nmTarget)) symlinkSync(nmTarget, join(wt, "node_modules"), "junction");
       }
@@ -1056,7 +1287,10 @@ export function main(argv, opts = {}) {
           log(
             `#${c.number}: resolved ${f} (${isChangelog(f) ? "union of both sides" : "the train's side, regenerated below"})`,
           );
-        t.git("commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title);
+        t.gitRaw(
+          ["commit", "-q", "-m", `Merge pull request #${c.number} from ${c.owner}/${c.branch}`, "-m", c.title],
+          dated,
+        );
         own.set(c.number, { mb, files });
         members.push({ ...c, scripted, contained: false });
       }
@@ -1068,27 +1302,52 @@ export function main(argv, opts = {}) {
           ),
         ]);
 
-      // 4. Regenerate once, on the tip.
-      const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
-      log("npm run gen:all (on the train tip)");
-      const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
-      if (!generated) throw new Error("npm run gen:all failed on the train tip");
-      const sets = artifactSets([
-        t.showText(`HEAD:${ARTIFACTS_JSON}`),
-        existsSync(join(wt, ARTIFACTS_JSON)) ? readFileSync(join(wt, ARTIFACTS_JSON), "utf8") : null,
-      ]);
-      const { regenerated, stray } = stageRegenerated(t, sets, untrackedBefore);
-      if (stray.length > 0)
-        log(`gen:all also changed files that are not generated artifacts (left out of the train): ${stray.join(", ")}`);
+      // 4. Regenerate once, on the tip. What counts as an artifact is what a committed list says (the base's, a
+      // member's or the tip's), never the list `gen:all` just wrote: its output does not name its own bounds.
+      const sets = artifactSets(
+        [base, ...members.map((m) => m.pinned), "HEAD"].map((c) => t.showText(`${c}:${ARTIFACTS_JSON}`)),
+      );
+      let regenerated;
+      let stray = [];
+      let boxGuards = null;
+      if (handed) {
+        log("the generated artifacts, from the hand-over");
+        regenerated = takeRegenerated(t, { manifest: handed, allowed: sets.artifacts });
+      } else {
+        const untrackedBefore = new Set(t.names("ls-files", "-o", "--exclude-standard"));
+        log(`npm run gen:all (on the train tip${box ? ", in a container, then the read-only guards" : ""})`);
+        if (box) {
+          const report = parseBoxReport(
+            withoutSecrets(() => box.run({ branch, wt })),
+            sets.artifacts,
+          );
+          boxGuards = report.guards;
+          applyPayload(wt, JSON.stringify({ files: report.files }), sets.artifacts);
+          ({ regenerated } = stageRegenerated(t, sets, untrackedBefore));
+          if (report.stray.length > 0)
+            log(`gen:all also changed files no committed list names (left out): ${report.stray.join(", ")}`);
+        } else {
+          const generated = nodeModules === "install" ? withoutSecrets(() => runGen(wt)) : runGen(wt);
+          if (!generated) throw new Error("npm run gen:all failed on the train tip");
+          ({ regenerated, stray } = stageRegenerated(t, sets, untrackedBefore));
+          if (stray.length > 0)
+            log(
+              `gen:all also changed files that are not generated artifacts (left out of the train): ${stray.join(", ")}`,
+            );
+        }
+      }
       if (regenerated.length > 0) {
         log(`regenerated: ${regenerated.join(", ")}`);
-        t.git(
-          "commit",
-          "-q",
-          "-m",
-          "chore(train): regenerate the generated artifacts",
-          "-m",
-          "`npm run gen:all` on the train tip; the member merges above hold git's textual merge of these files.",
+        t.gitRaw(
+          [
+            "commit",
+            "-q",
+            "-m",
+            "chore(train): regenerate the generated artifacts",
+            "-m",
+            "`npm run gen:all` on the train tip; the member merges above hold git's textual merge of these files.",
+          ],
+          dated,
         );
       }
 
@@ -1103,6 +1362,52 @@ export function main(argv, opts = {}) {
       // already contained; checked anyway, before anything is pushed.
       const stale = headIsFresh({ head, base, members });
       if (stale) throw new Stop(2, [`${stale}; nothing was pushed`]);
+      if (handed) {
+        // The SHA covers every parent, tree, message, author and date: nothing else can be in the train.
+        const pins = (ms) => ms.map((m) => `#${m.number} at ${m.pinned}`).join(", ");
+        if (pins(members) !== pins(handed.members))
+          throw new Stop(2, [
+            `the hand-over holds ${pins(handed.members)}, this build ${pins(members)}; dispatch again`,
+          ]);
+        if (head !== handed.head)
+          throw new Stop(2, [`the hand-over's head is ${handed.head}, this build's is ${head}; nothing was pushed`]);
+        log(`the hand-over is this build: ${head}`);
+      }
+      // The read-only guards, before the push: the members' code, so without the credentials, as `gen:all`.
+      // A hand-over's ran in the job that built it, and CI runs them again.
+      log(`the read-only guards, on the train tip${boxGuards ? " (in the container)" : ""}`);
+      let g;
+      try {
+        if (handed) g = { ran: 0, failures: [], unloaded: [], why: "no member's code runs in this job" };
+        else g = boxGuards ?? withoutSecrets(() => guards(wt));
+      } catch (e) {
+        g = { ran: 0, failures: [], unloaded: [], why: e.message };
+      }
+      if (g.failures.length > 0) {
+        let found;
+        try {
+          found = guardFindings(wt, g.failures.slice(0, MAX_FAILURES), { base, members });
+        } catch (e) {
+          log(`could not tell whose lines these are: ${e.message}`);
+          found = g.failures
+            .slice(0, MAX_FAILURES)
+            .map((f) => ({ lines: [`${f.file} > ${f.test}`, `  ${String(f.message).slice(0, 2_000)}`], mains: false }));
+        }
+        const mains = args.fixesRedMain ? found.filter((f) => f.mains) : [];
+        for (const f of mains) log(`red on main already, going on, as ${FIXES_FLAG} declares: ${f.lines.join("\n")}`);
+        const rest = found.filter((f) => !mains.includes(f));
+        const more = Math.max(0, g.failures.length - MAX_FAILURES);
+        if (rest.length + more > 0)
+          throw new Stop(2, [
+            `${rest.length + more} read-only guard test(s) fail on the train tip; nothing was pushed:`,
+            ...rest.flatMap((f) => f.lines).map((l) => `  ${l}`),
+            ...(more > 0 ? [`  … and ${more} more, not read`] : []),
+            "build again without the member that has the lines, or once it is fixed (main's lines need a fix of their own)",
+          ]);
+      }
+      for (const u of g.unloaded) log(`guard ${u.file} could not load here (${u.message}); CI judges it`);
+      const ok = g.failures.length > 0 ? `ran, red only on ${MAIN}'s own lines` : "passed";
+      log(g.ran > 0 ? `${g.ran} read-only guards ${ok}` : `no read-only guard ran (${g.why}); CI runs them`);
       const law = law3({
         members,
         headTree: t.git("rev-parse", `${head}^{tree}`),
@@ -1112,7 +1417,14 @@ export function main(argv, opts = {}) {
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
-      const importsOf = importReader(wt);
+      const gone = goneFiles(
+        wt,
+        [...own.values()].flatMap(({ mb, files }) => [
+          ...t.names("diff", "--name-only", "--no-renames", mb, base),
+          ...files,
+        ]),
+      );
+      const importsOf = importReader(wt, gone);
       const exportsDiff = (from, to) =>
         t
           .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
@@ -1133,15 +1445,22 @@ export function main(argv, opts = {}) {
         focus[m.number] = {
           scripted: m.scripted,
           ...focusFiles({ prFiles, mainFiles: otherFiles, hand: [], sets: fsets }),
-          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets }),
+          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets, gone }),
           changedExports: ex.declarations,
           changedExportBodies: ex.bodies,
         };
       }
-      const focusLines = members.flatMap((m) => [
-        `#${m.number} ${m.title}`,
-        ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map((l) => `  ${l}`),
-      ]);
+      // By every list, the tip's too: none of them can take a file off this one.
+      const partialNow = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`)]).partial;
+      const partial = regenerated.filter((p) => sets.partial.has(p) || partialNow.has(p));
+      const focusLines = partialLines(partial);
+      for (const m of members)
+        focusLines.push(
+          `#${m.number} ${m.title}`,
+          ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map(
+            (l) => `  ${l}`,
+          ),
+        );
       const focusText = focusLines.map(bodyLine).join("\n");
 
       const rec = {
@@ -1161,48 +1480,45 @@ export function main(argv, opts = {}) {
         })),
         dropped,
       };
-      const { body, cut } = renderBody({ rec, law, focusText });
-      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, law, mainRun, focus };
+      const { body, cut } = renderBody({ rec, law, focusText, partial });
+      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, partial, law, mainRun, focus };
 
-      // 7. Push and open the train PR (not with --dry-run).
+      // 7. Push and open the train PR (not with --dry-run, nor in the jobs without the token).
       if (args.dryRun) {
         log("--dry-run: nothing pushed, no PR opened; removing the worktree");
         removeTrainWorktree(branch, { ours: true });
         print(report, body, focusLines);
         return 0;
       }
-      log(`pushing ${branch}`);
-      t.git("push", "-q", REMOTE, `refs/heads/${branch}:refs/heads/${branch}`);
-      pushed = true;
-      const bodyDir = mkdtempSync(join(tmpdir(), "merge-train-"));
-      let created;
-      try {
-        const bodyFile = join(bodyDir, "body.md");
-        writeFileSync(bodyFile, body);
-        const ghArgs = ["pr", "create", "--base", MAIN, "--head", branch, "--title", trainTitle(members)];
-        ghArgs.push("--body-file", bodyFile);
-        if (exempt) ghArgs.push("--label", EXEMPT_LABEL);
-        created = gh(ghArgs, { ok: "any" });
-        const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
-        if (created.status === 0 && num && cut) {
-          const full = focusText.length > COMMENT_CAP ? `${focusText.slice(0, COMMENT_CAP)}\n… (cut)` : focusText;
-          writeFileSync(bodyFile, `Re-review focus (whole):\n\n<pre>\n${htmlText(full)}\n</pre>\n`);
-          const c = gh(["pr", "comment", num, "--body-file", bodyFile], { ok: "any" });
-          if (c.status !== 0) log(`could not post the full focus as a comment: ${c.stderr.trim()}`);
-        }
-      } finally {
-        rmSync(bodyDir, { recursive: true, force: true, maxRetries: 3 });
+      if (args.handOver !== undefined) {
+        writeHandover({ git: t.git, dir: args.handOver, repo, branch, base, head, members });
+        log(`handed over in ${args.handOver}: nothing pushed, no PR opened; removing the worktree`);
+        removeTrainWorktree(branch, { ours: true });
+        report.state = `built: ${branch} (not pushed; the next job checks it and pushes)`;
+        print(report, body, focusLines);
+        return 0;
       }
-      const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
-      if (created.status !== 0 || !num) {
-        throw new Stop(1, [
-          `pushed ${branch} (${head}) but the train PR was not created: ${created.stderr.trim()}`,
-          `open it by hand with the body above, or delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
-          `the worktree stays at ${wt}`,
-        ]);
+      const title = trainTitle(members);
+      let comment = null;
+      if (cut) {
+        const full = focusText.length > COMMENT_CAP ? `${focusText.slice(0, COMMENT_CAP)}\n… (cut)` : focusText;
+        comment = `Re-review focus (whole):\n\n<pre>\n${htmlText(full)}\n</pre>\n`;
       }
-      report.trainPr = Number(num);
-      report.url = created.stdout.trim();
+      const checked = { branch, base, head, title, exempt, body, comment };
+      if (handed) {
+        writeFileSync(args.ready, JSON.stringify(checked), { flag: "wx" });
+        report.state = `checked: ${branch} (not pushed; the next step pushes)`;
+        print(report, body, focusLines);
+        return 0;
+      }
+      const opened = pushAndOpen(checked, {
+        onPushed: () => {
+          pushed = true;
+        },
+        where: `the worktree stays at ${wt}`,
+      });
+      report.trainPr = opened.number;
+      report.url = opened.url;
       print(report, body, focusLines);
       return 0;
     } catch (e) {
@@ -1216,6 +1532,54 @@ export function main(argv, opts = {}) {
       }
       throw e;
     }
+  }
+
+  /** Push the train's branch and open its PR; returns `{ number, url }`. */
+  function pushAndOpen({ branch, head, title, exempt, body, comment }, { onPushed = () => {}, where = null } = {}) {
+    log(`pushing ${branch}`);
+    here.git("push", "-q", REMOTE, `refs/heads/${branch}:refs/heads/${branch}`);
+    onPushed();
+    const bodyDir = mkdtempSync(join(tmpdir(), "merge-train-"));
+    try {
+      const bodyFile = join(bodyDir, "body.md");
+      writeFileSync(bodyFile, body);
+      const ghArgs = ["pr", "create", "--base", MAIN, "--head", branch, "--title", title, "--body-file", bodyFile];
+      if (exempt) ghArgs.push("--label", EXEMPT_LABEL);
+      const created = gh(ghArgs, { ok: "any" });
+      const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
+      if (created.status !== 0 || !num)
+        throw new Stop(1, [
+          "the train PR's body:",
+          ...body.split("\n").map((l) => `  ${l}`),
+          `pushed ${branch} (${head}) but the train PR was not created: ${created.stderr.trim()}`,
+          `open it by hand with the body above, or, before any new run, delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
+          ...(where ? [where] : []),
+        ]);
+      if (comment !== null) {
+        writeFileSync(bodyFile, comment);
+        const c = gh(["pr", "comment", num, "--body-file", bodyFile], { ok: "any" });
+        if (c.status !== 0) log(`could not post the full focus as a comment: ${c.stderr.trim()}`);
+      }
+      return { number: Number(num), url: created.stdout.trim() };
+    } finally {
+      rmSync(bodyDir, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+
+  /** `--open <file>`: push the train `--from … --ready <file>` checked in this checkout, and open its PR. */
+  function open() {
+    const checked = JSON.parse(readFileSync(args.open, "utf8"));
+    const { branch, base, head } = checked;
+    if (!isTrainBranch(branch) || !SHA.test(head ?? "") || here.git("rev-parse", `refs/heads/${branch}`) !== head)
+      throw new Error(`${args.open} does not name a train checked in this checkout`);
+    const kept = `the local branch and its worktree stay at ${trainWorktree(primaryRoot(), branch)}`;
+    const tip = remoteTip(MAIN);
+    if (tip !== base)
+      throw new Stop(2, [`${MAIN} moved from ${base} to ${tip}; nothing was pushed; dispatch again`, kept]);
+    if (remoteTip(branch) !== null) throw new Stop(2, [`${branch} is on ${REMOTE} already; nothing was pushed`, kept]);
+    const { number, url } = pushAndOpen(checked);
+    out(args.json ? JSON.stringify({ trainPr: number, url, branch, base, head }) : `train PR #${number}: ${url}`);
+    return 0;
   }
 
   /**
@@ -1269,6 +1633,7 @@ export function main(argv, opts = {}) {
           members: rec.members,
           dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with, d.number) })),
           regenerated: report.regenerated,
+          notCoveredByDrift: report.partial,
           law3: report.law,
           mainRun: report.mainRun,
           focus: Object.fromEntries(Object.entries(report.focus).map(([n, f]) => [n, focusJson(f)])),
@@ -1276,7 +1641,10 @@ export function main(argv, opts = {}) {
       );
       return;
     }
-    out(report.dryRun ? `dry run: ${rec.branch} (not pushed)` : `train PR #${report.trainPr}: ${report.url}`);
+    out(
+      report.state ??
+        (report.dryRun ? `dry run: ${rec.branch} (not pushed)` : `train PR #${report.trainPr}: ${report.url}`),
+    );
     out(`base: ${rec.base}`);
     out(`head: ${rec.head}`);
     out(`members: ${rec.members.map((m) => `#${m.number} (${m.pinned})`).join(", ")}`);
@@ -1354,6 +1722,7 @@ export function main(argv, opts = {}) {
         mainSha: remoteTip(MAIN),
         ciRun: ci.run,
         jobs: ci.jobs,
+        unlinked: ci.unlinked,
         checks: v0(() => ghJson(["api", `repos/${repo}/commits/${rec.head}/check-runs?per_page=100`])),
         headTree: one ? treeOf(rec.head) : null,
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
@@ -1372,9 +1741,15 @@ export function main(argv, opts = {}) {
     const deadline = now().getTime() + waitBounds.timeoutMs;
     let unknownTries = 0;
     let blockedTries = 0;
+    let reported = { key: null, polls: 0 };
     for (;;) {
       if (args.wait && keepWaiting(v) && now().getTime() < deadline) {
-        log(`waiting ${Math.round(waitBounds.intervalMs / 1000)} s: ${v.pending.join("; ")}`);
+        const { key, text } = waitSummary(v.pending);
+        if (key !== reported.key || reported.polls >= WAIT_REPORT_POLLS) {
+          log(`waiting (read every ${Math.round(waitBounds.intervalMs / 1000)} s): ${text}`);
+          reported = { key, polls: 0 };
+        }
+        reported.polls++;
         sleep(waitBounds.intervalMs);
       } else if (onlyUnknown(v) && unknownTries < unknownPoll.attempts) {
         unknownTries++;
@@ -1384,20 +1759,23 @@ export function main(argv, opts = {}) {
         log(`CI is green but the merge state is BLOCKED: re-reading in ${Math.round(blockedPoll.intervalMs / 1000)} s`);
         sleep(blockedPoll.intervalMs);
       } else break;
-      facts = read(viewPr(n, TRAIN_FIELDS));
+      const again = () => read(viewPr(n, TRAIN_FIELDS));
+      facts = opts.reread ? opts.reread(facts, again) : again();
       v = landVerdict(facts);
     }
     const { rec } = facts;
-    if (!v.ok) {
+    const refuseUnless = (verdict) => {
+      if (verdict.ok) return;
       const lines = [
         `not landing #${n}:`,
-        ...v.refusals.map((r) => `  ${r.msg}`),
-        ...v.pending.map((p) => `  pending: ${p}`),
+        ...verdict.refusals.map((r) => `  ${r.msg}`),
+        ...verdict.pending.map((p) => `  pending: ${p}`),
       ];
-      if (v.refusals.length === 0)
+      if (verdict.refusals.length === 0)
         lines.push(args.wait ? "  (the wait timed out)" : "  re-run with --wait to wait for CI");
       throw new Stop(2, lines);
-    }
+    };
+    refuseUnless(v);
     for (const note of v.notes) log(note);
     redMainGate(repo);
 
@@ -1405,6 +1783,12 @@ export function main(argv, opts = {}) {
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.
     const proof = readProof(facts.ciRun.id, repo);
     log(`main push proof (ci-proven --run ${facts.ciRun.id}): ${proof}`);
+
+    // The reads above take minutes at worst: read every PR's state, head and comments again, the train's last,
+    // so that a pin withdrawn meanwhile still stops the merge.
+    const members = Object.fromEntries(rec.members.map((x) => [x.number, viewPr(x.number, MEMBER_FIELDS)]));
+    const { state, headRefOid, comments } = viewPr(n, "state,headRefOid,comments");
+    refuseUnless(landVerdict({ ...facts, members, train: { ...facts.train, state, headRefOid, comments } }));
 
     // The merge, pinned to the recorded head. Then read the state: cleanup is decided only from it.
     log(`merging #${n} at ${rec.head}`);
@@ -1447,7 +1831,6 @@ export function main(argv, opts = {}) {
       if (Object.values(views).every((v) => v?.state === "MERGED")) break;
       if (attempt + 1 < memberPoll.attempts) sleep(memberPoll.intervalMs);
     }
-    const marker = `landed by train #${n} (`;
     const openList = (flag, branch) =>
       (ghJson(["pr", "list", flag, branch, "--state", "open", "--json", "number"]) ?? []).map((p) => p.number);
     const plan = cleanupPlan({
@@ -1459,7 +1842,7 @@ export function main(argv, opts = {}) {
           number: mm.number,
           pinned: mm.pinned,
           state: v?.state,
-          commented: (v?.comments ?? []).some((c) => String(c?.body ?? "").startsWith(marker)),
+          commented: hasLandedComment(v?.comments, n, mergeSha),
           remoteTip: merged ? remoteTip(mm.branch) : null,
           dependents: merged ? openList("--base", mm.branch) : [],
           heads: merged ? openList("--head", mm.branch) : [],
@@ -1480,8 +1863,10 @@ export function main(argv, opts = {}) {
         deleteRemoteBranch(mm.branch);
         r.branchDeleted = true;
       }
-      if (step.comment) {
-        gh(["pr", "comment", String(step.number), "--body", `${marker}${mergeSha})`]);
+      if (step.comment && !SHA.test(mergeSha))
+        r.note = [r.note, "no comment: the merge SHA is unread"].filter(Boolean).join("; ");
+      else if (step.comment) {
+        gh(["pr", "comment", String(step.number), "--body", landedComment(n, mergeSha)]);
         r.commented = true;
       }
       results.push(r);

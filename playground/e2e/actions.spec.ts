@@ -669,6 +669,64 @@ test.describe("downloads", () => {
     expect(bytes.subarray(0, 5).toString("utf8")).toBe("%PDF-");
   });
 
+  // Backlog U.18: the file is the CLI's vector drawing, not a picture of the preview. Its page
+  // holds no image, its strokes are path operators and its letters are text in the embedded face.
+  test("PDF is vector: paths and embedded text, no raster, and nothing is uploaded", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(
+      page,
+      `plan "Vector" {\n  units mm\n  room id=a at (0,0) size 4000x3000 label "Zq-Marker"\n}\n`,
+    );
+    await waitForPlan(page);
+    // What leaves the page while the PDF is made: the event count is a kind and no more.
+    const sent: string[] = [];
+    page.on("request", (r) => {
+      if (r.method() !== "GET") sent.push(r.postData() ?? "");
+    });
+    const bytes = await payload(await downloadAs(page, "pdf"));
+    const text = bytes.toString("latin1");
+    expect(text, "no image object").not.toMatch(/\/Subtype\s*\/Image/);
+    expect(text, "the bundled face is embedded").toMatch(/\/FontFile2/);
+    // The page's content stream, inflated: it strokes paths and shows text.
+    const { inflateSync } = await import("node:zlib");
+    const streams: string[] = [];
+    for (let at = text.indexOf("stream\n"); at !== -1; at = text.indexOf("stream\n", at + 1)) {
+      const end = text.indexOf("endstream", at);
+      try {
+        streams.push(inflateSync(bytes.subarray(at + 7, end)).toString("latin1"));
+      } catch {
+        // Not a deflated stream (the font program's own framing): not the page.
+      }
+    }
+    const pageOps = streams.find((ops) => /\bBT\b/.test(ops) && /\bre\b|\bl\b/.test(ops));
+    expect(pageOps, "a content stream with text and path operators").toBeDefined();
+    expect(pageOps).toMatch(/ Tf\b/);
+    expect(
+      sent.filter((body) => body.includes("Zq-Marker") || body.length > 1024),
+      "the plan is drawn in the page: no request carries it out",
+    ).toEqual([]);
+  });
+
+  test("a PDF whose text the page's font lacks is saved as a picture, and the status says so", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(
+      page,
+      `plan "Picture" {\n  units mm\n  paper A3 landscape\n  scale 1:50\n  room id=a at (0,0) size 4000x3000 label "厨房"\n}\n`,
+    );
+    await waitForPlan(page);
+    const text = (await payload(await downloadAs(page, "pdf"))).toString("latin1");
+    // Vector, "厨房" would be two empty boxes (the page carries Roboto alone). The picture is
+    // lettered by the browser's fonts, on the sheet the plan declares: A3 is 1190.55 × 841.89 pt.
+    expect(text.slice(0, 5)).toBe("%PDF-");
+    expect(text, "one image object").toMatch(/\/Subtype\s*\/Image/);
+    expect(text, "no embedded face: no text is drawn").not.toMatch(/\/FontFile2/);
+    expect(text).toMatch(/\/MediaBox\s*\[0 0 1190\.55\d* 841\.88\d*\]/);
+    const status = page.locator("#statusText");
+    await expect(status).toContainText("PDF saved as a picture");
+    await expect(status).toContainText("download SVG or use the command line");
+    await expect(status).not.toContainText("npm");
+  });
+
   test("PDF of a plan with a sheet is that paper's size", async ({ page }) => {
     await gotoEdit(page);
     await setEditorSource(
@@ -684,18 +742,18 @@ test.describe("downloads", () => {
 });
 
 /**
- * jsPDF (and the html2canvas it brings) loads on the first PDF download and at no other time
- * (card PG5a): not on boot, with the compiler, nor with the editor. The compiler chunk once
- * imported the jsPDF chunk statically for the bundler's shared helpers, so every visit paid ~129 KB
- * gzip for a PDF nobody asked for; the startup-chunks gate (preview3d.spec.ts) reads the build, and
- * this reads the network.
+ * pdfkit, the core's exporter and the face they embed load on the first PDF download and at no
+ * other time (card PG5a, backlog U.18): not on boot, with the compiler, nor with the editor. The
+ * compiler chunk once imported the PDF library's chunk statically for the bundler's shared
+ * helpers, so every visit paid for a PDF nobody asked for; the startup-chunks gate
+ * (preview3d.spec.ts) reads the build, and this reads the network.
  */
-test.describe("jsPDF loads only for a PDF", () => {
-  const PDF_CHUNK = /\/assets\/(?:jspdf|html2canvas)[-.][^/]*\.js$/;
-  const watchPdfChunks = (page: Page): string[] => {
+test.describe("the PDF code loads only for a PDF", () => {
+  const PDF_FILE = /\/assets\/(?:pdfkit|pdf-export|Roboto-Regular)[-.][^/]*$/;
+  const watchPdfFiles = (page: Page): string[] => {
     const fetched: string[] = [];
     page.on("request", (r) => {
-      if (PDF_CHUNK.test(r.url())) fetched.push(r.url());
+      if (PDF_FILE.test(r.url())) fetched.push(r.url());
     });
     return fetched;
   };
@@ -703,31 +761,32 @@ test.describe("jsPDF loads only for a PDF", () => {
     const bytes = await payload(await downloadAs(page, "pdf"));
     expect(bytes.subarray(0, 5).toString("utf8")).toBe("%PDF-");
   };
+  const expectAllFetched = (fetched: string[]) => {
+    for (const name of ["pdfkit", "pdf-export", "Roboto-Regular"])
+      expect(
+        fetched.some((u) => u.includes(`/assets/${name}`)),
+        `the PDF download fetched ${name}`,
+      ).toBe(true);
+  };
 
   test("view mode: not on boot, then on the first PDF download", async ({ page }) => {
-    const fetched = watchPdfChunks(page);
+    const fetched = watchPdfFiles(page);
     await page.goto("/");
     await waitForPlan(page);
     await expect(page.locator("html")).toHaveAttribute("data-mode", "view");
     // Another export is not a PDF: still nothing.
     await downloadAs(page, "svg");
-    expect(fetched, "no jsPDF chunk is fetched on boot or for an SVG").toEqual([]);
+    expect(fetched, "no PDF file is fetched on boot or for an SVG").toEqual([]);
     await pdfDownloads(page);
-    expect(
-      fetched.some((u) => /\/assets\/jspdf[-.]/.test(u)),
-      "the PDF download fetched jsPDF",
-    ).toBe(true);
+    expectAllFetched(fetched);
   });
 
   test("edit mode: not with the editor, then on the first PDF download", async ({ page }) => {
-    const fetched = watchPdfChunks(page);
+    const fetched = watchPdfFiles(page);
     await gotoEdit(page);
-    expect(fetched, "no jsPDF chunk is fetched with the editor").toEqual([]);
+    expect(fetched, "no PDF file is fetched with the editor").toEqual([]);
     await pdfDownloads(page);
-    expect(
-      fetched.some((u) => /\/assets\/jspdf[-.]/.test(u)),
-      "the PDF download fetched jsPDF",
-    ).toBe(true);
+    expectAllFetched(fetched);
   });
 });
 

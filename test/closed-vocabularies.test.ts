@@ -95,6 +95,12 @@ const NOT_VOCABULARY = new Map<string, string>([
       "tags the parser produces, and no user ever types them. (`let`/`set`/`level` are " +
       "keywords and are covered on their own, via KEYWORDS.control.)",
   ],
+  [
+    "ast.ROOM_FACE_CLASSES",
+    "the names `walls from rooms` gives the wall categories it derives (RM9.87's `faces` clause). A category is a " +
+      "free `name` field, and the free-form case below keeps both words out of KEYWORDS: colouring them would " +
+      "call them reserved in every `wall exterior …`.",
+  ],
 ]);
 
 const VOCABULARY_SETS = SETS.filter(([name]) => !NOT_VOCABULARY.has(name));

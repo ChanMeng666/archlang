@@ -62,7 +62,7 @@ const BASELINE: [string, string][] = [
   ["696f1722432bcbc174862cb04eefa0e3cb99e2bf4edbe67a2c83912777bb55cb", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 8e87a154)
   ["dc9ab6b35dfcf3cbb45ce5c8afdf868c9d7fefde338ca34ff606706af7455774", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 6683dfe6); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 8b0d689b)
   ["71f6e729f30fc682ac207b59f2cc05e7082e75ec1d2105721eb6d4c1f6d8a6fb", "examples/museum-wing.arch"],
-  ["fa23c2224b1946a3a2131b8aa3dd1b50e8812f7e6c59faaef342eeb56c3de85a", "examples/museum-wings.arch"],
+  ["9099a3a2e92e4a19a3692bf9530c11ce29407659b70b7cb87e68358ad96271f5", "examples/museum-wings.arch"], // RM1.3c: museum-wings' two main leaves are one doorway (was fa23c222)
   ["a2dd4459624f5c28cab0b5330d9d80d751fdde7497965cf519d1e28055ec6036", "examples/museum.arch"],
   ["1574ef16909ab0399128eb7456e4fb4494bf17d5fd7f53a239b4b4d5b44d21cf", "examples/one-room.arch"],
   ["9bd80bfd1638522146b724166968d33aab97165019c0683b3eb9ba2e774663c0", "examples/parametric.arch"],
@@ -118,7 +118,7 @@ const BASELINE: [string, string][] = [
   ["61ac5774d8008bfca6e3dfbc4c30ae1f505f17a1c54f1bfd38f72603379badf3", "inline:woflv-storage"],
   ["c33adbc037203fc63077ab6d5416d366ae67283f50723c4a3da073c7e10740ab", "inline:woflv-terrace"],
   ["65c636a9a80332c8b598520677a346146c16cc405b06a7cf4373cbb8bf73a47e", "inline:woflv-stair"],
-  ["ae1e87a77195db1c1c71d4e8be23b515f71672910e4e64d19dda3dcdfee3f155", "inline:woflv-column"],
+  ["3680a378bc5c1827f1456d393139073fc91d57cb189ace6ef6b00e309ffd9672", "inline:woflv-column"], // RM9.469: overlay walk goes round columns (was ae1e87a7)
   ["4362377d86a985208e9108a3833278ee2b6862edfd9f67bd289a66646cac7bfc", "inline:woflv-fireplace"],
   ["35a875eb5213ccaf191a42a1d5a0110899b96d65f34cf3c29708eac19185ddc5", "inline:woflv-raised"],
   ["0b0bf8f793901196cd243f2c61811d6c8e909745f954b58fa63e02e367553ea5", "inline:woflv-attic-before"],
@@ -139,7 +139,9 @@ const BASELINE: [string, string][] = [
   ["5789068856d319cc8f6f07122a23546ef2233de1a554bca98ea389289668d2f3", "inline:woflv-pile-400"],
   ["8f3b32487f5372ec6ee27814f256358fa6b3b3e1effecaffd5da65b2758baddd", "inline:woflv-pile-720"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was a8437d28)
-  ["01d193dfe41158545ff499217156ec2267f777ed218f9a38af011c857f3eba8c", "inline:woflv-turning-stair-roof"],
+  // RM9.533: the roof written on level 2 is read over the stair that arrives there: one W_STAIR_HEADROOM_LOW (1500 mm
+  // at its head) and that stair's `under_roof`; without those two the digest is the old one (was 01d193df)
+  ["a846a5279f26e9f9098185d88de5a0d226ecc3a0f06898a3003969adf972d4da", "inline:woflv-turning-stair-roof"],
 ];
 
 const ROWS = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));

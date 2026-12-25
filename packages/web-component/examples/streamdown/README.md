@@ -157,12 +157,23 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
   by its text only: when a `let` in it changes value, that is not noticed.
 - **Only a person's words change the agreement.** A lower, softer, moved or missing minimum is
   reported. A person's revision or withdrawal is shown beside the original words and respected; an
-  agent's stays a proposal.
+  agent's stays a proposal. A new minimum excuses an old `keep` only where the plan writes the new one,
+  and a withdrawal excuses none that another condition on that room still needs.
+- **The agreed room is known by its label in the original plan** (`measure.label`), not only by its id: a
+  wrong label let through once is asked about again. When a person agrees to a new label, write it into
+  the agreement. Without `label` a plan is held against the one before it; a receipt says
+  so only when it is `continue` and the condition is met.
+- **A room is known by its storey too** (`measure.storey`, the number of its `level`). Two storeys may each
+  have a room of one id. Without a storey such a room is "not checked", and the receipt names the storeys;
+  with it only that storey's room and `keep` count. The tools bind a room by id or label, so where storeys
+  share the id the room is asked for by its label, and it is "not checked" where the label is shared too.
 - **One basis is measured**, the shorter clear span between wall faces, whichever way it runs. A width
   in a direction or on centrelines is "not checked", never credited to that figure. How a window opens
   stays an open question: a symbol does not say.
 - **What else changed** is `impact`'s own answer: changed, stayed, new, cleared, and what it did not
-  compare. When the parent was chosen over another plan, the receipt says whether what set it apart is
+  compare. On a plan of several storeys each row names its storey, and a storey `impact` did not compare,
+  such as one only one plan has, is a question. A storey's own height, floor level, slab and name are no part of
+  `impact`: the receipt compares them from `describe`. When the parent was chosen over another plan, the receipt says whether what set it apart is
   still there.
 - **One text for both readers.** `writeReceipt` gives the words and a JSON record of the same receipt;
   `readReceipt` returns the record only if the words and the verdict can be made again from it and the
@@ -174,7 +185,11 @@ byte, as with the minimum, and nothing complains. So the agreement (`AGREEMENT` 
 
 Give `explain` the tools the host has. `coreTools` runs the compiler; `mcpTools` calls an ArchLang MCP
 server by the names in its `tools/list`. A tool that is absent or fails leaves its part "not checked",
-and lint alone never lets a plan through: it does not see a broken minimum.
+and lint alone never lets a plan through: it does not see a broken minimum. An agreement the tool refuses,
+for a minimum that is not a number say, is reported as not accepted, with the tool's reason, and no figure
+stands in for the refused one. A minimum that is not a number of at least 0 is never met, also where the tool
+does not look at it. A call a server refuses for its size or rate (`E_INPUT_TOO_LARGE`, `E_RATE_LIMITED`) is
+"not checked" as well: it says nothing about the plan, so it is never a reason to reject one.
 
 The pinned compiler, 1.74.1, cannot measure a clear span a plan does not state (1.75.0 can). Here the
 figure is read from the plan's own minimum while there is one, and that reading does not see a side of
@@ -183,6 +198,79 @@ that it is missing and that the span was not checked. The checks run in a worker
 the compiler, fetched after the first answer.
 
 No person and no model has tried this receipt; what it says is checked by the repository's tests.
+
+## A second reader for the chosen plan
+
+[`src/recheck.ts`](src/recheck.ts) (no React or DOM, not wired into the page) is for a program that
+was not in the conversation and has to decide whether the next edit may start from a plan. It is
+given three things by three routes, and takes none of them from the plan:
+
+- **The original list** (`Commission`): each entry as it was said, with where it came from and what
+  it is for; the trade-offs since; the open questions; the plan the edit started from, with its
+  imports; and the tool and rules the choice was checked with. `seal()` makes a SHA-256 of each
+  part. Whoever gives the list out keeps the seal and sends it apart.
+- **The choice** (`Selection`, from `select(request, by, chosen, abandoned)`): the hash of the chosen
+  plan and of each file it imports, the request it answers, who chose it (`by`, said by the caller:
+  the request's own `by` is who chose the plan before), and every plan that was left with the reason.
+- **The plan handed in**, and optionally a receipt somebody made earlier.
+- **The reader's own tools** (`open`): a function that is given the two plans with their imports and
+  returns the tools, and `read()`, which says which files they took and with what text.
+  `coreReader(core, version)` makes one from the compiler.
+
+`recheck()` runs `explain()` of `agreement.ts` once, with its own tool, and answers these apart:
+
+| Answer | Values |
+|---|---|
+| `original` | `intact`, or each part that is not the sealed one (`entry <id>`, `trade-offs`, `open questions`, `parent`, `parent import <path>`, `rules`, `tool`). Then nothing is measured |
+| `selection` | `matches`, `missing` (nobody recorded a choice: it asks, and never takes the last plan), or each part that differs (`source`, `import <path>`, `request`) |
+| `goal` | each entry against the plan handed in: its basis, and `met`, `unmet`, `missing` (the entry gives nothing to measure, or the plan lacks the room), `not-run` (no tool measured it) or `withdrawn` |
+| `inputs` | `as-declared` when each file the tool read is the declared one, by SHA-256, and each declared file was read; `differ` and `notRead` with the paths otherwise; or `not-reported` when the tool does not say |
+| `receipt` | `confirmed` only when the earlier receipt is the one made now; else what is stale (`parent`, `request`, `candidate`, `tool`, `rules`, `agreement`, `content`, `unreadable`, `imports`) |
+| `pins` | `tool`, `rules`: where the reader checked with something other than the choice was checked with |
+| `open` | the questions of the list nobody has answered, as they stand |
+
+`next` is `continue`, `stop` or `ask`, and `recheckText()` says it for a person, with who chose and
+the open questions. `continue` needs all of: the sealed list, the recorded choice of this very plan,
+every entry met by the reader's own tool over the declared files, and the same tool and rules. A
+plan that imports anything (the word `import` in its own text outside a string and a comment, or a
+declared file) is measured only when the tool reports what it read; if it does not, read another
+file, left a declared one unread, or threw, every entry is `not-run` and `next` is `ask`. An empty
+list asks too. A stop gives the other reasons as well. A receipt names the plan's own
+file and none it imports, so for a plan with imports it is never `confirmed`. Any name, reason or
+question is printed on one line and cut at 300 characters. A plan that meets
+the list as well as the chosen one reads `goal` met and `selection` not this one, and `next` is
+`stop`. A plan file whose bytes are the chosen one's over a changed library differs in
+`import <path>`.
+
+- **A trade-off counts** when a person made it and `confirmedIn` says where (blanks are no place).
+  `acceptedAll` holds every one in order, each with the figure that held just before it. The entry
+  keeps its words, and a withdrawn entry keeps what it asked for, the words of the withdrawal and where. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
+  now (`spareMm`) and against the minimum first given (`againstOriginalMm`). An agent's word, or a
+  person's with no record of where, is listed under `notAccepted` and changes nothing.
+- **Only one basis is read**: `shorter-clear-span`. An entry on another basis (a floor area, a width
+  on centrelines) is `not-run`, and no other measure stands in for it. A figure that comes from the
+  plan's own `keep`, for want of a tool, is `not-run` as well.
+- **Two entries may share a name** and be for different things. Each has its own id and its own
+  seal, so taking one out shows as `entry <id>` even where the verdict on the plan would be the same.
+- **`missing` is for a room the plan lacks.** Anything else the tool could not read is `not-run` with
+  its reason. An entry the tool refuses is asked again alone, so it does not take a valid one with it
+  (one more tool call for each entry left without a figure).
+- `compareRows()` puts several plans against one list in the same columns. A plan that was not
+  compared reads `new: not compared`, and gaps in a comparison are named.
+
+What it does not do: it signs nothing (the seal shows a mix-up or a rewrite on one route, not a
+forger who holds both). Its tools take a plan by its text, so a plan whose own file is the parent's
+and whose imports alone differ is stopped and not measured, and the answer says so. The compiler
+this example pins, 1.74.1, cannot measure a clear span a plan does not state, so with it no
+entry reads `met`: a figure that is only the plan's own `keep` is `not-run`, and without one the
+entry is not measured. The tests run against the compiler of this repository, which can measure it;
+this reader was not run against 1.74.1. Whether a `rules` label
+means the same rules is taken at its word, as in `tools/editor-host`.
+
+[`test/recheck.test.ts`](../../test/recheck.test.ts) holds the cases: the same drawing without its
+minimum, a lowered threshold, the receipt of the other branch, a late answer, another tool or
+rules, a changed import under the Kit of Parts of `tools/editor-host/shared-set.mjs`, and the
+shared wall of `shared-wall.mjs` set against its own check and the sum by hand.
 
 ## What `npm run verify` checks
 
@@ -221,8 +309,8 @@ budget for ArchLang.
 
 | Page state | Scripts requested | Raw | Gzip |
 |---|---|---:|---:|
-| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 857,331 B | 259,474 B |
-| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,378 B |
+| A reply with no plan | the app (React, Streamdown, the `#continue` page), Streamdown's code highlighter | 857,346 B | 259,479 B |
+| Added by the first plan | `arch-plan` (the element), the ArchLang compiler (`slim-core`) | 1,166,362 B | 398,377 B |
 
 The compiler arrives once per page, with the first complete plan; later plans add no request. The receipt's
 panel (6 kB raw) and the worker that makes it (about 2.0 MB raw, 674 kB gzip) are requested only after

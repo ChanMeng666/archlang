@@ -9,8 +9,19 @@
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
-import type { ArrivingRun, RVertical } from "../vertical.js";
-import { accessDigraph, isBedroom, isKitchen, isWetRoom, reachFrom, type AccessGraph } from "../analyze.js";
+import type { RVertical } from "../vertical.js";
+import type { ArrivingRun } from "../vertical-links.js";
+import {
+  accessDigraph,
+  isBedroom,
+  isKitchen,
+  isWetRoom,
+  reachFrom,
+  type AccessConnector,
+  type AccessGraph,
+} from "../analyze.js";
+import { edgeConnector } from "./door-pairs.js";
+import { openRunCaps, runHold } from "./open-run-widths.js";
 import type { NavGrid } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -128,13 +139,19 @@ export function computeCirculationOverlay(
    *  has no entrance, so a storey a shaft reaches is drawn walked from its landings, as its
    *  facts are measured (M.4). Append-only: omitting it changes nothing. */
   arrivals: readonly ArrivingRun[] = [],
+  /** The storey's open runs (`openRunsOf`), in the order `access` was built from: where a walk is
+   *  narrowest on one, the pinch is drawn there. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): CirculationOverlay | null {
   // Measured in the nav extent's own frame, exactly as the facts are; every point drawn
   // is moved back by the same origin (`o + (i + ½)·cell` is the old absolute centre).
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return null; // buildNav's "none", before any copy
   const o = extentOrigin(rooms);
-  const first = access.hasEntrance ? [...doors, ...openings].find((d) => d.id === access.entrances[0]) : null;
+  const entry = access.hasEntrance ? access.edges.find((e) => e.doorId === access.entrances[0]) : undefined;
+  const first = access.hasEntrance
+    ? entry && edgeConnector(entry, new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c])))
+    : null;
   // From a door on a stair landing the walk starts at the foot of the stair, as it does from a shaft.
   const doorAt = first === null || (first?.kind === "door" && first._foot) ? null : first?.at;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(o, {
@@ -196,6 +213,10 @@ export function computeCirculationOverlay(
     repSeed.push(r.seed);
   }
 
+  const held = runHold(openRunCaps(access, [...doors, ...openings], shafts), g, nav.roomCells, openRuns, o, {
+    cells: sources,
+    seed: sourceClear,
+  });
   const overlayRooms: OverlayRoom[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {
     const a = rep[ri]!;
@@ -209,7 +230,11 @@ export function computeCirculationOverlay(
         bestCell = k;
       }
     }
-    const pinchCell = bestCell >= 0 ? pinchOf[bestCell]! : -1;
+    // Held to a demolished wall's passage as the facts are (`runHold`), and drawn where that is.
+    const h = held.room(ri, rooms[ri]!.id, bestVal);
+    const run = h.run === undefined ? undefined : openRuns[h.run];
+    // With no way around looked for and no run to name, nothing says where the pinch is: none is drawn.
+    const pinchCell = h.unsearched ? -1 : (h.pinch ?? (bestCell >= 0 ? pinchOf[bestCell]! : -1));
     overlayRooms.push({
       roomId: rooms[ri]!.id,
       entranceId: sourceIds[from[a]!]!,
@@ -218,7 +243,11 @@ export function computeCirculationOverlay(
       // Farther from the seed than the room's nearest free cell, reachable or not — so it
       // is not one of the (possibly several, equidistant) cells a free walk would end at.
       fallback: sqDistTo(g, a, repSeed[ri]!) > nearestFreeSq(g, nav.roomCells[ri]!, repSeed[ri]!),
-      pinch: pinchCell >= 0 ? { at: back(centreOf(g, pinchCell)), clearMm: Math.round(bestVal) } : null,
+      pinch: run
+        ? { at: run.at, clearMm: Math.round(h.clearMm) }
+        : pinchCell >= 0
+          ? { at: back(centreOf(g, pinchCell)), clearMm: Math.round(h.clearMm) }
+          : null,
     });
   }
 

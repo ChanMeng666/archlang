@@ -13,8 +13,9 @@
  * note for the model's context on the person's click, when the host takes one; no message is ever sent.
  */
 import { App } from "@modelcontextprotocol/ext-apps";
-import { isTopLevel, localSaver } from "./download.js";
+import { DOWNLOAD_ANSWER_MS, isTopLevel, localSaver } from "./download.js";
 import { mountViewer, type ToolResultLike } from "./page.js";
+import { sha256 } from "./sha256.js";
 
 // The 1.7.5 behaviour: ext-apps 2.x turns on a WebMCP tool bridge by default, which this viewer,
 // with no tools of its own, does not want. An options object replaces the default
@@ -41,7 +42,7 @@ const page = mountViewer(
     callServerTool: (p) => app.callServerTool(p) as Promise<ToolResultLike>,
     // The SDK's downloadFile does not check the capability; the page asks for it here, and only then calls.
     canDownload: () => app.getHostCapabilities()?.downloadFile !== undefined,
-    downloadFile: (p) => app.downloadFile(p),
+    downloadFile: (p) => app.downloadFile(p, { timeout: DOWNLOAD_ANSWER_MS }),
     requestDisplayMode: (p) => app.requestDisplayMode(p),
     // The capability lists the content kinds the host takes; an empty one names no limit.
     canTakeContext: () => {
@@ -51,8 +52,8 @@ const page = mountViewer(
     updateContext: (text) => app.updateModelContext({ content: [{ type: "text", text }] }),
   },
   {
-    // Web Crypto needs a secure context; without it a `source` is never confirmed, so never offered.
-    ...(subtle ? { digest: (bytes: Uint8Array<ArrayBuffer>) => subtle.digest("SHA-256", bytes) } : {}),
+    // Web Crypto needs a secure context; elsewhere the page computes the same hash itself (`sha256.ts`).
+    digest: subtle ? (bytes) => subtle.digest("SHA-256", bytes) : sha256,
     ...(navigator.clipboard ? { clipboard: navigator.clipboard } : {}),
     // A framed page cannot tell whether its sandbox allows downloads, so only a top-level page tries one.
     ...(isTopLevel(window) ? { saveLocal: localSaver(document) } : {}),

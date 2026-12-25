@@ -117,6 +117,14 @@ describe("release-ci-run: the tag's own push run", () => {
       );
   });
 
+  it("refuses a workflow-runs list that is not on one page, or that does not say its total", async () => {
+    for (const total_count of [2, 0, undefined])
+      expect(
+        await tagRun(api({ [runsPath]: { ...runs(pushRun()), total_count } }), { repo: REPO, sha: SHA }, notProven),
+        String(total_count),
+      ).toEqual({ ok: false, reason: "workflow-runs list not on one page" });
+  });
+
   it("refuses an odd jobs list", async () => {
     expect(fullPushRun({ total_count: 2, jobs: [] }).ok).toBe(false);
     expect(fullPushRun(null).ok).toBe(false);

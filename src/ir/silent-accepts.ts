@@ -13,6 +13,7 @@
  */
 
 import type { Span } from "../diagnostics.js";
+import { atLeastArea, type Dim, dimName, mayBe } from "../dimension.js";
 import { type Expr, exprSpan } from "../expr.js";
 import type { ResolveCtx } from "../registry.js";
 import { fmt3, fmtWritten, MODEL_RANGE_MM } from "../num-format.js";
@@ -29,12 +30,31 @@ export const METRE_ROOM_SIDE_MM = 100;
 export const METRE_WALL_THICKNESS_MM = 10;
 
 /**
+ * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
+ * clause as written, that suffix on each number. A thickness of 1 or more after `units ft` is read as
+ * inches: no wall is a foot thick for each of them. None where the clause is not bare numbers
+ * (`0.25in` has its unit, a name may), or where the literal would still be under the threshold.
+ */
+function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, values: readonly number[], span?: Span) {
+  const text = span ? m.src.slice(span.start, span.end) : "";
+  if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text)) return [];
+  // A room's `size` or `clear`: two sides, each in feet after `units ft`.
+  const size = what === "size" || what === "clear";
+  const feet = m.unit === "ft" && (size || values[0]! < 1);
+  const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
+  if (size ? roomSizeLooksMetric(mm[0]!, mm[1]!) : thicknessLooksMetric(mm[0]!)) return [];
+  const meant = text.replace(/[\d.]+/g, feet ? "$&ft" : "$&in");
+  return [`If you meant ${feet ? "feet" : "inches"}, write \`${what} ${meant}\`.`];
+}
+
+/**
  * `W_LENGTH_IN_METRES`: `values`, as written, read as millimetres although they look like metres.
  * `what` is the clause (`size`, `thickness`), `subject` the element; the hint quotes the clause
- * written in millimetres. Returns whether it reported.
+ * written in millimetres, or, in a plan that wrote `units ft` or `units in`, in that unit
+ * ({@link imperialHint}). Returns whether it reported.
  */
 export function noteMetres(
-  ctx: Pick<ResolveCtx, "diag">,
+  ctx: Pick<ResolveCtx, "diag" | "unitMeant" | "sameFile">,
   subject: string,
   what: string,
   values: readonly number[],
@@ -44,27 +64,35 @@ export function noteMetres(
   const written = values.map(fmt3).join(" x ");
   const asMm = values.map((v) => `${fmt3(v)} mm`).join(" x ");
   const meant = values.map((v) => fmt3(v * 1000)).join("x");
+  // An imported component's lengths are its own module's, which this plan's `units` says nothing of.
+  const hints =
+    ctx.unitMeant && ctx.sameFile(undefined)
+      ? imperialHint(ctx.unitMeant, what, values, span)
+      : [`If you meant metres, write \`${what} ${meant}\`.`];
   ctx.diag({
     severity: "warning",
     code: "W_LENGTH_IN_METRES",
     message: `${subject} ${what} ${written} is read as ${asMm}: lengths are millimetres`,
-    hints: [`If you meant metres, write \`${what} ${meant}\`.`],
+    ...(hints.length ? { hints } : {}),
     ...(span ? { span } : {}),
   });
   return true;
 }
 
 /**
- * `W_AREA_AS_LENGTH` (AF10 step 2, first slice; ruling RM-D81): the length `e`, drawn as
- * `value`, is a binding times itself (`W*W`, or a name bound to `W*W`), which is an area when the
- * binding is a length. Reads no threshold: the square is the whole signal, whatever its size, but
- * a square drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
+ * `W_AREA_AS_LENGTH` (AF10 step 2; ruling RM-D81): the length `e`, drawn as `value`, is a binding
+ * times itself (`W*W`, `W*W*W`, or a name bound to one), which is an area or a volume when the
+ * binding is a length. Reads no threshold: the product is the whole signal, whatever its size, but
+ * one drawn as 0 is not reported (a zero size, thickness or width is its element's own error;
  * a wall point at 0 has no size to mislead). `what` names the clause without an id (`a room's size`); `subject` names the element in
  * the hint (`Room "r"`, as the sibling helpers do). `room`: the length is a room side, so the hint
  * also offers the square room of that area. Reports only.
+ *
+ * A length that is no such product is handed to {@link noteDimension}: a value PROVEN to have
+ * another dimension (`W*D` of two lengths written with units, a ratio) is reported there.
  */
 export function noteSquare(
-  ctx: Pick<ResolveCtx, "diag" | "squaredName">,
+  ctx: Pick<ResolveCtx, "diag" | "squaredName" | "dimOf">,
   subject: string,
   what: string,
   e: Expr,
@@ -73,21 +101,83 @@ export function noteSquare(
   room = false,
 ): void {
   if (value === 0) return;
-  const n = ctx.squaredName?.(e);
-  if (n === undefined) return;
-  const shown = e.t === "ref" ? e.name : `${n}*${n}`;
+  const name = ctx.squaredName?.(e);
+  if (name === undefined) {
+    noteDimension(ctx, subject, what, e, value, span);
+    return;
+  }
+  // The name as written, cut before anything is built from it: a message never grows with a name.
+  const n = cutName(name);
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
+  const shown = e.t === "ref" ? cutName(e.name) : `${n}*${n}`;
   const square = room ? `, or, for a room of that area, \`size ${n} x ${n}\`` : "";
   ctx.diag({
     severity: "warning",
     code: "W_AREA_AS_LENGTH",
-    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}`,
+    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}${cutNote(shown + n)}`,
     hints: [
       `${subject}: write the length itself (\`${n}\`)${square}. Lengths are millimetres and are never converted.`,
     ],
     ...(at ? { span: at } : {}),
   });
+}
+
+/** The most characters of a name a dimension message or hint quotes. */
+const NAME_QUOTE_MAX = 40;
+/** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
+const cutName = (name: string): string => (name.length > NAME_QUOTE_MAX ? `${name.slice(0, NAME_QUOTE_MAX)}…` : name);
+/** Says so when the text quoted holds a cut name: it is otherwise misread as naming it whole. */
+const cutNote = (quoted: string): string => (quoted.includes("…") ? " (a name over 40 characters is cut at `…`)" : "");
+
+/** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long:
+ *  each name is cut to {@link NAME_QUOTE_MAX} characters before it is quoted). */
+function shownExpr(e: Expr): string {
+  if (e.t === "ref") return `\`${cutName(e.name)}\``;
+  if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref")
+    return `\`${cutName(e.l.name)} ${e.op} ${cutName(e.r.name)}\``;
+  return "This value";
+}
+
+/**
+ * The dimension check (AF10 step 2): `e`, just evaluated to `value` for a slot that reads a
+ * length (or, with `angle`, an angle in degrees), is PROVEN to have another dimension
+ * (`ctx.dimOf`, `src/dimension.ts`). An area or a higher power read as a length is
+ * `W_AREA_AS_LENGTH`; everything else (a ratio read as a length, a sum of a length
+ * and an area, a length read as an angle) is `W_DIMENSION_MISMATCH`. A value nothing is proven
+ * of, a bare number above all, is never reported, and nothing is ever converted. Reports only.
+ * The hint is short on purpose: what to write instead is the catalogue's `fix`, which is not
+ * on the compile path (`archlang explain <code>`).
+ */
+export function noteDimension(
+  ctx: Pick<ResolveCtx, "diag" | "dimOf">,
+  subject: string,
+  what: string,
+  e: Expr,
+  value: number,
+  span: Span | undefined,
+  angle = false,
+): void {
+  if (value === 0) return;
+  const d: Dim | undefined = ctx.dimOf?.(e);
+  // Reported only when what the slot reads lies outside everything the value may be: a count may
+  // be millimetres (`for i in 0..500 { column at (i, 0) }`), so it is no proof against a length.
+  if (d === undefined || mayBe(d, angle ? 0 : 1)) return;
+  const shown = shownExpr(e);
+  const at = exprSpan(e) ?? span;
+  const drawn = quotable(value) ? ` of ${fmt3(value)} ${angle ? "degrees" : "mm"}` : "";
+  const report = {
+    severity: "warning" as const,
+    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${angle ? "an angle" : "a length"}${drawn}${cutNote(shown)}`,
+    hints: [
+      angle
+        ? `${subject}: write the angle as a plain number of degrees.`
+        : `${subject}: write a length. Lengths are millimetres and are never converted.`,
+    ],
+    ...(at ? { span: at } : {}),
+  };
+  if (!angle && atLeastArea(d)) ctx.diag({ ...report, code: "W_AREA_AS_LENGTH" });
+  else ctx.diag({ ...report, code: "W_DIMENSION_MISMATCH" });
 }
 
 /** The written room `size` reads as metres: both sides positive and under {@link METRE_ROOM_SIDE_MM}. */
@@ -104,7 +194,7 @@ export const thicknessLooksMetric = (t: number): boolean => t > 0 && t < METRE_W
  * `walls from rooms`).
  */
 export function noteThickness(
-  ctx: Pick<ResolveCtx, "diag" | "grid">,
+  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant" | "sameFile">,
   subject: string,
   written: number,
   drawn: number,

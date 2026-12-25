@@ -18,10 +18,6 @@ import type {
   FloorClause,
   FurnitureNode,
   FurniturePlace,
-  KeepNode,
-  KeepRef,
-  OpeningAttach,
-  OpeningBetween,
   RoofEdges,
   RoofDormer,
   RoofSlope,
@@ -29,7 +25,10 @@ import type {
   Statement,
   StairNode,
   StairPiece,
+  StripNode,
   StripRoomChild,
+  WallArcNode,
+  WallNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
@@ -38,6 +37,7 @@ import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
+import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -48,9 +48,6 @@ import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js"
 export type LeafStatement = Exclude<Statement, { kind: "for" | "while" | "if" | "level" | "zone" | "error" }>;
 
 // ---- shared leaf helpers (single-line; precedence-correct parenthesisation) ----
-
-/** Also used by `format.ts`'s `site { … boundary … }` — one canonical point printer. */
-export const ptStr = (p: ExprPoint): string => `(${exprStr(p.x)}, ${exprStr(p.y)})`;
 
 function sizeStr(size: { w: Expr; h: Expr }): string {
   // A `WxH` literal when both are plain numbers; `<expr> x <expr>` otherwise.
@@ -105,37 +102,6 @@ function againstStr(ag: NonNullable<FurnitureNode["against"]>): string {
   return out;
 }
 
-/** An attached opening's position: `40%` | `1200` (mm) | `bay * i + 600` | `center`.
- *  The value is an expression, so it round-trips through `exprToSource` like every
- *  other numeric slot — a literal renders exactly the digits it always did. */
-export function attachPosStr(pos: OpeningAttach["pos"]): string {
-  switch (pos.kind) {
-    case "center":
-    case "default":
-      return "center";
-    case "axis":
-      return `axis ${pos.label}`;
-    case "corner":
-      return `corner ${pos.edge}`;
-    case "from":
-      return `${exprStr(pos.value)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}`;
-    default: {
-      const v = pos.value ? exprStr(pos.value) : numStr(0);
-      return pos.kind === "percent" ? `${v}%` : v;
-    }
-  }
-}
-
-/** ` at <pos>`, or nothing for a position left out (`on <room>.<edge>`, `between …`). */
-const atStr = (pos: OpeningAttach["pos"]): string => (pos.kind === "default" ? "" : ` at ${attachPosStr(pos)}`);
-
-/** An opening's leading position: `on <wall> at <pos>` (attached), `between <A> and <B>
- *  [at <pos>]` (relational, ADR 0028 §5) or `at (x,y)`. */
-function openingLead(s: { at?: ExprPoint; attach?: OpeningAttach; between?: OpeningBetween }): string {
-  if (s.between) return `between ${s.between.a.id} and ${s.between.b.id}${atStr(s.between.pos)}`;
-  return s.attach ? `on ${s.attach.wall}${atStr(s.attach.pos)}` : `at ${ptStr(s.at!)}`;
-}
-
 /** A fixture's room-relative placement clause: `in <room> centered|anchor …`.
  *  `flush` prints before `inset` — the one order the grammar accepts, since it
  *  re-bases what `inset` is measured from. */
@@ -158,11 +124,65 @@ export function stairHeadStr(s: StairNode): string {
 
 /** One line of a block `stair`, shared with the formatter. */
 export function stairPieceStr(p: StairPiece): string {
-  return `${p.kind} at ${ptStr(p.at)} size ${sizeStr(p.size)}${p.winders !== undefined ? ` winders ${exprStr(p.winders)}` : ""}${p.turn ? ` turn ${p.turn}` : ""}`;
+  return `${p.kind} at ${ptStr(p.at)} size ${sizeStr(p.size)}${p.risers !== undefined ? ` risers ${exprStr(p.risers)}` : ""}${p.winders !== undefined ? ` winders ${exprStr(p.winders)}` : ""}${p.turn ? ` turn ${p.turn}` : ""}`;
+}
+
+/** A `wall` up to its body, shared with the formatter, which weaves comments into the point list. */
+export function wallHeadStr(s: WallNode): string {
+  let head = `wall ${s.id ? `id=${s.id} ` : ""}${s.category} thickness ${exprStr(s.thickness)}`;
+  if (s.material !== undefined) {
+    head += ` material ${s.material}`;
+    if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
+    if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
+  }
+  // The vertical datum, last before the body — the grammar's own order, so
+  // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
+  // full-height wall.
+  if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
+  // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
+  // demolished wall as a standing one.
+  if (s.status !== undefined) head += ` status ${s.status}`;
+  // `retaining` (BW15.4) follows `status`, as the parser reads it.
+  if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
+  // `load_bearing` (RM9.63) may stand anywhere among the head clauses; printed last.
+  if (s.loadBearing) head += " load_bearing";
+  return head;
+}
+
+/**
+ * An `arc` clause: `arc (x,y) radius R [cw|ccw] [major]`. Before a bare point (`pointNext`) a radius
+ * that ends in a name keeps parentheses, or `radius R (0,0)` would read back as the call `R(0,0)`.
+ */
+function arcStr(p: ExprPoint, arc: WallArcNode, pointNext: boolean): string {
+  const r = exprStr(arc.radius);
+  const words = `${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+  const call = pointNext && words === "" && arc.radius.t !== "num" && /\b[A-Za-z_]\w*$/.test(r);
+  return `arc ${ptStr(p)} radius ${call ? `(${r})` : r}${words}`;
+}
+
+/** One text per point of a `wall`'s list, `close` last when it closes; shared with the formatter. */
+export function wallPointStrs(s: WallNode): string[] {
+  // A curved edge re-emits as `arc (x,y) radius R [cw|ccw] [major]` — the canonical
+  // clause order, so formatting is idempotent (a `fmt` of a `fmt` is a fixed point).
+  const pts = s.points.map((p, i) => {
+    const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
+    if (!arc) return ptStr(p);
+    return arcStr(p, arc, i + 1 < s.points.length && !s.arcs?.[i]);
+  });
+  if (s.closed) pts.push("close");
+  return pts;
+}
+
+/** A `strip` up to its `{`, shared with the formatter, which weaves comments into the block. */
+export function stripHeadStr(s: StripNode): string {
+  const horiz = s.dir === "right" || s.dir === "left";
+  let head = `strip ${s.dir} at ${ptStr(s.at)} gap ${exprStr(s.gap)}`;
+  if (s.cross !== undefined) head += ` ${horiz ? "height" : "width"} ${exprStr(s.cross)}`;
+  return head;
 }
 
 /** One strip room child: `room [id=] size <main>[x<cross>] [label …] [uses …]`. */
-function stripRoomStr(r: StripRoomChild): string {
+export function stripRoomStr(r: StripRoomChild): string {
   const id = r.id ? `id=${r.id} ` : "";
   let size: string;
   if (r.cross !== undefined) {
@@ -198,17 +218,6 @@ function setValStr(e: Expr): string {
   return exprStr(e);
 }
 
-/**
- * The trailing vertical clauses of an opening statement, in the grammar's own
- * order: `sill` then `head`, both after every other clause.
- *
- * They MUST be printed. `fmt` returning a window with its sill dropped would be the one
- * operation a user may assume is safe silently changing what the source says.
- */
-function heightsStr(s: { sill?: Expr; head?: Expr }): string {
-  return `${s.sill !== undefined ? ` sill ${exprStr(s.sill)}` : ""}${s.head !== undefined ? ` head ${exprStr(s.head)}` : ""}`;
-}
-
 /** A roof's declared planes, in their one written order; nothing when it declares none. */
 function roofSlopeStr(sl: RoofSlope | RoofEdges | undefined): string {
   if (!sl) return "";
@@ -228,7 +237,7 @@ function dormersStr(ds: readonly RoofDormer[] | undefined): string {
     .map((d) => {
       const [from, to] = [exprStr(d.from), exprStr(d.to)];
       const apart = /^[-+([]/.test(to);
-      const [a, b] = [apart && /[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
+      const [a, b] = [apart && /\b[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
       return ` dormer ${d.side} ${a} ${b} eaves ${exprStr(d.eaves)} pitch ${exprStr(d.pitch)}${d.ceiling ? ` ceiling ${exprStr(d.ceiling)}` : ""}`;
     })
     .join("");
@@ -245,35 +254,14 @@ export function statementText(s: LeafStatement): Doc {
   const id = "id" in s && s.id ? `id=${s.id} ` : "";
   switch (s.kind) {
     case "wall": {
-      let head = `wall ${s.id ? `id=${s.id} ` : ""}${s.category} thickness ${exprStr(s.thickness)}`;
-      if (s.material !== undefined) {
-        head += ` material ${s.material}`;
-        if (s.materialScale !== undefined) head += ` scale ${exprStr(s.materialScale)}`;
-        if (s.materialAngle !== undefined) head += ` angle ${exprStr(s.materialAngle)}`;
-      }
-      // The vertical datum, last before the body — the grammar's own order, so
-      // `fmt` stays a fixed point. Dropping it would silently return a 2200 parapet as a
-      // full-height wall.
-      if (s.height !== undefined) head += ` height ${exprStr(s.height)}`;
-      // `status` (B3a) follows `height`, as the parser reads it; dropping it would return a
-      // demolished wall as a standing one.
-      if (s.status !== undefined) head += ` status ${s.status}`;
-      // `retaining` (BW15.4) follows `status`, as the parser reads it.
-      if (s.retaining !== undefined) head += ` retaining ${s.retaining.side}`;
+      const head = wallHeadStr(s);
       // A pairwise form (ADR 0028 §4) stands where the point list would.
       if (s.relation) {
         return s.relation.kind === "between"
           ? `${head} between ${s.relation.a.id} and ${s.relation.b.id}`
           : `${head} around [${s.relation.rooms.map((r) => r.id).join(" ")}]`;
       }
-      // A curved edge re-emits as `arc (x,y) radius R [cw|ccw] [major]` — the canonical
-      // clause order, so formatting is idempotent (a `fmt` of a `fmt` is a fixed point).
-      const pts: Doc[] = s.points.map((p, i) => {
-        const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
-        if (!arc) return ptStr(p);
-        return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
-      });
-      if (s.closed) pts.push("close");
+      const pts = wallPointStrs(s);
       // Flat: `{ (0,0) (1,1) close }`; broken: one point per indented line.
       const body = group(concat(["{", indent(concat([line, join(line, pts)])), line, "}"]));
       return concat([head, " ", body]);
@@ -285,38 +273,21 @@ export function statementText(s: LeafStatement): Doc {
             .map((p, i) => {
               const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
               if (!arc) return ptStr(p);
-              return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+              return arcStr(p, arc, i + 1 < s.polygon!.length && !s.arcs?.[i]);
             })
             .join(" ")}`
         : s.circle
           ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
-          : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)} size ${sizeStr(s.size!)}`;
+          : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)}${s.size ? ` size ${sizeStr(s.size)}` : ""}`;
+      // `clear` (ADR 0039) stands where `size` does, its `faces` clauses after it.
+      const clear = `${s.clear ? ` clear ${sizeStr(s.clear)}` : ""}${(s.faces ?? []).map((f) => ` faces ${f.edge} ${f.as}`).join("")}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
+      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
     }
-    case "door": {
-      // The KIND word leads the placement (`door id=d pocket on w1 …`) and the
-      // sliding-family clauses trail the swing, in the grammar's own order. All three
-      // must be printed: dropping one is not a formatting change but a semantic one —
-      // an unprinted `pocket` re-formats into a hinged door with a swing arc.
-      const doorKind = s.doorKind ? `${s.doorKind} ` : "";
-      const hinge = s.hinge ? ` hinge ${s.hinge}` : s.hingeNear ? ` hinge near ${s.hingeNear}` : "";
-      const swing = s.swing
-        ? ` swing ${s.swing}`
-        : s.swingInto
-          ? ` swing into ${s.swingInto}`
-          : s.swingBuilding
-            ? ` swing ${s.swingBuilding}`
-            : "";
-      const slide = s.slide ? ` slide ${s.slide}` : "";
-      const open = s.open !== undefined ? ` open ${exprStr(s.open)}` : "";
-      const on = s.landing ? ` on ${s.landing.stair}.landing${s.landing.n === undefined ? "" : ` ${s.landing.n}`}` : "";
-      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${heightsStr(s)}`;
-    }
+    case "door":
     case "window":
-      return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}`;
     case "opening":
-      return `opening ${id}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${heightsStr(s)}`;
+      return openingText(s);
     case "furniture": {
       const pos = s.againstEdge
         ? `against ${s.againstEdge.edge}${s.againstEdge.offset !== undefined ? ` offset ${exprStr(s.againstEdge.offset)}` : ""}`
@@ -333,27 +304,13 @@ export function statementText(s: LeafStatement): Doc {
       return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${roomTail}`;
     }
     case "strip": {
-      const horiz = s.dir === "right" || s.dir === "left";
-      let head = `strip ${s.dir} at ${ptStr(s.at)} gap ${exprStr(s.gap)}`;
-      if (s.cross !== undefined) head += ` ${horiz ? "height" : "width"} ${exprStr(s.cross)}`;
+      const head = stripHeadStr(s);
       if (s.rooms.length === 0) return concat([head, " { }"]);
       const roomLines: Doc[] = s.rooms.map(stripRoomStr);
       return concat([head, " {", indent(concat([hardline, join(hardline, roomLines)])), hardline, "}"]);
     }
-    case "dim": {
-      const text = s.text ? ` text ${exprStr(s.text)}` : "";
-      // A curve call-out has no written points to re-emit — only its reference.
-      if (s.curve) {
-        const seg =
-          s.curve.segmentSelect !== undefined
-            ? ` segment ${segmentSelectText(s.curve.segmentSelect)}`
-            : s.curve.segment !== undefined
-              ? ` segment ${segmentExprText(exprStr(s.curve.segment))}`
-              : "";
-        return `dim ${s.curve.what} ${s.curve.ref}${seg} offset ${exprStr(s.offset)}${text}`;
-      }
-      return `dim ${s.ref ? `${s.ref} ` : ""}${ptStr(s.from)}->${ptStr(s.to)} offset ${exprStr(s.offset)}${text}`;
-    }
+    case "dim":
+      return dimText(s);
     case "column":
       return `column ${id}at ${ptStr(s.at)} size ${sizeStr(s.size)}`;
     case "stair": {
@@ -457,48 +414,5 @@ export function statementText(s: LeafStatement): Doc {
       return `set ${s.target}(${s.over.map((o) => `${o.key}: ${setValStr(o.value)}`).join(", ")})`;
     case "keep":
       return `keep ${keepFormText(s)}${s.grade ? ` ${s.grade}` : ""}`;
-  }
-}
-
-/** One `keep` target as written: `a.right`, `axis 2`, `p`, `w segment 1`. */
-export function keepRefText(r: KeepRef): string {
-  switch (r.t) {
-    case "room":
-      return `${r.room}.${r.word}`;
-    case "axis":
-      return `axis ${r.label}`;
-    case "el":
-      return r.segment !== undefined ? `${r.id} segment ${r.segment}` : r.id;
-  }
-}
-
-/**
- * A `keep` statement as `arch fmt` prints it, without the leading `keep` and the grade
- * (`align a.right b.left p`): the text `describe().keeps[].keep` quotes (PS4.3 design §3.3). A
- * `<mm>` or a level that reads a name prints the name.
- */
-export function keepFormText(s: KeepNode): string {
-  switch (s.form) {
-    case "align":
-      return `align ${s.refs.map(keepRefText).join(" ")}`;
-    case "equal":
-      return `equal ${s.measure} ${s.refs.map(keepRefText).join(" ")}`;
-    case "offset":
-      return `offset ${keepRefText(s.x)} from ${keepRefText(s.from)} ${exprStr(s.mm)}`;
-    case "min-clear":
-      return `min clear ${keepRefText(s.room)} ${exprStr(s.mm)}`;
-    case "on-axis":
-      return `on ${keepRefText(s.axis)} ${keepRefText(s.wall)}`;
-    case "stacked":
-      // A level list item is its own expression; one that does not start with a number is
-      // parenthesised so it cannot fuse with the item before it (`1 -1` would read as `1 - 1`).
-      return `stacked ${keepRefText(s.target)} on levels ${s.levels
-        .map((e, i) => {
-          const t = exprStr(e);
-          return i > 0 && !/^\d/.test(t) ? `(${t})` : t;
-        })
-        .join(" ")}`;
-    case "fixed":
-      return `fixed ${keepRefText(s.datum)} at ${exprStr(s.mm)}`;
   }
 }

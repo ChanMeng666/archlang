@@ -8,13 +8,17 @@
  *
  * As an entry of its own it gives `describe()`'s code chunks apart from what `compile()` reaches
  * (`src/compile-path.ts`), so the embed page, which only draws, loads none of it (`embedPathBudget`,
- * `playground/e2e/startup-chunks.baseline.json`). The page loads both on its first use, so
- * `compilerPathBudget` and `firstUsePathBudget` count both.
+ * `playground/e2e/startup-chunks.baseline.json`). The page loads it once a plan is
+ * drawn, so `compilerPathBudget` and `firstUsePathBudget`, what loads before that, do not count it.
  *
- * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`,
- * `clearances`, `stairs`, `headroom` and `woflv` facts and net floor rings, which no page of the playground asks for; the door serves
+ * `compileWithWalks` is the compile the page's Paths layer runs (`src/compile-walks.ts`): it draws the walks
+ * `describe()` measures, so its drawer sits beside them and off the embed page's path.
+ *
+ * `describeWithoutClearHeights` is `describe()` without the readers of its opt-in `symmetry`, `syntax`,
+ * `depends`, `clearances`, `quantities`, `stairs`, `headroom`, `woflv`, `walls`, `provenance` and `egress` facts and net floor rings, which no page of the playground asks for; the door serves
  * it as its `describe`. `dist/describe-path.js` itself holds no code and is left out of the npm
  * tarball (`files` in package.json). Nothing changes for a consumer of `dist/index.js`, which exports
  * the same values from the same code.
  */
+export { compileWithWalks } from "./compile-walks.js";
 export { describeLevel, describeWithoutClearHeights } from "./describe.js";

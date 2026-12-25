@@ -4,13 +4,15 @@
  * A {@link Diagnostic} is the single, span-carrying problem record produced by
  * every compiler stage (lex/parse/validate). The legacy `{message, line, col}`
  * `errors`/`warnings` arrays on {@link import("./types.js").CompileResult} are
- * *derived* from these. {@link formatDiagnostic} renders a codespan-style,
+ * *derived* from these. `formatDiagnostic` renders a codespan-style,
  * caret-framed snippet — zero dependencies, pure, isomorphic.
  */
 
-import type { CatalogCode } from "./error-catalog.js";
-
-/** A half-open byte range `[start, end)` into the source string. */
+/**
+ * A half-open range `[start, end)` into the source string, in UTF-16 code units (how JavaScript
+ * indexes a string), so `source.slice(start, end)` is the text it covers. Not UTF-8 bytes: `客` is
+ * one unit and three bytes, `🏠` two units and four bytes.
+ */
 export interface Span {
   start: number;
   end: number;
@@ -136,7 +138,7 @@ export interface Diagnostic {
    *
    * This exists because a component's body statements carry spans into the file they were
    * WRITTEN in, while the diagnostic is reported against the file being COMPILED. Without
-   * it those offsets silently address unrelated bytes of the importer (verified: an
+   * it those offsets silently address unrelated text of the importer (verified: an
    * imported component's `W_DOOR_OFF_WALL` fix rewrote the middle of the importer's
    * `wall` statement). Consumers must treat a diagnostic with `file` as pointing into
    * that file, and never render it against the compiled source. Append-only field.
@@ -170,7 +172,7 @@ export interface Diagnostic {
    * that continue an expression), then the did-you-mean word when there is one. Append-only field.
    */
   expected?: string[];
-  /** The byte offset of the token {@link expected} describes, when the diagnostic is spanned
+  /** The offset (UTF-16 code units, as {@link Span}) of the token {@link expected} describes, when the diagnostic is spanned
    *  elsewhere (a missing clause is spanned on its statement; card AF4). Append-only field. */
   expectedAt?: number;
   /** How many entries of a long closed list (the `sheet text` keys) {@link expected} leaves out:
@@ -267,32 +269,7 @@ function withoutCause(d: Diagnostic, c: Cause): Diagnostic {
 }
 
 /**
- * A diagnostic whose code the compiler checks against the catalogue: write NEW call sites with
- * it (`diag(code, message, span)`), so a misspelt or uncatalogued code fails `tsc`. Existing
- * sites keep their `code: "…"` literals; `Diagnostic.code` stays `string`. The severity follows
- * the code's prefix (`E_` error, `W_` warning), which every catalogue entry obeys (pinned in
- * `test/error-catalog-families.test.ts`), so this module never loads the catalogue's prose.
- */
-export function diag(
-  code: CatalogCode,
-  message: string,
-  span?: Span,
-  extra?: Omit<Diagnostic, "severity" | "message" | "span" | "code">,
-): Diagnostic {
-  // Keys in the order severity, message, span, code: existing sites that write
-  // `{ severity, code, … }` would have their raw keys reordered by moving to diag(), so a
-  // migration is NOT a pure move (JSON output of a diagnostic follows its key order).
-  return {
-    severity: code.startsWith("E_") ? "error" : "warning",
-    message,
-    ...(span ? { span } : {}),
-    code,
-    ...extra,
-  };
-}
-
-/**
- * The line-start table of a source: `starts[i]` is the offset of the first byte of line
+ * The line-start table of a source: `starts[i]` is the offset of the first character of line
  * `i + 1`, so `starts[0]` is `0` and every `\n` at offset `k` adds `k + 1`. Only `\n` ends a
  * line (a `\r` is an ordinary column, as it always was). Built once per source and kept in
  * a small count-bounded FIFO, newest first, so the many `offsetToLineCol` calls one compile
@@ -319,9 +296,9 @@ export function clearLineTableCache(): void {
 }
 
 /**
- * Convert a byte offset into a 1-based `{line, col}`. Offsets are clamped. `line` is one
- * more than the `\n`s before the offset; `col` one more than the bytes since the last of
- * them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
+ * Convert an offset in UTF-16 code units (a {@link Span}'s `start` or `end`) into a 1-based
+ * `{line, col}`. Offsets are clamped. `line` is one more than the `\n`s before the offset; `col`
+ * one more than the UTF-16 code units since the last of them. O(log lines) per call after the source's first (see {@link lineStartsOf}). A byte-order
  * mark the source opens with is no column (an editor shows none; the lexer skips it, `BOM` in
  * `src/lexer.ts`), so an offset on line 1 reads the same `col` as in the source without it.
  */
@@ -333,8 +310,8 @@ export function offsetToLineCol(source: string, offset: number): { line: number;
 
 function lineColIn(source: string, offset: number): { line: number; col: number } {
   const clamped = Math.max(0, Math.min(offset, source.length));
-  if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no bytes)
-  const o = Math.ceil(clamped); // a fractional offset counts the bytes below it
+  if (!(clamped > 0)) return { line: 1, col: 1 }; // 0, and NaN (which counts no units)
+  const o = Math.ceil(clamped); // a fractional offset counts the units below it
   const starts = lineStartsOf(source);
   // The last line start at or before `o`.
   let lo = 0;
@@ -391,7 +368,7 @@ export const isLimitClass = (d: Diagnostic): boolean => d.code !== undefined && 
  * A list with at most 500 ordinary diagnostics and no marker is returned AS IS (the same array),
  * so sub-cap output is byte-identical. Idempotent: a marker from upstream (the parse stage) is
  * moved to the end, keeps its span, and an `E_DIAGNOSTIC_LIMIT` there stays an error (it stands
- * for an error the parser dropped). A new marker's span is the byte just past the 500th ordinary
+ * for an error the parser dropped). A new marker's span is the unit just past the 500th ordinary
  * diagnostic's span, or the end of the source when that one has no span or is measured in
  * another file.
  *
@@ -442,113 +419,4 @@ export function capDiagnostics(
     ? { severity: "error", message, code: "E_DIAGNOSTIC_LIMIT", span, hints }
     : { severity: "warning", message, code: "W_DIAGNOSTIC_LIMIT", span, hints };
   return [...kept, limit];
-}
-
-/** Byte offset of the start of the line containing `offset`. */
-function lineStart(source: string, offset: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k > 0 && source[k - 1] !== "\n") k--;
-  // The excerpt of line 1 leaves out a leading byte-order mark, as `offsetToLineCol`'s `col` does.
-  return k === 0 && offset >= 1 && source.charCodeAt(0) === 0xfeff ? 1 : k;
-}
-
-/** Byte offset just past the end of the line containing `offset` (excludes `\n`). */
-function lineEnd(source: string, offset: number): number {
-  let k = Math.max(0, Math.min(offset, source.length));
-  while (k < source.length && source[k] !== "\n") k++;
-  return k;
-}
-
-/**
- * The diagnostics a strict run reports (`archlang compile|validate --strict`, the MCP `validate`
- * tool's `strict:true`): `W_ROOM_OVERLAP` keeps its code and is labelled an error, every other one
- * is as it was. Only the label moves: a strict run already fails on any warning. Without `strict`
- * the list itself comes back. `compile()`, `describe()` and `lint()` never call it.
- */
-export function strictDiagnostics(diags: Diagnostic[], strict?: boolean): Diagnostic[] {
-  return strict ? diags.map((d) => (d.code === "W_ROOM_OVERLAP" ? { ...d, severity: "error" } : d)) : diags;
-}
-
-/**
- * Render a diagnostic as a framed source snippet:
- *
- * ```text
- * error[E_ROOM_SIZE]: room "bed" must have a positive size
- *   --> 4:30
- *    |
- *  4 | room id=bed at (0,0) size 0x4000
- *    |                           ^^^^^^ width is 0
- *    = help: did you mean 3000x4000?
- * ```
- *
- * With no `span`, only the header line is produced.
- *
- * A diagnostic carrying `file` is measured in ANOTHER module's source (an imported
- * component's body — see {@link Diagnostic.file}), so `source` — the string this
- * function was handed — cannot be indexed for line/col or a source excerpt without
- * confidently pointing at the wrong bytes. That case prints `--> <file> [start..end]`
- * instead, no excerpt, matching the JSON projection's rule
- * ({@link import("./diagnostic-json.js").diagnosticToJson}: `file` present means no
- * `line`/`col`).
- */
-export function formatDiagnostic(source: string, d: Diagnostic): string {
-  const codeTag = d.code ? `[${d.code}]` : "";
-  const header = `${d.severity}${codeTag}: ${d.message}`;
-  const lines: string[] = [header];
-
-  if (d.span && d.file !== undefined) {
-    lines.push(` --> ${d.file} [${d.span.start}..${d.span.end}]`);
-    for (const hint of d.hints ?? []) {
-      lines.push(` = help: ${hint}`);
-    }
-  } else if (d.span) {
-    const { line, col } = offsetToLineCol(source, d.span.start);
-    const ls = lineStart(source, d.span.start);
-    const le = lineEnd(source, d.span.start);
-    const srcLine = source.slice(ls, le);
-    // Underline within this one line; multi-line spans underline to line end.
-    const caretStart = d.span.start - ls;
-    const caretEnd = Math.min(d.span.end, le) - ls;
-    const caretLen = Math.max(1, caretEnd - caretStart);
-
-    const gutter = String(line);
-    const pad = " ".repeat(gutter.length);
-    lines.push(`${pad} --> ${line}:${col}`);
-    lines.push(`${pad} |`);
-    lines.push(`${gutter} | ${srcLine}`);
-    lines.push(`${pad} | ${" ".repeat(caretStart)}${"^".repeat(caretLen)}`);
-    for (const hint of d.hints ?? []) {
-      lines.push(`${pad} = help: ${hint}`);
-    }
-  } else {
-    for (const hint of d.hints ?? []) {
-      lines.push(`  = help: ${hint}`);
-    }
-  }
-
-  // Related locations: a small framed snippet per secondary span. Each is measured in its
-  // OWN `file` (`RelatedSpan.file`, absent = the compiled source), not the owning
-  // diagnostic's: a defect inside an imported component's body carries `file`, while the
-  // "placed here" span `stampProvenance` adds points at the `place` statement in the
-  // compiled source. The same "cannot index the wrong file" rule as the primary span above
-  // applies: `file` present means `--> <file> [start..end]`, no excerpt.
-  for (const rel of d.relatedSpans ?? []) {
-    if (rel.file !== undefined) {
-      lines.push(` --> ${rel.file} [${rel.span.start}..${rel.span.end}] note: ${rel.message}`);
-      continue;
-    }
-    const { line, col } = offsetToLineCol(source, rel.span.start);
-    const ls = lineStart(source, rel.span.start);
-    const le = lineEnd(source, rel.span.start);
-    const srcLine = source.slice(ls, le);
-    const caretStart = rel.span.start - ls;
-    const caretLen = Math.max(1, Math.min(rel.span.end, le) - ls - caretStart);
-    const gutter = String(line);
-    const pad = " ".repeat(gutter.length);
-    lines.push(`${pad} --> ${line}:${col}`);
-    lines.push(`${gutter} | ${srcLine}`);
-    lines.push(`${pad} | ${" ".repeat(caretStart)}${"-".repeat(caretLen)} note: ${rel.message}`);
-  }
-
-  return lines.join("\n");
 }

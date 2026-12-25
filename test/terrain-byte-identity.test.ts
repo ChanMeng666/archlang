@@ -96,7 +96,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: the bidet redrawn (was ce3110e0)
   ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464)
   // RM9.299: the bicycle redrawn (was 310ea148)
-  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
+  ["examples/showcase/courtyard-home.arch", "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   [
@@ -157,9 +157,9 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
   // RM9.299: fridge redrawn (was 6294fee6)
   // RM9.299: the bicycle redrawn (was 70350e50)
-  ["examples/showcase/row-houses.arch", "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb"],
+  ["examples/showcase/row-houses.arch", "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f"],
+  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
@@ -192,7 +192,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "f934032f9bbe548604eb56b70e9471d09c91c0647207d3514c53d72d7c00fe9c"],
+  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
   // RM9.72's acceptance fixtures (declared roof planes), new files: measured by this digest body on the
   // card's branch, since no earlier `src/` parses their plane clauses. No existing row moved.
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
@@ -234,7 +234,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
-  ["test/stair-facts-fixtures/haus_winders.arch", "c3d281efcd35d9f62c9971cab495217f4de83bfd9e709b2e94c66dffcef28710"],
+  ["test/stair-facts-fixtures/haus_winders.arch", "472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["inline:retaining-words-as-names", "6932234f59c0307335266330d1ea907517ed4e576637793c16393b0bf283f77c"],
   ["inline:retaining-other-head-clauses", "f75455e2e91674a16b11f41051f3e8d98c3bcb8e00c2296c8c10ae99f52491c6"],
   ["inline:retaining-pairwise-walls", "743490bde0ac12c2683b5e691e8628f3d6ec4d3df5b019ab8ba6214edbf3fe1c"],
@@ -261,7 +261,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
-    "eb8270d5381d6bdc2d00c4ea51d9d2afa7268701b5af627f4764edbd523608d3",
+    "4b213c7dd9ef4217ffb785572d901c5364d50093c785c6439f741339671ec991", // RM9.552: door hints offer only what fits (was eb8270d5).
   ],
   [
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-refusals]",
@@ -274,7 +274,8 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
-    "473d24ba6799cb05cd0aec84e8cf5c6920a9c67c0db42a265e1adffadc20b5a7",
+    // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 473d24ba; with the cut back at the opening's own point it returns).
+    "a3e1005888352a5e83bd57258b1995454fcd5c398da7ab1ba2a1a68d14b3418c", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was bf6fe941)
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:corner-window]",
@@ -336,7 +337,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[0][1]",
-    "cfd8b96d1bdba81800f1ca402c46698e0fbb7fe7e5488c3cecc4dc1e7e36c4a5",
+    "8a6fcfe02c0cec3ba33b94df3eceeb7122db7d50bf5a9c3a81252debc3d08478", // RM9.552: door hints offer only what fits (was cfd8b96d).
   ],
   [
     "table:furniture-relations-plans#FURNITURE_RELATION_PLANS[1][1]",
@@ -438,7 +439,7 @@ const BASELINE: [string, string][] = [
   ["table:open-crossing-plans#FLUSH[5][1]", "289fe60697e8880e48252e2256f1f7f1a66fe98508244937dd5eed2a81a7e9a0"],
   ["table:open-crossing-plans#FLUSH[6][1]", "81ad1ea4c26dfb7e5342dfddd3802a8ed28fcdde2344d41b48a60cf8182f5707"],
   ["table:open-crossing-plans#FLUSH[7][1]", "42c63bf6fc7830df7573f5fad400fe86070b7621eea78299dce1b68ffabd926c"],
-  ["table:open-crossing-plans#FLUSH[8][1]", "16bdace761fc305e17d21176ac704f64209d01417eac721df73bc7e58bed1f42"],
+  ["table:open-crossing-plans#FLUSH[8][1]", "6c9d81ac9d934489e68dda0256073a54276aeecc8e145442956315284c402c5e"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
   ["table:open-crossing-plans#FLUSH[9][1]", "fc21293c0cf10ad2f0e0a392b484ea79c09de46930c5c038e60ceca881754081"],
   ["table:open-crossing-plans#FLUSH[10][1]", "a820031b38d08338ea2a7a7e166f947f559ed3548c5af0e9c06229ea0fa866e3"],
   ["table:open-crossing-plans#FOUR_OPEN", "bc56b34410ace7f9d5bcd364f1dff0f5fcd2c0b271f4494a3dba9371d6515b21"],
@@ -683,7 +684,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]",
-    "9921c9d0b49c98972d7fddeac970df6249c6f622c709e25a1877b3f8e75b675d",
+    "99c9d3fcb4967c609bc4a700a477842c6b3a38b84291080595ee92c656aeebe8", // RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:fractional-sites]",

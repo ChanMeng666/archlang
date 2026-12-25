@@ -280,6 +280,12 @@ describe("on a terrain", () => {
   const bare = (m: Mesh3D): number =>
     nodeAt(m, "L1/outdoor:terrain:ground").shells.reduce((sum, s) => sum + signedVolume(s) / (50_000 * 1e12), 0);
 
+  it("records one opening where terrain triangles cut a lawn over the steps (RM9.499)", () => {
+    const lawn = "outdoor id=lawn lawn at (-4000,0) size 3500x4000";
+    const m = meshOf(plan(`${lawn}\n  ${PODEST} drop 340`, sheet(-150)));
+    expect(rows(m, "outdoor-open-over-steps").map((a) => a.id)).toEqual(["lawn"]);
+  });
+
   it("keeps the landing at the floor and runs on under steps that stand over it", () => {
     const m = meshOf(plan(`${PODEST} drop 340`, sheet(-340)));
     expect(boxes(m, STEPS)[0]?.z).toEqual([-340, -170]);
@@ -587,9 +593,10 @@ describe("steps over a building", () => {
 }`;
   const DECK = "outdoor id=t deck at (4100,0) size 3900x4000 steps down right risers 17 going 250 drop 3000";
 
+  // On the slab under it (card RM9.558) a surface lies 0.5 mm up, as any finish that would share its top does.
   it("a roof terrace keeps its 50 mm over the room, and its treads are solid past the wall only", () => {
     const m = meshOf(terrace(DECK));
-    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 8000], y: [0, 4000], z: [2750, 2800] }]);
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 8000], y: [0, 4000], z: [2750.5, 2800.5] }]);
     expect(nodeAt(m, "L1/outdoor:t").extras.thickness_mm).toBe(50);
     const treads = boxes(m, "L1/outdoor:t:steps");
     // The lower wall's outer face is at x 8100: nothing left of it reaches lower than 50 mm under its own top.
@@ -604,8 +611,8 @@ describe("steps over a building", () => {
     // The lower walls end at x 6100.
     const m = meshOf(terrace(DECK, "(0,0) (6000,0) (6000,4000) (0,4000)", "6000x4000"));
     expect(boxes(m, "L1/outdoor:t").sort((a, b) => a.x[0] - b.x[0])).toEqual([
-      { x: [4100, 6100], y: [0, 4000], z: [2750, 2800] },
-      { x: [6100, 8000], y: [0, 4000], z: [-200, 2800] },
+      { x: [4100, 6100], y: [0, 4000], z: [2750.5, 2800.5] },
+      { x: [6100, 8000], y: [0, 4000], z: [-200, 2800.5] },
     ]);
     expect(rows(m, "outdoor-steps-over-building")[0]?.value).toEqual({ thickness_mm: 50, landing: true, treads: 0 });
   });
@@ -617,7 +624,7 @@ describe("steps over a building", () => {
         "datum level 1\n  site { ground -340 }",
       ),
     );
-    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 7100], y: [0, 2000], z: [2750, 2800] }]);
+    expect(boxes(m, "L1/outdoor:t")).toEqual([{ x: [4100, 7100], y: [0, 2000], z: [2750.5, 2800.5] }]);
     expect(boxes(m, "L1/outdoor:t:steps")).toEqual([{ x: [7100, 7400], y: [0, 2000], z: [2580, 2630] }]);
   });
 
@@ -679,7 +686,8 @@ describe("a lawn over the whole lot", () => {
     ] as Array<[string, Pt]>) {
       const top = lot(`steps down ${side} risers 2 going 300 drop 340`, "");
       expect(top(on), side).toBeUndefined();
-      expect(top([-3003, 503]), side).toBe(0.5);
+      // The lawn stops at the walls (RM9.557), so it covers nothing it has to be lifted off.
+      expect(top([-3003, 503]), side).toBe(0);
     }
   });
 
@@ -687,6 +695,23 @@ describe("a lawn over the whole lot", () => {
     const top = lot("steps down left risers 2 going 300", "ground -340");
     expect([ON, FIRST, BESIDE].map((p) => top(p as Pt))).toEqual([-340, -340, -340]);
     const m = meshOf(plan(`${LAWN}\n  ${PODEST}`, "ground -340"));
+    expect(rows(m, "outdoor-open-over-steps")).toEqual([]);
+  });
+
+  it("records a raised lawn opened over just the landing, and only once over both (RM9.499)", () => {
+    for (const z of [100, 500]) {
+      const steps = "steps up left risers 3 going 300 drop 500";
+      const m = meshOf(plan(`${LAWN}\n  ${PODEST.replace(/steps .*/, steps)}`, `ground ${z}`));
+      expect(topAt(m, "L1/outdoor:lawn", ON!)).toBeUndefined();
+      expect(topAt(m, "L1/outdoor:lawn", FIRST!)).toBe(z === 100 ? z : undefined);
+      expect(rows(m, "outdoor-open-over-steps").map((a) => [a.id, a.value])).toEqual([["lawn", { opened: true }]]);
+    }
+  });
+
+  it("keeps a surface wholly on the landing at the floor, with no hole to record", () => {
+    const mat = "outdoor id=mat paving at (-1150,1130) size 800x1100";
+    const m = meshOf(plan(`${mat}\n  ${PODEST} drop 340`, "ground 100"));
+    expect(nodeAt(m, "L1/outdoor:mat").shells.length).toBeGreaterThan(0);
     expect(rows(m, "outdoor-open-over-steps")).toEqual([]);
   });
 

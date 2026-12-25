@@ -57,9 +57,14 @@ furniture wc in r_bath anchor bottom flush size 400x700
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
   - `offset <mm>` puts the piece's centre that far along the segment from its start (the
     segment's midpoint when omitted).
-  - `side left|right` picks which face of the wall to sit on (relative to the
-    segment's direction); when you also give `in <room>`, the interior side is
-    inferred for you.
+  - `side left|right` picks which face of the wall to sit on, and is the reverse of what
+    the words suggest. On a wall drawn left to right on the page, `side left` puts the
+    piece **below** the wall and `side right` **above** it; on one drawn top to bottom,
+    `side left` is the page's left and `side right` its right. Facing along the wall
+    from its first point to its next, `side left` is on your right: the side a door's
+    `swing in` opens to and `retaining right` marks. On a closed wall whose points run
+    clockwise on the page, `side left` is inside. When you give `in <room>` and no
+    `side`, the room picks the face for you.
   - `size` may be **omitted** for any kind with a catalogued footprint (the "Footprint"
     column below) — it is read as `along × depth`, along the wall and into the room.
     A kind with no footprint and no `size` is [`E_FURN_SIZE`](error-codes.md), under
@@ -519,7 +524,8 @@ seating is arranged, not installed.
 **A `garden_gate` is a piece, not a door in a fence.** A `fence` takes no `door`, and the bare word
 `gate` is kept for a gate in a fence line, which the language defers by name. Write the fence as two
 runs with a gap between them, and stand the gate in the gap with `at` and `rotate`; its depth is the
-leaves' swing. Like every piece, it is not part of the access graph.
+leaves' swing. It is a way through on the ground: a fence drawn along its back edge is open where it
+stands, so a door onto the lawn behind is [still a way in](language-reference.md#it-is-not-a-room-and-it-obstructs-nothing).
 
 **A `pool` is an object with its coping, not a ground surface**: an `outdoor water` region is still
 the water surface it was. In the 3D preview the water is a slab at grade inside the coping, never
@@ -778,10 +784,10 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | `W_FIXTURE_FLOATING` | a **services** fixture — plumbed, vented, or hung off the wall (WC, basin, shower, bath, sink, counter, stove, fridge, dishwasher, washer, dryer, upper cabinet) — placed away from any wall |
 | `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall |
 | `W_FIXTURE_WRONG_ROOM` | a piece declared `in <room>` whose **footprint** does not sit on that room's floor (100 mm of overhang is allowed — a room edge is a wall centreline) |
-| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), an overhead piece and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (which draws its own TV) included |
+| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), an overhead piece and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (which draws its own TV) included. Also a piece, other than an underlay, drawn 1 mm or more into the part of a `column` that stands clear of the walls, whatever height it hangs at. `repair` moves no piece off a column: it names it in `unresolved` |
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
-| `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture |
+| `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
 | `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` / `clear sides` depth with a solid piece, a wall body, a door swing or a column inside it |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |

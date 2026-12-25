@@ -64,7 +64,7 @@ export const CANNOT_ROUND_TRIP: Record<string, { because: string; proof: RegExp 
     because: "`level` — each storey projects alone and draws differently from its sheet; also `roof`/`stair`",
     proof: /^\s*level\b/m,
   },
-  // Plan JSON has no stair, of either form: `dropped` reports this one (#366).
+  // Plan JSON cannot write a stair back, of either form: `dropped` reports this one (#366).
   "turning-stair.arch": {
     because: "`level` — each storey projects alone and draws differently from its sheet; also `roof`/`stair`",
     proof: /^\s*level\b/m,
@@ -124,4 +124,112 @@ export const UNRESOLVED_WAY_BACK: readonly string[] = [];
  */
 export const CLI_CLOSES: Record<string, string> = {
   "imports.arch": "the CLI resolves `import` through its file World, so the projection is flat",
+};
+
+/**
+ * What each dropped clause can change on the way back (RM3.1c item 1): the drawing (`svg`), a
+ * top-level key of the storey's `describe()`, or its `lint()`. The round-trip law compares every gap
+ * storey by storey and wants, for each part that differs, SOME reported clause that can change that
+ * part. That is all it holds: it sees a difference in a part no report touches, not which clause made
+ * one, so a plan that reports any clause listing `svg` has every SVG difference excused. The rows
+ * themselves are held by {@link GAP_REPORTS}. `place` is absent: the way back of a flattened instance
+ * is refused, and the law holds that refusal to it.
+ */
+export const LOSS_SHOWS: Readonly<Record<string, readonly string[]>> = {
+  "column order": ["svg"],
+  "fence order": ["svg"],
+  "dim radius": ["svg", "lint"],
+  "opening host": ["svg", "lint"],
+  // The 48-gon, and what is measured on it: its area, its edges, the walks across it.
+  circle: ["svg", "caption", "rooms", "totals", "circulation", "lint"],
+  "label at": ["svg"],
+  zone: ["svg", "zones"],
+  // A storey alone: its name and caption, the floors under it, and the stairs that led to it.
+  level: ["svg", "name", "caption", "heights", "totals", "access", "circulation", "lint"],
+  stair: ["svg", "verticals", "access", "circulation", "lint"],
+  elevator: ["svg", "verticals", "access", "circulation"],
+  escalator: ["svg", "verticals", "circulation"],
+  void: ["svg", "voids", "totals"],
+  roof: ["svg"],
+  axes: ["svg", "axes"],
+  "site boundary": ["svg", "site"],
+  "schedule rooms": ["svg", "schedule"],
+  "schedule openings": ["svg"],
+  legend: ["svg"],
+  notes: ["svg"],
+  theme: ["svg"],
+  style: ["svg"],
+  accTitle: ["accTitle"],
+  accDescr: ["accDescr"],
+};
+
+/**
+ * Every row each gap example reports, but `auto id`, in report order (`<level> <clause>` for a row of
+ * one storey). Pinned exactly, because {@link LOSS_SHOWS} cannot tell that a row vanished while another
+ * still excuses the part it changed. A row that goes must go because the document carries the clause.
+ */
+export const GAP_REPORTS: Readonly<Record<string, readonly string[]>> = {
+  "furnished-flat.arch": ["schedule rooms"],
+  "museum.arch": ["column order"],
+  "sheet-notes.arch": ["schedule rooms", "schedule openings", "notes"],
+  "practice-office.arch": ["zone", "schedule rooms", "schedule openings", "notes"],
+  "corner-cafe.arch": ["zone", "schedule rooms", "legend"],
+  "remodel.arch": ["label at", "schedule rooms", "legend"],
+  "classroom-block.arch": ["zone", "schedule rooms", "schedule openings", "notes"],
+  "themed.arch": ["theme"],
+  "gallery-l.arch": ["label at", "theme"],
+  "materials.arch": ["schedule rooms", "legend", "style"],
+  "aquarium.arch": ["circle", "label at", "axes", "schedule rooms"],
+  "hexagon-pavilion.arch": ["circle", "label at", "theme"],
+  "library.arch": [
+    "opening host",
+    "dim radius",
+    "circle",
+    "label at",
+    "stair",
+    "elevator",
+    "zone",
+    "axes",
+    "schedule rooms",
+    "legend",
+  ],
+  "tiny-house.arch": ["label at", "roof"],
+  "bungalow.arch": ["roof", "schedule rooms"],
+  "courtyard-house.arch": ["label at", "roof", "zone", "schedule rooms", "legend"],
+  "courtyard-family.arch": ["label at", "schedule rooms", "legend"],
+  "two-storey.arch": ["1 level", "1 stair", "2 level", "2 stair", "2 roof", "2 void"],
+  "townhouse.arch": ["1 level", "1 stair", "2 level", "2 stair", "2 void", "3 level", "3 stair", "3 roof", "3 void"],
+  "turning-stair.arch": ["1 level", "1 label at", "1 stair", "2 level", "2 label at", "2 stair", "2 roof", "2 void"],
+  "garden-house.arch": [
+    "1 level",
+    "1 fence order",
+    "1 stair",
+    "2 level",
+    "2 stair",
+    "2 roof",
+    "2 void",
+    "site boundary",
+    "schedule rooms",
+    "legend",
+  ],
+  "hillside-villa.arch": [
+    "1 level",
+    "1 stair",
+    "1 zone",
+    "2 level",
+    "2 stair",
+    "2 roof",
+    "2 void",
+    "2 place",
+    "2 zone",
+    "axes",
+    "schedule rooms",
+    "legend",
+  ],
+  "terrace-row.arch": ["label at", "place", "theme"],
+  "clinic.arch": ["place", "zone", "schedule rooms", "legend"],
+  "transit-hall.arch": ["column order", "elevator", "escalator", "zone", "axes", "schedule rooms"],
+  "museum-wings.arch": ["place", "zone", "axes", "schedule rooms"],
+  "two-bed.arch": ["roof"],
+  "accessible.arch": ["accTitle", "accDescr"],
 };

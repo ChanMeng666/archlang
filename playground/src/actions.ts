@@ -5,13 +5,10 @@
  * sheet's, which the shell hands over once the sheet is drawn), and the draggable pane divider.
  * Each is wired from an explicit context so main.ts stays composition-only.
  */
-import type { FinishResult, Scene } from "archlang";
+import type { Scene } from "archlang";
 import { compile } from "./compiler.js";
 import { copyText, TextNotReady } from "./copy-text.js";
-import { describe } from "./describe-core.js";
 import { worldFor } from "./lib-world.js";
-import { escapeHtml } from "./escape.js";
-import { embedSnippets, exampleImageUrl } from "./embed-snippets.js";
 import { exampleNameFor } from "./examples.js";
 import { buildChatPrompt, buildLlmPrompt, CHAT_HOSTS, type ChatHost, chatHostUrl, isChatHost } from "./llm-prompt.js";
 import { createShortLink, encodeSrc, set3dFlag, shareableHref, updateHash } from "./share.js";
@@ -21,8 +18,8 @@ import { mountSnapshots } from "./snapshots.js";
 import { KEYS, readStr, writeStr } from "./storage.js";
 import { lazyOnce } from "./lazy-once.js";
 import { sparesData } from "./save-data.js";
-import { levelFileName, withLinkLevel } from "./levels.js";
-import { paperSizeMm, saveBlob, svgToCanvas } from "./raster-export.js";
+import { withLinkLevel } from "./levels.js";
+import { saveBlob, svgToPng } from "./raster-export.js";
 // The page's events (ruling RM-D86): a download, a copy and a link made are counted by kind only.
 import { countEvent } from "./telemetry.js";
 import { EXPORT_FORMATS, type ExportFormat } from "../worker/event-core.js";
@@ -35,8 +32,15 @@ const isExportFormat = (f: string): f is ExportFormat => (EXPORT_FORMATS as read
  * them opens, never with the actions themselves. Every use awaits it; a failed load is forgotten,
  * so the next press tries again (`lazyOnce`).
  */
-type ActionsCore = typeof import("./press-core.js");
-const loadActionsCore = lazyOnce((): Promise<ActionsCore> => import("./press-core.js"));
+type ActionsCore = typeof import("./press-core.js") & typeof import("./press-panels.js");
+const loadActionsCore = lazyOnce(async (): Promise<ActionsCore> => {
+  const [core, panels] = await Promise.all([import("./press-core.js"), import("./press-panels.js")]);
+  return { ...core, ...panels };
+});
+/** Download PDF's door (pdf-export.ts): pdfkit and the core's exporter, on the first PDF only. */
+const loadPdfExport = lazyOnce(() => import("./pdf-export.js"));
+/** Download GLB's: the 3D preview's own path and the package's writer, on the first GLB only. */
+const loadGlbExport = lazyOnce(() => Promise.all([import("./plan3d.js"), import("./glb-export.js")]));
 /**
  * Start loading it ahead of a press (a menu opened, the pointer on the button), unless the browser
  * asks to spare data (Save-Data or 2g: then only a press loads it, ruling MP-D4). A failure is
@@ -69,14 +73,12 @@ export function warmFixTextWhenIdle(): void {
 /** The message of a load failure, for the status. */
 const reason = (err: unknown) => (err as { message?: string })?.message ?? err;
 
-/** The `finish` notes that ask something of the author: all but a room it has no pieces for. */
-const declined = (result: FinishResult): FinishResult["unresolved"] =>
-  result.unresolved.filter((u) => u.scope === undefined);
-
 /** Close a header disclosure (a no-op when it is absent). */
 function closeMenu(menu: HTMLDetailsElement | null): void {
   if (menu) closeMenuAnimated(menu);
 }
+
+type Describes = typeof import("./describe-core.js");
 
 interface ActionsCtx {
   getSource: () => string;
@@ -107,6 +109,9 @@ interface ActionsCtx {
   showChecksTab: () => void;
   /** The render-theme override picked in the View menu, or "" for the source's own. */
   getThemeOverride: () => string;
+  /** `describe()`'s chunk once it is in (the page loads it after the first drawing), and its load. */
+  getCore: () => Describes | undefined;
+  loadCore: () => Promise<Describes>;
   els: {
     formatBtn: HTMLButtonElement | null;
     finishBtn: HTMLButtonElement | null;
@@ -161,6 +166,8 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     is3d,
     showChecksTab,
     getThemeOverride,
+    getCore,
+    loadCore,
     els,
   } = ctx;
 
@@ -222,9 +229,19 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const result = core.finish(src, reissue ? { reissue: true, ...worldFor(src) } : worldFor(src));
     const n = result.changes.length;
-    const m = declined(result).length;
+    const m = core.declined(result).length;
     if (result.changed) loadSource(result.source, false);
-    if (result.changed || m > 0 || els.finishPanel?.hidden !== false) showFinish(core, result);
+    const { finishPanel } = els;
+    if (finishPanel && (result.changed || m > 0 || finishPanel.hidden))
+      core.showFinish(finishPanel, result, {
+        // The notes may say "rerun with --reissue", a CLI flag. Offer it here when — and only
+        // when — reissuing would actually change the sheet (`paper`/`scale`, nothing else).
+        reissues: () => {
+          const now = getSource();
+          return core.finish(now, { reissue: true, ...worldFor(now) }).changed;
+        },
+        reissue: () => void runFinish(true),
+      });
     const added = `${n} change${n === 1 ? "" : "s"}`;
     flash(
       result.changed
@@ -333,9 +350,7 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     const svg = getCleanSvg();
     if (!svg) return;
     try {
-      const canvas = await svgToCanvas(svg);
-      const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob! })]);
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": await svgToPng(svg) })]);
       flash("PNG copied");
       countEvent({ e: "export", fmt: "png-copy" });
     } catch {
@@ -359,27 +374,31 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   /**
    * The full paste-ready prompt (source + facts + diagnostics) for the current plan: the text, or,
-   * for a plan with diagnostics whose fix texts are not in yet, a promise of it. Either way it is
-   * the plan as it is now.
+   * while `describe()`, or the fix texts of a plan with diagnostics, are not in yet, a promise of it.
+   * Either way it is the plan as it is now.
    */
   function llmPrompt(): string | Promise<string> {
     const source = getSource();
     // A plan that imports reads the bundled library modules (libs.ts, card SR8.2), as its render did.
     const world = worldFor(source);
-    const facts = describe(source, world);
     const { diagnostics } = compile(source, world);
-    const prompt = (texts: FixText | undefined) =>
+    const prompt = ({ describe }: Describes, texts: FixText | undefined) =>
       buildLlmPrompt({
         source,
-        facts,
+        facts: describe(source, world),
         diagnostics: texts ? (diagnostics ?? []).map((d) => texts.diagnosticToJson(source, d)) : [],
       });
-    return fixText || !diagnostics?.length ? prompt(fixText) : loadFixText().then(prompt);
+    const core = getCore();
+    const needsTexts = !fixText && !!diagnostics?.length;
+    if (core && !needsTexts) return prompt(core, fixText);
+    return Promise.all([core ?? loadCore(), needsTexts ? loadFixText() : fixText]).then(([c, texts]) =>
+      prompt(c, texts),
+    );
   }
 
   /**
    * Copy the prompt; true when it is on the clipboard. When it is not, the status has said why. The
-   * write starts before any await (copy-text.ts), so a press made while the fix texts load still
+   * write starts before any await (copy-text.ts), so a press made while it is a promise still
    * may copy, and the stage says it is being prepared meanwhile.
    */
   async function copyPrompt(): Promise<boolean> {
@@ -508,67 +527,6 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
     });
   }
 
-  /** Render what `finish` added and what it declined into the Checks tab's Lint section, in the
-   *  same change-log form Repair uses. */
-  function showFinish(core: ActionsCore, result: FinishResult) {
-    const panel = els.finishPanel;
-    if (!panel) return;
-    panel.hidden = false;
-    const asked = declined(result);
-    // A room finish has no pieces for is information, not a job: it goes in its own list.
-    const outsideRows = result.unresolved
-      .filter((u) => u.scope !== undefined)
-      .map(
-        (u) =>
-          `<li class="repair-un repair-outside"><code>${escapeHtml(u.room ?? "")}</code> ${escapeHtml(u.reason)}</li>`,
-      )
-      .join("");
-    const outside = outsideRows
-      ? `<p class="repair-un-h">Left empty, nothing to do unless they should hold furniture:</p><ul class="repair-list">${outsideRows}</ul>`
-      : "";
-    if (!result.changed && asked.length === 0) {
-      panel.innerHTML = `<p class="repair-none">Nothing to finish — the sheet already has everything finish adds.</p>${outside}`;
-      return;
-    }
-    const changeRows = result.changes
-      .map(
-        (c) =>
-          `<li><code>${escapeHtml(c.text)}</code> <span class="repair-cat">${escapeHtml(c.stage)}` +
-          `${c.room ? ` · ${escapeHtml(c.room)}` : ""}${c.kind === "replaced" ? " · replaced" : ""}</span>` +
-          `<span class="repair-reason">${escapeHtml(c.reason)}</span></li>`,
-      )
-      .join("");
-    const unresolvedRows = asked
-      .map((u) => {
-        // A whole-plan note (e.g. "the plan does not compile") names no statement or room.
-        const what = u.statement ?? u.room;
-        const codes = u.codes?.length ? ` (${u.codes.map(escapeHtml).join(", ")})` : "";
-        return `<li class="repair-un">${what ? `<code>${escapeHtml(what)}</code> ` : ""}${escapeHtml(u.reason)}${codes}</li>`;
-      })
-      .join("");
-    // The notes may say "rerun with --reissue", a CLI flag. Offer it here when — and only
-    // when — reissuing would actually change the sheet (`paper`/`scale`, nothing else).
-    const now = getSource();
-    const canReissue = asked.length > 0 && core.finish(now, { reissue: true, ...worldFor(now) }).changed;
-    const n = result.changes.length;
-    panel.innerHTML =
-      `<div class="repair-head"><strong>Finish — ${n} change${n === 1 ? "" : "s"}` +
-      `${asked.length ? `, ${asked.length} unresolved` : ""}</strong>` +
-      (canReissue
-        ? `<button class="repair-apply finish-reissue" type="button" title="Run finish again, allowed to replace paper and scale so the drawing fits">Reissue sheet</button>`
-        : "") +
-      `</div>` +
-      (result.changed ? `<p class="repair-un-h">Applied to the editor; undo with Ctrl+Z (⌘Z on a Mac).</p>` : "") +
-      (changeRows ? `<ul class="repair-list">${changeRows}</ul>` : "") +
-      (unresolvedRows
-        ? `<p class="repair-un-h">Left for you to resolve (finish never guesses):</p><ul class="repair-list">${unresolvedRows}</ul>`
-        : "") +
-      outside +
-      // The core's note names the CLI flag; say what it is called here.
-      (canReissue ? `<p class="repair-un-h">Here, Reissue sheet does what <code>--reissue</code> does.</p>` : "");
-    panel.querySelector(".finish-reissue")?.addEventListener("click", () => void runFinish(true));
-  }
-
   /** Run `repair` on the current source and render its change log into the Lint
    *  tab, with an "Apply fixes" action that swaps the corrected source in. */
   function showRepair(): Promise<void> {
@@ -577,113 +535,30 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
 
   /** {@link showRepair}'s apply, synchronous: `src` is the source as it is now. */
   function repairNow(core: ActionsCore, src: string) {
-    const repairPanel = els.repairPanel;
-    if (!repairPanel) return;
-    const result = core.repair(src);
-    if (!result.changed && result.unresolved.length === 0) {
-      repairPanel.hidden = false;
-      repairPanel.innerHTML = `<p class="repair-none">Nothing to repair — furniture placement is already sound.</p>`;
-      return;
-    }
-    const changeRows = result.changes
-      .map(
-        (c) =>
-          `<li><code>${escapeHtml(c.id)}</code> <span class="repair-cat">${escapeHtml(c.category)}</span>` +
-          `<span class="repair-move">(${c.from.x},${c.from.y}) → (${c.to.x},${c.to.y})</span>` +
-          `<span class="repair-reason">${escapeHtml(c.reason)}</span></li>`,
-      )
-      .join("");
-    const unresolvedRows = result.unresolved
-      .map((u) => `<li class="repair-un"><code>${escapeHtml(u.id)}</code> ${escapeHtml(u.reason)}</li>`)
-      .join("");
-    repairPanel.hidden = false;
-    repairPanel.innerHTML =
-      `<div class="repair-head"><strong>Repair — ${result.changes.length} fix${result.changes.length === 1 ? "" : "es"}` +
-      `${result.unresolved.length ? `, ${result.unresolved.length} unresolved` : ""}</strong>` +
-      (result.changed ? `<button class="repair-apply" type="button">Apply fixes</button>` : "") +
-      `</div>` +
-      (changeRows ? `<ul class="repair-list">${changeRows}</ul>` : "") +
-      (unresolvedRows
-        ? `<p class="repair-un-h">Left for you to resolve (repair follows a stated rule and reports what it cannot decide):</p><ul class="repair-list">${unresolvedRows}</ul>`
-        : "");
-    repairPanel.querySelector(".repair-apply")?.addEventListener("click", () => {
-      loadSource(result.source, false);
-      repairPanel.hidden = true;
-      flash(undoable("Repaired"));
-    });
+    if (els.repairPanel)
+      core.showRepair(els.repairPanel, core.repair(src), (fixed) => {
+        loadSource(fixed, false);
+        flash(undoable("Repaired"));
+      });
   }
 
-  /** Present a copyable iframe snippet that embeds the current plan via the
-   *  chrome-less embed page, and a Markdown snippet linking the playground share URL
-   *  (`embed.html` is a page, not an image), using the shared `#z=` share codec.
-   *  An unedited bundled example shows its docs-site drawing (the storey on screen). */
+  /** The Embed dialog (embed-dialog.ts), its own chunk, loaded on the press, for the plan and the storey as
+   *  they are now. A failed load says so, and the next press tries again. */
   async function showEmbed() {
     const src = getSource();
-    const hash = await encodeSrc(src);
-    const base = location.origin + location.pathname.replace(/[^/]*$/, "");
     const example = exampleNameFor(src);
     // The gallery drawing is the source's own theme; under a View override it would
     // not be the picture on screen, so that case gets the plain link.
-    const imageUrl = example && !getThemeOverride() ? exampleImageUrl(example, getLevel()) : undefined;
-    const { embedUrl, iframe, markdown: md } = embedSnippets(base, hash, imageUrl);
-    countEvent({ e: "share", fmt: "embed" });
-    // A native <dialog> opened with showModal(), as Contribute's and Make your own's are: Escape, the
-    // backdrop and × close it, the page behind is inert, and the focus goes back to Share.
-    const dialog = document.createElement("dialog");
-    dialog.className = "embed-dialog";
-    dialog.setAttribute("aria-labelledby", "embedTitle");
-    dialog.innerHTML =
-      `<div class="embed-box">` +
-      `<div class="embed-head"><strong id="embedTitle">Embed this plan</strong><button class="embed-close" type="button" aria-label="Close">×</button></div>` +
-      `<label for="embedCode">iframe (HTML)</label><textarea id="embedCode" class="embed-code" readonly rows="3">${escapeHtml(iframe)}</textarea>` +
-      `<label for="embedMd">${
-        imageUrl
-          ? "Markdown (this example's drawing, linking to the plan)"
-          : example
-            ? "Markdown link (the hosted drawing is in the plan's own theme, not a theme override; download an SVG for this one)"
-            : "Markdown link (an edited plan has no hosted image; download an SVG for one)"
-      }</label>` +
-      `<input id="embedMd" class="embed-link embed-md" readonly value="${escapeHtml(md)}" />` +
-      `<label for="embedLink">Live editable link</label><input id="embedLink" class="embed-link embed-live" readonly value="${escapeHtml(embedUrl)}&editable=1" />` +
-      `<div class="embed-actions">${copyLabel("iframe", "Copy iframe")}${copyLabel("md", "Copy Markdown")}` +
-      `<a class="embed-open" href="${embedUrl}&editable=1" target="_blank" rel="noopener">Open embed ↗</a></div>` +
-      `</div>`;
-    // One at a time: a dialog still fading out from the last press goes now.
-    for (const old of document.querySelectorAll("dialog.embed-dialog")) old.remove();
-    document.body.appendChild(dialog);
-    const returnTo = els.shareMenu?.querySelector<HTMLElement>("summary") ?? null;
-    dialog.addEventListener("close", () => {
-      returnTo?.focus();
-      // Removed once its exit (panels.css, --dur-base-out) is over.
-      setTimeout(() => dialog.remove(), 300);
-    });
-    dialog.addEventListener("click", (e) => {
-      const target = e.target as Element | null;
-      if (target === dialog || target?.closest(".embed-close")) dialog.close();
-    });
-    for (const btn of dialog.querySelectorAll<HTMLButtonElement>(".embed-copy")) {
-      let reset: ReturnType<typeof setTimeout> | undefined;
-      btn.addEventListener("click", async () => {
-        try {
-          await navigator.clipboard.writeText(btn.dataset.snippet === "md" ? md : iframe);
-          // The dialog stays open, so the other snippet is one press away; the button says so.
-          btn.classList.add("is-done");
-          clearTimeout(reset);
-          reset = setTimeout(() => btn.classList.remove("is-done"), 1500);
-        } catch {
-          flash(COPY_FAILED.snippet);
-        }
-      });
+    const drawn = example && !getThemeOverride() ? { example, level: getLevel() } : undefined;
+    try {
+      const { openEmbedDialog } = await import("./embed-dialog.js");
+      const hash = await encodeSrc(src);
+      countEvent({ e: "share", fmt: "embed" });
+      const returnTo = els.shareMenu?.querySelector<HTMLElement>("summary") ?? null;
+      openEmbedDialog({ hash, isExample: !!example, drawn, returnTo, flash });
+    } catch (err) {
+      flash(`Embed did not load: ${reason(err)}`);
     }
-    dialog.showModal();
-  }
-
-  /** A copy button whose two labels share one grid cell, so "Copied" never changes its width. */
-  function copyLabel(snippet: string, label: string): string {
-    return (
-      `<button class="embed-copy copy-swap" data-snippet="${snippet}" type="button">` +
-      `<span class="copy-idle">${label}</span><span class="copy-done">Copied</span></button>`
-    );
   }
 
   /**
@@ -694,107 +569,68 @@ export function mountActions(ctx: ActionsCtx): ActionsHandle {
    * next click. While it loads and writes, the status says so and a second activation is ignored. A
    * plan the 3D package refuses says why, in the status on the stage, as the 3D view does.
    */
-  let glbChunks: Promise<[typeof import("./plan3d.js"), typeof import("./glb-export.js")]> | undefined;
   let glbBusy = false;
-  async function writeGlb() {
-    glbChunks ??= Promise.all([import("./plan3d.js"), import("./glb-export.js")]);
-    let mods: Awaited<NonNullable<typeof glbChunks>>;
-    try {
-      mods = await glbChunks;
-    } catch (err) {
-      glbChunks = undefined;
-      throw err;
-    }
-    const [plan3d, writer] = mods;
-    const source = getSource();
-    const adapted = plan3d.adapt3d(source, worldFor(source).world);
-    if (!adapted.ok) throw new Error(`no 3D preview: ${adapted.refusal.message}`);
-    await writer.downloadGlb(plan3d.mesh3d(adapted.scene));
-  }
   async function downloadGlb() {
-    if (glbBusy) return; // one GLB at a time: a double click writes one file
     glbBusy = true;
     const buttons = els.downloadBtns.filter((b) => b.dataset.download === "glb");
     for (const b of buttons) b.setAttribute("aria-busy", "true");
-    working("Preparing GLB…");
-    let failed = false;
-    let error: unknown;
     try {
-      await writeGlb();
-    } catch (err) {
-      failed = true;
-      error = err;
+      await preparing("GLB", async () => {
+        const [plan3d, writer] = await loadGlbExport();
+        const source = getSource();
+        await writer.downloadPlanGlb(plan3d, source, worldFor(source).world);
+      });
     } finally {
       glbBusy = false;
       for (const b of buttons) b.removeAttribute("aria-busy");
-      working(null);
     }
-    if (failed) onExportError("glb", error);
-    else countEvent({ e: "export", fmt: "glb" });
   }
 
   /**
-   * The press-only core for a DXF or TXT download, saying on the stage that it is being prepared
-   * while it loads (as the GLB does); the status goes back once it is in. A failed load throws to
-   * `downloadCurrent`, which reports it as that export's failure.
+   * Run `load` for a DXF, TXT, PDF or GLB download, saying on the stage that it is being prepared;
+   * the status goes back once it is in. A failed load throws to `downloadCurrent`, which
+   * reports it as that export's failure.
    */
-  async function coreForExport(format: string): Promise<ActionsCore> {
+  function preparing<T>(format: string, load: () => Promise<T>): Promise<T> {
     working(`Preparing ${format}…`);
-    try {
-      return await loadActionsCore();
-    } finally {
-      working(null);
-    }
+    return load().finally(() => working(null));
   }
 
-  // ---- multi-format download (SVG vector · DXF vector · TXT ascii · PNG/PDF raster · GLB) ----
+  // ---- multi-format download (SVG vector · DXF vector · PDF vector · TXT ascii · PNG raster · GLB) ----
   async function downloadCurrent(format: string) {
-    if (format === "glb") {
-      await downloadGlb();
-      return;
-    }
+    // One GLB at a time: a double click writes one file.
+    if (format === "glb" && glbBusy) return;
     const clean = getCleanSvg();
-    if (!clean) return;
+    // A GLB is built from the source, not from the drawing.
+    if (!clean && format !== "glb") return;
     const level = getLevel();
     try {
-      if (format === "svg") {
+      if (format === "glb") {
+        await downloadGlb();
+      } else if (format === "svg") {
         saveBlob(new Blob([clean], { type: "image/svg+xml" }), "svg", level);
       } else if (format === "dxf") {
         const scene = getScene();
         if (!scene) return;
-        const { toDxf } = await coreForExport("DXF");
+        const { toDxf } = await preparing("DXF", loadActionsCore);
         saveBlob(new Blob([toDxf(scene, { roomAreas: true })], { type: "application/dxf" }), "dxf", level);
       } else if (format === "txt") {
         // The zero-dep ASCII plan — the same bytes `arch compile -f txt` emits.
         const scene = getScene();
         if (!scene) return;
-        const { renderAscii } = await coreForExport("TXT");
+        const { renderAscii } = await preparing("TXT", loadActionsCore);
         saveBlob(new Blob([renderAscii(scene)], { type: "text/plain" }), "txt", level);
       } else if (format === "png") {
-        const canvas = await svgToCanvas(clean);
-        const blob = await new Promise<Blob | null>((res) => canvas.toBlob(res, "image/png"));
-        saveBlob(blob!, "png", level);
+        saveBlob(await svgToPng(clean), "png", level);
       } else if (format === "pdf") {
-        // Vector PDF needs Node-only pdfkit; in-browser we embed a high-res raster
-        // via jsPDF (lazy-loaded so it never bloats the initial bundle).
-        const canvas = await svgToCanvas(clean);
-        const { jsPDF } = await import("jspdf");
-        // A plan with a sheet prints at its paper size, so its scale holds; a plan with none
-        // has no physical size and keeps the raster's.
-        const paper = paperSizeMm(clean);
-        const [pageW, pageH] = paper ? [paper.width, paper.height] : [canvas.width, canvas.height];
-        const pdf = new jsPDF({
-          orientation: pageW >= pageH ? "landscape" : "portrait",
-          unit: paper ? "mm" : "pt",
-          format: [pageW, pageH],
-          compress: true, // Flate-compress streams — line-art on white shrinks hugely.
-        });
-        // "FAST" compression on the embedded raster keeps the PDF a sane size
-        // (an uncompressed full-res PNG embed runs to tens of MB).
-        pdf.addImage(canvas.toDataURL("image/png"), "PNG", 0, 0, pageW, pageH, undefined, "FAST");
-        // jsPDF names its own download, so the level suffix is applied here rather than
-        // through `saveBlob` — same rule, one spelling (`levelFileName`).
-        pdf.save(levelFileName("floorplan.pdf", level));
+        // The CLI's own vector PDF (`toPdf`), drawn in this browser from the Scene on screen:
+        // pdfkit's browser build, the exporter and the bundled face are fetched on the first PDF
+        // and at no other time, and the plan is sent nowhere.
+        const scene = getScene();
+        if (!scene) return;
+        const { bytes, note } = await preparing("PDF", async () => (await loadPdfExport()).planPdf(scene, clean));
+        saveBlob(new Blob([bytes as BlobPart], { type: "application/pdf" }), "pdf", level);
+        if (note) flash(note);
       }
       if (isExportFormat(format)) countEvent({ e: "export", fmt: format });
     } catch (err) {

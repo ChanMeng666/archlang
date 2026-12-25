@@ -1,0 +1,213 @@
+/**
+ * The MCP `fix` tool gives what `archlang fix` gives on the same input (RM9.137): the same verdict,
+ * passes, applied and skipped fixes, explanations and output text. Both run in this process, the CLI
+ * through its own `runCli`. One wording differs: the CLI's rollback reason ends by naming `--force`,
+ * which the tool does not have. A plan with an `import` is left out: the tool reads no files, so it
+ * reports the import unresolved where the CLI resolves it.
+ */
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { countAnalysisSteps } from "../../../src/analysis-steps.js";
+import { compile, describe as describePlan, lint } from "../../../src/index.js";
+import { proveWhileFixes } from "../../../src/while-fix.js";
+import { runArch } from "../../../test/helpers/cli.js";
+import { settleWorkerRpc, yieldToEventLoop } from "../../../test/helpers/event-loop.js";
+import { WHILE_PROOF_WORK } from "../../mcp-worker/src/limits.js";
+import { call, CLEAN, connect, TWO_STOREY } from "./helpers.js";
+
+const SHELL = "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n";
+const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
+/** A door 600 mm inside its room: the fix moves it onto the shell's top wall. */
+const OFF_WALL = `${SHELL}  room id=a at (0,0) size 6000x4000\n  door id=d at (3000,600) width 900 wall shell`;
+const KEEP = "\n  keep offset d from a.top 600";
+const loop = (n: number, body: string, name = "i") =>
+  `  let ${name} = 0\n  while ${name} < ${n} {\n    ${body}\n    ${name} = ${name} + 1\n  }`;
+
+/** The `while` rewrite covers the room statement, so the room's own fix (`uses wc`) overlaps it and is declined. */
+const ALIAS_LOOP = loop(1, 'room at (i * 3000, 5000) size 2000x2000 label "Powder"');
+
+/** Five `while`s, each inside the last: every pass rewrites one, so the four passes run out. */
+const NEST = ["a", "b", "c", "d", "e"].reduceRight(
+  (body, name) => loop(2, body, name),
+  "column at (a * 9600 + b * 4800 + c * 2400 + d * 1200 + e * 600, 0) size 300x300",
+);
+
+/** 1,200 pans on one another: `lint()`'s side-clearance check runs out of steps, an error no compile raises. */
+const LINT_ERROR = "  for i in 0..1200 { furniture wc at (i * 0.01, 9000) size 400x700 }";
+/** As {@link NEST}, one shallower: the fourth pass is kept and leaves no `while`. */
+const NEST4 = ["a", "b", "c", "d"].reduceRight((body, name) => loop(1, body, name), "column at (0, 0) size 300x300");
+
+const CASES: Record<string, string> = {
+  "a sound plan": CLEAN,
+  "a fix it applies": plan(OFF_WALL),
+  "a pass that would break a hard keep": plan(OFF_WALL + KEEP),
+  "a pass that would move a soft keep only": plan(`${OFF_WALL + KEEP} soft`),
+  "a keep already broken, which a pass does not make worse": plan(`${OFF_WALL}\n  keep fixed a.left at 50`),
+  "a counted while": plan(loop(4, "column at (i * 600, 0) size 300x300")),
+  "two whiles, one that never runs": plan(
+    `${loop(3, "column at (i * 600, 0) size 300x300")}\n${loop(0, "column at (j * 600, 900) size 300x300", "j")}`,
+  ),
+  "a while in a component, which needs unsafe": plan(
+    `  component row() {\n${loop(3, "column at (i * 600, 0) size 300x300")}\n  }\n  row()`,
+  ),
+  "a while beside a fix that breaks a keep": plan(
+    `${OFF_WALL + KEEP}\n${loop(3, "column at (i * 600 + 500, 2000) size 300x300")}`,
+  ),
+  "a while on one storey of two": TWO_STOREY.replace(
+    'label "Living"\n',
+    `label "Living"\n${loop(3, "column at (i * 600, 0) size 300x300")}\n`,
+  ),
+  "a rolled-back pass that also declined a fix": plan(`${OFF_WALL + KEEP}\n${ALIAS_LOOP}`),
+  "an applied pass that also declined a fix": plan(`${OFF_WALL}\n${ALIAS_LOOP}`),
+  "a fix with a placeholder, never offered to the pass": plan(`${SHELL}  door id=d at (2000,0) wall shell`),
+  "a placeholder beside an applied fix": plan(`${OFF_WALL}\n  window id=w at (2000,4000) wall shell`),
+  "CRLF line ends": plan(`${OFF_WALL}\n${loop(3, "column at (i * 600, 2000) size 300x300")}`).replaceAll("\n", "\r\n"),
+  "a plan that takes all four passes": plan(NEST),
+  "a source that does not parse": 'plan "P" { room at (0,0) size }',
+};
+
+describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
+  let dir = "";
+  beforeAll(() => {
+    dir = mkdtempSync(join(tmpdir(), "mcp-fix-parity-"));
+  });
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  const both = async (source: string, unsafe: boolean) => {
+    const file = join(dir, "plan.arch");
+    writeFileSync(file, source);
+    const cli = await runArch(["fix", file, "--dry-run", "--json", ...(unsafe ? ["--unsafe"] : [])]);
+    await yieldToEventLoop();
+    const pick = (o: Record<string, unknown>) => ({
+      ok: o.ok,
+      passes: o.passes,
+      applied: o.applied,
+      skipped: o.skipped,
+      output_hash: o.output_hash,
+      unfixedWarnings: o.unfixedWarnings,
+    });
+    return {
+      cli: pick(JSON.parse(cli.stdout.replaceAll(" (use --force to keep it)", ""))),
+      mcp: pick(await call(await connect(), "fix", { source, unsafe })),
+    };
+  };
+
+  for (const [name, source] of Object.entries(CASES))
+    for (const unsafe of [false, true])
+      it(`${name}${unsafe ? ", unsafe" : ""}`, async () => {
+        const { cli, mcp } = await both(source, unsafe);
+        expect(mcp).toEqual(cli);
+      }, 30000);
+
+  // What each case is there for, so that agreeing on nothing is not a pass.
+  it("rolls back the pass that would break a hard keep, and says so", async () => {
+    const { mcp } = await both(CASES["a pass that would break a hard keep"]!, false);
+    expect(mcp).toMatchObject({ passes: 0, applied: [] });
+    expect(mcp.unfixedWarnings).toContainEqual(
+      expect.objectContaining({
+        code: "W_DOOR_OFF_WALL",
+        reason: "pass 1 would break a hard keep (W_KEEP_VIOLATED 0 → 1); rolled back",
+      }),
+    );
+    for (const name of [
+      "a pass that would move a soft keep only",
+      "a keep already broken, which a pass does not make worse",
+    ])
+      expect((await both(CASES[name]!, false)).mcp.passes, name).toBe(1);
+  }, 30000);
+
+  it("rewrites the proven while only, and a component's only with unsafe", async () => {
+    const codesOf = (o: { applied: unknown }) => (o.applied as { code: string }[]).map((a) => a.code);
+    const W = "W_WHILE_DEPRECATED";
+    expect(codesOf((await both(CASES["two whiles, one that never runs"]!, false)).mcp)).toEqual([W]);
+    expect(codesOf((await both(CASES["a while on one storey of two"]!, false)).mcp)).toEqual([W]);
+    const inComponent = CASES["a while in a component, which needs unsafe"]!;
+    expect(codesOf((await both(inComponent, false)).mcp)).toEqual([]);
+    expect(codesOf((await both(inComponent, true)).mcp)).toEqual([W]);
+  }, 30000);
+
+  it("applies fixes to CRLF text, and stops after four passes", async () => {
+    expect((await both(CASES["CRLF line ends"]!, false)).mcp).toMatchObject({ ok: true, passes: 1 });
+    const nest = (await both(CASES["a plan that takes all four passes"]!, false)).mcp;
+    expect(nest).toMatchObject({ ok: true, passes: 4 });
+    expect(nest.applied).toHaveLength(4);
+  }, 30000);
+
+  it.each([
+    ["after one kept pass", OFF_WALL, 1],
+    ["after the fourth", NEST4, 4],
+  ] as const)(
+    "keeps an error that only lint raises, %s",
+    async (_, body, passes) => {
+      await settleWorkerRpc();
+      const { cli, mcp } = await both(plan(`${body}\n${LINT_ERROR}`), false);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ ok: false, passes });
+    },
+    120_000,
+  );
+
+  it("rolls back a pass that adds a compile error, also when lint already raises one (RM9.537)", async () => {
+    // The door's fix lands it on the second wall, where the plan no longer compiles. Counting lint's own
+    // error before the pass and not after it, both kept that pass: 1 before, 1 after.
+    const body = [
+      "  wall id=exterior exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }",
+      "  wall exterior thickness 200 { (8000,0) (12000,0) }",
+      '  room id=r1 at (0,0) size 5000x4000 label "Living" uses living',
+      "  door id=d1 at (2000,5200) width 900 hinge left swing in",
+    ].join("\n");
+    const reason = "pass 1 would raise the error count 0 → 1; rolled back";
+    for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
+      const { cli, mcp } = await both(src, false);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ passes: 0, applied: [] });
+      expect((mcp.unfixedWarnings as { reason: string }[]).map((w) => w.reason)).toContain(reason);
+    }
+  }, 60000);
+
+  it("lists a declined fix also when the pass was rolled back", async () => {
+    const declined = [{ code: "W_ALIAS_MATCH", reason: "overlaps an earlier fix" }];
+    const rolledBack = (await both(CASES["a rolled-back pass that also declined a fix"]!, false)).mcp;
+    expect(rolledBack).toMatchObject({ passes: 0, applied: [], skipped: declined });
+    const applied = (await both(CASES["an applied pass that also declined a fix"]!, false)).mcp;
+    expect(applied).toMatchObject({ passes: 2, skipped: declined });
+  }, 30000);
+});
+
+describe("`budget`: the hosted server's bound on `while` proofs", () => {
+  const source = plan(
+    [0, 1, 2].map((k) => loop(2, `column at (i${k} * 600, ${k * 900}) size 300x300`, `i${k}`)).join("\n"),
+  );
+  const run = (left: number) => {
+    const budget = { left, untried: [] as { start: number; end: number }[] };
+    const proven = proveWhileFixes(source, { budget }).length;
+    return { proven, untried: budget.untried.length, left: budget.left };
+  };
+
+  it("charges the baseline and each proof alike before they run, and names what it did not try", () => {
+    expect(proveWhileFixes(source)).toHaveLength(3);
+    const all = run(WHILE_PROOF_WORK);
+    expect(all).toMatchObject({ proven: 3, untried: 0 });
+    const one = (WHILE_PROOF_WORK - all.left) / 4; // the baseline and three proofs
+    // `reroll()`'s rate: at least 32 steps a code unit of source and drawing.
+    expect(one).toBeGreaterThan(32 * (source.length + compile(source, { noCache: true }).svg.length));
+    expect([run(2 * one - 1), run(2 * one), run(3 * one), run(4 * one)]).toEqual([
+      { proven: 0, untried: 3, left: 0 },
+      { proven: 1, untried: 2, left: 0 },
+      { proven: 2, untried: 1, left: 0 },
+      { proven: 3, untried: 0, left: 0 },
+    ]);
+  });
+
+  it("charges the analysis steps `describe` and `lint` note", () => {
+    const rooms = plan(loop(12, "room at (i * 1000, 0) size 1000x1000"));
+    const budget = { left: 1e9, untried: [] };
+    expect(proveWhileFixes(rooms, { budget })).toHaveLength(1);
+    const drawn = compile(rooms, { noCache: true }).svg.length;
+    const noted = countAnalysisSteps(() => [describePlan(rooms), lint(rooms)]).steps;
+    expect(noted).toBeGreaterThan(0);
+    expect((1e9 - budget.left) / 2).toBeGreaterThan(32 * (rooms.length + drawn) + 14 * noted);
+  });
+});

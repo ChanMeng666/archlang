@@ -104,9 +104,12 @@ function turnover(p: Piece | undefined, q: Piece | undefined, a: Um, b: Um): Um 
   return u > a && u < b ? u : null;
 }
 
+/** Only a sheet with the original plan can identify two facetings of one wall arc. */
+export type SameArc = (raw: RawEnvelope, wall: Face, roof: Face) => boolean;
+
 /** Every line of a view, in one total order: kind, class, then `z0`, `u0`, `z1`, `u1`. */
-export function linesOf(raw: RawEnvelope): ViewLine[] {
-  if (raw.bands.some((b) => b.top)) return footedLines(raw);
+export function linesOf(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
+  if (raw.bands.some((b) => b.top)) return footedLines(raw, sameArc);
   const level: ViewLine[] = [];
   const upright: ViewLine[] = [];
   for (const { z0, z1, pieces } of raw.bands) {
@@ -141,6 +144,7 @@ export function linesOf(raw: RawEnvelope): ViewLine[] {
             [turn, b],
           ] as const)) {
         const l = between(raw, p, q, from, to);
+        if (l && p?.face && q?.face && sameArc?.(raw, p.face, q.face)) continue;
         // A face is straight, so its least depth over the stretch is at an end.
         if (l) level.push({ ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z });
       }
@@ -190,7 +194,8 @@ const oneSlope = (f: Face, g: Face): boolean => f.slope?.of !== undefined && f.s
  * Whether two cells are of one solid, or of solids whose feet name one stair. Only a foot names a stair: a solid
  * with no foot is of none, and two footed solids whose feet name none (`stair` undefined) are of two different
  * stairs. So every part of a stair carries a foot that names it, its landings a level one (`mesh/stair.ts`), or a
- * line would be drawn between a part and its stair's soffit.
+ * line would be drawn between a part and its stair's soffit. The plinth assumed under a stair has none, and there the
+ * line is wanted.
  */
 function oneStair(raw: RawEnvelope, p: Piece, q: Piece): boolean {
   if (p.solid === q.solid) return true;
@@ -287,7 +292,7 @@ const JOG_UM = 10;
  * it may slope; a band's top is where the next band's level lines are read from; and sloping lines that run on
  * in one straight line, at one depth, as one kind and class, are one.
  */
-export function footedLines(raw: RawEnvelope): ViewLine[] {
+export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
   const level: ViewLine[] = [];
   const upright: ViewLine[] = [];
   const sloped: ViewLine[] = [];
@@ -335,6 +340,7 @@ export function footedLines(raw: RawEnvelope): ViewLine[] {
             [turn, b],
           ] as const)) {
         const l = footedBetween(raw, p, q, from, to);
+        if (l && p?.face && q?.face && sameArc?.(raw, p.face, q.face)) continue;
         // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
         const jog = to - from <= JOG_UM && (below?.top !== undefined || above?.top !== undefined);
         if (l) here.push({ l: { ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z }, jog });

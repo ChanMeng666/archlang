@@ -31,10 +31,77 @@ export function topicNames(table: SpecTopicTable): string[] {
   return table.sections.flatMap(([t]) => (t === ELEMENTS_TOPIC ? [t, ...table.elements] : [t]));
 }
 
+/** A statement's typed signature as a topic carries it (card AF18). */
+export interface TopicSignature {
+  forms: readonly SignatureForm[];
+  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
+  any_order: boolean;
+  /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
+  refers_to: readonly string[];
+  /** What `<pos>` stands for, where another statement's line says it. */
+  position?: string;
+  /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
+  related: readonly string[];
+  /** Catalogued codes it can raise, sorted; not every one. */
+  codes: readonly string[];
+  /** One of those codes, its summary, a snippet that raises it and the snippet corrected. */
+  example: { code: string; message: string; wrong: string; right: string };
+}
+
 /** One topic: its name and its text, exactly as the page has it (an element line without the fence). */
 export interface SpecTopic {
   topic: string;
   text: string;
+  /** The statement's typed signature, where the topic has one (`lookupReference` adds it; a cut of the page has none). */
+  signature?: TopicSignature;
+}
+
+/** One clause of a statement's form. */
+export interface SignatureParam {
+  /** The word that leads it, or what stands there: `placement`, `kind`, `body`, a placeholder's name. */
+  name: string;
+  /** What it takes, as the grammar line writes it (after its leading word); empty for a bare word. */
+  syntax: string;
+  /** The form cannot leave it out. */
+  required: boolean;
+  /** The kind words that take it, where only some do; with any other kind it is refused, and so it is with
+   *  no kind word when the `kind` clause states no `default`. */
+  kinds?: readonly string[];
+  /** A value of `syntax` that fewer kinds take than the clause does, with those kinds. */
+  value_kinds?: Readonly<Record<string, readonly string[]>>;
+  /** The placements that take it, where only some do, each as {@link SignatureParam.syntax} of `placement`
+   *  begins it; with any other it is refused. */
+  placements?: readonly string[];
+  /** A value of `syntax` that fewer placements take than the clause does, with those placements. */
+  value_placements?: Readonly<Record<string, readonly string[]>>;
+  /** The kind a statement with no kind word has. */
+  default?: string;
+  /** The code raised where it is left out and that statement needs it after all. */
+  needed_code?: string;
+}
+
+/** One way to write a statement. */
+export interface SignatureForm {
+  /** The whole form on one line; square brackets mark what may be left out. */
+  usage: string;
+  params: readonly SignatureParam[];
+}
+
+/** A statement's typed signature (card AF18), as `gen:spec` writes it (`src/spec-signatures.ts`). */
+export interface SpecSignature {
+  forms: readonly SignatureForm[];
+  /** The clauses after the placement come in any order; false: every clause comes in the order listed. */
+  any_order: boolean;
+  /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
+  refers_to: readonly string[];
+  /** What `<pos>` stands for, where another statement's line says it. */
+  position?: string;
+  /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
+  related: readonly string[];
+  /** Catalogued codes it can raise, sorted; not every one. */
+  codes: readonly string[];
+  /** The code whose catalogue entry shows it wrong and right. */
+  pair: string;
 }
 
 /**

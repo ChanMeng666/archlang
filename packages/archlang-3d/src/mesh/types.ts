@@ -36,8 +36,16 @@ export type NodeKind =
   | "outdoor"
   | "fence";
 
+/**
+ * An element's id as a node's name spells it (card RM8.6c). The name is `<kind>:<id>[:<part>]` under its storey's
+ * node, so a `:`, a `/` or a space in the id (a passage the core names after its two rooms, `a|b:open`) is written
+ * as `%` and its hex code there (`a|b%3Aopen`); `%` itself too, so no two ids share a name. Every other id is
+ * written as it is.
+ */
+export const nameOf = (id: string): string => id.replace(/[%:/\s]/g, (c) => encodeURIComponent(c));
+
 export interface MeshNode {
-  /** `L<level>/<kind>:<id>[:<part>]`, unique in the mesh (plan §3.6). */
+  /** `L<level>/<kind>:<id>[:<part>]`, the id as `nameOf` writes it, unique in the mesh (plan §3.6). */
   key: string;
   level: number;
   kind: NodeKind;
@@ -59,6 +67,14 @@ export interface Mesh3D {
   name: string;
   /** The Scene3D ledger plus every default the mesh stage added. */
   assumptions: Assumption[];
+  /** Lower levels whose batch of landing thresholds could not be cleared
+   * in this build. Omitted when all requested cuts succeeded. */
+  blockedLandings?: Record<number, true>;
+  /**
+   * The levels whose slab goes by `Level.footprint` though the scene gives a `house`: the terrain that would have taken
+   * the walls round no room down was not built (card RM9.557). Absent when there is none.
+   */
+  wholeSlabs?: number[];
   /**
    * The declared outdoor ground (card RM9.427), only for a plan that writes `site { ground <mm> }`: its height
    * (µm, the shells' Y). No node is built of it: the viewer's ground plane lies there. Where something is

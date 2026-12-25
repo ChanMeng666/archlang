@@ -710,6 +710,15 @@ describe("the compiler's drawings, as the file check reads them", () => {
     // Leading whitespace is trimmed before the page draws it, so the check does the same.
     expect(check(` ${base}<rect/></svg>`)).toBe(true);
     expect(check(`${base}<rect/>`)).toBe(false);
+    // Text a file would carry and the page never shows (RM9.166): inside the root, nested, or after it.
+    expect(check(`${base}<!-- note --><rect/></svg>`)).toBe(false);
+    expect(check(`${base}<g><rect/><!----></g></svg>`)).toBe(false);
+    expect(check(`${base}<rect/></svg><!-- after -->`)).toBe(false);
+    expect(check(`${base}<?note x?><rect/></svg>`)).toBe(false);
+    // The sanitiser keeps a CDATA section's text, so the drawing is the same.
+    expect(check(`${base}<text><![CDATA[A & B]]></text></svg>`)).toBe(true);
+    // A label that only looks like a comment is text.
+    expect(check(`${base}<text>&lt;!-- A --&gt;</text></svg>`)).toBe(true);
   });
 });
 

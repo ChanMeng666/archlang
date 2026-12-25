@@ -28,10 +28,9 @@
  *
  * A dashed factory sets `lineType: "dashed"` **and** a `paint.dash` equal to the pattern
  * that named type resolves to — {@link dashedPattern}, which `door-panels.ts` draws its hidden
- * and overhead lines with too. Naming a type and handing a *different* raw pattern would make
- * the SVG (which follows the name) and the PDF (which follows the number) draw two different
- * dashes from one node — the precise cross-backend divergence this project keeps finding. One
- * pattern, both fields.
+ * and overhead lines with too. The SVG, the PDF and the DXF follow the name; naming a type and
+ * handing a *different* raw pattern would make a reader of `paint` alone draw another dash from the
+ * same node. One pattern, both fields.
  *
  * ## Tone follows weight (the symbol ink)
  *
@@ -51,7 +50,7 @@
  * {@link roundedRectPath}, {@link ovalPath} and {@link bulgeArc} build the loops; every arc
  * edge they emit is at most 120°, the `path` contract (`arcPieces` in the wall layer holds
  * the same bound). A round thing drawn this way stays round at every zoom, where the
- * tessellated {@link ellipsePoly}/{@link roundedRectPoly} facet.
+ * tessellated `ellipsePoly`/`roundedRectPoly` (`glyph-poly.ts`) facet.
  *
  * Pure and deterministic: no clock, no randomness; trig only in the fixed-step tessellation of
  * the legacy shape helpers. The curve builders are closed-form (`hypot` and arithmetic).
@@ -62,11 +61,13 @@
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieces, spanArc } from "../geometry/arc.js";
+import { offCurve } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { FamilyMaterials, FixtureMaterial } from "./fixtures-glyphs.js";
+import { pushAll } from "../many.js";
 
 /** An axis-aligned footprint in plan millimetres: top-left corner plus extents. */
 export interface Rect {
@@ -380,98 +381,6 @@ export function glyphCtx(theme: Theme, sizes: RenderSizes, material?: FamilyMate
 
 const isLoopList = (l: PathLoop | readonly PathLoop[]): l is readonly PathLoop[] => Array.isArray(l);
 
-// ---------------------------------------------------------------------------
-// Shape helpers — moved here VERBATIM from `fixtures-glyphs.ts`. Their output is
-// byte-identical to the closures they replace; that is the whole point of moving them
-// rather than rewriting them.
-
-/** Closed polygon approximating an axis-aligned ellipse (24 points, deterministic). */
-export function ellipsePoly(cx: number, cy: number, rx: number, ry: number): Point[] {
-  const n = 24;
-  const pts: Point[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    pts.push({ x: cx + rx * Math.cos(a), y: cy + ry * Math.sin(a) });
-  }
-  return pts;
-}
-
-/** Closed polygon: a rectangle with its corners eased (a "rounded" rect look). */
-export function roundedRectPoly(r: Rect, radius: number): Point[] {
-  const rad = Math.min(radius, r.w / 2, r.h / 2);
-  const x0 = r.x,
-    y0 = r.y,
-    x1 = r.x + r.w,
-    y1 = r.y + r.h;
-  const k = 4;
-  const arc = (cx: number, cy: number, from: number, to: number): Point[] => {
-    const pts: Point[] = [];
-    for (let i = 0; i <= k; i++) {
-      const a = from + ((to - from) * i) / k;
-      pts.push({ x: cx + rad * Math.cos(a), y: cy + rad * Math.sin(a) });
-    }
-    return pts;
-  };
-  const H = Math.PI / 2;
-  return [
-    ...arc(x1 - rad, y0 + rad, -H, 0),
-    ...arc(x1 - rad, y1 - rad, 0, H),
-    ...arc(x0 + rad, y1 - rad, H, 2 * H),
-    ...arc(x0 + rad, y0 + rad, 2 * H, 3 * H),
-  ];
-}
-
-/**
- * A closed ring through `pts`, with a circular fillet of radius `rad` at each vertex flagged
- * in `ease`; a vertex flagged `false` passes through sharp.
- *
- * {@link roundedRectPoly} eases all four corners of a RECTANGLE, and an L has one corner that
- * must stay sharp — the reflex corner where the two runs meet, which is a seam in the real
- * piece rather than a radius. It lived in `glyphs-living.ts` while `drawSofaL` was its only
- * caller; `glyphs-misc.ts`'s reception counter is the second, and a helper imported across two
- * domain modules belongs beside {@link roundedRectPoly} rather than in one of them. **Moved
- * VERBATIM** — the arithmetic is untouched, which is what keeps every shipped L-sofa on the
- * bytes it had.
- *
- * **Right-angle corners only.** The fillet centre is `v + (u_prev + u_next) x rad`, which puts
- * it `rad` from both incident edges exactly when they meet square; at any other angle it lands
- * somewhere plausible and wrong. Every corner of an axis-aligned L is square.
- *
- * Degenerate-safe by construction: a zero-length incident edge gives a `(0,0)` unit vector and
- * `rad` clamps to 0, so the fillet collapses onto the vertex and emits `K + 1` copies of a
- * finite point instead of propagating a `NaN` into a coordinate.
- */
-export function easedRing(pts: readonly Point[], ease: readonly boolean[], rad: number): Point[] {
-  const n = pts.length;
-  const K = 4;
-  const out: Point[] = [];
-  for (let i = 0; i < n; i++) {
-    const v = pts[i]!;
-    if (!ease[i]) {
-      out.push(v);
-      continue;
-    }
-    const p = pts[(i + n - 1) % n]!;
-    const q = pts[(i + 1) % n]!;
-    const lp = Math.hypot(p.x - v.x, p.y - v.y);
-    const lq = Math.hypot(q.x - v.x, q.y - v.y);
-    const rr = Math.min(rad, lp / 2, lq / 2);
-    const up = lp > 0 ? { x: (p.x - v.x) / lp, y: (p.y - v.y) / lp } : { x: 0, y: 0 };
-    const uq = lq > 0 ? { x: (q.x - v.x) / lq, y: (q.y - v.y) / lq } : { x: 0, y: 0 };
-    const c = { x: v.x + (up.x + uq.x) * rr, y: v.y + (up.y + uq.y) * rr };
-    const a0 = Math.atan2(v.y + up.y * rr - c.y, v.x + up.x * rr - c.x);
-    let sweep = Math.atan2(v.y + uq.y * rr - c.y, v.x + uq.x * rr - c.x) - a0;
-    // Take the SHORT way round: a right-angle fillet turns a quarter, never three quarters.
-    if (sweep > Math.PI) sweep -= 2 * Math.PI;
-    if (sweep < -Math.PI) sweep += 2 * Math.PI;
-    for (let k = 0; k <= K; k++) {
-      const a = a0 + (sweep * k) / K;
-      out.push({ x: c.x + rr * Math.cos(a), y: c.y + rr * Math.sin(a) });
-    }
-  }
-  return out;
-}
-
 /** @deprecated The same ring as `rectRing` (`src/geometry/polygon.ts`); kept so the glyph modules' imports stay. */
 export const rectPoly: (r: Rect) => Point[] = rectRing;
 
@@ -715,7 +624,7 @@ export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number): Pa
 export function openingCover(seg: { arc?: Arc; thickness: number }, at: Point, width: number): ScenePrim | null {
   const arc = seg.arc;
   const h = seg.thickness / 2;
-  if (!arc || !(arc.r > h)) return null;
+  if (!arc || !(arc.r > h) || offCurve(seg, at)) return null;
   return { t: "path", loops: [spanSectorLoop(arcOpeningSpan(arc, at, width), arc.r + h, arc.r - h)] };
 }
 
@@ -831,7 +740,7 @@ export function scallopPath(c: Point, lobes: number, cusp: number, apex: (j: num
   const mid = cusp * Math.cos((step / 2) * (Math.PI / 180)); // the chord's distance from c
   for (let j = 0; j < lobes; j++) {
     const to = j === lobes - 1 ? start : cuspAt(j + 1);
-    edges.push(...bulgeArc(j === 0 ? start : cuspAt(j), to, apex(j) - mid));
+    pushAll(edges, bulgeArc(j === 0 ? start : cuspAt(j), to, apex(j) - mid));
   }
   return { start, edges };
 }
@@ -919,24 +828,13 @@ export interface SeatMark {
   readonly back: SeatBack;
 }
 
-/** The box a chair of {@link chairAt} occupies: `w` across and `vis` deep about `c + off`, its depth
- *  along the side its back is to. */
-export function chairSeat(s: ChairSpot): SeatMark {
-  const across = s.back === "top" || s.back === "bottom";
-  const bw = across ? s.w : s.vis;
-  const bh = across ? s.vis : s.w;
-  return { rect: { x: s.c.x + s.off.x - bw / 2, y: s.c.y + s.off.y - bh / 2, w: bw, h: bh }, back: s.back };
-}
-
 /**
  * A closed polygon drawn with a DASHED outline.
  *
  * {@link GlyphCtx} has a dashed `seg` but no dashed `poly`, and an overhead piece — a wall
  * cabinet above the cut plane — is dashed all the way round by convention. Sets `lineType` AND
- * `paint.dash` to the same pattern for the reason this module's header gives: the SVG backend
- * follows the name and the PDF backend follows the number, so a node that disagrees with itself
- * draws two different dashes from one primitive. Its stroke colour follows its weight like
- * every factory's ({@link GlyphCtx.tone}).
+ * `paint.dash` to the same pattern for the reason this module's header gives. Its stroke colour
+ * follows its weight like every factory's ({@link GlyphCtx.tone}).
  */
 export function dashedPoly(g: GlyphCtx, pts: Point[], fill: string, weight: GlyphWeight = "thin"): void {
   g.nodes.push({

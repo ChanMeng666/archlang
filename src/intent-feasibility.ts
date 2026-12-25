@@ -14,7 +14,8 @@
 
 import type { Intent } from "./intent.js";
 import { CONCEPTS } from "./intent-concepts.js";
-import { synonymMatchesLabel } from "./vocabulary.js";
+import { synonymMatchesLabel } from "./vocabulary-words.js";
+import { pushAll } from "./many.js";
 
 /**
  * A requirement is always a ONE-SIDED HARD BOUND (or an exact count). That restriction is
@@ -207,7 +208,7 @@ export function proveInfeasible(requirements: readonly Requirement[]): Infeasibi
     for (const { demand, ids, term } of best.values()) {
       specific += demand;
       specificRooms += term.rooms;
-      specificIds.push(...ids);
+      pushAll(specificIds, ids);
       terms.push(term);
     }
     if (specificIds.length > 0 && exceeds(specific, specificRooms, cap.m2)) {

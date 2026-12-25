@@ -18,6 +18,8 @@ import { MAX_NET_PLAN_WORK, takeNetAreaUses } from "../src/analyze/net-area-memo
 import { roomNetPerimeter, wallFaceLengths } from "../src/analyze/quantities.js";
 import type { RRoom } from "../src/ir.js";
 import type { Scene } from "../src/scene.js";
+import { exampleNames } from "./helpers/corpus.js";
+import { worldFor } from "./helpers/world.js";
 
 /**
  * One storey of `n` comb rooms side by side, `Comb 0` … `Comb n-1`, each crossing the same `s`
@@ -209,6 +211,27 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
     expect(s3.rooms.map((r) => r.net_area_m2 !== undefined)).toEqual([true, true, false]);
   }, 30_000);
 
+  it("a storey past the faces' own cap says so before it asks the storey's total for anything (RM1.3f)", () => {
+    // 820 four-edged walls: 3,280 curves, whose walk costs over 20 million at one piece a curve.
+    const walls = (n: number) => {
+      const rows = Array.from(
+        { length: n },
+        (_, i) => `  wall partition thickness 100 { (0,${i * 300}) (2000,${i * 300}) }`,
+      );
+      return resolvePlan(`plan "W" {\n  units mm\n${rows.join("\n")}\n}`).ir!.walls;
+    };
+    const asked: number[] = [];
+    const refuse = (u: number) => {
+      asked.push(u);
+      return false;
+    };
+    expect(wallFaceLengths(walls(820), refuse)).toEqual({ ok: false, reason: "too-much-work" });
+    expect(asked).toEqual([]);
+    // Under the cap, the total is asked first, as before.
+    expect(wallFaceLengths(walls(700), refuse)).toEqual({ ok: false, reason: "plan-budget" });
+    expect(asked).toEqual([(2800 * 2799) / 2]);
+  }, 30_000);
+
   it("the card's own adversary: 200 overlapping rooms each meeting ~1,920 curves (U.22)", () => {
     // U.22's plan: every room covers the same floor of 480 short partitions, so each meets 1,932
     // curves (its 4, the exterior band's 8, 480 partition bands' 4 each), under MAX_NET_CURVES,
@@ -301,4 +324,23 @@ suite("net area: one total per storey read (U.22, PS0.15)", () => {
       expect(takeoff * 50).toBeLessThan(MAX_NET_PLAN_WORK);
     }
   });
+
+  it("no shipped example is heavier than the pinned largest one, and none closes its meter (RM1.3f)", () => {
+    // The pin above names `clinic.arch` the largest shipped example; swept here, so a heavier example
+    // added later cannot leave that margin pinned on a plan that no longer is.
+    const heaviest = exampleNames().map((f) => {
+      takeNetAreaUses();
+      const src = readFileSync(`examples/${f}`, "utf8");
+      describePlan(src, { world: worldFor("examples"), facts: ["quantities"] });
+      const uses = takeNetAreaUses();
+      expect(
+        uses.filter((u) => u.closed),
+        f,
+      ).toEqual([]);
+      return { f, used: Math.max(0, ...uses.map((u) => u.used)) };
+    });
+    expect(heaviest.length).toBeGreaterThan(20);
+    heaviest.sort((a, b) => b.used - a.used);
+    expect(heaviest[0]).toEqual({ f: "clinic.arch", used: 443_028 });
+  }, 60_000);
 });

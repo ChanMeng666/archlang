@@ -15,12 +15,15 @@ import type { Diagnostic } from "../diagnostics.js";
 import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
+import type { EgressFacts } from "../analyze/egress.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
+import type { ProvenanceFacts } from "../analyze/placement-written.js";
 import type { OutdoorScheduleRow, ScheduleRow } from "../sheet-tables.js";
 import type { SiteFacts, SiteLotFacts } from "../site.js";
-import type { StairTurn, VerticalConnection, VerticalKind } from "../vertical.js";
+import type { StairTurn, VerticalKind } from "../vertical.js";
+import type { VerticalConnection } from "../vertical-links.js";
 import type { RectEdge } from "../fixture-orientation.js";
 import type { KeepSummary } from "../keep.js";
 import type { ClearanceFacts } from "../lint/clearance-facts.js";
@@ -28,6 +31,7 @@ import type { QuantityFacts } from "../analyze/quantities.js";
 import type { StairStepFact } from "../lint/stair-step-facts.js";
 import type { HeadroomFacts } from "../analyze/headroom.js";
 import type { WoflvFacts } from "../analyze/woflv.js";
+import type { WallPointJson } from "../plan-json/types.js";
 
 export interface RoomSummary {
   id: string;
@@ -376,7 +380,13 @@ export interface FurnitureSummary {
   facing?: string;
   /** The declared `clear front|sides` depths and the depth measured free (ADR 0029 §4), the
    *  smaller side for `sides`. Present only when declared. */
-  clear?: { front?: ClearFact; sides?: ClearFact };
+  clear?: {
+    front?: ClearFact;
+    sides?: ClearFact;
+    /** A zone whose obstacle scan did not finish has no measured depth. */
+    front_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+    sides_omitted?: { declared: number; reason: "budget" | "plan-budget" };
+  };
 }
 
 /** One declared clear zone: the depth the author asked for and the depth measured free (capped
@@ -400,9 +410,10 @@ export interface VerticalSummary {
   kind: VerticalKind;
   /** `up`/`down` as declared on THIS storey; absent for an `elevator`. */
   dir?: VerticalDir;
-  /** The room whose rectangle contains the footprint's centre, or `null`; on a block stair, the
-   *  centre of the flight boarded on this storey, because that of its {@link bbox} can stand off the
-   *  stair. */
+  /** The room the run is boarded in, or `null`: for a stair the room beyond the edge it is stepped
+   *  onto (on a block stair, that of the flight boarded on this storey), never the room over the
+   *  flight's centre; for a lift or an escalator the room that holds the footprint's centre
+   *  (`roomOfVertical`, `src/vertical.ts`). */
   room: string | null;
   /** The footprint; on a block stair the bounding box of its pieces, which holds floor that is no
    *  stair (read {@link flights} and {@link landings}). */
@@ -419,7 +430,8 @@ export interface VerticalSummary {
   landings?: StairLandingSummary[];
   /** How the last flight (or the way off the winders it ends on) climbs from the first, as the person
    *  climbing turns: the net of
-   *  {@link StairLandingSummary.turn}, so two right turns read `half`. A block stair only. */
+   *  {@link StairLandingSummary.turn}, so two right turns read `half`, three read `right` and four, a full
+   *  round, `none`. A block stair only. */
   turn?: StairTurn;
 }
 
@@ -572,18 +584,18 @@ export interface RouteSummary {
 }
 
 /**
- * One `roof_window` (RM9.146): its host roof, its centre and size as written, and, behind the heights
+ * One `roof_window` (RM9.146): its host roof, its centre and size as resolved, and, behind the heights
  * gate a door's `head` uses, its sill and head: the plane's height at its lower and upper edge.
  */
 export interface RoofWindowSummary {
   id: string;
   /** The host roof's id. */
   roof: string;
-  /** The centre in plan, mm, as written. */
+  /** The centre in plan, mm, snapped to the plan's `grid`. */
   at: { x: number; y: number };
-  /** Along the plane's level line, mm. */
+  /** Along the plane's level line, mm, snapped to the plan's `grid`. */
   width: number;
-  /** Up the slope, true length in the plane, mm. */
+  /** Up the slope, true length in the plane, mm: never snapped. */
   length: number;
   /** mm above the storey's finished floor; present when the plan authors heights. */
   sill?: number;
@@ -777,12 +789,58 @@ export interface ZoneSummary {
 }
 
 /**
+ * One row of {@link SceneSummary.walls} (`describe --facts walls`): a wall as drawn. Its `id` is the
+ * `id` of the same row of `heights.walls[]`. Join rows by `id` within one summary; a derived piece's
+ * name moves when the source does (an authored wall laid on a derived run splits it), so it is no
+ * key to keep across edits or versions.
+ */
+export interface WallFact {
+  /** An authored wall's id; a derived piece's name (`exterior`, `A|B`, `A|B~2`, namespaced inside a `place`). */
+  id: string;
+  /** `authored`: a `wall` statement. `rooms`: derived by `walls from rooms`. `between`/`around`:
+   *  an authored wall written `wall between A and B` or `wall around A, B` (ADR 0028 §4). */
+  source: "authored" | "rooms" | "between" | "around";
+  category: string;
+  /** mm. */
+  thickness: number;
+  /** The centreline's vertices in mm. `arc` says the edge ARRIVING at the point is curved, as in Plan JSON. */
+  points: WallPointJson[];
+  closed: boolean;
+  /** As `wall_status` reports it. Absent unless written; a `demolish` wall is listed with it. */
+  status?: WallStatus;
+  /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors a height (a
+   *  `height` on the plan, a storey or a wall): absent where none is written, and absent too where
+   *  the `heights` block is open for another reason (a `slab`, a `clear`, a datum, a ground level or
+   *  a terrain), though `heights.walls[]` then prints the default storey height. */
+  height?: number;
+  /** An authored wall's hatch material, when it is not the default. */
+  material?: string;
+  /** Derived pieces only: the `derived_walls[].name` this is a piece of. A `walls from rooms … status
+   *  demolish` statement has no `derived_walls[]` row, so its pieces name a spec that list leaves out;
+   *  and a spec an authored wall covers whole has a `derived_walls[]` row and no piece here. */
+  spec?: string;
+  /** Derived rings only: the outer ring, or a courtyard's. */
+  ring?: "outer" | "inner";
+  /** A derived partition's two rooms, in source order, or an authored `between` wall's as written. */
+  between?: [string, string];
+  /** An authored `around` wall's rooms, as written. */
+  around?: string[];
+  /** A derived partition an `open between` clause voids: `whole` when over its whole clear span, so
+   *  nothing is built along the run and the row is only the boundary the opening stands on.
+   *  The opening itself is listed with the storey's openings. */
+  open?: { whole?: true };
+  /** The `place`d instance the wall was born in, and its component. Absent on a wall of the plan's own. */
+  instance?: string;
+  component?: string;
+}
+
+/**
  * One **storey** of a multi-storey plan as facts: the level number and name plus the exact
  * same fact shape a single-storey plan reports at the top level (rooms, areas, adjacency,
  * access, circulation, totals, freedom, …). So an agent reads `levels[i]` with the code it
  * already has for a whole plan — a storey IS a plan.
  */
-export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical"> {
+export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical" | "egress"> {
   /** The authored storey number (integer; 0/negative legal). */
   level: number;
   /** The storey's name (`level 1 "Ground floor"`), when the source gave one. */
@@ -797,8 +855,9 @@ export interface SceneSummary {
   /**
    * One deterministic natural-language sentence describing the plan, composed
    * purely from the fields below (plan name, room labels/areas, totals, entrance).
-   * Feeds the accessible-SVG `<desc>` (`compile(src, { accessible: true })`) and is
-   * useful as ready-made alt text. Empty string when the plan failed to resolve.
+   * The accessible-SVG `<desc>` (`compile(src, { accessible: true })`) is this sentence
+   * with each element id said in words (`the door to Hall`, `Room 1`); this field keeps
+   * the ids, which an agent addresses. Empty string when the plan failed to resolve.
    */
   caption: string;
   /**
@@ -1122,11 +1181,26 @@ export interface SceneSummary {
    */
   syntax?: SyntaxFacts;
   /**
+   * The building's egress graph: per room, what every route outside passes and whether a second
+   * route shares no door with the first. A whole-building fact, so it stands on the top-level
+   * summary only, never on a `levels[]` entry. Present **only when requested**
+   * (`facts: ["egress"]`). See {@link EgressFacts}.
+   */
+  egress?: EgressFacts;
+  /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.
    * Present **only when requested** (`facts: ["depends"]`). See {@link DependsFacts}.
    */
   depends?: DependsFacts;
+  /**
+   * How each element's position was written: a written number, an expression (with the names,
+   * room datums and axes it reads), a relation to another element, or derived; the loops, the
+   * component and the placed instance around its statement; and the rooms written at numbers
+   * that stand exactly where a relation would put them (`hints`). Card AF17.
+   * Present **only when requested** (`facts: ["provenance"]`). See {@link ProvenanceFacts}.
+   */
+  provenance?: ProvenanceFacts;
   /**
    * What each clearance rule measured on this storey, under the default ruleset: a WC's sides,
    * a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear
@@ -1148,12 +1222,20 @@ export interface SceneSummary {
    */
   quantities?: QuantityFacts;
   /**
+   * This storey's walls as drawn, one row a wall: its centreline, thickness and category, and on a
+   * wall `walls from rooms` derived, the derivation it is a piece of. The rows and their order are
+   * those of `heights.walls[]`. Present **only when requested** (`facts: ["walls"]`), and then
+   * on every summary that is `ok`, empty on a storey that draws no wall; a plan with an error has
+   * no `walls` key. See {@link WallFact}.
+   */
+  walls?: WallFact[];
+  /**
    * This storey's stairs, each with the treads and risers its drawing climbs on: per flight, per
    * landing (a winder's going on the walking line), and the riser on the storey height where the
    * plan authors heights. The counts the drawing, the 3D preview and `W_STAIR_RISER_TOO_HIGH` read.
-   * On a storey of several, a stair that arrives under the roof of a storey below also carries
-   * `under_roof`, its least clear height there, or, where a roof outline with no planes keeps that roof from it,
-   * `under_roof_omitted`, which says so. Only a `describe()` with the clear-height readers gives either.
+   * A stair that arrives under a roof with planes, its own storey's or one's below, also carries `under_roof`, its least
+   * clear height there or why it has none, or `under_roof_omitted` where a roof outline with no planes keeps that roof from it
+   * or a storey between writes no `height`. Only a `describe()` with the clear-height readers gives either.
    * Present **only when requested** (`facts: ["stairs"]`). See {@link StairStepFact}.
    */
   stairs?: StairStepFact[];

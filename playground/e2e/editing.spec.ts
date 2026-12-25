@@ -102,6 +102,138 @@ test.describe("editing", () => {
     await expect(page.locator(".cm-content")).toBeFocused();
   });
 
+  test("the keyboard goes from a diagnostic to its place in the source, on a desktop and on a phone", async ({
+    page,
+  }) => {
+    // Card RM9.522: the message and the line:col are buttons, not a click on a `div`.
+    await gotoEdit(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const row = page.locator("#errors .diagrow").first();
+    const offset = Number(await row.getAttribute("data-offset"));
+    const editor = page.locator(".cm-content");
+    const message = row.getByRole("button", { name: (await row.locator(".diag-msg").textContent())! });
+    // Typed over the selection, an X says where the caret is.
+    const typed = async () => {
+      await page.keyboard.type("X");
+      await expect
+        .poll(() => page.evaluate((k) => localStorage.getItem(k)?.indexOf("X"), AUTOSAVE_KEY), "the caret's place")
+        .toBe(offset);
+    };
+    // It is a tab stop: Shift+Tab from the row's next control comes back to it.
+    await message.focus();
+    await page.keyboard.press("Tab");
+    await expect(row.locator(".diag-undo")).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(message).toBeFocused();
+    await expect(message).toHaveAttribute("aria-expanded", "false");
+    await page.keyboard.press("Enter");
+    await expect(row.locator(".diag-more")).toHaveAttribute("open", "");
+    await expect(message).toHaveAttribute("aria-expanded", "true");
+    await expect(editor).toBeFocused();
+    await typed();
+
+    // A phone's Checks view hides the editor: the line:col, in Details, switches to Code and goes there.
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.locator('.mview[data-mview="checks"]').click();
+    if ((await row.locator(".diag-more").getAttribute("open")) === null) {
+      await message.press("Enter");
+      await expect(message, "a hidden editor takes no focus").toBeFocused();
+    }
+    await row.locator(".diag-more > summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(row.locator(".diag-loc")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator('.mview[data-mview="code"]')).toHaveAttribute("aria-pressed", "true");
+    await expect(editor).toBeFocused();
+    await typed();
+  });
+
+  test("the editor's tooltip sets backticked words in the source's type", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(
+      page,
+      'plan "P" {\n  wall w thickness 100 { (0,0) (4000,0) }\n  opening on w at 500 widthh 900\n}\n',
+    );
+    await page.locator(".cm-lintRange").last().hover();
+    const tip = page.locator(".cm-diagnosticText", { hasText: "This opening has no" });
+    await expect(tip.locator(".lang-word")).toHaveText("width <mm>");
+    await expect(tip).not.toContainText("`");
+  });
+
+  test("a diagnostic's words can be selected with the mouse: the drag does not jump", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const message = page.locator("#errors .diag-msg").first();
+    const box = (await message.boundingBox())!;
+    await page.mouse.move(box.x + 1, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, box.y + 8, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toContain("Wall");
+    await expect(message).toHaveAttribute("aria-expanded", "false");
+    // A plain press still opens the row and goes to the source.
+    await message.click();
+    await expect(message).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    // Words selected in Details stay selected, and do not take the next press on the line:col with them.
+    const fix = (await page.locator("#errors .diag-fix").first().boundingBox())!;
+    await page.mouse.move(fix.x + 40, fix.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(fix.x + 160, fix.y + 8, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection())), "the fix's words").not.toBe("");
+    await expect(page.locator(".cm-content")).not.toBeFocused();
+    await page.locator("#errors .diag-loc").first().click();
+    await expect(page.locator(".cm-content")).toBeFocused();
+  });
+
+  test("a compile that throws replaces the old rows with the ways back, and the next one clears them", async ({
+    page,
+  }) => {
+    // Card RM9.522, main.ts `renderFailed` to the drawer. With no worker the page compiles, and what
+    // stops the compiler stops the render.
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, "Worker");
+    });
+    await gotoEdit(page);
+    await setEditorSource(page, SIMPLE_PLAN);
+    await waitForPlan(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const errors = page.locator("#errors");
+    await expect(errors.locator(".diag-error")).toHaveCount(1);
+    await page.evaluate(() => {
+      const w = window as unknown as { __hypot: typeof Math.hypot };
+      w.__hypot = Math.hypot;
+      Math.hypot = () => {
+        throw new Error("stopped by the test");
+      };
+    });
+    // Not `setEditorSource`: it waits for the autosave, which a render that failed does not make.
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(RESIZED_PLAN);
+    await expect(page.locator("#statusText")).toContainText("The compiler failed on this plan");
+    // The rows of the text before are gone: no fix, no code, and the way back in their place.
+    await expect(errors.locator(".diagrow")).toHaveCount(0);
+    await expect(errors.locator(".diag-next")).toHaveText("The compiler stopped on this text and gave no reason.");
+    await expect(errors.locator(".diag-steps li")).toHaveCount(2);
+    await expect(errors.locator(".diag-drawn")).toContainText("still your last version without errors");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(page.locator("#mviewCount")).toHaveText("1");
+
+    // The compiler works again: Undo my last change draws the plan and clears the drawer's failure.
+    await page.evaluate(() => {
+      Math.hypot = (window as unknown as { __hypot: typeof Math.hypot }).__hypot;
+    });
+    await errors.getByRole("button", { name: "Undo my last change" }).click();
+    await waitForPlan(page);
+    await expect(errors.locator(".diag-steps")).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await expect(page.locator(".cm-content")).toContainText("6000x4000");
+  });
+
   test("Undo my last change puts back the last plan without errors, as one undo step", async ({ page }) => {
     await gotoEdit(page);
     await setEditorSource(page, SIMPLE_PLAN);
@@ -137,6 +269,157 @@ test.describe("editing", () => {
     await expect(page.locator("#errors .diagrow").first()).toBeVisible();
     await expect(page.locator("#errors .diag-msg").first()).toBeVisible();
     await expect(page.locator("#errors .diag-undo")).toHaveCount(0);
+  });
+
+  // Card RM9.212: from a failed edit back to a drawing.
+  const R_LIVING = `plan "E2E" {
+  units mm
+  wall exterior thickness 150 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r_living at (0,0) size 6000x4000 label "Private Study"
+}`;
+  const NO_EQUALS = R_LIVING.replace("id=r_living", "id r_living");
+  const NOT_ADJACENT = `plan "E2E" {
+  units mm
+  room id=r_a at (0,0) size 3000x3000 label "Private Study"
+  room id=r_b at (5000,0) size 3000x3000
+  opening between r_a and r_b width 900
+}`;
+
+  /** Hold the worker's replies while `__hold` is set: a late reply, at a moment the test chooses. */
+  const holdReplies = async (page: Page) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
+      w.__hold = false;
+      w.__held = [];
+      const add = Worker.prototype.addEventListener;
+      Worker.prototype.addEventListener = function (this: Worker, type: string, fn: (e: Event) => void) {
+        const late = (e: Event) => (w.__hold ? void w.__held.push(() => fn(e)) : fn(e));
+        return add.call(this, type, type === "message" ? late : fn);
+      } as Worker["addEventListener"];
+    });
+  };
+  const hold = (page: Page) =>
+    page.evaluate(() => {
+      (window as unknown as { __hold: boolean }).__hold = true;
+    });
+  const release = (page: Page) =>
+    page.evaluate(() => {
+      const w = window as unknown as { __hold: boolean; __held: (() => void)[] };
+      w.__hold = false;
+      for (const run of w.__held.splice(0)) run();
+    });
+
+  test("a failed edit says which text is drawn, and the fix brings text and drawing back together", async ({
+    page,
+  }) => {
+    await holdReplies(page);
+    await gotoEdit(page);
+    await setEditorSource(page, R_LIVING);
+    await waitForPlan(page);
+    await setEditorSource(page, NO_EQUALS);
+    const errors = page.locator("#errors");
+    const note = errors.locator(".diag-drawn");
+    await expect(note).toContainText("still your last version without errors");
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+
+    // The fix is in the text, its compile still on the way: nothing on screen claims to be its result.
+    await hold(page);
+    await errors.locator(".diag-apply").click();
+    await expect(page.locator(".cm-content")).toContainText("id=r_living");
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __held: unknown[] }).__held.length))
+      .not.toBe(0);
+    await expect(page.locator("html")).toHaveAttribute("data-stale", "");
+    await expect(errors.locator(".diag-error")).toHaveCount(1);
+    // Its button is of the text before the fix: pressed again, it changes nothing.
+    await errors.locator(".diag-apply").click();
+    await expect(page.locator("#statusText")).toContainText("The plan changed");
+    await expect(page.locator(".cm-content")).toContainText("room id=r_living at");
+
+    // The reply lands: the error, the note and the dimming go in the one step that draws the plan.
+    await release(page);
+    await waitForPlan(page);
+    await expect(errors.locator(".diag-error")).toHaveCount(0);
+    await expect(note).toHaveCount(0);
+    await expect(page.locator("html")).not.toHaveAttribute("data-stale");
+    await expect(page.locator(".pz-stage svg")).toContainText("Private Study");
+    // The button pressed is gone with its error: the keyboard is in the editor, not on the page.
+    await expect(page.locator(".cm-content")).toBeFocused();
+
+    // Ctrl+Z over the fix: the drawing is the fixed text's, the newest good one, and is called no older.
+    await page.keyboard.press("ControlOrMeta+z");
+    await expect(page.locator(".cm-content")).toContainText("room id r_living at");
+    await expect(note).toContainText("still the last plan drawn without errors");
+  });
+
+  test("a press on an old list keeps the keyboard on its button, and the second press applies", async ({ page }) => {
+    await holdReplies(page);
+    await gotoEdit(page);
+    await setEditorSource(page, NO_EQUALS);
+    const apply = page.locator("#errors .diag-apply");
+    await expect(apply).toBeVisible();
+    await hold(page);
+    // Not `setEditorSource`: it waits for the autosave, which waits for the reply held here.
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.insertText(`# a note\n${NO_EQUALS}`);
+    await expect
+      .poll(() => page.evaluate(() => (window as unknown as { __held: unknown[] }).__held.length))
+      .not.toBe(0);
+    await apply.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("The plan changed");
+    await release(page);
+    await waitForPlan(page);
+    await expect(apply).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(".cm-content")).toContainText("room id=r_living at");
+    await expect(page.locator(".cm-content")).toContainText("# a note");
+  });
+
+  test("Copy for a report, from the keyboard: codes, version and page only; a refusal selects the line", async ({
+    page,
+  }) => {
+    await gotoEdit(page);
+    await setEditorSource(page, NOT_ADJACENT);
+    const errors = page.locator("#errors");
+    const row = errors.locator(".diag-error");
+    await expect(row.locator(".diag-next")).toContainText("No automatic fix. Name two rooms that meet along an edge");
+    await expect(row.locator(".diag-apply")).toHaveCount(0);
+    const LINE = /^E_WALL_BETWEEN_NOT_ADJACENT · ArchLang \d+\.\d+\.\d+\S* · playground editor$/;
+    // Tab reaches it from the row before it, and Enter presses it.
+    const copy = errors.locator(".diag-copy");
+    await row.locator(".diag-more > summary").focus();
+    await page.keyboard.press("Tab");
+    await expect(copy).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("Copied");
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(LINE);
+    await expect(errors.locator(".diag-report")).toHaveAttribute(
+      "href",
+      "https://github.com/ChanMeng666/archlang/issues/new/choose",
+    );
+
+    // The list drawn again under the keyboard (another lint profile) leaves it on the same control.
+    for (const [control, profile] of [
+      [copy, "accessibility-advisory"],
+      [errors.locator(".diag-report"), "residential-basic"],
+    ] as const) {
+      await control.focus();
+      await control.evaluate((el) => el.setAttribute("data-old", ""));
+      await page.locator("#lintProfile").evaluate((el, value) => {
+        (el as HTMLSelectElement).value = value;
+        el.dispatchEvent(new Event("change"));
+      }, profile);
+      await expect(errors.locator("[data-old]")).toHaveCount(0);
+      await expect(control).toBeFocused();
+    }
+
+    await page.evaluate(() => {
+      navigator.clipboard.writeText = () => Promise.reject(new DOMException("refused", "NotAllowedError"));
+    });
+    await copy.press("Enter");
+    await expect(page.locator("#statusText")).toContainText("Couldn't copy");
+    expect(await page.evaluate(() => String(getSelection()))).toMatch(LINE);
   });
 
   test("the Checks tab's Lint section reports soundness separately from compile errors", async ({ page }) => {

@@ -15,10 +15,10 @@ import type { Assumption, Floor, Level, Polygon, Pt, Ring3 } from "../scene3d/ty
 import { rect, tidyRings, where } from "./extrude.js";
 import { BoxIndex, rectReader, ringReader, SnapPoints } from "./plan-index.js";
 import { DEFAULT_CURVE_TOL_MM } from "../curves.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** Micrometres in a millimetre. */
 const MM = 1000;
-export const SLAB_MM = 200;
 
 /** An axis-aligned plan rectangle `[x0, y0, x1, y1]` (µm), x0 < x1, y0 < y1. */
 export type Rect = [number, number, number, number];
@@ -381,16 +381,13 @@ export function coveredBy(
 const SNAP_UM = 2;
 /** How far off an edge (µm) a side is looked at: only its own points bound it there, so a hair will do. */
 const SIDE_UM = 0.01;
-/**
- * A part clear of the slab no wider than this (µm) is the two storeys' chords of one curve: each is
- * within the curve tolerance of it, so the lower wall shows past the slab by at most that much.
- */
-const SLIVER_UM = DEFAULT_CURVE_TOL_MM * 1000;
 
 /** A plan region as the slab above divides it: the part under the slab and the part clear of it. */
 export interface SlabSplit {
   under: Polygon[];
   clear: Polygon[];
+  /** Pieces under a slab whose wall boundary includes a tessellated chord. */
+  arcUnder?: ReadonlySet<Polygon>;
 }
 
 /** The plan point where `ab` crosses `cd` at a point inside both, whichever way either is written. */
@@ -430,7 +427,7 @@ export function lengthInside(
   if (!charge(ring.length)) return undefined;
   const sides = edgesOf(ring);
   const [xs, ys] = [ring.map((p) => p[0]), ring.map((p) => p[1])];
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
   const within = (p: Pt): boolean =>
     where(p, ring) !== false ||
     sides.some(([c, d]) => onEdge(p, c, d) !== undefined || Math.hypot(p[0] - c[0], p[1] - c[1]) <= SNAP_UM);
@@ -441,7 +438,7 @@ export function lengthInside(
     if (Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return 0;
     if (!charge(ring.length)) return null;
     const at = [0, 1];
-    for (const [c, d] of sides) at.push(...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? []));
+    for (const [c, d] of sides) pushAll(at, [...meets(p, q, c, d), ...[onEdge(c, p, q)].flatMap((t) => t ?? [])]);
     if (!charge(at.length * ring.length)) return null;
     at.sort((x, y) => x - y);
     let run = 0;
@@ -522,10 +519,12 @@ export function polygonsOf(rings: readonly Pt[][]): Polygon[] | null {
   return out;
 }
 
-/** Whether a piece is no wider than {@link SLIVER_UM}: a strip's area is half its outline times its width. */
-const isSliver = (p: Polygon): boolean =>
+/** A strip's area is half its outline times its width. Chords of the same arc on two
+ * storeys can differ by the scene's curve tolerance, even at the same radius. */
+export const isSliver = (p: Polygon, curveTolMm = DEFAULT_CURVE_TOL_MM): boolean =>
   2 * planArea([p]) <=
-  SLIVER_UM *
+  curveTolMm *
+    MM *
     [p.outer, ...(p.holes ?? [])].flatMap(edgesOf).reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0);
 
 /** The plan area (µm²) of `polys`, their holes left out. */
@@ -590,8 +589,8 @@ export function crossingCount(
  * meet, where an edge of the region ran along one of `poly`'s) is left out when it is within
  * {@link SNAP_UM} of the straight line, as a point rounded to the micrometre on a slanted wall is.
  * Both outlines are first split at one set of points, and a side is read off the outlines so split,
- * so no gap between them is ever read two ways. A clear piece no wider than {@link SLIVER_UM} goes
- * with the part under the slab. Roof cuts keep even narrow strips. For a chimney opening
+ * so no gap between them is ever read two ways. A clear piece no wider than 2 mm (the selected tolerance on chords) goes
+ * with the part under the slab. `arcsOf` says whose chords `arcPoints` are: `poly`'s, or the region's. Roof cuts keep even narrow strips. For a chimney opening
  * also bound the crossings before stretching the edges.
  * `null` when the pieces do not add up to `poly` (never a guess: the
  * caller keeps it whole and ledgers it).
@@ -600,13 +599,16 @@ export function cutUnder(
   poly: Polygon,
   region: readonly Polygon[],
   mode: "slab" | "roof" | "roof-opening" = "slab",
+  curveTolMm = DEFAULT_CURVE_TOL_MM,
+  arcPoints?: ReadonlySet<string>,
+  arcsOf: "own" | "region" = "own",
 ): SlabSplit | null {
   const rings = tidyRings(poly);
   if (!rings) return null;
   const outer = rings[0] as Pt[];
   const xs = outer.map((p) => p[0]);
   const ys = outer.map((p) => p[1]);
-  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] as const;
+  const box = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] as const;
   const near = ([a, b]: readonly [Pt, Pt]): boolean =>
     Math.max(a[0], b[0]) >= box[0] - SNAP_UM &&
     Math.min(a[0], b[0]) <= box[2] + SNAP_UM &&
@@ -650,7 +652,8 @@ export function cutUnder(
       for (const x of [d, e]) crossed.get(x)?.add(at);
     }
   /** An edge in its stretches between the points that lie on it. */
-  const stretched = (e: readonly [Pt, Pt]): Array<readonly [Pt, Pt]> => {
+  const chords = mode === "slab" && arcPoints ? new Map<Pt, Pt>() : undefined;
+  const stretched = (e: readonly [Pt, Pt], wall = false): Array<readonly [Pt, Pt]> => {
     const [a, b] = e;
     // No point {@link onEdge} finds is farther from the edge than twice {@link SNAP_UM}.
     const on = points.near(a, b, 3 * SNAP_UM).flatMap((p) => {
@@ -658,10 +661,18 @@ export function cutUnder(
       return t === undefined ? [] : [[t, p] as const];
     });
     const at = [a, ...on.sort((p, q) => p[0] - q[0]).map(([, p]) => p), b];
-    return at.slice(1).map((p, k) => [at[k] as Pt, p] as const);
+    // Keep the provenance of every stretch, even one between two crossings.
+    const chord = wall && chords && (arcPoints?.has(keyOf(a)) || arcPoints?.has(keyOf(b)));
+    return at.slice(1).map((p, k) => {
+      const start = at[k] as Pt;
+      if (chord) chords.set(start, p);
+      return [start, p] as const;
+    });
   };
-  const ownSplit = ownRings.map((r) => r.flatMap(stretched));
-  const slabSplit = slab.map((s) => s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e) : [x.e]))));
+  const ownSplit = ownRings.map((r) => r.flatMap((edge) => stretched(edge, arcsOf === "own")));
+  const slabSplit = slab.map((s) =>
+    s.map((r) => r.flatMap((x) => (x.near ? stretched(x.e, arcsOf === "region") : [x.e]))),
+  );
   const ringOf = (es: ReadonlyArray<readonly [Pt, Pt]>): Pt[] => es.map(([a]) => a);
   const slabRings = slabSplit.map((s) => {
     const [o, ...holes] = s.map((r) => ringReader(ringOf(r)));
@@ -700,7 +711,14 @@ export function cutUnder(
   };
   let [u, c] = [pieces(under), pieces(clear)];
   if (!u || !c) return null;
-  const slivers = mode === "slab" ? c.filter(isSliver) : [];
+  // A clear piece runs along the region's edges the other way round.
+  const curved = (p: Polygon) =>
+    chords?.size &&
+    p.outer.some((a, i, r) => {
+      const b = r[(i + 1) % r.length] as Pt;
+      return arcsOf === "own" ? chords.get(a) === b : chords.get(b) === a;
+    });
+  const slivers = mode === "slab" ? c.filter((p) => isSliver(p, curved(p) ? curveTolMm : DEFAULT_CURVE_TOL_MM)) : [];
   if (u.length > 0 && slivers.length > 0) {
     // Joined to the part under the slab: the edges the two share, written once each way, go.
     const edges = [...u, ...slivers].flatMap((p) => [p.outer, ...(p.holes ?? [])].flatMap(edgesOf));
@@ -716,11 +734,16 @@ export function cutUnder(
       const [a, b] = [r[(k + r.length - 1) % r.length] as Pt, r[(k + 1) % r.length] as Pt];
       if (onEdge(p, a, b) === undefined) corners.add(keyOf(p));
     });
-  const tidy = (ps: readonly Polygon[]): Polygon[] => {
+  const tidy = (ps: readonly Polygon[], remember?: Set<Polygon>): Polygon[] => {
     const at = (r: readonly Pt[]): Pt[] => r.filter((p) => corners.has(keyOf(p)));
-    return ps.map((p) => ({ outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) }));
+    return ps.map((p) => {
+      const piece = { outer: at(p.outer), ...(p.holes ? { holes: p.holes.map(at) } : {}) };
+      if (remember && curved(p)) remember.add(piece);
+      return piece;
+    });
   };
-  const split = { under: tidy(u), clear: tidy(c) };
+  const arcUnder = chords?.size ? new Set<Polygon>() : undefined;
+  const split: SlabSplit = { under: tidy(u, arcUnder), clear: tidy(c), ...(arcUnder ? { arcUnder } : {}) };
   // Off by no more than its own edges can have moved to the points on them.
   const round = own.reduce((s, [a, b]) => s + Math.hypot(b[0] - a[0], b[1] - a[1]), 0) * SNAP_UM;
   return Math.abs(planArea(split.under) + planArea(split.clear) - planArea([poly])) <= round ? split : null;
@@ -763,7 +786,8 @@ const BESIDE_UM = 10;
  * The storey above (`region`) as a wall below it meets it (card RM9.418): the region, and past each edge of
  * its walls' outlines (`upper`) that runs along inside the wall (`polys`, `thickness` µm), the rest of the
  * wall's thickness. A 300 mm wall under a 200 mm one is all under the storey above; the 50 mm it shows past
- * the upper wall is a ledge, not a wall that could go on up to a roof beside it. A room's edge without a wall
+ * the upper wall is a ledge, not a wall that could go on up to a roof beside it, but only where the upper wall stands
+ * on the lower one, by half of the thinner of the two at the least. A room's edge without a wall
  * on it adds nothing: the wall below goes up beside it. Nor does an edge that crosses the wall, at 25° or more, nor
  * the end of one of the storey's `walls` that meets the wall below square on, unless the wall below stays down
  * beside that end and goes up on neither side of it, as at a corner whose other wall is thinner: a post would stand
@@ -804,6 +828,23 @@ export function overWall(
         );
       });
     });
+  /**
+   * Whether the wall of the storey above behind its edge at `m`, facing `d`, stands on the wall below, which goes `on`
+   * under it so far: half of the thinner of the two. One that laps it by less stands beside it, and the
+   * wall below is no ledge there (card RM9.471). An outline with no wall behind the edge is taken to stand.
+   */
+  const standsOn = (m: Pt, d: Pt, on: number): boolean => {
+    const twice = 2 * (on + SNAP_UM);
+    if (twice >= thickness) return true;
+    const q: Pt = [m[0] - d[0] * BESIDE_UM, m[1] - d[1] * BESIDE_UM];
+    const behind = walls.filter((w) =>
+      w.footprint.some((p) => {
+        paid &&= pay(cornersOf([p]));
+        return paid && where(q, p.outer) === true && !(p.holes ?? []).some((h) => where(q, h) !== false);
+      }),
+    );
+    return behind.length === 0 || behind.some((w) => twice >= w.thickness);
+  };
   const all = upper.map(({ outer }) => {
     const turn = Math.sign(area2(outer));
     /** Each edge's outward normal, a wall's thickness long, and the stretches of it that run along the wall. */
@@ -833,7 +874,8 @@ export function overWall(
           if (wall === undefined) return false;
           // Behind an end is the whole of its own wall, so only what lies before it is asked.
           if (end) return reach(m, d, wall) <= ALONG * thickness;
-          return reach(m, d, wall) + reach(m, [-d[0], -d[1]], wall) <= ALONG * thickness;
+          const behind = reach(m, [-d[0], -d[1]], wall);
+          return reach(m, d, wall) + behind <= ALONG * thickness && standsOn(m, d, behind);
         });
         return runs ? [[p, q] as const] : [];
       });
@@ -1089,7 +1131,9 @@ export function isPost(piece: Polygon, walls: readonly ClearWall[], pay: (n: num
     pay(cutters.length) &&
     here.some((w) => w.plan.some((p) => within(q, p))) &&
     here.some((w) => w.down.some((p) => within(q, p)));
-  const beside = (e: readonly [Pt, Pt]): boolean => boxesNear(boxOf(e), box, reach);
+  // Both faces of a wall: at a sharp corner the inner ones begin a mitre further in, nearly four walls' thickness from
+  // the point (card RM9.471).
+  const beside = (e: readonly [Pt, Pt]): boolean => boxesNear(boxOf(e), box, 2 * reach);
   const corners = cornersUnder(
     here.map((w, k) => ({ ...w, thickness: walls[k]?.thickness ?? 0 })),
     beside,
@@ -1119,7 +1163,7 @@ function asRect(ring: readonly Pt[]): Rect | null {
     const q = ring[(i + 1) % 4] as Pt;
     return p[0] === q[0] || p[1] === q[1];
   });
-  return axis ? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)] : null;
+  return axis ? [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)] : null;
 }
 
 /** Whether the closed rectangle `r` overlaps `ring`'s interior at all (a corner inside, or crossing). */
@@ -1207,10 +1251,10 @@ function voidPieces(
     if (ring) {
       if (pay && !pay(ring.length * outer.length)) return null;
       const box: Rect = [
-        Math.min(...ring.map((p) => p[0])),
-        Math.min(...ring.map((p) => p[1])),
-        Math.max(...ring.map((p) => p[0])),
-        Math.max(...ring.map((p) => p[1])),
+        minOf(ring.map((p) => p[0])),
+        minOf(ring.map((p) => p[1])),
+        maxOf(ring.map((p) => p[0])),
+        maxOf(ring.map((p) => p[1])),
       ];
       if (holeInside(ring, outer) && apart(box)) {
         holes.push(ring);

@@ -11,7 +11,7 @@
  * (C9). The floor is measured between finished faces (C2): the room on its wall centrelines, clipped
  * to each lining patch (which already stops at the bearing ring's inner faces), less every wall's
  * band and every `void` of the storey, overlaps taken once. One closed wall without openings wholly
- * in one room cuts out its interior too, unless it encloses a room or a roof bearing.
+ * in one room cuts out its interior too, unless it encloses a room or the bearing of a lined roof.
  * A ring crossing a room boundary keeps its hole and is flagged for the WoFlV floor test.
  * Areas are horizontal and exact
  * (`src/geometry/slab-area.ts`), unrounded until printed. A line is where two DIFFERENT bands meet
@@ -56,7 +56,7 @@
 
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
-import { standingRoof } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToConvex, polygonsOverlap, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -86,10 +86,12 @@ import {
   settledOver,
   underOf,
 } from "./carried-roof.js";
-import { area, charge, edges } from "./charged-slabs.js";
+import { area, edges } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */
 export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
@@ -219,7 +221,7 @@ function patchOf(ring: readonly Point[], z: readonly number[], roof?: RRoof, fac
   charge(5 * ring.length);
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
   if (face) return { x0, y0, x1, y1, face, roof };
   const zAt = (x: number, y: number) => z[ring.findIndex((p) => p.x === x && p.y === y)]!;
   const c: Rectangle["z"] = [zAt(x0, y0), zAt(x1, y0), zAt(x1, y1), zAt(x0, y1)];
@@ -278,7 +280,7 @@ interface Cutter {
   rings: Point[][];
   box: PlanBox;
   curved: boolean;
-  enclosure?: { owner?: RRoom; wall: RWall };
+  enclosure?: { owner?: RRoom; wall: RWall; areaMm2: number };
 }
 
 interface Enclosure {
@@ -307,6 +309,17 @@ function contains(container: readonly Point[], subject: readonly Point[]): boole
   return outside[0]! <= VERTEX_EPS * perimeter;
 }
 
+/** The area (mm²) a wall's outer face encloses. Where the face passes through a corner's vertex the loop laps
+ * over itself (`overrun` in `src/geometry/band.ts`) and the shoelace counts the lap twice, so it is read by winding.
+ * The count of points cannot rule a lap out: a wall may write one point several times. */
+function enclosedMm2(outer: readonly Point[], [x0, , x1]: PlanBox): number {
+  const whole = Math.abs(ringArea2(outer)) / 2;
+  const solid = [0];
+  area(edges(outer, [], false), 1, x0, x1, [], () => 0, solid);
+  // Without a lap the two agree but for rounding.
+  return whole - solid[0]! > VERTEX_EPS ? solid[0]! : whole;
+}
+
 /** A shell or a wall around a room is not a flue. Otherwise only one room may
  * overlap the outside, and must contain it all. Contact alone never disqualifies it.
  * A ring that takes more than half of its room (a lining, a kneewall) is no flue either:
@@ -331,6 +344,7 @@ function enclosureOf(
     if (contains(outer, bearing)) return;
   }
   charge(ir.elements.length);
+  let areaMm2 = 0;
   let owner: RRoom | undefined;
   let split = false;
   for (const room of ir.elements) {
@@ -353,16 +367,18 @@ function enclosureOf(
     )
       return;
     charge(outer.length + ring.length);
-    if (owner || 2 * Math.abs(ringArea2(outer)) > Math.abs(ringArea2(ring)) || !contains(ring, outer)) split = true;
+    // Read at the first room the outside overlaps: a ring outside every room pays nothing for it.
+    if (!owner) areaMm2 = enclosedMm2(outer, [x0, y0, x1, y1]);
+    if (owner || 4 * areaMm2 > Math.abs(ringArea2(ring)) || !contains(ring, outer)) split = true;
     owner = room;
   }
-  return owner ? { wall, owner: split ? undefined : owner } : undefined;
+  return owner ? { wall, owner: split ? undefined : owner, areaMm2 } : undefined;
 }
 
 /** An unwritten wall stops at the lining. Each clipped patch is affine, so its
  * lowest point over the footprint is at a vertex, including at a patch seam. */
 function enclosure(c: Cutter, st: Storey): Enclosure {
-  const { wall, owner } = c.enclosure!;
+  const { wall, owner, areaMm2 } = c.enclosure!;
   const outer = c.rings[0]!;
   charge(outer.length);
   let height = wall.height;
@@ -386,7 +402,7 @@ function enclosure(c: Cutter, st: Storey): Enclosure {
       for (const v of part) height = Math.min(height, heightAt(p, p.swap ? v.y : v.x));
     }
   }
-  return { id: wall.id, sealed: !!owner, height, areaMm2: Math.abs(ringArea2(outer)) / 2 };
+  return { id: wall.id, sealed: !!owner, height, areaMm2 };
 }
 
 type Overlap = { box: PlanBox; ring?: Point[] };
@@ -429,6 +445,7 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
     charge(r.surfaces?.length ?? 0);
     return r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling");
   });
+  const withLining = new Set(lined);
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
   // A dormer is read by the same join, whatever stands beside its roof.
   const { meetings, surfaces, sides, unsettled } =
@@ -440,8 +457,9 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   for (const e of ir.elements) {
     if (standingRoof(e)) {
       const roof = e;
-      if (roof._follows !== undefined) followed.add(roof._follows);
-      else bearings.push(roof.ring);
+      // A roof with no lining (a `roof polygon` never has one) says nothing of the floor under it: it can be a flue's
+      // cap, so the ring it lies on is no bearing.
+      if (roof._follows !== undefined && withLining.has(roof)) followed.add(roof._follows);
       const byWall = roof._follows !== undefined && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
       const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
@@ -457,11 +475,11 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   for (const ring of unsettled) {
     charge(2 * ring.length);
     const [xs, ys] = [ring.map((p) => p.x), ring.map((p) => p.y)];
-    overlaps.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], ring });
+    overlaps.push({ box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)], ring });
   }
   const seams = joined.flatMap(({ lining }) => [...lining!.valleys, ...lining!.cheeks]);
   // Rectangles find their own seams; a roof a wing has cut is read as polygons, which do not.
-  for (const r of meeting) if (r.dormers) seams.push(...(sides?.get(r) ?? dormerSeams(r)));
+  for (const r of meeting) if (r.dormers) pushAll(seams, sides?.get(r) ?? dormerSeams(r));
   if (!patches.length && !layers) return { cap, patches, overlaps, seams, cutters: [] };
   charge(ir.walls.length);
   for (const wall of ir.walls) if (followed.has(wall.id)) bearings.push(wall.points);
@@ -579,8 +597,8 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
     if (joined) {
       charge(joined.faces.length + joined.under.length + joined.seams.length);
       for (const { of, face } of joined.faces) patches.push(patchOf(face.ring, face.z, of, face));
-      under.push(...joined.under);
-      seams.push(...joined.seams);
+      pushAll(under, joined.under);
+      pushAll(seams, joined.seams);
       continue;
     }
     charge(c.surfaces.length);
@@ -648,8 +666,8 @@ function sweepFace(
   const v = (a: number, b: number) => x * (b - o.y) - y * (a - o.x);
   const groups = cut.length + 1;
   const z = parts.flatMap(({ p }) => p.face!.z);
-  const low = Math.min(...z),
-    high = Math.max(...z);
+  const low = minOf(z),
+    high = maxOf(z);
   const thresholds = HEADROOM_THRESHOLDS_MM.filter((t) => k && t <= cap && low < t && t <= high);
   const at = (t: number) => (t - z0) / k;
   const project = (pieces: Subject[]) => {
@@ -735,7 +753,7 @@ function seamLines(
     const cuts = [0, len];
     for (const z of [wing, main])
       for (const t of HEADROOM_THRESHOLDS_MM)
-        if (Math.min(...z) < t && t < Math.max(...z)) cuts.push(((t - z[0]) * len) / (z[1] - z[0]));
+        if (minOf(z) < t && t < maxOf(z)) cuts.push(((t - z[0]) * len) / (z[1] - z[0]));
     cuts.sort((p, q) => p - q);
     const differ: [number, number, number, number][] = [];
     for (let i = 0; i + 1 < cuts.length; i++) {
@@ -795,7 +813,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   const ring = roomRing(room);
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const box: PlanBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const box: PlanBox = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   const subs: Subject[] = [];
   charge(st.patches.length);
   for (const p of st.patches) {
@@ -1036,8 +1054,8 @@ function reaching(
       else if (s.notCarried) refused.push(s);
     }
   const reaches = (roofs: { box: PlanBox }[]) => {
-    const [x0, y0] = [0, 1].map((i) => Math.min(...roofs.map((c) => c.box[i]!))) as [number, number];
-    const [x1, y1] = [2, 3].map((i) => Math.max(...roofs.map((c) => c.box[i]!))) as [number, number];
+    const [x0, y0] = [0, 1].map((i) => minOf(roofs.map((c) => c.box[i]!))) as [number, number];
+    const [x1, y1] = [2, 3].map((i) => maxOf(roofs.map((c) => c.box[i]!))) as [number, number];
     return ({ at: p, size }: RRoom) => p.x < x1 && x0 < p.x + size.w && p.y < y1 && y0 < p.y + size.h;
   };
   const carried = reaches(all);

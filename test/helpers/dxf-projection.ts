@@ -7,6 +7,7 @@
  */
 
 import { type DxfRecord, dxfPairs, dxfRecords, groupOf } from "./dxf.js";
+import type { Scene } from "../../src/scene.js";
 import { SHEET_WORDS } from "../../src/sheet-text.js";
 
 /** One edit to undo: the records it touched, and what they held before. */
@@ -71,5 +72,69 @@ export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_ba
   if (next?.[0] !== 5 || next[1] !== seed) throw new Error("the note did not receive the last handle");
   next[1] = handle;
   records.splice(at, 1);
+  return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
+}
+
+/** A cased opening's block name (`src/elements/opening.ts`). */
+const isOpeningBlock = (p: { t: string; name?: string }): boolean => p.t === "block" && p.name!.startsWith("OPENING-");
+
+/**
+ * Card RM4.2 (J18) undone on `copy`, a copy of `scene`: its parts without the cased openings', so a
+ * writer puts each opening's nodes down flat, as it did. A Scene with no parts (a flat file) has
+ * nothing to undo. Returns how many it took off.
+ */
+export function withoutOpeningBlocks(scene: Scene, copy: Scene): number {
+  const parts = scene.parts;
+  if (!parts) return 0;
+  const kept = parts.filter((p) => !isOpeningBlock(p));
+  Object.defineProperty(copy, "parts", { value: kept, enumerable: false, configurable: true });
+  return parts.length - kept.length;
+}
+
+/**
+ * `toDxf(scene)` as it was before card RM9.536: with the unpainted cover of each doorway drawn (four
+ * LINEs on `A-DOOR`), no `$EXTMIN`/`$EXTMAX`, empty extents on the Model layout, and the opening view
+ * 1000 mm high at the origin. The covers come back by giving them a stroke in the Scene, which the DXF
+ * does not write; the header, the layout and the view are set back in the text. A file whose sheet note reserved a footer stated its extents already, so it
+ * is not one this can undo.
+ *
+ * It is also the file of before card RM4.2 (J18), which made a cased opening a block: the opening's
+ * part is taken off the Scene first ({@link withoutOpeningBlocks}), so the file holds no `OPENING-*`
+ * BLOCK, BLOCK_RECORD or INSERT and every handle after them is the one it was. `keep.openingBlocks`
+ * leaves that one change in, for the test that shows the pins moved by it.
+ */
+export function beforeCoversAndExtents(
+  scene: Scene,
+  toDxf: (scene: Scene) => string,
+  keep: { openingBlocks?: boolean } = {},
+): string {
+  const covered: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  if (!keep.openingBlocks) withoutOpeningBlocks(scene, covered);
+  covered.nodes = scene.nodes.map((n) =>
+    (n.layer === "doors" || n.layer === "openings") && n.paint.stroke === undefined && n.paint.fill === "none"
+      ? { ...n, paint: { ...n.paint, stroke: "cover" } }
+      : n,
+  );
+  const records = dxfRecords(dxfPairs(toDxf(covered)));
+  const header = records[0]!.pairs;
+  for (const name of ["$EXTMIN", "$EXTMAX"]) {
+    const at = header.findIndex(([c, v]) => c === 9 && v === name);
+    // An empty drawing states none, before and after.
+    if (at < 0 && scene.nodes.length > 0) throw new Error(`no ${name} to undo`);
+    if (at >= 0) header.splice(at, 4);
+  }
+  const setBack = (r: DxfRecord, was: ReadonlyArray<readonly [number, string]>) => {
+    for (const [code, value] of was) r.pairs[r.pairs.findIndex(([c]) => c === code)] = [code, value];
+  };
+  setBack(records.find((r) => r.type === "VPORT")!, [
+    [12, "0"],
+    [22, "0"],
+    [40, "1000"],
+  ]);
+  const model = records.find((r) => r.type === "LAYOUT" && r.pairs.some(([c, v]) => c === 1 && v === "Model"))!;
+  setBack(model, [
+    ...[14, 24, 34].map((c) => [c, "1e+20"] as const),
+    ...[15, 25, 35].map((c) => [c, "-1e+20"] as const),
+  ]);
   return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
 }

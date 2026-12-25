@@ -134,7 +134,8 @@ never from a message's words). Each leaves the document untouched:
   `impact()`, which keys a broken keep by its largest residual (500 mm at `d_back` both times),
   counts it unchanged.
 - An element that reads the parameter but holds still (a window `max(front_w, 1200)` wide):
-  `scope-unproven`.
+  `scope-unproven`. So is a plan so large that `impact()` left out what some element depends on
+  (`unknown`, `contacts_omitted`): one that should have followed may be there.
 - A parameter read anywhere besides the door's width, such as a grid axis, the site boundary or a
   demolished wall (in a component too): `scope-unproven` too. `impact()` has no row for these, so
   when nothing else blocked the edit the host counts the reads in the plan's parsed form and wants
@@ -159,8 +160,8 @@ never from a message's words). Each leaves the document untouched:
   `stale`, and the later text stays.
 
 **View-only plans.** A plan the host can draw but not write in is still shown: one that has two or
-more `level` blocks (`impact()` compares the lowest storey only, so it cannot show that the upper door
-reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
+more `level` blocks (`impact()` lists what changed above the lowest storey in `other_storeys`, which this host
+does not read, so it would not show that the upper door reads the same parameter), one whose door width is not a top-level numeric `let`, or one where the
 number cannot be replaced alone. This is an example of one narrow edit, not an editor for the
 whole language.
 
@@ -210,7 +211,8 @@ list is never a pass.
   (`annotation-budget`, `stair-budget`, `enclosure-budget`, …), or a rule passing over one
   element it does not measure (`curved-window-host`, `curved-wc-wall`, `curved-landing-wall`,
   `unsupported-host-geometry`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`,
-  `curved-opening-host`, `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`, `roof-outline`, `curved-front-wall`, `unsized-column`, `landing-door`); `cause` names it, with its `family`. Those last
+  `curved-opening-host`, `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`, `roof-outline`, `curved-front-wall`, `unsized-column`, `landing-door`,
+  `roof-not-carried`); `cause` names it, with its `family`. Those last
   are filed once per storey, so a window that moves onto a curved wall beside another leaves the
   coverage as it was, and the tall unit it no longer stands over would read as fixed. The
   package exports its skip reasons as a type only, so the host cannot read the list: a reason
@@ -264,8 +266,8 @@ other leaf's swing reads as unchanged. So does a finding with no span that moved
 pairs by code alone (cards RM9.215, RM9.283 and RM2.3).
 
 **Across storeys** (`example/changes/shaft.arch`, card RM2.3). Moving the ground floor's flight of
-a stair that runs through two storeys changes the stair on the lowest storey, which is all
-`impact()` compares, but every warning it raises is filed on the upper storey's copy:
+a stair that runs through two storeys changes the stair on the lowest storey alone, the only one whose
+changes this host lists, but every warning it raises is filed on the upper storey's copy:
 `W_SHAFT_FOOTPRINT_MISMATCH`, `W_STAIR_NO_LANDING` (twice, at one span) and `W_STAIR_NO_VOID`, all
 on level 2. The list refuses it (`same-span`), and a warning on level 2 cannot be traced to the
 level 1 statement that caused it; the host does not try. Such a plan is view-only in `edit.mjs`
@@ -414,7 +416,8 @@ The two distances come from the measured wall, so `wall_x` may be written 3950, 
 When several positions are left, the answer is `unknown` with all of them: `no-preference` if the
 task names none, `tie` if two are equally near. If the task allows a person to take over (`takeover: true`) it is
 `person-decides`. Either way both sources come back in `recover`, and no draft is picked.
-`handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`).
+`handTo()` starts the second process. If that gives no answer, the answer is `unknown` (`no-answer`),
+also when it ends well and prints nothing, or nothing `handTo()` can read.
 
 This is the shared-wall example and nothing wider: one storey, no imported files in the
 measuring (an unchanged import gives `unknown`), one number to change. The draft handed over
@@ -440,3 +443,143 @@ vitest the package name resolves to `src/index.ts`. The case that runs `host.mjs
 needs a build (`dist/`) and is skipped without one; the case that runs `edit.mjs` as a process
 runs the source through tsx, so it needs no build. Nothing here is part of the npm package, and
 the core never reads it.
+
+## One set, or the component behind it
+
+`examples/showcase/kit-of-parts.arch` places one `bedroom_set` in the main bedroom and one in
+bedroom 2, both from `lib/furniture-sets.arch`. Somebody asks for a main bed of 1800 mm instead of
+1600. From the repository root, after `npm run build`, run
+
+```sh
+node tools/editor-host/shared-set.mjs
+```
+
+It writes nothing. The host makes the same request under three grants:
+
+| Grant | Edit | What changes | Answer |
+|---|---|---|---|
+| One set (`main_set`), may choose | `bedroom_set(1600)` to `bedroom_set(1800)` in the plan | the main bed and its far nightstand | `next-draft` |
+| The shared component, may choose | the bed's width and the far nightstand's offset, 200 mm more each, in the library | the same two, and the same two in bedroom 2 | `refused`: `lock-changed` |
+| One set, trial only | as the first | as the first | `try-only`: it can be neither chosen nor written |
+
+The refused edit leaves the plan's own file as it was, character for character. It comes back with
+the first edit as `alternative`, checked against the same locks, and with the grant that edit needs.
+The host is never given that as a choice already made.
+
+**The scope is read from the resolved plans.** `shared-set.mjs` resolves the original and the draft
+and compares every element, wall, placed set and setting on every storey, and every import the plan
+really read. A row outside the sets the grant names, by storey, is `outside-scope`. So a set on
+another storey that nobody granted stops the shared edit, and so does a one-line edit that moves
+rooms. The source has to agree too: all of the edit has to stand inside the one `place` or
+`component` the grant names (`outside-statement`). A grant for one set covers its whole statement,
+its position included. `impact()` gives the lock, the new findings and what it could not tell; its
+`ok` says that the comparison ran, not that a lock held.
+
+**What a lock protects.** The one element it names, not what stands in it. The host holds a locked id
+to more than `impact()`'s lock does: every resolved field on every storey, so a new label
+on a locked bed is refused as well.
+
+- With only the room `r_bed2` locked, and both sets granted, the shared edit passes: the room is as it
+  was and its bed is wider. Lock the bed and the nightstands.
+- As shipped, the set's pieces have no `id=`. A lock on `bed2_set.double_bed_2` is refused, and the
+  host answers `unknown`: it does not take the second piece before for the second piece after. The
+  walk writes `near`, `bed` and `far` on them in memory; the example's files stay as they are.
+- `impact()` checks a lock on the lowest storey only. A locked id that also stands on another storey
+  is held there by the host's own comparison. An id that stands only above the lowest storey is refused.
+
+**Old text and writing.** An edit names the text it replaces. Text that is gone, or stands more than
+once, is refused; the host never takes the first or the nth. `commit()` reads every file the plan
+reads again and writes nothing if one of them differs, an import the edit does not touch included.
+It writes one file, once; `folderStore()` writes a temporary file beside it and renames that, so a write
+that fails leaves the plan as it was. `revert()` puts that file back, under the same check. The check and the write are
+two steps: a host with several writers has to hold its own lock around them.
+
+The compiler's `edit()` changes a room's width and refuses a plan with an `import`, so it is no way
+to do this.
+
+Not covered:
+
+- A set placed inside an `if`, a `for` or another component cannot be granted alone
+  (`outside-statement`). One inside a `zone` can.
+- Pieces made by a `for` cannot have ids of their own, so a change to them may stay `unknown`.
+
+## When a shared door type changes
+
+A practice keeps its door types in one library file. Somebody changes one, and every plan that
+places it may read differently. From the repository root, after `npm run build`, run
+
+```sh
+node tools/editor-host/dependency.mjs
+```
+
+The flat is made up and held in memory: two bedroom doors placed from `room_door(w)`, a store door
+from `store_door()`, and a file nobody imports. The events are a list in the file. Nothing listens
+for them, waits, or reports anywhere, and nothing is written.
+
+The first event gives the room door a heavier frame, so its leaf is 100 mm narrower than ordered.
+`openRounds(original, { tool, allow, protect, choose }).handle(event)` answers:
+
+| Event | Answer |
+|---|---|
+| The room door's own text changed | `round`: `door_a` and `door_b` changed, `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
+| The same event again, under any id | `no-task` (`already-applied`), naming the round that made that step from that text. Its draft is handed on only while every file that round read is unchanged |
+| The same step from the same files after the change was undone | `no-task` (`already-handled`): nothing is chosen twice, so a change that keeps flipping ends |
+| A comment in the library; two imports that change places; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same. A round that is still open stays open: the answer lists it under `carried` with what it has not mended |
+| Nothing drawn moved, and the compiler or the check says something it did not | `full-check` (`findings-differ`) |
+| A file the host does not hold, written against a text | `unknown` (`file-not-held`). Written against an empty file it is a new file |
+| The library now imports the plan, or a type places itself | `stopped`, on the compiler's own `E_IMPORT_CYCLE` or `E_RECURSION`. The host keeps the last library that resolved |
+| The doors that changed cannot be named for certain | `full-check`: every placed door is to be gone over, and none is called untouched |
+| The comparison did not finish | `unknown` (`not-compared`) |
+| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file, a path the host does not hold that is written with `./`, `..`, `//` or a backslash (`path-not-plain`) or differs from one it holds only in case (`path-differs-in-case`) | `refused` |
+| An id the host took for another change | `refused` (`event-id-reused`). Only an event the host took holds its id, so a delivery that was refused does not shut out the true one |
+
+**Naming the doors.** The host resolves the plan before and after (`resolved()` and
+`differences()` of `shared-set.mjs`, every storey) and takes each changed row to the innermost
+placed component it stands in. The round names its doors only when every changed row stands in a
+component whose own text changed, under the name the plan imports it by. Otherwise it is a
+`full-check`, and so it is when the event was written against another text than the host holds
+(`base-differs`), when the library reads other files than before (`imports-differ`), or when
+`impact()` could not say which automatic id became which. A `let` at the top of the library that
+two types read is such a case: no type's text changed, and two doors did.
+
+The compiler compiles a plan whole, so a round saves no compile time. What is local is which doors
+get a task, and what a repair may change.
+
+**Two repairs, each on its own copy.** `repair(round, copy, edits, other)` tries one edit on one of
+the working copies the host allowed in `allow`, through `openGrant()` of `shared-set.mjs`, on the
+plan as the event left it. A copy the host did not allow is refused before anything is computed.
+
+- `local`: order bedroom A's door 100 mm wider in the plan. Only `door_a` changes: `next-draft`.
+- `shared`: make every frame lighter in the library. It mends the walk too, and widens bedroom
+  B's door, which the host protects: `refused` (`lock-changed`), with the local repair as the
+  alternative.
+
+**What a round counts.** `broke` and `healed` are `impact()`'s lists, with the `keep`s it reports
+broken or mended. `impact()` pairs a finding by its code and its object, so one that was there and
+reads worse now is not in them. The round therefore also counts for itself, from `compile()` and
+`lint()` on both sides, each finding by storey, code and text: `fresh` (stands now, did not before),
+`gone`, and `still` (stood before and stands unchanged). Two storeys that raise the same words count twice.
+
+A repair has to take away every `fresh` finding: one left standing, on any storey, makes it a trial
+(`not-mended`). So does a finding the repair adds (`adds-findings`), and a repair that takes nothing
+away (`mends-nothing`). Where the event added nothing, a repair may mend what is `still` there. The
+first repair that passes is the round's draft and no later one is (`already-chosen`). A round with
+nothing standing takes no repair (`nothing-to-mend`), a `full-check` takes none
+(`doors-not-named`), and neither does a round another event has overtaken (`superseded`: a file the
+round read is no longer as the round left it). A file the round did not read may have moved on; the
+repair is tried on the files the host holds now. Choosing writes nothing: the host's copy follows the
+library and never the draft.
+
+Not covered:
+
+- Two spellings of one file that differ in more than case (a link, another folder that holds a copy)
+  are two files to the host.
+- Findings are filed where `impact()` files them. The narrow walk stands at the room, so the round
+  lists it as new "at something that did not change" and does not say which door caused it.
+- A file imported whole (`import "wing.arch" as wing`) has no component text to compare, so a change
+  to it is a `full-check`.
+- A door placed from a component is not checked against the furniture of the plan around it by
+  `W_SWING_OBSTRUCTED`, so this example cannot show a leaf that newly meets a wardrobe.
+
+`test/tools-editor-host-dependency.test.ts` sets every round against the whole plan worked out
+again from `describe()` and `lint()`, on two storeys and with a mirrored door as well.

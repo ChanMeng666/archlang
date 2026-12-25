@@ -274,6 +274,24 @@ it("measures where the wall stands, however the number is written", () => {
   }
 }, 60_000);
 
+it("says so when the rooms share no upright wall line", () => {
+  // One room above the other: the wall between them lies flat. The windows are on walls that stay. Both clear spans are read as before.
+  const flat = original.source
+    .replace("size wall_x x 5000", "size 5000 x wall_x")
+    .replace("at (wall_x,0) size (8000 - wall_x) x 5000", "at (0,wall_x) size 5000 x (8000 - wall_x)")
+    .replace("living.bottom", "living.top")
+    .replace("living.left", "living.top")
+    .replace("study.right", "study.bottom");
+  const job = { original: { source: flat }, parent: { source: candidate(flat, 3950).source as string }, tool };
+  expect(JSON.parse(pack(job)).reading).toEqual({ living: 3800, study: 3900 });
+  expect(receive(pack(job), order(job), host)).toMatchObject({
+    answer: "unknown",
+    reason: { code: "wall-not-measured" },
+    mayWrite: false,
+    recover: { original: job.original, parent: job.parent },
+  });
+}, 30_000);
+
 it("names a misspelled preference and a tie, and shows no draft it refused", () => {
   const ask = (job: any) => receive(pack(job), order(job), host);
   expect(ask({ ...right, next: { ...nextTask, prefer: "least-mvoe", takeover: true } })).toMatchObject({
@@ -360,6 +378,18 @@ it("hands over through handTo() without the host's own variables", async () => {
 it("answers when the second process does not", () => {
   const stopped = handTo(text, sent, host.permit, { execArgv: ["--import", "data:text/javascript,process.exit(7)"] });
   expect(stopped).toMatchObject({ answer: "unknown", reason: { code: "no-answer", found: "exit 7" }, mayWrite: false });
+  // It ends well and says nothing, or nothing a host can read.
+  for (const [print, found] of [
+    ["", "no output"],
+    ["{", "unreadable output"],
+    ["null", "unreadable output"],
+  ] as const) {
+    const code = `import{writeSync}from"node:fs";writeSync(1,${JSON.stringify(print)});process.exit(0)`;
+    const silent = handTo(text, sent, host.permit, {
+      execArgv: ["--import", `data:text/javascript,${encodeURIComponent(code)}`],
+    });
+    expect(silent, print).toMatchObject({ answer: "unknown", reason: { code: "no-answer", found }, mayWrite: false });
+  }
   // Too long for a command line, so nothing starts at all.
   const unstarted = handTo(text, { ...sent, tool: "x".repeat(4_000_000) }, host.permit);
   expect(unstarted).toMatchObject({ answer: "unknown", reason: { code: "no-answer" }, mayWrite: false });

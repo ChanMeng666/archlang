@@ -41,14 +41,24 @@ import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
 /**
+ * The most characters of a caller's `idPrefix` an id carries. The prefix is written into the
+ * `<title>` and `<desc>` ids and twice per knock-out mask (its `id` and the `mask="url(#…)"` that
+ * reads it), so an unbounded one multiplies the output by its own length. 64 is far past any
+ * page's need. Layer groups and hatch patterns take no prefix: their ids are the same in every
+ * drawing.
+ */
+const ACC_ID_PREFIX_MAX = 64;
+
+/**
  * The `<title>`/`<desc>` id prefix for this compile: the caller's `idPrefix` reduced to
- * id-safe characters, else `"arch"`. Whitespace is the reason this sanitises rather than
+ * id-safe characters and to its first {@link ACC_ID_PREFIX_MAX} of them, else `"arch"`.
+ * Whitespace is the reason this sanitises rather than
  * rejects — a prefix containing a space would split the `aria-labelledby` token list and
  * silently name the drawing nothing, and a rendering option must never fail a compile.
  */
 function accIdPrefix(accessible: CompileOptions["accessible"]): string {
   if (typeof accessible !== "object" || accessible === null) return "arch";
-  const cleaned = (accessible.idPrefix ?? "").replace(/[^A-Za-z0-9_-]/g, "");
+  const cleaned = (accessible.idPrefix ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, ACC_ID_PREFIX_MAX);
   return cleaned === "" ? "arch" : cleaned;
 }
 
@@ -82,8 +92,8 @@ function a11yName(node: SceneNode): string {
 /** First letter upper-cased, the rest left exactly as it came. */
 const cap = (s: string): string => (s === "" ? "" : s.charAt(0).toUpperCase() + s.slice(1));
 
-/** Named line type → dash pattern in mm (undefined = solid); the PDF's headroom lines follow it too. */
-export function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
+/** Named line type → dash pattern in mm (undefined = solid). */
+function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
   const u = sizes.thin;
   switch (t) {
     case "continuous":
@@ -102,8 +112,8 @@ function effWidth(node: SceneNode, sizes: RenderSizes): number {
   return node.lineWeight ? weightWidth(node.lineWeight, sizes) : (node.paint.width ?? 0);
 }
 
-/** Effective dash array: from the named line type if set, else the raw paint dash. */
-function effDash(node: SceneNode, sizes: RenderSizes): number[] | undefined {
+/** Effective dash array: from the named line type if set, else the raw paint dash. The PDF dashes by it too. */
+export function effDash(node: SceneNode, sizes: RenderSizes): number[] | undefined {
   if (node.lineType && node.lineType !== "continuous") return dashPattern(node.lineType, sizes);
   return node.paint.dash;
 }
@@ -555,6 +565,11 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
             }
           }
         }
+        // The figure of a `dims auto` dimension belongs to no element, so nothing above named it:
+        // a reader met a bare `3400`. It is read as a length with its unit instead
+        // (`SceneNode.spoken`, `Dimension 3400 millimetres`; not which span it measures), as one
+        // image whose text alternative that is, so the digits are not read a second time.
+        if (opts.accessible && node.spoken) attrs.push(`role="img" aria-label="${xml(node.spoken)}"`);
         // A FUNCTION replacement, never a replacement STRING. `String.replace` reads `$&`,
         // `$'`, `` $` `` and `$1` inside a replacement string as substitution patterns, and
         // these attribute values carry author text: a room labelled `$&` spliced the literal

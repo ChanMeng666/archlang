@@ -19,18 +19,27 @@
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { Point } from "../ast.js";
 import type { Edge } from "../geometry/band.js";
+import { hasClosingSegment } from "../geometry.js";
 import type { RectEdge } from "../fixture-orientation.js";
+import { isBlockStair, type RVertical, verticalRect } from "../vertical.js";
 import {
   type ArrivingRun,
-  isBlockStair,
+  liftSidesAmong,
   outsideOpenEdge,
-  roomOfVertical,
-  type RVertical,
   type VerticalObstacle,
   verticalObstacles,
-  verticalRect,
-} from "../vertical.js";
-import { rectOf, roomBox, roomUses, EXTERIOR_NODE, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
+} from "../vertical-links.js";
+import {
+  rectOf,
+  roomBox,
+  roomUses,
+  EXTERIOR_NODE,
+  type AccessEdge,
+  type AccessGraph,
+  type BBox,
+  type RoomBox,
+} from "../analyze.js";
+import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pairs.js";
 import { pointInRect } from "../geometry/rect.js";
 import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
 import {
@@ -43,6 +52,7 @@ import {
 import { matchesLivingDining } from "../vocabulary.js";
 import { solidFurniture } from "../fixtures-catalog.js";
 import { neighbours4 } from "./grid.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Radius (mm) of the walking body obstacles are inflated by (clearance erosion). */
 export const DEFAULT_BODY_RADIUS_MM = 300;
@@ -118,9 +128,17 @@ function distPointToRect(px: number, py: number, r: BBox): number {
 }
 
 /** @internal The whole-plan nav grid; exported only so the grid searches' signatures can be. */
+/** Record that `g` read the unequal pair `id` at its narrower leaf ({@link NavGrid.narrowLeaf}). */
+function noteNarrowLeaf(g: NavGrid, id: string): void {
+  if (!g.narrowLeaf) g.narrowLeaf = new Set();
+  g.narrowLeaf.add(id);
+}
+
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
 export interface NavCache {
   grid?: NavGrid | null;
+  /** The sides each lift is entered on, which that grid was built with ({@link liftSidesAmong}). */
+  lifts?: ReadonlyMap<string, RectEdge[]>;
   /** The rooms' floors on that grid ({@link roomFloors}). */
   floors?: { roomCells: number[][]; seed: Point[]; poles: Point[][] };
 }
@@ -162,6 +180,27 @@ export interface NavGrid {
    *  share lists both). Bookkeeping only — nothing measured reads it; `roomBottlenecks`
    *  reports it so a caller can tell which doorways a walk passed. */
   openedBy?: Map<number, string[]>;
+  /** 1 on a floor cell furniture closes ({@link seedCells}). Absent on a hand-built grid. */
+  floorEroded?: Uint8Array;
+  /** The ids of the unequal pairs read at their narrower leaf, furniture leaving only that one
+   *  ({@link narrowerLeaf}): a doorway between rooms when it is carved, an entrance when a walk is
+   *  seeded at it. Bookkeeping only: nothing measured reads it; `W_PATH_TOO_NARROW` names such a
+   *  pair by it (card RM9.541). */
+  narrowLeaf?: Set<string>;
+  /** 1 for a room, by its index, that is walked into and never through: no search from the entrance steps from
+   *  its floor onto a cell outside it ({@link leavesDeadEnd}). Absent where every room may be crossed. */
+  deadEnd?: Uint8Array;
+}
+
+/** `g` with the rooms of `ids` walked into and never through; `g` itself with none. */
+function withDeadEnds(g: NavGrid, rooms: readonly RRoom[], ids: ReadonlySet<string> | undefined): NavGrid {
+  return ids?.size ? { ...g, deadEnd: Uint8Array.from(rooms, (r) => (ids.has(r.id) ? 1 : 0)) } : g;
+}
+
+/** Does the step from `u` to `v` leave a room that is no way through? */
+export function leavesDeadEnd(g: NavGrid, u: number, v: number): boolean {
+  const from = g.roomIdx[u]!;
+  return from >= 0 && g.deadEnd![from] === 1 && g.roomIdx[v] !== from;
 }
 
 /**
@@ -188,7 +227,8 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * doorway's width on a cell nowhere near the doorway (hillside-villa's landing: `d_en2_corr`'s
  * 640 on the passage under the flight). The walk still crosses the wall band, eroded or not:
  * a halo reaching through a wall from furniture in the next room does not stand in the
- * doorway. A front door's seed is read without it (`null`), as it always was.
+ * doorway. A front door's seed is read without it (`null`), as it always was; what is left of an
+ * unequal pair of leaves there is read with it.
  *
  * The walk starts from EVERY cell whose closed square holds `at` ({@link axisCells}): one
  * cell for a point strictly inside a cell, and then the set is the single cell the walk
@@ -329,7 +369,7 @@ function landingCells(
   roomIndex: number,
   bodyRadius: number,
   /** Is there floor a body can stand on at this plan point (see {@link landingProbe})? */
-  open: (p: Point) => boolean,
+  open: (p: Point, edge: Point) => boolean,
 ): number[] {
   const r = verticalRect(flight);
   const x0 = r.x;
@@ -356,7 +396,7 @@ function landingCells(
     for (let i = 0; i <= 8 && !landing; i++) {
       const q = a0 + ((a1 - a0) * i) / 8;
       const p = at + sign * LANDING_PROBE_MM;
-      landing = open(horizontal ? { x: q, y: p } : { x: p, y: q });
+      landing = open(horizontal ? { x: q, y: p } : { x: p, y: q }, horizontal ? { x: q, y: at } : { x: at, y: q });
     }
     if (!landing) continue; // sealed
     const [pOrigin, pN, qOrigin, qN] = horizontal ? [g.minY, g.ny, g.minX, g.nx] : [g.minX, g.nx, g.minY, g.ny];
@@ -441,16 +481,19 @@ function landingProbe(
   voids: readonly RVoid[],
   runs: readonly VerticalObstacle[],
   bodyRadius: number,
-): (p: Point) => boolean {
+  atFoot: boolean,
+): (p: Point, edge: Point) => boolean {
   const solid = solidFurniture(furniture as RFurniture[]).map((f) => rectOf(f));
   const holes = voids.map((v) => rectOf(v));
   const inBox = (p: Point, rb: RoomBox): boolean =>
     rb.poly ? pointInPolygon(p.x, p.y, rb.poly) : pointInRect(p.x, p.y, rb);
-  return (p) => {
-    if (rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
+  return (p, edge) => {
+    // A stairwell may end exactly on the last riser. Test its own boundary
+    // there and keep probing beyond it for walls, furniture and voids.
+    if (atFoot ? !inBox(edge, rects[roomIndex]!) : rects.findIndex((rb) => inBox(p, rb)) !== roomIndex) return false;
     for (const w of walls) {
       const half = w.thickness / 2;
-      const segs = w.closed ? w.points.length : w.points.length - 1;
+      const segs = hasClosingSegment(w) ? w.points.length : w.points.length - 1;
       for (let s = 0; s < segs; s++) {
         const a = w.points[s]!;
         const b = w.points[(s + 1) % w.points.length]!;
@@ -500,6 +543,13 @@ function entryMidpoint(f: Pick<RVertical, "at" | "size">, e: RectEdge): Point {
   return { x: r.x + r.w, y: r.y + r.h / 2 };
 }
 
+/** The point a storey walked from shaft `a` is anchored at: the middle of the edge stepped off, or of the car
+ *  where a lift opens on both flanks, neither of which comes first in a mirrored plan. */
+const shaftPoint = (a: ShaftArrival): Point =>
+  a.flight.kind === "elevator" && a.edges.length > 1
+    ? { x: a.flight.at.x + a.flight.size.w / 2, y: a.flight.at.y + a.flight.size.h / 2 }
+    : entryMidpoint(a.flight, a.edges[0]!);
+
 /**
  * The vertical obstacles with each ARRIVING run's arrival edge(s) added to the edges its halo
  * is lifted outside. `townhouse`'s middle storey is the case: you step off the ground flight
@@ -509,21 +559,29 @@ function entryMidpoint(f: Pick<RVertical, "at" | "size">, e: RectEdge): Point {
  * An obstacle names its own run: a block stair gives one obstacle per piece, so the obstacles do
  * not line up with the runs. The edges belong to the flight stepped off ({@link steppedOff}), which
  * on a block climbing on from here is not the piece that is open.
+ *
+ * A second run drawn on the stepped-off flight's own rectangle ({@link standsOn}: the flight up and
+ * the flight down of one stairwell under two ids) takes the edges too. It is the same piece of
+ * floor, and its halo across the head would otherwise seal the landing of the flight that arrives.
  */
 function withArrivalEdges(obstacles: VerticalObstacle[], arrivals: readonly ShaftArrival[]): VerticalObstacle[] {
   if (arrivals.length === 0) return obstacles;
   return obstacles.map((ob) => {
-    const a = arrivals.find((x) => steppedOff(ob, x));
-    if (!a) return ob;
-    const extra = a.edges.filter((e) => !ob.open.includes(e));
+    // Every arrival it is, or stands on: with two stairs on one rectangle each may arrive, by its own
+    // edge, and taking the first alone made the grid depend on which was written first.
+    const extra: RectEdge[] = [];
+    for (const a of arrivals) {
+      if (!steppedOff(ob, a) && !standsOn(ob, a)) continue;
+      for (const e of a.edges) if (!ob.open.includes(e) && !extra.includes(e)) extra.push(e);
+    }
     return extra.length > 0 ? { ...ob, open: [...ob.open, ...extra] } : ob;
   });
 }
 
 /** A shaft a storey with no exterior entrance is reached by, and the room it lands in
- *  ({@link roomOfVertical} — the room `verticalReach` names as an arrival room), read at the
- *  flight stepped off. */
-interface ShaftArrival {
+ *  ({@link ArrivingRun.room} — the room `verticalReach` names as an arrival room), read beyond the
+ *  edge of the flight stepped off. */
+export interface ShaftArrival {
   run: RVertical;
   /** The edge(s) a person steps off across ({@link ArrivingRun.edges}); never empty. */
   edges: readonly RectEdge[];
@@ -543,6 +601,11 @@ function steppedOff(ob: VerticalObstacle, a: ShaftArrival): boolean {
   return sameRect(ob.rect, a.flight);
 }
 
+/** Is `ob` another run's obstacle on the very rectangle of the flight arrival `a` steps off? */
+function standsOn(ob: VerticalObstacle, a: ShaftArrival): boolean {
+  return ob.run !== undefined && ob.run !== a.run.id && sameRect(ob.rect, a.flight);
+}
+
 /** Is `r` flight `f`'s own rectangle? */
 function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
   return r.x === f.at.x && r.y === f.at.y && r.w === f.size.w && r.h === f.size.h;
@@ -551,9 +614,11 @@ function sameRect(r: BBox, f: Pick<RVertical, "at" | "size">): boolean {
 /** The arriving runs that land in a room of `rooms`, each at the flight stepped off. */
 export function landedOn(arrivals: readonly ArrivingRun[], rooms: readonly RRoom[]): ShaftArrival[] {
   const out: ShaftArrival[] = [];
-  for (const { run, edges, flight } of arrivals) {
-    const roomId = roomOfVertical(flight, rooms);
-    if (roomId !== null && edges.length > 0) out.push({ run, edges, flight, roomId });
+  if (arrivals.length === 0) return out;
+  // The room is read where the arrivals are, with the storey's walls ({@link ArrivingRun.room}).
+  const known = new Set(rooms.map((r) => r.id));
+  for (const { run, edges, flight, room } of arrivals) {
+    if (room !== null && known.has(room) && edges.length > 0) out.push({ run, edges, flight, roomId: room });
   }
   return out;
 }
@@ -622,11 +687,11 @@ function nearestPairs(g: NavGrid, as: readonly number[], bs: readonly number[]):
     out.push([a, b]);
   };
   for (const a of as) {
-    const d = Math.min(...bs.map((b) => man(a, b)));
+    const d = minOf(bs.map((b) => man(a, b)));
     for (const b of bs) if (man(a, b) === d) add(a, b);
   }
   for (const b of bs) {
-    const d = Math.min(...as.map((a) => man(a, b)));
+    const d = minOf(as.map((a) => man(a, b)));
     for (const a of as) if (man(a, b) === d) add(a, b);
   }
   return out;
@@ -635,7 +700,8 @@ function nearestPairs(g: NavGrid, as: readonly number[], bs: readonly number[]):
 /**
  * Threshold points to try across one connector's opening: its centre **first** (so any
  * plan whose thresholds already carve is unaffected), then alternating outward along the
- * wall in whole cells, bounded by the connector's own clear width.
+ * wall in whole cells, bounded by `clear`, the width a walk may use: the connector's own clear
+ * width, or two leaves' whole span ({@link pairSpan}, RM1.3c; {@link doubleSpan}).
  *
  * A connector is a WIDTH, not a point. While the cell was scale-relative that made no
  * difference — the opening was about one cell wide — but at a real resolution a 4 m
@@ -686,6 +752,31 @@ function thresholdPoints(
     out.push(spansX ? { x: at.x - d, y: at.y } : { x: at.x, y: at.y - d });
   }
   return out;
+}
+
+/**
+ * Can the grid tell how much of a leaf furniture leaves? A cell over half the body's radius (a plan past
+ * 5,625 m²) is too coarse to: standing places are then a cell apart with nothing between them, and an
+ * unequal pair of leaves is read as its wider leaf, furniture or none (RM9.519).
+ */
+const readsLeaves = (g: NavGrid): boolean => g.cell <= DEFAULT_BODY_RADIUS_MM / 2;
+
+/**
+ * Is a cell's centre inside a doorway `width` wide about `pts[0]`, along the way `pts`
+ * ({@link thresholdPoints}) run? A polygon room is seeded by the nearest free cells in any direction
+ * ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
+ * (RM9.519).
+ */
+function inDoorway(g: NavGrid, pts: readonly Point[], width: number): (k: number) => boolean {
+  const [at, next] = pts;
+  if (!at || !next) return () => true;
+  const dx = next.x - at.x;
+  const dy = next.y - at.y;
+  const half = (width / 2 + 1e-6) * Math.hypot(dx, dy);
+  return (k) => {
+    const c = centreOf(g, k);
+    return Math.abs((c.x - at.x) * dx + (c.y - at.y) * dy) <= half;
+  };
 }
 
 /**
@@ -745,7 +836,7 @@ export function bfsNearest(
     const k = queue[h]!;
     for (let i = 0, m = neighbours4(k, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (g.free[nb] && dist[nb]! < 0) {
+      if (g.free[nb] && dist[nb]! < 0 && !(g.deadEnd && leavesDeadEnd(g, k, nb))) {
         dist[nb] = dist[k]! + 1;
         parent[nb] = k;
         from[nb] = from[k]!;
@@ -754,46 +845,6 @@ export function bfsNearest(
     }
   }
   return { dist, parent, from };
-}
-
-/**
- * Cells reachable on the walkable grid from ANY of `sources` — one 4-connected
- * multi-source flood, not `sources.length` separate BFSs — the `BOOLEAN` closure of
- * {@link bfsNearest}. Used for the blocked/unmeasured verdicts: is this room
- * walkable-into from some front door?
- *
- * @internal Exported for `test/path-algebra.test.ts` (the `BOOLEAN` closure).
- */
-export function reachableFromAny(g: NavGrid, sources: number[]): Uint8Array {
-  const seen = new Uint8Array(g.nx * g.ny);
-  const queue: number[] = [];
-  for (const s of sources) {
-    if (s >= 0 && g.free[s] && !seen[s]) {
-      seen[s] = 1;
-      queue.push(s);
-    }
-  }
-  const nb4 = new Int32Array(4);
-  for (let h = 0; h < queue.length; h++) {
-    for (let i = 0, m = neighbours4(queue[h]!, g.nx, g.ny, nb4); i < m; i++) {
-      const nb = nb4[i]!;
-      if (g.free[nb] && !seen[nb]) {
-        seen[nb] = 1;
-        queue.push(nb);
-      }
-    }
-  }
-  return seen;
-}
-
-/** Per-room maximum of a per-cell value over each room's cells — its FLOOR, `roomCells`
- *  (−Infinity when a room has no reached cell). Reads a room's *best* (widest) route in. */
-export function perRoomMax(roomCells: readonly (readonly number[])[], vals: Float64Array): Float64Array {
-  const out = new Float64Array(roomCells.length).fill(-Infinity);
-  roomCells.forEach((cells, ri) => {
-    for (const k of cells) if (vals[k]! > out[ri]!) out[ri] = vals[k]!;
-  });
-  return out;
 }
 
 /**
@@ -888,7 +939,7 @@ export function widestBottleneck(
     done[u] = 1;
     for (let i = 0, m = neighbours4(u, g.nx, g.ny, nb4); i < m; i++) {
       const nb = nb4[i]!;
-      if (!g.free[nb] || done[nb]) continue;
+      if (!g.free[nb] || done[nb] || (g.deadEnd && leavesDeadEnd(g, u, nb))) continue;
       const cand = Math.min(best[u]!, g.clearMm[nb]!);
       if (cand > best[nb]!) {
         best[nb] = cand;
@@ -1049,7 +1100,7 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
     // centre test alone, exactly as it always has.
     const thin = half < cell * Math.SQRT1_2;
     const pts = w.points;
-    const segCount = w.closed ? pts.length : pts.length - 1;
+    const segCount = hasClosingSegment(w) ? pts.length : pts.length - 1;
     for (let i = 0; i < segCount; i++) {
       const a = pts[i]!;
       const b = pts[(i + 1) % pts.length]!;
@@ -1057,10 +1108,10 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
       // The band's extent: a straight run spans its endpoints, a curve its endpoints
       // plus whichever axis extremes its sweep actually reaches (closed form).
       const span = arc ? arcExtremes(arc) : [a, b];
-      const loX = Math.min(...span.map((p) => p.x)) - half;
-      const hiX = Math.max(...span.map((p) => p.x)) + half;
-      const loY = Math.min(...span.map((p) => p.y)) - half;
-      const hiY = Math.max(...span.map((p) => p.y)) + half;
+      const loX = minOf(span.map((p) => p.x)) - half;
+      const hiX = maxOf(span.map((p) => p.x)) + half;
+      const loY = minOf(span.map((p) => p.y)) - half;
+      const hiY = maxOf(span.map((p) => p.y)) + half;
       const ix0 = clamp(Math.floor((loX - minX) / cell), 0, nx - 1);
       const ix1 = clamp(Math.floor((hiX - minX) / cell), 0, nx - 1);
       const iy0 = clamp(Math.floor((loY - minY) / cell), 0, ny - 1);
@@ -1152,6 +1203,14 @@ function buildGrid(
     at: Point;
     between: [string, string];
     clear: number;
+    /** The width its threshold is probed across, where wider than `clear`: a pair of leaves' whole span. */
+    span?: number;
+    /** The width it is probed across where furniture leaves less than `clear` of its middle: a `double` door's whole span. */
+    beside?: number;
+    /** The whole doorway of two leaves, which `span` and `beside` are clear widths of. */
+    doorway?: number;
+    /** An unequal pair's narrower leaf, whose clear width is less than `clear`. */
+    narrower?: NarrowerLeaf;
     bandMm: number;
     hostAlongX?: boolean;
   }>,
@@ -1161,9 +1220,12 @@ function buildGrid(
   roomIndexById: Map<string, number>,
   tol: number,
   bodyRadius: number,
+  entranceStairs: ReadonlyMap<string, number>,
   /** On a storey walked from a shaft, the arriving runs: each also has its halo lifted
    *  outside its arrival edge(s), where a person steps off. Empty otherwise. */
   arrivals: readonly ShaftArrival[] = [],
+  /** The sides each lift is entered on ({@link liftSidesAmong}). */
+  lifts?: ReadonlyMap<string, RectEdge[]>,
 ): NavGrid | null {
   const rects = rooms.map((r) => roomBox(r));
   const ex = navExtent(rooms);
@@ -1177,7 +1239,7 @@ function buildGrid(
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
   const obstacles: VerticalObstacle[] = [
     ...solidFurniture(furniture).map((f) => ({ rect: rectOf(f), open: [] as VerticalObstacle["open"] })),
-    ...withArrivalEdges(verticalObstacles(verticals), arrivals),
+    ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same
     // mechanism a stair's entry edge uses, with the whole rectangle "open".
@@ -1224,6 +1286,8 @@ function buildGrid(
   // rather than per cell over every piece — the same predicate on the same cells.
   for (const ob of obstacles) {
     const fr = ob.rect;
+    const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
+    const foot = ob.open[0];
     const [ix0, ix1] = window(fr.x - bodyRadius, fr.x + fr.w + bodyRadius, minX, nx);
     const [iy0, iy1] = window(fr.y - bodyRadius, fr.y + fr.h + bodyRadius, minY, ny);
     for (let iy = iy0; iy <= iy1; iy++) {
@@ -1234,6 +1298,28 @@ function buildGrid(
         const cx = minX + (ix + 0.5) * cell;
         // The halo (but never the footprint itself) is lifted on an entry side.
         if (ob.open.length > 0 && outsideOpenEdge(cx, cy, fr, ob.open)) continue;
+        // As in occupancy.footCells, when the stairwell has no row past
+        // the foot, stand on its last row. Only this flight yields it.
+        // Walls, voids, furniture and other flights still erode those cells.
+        if (foot && entryRoom === roomIdx[k]) {
+          const horizontal = foot === "top" || foot === "bottom";
+          const last = foot === "bottom" || foot === "right";
+          const i = horizontal ? iy : ix;
+          const n = horizontal ? ny : nx;
+          const step = (horizontal ? nx : 1) * (last ? 1 : -1);
+          const end = horizontal ? fr.y + (last ? fr.h : 0) : fr.x + (last ? fr.w : 0);
+          if (
+            Math.abs((horizontal ? cy : cx) - end) < cell &&
+            (i === (last ? n - 1 : 0) || roomIdx[k + step] !== roomIdx[k])
+          ) {
+            // It is where a person steps off to either side, not a way across the flight (RM9.491): the
+            // cells on its centreline are no floor, though they take no clearance from those beside them.
+            // Three cells across at least, so one is left to step off from on each side.
+            const [middle, across] = horizontal ? [fr.x + fr.w / 2, fr.w] : [fr.y + fr.h / 2, fr.h];
+            if (across >= 3 * cell && Math.abs((horizontal ? cx : cy) - middle) <= cell / 2 + 1e-6) free[k] = 0;
+            continue;
+          }
+        }
         if (distPointToRect(cx, cy, fr) <= bodyRadius) {
           eroded[k] = 1;
           free[k] = 0;
@@ -1257,6 +1343,17 @@ function buildGrid(
   // under a wall is a halo reaching through it, not floor in front of the doorway.
   const floorEroded = new Uint8Array(nx * ny);
   for (let k = 0; k < eroded.length; k++) if (eroded[k] && !wallCell[k]) floorEroded[k] = 1;
+
+  // Clearance comes from distance to FURNITURE, not to walls: inside a room you walk
+  // freely, so only a furniture pinch (or a doorway) narrows the way. Seed a
+  // 4-connected distance transform from the furniture-eroded cells; the hop count is a
+  // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
+  // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
+  // so it never sets the bottleneck — only doors and furniture gaps do.
+  const BIG = W + H;
+  const D = distanceTransform4(nx, ny, furnObstacle);
+  /** The clearance of a cell the furniture leaves free. */
+  const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
 
   // Stitch: carve a threshold through the wall band at each internal connector,
   // recording the connector's clear width at the (grid-degenerate) carved cells.
@@ -1285,25 +1382,26 @@ function buildGrid(
     // column either side of it, and pairing a column with the OTHER side's other column
     // would run an L along a row inside a room, stamping the doorway's width over cells
     // whose clearance is a furniture pinch.
-    const pathsAt = (at: Point): number[][] => {
-      const as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
-      const bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
-      const out: number[][] = [];
+    const pathsAt = (at: Point, within?: (k: number) => boolean): Array<{ from: number; cells: number[] }> => {
+      let as = seedCells(before, at, rects[ai]!, ai, tol, c.bandMm, floorEroded);
+      let bs = seedCells(before, at, rects[bi]!, bi, tol, c.bandMm, floorEroded);
+      if (within) [as, bs] = [as.filter(within), bs.filter(within)];
+      const out: Array<{ from: number; cells: number[] }> = [];
       for (const [a, b] of nearestPairs(g, as, bs)) {
         const xy = carvePath(g, eroded, a, b, true);
-        if (xy) out.push(xy);
+        if (xy) out.push({ from: a, cells: xy });
         // The two runs coincide when the seeds share a row or a column.
         if (a % g.nx === b % g.nx || Math.floor(a / g.nx) === Math.floor(b / g.nx)) continue;
         const yx = carvePath(g, eroded, a, b, false);
-        if (yx) out.push(yx);
+        if (yx) out.push({ from: a, cells: yx });
       }
       return out;
     };
-    const apply = (path: number[]): void => {
+    const apply = (path: number[], clear: number): void => {
       for (const k of path) {
         g.free[k] = 1;
         if (!wasFree[k]) {
-          clearAt.set(k, Math.min(clearAt.get(k) ?? Infinity, c.clear));
+          clearAt.set(k, Math.min(clearAt.get(k) ?? Infinity, clear));
           if (c.id !== undefined) {
             const by = openedBy.get(k);
             if (!by) openedBy.set(k, [c.id]);
@@ -1321,27 +1419,37 @@ function buildGrid(
     // plan with MORE furniture measured WIDER (1500 mm of gap
     // read 700 mm and 1100 mm of gap read 840). A connector is a width, not a point, and
     // which part of it a route may use cannot depend on the phase of its midpoint.
-    const points = thresholdPoints(g, c.at, rects[ai]!, c.clear, tol, c.hostAlongX);
-    for (const pt of points) {
-      const ps = pathsAt(pt);
-      for (const p of ps) apply(p);
-      if (ps.length > 0) {
+    const across = (width: number) => thresholdPoints(g, c.at, rects[ai]!, width, tol, c.hostAlongX);
+    // Two leaves are walked inside their doorway; a `double`'s middle as any door's is.
+    const pts = across(c.span ?? c.clear);
+    const pair = c.span !== undefined ? inDoorway(g, pts, c.doorway!) : undefined;
+    const ways = pts.map((pt) => pathsAt(pt, pair));
+    // A `double` door is one leaf's width about its middle while that much is left there. Where furniture
+    // leaves less, the walk looks for the rest of the door: either leaf is a way through (RM9.519).
+    const left = maxOf([0, ...ways.flat().map((p) => Math.min(clearanceOf(p.from), clearanceOf(p.cells.at(-1)!)))]);
+    if (c.beside !== undefined && left < c.clear) {
+      const wider = across(c.beside);
+      const within = inDoorway(g, wider, c.doorway!);
+      for (const pt of wider.slice(ways.length)) ways.push(pathsAt(pt, within));
+    }
+    // An unequal pair is its wider leaf's width while that leaf is a way through, on both sides of the
+    // wall; where only the narrower one is, the doorway is that one's.
+    const spots = (end: 0 | -1): Point[] => ways.flat().map((p) => centreOf(g, end === 0 ? p.from : p.cells.at(-1)!));
+    const own =
+      c.narrower && readsLeaves(g) && ([0, -1] as const).some((end) => c.narrower!.isLeft(spots(end), bodyRadius));
+    const clear = own ? c.narrower!.clear : c.clear;
+    if (own && c.id !== undefined) noteNarrowLeaf(g, c.id);
+    for (const paths of ways) {
+      for (const p of paths) apply(p.cells, clear);
+      if (paths.length > 0) {
         carved.add(ai);
         carved.add(bi);
       }
     }
   }
 
-  // Clearance comes from distance to FURNITURE, not to walls: inside a room you walk
-  // freely, so only a furniture pinch (or a doorway) narrows the way. Seed a
-  // 4-connected distance transform from the furniture-eroded cells; the hop count is a
-  // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
-  // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
-  // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = W + H;
-  const D = distanceTransform4(nx, ny, furnObstacle);
   for (let k = 0; k < free.length; k++) {
-    g.clearMm[k] = free[k] ? (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG) : 0;
+    g.clearMm[k] = free[k] ? clearanceOf(k) : 0;
   }
   // A carved doorway is a slit the whole path must cross; its real clearance is the
   // connector's modeled clear width, so stamp that over the cells the carve OPENED — the
@@ -1370,6 +1478,7 @@ function buildGrid(
   for (let k = 0; k < free.length; k++) if (free[k] && !wasFree[k]) opened[k] = 1;
   g.opened = opened;
   g.openedBy = openedBy;
+  g.floorEroded = floorEroded;
 
   return g;
 }
@@ -1534,6 +1643,8 @@ export function buildNav(
   cache?: NavCache,
   /** Counts the cells of the grid when one is built here (not on a cache hit). Out only. */
   stats?: NavStats,
+  /** The rooms that are walked into and never through, by id ({@link NavGrid.deadEnd}). */
+  deadEnds?: ReadonlySet<string>,
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -1542,9 +1653,9 @@ export function buildNav(
 
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
   const rects = rooms.map((r) => roomBox(r));
-  const atById = new Map<string, Point>();
-  for (const d of doors) atById.set(d.id, d.at);
-  for (const o of openings) atById.set(o.id, o.at);
+  const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  /** Where an edge's doorway is centred: a pair of leaves', on the whole pair (RM1.3c). */
+  const atOf = (e: AccessEdge | undefined): Point | undefined => e && edgeConnector(e, connectorById)?.at;
   /** Which axis a connector's straight host runs along — the axis its threshold spans. */
   const alongXById = new Map<string, boolean>();
   for (const e of [...doors, ...openings]) {
@@ -1563,20 +1674,32 @@ export function buildNav(
   const bandOf = (wallId: string | undefined): number =>
     (wallId !== undefined ? halfThicknessById.get(wallId) : undefined) ?? 0;
 
+  const entranceStairs = new Map<string, number>();
   const connectors = access.edges
-    // A door on a stair landing opens onto no floor here, so it carves none: the floor beside it is
-    // under the landing.
-    .filter((e) => !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]))
+    .filter((e) => {
+      // A landing door carves no floor here. Its entrance is the foot of its stair.
+      if (e.on && e.exterior) {
+        const ri = roomIndexById.get(e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0]);
+        if (ri !== undefined) entranceStairs.set(e.on.stair, ri);
+      }
+      return !e.on && !e.ambiguous && roomIndexById.has(e.between[0]) && roomIndexById.has(e.between[1]);
+    })
     .map((e) => ({
-      at: atById.get(e.doorId)!,
+      at: atOf(e)!,
       between: e.between,
       clear: e.estimatedClearWidth,
+      span: pairSpan(e, connectorById),
+      beside: doubleSpan(e, connectorById),
+      doorway: e.nominalWidth,
+      narrower: narrowerLeaf(e, connectorById),
       bandMm: bandOf(e.hostWallId),
       hostAlongX: alongXById.get(e.doorId),
       id: e.doorId,
     }))
     .filter((c) => c.at !== undefined);
 
+  const lifts = cache?.lifts ?? liftSidesAmong(verticals, { rooms, walls, connectors: [...doors, ...openings], voids });
+  if (cache) cache.lifts = lifts;
   let built: NavGrid | null;
   if (cache && cache.grid !== undefined) built = cache.grid;
   else {
@@ -1590,7 +1713,9 @@ export function buildNav(
       roomIndexById,
       tol,
       bodyRadius,
+      entranceStairs,
       viaShaft ? arrivals : [],
+      lifts,
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -1598,7 +1723,7 @@ export function buildNav(
   if (!built) return { kind: "none" };
   // Seeding stamps entrance widths into `clearMm`, the one array touched after the build, so a
   // shared grid is seeded on its own copy of it.
-  const g: NavGrid = cache ? { ...built, clearMm: built.clearMm.slice() } : built;
+  const g = withDeadEnds(cache ? { ...built, clearMm: built.clearMm.slice() } : built, rooms, deadEnds);
 
   // Each room's full free-cell list, row-major (route bottlenecks seed the whole source
   // room so its internal crowding can't cap the route), and the point it is measured to.
@@ -1625,10 +1750,10 @@ export function buildNav(
   const footById = new Map(doors.flatMap((d) => (d._foot ? [[d.id, { ...d._foot, run: d.on?.stair }] as const] : [])));
   const foot0 = viaShaft ? undefined : footById.get(entranceId);
   const entrancePoint = viaShaft
-    ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!)
+    ? shaftPoint(arrivals[0]!)
     : foot0
       ? entryMidpoint(foot0, foot0.edge)
-      : atById.get(entranceId);
+      : atOf(access.edges.find((e) => e.doorId === entranceId));
 
   // Every entrance's inner seed cells, source order: the walk's sources, all at once. An
   // entrance on a lattice line seeds BOTH sides of it (`seedCells`), so one entrance may
@@ -1649,15 +1774,15 @@ export function buildNav(
     ri: number,
     own: (o: VerticalObstacle) => boolean,
   ): number[] => {
-    obstacles ??= verticalObstacles(verticals);
+    obstacles ??= verticalObstacles(verticals, lifts);
     const runs = obstacles.filter((o) => !own(o));
-    const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius);
+    const open = landingProbe(ri, rects, walls, [...doors, ...openings], furniture, voids, runs, bodyRadius, !viaShaft);
     return landingCells(g, f, edges, ri, bodyRadius, open);
   };
   for (const a of viaShaft ? arrivals : []) {
     const ri = roomIndexById.get(a.roomId);
     if (ri === undefined) continue;
-    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a));
+    const ks = seedsOff(a.flight, a.edges, ri, (o) => steppedOff(o, a) || standsOn(o, a));
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
@@ -1675,14 +1800,48 @@ export function buildNav(
     const edge = access.edges.find((e) => e.doorId === id);
     const roomId = edge?.between.find((x) => x !== EXTERIOR_NODE && x !== "");
     const ri = roomId !== undefined ? roomIndexById.get(roomId) : undefined;
-    const at = atById.get(id);
+    const at = atOf(edge);
     if (ri === undefined || at === undefined) continue;
     const foot = footById.get(id);
     let ks = foot && feet.get(foot.run);
+    let clear = edge?.estimatedClearWidth;
     if (!ks) {
       ks = foot
         ? seedsOff(foot, [foot.edge], ri, (o) => o.run === foot.run && sameRect(o.rect, foot))
         : seedCells(g, at, rects[ri]!, ri, tol, bandOf(edge?.hostWallId));
+      // A fixture before the middle of two leaves leaves the rest of them: the walk starts
+      // at the nearest open point of the two, on both sides where they are equally near.
+      const span =
+        ks.length === 0 && edge ? (pairSpan(edge, connectorById) ?? doubleSpan(edge, connectorById)) : undefined;
+      /** The seeds of each point across the leaves, inside the doorway; `floor` seals as a threshold's do. */
+      const across = (width: number, floor: Uint8Array | null): number[][] => {
+        const pts = thresholdPoints(g, at, rects[ri]!, width, tol, alongXById.get(id));
+        const within = inDoorway(g, pts, edge!.nominalWidth);
+        return pts.map((p) => seedCells(g, p, rects[ri]!, ri, tol, bandOf(edge!.hostWallId), floor).filter(within));
+      };
+      if (span !== undefined) {
+        const open = across(span, null);
+        for (let i = 1; i < open.length && ks.length === 0; i += 2)
+          ks = [...new Set(open.slice(i, i + 2).flat())].sort((a, b) => a - b);
+      }
+      // An unequal pair of which furniture leaves only the narrower leaf: the walk starts there, at that
+      // leaf's width.
+      const narrower = edge && (readsLeaves(g) ? narrowerLeaf(edge, connectorById) : undefined);
+      if (narrower) {
+        const open = across(pairSpan(edge, connectorById)!, g.floorEroded ?? null);
+        if (
+          narrower.isLeft(
+            open.flat().map((k) => centreOf(g, k)),
+            bodyRadius,
+          )
+        ) {
+          const before = open.map((o) => o.filter((k) => narrower.isLeft([centreOf(g, k)], bodyRadius)));
+          ks = before.find((o) => o.length > 0)!;
+          clear = narrower.clear;
+          // On the grid as built, which a caller that shares it keeps (`g` is this walk's copy).
+          noteNarrowLeaf(built, id);
+        }
+      }
       if (foot) feet.set(foot.run, ks);
     }
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
@@ -1691,7 +1850,6 @@ export function buildNav(
     for (const k of ks) {
       // A doorway in the outer wall has no exterior cells to carve, so its inner seed
       // reads a degenerate 1-cell width; stamp the connector's own clear width there.
-      const clear = edge?.estimatedClearWidth;
       if (clear !== undefined) g.clearMm[k] = clear;
       sources.push(k);
       sourceIds.push(id);
@@ -1810,7 +1968,7 @@ function labelPointOrbit(poly: readonly Point[]): Point[] {
     // The inverse of a signed permutation is its transpose.
     return { at: { x: a * l.x + c * l.y + cx, y: b * l.x + d * l.y + cy }, width: distToPolygonEdge(l, ring) };
   });
-  const widest = Math.max(...found.map((f) => f.width));
+  const widest = maxOf(found.map((f) => f.width));
   const out: Point[] = [];
   const seen = new Set<string>();
   for (const f of found) {

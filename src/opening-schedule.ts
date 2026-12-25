@@ -76,6 +76,7 @@ import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
 import { DEFAULT_TOL, pointInRoomBox, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
 import { primBBox } from "./label-placement.js";
+import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
@@ -83,6 +84,7 @@ import { fmt2, fmtWidthCm } from "./num-format.js";
 import { chargeSteps, MAX_EVAL_STEPS, tryChargeSteps, withStepMeter } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
+import { maxOf, minOf } from "./many.js";
 
 /** One DOOR & WINDOW SCHEDULE line. Every cell is the string drawn, in English; `sheet-tables.ts`
  *  words `width`, `type` and `hand` for a plan with `sheet text`, as it lays them out. */
@@ -344,7 +346,7 @@ function obstacleBounds(o: Obstacle): { minX: number; minY: number; maxX: number
       xs.push(o.at.x + o.dir.x * u + o.n.x * v);
       ys.push(o.at.y + o.dir.y * u + o.n.y * v);
     }
-  return { minX: Math.min(...xs), minY: Math.min(...ys), maxX: Math.max(...xs), maxY: Math.max(...ys) };
+  return { minX: minOf(xs), minY: minOf(ys), maxX: maxOf(xs), maxY: maxOf(ys) };
 }
 
 /** An opening's obstacle; `floorSide` is the face with floor (`0` for both or neither). */
@@ -366,12 +368,15 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
     else if (kind === "double") reach = h + o.width / 2;
     else if (kind === "barn") {
       reach = h + seg.thickness;
-      // A `slide both` pair parks a leaf of `width/2` past each jamb.
-      if (o.slide === "both") {
-        lo -= o.width / 2;
-        hi += o.width / 2;
-      } else if (o.slide === "right") hi += o.width;
-      else lo -= o.width;
+      // A `slide both` pair parks a leaf of `width/2` past each jamb. A panel is longer than its leaf, and ends
+      // `BARN_LAP` of the opening further out: one end's share of a whole leaf, or both ends' of half a one.
+      const past = (o.slide === "both" ? o.width / 2 : o.width) + BARN_LAP * o.width;
+      if (o.slide !== "right") lo -= past;
+      if (o.slide === "right" || o.slide === "both") hi += past;
+      // Shut, one leaf ends as far past the other jamb, until it has slid that far. A shut pair meets at the centre.
+      const back = o.slide === "both" ? 0 : Math.max(0, BARN_LAP - (o.open ?? 0.5)) * o.width;
+      if (o.slide === "right") lo -= back;
+      else hi += back;
     }
     if (reach > 0) {
       if (face === 1) plus = Math.max(plus, reach);

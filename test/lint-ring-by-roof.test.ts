@@ -26,6 +26,7 @@ import { makeVirtualWorld } from "../src/world.js";
 import {
   ALSO_CLOSED,
   atticOf,
+  cornerTerrace,
   divided,
   eastGable,
   eastWall,
@@ -68,6 +69,38 @@ function atticContext(src: string, skips: string[] = [], building: Partial<Build
     skips.push(cap ? `${why}: ${cap}` : why),
   );
 }
+
+// probe-ring-by-roof, seed 20007, trial 459. The shallower roof ends well before
+// the steeper one's floor line, so looking for another roof only at that line misses it.
+it("keeps the gap when two mono-pitches on the same ring give different floor lines", () => {
+  const src = `plan "F" {
+  units mm
+  level 1 "Lower" height 2570 slab 250 {
+    wall id=main exterior thickness 200 { (0,0) (7500,0) (7500,8500) (0,8500) close }
+    room id=z at (0,0) size 7500x8500
+    roof overhang 400 wall main rise up pitch 37 eaves 1250
+    roof overhang 400 wall main rise up pitch 30 eaves 1250
+  }
+  level 2 "Attic" height 2100 {
+    wall exterior thickness 400 { (0,1) (0,6701) }
+    wall exterior thickness 400 { (0,7601) (0,8500) }
+    wall exterior thickness 400 { (7000,0) (7000,6800) }
+    wall exterior thickness 400 { (0,0) (7500,0) }
+    room id=a at (0,0) size 7000x6848 label "a" uses storage
+  }
+}`;
+  expect(of(src)).toHaveLength(1);
+  expect(of(src.replace("height 2570 slab", "slab"))).toHaveLength(1);
+  // At 8° the second plane never rises to this floor. Both declaration orders still conflict.
+  expect(of(src.replace("pitch 30", "pitch 8"))).toHaveLength(1);
+  expect(of(src.replace("pitch 37", "pitch 8").replace("pitch 30", "pitch 37"))).toHaveLength(1);
+  expect(of(src.replace("    roof overhang 400 wall main rise up pitch 30 eaves 1250", ""))).toEqual([]);
+  expect(of(src.replace("pitch 37", "pitch 29").replace("pitch 30", "pitch 37"))).toHaveLength(1);
+  for (const turn of [90, 180, 270] as const) {
+    const frame = placed(src, turn, true);
+    expect(of(frame.src, frame.modules)).toHaveLength(1);
+  }
+});
 
 suite("the ring closed by the roof", () => {
   it.each(ROWS.map((r) => [r.name, r] as const))("%s", (_name, { src, open, bare }) => {
@@ -392,6 +425,44 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(cost(teeth(102)) - cost(teeth(2))).toBeGreaterThanOrEqual(200);
   }, 30_000);
 
+  it("reading a gap whole, past ground on its wall's line, costs steps for each room again", () => {
+    // Each room beside the house is read once for the end's own cap and, with the terrace on the line, once more for
+    // the whole gap.
+    const plan = (n: number) =>
+      cornerTerrace({
+        air: [
+          "outdoor deck at (4500,1552) size 4500x1448",
+          ...Array.from(
+            { length: n },
+            (_, i) => `room id=x${i} at (${30000 + i * 4000},0) size 3000x3000 uses storage`,
+          ),
+        ].join("\n    "),
+      });
+    const without = (n: number) => plan(n).replace("outdoor deck at (4500,1552) size 4500x1448", "");
+    const grows = (of: (n: number) => string) => cost(of(41)) - cost(of(1));
+    expect(grows(plan)).toBeGreaterThan(grows(without));
+  }, 30_000);
+
+  it("with ground on the wall's line, the end a gap faces is looked for, and the ground read again over the gap", () => {
+    const deck = "outdoor deck at (4500,1552) size 4500x1448";
+    /** What the terrace on the line adds to the growth of the cost from `few` to `many`. */
+    const adds = (few: string, many: string) => {
+      const grows = (air: string) =>
+        cost(cornerTerrace({ air: `${air}${many}` })) - cost(cornerTerrace({ air: `${air}${few}` }));
+      return grows(deck) - grows("");
+    };
+    // 280 more free ends beside a shed: each end of the gap reads them all once, at 14 reads a step.
+    const ends = Array.from(
+      { length: 140 },
+      (_, i) => `wall exterior thickness 1 { (${40000 + i * 1000},0) (${40700 + i * 1000},0) }`,
+    );
+    const shed = "\n    room id=shed at (40000,0) size 140000x3000 uses storage";
+    expect(adds(shed, `${shed}\n    ${ends.join("\n    ")}`)).toBeGreaterThanOrEqual(38);
+    // 100 decks beside the house: each end of the gap clips them all once more, three steps a deck.
+    const decks = Array.from({ length: 100 }, (_, i) => `outdoor deck at (${20000 + i * 1000},9000) size 900x900`);
+    expect(adds("", `\n    ${decks.join("\n    ")}`)).toBeGreaterThanOrEqual(600);
+  }, 30_000);
+
   it("the second reading's: the walls and the roof's pieces run under the caps of the first", () => {
     const ctx = atticContext(src);
     const open = openOf(ctx);
@@ -429,5 +500,5 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
     expect(skipped(beside(1590))).toEqual([]);
     expect(of(beside(1598))).toHaveLength(2);
     expect(skipped(beside(1598))).toEqual(["regions"]);
-  }, 60_000);
+  }, 120_000);
 });

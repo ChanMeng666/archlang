@@ -8,8 +8,9 @@
 
 import type { UseKind } from "./ast.js";
 import type { RFurniture } from "./ir.js";
-import { canonicalFixture, drawnFittings, symbolFrame } from "./elements/fixtures-glyphs.js";
-import { defaultFootprint, fixtureSpec, zoneFixtureCategories } from "./fixtures-catalog.js";
+import { canonicalFixture, drawnFittings, symbolFrame } from "./elements/fixture-families.js";
+import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
+import { zoneFixtureCategories } from "./fixtures-catalog-facts.js";
 
 /** How a piece is placed. */
 export type FurnishPlacement =

@@ -9,21 +9,14 @@
  * which reads `analyze.ts`: the element modules cannot import that without a cycle.
  */
 
-import { treadCount } from "./elements/vertical-glyphs.js";
-import type { BBox } from "./geometry/rect.js";
-import type { RStair, RStairPiece } from "./ir.js";
-import { flightRun, flightsOf, isBlockStair, pastLanding, winderTreads } from "./vertical.js";
+import { runFrame } from "./elements/vertical-glyphs.js";
+import type { RStair } from "./ir.js";
+import { flightsOf, isBlockStair, pastLanding, verticalRect, winderTreads } from "./vertical.js";
 
 /** The tread divisions each flight of `v` draws, in climbing order: the glyph's own count
- *  ({@link treadCount} of the flight's run), which the 3D preview builds its treads on. */
-export const drawnTreads = (v: RStair): number[] => flightsOf(v).map((f) => treadCount(flightRun(f)));
-
-export const rectOfPiece = (p: Pick<RStairPiece, "at" | "size">): BBox => ({
-  x: p.at.x,
-  y: p.at.y,
-  w: p.size.w,
-  h: p.size.h,
-});
+ *  ({@link runFrame}: its written `risers` less one, else from its run), which the 3D preview builds
+ *  its treads on. */
+export const drawnTreads = (v: RStair): number[] => flightsOf(v).map((f) => runFrame(f, 0).treads);
 
 /** Per landing of `v` in climbing order, the risers drawn across it beyond the one step a level
  *  landing is: one per line {@link winderTreads} draws across it, as the plan's glyph draws them (a
@@ -34,7 +27,7 @@ export function landingRisers(v: RStair): number[] {
   if (!isBlockStair(v)) return [];
   const flights = flightsOf(v);
   return v.landings.map(
-    (l, i) => winderTreads(l, rectOfPiece(flights[i]!), pastLanding(v, i)).length + (l.exit === undefined ? 0 : 1),
+    (l, i) => winderTreads(l, verticalRect(flights[i]!), pastLanding(v, i)).length + (l.exit === undefined ? 0 : 1),
   );
 }
 

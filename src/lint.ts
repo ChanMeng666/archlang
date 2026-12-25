@@ -22,18 +22,28 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./ana
 import type { PlanNode } from "./ast.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "./ir.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { type BuildingContext, buildLintContext, type LintLayer, type LintStage } from "./lint/context.js";
+import {
+  type BuildingContext,
+  buildLintContext,
+  type LintCategory,
+  type LintLayer,
+  type LintStage,
+} from "./lint/context.js";
 import { foldCoverage, type LintCoverage, type LintUnclassifiedRoom, type SkipNote } from "./lint/coverage.js";
 import { ONCE_PER_PLACEMENT_CODES } from "./lint/rules/dims.js";
+import { unfitForAll } from "./lint/fix-for-all.js";
+import { additionalSwingFindings, agreedOnEveryStorey } from "./lint/rules/doors.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { carryOverprint } from "./lint/overprint-ref.js";
 import { carryRule, stampRuleProfile } from "./lint/rule-ref.js";
 import { LINT_PROFILES, type LintOptions, type LintRuleset, resolveRuleset } from "./lint/ruleset.js";
-import { validateRuleset } from "./lint/ruleset-values.js";
+import { validateProfile, validateRuleset } from "./lint/ruleset-values.js";
 import { roofsAbove } from "./lint/roofs-above.js";
 import { buildingContexts as contextsOf, lintStoreys } from "./lint/storeys.js";
 import { type LintWork, newLintWork } from "./lint/work.js";
+import { OPEN_RUN_CODES } from "./lint/open-run-codes.js";
 import { pure } from "./pure.js";
+import { pushAll } from "./many.js";
 
 export {
   ADVISORY_CODE_PROFILES,
@@ -43,7 +53,16 @@ export {
   type LintOptions,
   type LintRuleset,
 } from "./lint/ruleset.js";
-export type { BuildingContext, DiagnosticSite, LintContext, LintLayer, LintRule, LintStage } from "./lint/context.js";
+export type {
+  BuildingContext,
+  DiagnosticSite,
+  LintCategory,
+  LintContext,
+  LintLayer,
+  LintRule,
+  LintStage,
+} from "./lint/context.js";
+export { LINT_CATEGORIES, LINT_CATEGORY_MEANINGS } from "./lint/context.js";
 
 /** The per-storey contexts `lint()`'s rules read, with the reader of the roofs of the storeys below. */
 export const buildingContexts = (levels: readonly ResolvedLevel[], tolMm: number): Map<number, BuildingContext> =>
@@ -74,6 +93,23 @@ export const LINT_CODE_STAGES: Readonly<Record<string, LintStage>> = /* @__PURE_
     ),
   ),
 );
+/**
+ * Each lint code's {@link LintCategory} (ruling RM-D60, card AF11), read off the rule that declares
+ * it: its one category, or its entry for that code. Built once from `LINT_RULES`, in rule order;
+ * frozen. `lint()` never reads it and no diagnostic carries it; `explain` does.
+ */
+export const LINT_CODE_CATEGORIES: Readonly<Record<string, LintCategory>> = /* @__PURE__ */ pure(() =>
+  Object.freeze(
+    Object.fromEntries(
+      LINT_RULES.flatMap((r) =>
+        r.codes.flatMap((c) => {
+          const k = typeof r.category === "string" ? r.category : r.category[c];
+          return k === undefined ? [] : [[c, k] as const];
+        }),
+      ),
+    ),
+  ),
+);
 export type {
   LintCoverage,
   LintCoverageFamily,
@@ -88,7 +124,9 @@ export { LINT_RULES } from "./lint/rules/index.js";
 /**
  * Lint ArchLang `source` and return architectural-soundness warnings. Returns `[]`
  * when the plan has fatal errors (resolution failed — there is nothing sound to
- * check; compile/validate surfaces those). Never throws.
+ * check; compile/validate surfaces those). A `profile` that is no built-in one, or a `ruleset`
+ * number no rule can use, is refused as its own error with no rule run (`E_UNKNOWN_PROFILE`,
+ * `E_RULESET_VALUE`). Never throws.
  *
  * **Multi-storey** (`level <n> { … }`): every storey is a building in its own right —
  * each needs its own reachable rooms and its own windows — so the rules run per level and
@@ -109,7 +147,8 @@ export function lint(source: string, opts: LintOptions = {}): Diagnostic[] {
  * families ran, which skipped and why, and the rooms with no classified use. One run of the
  * rules produces both. `diagnostics` is exactly what `lint()` returns, element for element;
  * the report sits beside it and never inside it, so nothing that reads diagnostics can see a
- * difference. `coverage` is `null` when the plan does not resolve (nothing ran). `layers` is
+ * difference. `coverage` is `null` when nothing ran: the plan does not resolve, or the
+ * `profile` or `ruleset` is refused ({@link lint}). `layers` is
  * {@link LINT_CODE_LAYERS}, each code's soundness layer (ADR 0032), beside the diagnostics and
  * never inside them: `taste()` reads it to cap on validity warnings only. Pure.
  */
@@ -141,11 +180,13 @@ function lintRun(
   work: LintWork,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   // Ruleset cascade: defaults → named profile → explicit per-call overrides.
-  const profileRules = opts.profile ? (LINT_PROFILES[opts.profile] ?? {}) : {};
+  // A misspelt profile is refused, never run as the defaults (`E_UNKNOWN_PROFILE`).
+  const unknown = validateProfile(opts.profile);
+  const profileRules = opts.profile && unknown.length === 0 ? LINT_PROFILES[opts.profile] : {};
   const rules: LintRuleset = resolveRuleset(profileRules, opts.ruleset);
   // A non-finite or out-of-range number would reach the rules and their grids: refuse the
   // ruleset before the plan is resolved, so no rule ever reads one (`E_RULESET_VALUE`).
-  const bad = validateRuleset(rules);
+  const bad = [...unknown, ...validateRuleset(rules)];
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
   const { ir, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics: [], coverage: null, layers: LINT_CODE_LAYERS };
@@ -199,7 +240,7 @@ function lintResolved(
   const storeys = lintStoreys(ir, levels, rules.tolMm, { plan, roofs: roofsAbove });
   if (levels.length > 0) {
     const out = storeys.flatMap((st) => {
-      unclassified.push(...unclassifiedRooms(st.ir, st.level));
+      pushAll(unclassified, unclassifiedRooms(st.ir, st.level));
       return lintStorey(st.ir, rules, st.building, notes, work, st.level, runtime).map((d) =>
         carry(d, { ...d, level: st.level }),
       );
@@ -210,7 +251,7 @@ function lintResolved(
       layers: LINT_CODE_LAYERS,
     };
   }
-  unclassified.push(...unclassifiedRooms(ir));
+  pushAll(unclassified, unclassifiedRooms(ir));
   return {
     diagnostics: reconcileSharedFixes(lintStorey(ir, rules, storeys[0]!.building, notes, work, undefined, runtime), [
       { ir },
@@ -220,7 +261,8 @@ function lintResolved(
   };
 }
 
-/** {@link lintWithCoverage}'s report alone; `null` when the plan does not resolve. */
+/** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
+ *  the `profile` or `ruleset` is refused, which {@link lintWithCoverage}'s diagnostics say. */
 export function lintCoverage(source: string, opts: LintOptions = {}): LintCoverage | null {
   return lintWithCoverage(source, opts).coverage;
 }
@@ -244,31 +286,35 @@ export interface LintedStorey {
 const statementKey = (file: string | undefined, span: Span): string => `${file ?? ""}:${span.start}:${span.end}`;
 
 /**
- * Reconcile the fixes on diagnostics whose statement is SHARED by several `place`d
- * instances — one component placed twice is one source span behind two resolved elements,
- * and a fix edits that one span for all of them.
+ * Reconcile the fixes on diagnostics whose statement draws SEVERAL elements: a loop's body, a
+ * component `place`d or called twice, one two storeys use. One source span is then behind all of
+ * them, and a fix edits that one span for all of them.
  *
  * Each rule mints its fix per element, pulled back into the element's own frame
- * ({@link import("./lint/context.js").LintContext.frameOf}). For a statement drawn by
- * elements of two or more placements (a `place`d instance on a given storey), a fix
+ * ({@link import("./lint/context.js").LintContext.frameOf}). A fix on such a statement
  * survives only when EVERY raiser the statement has raised the same code and every one of
  * them carries the same edits. A raiser is an element for a rule that reports per element,
- * and a placement for one that reports once per statement per placement
- * ({@link ONCE_PER_PLACEMENT_CODES}). When they agree ONE copy is kept, on the first diagnostic, so
- * `arch fix` applies and reports it once. Otherwise the fixes are stripped from the whole
- * group — the diagnostics stay, each with a hint naming how many instances share the
+ * and a placement (a `place`d instance on a given storey) for one that reports once per
+ * statement per placement ({@link ONCE_PER_PLACEMENT_CODES}); such a rule answers itself for the
+ * several elements of one placement. Otherwise the fixes are stripped from the whole
+ * group — the diagnostics stay, each with a hint naming how many elements share the
  * statement — because no single rewrite of the shared source is right for all of them,
- * and a wrong one would silently move a placement nobody asked to move (ADR 0005: decline,
+ * and a wrong one would silently change an element nobody asked to change (ADR 0005: decline,
  * never guess; `repair.ts` refuses a multi-resolved statement for the same reason).
  *
- * Deliberately NOT reconciled: a statement no `place`d instance draws (a root `for`, a
- * root statement shared into every storey) or drawn by one placement only — those keep
- * the behaviour they had. So a plan with no shared placed statement comes out of here
- * unchanged, element for element, in the same order.
+ * When they agree, ONE copy is kept, on the first diagnostic: `applyFixes` writes a second copy of
+ * an insertion again (`rotate 180 rotate 180`), and the plan it leaves does not compile.
+ *
+ * The agreement is about the edit, not about the elements after it: a rule whose proof reads the
+ * OTHER elements where they stand files {@link unfitForAll} when the edit does not suit them all,
+ * and the fix is dropped with that reason.
+ *
+ * A statement that draws one element comes out of here unchanged, and so does its order.
  */
 export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly LintedStorey[]): Diagnostic[] {
   interface Drawn {
-    ids: string[];
+    ids: { id: string; level?: number | undefined }[];
+    levels: Set<number | undefined>;
     placements: Set<string>;
     placed: boolean;
   }
@@ -277,9 +323,10 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     for (const e of ir.elements) {
       if (!e.span) continue;
       const k = statementKey(e._file, e.span);
-      const s = drawn.get(k) ?? { ids: [], placements: new Set<string>(), placed: false };
+      const s = drawn.get(k) ?? { ids: [], levels: new Set(), placements: new Set<string>(), placed: false };
       drawn.set(k, s);
-      s.ids.push(e.id);
+      s.ids.push({ id: e.id, level });
+      s.levels.add(level);
       s.placements.add(`${level ?? ""}:${e._instance ?? ""}`);
       if (e._instance !== undefined) s.placed = true;
     }
@@ -288,9 +335,11 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
   // Diagnostics of one code on one shared statement, in output order.
   const groups = new Map<string, number[]>();
   diags.forEach((d, i) => {
-    if (!d.span || d.code === undefined) return;
+    // The column report already represents this door, including the proof against both causes.
+    // Its additional pair warning stays in the output without a second vote on the shared edit.
+    if (!d.span || d.code === undefined || additionalSwingFindings.has(d)) return;
     const s = drawn.get(statementKey(d.file, d.span));
-    if (!s?.placed || s.placements.size < 2) return;
+    if (!s || s.ids.length < 2) return;
     const k = `${d.code}|${statementKey(d.file, d.span)}`;
     const g = groups.get(k);
     if (g) g.push(i);
@@ -300,32 +349,69 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
   const out = diags.slice();
   for (const idx of groups.values()) {
     const first = diags[idx[0]!]!;
+    const agreed = idx.map((i) => agreedOnEveryStorey.get(diags[i]!));
+    if (agreed.some((a) => a !== undefined)) {
+      // Each storey checked its own doors: the edit is right for all of them where every door it draws has
+      // the finding, and each was found clean with this very edit. Else the findings stay as they are.
+      const edits = JSON.stringify(agreed[0]?.fixes.map((f) => f.edits));
+      const all =
+        idx.length === drawn.get(statementKey(first.file, first.span!))!.ids.length &&
+        agreed.every((a) => a !== undefined && JSON.stringify(a.fixes.map((f) => f.edits)) === edits);
+      if (all)
+        idx.forEach((i, n) => {
+          const d = diags[i]!;
+          const a = agreed[n]!;
+          // The first finding carries the edit, in the file its statement is in.
+          out[i] = carry(
+            d,
+            n === 0
+              ? { ...d, ...a, fixes: a.fixes.map((f) => (d.file === undefined ? f : { ...f, file: d.file })) }
+              : { ...d, hints: a.hints },
+          );
+        });
+      continue;
+    }
     if (!idx.some((i) => diags[i]!.fixes?.length)) continue; // no fix to reconcile
     const s = drawn.get(statementKey(first.file, first.span!))!;
     const editsOf = (d: Diagnostic): string =>
       JSON.stringify((d.fixes ?? []).map((f) => [f.applicability, f.fixId ?? null, f.file ?? null, f.edits]));
-    // Each raiser raises a code at most once, so equal counts mean every raiser raised it.
+    const placed = s.placed && s.placements.size > 1;
+    // One primary report per raiser, so equal counts mean every raiser raised the code.
     const perPlacement = ONCE_PER_PLACEMENT_CODES.has(first.code!);
     const raisers = perPlacement ? s.placements.size : s.ids.length;
     const allRaise = idx.length === raisers;
     const withFix = idx.filter((i) => diags[i]!.fixes?.length).length;
-    const agree = withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === editsOf(first));
-    if (allRaise && agree) {
+    const edits = editsOf(first);
+    const agree = withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === edits);
+    const unfit = idx.map((i) => unfitForAll.get(diags[i]!)).find((w) => w !== undefined);
+    if (allRaise && agree && unfit === undefined) {
       for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
       continue;
     }
+    const unit = perPlacement ? (placed ? "placed instances" : "storeys it is drawn on") : "elements it draws";
     const why = !allRaise
-      ? `only ${idx.length} of the ${raisers} ${perPlacement ? "placed instances" : "elements it draws"} raise ${first.code}`
+      ? `only ${idx.length} of the ${raisers} ${unit} ${idx.length === 1 ? "raises" : "raise"} ${first.code}`
       : withFix < idx.length
         ? `a fix could be derived for only ${withFix} of them`
-        : "they need different edits";
-    const hint = `This statement is shared by ${s.placements.size} placed instances (${s.ids.join(", ")}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`;
+        : agree
+          ? unfit!
+          : "they are not offered the same fix";
+    const names = someOf(s.ids.map(({ id, level }) => (s.levels.size > 1 ? `${id} on level ${level}` : id)));
+    const hint = placed
+      ? `This statement is shared by ${s.placements.size} placed instances (${names}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`
+      : `This statement draws ${s.ids.length} elements (${names}), and ${why}, so no fix is offered: one edit to it cannot be right for all of them. Edit it by hand, or give the elements their own statements.`;
     for (const i of idx) {
       const d = withoutFixes(diags[i]!);
       out[i] = carry(diags[i]!, { ...d, hints: [...(d.hints ?? []), hint] });
     }
   }
   return out;
+}
+
+/** The distinct `ids`, the first four by name: a loop can draw thousands. */
+function someOf(ids: readonly string[]): string {
+  const all = [...new Set(ids)];
+  return all.length > 5 ? `${all.slice(0, 4).join(", ")} and ${all.length - 4} more` : all.join(", ");
 }
 
 /** A copy of `d` without its `fixes` key (the key is left out, never set `undefined`). */
@@ -365,9 +451,22 @@ function lintOne(
     runtime,
   );
   const out: Diagnostic[] = [];
+  const unread = ctx.openRunsStop;
   for (const rule of LINT_RULES) {
     current = rule;
-    for (const d of rule.check(ctx)) out.push(withFixProvenance(d));
+    const held = unread ? rule.codes.filter((c) => OPEN_RUN_CODES.has(c)) : [];
+    const all = held.length === rule.codes.length;
+    if (held.length > 0)
+      notes.push({
+        rule: rule.name,
+        family: rule.family,
+        reason: unread === "plan-budget" ? unread : "open-run-budget",
+        ...(level !== undefined ? { level } : {}),
+        ...(all ? {} : { codes: held }),
+      });
+    if (all) continue;
+    for (const d of rule.check(ctx))
+      if (held.length === 0 || !held.includes(d.code ?? "")) out.push(withFixProvenance(d));
   }
   return out;
 }
@@ -389,8 +488,14 @@ function withFixProvenance(d: Diagnostic): Diagnostic {
   return carry(d, { ...d, fixes: d.fixes.map((f) => ({ ...f, file: d.file })) });
 }
 
-/** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b)
- *  and its overprint detail (AL6). Returns `to`. */
+/** `to`, a copy of `from`, carrying what is kept beside `from`: its ruleset reference (RM1.6b),
+ *  its overprint detail (AL6), whether it is a second swing report and why its fix suits one element only, and what it says
+ *  once every storey agrees. Returns `to`. */
 function carry<D extends Diagnostic>(from: Diagnostic, to: D): D {
+  if (additionalSwingFindings.has(from)) additionalSwingFindings.add(to);
+  const unfit = unfitForAll.get(from);
+  if (unfit !== undefined) unfitForAll.set(to, unfit);
+  const agreed = agreedOnEveryStorey.get(from);
+  if (agreed) agreedOnEveryStorey.set(to, agreed);
   return carryOverprint(from, carryRule(from, to));
 }

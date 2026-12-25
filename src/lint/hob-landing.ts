@@ -7,8 +7,9 @@
  * rectangle is its shape; a wall is its straight body.
  */
 
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { type ClearWorld, clearStrips, measureStrip, type Strip } from "../furniture-relation.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { type ClearWorld, clearStrips, type Strip } from "../furniture-relation.js";
+import { measureStrip } from "../furniture-strips.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RFurniture } from "../ir.js";
 import { type HobWorldSource, wcWorld } from "./clearance-measure.js";
@@ -46,16 +47,19 @@ const ABUT_EPS_MM = VERTEX_EPS;
  * rectangle, so its rectangle is its shape. The wall is read `depth` deep (the longer landing
  * figure), against the straight wall bodies with their doorways and openings cut out
  * ({@link wcWorld}'s). Sorting the spans is the only work beyond one pass over `counters` per
- * side; no other piece is read.
+ * side; no other piece is read. `pay` is asked for it all before it is done.
  */
 export function hobLandings(
   src: HobWorldSource,
   f: RFurniture,
   counters: readonly RFurniture[],
   depth: number,
+  pay?: (steps: number) => void,
 ): [HobLandingSide, HobLandingSide] {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
-  const walls: ClearWorld = wcWorld([], src);
+  const walls: ClearWorld = wcWorld([], src, pay);
+  // Both sides: one pass over the counters and the sort of their spans, then the walls.
+  pay?.(2 * (counters.length * (1 + Math.ceil(Math.log2(counters.length + 1))) + walls.segments.length));
   const one = (s: Strip): HobLandingSide => {
     const alongX = s.u.x !== 0;
     const sign = alongX ? s.u.x : s.u.y;

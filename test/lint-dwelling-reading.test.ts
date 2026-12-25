@@ -225,10 +225,10 @@ describe("the non-dwelling reason", () => {
     // `curved-wc-wall` and PS2.11e `no-storey-height`, `curved-landing-wall` and `stair-budget`, PS2.70 `no-vehicle-door`,
     // PS2.74 `wide-wc-pan`, H10 `outdoor-budget`, RM1.3b `net-area-cap` and `net-area-budget`, ARC3 `enclosure-pieces`,
     // SR7.74g `chain-line-budget`, RM9.76 `no-roof-plane`, `roof-junction`, `curved-opening-host` and `slope-budget`,
-    // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`,
+    // RM9.199 `curved-room-under-roof`, `overlapping-roofs` and `roof-line-budget`, RM9.298 `stair-roof-unclear`, RM9.534 `door-void-budget`,
     // RM9.355 `roof-outline`.
-    // The roof pair comparison adds roof-conflict-budget, RM9.438 `curved-front-wall`, RM9.377 `unsized-column` and `front-budget`, RM9.470 `furniture-budget`, RM9.151 `plan-budget`, RM9.480 `landing-door`.
-    expect(reasons.slice(-31)).toEqual([
+    // The roof pair comparison adds roof-conflict-budget, RM9.438 `curved-front-wall`, RM9.377 `unsized-column` and `front-budget`, RM9.470 `furniture-budget`, RM9.151 `plan-budget`, RM9.480 `landing-door`, RM9.469 `column-budget`, RM9.290 `roof-not-carried`, RM9.572 `stair-roof-height`, RM9.543 `open-run-budget` and `way-around-budget`.
+    expect(reasons.slice(-37)).toEqual([
       "non-dwelling",
       "annotation-budget",
       "no-bed",
@@ -252,6 +252,7 @@ describe("the non-dwelling reason", () => {
       "overlapping-roofs",
       "roof-line-budget",
       "stair-roof-unclear",
+      "door-void-budget",
       "roof-outline",
       "roof-conflict-budget",
       "curved-front-wall",
@@ -260,6 +261,11 @@ describe("the non-dwelling reason", () => {
       "furniture-budget",
       "plan-budget",
       "landing-door",
+      "column-budget",
+      "roof-not-carried",
+      "stair-roof-height",
+      "open-run-budget",
+      "way-around-budget",
     ]);
     expect(reasons).toContain("no-dwelling"); // PS2.14's reserved reason, still distinct
     expect(SKIP_WHY["non-dwelling"]).toBe("the plan reads as non-residential");

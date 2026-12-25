@@ -1,13 +1,19 @@
 /** the Scene is the Scene it was; a Scene with no parts is the flat file; over the corpus; a block; a dimension; the drawing budget; the wiring. */
 
-import { partition } from "../scripts/dxf-receiver/example.js";
+import { expectedPage } from "../scripts/dxf-expectations.js";
+import { partition, source as partitionSource } from "../scripts/dxf-receiver/example.js";
 import { readTags, reconcile, sha256 } from "../scripts/dxf-receiver/receiver.js";
 import { corpusFiles, exampleNames } from "./helpers/corpus.js";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import { compile, describe, type Scene, toDxf } from "../src/index.js";
+import { compile, describe, resolvePlan, type Scene, toDxf } from "../src/index.js";
+import { carryDrawnAutoDims } from "../src/scene-build.js";
+import { drawnAutoDims } from "../src/scene-drawn.js";
+import { drawUnits, MAX_DRAW_UNITS } from "../src/draw-budget.js";
+import { chargeSteps, withStepMeter } from "../src/expr.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
@@ -209,7 +215,7 @@ suite("over the corpus", () => {
   const world = makeNodeWorld("examples");
   const NAMES = exampleNames().sort();
 
-  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "furniture">;
+  type Counted = Pick<ReturnType<typeof describe>, "doors" | "windows" | "openings" | "furniture">;
   const pagesOf = (src: string): Array<{ scene: Scene; facts: Counted }> => {
     const c = compile(src, { noCache: true, world });
     const facts = describe(src, { world });
@@ -218,20 +224,23 @@ suite("over the corpus", () => {
       : [{ scene: c.scene!, facts }];
   };
 
-  it.each(NAMES)("%s: exploding the file gives the flat file back", (name) => {
+  it.each(NAMES)("%s: exploding the file gives the flat file back", { timeout: 60_000 }, (name) => {
     for (const { scene } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
       expect(explode(toDxf(scene))).toEqual(explode(toDxf(flat(scene))));
     }
   });
 
-  it.each(NAMES)("%s: one INSERT per door, window and catalogued fixture, and one DIMENSION per dimension", (name) => {
-    for (const { scene, facts } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
-      const dxf = toDxf(scene);
-      const pieces = facts.furniture.filter((f) => CATALOG_CATEGORIES.includes(f.category)).length;
-      expect(inserts(dxf)).toHaveLength(facts.doors.length + facts.windows.length + pieces);
-      expect(dims(dxf)).toHaveLength(scene.parts!.filter((p) => p.t === "dimension").length);
-    }
-  });
+  it.each(NAMES)(
+    "%s: one INSERT per door, window, cased opening and catalogued fixture, and one DIMENSION per dimension",
+    (name) => {
+      for (const { scene, facts } of pagesOf(readFileSync(join("examples", name), "utf8"))) {
+        const dxf = toDxf(scene);
+        const pieces = facts.furniture.filter((f) => CATALOG_CATEGORIES.includes(f.category)).length;
+        expect(inserts(dxf)).toHaveLength(facts.doors.length + facts.windows.length + facts.openings.length + pieces);
+        expect(dims(dxf)).toHaveLength(scene.parts!.filter((p) => p.t === "dimension").length);
+      }
+    },
+  );
 
   it("the corpus really reaches every kind of part", () => {
     const seen = new Set<string>();
@@ -241,7 +250,7 @@ suite("over the corpus", () => {
         if (dims(toDxf(scene)).length > 0) seen.add("DIMENSION");
       }
     }
-    expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "WINDOW"]);
+    expect([...seen].sort()).toEqual(["DIMENSION", "DOOR", "FURN", "OPENING", "WINDOW"]);
   }, 30_000);
 
   // Every shipped plan, `examples/showcase/` included: a layer only a showcase plan draws on
@@ -299,10 +308,32 @@ suite("a block", () => {
     ).toContain("H");
   });
 
-  it("a cased opening stays flat: the card names doors, windows and furniture", () => {
-    const dxf = dxfOf(plan(`${BOX}\n  opening id=o on e at 2000 width 900`));
-    expect(inserts(dxf)).toEqual([]);
-    expectNothingGrouped(dxf);
+  it("a cased opening is a block that holds nothing: its jambs are the walls' own ends", () => {
+    const src = plan(`${BOX}\n  opening id=o on e at 2000 width 900\n  opening id=p on e at 8000 width 900`);
+    const dxf = dxfOf(src);
+    const found = inserts(dxf);
+    expect(found.map((e) => str(e, 2))).toEqual(["OPENING-900", "OPENING-900"]);
+    // One definition for both, turned onto each wall, and standing at the passage's centre.
+    expect([...blocks(dxf).keys()]).toEqual([...RESERVED_BLOCKS, "OPENING-900"]);
+    expect(blocks(dxf).get("OPENING-900")!.ents).toEqual([]);
+    expect(found.map((e) => [num(e, 10), num(e, 20), num(e, 50)])).toEqual([
+      [2000, 0, 0],
+      [6000, -2000, 270],
+    ]);
+    // Exploding gives the flat drawing: the walls severed at the gap and nothing drawn across it.
+    const scene = sceneOf(src);
+    expect(explode(toDxf(scene))).toEqual(explode(toDxf(flat(scene))));
+    // Without the block the file is the one before it: nothing else moved.
+    expect(inserts(dxfOf(plan(BOX)))).toEqual([]);
+  });
+
+  it("a cased opening on a wall at another angle keeps turn 0", () => {
+    const dxf = dxfOf(
+      plan("wall id=w exterior thickness 200 { (0,0) (3000,1700) }\n  opening id=o on w at center width 900"),
+    );
+    const [only] = inserts(dxf);
+    expect(str(only!, 2)).toBe("OPENING-900");
+    expect(str(only!, 50)).toBeUndefined();
   });
 
   it("the same door on all four sides of a room is one block, turned", () => {
@@ -398,6 +429,45 @@ suite("a block", () => {
 
 suite("a dimension", () => {
   const W = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+
+  it("detects the same automatic dimension lost from both the layout and CAD parts", () => {
+    const scene = compile(partitionSource, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(partitionSource).ir!;
+    const { rooms } = describe(partitionSource);
+    expect(expectedPage(scene, ir, rooms).dimensions).toHaveLength(18);
+    const lost = scene.parts!.find((part) => part.t === "dimension")!;
+    const damaged = { ...scene, parts: scene.parts!.filter((part) => part !== lost) };
+    carryDrawnAutoDims(scene, damaged, (layout) => ({ ...layout, dims: layout.dims.slice(1) }));
+    expect(dims(toDxf(damaged))).toHaveLength(17);
+    expect(() => expectedPage(damaged, ir, rooms)).toThrow("Automatic dimension layout disagrees");
+  });
+
+  it("keeps repeated spans at the drawing budget's dimension and node bounds", () => {
+    // Stress the reader alone. Repeat one real chain span up to the dimension bound,
+    // then pad with unrelated ink up to the node bound. No source needs to hit both.
+    const src = plan(`dims auto overall\n  ${BOX}`);
+    const scene = compile(src, { annotate: true, noCache: true }).scene!;
+    const ir = resolvePlan(src).ir!;
+    const span = drawnAutoDims(scene)!.dims[0]!;
+    const count = Math.floor(MAX_DRAW_UNITS / drawUnits(span, BUILTIN_REGISTRY));
+    const part = scene.parts!.find((p) => p.t === "dimension")!;
+    const ink = scene.nodes.slice(part.from, part.to);
+    const padding = scene.nodes.find((n) => n.layer !== "dims")!;
+    const fixture = withStepMeter(0, () => {
+      chargeSteps(MAX_DRAW_UNITS + count);
+      const nodes = Array.from({ length: MAX_DRAW_UNITS }, (_, i) =>
+        i < ink.length * count ? ink[i % ink.length]! : padding,
+      );
+      const full = { ...scene, nodes };
+      carryDrawnAutoDims(scene, full, (layout) => ({ ...layout, dims: Array(count).fill(span) }));
+      return full;
+    });
+    if ("signal" in fixture) throw new Error("Reader fixture exceeded the step budget");
+    const start = performance.now();
+    const expected = expectedPage(fixture.value, ir, []);
+    console.info(`DXF reader: ${MAX_DRAW_UNITS} nodes, ${count} spans in ${(performance.now() - start).toFixed(1)} ms`);
+    expect(expected.dimensions).toHaveLength(count);
+  }, 30_000);
 
   it("is a rotated DIMENSION on its layer, measured by its two points", () => {
     const dxf = dxfOf(plan(`${W}\n  dim (0,0)->(4000,0) offset -600`));

@@ -8,10 +8,14 @@
  *  - {@link MAX_JOINERY_WORK}: the wall joinery's classification (`src/geometry/joinery-classify.ts`),
  *    in units of one read: each edge a winding test walks an eighth of one, each edge group read forty,
  *    and each edge indexed forty, or one per index cell its box fills where that is more (card RM9.128).
+ *    An opening's cut is charged the cells its box fills in the cuts' own index past forty for each
+ *    edge of its loop, which is what those edges are charged as groups (card RM9.135).
  *    Weighted so a unit takes about the same time (70 to 100 ns measured) on a long wall wound edge by
  *    edge, on walls piled over one another and on an ordinary building alike. Where a loop is left open,
- *    `settle` (`src/geometry/joinery-settle.ts`) adds one per edge, one per vertex it walks onto and per
- *    edge out of it, and an eighth of one per vertex waiting, up to `SETTLE_WORK`.
+ *    `settle` (`src/geometry/joinery-settle.ts`) pays for edges, ordering the keys, walking each cluster
+ *    and ordering its ends. Each search pays for its initial ends, every waiting vertex on each scan
+ *    and each outgoing link read. It reserves the path and one second pass over the edges before
+ *    changing them. All repairs in the join share `SETTLE_WORK`.
  *    `CompileWork` keeps the unweighted `joineryClassifyReads` and `joineryWindingReads`.
  *  - {@link MAX_TAG_TESTS}: the opening tags the drawing places (`openingTagFrames`,
  *    `src/opening-schedule.ts`), each obstacle cell filled and each obstacle a tag's place is tested
@@ -43,9 +47,10 @@
  * the 2,000 overlapping walls of `test/rectilinear-sides.test.ts` at 10,128,967, under the cap too) and
  * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`) and 337,396 units of the
  * split (the same 300 off-wall openings; the static plans written in the test files are read too). The
- * room-label relocation's largest storey counts 14,700,184 reads (a living room 1.2 km long with 200
- * bedrooms under it, `comb(200)` in `test/drawing-meter.test.ts`) and its largest whole plan, the
- * 24-storey tower, 74,211,188; left out, as hostile plans built to stop that cap, the crowds of small
+ * room-label relocation's largest storey, a living room 1.2 km long with 200 bedrooms under it (`comb(200)`
+ * in `test/drawing-meter.test.ts`), counted 14,700,184 reads when its cap was set and counts 14,561,282 since
+ * the grid's columns are charged and a label's own place is read once (card RM9.183); its largest whole plan,
+ * the 24-storey tower, 74,211,188 and 73,088,840. Left out, as hostile plans built to stop that cap, the crowds of small
  * rooms with long labels the same file builds (`crowd(40, 50)` and its stores, the card's input, at
  * about 470,000,000; `crowd(30, 40)` and its stores at 172,311,590). What
  * `test/drawing-meter.test.ts` re-reads to pin the margins is narrower: the corpus `.arch` files, the
@@ -115,7 +120,7 @@ export const MAX_JOINERY_SPLIT_WORK_TOTAL = 3_374_000;
  * `RING_READS_PER_STEP` a step, the rate its charges are calibrated to (about 1.5 s on one machine).
  * By the rule the other caps keep, ten times the corpus's largest storey, rounded up to thousands: a
  * living room 1.2 km long with 200 bedrooms under it (`comb(200)`, `test/drawing-meter.test.ts`),
- * 14,700,184 reads when measured. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
+ * 14,700,184 reads when the cap was set. Past it `lint()`'s own drawing stops, and `compile()`'s relocation
  * stops and draws on ({@link meterDraw}).
  */
 export const MAX_LABEL_WORK = 147_002_000;
@@ -124,12 +129,12 @@ export const MAX_LABEL_WORK = 147_002_000;
  * The room-label relocation work one compile, or one `lint()` run's drawing, may take over every storey it draws. By
  * the rule the other whole caps keep, ten times the largest whole plan of the corpus, rounded up to
  * thousands: the 24-storey tower of 200 flats a floor (`test/drawing-meter.test.ts`), 74,211,188
- * reads when measured. At least a storey's cap.
+ * reads when the cap was set. At least a storey's cap.
  */
 export const MAX_LABEL_WORK_TOTAL = 742_112_000;
 
-const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
-const TOTALS = [
+export const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
+export const TOTALS = [
   MAX_JOINERY_WORK_TOTAL,
   MAX_TAG_TESTS_TOTAL,
   MAX_JOINERY_SPLIT_WORK_TOTAL,
@@ -293,14 +298,4 @@ export function meterDraw(
  */
 export function storeyDrawn(): number[] | undefined {
   return used ? used.map((v, k) => v - from[k]!) : undefined;
-}
-
-/**
- * Whether a storey that counted `counts` stays within a storey's caps and within what the whole caps
- * leave after `spent`, {@link MAX_LABEL_WORK} among them: the verdict {@link meterDraw} reaches drawing
- * it held (`hold`) with `total` = `spent`, since every charge is a count of zero or more. A count
- * missing from `counts` or `spent` is 0.
- */
-export function drawFits(counts: readonly number[], spent: readonly number[]): boolean {
-  return CAPS.every((c, k) => !((counts[k] ?? 0) > Math.min(c, TOTALS[k]! - (spent[k] ?? 0))));
 }

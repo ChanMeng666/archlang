@@ -421,7 +421,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was 1213255e)
   ["57ec7655f094d6b6229d3ebd3ff81421e3f77949a6dee7443343f1ffa5f8d59b", "generic", "examples/museum-wing.arch"],
   // RM9.21 (was 58b3149e)
-  ["9025c50b5667efb6b0bd9f9182cac17a9bb8fd53108eecdcef339756e6595a07", "generic", "examples/museum-wings.arch"],
+  ["0e15831ec55cc89f9d6a335c4f5508489dca409460d645342c81d94f50f1dd31", "generic", "examples/museum-wings.arch"], // RM1.3c: museum-wings' two main leaves are one doorway (was 9025c50b)
   // RM9.21 (was 74039a4c)
   ["de5b6bf3102db3c4c4f740ece375f9d6adca27b247f7a21a4a3db3472040758b", "generic", "examples/museum.arch"],
   // RM9.21 (was 40d6ca43)
@@ -862,9 +862,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 6570f670)
+  // RM9.21 (was 6570f670); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 748fa2bc)
   [
-    "748fa2bc0d1ec54261bc323cd791b3e586b34f5f452c7ff8611ed7fde6d835b4",
+    "ecce4fa26920245355204e88ffe5d3d45de47eb4943e093d205325fcc9d62eda",
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
@@ -1974,7 +1974,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was d34b3e83)
   [
-    "c993ef579cdcb29fea7eec016af265ee84b78ff56e49e4fc8995f047a4484b89",
+    "fb10565a99eb1b4f1fe76141cde3daf7a5295e9155b77ae45cc26a7087c9b7dc", // RM1.3c: museum-wings' two main leaves are one doorway (was c993ef57)
     "cn-residential-advisory",
     "examples/museum-wings.arch",
   ],
@@ -2482,9 +2482,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 24dfa761)
+  // RM9.21 (was 24dfa761); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 057324cc)
   [
-    "057324cc93bd60975911fcee41c10f2e223e65d82a021e93a179fad6bda1975f",
+    "f1b631a30db843a21901f4b7beeed5ddf19bffa56b1a256f13643fb75c4d8d86",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
@@ -3594,7 +3594,7 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ],
   // RM9.21 (was 978a87af)
   [
-    "ab5c601ee825c8eb68ab55034c1ceb7d91296e7d303776990883705a6f2debe4",
+    "2992bcb542bc1a1b88a6cfb164da82378ceada41e2ab2d3e13828619e6e8fc26", // RM1.3c: museum-wings' two main leaves are one doorway (was ab5c601e)
     "us-residential-advisory",
     "examples/museum-wings.arch",
   ],
@@ -4102,9 +4102,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 5b5d1d04)
+  // RM9.21 (was 5b5d1d04); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 79d63fc8)
   [
-    "79d63fc8b499454d00fb2253778d3fede1471964a9b4ee0c2dba92dd23944cd2",
+    "2c94f34db449985ef709adc3309e1db6b807c04d15927d6ce0c4201c8a5343a5",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],

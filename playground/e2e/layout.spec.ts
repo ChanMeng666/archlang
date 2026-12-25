@@ -5,6 +5,8 @@ import {
   embedHash,
   gotoEdit,
   JOINT_ON_BOTH,
+  JOINT_ON_THREE,
+  JOINT_PLAN,
   setEditorSource,
   shareHash,
   waitFor3d,
@@ -227,7 +229,7 @@ test.describe("phone layout", () => {
       "#preview3d button, .knobs-head, #statusDismiss, #statusAction, .checks button",
       ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
-      "#errors button",
+      "#errors button, #errors .diag-report",
     ].join(", ");
     const tooSmall = () =>
       page.locator(CONTROLS).evaluateAll((els) =>
@@ -488,43 +490,102 @@ test.describe("phone layout", () => {
 
   // Card RM8.10: the 3D warnings sit above the foot's real height (it wraps at 360 px; its buttons
   // are 44 px on a coarse pointer), stay inside the stage at most 40% of its height tall, and share
-  // no pixel with the foot or the top-right group, in view mode and in edit mode.
-  for (const [width, height] of [
-    [360, 780],
-    [390, 844],
+  // no pixel with the foot, the top-right group or the page's storey chip, in view mode and in edit
+  // mode. 740x360 is a phone on its side (card RM8.10b): one row holds the chip, the warnings and the
+  // group, whose own foot the group must clear too. At 667x375 three storeys leave the warnings their
+  // least width, and the chip scrolls sideways. 320x568 and 360x640 are short upright phones (card
+  // RM9.522): the caption's sentence takes a thin line and the warnings scroll in what is left. The
+  // page's lede (PG-D6) and that sentence (PG-D4) stay on screen in view mode at every size here, and in
+  // edit mode the tools stay clear of the storey chip whose row they share.
+  for (const [width, height, plan, storeys] of [
+    [320, 568, JOINT_PLAN, 1],
+    [320, 568, JOINT_ON_THREE, 3],
+    [360, 640, JOINT_ON_THREE, 3],
+    [360, 780, JOINT_ON_BOTH, 2],
+    [390, 844, JOINT_ON_BOTH, 2],
+    [740, 360, JOINT_ON_BOTH, 2],
+    [667, 375, JOINT_ON_THREE, 3],
   ] as const) {
-    test(`the 3D warnings overlap neither the foot nor the top group at ${width}x${height}, in either mode`, async ({
+    test(`the 3D warnings overlap neither the foot, the top group nor the storeys at ${width}x${height} with ${storeys} storey${storeys > 1 ? "s" : ""}, in either mode`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height });
       for (const mode of ["view", "edit"] as const) {
         await page.goto("about:blank");
-        await page.goto(`/${await shareHash(JOINT_ON_BOTH)}${mode === "edit" ? "&edit" : ""}`);
+        await page.goto(`/${await shareHash(plan)}${mode === "edit" ? "&edit" : ""}`);
         await waitForPlan(page);
         if (mode === "edit") await page.locator('.mview[data-mview="3d"]').tap();
         else await page.locator("#view3d").tap();
         const notice = page.locator("#preview3d .p3d-notice");
         await expect(notice).toBeVisible();
-        await expect(notice.locator("p")).toHaveCount(2);
-        const [n, foot, top, stage] = await Promise.all([
-          notice.boundingBox(),
-          page.locator("#preview3d .p3d-foot").boundingBox(),
-          page.locator("#preview3d .p3d-top").boundingBox(),
-          page.locator("#preview3d .p3d-stage").boundingBox(),
-        ]);
-        const where = `${mode} mode, ${width}px`;
-        expect(foot, `the foot (${where})`).toBeTruthy();
-        expect(top, `the top group (${where})`).toBeTruthy();
-        expect(overlaps(n!, foot!), `the warnings overlap the foot (${where})`).toBe(false);
-        expect(overlaps(n!, top!), `the warnings overlap the top group (${where})`).toBe(false);
-        expect(n!.x, `inside the stage, left (${where})`).toBeGreaterThanOrEqual(stage!.x);
-        expect(n!.x + n!.width, `inside the stage, right (${where})`).toBeLessThanOrEqual(
-          stage!.x + stage!.width + 0.5,
-        );
-        expect(n!.height, `at most 40% of the stage (${where})`).toBeLessThanOrEqual(stage!.height * 0.4 + 1);
+        await expect(notice.locator("p")).toHaveCount(storeys);
+        // A ResizeObserver places the warnings a frame after the layout it measures: poll.
+        await expect(async () => {
+          const [n, chip, foot, top, stage] = await Promise.all([
+            notice.boundingBox(),
+            storeys > 1 ? page.locator("#storeys").boundingBox() : null,
+            page.locator("#preview3d .p3d-foot").boundingBox(),
+            page.locator("#preview3d .p3d-top").boundingBox(),
+            page.locator("#preview3d .p3d-stage").boundingBox(),
+          ]);
+          const where = `${mode} mode, ${width}px`;
+          expect(foot, `the foot (${where})`).toBeTruthy();
+          expect(top, `the top group (${where})`).toBeTruthy();
+          expect(overlaps(n!, foot!), `the warnings overlap the foot (${where})`).toBe(false);
+          expect(overlaps(n!, top!), `the warnings overlap the top group (${where})`).toBe(false);
+          if (storeys > 1) expect(chip, `the storeys (${where})`).toBeTruthy();
+          if (chip) expect(overlaps(n!, chip), `the warnings overlap the storeys (${where})`).toBe(false);
+          if (chip) expect(overlaps(top!, chip), `the top group overlaps the storeys (${where})`).toBe(false);
+          expect(n!.height, `a line to read (${where})`).toBeGreaterThanOrEqual(27);
+          expect(overlaps(top!, foot!), `the top group overlaps the foot (${where})`).toBe(false);
+          expect(n!.y, `inside the stage, top (${where})`).toBeGreaterThanOrEqual(stage!.y);
+          expect(n!.x, `inside the stage, left (${where})`).toBeGreaterThanOrEqual(stage!.x);
+          expect(n!.x + n!.width, `inside the stage, right (${where})`).toBeLessThanOrEqual(
+            stage!.x + stage!.width + 0.5,
+          );
+          expect(n!.width, `wide enough to read (${where})`).toBeGreaterThanOrEqual(159);
+          expect(n!.height, `at most 40% of the stage (${where})`).toBeLessThanOrEqual(stage!.height * 0.4 + 1);
+        }).toPass({ timeout: 10_000 });
+        await expect(page.locator("#preview3d .p3d-lead strong")).toBeVisible();
+        if (mode === "view") {
+          await expect(page.locator("#lede")).toBeVisible();
+          await expect(page.locator("#lede")).toBeInViewport({ ratio: 1 });
+        }
       }
     });
   }
+
+  // Card RM8.10b: warnings too long for their box scroll (`data-scroll`), by touch and by keyboard;
+  // warnings that fit take neither the canvas's presses nor a tab stop.
+  test("3D warnings that overflow scroll to their last line; ones that fit are no tab stop", async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 360 });
+    await page.goto(`/${await shareHash(JOINT_ON_BOTH)}`);
+    await waitForPlan(page);
+    await page.locator("#view3d").tap();
+    const notice = page.locator("#preview3d .p3d-notice");
+    await expect(notice).toHaveAttribute("data-scroll", "");
+    await expect(notice).toHaveAttribute("tabindex", "0");
+    await expect(notice).toHaveCSS("pointer-events", "auto");
+    /** How far the last warning's end is below the box (0: it is on screen). */
+    const below = () =>
+      notice.evaluate((el) =>
+        Math.max(
+          0,
+          Math.round(el.lastElementChild!.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom),
+        ),
+      );
+    expect(await below(), "the last warning starts out of sight").toBeGreaterThan(1);
+    await notice.focus();
+    await page.keyboard.press("End");
+    await expect.poll(below).toBeLessThanOrEqual(1);
+
+    // The same warnings in an upright phone's box: they fit, so drags go through to the canvas.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(notice).not.toHaveAttribute("data-scroll");
+    await expect(notice).not.toHaveAttribute("tabindex");
+    await expect(notice).toHaveCSS("pointer-events", "none");
+    expect(await below()).toBe(0);
+  });
 
   // Card PG5b ②: the status's live region is drawn in every layout, so an error typed in the
   // phone's Code view (where the stage, and its notice, are not drawn) is still announced.
@@ -847,7 +908,7 @@ test.describe("a touch tablet at 1024x768 (card MP1)", () => {
       "#preview3d button, .knobs-head, #statusDismiss, .checks button",
       ".tools-panel button, .tools-panel select, .tools-panel .tb-check, .tools-panel a, .tools-panel summary",
       ":is(#factsView, #checksView) :is(button, select, summary, input:not([type=checkbox]))",
-      "#errors button",
+      "#errors button, #errors .diag-report",
     ].join(", ");
     const tooSmall = () =>
       page.locator(CONTROLS).evaluateAll((els) =>

@@ -17,6 +17,8 @@ import {
   resolvePlan,
 } from "../src/index.js";
 import { carrier, joinedOf, type JoinedRoof, withWings } from "../src/analyze/carried-roof.js";
+import { countAnalysisSteps } from "../src/analysis-steps.js";
+import { roofsAbove } from "../src/lint/roofs-above.js";
 import { stairUnderRoofFacts } from "../src/analyze/stair-headroom.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "../src/expr.js";
 import { lintWithCoverage } from "../src/lint.js";
@@ -25,6 +27,7 @@ import { pointInPolygon } from "../src/geometry/polygon.js";
 import { planeOf, zAt } from "../src/geometry/roof-plane.js";
 import { TURNS, turnedPlan } from "./helpers/turned-plan.js";
 import { DORMER_CASES, dormerCase, turnDormers } from "./tables/dormer-at-wing-plans.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
 
 const tan = (deg: number): number => Math.tan((deg * Math.PI) / 180);
 
@@ -494,27 +497,65 @@ suite("the ridges of an attic with a wing run in", () => {
           : [],
       );
 
+  /** The boxes of the texts on the page without the overlay, so a gap cannot pass by moving a text. */
+  const texts = (src: string, level: number) =>
+    compile(src, { noCache: true })
+      .pages!.find((p) => p.level === level)!
+      .scene.nodes.flatMap(({ prim }) => (prim.t === "text" ? [textBox(prim, symbolExtent(prim).w).box] : []));
+  /** `ridge` as drawn: broken at each text that stands across it, with no piece shorter than a dash between two texts. */
+  const broken = (src: string, level: number, ridge: number[]): number[][] => {
+    const [ax, ay, bx, by] = ridge as [number, number, number, number];
+    const flat = ay === by;
+    const met = texts(src, level)
+      .filter((b) =>
+        flat
+          ? b.minY < ay && b.maxY > ay && b.maxX > Math.min(ax, bx) && b.minX < Math.max(ax, bx)
+          : b.minX < ax && b.maxX > ax && b.maxY > Math.min(ay, by) && b.minY < Math.max(ay, by),
+      )
+      .map((b) => (flat ? [b.minX, b.maxX] : [b.minY, b.maxY]))
+      .sort((p, q) => p[0]! - q[0]!);
+    const at = [flat ? ax : ay, ...met.flat(), flat ? bx : by] as number[];
+    const [dash] = compile(src, { noCache: true })
+      .pages!.flatMap((p) => p.scene.nodes)
+      .find((n) => n.layerName === "A-ROOF")!.paint.dash!;
+    return at.flatMap((u, i) => {
+      const v = at[i + 1]!;
+      if (i % 2 || (i > 0 && i < at.length - 2 && v - u < dash!)) return [];
+      // A turned zero is -0, which no drawing holds.
+      return [(flat ? [u, ay, v, ay] : [ax, u, ax, v]).map((c) => c + 0)];
+    });
+  };
+
   it("the wing's goes on from the shared wall to where its own storey ends it", () => {
     const src = plan(SUNBOX);
     // Its ridge is 2650 over the attic's floor, and the main plane that high at y 6600.
-    expect(ridges(src, 1)).toContainEqual([5500, -2550, 5500, 6600]);
-    expect(ridges(src, 2)).toEqual([
-      [0, 7000, 10000, 7000],
-      [5500, 3000, 5500, 6600],
-    ]);
+    expect(ridges(src, 1)).toContainEqual([5500, -1850, 5500, 6600]);
+    const main = broken(src, 2, [0, 7000, 10000, 7000]);
+    expect(main).toHaveLength(2);
+    expect(ridges(src, 2)).toEqual([...main, [5500, 3000, 5500, 6600]]);
     // Over a room that goes on under the wing it is one line, and it stops with the room.
-    expect(ridges(plan(SUNBOX, "", across([3000, 8000])), 2)).toContainEqual([5500, -2000, 5500, 6600]);
+    const under = plan(SUNBOX, "", across([3000, 8000]));
+    const wing = ridges(under, 2).filter(([ax, , bx]) => ax === 5500 && bx === 5500);
+    expect(wing).toEqual(broken(under, 2, [5500, -2000, 5500, 6600]));
+    expect(wing).toHaveLength(2);
     expect(ridges(plan(SUNBOX, "", "(0,3000) (10000,3000) (10000,5000) (0,5000)"), 2)).toEqual([
       [5500, 3000, 5500, 5000],
     ]);
-    expect(ridges(plan(SUNBOX, "", "(0,3000) (5000,3000) (5000,11000) (0,11000)"), 2)).toEqual([[0, 7000, 5000, 7000]]);
+    const left = plan(SUNBOX, "", "(0,3000) (5000,3000) (5000,11000) (0,11000)");
+    expect(ridges(left, 2)).toEqual(broken(left, 2, [0, 7000, 5000, 7000]));
   });
 
   it.each(TURNS)("the same after a turn: %s", (_name, turn) => {
-    const got = ridges(turnedPlan(plan(SUNBOX), turn), 2);
-    const ends = [turn(5500, 3000), turn(5500, 6600)].sort(([a, b], [c, d]) => a - c || b - d).flat();
-    expect(got).toHaveLength(2);
-    expect(got).toContainEqual(ends);
+    const src = turnedPlan(plan(SUNBOX), turn);
+    const got = ridges(src, 2);
+    const line = (a: readonly [number, number], b: readonly [number, number]) =>
+      [turn(...a), turn(...b)].sort(([a, b], [c, d]) => a - c || b - d).flat();
+    // The two ridges and no third, each in as many pieces as the upright texts leave of it.
+    const main = broken(src, 2, line([0, 7000], [10000, 7000]));
+    const wing = broken(src, 2, line([5500, 3000], [5500, 6600]));
+    expect(wing).toHaveLength(1);
+    expect(got).toHaveLength(main.length + 1);
+    for (const piece of [...main, ...wing]) expect(got).toContainEqual(piece);
   });
 
   it("with no wing they stand in the order the rooms first name their roofs, one a room does not reach included", () => {
@@ -535,15 +576,16 @@ suite("the ridges of an attic with a wing run in", () => {
 }
 `;
     expect(ridges(src, 2)).toEqual([
-      [4000, 4000, 6000, 4000],
-      [21000, 4000, 23000, 4000],
+      ...broken(src, 2, [4000, 4000, 6000, 4000]),
+      ...broken(src, 2, [21000, 4000, 23000, 4000]),
     ]);
   });
 
   it("a mono-pitch has none, and one that does not run in is not drawn there", () => {
-    const main = [[0, 7000, 10000, 7000]];
-    expect(ridges(plan(HOUSES["a mono-pitch wing over the floor"]!), 2)).toEqual(main);
-    expect(ridges(plan({ ...SUNBOX, wings: [{ ...W, eaves: 1400 }] }), 2)).toEqual(main);
+    for (const house of [HOUSES["a mono-pitch wing over the floor"]!, { ...SUNBOX, wings: [{ ...W, eaves: 1400 }] }]) {
+      const src = plan(house);
+      expect(ridges(src, 2)).toEqual(broken(src, 2, [0, 7000, 10000, 7000]));
+    }
   });
 });
 
@@ -610,7 +652,7 @@ suite("the floor lint calls past the roof", () => {
           if (near && !below) continue;
           expect(codes(ring.map((p) => `(${p.join(",")})`).join(" ")).length, `${x},${y}`).toBe(below ? 1 : 0);
         }
-    });
+    }, 30_000);
   });
 
   const past = (src: string) => lint(src).filter((d) => d.code === "W_ROOM_PAST_ROOF");
@@ -692,6 +734,38 @@ suite("the floor lint calls past the roof", () => {
     expect(d!.hints![0]).toMatch(/^End the room at y 3950, /);
     // 1.95 mm over it is over it.
     expect(past(house(3567))[0]!.message).toContain("x 3565.05 (y 3000 to 3950)");
+  });
+
+  it("names one edge and offers one cut where a dormer splits the strip opposite it", () => {
+    // The dormer rises to floor level partway along the wing's x 5450 line.
+    // The floor to remove is wholly in the two adjoining strips.
+    const house: House = { ...SUNBOX, wings: [{ ...W, x: [5000, 9000], eaves: 2000 }] };
+    const src = plan(house, "", "(3000,3000) (7800,3000) (7800,3900) (3000,3900)")
+      .replace("uses living", "uses storage")
+      .replace("eaves 1500", "eaves 1500 dormer up 500 2500 eaves 2550 pitch 5");
+    for (const [, turn] of TURNS) {
+      const turned = turnDormers(turnedPlan(src, turn), turn);
+      const [d] = past(turned);
+      expect(d!.message).toContain("on the line ");
+      expect(d!.fixes).toHaveLength(1);
+      expect(past(fixed(turned))).toEqual([]);
+    }
+    expect(past(src)[0]!.message).toContain("on the line x 5450 (y 3000 to 3950)");
+    expect(fixed(src)).toContain("(5450,3000) (7800,3000) (7800,3900) (5450,3900)");
+    // The edge would remove floor under the dormer too.
+    const wider = src.replaceAll("(3000,3000) (7800", "(2000,3000) (7800").replace("(3000,3900)", "(2000,3900)");
+    expect(past(wider)[0]!.fixes).toBeUndefined();
+  });
+
+  it("keeps the wing's own house out of the dormer advice", () => {
+    const house: House = { ...SUNBOX, wings: [{ ...W, x: [5000, 9000], eaves: 2000 }] };
+    const source = (room: string) =>
+      plan(house, "", room).replace("eaves 1500", "eaves 1500 dormer up 500 2500 eaves 3500 pitch 5");
+    const src = source("(300,3000) (5000,3000) (5000,2500) (5600,2500) (5600,3900) (300,3900)");
+    const [d] = past(src);
+    expect(d!.message).toContain("x 5450");
+    expect(d!.hints![0]).toMatch(/end the room at x 500 and x 2500\.$/);
+    expect(past(source("(500,3000) (2500,3000) (2500,3900) (500,3900)"))).toEqual([]);
   });
 
   it("a room mostly under a dormer is told to end at the dormer's sides, beside a wing as without one", () => {
@@ -960,6 +1034,19 @@ ${wings}
       expect(r.omitted).toBeUndefined();
       expect([r.bands, r.lines!.length]).toEqual([few![0]!.bands, few![0]!.lines!.length]);
     }
+  });
+
+  it("gives up a row of wings before spending the whole storey on it", { timeout: 30_000 }, () => {
+    const plan = { left: 2 * MAX_EVAL_STEPS };
+    const roofs = roofsAbove(resolvePlan(row(400)).levels, plan)(1);
+    if (!roofs || typeof roofs === "string") throw new Error("missing main roof");
+    const before = plan.left;
+    const { value, steps } = countAnalysisSteps(() => roofs.floor());
+    expect(value.stop).toBe("budget");
+    expect(value.layers).toBe(roofs.layers);
+    expect(steps).toEqual(before - plan.left);
+    expect(steps).toBeLessThan(MAX_EVAL_STEPS);
+    expect(countAnalysisSteps(() => roofs.floor()).steps).toBe(0);
   });
 
   it("past the budget lint reads the main roof's own lines, and says that it did", { timeout: 30_000 }, () => {

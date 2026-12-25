@@ -1,8 +1,7 @@
 /**
- * Which storeys each part of an `impact` report compared (card RM9.381). Rooms, walls,
- * openings and furniture are compared on the lowest storey only, so `Changed (0): none` on a plan
- * of several storeys says nothing about the others. The report states that here instead of leaving
- * a reader to know it: compared and the same (`compared`, the storey listed, no row for it), not
+ * Which storeys each part of an `impact` report compared (card RM9.381). `changed` and `held` are the
+ * lowest storey's and `other_storeys` holds the others' (RM9.504), only those something changed on. The
+ * report states here which it read instead of leaving a reader to know it: compared and the same (`compared`, the storey listed, no row for it), not
  * compared (`not_compared`), and not resolved (`unresolved`) are three different answers.
  *
  * Says what was read, never whether an uncompared storey changed. Pure; linear in the storeys.
@@ -29,8 +28,8 @@ export interface ImpactCoveragePart {
   after: ImpactStorey[];
   /** The storeys it did not read, present when there is one: nothing is known of them. */
   not_compared?: ImpactStoreys;
-  /** What it does not read on a storey it compared, as `<element>.<what>`: an edit of only these has
-   *  no row there. The words are listed in `docs/analysis.md`. */
+  /** What it does not read on a storey it compared, as `<element>.<what>`, or `<element>` for all of it:
+   *  an edit of only these has no row there. The words are listed in `docs/analysis.md`. */
   not_read?: string[];
 }
 
@@ -38,7 +37,7 @@ export interface ImpactCoveragePart {
 export interface ImpactCoverage {
   /** Every storey each side has, or null for a side that does not resolve. */
   storeys: { before: ImpactStorey[] | null; after: ImpactStorey[] | null };
-  /** `changed`, `held`, `unknown` and `lock`. A roof or roof window has its own part. */
+  /** The report's own `changed`, `held`, `unknown` and `lock`: the lowest storey. A roof or roof window has its own part. */
   elements: ImpactCoveragePart;
   /** `roofs` and `roof_windows`. On a lowest storey with one number on both sides, `changed` shows
    *  most of what these do not read, so `not_read` is longer when a side has another storey. */
@@ -50,29 +49,48 @@ export interface ImpactCoverage {
   keeps: ImpactCoveragePart;
   /** It translates ids storey by storey, so a storey only one side has is not compared. */
   id_deltas: ImpactCoveragePart;
+  /**
+   * `other_storeys` (RM9.504, appended): the storeys whose `changed`, `held`, `unknown` and `totals` it
+   * compared, level with level, beside the one `elements` names. `not_compared` lists the storeys neither
+   * read, such as one only one side has. Present when a side has several storeys. A lock reads none of these.
+   */
+  other_storeys?: ImpactCoveragePart;
 }
 
 /** What the wall comparison leaves out: it reads a standing wall's line, closure and thickness. */
-const WALLS_NOT_READ = ["category", "demolished", "height", "material", "retaining", "status", "within_tolerance"].map(
-  (k) => `wall.${k}`,
-);
+const WALLS_NOT_READ = [
+  "category",
+  "demolished",
+  "height",
+  "load_bearing",
+  "material",
+  "retaining",
+  "status",
+  "within_tolerance",
+].map((k) => `wall.${k}`);
+/** What the storeys above the lowest leave to `elements`: a mark of the whole plan, all of it. */
+const MARKS_NOT_READ = ["section"];
 /** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window
  *  too, where `changed` does not show it either. */
-const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "status", "within_tolerance"].map((k) => `roof.${k}`);
+const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "overhang", "status", "within_tolerance"].map(
+  (k) => `roof.${k}`,
+);
 /** What neither shows on a common lowest storey. */
 const LOWEST_ROOFS_NOT_READ = ["roof.demolished_one_side"];
 
-/** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe. */
+/** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe, and
+ *  `marked` says that the plan has a mark of its own beside the storeys (a `section`). */
 interface CoverageSide {
   storeys: ImpactStorey[];
   lowest: ImpactStorey;
+  marked?: boolean;
 }
 
 /** @internal The coverage of a report; a side is null when it does not resolve. */
 export function coverageOf(
   a: CoverageSide | null,
   b: CoverageSide | null,
-  exhausted: { roofs: boolean; ids: boolean; elements?: boolean; keeps?: boolean },
+  exhausted: { roofs: boolean; ids: boolean; elements?: boolean; keeps?: boolean; others?: boolean },
 ): ImpactCoverage {
   const part = (before: ImpactStorey[], after: ImpactStorey[], budget = false): ImpactCoveragePart => {
     if (!a || !b) return { status: "unresolved", before: [], after: [] };
@@ -100,6 +118,21 @@ export function coverageOf(
     roofs.not_read = [...(lowestOnly ? LOWEST_ROOFS_NOT_READ : ROOFS_NOT_READ)];
   }
   const common = sa.filter((s) => sb.includes(s));
+  let others: ImpactCoveragePart | undefined;
+  if (sa.length > 1 || sb.length > 1) {
+    // `elements` compared the two lowest: one storey with itself, or a plan without levels with the lowest.
+    const own = !!a && !!b && !exhausted.elements && (a.lowest === b.lowest || a.lowest === null || b.lowest === null);
+    const rest = own ? common.filter((s) => s !== a.lowest) : common;
+    others = part([...rest], [...rest], exhausted.others);
+    if (own && others.not_compared) {
+      const { before, after } = others.not_compared;
+      const left = { before: before.filter((s) => s !== a.lowest), after: after.filter((s) => s !== b.lowest) };
+      if (left.before.length + left.after.length > 0) others.not_compared = left;
+      else delete others.not_compared;
+    }
+    if (others.status === "compared")
+      others.not_read = [...(a?.marked || b?.marked ? MARKS_NOT_READ : []), ...WALLS_NOT_READ];
+  }
   return {
     storeys: { before: a ? [...sa] : null, after: b ? [...sb] : null },
     elements,
@@ -108,6 +141,7 @@ export function coverageOf(
     diagnostics: every(),
     keeps: every(exhausted.keeps),
     id_deltas: part([...common], [...common], exhausted.ids),
+    ...(others ? { other_storeys: others } : {}),
   };
 }
 
@@ -132,12 +166,31 @@ export const COVERAGE_HEAD = "Storeys compared:";
 export function coverageLines(c: ImpactCoverage): string[] {
   const { before, after } = c.storeys;
   if (!before || !after) return [];
+  const ELEMENTS =
+    "rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held";
+  // The storeys above, said together with the lowest where that was compared with itself.
+  const more = c.other_storeys?.status === "compared" ? c.other_storeys : undefined;
+  const same = more && c.elements.status === "compared" && c.elements.before[0] === c.elements.after[0];
+  const all: ImpactCoveragePart | undefined = same
+    ? {
+        ...more,
+        before: [...c.elements.before, ...more.before],
+        after: [...c.elements.after, ...more.after],
+      }
+    : undefined;
   const parts: Array<[string, ImpactCoveragePart]> = [
-    [
-      "rooms, walls (line and thickness of those not demolished), openings, furniture and all other elements but roofs, held, locks",
-      c.elements,
-    ],
-    ["floor area totals", c.totals],
+    ...(all
+      ? ([
+          [`${ELEMENTS}, floor area totals`, all],
+          ["locks", c.elements],
+        ] as Array<[string, ImpactCoveragePart]>)
+      : ([
+          [`${ELEMENTS}, locks`, c.elements],
+          ["floor area totals", c.totals],
+          ...(more ? [["the same but locks, each storey with its own number", more]] : []),
+          // Not compared for want of steps: `NOT level 2` above does not say that.
+          ...(c.other_storeys?.reason === "budget" ? [["the same on the other storeys", c.other_storeys]] : []),
+        ] as Array<[string, ImpactCoveragePart]>)),
     ["roofs and roof windows (outline, planes, place and size of those not demolished)", c.roofs],
     ["diagnostics", c.diagnostics],
     ["keeps", c.keeps],

@@ -8,13 +8,14 @@
 
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { buildingRoomReach, DEFAULT_TOL, resolvePlan, storeyGrounded } from "../src/analyze.js";
+import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { checkGraph, compile, describe as describePlan, type Diagnostic, lint, lintCoverage } from "../src/index.js";
 import { LINT_RULES } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { arrivalRuns, verticalReach } from "../src/vertical.js";
+import { arrivalRuns, verticalReach } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,
@@ -820,8 +821,8 @@ describe("what still files `block-stair`, and why each is true", () => {
       // A rug on the landing between the flights is walked on, as on any block rising from its floor.
       expect(of(over("    furniture id=t rug at (2800,1400) size 400x400"), "W_FURNITURE_ON_STAIR")).toEqual([]);
       // A wardrobe on it is a body on a landing, and a rug on the low end of a flight is under what no
-      // one walks under. 2000 of the default 3000 mm is 1667 of the 2500 mm of flights, so the second
-      // runs west from x 2500 and stands in the way to x 1833; past that a rug is passed over.
+      // one walks under. At the default 3000 mm rise, 2000 mm is 7⅓ of 11 risers up. The last
+      // flight runs west from x 2500, so its cutoff is 2500 − 1500 × (7⅓ − 5) / 6, about x 1917.
       const body = of(over("    furniture id=t wardrobe at (2800,1400) size 400x400"), "W_FURNITURE_ON_STAIR");
       expect(body[0]!.message).toContain("of a landing between the flights.");
       const flight = of(over("    furniture id=t rug at (1900,1300) size 400x400"), "W_FURNITURE_ON_STAIR");

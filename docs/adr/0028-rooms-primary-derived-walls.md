@@ -242,7 +242,7 @@ onto one (an opening, a piece placed `against wall`, a roof that follows the rin
 reference into the other two; never in a lint hint or fix. *Amended 2026-10-24:* the list said "as the `hostWallId` of an opening hosted on one"; `describe --facts
 depends` names the wall a piece or a roof backs onto the same way, so a derived wall is
 referenced by name once per element rather than expanded into its rooms in every row, and its
-rooms are listed once, in `depends.derived_walls[]`. It still never appears in `on`. A lint hint about a derived host quotes the relational
+rooms are listed once, in `depends.derived_walls[]`. It still never appears in `on`. *Added 2026-12-25:* the name also appears in the opt-in `describe --facts walls`, as the `id` of each drawn piece (`A|B`, and `A|B~2` for the rest of a run an authored wall split) and as its `spec`, the `derived_walls[]` name it is a piece of; the decision above is unchanged. A lint hint about a derived host quotes the relational
 form (`between A and B at …`), never `on A|B`. Plan JSON exports the `walls from rooms` statement
 and the relational openings as written, as additive kinds in its schema (the Plan JSON and printer
 round-trip tests gain a case each); derived children are not exported as walls, and `arch fix` and

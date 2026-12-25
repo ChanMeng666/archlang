@@ -562,6 +562,85 @@ suite("net floor rings (RM9.192)", () => {
     expect(measured(shell).map((rings) => rings.length)).toEqual([1, 1]);
   });
 
+  it("keeps the full turn of a circle even though the arc ends where it began", () => {
+    const rings = measured(plan("room id=r circle at (0,0) radius 3000"))[0]!;
+    expect(rings).toMatchObject([[{ t: "arc", arc: { center: { x: 0, y: 0 }, r: 3000, sweep: 2 * Math.PI } }]]);
+    expect(loopArea(rings[0]!)).toBeCloseTo(Math.PI * 3000 ** 2, 6);
+  });
+
+  it("keeps both short arcs of the thin cap cut across the start of a circle", () => {
+    const rings = measured(
+      plan(`room id=r circle at (0,0) radius 3000
+      wall partition thickness 100 { (2949.999,-500) (2949.999,500) }`),
+    )[0]!;
+    expect(rings).toHaveLength(2);
+    // The outer face x = 2999.999 cuts out a circular segment. Its chord alone has zero area.
+    const cap = rings.find((ring) => loopArea(ring) < 1)!;
+    const angle = Math.acos(2999.999 / 3000);
+    expect(cap).toHaveLength(3);
+    const arcs = cap.filter((edge) => edge.t === "arc");
+    expect(arcs).toHaveLength(2);
+    for (const edge of arcs) expect(edge.arc.sweep).toBeCloseTo(angle, 10);
+    expect(loopArea(cap)).toBeCloseTo(3000 ** 2 * (angle - Math.sin(angle) * Math.cos(angle)), 8);
+  });
+
+  it("merges the endpoints of a short arc through 0.015 mm inclusive", () => {
+    const floor = (chord: number) =>
+      measured(plan(`room id=r polygon (0,0) arc (${chord},0) radius 10 cw (6000,0) (6000,4000) (0,4000)`))[0]!;
+    for (const chord of [0.014, 0.015]) {
+      const rings = floor(chord);
+      expect(rings).toHaveLength(1);
+      expect(rings[0]!.map((e) => e.t)).toEqual(["line", "line", "line", "line"]);
+    }
+    const longer = floor(0.016);
+    expect(longer[0]).toHaveLength(5);
+    expect(longer[0]!.find((e) => e.t === "arc")).toMatchObject({ arc: { r: 10, b: { x: 0.016, y: 0 } } });
+  });
+
+  it("walks the hole back to the point where its square cap touches the outer ring", () => {
+    // A 45° wall starts 50√2 mm below the edge. Only one corner touches it.
+    const rings = measured(
+      plan(`${rect}
+      wall partition thickness 100 { (3000,50*sqrt(2)) (4000,1000+50*sqrt(2)) }`),
+    )[0]!;
+    expect(rings).toHaveLength(1);
+    const ring = rings[0]!;
+    expect(ring.map(edgeStart).filter((p) => Math.abs(p.x - 3000) <= 0.015 && p.y === 0)).toHaveLength(2);
+    expect(loopArea(ring)).toBeCloseTo(24_000_000 - 100 * (1000 * Math.SQRT2 + 100), 6);
+  });
+
+  it("withholds an inconsistent ring even if its area agrees at display precision", () => {
+    const corner = (d: number) => plan(`room id=r polygon (0,0) (${d},${d}) (6000,0) (6000,4000) (0,4000)`);
+    // Joining the first two vertices would restore 6000 × 0.01 / 2 = 30 mm² to the floor.
+    const s = read(corner(0.01));
+    expect(s.ok).toBe(true);
+    const row = s.quantities!.rooms[0]!;
+    expect(row).toMatchObject({ area_net_m2: 24, net_floor_rings_omitted: "inconsistent" });
+    expect(row).not.toHaveProperty("net_floor_rings");
+    // Move just outside the Euclidean tolerance, still 24.00 m² when rounded.
+    const intact = measured(corner(0.012))[0]!;
+    expect(loopArea(intact[0]!)).toBeCloseTo(24_000_000 - 36, 6);
+  });
+
+  it("the final ring budget can run out after the area, perimeter and wall faces fit", () => {
+    const holes = (count: number) =>
+      read(
+        plan(`room id=big at (0,0) size 20000x1000
+      for i in 0..${count} {
+        wall partition thickness 10 { (i * 30 + 10, 100) (i * 30 + 10, 200) }
+      }`),
+      );
+    expect(holes(430).quantities!.rooms[0]!.net_floor_rings).toHaveLength(431);
+    const s = holes(445);
+    expect(s.ok).toBe(true);
+    // Each free wall removes 10 × 110 mm² and contributes 240 mm of boundary.
+    expect(s.rooms[0]!.net_area_m2).toBe(19.51);
+    expect(s.quantities!.walls[0]!.length_face_mm).toBe(106800);
+    const row = s.quantities!.rooms[0]!;
+    expect(row).toMatchObject({ area_net_m2: 19.51, perimeter_net_mm: 148800, net_floor_rings_omitted: "budget" });
+    expect(row).not.toHaveProperty("net_floor_rings");
+  }, 30_000);
+
   it("withholds the rings when the net area exceeds its edge cap", () => {
     const s = read(
       plan(`for i in 0..600 {

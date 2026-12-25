@@ -4,12 +4,13 @@
  * scene's z starts at the cellar floor, the ground floor is at 2300 mm, so `ground -600` over `datum level 1`
  * is 1700 mm. Every case is that house with something added, or another ground.
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   adaptPlan,
   buildMesh,
   drawView,
   GROUND_PLANE,
+  type Level,
   type Mesh3D,
   type MeshNode,
   type Pt,
@@ -18,7 +19,8 @@ import {
   viewMesh,
 } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
-import { onSurface } from "../src/mesh/site-ground.js";
+import { onSurface, stairsOnGround, type StoreyGround } from "../src/mesh/site-ground.js";
+import * as slab from "../src/mesh/slab.js";
 import { openEdges, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
@@ -171,13 +173,20 @@ describe("which storeys are at the ground (`meta.groundLevels`)", () => {
   });
 
   it("a ground over the floor lifts the surfaces, and none of it is in the house", () => {
-    const m = meshOf({ site: "ground 300", ground: `outdoor lawn id=lot at (-4000,-4000) size 22000x16000` });
+    const m = meshOf({ site: "ground 300", ground: `outdoor paving id=lot at (-4000,-4000) size 22000x16000` });
     expect(tops(m, "L1/outdoor:drive")).toEqual([2600]);
     const [inside, outside, ...more] = tops(m, "L1/outdoor:lot") as [number, number];
     expect(more).toEqual([]);
     expect(inside).toBeLessThan(2303);
     expect(outside).toBeGreaterThanOrEqual(2600);
     expect(areaAt(m, "L1/outdoor:lot", inside)).toBeCloseTo(9.3 * 9.3, 3);
+    // Of a lawn nothing is left there (RM9.557).
+    const lawn = meshOf({ site: "ground 300", ground: `outdoor lawn id=lot at (-4000,-4000) size 22000x16000` });
+    expect(tops(lawn, "L1/outdoor:lot")).toHaveLength(1);
+    expect(top(lawn, "L1/outdoor:lot")).toBeGreaterThanOrEqual(2600);
+    // It is open over the deck and the balcony, which are lower.
+    const open = 9.3 * 9.3 + 2 * 3 + 3 * 1.2;
+    expect(areaAt(lawn, "L1/outdoor:lot", top(lawn, "L1/outdoor:lot"))).toBeCloseTo(22 * 16 - open, 3);
   });
 
   it("a sunken yard on the cellar storey and a terrace on the upper one stay", () => {
@@ -188,14 +197,15 @@ describe("which storeys are at the ground (`meta.groundLevels`)", () => {
         outdoor paving id=terrace at (0,6150) size 9000x5000`,
     });
     expect(tops(m, "L0/outdoor:yard")).toEqual([0]);
-    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900]);
+    // 0.5 mm over the slab under it (card RM9.558).
+    expect(tops(m, "L2/outdoor:terrace")).toEqual([4900.5]);
     expect(tops(m, "L1/outdoor:drive")).toEqual([1700]);
   });
 });
 
 describe("the part of a surface over the building stays at the floor", () => {
-  it("one lawn over the whole lot is cut at the walls' outer face", () => {
-    const m = meshOf({ ground: "outdoor lawn id=lot at (-4000,-4000) size 22000x16000" });
+  it("one paving over the whole lot is cut at the walls' outer face", () => {
+    const m = meshOf({ ground: "outdoor paving id=lot at (-4000,-4000) size 22000x16000" });
     const node = nodeAt(m, "L1/outdoor:lot");
     const [low, high] = tops(m, "L1/outdoor:lot") as [number, number];
     expect(low).toBeCloseTo(1701, 0);
@@ -224,9 +234,10 @@ describe("the part of a surface over the building stays at the floor", () => {
   site { ground -600 }
 }`),
     );
-    expect(tops(m, "L1/outdoor:over")).toEqual([2300]);
+    // On the slab under it (card RM9.558) `over` lies 0.5 mm up, and `both`, which lies over it, as much again.
+    expect(tops(m, "L1/outdoor:over")).toEqual([2300.5]);
     expect(tops(m, "L1/outdoor:across")).toEqual([1700]);
-    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2300.5]);
+    expect(tops(m, "L1/outdoor:both")).toEqual([1700, 2301]);
     // The fence crosses the edge of the cellar's roof at x = 12150: its rail is cut there, in two.
     const rails = nodeAt(m, "L1/fence:f").shells.filter((s) => Math.max(...ysOf(s)) - Math.min(...ysOf(s)) === 60_000);
     const xs = rails.map((s) => s.positions.filter((_, i) => i % 3 === 0));
@@ -433,16 +444,54 @@ describe("what the ledger points at", () => {
   });
 });
 
+describe("where a climb starts and ends beside a surface on the ground (card RM9.471)", () => {
+  const rect = ([x, y, w, h]: readonly [number, number, number, number]) => ({
+    outer: box(x * 1000, y * 1000, w * 1000, h * 1000) as Pt[],
+  });
+  // A 1000 mm wide flight of 3000 at (0,0), with a surface flush with each of its two ends.
+  it.each([
+    ["bottom", [1000, 3000], [0, 3000, 1000, 900], [0, -900, 1000, 900]],
+    ["top", [1000, 3000], [0, -900, 1000, 900], [0, 3000, 1000, 900]],
+    ["right", [3000, 1000], [3000, 0, 900, 1000], [-900, 0, 900, 1000]],
+    ["left", [3000, 1000], [-900, 0, 900, 1000], [3000, 0, 900, 1000]],
+  ] as const)("the foot at the %s: each end names the surface it meets", (foot, [w, h], low, high) => {
+    const flight = { at: [0, 0], size: { w: w * 1000, h: h * 1000 }, foot };
+    const up = { id: "s", dir: "up", flights: [flight] };
+    const parts = new Map([
+      ["low", { clear: [rect(low)] }],
+      ["high", { clear: [rect(high)] }],
+    ]);
+    const ground = { at: () => true, zAt: () => 7, parts } as unknown as StoreyGround;
+    const storey = (...stairs: unknown[]) => ({ stairs }) as unknown as Level;
+    const met = (lv: Level, below?: Level) =>
+      stairsOnGround(ground, lv, below, undefined).map((m) => [m.surface, m.stair, m.end, m.z]);
+    expect(met(storey(up))).toEqual([["low", "s", "foot", 7]]);
+    expect(met(storey(), storey(up))).toEqual([["high", "s", "head", 7]]);
+    // Written from both storeys it is one stair, and one that starts further down is not this storey's.
+    expect(met(storey({ ...up, dir: "down" }), storey(up))).toEqual([["high", "s", "head", 7]]);
+    expect(met(storey(), storey({ ...up, dir: "down" }))).toEqual([]);
+  });
+});
+
 describe("a mirrored and a turned file", () => {
   const extra = (map: NonNullable<House["map"]>) =>
-    `outdoor lawn id=lot polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
+    `outdoor paving id=lot polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
+    outdoor lawn id=grass polygon ${poly(map, box(-4000, -4000, 22000, 16000))}
     fence id=through picket { ${poly(map, [
       [-3000, 2000],
       [12000, 2000],
     ])} }`;
   const facts = (map: NonNullable<House["map"]>) => {
     const m = meshOf({ map, ground: extra(map) });
-    return ["outdoor:lot", "outdoor:drive", "outdoor:garden", "outdoor:dk", "outdoor:bal", "fence:through"].map((k) => {
+    return [
+      "outdoor:lot",
+      "outdoor:grass",
+      "outdoor:drive",
+      "outdoor:garden",
+      "outdoor:dk",
+      "outdoor:bal",
+      "fence:through",
+    ].map((k) => {
       const heights = tops(m, `L1/${k}`);
       return [k, heights, k.startsWith("fence") ? 0 : heights.map((z) => Math.round(areaAt(m, `L1/${k}`, z) * 1e3))];
     });
@@ -450,6 +499,7 @@ describe("a mirrored and a turned file", () => {
   it("give the same heights over the same areas", () => {
     const plain = facts(same);
     expect(plain[0]?.[1]).toHaveLength(2);
+    expect(plain[1]?.[1]).toHaveLength(1);
     expect(facts((x, y) => [-x, y])).toEqual(plain);
     expect(facts((x, y) => [-y, x])).toEqual(plain);
   });
@@ -498,6 +548,22 @@ describe("the viewer's plane under a declared ground", () => {
     expect(covers(a, [-1611, 6507])).toBe(false);
     expect(covers(a, [-4011, 6507])).toBe(false);
     expect(covers(a, [-1611, 9507])).toBe(true);
+  });
+
+  it("has a ledger row where it cannot be opened, and none where it can (card RM9.471)", () => {
+    const scene = sceneOf(house({}));
+    const said = () => rows(buildMesh(scene), "ground-plane-cut-unresolved").length;
+    expect(said()).toBe(0);
+    const original = slab.cutUnder;
+    const cut = vi.spyOn(slab, "cutUnder").mockImplementation((p, region, mode) => {
+      // The plane alone reaches this far.
+      return p.outer.some(([x]) => x < -5_000_000) ? null : original(p, region, mode);
+    });
+    try {
+      expect(said()).toBe(1);
+    } finally {
+      cut.mockRestore();
+    }
   });
 
   it("is whole where nothing is below it, is not in an upper storey's view, and is today's with no `ground`", () => {
@@ -632,5 +698,58 @@ describe("points on a surface of many corners (card RM9.440)", () => {
           expect(on([Math.round((a[0] + b[0]) / 2), Math.round((a[1] + b[1]) / 2)])).toBe(true);
         }
       }
+  });
+});
+
+describe("a ground over the floor is open over what stays at the floor (card RM9.471)", () => {
+  const deck = "outdoor deck id=terrace at (-6000,-6000) size 4000x3000";
+  const lawn = "outdoor lawn id=lot at (-8000,-8000) size 8000x7000";
+  /** Whether a node has a shell with its top over `z` mm that covers the point. */
+  const over = (m: Mesh3D, key: string, z: number, p: Pt): boolean =>
+    nodeAt(m, key).shells.some((s) => {
+      if (Math.max(...ysOf(s)) <= z * 1000) return false;
+      const at = (i: number): Pt => [s.positions[3 * i] as number, s.positions[3 * i + 2] as number];
+      for (let i = 0; i < s.indices.length; i += 3)
+        if (where([p[0] * 1000, p[1] * 1000], s.indices.slice(i, i + 3).map(at)) === true) return true;
+      return false;
+    });
+
+  for (const [order, ground] of [
+    ["before", `${lawn}\n${deck}`],
+    ["after", `${deck}\n${lawn}`],
+  ] as const)
+    it(`a lawn written ${order} a deck does not cover it`, () => {
+      const m = meshOf({ site: "ground 300", ground });
+      expect(tops(m, "L1/outdoor:terrace")[0]).toBeGreaterThanOrEqual(2300);
+      expect(over(m, "L1/outdoor:lot", 2400, [-4011, -4507])).toBe(false);
+      expect(over(m, "L1/outdoor:lot", 2400, [-7011, -4507])).toBe(true);
+      expect(areaAt(m, "L1/outdoor:lot", 2600)).toBeCloseTo(8 * 7 - 4 * 3, 6);
+      expect(tops(m, "L1/outdoor:lot")).toHaveLength(1);
+    });
+
+  it("at the floor's own height, or under it, nothing is opened", () => {
+    for (const site of ["ground 0", "ground -300"]) {
+      const m = meshOf({ site, ground: `${lawn}\n${deck}` });
+      expect(nodeAt(m, "L1/outdoor:lot").shells).toHaveLength(1);
+    }
+  });
+
+  it("is open over a balcony, and over a lower storey's yard that is not at the ground", () => {
+    const m = meshOf({
+      site: "ground 300",
+      cellar: "outdoor paving id=yard at (-6000,-6000) size 4000x3000",
+      ground: `${lawn}\noutdoor lawn id=front at (1000,-3000) size 5000x2850`,
+    });
+    expect(over(m, "L1/outdoor:lot", 0, [-4011, -4507])).toBe(false);
+    expect(areaAt(m, "L1/outdoor:front", 2600)).toBeCloseTo(5 * 2.85 - 3 * 1.2, 6);
+  });
+
+  it("a lawn wholly under a deck goes back to the floor", () => {
+    const m = meshOf({
+      site: "ground 300",
+      ground:
+        "outdoor lawn id=lot at (-5500,-5500) size 1000x1000\noutdoor deck id=terrace at (-6000,-6000) size 4000x3000",
+    });
+    expect(tops(m, "L1/outdoor:lot")).toEqual([2300]);
   });
 });

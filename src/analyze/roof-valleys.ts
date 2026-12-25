@@ -43,8 +43,9 @@
  */
 
 import type { Point } from "../ast.js";
-import { faceOrder, standingRoof } from "../elements/roof.js";
-import { dormered, wayIn } from "../elements/roof-dormers.js";
+import { faceOrder } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
+import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
 import { withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,
@@ -58,8 +59,9 @@ import {
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
 import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { type CutEnd, dormersAtWings } from "./dormer-at-wing.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** A line between a wing's surface and the main roof's, with each one's height at its two ends. */
 export interface RoofSeam {
@@ -307,8 +309,8 @@ function meet(main: Member, wing: Member, a: Point, b: Point, e: Point): Omit<Fo
     }
     if (!found.every((s) => s.to.every((p) => pointInPolygon(p.x, p.y, face.ring, NOISE)))) continue;
     const reach = face.ring.map((p) => dot(p, e));
-    const [near, far] = [Math.min(...reach), Math.max(...reach)];
-    if (!(Math.max(...found.flatMap((s) => s.to.map((p) => dot(p, e)))) < far - NOISE)) return undefined;
+    const [near, far] = [minOf(reach), maxOf(reach)];
+    if (!(maxOf(found.flatMap((s) => s.to.map((p) => dot(p, e)))) < far - NOISE)) return undefined;
     // The valleys as one line across the wing, foot to foot, its corners each once.
     const line: { p: Point; z: number }[] = [];
     for (const s of found)
@@ -419,7 +421,7 @@ export function withDormers(r: RRoof, surfaces: readonly RRoofSurface[] = r.surf
   return dormered(surfaces, r.dormers!, charge, (face, d) => {
     const e = wayIn(d);
     const [near, far] = [d.surfaces[0]!.ring, d.valley];
-    const edge = Math.min(...near.map((p) => dot(p, e)));
+    const edge = minOf(near.map((p) => dot(p, e)));
     const eave = (p: Point): Point => (e.x === 0 ? { x: p.x, y: edge * e.y } : { x: edge * e.x, y: p.y });
     const z = d.cheeks[0].main[1];
     return notched(face, { e, notch: [eave(far[0]), ...far, eave(far[1])], heights: [0, z, z, 0] });
@@ -437,7 +439,7 @@ export function dormerSeams(r: RRoof): RoofSeam[] {
     const patches = d.surfaces.filter((s) => s.kind === "ceiling");
     charge(16 * (patches.length + 1) * (main.length + 1));
     const e = wayIn(d);
-    const front = Math.min(...d.lining.ring.map((p) => dot(p, e)));
+    const front = minOf(d.lining.ring.map((p) => dot(p, e)));
     return patches.flatMap((s) => {
       const mid = { x: (s.ring[0]!.x + s.ring[2]!.x) / 2, y: (s.ring[0]!.y + s.ring[2]!.y) / 2 };
       const beside = main.find((m) => pointInPolygon(mid.x, mid.y, m.ring));
@@ -502,7 +504,7 @@ interface Stood {
 function ownInTheWay({ meeting: { main, wing }, e, face, notch }: Found, under: boolean): boolean {
   if (!wing.dormers) return false;
   charge(24 * wing.dormers.length + notch.length);
-  const eaves = Math.min(...notch.map((p) => dot(p, e)));
+  const eaves = minOf(notch.map((p) => dot(p, e)));
   const plane = planeOf(main.surfaces![face]!)!;
   return wing.dormers.some((d) => {
     const part = clipHalfPlane(d.surfaces[0]!.ring, (p) => dot(p, e) - eaves);
@@ -523,7 +525,7 @@ function reachesUnder({ meeting, e, notch }: Found): boolean {
   charge(4 * dormers.length + 2 * notch.length);
   const span = (ps: readonly Point[]): [number, number] => {
     const us = ps.map((p) => dot(p, across));
-    return [Math.min(...us), Math.max(...us)];
+    return [minOf(us), maxOf(us)];
   };
   const [lo, hi] = span(notch);
   return dormers.some((d) => {
@@ -546,7 +548,7 @@ function stand(main: RRoof, surfaces: readonly RRoofSurface[], found: readonly F
     const own = dormers.filter((d) => grade(plane, wayIn(d)) > 0);
     if (own.length + wings.length === 0) continue;
     const e = own.length > 0 ? wayIn(own[0]!) : wings[0]!.e;
-    const near = Math.min(...face.ring.map((p) => dot(p, e)));
+    const near = minOf(face.ring.map((p) => dot(p, e)));
     const cut = dormersAtWings(
       plane,
       e,
@@ -600,9 +602,7 @@ function liningSeams(
     const turn = turnOf(x.s.ring);
     const edges = x.s.ring.map((p, i) => ({ p, q: x.s.ring[(i + 1) % x.s.ring.length]! }));
     const [xs, ys] = [x.s.ring.map((p) => p.x), x.s.ring.map((p) => p.y)];
-    return [
-      { ...x, plane, turn, edges, lo: [Math.min(...xs), Math.min(...ys)], hi: [Math.max(...xs), Math.max(...ys)] },
-    ];
+    return [{ ...x, plane, turn, edges, lo: [minOf(xs), minOf(ys)], hi: [maxOf(xs), maxOf(ys)] }];
   });
   const sides: RoofSeam[] = [];
   for (const m of wings) m.meeting.lining = { valleys: [], cheeks: [] };
@@ -737,9 +737,9 @@ function endsUnder(linings: readonly RRoofSurface[], strips: readonly Strip[], e
  */
 function liningTop(declared: readonly RRoofSurface[], mc: readonly RRoofSurface[], { e, far, meeting }: Found): number {
   if (meeting.main.edges || declared.length - mc.length !== 2) return far;
-  const top = Math.max(...mc.flatMap((s) => s.z));
+  const top = maxOf(mc.flatMap((s) => s.z));
   const at = mc.flatMap((s) => s.ring.filter((_, i) => top - s.z[i]! <= NOISE).map((p) => dot(p, e)));
-  const own = Math.max(Math.min(...at), Math.min(far, Math.max(...at)));
+  const own = Math.max(minOf(at), Math.min(far, maxOf(at)));
   return Math.abs(own - far) <= NOISE ? far : own;
 }
 
@@ -770,7 +770,7 @@ function firstUnder(main: readonly RRoofSurface[], strips: readonly Strip[], { e
       // Only a face that rises the same way as the wing is crossed in one line across.
       const slip = { x: plane.gx - s.plane.gx, y: plane.gy - s.plane.gy };
       if (Math.abs(dot(slip, across)) > 1e-9 || !(dot(slip, e) > 1e-9)) continue;
-      const [hi, lo] = [Math.max(...above), Math.min(...above)];
+      const [hi, lo] = [maxOf(above), minOf(above)];
       if (hi > NOISE && lo < -NOISE) first = Math.min(first, t(part[above.indexOf(hi)]!) + hi / dot(slip, e));
     }
   }
@@ -828,9 +828,9 @@ function linings(
   const t = (p: Point): number => dot(p, e);
   const [b0, b1] = band.map(u).sort((p, q) => p - q) as [number, number];
   // The wing's lining at its end: the patches with an edge on the end's inner wall face, side by side.
-  const end = Math.max(...wc.flatMap((s) => s.ring.map(t)));
+  const end = maxOf(wc.flatMap((s) => s.ring.map(t)));
   const all = wc.flatMap((s) => s.ring.map(u));
-  const [w0, w1] = [Math.min(...all), Math.max(...all)];
+  const [w0, w1] = [minOf(all), maxOf(all)];
   const strips: Strip[] = [];
   let reach = 0;
   for (const of of wc)
@@ -872,13 +872,13 @@ function linings(
       if (part.length < 3 || Math.abs(polygonSignedArea2(part)) <= REACH) continue;
       const above = (p: Point): number => zAt(s.plane, p) - zAt(plane, p);
       const d = part.map(above);
-      if (Math.max(...d) <= NOISE) {
+      if (maxOf(d) <= NOISE) {
         kept.push(part);
         continue;
       }
       // Still higher at the main lining's top edge: the two linings do not meet.
       if (part.some((p, i) => t(p) >= far - NOISE && d[i]! > NOISE)) return undefined;
-      const all = Math.min(...d) >= -NOISE;
+      const all = minOf(d) >= -NOISE;
       const over = patch(s.of, s.plane, all ? part : clipHalfPlane(part, above));
       if (!all) kept.push(clipHalfPlane(part, (p) => -above(p)));
       if (!over) continue;
@@ -913,7 +913,7 @@ function linings(
       if (p) cut.push(p);
     }
   }
-  if (under) more.push(...overBare(found, strips, under));
+  if (under) pushAll(more, overBare(found, strips, under));
   return more.length > 0 ? { main: cut, wing: more, lining } : undefined;
 }
 
@@ -934,7 +934,7 @@ function membersOf(roofs: readonly RRoof[], walls: readonly RWall[]): Member[] {
         roof,
         wall,
         corners: effectiveVertices(wall.points),
-        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)],
       },
     ];
   });
@@ -1010,7 +1010,11 @@ export function wingEnds(
     if (!ownInTheWay(f, f.meeting.wing.dormers !== undefined && reachesUnder(f))) alone.push(f);
     else {
       const l = linings(f.meeting.main.surfaces!, f.meeting.main.surfaces!, f.meeting.wing.surfaces!, f);
-      if (l) unsettled.push(...l.wing.map((s) => s.ring));
+      if (l)
+        pushAll(
+          unsettled,
+          l.wing.map((s) => s.ring),
+        );
     }
   }
   return { alone, unsettled };
@@ -1127,6 +1131,7 @@ export function joinCarried(
   bare: readonly RRoofDormer[],
   ends: readonly Found[],
   drop: number,
+  checkPending?: (reads: number) => void,
 ): CarriedJoin | undefined {
   charge(ends.length);
   // The linings' own reading, whichever surface is read: what it joins is of kind `ceiling`.
@@ -1136,6 +1141,7 @@ export function joinCarried(
     ...main.surfaces!.filter((s) => s.kind === kind).map(read),
   ];
   let mains = patches.map(read);
+  let fixed = 0;
   const wings: { meeting: RoofMeeting; patches: RRoofSurface[] }[] = [];
   for (const f of ends) {
     const { wing } = f.meeting;
@@ -1156,6 +1162,10 @@ export function joinCarried(
     if (!l) continue;
     mains = l.main;
     wings.push({ meeting: { ...f.meeting }, patches: l.wing });
+    // Later cuts may shrink mains, but never remove an accepted wing's
+    // patches. Even with no main left, liningSeams must compare this many.
+    fixed += l.wing.length;
+    checkPending?.(4 * fixed * fixed);
   }
   if (wings.length === 0) return undefined;
   const sides = liningSeams(main, mains, wings);

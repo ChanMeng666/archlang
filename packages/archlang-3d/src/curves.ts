@@ -21,12 +21,14 @@ export function chordCount(r: number, sweep: number, tol: number): number {
 }
 
 /** The arc's points from its start up to, not including, its end. */
-function arcPoints(arc: Arc, tol: number): Point[] {
+function arcPoints(arc: Arc, tol: number, sample?: (p: Point) => void): Point[] {
   const n = chordCount(arc.r, arc.sweep, tol);
   const out: Point[] = [arc.a];
   for (let i = 1; i < n; i++) {
     const t = arc.start + (arc.sweep * i) / n;
-    out.push({ x: arc.center.x + arc.r * Math.cos(t), y: arc.center.y + arc.r * Math.sin(t) });
+    const p = { x: arc.center.x + arc.r * Math.cos(t), y: arc.center.y + arc.r * Math.sin(t) };
+    sample?.(p);
+    out.push(p);
   }
   return out;
 }
@@ -41,8 +43,12 @@ export function tessellateLine(wall: Pick<RWall, "points" | "arcs" | "closed">, 
 }
 
 /** Closed loops → rings, lines as they are, arcs to the chord tolerance. */
-export function tessellateLoops(loops: readonly EdgeLoop[], tol: number = DEFAULT_CURVE_TOL_MM): Ring[] {
-  return loops.map((loop) => loop.flatMap((e) => (e.t === "line" ? [e.a] : arcPoints(e.arc, tol))));
+export function tessellateLoops(
+  loops: readonly EdgeLoop[],
+  tol: number = DEFAULT_CURVE_TOL_MM,
+  sample?: (p: Point) => void,
+): Ring[] {
+  return loops.map((loop) => loop.flatMap((e) => (e.t === "line" ? [e.a] : arcPoints(e.arc, tol, sample))));
 }
 
 /*

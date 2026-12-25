@@ -40,6 +40,7 @@ describe("Scene3D v1: the schema and the validator agree", () => {
       f(s);
     };
   const PLANTS: Plant[] = [
+    ["a string followsRoof", set((s) => Object.assign(s.levels[0].walls[0], { followsRoof: "false" })), true],
     ["a non-integer length", set((s) => Object.assign(s.levels[0].walls[0], { height: 2999.5 })), true],
     ["a millimetre float in a ring", set((s) => s.levels[0].walls[0].footprint[0].outer[0].splice(0, 1, 0.25)), true],
     ["an unknown key", set((s) => Object.assign(s.levels[0].walls[0], { colour: "red" })), true],

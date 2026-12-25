@@ -27,7 +27,7 @@ import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
 import { pluginShapeGaps } from "../src/plugin-shape.js";
-import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { BUILTIN_REGISTRY, createRegistry } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";
 
 const def = (kind: string): ElementDef => BUILTIN_REGISTRY.byKind.get(kind)!;
@@ -119,6 +119,23 @@ suite("a refused room is refused, never unknown", () => {
       ).toEqual([]);
       expect(reports(src, [shapeless("room")]), how).toEqual(["E_PLUGIN_SHAPE"]);
     }
+  });
+
+  it("carries a refused room id to its ancestors when the inherited transform fails", () => {
+    const src = plan(`  component inner() {
+    room id=r at (0,0) size 3000x3000
+  }
+  component outer() {
+    place inner() as j at (0,0) mirror x
+    furniture bed in j.r centered size 1000x1000
+  }
+  place outer() as g at (0,0) rotate 90
+  column at (g.j.r.right,0) size 300x300`);
+    // A replacement with its own boards data cannot inherit the built-in transform.
+    const plugin = altered("room", (r) => ({ ...r, boards: {} }), { transform: undefined });
+    expect(reports(src, [plugin])).toEqual(["E_INSTANCE_NO_TRANSFORM"]);
+    expect(errors(src.replace("g.j.r.right", "g.j.typo.right"), [plugin]).length).toBeGreaterThan(1);
+    expect(errors(src, [])).toEqual([]);
   });
 
   it("on each storey of a multi-storey plan, one report per storey", () => {
@@ -432,6 +449,27 @@ ${line}`);
   });
 });
 
+it("rejects words outside the resolved vocabularies without closing free-form fields", () => {
+  for (const [kind, field] of [
+    ["wall", "material"],
+    ["door", "hinge"],
+    ["door", "swing"],
+    ["stair", "dir"],
+    ["escalator", "dir"],
+    ["section", "look"],
+    ["fence", "style"],
+    ["outdoor", "surface"],
+  ] as const) {
+    const gaps = pluginShapeGaps({ kind, id: "a", [field]: "sideways" }, kind, () => {});
+    const fields = gaps?.map((g) => g.field);
+    expect(fields, kind).toContain(field);
+  }
+  const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
+  expect(errors(src, [altered("door", (r) => ({ ...r, hinge: "sideways" }))])).toEqual(["E_PLUGIN_SHAPE"]);
+  expect(errors(src, [altered("wall", (r) => ({ ...r, material: "custom" }))])).toContain("E_PLUGIN_SHAPE");
+  expect(errors(src, [altered("wall", (r) => ({ ...r, category: "custom" }))])).toEqual([]);
+});
+
 suite("an element the plugin froze is carried like any other", () => {
   const thing = (make: (id: string, at: any, span: any) => any, extra: Partial<ElementDef> = {}): ElementDef =>
     registerElement({
@@ -451,6 +489,265 @@ suite("an element the plugin froze is carried like any other", () => {
   const PLACED = plan(
     "  component k() {\n    zone z {\n      thing (0,0)\n    }\n  }\n  place k() as g at (1000,0) rotate 90",
   );
+
+  it("derives each column once, after the room is placed, in root and instance coordinates", () => {
+    const body = "    room id=a at (0,0) size 3000x3000\n    room id=b right-of a size 3000x3000";
+    const calls: string[] = [];
+    const plugin = altered("room", (r) => r, {
+      yieldsElements: (r: any) => {
+        calls.push(r.id);
+        return [{ kind: "column", id: r.id + "_post", at: { ...r.at }, size: { w: 100, h: 100 } }];
+      },
+    });
+    const src = plan(body + "\n  component pair() {\n" + body + "\n  }\n  place pair() as g at (8000,1000)");
+    const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+    expect(calls.sort()).toEqual(["a", "b", "g.a", "g.b"]);
+    expect(ir.elements.find((e) => e.id === "b_post")).toMatchObject({ at: { x: 3000, y: 0 } });
+    expect(ir.elements.find((e) => e.id === "g.b_post")).toMatchObject({ at: { x: 11000, y: 1000 } });
+  });
+
+  it("reads a settled field when deriving a child from a new kind", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      settle: (e: any) => {
+        e.anchor = { x: 1200, y: 700 };
+      },
+      transform: (e: any, t) => ({ ...e, id: t.id, at: t.point(e.at), anchor: t.point(e.anchor) }),
+      yieldsElements: (e: any) => [
+        { kind: "column", id: "post", at: { x: e.anchor.x, y: e.anchor.y }, size: { w: 100, h: 100 } },
+      ],
+    });
+    for (const src of [ZONED, PLACED]) {
+      const ir = resolvePlan(src, { plugins: [plugin] }).ir!;
+      const parent = ir.elements.find((e) => (e.kind as string) === "thing") as any;
+      expect(parent.anchor).toEqual(src === ZONED ? { x: 1200, y: 700 } : { x: 300, y: 1200 });
+      expect(ir.elements.find((e) => e.id === "post")).toMatchObject({ at: parent.anchor });
+    }
+  });
+
+  for (const hook of ["yieldsWalls", "yieldsElements"] as const) {
+    it(`treats a nullish ${hook} result as an empty list, at the root and after placement`, () => {
+      const withList = (list: unknown) =>
+        thing((id, at) => ({ kind: "thing", id, at }), {
+          transform: (e, t) => ({ ...e, id: t.id }),
+          [hook]: () => list,
+        });
+      for (const src of [ZONED, PLACED]) {
+        const empty = run(src, [withList([])]);
+        for (const value of [undefined, null]) expect(run(src, [withList(value)])).toEqual(empty);
+      }
+    });
+  }
+
+  it("checks the results of extension hooks before a consumer can read them", () => {
+    const make = (id: string, at: any) => ({ kind: "thing", id, at });
+    for (const hook of ["yieldsWalls", "yieldsElements"] as const) {
+      for (const bad of [false, {}, [null], [{ kind: "wall", id: "w" }], new Array(1)]) {
+        const plugin = thing(make, { [hook]: () => bad });
+        const diags = run(ZONED, [plugin]);
+        expect(diags.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
+        expect(diags[0]!.message).toContain(hook);
+      }
+      expect(errors(ZONED, [thing(make, { [hook]: () => [] })])).toEqual([]);
+    }
+    const child = { kind: "route", id: "a", points: new Array(1), routeKind: "ped" };
+    expect(errors(ZONED, [thing(make, { yieldsElements: () => [child as any] })])).toEqual(["E_PLUGIN_SHAPE"]);
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      yieldsWalls: () => [null as any],
+    });
+    expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("drops a wall and its hosted door when the final child list is invalid", () => {
+    const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door on w at 50% width 900");
+    const plugin = altered("wall", (r) => r, { yieldsElements: () => [null as any] });
+    expect(reports(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    // The public resolver withholds the IR on any error. Inspect the surviving entries directly.
+    const registry = createRegistry([plugin]);
+    const linked = link(parse(src, registry).plan!, NULL_WORLD, registry);
+    const { ir } = resolveAll(linked.plan, registry, NULL_WORLD);
+    expect(ir.walls).toEqual([]);
+    expect(ir.elements).toEqual([]);
+  });
+
+  it("checks an alias's derived walls only after the alias has settled", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any) => {
+        el.anchor = el.at;
+      },
+      yieldsWalls: (el: any) => {
+        // Reading a field set by settle used to throw here.
+        const x = el.anchor.x;
+        return x === 0 ? [] : [null as any];
+      },
+    });
+    expect(errors(ZONED, [alias])).toEqual([]);
+    expect(errors(ZONED.replace("(0,0)", "(100,0)"), [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(errors(PLACED, [alias])).toEqual([]);
+  });
+
+  it("allows a returned kind's hook to read an alias settled against the whole group", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any, own) => {
+        el.anchor = (own[1] as any).at;
+      },
+    });
+    const column = altered("column", (r) => r, {
+      yieldsWalls: (el: any) => (el.anchor.x === 700 ? [] : [null as any]),
+    });
+    const src = plan("  thing (0,0)\n  thing (700,0)");
+    expect(errors(src, [alias, column])).toEqual([]);
+    expect(errors(src.replace("700", "800"), [alias, column])).toEqual(["E_PLUGIN_SHAPE", "E_PLUGIN_SHAPE"]);
+  });
+
+  it("keeps a door hosted on the wall yielded by a settled alias", () => {
+    const wall = resolvePlan(plan("  wall id=w partition thickness 100 { (0,0) (3000,0) }")).ir!.walls[0]!;
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any) => {
+        el.run = wall;
+      },
+      yieldsWalls: (el: any) => [{ ...el.run, points: el.run.points }],
+    });
+    const src = plan("  thing (0,0)\n  door on w at 50% width 900");
+    expect(errors(src, [alias])).toEqual([]);
+    expect(resolvePlan(src, { plugins: [alias] }).ir!.walls.map((w) => w.id)).toEqual(["w"]);
+  });
+
+  it("settles an alias against later furniture and reports only from the complete group", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle(el: any, own, diag) {
+        const target = own.find((x) => x.id === "bed1");
+        if (!target) diag({ severity: "error", code: "E_PLUGIN_SHAPE", message: "Missing bed" });
+        el.target = target?.id;
+        el.visits = (el.visits ?? 0) + 1;
+      },
+      yieldsWalls: () => [],
+    });
+    const src = plan("  thing (0,0)\n  furniture bed id=bed1 at (700,0) size 1000x2000");
+    const result = resolvePlan(src, { plugins: [alias] });
+    expect(result.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(result.ir!.elements[0]).toMatchObject({ target: "bed1", visits: 1 });
+    expect(errors(ZONED, [alias])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("binds settlement to the definition while preparing and finishing an alias", () => {
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle(el: any) {
+        el.provider = this.kind;
+      },
+      yieldsWalls: (el: any) => (el.provider === "thing" ? [] : [null as any]),
+    });
+    expect(errors(ZONED, [alias])).toEqual([]);
+    expect(resolvePlan(ZONED, { plugins: [alias] }).ir!.elements[0]).toMatchObject({ provider: "thing" });
+  });
+
+  it("shares the wall preparation list across a full storey of aliases", () => {
+    const lists = new Set<readonly unknown[]>();
+    const alias = thing((id, at) => ({ kind: "column", id, at, size: { w: 300, h: 300 } }), {
+      settle: (el: any, own) => {
+        lists.add(own);
+        el.anchor = own[0]?.id;
+      },
+      yieldsWalls: () => [],
+    });
+    const src = plan("  thing (0,0)\n".repeat(5000));
+    expect(compile(src, { plugins: [alias] }).diagnostics.map((d) => d.code)).toEqual([]);
+    expect([...lists].map((list) => list.length)).toEqual([0, 5000]);
+  }, 30_000);
+
+  it("keeps a room refused only in a relative frame known by name in each ancestor", () => {
+    const src = plan(`  component leaf() {
+    room id=r at (0,0) size 3000x3000
+  }
+  component pair() {
+    place leaf() as inner at (0,0) mirror x
+    furniture bed in inner.r centered size 1000x1000
+  }
+  place pair() as outer at (1000,0) rotate 90
+  furniture bed in outer.inner.r centered size 1000x1000`);
+    const room = def("room");
+    const plugin = altered("room", (r) => r, {
+      transform: (el, t) => (t.id === "inner.r" ? (null as any) : room.transform!(el, t)),
+    });
+    expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    // The final sweep can silence follow-on diagnostics. Check the names
+    // before that sweep, as plugins see them when they resolve a reference.
+    const seen = new Set<string>();
+    const reader = altered("furniture", (r) => r, {
+      resolve(node: any, ctx) {
+        const room = ctx.rooms.find((r) => r.id === node.room);
+        if (room?._unplaced && room._errorValue) seen.add(room.id);
+        return def("furniture").resolve(node, ctx);
+      },
+    });
+    resolvePlan(src, { plugins: [plugin, reader] });
+    expect([...seen]).toEqual(["inner.r", "outer.inner.r"]);
+  });
+
+  it("leaves no plan wall when a descendant is refused only in the relative frame", () => {
+    const src = plan(`  component leaf() {
+    wall id=w partition thickness 100 { (0,0) (3000,0) }
+  }
+  component pair() {
+    place leaf() as inner at (0,0)
+    wall id=other partition thickness 100 { (0,900) (3000,900) }
+  }
+  place pair() as outer at (1000,0) rotate 90`);
+    const plugin = altered("wall", (r) => r, {
+      transform: (el: any, t) =>
+        t.id === "inner.w" ? (null as any) : { ...el, id: t.id, points: el.points.map(t.point) },
+    });
+    expect(errors(src, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    const registry = createRegistry([plugin]);
+    const linked = link(parse(src, registry).plan!, NULL_WORLD, registry);
+    const { ir } = resolveAll(linked.plan, registry, NULL_WORLD);
+    expect(ir.elements.map((e) => e.id)).toEqual(["outer.other"]);
+    expect(ir.walls.map((w) => w.id)).toEqual(["outer.other"]);
+    const named = src
+      .replace("    wall id=other", "    door on inner.w at 50% width 900\n    wall id=other")
+      .replace("rotate 90", "rotate 90\n  door on outer.inner.w at 50% width 900");
+    const seen = new Set<string>();
+    const reader = altered("door", (r) => r, {
+      resolve(node: any, ctx) {
+        if (ctx.unplacedWall?.(node.attach.wall)) seen.add(node.attach.wall);
+        return def("door").resolve(node, ctx);
+      },
+    });
+    resolvePlan(named, { plugins: [plugin, reader] });
+    expect([...seen]).toEqual(["inner.w", "outer.inner.w"]);
+  });
+
+  it("checks a transform and the walls derived from a placed element", () => {
+    const make = (id: string, at: any) => ({ kind: "thing", id, at });
+    for (const bad of [null, "none", {}, { kind: "room", id: "r" }, { kind: "missing", id: "r" }]) {
+      const plugin = thing(make, { transform: () => bad as any });
+      expect(errors(PLACED, [plugin])).toEqual(["E_PLUGIN_SHAPE"]);
+    }
+    const placedWalls = thing(make, {
+      transform: (el, t) => ({ ...el, id: t.id }),
+      yieldsWalls: (el) => (el._instance ? [null as any] : []),
+    });
+    expect(errors(PLACED, [placedWalls])).toEqual(["E_PLUGIN_SHAPE"]);
+  });
+
+  it("walks a full list under the step meter and catches a malformed last child", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      yieldsElements: () => {
+        const list = new Array(1_249_900).fill({ kind: "room", id: "a", at: { x: 0, y: 0 }, size: { w: 1, h: 1 } });
+        list[list.length - 1] = null;
+        return list;
+      },
+    });
+    const out = compile(ZONED, { plugins: [plugin] });
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["E_PLUGIN_SHAPE"]);
+    expect(out.diagnostics[0]!.message).toContain("yieldsElements[1249899]");
+  }, 30000);
+
+  it("charges the returned list before walking it", () => {
+    const plugin = thing((id, at) => ({ kind: "thing", id, at }), {
+      yieldsElements: () => new Array(5_000_001),
+    });
+    expect(compile(ZONED, { plugins: [plugin] }).diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
+  }, 30000);
 
   it("in a zone, and in a zone of a turned instance, as each kind the core writes on", () => {
     for (const kind of ["column", "furniture", "room"]) {
@@ -506,6 +803,35 @@ suite("an element the plugin froze is carried like any other", () => {
       expect(holes(ir.walls)).toBe(1);
       expect(holes(originals)).toBe(0);
       expect(compile(src, { plugins: [plugin], noCache: true }).svg).toBe(compile(src, { noCache: true }).svg);
+    }
+  });
+
+  it("a frozen door beside its wall's line stands on it as a copy, and the plugin's object is untouched (RM9.520)", () => {
+    const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door id=n at (2000,90) width 900");
+    for (const kind of ["door", "window", "opening"]) {
+      const own: any[] = [];
+      const plugin = altered(kind, (d) => {
+        own.push(d);
+        return Object.freeze(d);
+      });
+      const text = src.replace("door id", `${kind} id`);
+      expect(errors(text, [plugin]), kind).toEqual([]);
+      const ir = resolvePlan(text, { plugins: [plugin] }).ir!;
+      const el = ir.elements.find((e) => e.id === "n") as any;
+      expect([el.at, el._written], kind).toEqual([
+        { x: 2000, y: 0 },
+        { x: 2000, y: 90 },
+      ]);
+      expect(isPluginElement(el), kind).toBe(true);
+      expect(
+        ir.walls[0]!.openings.map((o) => o.at),
+        kind,
+      ).toEqual([{ x: 2000, y: 0 }]);
+      expect(
+        own.map((d) => [d.at, "_written" in d]),
+        kind,
+      ).toEqual(own.map(() => [{ x: 2000, y: 90 }, false]));
+      expect(compile(text, { plugins: [plugin], noCache: true }).svg).toBe(compile(text, { noCache: true }).svg);
     }
   });
 

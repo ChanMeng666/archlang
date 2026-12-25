@@ -6,7 +6,7 @@
  * Everything is one-dimensional. `u` is the way in from the bearing wall's outer face; the main plane is
  * `E + S·u`, the dormer's `e + s·u`, and they meet at `u = (e − E) / (S − s)`. {@link resolveDormers} works that
  * out once, beside the declared planes, as {@link RRoofDormer}. `RRoof.surfaces` keeps the planes as declared;
- * {@link dormered} gives them as the dormers leave them, for the readers that need that (`roof-valleys.ts` joins
+ * `dormered` gives them as the dormers leave them, for the readers that need that (`roof-valleys.ts` joins
  * it to the wings).
  *
  * The lining. Both roofs' linings start at the wall's inner face, the dormer's parallel to its own roof and under
@@ -15,8 +15,7 @@
  * lining at all, for the main roof is not there; one on a roof with no `ceiling` is read up to that roof's plane.
  *
  * Step meter: {@link resolveDormers} charges two steps per dormer and one per wall point, then one per dormer compared with its
- * neighbours, before each; {@link dormered} asks its caller to charge every dormer's read of every vertex so far, and
- * {@link exteriorPieces} charges one per piece so far for each dormer.
+ * neighbours, before each.
  */
 
 import type { Point, RoofDormer, RoofNode } from "../ast.js";
@@ -24,14 +23,13 @@ import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
-import { clipHalfPlane, effectiveVertices, polygonSignedArea2 } from "../geometry/polygon.js";
-import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import type { RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import type { ResolveCtx } from "../registry.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Float noise on a coordinate or a height, mm. */
-const NOISE = 1e-6;
+export const NOISE = 1e-6;
 
 /** One stretch of a height profile across the ridge: `z0` high at `c0`, `z1` at `c1`, `c0 < c1`. */
 interface Reach {
@@ -41,16 +39,16 @@ interface Reach {
   z1: number;
 }
 
-type Axis = "x" | "y";
+export type Axis = "x" | "y";
 
 /** A rectangular patch as a profile along the axis its height varies on. */
-function reachOf(s: RRoofSurface, c: Axis): Reach {
+export function reachOf(s: RRoofSurface, c: Axis): Reach {
   const [a, b] = [s.ring[0]!, s.ring[2]!];
   return { c0: a[c], c1: b[c], z0: s.z[0]!, z1: s.z[2]! };
 }
 
 /** The height at `c`, exactly the patch's own at its two ends. */
-const on = ({ c0, c1, z0, z1 }: Reach, c: number): number =>
+export const on = ({ c0, c1, z0, z1 }: Reach, c: number): number =>
   c === c0 || z0 === z1 ? z0 : c === c1 ? z1 : z0 + ((z1 - z0) * (c - c0)) / (c1 - c0);
 
 /** Why a roof can carry no dormer at all, or undefined. */
@@ -136,7 +134,7 @@ function resolveOne(
       d.rangeSpan,
     );
   const ends = wall.points.map((p) => p[b]);
-  const [least, most] = [Math.min(...ends), Math.max(...ends)];
+  const [least, most] = [minOf(ends), maxOf(ends)];
   if (from < least - NOISE || to > most + NOISE)
     return refuse(
       `has a dormer from ${fmtMessage(from)} to ${fmtMessage(to)}, past the wall it stands on, whose ${b} runs from ${fmtMessage(least)} to ${fmtMessage(most)}`,
@@ -220,15 +218,14 @@ function resolveOne(
   const reaches = lined.map((q) => reachOf(q, c));
   const inner = lined.length
     ? way > 0
-      ? Math.min(...reaches.map((q) => q.c0))
-      : Math.max(...reaches.map((q) => q.c1))
+      ? minOf(reaches.map((q) => q.c0))
+      : maxOf(reaches.map((q) => q.c1))
     : face + way * wall.thickness;
   const across = lined.length
     ? [lined[0]!.ring[0]![b], lined[0]!.ring[2]![b]]
     : [least + wall.thickness / 2, most - wall.thickness / 2];
   const [b0, b1] = [Math.max(from, across[0]!), Math.min(to, across[1]!)];
-  const mainAt = (cc: number): number =>
-    Math.max(...reaches.filter((q) => q.c0 <= cc && cc <= q.c1).map((q) => on(q, cc)));
+  const mainAt = (cc: number): number => maxOf(reaches.filter((q) => q.c0 <= cc && cc <= q.c1).map((q) => on(q, cc)));
   /** How far in the dormer changes the lining; undefined where it leaves it as it is. */
   let end: number | undefined;
   if (ceiling !== undefined) {
@@ -301,8 +298,8 @@ function resolveOne(
     end !== undefined && lined.length && b1 - b0 > NOISE
       ? {
           ring: sheet("ceiling", inner, end, [0, 0], b0, b1, { datum: { z: 0 }, source: "flat" }).ring,
-          top: Math.max(
-            ...reaches.flatMap((q) => {
+          top: maxOf(
+            reaches.flatMap((q) => {
               const [p0, p1] = [Math.max(q.c0, Math.min(inner, end!)), Math.min(q.c1, Math.max(inner, end!))];
               return p0 <= p1 ? [on(q, p0), on(q, p1)] : [];
             }),
@@ -351,114 +348,4 @@ export function transformDormer(
         }
       : {}),
   };
-}
-
-/** The way in from the dormer's front, an axis unit. */
-export function wayIn({ cheeks: [{ line }] }: RRoofDormer): Point {
-  const [p, q] = line;
-  return { x: Math.sign(q.x - p.x), y: Math.sign(q.y - p.y) };
-}
-
-/** The highest the dormer changes the roof (`kind` roof) or the lining, mm: above it both are as declared. */
-export const dormerTop = (d: RRoofDormer, kind: RRoofSurface["kind"]): number =>
-  kind === "roof"
-    ? d.cheeks[0].main[1]
-    : Math.max(
-        d.lining?.top ?? Number.NEGATIVE_INFINITY,
-        ...d.surfaces.flatMap((s) => (s.kind === "ceiling" ? s.z : [])),
-      );
-
-/** Is `p` under the dormer's own roof? */
-export function inDormer(d: RRoofDormer, p: Point): boolean {
-  const [a, b] = [d.surfaces[0]!.ring[0]!, d.surfaces[0]!.ring[2]!];
-  return a.x < p.x && p.x < b.x && a.y < p.y && p.y < b.y;
-}
-
-/** A patch's height at a point of it, a rectangle's the same to the last bit along its level line. */
-function heightOn(s: RRoofSurface): ((p: Point) => number) | undefined {
-  const plane = planeOf(s);
-  if (!plane) return undefined;
-  if (!axisRectangle(s.ring) || s.ring.length !== 4) {
-    return (p) => {
-      const z = atDblDig(zAt(plane, p));
-      return s.z.find((h) => Math.abs(h - z) <= NOISE) ?? z;
-    };
-  }
-  const c: Axis = s.z[0] === s.z[1] ? "y" : "x";
-  const run = reachOf(s, c);
-  return (p) => (p[c] === run.c0 || p[c] === run.c1 ? on(run, p[c]) : atDblDig(on(run, p[c])));
-}
-
-/** `s` less the rectangle `ring` that `d` takes from it: what lies past it, whole, then what lies on either side of it. */
-function less(s: RRoofSurface, d: RRoofDormer, ring: readonly Point[]): RRoofSurface[] {
-  const e = wayIn(d);
-  const dot = (p: Point): number => p.x * e.x + p.y * e.y;
-  const side = (p: Point): number => (e.x === 0 ? p.x : p.y);
-  const far = Math.max(...ring.map(dot));
-  const [b0, b1] = [Math.min(...ring.map(side)), Math.max(...ring.map(side))];
-  const near = clipHalfPlane(s.ring, (p) => far - dot(p));
-  const taken = clipHalfPlane(
-    clipHalfPlane(near, (p) => side(p) - b0),
-    (p) => b1 - side(p),
-  );
-  if (taken.length < 3 || Math.abs(polygonSignedArea2(taken)) <= NOISE) return [s];
-  const z = heightOn(s);
-  if (!z) return [s];
-  const { ridge: _, ...rest } = s;
-  // A corner on a cut line is on it exactly: two patches meet where their edges are the same number.
-  const exact = (p: Point): Point => {
-    const [u, v] = [dot(p), side(p)];
-    const w = Math.abs(v - b0) <= NOISE ? b0 : Math.abs(v - b1) <= NOISE ? b1 : v;
-    const f = Math.abs(u - far) <= NOISE ? far : u;
-    return e.x === 0 ? { x: w, y: f * e.y } : { x: f * e.x, y: w };
-  };
-  return [
-    clipHalfPlane(s.ring, (p) => dot(p) - far),
-    clipHalfPlane(near, (p) => b0 - side(p)),
-    clipHalfPlane(near, (p) => side(p) - b1),
-  ].flatMap((part) => {
-    const v = effectiveVertices(part.map(exact));
-    if (v.length < 3 || Math.abs(polygonSignedArea2(v)) <= NOISE) return [];
-    const first = v.reduce((m, p, i) => (p.y < v[m]!.y || (p.y === v[m]!.y && p.x < v[m]!.x) ? i : m), 0);
-    const turned = [...v.slice(first), ...v.slice(0, first)];
-    return [{ ...rest, ring: turned, z: turned.map(z) }];
-  });
-}
-
-/**
- * `surfaces`, a roof's own as declared or as a wing leaves them, as its `dormers` leave them: each main plane with a
- * notch where a dormer stands, the main lining cut, and after them the dormers' surfaces. `charge` is asked for the
- * reads of each step before it.
- */
-export function dormered(
-  surfaces: readonly RRoofSurface[],
-  dormers: readonly RRoofDormer[],
-  charge: (reads: number) => void,
-  notch: (face: RRoofSurface, d: RRoofDormer) => RRoofSurface | undefined,
-): RRoofSurface[] {
-  let out = [...surfaces];
-  for (const d of dormers) {
-    charge(16 * out.reduce((k, s) => k + s.ring.length + 1, 0));
-    let cut = false;
-    out = out.flatMap((s) => {
-      if (s.kind === "ceiling") return d.lining ? less(s, d, d.lining.ring) : [s];
-      const f = cut ? undefined : notch(s, d);
-      cut ||= f !== undefined;
-      return [f ?? s];
-    });
-  }
-  return [...out, ...dormers.flatMap((d) => d.surfaces)];
-}
-
-/**
- * The exterior of a roof with dormers as rectangles that overlap nowhere: the main planes round the dormers, then the
- * dormers' own. A notched face shares its cheek lines with the dormer, at another height; a rectangle's inside does not.
- */
-export function exteriorPieces(r: RRoof): RRoofSurface[] {
-  let out = r.surfaces!.filter((s) => s.kind === "roof");
-  for (const d of r.dormers!) {
-    chargeSteps(out.length);
-    out = out.flatMap((s) => less(s, d, d.surfaces[0]!.ring));
-  }
-  return [...out, ...r.dormers!.map((d) => d.surfaces[0]!)];
 }

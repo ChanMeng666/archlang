@@ -1,17 +1,9 @@
 /**
- * Furniture relations (ADR 0029): the closed-form geometry behind `facing <id>`,
- * `against <room>.<edge>` and `clear front|sides <mm>`.
+ * Furniture clear zones (ADR 0029 §4): the closed-form geometry behind `clear front|sides <mm>`.
  *
- * Everything here is pure arithmetic on resolved rectangles and wall segments. Nothing
- * searches and nothing chooses: `facing` evaluates its four quarter-turns and refuses a miss or
- * a tie, `against <room>.<edge>` refuses every backing it cannot state exactly, and the `clear`
- * measure is a distance, never a verdict (lint judges it).
- *
- * **The front.** A symbol is drawn with its back on the TOP edge of its footprint at `rotate 0`
- * (`src/fixture-orientation.ts`), so at turn `r` the back is `top`/`right`/`bottom`/`left` for
- * `r` = 0/90/180/270 and the front is the opposite edge. The footprint is the plan `w x h` at
- * every turn. The front ray starts at the front edge's midpoint and runs along its outward
- * normal.
+ * Everything here is pure arithmetic on resolved rectangles and wall segments. The measure is a
+ * distance, never a verdict (lint judges it). The geometry of `facing <id>`, and which edge is a
+ * piece's front, are in `src/furniture-facing.ts`, re-exported from here.
  */
 
 import type { Point } from "./ast.js";
@@ -24,89 +16,18 @@ import { polygonSignedArea2, rectRing, RING_READS_PER_STEP } from "./geometry/po
 import type { StepStop, StoreyAllowance } from "./lint/plan-steps.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { hasColumnBox } from "./plugin-shape.js";
-
-/** The four quarter-turns, the only output `facing` has (D4's rotations). */
-export const TURNS = [0, 90, 180, 270] as const;
-export type Turn = (typeof TURNS)[number];
-
-/** A unit axis direction. */
-export interface Axis {
-  x: -1 | 0 | 1;
-  y: -1 | 0 | 1;
-}
-
-/** The front edge of `rect` at turn `turn`: its midpoint, its outward normal, and the
- *  coordinate of its line on the normal's axis. */
-export function frontOf(rect: BBox, turn: number): { o: Point; u: Axis; edge: RectEdge } {
-  const back = backEdgeOfDeg(turn);
-  switch (back) {
-    case "right":
-      return { o: { x: rect.x, y: rect.y + rect.h / 2 }, u: { x: -1, y: 0 }, edge: "left" };
-    case "bottom":
-      return { o: { x: rect.x + rect.w / 2, y: rect.y }, u: { x: 0, y: -1 }, edge: "top" };
-    case "left":
-      return { o: { x: rect.x + rect.w, y: rect.y + rect.h / 2 }, u: { x: 1, y: 0 }, edge: "right" };
-    default:
-      return { o: { x: rect.x + rect.w / 2, y: rect.y + rect.h }, u: { x: 0, y: 1 }, edge: "bottom" };
-  }
-}
-
-/**
- * How far the front ray of `rect` at `turn` runs before it enters `target`, or `null` when it
- * never does. The ray's line must pass through the target's OPEN interior (a ray along a side
- * does not enter it) and the target must not lie wholly behind the ray's origin; the distance
- * is then the entry parameter, `0` when the origin is already in the target's closure.
- * Exact on resolved coordinates (integers or half-integers).
- */
-export function frontRayHit(rect: BBox, turn: number, target: BBox): number | null {
-  const { o, u } = frontOf(rect, turn);
-  const x0 = target.x;
-  const x1 = target.x + target.w;
-  const y0 = target.y;
-  const y1 = target.y + target.h;
-  if (u.x === 0) {
-    if (!(x0 < o.x && o.x < x1)) return null;
-    if (u.y > 0) return y1 > o.y ? Math.max(0, y0 - o.y) : null;
-    return y0 < o.y ? Math.max(0, o.y - y1) : null;
-  }
-  if (!(y0 < o.y && o.y < y1)) return null;
-  if (u.x > 0) return x1 > o.x ? Math.max(0, x0 - o.x) : null;
-  return x0 < o.x ? Math.max(0, o.x - x1) : null;
-}
-
-/** What `facing` derives: one turn, or the reason there is none. */
-export type FacingResult =
-  | { kind: "turn"; turn: Turn; distance: number }
-  | { kind: "miss" }
-  | { kind: "tie"; turns: Turn[] };
-
-/** The quarter-turn whose front ray enters `target` nearest; a miss or a tie is refused. */
-export function facingTurn(rect: BBox, target: BBox): FacingResult {
-  let best: number | null = null;
-  let at: Turn[] = [];
-  for (const t of TURNS) {
-    const d = frontRayHit(rect, t, target);
-    if (d === null) continue;
-    if (best === null || d < best) {
-      best = d;
-      at = [t];
-    } else if (d === best) at.push(t);
-  }
-  if (best === null) return { kind: "miss" };
-  if (at.length > 1) return { kind: "tie", turns: at };
-  return { kind: "turn", turn: at[0]!, distance: best };
-}
-
-/** The body of an opening on its host (width along the host, host thickness across it), or
- *  `null` when the host is missing, curved or not axis-aligned. */
-export function openingBody(o: { at: Point; width: number; host: WallSegment | null }): BBox | null {
-  const s = o.host;
-  if (!s || s.arc) return null;
-  const t = s.thickness;
-  if (s.a.y === s.b.y) return { x: o.at.x - o.width / 2, y: o.at.y - t / 2, w: o.width, h: t };
-  if (s.a.x === s.b.x) return { x: o.at.x - t / 2, y: o.at.y - o.width / 2, w: t, h: o.width };
-  return null;
-}
+import type { Axis } from "./furniture-facing.js";
+import { maxOf, minOf } from "./many.js";
+export {
+  TURNS,
+  type Turn,
+  type Axis,
+  frontOf,
+  frontRayHit,
+  type FacingResult,
+  facingTurn,
+  openingBody,
+} from "./furniture-facing.js";
 
 // ---- clear zones (ADR 0029 §4) ----------------------------------------------------------
 
@@ -313,13 +234,12 @@ export interface ClearWorld {
   furniture: readonly RFurniture[];
   segments: readonly WallSegment[];
   swings: readonly { door: RDoor; swing: DoorSwing }[];
-  /** Adds up the steps of the shapes measured in full ({@link POLYGON_STEPS}, {@link SWING_STEPS}), past the
-   *  comparisons that pass over the rest. */
+  /** Full clips and swing tests, independently of the allowance for reading obstacles. */
   tally?: { steps: number };
 }
 
-/** What a DECLARED zone is measured against: a {@link ClearWorld} and the storey's columns. The
- *  rules that build a plain `ClearWorld` (a WC's sides, a hob's landing) read no column. */
+/** What a DECLARED zone or a WC's sides are measured against: a {@link ClearWorld} and the storey's
+ *  columns. A rule that measures with `measureStrip` (a hob's landing) reads no column. */
 export interface DeclaredWorld extends ClearWorld {
   columns: readonly RColumn[];
 }
@@ -346,12 +266,6 @@ export function clearWorldOf(
   };
 }
 
-/** The clear depth of one strip, capped at its declared depth and floored at 0. */
-export function measureStrip(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure {
-  const { measured, by } = measureStripWithNext(s, world, self);
-  return { measured, by };
-}
-
 /** A straight wall's body, its bounding box, and whether the two are the same shape. */
 interface WallBox {
   seg: WallSegment;
@@ -375,7 +289,7 @@ function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
       const xs = body.map((p) => p.x);
       const ys = body.map((p) => p.y);
       const square = seg.a.x === seg.b.x || seg.a.y === seg.b.y;
-      const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const [x0, y0, x1, y1] = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
       boxes.push({ seg, body, x0, y0, x1, y1, square });
     }
     WALL_BOXES.set(segments, boxes);
@@ -391,9 +305,13 @@ const SWING_STEPS = 16;
  *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
 const BOX_SLACK_MM = 1e-3;
 
-/** Keep the next depth too. If the nearest piece moves away, this is the remaining clearance.
- * A tie counts twice, and an empty strip has its full depth. */
-export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure & { next: number } {
+/** A stopped strip has no depth. In particular its partial minimum is not a safe clearance. */
+export function readStrip(
+  s: Strip,
+  world: ClearWorld,
+  self: RFurniture,
+  pairs?: StoreyAllowance,
+): (ClearMeasure & { next: number }) | null {
   let best = s.depth;
   let next = s.depth;
   let by: Obstacle | null = null;
@@ -425,7 +343,6 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     Number.isInteger(y0) &&
     Number.isInteger(x1) &&
     Number.isInteger(y1);
-  let steps = 0;
   for (const f of world.furniture) {
     if (f === self) continue;
     // Reject only disjoint rectangles before allocating and clipping four points. Leave
@@ -435,14 +352,16 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     const y1 = y + f.size.h;
     if (x > rx1 || y > ry1 || x1 < r.x || y1 < r.y || least(x, y, x1, y1) >= next) continue;
     if (touches(x, y, x1, y1)) continue;
-    steps += POLYGON_STEPS;
+    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
+    if (world.tally) world.tally.steps += POLYGON_STEPS;
     take(polygonStandoff(s, rectPoly({ x, y, w: f.size.w, h: f.size.h })), { kind: "furniture", piece: f });
   }
   for (const { seg, body, x0, y0, x1, y1, square } of wallBoxes(world.segments)) {
     if (x0 > rx1 || y0 > ry1 || x1 < r.x || y1 < r.y) continue;
     if (least(x0, y0, x1, y1) >= (square ? next : next + BOX_SLACK_MM)) continue;
     if (square && touches(x0, y0, x1, y1)) continue;
-    steps += POLYGON_STEPS;
+    if (pairs && !pairs.take(POLYGON_STEPS)) return null;
+    if (world.tally) world.tally.steps += POLYGON_STEPS;
     take(polygonStandoff(s, body), { kind: "wall", seg });
   }
   for (const { door, swing } of world.swings) {
@@ -450,16 +369,16 @@ export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurnitu
     const reach = swing.radius + BOX_SLACK_MM;
     if (x - reach > rx1 || y - reach > ry1 || x + reach < r.x || y + reach < r.y) continue;
     if (least(x - reach, y - reach, x + reach, y + reach) >= next) continue;
-    steps += SWING_STEPS;
+    if (pairs && !pairs.take(SWING_STEPS)) return null;
+    if (world.tally) world.tally.steps += SWING_STEPS;
     take(swingStandoff(s, swing), { kind: "swing", door });
   }
-  if (world.tally) world.tally.steps += steps;
   return { measured: best, by, next };
 }
 
 /** The nearest column inside the strip and nearer than `than`, with how far it stands from the strip's
  *  face: what {@link polygonStandoff} gives for its rectangle, by plain comparisons and no polygon. */
-function nearestColumn(
+export function nearestColumn(
   s: Strip,
   columns: readonly RColumn[],
   than: number,
@@ -494,14 +413,20 @@ export function measureClear(
   depth: number,
   world: DeclaredWorld,
   allowance: Pick<StoreyAllowance, "take" | "stop">,
-): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } {
+  pairs?: StoreyAllowance,
+): { measured: number; by: DeclaredObstacle | null; columnsOmitted?: StepStop } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
   let out: { measured: number; by: DeclaredObstacle | null } | undefined;
   const strips = clearStrips(rect, f.rotate, zone, depth);
+  // Buy both sides together. Each full clip or swing test is paid separately, before it runs.
+  const obstacles = world.furniture.length + world.segments.length + world.swings.length;
+  if (pairs && (pairs.stop || !pairs.take(Math.ceil((strips.length * obstacles) / RING_READS_PER_STEP)))) return null;
   const reads = strips.length * world.columns.length;
   const readable = reads === 0 || allowance.take(Math.ceil(reads / RING_READS_PER_STEP));
   for (const s of strips) {
-    let m: { measured: number; by: DeclaredObstacle | null } = measureStrip(s, world, f);
+    const strip = readStrip(s, world, f, pairs);
+    if (!strip) return null;
+    let m: { measured: number; by: DeclaredObstacle | null } = { measured: strip.measured, by: strip.by };
     const nearer = readable ? nearestColumn(s, world.columns, m.measured) : null;
     if (nearer) m = { measured: nearer.measured, by: { kind: "column", column: nearer.column } };
     // A column is named only when it stands nearer than everything else, on this side and the other.

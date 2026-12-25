@@ -12,7 +12,10 @@
 
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import { isBlockStair, piecesOf, stairTurns, type RBlockStair, type RVertical } from "../vertical.js";
+import { drawnTreads } from "../stair-rise.js";
+import { isBlockStair, piecesOf, type RBlockStair, type RVertical } from "../vertical.js";
+import { stairTurns } from "../vertical-reach.js";
+import { writesRisers } from "./run-standing.js";
 import { mm } from "./measure.js";
 
 /** What differs between block stairs `v`, here, and `b`, on `level`: the first thing a person would
@@ -47,6 +50,18 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
     return [r.x - o.x, r.y - o.y, r.w - o.w, r.h - o.h].some((d) => Math.abs(d) > VERTEX_EPS);
   });
   if (at < 0) {
+    // The same rectangles are two stairs where a written `risers` draws other treads on one of them. Only the
+    // two stops of one climb owe each other the count: a stair that climbs on from here (`dir up`) starts
+    // another climb, of another storey height.
+    if (b.dir === "up" && v.dir === "down" && (writesRisers(v) || writesRisers(b))) {
+      const [mine, theirs] = [drawnTreads(v), drawnTreads(b)];
+      const k = mine.findIndex((t, i) => t !== theirs[i]);
+      if (k >= 0)
+        return {
+          why: `flight ${k + 1} has ${theirs[k]! + 1} risers there and ${mine[k]! + 1} here`,
+          hint: `Write the same \`risers\` on flight ${k + 1} of \`${v.id}\` on both storeys, ${copy}`,
+        };
+    }
     // The same rectangles can still be two stairs: a landing of winders on one stop, a level
     // landing or another count of winders on the other.
     const j = v.landings.findIndex((l, i) => l.winders !== b.landings[i]!.winders);
@@ -74,7 +89,7 @@ export function blockDiffers(v: RBlockStair, b: RBlockStair, level: number): { w
   };
 }
 
-/** Do `a` and `b`, two stops of a shaft, draw one block stair? This rule's own test, so what reads
+/** Do `a`, here, and `b`, the stop below it, draw one block stair? This rule's own test, so what reads
  *  across a shaft cannot disagree with what it reports. The level only words a hint. */
 export const sameBlock = (a: RVertical, b: RVertical): boolean =>
   isBlockStair(a) && isBlockStair(b) && blockDiffers(a, b, 0) === null;

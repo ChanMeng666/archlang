@@ -6,10 +6,11 @@
  * |---|---|---|
  * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2) | `test/silent-accepts/length-in-metres.arch` |
  * | `W_GRID_SNAPPED` | `grid` moved a written size, wall thickness or door `at (x,y)` (PS0.25, 6.10) | `test/silent-accepts/grid-snapped.arch` |
- * | `W_SET_VALUE_WORD` | a bare `set` word the kind does not read (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
+ * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
  * | `W_UNKNOWN_THEME` | `theme <name>` that names no known theme (RM1.4b) | `test/silent-accepts/unknown-theme.arch` |
- * | `W_AREA_AS_LENGTH` | a room side, wall point or thickness, or opening width that is a name times itself (AF10 step 2, first slice) | `test/silent-accepts/area-as-length.arch` (clean twin `area-as-length.clean.arch`) |
+ * | `W_AREA_AS_LENGTH` | a length that is a name times itself, or a value proven to be an area (AF10 step 2) | `test/silent-accepts/area-as-length.arch` (clean twin `area-as-length.clean.arch`) |
+ * | `W_DIMENSION_MISMATCH` | a value proven to have one dimension, read as another (AF10 step 2) | inline: `DIMENSION_MISMATCH` and its clean twin `DIMENSION_MISMATCH_CLEAN`, below (a new `.arch` file under `test/` is a new row of the corpus tables other suites count) |
  *
  * The fixtures stand in a folder of their own, outside the corpus directories (`test/helpers/corpus.ts`),
  * so no corpus table gains a plan.
@@ -59,7 +60,8 @@ import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { NULL_WORLD } from "../src/world.js";
+import { makeVirtualWorld, NULL_WORLD, type World } from "../src/world.js";
+import { DIAGNOSTIC_STEPS } from "../src/expr.js";
 
 const API: CompilerApi = { compile, describe: describePlan, lint };
 const NEW_CODES = [
@@ -69,6 +71,7 @@ const NEW_CODES = [
   "W_UNKNOWN_FURNITURE",
   "W_UNKNOWN_THEME",
   "W_AREA_AS_LENGTH",
+  "W_DIMENSION_MISMATCH",
 ];
 
 const read = (rel: string): string => readFileSync(join(REPO_ROOT, rel), "utf8");
@@ -88,6 +91,38 @@ const stepsOf = (src: string): number => {
 const messages = (src: string, code: string): string[] =>
   compile(src, { noCache: true })
     .diagnostics.filter((d) => d.code === code)
+    .map((d) => d.message);
+
+/**
+ * The fixture of `W_DIMENSION_MISMATCH`: a value proven to be no length, read as one. `W` and `D` are
+ * written with a unit, so `W / D` is a ratio (1.333) and `W + W*D` adds a length to an area.
+ */
+const DIMENSION_MISMATCH = `plan "Dimension mismatch" {
+  units mm
+  let W = 4m
+  let D = 3m
+  let ratio = W / D
+  room id=main at (0,0) size W x D label "Living"
+  room id=store at (W,0) size ratio x D label "Store"
+  wall id=shell exterior thickness 200 { (0,0) (W + ratio,0) (W + W*D,D) (0,D) close }
+}
+`;
+/** Its clean twin: the ratio scales a length (`ratio * D` is one), and the shell's points are sums of lengths. */
+const DIMENSION_MISMATCH_CLEAN = `plan "Dimension mismatch, fixed" {
+  units mm
+  let W = 4m
+  let D = 3m
+  let ratio = W / D
+  room id=main at (0,0) size W x D label "Living"
+  room id=store at (W,0) size ratio * D x D label "Store"
+  wall id=shell exterior thickness 200 { (0,0) (W + ratio * D,0) (W + ratio * D,D) (0,D) close }
+}
+`;
+
+/** The `W_AREA_AS_LENGTH` messages of a source compiled against `world`. */
+const messages2 = (src: string, world: World): string[] =>
+  compile(src, { noCache: true, world })
+    .diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH")
     .map((d) => d.message);
 
 suite("each warning fires on its fixture, through compile() and validate --strict", () => {
@@ -158,6 +193,108 @@ suite("W_LENGTH_IN_METRES (U.2)", () => {
     expect(raised(plan("  room at (0,0) size 99x99"))).toEqual(["W_LENGTH_IN_METRES"]);
     expect(raised(plan("  walls from rooms exterior 0.25 partition 100\n  room at (0,0) size 4000x3000"))).toEqual([
       "W_LENGTH_IN_METRES",
+    ]);
+  });
+
+  const unitPlan = (u: string, size = "12x10.5", thickness = "0.5") =>
+    `plan "T" {\n  units ${u}\n  room id=a at (0,0) size ${size}\n  wall id=w exterior thickness ${thickness} { (0,0) (6000,0) }\n}\n`;
+  const hintsOf = (src: string, code: string) =>
+    compile(src, { noCache: true })
+      .diagnostics.filter((d) => d.code === code)
+      .map((d) => d.hints);
+  const TO_LITERALS =
+    "write `units mm` (or leave the line out) and give each length its unit: `12ft`, `6in` or `12ft6in` (feet before inches, decimals such as `0.5in` allowed; no `'` or `\"` marks and no fractions such as `1/2in`)";
+
+  it("after `units ft` or `units in` both hints lead to the suffixed literal, never to metres (RM9.33)", () => {
+    for (const u of ["ft", "feet", "foot", "imperial", "FT", "Feet"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([[TO_LITERALS]]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES"), u).toEqual([
+        ["If you meant feet, write `thickness 0.5ft`."],
+        ["If you meant feet, write `size 12ftx10.5ft`."],
+      ]);
+    }
+    for (const u of ["in", "inch", "inches", "Inches"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([[TO_LITERALS]]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES"), u).toEqual([
+        ["If you meant inches, write `thickness 0.5in`."],
+        ["If you meant inches, write `size 12inx10.5in`."],
+      ]);
+    }
+    // Any other word is no unit this reads: the metres hint, and none on the unit.
+    for (const u of ["m", "internal", "integer", "ftx"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([undefined]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES")[1], u).toEqual([
+        "If you meant metres, write `size 12000x10500`.",
+      ]);
+    }
+    // On a storey, in a placed component and on `walls from rooms` too: the unit is the plan's.
+    const storey = `plan "T" {\n  units ft\n  component c() { room id=a at (0,0) size 12 x 10 }\n  level 1 "G" {\n    place c() as k at (0,0)\n    walls from rooms exterior 0.5 partition 4\n  }\n}\n`;
+    expect(hintsOf(storey, "W_LENGTH_IN_METRES").flat().sort()).toEqual([
+      "If you meant feet, write `exterior 0.5ft`.",
+      "If you meant feet, write `size 12ft x 10ft`.",
+      "If you meant inches, write `partition 4in`.",
+    ]);
+  });
+
+  it("doing only what the hints of a `units ft` plan print leaves nothing to report (RM9.33)", () => {
+    for (const [u, thickness] of [
+      ["ft", "0.5"],
+      ["ft", "6"],
+      ["in", "6"],
+    ] as const) {
+      let src = unitPlan(u, "12x10.5", thickness);
+      const quoted = (h: string) => h.slice(h.indexOf("`") + 1, h.indexOf("`", h.indexOf("`") + 1));
+      const unitHint = quoted(hintsOf(src, "E_PARSE")[0]![0]!);
+      const clauses = hintsOf(src, "W_LENGTH_IN_METRES").map((h) => quoted(h![0]!));
+      expect(clauses.map((c) => c.split(" ")[0])).toEqual(["thickness", "size"]);
+      src = src.replace(`units ${u}`, unitHint);
+      src = src.replace(`thickness ${thickness}`, clauses[0]!).replace("size 12x10.5", clauses[1]!);
+      expect(raised(src), src).toEqual([]);
+      expect(
+        compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error"),
+        src,
+      ).toEqual([]);
+      // The other way the hint names: no `units` line at all.
+      const without = compile(src.replace("  units mm\n", ""), { noCache: true });
+      expect(without.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    }
+  });
+
+  it("a thickness of 1 or more after `units ft` is read as inches, and the last `units` line counts (RM9.33)", () => {
+    const thick = (u: string, t: string) => hintsOf(unitPlan(u, "4000x3000", t), "W_LENGTH_IN_METRES");
+    expect(thick("ft", "0.99")).toEqual([["If you meant feet, write `thickness 0.99ft`."]]);
+    expect(thick("ft", "1")).toEqual([["If you meant inches, write `thickness 1in`."]]);
+    expect(thick("ft", "6")).toEqual([["If you meant inches, write `thickness 6in`."]]);
+    expect(hintsOf(unitPlan("ft\n  units m"), "E_PARSE")).toEqual([[TO_LITERALS], undefined]);
+    expect(hintsOf(unitPlan("ft\n  units in"), "W_LENGTH_IN_METRES")[0]).toEqual([
+      "If you meant inches, write `thickness 0.5in`.",
+    ]);
+    for (const last of ["m", "mm"])
+      expect(hintsOf(unitPlan(`ft\n  units ${last}`), "W_LENGTH_IN_METRES")[0], last).toEqual([
+        "If you meant metres, write `thickness 500`.",
+      ]);
+  });
+
+  it("no unit is suggested for a length that has one, a name, or a literal still too thin (RM9.33)", () => {
+    const thick = (u: string, t: string) => hintsOf(unitPlan(u, "4000x3000", t), "W_LENGTH_IN_METRES");
+    for (const [u, t] of [
+      ["in", "0.25in"],
+      ["ft", "0.25in"],
+      ["ft", "5mm"],
+      ["ft", "2+3"],
+      ["in", "0.25"], // `0.25in` is 6 mm, still under the threshold
+    ] as const)
+      expect(thick(u, t), `${u} ${t}`).toEqual([undefined]);
+    expect(hintsOf(unitPlan("ft", "2inx3in", "200"), "W_LENGTH_IN_METRES")).toEqual([undefined]);
+    // A name may be bound to a literal that has its unit.
+    expect(thick("ft\n  let T = 0.25in", "T")).toEqual([undefined]);
+    // An imported component's lengths are its own module's, in millimetres.
+    const world = { read: (p: string) => (p.endsWith("lib.arch") ? LIB : null) };
+    const LIB = `plan "L" {\n  units mm\n  component c() { room id=a at (0,0) size 12x10 }\n}\n`;
+    const src = `plan "T" {\n  units ft\n  import "lib.arch": c\n  place c() as k at (0,0)\n}\n`;
+    const got = compile(src, { noCache: true, world: world as never }).diagnostics;
+    expect(got.filter((d) => d.code === "W_LENGTH_IN_METRES").map((d) => d.hints)).toEqual([
+      ["If you meant metres, write `size 12000x10000`."],
     ]);
   });
 
@@ -258,17 +395,40 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
 });
 
 suite("W_SET_VALUE_WORD (PS0.16)", () => {
-  it("gives the value taken as text", () => {
+  it("names the key, or the word its key does not read", () => {
     expect(messages(read("test/silent-accepts/set-value-word.arch"), "W_SET_VALUE_WORD")).toEqual([
-      '`set door(width: W)` takes `W` as the text "W", not as a value, and `set door` reads no word for `width`, so the rule does nothing',
-      '`set door(swing: inward)` takes `inward` as the text "inward", which `swing` does not read, so the rule does nothing',
+      "`set door` does not read `width`, so it does nothing",
+      "`set door` does not read `swing: inward`, so it does nothing",
     ]);
   });
 
-  it("is quiet on the words a door reads, on a quoted string and on an expression", () => {
+  it("is quiet on the words a door reads, bare or quoted", () => {
     expect(raised(plan("  set door(hinge: right, swing: out)"))).toEqual([]);
-    expect(raised(plan('  set room(label: "X")'))).toEqual([]);
-    expect(raised(plan("  let W = 900\n  set door(width: W + 0)"))).toEqual([]);
+    expect(raised(plan('  set door(hinge: "right", swing: "out")'))).toEqual([]);
+  });
+
+  // RM9.555: an unread key warned only for a bare word; with any other value it did nothing silently.
+  it.each([
+    ["set furniture(rotate: 90)", "rotate"],
+    ["set dim(offset: 900)", "offset"],
+    ["set door(head: 2400)", "head"],
+    ['set room(label: "X")', "label"],
+    ["set door(width: 900 + 0)", "width"],
+    ["set door(constructor: 1)", "constructor"],
+    ["set door(swing: out, head: 2400)", "head"],
+  ])("warns at a key the kind does not read, whatever its value: %s", (stmt, key) => {
+    const src = plan(`  ${stmt}`);
+    const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
+    expect(found).toHaveLength(1);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(key);
+    expect(found[0]!.hints).toEqual([
+      "Built-in elements read only `set door(hinge: left|right)` and `set door(swing: in|out)`; write any other value on each element.",
+    ]);
+  });
+
+  it("one warning per unread key, and dropping the keys ends them", () => {
+    expect(raised(plan("  set door(head: 2400, swing: out, width: 900)"))).toHaveLength(2);
+    expect(raised(plan("  set door(swing: out)"))).toEqual([]);
   });
 
   // RM1.4 review round 2 (S1): every built-in declares `setWords`, `{}` when its resolver reads no
@@ -308,6 +468,38 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
       (x) => x.code === "W_SET_VALUE_WORD",
     )!;
     expect(d.hints![0]).toBe("Write `set door(hinge: left)`: words match exactly.");
+  });
+
+  it.each([
+    ['set door(swing: "inward")', '"inward"', "swing: inward"],
+    ["set door(hinge: 1)", "1", "hinge: 1"],
+    ['set door(hinge: "Left")', '"Left"', "hinge: Left"],
+  ])("warns at a literal the key does not read, quoted or a number: %s", (stmt, at, named) => {
+    const src = plan(`  ${stmt}`);
+    const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
+    expect(found.map((d) => d.message)).toEqual([`\`set door\` does not read \`${named}\`, so it does nothing`]);
+    expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(at);
+  });
+
+  it("is quiet on a value worked out at expansion", () => {
+    expect(raised(plan('  let S = "out"\n  set door(swing: "{S}")'))).toEqual([]);
+  });
+
+  it("of a plugin kind that declares its words, judges only a bare word: it may read any key as a value", () => {
+    const marker: ElementDef = {
+      kind: "marker",
+      keyword: "marker",
+      setWords: { species: ["oak"] },
+      parse: () => ({ kind: "marker", id: "", line: 1 }) as never,
+      idPrefix: () => "marker",
+      resolve: (_node, ctx) => ({ kind: "marker", id: ctx.id }) as never,
+      bounds: () => [],
+      render: () => [],
+    };
+    const at = (stmt: string): string[] => raised(plan(`  ${stmt}`), { plugins: [marker] });
+    for (const quiet of ["species: oak", "girth: 900", 'species: "elm"', "girth: 900 + 1"])
+      expect(at(`set marker(${quiet})`)).toEqual([]);
+    for (const loud of ["species: elm", "girth: wide"]) expect(at(`set marker(${loud})`)).toEqual(["W_SET_VALUE_WORD"]);
   });
 
   it("is quiet on a plugin kind that declares no setWords, whatever word it reads (RM1.4 review M1)", () => {
@@ -510,8 +702,10 @@ suite("W_AREA_AS_LENGTH (AF10 step 2, first slice)", () => {
   });
 
   it("reads no threshold, and is quiet once arithmetic or a call makes a new value", () => {
+    // Bare numbers: nothing is proven of `W` and `D`, so only the square of a name is a signal
+    // (a `W` written with a unit is the dimension check's, in its own suite below).
     const at = (body: string): string[] =>
-      raised(plan(["  let W = 4m", "  let D = 3m", "  let A = W*W", body].join("\n")));
+      raised(plan(["  let W = 4000", "  let D = 3000", "  let A = W*W", body].join("\n")));
     // A small square is still a square: no size is read.
     expect(raised(plan("  let k = 40\n  room at (0,0) size k*k x 3000"))).toEqual(["W_AREA_AS_LENGTH"]);
     expect(at("  room at (0,0) size A / W x 3000")).toEqual([]);
@@ -526,7 +720,8 @@ suite("W_AREA_AS_LENGTH (AF10 step 2, first slice)", () => {
   });
 
   it("never names a binding that means something else where the length reads it", () => {
-    const at = (body: string): string[] => raised(plan(["  let W = 4m", "  let sq(x) = x*x", body].join("\n")));
+    // A bare `W`: the square of a name is the only signal, and it names a binding or stays quiet.
+    const at = (body: string): string[] => raised(plan(["  let W = 4000", "  let sq(x) = x*x", body].join("\n")));
     // A function's parameter: `x` is unbound (or another value) at the call site, so nothing is named.
     expect(at("  room at (0,0) size sq(W) x 3000")).toEqual([]);
     expect(at("  let S = sq(W)\n  room at (0,0) size S x 3000")).toEqual([]);
@@ -550,7 +745,7 @@ suite("W_AREA_AS_LENGTH (AF10 step 2, first slice)", () => {
     expect(at(`${shadow}\n  c(W)`)).toEqual(["W_AREA_AS_LENGTH"]);
     // A nested `let` of the name, or a reassignment after the square, makes `W` another value.
     expect(at("  let A = W*W\n  if true {\n    let W = 3000\n    room at (0,0) size A x W\n  }")).toEqual([]);
-    expect(at("  let A = W*W\n  W = 3m\n  room at (0,0) size A x 3000")).toEqual([]);
+    expect(at("  let A = W*W\n  W = 3000\n  room at (0,0) size A x 3000")).toEqual([]);
   });
 
   suite("through an import (the module fallback)", () => {
@@ -569,10 +764,29 @@ suite("W_AREA_AS_LENGTH (AF10 step 2, first slice)", () => {
     it("`size W*W` in an imported body, `W` the module's, is reported (P1b)", () => {
       expect(viaImport('  import "area-as-length-mod1.arch": d\n  d(0,0)')).toEqual(["W_AREA_AS_LENGTH"]);
     });
-    it("carve-out: a body `let A = W*W` from the module's `W` is NOT reported yet (P1a; a fix flips this)", () => {
-      // Reading `W` from the module here would need a non-evaluating peek at the cached module env
-      // (`moduleFallback`, `src/ir/expand.ts`); stated in the catalogue's cause text and CHANGELOG.
-      expect(viaImport('  import "area-as-length-mod1.arch": c\n  c(0,0)')).toEqual([]);
+    it("a body `let A = W*W` from the module's `W` is reported (P1a, SR.27: the carve-out is closed)", () => {
+      // `W` is read from the module by a peek that runs nothing (`EnvFallback.peek`, `src/expr.ts`).
+      expect(viaImport('  import "area-as-length-mod1.arch": c\n  c(0,0)')).toEqual(["W_AREA_AS_LENGTH"]);
+      // The same body over a bare module `W` (nothing proven of it): the square of the name alone.
+      const bare = makeVirtualWorld({
+        "m.arch":
+          'plan "m" {\n  units mm\n  let W = 40\n  component c(x) {\n    let A = W*W\n    room at (x, 0) size A x 3000\n  }\n}\n',
+      });
+      const src = plan('  import "m.arch": c\n  c(0)');
+      expect(raised(src, { world: bare })).toEqual(["W_AREA_AS_LENGTH"]);
+      expect(messages2(src, bare)).toEqual([
+        "`A` is `W` times itself, an area if `W` is a length, but a room's size reads it as a length of 1600 mm",
+      ]);
+    });
+    it("the peek never runs a module nobody read: a failing module `let` stays unreported", () => {
+      // `S` is `sq`'s parameter `W` squared; the body binds no `W`, and reads none from the module, whose
+      // `let Z = 1 / 0` would report `E_DIV_ZERO` the moment anything looked a name up in it.
+      const world = makeVirtualWorld({
+        "m.arch":
+          'plan "m" {\n  units mm\n  let Z = 1 / 0\n  let W = 40\n  component c(k) {\n    let sq(W) = W*W\n    let S = sq(k)\n    room at (0, 0) size S x 3000\n  }\n}\n',
+      });
+      const out = compile(plan('  import "m.arch": c\n  c(50)'), { noCache: true, world });
+      expect(out.diagnostics.map((d) => d.code)).toEqual([]);
     });
   });
 
@@ -590,14 +804,339 @@ suite("W_AREA_AS_LENGTH (AF10 step 2, first slice)", () => {
         "  let W = 4000\n  let D = 3000\n  for i in 0..3 {\n    for j in 0..4 {\n      let d = sqrt(W*W + D*D)\n    }\n  }\n  room id=a at (0,0) size W x D",
         397,
       ],
-      ["  let W = 4m\n  let sq(x) = x*x\n  let S = sq(W)\n  room id=a at (0,0) size S x 3000", 69],
-      ["  let W = 4m\n  let A = W*W\n  component c(W) {\n    room at (0,0) size A x 3000\n  }\n  c(5000)", 56],
+      // Bare `W` (was `4m`: a `W` with a unit is now proven a length, and these would report).
+      ["  let W = 4000\n  let sq(x) = x*x\n  let S = sq(W)\n  room id=a at (0,0) size S x 3000", 69],
+      ["  let W = 4000\n  let A = W*W\n  component c(W) {\n    room at (0,0) size A x 3000\n  }\n  c(5000)", 56],
     ];
     for (const [body, steps] of STEPS) {
       const src = `plan "P" {\n  units mm\n${body}\n}\n`;
       expect(raised(src), body).toEqual([]);
       expect(stepsOf(src), body).toBe(steps);
     }
+  });
+});
+
+suite("the dimension check (AF10 step 2): only what is proven", () => {
+  const head = ["  let W = 4m", "  let D = 3m", "  let A = W * D"];
+  const at = (body: string): string[] => raised(plan([...head, body].join("\n")));
+  const said = (body: string): string[] => {
+    const src = plan([...head, body].join("\n"));
+    return compile(src, { noCache: true })
+      .diagnostics.filter((d) => NEW_CODES.includes(d.code ?? ""))
+      .map((d) => d.message);
+  };
+
+  it("names the dimension, the slot and the value; the fixture's spans are the expressions", () => {
+    const src = DIMENSION_MISMATCH;
+    const out = compile(src, { noCache: true });
+    // Only as a warning, and the plan still draws.
+    expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(out.svg.startsWith("<svg")).toBe(true);
+    expect(raised(src)).toEqual(["W_DIMENSION_MISMATCH", "W_DIMENSION_MISMATCH", "W_DIMENSION_MISMATCH"]);
+    const ds = out.diagnostics.filter((d) => d.code === "W_DIMENSION_MISMATCH");
+    expect(ds.map((d) => d.message)).toEqual([
+      "`W + ratio` is a sum or difference of two dimensions, but a wall's point reads it as a length of 4001.333 mm",
+      "This value is a sum or difference of two dimensions, but a wall's point reads it as a length of 12004000 mm",
+      "`ratio` is a ratio (a plain number), but a room's size reads it as a length of 1.333 mm",
+    ]);
+    expect(ds.map((d) => src.slice(d.span!.start, d.span!.end))).toEqual(["W + ratio", "W + W*D", "ratio"]);
+    expect(ds.map((d) => d.severity)).toEqual(["warning", "warning", "warning"]);
+    const clean = DIMENSION_MISMATCH_CLEAN;
+    expect(raised(clean)).toEqual([]);
+    expect(compile(clean, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+
+  it("two lengths multiplied are an area, a third a volume, whatever their names", () => {
+    expect(said("  room at (0,0) size W*D x 3000")).toEqual([
+      "`W * D` is an area (a length times a length), but a room's size reads it as a length of 12000000 mm",
+    ]);
+    expect(said("  room at (0,0) size A x 3000")).toEqual([
+      "`A` is an area (a length times a length), but a room's size reads it as a length of 12000000 mm",
+    ]);
+    expect(said("  room at (0,0) size 4m * 3m * 1mm x 3000")).toEqual([
+      "This value is a volume, but a room's size reads it as a length of 12000000 mm",
+    ]);
+    // An area stays one through a sum with a bare number, a negation, `min`/`max`, `abs`, a rounding.
+    for (const e of ["A + 0", "A - 500", "0 - A", "max(A, 100)", "abs(A)", "round(A)", "A % 7000000"]) {
+      expect(at(`  wall exterior thickness 200 { (0,0) (${e},0) }`), e).toEqual(["W_AREA_AS_LENGTH"]);
+    }
+    // A unit on the literal is the proof, in any unit the lexer folds.
+    for (const lit of ["400cm", "4000mm", "12ft", "150in", "13ft1in"]) {
+      expect(raised(plan(`  let W = ${lit}\n  let D = 3m\n  room at (0,0) size W*D x 3000`)), lit).toEqual([
+        "W_AREA_AS_LENGTH",
+      ]);
+    }
+  });
+
+  it("follows the value through a let, a function, a component parameter, a loop, an array and an import", () => {
+    expect(at("  let B = A\n  let C = B\n  room at (0,0) size C x 3000")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(at("  let area(a, b) = a * b\n  room at (0,0) size area(W, D) x 3000")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(at("  component c(s) { room at (0,0) size s x 3000 }\n  c(A)")).toEqual(["W_AREA_AS_LENGTH"]);
+    // The parameter proves what its argument does: the same component is quiet for a length and for a bare number.
+    expect(at("  component c(s) { room at (0,0) size s x 3000 }\n  c(W)\n  c(5000)")).toEqual([]);
+    expect(at("  for s in [W, A, 3000] { room at (0, s) size s x 3000 }")).toEqual([
+      "W_AREA_AS_LENGTH",
+      "W_AREA_AS_LENGTH",
+    ]);
+    expect(at("  let xs = [W, A]\n  room at (0,0) size xs[1] x xs[0]")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(at("  let s = if W > D { A } else { D }\n  room at (0,0) size s x 3000")).toEqual(["W_AREA_AS_LENGTH"]);
+    const world = makeVirtualWorld({
+      "m.arch":
+        'plan "m" {\n  units mm\n  let W = 4m\n  let D = 3m\n  let A = W * D\n  component c(x) {\n    room at (x, 0) size A x D\n  }\n  component e(s) {\n    room at (0, 0) size s x D\n  }\n}\n',
+    });
+    expect(raised(plan('  import "m.arch": c\n  c(0)'), { world })).toEqual(["W_AREA_AS_LENGTH"]);
+    // The importer's own area, handed to the module's parameter.
+    expect(raised(plan('  let P = 2m * 2m\n  import "m.arch": e\n  e(P)\n  e(2m)'), { world })).toEqual([
+      "W_AREA_AS_LENGTH",
+    ]);
+  });
+
+  it("is quiet for a length however it is made, and for everything a bare number touches", () => {
+    for (const e of [
+      "W",
+      "W + 200",
+      "W - D",
+      "-W + 2 * W",
+      "A / W",
+      "A / D + 100",
+      "sqrt(A)",
+      "sqrt(W*W + D*D)",
+      "min(W, D)",
+      "max(W, 3000)",
+      "abs(W - D)",
+      "round(W)",
+      "W % D + D",
+      // A bare number proves nothing: it may be a length, a count or an area.
+      "W * 3000",
+      "W * 2",
+      "W / 2",
+      "A / 2",
+      "A * 0.001",
+      "(W / 2) * (D / 2)",
+      "W * D / 1000000",
+      "12000000",
+    ]) {
+      expect(at(`  room at (0,0) size ${e} x 3000`), e).toEqual([]);
+    }
+    // A plan that writes no unit proves nothing at all (a name times itself is the other signal).
+    const bare = "  let W = 4000\n  let D = 3000\n  let A = W * D\n  let n = W / D";
+    expect(raised(plan(`${bare}\n  room at (A, n) size A x n * 1000`))).toEqual([]);
+  });
+
+  it("what counts may be millimetres: never proof against a length, in a sum, a product or a quotient", () => {
+    expect(at("  for i in 0..3 { room at (i, i * W) size W + i x D }")).toEqual([]);
+    expect(at("  for i in 1..3 { room at (0, i * 5000) size 100 + i x len([1, 2]) * D }")).toEqual([]);
+    // `x` millimetres in a product or a quotient: a length times a ratio, a snap to a module.
+    expect(at("  for x in 1..3 { room at (x * W / D, x * 5000) size floor(x / 600mm + 1) * 600mm x D }")).toEqual([]);
+    expect(raised(plan("  for i in 1..4 { column at (i / len([1,2]) + 1000 * i, 0) size 300x300 }"))).toEqual([]);
+    // A loop over a length steps by the millimetre: ranges have no step, so this is how it is written.
+    expect(at("  for x in 0..W { if x % 2000 == 1 { room at (x, 0) size 1000 x D } }")).toEqual([]);
+    // A parabola: `i` is proven to count, so `i*i` is no "area if `i` is a length".
+    expect(raised(plan("  for i in 1..4 { column at (i * 600, i * i) size 300x300 }"))).toEqual([]);
+    // But a count times an area is an area or a volume, never a length.
+    expect(said("  for i in 1..2 { room at (0, i * 5000) size i * W * D x D }")).toEqual([
+      "This value is an area or a volume, but a room's size reads it as a length of 12000000 mm",
+    ]);
+  });
+
+  it("a ratio, a number per length and a mixed sum are reported in a length slot", () => {
+    expect(said("  room at (0,0) size W / D x 3000")).toEqual([
+      "`W / D` is a ratio (a plain number), but a room's size reads it as a length of 1.333 mm",
+    ]);
+    expect(said("  room at (0,0) size 3000 x D / A * 1000000")).toEqual([]);
+    expect(said("  let p = D / A\n  wall exterior thickness 200 { (0,0) (4000, p) }")).toEqual([
+      "`p` is a number per length, but a wall's point reads it as a length of 0 mm",
+    ]);
+    expect(said("  room at (0,0) size W + A x 3000")).toEqual([
+      "`W + A` is a sum or difference of two dimensions, but a room's size reads it as a length of 12004000 mm",
+    ]);
+  });
+
+  it("reads every length slot: sizes, a radius, a thickness, a width, and the coordinates of any element", () => {
+    expect(at("  room circle at (5000,5000) radius A")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(said("  room at (A, 0) size W x D")).toEqual([
+      "`A` is an area (a length times a length), but a coordinate of a `room` reads it as a length of 12000000 mm",
+    ]);
+    expect(at("  room id=r at (0,0) size W x D\n  column at (W, W / D) size 300x300")).toEqual([
+      "W_DIMENSION_MISMATCH",
+    ]);
+    expect(at("  wall exterior thickness A { (0,0) (4000,0) }")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(at("  walls from rooms exterior A partition 100\n  room at (0,0) size 4000x3000")).toEqual([
+      "W_AREA_AS_LENGTH",
+    ]);
+    const host = "  wall id=w exterior thickness 200 { (0,0) (30000000,0) }";
+    for (const kind of ["door", "window", "opening"]) {
+      expect(at(`${host}\n  ${kind} at (15000000,0) width A wall w`), kind).toEqual(["W_AREA_AS_LENGTH"]);
+    }
+    // At a coordinate a name times itself is reported only when the product is PROVEN an area.
+    // Of a bare number nothing is said (first review: `main` reads no coordinate, and a
+    // coordinate is as often a plain function of a counter as a length); a size still says it.
+    expect(raised(plan("  let k = 40\n  room at (k*k, 0) size 4000x3000"))).toEqual([]);
+    expect(raised(plan("  let k = 40\n  room at (0, 0) size k*k x 3000"))).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(said("  room at (W*W / 1000, 0) size W x D")).toEqual([]);
+    expect(said("  column at (W*W, 0) size 300x300")).toEqual([
+      "`W * W` is an area (a length times a length), but a coordinate of a `column` reads it as a length of 16000000 mm",
+    ]);
+    // A ratio times itself is the ratio's own report, not "an area if `r` is a length".
+    expect(said("  let r = W / D\n  room at (0,0) size r*r x 3000")).toEqual([
+      "`r * r` is a ratio (a plain number), but a room's size reads it as a length of 1.778 mm",
+    ]);
+    // A name multiplied three times is named only by proof: of a bare `k` nothing is said (a size
+    // reads the square signal as `main` does, and `main` names `k*k` alone); of a length, a volume.
+    expect(raised(plan("  let k = 30\n  let c = k*k*k\n  room at (0,0) size k*k*k x c"))).toEqual([]);
+    expect(said("  let e = 30mm\n  let c = e*e*e\n  room at (0,0) size c x D")).toEqual([
+      "`c` is a volume, but a room's size reads it as a length of 27000 mm",
+    ]);
+  });
+
+  it("a counter squared at a coordinate is a sound plan: nothing is reported (first review)", () => {
+    // Three plans `main` draws without a word, each a parabola of columns.
+    for (const body of [
+      "  for i in 0..4 { let t = i + 1  column at (t*600, t*t) size 300x300 }",
+      "  for i in 0..4 { let t = i / 2  column at (t*600, t*t) size 300x300 }",
+      "  for i in [1,2,3] { column at (i*600, i*i) size 300x300 }",
+    ]) {
+      const out = compile(plan(body), { noCache: true });
+      expect(out.diagnostics, body).toEqual([]);
+    }
+    // A size reads the name-times-itself signal as `main` does, a loop's counter included.
+    expect(raised(plan("  for i in 40..42 { room at (0, i * 9000) size i*i x 3000 }"))).toEqual([
+      "W_AREA_AS_LENGTH",
+      "W_AREA_AS_LENGTH",
+    ]);
+  });
+
+  it("a message never grows with a name: a quoted name is cut to 40 characters, and says so", () => {
+    const k = "k".repeat(20_000);
+    const lengths = (body: string): number[] =>
+      compile(plan(body), { noCache: true })
+        .diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH" || d.code === "W_DIMENSION_MISMATCH")
+        .map((d) => d.message.length + (d.hints ?? []).join("").length);
+    const cases = [
+      `  let ${k} = 40\n  let c = ${k}*${k}\n  for i in 0..3 { room at (0, i * 99000) size c x ${k}*${k} }`,
+      `  let ${k} = 4m\n  room at (0,0) size ${k} * ${k} x ${k} / ${k}`,
+      `  let ${k} = 4m\n  let ${k}2 = ${k} * ${k}\n  room at (0,0) size ${k}2 x 3000`,
+    ];
+    for (const body of cases) {
+      const got = lengths(body);
+      expect(got.length, body.slice(-60)).toBeGreaterThan(0);
+      for (const n of got) expect(n).toBeLessThan(700);
+    }
+    const [first] = messages(plan(cases[0]!), "W_AREA_AS_LENGTH");
+    const cut = `${"k".repeat(40)}…`;
+    expect(first).toBe(
+      `\`c\` is \`${cut}\` times itself, an area if \`${cut}\` is a length, but a room's size reads it as a length of 1600 mm (a name over 40 characters is cut at \`…\`)`,
+    );
+    // A name of 40 characters is quoted whole, with no note.
+    const k40 = "k".repeat(40);
+    expect(messages(plan(`  let ${k40} = 40\n  room at (0,0) size ${k40}*${k40} x 3000`), "W_AREA_AS_LENGTH")).toEqual([
+      `\`${k40}*${k40}\` is \`${k40}\` times itself, an area if \`${k40}\` is a length, but a room's size reads it as a length of 1600 mm`,
+    ]);
+  });
+
+  it("min and max join their proven arguments first, so the order written changes nothing", () => {
+    const mixed =
+      "This value is a sum or difference of two dimensions, but a room's size reads it as a length of 4000 mm";
+    expect(said("  room at (0,0) size max(W / D, W, 100) x D")).toEqual([mixed]);
+    expect(said("  room at (0,0) size max(W / D, 100, W) x D")).toEqual([mixed]);
+    expect(said("  room at (0,0) size max(100, W / D, W) x D")).toEqual([mixed]);
+    // The limit, stated: `+` and `-` are read two at a time, left to right, so a bare number
+    // between a ratio and a length hides the ratio. Never a false report, only a missed one.
+    expect(said("  room at (0,0) size W / D + W + 100 x D")).toHaveLength(1);
+    expect(said("  room at (0,0) size W / D + 100 + W x D")).toEqual([]);
+  });
+
+  it("a glued size carries its units as the spaced one does (`4mx3m`)", () => {
+    const bed = (size: string): string[] =>
+      said(`  room id=r at (0,0) size 9000x9000\n  let s = 2m\n  room at (20000, 0) size ${size}`);
+    expect(bed("4mx3m")).toEqual([]);
+    const sides = (src: string) => (parse(plan(src)).plan!.body[0] as { size?: unknown }).size;
+    expect(sides("  room at (0,0) size 4mx3m")).toEqual(sides("  room at (0,0) size 4m x 3m"));
+    expect(sides("  room at (0,0) size 4mx3000")).toEqual({
+      w: { t: "num", value: 4000, unit: true },
+      h: { t: "num", value: 3000 },
+    });
+    expect(sides("  room at (0,0) size 12ft6x10ft")).toMatchObject({ w: { unit: true }, h: { unit: true } });
+  });
+
+  it("a length is no angle", () => {
+    const bed = "  room id=r at (0,0) size 5000x5000\n  furniture bed at (500,500) size 1500x2000 in r rotate";
+    expect(said(`${bed} W / D * 67.5`)).toEqual([]);
+    expect(said(`${bed} 90mm`)).toEqual([
+      "This value is a length, but a furniture `rotate` reads it as an angle of 90 degrees",
+    ]);
+    // A roof's pitch is an angle too; a ratio or a count is a plain number, and quiet.
+    const roofed = (pitch: string): string[] =>
+      said(
+        `  wall id=main exterior thickness 200 { (0,0) (W,0) (W,D) (0,D) close }\n  roof overhang 400 wall main ridge x pitch ${pitch} eaves 2500`,
+      );
+    expect(roofed("W / D * 26")).toEqual([]);
+    expect(roofed("35mm")).toEqual(["This value is a length, but a roof's `pitch` reads it as an angle of 35 degrees"]);
+    // A room-edge datum is a length too: a product of two is an area (a wall reads datums; a room may not).
+    const room = "  room id=a at (0,0) size 4000x3000\n";
+    expect(raised(plan(`${room}  wall interior thickness 100 { (a.right, 0) (a.right * a.bottom, 3000) }`))).toEqual([
+      "W_AREA_AS_LENGTH",
+    ]);
+    expect(
+      raised(plan(`${room}  wall interior thickness 100 { (a.right, 0) (a.right + a.bottom / 2, a.bottom) }`)),
+    ).toEqual([]);
+  });
+
+  it("following the hint ends the warning", () => {
+    // Area: divide by a length, or take the square root.
+    expect(at("  room at (0,0) size A x 3000")).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(at("  room at (0,0) size A / D x 3000")).toEqual([]);
+    expect(at("  room at (0,0) size sqrt(A) x 3000")).toEqual([]);
+    // Ratio: multiply by the length it scales.
+    expect(at("  room at (0,0) size W / D * D x 3000")).toEqual([]);
+  });
+
+  it("a loop that keeps multiplying one name grows no message", () => {
+    // `P = P*W` 2,000 times: the product carries no name, and nothing is written out.
+    const src = plan("  let W = 1\n  let P = W*W\n  for i in 0..2000 { P = P*W }\n  room at (0,0) size P x 3000");
+    const out = compile(src, { noCache: true });
+    expect(out.diagnostics.filter((d) => d.code === "W_AREA_AS_LENGTH")).toEqual([]);
+    expect(Math.max(0, ...out.diagnostics.map((d) => d.message.length))).toBeLessThan(400);
+  });
+
+  it("an opening that goes with an out-of-range wall takes its warning with it", () => {
+    // The wall is out of range; the door on it is dropped silently, as its other reports are.
+    const src = plan(
+      "  let k = 30\n  wall id=w exterior thickness 200 { (0,0) (40000000,0) }\n  door at (450,0) width k*k wall w",
+    );
+    const codes = compile(src, { noCache: true }).diagnostics.map((d) => d.code);
+    expect(codes).toContain("E_OUT_OF_RANGE");
+    expect(codes).not.toContain("W_AREA_AS_LENGTH");
+  });
+
+  it("stays beside the range error that drops its statement (SR.27)", () => {
+    const codes = compile(plan("  let W = 6000\n  room id=r at (0,0) size W*W x 3000"), {
+      noCache: true,
+    }).diagnostics.map((d) => d.code);
+    expect(codes).toEqual(["W_AREA_AS_LENGTH", "E_OUT_OF_RANGE"]);
+  });
+
+  it("costs no step and changes no drawing: the unit on a literal moves nothing but the warning", () => {
+    const head = ["  let W = 4000mm", "  let D = 3000mm", "  let A = W * D"];
+    // The bare twin is as long as the plan with units, so every span in `describe()` and `lint()` agrees.
+    const bareOf = (src: string): string => src.replace("4000mm", "4000  ").replace("3000mm", "3000  ");
+    // Quiet: the plan with units spends the steps of its bare twin.
+    const quiet = plan(
+      [...head, "  for i in 0..3 { room id=r{i} at (i * (W + 200), 0) size W x sqrt(A) * 0.5 }"].join("\n"),
+    );
+    expect(raised(quiet)).toEqual([]);
+    expect(stepsOf(quiet)).toBe(stepsOf(bareOf(quiet)));
+    // Warned: the same drawing as its bare twin (which proves nothing and is quiet), one diagnostic dearer.
+    const warned = plan([...head, "  room id=r at (0,0) size A - 11996000 x D"].join("\n"));
+    expect(raised(warned)).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(raised(bareOf(warned))).toEqual([]);
+    expect(compile(warned, { noCache: true }).svg).toBe(compile(bareOf(warned), { noCache: true }).svg);
+    // `describe()` carries the compile diagnostics; everything else it says is the same.
+    const facts = (src: string): string => JSON.stringify({ ...describePlan(src), diagnostics: [] });
+    expect(describePlan(warned).diagnostics.map((d) => d.code)).toEqual(["W_AREA_AS_LENGTH"]);
+    expect(facts(warned)).toBe(facts(bareOf(warned)));
+    expect(JSON.stringify(lint(warned))).toBe(JSON.stringify(lint(bareOf(warned))));
+    expect(stepsOf(warned) - stepsOf(bareOf(warned))).toBe(DIAGNOSTIC_STEPS);
   });
 });
 
@@ -636,7 +1175,7 @@ const BASELINE: [string, string][] = [
   ["examples/library.arch", "d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984). RM9.299: fridge redrawn (was 9814b7cb). net room stamps and basis note (was 1715ba3d); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 88817f60); CV11-examples (was aa107b1b): example source edited (hob landings added)
   ["examples/materials.arch", "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195"], // net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
   ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"], // net room stamps and basis note (was add9b13a)
-  ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"], // net room stamps and basis note (was 4acccb8e)
+  ["examples/museum-wings.arch", "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479"], // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e)
   ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"], // Net stamp precision (was 65efe54e). net room stamps and basis note (was bf1d425c). RM9.45 round 4: half-up net rounding (was 04de0961)
   ["examples/one-room.arch", "3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5"], // net room stamps and basis note (was 8c47e263)
   ["examples/parametric.arch", "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce"], // net room stamps and basis note (was 8fe64d76); RM-D228, RM9.124 (4) B (was 9d5cc323): the example declares `paper A4 landscape`

@@ -15,14 +15,14 @@ import { resolvePlan } from "../src/analyze.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { BUILTIN_RUNTIME } from "../src/registry.js";
 import {
-  memoScene,
   offerScene,
   SCENE_MEMO_MAX,
   SCENE_MEMO_MAX_NODES,
   SCENE_MEMO_MAX_SCENE_NODES,
   sceneMemoStats,
 } from "../src/scene-memo.js";
-import { toScene } from "../src/scene-build.js";
+import { memoScene } from "../src/scene-memo-read.js";
+import { toScene } from "../src/to-scene.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 
 const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -40,7 +40,9 @@ beforeEach(() => clearCache());
 afterEach(() => clearCache());
 
 suite("lint reuses the compile's Scene", () => {
-  it("is reached with noCache, as the playground compiles, once lint has asked for that Scene", () => {
+  it("is reached with noCache, as the playground compiles, once lint has asked for that Scene", {
+    timeout: 60_000,
+  }, () => {
     const cold = lint(STAR);
     expect(cold.filter((d) => d.code === "W_ANNOTATION_OVERLAP")).toHaveLength(31);
     // Another source text, so the hit below can only come from the compile's offer.

@@ -14,7 +14,7 @@
  * below the underside. No wall of the corpus shares any volume with the slab above it.
  */
 import { describe, expect, it } from "vitest";
-import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell } from "../src/index.js";
+import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Shell, validateScene3D } from "../src/index.js";
 import { prism } from "../src/mesh/extrude.js";
 import { cutUnder, planArea } from "../src/mesh/slab.js";
 import { checkShells, signedVolume } from "../src/node.js";
@@ -41,15 +41,15 @@ const corpus = EXAMPLES_LIST.map(([name, src]) => {
 }).filter((c) => c !== undefined);
 
 /** A plan's mesh, and the height its storey-1 wall `id` reaches. */
-const built = (src: string) => {
-  const r = adaptPlan(src, {});
+const built = (src: string, curveTolMm?: number) => {
+  const r = adaptPlan(src, { curveTolMm });
   if (!r.ok) throw new Error(r.refusal.message);
   const mesh = buildMesh(r.scene);
   const top = (id: string): number => {
     const n = mesh.nodes.find((x) => x.level === 1 && x.kind === "wall" && x.id === id);
     return n ? topOf(n) : Number.NaN;
   };
-  return { mesh, top };
+  return { mesh, top, scene: r.scene };
 };
 
 describe("the storey joint", () => {
@@ -500,6 +500,66 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     expect(sharedVolumes([solids[0] as Shell, prism(plan, 2_550_000, 2_700_000) as Shell])).toEqual([]);
   });
 
+  // x = 6100 is the slab edge. The high window starts at 6099 or 6097.
+  it.each([
+    [6699, 2550, 2650],
+    [6699, 2300, 2650],
+    [6697, 2300, 2500],
+  ] as const)("checks the high window at %i mm, sill %i mm", (at, sill, top) => {
+    const { mesh } = built(
+      wing(`window id=high on shell at ${at} width 1200 sill ${sill} head 2650`).replace("grid 10", "grid 1"),
+    );
+    const frame = partsOf(mesh, "high").find((n) => n.part === "frame");
+    expect(frame && topOf(frame), `${at} ${sill}`).toBe(top * 1000);
+    if (sill === 2550) {
+      const parts = partsOf(mesh, "high").map((n) => n.part);
+      expect(parts).toContain("board");
+      expect(parts).toContain("sill");
+    }
+    expect(sharedVolumes(wallSolids(mesh).shells)).toEqual([]);
+    expect(checkShells(mesh).failures).toEqual([]);
+  });
+
+  // The slab ends at the inside face. Only the trim projects under it.
+  const beside = (op: string) =>
+    built(
+      wing(op)
+        .replaceAll("6000,0", "6000,200")
+        .replace("(0,0) (6000,200)", "(0,200) (6000,200)")
+        .replace("top at (0,0) size 6000x6000", "top at (0,200) size 6000x5800"),
+    ).mesh;
+  it("measures each casing face against the slab", () => {
+    const mesh = beside("door id=d on shell at 3000 width 1000 head 2600");
+    const casing = partsOf(mesh, "d").find((n) => n.part === "casing")!;
+    expect(casing.shells.map((s) => Math.max(...s.positions.filter((_, i) => i % 3 === 1))).sort()).toEqual([
+      2500000, 2500000, 2600000, 2600000, 2670000,
+    ]);
+  });
+
+  it("checks the main span of each sill against the slab", () => {
+    const high = beside("window id=w on shell at 3000 width 1000 sill 2490 head 2650");
+    expect(partsOf(high, "w").map((n) => n.part)).toContain("sill");
+    expect(partsOf(high, "w").map((n) => n.part)).not.toContain("board");
+    expect(high.assumptions.find((a) => a.rule === "window-board-omitted")?.value).toBe("clash slab above");
+  });
+
+  it("finds an overlap confined to the high corner of a sloping solid", () => {
+    const square = {
+      outer: [
+        [0, 0],
+        [1000000, 0],
+        [1000000, 1000000],
+        [0, 1000000],
+      ] as Pt[],
+    };
+    const slope = prism(square, 0, 1000000)!;
+    slope.positions = slope.positions.map((h, i, ps) => (i % 3 === 1 && h ? h + ps[i - 1]! + ps[i + 1]! : h));
+    // At x + y > 1.8 m the overlap is a right tetrahedron with 200 mm legs.
+    const lid = prism(square, 2800000, 3100000)!;
+    expect(sharedVolumes([slope, lid])[0]).toBeCloseTo(200 ** 3 / 6 / 1000, 5);
+    expect(sharedVolumes([slope, prism(square, 3000000, 3100000)!])).toEqual([]);
+  });
+
   it("leaves out a window with no room between its sill and the underside, and the wall is solid there", () => {
     const west = (upTo: number, sill: number): string =>
       wing(`window id=clere on shell at 6100 width 1200 sill ${sill} head 2650`)
@@ -593,10 +653,93 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
     });
   });
 
-  it("an arc wall under the same arc above stops with no strip left standing beside the slab", () => {
+  // The upper slab starts at y = 100 − bite, all along the 200 mm partition.
+  it.each([1, 2, 3, 40])("keeps the actual %i mm bite across a straight wall at every tolerance", (bite) => {
+    const src = `plan "Partition" { units mm grid 1 height 2700
+      level 1 "Ground" {
+        wall id=shell partition thickness 200 { (0,0) (12000,0) }
+        window id=high on shell at 6000 width 1200 sill 2300 head 2650
+      }
+      level 2 "Upper" { room id=r at (-500,${100 - bite}) size 13000x6000 }
+    }`;
+    for (const tol of [2, 50]) {
+      const { mesh } = built(src, tol);
+      expect(standing(mesh, 3000, 100 - bite / 2)).toEqual([[0, 2500]]);
+      expect(standing(mesh, 3000, 99 - bite)).toEqual([[0, 2700]]);
+      const frame = partsOf(mesh, "high").find((n) => n.part === "frame")!;
+      expect(topOf(frame)).toBe(bite <= 2 ? 2650000 : 2500000);
+    }
+  });
+
+  it.each([6, 40])("keeps a straight %i mm strip clear even at a coarser chord tolerance", (width) => {
+    // A strip is a separate clear piece only if the slab covers the far end too.
+    const src = wing("")
+      .replace("grid 10", "grid 1")
+      .replace("(0,0) (6000,0) (6000,6000)", `(0,${width}) (12000,${width}) (12000,6000)`);
+    const high = (tol: number) =>
+      wallSolids(built(src, tol).mesh).shells.some((s) => inside(s, [3000000, 2600000, -97000]));
+    expect(high(2)).toBe(true);
+    expect(high(10)).toBe(true);
+    expect(high(50)).toBe(true);
+    expect(built(src, 50).scene.levels[0]?.wallArcPoints).toBeUndefined();
+    const mixed = src.replace("(12000,6000) (0,6000) close", "(12000,6000) arc (0,6000) radius 6500 cw close");
+    const { scene, mesh } = built(mixed, 50);
+    expect(scene.levels[0]?.wallArcPoints?.length).toBeGreaterThan(0);
+    expect(wallSolids(mesh).shells.some((s) => inside(s, [3000000, 2600000, -97000]))).toBe(true);
+  });
+
+  it.each([10, 30])("no chips of a curved wall go up beside the storey above at %i mm tolerance (RM9.502)", (tol) => {
+    // The low roof takes the slab away there, so the wall is cut at the upper storey alone. Its chords start elsewhere.
+    const shell = (id: string) =>
+      `wall id=${id} exterior thickness 300 { (0,0) (20000,0) (20000,8000) arc (12000,16000) radius 8000 cw (0,16000) close }`;
+    const { mesh } = built(
+      `plan "Curve" { units mm
+      level 0 "G" height 2800 { ${shell("low")} room id=r at (150,150) size 11000x15000
+        window id=a on low at 45% width 1200
+        roof polygon (-500,-500) (20500,-500) (20500,16500) (-500,16500) ridge x pitch 30 eaves 1000 }
+      level 1 "U" height 2800 { ${shell("up")} room id=q at (150,150) size 11000x15000
+        window id=b on up at 50% width 1200 } }`,
+      tol,
+    );
+    // Wider than the tolerance on the plan: the area over half the outline of its foot.
+    for (const s of mesh.nodes.filter((n) => n.kind === "wall" && n.level === 0).flatMap((n) => n.shells)) {
+      const foot = Math.min(...s.positions.filter((_, i) => i % 3 === 1));
+      const xs: Array<[number, number]> = [];
+      for (let i = 0; i < s.positions.length; i += 3)
+        if (s.positions[i + 1] === foot) xs.push([s.positions[i] as number, s.positions[i + 2] as number]);
+      const [x, y] = [0, 1].map((k) => Math.max(...xs.map((p) => p[k]!)) - Math.min(...xs.map((p) => p[k]!)));
+      expect(Math.max(x!, y!)).toBeGreaterThan(500_000);
+    }
+  });
+
+  it.each([5, 20])("paving drawn to a curved wall's true face leaves no chips past it at %i mm (RM9.502)", (tol) => {
+    const face = Array.from({ length: 111 }, (_, i) => {
+      const t = ((i - 10) * Math.PI) / 180;
+      return `(${Math.round(12_000 + 8150 * Math.cos(t))},${Math.round(8000 + 8150 * Math.sin(t))})`;
+    });
+    const src = (paving: string) => `plan "Curve" { units mm
+      site { ground -150 }
+      level 0 "G" height 2800 {
+        wall id=shell exterior thickness 300 { (0,0) (20000,0) (20000,8000) arc (12000,16000) radius 8000 cw (0,16000) close }
+        room id=r at (150,150) size 11000x15000
+        window id=a on shell at 45% width 1200
+        outdoor paving id=p polygon ${paving} } }`;
+    const shells = (paving: string) =>
+      built(src(paving), tol)
+        .mesh.nodes.filter((n) => n.id === "p")
+        .flatMap((n) => n.shells);
+    const high = (s: { positions: readonly number[] }) => Math.max(...s.positions.filter((_, i) => i % 3 === 1));
+    expect(shells(`(5000,5000) ${face.join(" ")}`).map(high)).toEqual([500]);
+    // A straight strip as narrow as that beside a straight wall is what the plan writes.
+    const strip = shells("(2000,-153) (9000,-153) (9000,3000) (2000,3000)").map(high);
+    expect(strip.sort((a, b) => a - b)).toEqual([-150_000, 500]);
+  });
+
+  it.each([2, 10])("stops the same arc under its slab at %i mm tolerance", (tol) => {
     // The south side bows out on a 6500 mm radius about (6000, 3500); the storey above has the arc's first
     // 9000 mm, so each storey's chords start elsewhere and cross all along it.
-    const { mesh } = built(`plan "Bow" { units mm height 2700
+    const { mesh, scene } = built(
+      `plan "Bow" { units mm height 2700
       level 1 "Ground" {
         wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,6000) arc (0,6000) radius 6500 cw close }
         room id=hall at (200,200) size 11000x3000 label "Hall"
@@ -605,7 +748,11 @@ describe("a wall partly under the slab above (card RM9.206)", () => {
       level 2 "Upper" {
         wall id=up exterior thickness 200 { (0,0) (9000,0) (9000,9266.281) arc (0,6000) radius 6500 cw close }
       }
-    }`);
+    }`,
+      tol,
+    );
+    expect(validateScene3D(scene)).toEqual([]);
+    expect(buildMesh(JSON.parse(JSON.stringify(scene)))).toEqual(mesh);
     expect(mesh.assumptions.filter((a) => a.rule.endsWith("slab-above")).map((a) => `${a.id} ${a.rule}`)).toEqual([
       "shell part-stops-under-slab-above",
       "bow head-at-slab-above",
@@ -691,9 +838,10 @@ describe("cutUnder", () => {
     for (const d of [-2, -1, 0, 1, 2]) {
       const s = cutUnder(strip, [{ outer: ring(-500, d, 4_000_000, 200_000 - d) }]);
       expect([s?.under.length, s?.clear.length], `${d}`).toEqual([1, 1]);
-      // The slab's corners lie on the plan's own edges, which run through them: 2 µm at most, over 10 m.
-      expect(Math.abs(planArea(s?.clear ?? []) - 12e11), `${d}`).toBeLessThanOrEqual(12e6 * 2);
-      expect(Math.abs(planArea(s?.under ?? []) - 8e11), `${d}`).toBeLessThanOrEqual(12e6 * 2);
+      // The two triangles lose or gain at most 2 µm times 6 m clear and 4 m under.
+      expect(cutUnder(strip, [{ outer: ring(-500, d, 4_000_000, 200_000 - d) }], "roof")).toEqual(s);
+      expect(Math.abs(planArea(s?.clear ?? []) - 12e11), `${d}`).toBeLessThanOrEqual(12e6);
+      expect(Math.abs(planArea(s?.under ?? []) - 8e11), `${d}`).toBeLessThanOrEqual(8e6);
     }
   });
 

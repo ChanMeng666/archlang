@@ -9,12 +9,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, lint, repair, type World } from "../src/index.js";
+import { type Diagnostic, describe as describePlan, ERROR_CATALOG, lint, repair, type World } from "../src/index.js";
 import { type AccessEdge, rectOf, resolvePlan } from "../src/analyze.js";
-import { doorLandingRect, openingBlock } from "../src/geometry/rect.js";
+import { doorLandingRect, openingBlock } from "../src/geometry/door-rects.js";
 import type { RFurniture, ROpening } from "../src/ir.js";
 import { clearancesClear, windowBands, windowCover } from "../src/lint/clearance-measure.js";
 import { buildLintContext } from "../src/lint/context.js";
+import { RULE_PROVENANCE } from "../src/lint/provenance.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 
@@ -312,6 +313,20 @@ suite("W_LEAF_TOO_WIDE (PS2.11e)", () => {
   it("a door with no swinging leaf is never judged", () => {
     for (const k of ["sliding", "pocket", "bifold", "barn"])
       expect(of(hall(`door ${k} on r_hall.bottom at center width 3000`), LW), k).toEqual([]);
+  });
+
+  it("the catalogue's cause dates the figure as the provenance table does (RM1.6c)", () => {
+    const row = RULE_PROVENANCE.defaults.maxHingedLeafMm!;
+    if (row.verification === "convention") throw new Error("the figure has a source");
+    const { cause } = ERROR_CATALOG[LW]!;
+    expect(cause).toContain(`${row.document}'s 48 in`);
+    expect(cause).toContain(`in its ${row.edition} edition`);
+    // Read second-hand, one edition only: the cause says so, and claims no range of editions.
+    expect(row.verification).toBe("S-secondary");
+    expect(cause).toContain("as a door-hardware reference quotes it");
+    expect(row.note).toContain("the 2021 edition dropped the sentence; other editions not read");
+    expect(cause).toContain("the 2021 edition dropped the sentence, and other editions were not read");
+    expect(cause).not.toMatch(/earlier|later|1010/);
   });
 
   it("`maxHingedLeafMm: null` turns it off", () => {
@@ -751,9 +766,10 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
     expect(ds.map((d) => d.message)).toEqual([
       "The island's hob in Kitchen stands under 621 mm of a 1200 mm window: a cooking surface under a window puts its curtain or blind over the flames, and the reach to open it across the burners.",
     ]);
-    // Plate x 1705–2326, the window 1400–2600: sliding the island 895 mm puts the plate past the end.
+    // Plate x 1705–2326, the window 1400–2600: sliding the island 895 mm would put the plate
+    // past the end, and 900 mm is the next step of the plan's 50 mm grid.
     expect(ds[0]!.hints![0]).toContain('"isl" stands under 621 mm of window "w_k"');
-    expect(ds[0]!.hints![0]).toContain("slide it 895 mm along the wall past the window's end");
+    expect(ds[0]!.hints![0]).toContain("slide it 900 mm along the wall past the window's end");
   });
 
   it("W_HOB_UNDER_WINDOW: the same island with its plate clear of the window is silent", () => {
@@ -795,10 +811,10 @@ suite("an island's drawn hob plate is read as its cooking surface", () => {
     expect(over.map((d) => d.message)).toEqual([
       "The island in Kitchen stands against 1200 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",
     ]);
-    // The low unit's slide clears the outline (1200 mm), not just the plate (the hob rule's 895 mm).
+    // The low unit's slide clears the outline (1200 mm), not just the plate (the hob rule's 900 mm).
     expect(over[0]!.hints![0]).toContain("slide it 1200 mm along the wall past the window's end");
-    // Slid only the hob rule's 895 mm, the plate is clear and the outline still stands against 300 mm.
-    const slid = kitchen(ISLAND_AT_WINDOW.replace("(1400,100)", "(2295,100)") + " in r_k", FLOOR);
+    // Slid only the hob rule's 900 mm, the plate is clear and the outline still stands against 300 mm.
+    const slid = kitchen(ISLAND_AT_WINDOW.replace("(1400,100)", "(2300,100)") + " in r_k", FLOOR);
     expect(of(slid, HU)).toEqual([]);
     expect(of(slid, "W_FURNITURE_OVER_WINDOW").map((d) => d.message)).toEqual([
       "The island in Kitchen stands against 300 mm of a 1200 mm floor-length window, so the glass is not clear to the floor there.",

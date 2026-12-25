@@ -37,6 +37,7 @@ import { engineFacts, main as engineMain } from "../tools/extend-without-fork/en
 import { deskpad, exitCode, inspect, loadHost, workshopPlan } from "../tools/extend-without-fork/installed_proof.mjs";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import { compileWithMarkers, main as markerMain, surveyMarker } from "../tools/extend-without-fork/survey_marker.mjs";
+import { packedList } from "./helpers/npm-pack.js";
 import { mkTmp, withTmpDir } from "./helpers/tmp.js";
 
 const dir = new URL("../tools/extend-without-fork/", import.meta.url);
@@ -520,7 +521,9 @@ suite("the extension page programs in an empty project with only the offline pac
       timeout: 30000,
     });
     expect(pack.status, pack.stderr).toBe(0);
-    const [{ files }] = JSON.parse(pack.stdout);
+    const packs = packedList<{ files: Array<{ path: string }> }>(pack.stdout);
+    expect(packs).toHaveLength(1);
+    const { files } = packs[0]!;
     for (const { path } of files) {
       mkdirSync(dirname(join(pkg, path)), { recursive: true });
       copyFileSync(join(from, path), join(pkg, path));

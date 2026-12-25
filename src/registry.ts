@@ -8,7 +8,7 @@
 import type { Token } from "./lexer.js";
 import type { AstElement, ElementKind, ExprPoint, NorthDir, Point, RouteKind } from "./ast.js";
 import type { Expr, ParseExprOpts, Value } from "./expr.js";
-import type { Diagnostic, Span } from "./diagnostics.js";
+import type { Diagnostic, FixSuggestion, Span } from "./diagnostics.js";
 import type { ResolvedElement, RWall, RRoom } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import type { Theme } from "./theme.js";
@@ -19,7 +19,9 @@ import type { Frame } from "./frame.js";
 import type { Arc } from "./geometry/arc.js";
 import type { Side } from "./algebra/d4.js";
 import type { DatumAccess } from "./opening-relation.js";
+import type { Standing } from "./host-spot.js";
 import type { SheetText } from "./sheet-text.js";
+import type { WallsToCome } from "./room-clear.js";
 import { BUILTIN_DEFS } from "./elements/defs.js";
 
 // The layer ordering + Scene types now live in `scene.ts` (the backend-neutral
@@ -133,6 +135,13 @@ export interface ResolveCtx {
    * module, not into the importer (card AF1).
    */
   sameFile(file: string | undefined): boolean;
+  /**
+   * Does the statement being resolved draw more than one element: a loop's body, a component
+   * placed or called twice, a component two storeys call? A fix that writes this element's own
+   * numbers into it would write them into the others too (`ownStatement`, `src/fix-producers.ts`).
+   * Optional (append-only); absent: one element.
+   */
+  sharedStatement?(): boolean;
   /** Active `set <kind>(…)` overrides for the element being resolved (by attr
    *  name), or undefined when none are in scope. Elements apply these only to
    *  attributes the user left unspecified. */
@@ -147,6 +156,20 @@ export interface ResolveCtx {
    *  declared axis): it stands as a root cause when its element is dropped for reading the
    *  error value (AF3), where a {@link diag} report goes with the element. Absent: `diag`. */
   rootDiag?(d: Diagnostic): void;
+  /**
+   * Report `d` now, as {@link diag} does, and give it the `fixes` or `hints` `answer` works out once
+   * every opening of the group has resolved: a place on a wall is free only of the openings that stand
+   * there, and some are written later (RM9.564). `openings` are the group's own, those of the instances
+   * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
+   * is a placed component, which sees nothing of the plan round it. Optional (append-only).
+   */
+  diagWithOpenings?(
+    d: Diagnostic,
+    answer: (
+      openings: readonly Standing[],
+      inInstance: boolean,
+    ) => { fixes?: FixSuggestion[]; hints?: string[]; stands?: Standing } | undefined,
+  ): void;
   /**
    * Record `d`, an error already reported with which a wall-deriving statement (`walls from rooms`)
    * refused to derive any wall from `rooms` (RM9.4), as the root of what follows from it in this
@@ -168,6 +191,13 @@ export interface ResolveCtx {
    * the resolver behind `compile()` always provides it.
    */
   group?(): readonly ResolvedElement[];
+  /**
+   * The thicknesses the group's wall-deriving statement (`walls from rooms`) will give its walls,
+   * read before it resolves, for a room written by its clear size (ADR 0039); undefined when the
+   * group holds no such statement. Read silently: the statement reports its own values when it
+   * resolves. Optional (append-only).
+   */
+  wallsToCome?(): WallsToCome | undefined;
   /**
    * Count `n` elements the statement being resolved is about to DERIVE toward the plan's
    * element budget (`MAX_ELEMENTS`), beyond what was charged for it at expansion. Returns false
@@ -206,12 +236,22 @@ export interface ResolveCtx {
    */
   squaredName?(e: Expr): string | undefined;
   /**
+   * The dimension the value `e` last evaluated to is PROVEN to have (`src/dimension.ts`: a length,
+   * an area, a ratio, a mixed sum; what counts is a plain number or that many millimetres), recorded by the compiler's own evaluator as it
+   * evaluated `e`; undefined when nothing is proven (a bare number). Read right after evaluating
+   * `e`, for the dimension check (AF10 step 2). Optional (append-only); absent means never.
+   */
+  dimOf?(e: Expr): number | undefined;
+  /**
    * How many imperial literals (`12ft`, `6in`) the plan's source and the modules it imports hold,
    * each rounded to a whole millimetre on its own: a relational opening's line that misses a wall by
    * at most half a millimetre per literal (5 mm at most) is then said to be maybe that rounding
    * (UF.13). Optional (append-only); absent means none.
    */
   imperial?: number;
+  /** What a refused `units ft` or `units in` meant ({@link import("./ast.js").PlanNode.unitMeant}, RM9.33).
+   *  Optional (append-only); absent means the plan wrote none. */
+  unitMeant?: { unit: "ft" | "in"; src: string };
 }
 
 /**
@@ -491,6 +531,12 @@ export interface ElementDef {
    *  (`E_DUP_ID`, on the later name) when ids are assigned. */
   authoredChildIds?(node: AstElement): ReadonlyArray<{ id: string; span: Span }>;
   /**
+   * For a wall-deriving statement (`yieldsWalls`): the thicknesses it will give its walls, read
+   * off its node before it resolves ({@link ResolveCtx.wallsToCome}). `read` evaluates in the
+   * statement's own environment and reports nothing (`NaN` for a value it cannot read).
+   */
+  wallsToCome?(node: AstElement, read: (e: Expr) => number, snap: (v: number) => number): WallsToCome;
+  /**
    * Judge the rest of the group once every kind has resolved: called for a
    * {@link ElementDef.yieldsWalls} kind with the group's own resolved elements (source order,
    * its own frame), after the last pass. `walls from rooms` refuses an authored door, window
@@ -505,6 +551,12 @@ export interface ElementDef {
    * group's own resolved elements (its own frame), after the last pass and before the group
    * crosses its frame. It charges its own steps and may update `resolved` in place: it was
    * made in this resolution. Its diagnostics are reported with this kind's own.
+   *
+   * A plugin that resolves to a different kind and declares its own `yieldsWalls`
+   * also gets a preparation call before openings resolve. It receives a shallow
+   * copy and the group's elements resolved before the first such alias in this
+   * pass (including its declared dependencies). Only the walls derived from
+   * that copy are kept. Diagnostics come from the full call on the original.
    */
   settle?(resolved: ResolvedElement, own: readonly ResolvedElement[], diag: (d: Diagnostic) => void): void;
   /**
@@ -577,6 +629,17 @@ export const pluginDefOf = (registry: Pick<Registry, "byKind">, kind: string): E
 };
 
 /**
+ * Whether `set <kind>(key: …)` does anything: a built-in reads the keys of its
+ * {@link ElementDef.setWords} and, of a key, only its words (`word` absent: the key alone is asked).
+ * What a plugin kind reads is its own to say, so it always answers yes.
+ */
+export const setReads = (registry: Pick<Registry, "byKind">, kind: string, key: string, word?: unknown): boolean => {
+  const words = registry.byKind.get(kind)?.setWords;
+  if (!words || pluginDefOf(registry, kind)) return true;
+  return Object.hasOwn(words, key) && (word === undefined || (words[key] as readonly unknown[]).includes(word));
+};
+
+/**
  * Per-call extension context threaded into scene-building. Bundles the element
  * {@link Registry} with optional per-call overrides (geometry backend; named
  * hatches/themes are consumed by later stages). All optional fields default to
@@ -599,37 +662,11 @@ export interface Runtime {
 /** The default runtime (built-in registry, global backend). */
 export const BUILTIN_RUNTIME: Runtime = { registry: BUILTIN_REGISTRY };
 
-/**
- * Validate + pass through a third-party element. The headline extension point:
- * `compile(src, { plugins: [registerElement(myDef)] })` (or just the bare def)
- * adds an element with zero core edits. Throws on a malformed def so mistakes
- * surface at registration, not deep in the parser.
- */
-export function registerElement(def: ElementDef): ElementDef {
-  if (!def || typeof def !== "object") throw new TypeError("registerElement: expected an ElementDef object");
-  if (!def.keyword) throw new TypeError("registerElement: def.keyword is required");
-  if (!def.kind) throw new TypeError("registerElement: def.kind is required");
-  for (const m of ["parse", "idPrefix", "resolve", "bounds", "render"] as const) {
-    if (typeof def[m] !== "function") throw new TypeError(`registerElement: def.${m} must be a function`);
-  }
-  for (const m of ["transform", "measures", "drawCost", "reads"] as const) {
-    if (def[m] !== undefined && typeof def[m] !== "function")
-      throw new TypeError(`registerElement: def.${m} must be a function when given`);
-  }
-  return def;
-}
-
 /** A named theme contributed per call; resolved by `theme <name> { … }` (T4.4). */
 export interface ThemePlugin {
   readonly kind: "theme";
   readonly name: string;
   readonly theme: Partial<Theme>;
-}
-
-/** Register a named theme available to the importing compile (not a global). */
-export function registerTheme(name: string, theme: Partial<Theme>): ThemePlugin {
-  if (!name) throw new TypeError("registerTheme: name is required");
-  return { kind: "theme", name, theme: { ...theme } };
 }
 
 /** The shape a custom hatch supplies (mirrors the built-in hatch metadata). */
@@ -646,19 +683,4 @@ export interface HatchMetaInput {
 export interface HatchPlugin extends HatchMetaInput {
   readonly kind: "hatch";
   readonly name: string;
-}
-
-/** Register a named hatch material available to the importing compile. */
-export function registerHatch(name: string, def: HatchMetaInput): HatchPlugin {
-  if (!name) throw new TypeError("registerHatch: name is required");
-  if (typeof def?.build !== "function") throw new TypeError("registerHatch: def.build must be a function");
-  return { kind: "hatch", name, natural: def.natural, dxfPattern: def.dxfPattern, build: def.build };
-}
-
-/** Validate + pass through a per-call geometry backend (overrides the global). */
-export function registerBackend(backend: GeometryBackend): GeometryBackend {
-  for (const m of ["union", "difference", "offset"] as const) {
-    if (typeof backend?.[m] !== "function") throw new TypeError(`registerBackend: backend.${m} must be a function`);
-  }
-  return backend;
 }

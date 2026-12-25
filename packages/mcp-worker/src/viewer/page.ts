@@ -1,10 +1,11 @@
 /**
  * The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own
- * source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it.
+ * input to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it.
  *
  * A result is paired with the call's input by `pairing.ts`. Only a paired result shows the call's
- * `source` ("Copy as code") and has its lint findings fetched from that source; a `plan_json`
- * call never pairs, so its results are shown with compile diagnostics only and nothing to copy.
+ * `source` ("Copy as code") and has its lint findings fetched from that source, or shows its
+ * `plan_json` ("Copy Plan JSON"). `lint` takes only a source, so a Plan JSON call lists compile
+ * diagnostics alone; it has no `.arch` original to save and no source for the next edit to start from.
  * A result that does not pair is shown with the reason, unless the current call already shows its
  * own result, which it never replaces. Every event that starts or ends a call (a complete or partial input, a
  * cancellation, a new call id from the host) first takes away everything the previous call left:
@@ -59,6 +60,7 @@ interface CompilePayload {
   diagnostics?: DiagnosticJson[];
   level?: unknown;
   source_hash?: unknown;
+  plan_json_hash?: unknown;
 }
 
 /** A tool result as the host sends it (MCP `CallToolResult`, the parts read here). */
@@ -85,7 +87,7 @@ export interface PageHost {
 }
 
 export interface PageEnv {
-  /** SHA-256 (Web Crypto). Without it a `source` input can never be confirmed, so it is never offered. */
+  /** SHA-256 (Web Crypto, or `sha256.ts` where there is none). Without it no input can be confirmed or offered. */
   digest?: Digest;
   /** The clipboard; absent or refusing, the input is selected for the person to copy instead. */
   clipboard?: { writeText(text: string): Promise<void> };
@@ -105,7 +107,7 @@ export interface Page {
   partialInput(): void;
   result(result: ToolResultLike): Promise<void>;
   cancelled(): void;
-  /** The host context, initial or changed: a new `toolInfo.id` is a new call. */
+  /** A new `toolInfo.id` starts a call unless it could belong to an anonymous input still pairing. */
   context(
     ctx: { toolInfo?: { id?: unknown }; displayMode?: string; availableDisplayModes?: string[] } | undefined,
   ): void;
@@ -121,16 +123,28 @@ const TEXT_HINT = "Text mode: select a label to copy it. Press Text again to pan
 /** Why the input is not offered, in the reader's words. */
 const NOT_OFFERED: Record<Unpaired, string> = {
   "no-input": "This result arrived without its call's input, so there is no source to copy here.",
-  "plan-json":
-    "Plan JSON input: its result carries no hash, so the input cannot be confirmed and is not offered for copy.",
   "two-inputs": "The call passed both source and plan_json, so which one was drawn cannot be confirmed here.",
   "no-hash": "This result does not carry its source's hash, so its source cannot be confirmed or copied here.",
   "wrong-hash": "This result's source_hash does not match the call's source, so the source is not offered.",
+  "other-input": "This result was drawn from a Plan JSON, not from the call's source, so the source is not offered.",
   "no-digest": "This page cannot compute SHA-256 here, so the call's source cannot be confirmed or copied.",
   "wrong-level": "This result is for another storey than the call asked for, so the call's input is not offered.",
   "wrong-format": "This result is in another format than the call asked for, so the call's input is not offered.",
   answered:
     "This call already has its result; a later one for the same source (a call with other options) is not this call's.",
+};
+
+/** For a call with both inputs whose result is not a drawing: the tool refuses it now (card RM9.548). */
+const TWO_INPUTS_UNDRAWN =
+  "The call passed both source and plan_json and nothing was drawn, so neither is offered here.";
+
+/** The same, for a call that passed `plan_json`, where the words above name a source. */
+const PLAN_JSON_NOT_OFFERED: Partial<Record<Unpaired, string>> = {
+  "no-hash": "This result does not carry its Plan JSON's hash, so its input cannot be confirmed or copied here.",
+  "wrong-hash": "This result's plan_json_hash does not match the call's Plan JSON, so the input is not offered.",
+  "no-digest": "This page cannot compute SHA-256 here, so the call's Plan JSON cannot be confirmed or copied.",
+  answered:
+    "This call already has its result; a later one for the same Plan JSON (a call with other options) is not this call's.",
 };
 
 export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): Page {
@@ -148,6 +162,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   const source = $("source");
   const sourceMore = $<HTMLDetailsElement>("source-more");
   const sourceText = $("source-text");
+  const sourceTitle = $("source-title");
   const copy = $<HTMLButtonElement>("copy");
   const save = $("save");
   const saveHelp = $("save-help");
@@ -181,11 +196,15 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // Only an ID received before an input can label it. An anonymous input is still a current call.
   let lastCallId: unknown;
   let pendingCall: string | undefined;
-  let currentCall: { id: string | undefined } | undefined;
+  let currentCall: string | undefined;
+  // Cancellation and partial input clear the drawing, but an id for the old input can still arrive.
+  // "refused": a result with no hash came, a refusal of this input or a late one of an earlier call.
+  // "doubted": then an id came, so either this input still gets its result or the next call has begun.
+  let anonymousInput: "waiting" | "answered" | "refused" | "doubted" | undefined;
 
   /** The drawing on show, as a file: the compiler's text, ready once its hash is known (or cannot be). */
   let drawing: { text: string; level?: number; hash?: string; ready: boolean } | undefined;
-  /** The paired result's `source_hash`: SHA-256 of `shown.text`, as `pairing.ts` checked. */
+  /** The paired result's `source_hash`: SHA-256 of `shown.text`, as `pairing.ts` checked; a Plan JSON call has none. */
   let sourceHash: string | undefined;
   /** Whether the findings on the page are the final list, and how many it holds (errors and warnings alike). */
   let findingsKnown = false;
@@ -264,6 +283,8 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       sourceText.textContent = "";
       sourceMore.open = false;
     } else {
+      sourceTitle.textContent = input.planJson ? "This call's Plan JSON" : "This call's .arch source";
+      copy.textContent = input.planJson ? "Copy Plan JSON" : "Copy as code";
       sourceText.textContent = input.text;
       sourceMore.open = false;
       source.hidden = false;
@@ -289,7 +310,7 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
 
   async function showLint(input: CallInput | undefined, compileDiagnostics: DiagnosticJson[], at: number) {
     // `final` only when lint itself answered without `isError`: anything else leaves the findings unproven.
-    if (!input || !host.canCallTools()) {
+    if (!input || input.planJson || !host.canCallTools()) {
       listDiagnostics("Compile diagnostics", compileDiagnostics);
       return;
     }
@@ -321,17 +342,33 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     }
     const pairing = await session.pair(payload ?? {});
     if (at !== epoch || !pairing.current) return; // a call started or ended while the hash was computed
+    // Every result of the tool carries a hash of its input; a call refused before the tool ran (a rate
+    // limit) has none, so nothing says which call it answers: the input is kept, only no longer sure to
+    // get a result (`context` below). Two inputs get an answer but never a paired one. A foreign result
+    // (another input's hash, a wrong level or format) must still leave the real input waiting.
+    const signed = typeof payload?.source_hash === "string" || typeof payload?.plan_json_hash === "string";
+    if (signed && (pairing.ok || pairing.why === "two-inputs")) {
+      // The input was not refused after all, so the id that came since was its own late one, not the next call's.
+      if (anonymousInput === "doubted") {
+        pendingCall = undefined;
+        anonymousInput = undefined;
+      } else if (anonymousInput) anonymousInput = "answered";
+    } else if (!signed && anonymousInput === "waiting") anonymousInput = "refused";
     const input = pairing.ok ? pairing.input : undefined;
+    const notOffered = (w: Unpaired) =>
+      w === "two-inputs" && payload?.ok === false
+        ? TWO_INPUTS_UNDRAWN
+        : ((pairing.planJson ? PLAN_JSON_NOT_OFFERED[w] : undefined) ?? NOT_OFFERED[w]);
     // A result that is not this call's never replaces one that is: a late or foreign result is ignored.
     if (!pairing.ok && shown && session.isCurrent(shown)) {
-      note.textContent = `A result that does not match this call was ignored. ${NOT_OFFERED[pairing.why]}`;
+      note.textContent = `A result that does not match this call was ignored. ${notOffered(pairing.why)}`;
       note.hidden = false;
       return;
     }
-    const why = pairing.ok ? undefined : NOT_OFFERED[pairing.why];
+    const why = pairing.ok ? undefined : notOffered(pairing.why);
     bumpDisplay();
     const shownAt = display;
-    sourceHash = pairing.ok && typeof payload?.source_hash === "string" ? payload.source_hash : undefined;
+    sourceHash = input && !input.planJson && typeof payload?.source_hash === "string" ? payload.source_hash : undefined;
     if (!payload) {
       showText(text, "The result is not a compile result; shown as text.");
       findings.hidden = true;
@@ -554,11 +591,11 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
       if (!env.clipboard) throw new Error("no clipboard");
       await env.clipboard.writeText(input.text);
       if (at !== display) return;
-      note.textContent = "Copied the call's source.";
+      note.textContent = `Copied the call's ${input.planJson ? "Plan JSON" : "source"}.`;
     } catch {
       if (at !== display) return;
       selectInput();
-      note.textContent = "This host did not allow copying; the source is selected below: press Ctrl+C (⌘C on a Mac).";
+      note.textContent = `This host did not allow copying; the ${input.planJson ? "Plan JSON" : "source"} is selected below: press Ctrl+C (⌘C on a Mac).`;
     }
     note.hidden = false;
   });
@@ -580,26 +617,61 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   let turn = 0;
   /** The host has not answered the note of the current choice. */
   let telling = false;
+  let cancellationAdvice: Text | undefined;
 
-  function recall(): Remembered | undefined {
+  // An older card's cancellation must leave a newer reminder byte-for-byte intact.
+  // Keep just the cancellation time alongside it until the next reminder is written.
+  const cancelKey = KEY + ".cancelled-at";
+
+  function stored(key = KEY): Remembered | undefined {
     try {
-      return readRemembered(env.store?.getItem(KEY));
+      const record = readRemembered(env.store?.getItem(key));
+      // Even a hidden record can have left a note in the chat.
+      if (record) mayHold = true;
+      return record;
     } catch {
       return undefined;
     }
   }
-  /** Write the record; false when this page cannot. The earlier one then goes too: it is no longer the latest click. */
-  function remember(r: Remembered): boolean {
+
+  // Two live cards that saw the same click can recognise its immediate successor.
+  // A fresh card has no such history, so it hides future reminders.
+  function nextTime(time: number): number {
+    return Math.max(time, (remembered?.at ?? 0) + 1, (choice?.at ?? 0) + 1);
+  }
+
+  function reminder(record: Remembered | undefined, time = now()): Remembered | undefined {
+    return record && record.at <= nextTime(time) ? record : undefined;
+  }
+
+  function clickTime() {
+    const time = now();
+    // A storage event may still be queued. Order notes after every valid click,
+    // including one made before a clock correction, even if its reminder is hidden.
+    const record = stored();
+    const last = Math.max(record?.at ?? 0, stored(cancelKey)?.at ?? 0);
+    // Stay within ECMAScript's TimeClip range even for a record at its upper endpoint.
+    const when = Math.min(8.64e15, Math.max(nextTime(time), last + 1));
+    return { when, latest: reminder(record, time) };
+  }
+
+  function forget(key: string): void {
+    try {
+      env.store?.removeItem(key);
+    } catch {
+      // The host may deny storage.
+    }
+  }
+
+  function remember(r: Remembered, key = KEY): boolean {
     try {
       if (!env.store) return false;
-      env.store.setItem(KEY, writeRemembered(r));
+      env.store.setItem(key, writeRemembered(r));
+      if (key === KEY) forget(cancelKey);
       return true;
     } catch {
-      try {
-        env.store?.removeItem(KEY);
-      } catch {
-        // A storage that takes nothing and gives nothing up: there is nothing more to do.
-      }
+      // A failed reminder write must not leave the earlier choice on offer.
+      if (key === KEY) forget(KEY);
       return false;
     }
   }
@@ -665,7 +737,9 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     // A second click while the host is still being told is the same click.
     if (telling && choice && sameVersion(choice.ref, on.ref)) return;
     const at = ++turn;
-    choice = { ...on, at: now(), ...(currentCall?.id !== undefined ? { call: currentCall.id } : {}) };
+    const { when } = clickTime();
+    choice = { ...on, at: when, ...(currentCall !== undefined ? { call: currentCall } : {}) };
+    cancellationAdvice = undefined;
     remembered = undefined;
     nextElsewhere.textContent = "";
     kept = remember({ ref: choice.ref, at: choice.at });
@@ -679,20 +753,18 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     telling = false;
     nextSays.textContent =
       told === "taken"
-        ? "The chat accepted your choice. No message was sent: write what should change in your next message. If the answer starts from another version, copy the request below instead."
+        ? "The chat accepted your choice. No message was sent. If this is still your choice, write what should change in your next message. Copy the request below if the answer starts from another version."
         : told === "none"
-          ? "This chat cannot take your choice from here. Copy the request below into your next message."
-          : `The chat did not confirm your choice. Copy the request below into your next message.${earlier ? " The chat may still go by an earlier choice; the request says that it replaces it." : ""}`;
+          ? "This chat cannot take your choice from here. Copy the request below if you still want this version."
+          : `The chat did not confirm your choice. Copy the request below if you still want this version.${earlier ? " The chat may still go by an earlier choice; the request says that it replaces it." : ""}`;
   }
 
   async function cancelChoice(): Promise<void> {
     if (!choice) return;
     const at = ++turn;
-    const when = now();
-    // A storage event can still be queued. Only a valid, later record might belong to a newer choice.
-    const latest = recall();
+    const { when, latest } = clickTime();
     const later = latest && latest.at > choice.at ? latest : undefined;
-    if (!later) remember({ at: when });
+    remember({ at: when }, later ? cancelKey : KEY);
     choice = undefined;
     remembered = { at: when };
     nextElsewhere.textContent = "";
@@ -709,10 +781,15 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
     if (at !== turn || told === "none") return;
     if (told === "failed")
       nextSays.textContent +=
-        " The chat did not confirm it and may still go by an earlier choice: say in your next message that no version is chosen.";
-    else if (later?.ref)
-      nextSays.textContent +=
-        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.";
+        " The chat did not confirm it and may still go by an earlier choice. If you have not chosen again, say in your next message that no version is chosen.";
+    else if (later?.ref && remembered.at === when && stored()?.at === later.at) {
+      // This sentence applies only to the record we preserved. The host's reply and
+      // the storage event for a newer click can arrive in either order.
+      cancellationAdvice = doc.createTextNode(
+        " If the later choice recorded in this tab was made in this chat, it is cancelled there too.",
+      );
+      nextSays.append(cancellationAdvice);
+    }
   }
 
   /** Copy one text of the choice; refused, it is shown selected. */
@@ -759,24 +836,25 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
   // (including a refusal still on its way). Only the reminder or the separate live region changes.
   win.addEventListener("storage", (e) => {
     if (e.key !== KEY || e.storageArea !== env.store) return;
-    const latest = recall();
+    const latest = reminder(stored());
     if (!latest || latest.at <= (remembered?.at ?? choice?.at ?? 0)) return;
     remembered = latest;
-    mayHold = true;
+    cancellationAdvice?.remove();
+    cancellationAdvice = undefined;
     if (choice) {
       nextElsewhere.textContent = latest.ref
         ? "This tab recorded a later choice. It may be from another chat."
         : "This tab recorded a later cancellation. It may be from another chat.";
     } else refreshNext();
   });
-  remembered = recall();
-  mayHold = remembered !== undefined; // a cancellation too: the chat may have refused it
+  remembered = reminder(stored());
   refreshNext();
 
   return {
     input(args) {
       reset("Waiting for this call's result.");
-      currentCall = { id: pendingCall };
+      currentCall = pendingCall;
+      anonymousInput = currentCall === undefined ? "waiting" : undefined;
       pendingCall = undefined;
       session.input(args);
     },
@@ -798,13 +876,21 @@ export function mountViewer(doc: Document, host: PageHost, env: PageEnv = {}): P
         return;
       }
       if (id === lastCallId) return;
-      if (lastCallId !== undefined) {
-        reset("Waiting for a compile result.");
-        session.clear();
-      }
+      const first = lastCallId === undefined;
       lastCallId = id;
-      // The first ID can arrive after its input. Its owner is ambiguous, so never queue it for reuse.
-      if (currentCall) return;
+      // A late id can follow a previous named call, or arrive after the anonymous
+      // input was interrupted. Never clear an input still pairing or lend its id to the next one.
+      const ambiguous =
+        anonymousInput === "waiting" || (first && (anonymousInput === "answered" || anonymousInput === "refused"));
+      // After a refusal the id may be the next call's, or this input's own if the refusal was another
+      // call's: the display starts over, and the input stays until its result or the next input comes.
+      const refused = anonymousInput === "refused";
+      anonymousInput = refused && !ambiguous ? "doubted" : undefined;
+      if (ambiguous) return;
+      if (!first) {
+        reset("Waiting for a compile result.");
+        if (!refused) session.clear();
+      }
       // Never coerce host objects or let a string add prose to the note or the copied request.
       if (typeof id === "string" && /^[\w.:-]{1,128}$/.test(id)) pendingCall = id;
       else pendingCall = Number.isSafeInteger(id) ? String(id) : undefined;

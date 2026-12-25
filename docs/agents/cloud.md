@@ -51,7 +51,8 @@ Coordination, for every platform:
   environment): the default two minutes kills `check:quick` on a cold tree.
 - **The session's gate is `npm run check:quick`** (+ `npm run docs:build` after a `docs/*.md` or site
   edit) and the CLI (`npm run cli -- compile|describe|lint --json`), on the exact tree you commit.
-  Then push; the coordinator reads the PR's CI: only CI green is merge evidence.
+  Run them one after the other: both use `dist/`, and the second to start stops and names the first. `git add`
+  new files first: the gate refuses without it. Then push; the coordinator reads the PR's CI: only CI green is merge evidence.
 - CI runs them, never the session (nor through a wrapper): vitest directly, `npm test`, `check`,
   `check:drift`, `typecheck:all`, `check:3d`, e2e, bench, Playwright suites.
 - Moving a golden is never the session's own call (`gotchas.md`; who decides: RM-D400): hand it
@@ -131,7 +132,9 @@ Advisory (the session keeps them itself; the hooks enforced them on the owner's 
   red-team review first (a new cloud session, or `redteam`; model per § Usage), at most 2 rounds; leftover findings become
   backlog cards. Then approve at the reviewed head, as `commands.md` § Merging a PR asks, over REST:
   `gh api repos/ChanMeng666/archlang/issues/<n>/comments -f body="reviewed <full 40-char head sha>"`.
-  The first line stays exactly that; a second line names the reviewing model. The train refuses a medium
+  The first line stays exactly that; a second line names the reviewing model. To take a pin back, post
+  `withdrawn <full sha>` as the first line (a reason may follow): the train refuses that SHA until a
+  newer `reviewed <full sha>`, and any later head without its own, at every tier; a direct merge reads no comment, so look for one by hand. The train refuses a medium
   or high PR without it.
 - Read a PR with `gh api repos/ChanMeng666/archlang/pulls/<n>` (`head.sha`, `mergeable_state`) and
   its CI with `gh api repos/ChanMeng666/archlang/commits/<sha>/check-runs`.

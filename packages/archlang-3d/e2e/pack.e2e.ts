@@ -35,7 +35,9 @@ describe("npm pack (what the first publish would send)", () => {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  const files = (JSON.parse(out) as Array<{ files: Array<{ path: string }> }>)[0]?.files.map((f) => f.path) ?? [];
+  // npm 10 and 11 print an array of packages, npm 12 an object keyed by package name.
+  const packs = Object.values(JSON.parse(out) as Record<string, { files: Array<{ path: string }> }>);
+  const files = packs[0]?.files.map((f) => f.path) ?? [];
 
   it("carries every exported file, the bin and the notices", () => {
     const published = Object.values(pkg.exports).flatMap((e) => [e.types, e.import]);
@@ -112,14 +114,14 @@ describe("npm pack (what the first publish would send)", () => {
     // Each way a declaration can name one is seen, and another module's name is not.
     const core = "@chanmeng666/archlang";
     for (const text of [
-      `import { World, RoofValleys } from "${core}";`,
-      `import { type RoofValleys as V } from "${core}";`,
-      `export { RoofValleys as V } from "${core}";`,
-      `import * as c from "${core}"; declare const v: c.RoofValleys[];`,
-      `declare const v: Map<string, import("${core}").RoofValleys>;`,
+      `import { World, NotACoreName } from "${core}";`,
+      `import { type NotACoreName as V } from "${core}";`,
+      `export { NotACoreName as V } from "${core}";`,
+      `import * as c from "${core}"; declare const v: c.NotACoreName[];`,
+      `declare const v: Map<string, import("${core}").NotACoreName>;`,
     ])
-      expect(missing(text), text).toEqual(["RoofValleys"]);
-    expect(missing('import { RoofValleys } from "./types.js";')).toEqual([]);
+      expect(missing(text), text).toEqual(["NotACoreName"]);
+    expect(missing('import { NotACoreName } from "./types.js";')).toEqual([]);
   });
 
   it("dist/glb.js bundles for a browser with no option, from dist/ alone", async () => {

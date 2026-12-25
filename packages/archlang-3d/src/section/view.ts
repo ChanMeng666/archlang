@@ -7,9 +7,9 @@ import { CHEEK, type LeftOut, type Solid } from "../mesh/solids.js";
 import type { Assumption } from "../scene3d/types.js";
 import { SECTION_WAIST_MM } from "../mesh/stair.js";
 import { isRoofWindow, ROOF_BUILDUP_MM } from "../mesh/roof.js";
-import { type Band, bandsOf, classOf, rawEnvelope, type View } from "./envelope.js";
+import { type Band, bandsOf, classOf, type RawEnvelope, rawEnvelope, type View } from "./envelope.js";
 import type { LeftStair } from "./foot.js";
-import { linesOf, SMOOTH_DEG, type ViewLine } from "./lines.js";
+import { linesOf, type SameArc, SMOOTH_DEG, type ViewLine } from "./lines.js";
 
 export interface SectionView {
   view: View;
@@ -54,7 +54,7 @@ export const standsOn = (solids: readonly Solid[], level: number): boolean =>
 function viewLedger(
   { mesh, solids, leftOut, roofStops }: CollectedMesh,
   left: readonly LeftStair[],
-  draws: { stairs: boolean; roofs: boolean },
+  draws: { stairs: boolean; plinths: number; roofs: boolean },
 ): Assumption[] {
   const out: Assumption[] = [];
   const row = (kind: string, id: string | undefined, field: string, value: unknown, rule: string): void => {
@@ -133,6 +133,7 @@ function viewLedger(
     else row(l.kind, l.id, `shape${at}`, { omitted: l.why }, "section-omits-not-collected");
   }
   if (draws.stairs) row("stair", undefined, "waist_mm", SECTION_WAIST_MM, "section-stair-waist-default");
+  if (draws.plinths > 0) row("stair", undefined, "plinths", draws.plinths, "section-stair-plinth-assumed");
   if (draws.roofs)
     row("roof", undefined, "drawn_thickness_mm", { vertical: ROOF_BUILDUP_MM }, "section-roof-buildup-default");
   return out;
@@ -140,11 +141,11 @@ function viewLedger(
 
 /** The plan with its pitched roofs and the walls up to them (`CollectedMesh.sloped`), as `sectionView` reads one. */
 export const withRoofs = (of: CollectedMesh): CollectedMesh | undefined =>
-  of.sloped && { mesh: of.mesh, ...of.sloped, roofStops: [], sloped: of.sloped };
+  of.sloped && { mesh: of.mesh, ...of.sloped, roofStops: [], sloped: of.sloped, down: of.down };
 
 /** The same with what is built round those roofs (`CollectedMesh.detailed`); `undefined` where nothing is. */
 export const withDetails = (of: CollectedMesh): CollectedMesh | undefined =>
-  of.detailed && { mesh: of.mesh, ...of.detailed, roofStops: [], sloped: of.detailed };
+  of.detailed && { mesh: of.mesh, ...of.detailed, roofStops: [], sloped: of.detailed, down: of.down };
 
 /** The part of a roof that is none of its planes a solid is of (`Solid.whole`): a dormer's side or a roof window. */
 const isDetail = (s: { key: string; whole?: string }): boolean => s.whole !== undefined && s.whole !== s.key;
@@ -154,10 +155,24 @@ export const windowsIn = (solids: readonly Solid[]): Set<string> =>
   new Set(solids.flatMap((s) => (isDetail(s) && s.kind === "window" ? [`${s.id}(L${s.level})`] : [])));
 
 /**
+ * How many stairs show their plinth. It is the one solid of a stair without a foot (`SolidSink.stair`), and has the
+ * stair's key: a view may show the stair and not the plinth, so each piece is asked for its own solid.
+ */
+const plinthsShown = (raw: RawEnvelope): number =>
+  new Set(
+    raw.bands.flatMap((b) =>
+      b.pieces.flatMap(({ solid }) => {
+        const { s } = raw.solids[solid] as RawEnvelope["solids"][number];
+        return s.kind === "stair" && s.foot === undefined ? [s.key] : [];
+      }),
+    ),
+  ).size;
+
+/**
  * What `view` shows of the plan whose mesh and solids were collected (`collectMesh`). Of a plan with a pitched roof it
  * is the view without it, everything under it stopped at one height; `withRoofs` gives the plan the roof is drawn of.
  */
-export function sectionView(of: CollectedMesh, view: View): SectionView {
+export function sectionView(of: CollectedMesh, view: View, sameArc?: SameArc): SectionView {
   const raw = rawEnvelope(of.solids, view);
   const bands = bandsOf(raw);
   // A stair is drawn in a view where a cell of it shows; one hidden behind a wall is neither drawn nor left out.
@@ -165,11 +180,15 @@ export function sectionView(of: CollectedMesh, view: View): SectionView {
     const keys = new Set(raw.solids.filter(({ s }) => of(s)).map(({ s }) => s.key));
     return keys.size > 0 && bands.some((b) => b.cells.some((c) => keys.has(c.key)));
   };
-  const draws = { stairs: shows((s) => s.kind === "stair"), roofs: shows((s) => s.whole !== undefined) };
+  const draws = {
+    stairs: shows((s) => s.kind === "stair"),
+    plinths: plinthsShown(raw),
+    roofs: shows((s) => s.whole !== undefined),
+  };
   return {
     view,
     bands,
-    lines: linesOf(raw),
+    lines: linesOf(raw, sameArc),
     assumptions: [...of.mesh.assumptions, ...viewLedger(of, raw.left ?? [], draws)],
   };
 }

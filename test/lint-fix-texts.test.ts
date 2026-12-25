@@ -384,13 +384,8 @@ describe("W_FURNITURE_WALL_COLLISION — names the wall; `offset` is the CENTRE;
     );
     expect(errorsOf(fixed)).toEqual([]);
     expect(of(fixed, "W_FURNITURE_WALL_COLLISION", p)).toEqual([]);
-    // RM9.6 CV11: a hob `W_HOB_FRIDGE_GAP` reports is not judged for its worktop (one fact, one
-    // code). Where the quoted offset takes the fridge out of the hob's landing, the hob is judged
-    // again, and a hob with no worktop beside it is then `W_HOB_NO_LANDING`'s, one per hob cleared.
-    const cleared = of(src, "W_HOB_FRIDGE_GAP", p).length - of(fixed, "W_HOB_FRIDGE_GAP", p).length;
-    const unmasked = of(fixed, "W_HOB_NO_LANDING", p).length - of(src, "W_HOB_NO_LANDING", p).length;
-    expect(unmasked).toBeLessThanOrEqual(Math.max(0, cleared));
-    expect(gained(src, fixed, p).filter((c) => c !== "W_HOB_NO_LANDING")).toEqual([]);
+    // RM9.572: a hob `W_HOB_FRIDGE_GAP` reports is judged for its worktop as well, so moving the fridge uncovers nothing.
+    expect(gained(src, fixed, p)).toEqual([]);
     return offset;
   }
 
@@ -755,26 +750,46 @@ describe("W_PATH_TOO_NARROW — names only doors whose widening clears the room,
     expect(ds.filter((d) => d.message.startsWith("The route from"))).toEqual([]);
   });
 
+  const WIDEN_PARTS = 4;
   for (const p of PROFILES) {
-    it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum`, async () => {
-      await settleWorkerRpc();
+    /** Every door a warning over this plan names, widened; how many warnings that covered. */
+    const widened = async ({ name, src, world }: ReturnType<typeof corpus>[number]): Promise<number> => {
       const min = minOf(p);
       let applied = 0;
-      for (const { name, src, world } of [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS]) {
-        for (const d of lint(src, { world, ...opts(p) }).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
-          const walk = /^The walk from the entrance to "(.+?)" .* — the bottlenecks? (?:is|are) /.exec(d.message);
-          if (!walk) continue;
-          const fixed = widenAll(src, d.hints!, d.level);
-          if (fixed === null) continue; // a component's door, not rewritable by id here
-          const before = narrowRooms(src, world, walk[1]!, min);
-          const after = narrowRooms(fixed, world, walk[1]!, min);
-          expect(after, `${name} (${p ?? "default"}): ${d.message}`).toBeLessThan(before);
-          applied++;
-        }
+      for (const d of lint(src, { world, ...opts(p) }).filter((x) => x.code === "W_PATH_TOO_NARROW")) {
+        const walk = /^The walk from the entrance to "(.+?)" .* — the bottlenecks? (?:is|are) /.exec(d.message);
+        if (!walk) continue;
+        const fixed = widenAll(src, d.hints!, d.level);
+        if (fixed === null) continue; // a component's door, not rewritable by id here
+        const before = narrowRooms(src, world, walk[1]!, min);
+        const after = narrowRooms(fixed, world, walk[1]!, min);
+        expect(after, `${name} (${p ?? "default"}): ${d.message}`).toBeLessThan(before);
+        applied++;
         await yieldToEventLoop();
       }
-      expect(applied).toBeGreaterThan(0); // attributions exist in the corpus, so the check ran
-    }, 600_000);
+      return applied;
+    };
+    const plans = () => [...corpus(["examples", "test/fixtures"]), ...LAW_PLANS];
+    // In parts, each plan in one of them: whole, a profile took 118 s under the nightly's coverage.
+    for (let part = 0; part < WIDEN_PARTS; part++)
+      it(`${p ?? "default"} · corpus: widening every door a warning names lifts that room past the minimum (part ${part + 1} of ${WIDEN_PARTS})`, async () => {
+        await settleWorkerRpc();
+        for (const plan of plans().filter((_, i) => i % WIDEN_PARTS === part)) {
+          await widened(plan);
+          await yieldToEventLoop();
+        }
+      }, 120_000);
+
+    it(`${p ?? "default"} · corpus: attributions exist, so the check above ran`, async () => {
+      await settleWorkerRpc();
+      let applied = 0;
+      for (const plan of plans()) {
+        applied = await widened(plan);
+        if (applied > 0) break;
+        await yieldToEventLoop();
+      }
+      expect(applied).toBeGreaterThan(0);
+    }, 120_000);
 
     it(`${p ?? "default"} · dedupe only DROPS: the warnings are a sub-multiset of one per room plus one route per unwarned origin`, () => {
       // The pre-dedupe selection, re-derived independently from `describe()`'s circulation

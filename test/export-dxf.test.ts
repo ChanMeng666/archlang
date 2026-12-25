@@ -8,6 +8,8 @@ import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import { toScene } from "../src/scene-build.js";
+import { areaRooms } from "../src/scene-drawn.js";
+import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { DXF_LINEWEIGHTS, type LayerPen, dxfLineweight, layerPenMm, toDxf } from "../src/export/dxf.js";
 import { boxesMeet, inkExtent, textBox } from "../src/text-layout.js";
 import { inkWidth } from "../src/text-metrics.js";
@@ -32,6 +34,46 @@ import {
 } from "./helpers/dxf.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
+it("keeps each page's area basis when a structured clone has its nodes mapped and filtered", () => {
+  const page = (note: string) =>
+    compile(
+      `plan "P" { sheet text { area_basis "${note}" } wall partition thickness 200 { (0,0) (900,0) } room at (0,0) size 3000x3000 }`,
+    ).scene!;
+  const a = page("Room outlines");
+  const b = page("Measured area");
+  for (const scene of [a, b]) {
+    const copy = structuredClone(scene);
+    copy.nodes = copy.nodes.map((n) => ({ ...n })).filter((n) => n.prim.t !== "text");
+    expect(copy.nodes.length).toBeLessThan(scene.nodes.length);
+    expect(JSON.stringify(copy)).toEqual(JSON.stringify({ ...scene, nodes: copy.nodes }));
+    const note = scene === a ? "Room outlines" : "Measured area";
+    expect(toDxf(copy).split(note)).toHaveLength(2);
+  }
+});
+
+it("keeps a wall-free page's note after a lower level exhausted the stamp allowance", () => {
+  const src = `plan "Stamps" {
+  units mm
+  sheet text { area_basis "Room outlines" }
+  level 1 {
+    room at (0,0) size 50000x3000
+    for i in 0..220 {
+      wall partition thickness 100 { (100 + i * 200,0) (100 + i * 200,3000) }
+    }
+  }
+  level 2 {
+    room at (0,0) size 3000x3000 label "Study"
+  }
+}`;
+  const page = compile(src).pages!.find((p) => p.level === 2)!.scene;
+  expect(page.walls).toBeUndefined();
+  expect(toDxf(page).split("Room outlines")).toHaveLength(2);
+  const copy = structuredClone(page);
+  expect(JSON.stringify(copy)).toEqual(JSON.stringify(page));
+  copy.nodes = copy.nodes.filter((n) => n.prim.t !== "text");
+  expect(toDxf(copy).split("Room outlines")).toHaveLength(2);
+}, 30_000);
+
 const studio = readFileSync(join(__dirname, "..", "examples", "studio.arch"), "utf8");
 const dxfSource = readFileSync(join(__dirname, "..", "src", "export", "dxf.ts"), "utf8");
 
@@ -1184,6 +1226,34 @@ describe("DXF layer lineweights (group 370)", () => {
 });
 
 describe("DXF centreline measurements (RM9.47)", () => {
+  it("exports a whole set or none when the last room costs one step too many", () => {
+    const src = `plan "Budget" {
+      room id=a at (0,0) size 3000x4000
+      room id=b at (3000,0) size 3000x4000
+      dim (0,0)->(6000,0)
+    }`;
+    const scene = toScene(structuredClone(resolve(parse(src).plan!).ir));
+    const plain = toDxf(scene);
+    const complete = toDxf(scene, { roomAreas: true });
+    expect(dxfEntities(complete).filter((e) => e.layer === "A-AREA")).toHaveLength(2);
+    expect(dxfEntities(plain).filter((e) => e.type === "DIMENSION")).toHaveLength(1);
+    expect(toDxf(scene, { roomAreas: false })).toBe(plain);
+    // Two rooms prepaid, then four edges + one for a. The sparse ring must
+    // be refused at its length, before any vertex can be read or allocated.
+    areaRooms(scene)![1]!.poly = new Array(MAX_EVAL_STEPS - 7);
+    expect(toDxf(scene, { roomAreas: true })).toBe(plain);
+    expect(toDxf(compile(src, { noCache: true }).scene!, { roomAreas: true })).toBe(complete);
+  }, 30_000);
+
+  it("keeps a valid empty drawing free of room metadata", () => {
+    const scene = compile('plan "Empty" { }').scene!;
+    const file = toDxf(scene, { roomAreas: true });
+    expect(file).toBe(toDxf(scene));
+    expect(file).not.toContain("A-AREA");
+    expect(file).not.toContain(SHEET_WORDS.area_basis);
+    expect(dxfEntities(file).some((e) => e.type === "DIMENSION")).toBe(false);
+  });
+
   it("adds a closed A-AREA entity per room while retaining every existing entity", () => {
     const src = `plan "Areas" {
       units mm
@@ -1267,3 +1337,164 @@ it("keeps room, layer and APPID handles ahead of the headroom and WoFlV overlays
   expect(records(["woflv"])).toEqual(base);
   expect(records(["headroom", "woflv"])).toEqual(base);
 }, 30_000);
+
+/**
+ * Card RM9.527: a room name or a dimension text holding what a CAD program reads as a code. The written
+ * forms are the ones ezdxf 1.4.5 reads back as the source wrote them; `scripts/check-dxf.ts`
+ * (`control-codes`) reads this same drawing back in CI.
+ */
+describe("dxf: text that looks like a CAD code (card RM9.527)", () => {
+  /** Group 1 of the room's name, of the dimension, and of the figure its block draws. */
+  const written = (text: string): { name?: string; dim?: string; figure?: string } => {
+    const escaped = Array.from(text, (c) => ("\\{}".includes(c) ? `\\${c}` : c)).join("");
+    const src = `plan "T" {
+  room id=a at (0,0) size 20000x9000 label "${escaped}"
+  dim (0,0)->(20000,0) offset 500 text "${escaped}"
+}`;
+    const { scene, errors } = compile(src, { noCache: true });
+    expect(errors).toEqual([]);
+    const dxf = toDxf(scene!);
+    const one = (section: string, type: string) => {
+      const record = dxfRecords(dxfSection(dxf, section)).find((r) => r.type === type);
+      return record && groupOf(record, 1);
+    };
+    return { name: one("ENTITIES", "TEXT"), dim: one("ENTITIES", "DIMENSION"), figure: one("BLOCKS", "TEXT") };
+  };
+  it.each([
+    // [the plan's text, group 1 of a TEXT, group 1 of the DIMENSION]
+    ["20%%d", "20%%%%%%d", "20%%%%%%d"],
+    ["%%%u", "%%%%%%%%%u", "%%%%%%%%%u"],
+    ["%%065", "%%%%%%065", "%%%%%%065"],
+    ["a^Jb", "a^ Jb", "a^ Jb"],
+    ["a^", "a^ ", "a^ "],
+    [String.raw`x\Py`, String.raw`x\Py`, String.raw`x\\Py`],
+    [String.raw`a\S1/2;`, String.raw`a\S1/2;`, String.raw`a\\S1/2;`],
+    ["{a}", "{a}", String.raw`\{a\}`],
+    [String.raw`\U+0041`, String.raw`\U+005CU+0041`, String.raw`\U+005C\U+005CU+0041`],
+    ["<> m", "<> m", "<{}> m"],
+    ["[]", "[]", "[{}]"],
+    ["é%%c", String.raw`\U+00E9%%%%%%c`, String.raw`\U+00E9%%%%%%c`],
+  ])("%s is written so that it is read back as itself", (text, name, dim) => {
+    expect(written(text)).toEqual({ name, dim, figure: name });
+  });
+
+  it.each(["60% glazed", "R+K <1> [2]", "U+0041", "Küche"])(
+    "%s holds no code, and only the letters past ASCII are escaped",
+    (text) => {
+      const same = text.replace("ü", String.raw`\U+00FC`);
+      expect(written(text)).toEqual({ name: same, dim: same, figure: same });
+    },
+  );
+});
+
+/** Card RM9.536: an unpainted cover drew four lines across every doorway, and the file opened on (0,0). */
+describe("dxf: what the drawing does not show, and where the file opens (card RM9.536)", () => {
+  const value = (r: ReturnType<typeof dxfRecords>[number], code: number) => Number(groupOf(r, code));
+  /** `$EXTMIN` and `$EXTMAX`, or undefined where the file states none. */
+  const extents = (dxf: string): number[] | undefined => {
+    const header = dxfSection(dxf, "HEADER");
+    const corner = (name: string) => {
+      const at = header.findIndex(([code, v]) => code === 9 && v === name);
+      return at < 0 ? [] : [Number(header[at + 1]![1]), Number(header[at + 2]![1])];
+    };
+    const box = [...corner("$EXTMIN"), ...corner("$EXTMAX")];
+    return box.length === 0 ? undefined : box;
+  };
+  const view = (dxf: string) => {
+    const row = dxfTableRows(dxf, "VPORT")[0]!;
+    return { x: value(row, 12), y: value(row, 22), h: value(row, 40), w: value(row, 40) * value(row, 41) };
+  };
+  const walls = "wall exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }";
+
+  it("writes nothing for a cased opening's cover: the walls' jambs are the doorway", () => {
+    const { scene } = compile(`plan "P" { ${walls} opening id=o at (3000,0) width 1200 wall exterior }`);
+    expect(scene!.nodes.filter((n) => n.layer === "openings")).toHaveLength(1);
+    const lines = dxfEntities(toDxf(scene!));
+    // On its layer the file holds the opening's block reference and nothing drawn (card RM4.2):
+    // the block is empty, so no line crosses the doorway.
+    expect(lines.filter((e) => e.layer === "A-DOOR").map((e) => e.type)).toEqual(["INSERT"]);
+    expect(
+      dxfRecords(dxfSection(toDxf(scene!), "BLOCKS")).filter((r) => r.type !== "BLOCK" && r.type !== "ENDBLK"),
+    ).toEqual([]);
+    const jamb = (x: number) =>
+      lines.filter((e) => e.type === "LINE" && [10, 11].every((c) => e.body.find(([k]) => k === c)?.[1] === String(x)));
+    expect([jamb(2400).length, jamb(3600).length]).toEqual([1, 1]);
+  });
+
+  it.each(["", "double", "sliding", "pocket", "bifold", "barn", "garage", "glazed_sliding"])(
+    "a %s door's block holds what it paints and no cover",
+    (kind) => {
+      const { scene, errors } = compile(`plan "P" { ${walls} door ${kind} id=d at (3000,0) width 1200 wall exterior }`);
+      expect(errors).toEqual([]);
+      const count = (dxf: string) =>
+        dxfRecords(dxfSection(dxf, "BLOCKS")).filter((r) => ["LINE", "ARC"].includes(r.type)).length;
+      const cover = scene!.nodes.filter((n) => n.layer === "doors" && !n.paint.stroke?.startsWith("#"));
+      expect(cover).toHaveLength(1);
+      // The same drawing with its cover stroked is four lines more.
+      const nodes = scene!.nodes.map((n) => (n === cover[0] ? { ...n, paint: { ...n.paint, stroke: "#000" } } : n));
+      const stroked = { ...scene!, nodes };
+      Object.defineProperty(stroked, "parts", { value: scene!.parts });
+      expect(count(toDxf(stroked)) - count(toDxf(scene!))).toBe(4);
+    },
+  );
+
+  it("writes no cover on a curved wall either, a door's or an opening's", () => {
+    const { scene, errors } = compile(`plan "P" {
+  wall id=w exterior thickness 300 { (0,0) (12000,0) arc (24000,12000) radius 12000 (24000,24000) }
+  opening id=op at (15515,8485) width 900 wall w
+  door id=d on w at 15000 width 900
+}`);
+    expect(errors).toEqual([]);
+    // Each cover is the cut's annular sector, whose two faces are arcs of radius 12000 ± 150.
+    const covers = scene!.nodes.filter((n) => ["doors", "openings"].includes(n.layer) && n.paint.stroke === undefined);
+    expect(covers.map((n) => n.prim.t)).toEqual(["path", "path"]);
+    const faces = (section: string) =>
+      dxfRecords(dxfSection(toDxf(scene!), section)).filter(
+        (r) => r.type === "ARC" && groupOf(r, 8) === "A-DOOR" && value(r, 40) > 11_000,
+      );
+    expect([...faces("ENTITIES"), ...faces("BLOCKS")]).toEqual([]);
+  });
+
+  it("keeps the room outlines on A-FLOR", () => {
+    const dxf = toDxf(compile('plan "P" { room id=a at (0,0) size 3000x2000 label "A" }').scene!);
+    expect(dxfEntities(dxf).filter((e) => e.type === "LINE" && e.layer === "A-FLOR")).toHaveLength(4);
+  });
+
+  it("states the drawing's extents, y up, wherever the plan stands", () => {
+    // Only walls, so the box is the walls' outer faces.
+    const at = (x: number, y: number) =>
+      compile(
+        `plan "P" { wall exterior thickness 200 { (${x},${y}) (${x + 9000},${y}) (${x + 9000},${y + 4000}) (${x},${y + 4000}) close } }`,
+      ).scene!;
+    for (const [x, y] of [
+      [0, 0],
+      [50_000, 20_000],
+      [-30_000, -7000],
+    ] as const) {
+      const dxf = toDxf(at(x, y));
+      const [minX, minY, maxX, maxY] = extents(dxf)!;
+      expect([minX, minY, maxX, maxY]).toEqual([x - 100, -y - 4100, x + 9100, -y + 100]);
+      // The Model layout says the same.
+      const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
+      expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual([minX, minY, maxX, maxY]);
+      const v = view(dxf);
+      expect([v.x, v.y]).toEqual([x + 4500, -y - 2000]);
+      expect(v.w).toBeGreaterThan(9200);
+      expect(v.h).toBeGreaterThan(4200);
+    }
+  });
+
+  it("an arc counts as far as it bulges, not its ends or its whole circle", () => {
+    const { scene } = compile(`plan "P" { wall partition thickness 100 { (0,0) arc (4000,0) radius 2500 } }`);
+    const [minX, minY, maxX, maxY] = extents(toDxf(scene!))!;
+    // Centre 1500 from the chord, so the axis bulges 1000 and the outer face 50 more; each end's cap
+    // stands 50 mm off the axis across it.
+    expect([minX, minY, maxX, maxY]).toEqual([-70, -1050, 4070, 70]);
+  });
+
+  it("an empty plan states no extents and opens as a new drawing does", () => {
+    const dxf = toDxf(compile('plan "Empty" { }').scene!);
+    expect(extents(dxf)).toBeUndefined();
+    expect(view(dxf)).toMatchObject({ x: 0, y: 0, h: 1000 });
+  });
+});

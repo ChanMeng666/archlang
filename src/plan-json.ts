@@ -24,7 +24,7 @@
  *    no expansion (so it does not round-trip through {@link planFromJson}).
  *
  * Plus {@link checkGraph} (T3b) — compare an intended adjacency dict against a
- * plan's compiled interior-door connectivity.
+ * plan's compiled connectivity: doors, cased openings, and stairs or lifts between storeys.
  *
  * This module is the entry point and declares nothing itself: the room-type tables live in
  * `plan-json/room-types.ts`, the wire types in `plan-json/types.ts`, `planToJson` in
@@ -35,13 +35,8 @@
  */
 
 export type { RoomType } from "./plan-json/room-types.js";
-export {
-  ROOM_TYPES,
-  USE_TO_ROOM_TYPE,
-  ROOM_TYPE_TO_USE,
-  roomTypeForUses,
-  usesForRoomType,
-} from "./plan-json/room-types.js";
+export { USE_TO_ROOM_TYPE, roomTypeForUses } from "./plan-json/room-types.js";
+export { ROOM_TYPES, ROOM_TYPE_TO_USE, usesForRoomType } from "./plan-json/room-type-uses.js";
 export type {
   PointJson,
   WallArcJson,
@@ -61,6 +56,8 @@ export type {
   OutdoorStepsJson,
   FenceJson,
   TitleJson,
+  VerticalJson,
+  VoidJson,
   EdgeJson,
   PlanBodyJson,
   ComponentJson,
@@ -72,6 +69,6 @@ export { buildInputGraph } from "./plan-json/input-graph.js";
 export { resolvedToJson, UNPROJECTED_KINDS, planToJson } from "./plan-json/to-json.js";
 export { planJsonToArch, planFromJson } from "./plan-json/emit.js";
 export { astToJson } from "./plan-json/ast-json.js";
-export type { GraphCheck } from "./plan-json/check-graph.js";
+export type { AmbiguousRoom, GraphCheck } from "./plan-json/check-graph.js";
 export { checkGraph } from "./plan-json/check-graph.js";
 export { PLAN_JSON_SCHEMA } from "./plan-json/schema.js";

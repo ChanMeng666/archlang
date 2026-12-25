@@ -1,6 +1,6 @@
 /**
  * The snippets the Embed dialog offers, built from the playground's base URL and a
- * `#z=` share hash. Pure so it can be unit-tested; the dialog lives in actions.ts.
+ * `#z=` share hash. Pure so it can be unit-tested; the dialog lives in embed-dialog.ts.
  *
  * `embed.html` is an HTML page, so it can only be framed, never used as an image:
  * the iframe snippet points at it. The Markdown snippet links to the playground

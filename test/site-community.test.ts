@@ -41,6 +41,49 @@ const c = loadCommunity();
 const examples = c.official.flatMap((e) => (e.external ? [e] : []));
 const doors = loadDoors();
 
+describe("offline community requests", () => {
+  const folder = "test/fixtures/community-entry";
+  const { community } = JSON.parse(read(`${folder}/community.json`)) as { community: [CommunityEntry, CommunityEntry] };
+  const [tool, pkg] = community;
+
+  it("points authors to the current criteria, issue chooser and offline example", () => {
+    const heading = "### List, correct or withdraw a community project";
+    const guide = read("CONTRIBUTING.md").split(heading)[1]?.split("\n### ")[0];
+    expect(guide).toContain(`](${c.criteria})`);
+    expect(guide).toContain("/archlang/issues/new/choose)");
+    expect(guide).toContain(`](${folder}/README.md)`);
+    expect(read(`${folder}/README.md`)).toContain(`${folder}/community.json`);
+  });
+
+  it("replaces the two drafts in place and withdraws each without changing the saved copy", () => {
+    const copy = { ...c, official: [], community };
+    const saved = servedJson(JSON.stringify(copy));
+    expect(JSON.parse(saved).community).toEqual([
+      { ...tool, tier: "tool", licence: "CC0-1.0", marking: c.entryNote },
+      { ...pkg, tier: "package", licence: "MIT", marking: c.entryNote },
+    ]);
+    const old = { ...tool, source: `${tool.source}-old`, page: `${tool.page}-old` };
+    const wrong = { ...pkg, what: "Reports window heights." };
+    const draft = renderBlock({ ...copy, community: [old, wrong] }, "extend");
+    expect(draft).toContain(old.source);
+    expect(draft).toContain(wrong.what);
+    const renamed = { ...tool, name: "Room Ticket", use: "Open the export in Room Ticket" };
+    const update = (...rows: CommunityEntry[]) => renderBlock({ ...copy, community: rows }, "extend");
+    const revised = applyBlock(draft, update(renamed, pkg), "");
+    expect(revised).toContain(`[${renamed.name}](${tool.page})`);
+    expect(revised).toContain(renamed.use);
+    expect(revised).toContain(pkg.what);
+    expect(revised).not.toContain(old.source);
+    expect(revised).not.toContain(tool.name);
+    expect(revised).not.toContain(wrong.what);
+    const remaining = applyBlock(revised, update(pkg), "");
+    expect(remaining).not.toContain(tool.source);
+    expect(remaining).toContain(pkg.source);
+    expect(applyBlock(remaining, update(), "")).not.toContain(pkg.source);
+    expect(servedJson(JSON.stringify(copy))).toBe(saved);
+  });
+});
+
 describe("community.json", () => {
   /** Every public workspace package, from the root `workspaces` globs (`dir/*` one level deep). */
   const workspaces = (JSON.parse(read("package.json")) as { workspaces: string[] }).workspaces.flatMap((w) =>

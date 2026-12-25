@@ -18,7 +18,7 @@ import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { impact } from "../src/impact.js";
 import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
-import { relationalClause } from "../src/opening-relation.js";
+import { relationalClause } from "../src/lint/relational-clause.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { ringParts, runPicks, sharedRuns, type TileRoom } from "../src/room-tiling.js";

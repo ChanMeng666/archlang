@@ -56,6 +56,12 @@ interface ShimState {
   asyncDescribes: string[];
   /** Snapshot assertions seen since the last `takeNotes` (compared by nothing here). */
   snapshots: number;
+  /** Whether a test's own body is running (its hooks are not it). */
+  inBody: boolean;
+  /** Whether the running test steered or read a replaced module, which the stand-in cannot do. */
+  needsModule: boolean;
+  /** What undoes each live `vi.spyOn`, newest last. */
+  spies: (() => void)[];
 }
 
 const newScope = (): Scope => ({ beforeAll: [], afterAll: [], beforeEach: [], afterEach: [] });
@@ -71,6 +77,9 @@ const state: ShimState = holder[KEY] ?? {
   pins: new Set(),
   asyncDescribes: [],
   snapshots: 0,
+  inBody: false,
+  needsModule: false,
+  spies: [],
 };
 holder[KEY] = state;
 
@@ -99,13 +108,16 @@ export function takeNotes(): { asyncDescribes: string[]; snapshots: number } {
 const started = new WeakSet<Scope>();
 
 /**
- * Run one test under its hooks: the moved rows it recorded, and what it threw, if it threw. Rows recorded
+ * Run one test under its hooks: the moved rows it recorded, what it threw, if it threw, and whether it needed a
+ * module replaced (`needsModule`), in which case neither its rows nor its failure say anything about this tree. Rows recorded
  * before a later failure in the same test are kept. A scope's `beforeAll` runs before its first test;
  * `finishFile` runs the `afterAll`s.
  */
-export async function runTest(t: ShimTest): Promise<{ moved: MovedRow[]; error?: unknown }> {
+export async function runTest(t: ShimTest): Promise<{ moved: MovedRow[]; error?: unknown; needsModule?: true }> {
   const moved: MovedRow[] = [];
   state.moved = moved;
+  state.needsModule = false;
+  const needs = (): { needsModule?: true } => (state.needsModule ? { needsModule: true } : {});
   try {
     for (const s of t.scopes) {
       if (started.has(s)) continue;
@@ -114,13 +126,15 @@ export async function runTest(t: ShimTest): Promise<{ moved: MovedRow[]; error?:
     }
     for (const s of t.scopes) for (const h of s.beforeEach) await h();
     try {
+      state.inBody = true;
       await t.fn?.();
     } finally {
+      state.inBody = false;
       for (const s of [...t.scopes].reverse()) for (const h of s.afterEach) await h();
     }
-    return { moved };
+    return { moved, ...needs() };
   } catch (error) {
-    return { moved, error };
+    return { moved, error, ...needs() };
   } finally {
     state.moved = null;
   }
@@ -184,9 +198,10 @@ function makeIt(skip: boolean) {
   return Object.assign(f, {
     each:
       (cases: readonly unknown[]) =>
-      (title: string, fn: Fn): void =>
+      (title: string, a: unknown, b?: unknown): void =>
         cases.forEach((c, i) => {
           const args = Array.isArray(c) ? [...c] : [c];
+          const fn = typeof a === "function" ? a : b; // `(title, options, fn)` too, as `it` takes it
           register(eachTitle(title, args, i), () => (fn as (...a: unknown[]) => unknown)(...args), undefined, skip);
         }),
   });
@@ -202,7 +217,9 @@ export const it = Object.assign(itRun, {
 export const test = it;
 
 function makeDescribe(skip: boolean) {
-  const d = (name: string, fn?: () => unknown): void => {
+  // `describe(name, fn)` and `describe(name, options, fn)`: the options are ignored, as `it`'s are.
+  const d = (name: string, a?: unknown, b?: unknown): void => {
+    const fn = (typeof a === "function" ? a : b) as (() => unknown) | undefined;
     state.prefix.push(name);
     state.scopes.push(newScope());
     const before = state.tests.length;
@@ -230,8 +247,107 @@ function makeDescribe(skip: boolean) {
   });
 }
 
-export const describe = Object.assign(makeDescribe(false), { skip: makeDescribe(true) });
+const describeRun = makeDescribe(false);
+const describeSkip = makeDescribe(true);
+export const describe = Object.assign(describeRun, {
+  skip: describeSkip,
+  skipIf: (cond: unknown) => (cond ? describeSkip : describeRun),
+  runIf: (cond: unknown) => (cond ? describeRun : describeSkip),
+});
 export const suite = describe;
+
+// ---- vi: spies on plain objects; a module cannot be replaced ---------------------------------
+
+/** The calls a `vi.fn` or `vi.spyOn` recorded. */
+const callsOf = (f: unknown): unknown[][] => {
+  const calls = (f as { mock?: { calls?: unknown[][] } } | null)?.mock?.calls;
+  if (calls === undefined) throw new Error("not a mock function");
+  return calls;
+};
+
+type AnyFn = (this: unknown, ...args: unknown[]) => unknown;
+
+/** `vi.fn(impl)`: calls through to `impl`, records its calls, and takes a replacement. */
+function mockFn(original?: AnyFn, restore: () => void = () => {}) {
+  let impl = original;
+  const mock = { calls: [] as unknown[][] };
+  const f = Object.assign(
+    function (this: unknown, ...args: unknown[]) {
+      mock.calls.push(args);
+      return impl?.apply(this, args);
+    },
+    {
+      mock,
+      mockImplementation: (fn: AnyFn) => {
+        impl = fn;
+        return f;
+      },
+      mockReturnValue: (v: unknown) => {
+        impl = () => v;
+        return f;
+      },
+      mockClear: () => {
+        mock.calls.length = 0;
+        return f;
+      },
+      mockRestore: () => {
+        impl = original;
+        restore();
+      },
+    },
+  );
+  return f as typeof f & { mockRestore: () => void };
+}
+
+/**
+ * The part of vitest's `vi` the selected files use. `mock` replaces nothing: the module stays the real one, which
+ * is what these files' factories give until a test steers them through a `hoisted` value or reads the mock
+ * (`mocked`). A test body that does either needs the replaced module (`needsModule`). `spyOn` works on an object
+ * or a prototype; a module's exports are read-only here, so a spy on them needs it too, and throws.
+ */
+const needModule = (): void => {
+  if (state.inBody) state.needsModule = true;
+};
+export const vi = {
+  hoisted: <T>(make: () => T): T => {
+    const value = make();
+    if (value === null || typeof value !== "object") return value;
+    return new Proxy(value as object, {
+      get: (t, k, r) => {
+        needModule();
+        return Reflect.get(t, k, r);
+      },
+      set: (t, k, v, r) => {
+        needModule();
+        return Reflect.set(t, k, v, r);
+      },
+    }) as T;
+  },
+  mock: (): void => {},
+  mocked: <T>(x: T): T => {
+    needModule();
+    return x;
+  },
+  fn: mockFn,
+  spyOn: (target: Record<string, unknown>, key: string) => {
+    if ((target as { [Symbol.toStringTag]?: string })[Symbol.toStringTag] === "Module") {
+      needModule();
+      throw new Error(`vi.spyOn on the module export "${key}": the stand-in cannot replace it`);
+    }
+    const own = Object.getOwnPropertyDescriptor(target, key);
+    const restore = () => {
+      if (own) Object.defineProperty(target, key, own);
+      else delete target[key];
+    };
+    const spy = mockFn(target[key] as AnyFn, restore);
+    target[key] = spy;
+    state.spies.push(restore);
+    return spy;
+  },
+  restoreAllMocks: (): void => {
+    for (const undo of state.spies.splice(0).reverse()) undo();
+  },
+};
 
 // ---- equality --------------------------------------------------------------------------------
 
@@ -477,11 +593,14 @@ function matchers(got: unknown, msg: string | undefined, negated: boolean) {
       }
       check(found && (value.length === 0 || equals(v, value[0])), `to have property ${String(path)}`);
     },
+    toHaveBeenCalled: () => check(callsOf(got).length > 0, "to have been called"),
+    toHaveBeenCalledTimes: (n: number) => check(callsOf(got).length === n, `to have been called ${n} times`),
     toBeUndefined: () => check(got === undefined, "to be undefined"),
     toBeDefined: () => check(got !== undefined, "to be defined"),
     toBeNull: () => check(got === null, "to be null"),
     toBeTruthy: () => check(Boolean(got), "to be truthy"),
     toBeFalsy: () => check(!got, "to be falsy"),
+    toBeTypeOf: (t: string) => check(typeof got === t, `to be of type ${t}`),
     toBeNaN: () => check(Number.isNaN(got), "to be NaN"),
     toBeInstanceOf: (c: new (...a: never[]) => unknown) => check(got instanceof c, `to be an instance of ${c.name}`),
     toBeGreaterThan: (n: number) => check(num(got) > n, `to be greater than ${n}`),

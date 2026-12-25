@@ -6,7 +6,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { accessDigraph, buildDoorAccessGraph, reachFrom, resolvePlan, roomBox, type RoomBox } from "../src/analyze.js";
-import { entranceInputs, walkAccessGraph, walkWays } from "../src/analyze/entrance.js";
+import { entranceInputs, walkAccessGraph } from "../src/analyze/entrance.js";
+import { walkWays } from "../src/analyze/walk-ways.js";
 import type { RDoor, ROpening, RRoom } from "../src/ir.js";
 import { describe as describePlan, lint, lintWithCoverage } from "../src/index.js";
 

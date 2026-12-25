@@ -79,6 +79,7 @@ import { dashedPattern, MAX_RAIL_POSTS, railRun } from "./glyph-lib.js";
 import { railSides } from "./outdoor.js";
 import { TOKEN_TEXT } from "../grammar/tokens.js";
 import { failExpected } from "../clause-order.js";
+import { pushAll } from "../many.js";
 
 /** The CAD layer a floor void lands on — AIA's "overhead/open" floor layer. */
 export const VOID_LAYER = "A-FLOR-OVHD";
@@ -201,7 +202,10 @@ function railNodesOf(v: RVoid, ctx: RenderCtx): SceneNode[] {
   const out: SceneNode[] = [];
   edges.forEach((e, i) => {
     if (!e.railed) return;
-    out.push(...railRun(e.a, e.b, e.n, depth, cornerShift(edges, i, -1, depth), cornerShift(edges, i, 1, depth), line));
+    pushAll(
+      out,
+      railRun(e.a, e.b, e.n, depth, cornerShift(edges, i, -1, depth), cornerShift(edges, i, 1, depth), line),
+    );
   });
   return out;
 }
@@ -369,9 +373,8 @@ export const voidEl: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const v = resolved as RVoid;
     const { theme, sizes } = ctx;
-    // One pattern in BOTH fields — the `glyph-lib.ts` dash convention: the SVG serializer
-    // follows `lineType`, the PDF serializer follows `paint.dash`, and a node that names
-    // one and hands the other a different pattern draws two different dashes.
+    // One pattern in BOTH fields — the `glyph-lib.ts` dash convention: the backends follow
+    // `lineType`, and `paint.dash` says the same to a reader of `paint` alone.
     const paint = {
       fill: "none",
       stroke: theme.annotation,

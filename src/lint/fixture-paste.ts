@@ -34,44 +34,46 @@ import {
   backCandidateEdges,
   backingWallForRoomEdge,
   FIXTURE_WALL_TOL_MM,
-  frontClearanceRect,
   innerFaceOfRoomEdge,
   type RectEdge,
-  rectInRoomBox,
   rectOf,
   rotateForBackEdge,
-  wallBackedEdges,
 } from "../analyze.js";
-import { diag, type Diagnostic } from "../diagnostics.js";
+import { rectInRoomBox } from "../analyze/room-kind-checks.js";
+import { wallBackedEdges } from "../fixture-backing.js";
+import { frontClearanceRect } from "../analyze/fixture-clearance.js";
+import { type Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import {
-  cutPlaneLayer,
-  defaultFootprint,
-  frontClearanceMm,
-  orientationMatters,
-  requiresWall,
-} from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
-import { arcOpeningVoid } from "../geometry/arc-band.js";
+import { arcOpeningVoid } from "../geometry/arc-opening.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
+import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
+import { doorLandingRect } from "../geometry/door-rects.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
-import { clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
+import { aboveAt, clearancesClear, curvedNear, isWc, roomOf, wcWorld } from "./clearance-measure.js";
 import { wcZoneClear } from "./wc-front-zone.js";
 import type { LintContext } from "./context.js";
 import { drawStorey, type StoreyAllowance, storeyAllowance } from "./plan-steps.js";
 import { frontGapMm, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { floorGapsOf } from "./rules/floor-gaps.js";
+import { onStairZones, type StairZone, zoneReads } from "./rules/stairs.js";
+import { floorColumns } from "./standing-columns.js";
+import { minOf, pushAll } from "../many.js";
 
 export { WALL_COLLISION_SLACK_MM } from "./measure.js";
 
@@ -374,7 +376,7 @@ function screenOf(ctx: PlacementContext, f: FrontOf): readonly ScreenBody[] | "m
       if (poly.length < 3) return false;
       const ahead = poly.map((p) => (u.x !== 0 ? (p.x - face) * u.x : (p.y - face) * u.y));
       const across = poly.map((p) => (u.x !== 0 ? p.y : p.x));
-      out.push({ ahead, across, near: Math.min(...ahead), curved });
+      out.push({ ahead, across, near: minOf(ahead), curved });
       return true;
     };
     for (const seg of segments) {
@@ -756,7 +758,7 @@ export function frontBlockers<T extends FrontOf>(
     else if (how !== false) near.push(how);
   }
   const columns = columnsInFront(ctx, f, clear, onCurve);
-  near.push(...columns);
+  pushAll(near, columns);
   for (const g of acrossMiddle(f, near)) blocks.add(g);
   return [...others.filter((g) => blocks.has(g)), ...columns.map((n) => n.piece).filter((c) => blocks.has(c))];
 }
@@ -775,16 +777,46 @@ export function opensWithout<T extends FrontOf>(
   return frontBlockers(ctx, f, clear, rest).length === 0 && !ctx.frontAllowance?.refused.size;
 }
 
+/** The floor of a storey no piece stands on, kept by its segments: its holes ({@link floorGapsOf}) and the stairs'
+ *  zones. `null` when the stairs could not be read: no place is then known to be clear of them. */
+const NO_FLOOR = new WeakMap<readonly WallSegment[], { gaps: readonly BBox[]; zones: readonly StairZone[] } | null>();
+
+/** The floor `W_FURNITURE_ON_VOID` and `W_FURNITURE_ON_STAIR` keep clear of a piece of `category`, or `null` when
+ *  the stairs were too many to read, or `take` refuses the steps of one comparison with each (RM9.491, RM9.503). */
+export function noFloorFor(
+  ctx: LintContext,
+  category: string,
+  take: (rects: number) => boolean,
+): readonly BBox[] | null {
+  let kept = NO_FLOOR.get(ctx.wallSegs);
+  if (kept === undefined) {
+    chargeSteps(ctx.ir.elements.length + ctx.voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0));
+    // The stair rules file what they could not read; a hint adds nothing to that.
+    const zones = ctx.verticals.some((v) => v.kind === "stair") ? onStairZones({ ...ctx, skip: () => {} })?.zones : [];
+    kept = zones ? { gaps: floorGapsOf(ctx.ir.elements).map((g) => g.rect), zones } : null;
+    NO_FLOOR.set(ctx.wallSegs, kept);
+  }
+  if (kept === null) return null;
+  const rects = kept.gaps.length + kept.zones.length;
+  if (rects > 0 && !take(rects)) return null;
+  return [...kept.gaps, ...kept.zones.filter((z) => zoneReads(z, category)).map((z) => z.rect)];
+}
+
+/** Does one of two pieces lie flat under the other, as a rug does? That is no collision, and nothing in the way. */
+export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== isUnderlay(b);
+
 /**
  * Is a piece of `category` with footprint `fr` and quarter-turn `rotate` clear of everything
  * the placement lint rules measure — the terms `W_FURNITURE_WALL_COLLISION`,
  * `W_FURNITURE_OVERLAP`, `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_FURN_CLEARANCE` (both
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
- * `W_HOB_FRIDGE_GAP` (both ways) test, and off every column? `self` is the piece being moved, left
- * out of its own overlap test. Room containment and wall backing are the caller's, because only the
- * caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
+ * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? The floor `W_FURNITURE_ON_VOID` and
+ * `W_FURNITURE_ON_STAIR` keep clear is read too ({@link noFloorFor}), which also stands in for the landing a door
+ * on a stair keeps no floor clear on (RM9.491). A rug is stood on, so it is in no piece's way (RM9.503). `self` is
+ * the piece being moved, left out of its own overlap test. Room containment and wall backing are the caller's, because
+ * only the caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
  * `offset` hint, so neither quotes a position that trades its warning for another. False once the
- * columns and walls in front could not all be read ({@link takeFront}).
+ * columns, the floor's holes and the walls in front could not all be read ({@link takeFront}).
  */
 export function placementClear(
   ctx: PlacementContext,
@@ -802,12 +834,19 @@ export function placementClear(
     if (wallIntrusionDepth(fr, s, ctx.wallOpenings, pay) > WALL_COLLISION_SLACK_MM) return false;
   }
   pay?.(ctx.furniture.length);
-  const others = ctx.furniture.filter((f) => f !== self);
+  const others = ctx.furniture.filter((f) => f !== self && !liesUnder(category, f.category));
   if (others.some((f) => rectsOverlap(fr, rectOf(f)))) return false;
-  if (ctx.columns.length > 0 && !takeFront(ctx, readSteps(ctx.columns.length))) return false;
-  if (ctx.columns.some((c) => hasColumnBox(c) && rectsOverlap(fr, rectOf(c)))) return false;
+  const { parts } = floorColumns(ctx);
+  if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
+  if (parts.some((p) => intoColumn(fr, p))) return false;
+  const noFloor = noFloorFor(ctx, category, (rects) => takeFront(ctx, readSteps(rects)));
+  if (noFloor === null || noFloor.some((z) => rectsOverlap(z, fr))) return false;
   for (const d of ctx.doors) {
     pay?.(1);
+    if (d.on) {
+      pay?.(ctx.verticals.length);
+      if (aboveAt(d, fr, ctx.verticals)) continue;
+    }
     if (doorLeaves(d).some((s) => sectorIntersectsRect(s, fr, ctx.rules.swingClearanceMm))) return false;
     const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
     if (landing && rectsOverlap(landing, fr)) return false;

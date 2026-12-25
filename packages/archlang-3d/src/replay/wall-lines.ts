@@ -44,6 +44,7 @@
  * and no `Map` or `Set` iteration order. The work is a sort and a sweep per plane and per line,
  * never a comparison of every face with every other.
  */
+import { minOf, pushAll } from "../many.js";
 
 /** A node as the replay carries it (`ReplayNode`): flat `[x, y, z, …]` in µm, Y up, and triangles. */
 export interface LineSource {
@@ -652,7 +653,7 @@ export function slopedTop(n: {
     // A wall face's normal is level; a roof plane's is at least this far from it (89.4°).
     return (unitNormal(a, b, c)[1] as number) > 0.01;
   };
-  const foot = (tri: readonly number[]): number => Math.min(...tri.map((v) => at(v)[1] as number));
+  const foot = (tri: readonly number[]): number => minOf(tri.map((v) => at(v)[1] as number));
   let low = Infinity;
   for (let i = 0; i + 2 < n.indices.length; i += 3) {
     const tri = n.indices.slice(i, i + 3);
@@ -854,8 +855,8 @@ function storeyFaces(
       slantedCells(rim.edges, ([s0, s1], foot, head, over) => {
         const [p00, p10, p11, p01] = [point(s0, foot[0]), point(s1, foot[1]), point(s1, head[1]), point(s0, head[0])];
         const cell = (to: number[], facing: number): void => {
-          if (head[1] > foot[1]) to.push(...(facing > 0 ? [p00, p10, p11] : [p00, p11, p10]).flat());
-          if (head[0] > foot[0]) to.push(...(facing > 0 ? [p00, p11, p01] : [p00, p01, p11]).flat());
+          if (head[1] > foot[1]) pushAll(to, (facing > 0 ? [p00, p10, p11] : [p00, p11, p10]).flat());
+          if (head[0] > foot[0]) pushAll(to, (facing > 0 ? [p00, p11, p01] : [p00, p01, p11]).flat());
         };
         const [lone] = over as [[number, number]];
         if (over.length === 1) {
@@ -916,8 +917,8 @@ function storeyFaces(
       };
       const [p00, p10, p11, p01] = [at(s0, y0), at(s1, y0), at(s1, y1), at(s0, y1)];
       // Counter-clockwise along the plane and up faces the plane's + side.
-      if (facing > 0) to.push(...p00, ...p10, ...p11, ...p00, ...p11, ...p01);
-      else to.push(...p00, ...p11, ...p10, ...p00, ...p01, ...p11);
+      if (facing > 0) pushAll(to, [...p00, ...p10, ...p11, ...p00, ...p11, ...p01]);
+      else pushAll(to, [...p00, ...p11, ...p10, ...p00, ...p01, ...p11]);
     };
     for (let i = 0; i + 1 < S.length; i++) {
       const here = steps[i] as Array<[number, number, number, number]>;

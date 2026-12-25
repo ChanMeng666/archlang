@@ -14,6 +14,55 @@ are documented here. The format is based on
 
 ## [Unreleased]
 
+### Added
+
+- **Go to Definition** and **Rename Symbol** work on a room's or a wall's id (card RM9.53). A reference such as
+  `swing into hall`, `hall.top`, `on w1` or `west.main` goes to the `id=` that declares it, and a rename changes that
+  `id=` with every reference that resolves to it, in its own level or component. Labels, titles and comments are never
+  changed. When a rename cannot be shown to be safe, nothing is changed and the reason is shown: the plan has an error or
+  an `import`, the new name is taken, the old or the new name is written in a statement the plan does not run as it
+  stands, or the id belongs to another kind of element.
+
+## [0.64.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.78.0`** (no new statement or keyword). New warnings, among them
+  `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID`, `W_STOREY_TOO_LOW` and `W_ROOF_WORD_PLACED`, show in Problems. Format
+  Document keeps every comment once and no longer writes `north up` into a plan that says nothing of north. A quick fix
+  no longer writes one element's position into a loop or a component that draws several.
+
+### Fixed
+
+- **Rename Symbol** changes the name you picked and every use of it, and nothing else: calls inside a label's `{…}`,
+  names that two blocks or two storeys each bind for themselves, function parameters and `place` uses are followed as the
+  compiler reads them (card RM9.560). Go to Definition and Hover follow the same rules. A new name that cannot be a name
+  there, such as `if` or `my width`, is refused with the reason.
+- Accepting `s1.landing` after `on s1.l` no longer writes `on s1.s1.landing`; comments and label text no longer open the
+  suggestion list; Problems no longer keeps a file's entries after you close it; and parameter hints no longer count the
+  commas inside an array (card RM9.561).
+
+## [0.63.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.77.0`** (no new statement, keyword or code). A door, window or
+  opening written a little beside its wall's line opens the wall right through in the preview. A misspelt clause word of
+  a `roof` gets its hint and quick fix inside a one-line block too, and the error on `units ft` or `units in` says how to
+  write the lengths. Some plans get new warnings about doors, stairs and openings beside a wall, others lose false ones,
+  and storeys crowded with walls or rooms are checked faster.
+
+## [0.62.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.76.0`**: `flight … risers <n>`, a door `on <stair>.landing`,
+  `winders … turn`, `stair … rail`, `outdoor … steps`, roof `dormer`, `verge`, the two sides of a gable and a flat
+  roof's `eaves` reach the editor, with five new diagnostic codes. The words `dormer`, `drop`, `going`, `risers`,
+  `steps`, `turn` and `verge` are highlighted. Some plans get new warnings: a `column` counts at doors, fixtures and
+  walks, and appliances and fixtures count in front of a sink, basin or WC. Renaming a parameter also renames it in an
+  arc's `radius`, in `floor boards` and in a landing's `winders`.
+
 ### Security
 
 - The bundled `semver` moves to 7.8.6, which fixes a slow range parse (GHSA-rfgr-cjwv-66j6). The extension only

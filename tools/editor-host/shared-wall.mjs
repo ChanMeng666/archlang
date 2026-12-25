@@ -71,7 +71,7 @@ export function check(original, { x, source }, brief = request) {
   const connected = after.access.edges.some(
     (e) =>
       e.kind === "door" &&
-      e.doorId === brief.connectingDoor &&
+      (e.leaves ?? [e.doorId]).includes(brief.connectingDoor) &&
       !e.ambiguous &&
       rooms.every((r) => e.between.includes(r)),
   );

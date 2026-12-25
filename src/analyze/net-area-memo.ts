@@ -33,7 +33,7 @@
  * storey decides alike) and per storey's quantities (areas first, then the net perimeters), `lint()`
  * per storey (`lintStorey`), and `compile()` per drawn room schedule. Unscheduled stamps share a separate building-wide count (`stamp-areas.ts`). The quantities read
  * charges the storey's wall face lengths to the same meter, after every room's figures, so the walls
- * can never take a room's share ({@link storeyFigureAdmit}, RM1.3d). So a storey's
+ * can never take a room's share (`storeyFigureAdmit`, `net-area-figures.ts`, RM1.3d). So a storey's
  * `describe()` figures, its drawn ROOM SCHEDULE and lint's net reading omit the same rooms, on a
  * storey of any building, and a figure never depends on what another storey holds.
  *
@@ -50,7 +50,7 @@
 
 import { wallEndsOf } from "../ir/side-tables.js";
 import type { BandWall } from "../geometry/band.js";
-import { type NetAreaAdmit, type NetAreaBand, type NetAreaRoom, netAreaBands, roomNetAreaMm2 } from "./net-area.js";
+import { type NetAreaBand, type NetAreaRoom, netAreaBands, roomNetAreaMm2 } from "./net-area.js";
 
 /** Band sets kept: a few storeys of a few recent plans. */
 const BANDS_MAX = 64;
@@ -85,7 +85,7 @@ const wallKey = (walls: readonly BandWall[]): string =>
     ]),
   );
 
-const roomKey = (r: NetAreaRoom): string =>
+export const roomKey = (r: NetAreaRoom): string =>
   exact([
     r.at.x,
     r.at.y,
@@ -121,10 +121,10 @@ interface NetAreaMeter {
   storeys: Map<string, number>;
   decided: Map<string, Decision>;
 }
-let meter: NetAreaMeter | null = null;
+export let meter: NetAreaMeter | null = null;
 
 /** Charge `units` to `m`, or close it when they would take it past {@link MAX_NET_PLAN_WORK}. */
-function admitTo(m: NetAreaMeter, units: number): boolean {
+export function admitTo(m: NetAreaMeter, units: number): boolean {
   if (m.closed) return false;
   if (m.used + units > MAX_NET_PLAN_WORK) {
     m.closed = true;
@@ -167,7 +167,7 @@ export function takeNetAreaUses(): Array<{ used: number; closed: boolean }> {
 }
 
 /** The key one decision of `m` is held under: the storey's bands, by content when known, and `what`. */
-function decisionKey(m: NetAreaMeter, bands: readonly NetAreaBand[], what: string): string {
+export function decisionKey(m: NetAreaMeter, bands: readonly NetAreaBand[], what: string): string {
   let storey = bandsKeyOf.get(bands) ?? anonKeyOf.get(bands);
   if (storey === undefined) {
     storey = `#${anonCount++}`;
@@ -179,41 +179,6 @@ function decisionKey(m: NetAreaMeter, bands: readonly NetAreaBand[], what: strin
     m.storeys.set(storey, id);
   }
   return `${id}|${what}`;
-}
-
-/**
- * A figure of room `r` that the memo does not hold (the takeoff's net perimeter, `tag`), computed
- * once per meter under the active one (`compute` is handed its admit), or outright, held to no
- * total, outside one.
- */
-export function meteredRoomFigure(
-  r: NetAreaRoom,
-  bands: readonly NetAreaBand[],
-  tag: string,
-  compute: (admit: NetAreaAdmit | undefined) => number | undefined,
-): number | undefined {
-  const m = meter;
-  if (m === null) return compute(undefined);
-  const key = decisionKey(m, bands, `${tag}|${roomKey(r)}`);
-  const had = m.decided.get(key);
-  if (had) return had.value;
-  let refused = false;
-  const value = compute((u) => {
-    if (!admitTo(m, u)) refused = true;
-    return !refused;
-  });
-  m.decided.set(key, { value, byBudget: refused });
-  return value;
-}
-
-/**
- * The active meter's admit, for a storey-level figure read once per meter (the takeoff's wall face
- * lengths, RM1.3d): each count is offered BEFORE the work it pays for, and a refusal closes the
- * meter as a room's does. `undefined` outside any meter, so such a read is held to no total.
- */
-export function storeyFigureAdmit(): NetAreaAdmit | undefined {
-  const m = meter;
-  return m === null ? undefined : (u) => admitTo(m, u);
 }
 
 /** {@link netAreaBands}, once per distinct set of walls. */
@@ -272,20 +237,6 @@ export function memoRoomNetAreaMm2(r: NetAreaRoom, bands: readonly NetAreaBand[]
   }
   if (m !== null) m.decided.set(dkey, { value: net, byBudget: refused });
   return net;
-}
-
-/**
- * Why room `r`'s net area is omitted under the active meter, once {@link memoRoomNetAreaMm2} has
- * read it: `"budget"` when the storey's total refused it, `"cap"` when its own measurement did
- * (`MAX_NET_CURVES`, `MAX_NET_PROBE_WORK`, the consistency guard), `null` when it is measured or
- * was never read under this meter.
- */
-export function netAreaOmission(r: NetAreaRoom, bands: readonly NetAreaBand[]): "budget" | "cap" | null {
-  const m = meter;
-  if (m === null) return null;
-  const d = m.decided.get(decisionKey(m, bands, `room|${roomKey(r)}`));
-  if (!d || d.value !== undefined) return null;
-  return d.byBudget ? "budget" : "cap";
 }
 
 /** Drop every memoised band set (and with them their rooms' areas); `clearCache()` calls it. */

@@ -16,7 +16,8 @@ import { faceOrder } from "../elements/roof.js";
 import { effectiveVertices, polygonSignedArea2 } from "../geometry/polygon.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
+import { pushAll } from "../many.js";
 
 type Plane = NonNullable<ReturnType<typeof planeOf>>;
 
@@ -135,7 +136,7 @@ export function dormersAtWings(
           ? [w.us[0] + ((d.foot - w.vs[0]) * (w.us[1] - w.us[0])) / (w.vs[1] - w.vs[0])]
           : []),
       ];
-      cuts.push(...inner.filter((u) => u - lo > NOISE && hi - u > NOISE).map(atDblDig));
+      pushAll(cuts, inner.filter((u) => u - lo > NOISE && hi - u > NOISE).map(atDblDig));
     }
   cuts.sort((p, q) => p - q);
   const breaks = cuts.filter((u, i) => i === 0 || u - cuts[i - 1]! > NOISE);

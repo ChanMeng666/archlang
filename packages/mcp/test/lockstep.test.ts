@@ -59,13 +59,30 @@ describe("server.json ↔ package.json", () => {
     expect(serverJson.description.length).toBeLessThanOrEqual(100);
   });
 
-  it("server.json description does not claim DXF or PDF for the MCP tools (they come only from the CLI)", () => {
-    // The MCP tools return SVG, ASCII (txt), Plan JSON (json), and PNG (where @resvg/resvg-js is installed).
-    // DXF and PDF come only from the CLI (`archlang compile --format dxf/pdf`), not from the MCP `compile` tool.
-    // A description of the CLI or ArchLang as a whole may mention DXF/PDF, but the MCP server description must not.
+  it("server.json description does not claim DXF or PDF for the MCP tools", () => {
     const desc = serverJson.description.toLowerCase();
     expect(desc).not.toMatch(/\bdxf\b/);
     expect(desc).not.toMatch(/\bpdf\b/);
+  });
+
+  it("distinguishes the MCP compile formats from the CLI, library and playground exports", () => {
+    const capabilities = readText(resolve(MCP, "capabilities.md"));
+    const guide = readText(resolve(REPO, "docs-site/mcp.md")).replaceAll(/\s+/g, " ");
+    expect(capabilities).toContain("The MCP `compile` tool does not return `dxf` or `pdf`.");
+    expect(capabilities).toContain(
+      "- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency",
+    );
+    expect(capabilities).toContain(
+      "- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.",
+    );
+    expect(guide).toContain("The MCP `compile` tool does not return DXF or PDF.");
+    expect(guide).toContain("DXF or PDF from the [playground](https://playground.archlang.uk) download menu");
+    expect(guide).toContain("The PDF is vector, made in your browser.");
+    expect(guide).toContain("A plan with Chinese, Japanese or Korean text is saved as a picture");
+    expect(guide).toContain(
+      "[CLI](/cli) and [JavaScript library](/javascript) export DXF (`toDxf()`) and, with the optional `pdfkit` package in Node.js, vector PDF (`toPdf()`)",
+    );
+    expect(capabilities + guide).not.toMatch(/CLI only|only from the CLI/i);
   });
 });
 
@@ -118,6 +135,12 @@ describe("core dep range ↔ the core's version", () => {
     expect(missingExports(["./link"], v1421)).toEqual(["./link"]);
     expect(missingExports(["./link"], { ...v1421, "./link": {} })).toEqual([]);
     expect(missingExports(["./link"], "./dist/index.js")).toEqual(["./link"]);
+    expect(missingExports(["./link"], [v1421])).toEqual(["./link"]);
+    // npm's own output for 1.77.0: npm 10 prints the field alone, npm 12 inside an array of one.
+    for (const npm of ["npm-10", "npm-12"]) {
+      const printed = readJson(resolve(REPO, `test/fixtures/npm-json/view-exports.${npm}.txt`));
+      expect(missingExports(["./link", "./none"], printed), npm).toEqual(["./none"]);
+    }
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
     expect(() => rangeMinimum(">=1 <2")).toThrow();
   });

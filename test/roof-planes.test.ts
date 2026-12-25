@@ -73,8 +73,10 @@ describe("roof planes draw nothing and move neither describe() nor lint()", () =
           /^(\s*roof\b[^#\n]*?)([ \t]*(?:#[^\n]*)?)$/gm,
           (_m, head: string, tail: string) => head + clause(head) + tail,
         );
+      // A ceiling high enough for the stairs of garden-house.arch and turning-stair.arch: a lower one is a finding of its own, `lint()`
+      // reading a stair's headroom under a roof with planes (RM9.572).
       const planes = (head: string) =>
-        /\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 1200";
+        /\bpolygon\b/.test(head) ? " rise up pitch 30" : " ridge x pitch 30 ceiling 2400";
       const withPlanes = add(planes);
       const spaces = add((head) => " ".repeat(planes(head).length));
       if (compile(withPlanes, { world }).diagnostics.some((d) => d.severity === "error")) continue; // not a rectangle
@@ -454,6 +456,44 @@ describe("review residue (RM9.132): clause hints, the lower bound, clause spans"
       (x) => x.code === "E_UNKNOWN_COMPONENT",
     );
     expect(same?.hints?.[0]).toContain("`eaves` is also a roof clause");
+  });
+
+  it("a misspelt clause word is read by the statement it stands in, not the line's first word (RM9.136)", () => {
+    const at = (src: string, word: string) =>
+      compile(src).diagnostics.find((d) => d.message === `Unknown statement "${word}"`)!;
+    const wall = "wall id=s exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }";
+    const roof = "roof overhang 300 ridge x pitch 30 ceilng 800";
+    // A roof inside a block, or a whole plan, written on one line; and an outline wrapped over two.
+    for (const src of [
+      `plan "T" {\n  units mm\n  level 1 "G" { ${wall} ${roof} }\n}\n`,
+      `plan "T" {\n  units mm\n  if true { ${roof} }\n}\n`,
+      `plan "T" { units mm ${wall} ${roof} }\n`,
+      roofPlan("roof polygon (0,0) (4000,0)\n    (4000,3000) (0,3000) ridge x pitch 30 ceilng 800"),
+    ]) {
+      const d = at(src, "ceilng");
+      expect(d.hints, src).toEqual(["did you mean `ceiling`?"]);
+      const e = d.fixes![0]!.edits[0]!;
+      const fixed = src.slice(0, e.span.start) + e.newText + src.slice(e.span.end);
+      expect(
+        errors(fixed).filter((x) => x.code === "E_PARSE"),
+        src,
+      ).toEqual([]);
+    }
+    // Where the statement is no roof, no roof word is offered: after a block that holds one, first in
+    // a block that follows one, and after another statement on a roof's line.
+    const good = "roof overhang 300 ridge x pitch 30";
+    for (const src of [
+      `plan "T" {\n  units mm\n  level 1 "G" { ${good} } ceilng 800\n}\n`,
+      `plan "T" {\n  units mm\n  if true { ${good} } else { ceilng 800 }\n}\n`,
+      roofPlan(`${good} zone z { ceilng 800 }`),
+      roofPlan(`${good} show route fire ceilng 800`),
+      roofPlan(`${good} column at (100,100) size 200x200 ceilng 800`),
+    ])
+      expect(at(src, "ceilng").hints ?? [], src).not.toContain("did you mean `ceiling`?");
+    // The words of a surface's `steps` go by the same start.
+    const steps = "outdoor paving at (0,-1200) size 1200x1200 steps down top risers 2 going 300 drp 340";
+    const d = at(`plan "T" {\n  units mm\n  level 1 "G" { ${steps} }\n}\n`, "drp");
+    expect(d.hints).toEqual(["did you mean `drop`?"]);
   });
 
   it("a derived height below -100 m is E_HEIGHT_RANGE at the pitch, as terrain's lower bound", () => {

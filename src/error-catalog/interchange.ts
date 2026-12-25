@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e } from "./entry.js";
+import { defineEntries, e, w } from "./entry.js";
 
 export const INTERCHANGE_ENTRIES = defineEntries({
   E_SET_OVERRIDE: e(
@@ -19,12 +19,21 @@ export const INTERCHANGE_ENTRIES = defineEntries({
     "A value passed to `planFromJson` has the wrong shape or type for its JSON path (e.g. a room missing a numeric `width`, a non-array `rooms`), or it uses a construct the JSON form cannot represent — scripting (`let`/`for`/`if`/`component`) and `import` are intentionally not supported.",
     "Fix the value at the reported JSON path (the message names it, e.g. `/rooms/0/width`); express geometry as concrete numbers, and author scripting/imports in `.arch` source instead.",
     '{ "rooms": [ { "x": 0, "y": 0, "width": "big", "height": 3000 } ] }   # error at /rooms/0/width: expected a number',
+    '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000 } ] }',
   ),
   E_JSON_KIND: e(
     "Unknown element kind in plan JSON.",
     "An element in the JSON names a `kind` (or lives in an array) the builder does not recognize — e.g. an opening whose `kind` is not `door`, `window`, or `opening`.",
     "Use one of the supported kinds: opening `kind` must be `door` | `window` | `opening`.",
     '{ "openings": [ { "kind": "portal", "width": 900 } ] }   # error at /openings/0/kind: unknown kind "portal"',
+    '{ "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900 } ] }',
+  ),
+  W_JSON_UNKNOWN_KEY: w(
+    "Plan JSON has a key the format does not have; it was ignored.",
+    "A document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) has a key its schema does not list at that place, such as `doors` beside `rooms` or a room's `name`. Nothing reads it, so what it says is not in the drawing. Each key is named once for each kind of row, at the first row that has it; after 20 lines one more counts the rest. An output-only key (`area`, `edges`, …) is known and never named. It is a warning, so that a stored document with a key of its own still opens. Raised by `planFromJson()`, never by `compile()`.",
+    "Rename the key to the one the message suggests (doors, windows and cased openings are all rows of `openings`, told apart by `kind`), or delete it. The keys are in `archlang://plan-schema`, also `schemas/plan.schema.json`.",
+    '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?',
+    '{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "label": "Kitchen" } ] }',
   ),
   E_JSON_DERIVED_IN_INSTANCE: e(
     "Plan JSON cannot carry a `place`d component that derives its walls in this plan.",
@@ -37,6 +46,7 @@ export const INTERCHANGE_ENTRIES = defineEntries({
     "`planToJson` reports `mirror: true` on EVERY door and dimension inside a reflecting `place` (`mirror x|y`, or a nested composition that reflects): the flag records the FRAME's reflection. A piece of furniture has a `mirror` clause, so its flag is printed back as that clause, unless its dotted id says the document flattened an instance: source cannot declare that id, and only the `place` states the reflection. A door or a dimension has no clause, so a `place` frame is the only thing that can reflect one, and converting that payload back to source would lose the reflection (a sliding door would take the other track, a zero-offset dimension's number would read on the other side). It is refused instead.",
     "Keep the instance in `.arch` source (the `place … mirror x|y` that produced it), or drop `mirror` from the element if the unreflected drawing is what you want.",
     '{ "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900, "mirror": true } ] }   # error at /openings/0/mirror',
+    '{ "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900 } ] }',
   ),
   E_LOCKED_ELEMENT_CHANGED: e(
     "An element `archlang impact --lock` names changed between the two versions.",
@@ -46,7 +56,7 @@ export const INTERCHANGE_ENTRIES = defineEntries({
   ),
   E_LOCK_UNNAMED: e(
     "`archlang impact --lock` names an element whose id was not written, or no element at all.",
-    "A lock names an element by the `id=` its author wrote. An assigned id (`room_3`, `window_2`, or the internal name of a wall `walls from rooms` derived) shifts when a statement is inserted ahead of it, so a lock on it could follow another element; it is refused. So is a name no element of either version carries, or one that stands only above the lowest storey, which `impact` does not compare yet. Raised by `impact()`, never by `compile()`.",
+    "A lock names an element by the `id=` its author wrote. An assigned id (`room_3`, `window_2`, or the internal name of a wall `walls from rooms` derived) shifts when a statement is inserted ahead of it, so a lock on it could follow another element; it is refused. So is a name no element of either version carries, or one that stands only above the lowest storey, which a lock does not check. Raised by `impact()`, never by `compile()`.",
     "Write `id=<name>` on the element in both versions and lock that name.",
     "window on s at 1200 width 1200   # assigned window_1: archlang impact new.arch --against old.arch --lock window_1: error, write id= first",
   ),

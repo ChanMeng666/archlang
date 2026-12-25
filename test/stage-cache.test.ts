@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { compile, clearCache, createRegistry, BUILTIN_REGISTRY, registerElement } from "../src/index.js";
 import type { ElementDef } from "../src/index.js";
+import { section } from "../src/elements/section.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { repairErrors } from "../src/repair-check.js";
@@ -114,6 +115,27 @@ describe("T4.5 — memos are transparent (determinism intact)", () => {
     expect(levelPlanMemoSize()).toBe(1);
     expect(resolveAll(plan!)).toBe(building);
   }, 30_000);
+
+  it("a storey's plan is memoised per registry (RM6.1d item 5)", () => {
+    clearCache();
+    // One parse resolved under two registries. The built-in `section` is the lowest storey's alone; the
+    // replacement is not plan-level only, so there every storey draws the mark.
+    const src = `plan "Two" {
+  section A (0,-1000)->(0,4000) look east
+  level 1 { room at (0,0) size 4000x3000 }
+  level 2 { room at (0,0) size 4000x3000 }
+}`;
+    const { planLevelOnly: _planLevelOnly, ...everywhere } = section;
+    const own = createRegistry([everywhere as ElementDef]);
+    const { plan } = parse(src);
+    const marks = (registry: typeof own): number[] =>
+      resolveAll(plan!, registry).levels.map((l) => l.ir.elements.filter((e) => e.kind === "section").length);
+    expect(marks(BUILTIN_REGISTRY)).toEqual([1, 0]);
+    expect(marks(own)).toEqual([1, 1]);
+    clearCache();
+    expect(marks(own)).toEqual([1, 1]);
+    expect(marks(BUILTIN_REGISTRY)).toEqual([1, 0]);
+  });
 
   it("compile output is byte-identical with memos warm", () => {
     clearCache();

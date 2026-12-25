@@ -12,10 +12,13 @@
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
-import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
-import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
-import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
-import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
+import { openRunsRead } from "../analyze/demolished-runs.js";
+import { buildDoorAccessGraph, storeyGroundOf, roomBox, roomUses } from "../analyze.js";
+import type { RoofLit } from "../analyze/daylight.js";
+import type { PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
+import type { StairArrival, StairRoofRead } from "../analyze/stair-headroom.js";
+import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph } from "../analyze/entrance.js";
+import { walkWays } from "../analyze/walk-ways.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { segmentsOfWall, type WallSegment } from "../geometry.js";
 import type {
@@ -31,15 +34,21 @@ import type {
   ResolvedPlan,
 } from "../ir.js";
 import type { Runtime } from "../registry.js";
-import { type ArrivingRun, type RVertical, type VerticalConnection, verticalsOf } from "../vertical.js";
+import { type RVertical, verticalsOf } from "../vertical.js";
+import type { ArrivingRun, VerticalConnection } from "../vertical-links.js";
 import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
+import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
+
+/** The source statement that drew `d`, as a key: its file and its span. `undefined` for a door with no span. */
+export const doorStatement = (d: Pick<RDoor, "span" | "_file">): string | undefined =>
+  d.span && `${d._file ?? ""}|${d.span.start}|${d.span.end}`;
 
 /**
  * What one storey's rules need to know about the BUILDING around it. A
@@ -57,6 +66,22 @@ export interface BuildingContext {
    * Empty when the storey is grounded (it has its own entrance) or is not reached at all.
    */
   arrivalRooms: readonly string[];
+  /**
+   * Every room on THIS storey a shaft lands a person in, the trip back from a storey reached only
+   * through this one included (`VerticalReach.arrivalRooms`, unfiltered): {@link arrivalRooms} and the
+   * rooms a person only comes back to. For a rule that asks where shafts stand, not where the walk of
+   * the storey starts (`W_STAIR_NO_TRANSFER`). Absent means {@link arrivalRooms}.
+   */
+  shaftRooms?: readonly string[];
+  /**
+   * On a storey with a way in of its own, the rooms its doors do not reach and a shaft from a reachable
+   * storey does: starts of the walk beside its doors, where {@link BuildingContext.arrivalRooms} is
+   * empty. A stair hall its own doors reach, through a bedroom or not, is none. Absent for none.
+   */
+  landedRooms?: readonly string[];
+  /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.
+   *  Absent on a single-storey plan, which reads its own. */
+  roofLit?: RoofLit;
   /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or
@@ -95,6 +120,8 @@ export interface BuildingContext {
    *  it is reported once rather than once per page. Absent on every other storey and on a
    *  single-storey plan (whose one context reports it). */
   lowestStorey?: true;
+  /** This is the highest storey of a multi-storey plan: no storey stands above it. */
+  topStorey?: true;
   /** The storey a `datum level` should name: a storey lies below level 0, and the plan writes no `datum level`
    *  (`storeyOverBasement`, `src/terrain.ts`). */
   datumLevelMissing?: number;
@@ -126,10 +153,11 @@ export interface BuildingContext {
    *  fewer than two storeys. */
   grounded?: boolean;
   /** The ids of THIS storey's doors and cased openings to the outside that open onto the roof of
-   *  a storey below, each with the level whose roof it is (`buildingGround`,
-   *  `W_EXTERIOR_DOOR_ONTO_ROOF`). Absent on a plan of fewer
-   *  than two storeys. */
+   *  a storey below, or onto a deck on it, and so are no way in, each with the level whose roof it is
+   *  (`buildingGround().notWayIn`). Absent on a plan of fewer than two storeys. */
   roofDoors?: ReadonlyMap<string, number>;
+  /** Those of {@link roofDoors} with no deck drawn outside (`W_EXTERIOR_DOOR_ONTO_ROOF`). */
+  bareRoofDoors?: ReadonlyMap<string, number>;
   /**
    * The roofs of the storeys below carried up onto THIS one (`src/analyze/carried-roof.ts`, the record the
    * clear-height facts read), or `undefined` when none is. Read once, at the first call, under a step meter
@@ -138,6 +166,15 @@ export interface BuildingContext {
    * {@link RoofReader} (`describe()`'s, `repair`'s) it throws: no rule that reads it runs there.
    */
   roofs?: () => RoofsAbove | StepStop | undefined;
+  /** {@link roofs} with this storey's own read too, for the stairs that arrive on it (`withOwnRoofs`); absent where it is. On the lowest storey, and on a
+   *  single-storey plan with a stair drawn `dir down`, its own alone. */
+  stairRoofs?: () => StairRoofs | StepStop | undefined;
+  /** The resolved storeys up to and with THIS one, lowest first, where one below it has a standing roof with planes:
+   *  what {@link roofs} cannot carry up is found here (`opening-head-slope`). Absent otherwise. */
+  underRoofs?: readonly ResolvedPlan[];
+  /** The door statements ({@link doorStatement}) that draw a door on two storeys or more: a rule reads one storey,
+   *  so it cannot say what an edit to one does on the others. Absent when there is none. */
+  sharedDoors?: ReadonlySet<string>;
   /** What the author wrote for THIS storey: its `level` block's statements and the plan's shared ones.
    *  Absent on a single-storey plan and in a context built without the source's tree; a fix that has to
    *  know what else a statement feeds is then not offered. */
@@ -150,7 +187,14 @@ export interface BuildingContext {
 export type RoofReader = (
   levels: readonly ResolvedLevel[],
   plan?: PlanSteps,
-) => (i: number) => RoofsAbove | StepStop | undefined;
+) => {
+  (i: number): RoofsAbove | StepStop | undefined;
+  /** {@link BuildingContext.stairRoofs}; without it a storey's stairs are read under the roofs below alone. */
+  stairs?: (i: number) => StairRoofs | StepStop | undefined;
+};
+
+/** What the stair rule reads of the roofs over a storey. */
+export type StairRoofs = Pick<RoofsAbove, "levelOf" | "stairs">;
 
 /** What `W_ROOM_PAST_ROOF` and `W_FLOOR_UNASSIGNED` read of the roofs carried onto a storey. */
 export interface FloorUnderRoofs {
@@ -171,7 +215,7 @@ export interface RoofsAbove {
   /** The floor they leave with no headroom: read once, at the first call, under a step meter of its own. */
   floor: () => FloorUnderRoofs;
   /** The number of the storey a carried roof is written on. */
-  levelOf: (c: CarriedRoof) => number;
+  levelOf: (c: { from: number }) => number;
   /**
    * Of the storey's stairs that arrive (`arrivals`, `arrivalsOn` read off {@link BuildingContext.shaftNeighbours}),
    * those under one of these roofs, by the stop drawn here, each with the clear height over it
@@ -179,21 +223,7 @@ export interface RoofsAbove {
    * budget reached included, and another table is read afresh. Each reading has a step meter of its own; `"budget"`
    * past it.
    */
-  stairs: (
-    arrivals: readonly StairArrival[],
-  ) => ReadonlyMap<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> | StepStop;
-}
-
-/** One neighbouring stop of a shaft: the storey and the run as drawn there. */
-export interface ShaftStop {
-  level: number;
-  run: RVertical;
-}
-
-/** A run's neighbouring stops ({@link BuildingContext.shaftNeighbours}). */
-export interface ShaftNeighbours {
-  below?: ShaftStop;
-  above?: ShaftStop;
+  stairs: (arrivals: readonly StairArrival[]) => ReadonlyMap<RStair, StairRoofRead> | StepStop;
 }
 
 export const NO_BUILDING: BuildingContext = {
@@ -233,7 +263,10 @@ export interface LintContext {
    *  joined in the access graph and read as a way in by the reachability rules. Empty on a plan
    *  with no demolished wall. Not in {@link LintContext.connectors}: no door or opening rule
    *  judges them. */
-  openRuns: AccessConnector[];
+  openRuns: readonly AccessConnector[];
+  /** Which count stopped the reading of {@link LintContext.openRuns}, which is then empty: what they
+   *  join is unknown, and `lintOne` reports none of `OPEN_RUN_CODES` (`src/lint/open-run-codes.ts`). */
+  openRunsStop?: StepStop;
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
@@ -350,6 +383,32 @@ export function judgesAsDwelling(ctx: LintContext): boolean {
 /** The soundness layer a lint rule judges (ADR 0032): the plan itself, or only its annotation. */
 export type LintLayer = "validity" | "drafting";
 
+/**
+ * How far a lint finding can be trusted (ruling RM-D60, card AF11), most certain first. Metadata
+ * only: `explain`, the capabilities resource and the docs say it; nothing in `lint()`'s output
+ * carries it, and no rule reads it.
+ *
+ * - `correctness`: the plan contradicts what it states itself, a fact that reads no judgement
+ *   threshold and that no design intends (a `dim` text its own line contradicts, a declared
+ *   `clear front` that is not free, two roofs at different heights over one wall).
+ * - `suspicious`: very likely a mistake, but a deliberate design can look like this (a room with
+ *   no window, a clearance under a standard's figure).
+ * - `style`: a convention of drafting that sound plans also break (two dimension numbers
+ *   printed over each other, a title wider than its row).
+ * - `pedantic`: a strict or heuristic reading that is often not a defect (a use inferred from an
+ *   alias, a roundabout route).
+ */
+export const LINT_CATEGORIES = ["correctness", "suspicious", "style", "pedantic"] as const;
+export type LintCategory = (typeof LINT_CATEGORIES)[number];
+
+/** One sentence per {@link LintCategory}, for `explain`, the capabilities resource and the docs. */
+export const LINT_CATEGORY_MEANINGS: Readonly<Record<LintCategory, string>> = /* @__PURE__ */ Object.freeze({
+  correctness: "the plan contradicts what it states itself; no judgement threshold is read and nobody intends it",
+  suspicious: "very likely a mistake, though a deliberate plan can look like this",
+  style: "a drafting convention that sound plans also break",
+  pedantic: "a strict or heuristic reading that is often not a defect",
+});
+
 /** A lint rule's authoring stage (PS7.1): every stage of `AUTHORING_STAGES` but `brief`, which
  *  holds no lint finding. */
 export type LintStage = Exclude<AuthoringStage, "brief">;
@@ -367,6 +426,14 @@ export interface LintRule {
    * validity-layer warnings only; nothing in `lint()`'s output reads it.
    */
   layer: LintLayer;
+  /**
+   * How far the rule's findings can be trusted (ruling RM-D60, card AF11): one
+   * {@link LintCategory} for every code, or, for a rule whose codes differ, one per code in
+   * {@link codes} (exactly those). Declared by each rule, never derived from its {@link layer}.
+   * Required, like the layer, so the compiler refuses a rule with no category. Read by `explain`,
+   * the capabilities resource and the docs; `lint()` never reads it and never prints it.
+   */
+  category: LintCategory | Readonly<Record<string, LintCategory>>;
   /**
    * Every code the rule may emit. A diagnostic does not name the rule that raised it, so this is
    * what maps a code to its {@link layer} (`lintWithCoverage().layers`). Each `W_*` code belongs
@@ -439,12 +506,12 @@ export function buildLintContext(
     return namingMemo;
   };
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
-  const openRuns = openRunsOf(ir, rules.tolMm);
+  const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
-    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, outdoorsOf(ir)));
+    (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, storeyGroundOf(ir)));
   const mainOf = (): MainEntranceFact | null => {
     if (waysMemo === null) {
-      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true);
+      const inp = entranceInputs(ir, roomRects, building.enteredFromBelow === true, building.roofDoors);
       const fact = mainEntranceOf(access(), inp);
       waysMemo = { fact, keep: walkWays(access(), inp, fact), arrive: arrivalWays(access(), inp) };
     }
@@ -484,6 +551,7 @@ export function buildLintContext(
     building,
     connectors: [...doors, ...openings],
     openRuns,
+    ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
     wallSegs: ir.walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ ...s }))),
     wallOpenings: ir.walls.flatMap((w) => w.openings),

@@ -14,7 +14,8 @@
  * **What a block's flights mean.** Each is entered and left across the edges it shares with its
  * neighbours, so its direction is arithmetic on what the author wrote (ADR 0004), and neither
  * its long side nor an `entry` word decides it. Nothing here lays a stair out: a piece that does
- * not meet the next is refused (`E_STAIR_PIECES`), never moved. A stair may end on a winder landing
+ * not meet the next is refused (`E_STAIR_PIECES`), never moved. A flight may write its `risers`, and
+ * then may have a single tread (card RM9.501); otherwise its treads are drawn from its run. A stair may end on a winder landing
  * (card ST.4); no flight is left there to say which way it turns, so the author does (`turn left`,
  * `turn right`), and the side it is left across is the last winder's back edge.
  *
@@ -41,7 +42,7 @@ import type { RStair, RStairFlight, RStairPiece } from "../ir.js";
 import { rectCorners } from "../geometry.js";
 import { fmt3, fmtMessage } from "../num-format.js";
 import { flightAxis, flightsOf, isBlockStair, MAX_WINDERS, piecesOf, tailEdge } from "../vertical.js";
-import { breakLineEnds, runTooLong, runTreads, stairGlyph } from "./vertical-glyphs.js";
+import { breakLineEnds, MAX_FLIGHT_RISERS, runTooLong, runTreads, stairGlyph } from "./vertical-glyphs.js";
 import { failExpected, failNear } from "../clause-order.js";
 import { railSides } from "./outdoor.js";
 import { TOKEN_TEXT } from "../grammar/tokens.js";
@@ -128,6 +129,13 @@ function parseBlock(ctx: ParseCtx, id: string, line: number): StairNode {
     ctx.eatKeyword("size");
     const size = ctx.parseDimensions();
     const piece: StairPiece = { kind: t.value as StairPiece["kind"], at, size, span: ctx.spanFrom(t.start) };
+    if (piece.kind === "flight" && ctx.isKeyword("risers")) {
+      ctx.next();
+      piece.risers = ctx.parseExpr();
+      piece.span = ctx.spanFrom(t.start);
+    } else if (piece.kind === "landing" && ctx.peek().value === "risers") {
+      ctx.fail("`risers` counts the steps of a flight: a landing takes none, and its height follows from them");
+    }
     if (ctx.isKeyword("winders")) {
       const w = ctx.peek();
       if (piece.kind !== "landing") ctx.fail("`winders` divides a landing into tapered steps: a flight has none", w);
@@ -181,7 +189,7 @@ function contact(a: BBox, b: BBox): Contact | null {
 }
 
 /** Do `a` and `b` share area? A touch is not an overlap. */
-const overlapsArea = (a: BBox, b: BBox): boolean =>
+export const overlapsArea = (a: BBox, b: BBox): boolean =>
   overlap1d(a.x, a.x + a.w, b.x, b.x + b.w) > VERTEX_EPS && overlap1d(a.y, a.y + a.h, b.y, b.y + b.h) > VERTEX_EPS;
 
 /** A flight's extent across its travel, and the centre of that extent. */
@@ -340,6 +348,13 @@ function winderRefusal(
   return null;
 }
 
+/** Why flight `n` (1-based) cannot have the `count` it writes, or null. */
+function riserRefusal(id: string, n: number, count: number): string | null {
+  if (Number.isInteger(count) && count >= 2 && count <= MAX_FLIGHT_RISERS) return null;
+  const found = Number.isInteger(count) ? ` (found ${fmt3(count)})` : ", and its `risers` is not a whole number";
+  return `Stair "${id}": flight ${n} takes \`risers\` 2 to ${MAX_FLIGHT_RISERS}, a whole number that counts the step onto the landing or floor at its head${found}`;
+}
+
 /** Resolve the block form: the checks of `E_STAIR_PIECES`, then the record every reader takes. */
 function resolveBlock(n: StairNode, ctx: ResolveCtx): RStair {
   const id = ctx.id;
@@ -401,6 +416,15 @@ function resolveBlock(n: StairNode, ctx: ResolveCtx): RStair {
           span: pieces[j]!.span,
         });
       }
+    }
+    const written = pieces[i * 2]!.risers;
+    if (written !== undefined) {
+      const count = evaluateIn(ctx, written);
+      const why = riserRefusal(id, i + 1, count);
+      if (why) return stop({ severity: "error", message: why, code: "E_STAIR_PIECES", span: pieces[i * 2]!.span });
+      f.risers = count;
+      // Its treads are the count written, so its length asks for no more of them.
+      continue;
     }
     const axial = f.tail === "top" || f.tail === "bottom" ? r.h : r.w;
     const long = runTooLong(`Stair "${id}" flight ${i + 1}`, { w: axial, h: 0 }, pieces[i * 2]!.span);
@@ -563,7 +587,11 @@ export const stair: ElementDef = {
       out.rail = RAIL_SIDES.filter((s) => on.has(s));
     }
     if (el.flights !== undefined) {
-      out.flights = el.flights.map((f) => ({ ...t.rect(f.at, f.size), tail: t.side(f.tail) }));
+      out.flights = el.flights.map((f) => ({
+        ...t.rect(f.at, f.size),
+        tail: t.side(f.tail),
+        ...(f.risers === undefined ? {} : { risers: f.risers }),
+      }));
       out.landings = el.landings!.map((l) =>
         l.winders === undefined
           ? t.rect(l.at, l.size)

@@ -6,14 +6,21 @@
  * parts written for a tool, the code, the line:col, the catalogued remedy (`fix`) and the fuller
  * error-catalog context (cause / example, what `arch explain <CODE>` gives an agent), wait behind
  * the row's closed "Details". Clicking a row jumps the editor caret to the diagnostic's source span
- * and opens its Details. Errors first, then warnings; the panel hides when the plan is clean. The
+ * and opens its Details; its message is a button that does the same from the keyboard, and so is the
+ * line:col in Details (card RM9.522). Errors first, then warnings; the panel hides when the plan is clean. The
  * click wiring lives in edit-mode.ts (it needs the editor's jump-to-source).
+ *
+ * An error with no fix this page can apply says its next step in words, in the open row. Around the
+ * rows of a plan with errors, recovery.ts says which text the drawing is of and how to report it
+ * (card RM9.212); `renderFailure` is the drawer for a compile that ended with no diagnostics at all.
  *
  * Only this rendering is the person's: the diagnostics, their JSON, `describe()`, `lint()` and the
  * LLM prompt (llm-prompt.ts) are what they were.
  */
 import { escapeHtml } from "./escape.js";
-import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic } from "archlang";
+import { proseHtml, prosePlain } from "./prose.js";
+import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic, type FixSuggestion } from "archlang";
+import { type Drawn, drawnNoteHtml, recoveryHtml } from "./recovery.js";
 // The catalogue from its own built file, not from `archlang`: so it loads with this panel (edit
 // mode), not with every first compile (card RM0.7; vite.config.js says why).
 import { ERROR_CATALOG } from "archlang/error-catalog";
@@ -27,10 +34,31 @@ export interface DiagnosticsOptions {
   undo?: boolean;
   /** The rows (their {@link rowKeys}) whose Details the reader has open: they are drawn open. */
   open?: ReadonlySet<string>;
+  /** Which text the drawing on screen is of (recovery.ts `drawnState`): said above an error. */
+  drawn?: Drawn | null;
 }
 
 /** The label of the one button that puts back the last source without errors. */
 export const UNDO_LABEL = "Undo my last change";
+
+const undoButton = `<button class="diag-undo" type="button">${UNDO_LABEL}</button>`;
+
+/**
+ * The fix "Apply fix" makes: the best-ranked one, as `arch fix` ranks them, when `applyFixes` would
+ * apply it to this document. It refuses one that may be wrong, and one that belongs to an imported file.
+ */
+export function applicableFix(d: Diagnostic | undefined): FixSuggestion | undefined {
+  const best = d?.fixes?.length ? rankFixes(d.fixes)[0] : undefined;
+  return best?.applicability === "machine-applicable" && best.file === undefined ? best : undefined;
+}
+
+/** What to do about an error with no fix to apply: the diagnostic's own words, else where to read on. */
+function nextStep(d: Diagnostic): string {
+  const own = (d as { fix?: string }).fix ?? d.hints?.[0] ?? (d.fixes?.length ? rankFixes(d.fixes)[0]!.title : "");
+  if (own) return own;
+  if (d.code) return "Open Details for what causes this and what to do.";
+  return d.span ? "Click the message to go to that place in the source." : "";
+}
 
 /** The rows the panel shows, in display order: errors first, then warnings. */
 export function diagnosticRows(diagnostics: Diagnostic[]): Diagnostic[] {
@@ -69,33 +97,36 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
       // A machine-applicable fix (ADR 0011) can be applied for real, not just read.
       // `rankFixes` picks the same best candidate `arch fix` would take, so the button
       // and the CLI agree. Multiple fixes on one diagnostic are ALTERNATIVES — offer one.
-      const best = d.fixes?.length ? rankFixes(d.fixes)[0] : undefined;
+      const best = applicableFix(d);
       const applyBtn = best
-        ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(best.title)}">Apply fix</button>`
+        ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
         : "";
       // The first row is the first error when there is one (errors sort first).
-      const undoBtn =
-        opts.undo && i === 0 && d.severity === "error"
-          ? `<button class="diag-undo" type="button">${UNDO_LABEL}</button>`
+      const undoBtn = opts.undo && i === 0 && d.severity === "error" ? undoButton : "";
+      const next =
+        !best && d.severity === "error"
+          ? `<p class="diag-next"><b>No automatic fix.</b> ${proseHtml(nextStep(d))}</p>`
           : "";
       const actions = undoBtn || applyBtn ? `<div class="diag-actions">${undoBtn}${applyBtn}</div>` : "";
       const details =
         `<details class="diag-more"${open ? " open" : ""}><summary>Details</summary>` +
         `<div class="diag-meta"><code>${escapeHtml(d.code ?? d.severity)}</code>` +
-        (locText ? `<span class="diag-loc">${locText}</span>` : "") +
+        (locText
+          ? `<button class="diag-loc" type="button" aria-label="Go to ${locText} in the source">${locText}</button>`
+          : "") +
         `</div>` +
-        (fix ? `<div class="diag-fix"><b>Fix</b> ${escapeHtml(fix)}</div>` : "") +
+        (fix ? `<div class="diag-fix"><b>Fix</b> ${proseHtml(fix)}</div>` : "") +
         (cat?.cause || cat?.example
           ? `<div class="diag-detail">` +
-            (cat.cause ? `<p><b>Cause</b> ${escapeHtml(cat.cause)}</p>` : "") +
+            (cat.cause ? `<p><b>Cause</b> ${proseHtml(cat.cause)}</p>` : "") +
             (cat.example ? `<pre>${escapeHtml(cat.example)}</pre>` : "") +
             `</div>`
           : "") +
         `</details>`;
       return (
         `<div class="diagrow diag-${d.severity}${open ? " open" : ""}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
-        `<div class="diag-head"><span class="diag-msg">${escapeHtml(d.message)}</span></div>` +
-        `${actions}${details}</div>`
+        `<div class="diag-head"><button class="diag-msg" type="button" aria-expanded="${open}">${proseHtml(d.message)}</button></div>` +
+        `${next}${actions}${details}</div>`
       );
     })
     .join("");
@@ -132,6 +163,61 @@ export function renderDiagnostics(
     return rows;
   }
   el.classList.add("show");
-  el.innerHTML = diagnosticsHtml(rows, source, { ...opts, open });
+  const errors = rows.filter((d) => d.severity === "error");
+  // Around the rows only while the text does not draw: with warnings alone the drawing is its own.
+  el.innerHTML =
+    (errors.length && opts.drawn ? drawnNoteHtml(opts.drawn) : "") +
+    diagnosticsHtml(rows, source, { ...opts, open }) +
+    (errors.length
+      ? recoveryHtml(
+          errors.map((d) => d.code),
+          opts.undo ?? false,
+        )
+      : "");
   return rows;
+}
+
+/** The drawer's controls that are about the plan, not a row: at most one of each. */
+const PLAN_CONTROLS = [".diag-undo", ".diag-copy", ".diag-report", ".contrib-open"];
+
+/** A row's own controls: at most one of each in a row. */
+const ROW_CONTROLS = [".diag-msg", "summary", ".diag-loc", ".diag-apply"];
+
+/**
+ * Redraw a list of rows (`el`'s, which show `before`) and keep the keyboard's place in it: the focus
+ * goes to the control that took the place of the one that had it, and a row's own control only to the
+ * row of the same finding, never to another's fix. `paint` returns the rows now shown. `lost`: the
+ * focus was in the list and has no place there any more, so the caller must give it one.
+ */
+export function keepFocus(
+  el: HTMLElement,
+  before: Diagnostic[],
+  paint: () => Diagnostic[],
+): { rows: Diagnostic[]; lost: boolean } {
+  const had = el.ownerDocument.activeElement;
+  if (!had || !el.contains(had)) return { rows: paint(), lost: false };
+  const plan = PLAN_CONTROLS.find((c) => had.matches(c));
+  const key = rowKeys(before)[Number(had.closest<HTMLElement>("[data-i]")?.dataset.i)];
+  const own = ROW_CONTROLS.find((c) => had.matches(c)) ?? ".diag-apply";
+  const rows = paint();
+  const at = key === undefined ? -1 : rowKeys(rows).indexOf(key);
+  const now = plan
+    ? el.querySelector<HTMLElement>(plan)
+    : el.querySelector<HTMLElement>(`:is(.diagrow, .lintrow)[data-i="${at}"] ${own}`);
+  now?.focus({ preventScroll: true });
+  return { rows, lost: !now };
+}
+
+/**
+ * The drawer for a compile that ended without a result (it threw), so with no diagnostics: the rows of
+ * an earlier text go, and the ways back that need no code take their place.
+ */
+export function renderFailure(el: HTMLElement, opts: Pick<DiagnosticsOptions, "undo" | "drawn"> = {}): void {
+  shownRows.set(el, []);
+  el.classList.add("show");
+  el.innerHTML =
+    (opts.drawn ? drawnNoteHtml(opts.drawn) : "") +
+    `<p class="diag-next"><b>The compiler stopped on this text</b> and gave no reason.</p>` +
+    (opts.undo ? `<div class="diag-actions">${undoButton}</div>` : "") +
+    recoveryHtml([], opts.undo ?? false);
 }

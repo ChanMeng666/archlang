@@ -14,18 +14,16 @@
  * already (`src/draw-meter.ts`).
  */
 
-import { noteAnalysisSteps } from "../analysis-steps.js";
 import { MAX_EVAL_STEPS, type StepSite, withStepMeter } from "../expr.js";
-import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 
 /**
- * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan. By the rule
- * the drawing's whole-plan caps keep (`src/draw-meter.ts`): ten times the largest whole plan of the
- * corpus and the tests, rounded up to thousands, and at least a storey's meter. That plan is the 24-storey
- * tower of 200 flats a floor (`test/drawing-budget.test.ts`). `test/lint-plan-budget.test.ts` pins the
- * margin.
+ * The most evaluator steps one `lint()` run's rules may spend over all the storeys of a plan.
+ * Calibrated at ten times the unfurnished 24-storey reference tower of 200 flats per floor
+ * (`test/drawing-budget.test.ts`), rounded up to thousands, and at least a storey's meter.
+ * `test/lint-plan-budget.test.ts` checks that calibration and separately checks that the
+ * furnished tower fits the same total.
  */
-export const MAX_LINT_PLAN_STEPS = 15_547_000;
+export const MAX_LINT_PLAN_STEPS = 16_041_000;
 
 /** What is left of {@link MAX_LINT_PLAN_STEPS} in this run; shared by every storey's context. */
 export interface PlanSteps {
@@ -34,16 +32,6 @@ export interface PlanSteps {
 
 /** Which count stopped a rule: the storey's own meter, or the whole plan's total. */
 export type StepStop = "budget" | "plan-budget";
-
-/** What {@link meterStorey} ran: the value when `fn` finished, else what stopped it, and the steps noted. */
-export type StoreyRun<T> = { value: T; stop?: undefined; spent: number } | { stop: StepStop; spent: number };
-
-/** {@link drawStorey}, its steps noted to the analysis tally. */
-export function meterStorey<T>(plan: PlanSteps | undefined, used: number, fn: () => T): StoreyRun<T> {
-  const run = drawStorey(plan, used, fn);
-  noteAnalysisSteps(run.spent);
-  return run.stop ? { stop: run.stop, spent: run.spent } : run;
-}
 
 /**
  * Run `fn` under a storey meter starting at `used` steps, or nearer its limit when `plan` has less
@@ -109,20 +97,17 @@ export function storeyAllowance(plan: PlanSteps | undefined): StoreyAllowance {
  */
 export const FREE_PAIR_STEPS = 1000;
 
-/** The steps one reported overlap costs: a diagnostic is made and kept, where a pair apart is one comparison. */
-export const PAIR_WARNING_STEPS = 20;
-
-/** The steps `reads` plain comparisons cost: 14 to a step, as the ring reads are charged. */
-export const pairReads = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP);
-
 /**
  * {@link storeyAllowance} for the pair-by-pair loops of the furniture rules (card RM9.470), past the first
- * {@link FREE_PAIR_STEPS}. A rule stops at the first refusal, keeps what it found and files
- * `furniture-budget`, or `plan-budget` when the plan's total was short.
+ * `free` steps ({@link FREE_PAIR_STEPS}). A rule stops at the first refusal, keeps what it found and files
+ * `furniture-budget`, or `plan-budget` when the plan's total was short. `past` is the allowance the rest is
+ * taken from: a rule that already holds one of the storey passes it, so the two share one storey's steps.
  */
-export function pairAllowance(plan: PlanSteps | undefined): StoreyAllowance {
-  const past = storeyAllowance(plan);
-  let free = FREE_PAIR_STEPS;
+export function pairAllowance(
+  plan: PlanSteps | undefined,
+  free = FREE_PAIR_STEPS,
+  past: StoreyAllowance = storeyAllowance(plan),
+): StoreyAllowance {
   return {
     refused: past.refused,
     get stop() {

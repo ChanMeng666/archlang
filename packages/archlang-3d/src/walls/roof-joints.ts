@@ -4,18 +4,15 @@
 import type { RWall } from "@chanmeng666/archlang";
 import { tessellateLoops } from "../curves.js";
 import { reachesFloor, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { cutUnder, planArea } from "../mesh/slab.js";
-import { overlapArea } from "../scene3d/overlap.js";
+import { cornersOf, planArea } from "../mesh/slab.js";
+import type { SlabCuts } from "../mesh/slab-cuts.js";
 import type { Assumption, Level, Polygon, Wall } from "../scene3d/types.js";
 import { umPoint } from "../units.js";
 import { type Piece, type measureJoints, wallOwnership } from "./ownership.js";
-
-const polygon = ({ outer, holes }: Piece): Polygon => ({
-  outer: outer.map(umPoint),
-  ...(holes.length ? { holes: holes.map((r) => r.map(umPoint)) } : {}),
-});
+import { pushAll } from "../many.js";
 
 type Measure = Parameters<typeof measureJoints>[1];
+type Parts = Pick<Wall, "footprint" | "body">;
 
 export function roofJoints(
   lv: Level,
@@ -23,118 +20,244 @@ export function roofJoints(
   walls: readonly RWall[],
   tol: number,
   ledger: Assumption[],
+  cuts: SlabCuts,
 ): Measure {
-  if (walls.length < 2) return;
-  const roofs = roofsOver(lv, levels);
-  if (!roofs.some(reachesFloor)) return;
-  const field = roofField(roofs);
-  if (!field) return;
-  const following = new Set<number>();
-  const vacant: Polygon[] = [];
-  const cuts = new Map(lv.openings.map((o) => [o.id, { outer: o.cut }]));
-  lv.walls.forEach((w, i) => {
-    const plan = [...w.body, ...w.cuts.flatMap((id) => cuts.get(id) ?? [])];
-    if (!wallFollows(field, w, plan)) return;
-    following.add(i);
-    // The same snapped cells the mesher tests at the wall's foot. A positive
-    // cap above the floor cannot turn a standing cell into an empty one.
-    for (const p of plan) field.solid(p, 0, 0, { outside: w.height, empty: vacant, thickness: w.thickness });
-  });
-  if (!following.size) return;
-  if (vacant.length && following.size < walls.length) {
-    const standing = walls.filter((_, i) => !following.has(i));
-    const joined = wallOwnership(standing, (loops) => tessellateLoops(loops, tol));
-    const recipients = lv.walls.filter((_, i) => !following.has(i));
-    const restored = new Map<Wall, Pick<Wall, "footprint" | "body">>();
-    const overlaps = (p: Polygon, region: Polygon[]) => region.some((q) => overlapArea(p, q) > 0);
-    // Clip the new join to the old share plus the empty cells. Keep a whole
-    // piece verbatim when it all fits, including a closed flue's inner ring.
-    const restore = (pieces: Piece[], old: Polygon[]): Polygon[] | undefined => {
-      const out: Polygon[] = [];
-      for (const p of pieces.map(polygon)) {
-        const region = [...old, ...vacant].filter((q) => overlapArea(p, q) > 0);
-        const split = cutUnder(p, region, "roof");
-        if (!split) return;
-        out.push(...(split.clear.length ? split.under : [p]));
+  if (walls.length < 2 || (!lv.carried && !lv.roofs.length)) return;
+  // One allowance across the scene, including the later warning measurements.
+  // A refused probe must never look like zero overlap or an empty roof cell.
+  const spent = Symbol();
+  const pay = (n: number) => {
+    if (!cuts.charge(n)) throw spent;
+  };
+  const overlap = (p: Polygon, q: Polygon) => {
+    const area = cuts.shared(p, q);
+    if (area === undefined) throw spent;
+    return area > 0;
+  };
+  const split = (p: Polygon, region: Polygon[]) => {
+    const before = cuts.refused;
+    const result = cuts.cut(p, region, "roof");
+    if (cuts.refused !== before) throw spent;
+    return result;
+  };
+  const polygon = ({ outer, holes }: Piece): Polygon => {
+    pay(holes.length);
+    pay(outer.length + holes.reduce((n, h) => n + h.length, 0));
+    return { outer: outer.map(umPoint), ...(holes.length ? { holes: holes.map((r) => r.map(umPoint)) } : {}) };
+  };
+  const unresolved = (id: string, value: Assumption["value"] = "plan ownership retained") => {
+    ledger.push({
+      kind: "wall",
+      id,
+      field: `joint(L${lv.level})`,
+      value,
+      provenance: "derived",
+      rule: "roof-joint-cut-unresolved",
+    });
+  };
+  let limited = false;
+  const limit = (error: unknown, id: string) => {
+    if (error !== spent) throw error;
+    if (!limited) unresolved(id, "joint check exceeds geometry budget");
+    limited = true;
+  };
+  try {
+    const carried = lv.carried?.length ?? 0;
+    pay(lv.roofs.length + carried * (levels.length + lv.floors.length + (lv.undrawn?.length ?? 0) + walls.length));
+    const roofs = roofsOver(lv, levels, pay);
+    pay(roofs.length);
+    let edges = 0;
+    for (const r of roofs) {
+      pay(r.planes?.length ?? 0);
+      for (const p of r.planes ?? []) edges += p.ring.length;
+      if (r.rooms) {
+        for (const ps of [r.rooms.outlined, r.rooms.other]) {
+          pay(ps.length);
+          pay(ps.reduce((n, p) => n + (p.holes?.length ?? 0), 0));
+          edges += cornersOf(ps);
+        }
       }
-      return out;
-    };
-    const unresolved = (w: Wall): undefined => {
-      ledger.push({
-        kind: "wall",
-        id: w.id,
-        field: `joint(L${lv.level})`,
-        value: "plan ownership retained",
-        provenance: "derived",
-        rule: "roof-joint-cut-unresolved",
-      });
-    };
-    for (const o of joined.owned) {
-      const w = recipients[o.index];
-      if (!w || !o.pieces.some((p) => overlaps(polygon(p), vacant))) continue;
-      const footprint = restore(o.pieces, w.footprint);
-      const body = restore(o.body, w.body);
-      if (!footprint || !body) return unresolved(w);
-      restored.set(w, { footprint, body });
     }
-    // Give up only the pieces actually reclaimed. Keep the level outline for
-    // the floor slab and keep the cut walls for the roof and opening ledger.
-    const claimed = [...restored.values()].flatMap((w) => w.footprint);
-    const release = (polys: Polygon[]): Polygon[] | undefined => {
-      const out: Polygon[] = [];
-      for (const p of polys) {
-        const here = claimed.filter((q) => overlapArea(p, q) > 0);
-        if (!here.length) {
-          out.push(p);
+    pay(edges);
+    if (!roofs.some(reachesFloor)) return;
+    const field = roofField(roofs);
+    if (!field) return;
+    // The field scans the faces and splits a piece on their edges. Reserve
+    // edge pairs before each query, including the holes and room masks.
+    const probe = (polys: Polygon[]) => {
+      pay(polys.length);
+      pay(polys.reduce((n, p) => n + (p.holes?.length ?? 0), 0));
+      pay((edges + cornersOf(polys)) ** 2);
+    };
+    const following = new Set<number>();
+    const vacant: Polygon[] = [];
+    pay(lv.openings.length + walls.length);
+    const openings = new Map(lv.openings.map((o) => [o.id, { outer: o.cut }]));
+    lv.walls.forEach((w, i) => {
+      if (w.heightAuthored) return;
+      pay(w.body.length + w.cuts.length);
+      const plan = [...w.body, ...w.cuts.flatMap((id) => openings.get(id) ?? [])];
+      probe(plan);
+      if (!wallFollows(field, w, plan)) return;
+      following.add(i);
+      for (const p of plan) {
+        probe([p]);
+        field.solid(p, 0, 0, { outside: w.height, empty: vacant, thickness: w.thickness });
+      }
+    });
+    if (!following.size) return;
+    if (vacant.length && following.size < walls.length) {
+      pay(walls.length * 2);
+      const standing = walls.filter((_, i) => !following.has(i));
+      const recipients = lv.walls.filter((_, i) => !following.has(i));
+      pay(standing.reduce((n, w) => n + w.points.length + w.openings.length * 4, 0) ** 2);
+      const joined = wallOwnership(standing, (loops) => tessellateLoops(loops, tol));
+      const restored = new Map<Wall, Parts>();
+      // One transaction per recipient. Stage the donor cuts locally so a
+      // failed release cannot roll back a different joint on the same wall.
+      const restore = (w: Wall, pieces: Piece[], old: Polygon[]) => {
+        const claimed: Polygon[] = [];
+        const full: Polygon[] = [];
+        let gap = false;
+        pay(pieces.length);
+        for (const piece of pieces) {
+          const p = polygon(piece);
+          pay(old.length + vacant.length);
+          const region = [...old, ...vacant].filter((q) => overlap(p, q));
+          const s = split(p, region);
+          if (!s) return;
+          // Different chords on the two sides of a curved joint can leave
+          // a gap. Release only the actual intersection. Take the unbroken
+          // piece if the gap is entirely below the roof cut and no donor
+          // still owns it after the release.
+          pay(s.clear.length + s.under.length);
+          if (!s.clear.length) {
+            claimed.push(p);
+            full.push(p);
+            continue;
+          }
+          pushAll(claimed, s.under);
+          if (
+            s.under.length &&
+            s.clear.every((q) => {
+              probe([q]);
+              return field.solid(q, 0, 0, { outside: w.height, thickness: w.thickness }).high === 0;
+            })
+          ) {
+            gap = true;
+            full.push(p);
+          } else pushAll(full, s.under);
+        }
+        return { claimed, full, gap };
+      };
+      const release = (polys: Polygon[], claimed: Polygon[]): Polygon[] | undefined => {
+        const out: Polygon[] = [];
+        pay(polys.length * (1 + claimed.length));
+        for (const p of polys) {
+          const here = claimed.filter((q) => overlap(p, q));
+          if (!here.length) out.push(p);
+          else {
+            const s = split(p, here);
+            if (!s) return;
+            pushAll(out, s.clear);
+          }
+        }
+        return out;
+      };
+      pay(joined.owned.length);
+      for (const o of joined.owned) {
+        const w = recipients[o.index];
+        pay(o.pieces.length);
+        if (
+          !w ||
+          !o.pieces.some((piece) => {
+            const p = polygon(piece);
+            pay(vacant.length);
+            return vacant.some((q) => overlap(p, q));
+          })
+        )
+          continue;
+        const footprint = restore(w, o.pieces, w.footprint);
+        const body = restore(w, o.body, w.body);
+        if (!footprint || !body) {
+          unresolved(w.id);
           continue;
         }
-        const split = cutUnder(p, here, "roof");
-        if (!split) return;
-        out.push(...split.clear);
+        let fill = footprint.gap || body.gap;
+        const staged = new Map<Wall, Parts>();
+        let failed = false;
+        pay(following.size);
+        for (const i of following) {
+          const donor = lv.walls[i] as Wall;
+          const before = restored.get(donor) ?? donor;
+          pay(before.footprint.length * footprint.full.length);
+          if (!before.footprint.some((p) => footprint.full.some((q) => overlap(p, q)))) continue;
+          const left = release(before.footprint, footprint.claimed);
+          const solid = release(before.body, footprint.claimed);
+          if (!left || !solid) {
+            unresolved(donor.id, { recipient: w.id, retained: "plan ownership" });
+            failed = true;
+            break;
+          }
+          if (fill) {
+            pay(left.length * (1 + footprint.full.length) + solid.length * (1 + body.full.length));
+            if (
+              left.some((p) => footprint.full.some((q) => overlap(p, q))) ||
+              solid.some((p) => body.full.some((q) => overlap(p, q)))
+            )
+              fill = false;
+          }
+          staged.set(donor, { footprint: left, body: solid });
+        }
+        if (failed) continue;
+        restored.set(w, {
+          footprint: fill ? footprint.full : footprint.claimed,
+          body: fill ? body.full : body.claimed,
+        });
+        pay(staged.size);
+        for (const [wall, parts] of staged) restored.set(wall, parts);
       }
-      return out;
-    };
-    for (const i of following) {
-      const w = lv.walls[i] as Wall;
-      if (!w.footprint.some((p) => overlaps(p, claimed))) continue;
-      const footprint = release(w.footprint);
-      const body = release(w.body);
-      if (!footprint || !body) return unresolved(w);
-      restored.set(w, { footprint, body });
+      // Preserve the original half-coverage decision through Scene3D round trips.
+      pay(lv.walls.length);
+      lv.walls.forEach((wall, i) => {
+        const parts = restored.get(wall);
+        if (parts) Object.assign(wall, parts, { followsRoof: following.has(i) });
+      });
     }
-    // Giving up or gaining even one leg of a flue can cross the half-coverage
-    // threshold in either direction. Preserve the decision through Scene3D round trips.
-    lv.walls.forEach((wall, i) => {
-      const parts = restored.get(wall);
-      if (parts) Object.assign(wall, parts, { followsRoof: following.has(i) });
-    });
+    return (lower, taller, alone, kept) => {
+      if (limited || (!following.has(lower.index) && !following.has(taller.index))) return;
+      try {
+        pay(alone.pieces.length + kept.pieces.length);
+        const retained = kept.pieces.map(polygon);
+        const owned = (lv.walls[lower.index] as Wall).footprint;
+        const joint: Polygon[] = [];
+        for (const p of alone.pieces) {
+          const s = split(polygon(p), retained);
+          if (!s) return;
+          // The pair on its own can include a third wall's share.
+          pay(s.clear.length);
+          for (const loss of s.clear) {
+            const actual = split(loss, owned);
+            if (!actual) return;
+            pushAll(joint, actual.under);
+          }
+        }
+        let high = 0;
+        const empty: Polygon[] = [];
+        const follows = following.has(lower.index);
+        const outside = (follows ? lower : taller).wall.height * 1000;
+        pay(joint.length);
+        for (const p of joint) {
+          probe([p]);
+          high = Math.max(high, field.solid(p, 0, 0, { outside, empty }).high);
+        }
+        if (high === 0) return { area: 0, height: 0 };
+        return { area: (planArea(joint) - planArea(empty)) / 1e6, height: follows ? high / 1000 : lower.wall.height };
+      } catch (error) {
+        limit(error, lower.wall.id);
+      }
+    };
+  } catch (error) {
+    limit(error, `L${lv.level}`);
   }
-  // Measure the pair's loss at the joint itself. A wall can meet two others
-  // at different heights, or lose only the far end of a single crossing.
-  return (lower, taller, alone, kept) => {
-    if (!following.has(lower.index) && !following.has(taller.index)) return;
-    const joint: Polygon[] = [];
-    const retained = kept.pieces.map(polygon);
-    for (const p of alone.pieces) {
-      const split = cutUnder(polygon(p), retained, "roof");
-      if (!split) return;
-      joint.push(...split.clear);
-    }
-    let high = 0;
-    const empty: Polygon[] = [];
-    const outside = (following.has(lower.index) ? lower : taller).wall.height * 1000;
-    for (const p of joint) high = Math.max(high, field.solid(p, 0, 0, { outside, empty }).high);
-    // The pair alone includes cells owned by a third wall. Those cells never
-    // entered vacant, but a joint wholly below the floor still has no notch.
-    if (high === 0) return { area: 0, height: 0 };
-    // A narrow notch may itself fall below the roof overlap tolerance. When
-    // the owner follows the roof, use the very cells it gave up above.
-    const gone = following.has(lower.index)
-      ? joint.reduce((s, p) => s + vacant.reduce((t, q) => t + overlapArea(p, q), 0), 0)
-      : planArea(empty);
-    return {
-      area: (planArea(joint) - gone) / 1e6,
-      height: following.has(lower.index) ? high / 1000 : lower.wall.height,
-    };
-  };
 }

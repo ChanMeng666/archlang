@@ -105,6 +105,8 @@ export interface Args {
   format?: string;
   write?: boolean;
   json?: boolean;
+  /** `--json=brief`: (compile) the `--json` result without its `summary`. */
+  jsonBrief?: boolean;
   quiet?: boolean;
   force?: boolean;
   profile?: string;
@@ -129,16 +131,22 @@ export interface Args {
   accessible?: boolean;
   /** `--acc-id-prefix <p>`: with `--accessible`, the `<title>`/`<desc>` id prefix. */
   accIdPrefix?: string;
+  /** `--annotate`: stamp each drawn element with its source span and identity (`data-span`, `data-arch-*`) in the SVG. */
+  annotate?: boolean;
   /** `--ascii`: (preview) print the plan as ASCII text instead of a PNG. */
   ascii?: boolean;
   /** `--review`: (preview) render the review sheet: access graph, ringed warnings, legend, close-ups. */
   review?: boolean;
+  /** `--combine-levels`: (compile/preview) every storey side by side in one picture (`src/cli/combine-levels.ts`). */
+  combineLevels?: boolean;
   /** `--cols <n>`: target grid width for the `txt` / `--ascii` text renderer. */
   cols?: number;
   /** `--charset unicode|ascii`: glyph set for the text renderer (default unicode). */
   charset?: string;
   /** `--unsafe`: (fix) widen the applied-fix gate to also apply `maybe-incorrect` fixes. */
   unsafe?: boolean;
+  /** `--refactor <name>`: (fix) apply one named, meaning-preserving refactoring instead of the fixes. */
+  refactor?: string;
   /** `--dry-run`: (fix/finish) compute the result but never write it. */
   dryRun?: boolean;
   /** `--backup`: (fix/finish) save the original bytes to `<target>.bak` before overwriting in place. */
@@ -147,7 +155,7 @@ export interface Args {
   only?: string;
   /** `--reissue`: (finish) allow `paper`/`scale` to be replaced when the drawing does not fit them. */
   reissue?: boolean;
-  /** `--expected-hash <sha256>`: (fix/finish/repair/fmt/reroll) refuse unless the input's bytes hash to this. */
+  /** `--expected-hash <sha256>`: (fix/finish/repair/fmt/reroll, required by edit) refuse unless the input's bytes hash to this. */
   expectedHash?: string;
   /** `--from-json`: (compile) read the input as Plan JSON (RPLAN shape), not `.arch`. */
   fromJson?: boolean;
@@ -165,9 +173,9 @@ export interface Args {
   taste?: string;
   /** `--stage <stage>`: (validate) report only the findings meaningful up to this authoring stage (PS7.1). */
   stage?: string;
-  /** `--at <byteOffset>`: (complete) source offset to list completions at. */
+  /** `--at <offset>`: (complete) source offset, in UTF-16 code units, to list completions at. */
   at?: number;
-  /** `--room <id[,id…]>`: (describe) keep only these rooms and what touches them. */
+  /** `--room <id[,id…]>`: (describe) keep only these rooms and what touches them; (edit) the one room to change. */
   room?: string;
   /** `--zone <path[,path…]>`: (describe) keep only these declared zones' rooms. */
   zone?: string;
@@ -181,11 +189,15 @@ export interface Args {
   code?: string;
   /** `--severity <error|warning>`: (lint/validate) DISPLAY-filter diagnostics — never gating. */
   severity?: string;
-  /** `--set NAME=value`: (impact) override a top-level `let` and compare before/after. */
+  /** `--set NAME=value`: (impact) override a top-level `let` and compare before/after; (edit) `size.w=<mm>`. */
   set?: string;
+  /** `--old <mm>`: (edit) the width written now. */
+  old?: string;
+  /** `--via <name>`: (edit) the top-level `let` the width reads. */
+  via?: string;
   /** `--against <old.arch>`: (impact) compare the input against this older file. */
   against?: string;
-  /** `--lock <id[,id…]>`: (impact) ids that must not change between the sides (exit 2 if one did). */
+  /** `--lock <id[,id…]>`: (impact/edit) ids that must not change between the sides (exit 2 if one did). */
   lock?: string;
   /** `--level <starter|full>`: (context) the starter screen or the whole bundle. (Every other command reads `--level <n>` as `level`.) */
   contextLevel?: string;
@@ -201,8 +213,16 @@ export interface Args {
   theme?: string;
   /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
   importRoot?: string;
+  /** `--template <name>`: (new) the shipped plan to write; `""` when no value follows the flag. */
+  template?: string;
+  /** `--list`: (new) print the template names instead of writing one. */
+  listTemplates?: boolean;
+  /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
+  checkUpdates?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
+  /** Value-taking flags given more than once (the last value stands): `edit` refuses them. */
+  repeatedFlags?: string[];
   /** Tokens that look like flags but this command does not accept — `main` exits 3 on any. */
   unknownFlags?: string[];
 }
@@ -219,6 +239,9 @@ export interface FlagSpec {
   /** A string flag that may be given more than once: each value joins the earlier ones as a
    * comma list (`--overlay headroom --overlay woflv` is `--overlay headroom,woflv`). */
   repeatable?: true;
+  /** A boolean flag's written forms, `--flag=<word>`, by the command that takes them: the flag itself
+   * is set, and the named field with it. Any other `=<word>` stays an unknown flag. */
+  forms?: Record<string, Record<string, keyof Args>>;
 }
 
 /**
@@ -251,6 +274,8 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--charset": { key: "charset", kind: "string" },
   "--profile": { key: "profile", kind: "string" },
   "--overlay": { key: "overlay", kind: "string", valueRequired: true, repeatable: true },
+  "--old": { key: "old", kind: "string" },
+  "--via": { key: "via", kind: "string" },
   "--room": { key: "room", kind: "string" },
   "--zone": { key: "zone", kind: "string" },
   "--select": { key: "select", kind: "string" },
@@ -279,12 +304,14 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--feedback": { key: "feedback", kind: "boolean" },
   "--ascii": { key: "ascii", kind: "boolean" },
   "--review": { key: "review", kind: "boolean" },
+  "--combine-levels": { key: "combineLevels", kind: "boolean" },
   "--install": { key: "install", kind: "boolean" },
   "--unsafe": { key: "unsafe", kind: "boolean" },
   "--dry-run": { key: "dryRun", kind: "boolean" },
+  "--refactor": { key: "refactor", kind: "string" },
   "--backup": { key: "backup", kind: "boolean" },
   "--write": { key: "write", kind: "boolean" },
-  "--json": { key: "json", kind: "boolean" },
+  "--json": { key: "json", kind: "boolean", forms: { compile: { brief: "jsonBrief" } } },
   "--quiet": { key: "quiet", kind: "boolean" },
   "-q": { key: "quiet", kind: "boolean" },
   "--force": { key: "force", kind: "boolean" },
@@ -293,9 +320,13 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--in-place": { key: "inPlace", kind: "boolean" },
   "--accessible": { key: "accessible", kind: "boolean" },
   "--acc-id-prefix": { key: "accIdPrefix", kind: "string" },
+  "--annotate": { key: "annotate", kind: "boolean" },
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
+  "--template": { key: "template", kind: "string", valueRequired: true },
+  "--list": { key: "listTemplates", kind: "boolean" },
+  "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 
 /** `--help`/`-h` is accepted by every command and handled inside {@link parseArgs}. */
@@ -307,9 +338,11 @@ const flagNames = (flags: readonly ManifestFlag[]): string[] =>
 /** The global flags every command tolerates (`--json`/`--quiet`), from the manifest. */
 const GLOBAL_FLAG_NAMES: readonly string[] = flagNames(buildManifest("0.0.0").globalFlags);
 
-/** Every flag token `command` accepts: its own flags + the global ones + help. */
+/** Every flag token `command` accepts: its own flags, the global ones, help, and the
+ * `--flag=<word>` forms it takes ({@link FlagSpec.forms}). */
 export function allowedFlags(command: ManifestCommand): string[] {
-  return [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  const names = [...new Set([...flagNames(command.flags), ...GLOBAL_FLAG_NAMES, ...HELP_FLAGS])];
+  return names.flatMap((n) => [n, ...Object.keys(FLAG_KEYS[n]?.forms?.[command.name] ?? {}).map((w) => `${n}=${w}`)]);
 }
 
 /**
@@ -330,9 +363,18 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
     }
     // `--flag=value` is `--flag value`, for a flag that takes one: `--level=-1`. A word that was a
     // positional stays one, and a boolean flag has no value to give, so it stays an unknown flag.
+    // A form a boolean flag declares (`compile --json=brief`) is the one exception.
     const eq = a.startsWith("--") ? a.indexOf("=") : -1;
     const name = eq > 0 ? a.slice(0, eq) : a;
     const base = FLAG_KEYS[name];
+    if (eq > 0 && command && allowed?.has(a)) {
+      const field = base?.forms?.[command.name]?.[a.slice(eq + 1)];
+      if (base && field) {
+        bag[base.key] = true;
+        bag[field] = true;
+        continue;
+      }
+    }
     const spec = base && command ? (base.perCommand?.[command.name] ?? base) : base;
     if (spec && (!allowed || allowed.has(name)) && !(eq > 0 && spec.kind === "boolean")) {
       if (spec.kind === "boolean") bag[spec.key] = true;
@@ -348,6 +390,8 @@ export function parseArgs(argv: string[], command?: ManifestCommand): Args {
         // not fall back to printing the full bundle).
         const refusable = spec !== base || base?.valueRequired === true;
         const prev = base?.repeatable === true ? bag[spec.key] : undefined;
+        if (base?.repeatable !== true && Object.hasOwn(bag, spec.key))
+          res.repeatedFlags = [...(res.repeatedFlags ?? []), name];
         bag[spec.key] =
           spec.kind === "number"
             ? Number(raw)
@@ -571,9 +615,12 @@ export const isRecord = (v: unknown): v is Record<string, unknown> =>
  * Convert Plan-JSON text (`--from-json`) to canonical `.arch` source. On a JSON
  * syntax error or a shape/kind problem, returns the error diagnostics (with the
  * partially-generated source, when any, so line/col projection still works);
- * on success returns the `.arch` string the compile pipeline then consumes.
+ * on success returns the `.arch` string the compile pipeline then consumes, and in `notes` the
+ * warnings about the JSON itself, which compiling that string cannot raise.
  */
-export function sourceFromJson(jsonText: string): { source: string } | { error: Diagnostic[]; generated?: string } {
+export function sourceFromJson(
+  jsonText: string,
+): { source: string; notes: Diagnostic[] } | { error: Diagnostic[]; generated?: string } {
   let parsed: unknown;
   try {
     parsed = JSON.parse(jsonText);
@@ -582,7 +629,7 @@ export function sourceFromJson(jsonText: string): { source: string } | { error: 
   }
   const { source, diagnostics } = planFromJson(parsed);
   if (source === undefined || hasErrors(diagnostics)) return { error: diagnostics, generated: source };
-  return { source };
+  return { source, notes: diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY") };
 }
 
 export function defaultOut(input: string, format: Format): string {
@@ -765,6 +812,15 @@ export function resolveView(
       ),
     };
   }
+  if (args.annotate) {
+    return {
+      code: usageErrorFor(
+        io,
+        command,
+        "--view cannot be combined with --annotate — it stamps each element of the floor plan with its source span and identity, and a projection draws no such element (drop one of the two)",
+      ),
+    };
+  }
   if (!args.quiet)
     io.stderr.write("note: --view is deprecated — illustrative only; removed in 2.0 (ArchLang draws plans)\n");
   return { view: name };
@@ -822,9 +878,18 @@ export function resolveTheme(
  * Returns the exit code to stop with, or `undefined` to go on.
  */
 export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  // `--annotate` stamps attributes onto SVG elements. Text already compiles with it (the flag
+  // moves nothing there); a pdf, png or dxf has nowhere to carry them, so the flag would do nothing.
+  if (args.annotate && format !== "json" && format !== "svg" && format !== "txt")
+    return usageErrorFor(
+      io,
+      command,
+      `--annotate cannot be combined with -f ${format} — it stamps attributes onto the SVG's elements, and a ${format} carries none (drop it)`,
+    );
   if (format !== "json") return undefined;
   const given = [
     args.accessible ? "--accessible" : undefined,
+    args.annotate ? "--annotate" : undefined,
     args.overlay !== undefined ? "--overlay" : undefined,
     args.width !== undefined ? "--width" : undefined,
     args.scale !== undefined ? "--scale" : undefined,
@@ -834,6 +899,35 @@ export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, co
     io,
     command,
     `${given.join(", ")} cannot be combined with -f json — ${given.length === 1 ? "it changes" : "they change"} a drawing, and Plan JSON is the plan's model, not a drawing of it (drop ${given.length === 1 ? "it" : "them"})`,
+  );
+}
+
+/**
+ * `--combine-levels` with something it cannot mean: exit 3, for the reason {@link resolveView}
+ * gives. It joins the storeys' drawings into one SVG or PNG, so another format, one chosen storey,
+ * a `{level}` file name or a different picture (`--view`, `--review`, `--ascii`) contradicts it.
+ * Returns the exit code to stop with, or `undefined` to go on.
+ */
+export function refuseCombineLevels(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  if (!args.combineLevels) return undefined;
+  const clash = args.ascii
+    ? "--ascii"
+    : args.review
+      ? "--review"
+      : args.view !== undefined
+        ? "--view"
+        : args.level !== undefined
+          ? "--level"
+          : args.o?.includes(LEVEL_TOKEN)
+            ? `${LEVEL_TOKEN} in -o`
+            : format !== "svg" && format !== "png"
+              ? `-f ${format}`
+              : undefined;
+  if (clash === undefined) return undefined;
+  return usageErrorFor(
+    io,
+    command,
+    `--combine-levels cannot be combined with ${clash}: it draws every storey's plan in one ${command === "preview" ? "PNG" : "SVG or PNG"} file`,
   );
 }
 

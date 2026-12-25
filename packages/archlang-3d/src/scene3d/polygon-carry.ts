@@ -20,15 +20,18 @@
  * All the comparisons of one building share one `RoofCuts` allowance. If the heights or union of a joint cover
  * cost too much, reserve that area alone. If testing an omission costs too much, keep the cover already proved.
  * A refusal elsewhere aborts the carry for the building (`roof-polygon-carry-allowance`).
+ * Where a narrow gap is all that keeps polygons from covering a room together, `polygon-gaps.ts` says so (RM9.505).
  */
 import type { PlanNode, RRoof } from "@chanmeng666/archlang";
 import { tidyRings, where } from "../mesh/extrude.js";
 import { heightOf, ROOF_BUILDUP_MM, RoofCuts, roofField } from "../mesh/roof.js";
-import { cornersOf, crossingCount, cutUnder, planArea, type SlabSplit } from "../mesh/slab.js";
+import { boxOf, cornersOf, crossingCount, cutUnder, planArea, rectilinear, type SlabSplit } from "../mesh/slab.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
-import type { Assumption, CarriedRoof, Floor, Level, Polygon, Roof } from "./types.js";
-import { type Edged, edged, undrawnOf } from "./undrawn.js";
+import { type PartlyCovered, tellGaps } from "./polygon-gaps.js";
+import type { Assumption, CarriedRoof, Floor, Level, Polygon, Pt, Roof } from "./types.js";
+import { contact, type Edged, edged, undrawnOf } from "./undrawn.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** What the parsed plan says that the resolved one keeps in underscore fields (ADR 0031). */
 export interface WrittenRoofs {
@@ -102,6 +105,25 @@ function cutArea(room: Polygon, parts: readonly Polygon[], cuts: RoofCuts): Slab
   return split?.clear.every((p) => tidyRings(p)) && split.under.every((p) => tidyRings(p)) ? split : null;
 }
 
+/** What a cut may close between two outlines (µm): it takes points this near a line as on it. */
+const SEAM_UM = 2;
+
+/**
+ * Whether `gap`, the area left by the sum of `parts`, is more than a cut could still find covered: the 1 cm² allowed and
+ * a seam along every edge, each shared by two (card RM9.493). A sum can only rule a cover out, so it must not be the
+ * stricter of the two.
+ */
+function short(gap: number, parts: readonly Polygon[]): boolean {
+  if (gap <= FLOOR_OVERLAP_MIN_UM2) return false;
+  const edges = parts.reduce(
+    (n, { outer }) =>
+      n +
+      outer.reduce((m, [x, y], i) => m + Math.hypot(x - (outer.at(i - 1) as Pt)[0], y - (outer.at(i - 1) as Pt)[1]), 0),
+    0,
+  );
+  return gap > FLOOR_OVERLAP_MIN_UM2 + (edges / 2) * SEAM_UM;
+}
+
 /** Whether `outlines` together cover the whole of `room`, but for 1 cm². A failed cut reserves it from roofs below. */
 function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): boolean | null | undefined {
   const whole = planArea([room]);
@@ -116,7 +138,7 @@ function covers(room: Polygon, outlines: readonly Polygon[], cuts: RoofCuts): bo
       sum += area;
     }
   }
-  return whole - sum > FLOOR_OVERLAP_MIN_UM2 ? false : together(room, parts, cuts);
+  return short(whole - sum, parts) ? false : together(room, parts, cuts);
 }
 
 /** Cut once against the union. Overlaps cannot pay for a gap elsewhere in the room. */
@@ -152,6 +174,7 @@ interface Acting {
   least: number;
   shapes: Set<Area>;
   laps: Area[];
+  touches?: Area[];
   higherWith?: Set<number>;
   /** Rooms excluded by the core on an already carried overhang. It may win alone but never joins a polygon union. */
   overhang?: ReadonlySet<string>;
@@ -192,6 +215,7 @@ function givesWay(
   const peers: number[] = [];
   let wins = false;
   let compare = false;
+  let differ = false;
   for (const b of shapers) {
     const other = heightsOver(b.standing, split.under, corners, cuts);
     if (other === undefined) return undefined;
@@ -210,8 +234,10 @@ function givesWay(
     }
     if (a.from === b.from) {
       peers.push(b.standing.index);
+      const alike = samePlanes(a.standing.roof, b.standing.roof);
+      if (!alike) differ = true;
       // Neither height range clears the other. Resolve the order on the wall cells.
-      if (x > other.low - b.drop && y > own.low - a.drop && !samePlanes(a.standing.roof, b.standing.roof)) {
+      if (x > other.low - b.drop && y > own.low - a.drop && !alike) {
         wins = true;
         compare = true;
         continue;
@@ -223,11 +249,40 @@ function givesWay(
       if (!first) compare = true;
     } else compare = true;
   }
-  if (wins && compare && peers.length) {
+  // Giving way here, it may still share a wall elsewhere: the higher has that one too, or the wall drops by all that is
+  // between the two as soon as their heights part (card RM9.493).
+  if (compare && peers.length && (wins || differ)) {
     a.higherWith ??= new Set();
     for (const index of peers) a.higherWith.add(index);
   }
   return !wins;
+}
+
+/** At an exact room boundary there is no lap to measure. The shorter roof and a
+ * roof spanning both rooms still compete over the room they shape together.
+ * Two alternatives over precisely the same rooms retain declaration order. */
+function atBoundary(a: Acting, area: Area, others: readonly Acting[], cuts: RoofCuts): boolean {
+  if (!others.length || a.overhang) return true;
+  const outline = a.standing.outline;
+  if (
+    !cuts.charge(1 + (area.polygon.holes?.length ?? 0)) ||
+    !cuts.charge(outline.outer.length + cornersOf([area.polygon]))
+  )
+    return false;
+  const length = contact(edged(outline), [edged(area.polygon)], cuts, SEAM_UM);
+  if (length === undefined) return false;
+  if (length <= SEAM_UM || !a.shapes.size) return true;
+  if (!cuts.charge(others.length)) return false;
+  for (const b of others) {
+    if (a.from !== b.from || b.higherWith?.has(a.standing.index)) continue;
+    if (!cuts.charge(a.shapes.size)) return false;
+    if (![...a.shapes].some((f) => b.shapes.has(f))) continue;
+    if (!cuts.charge(a.standing.corners + b.standing.corners)) return false;
+    if (samePlanes(a.standing.roof, b.standing.roof)) continue;
+    a.higherWith ??= new Set();
+    a.higherWith.add(b.standing.index);
+  }
+  return true;
 }
 
 const NONE: Found = { acting: [], undrawn: [] };
@@ -292,8 +347,8 @@ function shapeTogether(
     rising.push(part);
     sum += part.area;
   }
-  if (whole - sum > FLOOR_OVERLAP_MIN_UM2) return true;
   const outlines = rising.map(({ actor }) => actor.standing.outline);
+  if (short(whole - sum, outlines)) return true;
   const over = together(f.polygon, outlines, cuts);
   if (over === false) return true;
   // Never retry an unaffordable union during precedence. As before, reuse a corner proof there too.
@@ -304,7 +359,7 @@ function shapeTogether(
   }
   for (let i = rising.length - 1; i >= 0 && rising.length > 2; i--) {
     const part = rising[i] as Part;
-    if (whole - (sum - part.area) > FLOOR_OVERLAP_MIN_UM2) continue;
+    if (short(whole - (sum - part.area), outlines)) continue;
     const rest = cuts.charge(outlines.length)
       ? together(
           f.polygon,
@@ -341,6 +396,7 @@ function shape(
   cuts: RoofCuts,
   unresolved: Unresolved,
   reserved: Set<Area>,
+  partly: PartlyCovered[],
 ): boolean {
   if (!group.length) return true;
   for (const f of open) {
@@ -367,9 +423,29 @@ function shape(
         covered = true;
       }
     }
+    if (covered || !parts.length) continue;
     // Even without overlaps these parts cannot cover the room. Avoid a height cut per part.
-    if (covered || parts.length < 2 || whole - sum > FLOOR_OVERLAP_MIN_UM2) continue;
-    if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
+    if (
+      parts.length > 1 &&
+      !short(
+        whole - sum,
+        parts.map(({ actor }) => actor.standing.outline),
+      )
+    ) {
+      if (!shapeTogether(f, whole, parts, cuts, unresolved, reserved)) return false;
+      if (reserved.has(f) || parts.some(({ actor }) => actor.shapes.has(f))) continue;
+    }
+    partly.push({
+      area: f,
+      from: group[0]!.from,
+      parts: parts.map(({ actor: { standing: s, least }, area }) => ({
+        roof: s.roof,
+        outline: s.outline,
+        corners: s.corners,
+        least,
+        area,
+      })),
+    });
   }
   return true;
 }
@@ -381,6 +457,10 @@ function lap(a: Acting, areas: readonly Area[], cuts: RoofCuts): boolean {
     const area = cuts.shared(f.polygon, a.standing.outline);
     if (area === undefined) return false;
     if (area > FLOOR_OVERLAP_MIN_UM2) a.laps.push(f);
+    else if (!a.overhang && cuts.touches(f.polygon, a.standing.outline, SEAM_UM)) {
+      a.touches ??= [];
+      a.touches.push(f);
+    }
   }
   return true;
 }
@@ -391,25 +471,96 @@ function lap(a: Acting, areas: readonly Area[], cuts: RoofCuts): boolean {
  */
 export const MAX_KEEP_WORK = 1_000_000_000;
 
+/**
+ * For a row of roofs rising along the same axis, the cuts are a grid. The planes' equations
+ * depend on just one coordinate, so a row of repeated profiles adds no more crosswise lines.
+ * A triangle can leave at most one convex cell in each grid rectangle. Keep the general bound
+ * for overlapping stacks, oblique edges and mixed slope directions.
+ */
+function gridCells(
+  piece: Polygon,
+  roofs: readonly Roof[],
+  rooms: readonly Polygon[],
+  lines: number,
+  pairs: number,
+): number {
+  const general = (lines + pairs) ** 2;
+  if (piece.holes?.length || piece.outer.length !== 4 || !rectilinear(piece.outer)) return general;
+  const [x0, y0, x1, y1] = boxOf(piece.outer);
+  const along = x1 - x0 >= y1 - y0 ? 0 : 1;
+  // Choose the direction of rise from the first edge with a change in height.
+  // It need not be perpendicular to the row. Check every plane against it below.
+  const first = roofs[0]?.planes?.[0];
+  if (first?.ring.length !== 4) return general;
+  const origin = first.ring[0] as Pt;
+  const rise = first.ring[first.z[0] === first.z[1] ? 3 : 1] as Pt;
+  const axis = origin[0] === rise[0] ? 1 : 0;
+  const other = axis === 0 ? 1 : 0;
+  let start = -Infinity;
+  let end = Infinity;
+  const positions = new Set<number>();
+  const levels = new Set<number>();
+  const profiles = new Set<string>();
+  for (const roof of roofs) {
+    const box = boxOf(roof.ring);
+    start = Math.max(start, box[along]);
+    end = Math.min(end, box[along + 2] as number);
+    for (const { ring, z } of roof.planes ?? []) {
+      if (ring.length !== 4 || !rectilinear(ring)) return general;
+      const heights = new Map<number, number>();
+      for (const [i, p] of ring.entries()) {
+        if (heights.has(p[axis]) && heights.get(p[axis]) !== z[i]) return general;
+        heights.set(p[axis], z[i] as number);
+        levels.add(p[axis]);
+        positions.add(p[other]);
+      }
+      profiles.add([...heights].sort(([a], [b]) => a - b).join("/"));
+    }
+  }
+  if (start <= end) return general;
+  for (const p of rooms) {
+    if (!rectilinear(p.outer)) return general;
+    for (const v of p.outer) {
+      positions.add(v[other]);
+      levels.add(v[axis]);
+    }
+  }
+  // Each profile can meet the storey top, foot and cap once, and each other profile once.
+  const n = profiles.size;
+  const transverse = levels.size + 3 * n + Math.min(pairs, (n * (n - 1)) / 2);
+  return Math.min(general, 2 * (positions.size + 1) * (transverse + 1));
+}
+
 /** The work {@link MAX_KEEP_WORK} counts: a piece of wall is cut by the roofs and rooms at it, and each cut asks both. */
 function keepWork(lv: Level, { acting, undrawn }: Found, roofs: ReadonlyMap<number, readonly Roof[]>): number {
-  const read = (p: Polygon) => ({ corners: p.outer.length, box: edged(p).box });
+  const read = (p: Polygon) => ({ polygon: p, corners: p.outer.length, box: edged(p).box });
   // One comparison enables ranking across the storey. Every cover at a piece then
   // contributes both edges and candidates, even when the linked pair is elsewhere.
   const ranked = acting.some(({ record }) => record.higherWith);
   const lapping = ranked ? acting : acting.filter(({ record }) => record.outlinedRooms || record.outlinedAreas);
   if (!lapping.length) return 0;
+  // Group the unshifted equations only when the planes have the same drop.
+  const common =
+    !lv.carried?.length && !lv.roofs.length && acting.every(({ record }) => record.drop === acting[0]?.record.drop);
   const cover = (roof: Roof, lines = 0) => ({
+    roof,
     box: edged({ outer: roof.ring }).box,
     corners: planeCorners(roof),
     lines,
   });
+  // A cell can see a link from the other end even when its author is outside the piece.
+  const incident = new Map<Roof, number>();
   const over = lapping.map(({ record }) => {
     const source = roofs.get(record.level) as readonly Roof[];
     const roof = source[record.roof] as Roof;
     // At most one new line per pair of planes. The wall can cross these lines as well as the original edges.
     let lines = 0;
-    for (const k of record.higherWith ?? []) lines += (roof.planes?.length ?? 0) * (source[k]?.planes?.length ?? 0);
+    for (const k of record.higherWith ?? []) {
+      const peer = source[k] as Roof;
+      lines += (roof.planes?.length ?? 0) * (peer.planes?.length ?? 0);
+      incident.set(roof, (incident.get(roof) ?? 0) + 1);
+      incident.set(peer, (incident.get(peer) ?? 0) + 1);
+    }
     return cover(roof, lines);
   });
   if (ranked) {
@@ -424,16 +575,34 @@ function keepWork(lv: Level, { acting, undrawn }: Found, roofs: ReadonlyMap<numb
     ...lv.walls.flatMap((w) => [...w.footprint, ...w.body]),
     ...lv.openings.map((o): Polygon => ({ outer: o.cut })),
   ];
-  let work = 0;
+  // Indexing each link in both directions is linear in the paid list of plane pairs.
+  let work = over.length + rooms.length + over.reduce((n, c) => n + c.lines, 0);
   for (const p of pieces) {
     const { box } = edged(p);
     const at = (o: { box: Edged["box"] }): boolean =>
       o.box[0] <= box[2] && box[0] <= o.box[2] && o.box[1] <= box[3] && box[1] <= o.box[3];
+    work += over.length + rooms.length + p.outer.length;
+    if (work > MAX_KEEP_WORK) return work;
     const [mine, near] = [over.filter(at), rooms.filter(at)];
     const lines = [...mine, ...near].reduce((n, o) => n + o.corners, 0);
     const extra = mine.reduce((n, o) => n + o.lines, 0);
-    work += over.length + rooms.length + lines * mine.length * (1 + near.length);
-    if (ranked) work += (lines + extra) ** 2 * (extra + mine.length);
+    work += lines * mine.length * (1 + near.length);
+    if (ranked && mine.length) {
+      // Charge the inspection before walking the rings, even if it cannot use the grid.
+      work += lines + mine.length + near.length + mine.reduce((n, o) => n + o.roof.ring.length, 0);
+      if (work > MAX_KEEP_WORK) return work;
+      const cells = common
+        ? gridCells(
+            p,
+            mine.map((m) => m.roof),
+            near.map((r) => r.polygon),
+            lines,
+            extra,
+          )
+        : (lines + extra) ** 2;
+      const links = mine.reduce((n, o) => n + (incident.get(o.roof) ?? 0), 0);
+      work += cells * (Math.max(extra, links) + mine.length);
+    }
     if (work > MAX_KEEP_WORK) break;
   }
   return work;
@@ -448,6 +617,7 @@ function actingOn(
   written: WrittenRoofs,
   cuts: RoofCuts,
   ledger: Assumption[],
+  partly: PartlyCovered[],
 ): Found | undefined {
   const lv = levels[onto] as Level;
   // A roof can still act elsewhere on this level. Its per-roof ledger row cannot name a missed area.
@@ -506,7 +676,7 @@ function actingOn(
     const candidates: Acting[] = [];
     for (const s of polygons[j] as readonly Standing[]) {
       const least = drop + RISE_MIN_UM;
-      if (Math.max(...(s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
+      if (maxOf((s.roof.planes ?? []).flatMap((p) => p.z)) - ROOF_BUILDUP_MM * MM < least) continue;
       candidates.push({ from: j, drop, standing: s, least, shapes: new Set(), laps: [] });
     }
     if (candidates.length) {
@@ -525,7 +695,7 @@ function actingOn(
         });
       }
     }
-    if (!shape(candidates, open, cuts, unresolved, reserved)) return undefined;
+    if (!shape(candidates, open, cuts, unresolved, reserved, partly)) return undefined;
     // An overhang may shape only the undrawn floor, which is found after the rooms.
     const active = candidates.filter((a) => a.overhang || a.shapes.size);
     if (active.some((a) => !a.overhang)) groups.set(j, active);
@@ -543,9 +713,11 @@ function actingOn(
       if (!rest) return undefined;
       bare = rest;
     }
-    if (!shape(group, bare, cuts, unresolved, reserved)) return undefined;
+    if (!shape(group, bare, cuts, unresolved, reserved, partly)) return undefined;
     for (const a of group) {
-      if (a.shapes.size && (!lap(a, lv.floors, cuts) || !lap(a, undrawn, cuts))) return undefined;
+      // An overhang stands over the storey whether it shapes an area or not (card RM9.493).
+      if (!a.overhang && !a.shapes.size) continue;
+      if (!lap(a, lv.floors, cuts) || !lap(a, undrawn, cuts)) return undefined;
     }
   }
   const acting = [...groups.values()].flat();
@@ -567,6 +739,7 @@ function actingOn(
   const out: Found["acting"] = [];
   for (const a of acting) {
     if (a.overhang) continue;
+    for (const f of a.touches ?? []) if (!atBoundary(a, f, shapers.get(f) ?? [], cuts)) return undefined;
     const outlinedRooms: string[] = [];
     const outlinedAreas: number[] = [];
     for (const f of a.laps) {
@@ -584,7 +757,7 @@ function actingOn(
         level: (levels[a.from] as Level).level,
         roof: a.standing.index,
         drop: a.drop,
-        box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)],
+        box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)],
         polygon: true,
         ...(a.higherWith ? { higherWith: [...a.higherWith] } : {}),
         ...(outlinedRooms.length ? { outlinedRooms } : {}),
@@ -619,16 +792,25 @@ export function carryPolygons(
   if (!polygons.some((ps) => ps.length > 0)) return true;
   const cuts = new RoofCuts();
   const found: Found[] = [];
+  // Said only of polygons that act: past the allowance none does, and one row says that.
+  const unresolved: Assumption[] = [];
   const plain = new Map(levels.map((lv) => [lv.level, lv.roofs]));
+  /** Per storey, what polygons lie over, one or several together, and leave partly open. */
+  const partly: PartlyCovered[][] = levels.map(() => []);
   let keep = 0;
   for (const onto of levels.keys()) {
-    const on = actingOn(levels, onto, roofs, polygons, written, cuts, ledger);
+    const on = actingOn(levels, onto, roofs, polygons, written, cuts, unresolved, partly[onto]!);
     // A part of them would leave the model half cut, by an order the author does not see.
     if (!on) return false;
     keep += keepWork(levels[onto] as Level, on, plain);
     if (keep > MAX_KEEP_WORK) return false;
     found.push(on);
   }
+  pushAll(ledger, unresolved);
+  const looking = new RoofCuts();
+  // Every storey is asked, so that each one not looked at in full has its own row.
+  for (const [onto, areas] of partly.entries())
+    tellGaps(levels[onto] as Level, levels, areas, looking, cutArea, ledger);
   found.forEach(({ acting, undrawn }, onto) => {
     if (!acting.length) return;
     const lv = levels[onto] as Level;

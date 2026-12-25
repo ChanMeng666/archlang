@@ -16,6 +16,7 @@ import { measureHeadroom } from "../src/analyze/headroom.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { fmt2 } from "../src/num-format.js";
 import { headroomLayer } from "../src/overlays/headroom.js";
+import { symbolExtent, textBox } from "../src/text-layout.js";
 
 const box = "(0,0) (9000,0) (9000,7000) (0,7000)";
 const ell = "(0,0) (9000,0) (9000,3000) (4500,3000) (4500,7000) (0,7000)";
@@ -147,7 +148,16 @@ describe("a lower hip and a gable over the same attic", () => {
       );
     const edge = ridges("edges eave verge eave verge");
     expect(edge[0]).toEqual([]);
-    expect(edge[1]).toEqual([{ t: "line", a: { x: 0, y: 3500 }, b: { x: 9000, y: 3500 } }]);
+    // No wall is drawn upstairs, so it runs the whole room, x 0 to 9000, but for the area.
+    const area = compile(attic("edges eave verge eave verge")).pages![1]!.scene.nodes.find(
+      (n) => n.prim.t === "text" && n.prim.value === "63.0 m²",
+    )!.prim;
+    if (area.t !== "text") throw new Error(area.t);
+    const { minX, maxX } = textBox(area, symbolExtent(area).w).box;
+    expect(edge[1]).toEqual([
+      { t: "line", a: { x: 0, y: 3500 }, b: { x: minX, y: 3500 } },
+      { t: "line", a: { x: maxX, y: 3500 }, b: { x: 9000, y: 3500 } },
+    ]);
     expect(edge[1]).toEqual(ridges("ridge x")[1]);
   });
 });
@@ -176,7 +186,28 @@ describe("overhang edges", () => {
         lines: [line(1000, 200, 800, 8800), line(2000, 3200, 2800, 5800)],
       });
       const nodes = compile(s, { overlays: ["headroom"] }).scene!.nodes;
-      expect(nodes.filter((n) => n.layerName === "A-CLNG-HGHT" && n.prim.t === "line")).toHaveLength(2);
+      const drawn = nodes.flatMap(({ layerName, prim }) =>
+        layerName === "A-CLNG-HGHT" && prim.t === "line" ? [[prim.a.x, prim.a.y, prim.b.x, prim.b.y]] : [],
+      );
+      // The 1.00 m line is one stroke. The 2.00 m line runs through the room's area figure and is broken there and
+      // nowhere else (RM9.201): the two pieces and the figure's width are the whole line, end to end.
+      const across = nodes.flatMap(({ prim }) => {
+        if (prim.t !== "text") return [];
+        const { box: ink } = textBox(prim, symbolExtent(prim).w);
+        const crossed = [800, 2800].some((y) => ink.minY < y && y < ink.maxY);
+        return crossed ? [{ value: prim.value, from: ink.minX, to: ink.maxX }] : [];
+      });
+      expect(across.map((t) => t.value)).toEqual(["32.8 m²"]);
+      const { from, to } = across[0]!;
+      expect(from).toBeGreaterThan(3200);
+      expect(to).toBeLessThan(5800);
+      const whole = [
+        [200, 800, 8800, 800],
+        [3200, 2800, from, 2800],
+        [to, 2800, 5800, 2800],
+      ];
+      expect(drawn).toHaveLength(whole.length);
+      for (const [i, v] of whole.flat().entries()) expect(drawn.flat()[i]).toBeCloseTo(v, 6);
     }
     const gap = src.replace("  roof", "  void at (5000,600) size 400x400\n  roof");
     expect(facts(gap)[0].rooms[0]!.lines).toEqual([

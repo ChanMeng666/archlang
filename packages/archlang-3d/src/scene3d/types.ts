@@ -134,7 +134,7 @@ export interface Opening {
   kind: "door" | "window" | "opening";
   doorKind?: DoorKind;
   /** The landing the door stands on. For a door continued in the next wall, top is the combined
-   * wall top above this floor. slab means the landing is covered there and the slab stays whole. */
+   * wall top above this floor. slab means the slab obstructs the landing or the far side of the door. */
   on?: { stair: string; landing: number; top?: Um; slab?: true };
   /** The host wall's id. */
   host: string;
@@ -201,7 +201,7 @@ export type Side = "top" | "bottom" | "left" | "right";
 /**
  * One straight flight of a stair, as the core resolves it: its rectangle, the edge a person
  * CLIMBING it starts from (`foot`, the same on every storey whatever `dir` that storey draws), and
- * the tread divisions the plan draws on it (the core's `treadCount` of its run).
+ * the tread divisions the plan draws on it (the core's `treadCount` of its run, or of the `risers` it writes).
  */
 export interface StairFlight {
   at: Pt;
@@ -458,6 +458,14 @@ export interface Level {
   slab?: Um;
   /** The outer rings of the storey's joined wall solid: the building's wall footprint. */
   footprint: Ring3[];
+  /**
+   * The same outline without the walls that run round no room (`freeWalls`, card RM9.557): what the storey's slab is
+   * laid by where its outdoor ground is not its floor. Only on a storey that has such a wall and is at a
+   * ground off that floor or at the terrain.
+   */
+  house?: Ring3[];
+  /** Interior samples of wall arcs, for cuts at a non-default chord tolerance under another storey, of a surface outdoors or beside a roof. */
+  wallArcPoints?: Pt[];
   floors: Floor[];
   walls: Wall[];
   /**

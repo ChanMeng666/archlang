@@ -4,7 +4,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { assertIgnored } from "../scripts/gen-generated-artifacts.js";
 import { GENERATORS } from "../scripts/generators.js";
+import { GENERATED_BLOCK, ignorePatterns, missingIgnoreLines, patternToRegExp } from "../scripts/ignore-file.js";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -15,70 +17,7 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_ELSEWHERE: Readonly<Record<string, string>> = {
   "package-lock.json": "written by npm",
   "docs/showcase.json": "written by `npm run sync:showcase` from an archlang-showcase checkout",
-  "examples/clinic.svg": "a committed SVG no generator writes (scripts/gen-example-svgs.ts header)",
 };
-
-interface Pattern {
-  line: string;
-  block: string;
-  re: RegExp;
-}
-
-/** The `.ignore` patterns (every line that is neither blank nor a comment), with the `# ` heading above each. */
-function ignorePatterns(): Pattern[] {
-  const out: Pattern[] = [];
-  let block = "";
-  let lastWasComment = false;
-  for (const raw of readFileSync(join(repo, ".ignore"), "utf8").split(/\r?\n/)) {
-    const l = raw.trim();
-    if (l === "") {
-      lastWasComment = false;
-      continue;
-    }
-    if (l.startsWith("#")) {
-      if (!lastWasComment) block = l;
-      lastWasComment = true;
-      continue;
-    }
-    lastWasComment = false;
-    out.push({ line: l, block, re: patternToRegExp(l) });
-  }
-  return out;
-}
-
-/**
- * One `.ignore` line → a RegExp over repo-relative paths, in the gitignore subset the file uses: a
- * trailing `/` names a directory (it matches every path under it), a leading `/` or one in the middle
- * anchors the line at the root (`/README.md` hides the root README only), a line with no other `/`
- * matches at any depth (`CHANGELOG.md` hides every changelog), `**` spans segments, `*` stays in one.
- */
-function patternToRegExp(line: string): RegExp {
-  const dirOnly = line.endsWith("/");
-  const body = line.replace(/^\//, "").replace(/\/$/, "");
-  const anchored = line.startsWith("/") || body.includes("/");
-  let out = "";
-  for (let i = 0; i < body.length; i++) {
-    const c = body.charAt(i);
-    if (c === "*" && body.charAt(i + 1) === "*") {
-      i++;
-      if (body.charAt(i + 1) === "/") {
-        i++;
-        out += "(?:[^/]+/)*";
-      } else {
-        out += ".*";
-      }
-    } else if (c === "*") {
-      out += "[^/]*";
-    } else if (c === "?") {
-      out += "[^/]";
-    } else {
-      out += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-    }
-  }
-  const prefix = anchored ? "^" : "^(?:[^/]+/)*";
-  const suffix = dirOnly ? "/.+$" : "(?:/.+)?$";
-  return new RegExp(prefix + out + suffix);
-}
 
 /** The directory a pattern cannot reach outside of: its segments before the first wildcard. */
 function literalBase(line: string): string {
@@ -116,8 +55,9 @@ const WHOLE = GENERATORS.flatMap((g) => g.artifacts.filter((a) => !isPartial(g, 
 const PARTIAL = GENERATORS.flatMap((g) => g.artifacts.filter((a) => isPartial(g, a)));
 
 describe(".ignore", () => {
-  const patterns = ignorePatterns();
-  const generatedBlock = patterns.filter((p) => p.block.startsWith("# Generated artifacts"));
+  const text = readFileSync(join(repo, ".ignore"), "utf8");
+  const patterns = ignorePatterns(text);
+  const generatedBlock = patterns.filter((p) => p.block.startsWith(GENERATED_BLOCK));
 
   it("uses only the pattern subset this test reads (no negation), and has a Generated artifacts block", () => {
     expect(patterns.filter((p) => p.line.startsWith("!")).map((p) => p.line)).toEqual([]);
@@ -125,8 +65,18 @@ describe(".ignore", () => {
   });
 
   it("hides every whole-file GENERATORS artifact", () => {
-    const missing = WHOLE.filter((a) => !patterns.some((p) => p.re.test(a)));
-    expect(missing, "add these to the Generated artifacts block of .ignore").toEqual([]);
+    const missing = missingIgnoreLines(text, WHOLE);
+    expect(missing, `add to the "${GENERATED_BLOCK}" block of .ignore:\n${missing.join("\n")}`).toEqual([]);
+  });
+
+  it("gives the exact line a new generated file needs, and gen:generated-artifacts stops with it", () => {
+    const lines = missingIgnoreLines(text, ["docs/agents/new-map.md", "NEW.json", "integrations/new.md"]);
+    expect(lines).toEqual(["docs/agents/new-map.md", "/NEW.json"]);
+    // Pasted, they hide the files and nothing is missing.
+    expect(missingIgnoreLines(`${text}\n${lines.join("\n")}\n`, ["docs/agents/new-map.md", "NEW.json"])).toEqual([]);
+    const without = text.replace(/^test\/INDEX\.md\r?\n/m, "");
+    expect(() => assertIgnored(without)).toThrow(/block of \.ignore[^\n]*:\n {2}test\/INDEX\.md$/);
+    expect(() => assertIgnored(text)).not.toThrow();
   });
 
   it("keeps searchable every partial GENERATORS artifact (its hand-written part)", () => {

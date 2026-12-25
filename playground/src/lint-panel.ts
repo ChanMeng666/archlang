@@ -5,12 +5,14 @@
  *
  * Some lint rules carry a machine-applicable fix of their own (e.g. `W_ALIAS_MATCH`
  * → add the `uses` the label only implied). Those get the same "Apply fix" button the
- * compile diagnostics get, driven by the same `rankFixes`/`applyFixes` the `arch fix`
+ * compile diagnostics get, driven by the same `applicableFix`/`applyFixes` the `arch fix`
  * CLI uses — a lint warning with a real fix should not be read-only just because it
  * happens to render in a different panel.
  */
 import { escapeHtml } from "./escape.js";
-import { rankFixes, type Diagnostic } from "archlang";
+import { proseHtml, prosePlain } from "./prose.js";
+import type { Diagnostic } from "archlang";
+import { applicableFix } from "./diagnostics-panel.js";
 
 /**
  * Renders the rows and returns them in display order — `data-i` indexes into this.
@@ -57,13 +59,13 @@ export function renderLint(
     lintDiags
       .map((d, i) => {
         // Multiple fixes on one diagnostic are mutually-exclusive ALTERNATIVES — offer the
-        // best-ranked one, which is the one `arch fix` would take.
-        const best = d.fixes?.length ? rankFixes(d.fixes)[0] : undefined;
+        // best-ranked one, which is the one `arch fix` would take, and only when it would apply it.
+        const best = applicableFix(d);
         const apply = best
-          ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(best.title)}">Apply fix</button>`
+          ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
           : "";
-        const hint = d.hints?.length ? `<span class="hint">${escapeHtml(d.hints[0])}</span>` : "";
-        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${escapeHtml(d.message)}${hint}${apply}</div>`;
+        const hint = d.hints?.length ? `<span class="hint">${proseHtml(d.hints[0]!)}</span>` : "";
+        return `<div class="lintrow" data-i="${i}"><code>${d.code}</code> ${proseHtml(d.message)}${hint}${apply}</div>`;
       })
       .join("");
   return lintDiags;

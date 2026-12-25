@@ -80,11 +80,12 @@ const object =
     }
   };
 
-/** A flight's tread divisions: a whole number, at least 1 (the core draws at least 2). */
 /** A level's `slab` (card RM6.1b): integer micrometres, at least 1 (a written slab is never 0). */
 const slabUm: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1 (micrometres)");
 };
+/** A flight's tread divisions: a whole number, at least 1 (the core draws at least 2 on a flight that writes no
+ *  `risers`, and 1 where it writes `risers 2`). */
 const treadCount: Check = (v, p, out) => {
   if (!Number.isInteger(v) || (v as number) < 1) fail(out, p, "must be an integer of at least 1");
 };
@@ -237,6 +238,8 @@ const level = object(
   {
     name: string,
     slab: slabUm,
+    house: array(ring),
+    wallArcPoints: array(pt, 1),
     demolished: array(wall),
     roofWindows: array(object({ id, roof: id, plane: index, footprint: array(pt, 4, 4) }), 1),
     voidRails: array(object({ id, source, ring, edges: array(integer, 1) })),
@@ -301,11 +304,13 @@ function references(v: Obj, out: ValidationIssue[]): void {
     if (!isObj(lv)) return;
     const ids = (k: string): string[] =>
       (Array.isArray(lv[k]) ? (lv[k] as unknown[]) : []).map((e) => (isObj(e) ? String(e.id) : ""));
+    const stairs = new Map<string, number>();
     for (const k of [...Object.keys(LEVEL_COLLECTIONS), "demolished", "voidRails", "roofWindows"]) {
       const seen = new Set<string>();
       ids(k).forEach((x, i) => {
         if (seen.has(x)) fail(out, `/levels/${li}/${k}/${i}/id`, `duplicates id "${x}" in ${k}`);
         seen.add(x);
+        if (k === "stairs") stairs.set(x, i);
       });
     }
     const walls = new Set(ids("walls"));
@@ -324,6 +329,18 @@ function references(v: Obj, out: ValidationIssue[]): void {
       if (isObj(o) && !walls.has(String(o.host))) {
         fail(out, `/levels/${li}/openings/${i}/host`, `names no wall of this level ("${String(o.host)}")`);
       }
+      if (!isObj(o) || !isObj(o.on)) return;
+      const path = `/levels/${li}/openings/${i}/on`;
+      if (o.kind !== "door") fail(out, path, "only a door can stand on a stair landing");
+      const index = stairs.get(String(o.on.stair));
+      const stair = index === undefined || !Array.isArray(lv.stairs) ? undefined : lv.stairs[index];
+      if (!isObj(stair) || stair.dir !== "up") {
+        fail(out, `${path}/stair`, "names no stair climbing from this level");
+        return;
+      }
+      const n = o.on.landing;
+      const landing = typeof n === "number" && Array.isArray(stair.landings) ? stair.landings[n - 1] : undefined;
+      if (!isObj(landing) || landing.winders) fail(out, `${path}/landing`, "names no level landing of this stair");
     });
     (Array.isArray(lv.demolished) ? lv.demolished : []).forEach((w, i) => {
       if (isObj(w) && Array.isArray(w.cuts) && w.cuts.length > 0)

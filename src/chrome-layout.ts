@@ -34,7 +34,7 @@ import { inkWidth, textWidth } from "./text-metrics.js";
 export const GAP_F = 0.05;
 const SCALEBAR_HGT_F = 0.014;
 const SCALEBAR_FS_F = 0.02;
-const SCALEBAR_LABEL_F = 1.6;
+export const SCALEBAR_LABEL_F = 1.6;
 const SCALEBAR_TARGET_F = 0.3;
 const TITLE_W_F = 0.34;
 const TITLE_ROW_F = 0.046;
@@ -51,28 +51,6 @@ const TITLE_FS_F = 0.019;
 export function titleBlockMetrics(refDim: number): { w: number; rowH: number; fs: number; pad: number } {
   const w = refDim * TITLE_W_F;
   return { w, rowH: refDim * TITLE_ROW_F, fs: refDim * TITLE_FS_F, pad: w * 0.05 };
-}
-
-/**
- * Does a title-block VALUE fit its row, as `W_TITLE_OVERFLOW` judges it: the shared width
- * estimate ({@link textWidth}) at the value's size, against the row between the two side pads.
- * Both scale with the drawing, so it is read at a reference dimension of 1 and holds on every
- * sheet. The rule asks this, and so does `finish` before it writes a title (`src/finish.ts`), so
- * the two can never disagree about how long a value may be.
- */
-export function titleValueFits(value: string): boolean {
-  const { w, fs, pad } = titleBlockMetrics(1);
-  return !(textWidth(value, fs) > w - 2 * pad);
-}
-
-/**
- * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
- * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
- * `0.8 * fs`, against the row between the two side pads.
- */
-export function titleRowFits(caption: string, value: string): boolean {
-  const { w, fs, pad } = titleBlockMetrics(1);
-  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
 }
 
 /** Standard scale-bar lengths (mm); the bar shows the largest that fits the target. */
@@ -111,7 +89,7 @@ const UNMEASURED_EM = 1;
  * Does a title row set its caption above its value (card SR7.74d)? Side by side, the caption stands
  * at the left pad and the value ends at the right pad; when the two, at the widths they can draw,
  * are wider than the row between the pads, the value starts left of the caption's end and prints
- * over it. The widths are {@link titleRowFits}' (the faces' advances, the caption at `0.8 * fs`),
+ * over it. The widths are `titleRowFits`' (`src/title-fit.ts`: the faces' advances, the caption at `0.8 * fs`),
  * except that a character neither table holds is priced at {@link UNMEASURED_EM}, so the test
  * over-measures such a row rather than under-measure it. The row is then stacked, and the two never
  * meet whatever their widths: the caption's centre line and the value's are apart by more than half
@@ -119,17 +97,17 @@ const UNMEASURED_EM = 1;
  * characters draws no wider than that price: always in ASCII, Latin-1 and CJK, and in Roboto for all
  * but the 48 characters {@link UNMEASURED_EM} names.
  *
- * Not a row that `W_TITLE_OVERFLOW` reports as printing over its caption: an authored value longer
- * than its row holds ({@link titleValueFits}), or a value beside a caption `sheet text` writes that the
- * two do not fit together. Such a row is longer than the block accepts; it keeps its place, and the
- * warning says what it prints over. `english` is the row's English caption and `authored` whether
+ * Not an authored value past the row by its count of characters ({@link textWidth}, about 25 of any
+ * script), nor a value beside a caption `sheet text` writes that the two do not fit together. Such a row
+ * keeps its place and `W_TITLE_OVERFLOW` says that it prints over its caption. A CJK value of 17 to 25
+ * characters is wider than its row too (`titleValueFits`) and reported, but stacked: it runs past
+ * the row's edge and leaves its caption readable. `english` is the row's English caption and `authored` whether
  * the author wrote the value (every row but the stamped scale and storey). Both widths scale with the
  * drawing, so the test holds on every sheet and at every scale.
  */
 export function titleRowStacks(row: TitleRow, english: string, authored: boolean): boolean {
-  if (authored && !titleValueFits(row.v)) return false;
-  if (row.k !== english) return false;
   const { w, fs, pad } = titleBlockMetrics(1);
+  if (row.k !== english || (authored && textWidth(row.v, fs) > w - 2 * pad)) return false;
   return inkWidth(row.k, fs * 0.8, UNMEASURED_EM) + inkWidth(row.v, fs, UNMEASURED_EM) > w - 2 * pad;
 }
 
@@ -456,17 +434,6 @@ export function layoutChrome(input: ChromeInput): ChromeLayout {
     left: Math.max(baseMargin, reach.left + gap),
   };
   return { margin, scaleBar, titleBlock, ...(tables ? { tables } : {}) };
-}
-
-/**
- * The bottom of the scale bar and title block band as `chrome` lays it out (beside the drawing, or
- * re-anchored to a sheet's corners): where {@link layoutChrome} starts the table row below it. Read by
- * the opt-in WoFlV table (`src/overlays/woflv-table.ts`) on a page that has no table row of its own.
- */
-export function chromeBandBottom(chrome: ChromeLayout): number {
-  const s = chrome.scaleBar;
-  const scaleBottom = s.hidden ? s.y0 : s.y0 + s.hgt + s.fs * SCALEBAR_LABEL_F;
-  return Math.max(scaleBottom, chrome.titleBlock ? chrome.titleBlock.y0 + chrome.titleBlock.h : s.y0);
 }
 
 /**

@@ -9,6 +9,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT } from "../../src/cli/io.js";
+import { sha256Hex as sha256 } from "../../src/cli/source-hash.js";
 
 export type Run = (args: string[]) => Promise<{ status: number | null; stdout: string; stderr: string }>;
 
@@ -25,6 +26,10 @@ export interface Case {
   skip?: string;
 }
 
+const BAD_PLAN = 'plan "B" { units mm room at (0,0) size 4000x3000 label "R" @ }\n';
+/** A room `edit` can widen: it takes a written id and the file's hash, which no example is pinned for. */
+const EDIT_PLAN = 'plan "A" {\n  room id=a at (0,0) size 3000x3000\n}\n';
+const EDIT = ["--room", "a", "--set", "size.w=3200", "--old", "3000"];
 const STUDIO = "examples/studio.arch";
 const OP3D = "test/fixtures/openplan3d/two-room-web-project.json";
 
@@ -128,6 +133,14 @@ export const CASES: Record<string, Case> = {
       note: "a plan with errors is refused, never an all-clear (RM9.179, as the MCP reroll)",
     },
   },
+  edit: {
+    ok: (d) => ["edit", join(d, "edit.arch"), ...EDIT, "--expected-hash", sha256(EDIT_PLAN), "--json"],
+    user: {
+      argv: (d) => ["edit", join(d, "bad.arch"), ...EDIT, "--expected-hash", sha256(BAD_PLAN), "--json"],
+      exit: EXIT.USER,
+      note: "a plan that does not parse is refused with its diagnostics and no new source",
+    },
+  },
   impact: {
     ok: () => ["impact", STUDIO, "--against", STUDIO, "--json"],
     user: {
@@ -164,7 +177,15 @@ export const CASES: Record<string, Case> = {
   new: {
     ok: () => ["new", "--json"],
     user: {
-      none: "writes a fixed starter; its only failure is an IO error (exit 1) on an existing --out, covered in test/cli-flag-matrix.test.ts",
+      argv: () => ["new", "--template", "remodle", "--json"],
+      exit: EXIT.USAGE,
+      note: "an unknown template name prints an envelope; the other refused names are in test/cli-new-template.test.ts",
+    },
+  },
+  doctor: {
+    ok: () => ["doctor", "--json"],
+    user: {
+      none: "reads no plan; a failing check is the machine's fault (exit 1), covered in test/cli-doctor.test.ts",
     },
   },
   explain: {
@@ -184,7 +205,8 @@ export const CASES: Record<string, Case> = {
 /** Write the scratch inputs the cases name into `d`. */
 export function setup(d: string): void {
   mkdirSync(d, { recursive: true });
-  writeFileSync(join(d, "bad.arch"), 'plan "B" { units mm room at (0,0) size 4000x3000 label "R" @ }\n');
+  writeFileSync(join(d, "bad.arch"), BAD_PLAN);
+  writeFileSync(join(d, "edit.arch"), EDIT_PLAN);
   writeFileSync(join(d, "bad.json"), "{ nope");
   writeFileSync(join(d, "empty.arch"), 'plan "Empty" {}');
   const block = (src: string): string => `# T\n\n\`\`\`arch\n${src}\n\`\`\`\n`;

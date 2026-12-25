@@ -13,7 +13,7 @@ stated. They do not decide whether a building is good, and no profile makes that
 
 How to read the output: each JSON block is the command's `--json` output reduced to the fields
 shown. A diagnostic keeps its `code`, `message` and position (`line`, `col`); the full output also
-carries the byte `span`, a `fix` text, `hints` and a `coverage` block naming the rule families that
+carries the `span`, a `fix` text, `hints` and a `coverage` block naming the rule families that
 ran or were skipped. A family that ran in part is kept, as `coverage_partial`. For `impact`, `ok` is
 the full output's top-level `ok`, `keeps_broke` is its `keeps.broke`, and `lock` keeps its
 `violations` with the code, id, kind, change and message. Run the command on the plan to read all
@@ -60,8 +60,8 @@ archlang lint plan.arch --json
 ```
 
 The bedroom door needs 800 mm of clear radius to swing and the bed stands 700 mm from the hinge, so
-the swing check reads the leaf as reaching it. The fixes it offers are to hang the leaf on the other
-jamb, open it the other way, or move the bed.
+the swing check reads the leaf as reaching it. The hints offer to open it the other
+way, make it a pocket door, or move the bed: hung on the other jamb, the leaf would still hit it.
 The code is [`W_SWING_OBSTRUCTED`](error-codes.md#w_swing_obstructed).
 
 ## A misplaced partition and an overlong opening

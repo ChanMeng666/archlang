@@ -468,6 +468,16 @@ const AGREEMENT: [string, string][] = [
   ["room circle + uses", P(`  room id=r2 circle at (9000,0) radius 1000 uses living`)],
   ["room uses before label", P(`  room id=r2 at (6000,0) size 1000x1000 uses living label "x"`)],
   ["room size last", P(`  room id=r2 at (6000,0) floor tile label "x" uses living size 1000x1000`)],
+  // A rectangle by its clear size (ADR 0039): `clear` stands where `size` does.
+  ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
+  ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],
+  ["room clear + faces", P(`  room id=r2 right-of r1 clear 1000x1000 faces left partition faces top exterior`)],
+  ["room faces before clear", P(`  room id=r2 at (6000,0) faces left exterior clear 1000x1000`)],
+  ["room clear after label", P(`  room id=r2 at (6000,0) label "x" uses living clear 1000x1000`)],
+  ["room clear, no value", P(`  room id=r2 at (6000,0) clear label "x"`)],
+  ["room faces, not an edge", P(`  room id=r2 at (6000,0) clear 1000x1000 faces middle partition`)],
+  ["room faces, not a class", P(`  room id=r2 at (6000,0) clear 1000x1000 faces left thick`)],
+  ["room polygon + clear expression", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) clear 500 + 500 x 1000`)],
   ["room no size", P(`  room id=r2 at (6000,0) label "x" uses living`)],
   ["room polygon then size", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) size 1000x1000`)],
   ["room label twice", P(`  room id=r2 at (6000,0) size 1000x1000 label "x" label "y"`)],
@@ -611,6 +621,24 @@ const AGREEMENT: [string, string][] = [
   ["roof polygon, two points", P(`  roof polygon (0,0) (9000,0)`)],
   ["roof overhang then polygon", P(`  roof overhang 600 polygon (0,0) (1,0) (0,1)`)],
   ["roof bare", P(`  roof`)],
+  // —— roof_window: one clause order, `roof` then `status` last ————————————
+  ["roof_window", P(`  roof_window at (2000,1200) width 780 length 1180`)],
+  ["roof_window, every clause", P(`  roof_window id=rw at (2000,1200) width 780 length 1180 roof roof_1 status new`)],
+  ["roof_window, expressions", P(`  let w = 780\n  roof_window at (w * 2,1200) width w length w + 400`)],
+  ["roof_window, no length", P(`  roof_window at (2000,1200) width 780`)],
+  ["roof_window, length first", P(`  roof_window at (2000,1200) length 1180 width 780`)],
+  ["roof_window, status before roof", P(`  roof_window at (2000,1200) width 780 length 1180 status new roof roof_1`)],
+  ["roof_window, no at", P(`  roof_window id=rw width 780 length 1180`)],
+  ["roof_window, unknown status", P(`  roof_window at (2000,1200) width 780 length 1180 status old`)],
+  ["roof_window, roof on the next line", P(`  roof_window at (0,0) width 780 length 1180\n  roof roof_1`)],
+  ["roof_window, status on the next line", P(`  roof_window at (0,0) width 780 length 1180\n  status new`)],
+  [
+    "roof_window, status on the line after the id",
+    P(`  roof_window at (0,0) width 780 length 1180 roof r\n  status new`),
+  ],
+  ["roof_window, the id on the next line", P(`  roof_window at (0,0) width 780 length 1180 roof\n  roof_1 status new`)],
+  ["roof_window, a statement's word as the id", P(`  roof_window at (0,0) width 780 length 1180 roof overhang`)],
+  ["roof_window, then a roof statement", P(`  roof_window at (0,0) width 780 length 1180\n  roof overhang 600`)],
   // —— void ————————————————————————————————————————————————
   ["void", P(`  void at (1000,1000) size 2000x2000`)],
   ["void with id=", P(`  void id=well at (1000,1000) size 2000x2000`)],
@@ -704,6 +732,11 @@ const AGREEMENT: [string, string][] = [
  * compiler itself flags is the grammar doing its job, not a hole in it.
  */
 const NARROWER: [string, string, string][] = [
+  // A room is written by its centreline size or by its clear size: each of these parses and is
+  // always `E_ROOM_CLEAR`.
+  ["room size + clear", P(`  room id=r2 at (6000,0) size 1000x1000 clear 900x900`), "E_ROOM_CLEAR"],
+  ["room size + faces", P(`  room id=r2 at (6000,0) size 1000x1000 faces left exterior`), "E_ROOM_CLEAR"],
+  ["room polygon + clear", P(`  room id=r2 polygon (6000,0) (7000,0) (7000,1000) clear 1000x1000`), "E_ROOM_CLEAR"],
   // A ring has no named side to lead steps off.
   [
     "outdoor polygon + steps",

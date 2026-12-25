@@ -1,6 +1,6 @@
 {
   "name": "@chanmeng666/archlang-3d",
-  "version": "0.13.0",
+  "version": "0.16.0",
   "description": "3D preview of an ArchLang floor plan: a separate package that reads the same .arch source and is checked against the plan: every 3D element comes from the plan's elements, and every solid is closed.",
   "keywords": [
     "archlang",
@@ -61,7 +61,7 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "node ../../scripts/dist-fresh.mjs && tsc --noEmit",
     "e2e": "tsx scripts/e2e.ts",
     "archlang3d": "tsx src/cli/main.ts",
     "notices": "tsx scripts/licence-gate.ts --write",
@@ -70,7 +70,7 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "@chanmeng666/archlang": "^1.61.0",
+    "@chanmeng666/archlang": "^1.76.0",
     "playwright-core": ">=1.40.0"
   },
   "peerDependenciesMeta": {

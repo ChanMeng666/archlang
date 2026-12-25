@@ -63,6 +63,9 @@ export type LintSkipReason =
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
   | "no-entrance"
+  /** A person arrives on the storey by stairs, lifts or escalators alone, and none of them has floor in
+   *  front of the side it is stepped off on (a lift: on any side, `src/lift-sides.ts`), so no walk starts (RM9.532). */
+  | "arrival-no-floor"
   /** Reserved: an intent brief is needed (PS4.4). No caller yet. */
   | "no-brief"
   /** Rooms must be grouped into declared dwellings (PS2.14) for the rule to judge: filed by the
@@ -87,7 +90,9 @@ export type LintSkipReason =
    *  rules' counted budget measures (`src/analyze/wall-faces.ts`, charged before the work), or
    *  its rooms meet in more pairs than `W_BOUNDARY_NO_WALL`'s step budget compares (cap
    *  `room-pairs`), or its walls, openings and furniture cost most of that budget to index and query
-   *  (cap `wall-index`). */
+   *  (cap `wall-index`). With the cap `point-tests` it is also filed where what stands near was too much to
+   *  read: the wall ends `W_WALL_END_SHORT` had not reached and the regions `W_FLOOR_UNASSIGNED` had not are
+   *  not judged, and `W_EXTERIOR_RING_OPEN` judges nothing on the storey when an end of its shell is one of them. */
   | "enclosure-budget"
   /** An exterior wall has a free end on the storey, so a partition could belong to its open shell. */
   | "open-exterior-run"
@@ -97,7 +102,8 @@ export type LintSkipReason =
    *  candidate, or an upper storey), so a route is judged from every exterior door. */
   | "no-main-entrance"
   /** The lint run spent its count of quoted fixture sets to re-lint (`MAX_HINT_VERIFICATIONS`,
-   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). */
+   *  `src/lint/defining.ts`), so a later room's hint quotes none (PS2.17). For a door or opening,
+   *  the search for a checked position along its wall ran out of steps. */
   | "hint-budget"
   /** The plan reads as a building people do not live in (`dwellingReading`,
    *  `src/analyze/dwelling.ts`: a café or clinic label; or, with no bedroom or living room, an
@@ -158,15 +164,15 @@ export type LintSkipReason =
    *  report stands. */
   | "chain-line-budget"
   /** Some of an opening's width stands under no declared roof or ceiling plane, on a storey that
-   *  declares some, so its written head is compared over the rest only (`opening-head-slope`). */
+   *  declares some or onto which a lower storey's roof is carried, so its written head is compared over the rest only (`opening-head-slope`). */
   | "no-roof-plane"
   /** Two roofs stand over one opening and do not agree, or it leads into a wing, or stands in a wing's
    *  own wall, whose junction with the roof is not declared, so the plane over it is not known (`opening-head-slope`). */
   | "roof-junction"
   /** An opening on a curved wall, whose span the roof planes are not read along (`opening-head-slope`). */
   | "curved-opening-host"
-  /** Comparing the storey's opening heads with its roof planes passed the step budget: the openings
-   *  not yet compared are not judged (`opening-head-slope`). */
+  /** Comparing the storey's opening heads with the roof planes over them, its own or a lower storey's,
+   *  passed the step budget: the openings not yet compared are not judged (`opening-head-slope`). */
   | "slope-budget"
   /** A round room, or one with a curved edge, under a roof carried up from a storey below that meets the
    *  floor there: how far the room runs past that line is not measured (`room-past-roof`). */
@@ -182,6 +188,8 @@ export type LintSkipReason =
    *  roof over it (outside the roof's ring, by another roof's eaves or under another roof), so the clear
    *  height over it is not measured (`stair-under-roof`). */
   | "stair-roof-unclear"
+  /** More work on the storey's doors, voids and stairs than `door-onto-void` allows. */
+  | "door-void-budget"
   /** A stair arrives under a roof with no planes (an eaves outline), of its storey or one between, that keeps the
    *  roof of a storey below from it, so the clear height over it is not measured (`stair-under-roof`); the
    *  reason `describe --facts headroom` gives a room there. */
@@ -191,8 +199,8 @@ export type LintSkipReason =
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
    *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
   | "curved-front-wall"
-  /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front or a
-   *  declared `clear` zone to (RM9.377). */
+  /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
+   *  declared `clear` zone (RM9.377), a WC's side, a door's swing or a walk to (RM9.469). */
   | "unsized-column"
   /** Reading the columns and walls in front of the storey's fixtures passed the step budget: a declared
    *  `clear` zone or a front not yet read is measured to no column, and an appliance is reported as if
@@ -201,6 +209,12 @@ export type LintSkipReason =
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
    *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
+  /** Reading which rooms the storey's demolished walls leave joined passed the step budget
+   *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
+  | "open-run-budget"
+  /** The passages demolished walls leave open, or the key routes past them, take too many cells to search for a
+   *  way around (`src/analyze/open-run-widths.ts`; RM9.543): a walk there is judged at the passage's width. */
+  | "way-around-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -210,7 +224,17 @@ export type LintSkipReason =
    *  (`swing-over-stair`, `stair-side-entry`; RM9.480). Or its leaf meets, in plan, that of a door which
    *  stands at another level, or one parks across the other's doorway: the two may share part of their
    *  height, which is not worked out either (`swing-obstructed`, `leaf-across-doorway`). */
-  | "landing-door";
+  | "landing-door"
+  /** Reading where the storey's columns stand, clear of its walls, passed the step budget: a door's leaf
+   *  not yet read is compared with no column (`swing-obstructed`; RM9.469). */
+  | "column-budget"
+  /** An opening that writes a `head` stands under, or in a room under, a roof with planes of a storey below that is not read up to
+   *  it: hips on a wall ring, a `roof polygon`, a storey with no written `height` between, or a roof outline with no
+   *  planes that keeps it from the room. Its head is not compared with that roof (`opening-head-slope`; RM9.290). */
+  | "roof-not-carried"
+  /** A stair arrives over the roof of a storey below with a storey between that writes no `height`, so how far
+   *  that roof stands above the floor is not known (`stair-under-roof`); `roof-not-carried` in the `stairs` fact. */
+  | "stair-roof-height";
 
 /** What each family checks, as the human coverage line names it. */
 export const FAMILY_NOUN: Readonly<Record<LintFamily, string>> = {
@@ -241,6 +265,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
+  "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",
   "block-stair": "a stair drawn as flights and landings is read in part",
   "no-brief": "no brief is given",
   "no-dwelling": "no dwelling is declared",
@@ -281,7 +306,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "overlapping-roofs": "two roofs of a storey below stand over the same floor of a room, so its ceiling is not known",
   "roof-line-budget": "too much roof, room and wall geometry to read the roof of the storeys below against this floor",
   "stair-roof-unclear":
-    "a stair arrives where two roofs of the storeys below, or the edge of one, stand over it, so the headroom over it is not measured",
+    "a stair arrives where two roofs, of its storey or of one below, or the edge of one, stand over it, so the headroom over it is not measured",
+  "door-void-budget": "too many doors, voids and stairs to compare on this storey",
   "roof-outline":
     "a stair arrives under a roof outline with no planes, which keeps the roof of the storeys below from it, so the headroom over it is not measured",
   "roof-conflict-budget": "too many roof faces or pairs to compare on this storey",
@@ -289,11 +315,20 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "unsized-column": "a column drawn by a plugin has no size to measure to",
   "front-budget": "too many fixtures, columns and walls on the storey to read what stands in front of each",
   "furniture-budget":
-    "too many pieces of furniture on the storey to compare each with the others and the walls, so those not yet reached are not judged",
+    "too much furniture, or too many walls and doors round it, to compare it all on this storey, so the pieces not yet reached are not judged, or a reach-in closet is judged as a room to walk into",
   "plan-budget":
     "the plan's storeys together take more steps to check than one run may, so what was not yet read there is not judged",
   "landing-door":
     "a door on a stair landing is not compared with the storey's other stairs or with a door at another level",
+  "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
+  "roof-not-carried":
+    "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
+  "stair-roof-height":
+    "a stair arrives over the roof of a storey below, and a storey between writes no height, so the headroom over the stair is not measured",
+  "open-run-budget":
+    "too many demolished walls on the storey to read which rooms they leave joined, so how a room is reached is not judged",
+  "way-around-budget":
+    "the passages demolished walls leave open are too many or too long to look for a wider way around, so a walk is judged at the width of the doors and passages on it",
 };
 
 /**
@@ -334,6 +369,8 @@ export interface SkipNote {
   level?: number;
   /** For an `enclosure-budget` skip, the cap that tripped. */
   cap?: EnclosureBudgetCap;
+  /** The codes a rule was held from, when it judged its others: the rule itself is then not skipped. */
+  codes?: readonly string[];
 }
 
 /** One reason a family skipped, with the rooms it skipped for it. */
@@ -412,21 +449,28 @@ export function foldCoverage(
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
       const whole = n.reason === "plan-budget";
-      const key = n.room ? `${n.reason}|room|${n.level ?? ""}` : `${n.reason}|plan|${whole ? n.rule : (n.cap ?? "")}`;
+      const key = n.room
+        ? `${n.reason}|room|${n.level ?? ""}`
+        : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
           reason: n.reason,
-          why: n.cap ? ENCLOSURE_CAP_WHY[n.cap] : SKIP_WHY[n.reason],
+          why:
+            n.reason === "hint-budget" && (family === "openings" || family === "doors")
+              ? "too many moves along a wall or door changes to check, so later ones are not offered"
+              : n.cap
+                ? ENCLOSURE_CAP_WHY[n.cap]
+                : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
-          ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
+          ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
         groups.set(key, g);
       }
       if (!n.room) {
-        planRuns.add(`${n.rule}|${n.level ?? ""}`);
+        if (!n.codes) planRuns.add(`${n.rule}|${n.level ?? ""}`);
         if (n.level !== undefined) {
           const ls = planLevels.get(key) ?? new Set<number>();
           planLevels.set(key, ls.add(n.level));

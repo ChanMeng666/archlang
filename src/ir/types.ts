@@ -168,6 +168,10 @@ export interface Opening {
   sill?: number;
   /** Top of the opening above this storey's floor, in mm. */
   head?: number;
+  /** The wall segment (by index) an opening hosted by name or by its rooms stands on, present only
+   *  where its point, snapped to the grid, is past the wall's reach or nearer another segment. The
+   *  cut is made there. */
+  seg?: number;
 }
 
 export interface RWall extends RBase {
@@ -228,6 +232,12 @@ export interface RWall extends RBase {
    * it and the soil band (BW15.5, `src/elements/wall-soil-band.ts`) draws on it. Absent unless written.
    */
   retaining?: RetainingSide;
+  /**
+   * `load_bearing` as written (RM9.63): the author's annotation, not a structural fact. Read by the
+   * drawing (the core band, `src/elements/wall-core-band.ts`), the legend and the DXF's opt-in
+   * layer; never by `describe()`, `lint()` or `keep`. Absent unless written.
+   */
+  loadBearing?: true;
   /** Byte span of an authored hatch `scale` EXPRESSION (a bare literal has none), so the
    *  drawn-tile range check (`checkDrawnSizes`) blames the clause. Internal; never in the
    *  Scene/SVG/exports (the `_` prefix keeps it out). */
@@ -259,8 +269,9 @@ export interface RWall extends RBase {
     /** Partitions only: the run is voided by an `open between` clause (its span), so a
      *  relational `door|opening between` the pair is refused (`E_WALL_BETWEEN_OPEN`). `whole`
      *  when it is voided over its whole clear span, which leaves nothing for a jamb to meet
-     *  (`openBoundaryIds`, `src/opening-junctions.ts`). */
-    open?: { span?: Span; whole?: true };
+     *  (`openBoundaryIds`, `src/opening-junctions.ts`). `freed` when a wall beside the statement comes
+     *  out and the statement's own do not: an end of the run may meet nothing (`freeCrossingCuts`). */
+    open?: { span?: Span; whole?: true; freed?: true };
   };
   /**
    * Present only on an AUTHORED wall written in a pairwise form (ADR 0028 §4): the rooms as
@@ -301,6 +312,10 @@ export interface OpeningRelation {
   between?: [string, string];
   edge?: string;
   at?: string;
+  /** `at` with its offset as the number it evaluated to (`1800 from start`), present only when the
+   *  text of `at` means nothing away from its source: it reads a `let`, a loop variable or a
+   *  component's parameter. Read by Plan JSON alone (RM9.563). */
+  _atValue?: string;
 }
 export type FurniturePlacement = "anchored" | "against-wall" | "absolute" | "relational";
 
@@ -472,6 +487,10 @@ export interface RDoor extends RBase {
    *  (`between A and B …`, `on <room>.<edge> …`). Internal marker for `describe().freedom`;
    *  never rendered. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** A relational opening's placement as written (`between a and b at 800 from end`, `on
    *  r.top at center`), in the frame it is written in: `describe()`, hints and Plan JSON quote
    *  it, never the internal name of its derived host. Internal. */
@@ -503,7 +522,17 @@ export interface RDoor extends RBase {
    *  stair's first flight, the edge of it stepped off across, and the width passed there. `landing` is
    *  the landing's centre, which says which side of the wall it is on. Present with `on`. Internal: the
    *  access graph and the walks read it. */
-  _foot?: { at: Point; size: { w: number; h: number }; edge: Side; width: number; landing: Point };
+  _foot?: {
+    at: Point;
+    size: { w: number; h: number };
+    edge: Side;
+    width: number;
+    landing: Point;
+    /** How a wall with no door or opening cut there stops a person at the foot edge (`wallAtEdge`,
+     *  `src/wall-band.ts`): the room climbed from is on the flight's own side of it. Set once the
+     *  storey's walls are known; absent otherwise. */
+    walled?: number;
+  };
   /** The `on <stair>.landing [<n>]` clause until the group's stairs have resolved (`settleLanding`,
    *  `src/elements/door-landing.ts`), which reads it and takes it off: the clause, the storey's
    *  height, how far the wall's face may stand off the landing, and the height its host wall itself
@@ -543,6 +572,10 @@ export interface RWindow extends RBase {
   _idAuthored?: true;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
   /** Present only on a window placed `at corner`. Internal: the drawing, `lint()` and `describe()`
@@ -575,6 +608,10 @@ export interface ROpening extends RBase {
   host: WallSegment | null;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
+  /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`
+   *  is on it (`settleOnLine`). Plan JSON writes this one: the one on the line need not be on the grid, and
+   *  would be snapped again when read back. */
+  _written?: Point;
   /** See {@link RDoor._relation}. */
   _relation?: OpeningRelation;
   /** See {@link RDoor._lead}. */
@@ -781,6 +818,10 @@ export interface RStairPiece {
 /** One flight of a block stair: its rectangle and the edge it is entered across on THIS storey. */
 export interface RStairFlight extends RStairPiece {
   tail: Side;
+  /** Its risers as written (`flight … risers <n>`), the one at its head included. Absent when the
+   *  statement does not say: the count then comes from the run. Readers take `runFrame` or
+   *  `drawnTreads`, never this. */
+  risers?: number;
 }
 
 /**
@@ -810,6 +851,9 @@ export interface RStair extends RBase {
    * flight boarded on this storey. Internal; never reaches `describe()`.
    */
   _tail?: Side;
+  /** On one flight of a block stair read as a run of its own (`flightsOf`): its
+   *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
+  _risers?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair
@@ -1016,11 +1060,11 @@ export interface RFence extends RBase {
  */
 export interface RRoofWindow extends RBase {
   kind: "roof_window";
-  /** The centre in plan, mm, as written. */
+  /** The centre in plan, mm, snapped to the plan's `grid`. */
   at: Point;
-  /** Along the plane's level line, mm. */
+  /** Along the plane's level line, mm, snapped to the plan's `grid`. */
   width: number;
-  /** Up the slope, true length in the plane, mm. */
+  /** Up the slope, true length in the plane, mm: never snapped. */
   length: number;
   /** The host roof's id. */
   roof: string;

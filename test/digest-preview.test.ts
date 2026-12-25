@@ -12,14 +12,17 @@
  * This file holds no 64-hex literal (each is built at run time), so the preview never selects it.
  */
 
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { sha256 } from "./helpers/digest.js";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import ts from "typescript";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 import {
+  aliases,
   digestFiles,
   EXCLUDED,
   pinsOf,
@@ -28,6 +31,7 @@ import {
   setupFiles,
   snapshotFiles,
 } from "../scripts/digest-preview/select.js";
+import { behaves, emitted, readsText, textReaders, unmoved } from "../scripts/digest-preview/unmoved.js";
 import * as shim from "../scripts/digest-preview/vitest-shim.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -60,7 +64,27 @@ describe("digest:preview selection", () => {
     expect(via("test/glyph-dispatch-table.test.ts")).toContain("test/tables/glyph-dispatch.json");
   });
 
-  it("every file under test/ holding a 64-hex literal is selected, reached by a selected file, or excluded by name", () => {
+  it("holds the 3D package's pins, in its own test files and in its pins.ts (RM9.512)", () => {
+    const pkg = "packages/archlang-3d/test";
+    for (const f of ["glb", "mesh", "drawing", "section", "replay", "roof-storeys"])
+      expect(selected).toContain(`${pkg}/${f}.test.ts`);
+    expect(selection.find((s) => s.file === `${pkg}/glb.test.ts`)?.via).toContain(`${pkg}/pins.ts`);
+  });
+
+  it("reads the core from its source by vitest's own alias table, never from dist/", () => {
+    const table = aliases(ROOT);
+    expect(table["@chanmeng666/archlang"]).toBe(join(ROOT, "src", "index.ts"));
+    expect(table["archlang/share"]).toBe(join(ROOT, "src", "share.ts"));
+    for (const [name, file] of Object.entries(table)) {
+      expect(existsSync(file), name).toBe(true);
+      expect(file.includes("dist"), name).toBe(false);
+    }
+    // Every row of the config, whatever its spelling: a row the pattern misses would silently read dist/.
+    const rows = readFileSync(join(ROOT, "vitest.config.ts"), "utf8").match(/resolve\(__dirname,/g) ?? [];
+    expect(Object.keys(table)).toHaveLength(rows.length);
+  });
+
+  it("every file under a test root holding a 64-hex literal is selected, reached by a selected file, or excluded by name", () => {
     const reached = new Set(selection.flatMap((s) => [s.file, ...s.via]));
     expect([...tree.holders].filter((h) => !reached.has(h) && !(h in EXCLUDED))).toEqual([]);
   });
@@ -110,6 +134,53 @@ describe("digest:preview selection", () => {
       }
     }
     expect(missing).toEqual([]);
+  });
+
+  it("every member of a vitest name a selected file or its helpers use is one the stand-in has", () => {
+    // From the syntax tree, so prose such as "it. Every" is not read as a member. `describe.skipIf` was
+    // missing once: the file that used it could not load, and every preview exited 2.
+    const missing: string[] = [];
+    let members = 0;
+    for (const f of new Set(selected.flatMap((s) => [...reach(tree, s)]))) {
+      if (!f.endsWith(".ts")) continue;
+      const source = ts.createSourceFile(f, tree.text.get(f)!, ts.ScriptTarget.Latest);
+      const names = new Map<string, string>();
+      for (const s of source.statements) {
+        if (!ts.isImportDeclaration(s) || (s.moduleSpecifier as ts.StringLiteral).text !== "vitest") continue;
+        const named = s.importClause?.namedBindings;
+        if (named === undefined || !ts.isNamedImports(named)) continue;
+        for (const e of named.elements) names.set(e.name.text, (e.propertyName ?? e.name).text);
+      }
+      const walk = (n: ts.Node): void => {
+        if (ts.isPropertyAccessExpression(n) && ts.isIdentifier(n.expression) && names.has(n.expression.text)) {
+          const owner = names.get(n.expression.text)!;
+          const has = (shim as unknown as Record<string, Record<string, unknown>>)[owner]?.[n.name.text];
+          members++;
+          if (has === undefined) missing.push(`${f}: ${owner}.${n.name.text}`);
+        }
+        ts.forEachChild(n, walk);
+      };
+      walk(source);
+    }
+    expect(members).toBeGreaterThan(100);
+    expect(missing).toEqual([]);
+  });
+
+  it("a skipped describe registers its tests as skipped, by skipIf and by runIf", () => {
+    shim.takeTests();
+    for (const [name, d] of [
+      ["skipIf true", shim.describe.skipIf(true)],
+      ["skipIf false", shim.describe.skipIf(false)],
+      ["runIf true", shim.describe.runIf(true)],
+      ["runIf false", shim.describe.runIf(false)],
+    ] as const)
+      d(name, () => shim.it("t", () => {}));
+    expect(shim.takeTests().map((t) => [t.name, t.skip])).toEqual([
+      ["skipIf true > t", true],
+      ["skipIf false > t", false],
+      ["runIf true > t", false],
+      ["runIf false > t", true],
+    ]);
   });
 
   it("loads vitest's setup files, read from vitest.config.ts", () => {
@@ -307,6 +378,39 @@ describe("digest:preview stand-in: a moved pin is recorded, every other failure 
     expect(String(out.error)).toMatch(/not to be/);
   });
 
+  it("a body that steers a replaced module says so; a hook that resets it, or an untouched one, does not", async () => {
+    const steer = shim.vi.hoisted(() => ({ on: false }));
+    expect((await run(() => shim.expect(HEX_A).toBe(HEX_A))).needsModule).toBeUndefined();
+    const steered = await run(() => {
+      steer.on = true;
+      shim.expect(HEX_B).toBe(HEX_A);
+    });
+    expect(steered.needsModule).toBe(true);
+    expect((await run(() => void shim.vi.mocked(steer))).needsModule).toBe(true);
+    shim.takeTests();
+    shim.describe("d", () => {
+      shim.afterEach(() => {
+        steer.on = false;
+      });
+      shim.it("t", () => {});
+    });
+    const [t] = shim.takeTests();
+    expect((await shim.runTest(t!)).needsModule).toBeUndefined();
+  });
+
+  it("spies on an object and puts it back; a module's exports cannot be spied on", async () => {
+    const o = { f: (n: number) => n + 1 };
+    const real = o.f;
+    const spy = shim.vi.spyOn(o as unknown as Record<string, unknown>, "f").mockImplementation(() => 9);
+    expect(o.f(1)).toBe(9);
+    expect(spy.mock.calls).toEqual([[1]]);
+    spy.mockRestore();
+    expect(o.f).toBe(real);
+    const out = await run(() => void shim.vi.spyOn(shim as unknown as Record<string, unknown>, "suite"));
+    expect(String(out.error)).toMatch(/cannot replace/);
+    expect(out.needsModule).toBe(true);
+  });
+
   it("names an .each case as vitest does, and nests describe titles with ' > '", () => {
     shim.takeTests();
     shim.describe("law", () => {
@@ -353,11 +457,13 @@ describe("digest:preview end to end on a synthetic tree", () => {
     `${head}const OK = "${okHex}";\ndescribe("c", () => { it("ok", () => { expect(sha("ok")).toBe(OK); }); });\n`,
   );
 
+  // By its path: a `--jobs` worker starts in the synthetic tree, which has no `node_modules`.
+  const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
   /** The runner on the synthetic tree, as a process: its exit code and the JSON report, when there is one. */
   const preview = (...args: string[]) => {
     const r = spawnSync(
       process.execPath,
-      ["--import", "tsx", join(ROOT, "scripts", "digest-preview.ts"), "--root", dir, "--json", ...args],
+      ["--import", tsx, join(ROOT, "scripts", "digest-preview.ts"), "--root", dir, "--json", ...args],
       { cwd: ROOT, encoding: "utf8" },
     );
     const last = r.stdout.trim().split("\n").at(-1) ?? "";
@@ -379,11 +485,64 @@ describe("digest:preview end to end on a synthetic tree", () => {
     expect(report.failed[1].message).toMatch(/law failed/);
   }, 60_000);
 
+  it("runs a 3D package test: the core by its alias, a moved row reported, a steered mock left to CI", () => {
+    const pkg = join(dir, "packages", "archlang-3d", "test");
+    mkdirSync(pkg, { recursive: true });
+    mkdirSync(join(dir, "src"));
+    writeFileSync(join(dir, "src", "index.ts"), `export const word: string = "x";\n`);
+    writeFileSync(
+      join(dir, "vitest.config.ts"),
+      `      "@chanmeng666/archlang": resolve(__dirname, "src/index.ts"),\n`,
+    );
+    writeFileSync(
+      join(pkg, "solid.test.ts"),
+      `import { createHash } from "node:crypto";\nimport { word } from "@chanmeng666/archlang";\n` +
+        `import { describe, expect, it, vi } from "vitest";\n` +
+        `const sha = (s: string) => createHash("sha" + "256").update(s).digest("hex");\nconst PIN = "${zero}";\n` +
+        `const steer = vi.hoisted(() => ({ on: false }));\nvi.mock("../src/x.js", () => ({}));\n` +
+        `describe("solid", { timeout: 9 }, () => {\n  it("moved", () => { expect(sha(word)).toBe(PIN); });\n` +
+        `  it("steered", () => { steer.on = true; expect(sha("y")).toBe(PIN); });\n});\n`,
+    );
+    const { status, report } = preview("--only", "solid");
+    expect(status).toBe(1);
+    expect(report.moved.map((m: { test: string; now: string }) => [m.test, m.now])).toEqual([
+      ["solid > moved", sha256("x")],
+    ]);
+    expect(report.failed).toEqual([]);
+    expect(report.notRun).toEqual([{ file: "packages/archlang-3d/test/solid.test.ts", test: "solid > steered" }]);
+  }, 60_000);
+
   it("a clean tree is exit 0", () => {
     const { status, report } = preview("--only", "clean");
     expect(status).toBe(0);
     expect(report.moved).toEqual([]);
     expect(report.tests).toBe(1);
+  }, 60_000);
+
+  it("prints each file's line as it finishes, beside the JSON; a worker that dies names the files it lost", () => {
+    const two = preview("--only", "law", "--only", "clean", "--jobs", "2");
+    expect(two.status).toBe(1);
+    expect(two.report.files).toBe(2);
+    const lines = two.stderr.split("\n").filter((l) => l.startsWith("["));
+    expect(lines.map((l) => l.slice(0, 5))).toEqual(["[1/2]", "[2/2]"]);
+    expect(lines.map((l) => l.slice(6, 11)).sort()).toEqual(["MOVED", "ok   "]);
+    // One worker, `clean` first: its line is out before the second file kills the worker.
+    const table = join(dir, "test", ".durations.json");
+    const quits = join(dir, "test", "quits.test.ts");
+    writeFileSync(table, JSON.stringify({ "test/law.test.ts": 9, "test/clean.test.ts": 2, "test/quits.test.ts": 1 }));
+    writeFileSync(
+      quits,
+      `${head}void sha;\nvoid it;\nvoid expect;\nvoid describe;\nvoid "${zero}";\nprocess.exit(3);\n`,
+    );
+    try {
+      const died = preview("--only", "law", "--only", "clean", "--only", "quits", "--jobs", "2");
+      expect(died.status).not.toBe(0);
+      expect(died.stderr).toMatch(/^\[\d\/3\] ok {4}test\/clean\.test\.ts/m);
+      expect(died.stderr).toContain("exited 3 without a result for test/quits.test.ts");
+    } finally {
+      rmSync(table);
+      rmSync(quits);
+    }
   }, 60_000);
 
   it("zero work is exit 2: no file matches, a file registers no test, an async describe body", () => {
@@ -397,4 +556,248 @@ describe("digest:preview end to end on a synthetic tree", () => {
       ["test/empty.test.ts", "registered no test"],
     ]);
   }, 60_000);
+});
+
+describe("digest:preview leaves out only what a change cannot move (RM9.573)", () => {
+  it("a comment, a type or a blank line is text; a value, a string, an import or a pin in a comment is not", () => {
+    const base = `import { a } from "./a.js";\nexport const f = (n: number) => \`x \${n}\` + a; // one\n`;
+    const text = (after: string) => behaves("src/x.ts", base, after);
+    expect(text(base.replace("// one", "/* two\n lines */"))).toBeUndefined();
+    expect(text(base.replace("n: number", "n: 1 | 2"))).toBeUndefined();
+    expect(text(base.replaceAll("\n", "\r\n"))).toBeUndefined();
+    expect(text(base.replace("`x ", "`y "))).toBe("its code changed");
+    expect(text(`import "./b.js";\n${base}`)).toBe("its code changed");
+    // Kept as written: loading a module can do something even when no name of it is used.
+    expect(text(`import { b } from "./b.js";\n${base}`)).toBe("its code changed");
+    expect(text(base.replace("// one", `// ${HEX_A}`))).toBe("a 64-hex literal moved");
+    expect(text(`${base}const = ;`)).toBe("it does not parse");
+    // A comment look-alike inside a string or a pattern is code.
+    expect(behaves("src/x.ts", `const s = "// one";`, `const s = "// two";`)).toBe("its code changed");
+    expect(behaves("src/x.ts", `const r = /\\/\\/ one/;`, `const r = /\\/\\/ two/;`)).toBe("its code changed");
+  });
+
+  it("a new or deleted module, a plan, a table, a lockfile and a corpus folder's page prove nothing", () => {
+    expect(behaves("src/x.ts", null, "")).toBe("a new module");
+    expect(behaves("src/x.ts", "", null)).toBe("a deleted module");
+    for (const f of ["examples/studio.arch", "test/tables/work-counts.json", "package-lock.json", "brand/x.svg"])
+      expect(behaves(f, "a", "a"), f).toBe("not code or a page");
+    expect(behaves("examples/README.md", "a", "b")).toBe("a page in a corpus folder");
+    expect(behaves("docs/lighting.md", "a", "b")).toBeUndefined();
+    expect(behaves("CHANGELOG.md", "a", "b")).toBeUndefined();
+  });
+
+  it("a test that can read source or page text is a reader, by the paths and patterns its modules name", () => {
+    const reads = (code: string, file = "test/x.test.ts") => readsText(file, emitted(file, code) as string);
+    for (const code of [
+      `readFileSync("docs/lighting.md", "utf8");`,
+      `walk(join(ROOT, "src"));`,
+      `const keep = /\\.(arch|md|ts)$/;`,
+      `const keep = (n) => n.endsWith(".ts");`,
+      `readdirSync("packages/mcp/src");`,
+      "readFileSync(`docs/${name}`);",
+      `import { spawnSync } from "node:child_process"; spawnSync("x");`,
+      `const ext = "md";`,
+      // However an ending is spelled, and a module only the run names.
+      `const keep = /\\.[cm]?[jt]s$/;`,
+      `const keep = new RegExp("\\\\.[cm]?[jt]s$");`,
+      `await import(url("src/x.ts"));`,
+      "await import(`./${name}.js`);",
+      `const at = "./x.js"; await import(at);`,
+    ])
+      expect(reads(code), code).toBe(true);
+    for (const code of [
+      `import { compile } from "../src/index.js"; compile("");`,
+      `// docs/lighting.md\nreadFileSync("examples/studio.arch");`,
+      `vi.mock("../src/mesh/slab.js", () => ({}));`,
+      `throw new Error("see docs/testing.md and src/lint.ts");`,
+      `readFileSync("packages/archlang-3d/test/fixtures/roofs/set-back.arch");`,
+      `await import("vitest");`,
+      `const PACKAGE = "@fontsource/noto"; await import(PACKAGE);`,
+      `const plan = /\\.arch$/; const any = /\\w+/;`,
+    ])
+      expect(reads(code), code).toBe(false);
+    expect(reads(`export const f = (m) => import(m);`, "src/a.ts"), "the core too").toBe(true);
+    // The core only opens files in its CLI.
+    expect(reads(`export const page = "docs/x.md";`, "src/a.ts")).toBe(false);
+    expect(reads(`import { readFileSync } from "node:fs"; readFileSync("../spec.llm.md");`, "src/cli/a.ts")).toBe(true);
+  });
+
+  it("on this tree: the tests known to read source text are readers, and most digest tests are not", () => {
+    const all = digestFiles(readTree(ROOT)).map((f) => f.file);
+    const readers = textReaders(ROOT, all);
+    for (const f of [
+      "test/clause-order-byte-identity.test.ts",
+      "test/new-families-byte-identity.test.ts",
+      "test/rm89-families-byte-identity.test.ts",
+      "test/taste-invisible.test.ts",
+      "packages/archlang-3d/test/replay.test.ts",
+      "packages/archlang-3d/test/browser-safety.test.ts",
+    ])
+      expect(readers.has(f), f).toBe(true);
+    expect(readers.size).toBeLessThan(all.length / 2);
+  }, 60_000);
+
+  /** A repository of its own, with one commit of `files` on `main`. */
+  const repo = (files: Record<string, string>) => {
+    const dir = mkdtempSync(join(tmpdir(), "digest-proof-"));
+    const put = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+    };
+    const git = (...a: string[]) =>
+      execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], {
+        cwd: dir,
+        stdio: "pipe",
+      });
+    for (const [f, text] of Object.entries(files)) put(f, text);
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    return { dir, put, git, done: () => rmSync(dir, { recursive: true, force: true }) };
+  };
+
+  it.each(["src/codec.d.mts", "src/codec.d.ts", "src/codec.d.cts"])(
+    "a word in the comment of %s proves nothing, and nothing throws",
+    (file) => {
+      const r = repo({ [file]: "/** One. */\nexport declare const X: 1;\n" });
+      try {
+        r.put(file, "/** Two. */\nexport declare const X: 1;\n");
+        expect(unmoved(r.dir, [], "main")).toEqual({ proven: false, why: `${file}: a declaration file` });
+      } finally {
+        r.done();
+      }
+    },
+    30_000,
+  );
+
+  it("a nested checkout, which git lists as a folder, proves nothing", () => {
+    const r = repo({ "src/a.ts": "export const a = 1;\n" });
+    try {
+      r.put("nested/x/a.txt", "a\n");
+      execFileSync("git", ["init", "-q"], { cwd: join(r.dir, "nested", "x"), stdio: "pipe" });
+      execFileSync(
+        "git",
+        [
+          "-c",
+          "user.name=t",
+          "-c",
+          "user.email=t@t",
+          "-c",
+          "commit.gpgsign=false",
+          "commit",
+          "-q",
+          "--allow-empty",
+          "-m",
+          "x",
+        ],
+        { cwd: join(r.dir, "nested", "x"), stdio: "pipe" },
+      );
+      expect(unmoved(r.dir, [], "main")).toEqual({ proven: false, why: "nested/x/: not a file" });
+    } finally {
+      r.done();
+    }
+  }, 30_000);
+
+  it("whatever throws while proving runs everything", () => {
+    const r = repo({ "src/a.ts": "export const a = 1; // one\n" });
+    try {
+      r.put("src/a.ts", "export const a = 1; // two\n");
+      expect(unmoved(r.dir, [], "main")).toMatchObject({ proven: true });
+      const why = (unmoved(r.dir, ["test/gone.test.ts"], "main") as { why: string }).why;
+      expect(why).toMatch(/^the proof failed \(.*gone\.test\.ts/);
+    } finally {
+      r.done();
+    }
+  }, 30_000);
+
+  it("loads TypeScript only for a proof that needs it", () => {
+    const r = repo({ "src/a.ts": "export const a = 1; // one\n", "plan.arch": "a\n" });
+    try {
+      const { resolve: find } = createRequire(import.meta.url);
+      const probe = () =>
+        execFileSync(
+          process.execPath,
+          [
+            "--import",
+            pathToFileURL(find("tsx")).href,
+            "--input-type=module",
+            "-e",
+            `import { createRequire } from "node:module";\n` +
+              `const { unmoved } = await import(${JSON.stringify(pathToFileURL(join(ROOT, "scripts/digest-preview/unmoved.ts")).href)});\n` +
+              `const { proven } = unmoved(${JSON.stringify(r.dir)}, [], "main");\n` +
+              `const { cache } = createRequire(${JSON.stringify(import.meta.url)});\n` +
+              `console.log(proven, ${JSON.stringify(find("typescript"))} in cache);`,
+          ],
+          { cwd: ROOT, encoding: "utf8" },
+        ).trim();
+      r.put("src/a.ts", "export const a = 1; // two\n");
+      expect(probe()).toBe("true true");
+      r.put("plan.arch", "b\n");
+      expect(probe()).toBe("false false");
+    } finally {
+      r.done();
+    }
+  }, 60_000);
+
+  it("end to end: a comment leaves out all but the reader, a value runs all, --all and --only run what they say", () => {
+    const dir = mkdtempSync(join(tmpdir(), "digest-unmoved-"));
+    try {
+      const git = (...a: string[]) =>
+        execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false", ...a], {
+          cwd: dir,
+          stdio: "pipe",
+        });
+      mkdirSync(join(dir, "test"));
+      mkdirSync(join(dir, "src"));
+      const src = (text: string) => writeFileSync(join(dir, "src", "word.ts"), text);
+      src(`export const word = "ok"; // one\n`);
+      writeFileSync(join(dir, "package.json"), '{ "type": "module" }\n');
+      const law = (extra: string) =>
+        `import { createHash } from "node:crypto";\nimport { expect, it } from "vitest";\n` +
+        `import { word } from "../src/word.js";\n${extra}\n` +
+        `it("w", () => { expect(createHash("sha" + "256").update(word).digest("hex")).toBe("${sha256("ok")}"); });\n`;
+      writeFileSync(join(dir, "test", "plain.test.ts"), law(""));
+      writeFileSync(join(dir, "test", "reader.test.ts"), law(`export const looks = "src/word.ts";`));
+      git("init", "-q", "-b", "main");
+      git("add", "-A");
+      git("commit", "-q", "-m", "base");
+      const tsx = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+      const preview = (...args: string[]) => {
+        const r = spawnSync(
+          process.execPath,
+          [
+            "--import",
+            tsx,
+            join(ROOT, "scripts", "digest-preview.ts"),
+            "--root",
+            dir,
+            "--json",
+            "--base",
+            "main",
+            ...args,
+          ],
+          { cwd: ROOT, encoding: "utf8" },
+        );
+        return { status: r.status, report: JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "") };
+      };
+      expect(unmoved(dir, ["test/plain.test.ts"], "main")).toMatchObject({ proven: false });
+      const clean = preview();
+      expect([clean.report.files, clean.report.ranAllBecause]).toEqual([2, "nothing changed against main"]);
+
+      src(`export const word = "ok"; // another word\n`);
+      const comment = preview();
+      expect(comment.status).toBe(0);
+      expect([comment.report.files, comment.report.leftOut, comment.report.changed]).toEqual([1, 1, ["src/word.ts"]]);
+      expect(preview("--all").report.files).toBe(2);
+      expect(preview("--only", "plain").report.files).toBe(1);
+
+      src(`export const word = "moved"; // one\n`);
+      const value = preview();
+      expect(value.status).toBe(1);
+      expect([value.report.files, value.report.moved.length]).toEqual([2, 2]);
+      expect(value.report.ranAllBecause).toBe("src/word.ts: its code changed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 120_000);
 });

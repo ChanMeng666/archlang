@@ -239,6 +239,7 @@ describe("`id <name>` without the `=`", () => {
       "terrain",
       "tri",
       "retaining",
+      "load_bearing",
       "slab",
       "look",
       "show",

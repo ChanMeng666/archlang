@@ -6,11 +6,13 @@
 import { flightPlan, withFlight } from "../scene3d/steps.js";
 import type { Assumption, Level, Outdoor, Polygon, Um } from "../scene3d/types.js";
 import { prism } from "./extrude.js";
+import type { OffRooms } from "./over-rooms.js";
 import { type GroundPart, plateOf, type StoreyGround } from "./site-ground.js";
 import type { SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { flightsBelow, lowestTop, MAX_OPENED_FLIGHTS, solidSteps, staysAtFloor } from "./steps.js";
 import { isNothing } from "./terrain.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** Plans that share no more than this (µm) along an axis only touch. */
 const TOUCH_UM = 5;
@@ -23,7 +25,7 @@ export const MAX_OPENING_WORK = MAX_OPENED_FLIGHTS ** 2;
 
 const boxOf = ({ outer }: Polygon): [number, number, number, number] => {
   const [xs, ys] = [outer.map((p) => p[0]), outer.map((p) => p[1])];
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 };
 
 /** Cuts plans along others, reading only those whose boxes overlap; the boxes are worked out once. */
@@ -65,6 +67,7 @@ export class StepsPlace {
   constructor(
     private readonly levels: readonly Level[],
     cuts = new SlabCuts(),
+    private readonly off: ReadonlyArray<OffRooms | undefined> = [],
   ) {
     this.near = new Near(cuts);
     this.atFloor = levels.map(() => new Map());
@@ -122,7 +125,7 @@ export class StepsPlace {
         // A piece whose outlines touch in a point is no prism.
         if (!cut || (near.length > 0 && cut.clear.some((q) => !prism(q, 0, 1)))) return undefined;
         changed ||= cut.under.length > 0;
-        out.push(...(cut.under.length > 0 ? cut.clear : [p]));
+        pushAll(out, cut.under.length > 0 ? cut.clear : [p]);
       }
       return changed ? out : polys;
     };
@@ -132,9 +135,10 @@ export class StepsPlace {
       for (const o of lv.outdoor) {
         if (staysAtFloor(o)) continue;
         const part = ground?.parts.get(o.id);
-        const opened = part ? openPart(part, less, floor, onGround) : less([o.polygon], floor);
-        // The same part, or the same outline, is one that lies over no steps; `undefined` is one that was not cut.
-        if (opened && (opened === part || (Array.isArray(opened) && opened[0] === o.polygon))) continue;
+        const whole = this.off[i]?.left.get(o.id) ?? [o.polygon];
+        const opened = part ? openPart(part, less, floor, onGround) : less(whole, floor);
+        // The floor or terrain cut can already have removed the landing (RM9.499).
+        if (opened && !part?.openedOverSteps && (opened === part || opened === whole)) continue;
         if (Array.isArray(opened)) this.atFloor[i]?.set(o.id, opened);
         else if (opened) ground?.parts.set(o.id, opened);
         ledger.push(row(o, lv.level, opened !== undefined));

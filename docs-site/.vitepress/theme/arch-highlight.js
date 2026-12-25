@@ -25,7 +25,7 @@
 
 const CONTROL = new Set(["plan", "component", "let", "theme", "title", "style", "import", "for", "if", "while", "else", "set", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"]);
 const ELEMENT = new Set(["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window"]);
-const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "status", "sheet", "slab", "look", "datum", "ground", "show", "retaining", "terrain", "tri", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
+const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "status", "sheet", "slab", "look", "datum", "ground", "show", "retaining", "load_bearing", "terrain", "tri", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
 const ENUM = new Set(["up", "down", "left", "right", "in", "out", "both", "inward", "outward", "mm", "true", "false", "top", "middle", "bottom", "center", "corner", "centered", "start", "end", "top-left", "top-right", "bottom-left", "bottom-right", "auto", "overall", "rooms", "openings", "all", "net", "sizes", "cw", "ccw", "major", "hinged", "sliding", "barn", "bifold", "pocket", "double", "glazed_sliding", "casement", "tilt", "tilt_turn", "A4", "A3", "A2", "A1", "A0", "landscape", "portrait", "hidden", "living", "kitchen", "dining", "bedroom", "bath", "wc", "hall", "circulation", "storage", "utility", "office", "entry", "south", "east", "west", "none", "front", "sides", "lawn", "planting", "paving", "deck", "gravel", "water", "driveway", "patio", "balcony", "sand", "soil", "picket", "panel", "post", "garage", "hard", "soft", "advisory", "existing", "demolish", "new", "ped", "veh", "fire", "service"]);
 
 /** Every class this module can emit — `ahl-<name>`, one per --syn-* token. */
@@ -60,16 +60,26 @@ export function highlightArch(source) {
   let out = "";
   let last = 0;
   let m;
+  // Where an `id=<name>` binding stands: 1 after `id`, 2 after its `=`. The name that follows is the
+  // author's, whatever word it spells (`room id=section`), as in the TextMate grammar.
+  let id = 0;
   TOKEN.lastIndex = 0; // module-level and /g — never trust the cursor a prior call left
   while ((m = TOKEN.exec(source)) !== null) {
-    out += esc(source.slice(last, m.index));
+    const gap = source.slice(last, m.index);
+    out += esc(gap);
+    const binding = /[^ \t]/.test(gap) ? 0 : id;
+    id = 0;
     if (m[1]) out += span("comment", m[1]);
     else if (m[2]) out += span("string", m[2]);
     else if (m[3]) out += span("number", m[3]);
-    else if (m[4]) out += span("operator", m[4]);
-    else if (m[5]) {
+    else if (m[4]) {
+      out += span("operator", m[4]);
+      if (binding === 1 && m[4] === "=") id = 2;
+    } else if (m[5]) {
       const w = m[5];
-      if (CONTROL.has(w)) out += span("keyword", w);
+      if (w === "id" && binding !== 2) id = 1;
+      if (binding === 2) out += esc(w);
+      else if (CONTROL.has(w)) out += span("keyword", w);
       else if (ELEMENT.has(w)) out += span("typename", w);
       else if (ATTR.has(w)) out += span("propertyname", w);
       else if (ENUM.has(w)) out += span("atom", w);

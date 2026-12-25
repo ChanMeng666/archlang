@@ -5,6 +5,7 @@
  */
 import type { Pt, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
+import { pushAll } from "../many.js";
 
 /** A point nearer a ring's edge than this (µm) is on it: the edges come from integer micrometres. */
 export const ON_EDGE_UM = 0.5;
@@ -84,11 +85,42 @@ export function signedArea2(ring: readonly Pt[]): number {
   return s;
 }
 
+/** An oblique edge shared with shorter than this (µm) may only meet the segment: it is cut where it crosses. */
+const MIN_ROUNDED_UM = 1000;
+
+/** A stretch of a segment that lies along edge `edge` of a ring but for the rounding of the four ends. */
+export interface Rounded {
+  span: Span;
+  edge: number;
+}
+
+/**
+ * The stretch of `a`→`b` that runs beside `p`→`q` no further off than rounding alone can put it. An oblique line's
+ * points each round by up to half a micrometre an axis, so two stretches of one line are no longer parallel, and
+ * each end leaves the other's line by at most `(|dx| + |dy|) / length`. A line along an axis keeps its points.
+ */
+function roundedSpan(a: Pt, b: Pt, p: Pt, q: Pt): Span | undefined {
+  const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+  if (!dx || !dy || p[0] === q[0] || p[1] === q[1]) return undefined;
+  const len2 = dx * dx + dy * dy;
+  const along = (r: Pt): number => ((r[0] - a[0]) * dx + (r[1] - a[1]) * dy) / len2;
+  const off = (r: Pt): number => (r[0] - a[0]) * dy - (r[1] - a[1]) * dx;
+  const [tp, tq] = [along(p), along(q)];
+  const [t0, t1] = [Math.max(0, Math.min(tp, tq)), Math.min(1, Math.max(tp, tq))];
+  if (t1 <= t0 || (t1 - t0) * (t1 - t0) * len2 < MIN_ROUNDED_UM * MIN_ROUNDED_UM) return undefined;
+  const [op, oq] = [off(p), off(q)];
+  const reach = Math.abs(dx) + Math.abs(dy);
+  const beside = (t: number): boolean => Math.abs(op + ((t - tp) / (tq - tp)) * (oq - op)) <= reach;
+  return beside(t0) && beside(t1) ? [t0, t1] : undefined;
+}
+
 /**
  * The parameters along segment `a`→`b` (0 at `a`, 1 at `b`) where it meets an edge of `ring`: crossings, touches,
- * and the ends of a stretch it shares with an edge. With 0 and 1, sorted, each once.
+ * and the ends of a stretch it shares with an edge. With 0 and 1, sorted, each once: at most two an edge.
+ * With `rounded`, a stretch shared but for rounding ({@link roundedSpan}) is cut at its ends, not where the two
+ * lines happen to cross, and added to that list.
  */
-export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[]): number[] {
+export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[], rounded?: Rounded[]): number[] {
   const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
   const len2 = dx * dx + dy * dy;
   const ts: number[] = [0, 1];
@@ -99,15 +131,22 @@ export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[]): number[] {
     const [ex, ey] = [q[0] - p[0], q[1] - p[1]];
     const den = dx * ey - dy * ex;
     const [wx, wy] = [p[0] - a[0], p[1] - a[1]];
-    if (den === 0) {
-      // Parallel: only a shared stretch counts, its ends as this segment's parameters.
-      if (wx * dy - wy * dx !== 0 || len2 === 0) continue;
+    if (len2 === 0) continue;
+    if (den === 0 && wx * dy - wy * dx === 0) {
+      // On one line: only a shared stretch counts, its ends as this segment's parameters.
       for (const r of [p, q]) {
         const t = ((r[0] - a[0]) * dx + (r[1] - a[1]) * dy) / len2;
         if (t > 0 && t < 1) ts.push(t);
       }
       continue;
     }
+    const span = rounded && roundedSpan(a, b, p, q);
+    if (span) {
+      pushAll(ts, span);
+      rounded.push({ span, edge: i });
+      continue;
+    }
+    if (den === 0) continue;
     const t = (wx * ey - wy * ex) / den;
     const s = (wx * dy - wy * dx) / den;
     if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push(t);
@@ -119,13 +158,17 @@ export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[]): number[] {
 /** A stretch of a segment, as parameters `[t0, t1]` along it. */
 export type Span = [number, number];
 
-/** The stretches of `a`→`b` strictly inside `ring` (on its edge is not inside). */
-export function insideSpans(a: Pt, b: Pt, ring: readonly Pt[]): Span[] {
-  const ts = cutsOf(a, b, ring);
+/**
+ * The stretches of `a`→`b` strictly inside `ring` (on its edge is not inside). With `rounded`, a stretch that would
+ * be on an edge but for rounding is on it.
+ */
+export function insideSpans(a: Pt, b: Pt, ring: readonly Pt[], rounded?: Rounded[]): Span[] {
+  const ts = cutsOf(a, b, ring, rounded);
   const out: Span[] = [];
   for (let k = 0; k + 1 < ts.length; k++) {
     const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
     const m = (t0 + t1) / 2;
+    if (rounded?.some(({ span }) => span[0] <= t0 && t1 <= span[1])) continue;
     if (sideOf(ring, a[0] + m * (b[0] - a[0]), a[1] + m * (b[1] - a[1])) !== 1) continue;
     const last = out[out.length - 1];
     if (last && last[1] === t0) last[1] = t1;

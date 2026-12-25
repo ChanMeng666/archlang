@@ -54,82 +54,34 @@ import { MIN_PLUS } from "../algebra/semiring.js";
 import { northQuarterTurns } from "../algebra/d4.js";
 import {
   accessDigraph,
-  type AccessEdge,
   type AccessGraph,
-  accessGraphOf,
   type AccessRoomNode,
   buildDoorAccessGraph,
-  doorFacesBalcony,
   EXTERIOR_NODE,
+  storeyGroundOf,
+  isOutsideNode,
   type MainEntranceFact,
   pointInRoomBox,
-  reachFrom,
   type RoomBox,
   roomBox,
   roomUses,
 } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { outwardProbe } from "./connectors.js";
-import type { RDoor, ROpening, ROutdoor, RRoom, ResolvedPlan } from "../ir.js";
+import { PUBLIC_USES } from "./rooms.js";
+import type { RDoor, RRoom, ResolvedPlan } from "../ir.js";
 import { type CompassLetter, deriveSite, toCompass } from "../site.js";
 import { openRunsOf } from "../analyze.js";
-
-/** What this module reads off one storey. */
-export interface EntranceInputs {
-  rooms: readonly RRoom[];
-  doors: readonly RDoor[];
-  openings: readonly ROpening[];
-  outdoors: readonly ROutdoor[];
-  roomRects: ReadonlyMap<string, RoomBox>;
-  site: ResolvedPlan["site"];
-  north: ResolvedPlan["north"];
-  /** A shaft arrives on this storey from a storey below (`levelsEnteredFromBelow`): it names
-   *  no main entrance (basis `upper-storey`), and its walk keeps every way in. */
-  upperStorey?: boolean;
-}
-
-/** The {@link EntranceInputs} of a resolved storey. */
-export function entranceInputs(
-  ir: ResolvedPlan,
-  roomRects: ReadonlyMap<string, RoomBox>,
-  upperStorey = false,
-): EntranceInputs {
-  return {
-    rooms: ir.elements.filter((e): e is RRoom => e.kind === "room"),
-    doors: ir.elements.filter((e): e is RDoor => e.kind === "door"),
-    openings: ir.elements.filter((e): e is ROpening => e.kind === "opening"),
-    outdoors: ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-    roomRects,
-    site: ir.site,
-    north: ir.north,
-    ...(upperStorey ? { upperStorey } : {}),
-  };
-}
-
-/** One way in from outside: an entrance edge of the access graph. */
-export interface EntranceWay {
-  doorId: string;
-  /** The room it opens into. */
-  room: string;
-  kind: AccessEdge["kind"];
-  /** It opens onto an `outdoor balcony`, not the ground ({@link doorFacesBalcony}). */
-  balcony: boolean;
-}
-
-/** Every entrance edge of `graph`, in edge order, with the room it opens into. */
-export function entranceWays(graph: AccessGraph, inp: EntranceInputs): EntranceWay[] {
-  const balconies = inp.outdoors.filter((o) => o.surface === "balcony");
-  const connectors = new Map<string, RDoor | ROpening>([...inp.doors, ...inp.openings].map((c) => [c.id, c]));
-  const ids = new Set(graph.entrances);
-  const out: EntranceWay[] = [];
-  for (const e of graph.edges) {
-    if (!ids.has(e.doorId)) continue;
-    const room = e.between[0] === EXTERIOR_NODE ? e.between[1] : e.between[0];
-    const c = connectors.get(e.doorId);
-    out.push({ doorId: e.doorId, room, kind: e.kind, balcony: c ? doorFacesBalcony(c, inp.rooms, balconies) : false });
-  }
-  return out;
-}
+import { type EntranceInputs, entranceWays, entranceInputs } from "./arrival-ways.js";
+export {
+  type EntranceInputs,
+  entranceInputs,
+  type EntranceWay,
+  entranceWays,
+  arrivalWays,
+  arrivalAccess,
+  walkAccessGraph,
+} from "./arrival-ways.js";
 
 /** The compass side a door's wall faces outward, from the shape, or `null` when both faces or
  *  neither are on a room's floor. */
@@ -158,16 +110,6 @@ export const hinged = (d: RDoor): boolean =>
 const ENTRY_USES: ReadonlySet<UseKind> = new Set<UseKind>(["entry", "hall", "circulation"]);
 /** Uses a front door never opens into (`W_ENTRANCE_INTO_PRIVATE`): such a door is no candidate. */
 const PRIVATE_USES: ReadonlySet<UseKind> = new Set<UseKind>(["bedroom", "bath", "wc"]);
-/** Uses that keep a room public even when it is also slept or washed in: a studio's
- *  `uses living bedroom` is still where its front door opens. */
-const PUBLIC_USES: ReadonlySet<UseKind> = new Set<UseKind>([
-  "living",
-  "dining",
-  "kitchen",
-  "entry",
-  "hall",
-  "circulation",
-]);
 /** Uses of a service room: a door into one does not compete with a door into the hall. */
 const SERVICE_USES: ReadonlySet<UseKind> = new Set<UseKind>(["utility", "storage", "garage"]);
 
@@ -188,7 +130,8 @@ function isServiceRoom(r: RRoom | undefined): boolean {
 
 /**
  * The candidates for the main entrance, in edge order: the doors from the ground with a leaf,
- * not a `garage` door, not onto an `outdoor balcony`, and (0) not into a private room (a
+ * not a `garage` door, not onto an `outdoor balcony`, not over the roof of a storey below
+ * ({@link EntranceInputs.notWayIn}), and (0) not into a private room (a
  * bedroom, bath or WC with no living, dining, kitchen or entrance use beside it).
  */
 export function entranceCandidates(graph: AccessGraph, inp: EntranceInputs): Array<{ door: RDoor; room: string }> {
@@ -197,7 +140,7 @@ export function entranceCandidates(graph: AccessGraph, inp: EntranceInputs): Arr
   const cands: Array<{ door: RDoor; room: string }> = [];
   for (const w of entranceWays(graph, inp)) {
     const d = doors.get(w.doorId);
-    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony) continue;
+    if (w.kind !== "door" || !d || d.doorKind === "garage" || w.balcony || inp.notWayIn?.has(w.doorId)) continue;
     const r = rooms.get(w.room);
     if (r && isPrivateRoom(r)) continue;
     cands.push({ door: d, room: w.room });
@@ -218,10 +161,16 @@ function isPrivateRoom(r: RRoom): boolean {
  * storey (`levelsEnteredFromBelow`); a basement with no such door does not demote the floor
  * above it.
  */
-export function storeyHasEntranceCandidate(ir: ResolvedPlan, tolMm: number): boolean {
+export function storeyHasEntranceCandidate(
+  ir: ResolvedPlan,
+  tolMm: number,
+  notWayIn?: EntranceInputs["notWayIn"],
+): boolean {
   const inp = entranceInputs(
     ir,
     new Map(ir.elements.filter((e): e is RRoom => e.kind === "room").map((r) => [r.id, roomBox(r)])),
+    false,
+    notWayIn,
   );
   const graph = buildDoorAccessGraph(
     [...inp.rooms],
@@ -230,7 +179,7 @@ export function storeyHasEntranceCandidate(ir: ResolvedPlan, tolMm: number): boo
     undefined,
     [...inp.openings],
     openRunsOf(ir, tolMm),
-    inp.outdoors,
+    storeyGroundOf(ir),
   );
   return entranceCandidates(graph, inp).length > 0;
 }
@@ -286,7 +235,7 @@ export function depthFromDoor(graph: AccessGraph, door: string): ReadonlyMap<str
     s: MIN_PLUS,
     weight: () => 1,
     sources: [[room, 1]],
-    admit: (n: string) => n !== EXTERIOR_NODE,
+    admit: (n: string) => !isOutsideNode(n),
     rank: () => 0,
   }).value;
 }
@@ -303,76 +252,4 @@ export function withMainEntrance(graph: AccessGraph, inp: EntranceInputs): Acces
   const depth = depthFromDoor(graph, fact.door);
   const rooms: AccessRoomNode[] = graph.rooms.map((r) => ({ ...r, depthFromMainEntrance: depth.get(r.id) ?? null }));
   return { ...graph, rooms, mainEntrance: fact };
-}
-
-/**
- * The ways in a walk is judged from (this module's header): the main entrance and every other
- * entrance whose room the main entrance does not reach without going outside. `null` — every
- * way in — when no main entrance is named.
- */
-export function walkWays(
-  graph: AccessGraph,
-  inp: EntranceInputs,
-  fact: MainEntranceFact | null = mainEntranceOf(graph, inp),
-): ReadonlySet<string> | null {
-  if (fact === null || fact.door === null) return null;
-  const depth = depthFromDoor(graph, fact.door);
-  const garage = new Set(inp.doors.filter((d) => d.doorKind === "garage").map((d) => d.id));
-  const keep = new Set<string>();
-  for (const w of entranceWays(graph, inp))
-    if (w.doorId === fact.door || garage.has(w.doorId) || !depth.has(w.room)) keep.add(w.doorId);
-  return keep;
-}
-
-/**
- * The ways a person ARRIVES by on a storey with a door from the ground (backlog U.1): every
- * entrance, except a door onto an `outdoor balcony` ({@link doorFacesBalcony}) whose room a door
- * from the ground reaches without going outside. A balcony is a slab off a room, not the ground:
- * nobody arrives in the living room from it, so the walk to the living room starts at the front
- * door. A balcony door into a room nothing else reaches is kept, so every room the doors reach is
- * still reached from the ways kept (the same construction as {@link walkWays}), and
- * `W_ROOM_UNREACHABLE` cannot move. `null` (every way in) when no balcony door is dropped, and on
- * a storey with no door from the ground at all: its balcony doors are all it has, or a shaft
- * arrives on it and the walk starts there (PS0.3, `computeCirculation`).
- *
- * It decides where the circulation walk starts (`describe().circulation`, the nearest-entrance
- * model of the circulation rules, the circulation overlay, `repair`) and where
- * `describe().access` counts each room's depth and bottleneck from. It never removes a door from
- * `access.entrances` or `access.edges`: those stay the storey's doors to the outside.
- */
-export function arrivalWays(graph: AccessGraph, inp: EntranceInputs): ReadonlySet<string> | null {
-  const ways = entranceWays(graph, inp);
-  if (!ways.some((w) => w.balcony)) return null;
-  const ground = ways.filter((w) => !w.balcony);
-  if (ground.length === 0) return null;
-  // The rooms the doors from the ground reach without going outside.
-  const inside = reachFrom(
-    accessDigraph(
-      graph.rooms.map((r) => r.id),
-      graph.edges,
-    ),
-    { exterior: false, extraSources: ground.map((w) => w.room), avoid: (id) => id === EXTERIOR_NODE },
-  );
-  const keep = new Set<string>();
-  for (const w of ways) if (!w.balcony || !inside.has(w.room)) keep.add(w.doorId);
-  return keep.size === new Set(ways.map((w) => w.doorId)).size ? null : keep;
-}
-
-/** {@link walkAccessGraph} over {@link arrivalWays}: `graph` itself when no way is dropped. */
-export function arrivalAccess(graph: AccessGraph, inp: EntranceInputs): AccessGraph {
-  return walkAccessGraph(graph, arrivalWays(graph, inp));
-}
-
-/**
- * `graph` with only the entrance edges `keep` names: the access graph a walk is judged on.
- * Every other edge stays, so the rooms it reaches are `graph`'s whenever `keep` is
- * {@link walkWays}' answer. `graph` itself when `keep` is `null`.
- */
-export function walkAccessGraph(graph: AccessGraph, keep: ReadonlySet<string> | null): AccessGraph {
-  if (keep === null) return graph;
-  const entrances = new Set(graph.entrances);
-  return accessGraphOf(
-    graph.rooms.map((r) => r.id),
-    graph.edges.filter((e) => !entrances.has(e.doorId) || keep.has(e.doorId)),
-  );
 }

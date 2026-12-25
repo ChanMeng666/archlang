@@ -10,7 +10,8 @@
  * (`packages/mcp-worker/src/server.ts`) adds to them, with their own titles and descriptions; the
  * CLI half is `buildManifest()` (`src/manifest.ts`) and `EXPORT_FORMATS`; the budgets are the
  * error catalogue's `*_LIMIT` codes with their messages, and the hosted caps are the Worker's own
- * constants (`packages/mcp-worker/src/limits.ts`), its png sentence, its own `compile` format enum
+ * constants (`packages/mcp-worker/src/limits.ts`), its CPU limit (`limits.cpu_ms` in its
+ * `wrangler.jsonc`) and the npm server's `STDIO_SOURCE_CAP_BYTES`, its png sentence, its own `compile` format enum
  * and `server.json`'s remote; the
  * loop is the numbered lines of `INSTRUCTIONS`; the two guide links are the docs pages' own H1s, at
  * the route `docs-site/sync-docs.mjs`'s `PAGES` table gives them under the root package's
@@ -32,14 +33,29 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Applicability, buildManifest, ERROR_CATALOG, EXPORT_FORMATS } from "@chanmeng666/archlang";
+import {
+  type Applicability,
+  buildManifest,
+  ERROR_CATALOG,
+  EXPORT_FORMATS,
+  LINT_CATEGORIES,
+  LINT_CATEGORY_MEANINGS,
+  LINT_CODE_CATEGORIES,
+} from "@chanmeng666/archlang";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../../mcp-worker/src/limits.js";
 import { createHostedServer, PNG_HOSTED } from "../../mcp-worker/src/server.js";
 import { type FixStage, fixableCodes } from "../../../src/fixable-codes.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools } from "../src/tools.js";
+import {
+  INSTRUCTIONS,
+  LINK_DXF_SENTENCE,
+  RESOURCE_DEFS,
+  type ResourceName,
+  registerTools,
+  STDIO_SOURCE_CAP_BYTES,
+} from "../src/tools.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -84,6 +100,17 @@ export function hostedUrl(): string {
   return url;
 }
 
+/** The CPU time the platform allows one request to the hosted server, in seconds (`limits.cpu_ms`). */
+export function hostedCpuSeconds(): number {
+  // `//` line comments removed; none sits inside a string.
+  const config = JSON.parse(read("packages/mcp-worker/wrangler.jsonc").replace(/^\s*\/\/.*$/gm, "")) as {
+    limits?: { cpu_ms?: unknown };
+  };
+  const ms = config.limits?.cpu_ms;
+  if (typeof ms !== "number") throw new Error("packages/mcp-worker/wrangler.jsonc sets no limits.cpu_ms");
+  return ms / 1000;
+}
+
 /** The hosted Worker's server, with placeholder assets: only its tool list is read. */
 export function hostedServer(): McpServer {
   const resources = Object.fromEntries(RESOURCE_DEFS.map(([name]) => [name, ""])) as Record<ResourceName, string>;
@@ -125,7 +152,7 @@ function firstSentence(rel: string): string {
   return m[0];
 }
 
-const ids = (xs: readonly string[]): string => xs.map((x) => `\`${x}\``).join(", ");
+const ids = (xs: readonly string[], separator = ", "): string => xs.map((x) => `\`${x}\``).join(separator);
 
 /** What each applicability means to `fix`, joined to its group of codes. */
 const APPLIES: Record<Applicability, (unsafe: string) => string> = {
@@ -135,9 +162,9 @@ const APPLIES: Record<Applicability, (unsafe: string) => string> = {
   unspecified: () => "never applied",
 };
 
-/** The stages whose fixes the `fix` tool reads: it compiles and lints, as `archlang fix` does, but
- *  proves no `while` rewrite (the `fix` stage, `proveWhileFixes`, which only the CLI runs). */
-const TOOL_STAGES: readonly FixStage[] = ["compile", "lint"];
+/** The stages whose fixes the `fix` tool reads: all of them, as `archlang fix` does. A code whose
+ *  stage is not here is marked CLI. */
+const TOOL_STAGES: readonly FixStage[] = ["compile", "lint", "fix"];
 
 /** The "What `fix` resolves" lines: every code a fix producer declares, by applicability. */
 function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: readonly string[]): string[] {
@@ -152,7 +179,7 @@ function fixLines(fixTool: ListedTool | undefined, invoke: string, fixFlags: rea
     return parts.length > 0 ? ` (${parts.join("; ")})` : "";
   };
   return [
-    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s and \`lint\`'s diagnostics, as \`${invoke} fix\` does; only \`${invoke} fix\` proves a \`while\` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.`,
+    `\`fix\` resolves the codes below; any other code is edited by hand (the \`explain\` tool says how). The \`fix\` tool reads \`compile\`'s and \`lint\`'s diagnostics, as \`${invoke} fix\` does, and proves the same \`while\` rewrites. A code in two groups says when its edit takes each.`,
     "",
     ...groups.map(
       (g) =>
@@ -174,6 +201,12 @@ export async function renderCapabilities(): Promise<string> {
   const missing = tools.filter((t) => !hosted.some((h) => h.name === t.name));
   if (missing.length > 0) throw new Error(`the hosted server lacks ${missing.map((t) => t.name).join(", ")}`);
 
+  // Where a DXF download comes from over MCP: read from the two `link` definitions, never assumed.
+  const describesDxf = (list: typeof tools) =>
+    list.find((t) => t.name === "link")?.description?.includes(LINK_DXF_SENTENCE) === true;
+  if (!describesDxf(hosted) || describesDxf(tools))
+    throw new Error("only the hosted `link` is expected to describe a DXF download: reword the dxf line");
+
   const compile = tools.find((t) => t.name === "compile");
   const viaCompile = (compile?.inputSchema.properties?.format?.enum ?? []).map(String);
   if (viaCompile.length === 0) throw new Error("compile declares no format enum");
@@ -192,7 +225,7 @@ export async function renderCapabilities(): Promise<string> {
   if (!tools.some((t) => t.name === "explain")) throw new Error("no `explain` tool: reword the lines that point to it");
   const cliGuide = guide("docs/cli-reference.md");
   const corePkg = (JSON.parse(read("package.json")) as { name: string }).name;
-  const cliOnly = EXPORT_FORMATS.map((f) => f.id).filter((id) => !viaCompile.includes(id));
+  const outsideMcp = EXPORT_FORMATS.map((f) => f.id).filter((id) => !viaCompile.includes(id));
   const optional = EXPORT_FORMATS.filter((f) => !f.zeroDep);
 
   const readOnly = hosted.every(
@@ -249,12 +282,26 @@ export async function renderCapabilities(): Promise<string> {
     "",
     ...fixes,
     "",
+    "## Lint confidence categories",
+    "",
+    "Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.",
+    "",
+    ...LINT_CATEGORIES.map((k) => {
+      const n = Object.values(LINT_CODE_CATEGORIES).filter((v) => v === k).length;
+      return `- \`${k}\` (${n} codes): ${LINT_CATEGORY_MEANINGS[k]}`;
+    }),
+    "",
     "## Export formats",
     "",
-    ...EXPORT_FORMATS.map(
-      (f) =>
-        `- \`${f.id}\`: ${f.zeroDep ? "no dependency" : `needs the optional \`${"optionalDep" in f ? f.optionalDep : ""}\``}${viaCompile.includes(f.id) ? "" : ", CLI only"}`,
-    ),
+    ...EXPORT_FORMATS.map((f) => {
+      const dependency = f.zeroDep ? "no dependency" : `needs the optional \`${f.optionalDep}\``;
+      if (viaCompile.includes(f.id)) return `- \`${f.id}\`: ${dependency}`;
+      if (f.id === "dxf")
+        return `- \`${f.id}\`: CLI, library (\`toDxf()\`), playground download, or a hosted download URL (the hosted server's \`link\` returns it as \`dxf.url\`; the npm server's does not), ${dependency}`;
+      if (f.id === "pdf")
+        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.`;
+      throw new Error(`Describe the export paths for ${f.id} outside MCP`);
+    }),
     "",
     npmOnly.length === 0
       ? `\`compile\` returns ${ids(viaCompile)}${viaCompile.includes("png") ? " (`png` only where its optional renderer is installed)" : ""}.`
@@ -266,9 +313,14 @@ export async function renderCapabilities(): Promise<string> {
     "",
     `- ${firstSentence(GUIDES[0])} Text is the only input; the first guide above says how an assistant that sees images writes the text.`,
     `- No tool writes a file or reaches anything outside the server: each returns text${viaCompile.includes("png") ? " (or, for `png`, an image)" : ""}.`,
-    ...(cliOnly.length > 0 ? [`- ${ids(cliOnly)} come only from the CLI, not from \`compile\`.`] : []),
+    ...(outsideMcp.length > 0 ? [`- The MCP \`compile\` tool does not return ${ids(outsideMcp, " or ")}.`] : []),
     ...(optional.length > 0
-      ? [`- ${ids(optional.map((f) => f.id))} need an optional dependency the zero-dependency core does not install.`]
+      ? [
+          `- In Node.js, ${ids(
+            optional.map((f) => f.id),
+            " and ",
+          )} each need an optional dependency the zero-dependency core does not install.`,
+        ]
       : []),
     `- ${PNG_HOSTED.charAt(0).toUpperCase()}${PNG_HOSTED.slice(1)}`,
     "",
@@ -276,7 +328,8 @@ export async function renderCapabilities(): Promise<string> {
     "",
     "- The compiler's work is counted, never timed: past a budget it stops with a catalogued code, and the `explain` tool gives its numbers:",
     ...budgets.map((c) => `  - \`${c}\`: ${ERROR_CATALOG[c]!.message}`),
-    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server and the CLI have neither cap.`,
+    `- The hosted server refuses any one tool argument over ${SOURCE_CAP_BYTES / 1024} KB with \`${catalogued("E_INPUT_TOO_LARGE")}\` before compiling anything, and an address that sends more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`${catalogued("E_RATE_LIMITED")}\`. The npm server refuses a plan argument over ${STDIO_SOURCE_CAP_BYTES / 1024 / 1024} MiB the same way, before parsing it, and has no request cap. The CLI has neither.`,
+    `- The platform the hosted server runs on limits a request to about ${hostedCpuSeconds()} s of CPU time and can end one that goes over with an error of its own, not a catalogued code. The npm server and the CLI have no such limit.`,
     "",
     "## CLI commands no tool serves",
     "",

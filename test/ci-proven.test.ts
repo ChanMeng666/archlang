@@ -9,6 +9,7 @@ import * as ciProven from "../scripts/ci-proven.mjs";
 
 const {
   checkRun,
+  COVERED_JOBS,
   FULL_RUN_JOBS,
   fullRun,
   INFORMATIONAL_JOBS,
@@ -81,12 +82,16 @@ const job = (name: string, over: Json = {}): Json => ({
 const jobsOf = (jobs: Json[]): Json => ({ total_count: jobs.length, jobs });
 const fullJobs = (): Json[] => [
   ...(FULL_RUN_JOBS as string[]).map((n) => job(n)),
+  job("Windows early tests", { conclusion: "skipped", steps: [] }),
   job("Benchmark (informational)", { conclusion: "failure" }),
 ];
 
 const runsPath = `/repos/${REPO}/actions/workflows/${WORKFLOW_ID}/runs?head_sha=${P2}&event=pull_request&per_page=100`;
 const jobsPath = `/repos/${REPO}/actions/runs/100/jobs?filter=latest&per_page=100`;
 const pullsPath = `/repos/${REPO}/commits/${P2}/pulls`;
+/** The fallback: the head branch's own pull requests, `closed` on `main`, `open` for `--run`. */
+const byBranchPath = (state: string) =>
+  `/repos/${REPO}/pulls?state=${state}&base=main&head=${encodeURIComponent(`owner:${BRANCH}`)}&per_page=100`;
 const runs = (...workflow_runs: Json[]) => ({ total_count: workflow_runs.length, workflow_runs });
 
 /** The API as a table of path → response; a path not in it throws, as a 404 would. */
@@ -103,6 +108,8 @@ function api(over: Record<string, unknown> = {}) {
     [`/repos/${REPO}/actions/runs/${RUN_ID}`]: { id: RUN_ID, workflow_id: WORKFLOW_ID, created_at: PUSHED },
     [runsPath]: runs(trainRun()),
     [pullsPath]: [pull()],
+    [byBranchPath("closed")]: [],
+    [byBranchPath("open")]: [],
     [jobsPath]: jobsOf(fullJobs()),
     ...over,
   };
@@ -214,6 +221,42 @@ describe("scripts/ci-proven.mjs prove()", () => {
     expect((await decide({ [runsPath]: runs(trainRun({ pull_requests: null })) })).proven).toBe(false);
   });
 
+  it("falls back to the head branch's pull requests when the commit's list lags the merge", async () => {
+    const stale = pull({ state: "open", merged_at: null, merge_commit_sha: h("c") });
+    for (const lagging of [[], [stale]])
+      expect(await decide({ [pullsPath]: lagging, [byBranchPath("closed")]: [pull()] })).toMatchObject({
+        proven: true,
+        reason: expect.stringContaining("pull request #7"),
+      });
+    // No second read when the commit's own list answers, or when it is no list at all.
+    for (const first of [[pull()], { message: "Not Found" }]) {
+      const { get, calls } = api({ [pullsPath]: first });
+      await prove(get, { repo: REPO, sha: M, runId: RUN_ID, before: P1 });
+      expect(calls).toContain(pullsPath);
+      expect(calls).not.toContain(byBranchPath("closed"));
+    }
+  });
+
+  it("the head-branch fallback keeps every condition: into main, merged as M, this head, this repository", async () => {
+    for (const found of [
+      [],
+      [pull({ base: { ref: "develop", repo: { full_name: REPO } } })],
+      [pull({ merge_commit_sha: h("a") })],
+      [pull({ merged_at: null })],
+      [pull({ head: { ref: "train/other", sha: P2, repo: { full_name: REPO } } })],
+      [pull({ head: { ref: BRANCH, sha: P2, repo: { full_name: "fork/repo" } } })],
+      [pull({ head: { ref: BRANCH, sha: h("b"), repo: { full_name: REPO } } })],
+      { message: "Not Found" },
+    ])
+      expect((await decide({ [pullsPath]: [], [byBranchPath("closed")]: found })).proven, JSON.stringify(found)).toBe(
+        false,
+      );
+    // The run's own pull request into another base still refuses it.
+    const own = [{ number: 7, base: { ref: "develop" } }];
+    const over = { [runsPath]: runs(trainRun({ pull_requests: own })), [pullsPath]: [] };
+    expect((await decide({ ...over, [byBranchPath("closed")]: [pull()] })).proven).toBe(false);
+  });
+
   it("needs every job of a full run: an ordinary PR run and a records-only train run are no proof", async () => {
     const without = (prefix: string) => fullJobs().filter((j) => !j.name.startsWith(prefix));
     const skipped = (prefix: string) =>
@@ -266,6 +309,21 @@ describe("scripts/ci-proven.mjs prove()", () => {
     }
   });
 
+  it("accepts a skipped `Windows early tests`, whose files the shards ran, and no other conclusion or skipped job", async () => {
+    expect(COVERED_JOBS).toEqual(["Windows early tests"]);
+    const early = (over: Json) =>
+      jobsOf(fullJobs().map((j) => (j.name === "Windows early tests" ? { ...j, ...over } : j)));
+    expect((await decide({ [jobsPath]: early({}) })).proven).toBe(true);
+    for (const over of [
+      { conclusion: "failure" },
+      { conclusion: "cancelled" },
+      { status: "in_progress", conclusion: null },
+    ])
+      expect((await decide({ [jobsPath]: early(over) })).proven, JSON.stringify(over)).toBe(false);
+    const shard = fullJobs().map((j) => (j.name === "Windows tests 3/7" ? { ...j, conclusion: "skipped" } : j));
+    expect((await decide({ [jobsPath]: jobsOf(shard) })).proven).toBe(false);
+  });
+
   it("refuses jobs from an older attempt and a jobs list that is not on one page", async () => {
     const mixed = fullJobs().map((j, i) => (i === 0 ? { ...j, run_attempt: 2 } : j));
     expect((await decide({ [jobsPath]: jobsOf(mixed) })).proven).toBe(false);
@@ -315,6 +373,13 @@ describe("scripts/ci-proven.mjs checkRun() (the --run mode)", () => {
 
   it("says yes for a full, recent train run whose PR into main is open", async () => {
     expect(await check(tableFor(trainRun()))).toMatchObject({ proven: true, proof: PROOF });
+  });
+
+  it("finds the open PR by its head branch when the commit's list lags", async () => {
+    const lagging = tableFor(trainRun(), []);
+    expect((await check(lagging)).proven).toBe(false);
+    expect((await check({ ...lagging, [byBranchPath("open")]: [openPull] })).proven).toBe(true);
+    expect((await check({ ...lagging, [byBranchPath("open")]: [pull()] })).proven).toBe(false);
   });
 
   it("says no, with the reason, otherwise", async () => {
@@ -392,6 +457,7 @@ describe("scripts/ci-proven.mjs main()", () => {
 // carries the one guard, the same predicate that decides `Node 22 checks` at job level. These tests
 // pin all three, so a new PR-only narrowing of a leg cannot land without changing them.
 
+const STEP_KEYS = ["name", "uses", "if", "continue-on-error"];
 type Step = { name?: string; uses?: string; if?: string; "continue-on-error"?: string };
 type Job = {
   id: string;
@@ -449,13 +515,15 @@ function ciJobs(): Map<string, Job> {
       const kv = /^ {6}([A-Z_]+): (.*)$/.exec(line);
       if (kv?.[1] && kv[2] !== undefined) job.env.set(kv[1], kv[2]);
     } else if (section === "steps") {
-      const start = /^ {6}- (name|uses|if|continue-on-error): (.*)$/.exec(line);
+      // Any key can open a step (`- run:`, `- id:`); each is a step, or its `if` would land on the one before.
+      const start = /^ {6}- ([a-z-]+):(?: (.*))?$/.exec(line);
       if (start?.[1]) {
         step = {};
         job.steps.push(step);
       }
-      const field = start ?? /^ {8}(name|uses|if|continue-on-error): (.*)$/.exec(line);
-      if (step && field?.[1] && field[2] !== undefined) step[field[1] as keyof Step] = field[2];
+      const field = start ?? /^ {8}([a-z-]+): (.*)$/.exec(line);
+      if (step && field?.[1] && STEP_KEYS.includes(field[1]) && field[2] !== undefined)
+        step[field[1] as keyof Step] = field[2].replace(/^"(.*)"$/, "$1");
     }
   }
   return jobs;
@@ -478,14 +546,121 @@ function checkNames(job: Job): string[] {
 
 const inner = (expr: string | undefined) => /^\$\{\{ (.*) \}\}$/.exec(expr ?? "")?.[1];
 
+/** The guard of a step-guarded leaf's own work. */
+const FULL_CI_IF = "env.FULL_CI == 'true'";
+const labelOf = (j: Job, s: Step) => `${j.id}: ${s.name ?? s.uses?.split("@")[0]}`;
+
+/**
+ * Every step `if` of ci.yml but the marker steps' and a step-guarded leaf's plain `FULL_CI_IF`, by
+ * `job: step`, verbatim. A step a condition skips leaves its job green, so a new or changed `if` is
+ * added here only with the reason a full run still does the work.
+ */
+const STEP_IFS: Record<string, string> = (() => {
+  const push = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+  const earlyPick =
+    "github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true'";
+  const recordsPush = "needs.changes.outputs.records_push == 'true'";
+  const docsLeg = "env.FULL_CI != 'true'"; // node-22 only: a full run covers these in other jobs
+  const lastShard = "matrix.shard == 7"; // once per run; test/sequencer.test.ts pins 7 as the last shard
+  const flaky = gh("always() && env.FULL_CI == 'true'");
+  const hit = (id: string, op: string) => `env.FULL_CI == 'true' && steps.${id}.outputs.cache-hit ${op} 'true'`;
+  const chromium = (job: string) => ({
+    [`${job}: Install Chromium (browser + system deps)`]: hit("pw-cache", "!="),
+    [`${job}: Install Chromium system deps only (cached browser)`]: hit("pw-cache", "=="),
+  });
+  const oldNode = (job: string) => ({
+    [`${job}: Type-check`]: lastShard,
+    [`${job}: Lint & format (Biome)`]: lastShard,
+    [`${job}: Generated artifacts are in sync`]: lastShard,
+    // Joined: written whole, the name reads as an eval call to test/no-dynamic-code.test.ts.
+    [`${job}: ${["Authorability eval", "(offline golden regression guard)"].join(" ")}`]: lastShard,
+  });
+  return {
+    "changes: Check out the push scripts": push,
+    "changes: Did a train PR's full run already prove this commit?": push,
+    "changes: Can the push's changed paths be classified?": push,
+    "changes: Classify the changed paths":
+      "github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')",
+    // An ordinary PR's changed tests, for `windows-early`; a full run's Windows shards run every file.
+    "changes: Check out the changed tests": earlyPick,
+    "changes: Which changed tests behave differently on Windows?": `${earlyPick} && steps.early-tree.outcome == 'success'`,
+    ...oldNode("node-18-tests"),
+    ...oldNode("node-20-tests"),
+    [`build: Every Node ${gh("matrix.node")} shard gave the expected result`]: "always()",
+    "node-22-tests: Upload the shard's per-file durations": "always()",
+    "node-22: Every Node 22 job gave the expected result": "always()",
+    "node-22: Check out the push scripts": recordsPush,
+    "node-22: Is before's push run still green?": recordsPush,
+    "node-22: actions/checkout": docsLeg,
+    "node-22: Set up Node.js 22": docsLeg,
+    "node-22: Restore main's npm cache": docsLeg,
+    "node-22: Install dependencies": docsLeg,
+    "node-22: Docs leg: generated artifacts are in sync": docsLeg,
+    "node-22: Docs leg: every test file is wired into the suite": docsLeg,
+    "node-22: Docs leg: the suites that read a record": docsLeg,
+    "node-22: Docs leg: build the docs site": docsLeg,
+    "node-22: Check the VitePress page map and assets offline": docsLeg,
+    "windows-tests: Generated artifacts are in sync": lastShard,
+    "windows: Every Windows shard gave the expected result": "always()",
+    "bench: Write benchmark summary": gh("!cancelled()"),
+    "bench: Post benchmark comment":
+      "github.event.pull_request.head.repo.full_name == github.repository && hashFiles('bench-comment.md') != ''",
+    ...chromium("e2e-playground-chromium"),
+    "e2e-playground-chromium: Run the @alone specs, one at a time": gh(
+      "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 2",
+    ),
+    // Shard 3 is in every full run, and test/e2e-shards.test.ts holds both steps to one shard. After the
+    // playground specs, red or not: `specs` is skipped only when a step before it failed, so the job is red.
+    "e2e-playground-chromium: Build hosted MCP Worker": gh(
+      "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && matrix.shard == 3",
+    ),
+    // As above, and only on a built Worker: when that build failed, it has already turned the job red.
+    "e2e-playground-chromium: Run the MCP viewer specs": gh(
+      "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && steps.mcp-worker.outcome == 'success' && matrix.shard == 3",
+    ),
+    "e2e-playground-chromium: Flaky tests": flaky,
+    "e2e-playground-chromium: Upload Playwright report": "failure()",
+    "e2e-playground-engines: Install Firefox and WebKit (browsers + system deps)": hit("pw-cache-engines", "!="),
+    "e2e-playground-engines: Install Firefox and WebKit system deps only (cached browsers)": hit(
+      "pw-cache-engines",
+      "==",
+    ),
+    "e2e-playground-engines: Flaky tests": flaky,
+    "e2e-playground-engines: Upload Playwright report": "failure()",
+    "e2e-playground: Every Playground E2E job passed": "always()",
+    ...chromium("check-3d-pass"),
+    "check-3d-pass: Upload the differing replay frames": "failure()",
+    "check-3d: Both check:3d passes passed": "always()",
+    ...chromium("e2e-docs-shard"),
+    "e2e-docs-shard: Flaky tests": flaky,
+    "e2e-docs-shard: Upload Playwright report": "failure()",
+    "e2e-docs: Both docs E2E shards passed": "always()",
+  };
+})();
+
 describe("ci.yml and the proof agree", () => {
   const jobs = ciJobs();
   const markerJobs = [...jobs.values()].filter((j) => j.steps.some((s) => s.name === NOTHING_TO_RUN_STEPS[0]));
 
-  it("FULL_RUN_JOBS is every job ci.yml defines, but the benchmark", () => {
+  it("FULL_RUN_JOBS is every job ci.yml defines, but the benchmark and the early Windows tests", () => {
     const all = [...jobs.values()].flatMap(checkNames);
     expect(jobs.get("bench") && checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
-    expect([...(FULL_RUN_JOBS as string[])].sort()).toEqual(all.filter((n) => !INFORMATIONAL_JOBS.includes(n)).sort());
+    expect([...(FULL_RUN_JOBS as string[])].sort()).toEqual(
+      all.filter((n) => ![...INFORMATIONAL_JOBS, ...COVERED_JOBS].includes(n)).sort(),
+    );
+  });
+
+  it("the early Windows tests run only for a PR without the shards, and the required Windows check reads them", () => {
+    const early = jobs.get("windows-early") as Job;
+    expect(checkNames(early)).toEqual(COVERED_JOBS);
+    expect(inner(early.jobIf)).toBe(
+      "!cancelled() && needs.changes.result == 'success' && needs.changes.outputs.windows_tests != ''",
+    );
+    // The files are named only when no shard runs, so a run that skips this job and has shards ran them all.
+    const pick = jobs.get("changes")?.steps.find((s) => s.name?.startsWith("Which changed tests"));
+    expect(pick?.if).toContain("steps.verdict.outputs.full_leg != 'true'");
+    expect(pick?.if).toContain("steps.early-tree.outcome == 'success'");
+    expect(jobs.get("windows")?.keys.get("needs")).toBe("[changes, windows-tests, windows-early]");
   });
 
   it("FULL_RUN_JOBS holds every required check the release guard reads", () => {
@@ -527,10 +702,32 @@ describe("ci.yml and the proof agree", () => {
       expect(j.steps.find((s) => s.name === proven)?.if, j.id).toBe("env.PROVEN == 'true'");
       for (const s of j.steps) {
         if (NOTHING_TO_RUN_STEPS.includes(s.name)) continue;
-        const guarded = (s.if ?? "").includes("env.FULL_CI == 'true'") || s.if === "failure()";
-        expect(guarded, `${j.id}: step ${s.name ?? s.uses} has no FULL_CI guard`).toBe(true);
+        const label = labelOf(j, s);
+        expect(s.if, `${label} has neither the FULL_CI guard nor a STEP_IFS row`).toBe(STEP_IFS[label] ?? FULL_CI_IF);
       }
     }
+  });
+
+  it("STEP_IFS is every other step `if` of ci.yml, exactly: a job without markers has no unlisted one", () => {
+    // Text equality, never a substring: `env.FULL_CI == 'true' && <a narrowing>` skips work under a green job.
+    const found = [...jobs.values()].flatMap((j) =>
+      j.steps
+        .filter((s) => s.if !== undefined && !NOTHING_TO_RUN_STEPS.includes(s.name))
+        .filter((s) => !(markerJobs.includes(j) && s.if === FULL_CI_IF))
+        .map((s) => [labelOf(j, s), s.if] as const),
+    );
+    expect(new Set(found.map(([label]) => label)).size).toBe(found.length);
+    expect(Object.fromEntries(found)).toEqual(STEP_IFS);
+  });
+
+  it("the test-time budget check runs in Node 22 checks and can only warn", () => {
+    const yml = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
+    const runs = yml.split(/\r?\n/).filter((l) => !/^\s*#/.test(l) && l.includes("gen-test-durations.mjs"));
+    expect(runs).toHaveLength(1);
+    expect(runs[0]).toMatch(
+      /^ {8}run: timeout \d+ node scripts\/gen-test-durations\.mjs --check \|\| echo "::warning::[^"`$]+"$/,
+    );
+    expect(jobs.get("node-22-checks")?.steps.map((s) => s.name)).toContain("Test-time budgets (advisory)");
   });
 
   it("only the informational benchmark may fail without failing the run", () => {
@@ -539,13 +736,14 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof and push range, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the durations upload", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
     expect(lenientSteps.sort()).toEqual([
       "bench: Post benchmark comment",
       "changes: Can the push's changed paths be classified?",
+      "changes: Check out the changed tests",
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",

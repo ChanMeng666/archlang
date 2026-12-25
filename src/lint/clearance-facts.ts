@@ -16,10 +16,10 @@
  * as the messages round them ({@link mm}). Reads only; `lint()` never sees it.
  */
 
-import { rectOf } from "../analyze.js";
-import { frontClearanceMm, isTallUnit } from "../fixtures-catalog.js";
-import type { Obstacle } from "../furniture-relation.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/rect.js";
+import { connectorClearWidth, DEFAULT_CLEAR_ALLOWANCE_MM, rectOf } from "../analyze.js";
+import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
+import type { DeclaredObstacle } from "../furniture-relation.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../geometry/door-rects.js";
 import type { ResolvedLevel, ResolvedPlan, RDoor, RFurniture, ROpening } from "../ir.js";
 import {
   blockedApproach,
@@ -42,15 +42,19 @@ import {
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
 import { deficitMm, mm } from "./measure.js";
+import { climbRise, endsHere } from "./shaft-neighbours.js";
+import { storedBehind } from "./reach-in-closet.js";
 import { landingGoings, leastRun, minimumRun, runLength, storeyStairs } from "./stair-facts.js";
+import { approachColumns } from "./standing-columns.js";
 import { resolveRuleset } from "./ruleset.js";
 import { lintStoreys } from "./storeys.js";
 
-/** What a measure met: a piece (its id), a wall (its id) or a door's swing (the door's id). */
+/** What a measure met: a piece, a wall or a column (its id), or a door's swing (the door's id). */
 export type ClearanceObstacle =
   | { kind: "furniture"; id: string }
   | { kind: "wall"; id: string }
-  | { kind: "swing"; id: string };
+  | { kind: "swing"; id: string }
+  | { kind: "column"; id: string };
 
 /** One side of a WC: its centreline to what stands beside it, measured up to the figure. */
 export interface WcSideFact {
@@ -117,9 +121,12 @@ export interface HobFact {
 export interface ApproachFact {
   need_mm: number;
   /** The first piece standing in the landing and the clear depth it leaves from the wall's
-   *  face, or `null` when no piece stands in it. A cased opening wider than a doorway is read by
+   *  face, or the column that leaves the least of it (`kind: "column"`), or `null` when nothing stands in it. A cased opening wider than a doorway is read by
    *  its clear stretch instead ({@link DoorwayFact.stretch}). */
-  blocked_by: { id: string; clear_mm: number } | null;
+  blocked_by: { id: string; clear_mm: number; kind?: "column" } | null;
+  /** Which columns stand in the landing is not known: the storey has too many columns and walls to read, or a
+   *  plugin's column gives no size. */
+  columns_unread?: true;
 }
 
 /** A door or cased opening: its widths and its approach. */
@@ -133,12 +140,12 @@ export interface DoorwayFact {
    *  connector joins no two spaces. */
   clear_width_mm?: number;
   /** `null` when the approach is not measured: a vehicle door (`"garage"`), a door on a stair landing,
-   *  above the furniture (`"landing"`), or no straight orthogonal host (`"host"`). */
+   *  above the furniture and with no column in it (`"landing"`), or no straight orthogonal host (`"host"`). */
   approach: ApproachFact | null;
   unmeasured?: "garage" | "landing" | "host";
   /** A cased opening wider than a doorway ({@link DOORWAY_WIDTH_MM}): the longest stretch of its
    *  span the pieces in its approach leave clear, against the doorway width it needs. */
-  stretch?: { clear_mm: number; need_mm: number; pieces: string[] };
+  stretch?: { clear_mm: number; need_mm: number; pieces: string[]; columns?: string[] };
 }
 
 /**
@@ -212,12 +219,14 @@ const len = (x: number): number => Number(mm(x));
 const have = (x: number): number => Number(deficitMm(0, x).available);
 const want = (x: number): number => Number(deficitMm(x, 0).required);
 
-const obstacle = (o: Obstacle): ClearanceObstacle =>
+const obstacle = (o: DeclaredObstacle): ClearanceObstacle =>
   o.kind === "furniture"
     ? { kind: "furniture", id: o.piece.id }
     : o.kind === "wall"
       ? { kind: "wall", id: o.seg.wallId }
-      : { kind: "swing", id: o.door.id };
+      : o.kind === "column"
+        ? { kind: "column", id: o.column.id }
+        : { kind: "swing", id: o.door.id };
 
 const roomKey = (f: RFurniture, ctx: LintContext): { room?: string } => {
   const r = roomOf(f, ctx);
@@ -324,6 +333,14 @@ function hobFacts(ctx: LintContext): HobFact[] {
 function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const depth = ctx.rules.doorwayLandingMm;
   const clear = new Map(ctx.access().edges.map((e) => [e.doorId, e.estimatedClearWidth] as const));
+  // Each leaf of a pair has a row of its own, so its own clear width, not the doorway's.
+  const widths = new Map(ctx.doors.map((d) => [d.id, d.width]));
+  for (const e of ctx.access().edges)
+    for (const id of e.leaves ?? []) {
+      const w = widths.get(id);
+      if (w !== undefined) clear.set(id, connectorClearWidth("door", w, DEFAULT_CLEAR_ALLOWANCE_MM));
+    }
+  const unread = () => (approachColumns(ctx).unread() ? { columns_unread: true as const } : {});
   const one = (c: RDoor | ROpening): DoorwayFact => {
     const cw = clear.get(c.id);
     const base = {
@@ -334,18 +351,24 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
       ...(cw !== undefined ? { clear_width_mm: len(cw) } : {}),
     };
     if (c.kind === "door" && c.doorKind === "garage") return { ...base, approach: null, unmeasured: "garage" };
-    if (c.kind === "door" && c.on) return { ...base, approach: null, unmeasured: "landing" };
-    if (doorLandingRect(c, depth) === null) return { ...base, approach: null, unmeasured: "host" };
+    const raised = c.kind === "door" && c.on !== undefined;
+    const area = doorLandingRect(c, depth);
+    const parts = area && approachColumns(ctx).inside(area);
+    if (raised && (area === null || (parts?.length === 0 && !approachColumns(ctx).unread())))
+      return { ...base, approach: null, unmeasured: "landing" };
+    if (area === null) return { ...base, approach: null, unmeasured: "host" };
     if (c.kind === "opening" && c.width > DOORWAY_WIDTH_MM) {
-      const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
-      const block = openingBlock(c, depth, pieces.map(rectOf))!;
+      const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, c, rectOf(f)));
+      const block = openingBlock(c, depth, [...pieces.map(rectOf), ...(parts ?? []).map((p) => p.rect)])!;
+      const columns = [...new Set((parts ?? []).map((p) => p.column.id))];
       return {
         ...base,
-        approach: { need_mm: len(depth), blocked_by: null },
+        approach: { need_mm: len(depth), blocked_by: null, ...unread() },
         stretch: {
           clear_mm: len(block.stretch),
           need_mm: len(DOORWAY_WIDTH_MM),
-          pieces: block.inside.map((i) => pieces[i]!.id),
+          pieces: block.inside.flatMap((i) => pieces[i]?.id ?? []),
+          ...(columns.length > 0 ? { columns } : {}),
         },
       };
     }
@@ -353,7 +376,18 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
       c.kind === "door" ? blockedApproach(c, ctx) : blockedApproach(c, ctx, (f) => !isServiceCounter(f.category));
     return {
       ...base,
-      approach: { need_mm: len(depth), blocked_by: hit ? { id: hit.blocker.id, clear_mm: len(hit.gap) } : null },
+      approach: {
+        need_mm: len(depth),
+        blocked_by: hit
+          ? {
+              id: hit.blocker.id,
+              clear_mm: len(hit.gap),
+              ...(hit.blocker.kind === "column" ? { kind: "column" as const } : {}),
+            }
+          : null,
+        // Asked after the read above, which takes from the same allowance.
+        ...unread(),
+      },
     };
   };
   return [...ctx.doors.map(one), ...ctx.openings.map(one)];
@@ -366,10 +400,12 @@ function stairFacts(ctx: LintContext): StairFact[] | null {
   return f.stairs.map((sf) => {
     const v = sf.v;
     const run = runLength(v);
-    const rise = ctx.ir.storeyHeight;
-    const need = ctx.ir._heightsAuthored
-      ? minimumRun(rise, ctx.rules, landingGoings(v, ctx.rules.stairMinGoingMm))
-      : null;
+    const near = ctx.building.shaftNeighbours?.get(v.id);
+    const rise = climbRise(v, ctx.ir, near);
+    const need =
+      ctx.ir._heightsAuthored && !endsHere(v, near)
+        ? minimumRun(rise, ctx.rules, landingGoings(v, ctx.rules.stairMinGoingMm))
+        : null;
     return {
       id: v.id,
       dir: v.dir,

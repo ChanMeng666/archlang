@@ -10,6 +10,7 @@
  */
 import earcut from "earcut";
 import type { Floor, Polygon, Pt } from "./types.js";
+import { maxOf, minOf } from "../many.js";
 
 /** More than this much overlap (µm², i.e. 1 cm²) is reported and lifted (plan §4.2). */
 export const FLOOR_OVERLAP_MIN_UM2 = 1e8;
@@ -83,10 +84,10 @@ function triOverlap(a: Tri, b: Tri): number {
 
 type BBox = [number, number, number, number];
 const bboxOf = (ps: readonly Pt[]): BBox => [
-  Math.min(...ps.map((p) => p[0])),
-  Math.min(...ps.map((p) => p[1])),
-  Math.max(...ps.map((p) => p[0])),
-  Math.max(...ps.map((p) => p[1])),
+  minOf(ps.map((p) => p[0])),
+  minOf(ps.map((p) => p[1])),
+  maxOf(ps.map((p) => p[0])),
+  maxOf(ps.map((p) => p[1])),
 ];
 const apart = (a: BBox, b: BBox): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
 
@@ -105,6 +106,34 @@ export function trianglesOverlap(p: readonly Tri[], q: readonly Tri[]): number {
     for (const [u, bu] of tq) if (!apart(bt, bu)) s += triOverlap(t, u);
   }
   return s;
+}
+
+/**
+ * Whether two polygons share more than {@link FLOOR_OVERLAP_MIN_UM2}, for polygons asked about many times over: each is
+ * cut into triangles once, and the sum stops as soon as it is past that (every term is positive).
+ */
+export function overlapTest(): (p: Polygon, q: Polygon) => boolean {
+  const known = new Map<Polygon, { box: BBox; tris?: Array<readonly [Tri, BBox]> }>();
+  const read = (p: Polygon) => {
+    const at = known.get(p) ?? { box: bboxOf(p.outer) };
+    known.set(p, at);
+    return at;
+  };
+  const cutUp = (p: Polygon) => {
+    const at = read(p);
+    at.tris ??= triangles(p).map((t) => [t, bboxOf(t)] as const);
+    return at.tris;
+  };
+  return (p, q) => {
+    if (apart(read(p).box, read(q).box)) return false;
+    let s = 0;
+    for (const [t, bt] of cutUp(p))
+      for (const [u, bu] of cutUp(q)) {
+        if (!apart(bt, bu)) s += triOverlap(t, u);
+        if (s > FLOOR_OVERLAP_MIN_UM2) return true;
+      }
+    return false;
+  };
 }
 
 /** Every pair of a storey's floors overlapping by more than 1 cm², in declaration order. */
@@ -132,7 +161,7 @@ export function floorLifts(floors: readonly Floor[], overlaps: readonly FloorOve
   const steps = new Map<string, number>();
   for (const f of floors) {
     const below = overlaps.filter((o) => o.rooms[1] === f.id).map((o) => steps.get(o.rooms[0]) ?? 0);
-    steps.set(f.id, below.length > 0 ? 1 + Math.max(...below) : 0);
+    steps.set(f.id, below.length > 0 ? 1 + maxOf(below) : 0);
   }
   return new Map([...steps].filter(([, s]) => s > 0).map(([id, s]) => [id, s * FLOOR_LIFT_UM] as const));
 }

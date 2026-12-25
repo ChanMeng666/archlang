@@ -6,8 +6,8 @@ Every `archlang` command, flag, format and exit code — generated from the same
 manifest that `archlang manifest --json` serves, so this page cannot fall behind the CLI.
 
 The CLI is ArchLang's **primary agent interface**. Every command takes `--json` (structured
-result on **stdout**, human messages on **stderr**), and every command that reads source
-accepts a file path or `-` for stdin.
+result on **stdout**, human messages on **stderr**), and a command whose input
+shows `-` also reads stdin.
 
 ```bash
 npx -y @chanmeng666/archlang help        # zero-install
@@ -21,6 +21,30 @@ archlang manifest --json                 # this page, as data
 that name, so this page never uses it.
 
 A flag that takes a value takes it either way: `--level 2` or `--level=2`.
+
+## Which command
+
+| Stage | Commands |
+| --- | --- |
+| Set up and look up | [`doctor`](#archlang-doctor), [`spec`](#archlang-spec), [`context`](#archlang-context), [`explain`](#archlang-explain), [`manifest`](#archlang-manifest-alias-capabilities) |
+| Start and write a plan | [`new`](#archlang-new-alias-init), [`import`](#archlang-import), [`complete`](#archlang-complete), [`fmt`](#archlang-fmt) |
+| Check it | [`validate`](#archlang-validate), [`lint`](#archlang-lint), [`score`](#archlang-score) |
+| Read what it says | [`describe`](#archlang-describe), [`takeoff`](#archlang-takeoff), [`ast`](#archlang-ast) |
+| Change it | [`fix`](#archlang-fix), [`repair`](#archlang-repair), [`suggest`](#archlang-suggest), [`edit`](#archlang-edit), [`impact`](#archlang-impact), [`reroll`](#archlang-reroll) |
+| Draw it and hand it over | [`finish`](#archlang-finish), [`compile`](#archlang-compile), [`preview`](#archlang-preview), [`watch`](#archlang-watch), [`batch`](#archlang-batch), [`md`](#archlang-md-alias-markdown), [`link`](#archlang-link) |
+
+Two pairs overlap:
+
+- **`validate` or `lint`.** `validate` is the one to run after an edit. It reports the errors and the
+  `lint` warnings together, names the one to fix first (`next`), and can check the plan against a brief
+  (`--intent`) or an adjacency graph (`--graph`). `lint` runs only the soundness rules, on a plan that
+  compiles, and says which rule families it skipped (`coverage`); `lint --rules` prints the numbers the
+  rules use and their sources.
+- **`describe` or `takeoff`.** `describe` answers questions about the plan: rooms, areas, what each door
+  connects. `takeoff` gives quantities as a CSV or Markdown table: wall lengths, floor areas, door and
+  window counts. Most of these figures are in `describe --facts quantities --json` too. Only `takeoff` has
+  each room's area to the wall centrelines (`area_centreline_m2`) and, on a plan with `status` walls, the
+  walls split into existing, demolished and new.
 
 ## Exit codes
 
@@ -75,16 +99,18 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
-| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
-| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible |
+| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata into the SVG (the &lt;desc&gt; is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged |
+| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible |
+| `--annotate` | stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way |
 | `--from-json` | read the input as Plan JSON (RPLAN shape) instead of .arch, convert it, then compile |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
-| `--json` | structured result on stdout, messages on stderr |
+| `--json` | structured result on stdout, messages on stderr; --json=brief (with the equals sign) leaves out `summary`, the plan's facts |
 | `--quiet, -q` | suppress human messages on stderr |
+| `--combine-levels` | draw every storey of a multi-storey plan in one SVG or PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view or another format |
 | `--view <iso\|axon>` | DEPRECATED (removed in 2.0; ArchLang draws plans) — render an illustrative axonometric of the building instead of the plan (iso = true isometric, axon = the 30/60 plan oblique) — a picture, never a measured drawing: no scale, no title block, no dimensions, and `describe`/`lint` are unaffected |
 | `--strict, --fail-on-warning` | check compile and lint warnings across the whole plan and export warnings on the storeys it renders; a warning exits 2 before writing; a plan with compile errors still writes its --error-svg card |
 
@@ -93,6 +119,9 @@ render a plan to SVG/DXF/TXT/PDF/PNG, or to Plan JSON
 ```bash
 # render to the named file; structured result on stdout
 $ archlang compile plan.arch -o plan.svg --json
+
+# the same without `summary`: did it compile, what was written, the diagnostics
+$ archlang compile plan.arch -o plan.svg --json=brief
 
 # check it compiles and WRITE NOTHING (no -o names a file) — reports written:false, bytes, diagnostics, summary
 $ archlang compile plan.arch --json
@@ -121,6 +150,9 @@ $ archlang compile house.arch -o "storey-{level}.svg"
 # render just the upper storey of a multi-storey plan to one file
 $ archlang compile house.arch --level 2 -o upper.svg
 
+# every storey in one SVG, side by side at one scale, instead of a file per level
+$ archlang compile house.arch --combine-levels -o house.svg
+
 # draw with the `rendered` colour theme without writing `theme rendered` into the source; the flag wins over the source's own `theme` and `style` blocks
 $ archlang compile plan.arch --theme rendered -o plan.svg
 
@@ -143,11 +175,12 @@ render many .arch files in one call, concurrently
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
-| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
-| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible |
+| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata into the SVG (the &lt;desc&gt; is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged |
+| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible |
+| `--annotate` | stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -178,11 +211,12 @@ render every ```arch block in a Markdown file and rewrite to image links
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--width, -w <px>` | page width hint in pixels |
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
-| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
-| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
-| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible |
+| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata into the SVG (the &lt;desc&gt; is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged |
+| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible |
+| `--annotate` | stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -218,9 +252,10 @@ render a PNG you can look at (zero-install where the optional binary is present)
 | `--ascii` | print a zero-dependency ASCII text plan to stdout instead of a PNG |
 | `--review` | render the REVIEW SHEET instead of the plain plan: the access graph over the plan, every element a compile or default-lint warning names ringed with its number and code, a legend (number → code → message) and fixed-scale close-ups of the flagged openings and furniture pieces, the first 24 in mark order (default output &lt;name&gt;.review.png; --json adds marks[] with each warning's span and ringed elements, crops[] and cropsOmitted[], boxes in plan mm). One mark per warning; a warning from a repeated statement that does not say which copy it means is listed, not ringed. One storey per sheet (--level); not with --ascii, --view or --overlay |
 | `--level <n>` | preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1) |
+| `--combine-levels` | draw every storey of a multi-storey plan in one PNG, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no `level` blocks is drawn as without the flag; not with --level, --view, --review or --ascii |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours; also with --ascii and --review |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2) |
 | `--install` | auto-install @resvg/resvg-js if missing, then render |
@@ -240,6 +275,9 @@ $ archlang preview plan.arch -o plan.png --json
 
 # look at one storey of a multi-storey plan
 $ archlang preview house.arch --level 2 -o upper.png --json
+
+# look at every storey at once: one PNG, and `combined` says where each storey stands in it
+$ archlang preview house.arch --combine-levels -o house.png --json
 
 # the reviewer's sheet: every warning ringed and numbered on the plan, with close-ups of each flagged opening and piece
 $ archlang preview plan.arch --review -o review.png --json
@@ -284,11 +322,12 @@ recompile on save (interactive)
 | `--scale, -s <n>` | raster scale for the PNG backend (ignored by the non-raster formats) |
 | `--cols <n>` | text renderer (-f txt / preview --ascii) grid width in characters (default 80) |
 | `--charset <unicode\|ascii>` | text renderer glyph set (default unicode) |
-| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
+| `--overlay <circulation\|headroom\|woflv>[,…]` | draw opt-in overlays, as a comma list or the flag repeated: circulation walks + bottleneck markers, headroom (the 1.00/2.00 m clear-height lines under a roof lining, layer A-CLNG-HGHT, and the ridge of a gable roof, lining or not, layer A-ROOF), woflv (the WoFlV AREAS table of describe --facts woflv, layer A-AREA-WOFL); an unknown name is a usage error; default output is unchanged |
 | `--theme <blueprint\|mono\|dark\|presentation\|rendered>` | draw with this named colour theme instead of the plan's own: it wins over the source's `theme` statement, `theme from`, `style` blocks and a single `furniture` colour (which `rendered` replaces with its material tints) for every key it sets, and a key it leaves unset (a `lineWeight`, a `font`) keeps the source's value; default: the plan's theme, else the built-in one. Refused (exit 3) with -f json, -f txt and -f dxf, which carry no theme colours |
 | `--error-svg` | on a broken plan, still emit a self-describing error-card image listing the diagnostics (exit code stays 2); it is an output like any other, so with --json and no -o nothing is written and the card is not in the payload — pass -o &lt;file&gt; to get the image |
-| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged |
-| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible |
+| `--accessible` | emit &lt;title&gt;/&lt;desc&gt;/role/aria accessibility metadata into the SVG (the &lt;desc&gt; is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged |
+| `--acc-id-prefix <prefix>` | with --accessible, prefix the &lt;title&gt;/&lt;desc&gt; element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible |
+| `--annotate` | stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way |
 | `--from-json` | read the input as Plan JSON (RPLAN shape) instead of .arch, convert it, then compile |
 | `--install` | auto-install the optional dep for the chosen format if missing (PNG/PDF) |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
@@ -311,7 +350,7 @@ parse + resolve + lint, no render (is it valid & sound?)
 | Flag | Does |
 | --- | --- |
 | `--strict, --fail-on-warning` | advisory warnings fail too (exit 2) |
-| `--graph <graph.json>` | also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2 |
+| `--graph <graph.json>` | also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2 |
 | `--intent <intent.json>` | gate the plan against a brief's intent JSON; a failing gating assertion (room count/existence/area/windows) → exit 2. Adjacency/reachability score but never gate. Composes with --graph. |
 | `--feedback` | with --intent, append a deterministic per-violation correction prompt (advisory data, never applied) |
 | `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | lint under this advisory ruleset too (as `lint --profile`); its own warnings rank as `next` tier profile |
@@ -332,7 +371,7 @@ $ archlang validate plan.arch --strict --json
 # gate on a brief's intent contract and get per-violation correction prompts
 $ archlang validate plan.arch --intent brief.json --feedback --json
 
-# check interior-door adjacency against an intended room graph
+# check which rooms the plan joins against an intended room graph
 $ archlang validate plan.arch --graph rooms.json --json
 
 # read `next` first: the one diagnostic to fix before anything else, by fixed precedence
@@ -357,7 +396,7 @@ semantic facts: rooms, areas, adjacency, what doors connect
 | `--zone <path[,path…]>` | keep only the rooms declared in these `zone` blocks (nested zones roll up; paths are dotted, e.g. west.galleries) — a DISPLAY filter: `ok` and the exit code still weigh the whole plan |
 | `--select <key[,key…]>` | emit only these top-level keys of the --json object (rooms, doors, totals, access, circulation, freedom, …); the ok/plan/units/diagnostics envelope is always kept |
 | `--level <n>` | report this storey of a multi-storey plan as the top-level facts (a DISPLAY filter — `ok` and the exit code still weigh the whole plan) |
-| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default |
+| `--facts <symmetry\|syntax\|depends\|clearances\|quantities\|stairs\|headroom\|woflv\|walls\|provenance\|egress[,…]>` | also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known) and `walls` (per storey, every wall as drawn, one row a wall in the order of `heights.walls[]`: its centreline points, thickness, category and status, and on a piece `walls from rooms` derived, the `derived_walls[]` name it is a piece of and its ring or its two rooms; a run `open between` voids over its whole clear span is a row too, marked `open.whole`, though no wall is built there; an empty list on a storey with no wall) and `provenance` (per storey and element, how its position was written: at written numbers, computed from names or room edges, relative to another element, or derived; the loop, component and placed instance around it; and each room written at numbers that stands exactly where a relation would put it, with the clause to write) and `egress` (for the whole building, per room: the rooms, doors and stair flights on every route to the outside, whether a second route shares no door with the first, and the routes; a balcony, a roof deck or an enclosed courtyard is not the outside, a lift is not walked, nothing inside a room is read, and nothing is measured against a code); absent by default |
 | `--waste <pct>` | with the `quantities` fact, also report `floor_area_with_waste_m2` = the net floor area × (1 + pct/100), pct from 0 to 100; absent unless given |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -393,7 +432,7 @@ $ archlang describe plan.arch --facts depends --json --select depends
 # wall lengths, room perimeters, net floor area (and with 10% waste), door and window counts — geometry only
 $ archlang describe plan.arch --facts quantities --waste 10 --json --select quantities
 
-# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides that roof
+# each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides it or a storey between writes no height
 $ archlang describe house.arch --facts stairs --json --select stairs
 
 # each room's floor from 2 m, 1–2 m and under 1 m of clear height under a declared roof lining, and the lines between them
@@ -495,26 +534,26 @@ parse only (no resolve/render) and print the span-bearing AST as JSON
 **Examples**
 
 ```bash
-# span-bearing parse tree with no resolve or render — locate a statement by byte offset
+# span-bearing parse tree with no resolve or render — locate a statement by offset, in UTF-16 units
 $ archlang ast plan.arch --json
 ```
 
 ### `archlang complete`
 
-completion items in scope at a source byte offset (the LSP completion() core)
+completion items in scope at a source offset (the LSP completion() core)
 
 **Input:** `<file.arch|->` · **Output:** { items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)
 
 | Flag | Does |
 | --- | --- |
-| `--at <byteOffset>` | source byte offset to list completions at (required) |
+| `--at <offset>` | source offset to list completions at, in UTF-16 units, not bytes (required) |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
 
 **Examples**
 
 ```bash
-# what may legally be written at byte offset 120
+# what may legally be written at offset 120
 $ archlang complete plan.arch --at 120 --json
 
 # completions for source on stdin
@@ -572,7 +611,7 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply
 
 | Flag | Does |
 | --- | --- |
@@ -581,6 +620,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count |
+| `--refactor <name>` | instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:&lt;name&gt;`, or `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -594,6 +634,12 @@ $ archlang fix plan.arch --dry-run
 
 # the same preview as data: which fixes would be applied, plus the `diff` they produce
 $ archlang fix plan.arch --dry-run --json
+
+# preview naming every 200 as `let WALL = 200`; refused unless the drawing, describe() and lint() stay identical
+$ archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run
+
+# write the value of `let WALL` at each read and remove the `let`, under the same proof
+$ archlang fix plan.arch --refactor inline-let:WALL --json
 
 # apply the machine-applicable fixes in place, keeping the original as plan.arch.bak
 $ archlang fix plan.arch --backup --json
@@ -663,11 +709,35 @@ $ archlang reroll plan.arch --json
 $ archlang reroll plan.arch --write --json
 ```
 
+### `archlang edit`
+
+change one room's width in the source text, checked against the plan and the locks you name
+
+**Input:** `<file.arch>` · **Output:** the new source on stdout and a report on stderr; the file is never written. Redirect stdout to another file, never onto the plan itself: the shell empties it before it is read. A broken hard `keep` does not stop the edit: the report's first line counts them, also under --quiet, and --json lists them in `impact.keeps.broke`. --json: { ok, written: false, target, reads?, span (UTF-8 bytes), span_unit, old, replacement, source, before_mm, after_mm, impact, locks, source_hash, output_hash }, or { ok: false, written: false, reason, … } with no new source (exit 2)
+
+| Flag | Does |
+| --- | --- |
+| `--room <id>` | the room, by its written `id=`: a rectangle with its own `at` and `size`, directly in the plan |
+| `--set <size.w=mm>` | the new width between wall centrelines, whole mm in digits only (`size.w=3200`) |
+| `--old <mm>` | the width as written now; refused when the file says another number |
+| `--via <name>` | the top-level `let` the width reads, when it is a name: that `let` changes, and all that reads it can move |
+| `--expected-hash <sha256>` | required: the SHA-256 of the file this change was chosen from, the `source_hash` that `archlang fmt &lt;file.arch&gt; --json` gives without writing; any other bytes are refused with E_STALE_SOURCE (exit 4) |
+| `--lock <id[,id…]>` | written ids that must not change; the edit is refused when one does or cannot be checked |
+| `--json` | structured result on stdout, messages on stderr |
+| `--quiet, -q` | suppress human messages on stderr |
+
+**Examples**
+
+```bash
+# widen one room through the `let` its width reads, with two elements that must stay as they are
+$ archlang edit old.arch --room r_hall --set size.w=3200 --old 3000 --via split --expected-hash <sha256> --lock r_main,w_main --json
+```
+
 ### `archlang impact`
 
 change one number: what moved and why, what held, what broke
 
-**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
+**Input:** `<file.arch|->` · **Output:** { ok, set?, lets, changed[] (each with its `why` dependency chain and `root`; a room also with area_m2 and net_area_m2 { before?, after?, delta } in m² as `describe` gives them, `before` absent when added and `after` when removed, net only when `describe` gives it on each side it is on; the figures follow the row's id, so on a plan whose assigned ids shifted they need not sum to totals.delta), held[], contacts_truncated?, contacts_omitted? (either: held may be incomplete), unknown?, diagnostics: { broke, healed, unchanged_count }, keeps? (when either side declares a keep: { broke, held, healed, added, removed, unchanged_count }, each { keep, grade (or { before, after } when an edit changed it), level?, occurrence, residual_mm: { before, after }, at?, changed, span }; a broken hard keep is reported here, never also under diagnostics), lock? (with --lock: { ok, checked, locked, lowest_only?: string[], violations[] { code, id, kind, change, detail, message, before?, after? (each { span, file? }) }, refused[] { code, id, message, hint, before?, after? } }), totals? (when both sides resolve: the lowest storey's area_m2 and net_area_m2? { before, after, delta }, as changed[] reads that storey), other_storeys? (one entry for each other storey with a changed, held or unknown row, or truncated or omitted contacts: { level, changed[], held[], contacts_truncated?, contacts_omitted?, unknown?, totals }), roofs?, roof_windows?, roofs_omitted? (every storey), coverage (per part, the storeys compared on each side, those that were not, and `not_read`), summary } (exit 0 on a report, 2 on a plan that does not parse (`{ ok: false, diagnostics, error_kind }`), a refused --set, or a lock that changed, was refused or could not be checked)
 
 | Flag | Does |
 | --- | --- |
@@ -712,7 +782,7 @@ $ archlang suggest plan.arch --json
 
 ### `archlang manifest` _(alias: `capabilities`)_
 
-this document: the whole CLI API as structured data
+the CLI manifest, the whole CLI API as structured data
 
 **Input:** `none` · **Output:** the manifest (JSON or a summary)
 
@@ -725,6 +795,27 @@ this document: the whole CLI API as structured data
 ```bash
 # discover every command, flag, format, and error code in one call
 $ archlang manifest --json
+```
+
+### `archlang doctor`
+
+report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills
+
+**Input:** `none` · **Output:** { ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing
+
+| Flag | Does |
+| --- | --- |
+| `--check-updates` | also look up the latest published version online; without it nothing goes online |
+| `--json` | structured result on stdout, messages on stderr |
+
+**Examples**
+
+```bash
+# why PNG or PDF output does not work here, and the command that fixes it
+$ archlang doctor
+
+# the same as data, with the latest published version
+$ archlang doctor --check-updates --json
 ```
 
 ### `archlang spec`
@@ -752,9 +843,9 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 
 | Flag | Does |
 | --- | --- |
-| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 202 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 202 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 44 KB; errors = the diagnostic catalog, 94 KB) |
-| `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …); an unknown name lists every topic and the nearest spelling |
+| `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 219 KB bundle (default, unchanged) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 219 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 53 KB; errors = the diagnostic catalog, 101 KB) |
+| `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 
 **Examples**
@@ -766,21 +857,23 @@ $ archlang context
 # one screen for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes
 $ archlang context --level starter
 
-# just the diagnostic catalog (94 KB) — read one section instead of paying for the whole 202 KB bundle
+# just the diagnostic catalog (101 KB) — read one section instead of paying for the whole 219 KB bundle
 $ archlang context --section errors
 
-# just the door and furniture lines of the spec, when a plan needs them and the starter does not say
+# just the door and furniture lines of the spec, each with its clauses, codes and an error corrected
 $ archlang context --for door,furniture
 ```
 
 ### `archlang new` _(alias: `init`)_
 
-scaffold a starter .arch
+scaffold a starter .arch, or copy a shipped example
 
-**Input:** `none` · **Output:** starter source
+**Input:** `none` · **Output:** the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list
 
 | Flag | Does |
 | --- | --- |
+| `--template <name>` | write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) |
+| `--list` | print the template names, each with its plan's name; writes nothing |
 | `--out, -o <file\|->` | output file — refuses to overwrite an existing one without --force (default: stdout) |
 | `--force` | overwrite an existing file |
 | `--json` | structured result on stdout, messages on stderr |
@@ -794,6 +887,9 @@ $ archlang new --json
 
 # scaffold a starter file to edit
 $ archlang new -o plan.arch
+
+# start a remodel: walls that come out are dashed, new ones solid
+$ archlang new --template remodel -o plan.arch
 ```
 
 ### `archlang import`
@@ -833,6 +929,6 @@ look up an error code (cause / fix / example / fixed)
 **Examples**
 
 ```bash
-# the catalog entry for a diagnostic code: cause, fix, example and the example fixed
+# the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)
 $ archlang explain E_ROOM_SIZE --json
 ```

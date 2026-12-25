@@ -90,6 +90,24 @@ it("never lints a refusal, and distinguishes a missing lint function from zero f
   expect(lint).toHaveBeenCalledTimes(1);
 }, 15000);
 
+it("a dependency row the step budget left without its lists is not observed, never an empty answer", () => {
+  const omitting = {
+    ...host,
+    describe: (...a: Parameters<typeof host.describe>) => {
+      const s = host.describe(...a);
+      for (const row of s.depends?.elements ?? [])
+        if (row.id === rectangle.id) Object.assign(row, { on: [], params: [], axes: [], omitted: "budget" });
+      return s;
+    },
+  };
+  const step = (api: object) => get(runCases(api, [rectangle]).results[0].rows, "reads");
+  expect(step(host)).toMatchObject({ status: "verified", actual: ["P"] });
+  const row = step(omitting);
+  expect(row).toMatchObject({ reason: "dependency lists omitted (budget) for " + rectangle.id });
+  expect(row.status).not.toBe("verified");
+  expect(row).not.toHaveProperty("actual");
+}, 15000);
+
 it("rejects a missing transform and measures the placed outlines independently", () => {
   for (const [sample, points] of [
     [desk, "3000,1200 3000,2600 2300,2600 2300,1200"],
@@ -444,6 +462,45 @@ it("separates four declarations for the same width edit, even with a checked loc
 function oneCase(sample: object, api: object = host) {
   return runCases(api, [sample]).results[0];
 }
+
+it("keeps exact scene vertices and compares a polygon and line at each export's precision", () => {
+  const element = {
+    ...marker.element,
+    render(e: { at: { x: number } }) {
+      const marks = marker.element.render(e);
+      // The top point is also the start of the cross. Both coordinates are exact half ties in DXF.
+      const tip = marks[0].prim.pts[0];
+      tip.x += 0.15625;
+      tip.y += 0.03125;
+      return marks;
+    },
+  };
+  const sample = {
+    ...marker,
+    element,
+    points: ["1000.15625,300.03125 1200,500 1000,700 800,500", "1000.15625,300.03125 1000,700", "1200,500 800,500"],
+    turned: ["4000.15625,300.03125 4200,500 4000,700 3800,500", "4000.15625,300.03125 4000,700", "4200,500 3800,500"],
+  };
+  const { rows, ok } = oneCase(sample);
+  expect(get(rows, "draw").actual).toEqual(sample.points);
+  expect(get(rows, "SVG")).toMatchObject({
+    status: "verified",
+    actual: ["1000.16,300.03 1200,500 1000,700 800,500", "1000.16,300.03 1000,700", "1200,500 800,500"],
+  });
+  expect(get(rows, "DXF").actual).toContain("1000.1563,300.0312>1000,700");
+  expect(ok).toBe(true);
+  const wrong = (tip: string) =>
+    oneCase({ ...sample, points: sample.points.map((s: string) => s.replace("300.03125", tip)) });
+  const hidden = wrong("300.03124");
+  expect(get(hidden.rows, "draw").status).toBe("failed");
+  expect(get(hidden.rows, "SVG").status).toBe("verified");
+  expect(get(hidden.rows, "DXF").status).toBe("verified");
+  expect(hidden.ok).toBe(false);
+  const fine = wrong("300.03126");
+  expect(get(fine.rows, "SVG").status).toBe("verified");
+  expect(get(fine.rows, "DXF").status).toBe("failed");
+  expect(get(wrong("300.04").rows, "SVG").status).toBe("failed");
+}, 15000);
 
 it("checks both sides and the impact chain independently of the lock", () => {
   const describe = (...args: Parameters<typeof host.describe>) => {

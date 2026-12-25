@@ -11,11 +11,13 @@
  * Pure; charges nothing to the step meter.
  */
 import {
+  type AccessGraph,
   buildDoorAccessGraph,
   DEFAULT_TOL,
   largestPerimeterGapEdges,
   openRunsOf,
   outdoorsOf,
+  storeyGroundOf,
   roomAreaMm2,
 } from "../analyze.js";
 import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "../analyze/net-area-memo.js";
@@ -24,10 +26,11 @@ import { outlineRoomTotal } from "../analyze/room-union.js";
 import { roomCurveCount, roomEdges } from "../geometry/room-ring.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import { segmentsOfWall } from "../geometry.js";
-import type { RDoor, ResolvedPlan, ROpening, RRoom } from "../ir.js";
+import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";
 import { r2 } from "./shared.js";
 import type { RoomSummary, SceneSummary } from "./types.js";
+import type { SceneNode } from "../scene.js";
 
 /** How many rooms to name in a caption before collapsing the rest to "and N more". */
 const CAPTION_ROOM_CAP = 8;
@@ -59,6 +62,27 @@ export function captionBasis(ir: ResolvedPlan): CaptionAreaBasis {
   return { walled, allWalled: rooms.length > 0 && rooms.every((r) => walled.has(r.id)) };
 }
 
+/** What {@link Spoken.caption} reads beside the access graph: the storey's own elements. */
+export interface SpokenInputs {
+  rooms: readonly RRoom[];
+  doors: readonly RDoor[];
+  openings: readonly ROpening[];
+  outdoors: readonly ROutdoor[];
+}
+
+/**
+ * The words an accessible drawing is read aloud in, handed in from outside the compile path
+ * (`src/describe/spoken.ts` holds them and says why): without one, the caption keeps
+ * `describe()`'s ids and no `dims auto` figure is named.
+ */
+export interface Spoken {
+  /** Each room's spoken name, in `rooms` order, and the ways in as a clause (`""` for none). */
+  caption(graph: AccessGraph, inp: SpokenInputs): { names: string[]; entrances: string };
+  /** Give each text node of `ranges` (the nodes `dims auto` drew) what its figure says aloud,
+   *  as {@link SceneNode.spoken}; the nodes are replaced in `nodes`, never changed. */
+  dims(nodes: SceneNode[], ranges: readonly { from: number; to: number }[]): void;
+}
+
 /** The totals a caption prints. */
 type CaptionTotals = Pick<SceneSummary["totals"], "rooms" | "doors" | "windows" | "floor_area_m2">;
 
@@ -69,6 +93,8 @@ interface CaptionInput {
   totals: CaptionTotals;
   /** Door/opening ids that connect the exterior to a room (from the access graph). */
   entrances: string[];
+  /** The ways in, already in words ({@link spokenEntranceClause}): printed in place of the ids. */
+  entranceClause?: string | undefined;
   /** On a plan of two or more storeys: this storey's level and the building's figures (RM9.2). */
   building?: CaptionBuilding;
 }
@@ -93,8 +119,9 @@ const roomsText = (n: number): string => `${n} room${n === 1 ? "" : "s"}`;
  * Composed **only** from already-computed summary fields, in the summary's own
  * (source) order, so it is byte-stable. Numbers route through {@link fmt2}. Long
  * plans list the first {@link CAPTION_ROOM_CAP} rooms then "and N more" so the
- * sentence stays bounded. Shared by `describe()` (`summary.caption`) and the
- * accessible-SVG `<desc>` so the two never diverge.
+ * sentence stays bounded. `describe()` prints it as `summary.caption`; the accessible SVG's
+ * `<desc>` is the same sentence with the same figures, its ids said in words
+ * ({@link captionForPlan}).
  *
  * On a plan of two or more storeys the total is the building's, and every figure of the storey
  * sits inside its level's clause, before its room list (RM9.2): `"House" — a 2-level floor plan,
@@ -113,7 +140,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
         basis && r.net_area_m2 !== undefined
           ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
           : area(r.area_m2, basis?.walled.has(r.id));
-      return `${r.label ?? r.id} (${figure})`;
+      // `label ""` draws no name (`room.render`), so the room goes by its id here too.
+      return `${r.label || r.id} (${figure})`;
     });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
@@ -124,7 +152,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
   if (s.totals.windows > 0) counts.push(`${s.totals.windows} window${s.totals.windows === 1 ? "" : "s"}`);
 
   let entrance = "";
-  if (s.entrances.length === 1) entrance = `entrance via ${s.entrances[0]}`;
+  if (s.entranceClause !== undefined) entrance = s.entranceClause;
+  else if (s.entrances.length === 1) entrance = `entrance via ${s.entrances[0]}`;
   else if (s.entrances.length > 1) {
     const first = s.entrances.slice(0, 2);
     const extra = s.entrances.length - first.length;
@@ -159,57 +188,74 @@ export function roomAreaFigures(r: RRoom, bands: readonly NetAreaBand[]): Pick<R
  * the counts, the outline total and the ways in, each from the function the summary takes it from,
  * under the storey's own net-area total (U.22), the rooms in element order as `summarize` reads them.
  */
-function captionSource(ir: ResolvedPlan, tol: number): CaptionSource {
+function captionSource(ir: ResolvedPlan, tol: number, spoken?: Spoken): CaptionSource {
   return withNetAreaBudget(() => {
     const roomEls = ir.elements.filter((e): e is RRoom => e.kind === "room");
     const doorEls = ir.elements.filter((e): e is RDoor => e.kind === "door");
     const openingEls = ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const bands = storeyNetAreaBands(ir.walls);
-    const rooms = roomEls.map((r) => ({
-      id: r.id,
-      ...(r.label !== undefined ? { label: r.label } : {}),
-      ...roomAreaFigures(r, bands),
-    }));
-    const { entrances } = buildDoorAccessGraph(
+    const outdoors = outdoorsOf(ir);
+    const graph = buildDoorAccessGraph(
       roomEls,
       doorEls,
       tol,
       undefined,
       openingEls,
       openRunsOf(ir, tol),
-      outdoorsOf(ir),
+      storeyGroundOf(ir),
     );
+    // Spoken, a room the plan never named answers to a number and a way in to its room, never to
+    // an id ({@link Spoken}).
+    const said = spoken?.caption(graph, { rooms: roomEls, doors: doorEls, openings: openingEls, outdoors });
+    const rooms = roomEls.map((r, i) => {
+      const label = said ? said.names[i] : r.label;
+      return { id: r.id, ...(label !== undefined ? { label } : {}), ...roomAreaFigures(r, bands) };
+    });
     const totals = {
       rooms: rooms.length,
       doors: doorEls.length,
       windows: ir.elements.filter((e) => e.kind === "window").length,
       floor_area_m2: outlineRoomTotal(rooms, (r) => r.area_m2, ir._roomUnions?.all),
     };
-    return { plan: ir.name, rooms, totals, access: { entrances } };
+    return {
+      plan: ir.name,
+      rooms,
+      totals,
+      access: { entrances: graph.entrances },
+      entranceClause: said?.entrances,
+    };
   });
 }
 
 /**
  * The caption for an already-resolved plan (the {@link compile} path, which has the
- * IR but not a {@link SceneSummary}): the area-qualified `describe` caption, byte for byte, with no
- * re-parse. See ADR 0007's opt-in pattern: this only runs in accessible mode.
+ * IR but not a {@link SceneSummary}): the area-qualified `describe` caption with no re-parse, in
+ * the spoken form when `spoken` is handed in, where no element is named by its id ({@link Spoken}; an
+ * unnamed room is `Room 1`), and with `describe()`'s ids when it is not. The figures and the order
+ * are `describe()`'s. See ADR 0007's opt-in pattern: this only runs in accessible mode.
  */
-export function captionForPlan(ir: ResolvedPlan, tol: number = DEFAULT_TOL): string {
-  const { access, ...s } = captionSource(ir, tol);
+export function captionForPlan(ir: ResolvedPlan, spoken?: Spoken, tol: number = DEFAULT_TOL): string {
+  const { access, ...s } = captionSource(ir, tol, spoken);
   return buildCaption({ ...s, entrances: access.entrances }, captionBasis(ir));
 }
 
 /**
  * The caption of each storey of a plan with two or more `level` blocks, lowest first, for the
  * pages' `<desc>` (the {@link compile} path): what `describe()` writes on each `levels[i]`, with
- * the building's figures first (RM9.2).
+ * the building's figures first (RM9.2), in the form {@link captionForPlan} gives for `spoken`.
  */
 export function levelCaptions(
   levels: readonly { level: number; name?: string; ir: ResolvedPlan }[],
+  spoken?: Spoken,
   tol = DEFAULT_TOL,
 ): string[] {
   return storeyCaptions(
-    levels.map((l) => ({ level: l.level, name: l.name, basis: captionBasis(l.ir), s: captionSource(l.ir, tol) })),
+    levels.map((l) => ({
+      level: l.level,
+      name: l.name,
+      basis: captionBasis(l.ir),
+      s: captionSource(l.ir, tol, spoken),
+    })),
   );
 }
 
@@ -240,6 +286,7 @@ export function storeyCaptions(
         rooms: s.rooms,
         totals: s.totals,
         entrances: s.access.entrances,
+        entranceClause: s.entranceClause,
         building: { ...building, level, ...(name !== undefined ? { name } : {}) },
       },
       basis,

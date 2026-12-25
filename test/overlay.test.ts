@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import { clearCache, compile, describe as describePlan, lint } from "../src/index.js";
 
 /**
  * `overlays: ["circulation"]` — the opt-in circulation render overlay (ADR 0008).
@@ -55,6 +55,32 @@ describe("circulation overlay (opt-in render)", () => {
     expect(markers).toBe(describePlan(STUDIO).circulation?.rooms.length);
     expect(markers).toBeGreaterThan(0);
     expect((off.match(/<polygon[^>]*fill="#333333"[^>]*stroke="none"/g) || []).length).toBe(0);
+  });
+
+  it("is drawn by compileWithWalks as compile() draws it, and dropped by compileWithoutErrorCard", async () => {
+    const { compileWithoutErrorCard } = await import("../src/compile-memo.js");
+    const { compileWithWalks } = await import("../src/compile-walks.js");
+    for (const src of [STUDIO, NO_ENTRANCE, example("townhouse.arch"), example("garden-house.arch")]) {
+      const opts = { noCache: true, overlays: ["circulation" as const] };
+      const whole = compile(src, opts);
+      const walks = compileWithWalks(src, opts);
+      expect(walks.svg).toBe(whole.svg);
+      expect(walks.pages?.map((p) => p.svg)).toEqual(whole.pages?.map((p) => p.svg));
+      const plain = compile(src, { noCache: true });
+      const chunk = compileWithoutErrorCard(src, opts);
+      expect(chunk.svg).toBe(plain.svg);
+      expect(chunk.pages?.map((p) => p.svg)).toEqual(plain.pages?.map((p) => p.svg));
+    }
+  });
+
+  it("never answers compile() from the memo with a drawing no spoken words were handed to", async () => {
+    const { compileWithWalks } = await import("../src/compile-walks.js");
+    const src = example("two-storey.arch");
+    const opts = { overlays: ["circulation" as const], accessible: true, annotate: true };
+    const spoken = compile(src, { ...opts, noCache: true }).svg;
+    clearCache();
+    expect(compileWithWalks(src, opts).svg).not.toBe(spoken);
+    expect(compile(src, opts).svg).toBe(spoken);
   });
 
   it("does nothing when the plan has no modeled entrance", () => {

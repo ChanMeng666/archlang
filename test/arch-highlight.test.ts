@@ -20,7 +20,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { renderHighlighter } from "../scripts/gen-grammars.js";
+import { renderHighlighter, renderPlayground } from "../scripts/gen-grammars.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { importSource } from "./helpers/tmp.js";
 
@@ -80,6 +80,76 @@ describe("the docs highlighter's vocabulary IS src/grammar/tokens.ts", () => {
     // A word in no category stays ground-coloured — the same as CodeMirror's
     // `variableName`, which its HighlightStyle deliberately gives no colour.
     expect(role("some_room_id")).toBeNull();
+  });
+});
+
+describe("the word after `id=` is a name, not a keyword (RM6.1d item 3)", () => {
+  /** Words from each category, the contextual three the card names among them. */
+  const WORDS = ["section", "slab", "look", "sheet", "strip", "wall", "living", "id"];
+
+  /** The playground's StreamLanguage, its imports and its editor half cut off, run over one source. */
+  async function playgroundTokens(source: string): Promise<Array<[string, string | null]>> {
+    const text = renderPlayground();
+    const from = text.indexOf("const CONTROL");
+    const to = text.indexOf("// Colours are CSS vars");
+    expect(from > 0 && to > from).toBe(true);
+    type Stream = { sol(): boolean; eatSpace(): boolean; peek(): string | undefined; next(): string | undefined };
+    type Spec = {
+      startState(): unknown;
+      token(s: Stream & { match(re: RegExp): unknown }, state: unknown): string | null;
+    };
+    const { archStream } = await importSource<{ archStream: Spec }>(
+      `const StreamLanguage = { define: (spec) => spec };\n${text.slice(from, to)}\nexport { archStream };\n`,
+    );
+    const out: Array<[string, string | null]> = [];
+    const state = archStream.startState();
+    for (const line of source.split("\n")) {
+      let pos = 0;
+      const stream = {
+        sol: () => pos === 0,
+        peek: () => line[pos],
+        next: () => line[pos++],
+        eatSpace: () => {
+          const at = pos;
+          while (line[pos] === " ") pos++;
+          return pos > at;
+        },
+        match: (re: RegExp) => {
+          const m = re.exec(line.slice(pos));
+          if (m) pos += m[0].length;
+          return m;
+        },
+      };
+      while (pos < line.length) {
+        const at = pos;
+        const role = archStream.token(stream, state);
+        out.push([line.slice(at, pos), role]);
+      }
+    }
+    return out;
+  }
+
+  it("the docs highlighter leaves it uncoloured, and colours the same word elsewhere", () => {
+    for (const w of WORDS) {
+      expect(mod.highlightArch(`room id=${w} at`), w).toContain(`=</span>${w} <span`);
+      expect(mod.highlightArch(`room id = ${w}`), w).toMatch(new RegExp(`=</span> ${w}$`));
+      expect(mod.highlightArch(w), w).toContain(`>${w}</span>`);
+    }
+    // Only a binding: a comparison, another key and a line end leave the word its colour.
+    expect(mod.highlightArch("id==wall")).toContain(">wall</span>");
+    expect(mod.highlightArch("width=wall")).toContain(">wall</span>");
+    expect(mod.highlightArch("id=\nwall")).toContain(">wall</span>");
+    expect(mod.highlightArch("room id=section wall")).toContain(">wall</span>");
+  });
+
+  it("so does the playground's editor", async () => {
+    for (const w of WORDS) {
+      expect(await playgroundTokens(`room id=${w}`), w).toContainEqual([w, "variableName"]);
+      expect(await playgroundTokens(`room id = ${w}`), w).toContainEqual([w, "variableName"]);
+      expect((await playgroundTokens(w))[0]![1], w).not.toBe("variableName");
+    }
+    for (const src of ["id==wall", "width=wall", "id=\nwall", "room id=section wall"])
+      expect(await playgroundTokens(src), src).toContainEqual(["wall", "typeName"]);
   });
 });
 

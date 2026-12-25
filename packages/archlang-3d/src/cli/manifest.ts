@@ -65,7 +65,8 @@ export const COMMANDS: readonly Command[] = [
         flag: "--out",
         alias: "-o",
         arg: "<file|->",
-        description: "output file, or '-' for stdout (default: the input path with .glb, or .scene3d.json)",
+        description:
+          "output file, or '-' for stdout (default: the input path with .glb, .storey-<n>.glb under --storey <n>, or .scene3d.json)",
       },
       { flag: "--format", alias: "-f", arg: "<glb|scene3d>", description: "output format (default glb)" },
       { ...STOREY, description: `GLB only: ${STOREY.description}` },

@@ -81,10 +81,9 @@ import {
   type VocabEntry,
   type VocabMatch,
   classifyLabelUses,
-  matchVocabulary,
   matchesLivingDining,
-  synonymMatchesLabel,
 } from "../src/vocabulary.js";
+import { matchVocabulary, synonymMatchesLabel } from "../src/vocabulary-words.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";
 import { floorAt, runs } from "./setup/fast-check.js";

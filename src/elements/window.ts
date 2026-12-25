@@ -6,6 +6,7 @@
  * steps per element of its group, plus one, before its first pass over the group.
  */
 
+import { noteIdUse } from "../id-spans.js";
 import type { Point, WindowNode } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -14,7 +15,7 @@ import type { ResolvedElement, RWindow } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import type { RenderSizes } from "../scene.js";
 import type { Theme } from "../theme.js";
-import { add, mul, nearestWallNote, normal, segmentDirAt, wallFaceProbes } from "../geometry.js";
+import { add, mul, nearestWallNote, normal, offCurve, segmentDirAt, wallFaceProbes } from "../geometry.js";
 import type { WallSegment } from "../geometry.js";
 import {
   eatEnumValue,
@@ -26,7 +27,7 @@ import {
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { fixesFrom, offWallFix, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
-import { reprint } from "./reprint.js";
+import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
@@ -45,6 +46,7 @@ import { cadTurnOf, weightWidth } from "../scene.js";
 import { arcPrims, arrowHead, spanSectorLoop } from "./glyph-lib.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieceCount, polarPoint, spanArc } from "../geometry/arc.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { pushAll } from "../many.js";
 
 /**
  * How far apart the two glass lines are, as a fraction of the host wall's thickness: 50 mm
@@ -349,12 +351,12 @@ function settleCorner(w: RWindow, own: readonly ResolvedElement[], diag: (d: Dia
 /**
  * The arc a window is drawn along, or null to draw it straight. A window on a curved run is drawn
  * on the curve whenever the joinery cuts it there (`openingCut`, `src/geometry/band.ts`: the
- * centreline radius exceeds half the thickness). A window run to a corner keeps the straight
+ * centreline radius exceeds half the thickness, and the window is not off the wall). A window run to a corner keeps the straight
  * drawing: its mitre is a straight construction.
  */
 function arcHost(wn: RWindow): Arc | null {
   const arc = wn.host?.arc;
-  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 ? arc : null;
+  return arc && !wn._corner && arc.r > wn.host!.thickness / 2 && !offCurve(wn.host!, wn.at) ? arc : null;
 }
 
 /**
@@ -386,10 +388,10 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: theme.opening },
     },
   ];
-  for (const off of [h, -h]) nodes.push(...strokes(spanArc(span, rOf(off)), theme.wallStroke));
+  for (const off of [h, -h]) pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.wallStroke));
   const g = (GLAZING_GAP * t) / 2;
   for (const off of wn.windowKind === "fixed" ? [0] : [g, -g])
-    nodes.push(...strokes(spanArc(span, rOf(off)), theme.windowPane));
+    pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.windowPane));
   if (out) {
     const side = out.x * n.x + out.y * n.y > 0 ? 1 : -1;
     const sill = withHalf(span, Math.min(Math.PI, span.half + (SILL_HORN * t) / arc.r));
@@ -400,7 +402,7 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: "none", stroke: theme.wallStroke, width: sizes.thin },
     });
   }
-  if (wn.windowKind) nodes.push(...kindMarksOnArc(wn, span, rOf, t, strokes, theme, sizes));
+  if (wn.windowKind) pushAll(nodes, kindMarksOnArc(wn, span, rOf, t, strokes, theme, sizes));
   return nodes;
 }
 
@@ -450,7 +452,7 @@ function kindMarksOnArc(
     const reach = Math.min(SLIDE_MARK_REACH * t, SLIDE_MARK_SHARE * hw);
     const head = Math.min(SLIDE_HEAD_LENGTH * t, reach / 2);
     const run = withHalf(span, Math.min(span.half, reach / r));
-    nodes.push(...strokes(spanArc(run, r), theme.windowPane, "extraThin"));
+    pushAll(nodes, strokes(spanArc(run, r), theme.windowPane, "extraThin"));
     // Each head points along the run at its tip, outward: the tangent there, signed.
     for (const [th, s] of [
       [run.th0, -1],
@@ -550,7 +552,7 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   }
   if (wn.windowKind) {
     const { at, hw: half, free } = mitre?.clear ?? { at: wn.at, hw, free: undefined };
-    nodes.push(...kindMarks(wn, at, half, free, d, n, seg.thickness, theme, sizes));
+    pushAll(nodes, kindMarks(wn, at, half, free, d, n, seg.thickness, theme, sizes));
   }
   return nodes;
 }
@@ -627,6 +629,7 @@ export const windowEl: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RWindow {
     const n = node as WindowNode;
+    noteIdUse("wall", n.wall, n, "wall");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Window "${id}"`, "a window's width", n.width, wv, n.span);
@@ -706,8 +709,11 @@ export const windowEl: ElementDef = {
         span: n.span,
         relatedSpans: note ? [note] : undefined,
         ...fixesFrom(
-          reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls),
+          canAttach(ctx, n)
+            ? reprint(ctx, n, "off", `${at.x},${at.y}`, () => offWallFix("window", n, at, ctx.walls), ctx.walls)
+            : null,
         ),
+        ...offWallHint("window", ctx, n, at),
       });
     }
     const host = ctx.hostSegment(at, n.wall);

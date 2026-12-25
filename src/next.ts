@@ -50,8 +50,8 @@ import type { IntentCheckResult } from "./intent.js";
 import { feedbackForResult } from "./intent.js";
 import { LINT_CODE_LAYERS, LINT_CODE_STAGES, type LintLayer } from "./lint.js";
 import { LINT_RULES } from "./lint/rules/index.js";
-import { fmtPermyriad } from "./num-format.js";
-import type { GraphCheck } from "./plan-json.js";
+import { fmtPermyriad } from "./num-format-exact.js";
+import type { AmbiguousRoom, GraphCheck } from "./plan-json.js";
 import type { TasteReport } from "./taste/report.js";
 import type { KeepResult } from "./keep.js";
 import { AUTHORING_STAGES } from "./stages.js";
@@ -67,10 +67,10 @@ export interface NextItem {
   /** The diagnostic's `E_*`/`W_*` code, the intent violation's `E_INTENT_*` code, or the taste
    *  criterion's `A_*` advice code. `null` only for a diagnostic without a code, for a
    *  `--graph` mismatch, which has none, and for `validate --stage drafting`'s north hint (an
-   *  `info` item the CLI adds when no tier has anything left; RM1.2a). */
+   *  `info` item the CLI ranks after `profile`, above `taste` and the `info` warnings; RM1.2a). */
   code: string | null;
   message: string;
-  /** `[start, end)` byte range, as in a JSON diagnostic; present only when the item has one. */
+  /** `[start, end)` range in UTF-16 code units, as in a JSON diagnostic; present only when the item has one. */
   span?: [number, number];
   /** The module `span` is measured in, when it is not the source being checked (an `import`). */
   file?: string;
@@ -251,18 +251,30 @@ function fromViolation(intent: IntentCheckResult, i: number): NextItem {
   return out;
 }
 
+/** What `validate --graph` says of an intended name that fits rooms on several storeys. */
+export function ambiguousRoomLine(r: AmbiguousRoom): string {
+  const last = r.write.length - 1;
+  return `graph: room "${r.name}" is on ${r.write.length} storeys; write ${r.write.slice(0, last).join(", ")} or ${r.write[last]}`;
+}
+
 /** The first line `validate --graph` prints for a mismatch, in the same words; `null` if none. */
 function fromGraph(g: GraphCheck): NextItem | null {
   const room = g.missing_rooms[0];
+  const unclear = g.ambiguous_rooms?.[0];
   const missing = g.missing_connections[0];
   const extra = g.extra_connections[0];
+  const unread = g.unread_connections?.[0];
   const message =
     room !== undefined
       ? `graph: room "${room}" not found in plan`
-      : missing !== undefined
-        ? `graph: missing connection ${missing[0]} — ${missing[1]}`
-        : extra !== undefined
-          ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
-          : null;
+      : unclear !== undefined
+        ? ambiguousRoomLine(unclear)
+        : missing !== undefined
+          ? `graph: missing connection ${missing[0]} — ${missing[1]}`
+          : extra !== undefined
+            ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
+            : unread !== undefined
+              ? `graph: connection ${unread[0]} — ${unread[1]} not checked: too many demolished walls to read`
+              : null;
   return message === null ? null : { tier: "intent", code: null, message };
 }

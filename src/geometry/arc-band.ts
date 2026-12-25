@@ -50,6 +50,7 @@ import type { Point } from "../ast.js";
 import { type Arc, arcAngleOffset, arcContainsRay } from "./arc.js";
 import type { BBox } from "./rect.js";
 import { rectRing } from "./polygon.js";
+import { maxOf, minOf } from "../many.js";
 
 const TAU = Math.PI * 2;
 
@@ -174,26 +175,7 @@ export function arcBandIntrusion(fr: BBox, arc: Arc, thickness: number): ArcBand
   if (radii.length === 0) return null;
 
   const half = thickness / 2;
-  const lo = Math.max(Math.min(...radii), arc.r - half);
-  const hi = Math.min(Math.max(...radii), arc.r + half);
+  const lo = Math.max(minOf(radii), arc.r - half);
+  const hi = Math.min(maxOf(radii), arc.r + half);
   return hi - lo > 0 ? { depth: hi - lo, runs } : null;
-}
-
-/**
- * The along-run interval (arc length from the arc's start) an opening centred at `at`
- * voids on this curve, or `null` when it is not on this arc at all — radially off the
- * band, or outside its sweep. Its width is measured along the arc, which is how `at
- * <pos>` walks a curved host in the first place.
- */
-export function arcOpeningVoid(
-  arc: Arc,
-  at: { x: number; y: number },
-  width: number,
-  thickness: number,
-): [number, number] | null {
-  const d = Math.hypot(at.x - arc.center.x, at.y - arc.center.y);
-  if (Math.abs(d - arc.r) > thickness / 2 + 1) return null;
-  if (!arcContainsRay(arc, at)) return null;
-  const u = arcAngleOffset(arc, at) * arc.r;
-  return [u - width / 2, u + width / 2];
 }

@@ -14,57 +14,107 @@
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import { drawnHobPlate } from "../elements/furniture.js";
-import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { hasColumnBox } from "../plugin-shape.js";
+import { drawnHobPlate } from "../elements/furniture-frame.js";
+import { cutPlaneLayer, isTallUnit } from "../fixtures-catalog-facts.js";
 import {
   area2,
   type ClearWorld,
   clearStrips,
+  type DeclaredWorld,
   clipToRect,
-  measureStrip,
-  measureStripWithNext,
   type Strip,
 } from "../furniture-relation.js";
+import { measureStrip, measureStripToColumns } from "../furniture-strips.js";
 import type { WallSegment } from "../geometry.js";
 import { type Arc, arcContainsRay, distPointToArc } from "../geometry/arc.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
-import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, rectsOverlap } from "../geometry/rect.js";
+import { doorLandingRect } from "../geometry/door-rects.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
-import type { RDoor, RFurniture, ROpening, RRoom, RWindow } from "../ir.js";
+import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
+import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
+import { pairReads } from "./pair-steps.js";
+import { storedBehind } from "./reach-in-closet.js";
+import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { maxOf, minOf } from "../many.js";
 
-/** What stands in a doorway's approach: the first piece whose footprint overlaps the landing,
- *  the clear depth it leaves (from the wall's face on its side) and the shortfall; `null` when
- *  the approach is clear, over a stair landing, or not measured (the skip is filed then). */
+/** What {@link blockedApproach} finds. */
+export interface ApproachBlock {
+  /** The piece in the approach, or the column that leaves the least of it. */
+  blocker: RFurniture | RColumn;
+  depth: number;
+  /** The clear depth the blocker leaves, from the wall's face on its side, and what that is short of `depth`. */
+  gap: number;
+  short: number;
+  /** With a column: the first piece that stands in the approach too. */
+  piece?: RFurniture;
+}
+
+/** What stands in a doorway's approach, or `null` when it is clear or not measured (the skip is filed then;
+ *  {@link approachColumns}' own is the caller's to file). A column is named before a piece: it stays where
+ *  the plan puts it, so moving the piece would leave the doorway blocked. Else the first piece whose
+ *  footprint overlaps the landing, but for the contents of a reach-in closet ({@link storedBehind}). */
 export function blockedApproach(
   d: RDoor | ROpening,
-  { furniture, rules, skip }: LintContext,
+  ctx: LintContext,
   counts: (f: RFurniture) => boolean = () => true,
-): { blocker: RFurniture; depth: number; gap: number; short: number } | null {
-  // A door on a stair landing is approached over the landing: what stands on the floor is below it.
-  if (d.kind === "door" && d.on) return null;
+): ApproachBlock | null {
+  const { furniture, rules, skip } = ctx;
+  // A door on a stair landing is approached over the landing: what stands on the floor is below it. A
+  // column goes on up past it.
+  const raised = d.kind === "door" && d.on !== undefined;
+  if (raised && ctx.columns.length === 0) return null;
   const depth = rules.doorwayLandingMm;
   const landing = doorLandingRect(d, depth);
   if (!landing) {
     // No host (`W_DOOR_OFF_WALL`'s or `W_OPENING_OFF_WALL`'s report), or an angled or curved
     // host: not measured.
-    if (d.host) skip("unsupported-host-geometry");
+    if (d.host && !raised) skip("unsupported-host-geometry");
     return null;
   }
-  const blocker = furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)));
-  if (!blocker) return null;
-  const br = rectOf(blocker);
+  const piece = raised
+    ? undefined
+    : furniture.find((f) => counts(f) && rectsOverlap(landing, rectOf(f)) && !storedBehind(ctx, d, rectOf(f)));
   // The host is orthogonal (a landing exists at all only then — see `doorLandingRect`), so the
   // approach runs across the wall on one axis, measured from the face on the blocker's side.
   const horiz = d.host!.a.y === d.host!.b.y;
   const half = d.host!.thickness / 2;
-  const gap = horiz
-    ? approachGapMm(d.at.y, half, br.y, br.y + br.h, depth)
-    : approachGapMm(d.at.x, half, br.x, br.x + br.w, depth);
-  return { blocker, depth, gap, short: shortfall(depth, gap) };
+  const gapOf = (r: BBox): number =>
+    horiz ? approachGapMm(d.at.y, half, r.y, r.y + r.h, depth) : approachGapMm(d.at.x, half, r.x, r.x + r.w, depth);
+  let column: { blocker: RColumn; gap: number } | undefined;
+  for (const part of approachColumns(ctx).inside(landing) ?? []) {
+    const gap = gapOf(part.rect);
+    if (!column || gap < column.gap) column = { blocker: part.column, gap };
+  }
+  if (column) return { ...column, depth, short: shortfall(depth, column.gap), ...(piece ? { piece } : {}) };
+  if (!piece) return null;
+  const gap = gapOf(rectOf(piece));
+  return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
+}
+
+/**
+ * Does `d` stand on a stair landing over the side of its wall that `r` is on (RM9.491)? Then it is above what
+ * stands there on the floor. The room beyond the wall is still entered at floor level, so on that side, and for
+ * a rectangle that reaches both, the door counts as any other does.
+ */
+export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVertical[]): boolean {
+  if (d.kind !== "door" || !d.on || !d.host) return false;
+  const { stair, landing } = d.on;
+  const v = verticals.find((x): x is RStair => x.kind === "stair" && x.id === stair);
+  const piece = v?.landings?.[landing - 1];
+  if (!piece) return false;
+  const l = verticalRect(piece);
+  const horiz = d.host.a.y === d.host.b.y;
+  const span = (b: BBox): [number, number] =>
+    horiz ? [b.y - d.at.y, b.y + b.h - d.at.y] : [b.x - d.at.x, b.x + b.w - d.at.x];
+  const [[l0, l1], [r0, r1]] = [span(l), span(r)];
+  // The landing meets the wall's face, or runs a little into the wall: the side it reaches farther on is its own.
+  return l1 > -l0 ? r0 >= -VERTEX_EPS : r1 <= VERTEX_EPS;
 }
 
 /** Is this category a WC (the `wc` family: `wc`, `toilet`)? */
@@ -119,7 +169,7 @@ export function roomOf(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRect
 }
 
 /** What {@link wcWorld} reads off a lint context. */
-export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings">;
+export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings" | "columns">;
 type Pay = (steps: number) => void;
 
 /**
@@ -215,14 +265,15 @@ const CUT = new WeakMap<
 
 /** The obstacles a WC's sides are measured against: the pieces at the cut plane (a mirror or a
  *  wall cabinet above, a rug below, are not beside the pan), every straight wall body with its
- *  doorways cut out ({@link cutSegments}), and no door swing (a door clears by closing;
- *  `W_SWING_OBSTRUCTED` judges the leaf). */
-export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource, pay?: Pay): ClearWorld {
-  pay?.(furniture.length);
+ *  doorways cut out ({@link cutSegments}), every column with a size, and no door swing (a door clears
+ *  by closing; `W_SWING_OBSTRUCTED` judges the leaf). */
+export function wcWorld(furniture: readonly RFurniture[], src: WcWorldSource, pay?: Pay): DeclaredWorld {
+  pay?.(furniture.length + pairReads(src.columns.length));
   return {
     furniture: furniture.filter((f) => cutPlaneLayer(f.category) === "body"),
     segments: cutSegments(src, pay),
     swings: [],
+    columns: src.columns.filter(hasColumnBox),
   };
 }
 
@@ -250,7 +301,7 @@ export function rectToArc(r: BBox, arc: Arc): number {
   const inRect = (p: Point): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   if (inRect(arc.a) || inRect(arc.b)) return 0;
   const corners: Point[] = rectRing(r);
-  let best = Math.min(...corners.map((p) => distPointToArc(p, arc)), distToRect(arc.a, r), distToRect(arc.b, r));
+  let best = Math.min(minOf(corners.map((p) => distPointToArc(p, arc))), distToRect(arc.a, r), distToRect(arc.b, r));
   const { center: c, r: R } = arc;
   for (let i = 0; i < 4; i++) {
     const p = corners[i]!;
@@ -298,7 +349,7 @@ function stripBox(s: Strip): BBox {
 /** One side of a WC as measured: its strip and what stands in it (`by: null`: nothing within). */
 export interface WcSide {
   strip: Strip;
-  m: ReturnType<typeof measureStripWithNext>;
+  m: ReturnType<typeof measureStripToColumns>;
 }
 
 /** A WC's two sides, measured `need − half` deep, or `null` when the pan is at least twice the
@@ -337,21 +388,22 @@ export function measureWcSides(
   rect: BBox,
   turn: number | undefined,
   need: number,
-  world: ClearWorld,
+  world: DeclaredWorld,
   self: RFurniture,
   pay?: Pay,
 ): WcSides | null {
   const half = wcHalf(rect, turn);
   const depth = need - half;
   if (depth <= 0) return null;
-  pay?.(2 * (world.furniture.length + world.segments.length));
+  // A column is read by plain comparisons, so many of them cost a step together.
+  pay?.(2 * (world.furniture.length + world.segments.length + pairReads(world.columns.length)));
   const [a, b] = wcStrips(rect, turn, depth);
   return {
     half,
     depth,
     sides: [
-      { strip: a, m: measureStripWithNext(a, world, self) },
-      { strip: b, m: measureStripWithNext(b, world, self) },
+      { strip: a, m: measureStripToColumns(a, world, self) },
+      { strip: b, m: measureStripToColumns(b, world, self) },
     ],
   };
 }
@@ -418,10 +470,10 @@ export function windowCover(band: WindowBand, r: BBox, tol: number): WindowCover
   const ys = clipped.map((p) => p.y);
   const ls = local.map((p) => p.x);
   return {
-    covered: Math.max(...xs) - Math.min(...xs),
-    lo: Math.min(...ls),
-    hi: Math.max(...ls),
-    across: Math.max(...ys) - Math.min(...ys),
+    covered: maxOf(xs) - minOf(xs),
+    lo: minOf(ls),
+    hi: maxOf(ls),
+    across: maxOf(ys) - minOf(ys),
   };
 }
 
@@ -486,13 +538,13 @@ export const lowUnitCover = hobWindowCover;
 export function hobNearHost(band: WindowBand, r: BBox): number {
   const { c, n } = band;
   const ys = rectRing(r).map((p) => (p.x - c.x) * n.x + (p.y - c.y) * n.y);
-  return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? Math.min(...ys.map(Math.abs)) : 0;
+  return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? minOf(ys.map(Math.abs)) : 0;
 }
 
 // Like standingBefore for fronts, keep the two closest obstacles on each side of a standing
 // pan. The context fixes the furniture list, cut walls and rules. A paste with another piece
 // or another ruleset has its own context. Moving self then costs no scan of the other pieces.
-const STANDING_WCS = new WeakMap<LintContext, { world: ClearWorld; sides: Map<RFurniture, WcSides | null> }>();
+const STANDING_WCS = new WeakMap<LintContext, { world: DeclaredWorld; sides: Map<RFurniture, WcSides | null> }>();
 
 function standingWc(ctx: LintContext, wc: RFurniture, need: number, pay?: Pay): WcSides | null {
   let standing = STANDING_WCS.get(ctx);

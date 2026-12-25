@@ -191,6 +191,7 @@ The decision records share the prefix `/adr/`. Append each of these suffixes.
 - `0031-core-exports-for-downstream-consumers`, `0032-taste-separate-score`
 - `0033-keep-invariants`, `0034-playground-short-links`
 - `0035-room-label-leaders`, `0036-no-local-bridge-agents-reach-archlang-through-text`
+- `0037-feet-and-inches-as-a-plan-unit`
 
 ### Playground
 

@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import * as wallFaces from "../src/analyze/wall-faces.js";
-import { compile, lint, lintWithCoverage } from "../src/index.js";
+import { compile, lint, lintWithCoverage, planToJson } from "../src/index.js";
 import { lintWork } from "../src/lint.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { wallOutsideShell } from "../src/lint/rules/enclosure.js";
@@ -52,6 +52,10 @@ describe("wall and opening extents", () => {
     const ds = warnings(src, openingCode);
     expect(ds).toHaveLength(1);
     const d = ds[0]!;
+    expect(d.severity).toBe("warning");
+    // The warning must not resize the user's opening in the exported plan.
+    expect(planToJson(src).json!.openings[0]).toMatchObject({ kind, x: 4500, y: 4000, width: 20000 });
+    expect(warnings(probe(4500, widest, kind), openingCode)).toEqual([]);
     for (const mm of [20000, 8000, widest]) expect(d.message).toContain(`${mm} mm`);
     expect(src.slice(d.span!.start, d.span!.end)).toBe(`${kind} at (4500,4000) width 20000 wall partition`);
     expect(d.fixes).toBeUndefined();

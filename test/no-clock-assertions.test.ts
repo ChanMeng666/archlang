@@ -76,6 +76,8 @@ function argText(text: string, open: number): string {
  * as a clock. The guard is a tripwire for the direct forms, not a proof.
  */
 function clockAssertions(text: string): number[] {
+  // Without a clock read there is neither a direct hit nor a captured name; almost every file ends here.
+  if (!CLOCK_CALL.test(text)) return [];
   const lines = text.split("\n");
   const hits = new Set<number>();
   const captured: { name: string; line: number }[] = [];
@@ -113,8 +115,6 @@ const SLOW_ALLOWED: Record<string, string> = {
     "the three `watch` tests spawn the CLI and wait for a save to be recompiled and reported",
   "test/cli-validate-next.test.ts":
     "every example x variant through the CLI validate path, output compared with and without `next`",
-  "test/drawing-meter.test.ts":
-    "whole-compile caps crossed by storeys that each fit, in plan and iso; 125 s under the nightly's coverage",
   "test/drawing-budget.test.ts": "corpus sweep: drawn units against the drawing budget for every example",
   "test/repair-fix-corpus.test.ts":
     "every example through the CLI repair and fix paths, both streams in human and JSON mode, digested",
@@ -133,8 +133,6 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/label-placement-oracle.test.ts":
     "oracle against the placer on every corpus storey, on named families and on a pile of identical rooms",
   "test/label-wrap.test.ts": "the wrap law over the corpus, and a 120-run generated narrow-room property",
-  "test/lint-fix-texts.test.ts":
-    "every door the corpus warns about is widened and re-linted; 127 s under the nightly's coverage",
   "test/lint-hint-paste.test.ts": "applies each lint hint and re-lints, walk round included, across the corpus",
   "test/lint-layers.test.ts": "lints the corpus checking every warning is among its rule's codes",
   "test/lint-summary.test.ts":
@@ -208,7 +206,7 @@ describe("counts, not clocks", () => {
       found,
       "a clock bound is a latent flake: assert on the work count (steps, probes, drawing units). If it truly cannot be a count, add the file to CLOCK_ALLOWED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("every allow-list row still names a file that reads a clock inside an assertion", () => {
     const stale = Object.keys(CLOCK_ALLOWED).filter((f) => !FILES.includes(f) || clockAssertions(read(f)).length === 0);

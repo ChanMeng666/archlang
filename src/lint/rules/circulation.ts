@@ -10,17 +10,27 @@ import { computeRoomClearances } from "../../analyze/occupancy.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import type { LintContext, LintRule } from "../context.js";
+import { pairAllowance } from "../plan-steps.js";
 import { cite } from "../rule-ref.js";
 
 export const roomNoClearPath: LintRule = {
   name: "room-no-clear-path",
   family: "circulation",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_ROOM_NO_CLEAR_PATH"],
-  check({ rooms, furniture, doors, openings, ir, rules, nameOf, at }: LintContext): Diagnostic[] {
+  check(ctx: LintContext): Diagnostic[] {
+    const { rooms, furniture, doors, openings, ir, rules, nameOf, at } = ctx;
     const out: Diagnostic[] = [];
-    for (const rc of computeRoomClearances(rooms, furniture, doors, openings, ir.walls, rules.tolMm)) {
+    const allowance = pairAllowance(ctx.building.planSteps);
+    const stairs = {
+      verticals: ctx.verticals,
+      minAreaM2: rules.minClearAreaM2,
+      take: allowance.take,
+      short: () => ctx.skip(allowance.stop === "plan-budget" ? "plan-budget" : "stair-budget"),
+    };
+    for (const rc of computeRoomClearances(rooms, furniture, doors, openings, ir.walls, rules.tolMm, stairs)) {
       if (
         rc.hasConnector &&
         rc.reachableClearAreaM2 < rules.minClearAreaM2 &&

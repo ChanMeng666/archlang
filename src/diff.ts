@@ -20,15 +20,11 @@
  * consumes `PlanDiff` verbatim.
  */
 
-import {
-  describeWithAutoIds,
-  type DescribeOptions,
-  type DiffHostFact,
-  type DiffWallFact,
-  type RoomSummary,
-  type SceneSummary,
-} from "./describe.js";
+import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
+import { autoRoomIdsOf, describeWithAutoIds } from "./describe/diff-summary.js";
+import { indexStatements } from "./analyze/depends.js";
 import type { Diagnostic } from "./diagnostics.js";
+import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
 import { r2 } from "./describe/shared.js";
 import {
   diffRoofs,
@@ -40,7 +36,9 @@ import {
   roofWindowDetail,
 } from "./diff-roofs.js";
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
-import { keepHalfOf } from "./keep.js";
+import { keepHalfOf } from "./keep-summary.js";
+import { pushAll } from "./many.js";
+import { numberedNote, placedOpenings } from "./pair-openings.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -81,6 +79,9 @@ export interface OpeningChange {
   relationAfter?: string;
   /** Present when the spaces it joins changed: {@link between} before the edit. */
   betweenBefore?: string[];
+  /** Appended (RM9.575), as on a row of `impact`: no `id=` is written and nothing else tells it apart, so only
+   *  the order written pairs it, and the row may compare two different openings. */
+  by_number?: true;
 }
 /**
  * One wall's change (appended section). Authored walls carry their `id`; a wall `walls from
@@ -556,12 +557,15 @@ function diffOpenings(
   after: OpeningLike[],
   hosts: HostSides,
   renames: ReadonlyMap<string, string> = new Map(),
+  moves: ReadonlyMap<string, string | null> = new Map(),
 ): OpeningChange[] {
   const out: OpeningChange[] = [];
   const afterById = new Map(after.map((o) => [o.id, o]));
   for (const a of before) {
-    const id = renames.get(a.id) ?? a.id;
-    const b = afterById.get(id);
+    const renamed = renames.get(a.id);
+    const to = moves.get(a.id);
+    const id = renamed ?? to ?? a.id;
+    const b = to === null ? undefined : afterById.get(id);
     if (!b) {
       out.push({ id: a.id, kind, change: "removed", widthBeforeMm: a.width, between: a.between });
       continue;
@@ -575,7 +579,8 @@ function diffOpenings(
     const wallB = hb?.wall ?? null;
     // A renamed `open between` still stands on the boundary its rooms share, which has their names.
     const hostMoved =
-      id === a.id && ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
+      renamed === undefined &&
+      ((wallA === null ? null : hosts.wallAfter(wallA)) !== wallB || ha?.relation !== hb?.relation);
     const sa = spacesOf(a);
     const sb = spacesOf(b);
     // Compared through the room pairing: under a shifted auto-id the same id names another
@@ -654,7 +659,10 @@ export interface AreaFact {
  *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
  *   by something else than their id.
+ * - `openings`: the opening rows again, with some paired as the caller says (RM9.509): before id to after
+ *   id, or to `null` for one that is gone.
  * - `roofs`: the roof comparison behind `roofs` and `roofWindows` (RM9.308), with its pairs.
+ * - `storey`: the same for one level, on demand (RM9.504).
  */
 export interface DiffAreas {
   pairs: Map<RoomChange, { before?: AreaFact; after?: AreaFact; relabeled?: true }>;
@@ -662,14 +670,28 @@ export interface DiffAreas {
   totals: { before: AreaFact; after: AreaFact };
   wallRows: Map<string, WallChange>;
   renames?: { walls: ReadonlyMap<string, string | null>; openings: ReadonlyMap<string, string> };
+  openings?: (moves: ReadonlyMap<string, string | null>) => OpeningChange[];
   roofs?: RoofDiff;
+  /** The same comparison of one level both sides have (RM9.504): roofs and further storeys left out. */
+  storey?: (level: number) => { diff: StoreyDiff; areas: DiffAreas } | undefined;
 }
+
+/** @internal The lists of a {@link PlanDiff} `impact` reads. */
+export type StoreyDiff = Pick<PlanDiff, "rooms" | "openings" | "walls">;
+
+/** @internal A {@link DiffAreas} for the diff to fill in. */
+export const emptyAreas = (): DiffAreas => ({
+  pairs: new Map(),
+  rooms: { before: new Map(), after: new Map() },
+  totals: { before: { area_m2: 0 }, after: { area_m2: 0 } },
+  wallRows: new Map(),
+});
 
 const roomArea = (r: RoomSummary): AreaFact => ({
   area_m2: r.area_m2,
   ...(r.net_area_m2 !== undefined ? { net_area_m2: r.net_area_m2 } : {}),
 });
-const totalArea = (s: SceneSummary): AreaFact => ({
+const totalArea = (s: Pick<SceneSummary, "totals">): AreaFact => ({
   area_m2: s.totals?.floor_area_m2 ?? 0,
   ...(s.totals?.net_floor_area_m2 !== undefined ? { net_area_m2: s.totals.net_floor_area_m2 } : {}),
 });
@@ -677,42 +699,22 @@ const totalArea = (s: SceneSummary): AreaFact => ({
 /** `after − before`, rounded as `describe()` rounds an area, so `0.1 + 0.2` reads `0.3`. */
 export const areaDelta = (before: number, after: number): number => r2(after - before);
 
-/**
- * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
- * resolves each file's `import`s against its own directory. With `areas`, also fills in the
- * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
- */
-export function diffSides(
-  sourceA: string,
-  sourceB: string,
-  optsA: DescribeOptions,
-  optsB: DescribeOptions,
-  areas?: DiffAreas,
-): PlanDiff {
-  const sideA = describeWithAutoIds(sourceA, optsA);
-  const sideB = describeWithAutoIds(sourceB, optsB);
-  const { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore } = sideA;
-  const { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter } = sideB;
-  const base: PlanDiff = {
-    ok: before.ok && after.ok,
-    diagnostics: [...before.diagnostics, ...after.diagnostics].filter((d) => d.severity === "error"),
-    rooms: [],
-    openings: [],
-    furniture: [],
-    totals: {
-      floorAreaBeforeM2: before.totals?.floor_area_m2 ?? 0,
-      floorAreaAfterM2: after.totals?.floor_area_m2 ?? 0,
-      roomsBefore: before.totals?.rooms ?? 0,
-      roomsAfter: after.totals?.rooms ?? 0,
-    },
-    circulation: [],
-    summary: [],
-    walls: [],
-    roofs: [],
-    roofWindows: [],
-  };
-  if (!base.ok) return base;
+/** What {@link diffStorey} reads of one storey of one side. */
+interface StoreySide {
+  summary: Pick<SceneSummary, "rooms" | "doors" | "windows" | "openings" | "totals">;
+  autoRoomIds: ReadonlySet<string>;
+  fabric: DiffFabric;
+}
 
+/** The rooms, openings and walls of one storey, written into `base`; returns the rooms it paired, and
+ *  the names of those that changed other than in label.
+ *  With `areas`, also fills in the areas and pairs behind them ({@link DiffAreas}). */
+function diffStorey(
+  base: Pick<PlanDiff, "rooms" | "openings" | "walls">,
+  { summary: before, autoRoomIds: autoBefore, fabric: fabricBefore }: StoreySide,
+  { summary: after, autoRoomIds: autoAfter, fabric: fabricAfter }: StoreySide,
+  areas?: DiffAreas,
+): { pairs: ReturnType<typeof matchRooms>; changedRooms: ReadonlyMap<string, string> } {
   const pairs = matchRooms(before.rooms, after.rooms, autoBefore, autoAfter);
   if (areas) {
     areas.totals = { before: totalArea(before), after: totalArea(after) };
@@ -784,12 +786,16 @@ export function diffSides(
     },
   };
   const openRenames = renamedOpenings(before.openings, after.openings, hosts);
-  if (areas) areas.renames = { walls: renumbered, openings: openRenames };
-  base.openings = [
-    ...diffOpenings("door", before.doors, after.doors, hosts),
-    ...diffOpenings("window", before.windows, after.windows, hosts),
-    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames),
+  const openings = (moves?: ReadonlyMap<string, string | null>): OpeningChange[] => [
+    ...diffOpenings("door", before.doors, after.doors, hosts, undefined, moves),
+    ...diffOpenings("window", before.windows, after.windows, hosts, undefined, moves),
+    ...diffOpenings("opening", before.openings, after.openings, hosts, openRenames, moves),
   ];
+  if (areas) {
+    areas.renames = { walls: renumbered, openings: openRenames };
+    areas.openings = openings;
+  }
+  base.openings = openings();
 
   // Rooms whose geometry changed, by after-side id (a removed room by its before id), with
   // the name a sentence gives them; the wall section lists a relational wall as following them.
@@ -801,6 +807,79 @@ export function diffSides(
     if (r.change === "moved" || r.change === "resized") geometricRooms.add(r.id);
   }
   base.walls = diffWalls(fabricBefore.walls, fabricAfter.walls, changedRooms, geometricRooms, renames, areas?.wallRows);
+  return { pairs, changedRooms };
+}
+
+/**
+ * The comparison of level `n` with level `n`, for `impact`'s storeys above the lowest (RM9.504), or
+ * undefined where a side has no such level. Both resolves are the ones the diff was made from.
+ */
+function storeyDiffs(
+  a: ReturnType<typeof describeWithAutoIds>,
+  b: ReturnType<typeof describeWithAutoIds>,
+): NonNullable<DiffAreas["storey"]> {
+  const read = (s: typeof a, level: number): StoreySide | undefined => {
+    const summary = s.summary.levels?.find((l) => l.level === level);
+    const ir = s.resolved.levels.find((l) => l.level === level)?.ir;
+    return summary && ir && { summary, autoRoomIds: autoRoomIdsOf(ir), fabric: diffFabricOf(ir) };
+  };
+  return (level) => {
+    const [sa, sb] = [read(a, level), read(b, level)];
+    if (!sa || !sb) return undefined;
+    const diff: StoreyDiff = { rooms: [], openings: [], walls: [] };
+    const areas = emptyAreas();
+    diffStorey(diff, sa, sb, areas);
+    return { diff, areas };
+  };
+}
+
+/**
+ * @internal {@link diffPlans} with each side read under its own options: `arch impact --against`
+ * resolves each file's `import`s against its own directory. With `areas`, also fills in the
+ * areas behind the diff ({@link DiffAreas}) when both sides resolve. Not public API.
+ */
+export function diffSides(
+  sourceA: string,
+  sourceB: string,
+  optsA: DescribeOptions,
+  optsB: DescribeOptions,
+  areas?: DiffAreas,
+): PlanDiff {
+  const sideA = describeWithAutoIds(sourceA, optsA);
+  const sideB = describeWithAutoIds(sourceB, optsB);
+  const { summary: before, fabric: fabricBefore } = sideA;
+  const { summary: after, fabric: fabricAfter } = sideB;
+  const base: PlanDiff = {
+    ok: before.ok && after.ok,
+    diagnostics: [...before.diagnostics, ...after.diagnostics].filter((d) => d.severity === "error"),
+    rooms: [],
+    openings: [],
+    furniture: [],
+    totals: {
+      floorAreaBeforeM2: before.totals?.floor_area_m2 ?? 0,
+      floorAreaAfterM2: after.totals?.floor_area_m2 ?? 0,
+      roomsBefore: before.totals?.rooms ?? 0,
+      roomsAfter: after.totals?.rooms ?? 0,
+    },
+    circulation: [],
+    summary: [],
+    walls: [],
+    roofs: [],
+    roofWindows: [],
+  };
+  if (!base.ok) return base;
+
+  const own: DiffAreas = areas ?? emptyAreas();
+  const { pairs, changedRooms } = diffStorey(base, sideA, sideB, own);
+  if (areas) areas.storey = storeyDiffs(sideA, sideB);
+  else {
+    // `impact` pairs these itself, beside the elements it re-keys.
+    const placed = placedOpenings(sideA.resolved, sideB.resolved, (side) =>
+      side.plan ? indexStatements(side.plan, (side === sideA.resolved ? optsA : optsB).plugins) : undefined,
+    );
+    if (placed?.moves.size) base.openings = own.openings!(placed.moves);
+    placed?.mark(base.openings);
+  }
 
   const afterFurn = new Map(after.furniture.map((f) => [f.id, f]));
   for (const f of before.furniture) {
@@ -899,6 +978,8 @@ export function diffSides(
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between ?? [])}`);
     }
   }
+  const numbered = numberedNote(base.openings);
+  if (numbered) base.summary.push(numbered);
   for (const f of base.furniture)
     base.summary.push(`${f.change === "added" ? "Added" : "Removed"} ${f.category} ${f.id}`);
   // The wall section's sentences, appended after every existing block and before the
@@ -933,7 +1014,7 @@ export function diffSides(
     );
   }
   // After the measured deltas, still inside the trailing "Walk to" block.
-  base.summary.push(...stateSentences);
+  pushAll(base.summary, stateSentences);
 
   return base;
 }

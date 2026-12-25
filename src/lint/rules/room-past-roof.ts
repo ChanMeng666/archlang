@@ -32,7 +32,8 @@ import {
   SLIVER,
   stripUpTo as beyond,
 } from "../../analyze/carried-roof.js";
-import { area, charge, edges } from "../../analyze/charged-slabs.js";
+import { area, edges } from "../../analyze/charged-slabs.js";
+import { charge } from "../../analyze/ring-charge.js";
 import type { ExprPoint, InstanceNode, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
 import { chargeSteps, type Expr, MAX_EVAL_STEPS } from "../../expr.js";
@@ -54,10 +55,11 @@ import { fmt2, fmt3 } from "../../num-format.js";
 import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { FloorUnderRoofs, LintContext, LintRule, RoofsAbove } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float noise on a coordinate, mm. */
 const NOISE = 1e-6;
@@ -66,6 +68,8 @@ const NOISE = 1e-6;
 interface Past {
   roof: CarriedRoof;
   line: FloorLine;
+  /** Original pieces of a single edge. Each keeps its own far side for area checks. */
+  pieces?: FloorLine[];
   to: number;
 }
 
@@ -77,7 +81,7 @@ const areaOf = (ring: readonly Point[]): number => Math.abs(ringArea2(ring)) / 2
 const boxOf = (ps: readonly Point[]): PlanBox => {
   const xs = ps.map((p) => p.x);
   const ys = ps.map((p) => p.y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 };
 
 /** What two boxes share; with no depth or width, inside out, where they share nothing. */
@@ -264,12 +268,15 @@ function fixOf(
   const all = boxOf(ring);
   const gone: PlanBox[] = [];
   let [taken, band] = [0, 0];
-  for (const { line, to } of past) {
+  for (const { line, to, pieces } of past) {
     const k = line.axis === "y" ? 1 : 0;
     const cut: PlanBox = [...all];
     cut[line.up > 0 ? k + 2 : k] = to;
     const off = within(ring, cut);
-    const inStrip = line.runs.reduce((t, r) => t + areaOf(within(ring, beyond(roof, line, r, to))), 0);
+    const takenAlong = (part: FloorLine) =>
+      part.runs.reduce((t, r) => t + areaOf(within(ring, beyond(roof, part, r, to))), 0);
+    if (pieces) charge(pieces.length);
+    const inStrip = pieces ? pieces.reduce((sum, part) => sum + takenAlong(part), 0) : takenAlong(line);
     if (Math.abs(areaOf(off) - inStrip) > SLIVER) return undefined;
     gone.push(boxOf(off));
     taken += inStrip;
@@ -398,7 +405,7 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
   const all = boxOf(ring);
   let floor = 0;
   let sure = true;
-  const stretches: { bay: DormerBay; words: string }[] = [];
+  const stretches: { roof: CarriedRoof; bay: DormerBay; words: string }[] = [];
   for (const roof of new Set(past.map((p) => p.roof))) {
     charge(4 * (roof.bays?.length ?? 0));
     for (const bay of roof.bays ?? []) {
@@ -411,7 +418,7 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
         return m[0] < m[2] && m[1] < m[3];
       });
       const j = bay.axis === "y" ? 0 : 1;
-      stretches.push({ bay, words: `${j ? "y" : "x"} ${fmt2(bay.box[j])} to ${fmt2(bay.box[j + 2]!)}` });
+      stretches.push({ roof, bay, words: `${j ? "y" : "x"} ${fmt2(bay.box[j])} to ${fmt2(bay.box[j + 2]!)}` });
     }
   }
   const [first] = stretches;
@@ -430,10 +437,12 @@ function underDormers(ring: readonly Point[], past: readonly Past[], left: numbe
   if (all[j + 2]! > b + NOISE) ends.push(`${o} ${fmt3(roundedIn({ at: b, up: -1 }, step))}`);
   // A line that crosses the dormer's own stretch, as its own or the far eave's, is still one to end at. A wing's lines
   // are its sides too, so one along the slope counts only between the dormer's.
-  const lines = past.filter(({ line }) =>
-    line.axis !== axis
-      ? !line.winged || (line.at > a + NOISE && line.at < b - NOISE)
-      : (line.up !== up && !line.winged) || line.runs.some(([u, v]) => u < b && a < v),
+  const lines = past.filter(
+    ({ roof, line }) =>
+      roof === first.roof &&
+      (line.axis !== axis
+        ? !line.winged || (line.at > a + NOISE && line.at < b - NOISE)
+        : (line.up !== up && !line.winged) || line.runs.some(([u, v]) => u < b && a < v)),
   );
   const at = listOf([...ends, ...lines.map(({ line, to }) => `${line.axis} ${fmt3(to)}`)]);
   return `${under}: end the room at ${at}.`;
@@ -494,28 +503,71 @@ function crossed(ring: readonly Point[], past: Past[]): Past[] {
   );
 }
 
+/** wingedOf splits a line by the opposite edges of its strips. Keep those
+ * depths for the proof, but move the room edge and count the cut only once. */
+function roomEdges(past: readonly Past[]): readonly Past[] {
+  if (past.length < 2) return past;
+  charge(past.length);
+  if (!past.some((p) => p.line.far !== undefined)) return past;
+  charge(5 * past.length);
+  const byRoof = new Map<CarriedRoof, Map<string, Past>>();
+  const out: Past[] = [];
+  for (const p of past) {
+    const { roof, line } = p;
+    let by = byRoof.get(roof);
+    if (!by) {
+      by = new Map();
+      byRoof.set(roof, by);
+    }
+    const key = `${line.axis}|${line.up}|${line.at}`;
+    const edge = by.get(key);
+    if (!edge) {
+      const first = { ...p };
+      by.set(key, first);
+      out.push(first);
+    } else {
+      edge.pieces ??= [edge.line];
+      edge.pieces.push(line);
+    }
+  }
+  for (const edge of out) {
+    if (!edge.pieces) continue;
+    const n = edge.pieces.reduce((sum, p) => sum + p.runs.length, 0);
+    charge(n * (5 + Math.ceil(Math.log2(n + 1))));
+    const runs: FloorLine["runs"] = [];
+    for (const [a, b] of edge.pieces.flatMap((p) => p.runs).sort((a, b) => a[0] - b[0])) {
+      const last = runs.at(-1);
+      if (last && a <= last[1]) last[1] = Math.max(last[1], b);
+      else runs.push([a, b]);
+    }
+    edge.line = { ...edge.line, runs };
+  }
+  return out;
+}
+
 /** Expand the first finding with all lines and advice, then try its fix. Each can exhaust the meter. */
 function report(
   ctx: LintContext,
   room: RRoom,
   ring: readonly Point[],
-  past: readonly Past[],
+  stripsPast: readonly Past[],
   over: readonly CarriedRoof[],
   roofs: Read,
   out: Diagnostic[],
   offers: Offer[],
 ): void {
+  const winged = stripsPast.some((p) => p.line.winged);
+  const past = winged ? roomEdges(stripsPast) : stripsPast;
   const levels = [...new Set(past.map((p) => roofs.levelOf(p.roof)))].sort((a, b) => a - b);
   const unlined = past.some((p) => p.roof.unlined);
   const several = past.length > 1;
   charge(4 * ring.length);
-  const winged = past.some((p) => p.line.winged);
   const strips = (): PlanBox[] => over.flatMap((c) => c.strips);
   const kept = winged ? floorOutside(ring, strips()) : polygonArea(cutBack(ring, past));
   const some = kept > SLIVER;
   const all = boxOf(ring);
   // Floor past a line that another roof covers may have headroom: then no line of the message says it has none.
-  const roofed = past.some(({ roof, line }) =>
+  const roofed = stripsPast.some(({ roof, line }) =>
     line.runs.some((r) => roofedOver(roofs.layers, roof, meet(all, beyond(roof, line, r, line.at)))),
   );
   // A wing's line goes on over the wall it shares with the main roof: one coordinate, on both roofs' records.
@@ -631,6 +683,7 @@ export const roomPastRoof: LintRule = {
   name: "room-past-roof",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_ROOM_PAST_ROOF"],
   check: (ctx: LintContext): Diagnostic[] => roomPastRoofMetered(ctx, 0),

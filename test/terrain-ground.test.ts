@@ -23,7 +23,8 @@ import { compile, describe, lint, resolvePlan } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { siteBlock } from "../src/site-block.js";
-import { ALONGSIDE_SIN, alongside, GROUND_TEST_STEPS, interiorWalls, wallGrounds } from "../src/terrain.js";
+import { PARALLEL_SIN } from "../src/opening-junctions.js";
+import { alongside, GROUND_TEST_STEPS, interiorWalls, wallGrounds } from "../src/terrain.js";
 import { runArch } from "./helpers/cli.js";
 import { ROOT } from "./helpers/rectilinear-rooms-law.js";
 
@@ -643,7 +644,7 @@ suite('interior walls report `ground_omitted: "interior"` (RM9.125, #1106)', () 
       ["a straight edge and a curved one", { dir: { x: 1, y: 0 } }, { arc: arc(0, 4000) }, 100, false],
     ];
     for (const [name, c, e, dist, want] of cases) expect(alongside(c, e, dist), name).toBe(want);
-    expect(ALONGSIDE_SIN).toBe(Math.sin((5 * Math.PI) / 180));
+    expect(PARALLEL_SIN).toBe(Math.sin((5 * Math.PI) / 180));
   });
 
   it("a wall bent round a corner covers its own probe lines as the same route drawn as two walls does (RM9.126 (3))", () => {

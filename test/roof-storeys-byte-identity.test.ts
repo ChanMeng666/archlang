@@ -84,7 +84,7 @@ const BASELINE: [string, string][] = [
   ["examples/library.arch", "d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
   ["examples/materials.arch", "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195"], // RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
   ["examples/museum-wing.arch", "4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6"],
-  ["examples/museum-wings.arch", "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820"],
+  ["examples/museum-wings.arch", "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479"], // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8)
   ["examples/museum.arch", "65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3"],
   ["examples/one-room.arch", "3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5"],
   ["examples/parametric.arch", "1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce"],
@@ -98,7 +98,7 @@ const BASELINE: [string, string][] = [
   // RM9.299: dishwasher, fridge redrawn (was fa34161f)
   ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948)
   ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464); RM9.299: the bidet redrawn (was ce3110e0)
-  ["examples/showcase/courtyard-home.arch", "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4"], // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148)
+  ["examples/showcase/courtyard-home.arch", "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
   ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was cd4f5362)
@@ -139,9 +139,9 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/renovation.arch", "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102"], // RM9.438: example source edited (was bb22ad57)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
   ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
-  ["examples/showcase/row-houses.arch", "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb"], // RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
+  ["examples/showcase/row-houses.arch", "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c). RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50)
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f"],
+  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
@@ -171,7 +171,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "f934032f9bbe548604eb56b70e9471d09c91c0647207d3514c53d72d7c00fe9c"],
+  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
   ["test/fixtures/roof-planes/measured-living-room.arch", "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b"],
@@ -201,9 +201,9 @@ const BASELINE: [string, string][] = [
   ["test/recovery-corpus/materials.arch", "ab47e6b06764b66476b422fb2220c317e21e677df9917bfacfae8274c6f59b39"], // RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   ["test/recovery-corpus/parametric.arch", "d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf"],
   // RM9.299: fridge redrawn (was f33d2325)
-  ["test/recovery-corpus/studio.arch", "cf29579b2e7c1212501d8e8765f49abf930b43321a4400904123757423fdae24"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85)
+  ["test/recovery-corpus/studio.arch", "28b186d2978bc25161ddc0e8b09ee3ea526b2cc42b242a5eaed6b7e0086e01a4"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
   // RM9.299: fridge redrawn (was e675c101)
-  ["test/recovery-corpus/terrace-row.arch", "2ba32fb845e652017a5a73f4cbe3c7047e111924bbac2ab2d20545e4a4e4b404"],
+  ["test/recovery-corpus/terrace-row.arch", "02ae53077a7ee271dbd22c7de26bac5bf8155527670563a9ab9385f35a34912f"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
   ["test/recovery-corpus/two-storey.arch", "64704cb678fd6193b81215ec080ac8a5c5337f9a1cf1774bfb4fde911be8b7cb"], // RM9.438: the suggested shower stands clear of the basin (was 367887b6)
   ["eval/goldens/accessible-bath.arch", "c452bc67828c096a39d7bb8402e03f6e464936c9b8eb5eb696fcc860fad284c4"],
@@ -225,24 +225,24 @@ const BASELINE: [string, string][] = [
   ["eval/goldens/scripting-units.arch", "9d273c352fca9afad0b8187f8f09899c7cd36451199bbd2be27f94ba01ba7f0e"],
   ["eval/goldens/sized-bedrooms.arch", "0d6cb81a6a118b56fdffcad61ecfe06a24a6a8fd8250bf4ff47d528762db1359"],
   // RM9.299: fridge redrawn (was b9aec50d)
-  ["eval/goldens/sized-kitchen-flat.arch", "701f4a735a021b7c4431e45ae5dec4e055ae346dd1926f6aa3d63a9ab4648a5c"],
+  ["eval/goldens/sized-kitchen-flat.arch", "eaac3d542d4a09e260e24024b40bbfd1cfce631647360e2261c698ec300f110d"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 701f4a73)
   // RM9.299: fridge redrawn (was 23e512a1)
   ["eval/goldens/sized-office-mix.arch", "387742a2399f2bd52a51874546e89ad08d23a2013eb65efc277feb0c03c88503"],
   // RM9.299: fridge redrawn (was c4a3f22b)
-  ["eval/goldens/sized-wet-room.arch", "6de77e3d38b7a1e4abc4860e5e5f0cda8365e9fe46aaa6d66ceeb252f79441c1"],
+  ["eval/goldens/sized-wet-room.arch", "57e628bb6a1ffa2462e7612c0e3d9e4a1d19b7e49e4a2ba324708674283d3435"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 6de77e3d)
   ["eval/goldens/strip-attach-clean.arch", "8c2005bcb8f883157bba82d621c2289f3bd515123406351cab46c4380e2eb003"],
   ["eval/goldens/strip-corridor.arch", "96e675ed7af30b91846458e7827eea187198ff48c02e318a8571bc1472492088"],
   // RM9.299: fridge redrawn (was 627e3d8e)
-  ["eval/goldens/three-bed-2bath.arch", "ab24c116ab676c522c580364203dd0a1b86d2ca2481626520e44e54618edce20"],
+  ["eval/goldens/three-bed-2bath.arch", "0c979d3ca82b763c47b76ac9e3a989127daf13b7bd281d4c951dd5b5dd7e5829"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
   ["eval/goldens/two-bath-flat.arch", "931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91"],
   ["eval/goldens/two-bed-hall.arch", "cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53"],
-  ["eval/faults/blocked-doorway.arch", "9b28603c677428ebcdbdbdef008a65e4bab54d99e8341b75a64642ea1b11d293"],
-  ["eval/faults/combined.arch", "f6a73b0a53b94c70f65697d2cfaefa4e1dbdf76281274f527bbab8a19fbf2ab6"],
+  ["eval/faults/blocked-doorway.arch", "b76de27200bb0436593eed69d52d0264144534bbc2de8f1a80b29dadf2b62abf"], // RM9.552: door hints offer only what fits (was 9b28603c).
+  ["eval/faults/combined.arch", "1ac07baa4138776c26854ad018c84fa79badec3591183dc74aa73204475ab79c"], // RM9.552: door hints offer only what fits (was f6a73b0a).
   ["eval/faults/furniture-through-wall.arch", "967b43f06cf645f2573a64da0c070f139a3e22b034fc9db8d0317c0c3475b572"],
   ["eval/faults/off-wall-door.arch", "e2f0339fd667c0fb4f48ff0ef6106a9ed7f4093d46d2385645f690777cbcafce"],
   ["eval/faults/off-wall-opening.arch", "f9bacff6744869c593495aeaf70bbad14fd83120ea1f6ac68b707689c0a93377"],
   ["eval/faults/off-wall-window.arch", "d7d4661ff74975a2165205c68bc0d9f10d8e7ead04c17322e2674408cd84caae"],
-  ["eval/fidelity-plans/capped-wet-room.laundered.arch", "7c2981396af8b782810c0102809a9682c75bdb4db0639e2e76e46649b701e48f"],
+  ["eval/fidelity-plans/capped-wet-room.laundered.arch", "b480ecc659976def17ccf14804c0450803be412024cbe43efab90f00c19093e6"], // RM9.552: door hints offer only what fits (was 7c298139).
   ["eval/fidelity-plans/four-bed-cap.laundered.arch", "7525664fdfbc475e349688370a01847126943c7d26483d31e7a1c29a9e19ded8"],
   ["eval/fidelity-plans/min-bedroom-flat.faithful.arch", "6e8ae65bfd5460f13e0b71a9c735ca3055b193bf18ce2b8e6b6f739ac7e790ee"],
   ["eval/fidelity-plans/min-bedroom-flat.laundered.arch", "caf68eb87bb0adc1656ebc9fc14291568e9fe4f87385d81cbafa5d1e5526efd7"],
@@ -276,65 +276,71 @@ const BASELINE: [string, string][] = [
   ["inline:two-own-roofs", "87af0988672ad148f7c8aae1743d86043baeb67c676f48e92793c7099ac6ff96"],
 ];
 
-/** `[row, digest of the clear-height surfaces]`, including the carried attics without a flue. */
+/**
+ * `[row, digest of the clear-height surfaces]`, including the carried attics without a flue.
+ *
+ * RM9.344 (owner ruling RM-D362) moved the 40 rows with a ridge: it stops at the inner wall faces and breaks at text and
+ * stairs, and nothing else on their pages or in their facts moves. The values before are in #2324.
+ */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
 const CLEAR_HEIGHT: [string, string][] = [
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was c7c7d5a2)
   ["test/fixtures/roof-planes/entry-canopy.arch", "7fbfe11edcddbf22e95921b4986b0653dbfeba52b4643a94091b2b80d17d05b4"],
-  ["test/fixtures/roof-planes/gable-room.arch", "9b754de2ab55068b6417184d6f52fbd7cfea8f6942caefaeb1fe56d734a571be"],
+  ["test/fixtures/roof-planes/gable-room.arch", "e9642bd3973fd1b91aae49bdeec9a62240a69942f86a7401d2d00de87a00bd23"],
   ["test/fixtures/roof-planes/measured-living-room.arch", "1f1e84e3e7ebf33586e10378d82d9e7dfa4a2830a5d913066af0764869d7a219"],
-  ["inline:gable-ceiling", "abfaf894b269dca7aac51df34cbd061e430eea6b040d58f8303b8a232927f8d8"],
-  ["inline:gable-ceiling-flat", "35deba3fd26f5ee571f2980999e10981a8cc13d7244ae0885bdd98f6153f9c1f"],
+  ["inline:gable-ceiling", "52dc87efee7e999a324674ee9a858c012cc1697107641faa6375e6bbe20edc86"],
+  ["inline:gable-ceiling-flat", "bc04564f1500429fd995bf4f73f10205227d2c7f07b569c5743f3a1c415d38f0"], // RM9.201: the label leaves a door (was 340bddcb)
   ["inline:mono-ceiling-flat", "472fd692aaa3dab6ed9ab38f5a685cb13a50f8281b58dc85e5b2e1247f3cf789"],
-  ["inline:constructed-section-degrees", "7900dfb06b7a60809ce8f5b93bafc4282d88e32ae05dd1f621f4957177628595"],
+  ["inline:constructed-section-degrees", "a9a483ff7ce8e9b0d9873dc747d94cf1f4ad96b514c92a742df6c2ff46962f16"],
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was 0781dd05)
   ["inline:polygon-rise", "5b5402831650568b3d2eb937c09a0d25ac28e0d5b3133f275e52848dd8dec9ad"],
   ["inline:refused-kneewall", "b7adaa6550e5a51e8c3a270a07e5e21d1beeed66d6a44d4b12995b2952b41f41"],
   ["inline:refused-collar", "8cd4bd7797884cafb00118d5aec5c89dfea5cf9e6cd715f3c14156ea56289910"], // RM9.464 (was 3d9daee1): only the refusal's sentence moved, "must lie above `ceiling`" to "must lie no lower than `ceiling`"; swapping it back gives 3d9daee1
-  ["inline:slope-as-names", "5b0eff456a420d9bbcb1635582ed22edbb2ca7d82b6fdb78ae8828cc6369d240"],
-  ["inline:slope-reassigned-after-roof", "2aedd364b81842d3f7b81fe1d98873632adf911cbf0a110c9f37080d8848dd3a"],
-  ["inline:slope-called-after-roof", "595a3e1587ba0466e0dc460e089ae785c10d6453b775759f3d0889c52f21aa7a"],
+  ["inline:slope-as-names", "f824c09982295fd759916a1b6b1b21b85c68b0b0570c8734102faa1240bb2293"],
+  ["inline:slope-reassigned-after-roof", "3166506a2578a45ae9ed1dc24f526e6a08d1c635169311464d593b3c6b1e63b6"], // RM9.201: the label moves along its line (was d4dee2b3)
+  ["inline:slope-called-after-roof", "d123f52f6a5f2015b1aac56bbe90ae5cc330568156ecb2ea8c797e4f887c8eae"], // RM9.588: "1.00 m" leaves the gap over "Nook" for a leader (was 1abaf425; putting the old SVG back gives it). RM9.201: the label moves, lines broken at a name (was bf4fffe5)
   ["inline:slope-after-flat", "f3d6b6bf1dd392cdfc4bab5d217882406378591a9b98747adc09cbf165152053"], // roof status (was e66b2017): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives e66b2017
   ["inline:malformed-after-ceiling", "4b3d2561ab741be44ee4791303cbb484f03d47b823df5608e77cfe07202352cd"], // roof status (was f397ed28): its `E_PARSE.expected` gains `status`, a new roof clause; taking it back out of every `expected` gives f397ed28
-  ["inline:placed-gable-turned", "fa0e3783a0f48589b3fd803d17f1f0aefd8f156758a6582e384d8fee4014b8bb"],
-  ["inline:collar-edge-snap", "a4495eec946d1cf30076b963d8c073f0bd50ebd8ef1aa97a12f3e9669a4813d0"],
-  ["inline:attic-before", "32551e38569b159f20bac492d82326774f828c7a3775676af360787043a5e228"],
-  ["inline:attic-flat-2000", "17e4e5c9a840c495e815df6e350462656e963511e7b03976434775fdcc09c612"],
-  ["inline:attic-partition-void", "4049aaa038e0f107a0daada0f2b993e2815bcca3f8377b97f005fcb0ebf997c7"],
-  ["inline:attic-partly-covered", "688f3768b2586cb3c1d72b8453e79a065458a9482604393394caf2d8c30f7e7d"],
+  ["inline:placed-gable-turned", "ccee6c2519012f1dc9d6721a9717f9781770b6a31fa95be511ada337e1202c2b"],
+  ["inline:collar-edge-snap", "64e0cf0a06f47710add1dcc33dbc56dd469bfdefff8d4f3911cf8ee4ffede702"],
+  ["inline:attic-before", "289376508fbb058bcae479f9dc85cb4b03457249f3810a46d0f299cc32bc1c41"],
+  ["inline:attic-flat-2000", "2425329125fbfe2d4fe87e0e59cf7a0c3517a04f60fb6521988b351567ffd137"],
+  ["inline:attic-partition-void", "c4e0911809b60faf4f0d0fc4debe2b327d2e4aa0bcb0414d54d5336689858acd"],
+  ["inline:attic-partly-covered", "0502ea050aa835a8f9718b368e535049b4f3dd3d9bd6d3f4b66cb4bd5878745f"],
   // RM9.314 (owner ruling RM-D343): the hall's floor under the wing's lining goes to the 2 m band (11.93 to 7.21 m² under it), the 2.00 m line turns at the wing, the wing's ridge ends at its valleys (was 3a0657aa)
   // RM9.475 (owner decision on #2270): the attic reads the wing's roof too, so 0.44 m² of it goes to the 1 m band (19.97 to 20.42 m²) and its 1 m line turns at the wing; nothing else moves (was d2b527f8)
   // RM9.485 (decision on #2299): the wing's ridge is drawn on the attic page too; less the ridges, nothing moves (was ecb7230f)
-  ["inline:wing-attic", "0c9e69ece64edb2c78eb74cd304cd3a881e65faab03c0769a8639906d31a6617"],
-  ["inline:section-attic", "89c9e5e282c6452c13723b3d31ff452ff9162334e40b18a486a76a9f9e0233ec"],
-  ["inline:low-attic", "7db56388b0a6cc392b03ec6e398bc55a581c6a6f17fa475b1e21c013bd7b63bf"],
-  ["inline:two-own-roofs", "dfec8032d704d879ea9d5eee79f257e7819143ac87313a19440b0f260998264d"],
-  ["inline:woflv-no-use", "100b2da74b425d10b4e4c3adf9cd50f92ac78b92acff04ef3b73393c3dde07ef"],
-  ["inline:woflv-storage", "7be7d7a1983a5db025f4a67b8fd5caff87f7c29ba060ca24914b968350d6f127"],
-  ["inline:woflv-terrace", "ab8279fbee9d40bd44f2ef7ccde8d9746b18354640ff21000f5f2df7294a22e3"],
-  ["inline:woflv-stair", "ccfd525ecea212c0a24cea57e8a3c7a1530b081576b3416924a8631d003de997"],
-  ["inline:woflv-column", "14a0ca0d98eb3a273c2d2357fc660fb0982f0d02babe962a782f6ed65f5626dc"],
-  ["inline:woflv-fireplace", "e83623515ac6016a53ead619b9c5397189066cbb5734cd2a512bf7f537816e60"],
-  ["inline:woflv-raised", "9dafc4074bcf31ecb07f9635dc099794146c5a6e9c9bc2e78cbb02cf5fd214ac"],
-  ["inline:woflv-attic-before", "b989932f23bbb48c07f4e49dc79f8494620d5e6c7078152ccd8211eaf9c1f20a"],
-  ["inline:woflv-attic-after", "50db95ac15230a58781cb39ab265d288d532f07ca45a64ab881135b7040b2a0b"],
-  ["inline:woflv-partition", "f04a00b4322abfa7f39a2b5bd0056a361bcb4fd33ed0a9c81a1c8615f87e399b"],
-  ["inline:woflv-partly-covered", "3d8b49bdbab85e36700b089a94e29d0fb13c898e9965016d263f0ea5b882b875"],
-  ["inline:woflv-round-room", "f7dd29279a9d3ee3a198d127b93d5463a0958b057896d05d8d01f539b87fddfd"],
-  ["inline:woflv-overlap", "02db10f4675d0984d6988df7e56563871459cf97b2f4eda2547242db4b66bc46"],
-  ["inline:woflv-lift", "9e8f1596d7fc62951549c728fd0f1a914da874d5231fc5fa11e785718ee95955"],
-  ["inline:woflv-escalator", "261a46c01eeb280ae9ef49bb33c53bea0eb50ecaeef77ca02bd28504fb33cadf"],
-  ["inline:woflv-sliver", "d8b4a5515f99f15cab37f6d68d7ba0fbbea597027bc15a4777bac4df88ed5214"],
-  ["inline:woflv-l-stair", "5c97d9f9a44664e79c0a8cc5a8fae674b2b572ac377764a26e6032a176ce79d2"],
-  ["inline:woflv-column-in-wall", "19c0f5a7ef2bef905e9008433adb53492da09b1d598edf7dbabfc3f799329305"],
-  ["inline:woflv-column-in-partition", "d9e71ca8a0e9dbf6dcd3a148879254b1a3993db5daeecfeab3e8cca988803834"],
-  ["inline:woflv-stair-in-partition", "908a37db6faaee6931be000157898c9708242e0ec4a205e02f03c6debb7add36"],
-  ["inline:woflv-column-on-floor", "485f43655b9e20e90e29028dd1f4b947fcd042b0802cf779cee661e06b59050b"],
-  ["inline:woflv-pile-400", "91c9eeb6d4773874bf5fc65a67204f2d6e02ebdc27a5889e35985849c820cae6"],
-  ["inline:woflv-pile-720", "58d9f07bab544eb44b8aefcf8906017ad11047d99453b85085da969282a44813"],
-  ["inline:woflv-turning-stair-roof", "07e0a540a3aea32d0612a1497cb461230676732ee6c511210eaf8878d40b98a5"],
+  ["inline:wing-attic", "d38572b951fc648f5c86ca54ef723ebc20e17b1766d4e88852bd1ca20a2d4525"],
+  ["inline:section-attic", "bde7b22cfde98b8ebda1fed30a6363a41bf072e59d2042951df2c004f811b9ec"],
+  ["inline:low-attic", "432c506be102f27285629b5fa1db452c3902e5442fae876d91f31a899f07e006"],
+  ["inline:two-own-roofs", "9d1140690432a674dec3850f859bf4e42cdd7482cfa592e96188f72b87ccba9b"],
+  ["inline:woflv-no-use", "4e9813e8b48a5fed001889a755bc34dd32bb36ffa41109927c3e170c4a74130c"],
+  ["inline:woflv-storage", "6eb981b6ad3024a19ccedd19e0a7e79eec2d58077fd7a82b29a641ad07cf22ae"],
+  ["inline:woflv-terrace", "e9a11172cb28dc2015ec3c8fa3be5509d2f48578d8cb1db6a2e238aba0ccb2fa"],
+  ["inline:woflv-stair", "28ffbc974a0ca7b78a228f51dfba0daa5c416451599f0f4344e7a1547a8bca11"],
+  // RM9.469 on #2324: that PR's ridge and text gap, and the overlay's and describe()'s walk round the column (was b9f738a9)
+  ["inline:woflv-column", "925b4ac112bada2b02b54c533cb2675dce2688b7df279a6ebab6af57ccfdbf52"],
+  ["inline:woflv-fireplace", "160c76cc056c91f1c7169b3210a520a46e06066cd5c677cc465889bd483d5cc6"],
+  ["inline:woflv-raised", "93ffc3426784a8e9c93bd0dc36e804cd585e55c9362306b21681a504465c0a42"],
+  ["inline:woflv-attic-before", "3aaa2cab96542c303e0be2ac8417257e3190312ff4554a343c8c87d0fe66e90d"],
+  ["inline:woflv-attic-after", "fbc986d1a350b78ba85baaa862198f59972985f84641aed08d688323a2a46bbc"],
+  ["inline:woflv-partition", "1051c5989cda46bd262fd791a2879c165564d44a4962162ee5fe4ba6dcf267bd"], // RM9.201: a line broken at a text (was 45e694fa)
+  ["inline:woflv-partly-covered", "63e0436e71d500253f5579fb3a0ff3ef48cdfe407495b356a791753823c70c88"],
+  ["inline:woflv-round-room", "a5beae1355f8241efe733233f6166a6c898e68355e78ca0819c33e5eb4c3ed4c"],
+  ["inline:woflv-overlap", "8b7337b0eec333e090d85b4ae8797533a6c6ad819f8a4a303a53403316d5df45"], // RM9.201: lines broken at a text (was da3df026)
+  ["inline:woflv-lift", "fdcd4287cdcbdddabb473d7135ea6cad97adc078954b3dd555c68969eea13e8a"],
+  ["inline:woflv-escalator", "df2b57e94615a43defca3b1c6114314286d2133484331f54229eaf25ec7a4102"],
+  ["inline:woflv-sliver", "08b474ca7c6c5acfc1213599f4c0942c1adbcff464f6bfb22a6496521d5d1289"],
+  ["inline:woflv-l-stair", "df4d40a250d48db74f7949177748ad3390b8d20c67fa5f968bbeaa67800cd9a0"], // RM9.201: a line broken at a text (was ce2428a9)
+  ["inline:woflv-column-in-wall", "a1077b2b119b8366364ae0b51b0f51c360ad87dc5b550b5ef5194dcf0b3a8217"],
+  ["inline:woflv-column-in-partition", "ba782b6739577caf55b979c71710646f973b48830b78d499d79eb77fcb42890c"],
+  ["inline:woflv-stair-in-partition", "393296c375715f8702b6025f5e25269b4f8031185530a157f9b0174288c8ab06"],
+  ["inline:woflv-column-on-floor", "6b9b22fe1a7dcdf7d17cd488b3405141bc4772cff1c30f96c9d2068ed31da378"],
+  ["inline:woflv-pile-400", "692c13ae941d6f3ae9ead0be59f80687cb7213f24d6f6619f665fb56ce60b636"], // RM9.201: lines and ridge broken at texts, spent reads named (was 91c9eeb6)
+  ["inline:woflv-pile-720", "9e912f1d8ac0cbc48f72648f13f830fe50bb939dac85b0d01c17cf11dd0131da"], // RM9.201: lines and ridge broken at texts, spent reads named (was 58d9f07b)
+  ["inline:woflv-turning-stair-roof", "2a8e5e4b48e6cfa2cdccc09d442e1f45905842ced70ea32b7c1bba0b6a3aa784"], // RM9.201: a short 2.00 m line gets its label (was 9e1ef036)
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was f0da9476)
-  ["inline:stairs-attic", "206c4213d6f724a2a6e8716d6130ca6b1b197635778042cde3042d4c0ad9bb2c"],
+  ["inline:stairs-attic", "720d3f2445fa0e60895a88eb4215522a846cb073eed273c88bc9696be1f9d859"],
 ];
 
 const GABLE = "inline:gable-attic";

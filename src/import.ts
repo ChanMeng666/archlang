@@ -19,7 +19,10 @@ import type { Registry } from "./registry.js";
 import type { World } from "./world.js";
 import { offsetToLineCol } from "./diagnostics.js";
 import { plainDigits } from "./num-format.js";
+import { literalOf } from "./expr.js";
 import { parse } from "./parser.js";
+import { setReads } from "./registry.js";
+import { pushAll } from "./many.js";
 
 /** Directory portion of a forward-slash path ("" for a bare filename). */
 function dirOf(path: string): string {
@@ -64,28 +67,42 @@ type CompMap = Map<string, ComponentDef>;
  * `ComponentDef` keeps exactly the keys it had; it is filled once per link, from the parsed
  * module, and read by the resolver.
  */
-const bindingsByDef = new WeakMap<ComponentDef, Statement[]>();
+const bindingsByDef = new WeakMap<ComponentDef, ModuleBindings>();
+
+/** See {@link moduleBindings}. One object per module, shared by the components it declares. */
+export interface ModuleBindings {
+  /** The statements that bind a name or a default, in source order; empty when none does. */
+  body: Statement[];
+  /** What must run before a component of the module expands: nothing without a plan-level `set`
+   *  that does something, its `set`s alone when they write literals, else the whole `body`. */
+  sets: Statement[];
+  /** The components a body written in the module calls, by the name it calls them. */
+  comps: CompMap;
+}
 
 /**
  * The plan-level binding statements of the module `def` was declared in, when it came in
  * through an `import` and that module binds anything: its top-level `let`s and
- * reassignments, the control flow that can reach them, and those inside a top-level `zone`
- * (a zone is not a scope). Its body falls back to the names they bind, evaluated in the
- * module's own scope (`ir.ts` `moduleFallback`) — "the plan" an imported component was
+ * reassignments, its `set` rules, the control flow that can reach a binding, and those inside a
+ * top-level `zone` (a zone is not a scope). Its body falls back to the names they bind, evaluated in the
+ * module's own scope (`ir.ts` `moduleFallback`), and starts from the
+ * module's `set` defaults (`enterComponent`) — "the plan" an imported component was
  * written against is its own module. Undefined for a component declared in the compiled
  * source and for the synthetic whole-file component, whose body runs those statements itself.
  */
-export function moduleBindings(def: ComponentDef): Statement[] | undefined {
+export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
   return bindingsByDef.get(def);
 }
 
 /**
  * {@link moduleBindings} of one module body — the body the whole-file component is built
- * from, less every statement that draws, declares a default or places: what is left is
- * what binds a plan-level name, in source order. A `level` block is dropped as it is for
+ * from, less every statement that draws or places: what is left is what binds a plan-level
+ * name or a plan-level default, in source order. A `set` inside a `for`, `while` or `if`
+ * ends with its block, as in the module itself; a key no element reads is left out, so its value
+ * is never evaluated. A `level` block is dropped as it is for
  * the whole-file component (its `let`s are the storey's, not the plan's).
  */
-function bindingsOf(body: Statement[]): Statement[] {
+function bindingsOf(body: Statement[], registry: Registry): Statement[] {
   const out: Statement[] = [];
   for (const s of body) {
     switch (s.kind) {
@@ -93,18 +110,23 @@ function bindingsOf(body: Statement[]): Statement[] {
       case "assign":
         out.push(s);
         break;
+      case "set": {
+        const over = s.over.filter((o) => setReads(registry, s.target, o.key));
+        if (over.length > 0) out.push({ ...s, over });
+        break;
+      }
       case "zone":
-        out.push(...bindingsOf(s.body));
+        pushAll(out, bindingsOf(s.body, registry));
         break;
       case "for":
       case "while": {
-        const inner = bindingsOf(s.body);
+        const inner = bindingsOf(s.body, registry);
         if (inner.length > 0) out.push({ ...s, body: inner });
         break;
       }
       case "if": {
-        const then = bindingsOf(s.then);
-        const els = s.else ? bindingsOf(s.else) : [];
+        const then = bindingsOf(s.then, registry);
+        const els = s.else ? bindingsOf(s.else, registry) : [];
         if (then.length > 0 || els.length > 0) out.push({ ...s, then, ...(els.length > 0 ? { else: els } : {}) });
         break;
       }
@@ -119,6 +141,55 @@ const inWholeFile =
   (registry: Registry) =>
   (s: Statement): boolean =>
     s.kind !== "level" && registry.byKind.get(s.kind)?.planLevelOnly === undefined;
+
+/** A module's top-level statements its whole-file component leaves out and no other rule says so: the
+ *  plan-level-only elements, each as its author names it (`section A`). */
+function planLevelMarks(body: readonly Statement[], registry: Registry): string[] {
+  return body.flatMap((s) => {
+    const def = registry.byKind.get(s.kind);
+    if (def?.planLevelOnly === undefined) return [];
+    const { name } = s as { name?: string };
+    return [name === undefined ? def.keyword : `${def.keyword} ${name}`];
+  });
+}
+
+/**
+ * `W_IMPORT_SECTION`: the marks each module the compiled plan imports whole (`import … as`) writes at
+ * its plan level and the plan does not write itself. A mark the plan writes under the same name is
+ * taken as the module's, copied: a module that draws alone keeps its own. Only the plan's own imports
+ * are read, and only those that bound (`whole`); a module that imports another whole is told so when it is compiled itself, as the
+ * module's other warnings are. One scan of each module's top level, however many times it is imported.
+ */
+function reportMarksLeftOut(
+  plan: PlanNode,
+  whole: readonly ImportNode[],
+  registry: Registry,
+  modules: ReadonlyMap<string, Module | null>,
+  diagnostics: Diagnostic[],
+): void {
+  let own: Set<string> | undefined;
+  const lostOf = new Map<Module, string[]>();
+  for (const imp of whole) {
+    const r = resolveSpec(imp.spec, "");
+    const mod = "path" in r ? modules.get(r.path) : undefined;
+    if (!mod) continue;
+    let lost = lostOf.get(mod);
+    if (!lost) {
+      own ??= new Set(planLevelMarks(plan.body, registry));
+      lost = planLevelMarks(mod.body, registry).filter((m) => !own!.has(m));
+      lostOf.set(mod, lost);
+    }
+    if (lost.length === 0) continue;
+    const more = lost.length > 1 ? ` and ${plainDigits(lost.length - 1)} more` : "";
+    diagnostics.push({
+      severity: "warning",
+      code: "W_IMPORT_SECTION",
+      message: `\`import … as ${imp.wholeAs}\` leaves out \`${lost[0]!}\`${more} of module "${(r as { path: string }).path}": it marks the whole building, so the plan that is compiled writes it`,
+      span: imp.span,
+      hints: [`write \`${lost[0]!}\` in this plan, at this plan's coordinates`],
+    });
+  }
+}
 
 /** One loaded module: the components it exports, plus the whole-file body it *is*. */
 interface Module {
@@ -244,10 +315,16 @@ function loadModule(
   // its machine-applicable fix) from being applied to the wrong file — see
   // `Diagnostic.file` and `applyFixes`.
   const comps: CompMap = new Map();
-  const bindings = plan ? bindingsOf(plan.body) : [];
+  const body = plan ? bindingsOf(plan.body, registry) : [];
+  const sets = body.filter((s) => s.kind === "set");
+  const bindings: ModuleBindings = {
+    body: sets.length > 0 || body.some((s) => s.kind === "let") ? body : [],
+    sets: sets.some((s) => s.over.some((o) => literalOf(o.value) === undefined)) ? body : sets,
+    comps,
+  };
   for (const [k, def] of plan?.components ?? []) {
     const linked: ComponentDef = { ...def, file: path };
-    if (bindings.some((s) => s.kind === "let")) bindingsByDef.set(linked, bindings);
+    bindingsByDef.set(linked, bindings);
     comps.set(k, linked);
   }
   if (plan) {
@@ -260,7 +337,8 @@ function loadModule(
   return mod;
 }
 
-/** Resolve one import statement and merge its components into `target`. */
+/** Resolve one import statement and merge its components into `target`. True when it bound a whole
+ *  file (`import … as`). */
 function mergeImport(
   target: CompMap,
   imp: ImportNode,
@@ -271,14 +349,14 @@ function mergeImport(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): void {
+): boolean {
   const r = resolveSpec(imp.spec, baseDir);
   if ("error" in r) {
     diagnostics.push({ severity: "error", code: "E_IMPORT_BAD_SPEC", message: r.error, span: imp.span });
-    return;
+    return false;
   }
   const mod = loadModule(r.path, world, registry, diagnostics, imp.span, stack, cache, parseModule);
-  if (!mod) return;
+  if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
   // `wholeFileComponent`). A name clash is the same conflict error as a named import.
@@ -290,7 +368,7 @@ function mergeImport(
         message: `Imported name "${imp.wholeAs}" conflicts with an existing component`,
         span: imp.span,
       });
-      return;
+      return false;
     }
     if (mod.body.filter(inWholeFile(registry)).length === 0) {
       diagnostics.push({
@@ -302,7 +380,7 @@ function mergeImport(
       });
     }
     target.set(imp.wholeAs, wholeFileComponent(imp.wholeAs, r.path, mod.body, mod.comps, registry));
-    return;
+    return true;
   }
 
   const bind = (name: string, as: string): void => {
@@ -333,6 +411,7 @@ function mergeImport(
   } else {
     for (const it of imp.items) bind(it.name, it.alias ?? it.name);
   }
+  return false;
 }
 
 /**
@@ -353,7 +432,10 @@ export function link(
   const merged: CompMap = new Map(plan.components);
   const stack = new Set<string>();
   const cache = new Map<string, Module | null>();
-  for (const imp of plan.imports) mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache, parseModule);
+  const whole = plan.imports.filter((imp) =>
+    mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache, parseModule),
+  );
+  reportMarksLeftOut(plan, whole, registry, cache, diagnostics);
 
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;

@@ -58,6 +58,7 @@ import type { GridBox } from "../geometry/grid-index.js";
 import { circleCircle, lineCircleParams, lineLineParams, meetLines } from "../geometry/intersect.js";
 import { polygonInsideTest } from "../geometry/polygon.js";
 import { roomAreaMm2, roomCurveCount, roomEdges, roomExtent, roomRing } from "../geometry/room-ring.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most room-and-band edges one room's measurement may read. Past it the pair loop
@@ -97,10 +98,10 @@ export function netAreaBands(walls: readonly BandWall[]): IndexedBand[] {
       wallIndex,
       loops,
       box: {
-        minX: Math.min(...boxes.map((b) => b.minX)),
-        minY: Math.min(...boxes.map((b) => b.minY)),
-        maxX: Math.max(...boxes.map((b) => b.maxX)),
-        maxY: Math.max(...boxes.map((b) => b.maxY)),
+        minX: minOf(boxes.map((b) => b.minX)),
+        minY: minOf(boxes.map((b) => b.minY)),
+        maxX: maxOf(boxes.map((b) => b.maxX)),
+        maxY: maxOf(boxes.map((b) => b.maxY)),
       },
     });
   }
@@ -265,7 +266,7 @@ export function arcCurve(arc: Arc): Curve {
  * ------------------------------------------------------------------------- */
 
 /** Positional tolerance for "on the curve" (mm): far below a fmt2 hundredth, far above float noise. */
-const ON_MM = 1e-6;
+export const ON_MM = 1e-6;
 /** Parameter tolerance at a curve's own ends. */
 const T_EPS = 1e-12;
 
@@ -354,15 +355,6 @@ export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], c
   }
 }
 
-/** Split one wall centreline only where it intersects the finite shell edges. */
-export function shellCrossings(run: Curve, outline: readonly Curve[]): number[] {
-  const hits: Split[] = [];
-  for (const edge of outline) {
-    if (boxesMeet(run.box, edge.box, ON_MM)) curveCrossings(run, edge, hits, []);
-  }
-  return [0, ...hits.map((s) => s.t).sort((a, b) => a - b), 1];
-}
-
 /** Two curves on one line or one circle: each is split where the other ends. */
 function overlapEnds(ci: Curve, cj: Curve, ti: Split[], tj: Split[]): void {
   for (const p of ends(cj)) {
@@ -438,8 +430,8 @@ export function roomRegion(r: NetAreaRoom): RoomRegion {
     inside: (p) => test.inside(p.x, p.y),
     insideCost: test.maxEdgesPerQuery,
     box: lineBox(
-      { x: Math.min(...ring.map((p) => p.x)), y: Math.min(...ring.map((p) => p.y)) },
-      { x: Math.max(...ring.map((p) => p.x)), y: Math.max(...ring.map((p) => p.y)) },
+      { x: minOf(ring.map((p) => p.x)), y: minOf(ring.map((p) => p.y)) },
+      { x: maxOf(ring.map((p) => p.x)), y: maxOf(ring.map((p) => p.y)) },
     ),
     gross,
   };

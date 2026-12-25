@@ -21,6 +21,7 @@
 import { compile, describe, describeLevel, diagnosticToJson, lint } from "../index.js";
 import type { Diagnostic, Scene, SceneNode, World } from "../index.js";
 import { EXTERIOR_NODE, resolvePlan } from "../analyze.js";
+import { edgeConnector } from "../analyze/door-pairs.js";
 import { roomLabelAnchor } from "../elements/room.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RRoom, RWall, RWindow, ResolvedElement } from "../ir.js";
@@ -30,6 +31,7 @@ import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
 import { xmlText } from "../text-safe.js";
 import { kindsWith } from "../elements/facets.js";
+import { maxOf } from "../many.js";
 
 /** The sheet's own coordinate width; the root `width` scales it to the requested pixels. */
 export const REVIEW_SHEET_UNITS = 1600;
@@ -294,14 +296,23 @@ function wrap(text: string, size: number, maxW: number): string[] {
   return lines.length > 0 ? lines : [""];
 }
 
-/** The SVG root's attributes and its inner markup, so the drawing can be embedded unchanged. */
-function splitSvg(svg: string): { viewBox: [number, number, number, number]; font: string; inner: string } {
+/**
+ * The SVG root's attributes and its inner markup, so the drawing can be embedded unchanged.
+ * `labelledBy` holds the ids of its `<title>` and `<desc>`, only on an `accessible` drawing.
+ */
+export function splitSvg(svg: string): {
+  viewBox: [number, number, number, number];
+  font: string;
+  inner: string;
+  labelledBy?: string[];
+} {
   const open = svg.indexOf(">");
   const root = svg.slice(0, open);
   const vb = /viewBox="([^"]+)"/.exec(root)![1]!.split(/\s+/).map(Number) as [number, number, number, number];
   const font = /font-family="([^"]*)"/.exec(root)?.[1] ?? "";
   const close = svg.lastIndexOf("</svg>");
-  return { viewBox: vb, font, inner: svg.slice(open + 1, close) };
+  const labelledBy = /aria-labelledby="([^"]*)"/.exec(root)?.[1]?.split(" ");
+  return { viewBox: vb, font, inner: svg.slice(open + 1, close), ...(labelledBy ? { labelledBy } : {}) };
 }
 
 /** A numbered badge: a filled disc with the number, centred on `c`, radius `r` (same units). */
@@ -333,7 +344,7 @@ function ringSvg(ring: Ring, k: number): string {
 function tagSize(marks: readonly ReviewMark[], k: number): { w: number; h: number } {
   const r = 11 / k;
   const font = 12 / k;
-  const text = Math.max(...marks.map((m) => textWidth(m.code.replace(/^W_/, ""), font)));
+  const text = maxOf(marks.map((m) => textWidth(m.code.replace(/^W_/, ""), font)));
   return { w: 2 * r + r * 0.35 + text + 4 / k, h: marks.length * 2.3 * r };
 }
 
@@ -524,7 +535,9 @@ export function reviewSheetAndWarnings(
   const summary = describe(source, world ? { world } : {});
   const access = (level !== undefined ? describeLevel(summary, level) : summary).access;
   const nodeAt = new Map<string, Point>(rooms.map((r) => [r.id, roomLabelAnchor(r)]));
-  const connAt = new Map<string, Point>([...doors, ...openings].map((c) => [c.id, c.at]));
+  const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
+  // A pair of leaves is one connector, marked at the middle of the pair.
+  const connAt = new Map(access.edges.map((e) => [e.doorId, edgeConnector(e, connectorById)?.at] as const));
   const reachable = new Map(access.rooms.map((r) => [r.id, r.reachable]));
   const graph: string[] = [];
   const captions: string[] = [];

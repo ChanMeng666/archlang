@@ -24,9 +24,9 @@
 import type { Applicability } from "./diagnostics.js";
 
 /**
- * Which diagnostics a fix rides on: `compile` is `compile().diagnostics` (what the MCP `fix` tool and
- * `arch fix` both read), `lint` is `lint()` (read by `arch fix`, not by the MCP tool), and `fix` is a
- * fix `arch fix` proves itself before it attaches it (`proveWhileFixes`, `src/while-fix.ts`).
+ * Which diagnostics a fix rides on: `compile` is `compile().diagnostics`, `lint` is `lint()`, and
+ * `fix` is a fix that `arch fix` and the MCP `fix` tool prove before they attach it
+ * (`proveWhileFixes`, `src/while-fix.ts`). Both read all three.
  */
 export type FixStage = "compile" | "lint" | "fix";
 
@@ -57,7 +57,10 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
       W_WINDOW_OFF_WALL: "window-off-wall",
       W_OPENING_OFF_WALL: "opening-off-wall",
     },
-    when: { [MA]: "one wall is nearest", [MI]: "two or more walls tie for nearest" },
+    when: {
+      [MA]: "the statement draws one opening at a literal point and one wall is nearest",
+      [MI]: "the statement draws one opening at a literal point and two or more walls tie for nearest",
+    },
   },
   {
     producer: "src/fix-producers.ts#openingWidthFix",
@@ -118,7 +121,7 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_UNKNOWN_FURNITURE: null },
   },
   {
-    producer: "src/attach.ts#attachClampFix",
+    producer: "src/attach.ts#attachPosFix",
     stage: "compile",
     applicability: [MA],
     codes: { E_ATTACH_POS_RANGE: "attach-pos-range" },
@@ -174,19 +177,19 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     },
   },
   {
-    producer: "src/fix-producers.ts#fixtureRotateFix",
+    producer: "src/lint-fix-producers.ts#fixtureRotateFix",
     stage: "lint",
     applicability: [MA],
     codes: { W_FIXTURE_BACK_TO_ROOM: "fixture-back-to-room" },
   },
   {
-    producer: "src/fix-producers.ts#doorHingeFlipFix",
+    producer: "src/lint-fix-producers.ts#doorHingeFlipFix",
     stage: "lint",
     applicability: [MA],
     codes: { W_SWING_OBSTRUCTED: "door-swing-obstructed" },
   },
   {
-    producer: "src/fix-producers.ts#pocketRunFix",
+    producer: "src/lint-fix-producers.ts#pocketRunFix",
     stage: "lint",
     applicability: [MA],
     codes: { W_POCKET_RUN: "pocket-run" },
@@ -198,19 +201,19 @@ export const FIX_PRODUCERS: readonly FixProducer[] = [
     codes: { W_DOORWAY_BLOCKED: "doorway-move" },
   },
   {
-    producer: "src/fix-producers.ts#dimSwapFix",
+    producer: "src/lint-fix-producers.ts#dimSwapFix",
     stage: "lint",
     applicability: [MA],
     codes: { W_DIM_INSIDE: "dim-inside" },
   },
   {
-    producer: "src/fix-producers.ts#dimBumpFix",
+    producer: "src/lint-fix-producers.ts#dimBumpFix",
     stage: "lint",
     applicability: [MA],
     codes: { W_DIM_OVERLAP: "dim-overlap" },
   },
   {
-    producer: "src/fix-producers.ts#dimTextFix",
+    producer: "src/lint-fix-producers.ts#dimTextFix",
     stage: "lint",
     applicability: [MI],
     codes: { W_DIM_TEXT_MISMATCH: "dim-text-mismatch" },

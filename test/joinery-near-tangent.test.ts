@@ -35,8 +35,8 @@ import {
   settle,
 } from "../src/geometry/joinery-settle.js";
 import { distPointToSegment } from "../src/geometry.js";
-import { compile } from "../src/index.js";
-import { joinWallSet } from "../src/wall-lowering.js";
+import { compile, describe as describePlan } from "../src/index.js";
+import { joinWallSet } from "../src/wall-join.js";
 import { type WallSpec, renderWalls } from "./helpers/arbitrary-joinery.js";
 
 /** A small repeatable generator (Park-Miller), so a red run reproduces. */
@@ -151,6 +151,28 @@ const FAMILIES: Record<string, (r: Random) => WallSpec[]> = {
       curve(P(X - radius + off(), Y), P(X + radius + off(), Y), r.pick(THICKNESS), radius * 1.01, "cw"),
     ];
   },
+  // Card RM8.1e: corners too far apart for the interner to fuse, faces near enough for it to.
+  "an L whose second leg starts 0.015 to 0.022 mm off the first's end": (r) => {
+    const apart = 0.015 + 0.007 * r.num();
+    const slip = (r.num() - 0.5) * 0.02;
+    const run = Math.sqrt(apart * apart - slip * slip) * r.pick([1, -1]);
+    // Mostly along one leg, so one pair of faces is within the fusing distance; or any way at all.
+    const any = r.num() * 2 * Math.PI;
+    const [dx, dy] = r.pick([
+      [run, slip],
+      [slip, run],
+      [apart * Math.cos(any), apart * Math.sin(any)],
+    ] as const);
+    const turn = r.pick([Math.PI / 2, -Math.PI / 2, 0.2 + 2.6 * r.num()]);
+    const leg = 1000 + r.num() * 2000;
+    const first = r.pick(THICKNESS);
+    // Not through `P`: at a coarser step the offset under test would round away.
+    const a = { x: X + dx, y: Y + dy };
+    return [
+      straight({ x: X - 1500, y: Y }, { x: X, y: Y }, first),
+      straight(a, { x: a.x + leg * Math.cos(turn), y: a.y + leg * Math.sin(turn) }, r.pick([first, r.pick(THICKNESS)])),
+    ];
+  },
   "a large curve tangent to a long wall": (r) => {
     const radius = 5000 + r.num() * 40000;
     return [
@@ -165,6 +187,9 @@ const FAMILIES: Record<string, (r: Random) => WallSpec[]> = {
     ];
   },
 };
+
+/** The families whose offset is finer than the coarser steps: always written to 0.001 mm. */
+const FINE = new Set(["an L whose second leg starts 0.015 to 0.022 mm off the first's end"]);
 
 const turned = (specs: readonly WallSpec[], th: number): WallSpec[] =>
   specs.map((s) => ({
@@ -191,7 +216,7 @@ describe("a wall running almost along another boundary", () => {
       const r = scatter(20261223);
       let clear = 0;
       for (let n = 0; n < CASES; n++) {
-        grid = [1000, 1000, 100, 10, 1][n % 5]!;
+        grid = FINE.has(name) ? 1000 : [1000, 1000, 100, 10, 1][n % 5]!;
         const flat = make(r);
         const specs = n % 3 === 0 ? flat : turned(flat, n % 3 === 1 ? Math.PI / 2 : r.num() * 2 * Math.PI);
         // Two groups and two faces, so the fills and a split's fills are chained for themselves.
@@ -251,6 +276,113 @@ describe("a wall running almost along another boundary", () => {
     const outline = joinWallSet(scene!.walls!, [])!.result.outline;
     expect(outline.length).toBeGreaterThan(0);
     expect(opened(outline)).toBe(0);
+  });
+
+  it("sees a retraced circuit made of separate walls, including an opening through both copies", () => {
+    const sides = (d: number) => {
+      const a = `(${d},${d})`;
+      const b = `(${5000 + d},${d})`;
+      const c = `(${5000 + d},${4000 + d})`;
+      const e = `(${d},${4000 + d})`;
+      return [a + " " + b, b + " " + c, c + " " + e, e + " " + a]
+        .map((s) => `wall exterior thickness 200 { ${s} }`)
+        .join("\n");
+    };
+    const plan = `plan "Sides" { units mm\n grid 0\n${sides(0)}\n${sides(0.012)}\n door at (2500,0) width 1000\n}`;
+    expect(describePlan(plan).totals.gross_internal_area_m2).toBe(18.24);
+    const { outline } = joinWallSet(compile(plan).scene!.walls!, [])!.result;
+    expect(opened(outline)).toBe(0);
+    expect(turns(outline, P(2500, 0))).toBe(0);
+    expect(turns(outline, P(1000, 0))).toBe(1);
+    expect(turns(outline, P(5000, 2000))).toBe(1);
+  });
+
+  it("keeps the floor when each repeated corner moves independently and the order reverses", () => {
+    const src = `plan "Corners" {
+  units mm
+  grid 0
+  wall exterior thickness 200 { (5999.978,14000.019) (11000.027,13999.981) (10999.977,10000.028) (6000.021,10000.002) close }
+  wall exterior thickness 200 { (6000,10000) (11000,10000) (11000,14000) (6000,14000) close }
+}`;
+    expect(describePlan(src).totals.gross_internal_area_m2).toBe(18.24);
+    const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+    expect(opened(outline)).toBe(0);
+    expect(outline).toHaveLength(2);
+    expect(turns(outline, P(8500, 14000))).toBe(1);
+    expect(turns(outline, P(8500, 12000))).toBe(0);
+  });
+
+  it("recognises a displaced third trace in every order, beside a curved junction", () => {
+    const a = "wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }";
+    const b =
+      "wall exterior thickness 200 { (0.012,0.012) (5000.012,0.012) (5000.012,4000.012) (0.012,4000.012) close }";
+    const arc = `wall partition thickness 100 { (8400,0) (8400,3600) }
+  wall partition thickness 100 { (8400,2300) arc (9700,2308.125) radius 650.013 ccw }
+  wall partition thickness 100 { (8400,2361) (9000,2361) }`;
+    for (const rings of [
+      [a, a, b],
+      [a, b, a],
+      [b, a, a],
+    ]) {
+      const src = `plan "Three" { units mm\n grid 0\n ${rings.join("\n")}\n ${arc}\n}`;
+      expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);
+      const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+      expect(opened(outline)).toBe(0);
+      expect(turns(outline, P(2500, 0))).toBe(1);
+      expect(turns(outline, P(2500, 2000))).toBe(0);
+      expect(turns(outline, P(8400, 1000))).toBe(1);
+    }
+  });
+
+  // Use the isolated pair below as a witness for a storey switching to finer keys.
+  // A disconnected non-circuit must leave its outline alone.
+  const witness = `wall partition thickness 100 { (0,0) (3000,0) }
+  wall partition thickness 100 { (0.012,0.012) (3000.012,0.012) }`;
+  const local = (other: string) => {
+    const src = `plan "Local" { units mm\n grid 0\n ${witness}\n ${other}\n}`;
+    const { outline } = joinWallSet(compile(src).scene!.walls!, [])!.result;
+    return outline.filter((loop) => edgeStart(loop[0]!).x < 3100);
+  };
+
+  it("ignores roundoff in an otherwise exact second trace", () => {
+    const ring = (x: number) => `wall exterior thickness 200 { (${x},0) (9000,0) (9000,4000) (${x},4000) close }`;
+    const a = 10000 / 3;
+    const b = 10000 * (1 / 3);
+    expect(b).not.toBe(a);
+    expect(local(ring(a) + "\n" + ring(b))).toEqual(local(ring(a) + "\n" + ring(a)));
+  });
+
+  it("does not count parallel copies of one side at two thicknesses as a circuit", () => {
+    const pair = (t: number) => `wall exterior thickness ${t} { (6000,0) (6000,4000) }
+  wall exterior thickness ${t} { (6000.012,0.012) (6000.012,4000.012) }`;
+    expect(local(pair(100) + "\n" + pair(200))).toEqual(local(pair(100)));
+  });
+
+  it("keeps a single skin and the floor of a retraced ring", () => {
+    const ring = (d: number, e: number, reversed: boolean) => {
+      const points = [`(${d},${e})`, `(${5000 + d},${e})`, `(${5000 + d},${4000 + e})`, `(${d},${4000 + e})`];
+      return `wall exterior thickness 200 { ${(reversed ? points.reverse() : points).join(" ")} close }`;
+    };
+    for (const [x, y] of [
+      [0.012, 0.012],
+      [-0.012, 0.012],
+      [0.04, 0.01],
+      [0.01, -0.04],
+      [0.015, 0],
+      [0.06, 0],
+      [0, 0],
+    ] as const) {
+      for (const reverse of [false, true]) {
+        const src = `plan "Double" { units mm\n grid 0\n ${ring(0, 0, false)}\n ${ring(x, y, reverse)}\n}`;
+        expect(describePlan(src).totals.gross_internal_area_m2, src).toBe(18.24);
+        const scene = compile(src).scene!;
+        const { outline } = joinWallSet(scene.walls!, [])!.result;
+        expect(opened(outline)).toBe(0);
+        expect(outline).toHaveLength(2);
+        for (const p of [P(2500, 0), P(0, 2000), P(2500, 4000), P(5000, 2000)]) expect(turns(outline, p)).toBe(1);
+        expect(turns(outline, P(2500, 2000))).toBe(0);
+      }
+    }
   });
 
   it("draws a wall once where its double's caps are clear of it and its faces are not", () => {
@@ -317,6 +449,21 @@ describe("settle", () => {
     settle(ways, square(CERTAIN, STEPPED_OVER, CERTAIN, CERTAIN), key, budget);
     expect(ways).toEqual([1, 0, 1, 1]);
     expect(budget.left).toBeGreaterThanOrEqual(0);
+  });
+
+  it("pays for the cluster, search and path before changing any edge", () => {
+    const edges = square(CERTAIN, STEPPED_OVER, CERTAIN, CERTAIN);
+    const run = (left: number) => {
+      const ways: Way[] = [1, 0, 1, 1];
+      const budget = { left };
+      settle(ways, edges, key, budget);
+      return { ways, spent: left - budget.left };
+    };
+    // The old 7 units covered the four edges, two minimum probes and one outgoing link only.
+    expect(run(7).ways).toEqual([1, 0, 1, 1]);
+    const whole = run(SETTLE_WORK);
+    expect(whole.ways).toEqual([1, 1, 1, 1]);
+    expect(run(whole.spent)).toEqual(whole);
   });
 
   it("charges the drawing's meter what it takes from its budget", () => {

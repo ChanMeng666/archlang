@@ -103,14 +103,18 @@ docs site's `examples.html` is the file to watch if the example gallery keeps gr
 `packages/mcp-worker` deploys a third Worker, **`archlang-mcp`**, which runs a script on every
 request ([ADR 0026](adr/0026-hosted-mcp-worker.md)). It does not share anything with the
 two sites: its own `wrangler.jsonc`, its own job in `deploy.yml` (`deploy-mcp`), its own smoke
-site (`node scripts/smoke.mjs --site mcp --base <url>`). The sites' job did not change when this one
-was added.
+site (`node scripts/smoke.mjs --site mcp --base <url>`). By hand, first run
+`npm run mcp-worker:build` at the deployed commit: the check compares the live drawing and its
+version with that build. The sites' job did not change when this one was added.
 
 | Route | Answers |
 |-------|---------|
 | `POST /mcp` | Streamable-HTTP MCP, stateless (no sign-in, no session), the npm server's tools plus `read_me` |
 | `GET /svg/<payload>` | the `#z=` payload compiled to `image/svg+xml`, `max-age=300` + `ETag`; `Content-Location` names the pinned copy |
-| `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler, the only `immutable` path; an older version 302s to `/svg/` |
+| `GET /v/<render version>/svg/<payload>` | the same drawing pinned to one compiler; with the pinned `/dxf/` paths below, the only `immutable` ones; an older version 302s to `/svg/` |
+| `GET /dxf/<payload>` | the same payload as a DXF file download (`application/dxf`, `Content-Disposition: attachment`), the bytes `archlang compile -f dxf` writes; cached, pinned and refused as `/svg/` is. The lowest storey of a plan with several |
+| `GET /dxf/L<level>/<payload>` | one storey's file by its level number (`floorplan.L<level>.dxf`); a level the plan lacks is a 404 naming the ones it has |
+| `GET /v/<render version>/dxf/<payload>`, `GET /v/<render version>/dxf/L<level>/<payload>` | those files pinned to one compiler, `immutable`; an older version 302s to the unpinned path |
 | `POST /check` | a plan linted: the document `arch lint --json` prints for it (`{ source, profile?, strict? }` as JSON, or the plain body); the public check set's hosted runner (`test/check-set/`). Lint alone, as each report's `x-archlang-check-scope` header says: not what only compiling raises, the keeps or a brief, which the MCP `validate` (`strict: true`, with an `intent`) and `describe` (each keep's `holds`) check |
 | `GET /` | the `read_me` text |
 
@@ -149,14 +153,14 @@ was added.
   and per-request CPU limit, unlike the sites. ADR 0026 has the per-tool measurement and why it
   points at Workers Paid. A request that runs out of CPU fails with the platform's 5xx; inputs that
   are merely large are refused first, by bytes, with `E_INPUT_TOO_LARGE`, and an address over its
-  rate with `E_RATE_LIMITED` (600 `/mcp`, 600 `/check` or 3000 `/svg/` misses a minute: an abuse guard set high
+  rate with `E_RATE_LIMITED` (600 `/mcp`, 600 `/check` or 3000 `/svg/` and `/dxf/` misses together a minute: an abuse guard set high
   because connector platforms call from shared egress addresses). The spend bound is
   `limits.cpu_ms` (5 s of CPU per request) plus the account's billing alerts (ADR 0026, "Addendum: production").
 - **It needs Workers Paid before it reaches `main`.** `limits` is supported only on the Standard
   usage model, which only Paid has; on a Free account `deploy-mcp` should fail, and its last step
   names Paid as the likely cause.
 - **It logs nothing and keeps no source.** Workers Logs (`observability`) is off and the code logs
-  nothing, because a `/svg/` path is a whole plan. It stores only rendered SVGs in the edge cache,
+  nothing, because a `/svg/` or `/dxf/` path is a whole plan. It stores only rendered SVGs and DXF files in the edge cache,
   keyed by render version. One Analytics Engine data point per MCP message (dataset
   `archlang_mcp`) holds the method and the tool name, and one per `/check` holds `check` and the profile name, each
   from a fixed list; a `compile`, `describe`, `lint` or `validate` call adds one more after it ran,

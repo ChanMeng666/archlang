@@ -1,4 +1,5 @@
-node_modules/
+# No trailing slash: a linked `node_modules` (a worktree that borrows another checkout's) is not a folder to git.
+node_modules
 dist/
 *.log
 .DS_Store
@@ -6,7 +7,6 @@ coverage/
 # Vitest blob reports (`--reporter=blob`, the nightly coverage shards), merged and uploaded per run.
 .vitest-reports/
 playground/dist/
-playground/node_modules/
 # Playwright E2E artifacts (traces, screenshots, HTML report) — per-run, never committed.
 playground/test-results/
 playground/playwright-report/
@@ -18,6 +18,10 @@ playground/blob-report/
 docs-site/test-results/
 docs-site/playwright-report/
 docs-site/blob-report/
+packages/mcp-worker/test-results/
+packages/mcp-worker/playwright-report/
+# The frames a failed 3D replay comparison leaves (card TR49).
+packages/archlang-3d/test-results/
 engine-digests-report.md
 *.tsbuildinfo
 *.vsix

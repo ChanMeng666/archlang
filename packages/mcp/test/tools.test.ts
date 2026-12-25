@@ -16,7 +16,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { canonicalJson } from "../src/canonical-json.js";
 import {
+  compile as coreCompile,
   edit as coreEdit,
   ERROR_CATALOG,
   type FixSuggestion,
@@ -32,7 +34,13 @@ import pkg from "../package.json" with { type: "json" };
 // @ts-expect-error plain repository example outside the TypeScript program
 import { startingPlan } from "../../../tools/editor-host/shared-wall.mjs";
 import { loadPlanLinks } from "../src/server.js";
-import { AST_RESPONSE_CAP_BYTES, EDIT_RESPONSE_CAP_BYTES, registerTools, sha256Hex } from "../src/tools.js";
+import {
+  ACC_ID_PREFIX_MAX,
+  AST_RESPONSE_CAP_BYTES,
+  EDIT_RESPONSE_CAP_BYTES,
+  registerTools,
+  sha256Hex,
+} from "../src/tools.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -260,6 +268,14 @@ describe("complete tool", () => {
     expect(items.map((i) => i.label)).toContain("room");
   });
 
+  it("offers nothing in a comment, and only variables and functions in a label's `{…}` (RM9.561)", async () => {
+    const source = 'plan "P" {\n  # note \n  let w = 3000\n  room at (0,0) size w x w label "{w}"\n}';
+    const client = await connect();
+    expect((await call(client, "complete", { source, at: source.indexOf("note") + 5 })).items).toEqual([]);
+    const { items } = await call(client, "complete", { source, at: source.indexOf('"{') + 2 });
+    expect(new Set((items as Array<{ kind: string }>).map((i) => i.kind))).toEqual(new Set(["function", "variable"]));
+  });
+
   it("a degenerate offset past the end of the source still answers structurally", async () => {
     const client = await connect();
     for (const at of [0, CLEAN.length, CLEAN.length + 100_000]) {
@@ -278,6 +294,20 @@ describe("complete tool", () => {
     const out = await call(client, "complete", JSON.parse(example as string));
     expect(out.ok).toBe(true);
     expect((out.items as Array<{ label: string }>).map((i) => i.label)).toContain("room");
+  });
+
+  it("counts its offset in UTF-16 units, as its schema says, not UTF-8 bytes (RM9.186)", async () => {
+    const client = await connect();
+    const tool = (await client.listTools()).tools.find((t) => t.name === "complete");
+    const at = (tool!.inputSchema.properties as Record<string, { description?: string }>).at?.description;
+    expect(at).toMatch(/UTF-16 units, not bytes/);
+    expect(tool?.description).not.toMatch(/byte/i);
+    const before = 'plan "住宅🏠" {\n  furniture ';
+    const source = `${before}sofa at (0,0) size 1800x800\n  room at (0,0) size 5000x4000 label "Room"\n}\n`;
+    const labels = async (offset: number): Promise<string[]> =>
+      ((await call(client, "complete", { source, at: offset })).items as Array<{ label: string }>).map((i) => i.label);
+    expect(await labels(before.length)).toContain("sofa");
+    expect(await labels(Buffer.byteLength(before, "utf8"))).not.toContain("sofa");
   });
 
   it("completes against an unparseable source without throwing", async () => {
@@ -826,6 +856,38 @@ describe("compile tool", () => {
     expect(out.output as string).toContain("Living");
   });
 
+  it("refuses `source` and `plan_json` together: it drew one and dropped the other (RM9.548)", async () => {
+    const out = await call(await connect(), "compile", { source: CLEAN, plan_json: planToJson(TWO_ROOMS).json });
+    expect(out).toMatchObject({
+      ok: false,
+      error_kind: "arguments",
+      error: "pass `source` or `plan_json`, not both",
+      diagnostics: [],
+    });
+    expect(out.output).toBeUndefined();
+  });
+
+  it("names a `plan_json` key nothing reads, on success, under strict and beside an error (RM9.548)", async () => {
+    const client = await connect();
+    const plan = planToJson(CLEAN).json as unknown as Record<string, unknown>;
+    const plain = await call(client, "compile", { plan_json: plan });
+    const extra = { ...plan, doors: [{ x: 1 }] };
+    const out = await call(client, "compile", { plan_json: extra });
+    expect(out.ok).toBe(true);
+    expect(out.output).toBe(plain.output);
+    const [first, ...rest] = out.diagnostics as Array<{ code: string; message: string }>;
+    expect(first).toMatchObject({ code: "W_JSON_UNKNOWN_KEY", severity: "warning" });
+    expect(first!.message).toContain("plan JSON /doors: unknown key, ignored; did you mean `openings`");
+    expect(rest).toEqual(plain.diagnostics);
+    const strict = await call(client, "compile", { plan_json: extra, strict: true });
+    expect(strict).toMatchObject({ ok: false, error_kind: "source" });
+    expect(codes(strict)[0]).toBe("W_JSON_UNKNOWN_KEY");
+    const broken = await call(client, "compile", { plan_json: { ...extra, rooms: [{ x: 0 }] } });
+    expect(broken.ok).toBe(false);
+    expect(codes(broken)).toContain("E_JSON_SCHEMA");
+    expect(codes(broken).at(-1)).toBe("W_JSON_UNKNOWN_KEY");
+  });
+
   it("returns Plan-JSON schema errors as diagnostics, never a throw", async () => {
     const out = await call(await connect(), "compile", {
       plan_json: { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] },
@@ -856,6 +918,92 @@ describe("compile tool", () => {
     expect(plain.output as string).not.toContain('role="img"');
     const again = await call(client, "compile", { source: TWO_ROOMS });
     expect(again.output).toBe(plain.output);
+  });
+
+  // Backlog A.6: the operable drawing was library-only. Each case is the core's own bytes for the
+  // same options, so the arguments are a passthrough and not a second model.
+  it("annotate with accessible makes each element a named control, as the library does", async () => {
+    const client = await connect();
+    const out = (await call(client, "compile", { source: TWO_ROOMS, accessible: true, annotate: true })).output;
+    expect(out).toBe(coreCompile(TWO_ROOMS, { noCache: true, accessible: true, annotate: true }).svg);
+    const svg = out as string;
+    expect(svg.split('role="button"').length).toBe(svg.split("data-arch-primary").length);
+    expect(svg).toContain('role="button" tabindex="-1" aria-label="Room ');
+    // Without `annotate` there is no control, and without `accessible` there is an anchor but no role.
+    expect((await call(client, "compile", { source: TWO_ROOMS, accessible: true })).output).not.toContain("data-arch");
+    const anchors = (await call(client, "compile", { source: TWO_ROOMS, annotate: true })).output as string;
+    expect(anchors).toBe(coreCompile(TWO_ROOMS, { noCache: true, annotate: true }).svg);
+    expect(anchors).toContain("data-arch-primary");
+    expect(anchors).not.toContain("role=");
+  });
+
+  it("acc_id_prefix names the title and description ids", async () => {
+    const client = await connect();
+    const args = { source: TWO_ROOMS, accessible: true, annotate: true, acc_id_prefix: "plan-7" };
+    const out = (await call(client, "compile", args)).output as string;
+    expect(out).toBe(coreCompile(TWO_ROOMS, { noCache: true, annotate: true, accessible: { idPrefix: "plan-7" } }).svg);
+    expect(out).toContain('aria-labelledby="plan-7-title plan-7-desc"');
+  });
+
+  it("refuses, as it refuses width, an annotate or acc_id_prefix that would do nothing", async () => {
+    const client = await connect();
+    const refused = async (args: Record<string, unknown>, error: string) => {
+      const out = await call(client, "compile", { source: TWO_ROOMS, ...args });
+      expect(out, JSON.stringify(args)).toMatchObject({ ok: false, error_kind: "arguments", error, diagnostics: [] });
+      expect(out.output).toBeUndefined();
+    };
+    await refused(
+      { format: "json", annotate: true },
+      'annotate applies only to format "svg"; drop it for format "json"',
+    );
+    await refused({ format: "png", annotate: true }, 'annotate applies only to format "svg"; drop it for format "png"');
+    await refused({ acc_id_prefix: "plan-7" }, "acc_id_prefix applies only with accessible:true; pass that or drop it");
+    await refused(
+      { accessible: true, format: "txt", acc_id_prefix: "plan-7" },
+      'acc_id_prefix applies only to format "svg"; drop it for format "txt"',
+    );
+    // No id-safe character: the core would fall back to `arch`, and two drawings told apart by
+    // such prefixes would share every id.
+    await refused(
+      { accessible: true, acc_id_prefix: "平面图" },
+      "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one",
+    );
+    // …and so would `平面图-1` and `立面图-1`, both reduced to `-1`; and `plan 7` to `plan7`,
+    // the id another drawing may already have. A prefix is taken whole or not at all.
+    for (const acc_id_prefix of ["平面图-1", "立面图-1", "plan 7", ""])
+      await refused(
+        { accessible: true, acc_id_prefix },
+        "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one",
+      );
+  });
+
+  it("acc_id_prefix is at most the 64 characters the core keeps", async () => {
+    const client = await connect();
+    const { tools } = await client.listTools();
+    const schema = tools.find((t) => t.name === "compile")?.inputSchema as {
+      properties: Record<string, { maxLength?: number }>;
+    };
+    expect(schema.properties.acc_id_prefix?.maxLength).toBe(ACC_ID_PREFIX_MAX);
+    const at = "p".repeat(ACC_ID_PREFIX_MAX);
+    const out = (await call(client, "compile", { source: TWO_ROOMS, accessible: true, acc_id_prefix: at }))
+      .output as string;
+    expect(out).toContain(`aria-labelledby="${at}-title ${at}-desc"`);
+    // One more is refused by the schema, before anything compiles.
+    const over = await client.callTool({
+      name: "compile",
+      arguments: { source: TWO_ROOMS, accessible: true, acc_id_prefix: `${at}p` },
+    });
+    expect(over.isError).toBe(true);
+    // The core's own limit is the same number: a longer prefix draws exactly what its first 64 do.
+    const long = coreCompile(TWO_ROOMS, { noCache: true, accessible: { idPrefix: "p".repeat(65_000) } }).svg;
+    expect(long).toBe(coreCompile(TWO_ROOMS, { noCache: true, accessible: { idPrefix: at } }).svg);
+  });
+
+  it("annotate changes nothing for txt, which always compiled with it", async () => {
+    const client = await connect();
+    const plain = (await call(client, "compile", { source: TWO_ROOMS, format: "txt" })).output as string;
+    expect((await call(client, "compile", { source: TWO_ROOMS, format: "txt", annotate: true })).output).toBe(plain);
+    expect(plain.length).toBeGreaterThan(50);
   });
 
   it("overlay:'circulation' draws an opt-in overlay and leaves the default alone", async () => {
@@ -1212,6 +1360,23 @@ describe("validate tool", () => {
     });
   });
 
+  it("gives the spellings of a room id two storeys use, and reads them back (RM9.549)", async () => {
+    const client = await connect();
+    const room = "{ room id=a at (0,0) size 3000x3000 }";
+    const source = `plan "P" { level 0 ${room} level 1 ${room} }`;
+    const out = await call(client, "validate", { source, graph: { a: [] } });
+    expect(out.ok).toBe(false);
+    expect(out.graph).toEqual({
+      ok: false,
+      missing_rooms: [],
+      ambiguous_rooms: [{ name: "a", write: ["L0/a", "L1/a"] }],
+      missing_connections: [],
+      extra_connections: [],
+    });
+    const again = await call(client, "validate", { source, graph: { "L0/a": [], "L1/a": [] } });
+    expect(again.graph).toEqual({ ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] });
+  });
+
   it("`graph` names rooms the plan does not have and fails the gate", async () => {
     const out = await call(await connect(), "validate", { source: TWO_ROOMS, graph: { a: ["b", "c"], z: [] } });
     expect(out.ok).toBe(false);
@@ -1447,6 +1612,33 @@ describe("source_hash", () => {
     const out = await call(client, "compile", { plan_json: planToJson(TWO_ROOMS).json });
     expect(out.ok).toBe(true);
     expect("source_hash" in out).toBe(false);
+  });
+
+  it("a plan_json call ends with plan_json_hash, of its canonical text, on success and on refusal (RM9.163)", async () => {
+    const client = await connect();
+    const plan = planToJson(TWO_ROOMS).json as unknown as Record<string, unknown>;
+    const h = sha256(canonicalJson(plan));
+    // The same object with its keys in another order, as a host that re-serialises the arguments sends it.
+    const shuffled = Object.fromEntries(Object.entries(plan).reverse());
+    expect(JSON.stringify(shuffled)).not.toBe(JSON.stringify(plan));
+    for (const args of [
+      { plan_json: plan },
+      { plan_json: shuffled },
+      { plan_json: plan, format: "json" },
+      { plan_json: plan, diagnostics_only: true },
+      { plan_json: plan, level: 7 }, // refused: no such level
+    ]) {
+      const out = await call(client, "compile", args);
+      expect(out.plan_json_hash, JSON.stringify(args).slice(-40)).toBe(h);
+      expect(Object.keys(out).at(-1)).toBe("plan_json_hash");
+    }
+    const bad = { plan: "Bad", rooms: [{ x: 0, y: 0 }], walls: [], openings: [], furniture: [] };
+    const refused = await call(client, "compile", { plan_json: bad });
+    expect(refused).toMatchObject({ ok: false, plan_json_hash: sha256(canonicalJson(bad)) });
+    // Both inputs (refused): a hash of each. A source call alone has no plan_json_hash.
+    const both = await call(client, "compile", { source: CLEAN, plan_json: plan });
+    expect(both).toMatchObject({ source_hash: sha256(CLEAN), plan_json_hash: h });
+    expect("plan_json_hash" in (await call(client, "compile", { source: CLEAN }))).toBe(false);
   });
 
   it("adds one key and changes nothing else, compact or pretty", async () => {

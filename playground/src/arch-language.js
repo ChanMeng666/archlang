@@ -11,18 +11,26 @@ import { linter } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
+import { proseHtml } from "./prose.js";
 
 const CONTROL = new Set(["plan", "component", "let", "theme", "title", "style", "import", "for", "if", "while", "else", "set", "strip", "level", "zone", "place", "axes", "schedule", "legend", "site", "notes", "keep"]);
 const ELEMENT = new Set(["wall", "room", "door", "window", "opening", "furniture", "dim", "column", "stair", "elevator", "escalator", "roof", "void", "outdoor", "fence", "walls", "section", "route", "roof_window"]);
-const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "status", "sheet", "slab", "look", "datum", "ground", "show", "retaining", "terrain", "tri", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
+const ATTR = new Set(["units", "grid", "paper", "scale", "north", "dims", "accTitle", "accDescr", "material", "angle", "at", "size", "polygon", "circle", "arc", "radius", "width", "thickness", "label", "hinge", "swing", "slide", "open", "offset", "text", "close", "id", "flight", "landing", "winders", "turn", "project", "drawn_by", "date", "number", "revision", "from", "as", "right-of", "left-of", "below", "above", "align", "gap", "uses", "floor", "rotate", "against", "segment", "side", "on", "into", "near", "anchor", "inset", "flush", "mirror", "height", "faces", "clear", "dir", "street", "hemisphere", "overhang", "rail", "boundary", "steps", "risers", "going", "drop", "sill", "head", "except", "between", "and", "axis", "around", "facing", "containing", "equal", "depth", "stacked", "levels", "fixed", "status", "sheet", "slab", "look", "datum", "ground", "show", "retaining", "load_bearing", "terrain", "tri", "verge", "ridge", "rise", "edges", "pitch", "eaves", "ceiling", "slope", "flat", "dormer"]);
 const ENUM = new Set(["up", "down", "left", "right", "in", "out", "both", "inward", "outward", "mm", "true", "false", "top", "middle", "bottom", "center", "corner", "centered", "start", "end", "top-left", "top-right", "bottom-left", "bottom-right", "auto", "overall", "rooms", "openings", "all", "net", "sizes", "cw", "ccw", "major", "hinged", "sliding", "barn", "bifold", "pocket", "double", "glazed_sliding", "casement", "tilt", "tilt_turn", "A4", "A3", "A2", "A1", "A0", "landscape", "portrait", "hidden", "living", "kitchen", "dining", "bedroom", "bath", "wc", "hall", "circulation", "storage", "utility", "office", "entry", "south", "east", "west", "none", "front", "sides", "lawn", "planting", "paving", "deck", "gravel", "water", "driveway", "patio", "balcony", "sand", "soil", "picket", "panel", "post", "garage", "hard", "soft", "advisory", "existing", "demolish", "new", "ped", "veh", "fire", "service"]);
 
 const archStream = StreamLanguage.define({
   name: "arch",
   languageData: { commentTokens: { line: "#" } },
 
-  token(stream) {
+  // Where an `id=<name>` binding stands on this line: 1 after `id`, 2 after its `=`. The name that
+  // follows is the author's, whatever word it spells (`room id=section`), as in the TextMate grammar.
+  startState: () => ({ id: 0 }),
+
+  token(stream, state) {
+    if (stream.sol()) state.id = 0;
     if (stream.eatSpace()) return null;
+    const binding = state.id;
+    state.id = 0;
 
     // Comment to end of line.
     if (stream.match(/^#.*/)) return "comment";
@@ -47,6 +55,10 @@ const archStream = StreamLanguage.define({
     if (stream.match(/^\.[0-9]+/)) return "number";
 
     // Arrow before minus; multi-char operators before single.
+    if (binding === 1 && stream.match(/^=(?!=)/)) {
+      state.id = 2;
+      return "operator";
+    }
     if (stream.match(/^(->|==|!=|<=|>=|&&|\|\||\.\.)/)) return "operator";
     if (stream.match(/^[+\-*/%=:,<>!\[\]]/)) return "operator";
     if (stream.match(/^[(){}]/)) return "bracket";
@@ -55,6 +67,8 @@ const archStream = StreamLanguage.define({
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
     if (id) {
       const word = id[0];
+      if (binding === 2) return "variableName";
+      if (word === "id") state.id = 1;
       if (CONTROL.has(word)) return "keyword";
       if (ELEMENT.has(word)) return "typeName";
       if (ATTR.has(word)) return "propertyName";
@@ -120,7 +134,14 @@ export function archLinter(diagnosticsOf = compileDiagnostics) {
   return linter(
     async (view) => {
       const text = view.state.doc.toString();
-      return archLintEntries(text, await diagnosticsOf(text));
+      return archLintEntries(text, await diagnosticsOf(text)).map((e) => ({
+        ...e,
+        renderMessage: () => {
+          const el = document.createElement("span");
+          el.innerHTML = proseHtml(e.message);
+          return el;
+        },
+      }));
     },
     { delay: 250 },
   );

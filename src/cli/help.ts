@@ -12,6 +12,7 @@
  */
 
 import { CLI_NAME, type Manifest, type ManifestCommand, type ManifestFlag } from "../manifest.js";
+import { maxOf, pushAll } from "../many.js";
 
 /** Resolve a verb (or one of its aliases) to its manifest entry. */
 export function findCommand(m: Manifest, name: string): ManifestCommand | null {
@@ -41,7 +42,7 @@ function wrap(text: string, width: number): string[] {
 /** An aligned `  --flag, -a <arg>   description` block. */
 function flagTable(flags: readonly ManifestFlag[], indent = "  "): string[] {
   const rows = flags.map((f) => [flagSignature(f), f.description] as const);
-  const gutter = Math.max(...rows.map(([sig]) => sig.length));
+  const gutter = maxOf(rows.map(([sig]) => sig.length));
   const out: string[] = [];
   for (const [sig, description] of rows) {
     const pad = " ".repeat(gutter - sig.length);
@@ -94,7 +95,11 @@ export function renderCommandHelp(m: Manifest, c: ManifestCommand): string {
   ];
 
   if (c.flags.length > 0) {
-    out.push("Flags:", ...flagTable([...c.flags, { flag: "--help", alias: "-h", description: "print this help" }]), "");
+    pushAll(out, [
+      "Flags:",
+      ...flagTable([...c.flags, { flag: "--help", alias: "-h", description: "print this help" }]),
+      "",
+    ]);
   }
 
   out.push("Examples:");
@@ -107,7 +112,7 @@ export function renderCommandHelp(m: Manifest, c: ManifestCommand): string {
 /** The top-level help: one line per command, plus the CLI-wide contract footer. */
 export function renderTopHelp(m: Manifest): string {
   const rows = m.commands.map((c) => [[c.name, ...(c.aliases ?? [])].join(", "), c.summary] as const);
-  const gutter = Math.max(...rows.map(([verb]) => verb.length));
+  const gutter = maxOf(rows.map(([verb]) => verb.length));
 
   const out: string[] = [
     `${CLI_NAME} v${m.version}`,
@@ -131,16 +136,16 @@ export function renderTopHelp(m: Manifest): string {
     for (const l of rest) out.push(`${hang}${l}`);
   }
 
-  out.push(
+  pushAll(out, [
     "",
     "Global flags:",
     ...flagTable(m.globalFlags),
     "",
-    "Input '-' reads source from stdin.   Output '-' writes the artifact to stdout.",
+    "Where a command's input shows '-', it reads stdin.   Output '-' writes the artifact to stdout.",
     "Every command takes --json: the result on stdout, human messages on stderr — so an agent",
     "pipes stdout straight into a parser. Every JSON diagnostic carries its catalog `fix`.",
     exitCodeLine(m),
     formatLine(m),
-  );
+  ]);
   return out.join("\n") + "\n";
 }

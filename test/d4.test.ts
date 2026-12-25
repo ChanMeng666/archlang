@@ -3,7 +3,6 @@
 import { describe, expect, it } from "vitest";
 import {
   actOnLetter,
-  actOnQuarterTurn,
   actOnSide,
   applyVec,
   backEdgeOfDeg,
@@ -15,10 +14,8 @@ import {
   type D4,
   degOfBackEdge,
   degOfBackVector,
-  det,
   fromMatrix,
   fromSpelling,
-  inverse,
   LETTERS_CW,
   type Mat2,
   mod360,
@@ -33,6 +30,7 @@ import {
   toMatrix,
   toSpelling,
 } from "../src/algebra/d4.js";
+import { actOnQuarterTurn, det, inverse } from "../src/algebra/d4-ops.js";
 import { composeFrame, makeFrame, transformDeg, type Frame } from "../src/frame.js";
 import { northQuarterTurns as describesNorthQuarterTurns } from "../src/describe.js";
 import { compile, describe as describePlan, instanceTransform } from "../src/index.js";

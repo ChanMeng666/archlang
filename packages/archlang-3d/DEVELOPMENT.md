@@ -58,7 +58,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `steps.ts`: the plan of an `outdoor` surface's `steps`, tread by tread. Their height (`Outdoor.steps.drop`) comes
   from the core's `describe()` (`stepsFacts` in the adapter, asked only for a plan that writes the clause).
 - `src/curves.ts`: arcs to a chord tolerance (default 2 mm).
-- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`; as thick as the storey's
+- `src/mesh/`: Mesh3D — slab (rooms ∪ wall outline less voids, `slab.ts`, and what of an `outdoor` surface lies over
+  a room of the storey right below, `slab-outdoor.ts`, up to the faces of a wall that goes on past it; as thick as the storey's
   `level … slab`, `Level.slab`, else 200 mm ledgered `slab-default-200`), floors, columns, walls
   (body + sill + lintel per opening, meeting vertex to vertex; cut along the edge of the slab above,
   `cutUnder`, so the part under it stops at its underside; `plan-index.ts` spares it the points and edges
@@ -66,7 +67,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   ghosts (`wall:<id>:demolish`), closed door leaves (a `glazed_sliding` leaf as glass in a frame,
   `door:<id>:glass`/`:frame`; under `--doors plan` a sliding, barn or pocket door's leaves stand at
   its `open`, `door-slide.ts`), window frame and glass kept inside the cut,
-  the openings' trim (`openings.ts`: a doorway's lining and casing, a window's reveal, exterior
+  the openings' trim (`openings.ts`: a doorway's lining and casing, but at no end of a wall-high opening where its wall has no piece left or another wall crosses it, a window's reveal, exterior
   sill and interior board, each a part of the opening's node, sized off the host's thickness),
   T0 parametric furniture (`t0.ts`: parts over a box, ellipse, superellipse, rounded or profiled section,
   extruded up or sideways, or lofted through a dome's rings, each in a material slot; the twelve laneway families there, the
@@ -78,13 +79,18 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   winder (one riser apart, cut along the core's `winderTreads` lines, with one more riser and no
   rail at the `exit` of a stair that ends on winders), a balustrade on each edge with no
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
-  does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`), from the Scene3D's `flights` and `landings`, which carry the core's
-  `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
+  does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
+  above (`stair-rail-slab.ts`), a post at each step of a winder landing's rail (`railPosts`), a balustrade beside
+  another flight along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
+  `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from;
+  `stair-plinth.ts`: the plinth assumed under a foot that hangs over a lower ground, `stair:<id>:plinth`, which a view
+  draws as a solid of the stair without a `foot`), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
   a `roof polygon` that covers a whole room there alone or with others on its source storey joins the same list
-  (`scene3d/polygon-carry.ts` describes the rule). The core leaves it out, as it may be a canopy. The preview
+  (`scene3d/polygon-carry.ts` describes the rule; `scene3d/polygon-gaps.ts` ledgers the narrow gap that kept several
+  from it, with an allowance of its own, and moves nothing). The core leaves it out, as it may be a canopy. The preview
   marks it `polygon` so that the assumed flat roof beside it is
   settled area by area, not by the share of the outline (`mesh/roof-beside.ts`; floor with no `room` is found once, in
   `scene3d/undrawn.ts`, and kept as `Level.undrawn`), and a wall beside an area it only laps
@@ -97,12 +103,36 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   passes. The core carries
   each roof onto an attic as declared, the preview as joined; where the wing is not carried up too, the main
   roof's declared planes go with it, `Level.carried[].planes`). The top storey
-  gets a flat slab on its wall footprint if it has no roof over it. When at least one roof has planes and
-  all roof outlines together cover less than half the footprint, `defaultRoof` keeps that slab
-  outside the planes and above walls that retain storey height. It subtracts the bands of those
-  walls from each plane before cutting the footprint, so a porch lapping just the wall leaves the
-  slab intact. Rooms, walls following the slope and walls with a written height get no assumed slab
-  under a plane. The slab lies at the storey height, or at the tallest wall where every wall is lower
+  gets a flat slab on its wall footprint if it has no roof over it. That footprint is the walls' outer ring, filled, so
+  `openAir` (`mesh/open-air.ts`, card RM9.547) first takes out the yards and gardens in it, and the walls that run along
+  no roofed area; `voidsToSky` (same file, card RM9.578) then follows each `void` of the top storey down through the
+  storeys below, reading each with `openAir` on an allowance of its own, and takes out what ends on a face open to the
+  sky for certain (a yard `openAir` opens there, or an `outdoor` surface outside that storey's outline); a stair that
+  climbs, a room and whatever that storey's roof would cover are indoors, and what ends on nothing drawn keeps the roof
+  (`roof-over-void-not-told-open`). It is asked only where no roof is over the top storey, and of the storeys as the plan
+  writes them, a garden's walls in their outline (RM9.557 lays the slab without those). A plan with nothing open keeps the footprint as it is, corner for corner, but for a closed ring of
+  walls inside the house, whose own ring in `Level.footprint` is left out (`outlineOf`, card RM9.574). The
+  `roof-default-footprint` row says which (`WHOLE_ROOF`, `OPENED_ROOF`), and the drawings read
+  both. Past its `SlabCuts` the whole footprint stays (`roof-open-to-sky-unresolved`). `flatRoofPlan` holds the rule
+  for a storey with planes of its own over a part of it (card RM9.574). It asks, as before, what share of the walls'
+  whole outline the roofs cover. Under half, `defaultRoof` keeps the slab on that outline less what `openAir` finds
+  open, outside the planes and above walls that retain storey height; the `roof-open-to-sky` and `roof-over-no-room`
+  rows are said as with no roof written. It subtracts the bands of those walls from what of each plane stays under
+  the slab's top (`pastSlab`, `mesh/roof-beside.ts`) before cutting the footprint, so a porch lapping just the wall
+  leaves the slab intact; where a plane of the storey's own comes up through that top no band is left
+  (`roof-default-bands-unresolved` past the allowance: the bands stay). At half or more,
+  `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
+  room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included. A
+  room covered half or more gets none: `roof-room-part-open` gives what of it is left open, and `roof-default-rooms`
+  names the three kinds of room.
+  `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Where the
+  share is under half of the whole outline but not of the outline less what is open (a large walled garden),
+  `besidePlanes` is asked for every room not covered whole, so the house keeps what it had. In all three the slab's
+  height is read without the walls out in the open (`FlatRoofPlan.out`). Under a roof
+  carried up from below the outline stays whole and every band stays. Past its
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so (for the footprint as a whole, `roof-cover-unresolved`). `openFloor` then records the floor beside those
+  rooms that no roof, slab or `room` has (`roof-beside-gap-open`), on an allowance of its own. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
+  under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it
   (`roof-flat-gap`), and one that lies in a storey above has a `roof-over-storey-above-not-read` row. Any other `roof overhang` lies
@@ -148,6 +178,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   On a declared ground (`site-ground.ts`): which surfaces, fence stretches, posts and furniture of a storey
   at the ground stand on it, by kind, storey and place; what is dug below it (`Mesh3D.ground`, the hole in
   the viewer's plane); and the gap under a slab, which the elevations read too (`hanging`).
+  A wall that runs round no room (`scene3d/free-walls.ts`, the one test for it) goes to that ground whole, with its
+  openings and what hangs on it, or keeps its top on what it carries (`loadsOver`), and is left out of the slab's
+  outline (`wall-on-ground.ts`; `Level.house`, read through `slabOutline`, since a terrain the mesh cannot build leaves
+  the slab whole: `Mesh3D.wholeSlabs`).
+  `laidOut` (`mesh/build.ts`) lays every wall before anything is built, with its `height` over the storey's floor as
+  every other height there; what fills a joint in the house's wall is moved into that wall. A lawn
+  and the other surfaces that are ground themselves stop at the walls of their storey's rooms (`over-rooms.ts`).
   On a terrain (`terrain.ts`): the surfaces cut along the triangles, the bare ground less the building and the
   surfaces, each node's pieces joined into one shell (`drape`) so no line shows along a fold; every cut is
   charged to a `SlabCuts` of its own first, and so is what each fence asks of the triangles (`fenceReads`).
@@ -166,15 +203,33 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `void … rail` rails, on the hole's side as the core draws it, from the Scene3D's `voidRails`,
   `voidRailPieces`; every default ledgered); `earcut`
   (ISC) for caps.
-  A chimney cut needs an authored height, one owned wall footprint with one inner loop,
-  no openings and no room enclosed. Exterior walls and rings enclosing a roof are excluded.
+  A chimney cut needs an authored height, no openings and no room enclosed. One that stands free has one owned wall
+  footprint with one inner loop; one on the house is open where the house owns its side (`houseStack`, below).
+  Exterior walls and rings enclosing a roof are excluded.
   On the same cells that give `wall-through-roof`, `roofField` measures the least and greatest
   underside of each roof, including overlapping roofs. The wall must clear the greatest height
-  plus the vertical build-up. A partial penetration, an exterior ring inside the shell or a
-  second stack closed by the first stack's wall stays closed (`roof-chimney-closed`).
+  plus the vertical build-up. A partial penetration or an exterior ring inside the shell
+  stays closed (`roof-chimney-closed`). In a row of flues, `sharedStack` follows each missing
+  side back to the stack that owns it. A flue that depends on a neighbour stays closed.
+  The room check reaches the centreline of the shared side. The building shell cannot
+  supply that side to a row of flues.
+  `houseStack` finds a flue built on the house, which owns the sides they share: the two ends of the flue's piece lie on
+  one line of house wall, of one wall or two, or on the two faces of an inner corner. Each leg goes on to half the
+  flue's thickness past that wall's centreline, or as far as its own brick shows on the other side. The Scene3D holds the
+  line drawn (`Wall.line`) only on a storey with a flat roof that follows no wall, so the outline goes by the brick. A
+  ring more than 1,200 mm wide (`HOUSE_STACK_MAX_UM`, across the shorter side of its outside) is an annexe: a wall like
+  any other, with `no_chimney` in its `wall-through-roof` or `roof-flat-height` row. A house opening counts as one into
+  the flue where its cut reaches between the two legs, measured along the face. What is found is kept for each
+  allowance (`knownOf`), so a row of flues pays for each once. `unroofed` (`section/draw.ts`)
+  asks it for that outline, so that the opening is no floor without a roof. `openRoofs` and
+  `layFlat` leave out the `wall-through-roof` row of one whose every roof is open.
+  An independent stack can reach the next storey's own roof through a floor void.
+  `ThroughVoid` checks that the openings contain the entire outside section and that
+  the built slab clears it. The opening names the wall's storey and the roof's storey.
   Once every storey has been measured, `openRoofs` rebuilds each pierced roof on its own
   storey, cutting the slab and boards along the wall's outer face (`roof-opened-for-chimney`).
-  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`).
+  The preview omits flashing, fire clearance and the interior lining (`roof-lining-not-shown`),
+  which only a section draws.
   A wall dormer (`RRoof.dormers`) is one more plane of its roof, after the others (`RoofPlane.dormer`), and the core's
   `dormeredSurfaces` notches the main plane under it. Its two sides are cheeks like a wing's, and `roofField` never
   spans one solid across a side, where the roof has two heights. `scene3d/dormers.ts` counts what the dormers of a
@@ -212,7 +267,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `lines.ts`: a line where two cells differ; `view.ts`: `sectionView`, with what it leaves out (a
   stair whose parts break `Foot`'s conditions, two roofs that cross, furniture) and the stair waist and
   roof thickness it assumes in its ledger, and `withRoofs` and `withDetails`, the plan with its pitched roofs and with
-  what is round them; `draw.ts`: `drawView`, from source to
+  what is round them; `lining.ts`: the declared lining where a section cuts it, read from the core's `ceiling` patches
+  and never from the mesh, with what opens it (card RM9.315); `draw.ts`: `drawView`, from source to
   SVG or a named refusal: the side or the mark, the count limit (`viewLooks`, before any band is worked
   out; over it the view is counted and drawn without what is round the roofs, then without the roofs), the crop at the ground, and the notes a reader is told. `test/section-oracle.ts` checks the
   cells with rays through the mesh's triangles, and through closed stairs of its own built from the
@@ -286,10 +342,17 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   by default, anti-aliases the generated posters and videos: each frame is the mean of k × k
   sub-pixel renders).
 - `src/glb/write.ts`: the GLB (M1b), written with glTF-Transform from the same Mesh3D: a
-  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`, its
-  facts in `extras.archlang`; deterministic bytes.
+  `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
+  (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
   warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+- A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
+  `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
+  draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`
+  for a camera the host names, and the 2D canvas's own `toDataURL`. The WebGL context and `renderStill`
+  (`video.ts`, the asset scripts' own) are not exported. A door or a window that "does not show" is
+  looked for layer by layer (card RM9.225; the README's steps, `test/opening-layers.ts`,
+  `e2e/opening-visible.e2e.ts`: what a part adds to the frame at a fixed camera).
 - `src/browser.ts` (`./browser`): `replayPayload` + `mountReplay` + `PREVIEW_LABEL` and
   `PREVIEW_LIMITS` (the PS-D12 line and the limits line, `payload.ts`) for a page
   that shows the replay (the playground's 3D preview tab, card A5); it bundles three.js, so it is

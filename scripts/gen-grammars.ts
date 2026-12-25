@@ -14,7 +14,8 @@
 import { writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { KEYWORDS, OPERATORS, RULES } from "../src/grammar/tokens.js";
+import { KEYWORDS } from "../src/grammar/tokens.js";
+import { OPERATORS, RULES } from "../src/grammar/lexical-rules.js";
 import { isDirectRun } from "./direct-run.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -106,6 +107,7 @@ import { linter } from "@codemirror/lint";
 import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
+import { proseHtml } from "./prose.js";
 
 const CONTROL = ${setLiteral(KEYWORDS.control)};
 const ELEMENT = ${setLiteral(KEYWORDS.element)};
@@ -116,8 +118,15 @@ const archStream = StreamLanguage.define({
   name: "arch",
   languageData: { commentTokens: { line: "#" } },
 
-  token(stream) {
+  // Where an \`id=<name>\` binding stands on this line: 1 after \`id\`, 2 after its \`=\`. The name that
+  // follows is the author's, whatever word it spells (\`room id=section\`), as in the TextMate grammar.
+  startState: () => ({ id: 0 }),
+
+  token(stream, state) {
+    if (stream.sol()) state.id = 0;
     if (stream.eatSpace()) return null;
+    const binding = state.id;
+    state.id = 0;
 
     // Comment to end of line.
     if (stream.match(/^#.*/)) return "comment";
@@ -142,6 +151,10 @@ const archStream = StreamLanguage.define({
     if (stream.match(/^\\.[0-9]+/)) return "number";
 
     // Arrow before minus; multi-char operators before single.
+    if (binding === 1 && stream.match(/^=(?!=)/)) {
+      state.id = 2;
+      return "operator";
+    }
     if (stream.match(/^(->|==|!=|<=|>=|&&|\\|\\||\\.\\.)/)) return "operator";
     if (stream.match(/^[+\\-*/%=:,<>!\\[\\]]/)) return "operator";
     if (stream.match(/^[(){}]/)) return "bracket";
@@ -150,6 +163,8 @@ const archStream = StreamLanguage.define({
     const id = stream.match(/^[A-Za-z_][A-Za-z0-9_]*/);
     if (id) {
       const word = id[0];
+      if (binding === 2) return "variableName";
+      if (word === "id") state.id = 1;
       if (CONTROL.has(word)) return "keyword";
       if (ELEMENT.has(word)) return "typeName";
       if (ATTR.has(word)) return "propertyName";
@@ -215,7 +230,14 @@ export function archLinter(diagnosticsOf = compileDiagnostics) {
   return linter(
     async (view) => {
       const text = view.state.doc.toString();
-      return archLintEntries(text, await diagnosticsOf(text));
+      return archLintEntries(text, await diagnosticsOf(text)).map((e) => ({
+        ...e,
+        renderMessage: () => {
+          const el = document.createElement("span");
+          el.innerHTML = proseHtml(e.message);
+          return el;
+        },
+      }));
     },
     { delay: 250 },
   );
@@ -323,16 +345,26 @@ export function highlightArch(source) {
   let out = "";
   let last = 0;
   let m;
+  // Where an \`id=<name>\` binding stands: 1 after \`id\`, 2 after its \`=\`. The name that follows is the
+  // author's, whatever word it spells (\`room id=section\`), as in the TextMate grammar.
+  let id = 0;
   TOKEN.lastIndex = 0; // module-level and /g — never trust the cursor a prior call left
   while ((m = TOKEN.exec(source)) !== null) {
-    out += esc(source.slice(last, m.index));
+    const gap = source.slice(last, m.index);
+    out += esc(gap);
+    const binding = /[^ \\t]/.test(gap) ? 0 : id;
+    id = 0;
     if (m[1]) out += span("comment", m[1]);
     else if (m[2]) out += span("string", m[2]);
     else if (m[3]) out += span("number", m[3]);
-    else if (m[4]) out += span("operator", m[4]);
-    else if (m[5]) {
+    else if (m[4]) {
+      out += span("operator", m[4]);
+      if (binding === 1 && m[4] === "=") id = 2;
+    } else if (m[5]) {
       const w = m[5];
-      if (CONTROL.has(w)) out += span("keyword", w);
+      if (w === "id" && binding !== 2) id = 1;
+      if (binding === 2) out += esc(w);
+      else if (CONTROL.has(w)) out += span("keyword", w);
       else if (ELEMENT.has(w)) out += span("typename", w);
       else if (ATTR.has(w)) out += span("propertyname", w);
       else if (ENUM.has(w)) out += span("atom", w);

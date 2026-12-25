@@ -32,7 +32,8 @@
  *
  * **Known limits**, each measured and left as it is:
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
- *    warnings (300 windows at one point: about 30,000 warnings, 3 s).
+ *    warnings (300 windows at one point: 44,850 warnings, under a second; each opening's moves
+ *    and name are worked out once, cards RM9.135 and RM9.521, and what is left is writing them).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
@@ -61,14 +62,15 @@ import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
   type FaceReading,
-  faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { faceLengthInRoom } from "../../analyze/connector-checks.js";
+import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fmt3 } from "../../num-format.js";
@@ -79,13 +81,15 @@ import {
   segmentLength,
   segmentPointAlong,
   type WallSegment,
+  onWallReach,
 } from "../../geometry.js";
-import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
-import { isCorner, tightestCorner } from "../corner-nib.js";
+import { isCorner } from "../../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -97,8 +101,10 @@ import {
   sameSeg,
   standingJunctionSpans,
 } from "../../opening-junctions.js";
-import { relationalClause } from "../../opening-relation.js";
+import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
+import { pairAllowance, type StoreyAllowance } from "../plan-steps.js";
+import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,
@@ -107,6 +113,7 @@ import {
   runJunctionsWithin,
   sameInLineRun,
 } from "../in-line-run.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -150,7 +157,7 @@ export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   const u = unitOf(sub(seg.b, seg.a));
   if (!u) return null;
   const rel = sub(el.at, seg.a);
-  if (Math.abs(cross(u, rel)) > seg.thickness / 2 + Math.max(seg.thickness, 1)) return null;
+  if (Math.abs(cross(u, rel)) > onWallReach(seg.thickness)) return null;
   const s = dot(rel, u);
   return { el, order, seg, lo: s - el.width / 2, hi: s + el.width / 2 };
 }
@@ -192,6 +199,7 @@ export const openingLongerThanWall: LintRule = {
   name: "opening-longer-than-wall",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_LONGER_THAN_WALL"],
   check(ctx) {
@@ -231,11 +239,11 @@ export const openingLongerThanWall: LintRule = {
 };
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
-function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
+function cornerEnd(host: WallSegment, { wall: s, meets }: JunctionSpan, all: readonly WallSegment[]): "a" | "b" | null {
   const tol = Math.max(1, host.thickness / 2);
   for (const end of ["a", "b"] as const) {
     const p = host[end];
-    const touches = [s.a, s.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
+    const touches = (meets ? [meets] : [s.a, s.b]).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
     if (touches && isCorner(host, end, all)) return end;
   }
   return null;
@@ -247,7 +255,7 @@ function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[
  * that end is a corner.
  */
 function junctionsOn(host: WallSegment, all: readonly WallSegment[], open: ReadonlySet<string>): Junction[] {
-  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j.wall, all) }));
+  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j, all) }));
 }
 
 const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
@@ -262,11 +270,12 @@ const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
  * run follow, in the host segment's coordinates: those the opening's span, or a nib beyond it, can
  * reach past either end of the host. Each run's meeting walls are read once for the lint run, and
  * each opening's reach into them by a binary search, charged to `ctx.work.inLineRunTests`
- * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading, and one
+ * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading (a
+ * curve that meets the run at both ends, each foot by itself), and one
  * meeting a corner of the run carries that corner.
  */
 export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
-  const cache = new Map<string, { own: Junction[]; walls: ReadonlySet<string> }>();
+  const cache = new Map<string, { own: Junction[]; read: ReadonlySet<string> }>();
   const open = openBoundaryIds(ctx.ir.walls);
   return (o) => {
     const { el, seg } = o;
@@ -275,7 +284,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
     let hit = cache.get(k);
     if (!hit) {
       const own = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
-      hit = { own, walls: new Set(own.map(junctionWallKey)) };
+      hit = { own, read: new Set(own.map(junctionWallKey)) };
       cache.set(k, hit);
     }
     const view = inLineRunOf(ctx, seg);
@@ -288,7 +297,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
       derived,
       Math.min(0, o.lo) - reach,
       Math.max(len, o.hi) + reach,
-      hit.walls,
+      hit.read,
     );
     return more.length === 0 ? hit.own : [...hit.own, ...more];
   };
@@ -391,7 +400,7 @@ export function moveUnit(o: OnRun, all: readonly OnRun[]): MoveUnit {
         doubleDoor(o.el, p.el),
     ),
   ];
-  return { leaves, lo: Math.min(...leaves.map((l) => l.lo)), hi: Math.max(...leaves.map((l) => l.hi)) };
+  return { leaves, lo: minOf(leaves.map((l) => l.lo)), hi: maxOf(leaves.map((l) => l.hi)) };
 }
 
 /**
@@ -454,6 +463,32 @@ export interface Placed {
   s: number;
 }
 
+/** One search allowance per rule and storey. A refusal is not evidence that no move exists. */
+function moveWork(ctx: LintContext): StoreyAllowance {
+  const steps = pairAllowance(ctx.building.planSteps);
+  return {
+    refused: steps.refused,
+    get stop() {
+      return steps.stop;
+    },
+    take(reads) {
+      if (steps.stop) return false;
+      if (steps.take(pairReads(reads))) return true;
+      ctx.skip(steps.stop === "plan-budget" ? "plan-budget" : "hint-budget");
+      return false;
+    },
+  };
+}
+
+const doorwayWork = new WeakMap<LintContext, StoreyAllowance>();
+function doorwayAllowance(ctx: LintContext): StoreyAllowance {
+  const work = doorwayWork.get(ctx) ?? moveWork(ctx);
+  doorwayWork.set(ctx, work);
+  return work;
+}
+
+const sortReads = (n: number) => n * (1 + Math.ceil(Math.log2(n + 1)));
+
 /**
  * The smallest move of `u` in direction `dir` (towards `seg.b` for +1) that clears every
  * keep-out, or null. Walks the keep-outs it collides with, at most once each, then checks the
@@ -464,16 +499,30 @@ export function clearMove(
   u: MoveUnit,
   ks: readonly Keepout[],
   dir: 1 | -1,
+  work = doorwayAllowance(ctx),
 ): { shift: number; lo: number; hi: number; placed: Placed[] } | null {
   const g = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
   const centre = (l: OnRun): number => (l.lo + l.hi) / 2;
+  // The span moves monotonically. After jumping to the far edge of a blocking interval
+  // it cannot meet that interval again. Pay for the sort, cursor and bounded walk together.
+  if (!work.take(sortReads(ks.length) + 3 * ks.length + 5)) return null;
+  const order = [...ks].sort(dir > 0 ? (a, b) => a.lo - b.lo : (a, b) => b.hi - a.hi);
+  let cursor = 0;
   let shift = 0;
   for (let step = 0; step <= 2 * ks.length + 4; step++) {
     const lo = u.lo + shift;
     const hi = u.hi + shift;
-    const blocking = ks.filter((k) => hits(k, lo, hi));
-    if (blocking.length === 0) {
+    let edge: number | undefined;
+    while (cursor < order.length) {
+      const k = order[cursor]!;
+      if (dir > 0 ? k.lo >= hi - EPS : k.hi <= lo + EPS) break;
+      cursor++;
+      if (!hits(k, lo, hi)) continue;
+      edge = dir > 0 ? Math.max(edge ?? -Infinity, k.hi) : Math.min(edge ?? Infinity, k.lo);
+    }
+    if (edge === undefined) {
       if (shift === 0) return null; // nothing to clear
+      if (!work.take(3 * u.leaves.length + ks.length)) return null;
       const q = Math.ceil(Math.abs(shift) / g - EPS) * g * dir;
       const placed: Placed[] = u.leaves.map((leaf) => ({ leaf, ...snappedCentre(ctx, leaf, q) }));
       if (placed.some((p) => Number.isNaN(p.s))) return null;
@@ -488,10 +537,8 @@ export function clearMove(
       }
       return { shift: Math.abs(d), lo: nlo, hi: nhi, placed };
     }
-    const edge =
-      dir > 0 ? Math.max(...blocking.map((k) => k.hi)) - u.lo : Math.min(...blocking.map((k) => k.lo)) - u.hi;
     if (!Number.isFinite(edge)) return null; // ran off the end of the run
-    shift = edge;
+    shift = edge - (dir > 0 ? u.lo : u.hi);
   }
   return null;
 }
@@ -556,6 +603,12 @@ function joined(ctx: LintContext, between: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
 }
 
+type Joined = ReturnType<typeof connectorConnection>;
+/** What each opening joins where it stands and where a move would put it ({@link servesSame}), read off every
+ *  room once per opening and place: an opening of a crowd is hinted at for every pair it is in, and most of
+ *  those hints name one place (card RM9.521). */
+const joins = new WeakMap<LintContext, Map<Hosted, Map<string, Joined>>>();
+
 /**
  * Does each moved leaf still serve exactly the rooms it serves now, with each side of it in
  * one room? The adjacency precondition every quoted move is held to: a move that clears the
@@ -563,11 +616,24 @@ function joined(ctx: LintContext, between: readonly string[]): string {
  */
 export function servesSame(ctx: LintContext): MoveCheck {
   const key = (b: readonly string[]): string => [...b].sort().join("|");
+  const read = joins.get(ctx) ?? new Map<Hosted, Map<string, Joined>>();
+  joins.set(ctx, read);
+  const joinsAt = (el: Hosted, at: Hosted["at"]): Joined => {
+    const byPlace = read.get(el) ?? new Map<string, Joined>();
+    read.set(el, byPlace);
+    const place = `${at.x},${at.y}`;
+    let r = byPlace.get(place);
+    if (r === undefined) {
+      r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      byPlace.set(place, r);
+    }
+    return r;
+  };
   return (moved) => {
     let first: readonly string[] | null = null;
     for (const { el, at } of moved) {
-      const before = key(connectorConnection(el, ctx.roomRects, ctx.rules.tolMm).between);
-      const r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      const before = key(joinsAt(el, el.at).between);
+      const r = joinsAt(el, at);
       if (r.ambiguous || r.straddles !== undefined || key(r.between) !== before) return null;
       first ??= r.between;
     }
@@ -600,20 +666,30 @@ function widestStretch(o: { lo: number; hi: number }, ks: readonly Keepout[]): n
  */
 function moveHints(
   ctx: LintContext,
+  work: StoreyAllowance,
   o: OnRun,
   all: readonly OnRun[],
   js: readonly Junction[],
   what: string,
-  check: MoveCheck = servesSame(ctx),
+  checkMove?: MoveCheck,
 ): string[] {
+  const check = checkMove ?? servesSame(ctx);
+  if (!work.take(3 * all.length + js.length + 2 * ctx.wallSegs.length)) return [];
   const u = moveUnit(o, all);
+  if (!work.take(all.length * (1 + u.leaves.length))) return [];
   const pair = u.leaves.length > 1;
   const subject = pair ? `${what} with its other leaf (one double door)` : what;
   const ks = keepouts(ctx, o, u, all, js);
   const out: string[] = [];
   for (const dir of [-1, 1] as const) {
-    const m = clearMove(ctx, u, ks, dir);
+    const m = clearMove(ctx, u, ks, dir, work);
+    if (work.stop) return out;
     if (!m) continue;
+    // Both positions read the rooms. The ambiguity check rebuilds the access graph as well.
+    if (!work.take(ctx.rooms.length)) return out;
+    const rings = ctx.rooms.reduce((n, room) => n + (room.poly?.length ?? 4), 0);
+    const connections = m.placed.length * 2 + (checkMove ? ctx.connectors.length + ctx.openRuns.length : 0);
+    if (!work.take(js.length + connections * (1 + rings) + m.placed.length * ctx.wallSegs.length)) return out;
     const result = check(m.placed.map((p) => ({ el: p.leaf.el, at: p.at })));
     if (result === null) continue;
     const near = nearestNib(m.lo, m.hi, js);
@@ -633,6 +709,7 @@ function moveHints(
     );
   }
   if (out.length === 0) {
+    if (!work.take(sortReads(ks.length) + 2 * ks.length)) return [];
     const free = widestStretch(u, ks);
     out.push(
       `No position along this run clears it and still serves the same rooms. ${
@@ -681,11 +758,13 @@ export const openingAtJunction: LintRule = {
   name: "opening-at-junction",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_AT_JUNCTION"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const all = openingsOnRuns(ctx);
+    const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     for (const o of all) {
       const js = jsOf(o);
@@ -784,7 +863,7 @@ export const openingAtJunction: LintRule = {
         hints: [
           ...(corner
             ? ["A window run to a corner stays at it: make it narrower, or move the wall that meets it."]
-            : moveHints(ctx, o, all, js, `the ${KIND_WORD[o.el.kind]}`)),
+            : moveHints(ctx, work, o, all, js, `the ${KIND_WORD[o.el.kind]}`)),
           ...(accept ? [accept] : []),
           idHint(ctx, o.el),
         ],
@@ -845,10 +924,12 @@ export const openingPastWallEnd: LintRule = {
   name: "opening-past-wall-end",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_PAST_WALL_END"],
   check(ctx) {
     const out: Diagnostic[] = [];
+    const work = moveWork(ctx);
     let all: OnRun[] | undefined;
     let jsOf: ((o: OnRun) => Junction[]) | undefined;
     for (const [i, el] of ctx.ir.elements.entries()) {
@@ -879,7 +960,7 @@ export const openingPastWallEnd: LintRule = {
       jsOf ??= junctionLookup(ctx);
       const mine = all.find((r) => r.el === el);
       const moves = mine
-        ? moveHints(ctx, mine, all, jsOf(mine), `the ${kind}`).filter((h) => !h.startsWith("No position along"))
+        ? moveHints(ctx, work, mine, all, jsOf(mine), `the ${kind}`).filter((h) => !h.startsWith("No position along"))
         : [];
       const max = widestAtCentre(o, length, js, ctx.ir.grid);
       out.push({
@@ -1010,13 +1091,86 @@ export const openingOverlap: LintRule = {
   name: "opening-overlap",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const all = openingsOnRuns(ctx);
+    const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
+    // An opening's moves are the same for every pair it is in, and openings stacked on one run are
+    // in a pair with each of the others: searched once for each wording, then handed back for what
+    // the search took, read by read in its order, so the allowance stands where a fresh search would
+    // leave it and a refusal part-way gives what that search would have given (card RM9.135).
+    const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
+    const movesOf = (o: OnRun, what: string): string[] => {
+      // The junctions are read for every pair, as they were: on a wall drawn as several runs in
+      // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
+      const js = jsOf(o);
+      const hit = kept.get(o)?.get(what);
+      if (hit) {
+        for (let k = 0; k < hit.takes.length; k++) {
+          if (work.take(hit.takes[k]!)) continue;
+          // Refused at the search's read `k`: the search again, over an allowance that grants what
+          // was granted and refuses there, takes nothing more and stops where it would have.
+          let asked = 0;
+          let stopped = false;
+          return moveHints(
+            ctx,
+            {
+              refused: work.refused,
+              get stop() {
+                return stopped ? work.stop : undefined;
+              },
+              take() {
+                if (stopped || asked++ === k) stopped = true;
+                return !stopped;
+              },
+            },
+            o,
+            all,
+            js,
+            what,
+          );
+        }
+        return hit.hints;
+      }
+      const takes: number[] = [];
+      const hints = moveHints(
+        ctx,
+        {
+          refused: work.refused,
+          get stop() {
+            return work.stop;
+          },
+          take(reads) {
+            takes.push(reads);
+            return work.take(reads);
+          },
+        },
+        o,
+        all,
+        js,
+        what,
+      );
+      if (!work.stop) {
+        const mine = kept.get(o) ?? new Map<string, { takes: number[]; hints: string[] }>();
+        kept.set(o, mine.set(what, { takes, hints }));
+      }
+      return hints;
+    };
+    // Naming an opening reads every room, and an opening of a crowd is in many pairs: once each (card RM9.521).
+    const names = new Map<OnRun, string>();
+    const nameOf = (o: OnRun): string => {
+      let name = names.get(o);
+      if (name === undefined) {
+        name = openingName(ctx, o.el);
+        names.set(o, name);
+      }
+      return name;
+    };
     for (const [j, i] of overlapCandidates(ctx, all, min)) {
       const later = all[j]!;
       {
@@ -1028,8 +1182,8 @@ export const openingOverlap: LintRule = {
         // Two hinged leaves closing onto one shared latch jamb are ONE double door, which is how
         // the language draws a pair (`isDoubleDoorPair`, the rule `W_SWING_OBSTRUCTED` exempts).
         if (overlap <= EPS && doubleDoor(later.el, earlier.el)) continue;
-        const nameL = openingName(ctx, later.el);
-        const nameE = openingName(ctx, earlier.el);
+        const nameL = nameOf(later);
+        const nameE = nameOf(earlier);
         const kL = KIND_WORD[later.el.kind];
         const kE = KIND_WORD[earlier.el.kind];
         const spans = `this ${kL} spans ${runSpan(later.seg, later.lo, later.hi)} and the ${kE} ${runSpan(later.seg, e.lo, e.hi)}`;
@@ -1042,8 +1196,8 @@ export const openingOverlap: LintRule = {
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...moveHints(ctx, later, all, jsOf(later), `this ${kL}`),
-          ...moveHints(ctx, earlier, all, jsOf(earlier), `the ${kE}`)
+          ...(work.stop ? [] : movesOf(later, `this ${kL}`)),
+          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`))
             .filter((h) => h.startsWith("Move"))
             .map((h) => `Or m${h.slice(1)}`),
           ...(overlap > EPS
@@ -1123,12 +1277,14 @@ export const connectorAmbiguous: LintRule = {
   name: "connector-ambiguous",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_CONNECTOR_AMBIGUOUS"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
-    const edges = ctx.access().edges;
+    const edges = new Map(ctx.access().edges.flatMap((e) => edgeIds(e).map((id) => [id, e] as const)));
     const all = openingsOnRuns(ctx);
+    const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const label = (id: string): string => {
       const r = ctx.rooms.find((x) => x.id === id);
@@ -1146,9 +1302,9 @@ export const connectorAmbiguous: LintRule = {
       const r = ctx.rooms.find((x) => x.id === id);
       return r ? `"${ctx.labelOf(r)}"` : "outside";
     });
-    ctx.connectors.forEach((c, k) => {
-      const e = edges[k];
-      if (!e || e.doorId !== c.id) return;
+    ctx.connectors.forEach((c) => {
+      const e = edges.get(c.id);
+      if (!e) return;
       if (!e.ambiguous && !e.straddles) return;
       const faces = connectorFaces(c, ctx.roomRects);
       if (!faces || !c.host) return;
@@ -1215,18 +1371,18 @@ export const connectorAmbiguous: LintRule = {
             undefined,
             move(ctx.openings),
             ctx.openRuns,
-            outdoorsOf(ctx.ir),
+            storeyGroundOf(ctx.ir),
           ),
         );
         if (![...reachedNow].every((id) => after.has(id))) return null;
         return mineAfter ? `then opens between ${joined(ctx, mineAfter)}` : null;
       };
-      const moves = o ? moveHints(ctx, o, all, js, `the ${word}`, checkMove) : [];
+      const moves = o ? moveHints(ctx, work, o, all, js, `the ${word}`, checkMove) : [];
       const wallInside = o !== undefined && junctionsFor(ctx, o, js).some((j) => j.lo < o.hi && j.hi > o.lo);
       const straddled = e.straddles ?? [];
       const hints = [
         ...moves.filter((h) => h.startsWith("Move")),
-        ...(moves.some((h) => h.startsWith("Move"))
+        ...(work.stop || moves.some((h) => h.startsWith("Move"))
           ? []
           : [
               `No checked position along this wall puts each side of the ${word} in one room. Move it to a wall two rooms share, or move the walls that meet it.`,

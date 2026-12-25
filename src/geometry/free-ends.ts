@@ -11,6 +11,10 @@
  * a wall stopped on a face, two ends a small gap apart. The cap taken off a free end touched nothing, so
  * taking it off opens no gap, no ring and no slit.
  *
+ * **The storey below.** An end can meet a wall one storey down (RM-D430): a gable written to the eaves wall
+ * under it, or one that stops at the knee line on the gable wall that goes on below. So an end whose cap
+ * touches an exterior wall of the storey right below keeps the cap too.
+ *
  * A wall written twice over is one wall: its copies take no part, and stop where the first one stops.
  *
  * An end with a corner's face (`./corners.ts`) is not free, nor is one of a run an `open between` clause
@@ -18,7 +22,8 @@
  *
  * Step meter: up to {@link SCAN_SEGMENTS} segments every end reads every segment, a fixed bound that
  * charges nothing. Past it the box index answers (`costedOverlapIndex`) and is charged with each
- * segment then tested, at `RING_READS_PER_STEP` reads a step, before the reads are made.
+ * segment then tested, at `RING_READS_PER_STEP` reads a step, before the reads are made. The storey below
+ * is read the same way, under the same bound of its own, and only for an end nothing on its storey meets.
  */
 
 import type { Point } from "../ast.js";
@@ -40,6 +45,7 @@ import {
 } from "./band.js";
 import { type CornerWall, wallCorners } from "./corners.js";
 import { boxesMeet, costedOverlapIndex, type GridBox } from "./grid-index.js";
+import { wallEndsOf } from "../ir/side-tables.js";
 import { arcParamSigned, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 
@@ -133,21 +139,107 @@ function firstOfEach(walls: readonly CornerWall[]): number[] {
   });
 }
 
-/**
- * Each wall's end faces, by index into `walls`: the corner another wall's end makes with it
- * ({@link wallCorners}), or its own end point where it is free. `undefined` for a wall that keeps both
- * square caps, `null` when every wall does. The set is the walls that stand together.
- */
-export function wallEndFaces(walls: readonly CornerWall[]): Array<WallEnds | undefined> | null {
-  const corners = wallCorners(walls);
-  const first = firstOfEach(walls);
-  const segs = walls.map((w, i) =>
+/** Each wall's segments as its band is built from them: none for a copy of an earlier wall. */
+function bandSegments(walls: readonly CornerWall[], first: readonly number[]): WallSegment[][] {
+  return walls.map((w, i) =>
     w.thickness > 0 && first[i] === i
       ? segmentsOfWall({ ...w, id: "", category: "", points: [...w.points] }).filter((s) =>
           s.arc ? s.arc.sweep !== 0 && s.arc.r > 0 : s.a.x !== s.b.x || s.a.y !== s.b.y,
         )
       : [],
   );
+}
+
+/**
+ * Asks of one end after another whether its cap touches a wall of `walls`, as drawn with every cap on
+ * but where `endsOf` gives a face. `own`: the ends asked about are these walls' own; without it they
+ * stand on the storey above.
+ */
+function capReader(
+  walls: readonly CornerWall[],
+  segs: readonly WallSegment[][],
+  endsOf: (wall: number) => WallEnds | null | undefined,
+  intern: PointInterner,
+  own: boolean,
+): (e: End, cap: readonly Point[]) => boolean {
+  const all = segs.flatMap((of, wall) => of.map((s, seg) => ({ wall, seg, s })));
+  // A segment's band and its caps lie within √2 of half its thickness of its line, and a bend's mitre
+  // within the mitre limit. A corner with a thicker wall can reach further: its face says how far.
+  const boxes = all.map(({ wall, s }): GridBox => {
+    const b = segBox(s);
+    const reach = ((segs[wall]!.length > 1 ? MITER_LIMIT : 1.5) * s.thickness) / 2;
+    const band = { minX: b.minX - reach, minY: b.minY - reach, maxX: b.maxX + reach, maxY: b.maxY + reach };
+    const tips = [endsOf(wall)?.start, endsOf(wall)?.end].flatMap((f) => (f ? [f.plus, f.minus] : []));
+    return unionBBox([band, ...tips.map((p) => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }))]);
+  });
+  let near: (box: GridBox) => readonly number[];
+  let payTouch = (): void => {};
+  if (all.length <= SCAN_SEGMENTS) {
+    near = (box) => all.map((_, i) => i).filter((i) => boxesMeet(boxes[i]!, box));
+  } else {
+    const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
+    near = costedOverlapIndex(boxes, pay);
+    payTouch = () => pay(TOUCH_READS);
+  }
+
+  // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
+  const drawn = new Map<number, BandFaces>();
+  const facesOf = (wall: number, seg: number): [Face, Face] => {
+    let f = drawn.get(wall);
+    if (!f) {
+      f = {};
+      wallBand(walls[wall]!, intern, f, endsOf(wall) ?? null);
+      drawn.set(wall, f);
+    }
+    return [f.plus![seg]!, f.minus![seg]!];
+  };
+
+  const touches = (e: End, cap: readonly Point[], i: number): boolean => {
+    payTouch();
+    const { wall, seg, s } = all[i]!;
+    const half = s.thickness / 2;
+    if (own && wall === e.wall && seg === e.seg) {
+      // Its own segment: only a curve comes back to its own end, by its other end or its far half.
+      if (!s.arc) return false;
+      // Not by the point the two caps of a curve tighter than half its wall share, its centre.
+      const mine = capOf(s, e.which, SNAP_MM, -SNAP_MM);
+      if (convexMeet(mine, capOf(s, e.which === "start" ? "end" : "start"))) return true;
+      if (Math.abs(s.arc.sweep) <= Math.PI) return false;
+      const far = e.which === "start" ? subArc(s.arc, 0.5, 1) : subArc(s.arc, 0, 0.5);
+      return meetsCurve(cap, e.at, far, half, [arcOffset(far, half), arcOffset(far, -half)]);
+    }
+    if (s.arc) {
+      const [plus, minus] = facesOf(wall, seg);
+      if (convexMeet(cap, capOf(s, "start")) || convexMeet(cap, capOf(s, "end"))) return true;
+      const arcs = [plus, minus].flatMap((f) => (f.t === "arc" ? [f.arc] : []));
+      return meetsCurve(cap, e.at, s.arc, half, arcs);
+    }
+    if (convexMeet(cap, segmentRectangle(s.a, s.b, s.thickness))) return true;
+    // Only a bend or a corner takes a straight run's faces past its square caps.
+    if (segs[wall]!.length === 1 && !endsOf(wall)) return false;
+    const [plus, minus] = facesOf(wall, seg);
+    return plus.t === "line" && minus.t === "line" && convexMeet(cap, [plus.a, plus.b, minus.b, minus.a]);
+  };
+
+  return (e, cap) => {
+    const b = polygonBounds(cap);
+    return near({ minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h }).some((i) => touches(e, cap, i));
+  };
+}
+
+/**
+ * Each wall's end faces, by index into `walls`: the corner another wall's end makes with it
+ * ({@link wallCorners}), or its own end point where it is free. `undefined` for a wall that keeps both
+ * square caps, `null` when every wall does. The set is the walls that stand together, and `below` the
+ * exterior walls of the storey they stand on, resolved.
+ */
+export function wallEndFaces(
+  walls: readonly CornerWall[],
+  below: readonly CornerWall[] = [],
+): Array<WallEnds | undefined> | null {
+  const corners = wallCorners(walls);
+  const first = firstOfEach(walls);
+  const segs = bandSegments(walls, first);
   const ends: End[] = [];
   walls.forEach((w, wall) => {
     const own = segs[wall]!;
@@ -166,63 +258,18 @@ export function wallEndFaces(walls: readonly CornerWall[]): Array<WallEnds | und
   const alone = ends.filter((e) => on.get(intern.get(e.at)) === 1);
   if (alone.length === 0) return corners;
 
-  const all = segs.flatMap((own, wall) => own.map((s, seg) => ({ wall, seg, s })));
-  // A segment's band and its caps lie within √2 of half its thickness of its line, and a bend's mitre
-  // within the mitre limit. A corner with a thicker wall can reach further: its face says how far.
-  const boxes = all.map(({ wall, s }): GridBox => {
-    const b = segBox(s);
-    const reach = ((segs[wall]!.length > 1 ? MITER_LIMIT : 1.5) * s.thickness) / 2;
-    const own = { minX: b.minX - reach, minY: b.minY - reach, maxX: b.maxX + reach, maxY: b.maxY + reach };
-    const tips = [corners?.[wall]?.start, corners?.[wall]?.end].flatMap((f) => (f ? [f.plus, f.minus] : []));
-    return unionBBox([own, ...tips.map((p) => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }))]);
-  });
-  let near: (box: GridBox) => readonly number[];
-  let payTouch = (): void => {};
-  if (all.length <= SCAN_SEGMENTS) {
-    near = (box) => all.map((_, i) => i).filter((i) => boxesMeet(boxes[i]!, box));
-  } else {
-    const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
-    near = costedOverlapIndex(boxes, pay);
-    payTouch = () => pay(TOUCH_READS);
-  }
-
-  // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
-  const drawn = new Map<number, BandFaces>();
-  const facesOf = (wall: number, seg: number): [Face, Face] => {
-    let f = drawn.get(wall);
-    if (!f) {
-      f = {};
-      wallBand(walls[wall]!, intern, f, corners?.[wall] ?? null);
-      drawn.set(wall, f);
-    }
-    return [f.plus![seg]!, f.minus![seg]!];
-  };
-
-  const touches = (e: End, cap: readonly Point[], i: number): boolean => {
-    payTouch();
-    const { wall, seg, s } = all[i]!;
-    const half = s.thickness / 2;
-    if (wall === e.wall && seg === e.seg) {
-      // Its own segment: only a curve comes back to its own end, by its other end or its far half.
-      if (!s.arc) return false;
-      // Not by the point the two caps of a curve tighter than half its wall share, its centre.
-      const mine = capOf(s, e.which, SNAP_MM, -SNAP_MM);
-      if (convexMeet(mine, capOf(s, e.which === "start" ? "end" : "start"))) return true;
-      if (Math.abs(s.arc.sweep) <= Math.PI) return false;
-      const far = e.which === "start" ? subArc(s.arc, 0.5, 1) : subArc(s.arc, 0, 0.5);
-      return meetsCurve(cap, e.at, far, half, [arcOffset(far, half), arcOffset(far, -half)]);
-    }
-    if (s.arc) {
-      const [plus, minus] = facesOf(wall, seg);
-      if (convexMeet(cap, capOf(s, "start")) || convexMeet(cap, capOf(s, "end"))) return true;
-      const arcs = [plus, minus].flatMap((f) => (f.t === "arc" ? [f.arc] : []));
-      return meetsCurve(cap, e.at, s.arc, half, arcs);
-    }
-    if (convexMeet(cap, segmentRectangle(s.a, s.b, s.thickness))) return true;
-    // Only a bend or a corner takes a straight run's faces past its square caps.
-    if (segs[wall]!.length === 1 && !corners?.[wall]) return false;
-    const [plus, minus] = facesOf(wall, seg);
-    return plus.t === "line" && minus.t === "line" && convexMeet(cap, [plus.a, plus.b, minus.b, minus.a]);
+  const meets = capReader(walls, segs, (i) => corners?.[i], intern, true);
+  let reader: ReturnType<typeof capReader> | undefined;
+  const meetsBelow = (e: End, cap: readonly Point[]): boolean => {
+    if (below.length === 0) return false;
+    reader ??= capReader(
+      below,
+      bandSegments(below, firstOfEach(below)),
+      (i) => wallEndsOf(below[i]!),
+      new PointInterner(),
+      false,
+    );
+    return reader(e, cap);
   };
 
   const out: Array<WallEnds | undefined> = corners ? [...corners] : walls.map(() => undefined);
@@ -230,9 +277,7 @@ export function wallEndFaces(walls: readonly CornerWall[]): Array<WallEnds | und
   for (const e of alone) {
     // Grown by the joinery's own snap, so a cap that only meets a face counts as touching it.
     const cap = capOf(e.s, e.which, SNAP_MM, SNAP_MM);
-    const b = polygonBounds(cap);
-    const box = { minX: b.x, minY: b.y, maxX: b.x + b.w, maxY: b.y + b.h };
-    if (near(box).some((i) => touches(e, cap, i))) continue;
+    if (meets(e, cap) || meetsBelow(e, cap)) continue;
     const side = (k: 1 | -1): Point => {
       const f = offsetFace(e.s, k, e.s.thickness / 2);
       return e.which === "start" ? faceStart(f) : faceEnd(f);

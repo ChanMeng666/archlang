@@ -983,9 +983,11 @@ suite("the paths the issue's plan does not take", () => {
     expect(underRoof(SELF_RUN, 3)).toEqual(underRoof(only("b"), 3));
   });
 
-  it("a storey's own roof over the stair is read first: no reading, no finding", () => {
+  it("a storey's own roof over the stair is read first (RM9.533): a height, and no finding", () => {
     expect(findings(OWN_ROOF)).toEqual([]);
-    expect(underRoof(OWN_ROOF, 3)).toEqual({ b: undefined });
+    expect(underRoof(OWN_ROOF, 3)).toEqual({
+      b: { roof_level: 3, unlined: true, head_at_most_mm: 3400, flight_at_most_mm: 3400 },
+    });
     expect(lintWithCoverage(OWN_ROOF).coverage!.families.find((f) => f.family === "stairs")!.status).toBe("ran");
   });
 

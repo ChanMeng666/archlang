@@ -98,7 +98,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
       - run: npm run build
@@ -133,7 +136,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       # NOT swallowed — a lockfile that no longer installs is a real, actionable break.
       - name: Install dependencies
@@ -146,8 +152,11 @@ jobs:
           set +e
           npm audit --omit=dev --audit-level=high > audit-deps.txt 2>&1
           deps=$?
-          npm audit signatures > audit-signatures.txt 2>&1
+          # `npm audit signatures`, with one error expected: the root package's own version is not on
+          # npm yet (a night between a version bump and its publish). Every other error stays red.
+          node scripts/audit-signatures.mjs > audit-signatures.txt 2>&1
           sigs=$?
+          cat audit-signatures.txt
           status=clean
           if [ "$deps" -ne 0 ] || [ "$sigs" -ne 0 ]; then status=advisories; fi
           echo "status=$status" >> "$GITHUB_OUTPUT"
@@ -248,12 +257,23 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
       - run: npm test
-        if: ${{ !(matrix.os == 'ubuntu-latest' && matrix.node == 22) }}
+        if: ${{ matrix.os == 'ubuntu-latest' && matrix.node != 22 }}
+
+      # The slowest runner also names, in the job summary, the tests at 70 % or more of their own
+      # limit (scripts/slow-tests-reporter.mjs): a report, it fails nothing. A named reporter replaces
+      # the `github-actions` one vitest adds by itself on Actions, so it is named too, as in ci.yml.
+      - name: Test (with the tests near their limit)
+        if: ${{ matrix.os == 'windows-latest' }}
+        shell: bash
+        run: NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm test -- --reporter=default --reporter=github-actions --reporter=./scripts/slow-tests-reporter.mjs
 
       # The Node 22 ubuntu leg also records per-file durations, import and collect included
       # (test/durations-reporter.ts): download the `test-durations` artifact and merge it into
@@ -264,8 +284,10 @@ jobs:
           TEST_DURATIONS_OUT: test-durations.json
         run: npx vitest run --reporter=default --reporter=./test/durations-reporter.ts
 
+      # Lenient, as in ci.yml: an artifact-service error must not skip the drift check below.
       - name: Upload the regenerated durations
         if: ${{ always() && matrix.os == 'ubuntu-latest' && matrix.node == 22 }}
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: test-durations
@@ -294,7 +316,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
@@ -351,12 +376,19 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
-        run: npm run test:coverage -- --shard=${{ matrix.shard }}/${{ strategy.job-total }} --reporter=default --reporter=blob
+        # Also names the tests near their limit in the job summary, as the Windows leg does.
+        run: >-
+          NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm run test:coverage --
+          --shard=${{ matrix.shard }}/${{ strategy.job-total }}
+          --reporter=default --reporter=blob --reporter=./scripts/slow-tests-reporter.mjs
 
       - name: Upload the shard's blob
         if: ${{ !cancelled() }}
@@ -385,7 +417,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
@@ -479,7 +514,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
@@ -538,7 +576,10 @@ jobs:
           # (Node ≥ 21.2) at module scope even when the tagged subset never calls it.
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -650,7 +691,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 

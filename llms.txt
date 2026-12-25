@@ -30,7 +30,7 @@ Floor plans as code. Your AI writes ArchLang; the compiler draws a precise, dime
 - [Packages built on ArchLang](https://archlang.uk/extend): element API and package list.
 - [llms-install.md](https://github.com/chanmeng666/archlang/blob/main/llms-install.md): installing the MCP server, and the steps an agent follows to install the skills (confirm the scope, list, install, check)
 - [spec.llm.md](https://github.com/chanmeng666/archlang/blob/main/spec.llm.md): the WHOLE language in one page — read this to author `.arch`
-- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document, about 193 KB in all — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`). Read it whole only as a fallback: start with `archlang context --for rules,start` (the rules and a plan that lints clean) and fetch other spec topics by name (`--for door,furniture`; the MCP `reference` tool and `archlang://reference/{topic}` give the same parts); on a release whose `context` has no `--for`, read `archlang spec` instead
+- [llms-full.txt](https://archlang.uk/llms-full.txt): the full agent context in one document, about 218 KB in all — the spec, the workflow skill, the CLI reference, and every diagnostic code (also at `/llms-full.txt`). Read it whole only as a fallback: start with `archlang context --for rules,start` (the rules and a plan that lints clean) and fetch other spec topics by name (`--for door,furniture`; the MCP `reference` tool and `archlang://reference/{topic}` give the same parts); on a release whose `context` has no `--for`, read `archlang spec` instead
 - [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md): the agent skill — how to drive ArchLang via the CLI
 - [AGENTS.md](https://github.com/chanmeng666/archlang/blob/main/AGENTS.md): how AI agents should work in this repo
 - [CONTRIBUTING](https://github.com/chanmeng666/archlang/blob/main/CONTRIBUTING.md): development setup and contribution workflow
@@ -74,7 +74,7 @@ Community: Independent projects by other people. ArchLang's maintainers have not
 - [/plan.schema.json](https://archlang.uk/plan.schema.json): JSON Schema (2020-12) for **Plan JSON** — the structured compile input (`archlang compile --from-json`)
 - [/intent.schema.json](https://archlang.uk/intent.schema.json): JSON Schema (2020-12) for an **Intent** — a brief's checkable expectations as data (`archlang validate --intent` / `archlang score --brief`)
 - [/archlang.gbnf](https://archlang.uk/archlang.gbnf): **GBNF** constrained-decoding grammar — force a local model to emit only parseable ArchLang
-- [/mcp-http.openapi.json](https://archlang.uk/mcp-http.openapi.json): **OpenAPI 3.1** contract of the hosted server's HTTP routes at mcp.archlang.uk (`POST /check`, the `/svg/` image URLs, `POST /mcp`): methods, parameters, caps, rate limits, statuses and refusal shapes, generated from the Worker's code
+- [/mcp-http.openapi.json](https://archlang.uk/mcp-http.openapi.json): **OpenAPI 3.1** contract of the hosted server's HTTP routes at mcp.archlang.uk (`POST /check`, the `/svg/` image URLs, the `/dxf/` file downloads, `POST /mcp`): methods, parameters, caps, rate limits, statuses and refusal shapes, generated from the Worker's code
 - **Append `.md` to any top-level docs route for raw markdown** (the home page's copy is `/index.md`; the `/adr/…` pages have none): e.g. [/spec.md](https://archlang.uk/spec.md), [/guide.md](https://archlang.uk/guide.md), [/agents.md](https://archlang.uk/agents.md), `/reference.md`, `/errors.md`, `/analysis.md`, `/furniture.md`
 - [/arch-plan.js](https://archlang.uk/arch-plan.js): the `<arch-plan>` web component, which compiles and draws a plan in the browser (`<arch-plan src="https://archlang.uk/examples/first-room.arch">`); to compile from your own page script, e.g. in a Claude Code artifact, import `compile` from `https://cdn.jsdelivr.net/npm/@chanmeng666/archlang@<version>/+esm`. Both on [/embed](https://archlang.uk/embed)
 - **MCP server** — [`@chanmeng666/archlang-mcp`](https://www.npmjs.com/package/@chanmeng666/archlang-mcp): an optional stdio MCP shim over the library (tools: compile/describe/lint/validate/score/repair/fix/suggest/complete; resources: spec/context/schema/intent-schema/grammar). The CLI stays the primary, token-cheaper interface — see the README's agent section
@@ -90,7 +90,7 @@ Linux, macOS and Git Bash.
 ```bash
 npx -y @chanmeng666/archlang context --for rules,start   # start here: the rules and a plan that lints clean; then --for <topic,…> as needed (door, furniture, …); a release without --for: spec below
 npx -y @chanmeng666/archlang context              # the whole bundled agent context (spec + skill + CLI + errors) in one call
-npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 193 KB in all; the catalog alone is about 86 KB)
+npx -y @chanmeng666/archlang context --section spec   # ...or one section only: spec | workflow | cli | errors (about 207 KB in all; the catalog alone is about 96 KB)
 npx -y @chanmeng666/archlang spec                 # the whole language in one page (the fallback when topics are not enough)
 npx -y @chanmeng666/archlang help compile         # per-command help + worked examples, rendered from the manifest (`archlang <cmd> --help` works too)
 npx -y @chanmeng666/archlang manifest --json      # the whole CLI API as data: commands, flags, formats, lint rules, error codes
@@ -121,7 +121,8 @@ reference are all rendered from it, so none of them can claim a flag a command d
 [SKILL.md](https://github.com/chanmeng666/archlang/blob/main/skills/archlang/SKILL.md).
 
 Exit codes: `0` ok · `2` user-source error (deterministic — fix it, don't retry) · `1` IO/internal ·
-`3` bad usage. Misuse is loud, never silent: an unknown flag or verb exits 3 with a did-you-mean —
+`3` bad usage · `4` stale source (`E_STALE_SOURCE`: the file is not the revision `--expected-hash` names;
+re-read it, redo the edit). Misuse is loud, never silent: an unknown flag or verb exits 3 with a did-you-mean —
 a typo'd `--jsn` on `lint` answers `error: unknown flag "--jsn" for \`archlang lint\` — did you mean
 \`--json\`?` plus a `usage:` echo — so a hallucinated flag fails fast instead of being read as a
 filename. Source can come from stdin (`-`) on every command that takes a file.

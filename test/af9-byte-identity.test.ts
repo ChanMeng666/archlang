@@ -90,7 +90,7 @@ const BASELINE: [string, string][] = [
   ["b4b65d912eccff3a41a2c7a6c6131b83929dd73f0fe339c43b94b1757f847977", "inline:af9-edge-exterior"],
   ["9f764bb379ed37d097257b44ef1cd07dcf4d36f6766523defd86a379cec070a2", "inline:af9-datum-through-end"],
   ["1c64135d994348595828b6ab010463045a65cb4f87aaf4811c91ffabc81a6aad", "inline:af9-one-exterior-edge"],
-  ["6637eb2399a85225cf370ea060f8e47ebc4ae3942f38103bdbabbe7e2995ea1b", "inline:af9-doorway-clear"],
+  ["469fea8494b7f6af8a442c3c37d38e657a8f78802ca84747b629f2f2ed1900c1", "inline:af9-doorway-clear"], // RM9.552: door hints offer only what fits (was 7ab41bae). RM9.496: swing gap wording (was 6637eb23).
   ["2ed75e5a63f9566a9024df4167bc76f505aa08ce94518ce48475b15687ffcd4e", "inline:af9-placed-relational"],
 ];
 

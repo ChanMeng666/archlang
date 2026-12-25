@@ -26,6 +26,8 @@ import { cmdBatch, cmdCompile, cmdMd, cmdPreview, cmdWatch } from "./commands-re
 import { cmdDescribe, cmdImpact, cmdLint, cmdScore, cmdTakeoff, cmdValidate } from "./commands-analyze.js";
 import { cmdAst, cmdComplete, cmdFinish, cmdFix, cmdFmt, cmdRepair, cmdReroll, cmdSuggest } from "./commands-author.js";
 import { cmdContext, cmdExplain, cmdManifest, cmdNew, cmdSpec } from "./commands-meta.js";
+import { cmdDoctor } from "./commands-doctor.js";
+import { cmdEdit } from "./commands-edit.js";
 import { cmdLink } from "./commands-share.js";
 import { cmdImport } from "./commands-import.js";
 
@@ -156,10 +158,14 @@ async function dispatch(argv: readonly string[], io: CliIo): Promise<CommandResu
       return cmdSuggest(args, io);
     case "reroll":
       return cmdReroll(args, io);
+    case "edit":
+      return cmdEdit(args, io);
     case "impact":
       return cmdImpact(args, io);
     case "takeoff":
       return cmdTakeoff(args, io);
+    case "doctor":
+      return cmdDoctor(args, io);
     case "spec":
       return cmdSpec(args, io);
     case "context":

@@ -23,7 +23,8 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, validateIntent, planToJson, planFromJson } from "../src/index.js";
-import { compassLetter, deriveSite, oppositeLetter, SYMBOLIC_FACINGS } from "../src/site.js";
+import { compassLetter, deriveSite, oppositeLetter } from "../src/site.js";
+import { SYMBOLIC_FACINGS } from "../src/symbolic-facing.js";
 import { COMPASS_DIRECTIONS, HEMISPHERES } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { INTENT_JSON_SCHEMA, intentFromJson } from "../src/intent.js";
@@ -200,11 +201,12 @@ suite("site — the grammar and its vocabulary weld", () => {
   });
 
   it("round-trips through `arch fmt`, idempotently, in the slot after `north`", () => {
-    const src = planWith("  site { street south hemisphere south }\n");
+    const src = planWith("  north up\n  site { street south hemisphere south }\n");
     const once = format(src);
     expect(once).toContain("site {");
     expect(once).toContain("street south");
     expect(once).toContain("hemisphere south");
+    expect(once).toContain("\n  north up\n");
     expect(once.indexOf("north ")).toBeLessThan(once.indexOf("site {"));
     expect(format(once)).toBe(once);
     expect(describePlan(once).site).toEqual(describePlan(src).site);

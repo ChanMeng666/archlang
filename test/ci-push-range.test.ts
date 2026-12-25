@@ -314,12 +314,12 @@ describe("docs-leg: vitest collects every listed suite", () => {
 // event combinations, so reordering its branches or dropping a condition (a proven push is never a
 // records push; a push reads PUSH_RECORDS, never CODE) fails here rather than on `main`.
 
-/** The Verdict step's `run: |` body, as the runner gets it. */
-function verdictScript(): string {
+/** The `run: |` body of one ci.yml step, as the runner gets it. */
+function stepScript(step: string): string {
   const lines = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8").split(/\r?\n/);
-  const at = lines.indexOf("      - name: Verdict");
+  const at = lines.indexOf(`      - name: ${step}`);
   const run = lines.indexOf("        run: |", at);
-  if (at < 0 || run < 0 || run - at > 20) throw new Error("ci.yml: no `run: |` block in the Verdict step");
+  if (at < 0 || run < 0 || run - at > 20) throw new Error(`ci.yml: no \`run: |\` block in ${step}`);
   const body: string[] = [];
   for (const line of lines.slice(run + 1)) {
     if (line.trim() !== "" && !line.startsWith(" ".repeat(10))) break;
@@ -332,7 +332,7 @@ function verdictScript(): string {
 const HAS_BASH = spawnSync("bash", ["--version"], { encoding: "utf8" }).status === 0;
 
 describe.skipIf(!HAS_BASH && !process.env.CI)("ci.yml's Verdict, run in bash", () => {
-  const script = verdictScript();
+  const script = stepScript("Verdict");
   /** The step's outputs and summary for one event; every unset input is empty, as on the runner. */
   const verdict = (env: Record<string, string>) => {
     const dir = mkdtempSync(join(tmpdir(), "ci-verdict-"));
@@ -471,5 +471,35 @@ describe("a records-push run is never proof (scripts/ci-proven.mjs)", () => {
     expect(isTrainRun({ ...base, event: "pull_request", head_branch: "release/1.0.0" }, args)).toBe(true);
     expect(isTrainRun({ ...base, event: "pull_request", head_branch: "chore/release-1.0.0" }, args)).toBe(false);
     expect(isTrainRun({ ...base, event: "push", head_branch: "main" }, args)).toBe(false);
+  });
+});
+
+describe.skipIf(!HAS_BASH && !process.env.CI)("the required Windows check, run in bash", { timeout: 30_000 }, () => {
+  const script = stepScript("Every Windows shard gave the expected result");
+  const exit = (full: boolean, early: string, shards: string, proven = false) => {
+    const dir = mkdtempSync(join(tmpdir(), "ci-windows-"));
+    try {
+      const env = { FULL_LEG: String(full), PROVEN: String(proven), PROOF: "run 1", EARLY: early, SHARDS: shards };
+      return spawnSync("bash", ["-eo", "pipefail", "-s"], {
+        input: script,
+        cwd: dir,
+        encoding: "utf8",
+        env: { ...process.env, ...env, GITHUB_STEP_SUMMARY: "summary" },
+      }).status;
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  it("on an ordinary PR, the early Windows tests decide: only success or skipped is green", () => {
+    for (const early of ["success", "skipped"]) expect(exit(false, early, "skipped"), early).toBe(0);
+    for (const early of ["failure", "cancelled", ""]) expect(exit(false, early, "skipped"), early).toBe(1);
+  });
+
+  it("on a full or proven run, only the shards decide", () => {
+    expect(exit(true, "failure", "success")).toBe(0);
+    for (const shards of ["failure", "cancelled", "skipped"]) expect(exit(true, "success", shards), shards).toBe(1);
+    expect(exit(false, "skipped", "skipped", true)).toBe(0);
+    expect(exit(false, "skipped", "failure", true)).toBe(1);
   });
 });

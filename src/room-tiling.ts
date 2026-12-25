@@ -73,6 +73,7 @@ import type { Point } from "./ast.js";
 import { chargeSteps } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
+import { maxOf, minOf, pushAll } from "./many.js";
 
 /** An axis-aligned rectangle `[x0, x1] × [y0, y1]`. */
 export interface TileRect {
@@ -108,7 +109,7 @@ export interface TileWallSeg {
   a: Point;
   b: Point;
   wallId: string;
-  /** The wall's thickness: read only to find the face of a wall that meets an `open` run. */
+  /** The wall's thickness: read only to find the face of a wall that meets an `open` run (`0`: none). */
   thickness?: number;
 }
 
@@ -698,8 +699,8 @@ export function linkRings(
     if (list.length < 2) continue;
     chargeSteps(pieces.length + 1);
     pinches.push(`(${k.replace(",", ", ")})`);
-    for (const i of list) tilingRooms.push(...pieces[i]!.owners);
-    for (const p of pieces) if (key(p.b) === k) tilingRooms.push(...p.owners);
+    for (const i of list) pushAll(tilingRooms, pieces[i]!.owners);
+    for (const p of pieces) if (key(p.b) === k) pushAll(tilingRooms, p.owners);
   }
   if (pinches.length > 0) {
     notTiling.push(
@@ -721,7 +722,7 @@ export function linkRings(
       seen[i] = 1;
       const p = pieces[i]!;
       pts.push(p.a);
-      owners.push(...p.owners);
+      pushAll(owners, p.owners);
       const next = out.get(key(p.b));
       if (!next) break;
       i = next[0]!;
@@ -738,8 +739,8 @@ export function linkRings(
   }
   const outers = rings.filter((r) => r.outer);
   if (outers.length > 1) {
-    const one = outers.map((r) => Math.min(...r.owners));
-    tilingRooms.push(...one);
+    const one = outers.map((r) => minOf(r.owners));
+    pushAll(tilingRooms, one);
     notTiling.push(
       `the rooms form ${outers.length} separate parts (one room from each: ${one.map((i) => `"${ids[i]}"`).join(", ")}); rooms touching only at a corner are not connected`,
     );
@@ -752,10 +753,10 @@ export function linkRings(
     const verdict = covers === null ? "one ring" : holeCover(h.pts, covers);
     if (verdict === "outdoor") courtyards.push(h.pts);
     else if (verdict !== "void") {
-      tilingRooms.push(...h.owners);
+      pushAll(tilingRooms, h.owners);
       const xs = h.pts.map((p) => p.x);
       const ys = h.pts.map((p) => p.y);
-      const box = `x ${fmtMessage(Math.min(...xs))}–${fmtMessage(Math.max(...xs))}, y ${fmtMessage(Math.min(...ys))}–${fmtMessage(Math.max(...ys))}`;
+      const box = `x ${fmtMessage(minOf(xs))}–${fmtMessage(maxOf(xs))}, y ${fmtMessage(minOf(ys))}–${fmtMessage(maxOf(ys))}`;
       const by = named(h.owners)
         .map((x) => `"${x}"`)
         .join(", ");
@@ -1110,7 +1111,7 @@ function boxOf(c: TileCover): TileRect {
   if (c.rect) return c.rect;
   const xs = c.poly!.map((p) => p.x);
   const ys = c.poly!.map((p) => p.y);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  return { x0: minOf(xs), x1: maxOf(xs), y0: minOf(ys), y1: maxOf(ys) };
 }
 
 function lowerIndex(xs: readonly number[], v: number): number {
@@ -1133,7 +1134,7 @@ function lowerIndex(xs: readonly number[], v: number): number {
 function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdoor" | "void" | string {
   const hx = ring.map((p) => p.x);
   const hy = ring.map((p) => p.y);
-  const hb = { x0: Math.min(...hx), x1: Math.max(...hx), y0: Math.min(...hy), y1: Math.max(...hy) };
+  const hb = { x0: minOf(hx), x1: maxOf(hx), y0: minOf(hy), y1: maxOf(hy) };
   // `rectilinear()`, `boxOf()` and the grid below read every vertex of a polygon cover up to
   // four times, for every hole: charged first.
   chargeSteps(covers.reduce((t, c) => t + 1 + 4 * (c.poly?.length ?? 0), 1));
@@ -1201,6 +1202,27 @@ function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdo
   return kinds === 1 ? "outdoor" : "void";
 }
 
+/** One side `a`–`b` of a derived path: which way it runs, its stretch along its line, and the authored
+ *  segments on that line, charged one step each. */
+function sideOf(
+  a: Point,
+  b: Point,
+  index: ReadonlyMap<string, Array<{ s: number; e: number; by: string }>>,
+): {
+  vertical: boolean;
+  list: Array<{ s: number; e: number; by: string }>;
+  t0: number;
+  t1: number;
+  lo: number;
+  hi: number;
+} {
+  const vertical = a.x === b.x;
+  const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
+  chargeSteps(list.length + 1);
+  const [t0, t1] = vertical ? [a.y, b.y] : [a.x, b.x];
+  return { vertical, list, t0, t1, lo: Math.min(t0, t1), hi: Math.max(t0, t1) };
+}
+
 /** The authored walls lying on a derived path with positive overlap, by id (first seen first). */
 function overlapping(
   path: readonly Point[],
@@ -1210,14 +1232,22 @@ function overlapping(
   for (let k = 0; k + 1 < path.length; k++) {
     const a = path[k]!;
     const b = path[k + 1]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const lo = vertical ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
-    const hi = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+    const { list, lo, hi } = sideOf(a, b, index);
     for (const w of list) if (Math.min(hi, w.e) > Math.max(lo, w.s) && !by.includes(w.by)) by.push(w.by);
   }
   return by;
+}
+
+/** Enter the axis-aligned segment `a`–`b` in `idx` under its line (`v:<x>` / `h:<y>`), with `rest`; any other is left out. */
+function addOnLine<T>(idx: Map<string, Array<{ s: number; e: number } & T>>, a: Point, b: Point, rest: T): void {
+  const vertical = a.x === b.x;
+  if (vertical === (a.y === b.y)) return;
+  const [p, q] = vertical ? [a.y, b.y] : [a.x, b.x];
+  const k = vertical ? `v:${a.x}` : `h:${a.y}`;
+  const entry = { s: Math.min(p, q), e: Math.max(p, q), ...rest };
+  const list = idx.get(k);
+  if (list) list.push(entry);
+  else idx.set(k, [entry]);
 }
 
 /** Every straight axis-aligned wall segment of the group's final set (the derived pieces and
@@ -1242,23 +1272,7 @@ function faceIndex(
   }
   for (const w of authored) if (w.thickness !== undefined) segs.push({ a: w.a, b: w.b, t: w.thickness });
   const idx = new Map<string, Array<{ s: number; e: number; half: number }>>();
-  for (const { a, b, t } of segs) {
-    let k: string;
-    let s: number;
-    let e: number;
-    if (a.x === b.x && a.y !== b.y) {
-      k = `v:${a.x}`;
-      s = Math.min(a.y, b.y);
-      e = Math.max(a.y, b.y);
-    } else if (a.y === b.y && a.x !== b.x) {
-      k = `h:${a.y}`;
-      s = Math.min(a.x, b.x);
-      e = Math.max(a.x, b.x);
-    } else continue;
-    const list = idx.get(k);
-    if (list) list.push({ s, e, half: t / 2 });
-    else idx.set(k, [{ s, e, half: t / 2 }]);
-  }
+  for (const { a, b, t } of segs) addOnLine(idx, a, b, { half: t / 2 });
   return idx;
 }
 
@@ -1290,11 +1304,7 @@ function pieceBound(
   for (let k = 0; k < sides; k++) {
     const a = path[k]!;
     const b = path[(k + 1) % path.length]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const lo = vertical ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
-    const hi = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+    const { list, lo, hi } = sideOf(a, b, index);
     for (const w of list) if (Math.min(hi, w.e) > Math.max(lo, w.s)) n++;
   }
   return n;
@@ -1304,23 +1314,7 @@ function pieceBound(
 function authoredIndex(walls: readonly TileWallSeg[]): Map<string, Array<{ s: number; e: number; by: string }>> {
   chargeSteps(walls.length + 1);
   const idx = new Map<string, Array<{ s: number; e: number; by: string }>>();
-  for (const w of walls) {
-    let k: string;
-    let s: number;
-    let e: number;
-    if (w.a.x === w.b.x && w.a.y !== w.b.y) {
-      k = `v:${w.a.x}`;
-      s = Math.min(w.a.y, w.b.y);
-      e = Math.max(w.a.y, w.b.y);
-    } else if (w.a.y === w.b.y && w.a.x !== w.b.x) {
-      k = `h:${w.a.y}`;
-      s = Math.min(w.a.x, w.b.x);
-      e = Math.max(w.a.x, w.b.x);
-    } else continue;
-    const list = idx.get(k);
-    if (list) list.push({ s, e, by: w.wallId });
-    else idx.set(k, [{ s, e, by: w.wallId }]);
-  }
+  for (const w of walls) addOnLine(idx, w.a, w.b, { by: w.wallId });
   return idx;
 }
 
@@ -1342,13 +1336,7 @@ function coexist(
   for (let k = 0; k < sides; k++) {
     const a = path[k]!;
     const b = path[(k + 1) % path.length]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const t0 = vertical ? a.y : a.x;
-    const t1 = vertical ? b.y : b.x;
-    const lo = Math.min(t0, t1);
-    const hi = Math.max(t0, t1);
+    const { vertical, list, t0, t1, lo, hi } = sideOf(a, b, index);
     const at = (t: number): Point => (vertical ? { x: a.x, y: t } : { x: t, y: a.y });
     const cuts: Array<[number, number]> = [];
     for (const w of list) {

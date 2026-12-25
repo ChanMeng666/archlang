@@ -32,11 +32,13 @@ import {
   type RWindow,
 } from "@chanmeng666/archlang";
 import { DEFAULT_CURVE_TOL_MM, floorCircleRing, floorRingOfEdges, tessellateLine, tessellateLoops } from "../curves.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
 import { assetFor, handedAt, isHandedAsset } from "../mesh/t0.js";
 import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
+import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
 import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
@@ -70,6 +72,7 @@ import type {
   Um,
   Wall,
 } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The package's own version, stamped into `meta.tool`. */
 export const ARCHLANG_3D_VERSION = version;
@@ -322,22 +325,22 @@ const OPPOSITE: Readonly<Record<Side, Side>> = { top: "bottom", bottom: "top", l
  * stair's own rectangle and `entryEdges` (the core's tail, which a `place` frame has carried). On a
  * `dir down` stop the tail is the flight's head, so the climb's foot is the opposite edge. The
  * count is the core's `treadCount` of the run (the side the tail runs along, as the drawing reads
- * it), so the treads stand on the drawing's tread lines. `undefined` when the core does not export
+ * it) and of the `risers` the flight writes, if any, so the treads stand on the drawing's tread lines. `undefined` when the core does not export
  * `treadCount` (a core before the amendment of 2026-11-06 to ADR 0031): no stair is built then.
  */
 function stairPieces(s: RStair, ledger: Assumption[]): Pick<Stair, "flights" | "landings"> | undefined {
   const treadCount = (core as Partial<typeof core>).treadCount;
   if (typeof treadCount !== "function") return undefined;
-  const flight = (at: Point, size: { w: number; h: number }, tail: Side): StairFlight => ({
+  const flight = (at: Point, size: { w: number; h: number }, tail: Side, risers?: number): StairFlight => ({
     at: umPoint(at),
     size: { w: um(size.w), h: um(size.h) },
     foot: s.dir === "up" ? tail : OPPOSITE[tail],
-    treads: treadCount(tail === "top" || tail === "bottom" ? size.h : size.w),
+    treads: treadCount(tail === "top" || tail === "bottom" ? size.h : size.w, risers),
   });
   if (s.flights && s.landings) {
     const flights = s.flights;
     return {
-      flights: flights.map((f) => flight(f.at, f.size, f.tail)),
+      flights: flights.map((f) => flight(f.at, f.size, f.tail, f.risers)),
       landings: s.landings.map((l, i) => {
         const winders = winderRings(s.id, i, l, flights[i], flights[i + 1], ledger);
         return {
@@ -492,8 +495,9 @@ function wallsAndOpenings(
   tol: number,
   authored: (w: RWall) => { heightAuthored?: true },
   mirroredDoors: ReadonlySet<string> | null,
+  sample?: (p: Point) => void,
 ): { walls: Wall[]; openings: Opening[]; footprint: Ring3[] } {
-  const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol));
+  const own = wallOwnership(ir.walls, (loops) => tessellateLoops(loops, tol, sample));
   const cutsOf = new Map<number, string[]>();
   const openings: Opening[] = [];
   for (const cut of own.cuts) {
@@ -504,7 +508,7 @@ function wallsAndOpenings(
     const el = byId.get(id);
     const kind =
       op.kind ?? (el?.kind === "door" || el?.kind === "window" || el?.kind === "opening" ? el.kind : "opening");
-    const outer = tessellateLoops([cut.loop], tol)[0] ?? [];
+    const outer = tessellateLoops([cut.loop], tol, sample)[0] ?? [];
     // The core registers every opening with a sill (a window's own, 0 for a door or a cased
     // opening) and a head; an opening without them would be dropped here, which the corpus test
     // turns red by counting the scene's openings against the joinery's cuts.
@@ -513,9 +517,12 @@ function wallsAndOpenings(
     if (sill === undefined || head === undefined) continue;
     const door = el?.kind === "door" ? (el as RDoor) : undefined;
     const hosted = el as RDoor | RWindow | ROpening | undefined;
-    const jambs = jambsOf(op.at, op.width, hosted?.host ?? null);
+    const at = inCut(op.at, hosted?.host ?? null, cut.loop);
+    const jambs = jambsOf(at, op.width, hosted?.host ?? null);
     const leaves = door
-      ? doorLeaves(door).map((l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt])
+      ? doorLeaves(at === op.at ? door : { ...door, at }).map(
+          (l) => [umPoint(l.hinge), umPoint(l.farJamb), umPoint(l.leafEnd)] as [Pt, Pt, Pt],
+        )
       : [];
     openings.push({
       id,
@@ -525,7 +532,7 @@ function wallsAndOpenings(
       ...(door?.on ? { on: { ...door.on } } : {}),
       host: host.id,
       cut: ring(outer),
-      centre: umPoint(op.at),
+      centre: umPoint(at),
       jambs,
       ...(leaves.length > 0 ? { leaves } : {}),
       width: um(op.width),
@@ -620,6 +627,27 @@ function slidOpen(d: RDoor, mirrored: ReadonlySet<string> | null): Pick<Opening,
 }
 
 /**
+ * `at` moved across a straight host into the middle of its cut: the core cuts the wall on the wall's own
+ * line for an opening written a little beside it (card RM8.8d), and what fills the hole stands in the hole.
+ * Read off the cut, so a core that cut round the opening's own point still agrees with itself. The same
+ * point back when it is there already.
+ */
+function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
+  if (!host || host.arc || loop.length === 0) return at;
+  const [dx, dy] = [host.b.x - host.a.x, host.b.y - host.a.y];
+  const len = Math.hypot(dx, dy);
+  if (!(len > 0)) return at;
+  const [nx, ny] = [-dy / len, dx / len];
+  const across = loop.map((e) => {
+    const p = e.t === "arc" ? e.arc.a : e.a;
+    return (p.x - at.x) * nx + (p.y - at.y) * ny;
+  });
+  const v = (minOf(across) + maxOf(across)) / 2;
+  // Half the core's fusing distance, as the core itself reads "on the line" (`ON_LINE_MM`).
+  return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
+}
+
+/**
  * An opening's two jambs on its host's centreline: the core's own chord through the doorway (on a
  * curved host the two ends of the joinery's cut, where the core draws the jambs and hangs a door's
  * leaves: core card ARC1b), read through `doorSwing` with a probe door of the opening's width, so the
@@ -662,6 +690,8 @@ function levelOf(
   roofWalls: ReadonlyMap<string, string> | undefined,
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
+  hasAbove: boolean,
+  roofed: boolean,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -671,7 +701,21 @@ function levelOf(
   const ownHeight = heightAuthored ?? ((w: RWall, storey: number) => w.height !== storey);
   const authored = (w: RWall): { heightAuthored?: true } =>
     ownHeight(w, ir.storeyHeight) ? { heightAuthored: true } : {};
-  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors);
+  // Save only the interior chord samples, never the endpoints shared with a straight run.
+  // Every chord has one such point. Ownership visits the same arc on several rings.
+  const samples: Pt[] = [];
+  const seen = new Set<string>();
+  const sample =
+    (hasAbove || roofed || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
+      ? (p: Point) => {
+          const q = umPoint(p);
+          const key = q.join(",");
+          if (seen.has(key)) return;
+          seen.add(key);
+          samples.push(q);
+        }
+      : undefined;
+  const { walls, openings, footprint } = wallsAndOpenings(ir, byId, tol, authored, mirroredDoors, sample);
   const demolished = demolishedOf(ir, walls, ledger, tol, authored);
   for (const w of demolished) {
     ledger.push({
@@ -778,6 +822,7 @@ function levelOf(
     // The storey's own `level … slab` (card RM6.1b); not written, no key.
     ...(slab !== undefined ? { slab: slabOf(s.level, slab, ledger) } : {}),
     footprint,
+    ...(samples.length ? { wallArcPoints: samples } : {}),
     floors,
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),
@@ -862,10 +907,17 @@ export function assembleScene(
       opts.roofWalls?.[i],
       allowance?.surfaces,
       opts.steps?.[i],
+      i + 1 < storeys.length,
+      standing.some((roofs) => roofs.length > 0),
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
-  openLandingDoors(levels, storeys, ledger);
+  const carriedOnto = (at: number): Polygon[] =>
+    (opts.carried ?? [])
+      .filter((c) => c.onto === at)
+      .flatMap((c) => levels[c.from]?.roofs[standing[c.from]?.indexOf(c.roof) ?? -1]?.planes ?? [])
+      .map((p) => ({ outer: p.ring }));
+  openLandingDoors(levels, storeys, ledger, carriedOnto);
   let headroom = opts.headroom;
   const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never
@@ -947,12 +999,12 @@ export function assembleScene(
       const roof = lv.roofs[k] as Roof;
       if (!r.dormers || !roof.planes) return;
       const over = levels.filter((l) => l.carried?.some((c) => c.level === lv.level && c.roof === k));
-      const top = lv.elevation + Math.max(...roof.planes.flatMap((p) => p.z));
+      const top = lv.elevation + maxOf(roof.planes.flatMap((p) => p.z));
       const past = levels.filter((l) => l.elevation > lv.elevation && l.elevation < top && !over.includes(l));
       const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
       if (reason === undefined) {
         withDormers.add(r);
-        ledger.push(...allowance!.rows(r));
+        pushAll(ledger, allowance!.rows(r));
         return;
       }
       ledger.push(dormersOmitted(r, reason));
@@ -980,17 +1032,31 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;
-    const measure = roofJoints(lv, levels, walls, tol, ledger);
+    const measure = roofJoints(lv, levels, walls, tol, ledger, jointCuts);
     fitLandingDoors(lv, levels[i - 1], levels);
     if (joints)
       for (const joint of measureJoints(wallOwnership(walls), measure)) joints.push({ ...joint, level: lv.level });
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
+  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
+  const apart = new SlabCuts(tol);
+  const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
+  levels.forEach((lv, i) => {
+    if (!written && !offFloor(lv)) return;
+    const free = freeWalls(lv, apart);
+    // A storey's walls are in the plan's order, one for one.
+    if (free.size === 0) return;
+    const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
+    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+  });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
+  // The terrain decides which storeys it is at, or is too large. The slab of any other goes by its whole footprint.
+  for (const lv of levels) if (!offFloor(lv) && !terrain?.levels.includes(lv.level)) delete lv.house;
   return {
     version: 1,
     kind: "scene3d",

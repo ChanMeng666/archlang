@@ -6,8 +6,11 @@
  * drawing puts the sill on (the rule is written again here, so the two are held together).
  */
 import { compile, resolvePlan } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, insideOf, type Mesh3D, type MeshNode, OPENING_DETAIL } from "../src/index.js";
+import { nameOf } from "../src/mesh/types.js";
+import { checkNaming, readGlbNodes, writeGlb } from "../src/node.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { openEdges, signedVolume } from "../src/node.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
@@ -84,6 +87,23 @@ describe("a doorway's lining and casing (§2.1)", () => {
     ]);
   });
 
+  it("charges the casing ends against the slab above the door (RM9.499)", () => {
+    const shared = vi.spyOn(SlabCuts.prototype, "shared");
+    try {
+      const m = mesh(
+        plan(`level 1 height 2600 {
+        ${SHELL} ${ROOM} door id=d at (3000,4000) width 900 wall shell
+        wall id=ch partition thickness 100 height 4200 { (500,500) (1100,500) (1100,1100) (500,1100) close }
+      }
+      level 2 height 2600 { ${SHELL} ${ROOM} }`),
+      );
+      expect(node(m, "L1/door:d:casing")).toBeDefined();
+      expect(shared.mock.calls.some(([p]) => p.outer.some(([x]) => x === 2480 * MM))).toBe(true);
+    } finally {
+      shared.mockRestore();
+    }
+  });
+
   it("cases both faces: legs from the floor to the head, the head piece over the full width", () => {
     const casing = node(door, "L1/door:d:casing") as MeshNode;
     expect(casing.shells.length).toBe(6);
@@ -120,12 +140,264 @@ describe("a doorway's lining and casing (§2.1)", () => {
     }
   });
 
-  it("trims no opening whose id cannot name a part node (a passage named after its rooms)", () => {
-    const knob = mesh(EXAMPLES_LIST.find(([n]) => n === "knob-flat.arch")?.[1] ?? "");
-    expect(knob.assumptions.filter((a) => a.rule === "opening-trim-omitted").map((a) => a.id)).toEqual([
-      "r_live|r_hall:open",
-    ]);
-    expect(knob.nodes.some((n) => n.id === "r_live|r_hall:open")).toBe(false);
+  it("trims a passage named after its rooms, its id written in the node's name so that a GLB can hold it", async () => {
+    const flat = mesh(EXAMPLES_LIST.find(([n]) => n === "two-bed.arch")?.[1] ?? "");
+    expect(flat.assumptions.filter((a) => a.rule === "opening-trim-omitted")).toEqual([]);
+    const lining = node(flat, "L1/opening:r_living|r_hall%3Aopen:lining") as MeshNode;
+    expect(lining.id).toBe("r_living|r_hall:open");
+    const { nodes, levels } = await readGlbNodes(await writeGlb(flat));
+    expect(checkNaming(nodes, levels, flat).failures).toEqual([]);
+    // The same passage with an id of its own has the same trim.
+    const two = (id: string) =>
+      mesh(
+        plan(
+          `room id=a at (0,0) size 3000x4000 room id=b at (3000,0) size 3000x4000 walls from rooms exterior 200 partition 100 { open ${id}between a and b width 900 }`,
+        ),
+      );
+    const trim = (m: Mesh3D) => m.nodes.filter((n) => n.kind === "opening").map((n) => [n.part, n.shells]);
+    expect(trim(two("")).map(([part]) => part)).toEqual(["casing", "lining"]);
+    expect(trim(two(""))).toEqual(trim(two("id=p ")));
+  });
+
+  describe("an opening as high as its wall, where none of that wall is left at an end (card RM8.6c)", () => {
+    // A 100 mm wall down the middle of the shell, 3800 mm between its two faces (y 100 and y 3900).
+    const kit = (opening: string, more = "", place = "at (0,0)"): string => `plan "t" { units mm
+      component k() { ${SHELL} wall id=p partition thickness 100 { (3000,0) (3000,4000) } ${more} ${opening} }
+      place k() as a ${place} }`;
+    const PLACES = ["at (0,0)", "at (6000,0) mirror x", "at (0,4000) mirror y", "at (4000,0) rotate 90"];
+    const built = (opening: string, more = "", place = PLACES[0]) => {
+      const m = mesh(kit(opening, more, place));
+      const parts = (part: string) => node(m, `L1/opening:a.o:${part}`)?.shells ?? [];
+      return { lining: parts("lining"), casing: parts("casing"), rows: rows(m, "a.o"), bare: bareRow(m, "a.o") };
+    };
+    const bareRow = (m: Mesh3D, id: string) =>
+      m.assumptions.find((a) => a.id === id && a.rule === "opening-end-bare")?.value;
+    /** Where the pieces stand along the wall (plan y), each as `[from, to]`. */
+    const along = (shells: MeshNode["shells"]) => shells.map((s) => extent([s])[2]).sort((x, y) => x[0] - y[0]);
+    const at = (y: number, width: number, more = "") => `opening id=o at (3000,${y}) width ${width} wall p ${more}`;
+
+    it("the whole wall opened: no trim, and the ledger says what it ends on", () => {
+      const x = built(at(2000, 3800));
+      expect([x.lining, x.casing]).toEqual([[], []]);
+      expect(x.rows).toEqual([]);
+      expect(x.bare).toEqual(["start:wall a.shell", "end:wall a.shell"]);
+    });
+
+    it("a piece of the wall left at one end: trimmed at that end alone", () => {
+      const x = built(at(1350, 2500));
+      expect(along(x.lining)).toEqual([[2_588_000, 2_600_000]]);
+      // A leg on each face, past the jamb.
+      expect(along(x.casing)).toEqual([
+        [2_600_000, 2_650_000],
+        [2_600_000, 2_650_000],
+      ]);
+      expect(x.bare).toEqual(["start:wall a.shell"]);
+      expect(x.rows.map(([rule]) => rule)).toEqual(["door-lining-default", "door-casing-default"]);
+    });
+
+    it("a piece left at both ends: trimmed as before", () => {
+      const x = built(at(2000, 1000));
+      expect(along(x.lining)).toEqual([
+        [1_500_000, 1_512_000],
+        [2_488_000, 2_500_000],
+      ]);
+      expect(x.casing).toHaveLength(4);
+      expect(x.bare).toBeUndefined();
+      // A millimetre and a half of wall is a piece of it.
+      expect(built(at(2000, 3797)).bare).toBeUndefined();
+    });
+
+    it("an opening lower than the wall has its lining at both ends and its head", () => {
+      const x = built(at(2000, 3800, "head 2100"));
+      expect(x.lining).toHaveLength(3);
+      expect(x.bare).toBeUndefined();
+    });
+
+    it.each(PLACES)("is the same mirrored and turned: %s", (place) => {
+      const sizes = (shells: MeshNode["shells"]) =>
+        shells
+          .map((s) =>
+            extent([s])
+              .map(([a, b]) => b - a)
+              .sort((a, b) => a - b)
+              .join(),
+          )
+          .sort();
+      for (const [y, w, lining, casing, bare] of [
+        [2000, 3800, 0, 0, 2],
+        [1350, 2500, 1, 2, 1],
+        [2650, 2500, 1, 2, 1],
+        [2000, 1000, 2, 4, 0],
+      ] as const) {
+        const [x, home] = [built(at(y, w), "", place), built(at(y, w))];
+        expect([x.lining.length, x.casing.length, ((x.bare as string[]) ?? []).length], `${y}`).toEqual([
+          lining,
+          casing,
+          bare,
+        ]);
+        expect([sizes(x.lining), sizes(x.casing)]).toEqual([sizes(home.lining), sizes(home.casing)]);
+      }
+    });
+
+    it("goes by the walls' shape, not by whose they are", () => {
+      // One wall round a corner: the opening runs to the corner's inner face, on the wall's own other leg.
+      const L = "wall id=q partition thickness 100 { (1000,2000) (2000,2000) (2000,3000) }";
+      const corner = (x: number) => built(`opening id=o at (${x},2000) width 600 wall q`, L);
+      expect(corner(1650).bare).toEqual(["end:wall a.q"]);
+      expect(corner(1640).bare).toBeUndefined();
+      // A wall that meets one face alone, this one going on behind it (a corridor's mouth): a piece is left.
+      const T = (y: number) => `wall id=c${y} partition thickness 100 { (3000,${y}) (6000,${y}) }`;
+      const mouth = built(at(2000, 900), `${T(1500)} ${T(2500)}`);
+      expect(mouth.bare).toBeUndefined();
+      expect(mouth.lining).toHaveLength(2);
+      // Past both faces, that wall's side is the end, though this one goes on behind it.
+      const X = (y: number) => `wall id=c${y} partition thickness 100 { (0,${y}) (6000,${y}) }`;
+      expect(built(at(2000, 900), `${X(1500)} ${X(2500)}`).bare).toEqual(["start:wall a.c1500", "end:wall a.c2500"]);
+      // A wall lower than the opening does not close its end.
+      const low = X(1500).replace("thickness 100", "thickness 100 height 1000");
+      expect(built(at(2000, 900), `${low} ${X(2500)}`).bare).toEqual(["end:wall a.c2500"]);
+      // No wall at all past the end.
+      const stub = "wall id=q partition thickness 100 { (1000,2000) (2000,2000) }";
+      expect(built("opening id=o at (1700,2000) width 700 wall q", stub).bare).toEqual(["end:no wall"]);
+    });
+
+    it("a door keeps the frame its leaf hangs in", () => {
+      const m = mesh(kit("door id=o at (3000,2000) width 3800 wall p head 3000"));
+      expect(node(m, "L1/door:a.o:lining")?.shells).toHaveLength(4);
+      expect(bareRow(m, "a.o")).toBeUndefined();
+    });
+
+    /** What an opening `o` of a plan has: its bare ends, and how many shells of each trim part. */
+    const trimOf = (body: string) => {
+      const m = mesh(plan(body));
+      const n = (part: string) => node(m, `L1/opening:o:${part}`)?.shells.length ?? 0;
+      return [bareRow(m, "o"), n("lining"), n("casing")];
+    };
+
+    it("on a curved wall reads each end square to the arc", () => {
+      const drum = (width: number, more = "") =>
+        trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw } ${more}
+          opening id=o on w at 50% width ${width}`);
+      expect(drum(2000)).toEqual([undefined, 2, 0]);
+      // To the side of a wall across the arc, which a millimetre along the chord would miss: both ways round.
+      const spoke = (deg: number) => {
+        const at = (r: number) =>
+          [3000 - r * Math.cos((deg * Math.PI) / 180), 3000 - r * Math.sin((deg * Math.PI) / 180)].map(Math.round);
+        return `wall id=c exterior thickness 200 { (${at(2000)}) (${at(4000)}) }`;
+      };
+      // 3000 mm of a 3000 mm radius is one radian: its ends are 28.65 degrees either side of 45, and the spoke's side
+      // is 100 mm off its line.
+      const off = 28.648 + (Math.asin(100 / 3000) * 180) / Math.PI;
+      expect(drum(3000, spoke(45 + off))).toEqual([["end:wall c"], 1, 0]);
+      expect(drum(3000, spoke(45 - off))).toEqual([["start:wall c"], 1, 0]);
+    });
+
+    it("on a curved wall sees the arc's free end", () => {
+      const free = (at: string, dir: string) =>
+        trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw }
+          opening id=o on w at ${at} width 2000 ${dir}`);
+      const long = (Math.PI / 2) * 3000;
+      expect(free(`${Math.round(long - 900)}`, "")).toEqual([["end:no wall"], 1, 0]);
+      expect(free("900", "")).toEqual([["start:no wall"], 1, 0]);
+    });
+
+    it.each(["cw", "ccw"])("on a curved wall opened past half a turn still finds its pieces: %s", (way) => {
+      const [a, b] = way === "cw" ? ["(0,1000)", "(1000,0)"] : ["(1000,0)", "(0,1000)"];
+      expect(
+        trimOf(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
+          opening id=o on w at 50% width 3500`),
+      ).toEqual([undefined, 2, 0]);
+    });
+
+    // The bend is at (4000,0); each opening is 1000 wide and its end is short of the bend by so much.
+    const bend = (deg: number, short: number, half = 100) => {
+      const [x, y] = [4000 + 3000 * Math.cos((deg * Math.PI) / 180), 3000 * Math.sin((deg * Math.PI) / 180)];
+      return [
+        `{ (0,0) (4000,0) (${Math.round(x)},${Math.round(y)}) }`,
+        `opening id=o at (${3500 - short},0) width 1000`,
+        half,
+      ] as const;
+    };
+    it.each([30, 45, 60, -30, -45, -60])("a bend of %d degrees leads on from the opening: a piece is left", (deg) => {
+      // From where the bend's inner corner is, to the bend itself.
+      for (const short of [0, 10, 20, 26, 30, 41, 57, 80]) {
+        const [line, opening] = bend(deg, short);
+        const [bare, lining, casing] = trimOf(`wall id=q exterior thickness 200 ${line} ${opening} wall q`);
+        expect([bare, lining], `${short}`).toEqual([undefined, 2]);
+        expect(casing, `${short}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+    it("written from the other end, the bend is at the opening's start, and it leads on as well", () => {
+      for (const y of [2000, -2000])
+        expect(
+          trimOf(
+            `wall id=q exterior thickness 200 { (6000,${y}) (4000,0) (0,0) } opening id=o at (3470,0) width 1000 wall q`,
+          )[0],
+        ).toBeUndefined();
+    });
+
+    it("a sharp corner's other leg is the end, measured on its slant", () => {
+      // The leg back at 45 degrees crosses this wall's line 141 mm short of the corner.
+      for (const deg of [135, -135]) {
+        const at = (short: number) => {
+          const [line, opening] = bend(deg, short);
+          return trimOf(`wall id=q exterior thickness 200 ${line} ${opening} wall q`)[0];
+        };
+        expect([at(100), at(141)]).toEqual([["end:wall q"], ["end:wall q"]]);
+        expect(at(145)).toBeUndefined();
+        // Some of this wall is left before it.
+        expect(at(200)).toBeUndefined();
+      }
+    });
+
+    it("a thicker wall in line, flush on one face, is no piece of this one", () => {
+      for (const y of [100, -100])
+        expect(
+          trimOf(`wall id=q exterior thickness 100 { (0,0) (4000,0) }
+            wall id=r exterior thickness 300 { (4000,${y}) (7000,${y}) } opening id=o at (3350,0) width 1000 wall q`),
+        ).toEqual([["end:wall r"], 1, 2]);
+    });
+
+    it("gives no height for a leg that is not built", () => {
+      // A roof that slopes across the wall shortens the leg on one face; one end is on the outer wall.
+      const at = (y: number) =>
+        mesh(`plan "t" { units mm level 0 "Top" height 2600 {
+          room id=a at (0,0) size 1000x6000 room id=b at (1000,0) size 7000x6000
+          walls from rooms exterior 200 partition 100 { }
+          roof polygon (-100,-100) (8100,-100) (8100,6100) (-100,6100) edges verge eave verge eave pitch 50 eaves 150
+          wall id=p partition thickness 100 { (1000,0) (1000,6000) } opening id=o at (1000,${y}) width 5400 wall p } }`);
+      const legs = (m: Mesh3D) => {
+        const row = m.assumptions.find((a) => a.id === "o" && a.field === "casing_mm");
+        return (row as { value: { faces: Array<{ legs: unknown }> } }).value.faces.map((f) => f.legs);
+      };
+      const some = expect.any(Number);
+      expect(legs(at(2800))).toEqual([
+        [null, some],
+        [null, some],
+      ]);
+      expect(legs(at(3200))).toEqual([
+        [some, null],
+        [some, null],
+      ]);
+    });
+
+    it("a passage named after its rooms follows the same rule", () => {
+      const two = (width: string) =>
+        mesh(
+          plan(
+            `room id=a at (0,0) size 3000x4000 room id=b at (3000,0) size 3000x4000 walls from rooms exterior 200 partition 100 { open between a and b ${width} }`,
+          ),
+        );
+      const id = "a|b:open";
+      expect(bareRow(two(""), id)).toEqual(["start:wall exterior", "end:wall exterior"]);
+      expect(two("").nodes.filter((n) => n.kind === "opening" && n.part)).toEqual([]);
+      expect(bareRow(two("width 900"), id)).toBeUndefined();
+    });
+  });
+
+  it("writes an id into a node's name so that no two share one", () => {
+    for (const id of ["door_1", "a-b", "a|b"]) expect(nameOf(id)).toBe(id);
+    expect(["a:b", "a/b", "a b", "a%3Ab"].map(nameOf)).toEqual(["a%3Ab", "a%2Fb", "a%20b", "a%253Ab"]);
   });
 
   it("cases a cased opening too, its lining whole across the wall (no leaf, no slot)", () => {
@@ -244,15 +516,90 @@ describe("trim beside its neighbours", () => {
   const D = "door id=d at (5000,0) width 900 wall shell swing in";
   const W3 = "window id=w3 at (6045,0) width 1000 wall shell";
 
-  it("two doors 100 mm apart: both legs between them are left out, each head piece stops at its jamb", () => {
-    // Door a spans x 1600–2400, b 2500–3300; a casing is 70 mm wide, so the two legs between meet.
+  it("two doors 100 mm apart share one leg as wide as the pier, each building its half (card RM8.6c)", () => {
+    // Door a spans x 1600–2400, b 2500–3300; a casing is 70 mm wide, so two whole legs between would meet.
     const m = mesh(TWO_DOORS(DOOR_A, DOOR_B));
-    expect(rows(m, "a").at(-1)).toEqual(["door-casing-omitted", ["+face:start:casing b", "-face:start:casing b"]]);
-    expect(rows(m, "b").at(-1)).toEqual(["door-casing-omitted", ["+face:end:casing a", "-face:end:casing a"]]);
+    expect(rows(m, "a").at(-1)).toEqual([
+      "door-casing-shared",
+      [
+        { leg: "+face:start:casing b", width: 50 },
+        { leg: "-face:start:casing b", width: 50 },
+      ],
+    ]);
+    expect(rows(m, "b").at(-1)).toEqual([
+      "door-casing-shared",
+      [
+        { leg: "+face:end:casing a", width: 50 },
+        { leg: "-face:end:casing a", width: 50 },
+      ],
+    ]);
+    const [a, b] = [boxes(node(m, "L1/door:a:casing")), boxes(node(m, "L1/door:b:casing"))];
+    expect(clear(a, b)).toBe(true);
+    // Two legs and a head piece on each face, legs and head pieces meeting at the pier's middle.
+    for (const [own, half] of [
+      [a, [2_400_000, 2_450_000]],
+      [b, [2_450_000, 2_500_000]],
+    ] as const) {
+      expect(own.length).toBe(6);
+      expect(own.filter((p) => p.x[0] === half[0] && p.x[1] === half[1] && p.y[0] === 0).length).toBe(2);
+    }
+    expect(Math.max(...a.map((p) => p.x[1]))).toBe(2_450_000);
+    expect(Math.min(...b.map((p) => p.x[0]))).toBe(2_450_000);
+  });
+
+  it("shares the leg on a pier from one casing wide to just under two, and nowhere else", () => {
+    const at = (gap: number, more = "") =>
+      mesh(TWO_DOORS(DOOR_A, `door id=b at (${2800 + gap},4000) width 800 wall shell swing in ${more}`));
+    const last = (m: Mesh3D, id: string) => rows(m, id).at(-1);
+    // Narrower than a casing: each leg would stand in the other doorway. Two casings wide: both stand whole.
+    for (const gap of [40, 69]) expect(last(at(gap), "a")?.[0], String(gap)).toBe("door-casing-omitted");
+    for (const gap of [70, 71, 139]) {
+      const m = at(gap);
+      expect(last(m, "a")?.[0], String(gap)).toBe("door-casing-shared");
+      const [a, b] = [boxes(node(m, "L1/door:a:casing")), boxes(node(m, "L1/door:b:casing"))];
+      expect(Math.max(...a.map((p) => p.x[1])), String(gap)).toBe(Math.min(...b.map((p) => p.x[0])));
+    }
+    for (const gap of [140, 200]) expect(last(at(gap), "a")?.[0], String(gap)).toBe("door-casing-default");
+    // Something else at the pier: a wardrobe on the room's side takes that face's leg, the other face still shares.
+    const by = at(100, "furniture wardrobe at (2405,3300) size 400x590");
+    expect(rows(by, "a").slice(-2)).toEqual([
+      ["door-casing-shared", [{ leg: "-face:start:casing b", width: 50 }]],
+      ["door-casing-omitted", ["+face:start:furniture wardrobe_1"]],
+    ]);
+  });
+
+  it("shares it on a pier exactly a casing wide in a wall on a slant, which rounds to 2 µm less", () => {
+    for (const s of [1500, 2000, 2500]) {
+      const at = (d: number) => (d / Math.SQRT2).toFixed(6);
+      const m = mesh(
+        plan(`wall id=w exterior thickness 200 { (0,0) (6000,6000) }
+          door id=a at (${at(s)},${at(s)}) width 800 wall w
+          door id=b at (${at(s + 870)},${at(s + 870)}) width 800 wall w`),
+      );
+      for (const id of ["a", "b"]) expect(rows(m, id).at(-1)?.[0], `${s} ${id}`).toBe("door-casing-shared");
+    }
+  });
+
+  it("a shared leg goes up to each door's own head, and holds in a wall drawn the other way or on a slant", () => {
+    const m = mesh(TWO_DOORS(DOOR_A, `${DOOR_B} head 2300`));
+    const legs = (id: string) => boxes(node(m, `L1/door:${id}:casing`)).filter((p) => p.y[0] === 0);
+    expect(new Set(legs("a").map((p) => p.y[1]))).toEqual(new Set([2_100_000]));
+    expect(new Set(legs("b").map((p) => p.y[1]))).toEqual(new Set([2_300_000]));
     expect(clear(boxes(node(m, "L1/door:a:casing")), boxes(node(m, "L1/door:b:casing")))).toBe(true);
-    // Each head piece runs from its own jamb on that side (a's ends at x 2400, b's starts at 2500).
-    expect(Math.max(...boxes(node(m, "L1/door:a:casing")).map((p) => p.x[1]))).toBe(2_400_000);
-    expect(Math.min(...boxes(node(m, "L1/door:b:casing")).map((p) => p.x[0]))).toBe(2_500_000);
+    for (const [run, one, two] of [
+      ["(0,0) (6000,0)", "(2000,0)", "(2900,0)"],
+      ["(6000,0) (0,0)", "(2000,0)", "(2900,0)"],
+      ["(0,0) (0,6000)", "(0,2000)", "(0,2900)"],
+      ["(0,0) (6000,8000)", "(1200,1600)", "(1740,2320)"],
+    ]) {
+      const s = mesh(
+        plan(
+          `wall id=w exterior thickness 200 { ${run} } door id=a at ${one} width 800 wall w door id=b at ${two} width 800 wall w`,
+        ),
+      );
+      for (const id of ["a", "b"]) expect(rows(s, id).at(-1)?.[0], `${run} ${id}`).toBe("door-casing-shared");
+      expect(node(s, "L1/door:a:casing")?.shells.length, run).toBe(6);
+    }
   });
 
   it("two windows 60 mm apart, and a window 95 mm from a door: the horns between stop at their jambs", () => {
@@ -426,7 +773,7 @@ describe("the trim over the corpus and the stress plans", () => {
     for (const [n, src] of plans) {
       for (const nd of mesh(src).nodes.filter((x) => x.part !== undefined && TRIM.has(x.part))) {
         expect(nd.extras.host, `${n} ${nd.key}`).toBeDefined();
-        // V-GLTF-02 names a node `<kind>:<id>:<part>`: an id that cannot be named gets no trim.
+        // V-GLTF-02 names a node `<kind>:<id>:<part>`: its id written so that the name holds it (`nameOf`).
         expect(nd.key, n).toMatch(/^L\d+\/[a-z]+:[^:/\s]+:[a-z]+$/);
         for (const s of nd.shells) {
           shells++;
@@ -565,5 +912,92 @@ describe("a window on a curve whose chord stands off it by more than the wall (c
 
   it("a floor on both faces: an interior window", () => {
     expect(probe(`${inner} ${outer}`).side).toBe("both");
+  });
+});
+
+describe("a window whose inner side is asked on a room's very edge (card RM8.6c)", () => {
+  const box = "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+  const drum = "wall id=w exterior thickness 200 { (6000,3000) arc (0,3000) radius 3000 arc (6000,3000) radius 3000 }";
+  const halves = `room id=a polygon (0,0) (3000,0) (3000,4000) (0,4000)
+    room id=b polygon (3000,0) (6000,0) (6000,4000) (3000,4000)`;
+  /** Whether each window has a sill: in the core's drawing (a window-layer outline with no fill), and in the mesh. */
+  const sills = (body: string) => {
+    const src = plan(body);
+    const r = adaptPlan(src, { world: WORLD });
+    if (!r.ok) throw new Error(`refused: ${r.refusal.code}`);
+    const drawn = (compile(src, { world: WORLD }).scene?.nodes ?? []).filter(
+      (x) => x.layer === "windows" && (x.prim.t === "polygon" || x.prim.t === "path") && x.paint.fill === "none",
+    ).length;
+    const m = buildMesh(r.scene);
+    const built = m.nodes.filter((x) => x.kind === "window" && x.part === "sill").length;
+    const lv = r.scene.levels[0]!;
+    return { drawn, built, sides: lv.openings.map((o) => insideOf(o, 200 * MM, lv)) };
+  };
+
+  it.each([
+    [
+      "two rectangles that meet at the window's middle",
+      `${box}
+        room id=a at (0,0) size 3000x4000
+        room id=b at (3000,0) size 3000x4000
+        window id=x at (3000,0) width 1200 wall w`,
+      1,
+    ],
+    [
+      "two outlines, a window at each end of the line between them",
+      `${box}
+        ${halves}
+        window id=x at (3000,0) width 1200 wall w
+        window id=y at (3000,4000) width 1200 wall w`,
+      2,
+    ],
+    [
+      "a sloping line between them, which the micrometre grid cannot hold",
+      `${box}
+        room id=a polygon (0,0) (2933,0) (3022,267) (3000,4000) (0,4000)
+        room id=b polygon (2933,0) (6000,0) (6000,4000) (3000,4000) (3022,267)
+        window id=x at (2999.6666,0) width 1200 wall w`,
+      1,
+    ],
+    [
+      "a room that starts one wall thickness in",
+      `${box}
+        room id=a polygon (0,200) (6000,200) (6000,3800) (0,3800)
+        window id=x at (3000,0) width 1200 wall w
+        window id=y at (3000,4000) width 1200 wall w`,
+      2,
+    ],
+    [
+      "a round room, its circle drawn in short sides, between two of them and near a corner",
+      `${drum}
+        room id=a circle at (3000,3000) radius 2900
+        window id=x on w at 25% width 1000
+        window id=y on w at 12% width 1000`,
+      2,
+    ],
+    [
+      "a round room well inside its wall",
+      `${drum}
+        room id=a circle at (3000,3000) radius 2700
+        window id=x on w at 25% width 1000`,
+      0,
+    ],
+    ...[49, 79].map((deg): [string, string, number] => {
+      const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+      const at = (x: number, y: number) => `(${(x * c - y * s).toFixed(9)},${(x * s + y * c).toFixed(9)})`;
+      return [
+        `the same turned ${deg}°, where the point and the edge round apart`,
+        `wall id=w exterior thickness 200 { ${at(0, 0)} ${at(6000, 0)} ${at(6000, 4000)} ${at(0, 4000)} close }
+        room id=a polygon ${at(0, 200)} ${at(6000, 200)} ${at(6000, 3800)} ${at(0, 3800)}
+        window id=x at ${at(3000, 0)} width 1200 wall w
+        window id=y at ${at(2900, 4000)} width 1100 wall w`,
+        2,
+      ];
+    }),
+  ])("%s: a sill where the drawing has one", (_name, body, count) => {
+    const got = sills(body);
+    expect(got.drawn).toBe(count);
+    expect(got.built).toBe(count);
+    expect(got.sides.filter((x) => x === 1 || x === -1).length).toBe(count);
   });
 });

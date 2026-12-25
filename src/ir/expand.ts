@@ -10,14 +10,26 @@
  * a {@link Scope} copies when it flattens, each charged before the work it pays for.
  */
 
-import type { AstElement, ComponentDef, ElementKind, PlaceNode, RoomNode, Statement, StripNode } from "../ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ElementKind,
+  InstanceNode,
+  PlaceNode,
+  RoomNode,
+  Statement,
+  StripNode,
+} from "../ast.js";
 import { moduleBindings } from "../import.js";
+import { type Registry, setReads } from "../registry.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";
+import { roofClauseOf } from "../id-spans.js";
 import type { Frame } from "../frame.js";
 import { composeFrame, makeFrame } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Env, EnvFallback, Expr, Value } from "../expr.js";
+import { idSpanOf, noteReached, recordIdSpan } from "../id-spans.js";
 import {
   asBool,
   asNum,
@@ -42,6 +54,8 @@ import {
 } from "../expr.js";
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
 import type { RZone, ResolvedElement } from "./types.js";
+import { pushAll } from "../many.js";
+import { type PlacedRect, relativeAt } from "../rel-place.js";
 
 /** Max component-instantiation nesting depth before bailing out. */
 const MAX_DEPTH = 64;
@@ -123,11 +137,16 @@ interface ExpandCtx {
    * {@link ResolvedPlan._executedWhileSpans}).
    */
   executedWhiles: Set<string>;
+  /** The calls `W_ROOF_WORD_PLACED` has reported, shared BY REFERENCE. */
+  roofCalls: Set<InstanceNode>;
   /** The element budget, shared BY REFERENCE across every recursive call (components,
    *  `place`d instances, loop bodies) of one resolution. See {@link MAX_ELEMENTS}. */
   budget: ElementBudget;
-  /** Imported modules' plan-level `let`s, shared BY REFERENCE across one resolution. */
+  /** Imported modules' plan-level `let`s and `set`s, shared BY REFERENCE across one resolution. */
   modules: ModuleEnvs;
+  /** The imported file the statements were written in and the plan-level `set` defaults they start
+   *  from (absent: the compiled source and its global scope). See {@link enterComponent}. */
+  plan?: PlanSets | undefined;
   /** The keeps one resolution expands (ADR 0033), shared BY REFERENCE across every call. */
   keeps: KeepSink;
   /** Where a `keep` met here stands: a component body refuses it (`E_KEEP_PLACEMENT`). */
@@ -145,7 +164,20 @@ interface ExpandCtx {
  */
 interface ModuleEnvs {
   builtins: Scope;
-  envs: Map<Statement[], Env>;
+  /** Which `set` keys and words an element reads ({@link setReads}). */
+  registry: Registry;
+  envs: Map<Statement[], { env: Env; sets: Scope["sets"] }>;
+}
+
+/** One imported file being expanded. */
+interface PlanSets {
+  file: string | undefined;
+  /** The components a body written in the file calls, by name. */
+  comps: ReadonlyMap<string, ComponentDef>;
+  /** Where its components read their plan-level `set` defaults from. */
+  scope: Scope;
+  /** The file that imports it, on this path (absent: the compiled source). */
+  up: PlanSets | undefined;
 }
 
 /**
@@ -164,51 +196,98 @@ interface ModuleEnvs {
  * through the same `expandScope` that runs them when the module is compiled or imported
  * whole: so each step is charged before its work, and a `let` that fails reports the same
  * catalogued diagnostic it does in the module, with the module's `file` and a span in it.
- * A module nobody looks into costs nothing and reports nothing.
+ * A module nobody looks into costs nothing and reports nothing. The `set` defaults the statements
+ * leave are returned beside the names: {@link enterComponent} runs a module's `set`s through here
+ * too, on their own when they write literals (`ModuleBindings.sets`).
  */
-function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: ExpandCtx): EnvFallback | undefined {
-  const bindings = moduleBindings(comp);
-  if (!bindings) return undefined;
+function moduleFallback(body: Statement[], file: string | undefined, diagnostics: Diagnostic[], ectx: ExpandCtx) {
   const { modules } = ectx;
-  const file = comp.file;
-  return (name) => {
-    let env = modules.envs.get(bindings);
-    if (env === undefined) {
-      // The statement that looked the name up stays the site a step-budget crossing is
-      // reported at once the module has run (a crossing INSIDE it names the module's `let`).
-      const site = currentStepSite();
-      const scope = new Scope(modules.builtins);
-      // The module's `let`s are expansion, whoever looks a name up first: the first lookup
-      // may come from an element expression in some instance's wall pass, where that
-      // instance's datum table is being read, and the env is cached for every later caller.
-      // So a datum in a module `let` always refuses (ADR 0028 §2), never reads a table.
-      withDatumReader(beforeRoomsReader("expand"), () =>
-        expandScope(
-          bindings,
-          scope,
-          scope,
-          new Map(),
-          diagnostics,
-          0,
-          {
-            ...(file !== undefined ? { file } : {}),
-            snap: ectx.snap,
-            seenInstances: new Set<string>(),
-            executedWhiles: new Set<string>(),
-            budget: { count: 0, capped: false },
-            modules,
-            keeps: { list: [], count: 0, limited: false },
-            keepPlace: "component",
-          },
-          rootZoneFrame(),
-        ),
-      );
-      env = scope.flatten();
-      modules.envs.set(bindings, env);
-      if (site) stepSite(site.span, site.file, site.frame);
+  let env = modules.envs.get(body);
+  if (env === undefined) {
+    // The statement that needed the module stays the site a step-budget crossing is
+    // reported at once the module has run (a crossing INSIDE it names the module's `let`).
+    const site = currentStepSite();
+    const scope = new Scope(modules.builtins);
+    // The module's `let`s are expansion, whoever looks a name up first: the first lookup
+    // may come from an element expression in some instance's wall pass, where that
+    // instance's datum table is being read, and the env is cached for every later caller.
+    // So a datum in a module `let` always refuses (ADR 0028 §2), never reads a table.
+    withDatumReader(beforeRoomsReader("expand"), () =>
+      expandScope(
+        body,
+        scope,
+        scope,
+        new Map(),
+        diagnostics,
+        0,
+        {
+          // Binding statements place, draw and keep nothing, so the other sinks are never read.
+          ...ectx,
+          frame: undefined,
+          file,
+          executedWhiles: new Set<string>(),
+          budget: { count: 0, capped: false },
+          errorValue: undefined,
+        },
+        rootZoneFrame(),
+      ),
+    );
+    env = { env: scope.flatten(), sets: scope.sets };
+    modules.envs.set(body, env);
+    if (site) stepSite(site.span, site.file, site.frame);
+  }
+  return env;
+}
+
+/**
+ * The scope one instance of `comp` expands in, and the state its body expands under. Names: the
+ * plan's globals and the parameters, then the module's own `let`s ({@link moduleFallback}).
+ *
+ * `set` defaults (RM9.555): a component starts from those of the file it is WRITTEN in, over those
+ * of the file that imports it, up to the compiled source's. Which file that is on this path is the
+ * nearest open one whose own components hold it under the name called: a component of the compiled
+ * source, or of a second module the caller's file never imported, takes nothing from the caller.
+ * An imported module's `set`s are read as they stand at its end. A whole-file component
+ * (`import … as`) runs its own in order, and a component of that file it calls reads them as they
+ * stand at the call, as when the file is compiled alone.
+ */
+function enterComponent(
+  comp: ComponentDef,
+  call: InstanceNode | PlaceNode,
+  evalIn: (e: Expr) => Value,
+  global: Scope,
+  diagnostics: Diagnostic[],
+  ectx: ExpandCtx,
+): { scope: Scope; ctx: ExpandCtx } {
+  const { file } = comp;
+  const scope = new Scope(global);
+  // The arguments are evaluated in the caller's scope.
+  comp.params.forEach((p, i) => {
+    const arg = call.args[i];
+    scope.vars.set(p, arg !== undefined ? evalIn(arg) : POISON); // error value: E_ARGCOUNT
+  });
+  let plan = ectx.plan;
+  while (plan && plan.comps.get(call.name) !== comp) plan = plan.up;
+  let from = plan?.scope ?? global;
+  const module = moduleBindings(comp);
+  if (module) {
+    const run = (body: Statement[]) => moduleFallback(body, file, diagnostics, ectx);
+    if (module.body.length > 0) {
+      const fallback: EnvFallback = (name) => run(module.body).env.get(name);
+      // What the module bound, if it has run: never runs it (`squaredName`, `src/expr.ts`).
+      fallback.peek = (name) => ectx.modules.envs.get(module.body)?.env.get(name);
+      scope.fallback = fallback;
     }
-    return env.get(name);
-  };
+    if (plan?.file !== file) {
+      if (module.sets.length > 0) {
+        from = new Scope(from);
+        from.sets = run(module.sets).sets;
+      }
+      plan = { file, comps: module.comps, scope: from, up: plan };
+    }
+  } else if (comp.scope) plan = { file, comps: comp.scope, scope, up: plan };
+  if (from !== global) scope.setParent = from;
+  return { scope, ctx: { ...ectx, file, plan, keepPlace: "component" } };
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
@@ -282,7 +361,10 @@ function declareZone(frame: ZoneFrame, id: string, label?: string, instance = fa
 export class Scope {
   readonly vars = new Map<string, Value>();
   /** Active `set <kind>(…)` overrides declared in THIS scope. */
-  readonly sets = new Map<ElementKind, ReadonlyMap<string, Value>>();
+  sets = new Map<ElementKind, ReadonlyMap<string, Value>>();
+  /** Where `set` defaults go on from when that is not {@link parent}: on the scope of a component
+   *  reached through an import (see {@link enterComponent}). Names always go on from the parent. */
+  setParent?: Scope;
   /** Where a name no scope of the chain binds is looked up (an imported component's
    *  module `let`s, see {@link moduleFallback}); the nearest one in the chain applies. */
   fallback?: EnvFallback;
@@ -313,14 +395,22 @@ export class Scope {
     return m;
   }
 
-  /** Merge `set` overrides for `kind` down the scope chain (child wins). */
-  effectiveSet(kind: ElementKind): ReadonlyMap<string, Value> | undefined {
+  /** Merge `set` overrides for `kind` down the scope chain (child wins). Past an imported component's
+   *  own scope a value no element reads is passed over, so it cannot hide one that is read. */
+  effectiveSet(kind: ElementKind, registry: Registry): ReadonlyMap<string, Value> | undefined {
     let merged: Map<string, Value> | undefined;
-    const chain: Scope[] = [];
-    for (let s: Scope | undefined = this; s; s = s.parent) chain.push(s);
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const m = chain[i]!.sets.get(kind);
-      if (m) merged = new Map([...(merged ?? []), ...m]);
+    let imported = false;
+    for (let s: Scope | undefined = this; s; s = s.setParent ?? s.parent) {
+      const m = s.sets.get(kind);
+      if (m) {
+        // Every module on the way adds its keys: charged as `flatten` charges a binding.
+        if (imported) chargeSteps(m.size);
+        merged ??= new Map();
+        for (const [k, v] of m)
+          if (!merged.has(k) && (!imported || setReads(registry, kind, k, (v as { v?: unknown }).v ?? null)))
+            merged.set(k, v);
+      }
+      if (s.setParent) imported = true;
     }
     return merged;
   }
@@ -429,6 +519,7 @@ function expandScopeFrame(
     // a crossing on an iteration names the loop, not the last statement of its body.
     stepSite(stmt.span, ectx.file, ectx.frame);
     chargeSteps(1);
+    noteReached(stmt.span, ectx.file);
     switch (stmt.kind) {
       case "let": {
         if (scope.vars.has(stmt.name)) {
@@ -476,6 +567,25 @@ function expandScopeFrame(
           });
           break;
         }
+        // Once per call written, however often a loop or a component runs it.
+        const clause = roofClauseOf(stmt);
+        if (clause && !ectx.roofCalls.has(stmt)) {
+          ectx.roofCalls.add(stmt);
+          diag({
+            severity: "warning",
+            message: `\`${stmt.name} (…)\` after a roof places the component "${stmt.name}"; the roof has no \`${stmt.name}\` from it`,
+            code: "W_ROOF_WORD_PLACED",
+            span: stmt.span,
+            hints: [
+              `for the roof's clause, write \`${clause}\` without parentheses, ${
+                stmt.name === "verge"
+                  ? "right after `roof overhang <mm>`, on a `ridge x|y` roof only"
+                  : "right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
+              }`,
+              "to place the component, call it on a line of its own",
+            ],
+          });
+        }
         if (depth >= MAX_DEPTH) {
           diag({
             severity: "error",
@@ -493,35 +603,14 @@ function expandScopeFrame(
             span: stmt.span,
           });
         }
-        const argVals: Value[] = comp.params.map(
-          (_, i) => (stmt.args[i] !== undefined ? evalIn(stmt.args[i]) : POISON), // error value: E_ARGCOUNT
-        );
-        // Component scope = plan global + params; its lets are local. An imported
-        // component falls back to its own module's `let`s.
-        const childScope = new Scope(global);
-        comp.params.forEach((p, i) => {
-          childScope.vars.set(p, argVals[i]!);
-        });
-        childScope.fallback = moduleFallback(comp, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
         // WRITTEN in, which is what the `file` swap records.
-        out.push(
-          ...expandScope(
-            comp.body,
-            childScope,
-            global,
-            comp.scope ?? components,
-            diagnostics,
-            depth + 1,
-            {
-              ...ectx,
-              ...(comp.file !== undefined ? { file: comp.file } : { file: undefined }),
-              keepPlace: "component",
-            },
-            zone,
-          ),
+        pushAll(
+          out,
+          expandScope(comp.body, childScope, global, comp.scope ?? components, diagnostics, depth + 1, ctx, zone),
         );
         break;
       }
@@ -537,14 +626,7 @@ function expandScopeFrame(
         if (!child) break;
         const first = out.length;
         const comp = components.get(stmt.name)!;
-        const argVals: Value[] = comp.params.map(
-          (_, i) => (stmt.args[i] !== undefined ? evalIn(stmt.args[i]) : POISON), // error value: E_ARGCOUNT
-        );
-        const childScope = new Scope(global);
-        comp.params.forEach((p, i) => {
-          childScope.vars.set(p, argVals[i]!);
-        });
-        childScope.fallback = moduleFallback(comp, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt, evalIn, global, diagnostics, ectx);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -554,26 +636,16 @@ function expandScopeFrame(
         // west` all work with no second declaration. (A bare call pushes nothing — it is
         // a macro, not a thing.) An explicit `zone` around a `place` still nests, so the
         // instance's path is `<outer>.<instance>`.
-        out.push(
-          ...expandScope(
+        pushAll(
+          out,
+          expandScope(
             comp.body,
             childScope,
             global,
             comp.scope ?? components,
             diagnostics,
             depth + 1,
-            {
-              frame: child,
-              ...(comp.file !== undefined ? { file: comp.file } : { file: undefined }),
-              snap: ectx.snap,
-              seenInstances: ectx.seenInstances,
-              executedWhiles: ectx.executedWhiles,
-              budget: ectx.budget,
-              modules: ectx.modules,
-              keeps: ectx.keeps,
-              keepPlace: "component",
-              ...(ectx.errorValue ? { errorValue: ectx.errorValue } : {}),
-            },
+            { ...ctx, frame: child },
             // No label: the instance NAME is already the heading a reader wants, and
             // inventing one ("wing instance") would print the same text for every
             // instance of a component. `describe().instances` says which component.
@@ -606,7 +678,7 @@ function expandScopeFrame(
           chargeSteps(1);
           const child = new Scope(scope);
           child.vars.set(stmt.varName, item);
-          out.push(...expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(stmt.body, child, global, components, diagnostics, depth, ectx, zone));
         }
         break;
       }
@@ -620,7 +692,7 @@ function expandScopeFrame(
         const cond = asBool(cv, diag, exprSpan(stmt.cond));
         const branch = cond ? stmt.then : stmt.else;
         if (branch) {
-          out.push(...expandScope(branch, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(branch, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
         }
         break;
       }
@@ -642,7 +714,7 @@ function expandScopeFrame(
             });
             break;
           }
-          out.push(...expandScope(stmt.body, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
+          pushAll(out, expandScope(stmt.body, new Scope(scope), global, components, diagnostics, depth, ectx, zone));
           // Recorded on every completed iteration, not just the first — a Set, so it
           // costs nothing beyond the first — because this only needs to answer "did it
           // run >= 1 time", which is exactly what reaching here at all proves.
@@ -660,16 +732,16 @@ function expandScopeFrame(
       }
       case "strip": {
         // Expand the strip into ordinary absolute-placed room entries. Positions
-        // are closed-form (running sum of extents + gap); the resulting rooms flow
+        // are closed-form (each room against the snapped edge of the one before); the resulting rooms flow
         // through room.resolve exactly like hand-authored `room at (x,y) size WxH`.
         const bad = new Set<RoomNode>();
-        for (const child of stripRooms(stmt, evalIn, diag, bad)) {
+        for (const child of stripRooms(stmt, evalIn, diag, bad, ectx.snap)) {
           if (!spend(stmt)) break;
           out.push({
             node: child,
             env: scope.flatten(),
             id: "",
-            defaults: scope.effectiveSet("room"),
+            defaults: scope.effectiveSet("room", ectx.modules.registry),
             fromStrip: true,
             ...prov,
             ...(bad.has(child) ? { poisoned: true as const } : {}),
@@ -682,8 +754,9 @@ function expandScopeFrame(
         // The body is expanded against the *same* Scope, so a `let`/`set` written inside a
         // zone behaves exactly as it would with the braces deleted — that is what makes
         // the byte-identity law (`test/zones.test.ts`) total rather than approximate.
-        out.push(
-          ...expandScope(
+        pushAll(
+          out,
+          expandScope(
             stmt.body,
             scope,
             global,
@@ -715,7 +788,13 @@ function expandScopeFrame(
       default:
         // An element: snapshot the scope's visible bindings + active set-defaults.
         if (!spend(stmt)) break;
-        out.push({ node: stmt, env: scope.flatten(), id: "", defaults: scope.effectiveSet(stmt.kind), ...prov });
+        out.push({
+          node: stmt,
+          env: scope.flatten(),
+          id: "",
+          defaults: scope.effectiveSet(stmt.kind, ectx.modules.registry),
+          ...prov,
+        });
     }
   }
   return out;
@@ -845,11 +924,16 @@ function placeFrame(
   return ectx.frame ? { ...composeFrame(ectx.frame, local), parent: ectx.frame, local } : local;
 }
 
+/** The relational direction a strip's fill direction is: each room stands that side of the one before. */
+const STRIP_REL = { right: "right-of", left: "left-of", down: "below", up: "above" } as const;
+
 /**
- * Lower a `strip` block to a list of absolute-placed {@link RoomNode}s. The k-th
- * room's main-axis offset is the running sum of previous extents plus `gap`; the
- * cross axis is the strip origin, and the cross dimension is the strip's shared
- * `height`/`width` (overridable per room). Deterministic pure arithmetic — the
+ * Lower a `strip` block to a list of absolute-placed {@link RoomNode}s. The first room stands at
+ * the strip's grid-snapped origin and each later one against the SNAPPED far edge of the room
+ * before it, `gap` away, by the arithmetic of a relational room ({@link relativeAt}, RM9.562): a
+ * strip is exactly its rooms written `right-of`/`left-of`/`below`/`above` one another, whatever the
+ * grid does to their sizes. The cross axis is the strip origin, and the cross dimension is the
+ * strip's shared `height`/`width` (overridable per room). Deterministic pure arithmetic: the
  * emitted rooms are byte-identical to hand-authored `room at (x,y) size WxH`.
  */
 function stripRooms(
@@ -858,6 +942,8 @@ function stripRooms(
   diag: (d: Diagnostic) => void,
   /** Receives each room whose position or size read the error value (`POISON`, AF3). */
   bad: Set<RoomNode>,
+  /** The plan's grid snap, the one a room's `at` and `size` meet at resolve. */
+  snap: (v: number) => number,
 ): RoomNode[] {
   let hit = false;
   const num = (e: Expr): number => {
@@ -878,7 +964,11 @@ function stripRooms(
   const stripCross = strip.cross !== undefined ? num(strip.cross) : undefined;
   const crossBad = hit;
   const rooms: RoomNode[] = [];
-  let offset = 0;
+  const dir = STRIP_REL[strip.dir];
+  // What the next room stands against: the room before it, as resolve will snap it. The first
+  // stands against the origin itself (no extent, no gap), so `left`/`up` end ON the origin.
+  let ref: PlacedRect = { at: { x: snap(originX), y: snap(originY) }, size: { w: 0, h: 0 } };
+  let first = true;
   for (const child of strip.rooms) {
     hit = false;
     const mainExt = num(child.main);
@@ -894,21 +984,14 @@ function stripRooms(
       });
       continue;
     }
-    let atx: number;
-    let aty: number;
-    let w: number;
-    let h: number;
-    if (horiz) {
-      w = mainExt;
-      h = crossExt;
-      aty = originY;
-      atx = strip.dir === "right" ? originX + offset : originX - offset - mainExt;
-    } else {
-      h = mainExt;
-      w = crossExt;
-      atx = originX;
-      aty = strip.dir === "down" ? originY + offset : originY - offset - mainExt;
-    }
+    const w = horiz ? mainExt : crossExt;
+    const h = horiz ? crossExt : mainExt;
+    const size = { w: snap(w), h: snap(h) };
+    const at = relativeAt(dir, ref, size, first ? 0 : gap);
+    const atx = snap(at.x);
+    const aty = snap(at.y);
+    ref = { at: { x: atx, y: aty }, size };
+    first = false;
     rooms.push({
       kind: "room",
       id: child.id,
@@ -920,8 +1003,10 @@ function stripRooms(
       line: child.line,
       span: child.span,
     });
+    // The child's `id=` name, for a diagnostic about the id and for go to definition (RM9.53).
+    const named = idSpanOf(child);
+    if (named) recordIdSpan(rooms[rooms.length - 1]!, named);
     if (carried || mainBad || hit) bad.add(rooms[rooms.length - 1]!);
-    offset += mainExt + gap;
     carried ||= mainBad || gapBad;
   }
   return rooms;

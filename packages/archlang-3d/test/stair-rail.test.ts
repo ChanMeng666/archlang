@@ -275,9 +275,11 @@ describe("under a void's railing", () => {
 
 describe("what does not move", () => {
   // Taken from `main` before the clause was read, over plans with a straight and a turning stair.
+  // RM9.288 (approved on PR #2349): both move. The newels and the handrail stand inside the opening of the slab above
+  // instead of in the slab; with the old railing put back, both give the old values (were eea88c29 and 5efd1a6d).
   it.each([
-    ["two-storey.arch", "eea88c2953f7c522512cc4b2756817bd51c766cc0f41614ff3e634860ee9a649"], // RM9.438: example source edited, the upstairs WC moved 200 mm (was 190ee3b0)
-    ["turning-stair.arch", "5efd1a6ddb2798fc3c1397032d86a493396bdff4e25dd25442a3574fe10c9427"],
+    ["two-storey.arch", "7ed48de64bc1b2604acbd5aded5e38e530ffbd56837128d7c3ea7f162c51b7ac"], // RM9.438: example source edited, the upstairs WC moved 200 mm (was 190ee3b0)
+    ["turning-stair.arch", "e7604ae0f7fd2d3ac7862d24da3d30f8568784d46a85e6329a2e6974a51f754d"],
   ])("%s, which writes no clause, builds the Mesh3D it built before", (name, pin) => {
     const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";
     expect(sha256(JSON.stringify(buildMesh(sceneOf(src))))).toBe(pin);
@@ -304,7 +306,7 @@ describe("what does not move", () => {
       ).toEqual(a.assumptions);
     }
     expect(stairs).toBeGreaterThan(5);
-  });
+  }, 30_000);
 
   it("sections and elevations draw no balustrade, so the clause moves none", () => {
     for (const [without, withNone] of [

@@ -54,6 +54,7 @@ import type { WallSegment } from "./geometry.js";
 import type { RWall } from "./ir.js";
 import { fmt3, fmtMessage } from "./num-format.js";
 import { evaluateIn } from "./evaluator.js";
+import { ownStatement } from "./fix-producers.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 
@@ -68,16 +69,6 @@ export const WINDOW_SILL = 900;
 
 /** Head height of a window, in mm, when the statement declares none. */
 export const WINDOW_HEAD = 2100;
-
-/**
- * Head height of a leaf-less cased opening when neither the statement nor its host wall
- * declares anything — i.e. a full-height opening in a default-height storey.
- *
- * The *rule* is "as tall as the wall it sits in"; this constant is only what that rule
- * evaluates to in the default case, and a consumer should read the resolved number rather
- * than this one.
- */
-export const CASED_OPENING_HEAD = STOREY_HEIGHT;
 
 /**
  * The largest height, in mm, any clause may name — 100 m.
@@ -137,8 +128,17 @@ export function isPlacedHeight(h: number): boolean {
  * — the `E_ROOF_*` precedent, where an `arc` edge is refused rather than approximated.
  * The fix is to DROP the clause (falling back to the inherited default), because the one
  * thing nobody can guess is what the author meant instead.
+ *
+ * `fixable` false withholds that fix: the statement draws other elements whose height is in range
+ * (`ownStatement`, `src/fix-producers.ts`).
  */
-export function heightRangeDiagnostic(subject: string, clause: string, value: number, span?: Span): Diagnostic {
+export function heightRangeDiagnostic(
+  subject: string,
+  clause: string,
+  value: number,
+  span?: Span,
+  fixable = true,
+): Diagnostic {
   // A `sill` is the ONE height measured from the floor that may sit ON it, so it gets its
   // own sentence. Telling an author that a sill "must be greater than 0" is a lie the
   // compiler itself contradicts one line later — `sill 0` is a floor-length window and is
@@ -149,7 +149,7 @@ export function heightRangeDiagnostic(subject: string, clause: string, value: nu
     code: "E_HEIGHT_RANGE",
     message: `${subject} has a \`${clause}\` of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
     ...(span ? { span } : {}),
-    ...(span
+    ...(span && fixable
       ? {
           fixes: [
             {
@@ -274,7 +274,10 @@ export function resolveOpeningHeights(
   if (clauses.sill !== undefined) {
     const v = evaluateIn(ctx, clauses.sill);
     if (isPlacedHeight(v)) sill = v;
-    else ctx.diag(heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan));
+    else
+      ctx.diag(
+        heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan, ownStatement(ctx, [clauses.sill])),
+      );
   }
 
   let head = defaults.head;
@@ -282,7 +285,10 @@ export function resolveOpeningHeights(
   if (clauses.head !== undefined) {
     const v = evaluateIn(ctx, clauses.head);
     if (isDrawableHeight(v)) written = head = v;
-    else ctx.diag(heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan));
+    else
+      ctx.diag(
+        heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan, ownStatement(ctx, [clauses.head])),
+      );
   }
 
   if (sill >= head) {
@@ -294,7 +300,7 @@ export function resolveOpeningHeights(
         `${subject} has a \`sill\` of ${fmtMessage(sill)} mm at or above its \`head\` of ${fmtMessage(head)} mm — ` +
         `there is no opening between them`,
       ...(span ? { span } : {}),
-      ...(clauses.sillSpan
+      ...(clauses.sillSpan && ownStatement(ctx, [clauses.sill, clauses.head])
         ? {
             fixes: [
               {
@@ -329,7 +335,7 @@ export function resolveOpeningHeights(
         `the opening would run out through the top of the wall`,
       hints: [inheritedNote],
       ...(span ? { span } : {}),
-      ...(clauses.headSpan
+      ...(clauses.headSpan && ownStatement(ctx)
         ? {
             fixes: [
               {
@@ -416,6 +422,9 @@ export function resolveCeiling(
   };
   const slab = own("slab", plan.slab, plan.slabSpan);
   const clear = own("clear", plan.clear, plan.clearSpan);
+  // A single-storey plan's facts are final here; a storey's wait for the `slab` above.
+  if (!plan._storey && clear !== undefined && storey.written && atMicron(clear) > atMicron(storey.height))
+    ev.diag(clearTooHigh(subject, storey.height, clear, plan.clearSpan));
   return {
     ...(slab !== undefined ? { slab } : {}),
     ...(storey.written ? { height: storey.height } : {}),
@@ -424,11 +433,25 @@ export function resolveCeiling(
   };
 }
 
+/** `W_STOREY_TOO_LOW`: a storey whose written height cannot hold what the plan puts in it. */
+const tooLow = (message: string, span: Span | undefined): Diagnostic => ({
+  severity: "warning",
+  code: "W_STOREY_TOO_LOW",
+  message,
+  ...(span ? { span } : {}),
+});
+
+/** {@link tooLow} for a written `clear` above the storey's own written height. */
+const clearTooHigh = (subject: string, height: number, clear: number, span: Span | undefined): Diagnostic =>
+  tooLow(`${subject} writes \`clear ${fmt3(clear)}\`, more than its \`height ${fmt3(height)}\``, span);
+
 /** One storey as {@link deriveCeilings} reads it: its own facts, and how its warning is worded and spanned. */
 export interface StoreyCeiling {
   own: CeilingFacts;
   subject: string;
   clearSpan?: Span;
+  /** The `height` the storey's facts read: its own header's, else the plan's. */
+  heightSpan?: Span;
 }
 
 /**
@@ -437,18 +460,28 @@ export interface StoreyCeiling {
  * storey above wrote, each taken at 0.001 mm ({@link atMicron}), else nothing and the reason: a
  * difference that is not positive at that precision is `slab-above-too-thick`. An authored value
  * that differs from the derived one at that precision is `W_CLEAR_HEIGHT_MISMATCH`, quoting the
- * three numbers it compared, and the author's value stands. Pure arithmetic on resolved numbers: it
- * evaluates nothing.
+ * three numbers it compared, and the author's value stands. A written height that is no more than the
+ * `slab` above, or, where no slab gives a value to compare, less than the storey's own `clear`, is
+ * `W_STOREY_TOO_LOW`: one of the two warnings at most, per storey. Pure arithmetic on resolved
+ * numbers: it evaluates nothing.
  */
 export function deriveCeilings(storeys: readonly StoreyCeiling[]): { facts: CeilingFacts[]; diags: Diagnostic[][] } {
   const facts: CeilingFacts[] = [];
   const diags: Diagnostic[][] = [];
-  storeys.forEach(({ own, subject, clearSpan }, i) => {
+  storeys.forEach(({ own, subject, clearSpan, heightSpan }, i) => {
     const top = i === storeys.length - 1;
     const above = top ? undefined : storeys[i + 1]!.own.slab;
     const derived =
       above !== undefined && own.height !== undefined ? atMicron(atMicron(own.height) - atMicron(above)) : undefined;
     const mine: Diagnostic[] = [];
+    if (derived !== undefined && derived <= 0)
+      mine.push(
+        tooLow(
+          `${subject}'s \`height ${fmt3(own.height!)}\` is no more than the \`slab ${fmt3(above!)}\` of the storey above, ` +
+            `which leaves it no clear height`,
+          heightSpan,
+        ),
+      );
     if (own.source === "authored") {
       const clear = own.clearHeight!;
       if (derived !== undefined && derived > 0 && derived !== atMicron(clear)) {
@@ -460,6 +493,8 @@ export function deriveCeilings(storeys: readonly StoreyCeiling[]): { facts: Ceil
             `\`slab ${fmt3(above!)}\` of the storey above is ${fmt3(derived)} mm; the written value is reported`,
           ...(clearSpan ? { span: clearSpan } : {}),
         });
+      } else if (derived === undefined && own.height !== undefined && atMicron(clear) > atMicron(own.height)) {
+        mine.push(clearTooHigh(subject, own.height, clear, clearSpan));
       }
       facts.push(own);
     } else if (derived !== undefined && derived > 0) {

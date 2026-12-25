@@ -24,7 +24,9 @@
  *    the ground can be walked on (`groundWalkable`, every kind but `water`), and a door whose
  *    outside lies on water with no walkable surface drawn over it (a `deck` bridge, paving
  *    stepping stones) is no way in or out, so its access edge joins nothing
- *    (`unwalkableGroundAt`, `src/analyze.ts`). The garden itself is not walked: the nav grid
+ *    (`unwalkableGroundAt`, `src/analyze.ts`); and ground that walls, fences or water shut off from
+ *    the street or path the storey draws ({@link groundRoute}) is no way in through a door onto it
+ *    (`src/analyze/ground-walk.ts`, card RM1.3e). The garden itself is not walked: the nav grid
  *    models the inside of the building only.
  *  - **It IS part of the drawing.** It joins {@link ElementDef.bounds}, so a plan's page
  *    grows to contain the ground. On a `paper` plan the auto-fit scale is still chosen on
@@ -81,6 +83,7 @@ import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { ROutdoor, RWall } from "../ir.js";
+import { gridOfWalls } from "../ir/side-tables.js";
 import type { Theme } from "../theme.js";
 import { distPointToWallSegment, rectCorners, segmentsOfWall } from "../geometry.js";
 import {
@@ -96,6 +99,7 @@ import { patternId } from "../hatches.js";
 import { SIDE_NORMAL } from "../algebra/d4.js";
 import { MAX_RAIL_POSTS, railRun } from "./glyph-lib.js";
 import { resolveSteps, stepsClause, stepsDrawCost, stepsMeasures, stepsNodes, stepsRing } from "./outdoor-steps.js";
+import { pushAll } from "../many.js";
 
 /**
  * CAD layers. Three, not one, because a CAD user freezes by trade: planting is the
@@ -152,6 +156,11 @@ interface GroundSpec {
   layer: string;
   walkable: boolean;
   /**
+   * It is what a street, a drive or a path is drawn with, so ground no route reaches may be closed
+   * off from the street ({@link groundRoute}, card RM1.3e). A `patio` or a `deck` is a place to sit.
+   */
+  route: boolean;
+  /**
    * The legend swatch shows the tint under its pattern: the swatch's frame takes it as its fill
    * ({@link groundTintUnder}, card RM8.7b). Only the two kinds card RM8.7 added: an older kind's
    * swatch has no tint under its pattern. The PDF draws every kind's pattern, on the plan over its
@@ -160,24 +169,24 @@ interface GroundSpec {
   keepsTint?: true;
 }
 
-const GROUND: Readonly<Record<OutdoorKind, GroundSpec>> = {
-  lawn: { material: "grass", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
-  planting: { material: "planting", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
-  paving: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true },
-  deck: { material: "deck", tint: "paving", layer: SITE_LAYER, walkable: true },
-  gravel: { material: "gravel", tint: "paving", layer: SITE_LAYER, walkable: true },
-  water: { material: "water", tint: "water", layer: SITE_LAYER, walkable: false },
-  driveway: { material: "tarmac", tint: "paving", layer: SITE_LAYER, walkable: true },
+export const GROUND: Readonly<Record<OutdoorKind, GroundSpec>> = {
+  lawn: { material: "grass", tint: "lawn", layer: PLANTING_LAYER, walkable: true, route: false },
+  planting: { material: "planting", tint: "lawn", layer: PLANTING_LAYER, walkable: true, route: false },
+  paving: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
+  deck: { material: "deck", tint: "paving", layer: SITE_LAYER, walkable: true, route: false },
+  gravel: { material: "gravel", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
+  water: { material: "water", tint: "water", layer: SITE_LAYER, walkable: false, route: false },
+  driveway: { material: "tarmac", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
   // A patio IS paved — same surface, a different word for where it sits — so it shares
   // the pattern rather than getting a near-duplicate of it. One legend row covers both,
   // which is correct: the legend names materials, not places.
-  patio: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true },
-  balcony: { material: null, tint: "paving", layer: BALCONY_LAYER, walkable: true },
+  patio: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true, route: false },
+  balcony: { material: null, tint: "paving", layer: BALCONY_LAYER, walkable: true, route: false },
   // Card RM8.7. Sand is a hard-landscape surface (a beach, a play area), so it sits on the site
   // layer; bare soil is a bed not yet planted, so it sits with the planting. Both take the warm
   // grey `paving` tint: bare earth is not the green of `lawn`. Both are walked on.
-  sand: { material: "sand", tint: "paving", layer: SITE_LAYER, walkable: true, keepsTint: true },
-  soil: { material: "soil", tint: "paving", layer: PLANTING_LAYER, walkable: true, keepsTint: true },
+  sand: { material: "sand", tint: "paving", layer: SITE_LAYER, walkable: true, route: false, keepsTint: true },
+  soil: { material: "soil", tint: "paving", layer: PLANTING_LAYER, walkable: true, route: false, keepsTint: true },
 };
 
 /** The hatch material a kind fills with, or null when it takes none. */
@@ -205,25 +214,15 @@ export function groundTintUnder(theme: Theme, material: string): string | undefi
   return tint === undefined ? undefined : theme[tint];
 }
 
-/**
- * Is `node` an `outdoor` surface's own pattern on the plan? The built-in `render` always draws that
- * hatch over the surface's tint (see "Tint UNDER hatch" above), on the `floor` pass and the kind's
- * CAD layer, so the PDF draws it as the SVG's pattern over that tint, and where it cannot (an ink or
- * markup it cannot read) leaves its fill out and the tint shows, rather than covering it with a
- * flat poché base. Read off the node's shape, not its author: an
- * extension element that draws a ground material on a ground layer on the `floor` pass is taken for
- * one too, so it must paint its own tint under it. A legend swatch is not one (the `annotations`
- * pass), nor a room's `floor paving` (no ground CAD layer).
- */
-export function isGroundSurfacePattern(node: SceneNode): boolean {
-  const { prim } = node;
-  if (node.layer !== "floor" || prim.t !== "hatch") return false;
-  return OUTDOOR_KINDS.some((k) => GROUND[k].material === prim.material && GROUND[k].layer === node.layerName);
-}
-
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */
 export function groundWalkable(kind: OutdoorKind): boolean {
   return GROUND[kind].walkable;
+}
+
+/** Is this kind what a street, a drive or a path is drawn with: `paving`, `driveway` or `gravel`
+ *  (card RM1.3e, ruling RM-D438)? No kind is named a street, so the material says it. */
+export function groundRoute(kind: OutdoorKind): boolean {
+  return GROUND[kind].route;
 }
 
 /**
@@ -291,18 +290,41 @@ function edgeMidpoint(at: Point, size: { w: number; h: number }, side: RailSide)
  * distance 0, one drawn to the outer face is at exactly `t/2` — and it says the thing the
  * rule actually means: *is there a wall along this edge?*
  *
- * The `+ 1` is a millimetre of slack so the outer-face convention, which lands exactly on
- * the boundary, is not decided by a floating-point comparison.
+ * A millimetre of slack keeps the outer face, which lands exactly on the boundary, from being
+ * decided by a floating-point comparison. An edge that a straight wall runs ALONG (parallel to it,
+ * with the foot of the midpoint on the wall's length) gets more: half a `grid` step, what rounding
+ * can move the balcony by, and never more than the wall's own half thickness, so an edge drawn clear
+ * of a wall on a coarse grid is not read as against it (RM9.138, RM-D438). An edge that meets the
+ * wall square on, or whose middle is past the wall's end, has open air along it and gets none.
  */
-function deriveRail(at: Point, size: { w: number; h: number }, walls: readonly RWall[]): RailSide[] {
+function deriveRail(
+  at: Point,
+  size: { w: number; h: number },
+  walls: readonly RWall[],
+  grid: number | undefined,
+): RailSide[] {
+  const step = (grid ?? 0) / 2;
   const segs = walls.flatMap((w) => segmentsOfWall(w).map((s) => ({ s, t: w.thickness })));
   const out: RailSide[] = [];
   for (const side of RAIL_SIDES) {
     const m = edgeMidpoint(at, size, side);
-    const against = segs.some(({ s, t }) => distPointToWallSegment(m, s) <= t / 2 + 1);
+    const against = segs.some(
+      ({ s, t }) =>
+        distPointToWallSegment(m, s) <= t / 2 + (runsAlong(s, side, m) ? Math.max(1, Math.min(step, t / 2)) : 1),
+    );
     if (!against) out.push(side);
   }
   return out;
+}
+
+/** Does the straight wall run `s` lie along the balcony edge `side`: parallel to it, the edge's middle `m` abreast of it? */
+function runsAlong(s: { a: Point; b: Point; arc?: unknown }, side: RailSide, m: Point): boolean {
+  if (s.arc) return false;
+  const [u, v] = side === "top" || side === "bottom" ? (["x", "y"] as const) : (["y", "x"] as const);
+  const run = Math.abs(s.b[u] - s.a[u]);
+  // A wall turned to the edge's direction may miss it by a rounding of the last digits.
+  if (Math.abs(s.b[v] - s.a[v]) > run * 1e-6) return false;
+  return m[u] >= Math.min(s.a[u], s.b[u]) && m[u] <= Math.max(s.a[u], s.b[u]);
 }
 
 /** Expand an authored `rail` word list to the concrete side set it means (a `void`'s too). */
@@ -529,7 +551,7 @@ export const outdoor: ElementDef = {
       }
       return base({ at, size, rail: railSides(words) });
     }
-    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls)), railDerived: true });
+    return base({ at, size, rail: deriveRail(at, size, standingWalls(ctx.walls), ctx.grid), railDerived: true });
   },
 
   /**
@@ -540,7 +562,7 @@ export const outdoor: ElementDef = {
    */
   rewall(resolved, walls): void {
     const o = resolved as ROutdoor;
-    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls));
+    if (o.railDerived && o.rail) o.rail = deriveRail(o.at, o.size, standingWalls(walls), gridOfWalls.get(walls));
   },
 
   bounds(resolved): Point[] {
@@ -614,10 +636,10 @@ export const outdoor: ElementDef = {
     );
 
     // 4. The railing, on the derived or authored edges.
-    for (const side of o.rail ?? []) nodes.push(...railNodes(o, side, ctx, spec.layer));
+    for (const side of o.rail ?? []) pushAll(nodes, railNodes(o, side, ctx, spec.layer));
 
     // 4b. The steps, past the surface's own edge.
-    nodes.push(...stepsNodes(o, ctx, spec.layer));
+    pushAll(nodes, stepsNodes(o, ctx, spec.layer));
 
     // 5. Label + area, at {@link outdoorLabelAnchor} — the SHAPE, never the bounding box.
     //    Both on the `labels` pass, and `scene-build.ts` registers a label

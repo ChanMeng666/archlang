@@ -25,7 +25,7 @@ export const IMPACT_RULES = "default";
  * rule does not measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
  * `curved-landing-wall`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`, `curved-opening-host`,
  * `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`, `roof-outline`,
- * `curved-front-wall`, `unsized-column`, `landing-door`):
+ * `curved-front-wall`, `unsized-column`, `landing-door`, `roof-not-carried`):
  * the coverage folds those per storey, so a window that moves onto a curved wall beside another
  * leaves it the same, and the finding over it would read as fixed. Fail closed: a reason wrongly
  * left out of this list refuses an edit, never lets one through.
@@ -452,7 +452,8 @@ function changedFindings(report, raw, statements) {
  * its finding goes because nothing judged it. The package does not export which family a code belongs
  * to, so any family's skip counts. `widthOnly` is the caller's word that the edit changes one door's width in
  * place and nothing else (`previewEdit()` proves it first): that carries nothing into another room, so
- * what it cures is listed as fixed. `report.changed` cannot say so: it covers the lowest storey only, and
+ * what it cures is listed as fixed. `report.changed` cannot say so: it is the lowest storey's (the others are in
+ * `report.other_storeys`), and
  * calls a door that moved as it widened a resize.
  */
 function fixedOrSkipped(report, unchecked, widthOnly) {

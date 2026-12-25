@@ -93,6 +93,63 @@ suite("slab and clear: refusals and the warning", () => {
     expect(codesOf(plan([level("1 height 3000 clear 2700.0002"), level("2 slab 300")].join("\n")))).toEqual([]);
   });
 
+  /** `[code, level, the text its span covers]` of each diagnostic. */
+  const found = (src: string): unknown[] =>
+    compile(src, { noCache: true }).diagnostics.map((d) => [
+      d.code,
+      d.level,
+      d.span && src.slice(d.span.start, d.span.end),
+    ]);
+
+  it("W_STOREY_TOO_LOW when the slab above is as deep as the storey, on that storey's height (RM6.1d)", () => {
+    const at = (h: string, slab: string, clear = ""): string =>
+      plan([level(`1 height ${h}${clear}`), level(`2 height 3000 slab ${slab}`)].join("\n"));
+    expect(found(at("300", "320"))).toEqual([["W_STOREY_TOO_LOW", 1, "height 300"]]);
+    // The bound: equal is reported (nothing is left), one step of the printed precision under is not.
+    expect(found(at("300", "300"))).toEqual([["W_STOREY_TOO_LOW", 1, "height 300"]]);
+    expect(found(at("300.0004", "300"))).toEqual([["W_STOREY_TOO_LOW", 1, "height 300.0004"]]);
+    expect(found(at("300.001", "300"))).toEqual([]);
+    // One warning for one storey: a written `clear` with no value to compare adds none.
+    expect(found(at("300", "320", " clear 2400"))).toEqual([["W_STOREY_TOO_LOW", 1, "height 300"]]);
+    // The remedy: raise the height, or thin the slab.
+    expect(found(at("3000", "320"))).toEqual([]);
+    expect(found(at("300", "200"))).toEqual([]);
+    const text = compile(at("300", "320"), { noCache: true }).diagnostics[0]!;
+    expect(text.message).toContain("`height 300`");
+    expect(text.message).toContain("`slab 320`");
+    // The plan's own `height` stands for a storey that writes none, and is what the span names: a
+    // line of no storey, so the diagnostic has no `level` and the message says which storey it is.
+    const shared = plan(`  height 300\n${level("1")}\n${level("2 height 3000 slab 320")}`);
+    expect(found(shared)).toEqual([["W_STOREY_TOO_LOW", undefined, "height 300"]]);
+    expect(compile(shared, { noCache: true }).diagnostics[0]!.message).toMatch(/^Level 1's /);
+    // The lowest storey's own slab has no storey under it, and an unwritten height is no number to judge.
+    expect(found(plan([level("1 height 300 slab 320"), level("2")].join("\n")))).toEqual([]);
+    expect(found(plan([level("1"), level("2 slab 3200")].join("\n")))).toEqual([]);
+    // Every storey between the first and the last is judged against the one above it.
+    const three = plan([level("1 height 3000"), level("2 height 300 slab 200"), level("3 slab 400")].join("\n"));
+    expect(found(three)).toEqual([["W_STOREY_TOO_LOW", 2, "height 300"]]);
+  });
+
+  it("W_STOREY_TOO_LOW when `clear` is more than its storey's written height (RM6.1d)", () => {
+    const single = (h: string, c: string): string => plan(`  height ${h} clear ${c}\n${SHELL}`);
+    expect(found(single("2600", "2700"))).toEqual([["W_STOREY_TOO_LOW", undefined, "clear 2700"]]);
+    expect(found(single("2600", "2600"))).toEqual([]);
+    expect(found(single("2600", "2600.0004"))).toEqual([]);
+    expect(found(single("2800", "2700"))).toEqual([]);
+    // The top storey, and one whose upper neighbour writes no slab: nothing to derive, so this says it.
+    const top = plan([level("1 height 3000"), level("2 height 2600 slab 300 clear 2700")].join("\n"));
+    expect(found(top)).toEqual([["W_STOREY_TOO_LOW", 2, "clear 2700"]]);
+    const noSlab = plan([level("1 height 2600 clear 2700"), level("2")].join("\n"));
+    expect(found(noSlab)).toEqual([["W_STOREY_TOO_LOW", 1, "clear 2700"]]);
+    // With a slab above, the mismatch already quotes all three numbers: one warning, not two.
+    const both = plan([level("1 height 2600 clear 2700"), level("2 slab 300")].join("\n"));
+    expect(found(both)).toEqual([["W_CLEAR_HEIGHT_MISMATCH", 1, "clear 2700"]]);
+    // A height nobody wrote is the 3000 default, no number of the author's to hold a `clear` against.
+    expect(found(plan([level("1 clear 3200"), level("2")].join("\n")))).toEqual([]);
+    // Nothing reported moves: the written value stands.
+    expect(heightsOf(single("2600", "2700"))[0]).toMatchObject({ clear_height: 2700, clear_height_source: "authored" });
+  });
+
   it("E_CLEAR_SCOPE on a multi-storey plan's height line", () => {
     const src = plan(`  height 3000 clear 2400\n${level("1")}`);
     const d = compile(src, { noCache: true }).diagnostics;

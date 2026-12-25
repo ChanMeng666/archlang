@@ -14,15 +14,16 @@ import {
   pointInPolygon,
   polygonLabelPoint,
   polygonsOverlap,
-  polygonsOverlapCost,
   rectRing,
 } from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
 import { storeyAllowance } from "../plan-steps.js";
 import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
 import { capFirst } from "../../naming.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** The ring a surface actually occupies — its own polygon, or its rectangle. */
 function ringOf(o: ROutdoor): Point[] | null {
@@ -67,7 +68,10 @@ export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], re
         const floor = box.poly ?? rectRing(box);
         const d = polygonsOverlap(ring, floor)
           ? 0
-          : Math.min(...ring.map((p) => distToPolygonEdge(p, floor)), ...floor.map((p) => distToPolygonEdge(p, ring)));
+          : Math.min(
+              minOf(ring.map((p) => distToPolygonEdge(p, floor))),
+              minOf(floor.map((p) => distToPolygonEdge(p, ring))),
+            );
         if (d <= reach && d < best) {
           best = d;
           near = r;
@@ -142,6 +146,7 @@ export const outdoorOverlapsRoom: LintRule = {
   name: "outdoor-overlaps-room",
   family: "outdoor",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_OUTDOOR_OVERLAPS_ROOM"],
   check(ctx: LintContext): Diagnostic[] {
@@ -228,13 +233,14 @@ export const balconyNoDoor: LintRule = {
   name: "balcony-no-door",
   family: "outdoor",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_BALCONY_NO_DOOR"],
   check(ctx: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const balconies = ctx.ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor" && e.surface === "balcony");
     if (balconies.length === 0) return out;
-    const reach = ctx.ir.walls.length > 0 ? Math.max(...ctx.ir.walls.map((w) => w.thickness)) : 250;
+    const reach = ctx.ir.walls.length > 0 ? maxOf(ctx.ir.walls.map((w) => w.thickness)) : 250;
     const unserved: Array<{ b: ROutdoor; sealed: RWindow[] }> = [];
     for (const b of balconies) {
       const ring = ringOf(b);

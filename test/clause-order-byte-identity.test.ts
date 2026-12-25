@@ -76,6 +76,7 @@ import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
+import { WRAPPED_WALL_CLAUSE, WRAPPED_WALL_SLIP } from "./tables/wrapped-wall-plans.js";
 import {
   archFilesUnder,
   astDigest,
@@ -179,7 +180,7 @@ const BASELINE: [string, string, string][] = [
     "d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", // RM9.299: dryer, fridge redrawn (was 0a246a2e). RM9.299: the bicycle redrawn (was b23e8fb4); RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c); single rounding of room stamps (was d8193e1c); net room stamps and basis note (was 1314f10e); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was f02c8dfe); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was fcb90ae3); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was e1465884); SR7.73: lounger drawn along its length (was 562281bd); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 1af2b2ca); SR7.2: level 2 draws only a balcony, no ground, so it drops the lot line and its frame (was 25228625); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 7681bbd2); SR7.1 (was 938af5fd; chains stand off the building, not the ground); SR7.37 (was 9ce80944; label mask); RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 72528a5f); CV11-examples (was 5b0ec567): example source edited (hob landings added). RM9.45 round 4: half-up net rounding (was 654b6d96)
     // CO.1: the parse holds the 2 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was c7dbe7c1)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 93f0b4a6)
-    "cbd871522e21a43c8f28f659db6124a2e3bce1637b89dbf3cba47f0448f3276f", // RM9.133: balcony rail written out on its three free sides, none along the door (was 49924bb7); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 28f7dc86); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 40a2b31c); SR7.73: lounger drawn along its length (was 3ee63feb); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 86204dd1); CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
+    "7406a7c1e55fd889e6d1c52de83720dfb8223c646e0b9eb99c894af0db54c03f", // RM9.138: the example's comment on the derived rail corrected at the same length, and this digest reads the source text (was cbd87152). RM9.133: balcony rail written out on its three free sides, none along the door (was 49924bb7); SR7.74h: garden-house's patio table and umbrella moved 500 mm east and 400 mm north (was 28f7dc86); SR7.74a: garden-house's patio table and umbrella moved off the overall chain (was 40a2b31c); SR7.73: lounger drawn along its length (was 3ee63feb); plan fix: lounger moved out of the dims band (SR7.1 review M2) (was 86204dd1); CV14: example source edited (stairwell void added) (was 26740b1a); CV11-examples (was 619ba022): example source edited (hob landings added)
     "examples/garden-house.arch",
   ],
   [
@@ -242,7 +243,7 @@ const BASELINE: [string, string, string][] = [
   [
     "f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195", // net room stamps and basis note (was 1c510145); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was b3d62967); RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was b5bbeb04)
-    "917d7aeeecb35659180ba31171f2b964923399249474abfcd2c28d63428ef96a", // SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
+    "1e14911fff919fc823640e5ae8f1cf66c369950279151d844eb4f12309226cc5", // RM9.516: the workshop's outer size in materials.arch's comment, 16300 to 16215, same length (was 917d7aee). SR7.34 review m1: the example's stale legend comment reworded at the same length (only rows hashing its source move) (was ebd76a68)
     "examples/materials.arch",
   ],
   [
@@ -252,7 +253,7 @@ const BASELINE: [string, string, string][] = [
     "examples/museum-wing.arch",
   ],
   [
-    "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820", // net room stamps and basis note (was 4acccb8e)
+    "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479", // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e)
     "5138c8eb05d19204ef65fa34ac995bd1e465d387b82a5bb77c9023a383fd5cd8",
     "examples/museum-wings.arch",
   ],
@@ -311,7 +312,7 @@ const BASELINE: [string, string, string][] = [
     "examples/showcase/city-apartment.arch",
   ],
   [
-    "95042c997c82717fa2ae9ad664ae9828b228ed71b867c83020307824a40f91f4", // RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
+    "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c", // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a); RM9.299: the bicycle redrawn (was 310ea148); net room stamps and basis note (was 3ba4f14f); SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 2dc4b6ac); SR7.37 (was 62335792; label mask); SR2: new showcase file, measured on this tree
     "6955f30689fa218ab323425f2f23ff44f13d8bcba124ef4b1676168aeb7c5050", // RM9.438: example source edited (was 17fe4162). SR7.1a: `dims auto rooms`, with the street-side dims kept by hand; garden pieces moved clear of the chains (was 7f35ef86)
     "examples/showcase/courtyard-home.arch",
   ],
@@ -389,12 +390,12 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     "4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", // RM9.299: dishwasher, fridge redrawn (was d3cf8af6). RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
-    "83f7b4462dfa5e76bc8d68bbfb5014ae4efb7c48a1c96455f5749e99d625f3df", // RM9.133: balcony rail written out on its three free sides, none along the door (was 5fd8ea57); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 6a0bd017)
+    "f60e86c82c1a94325305f05af4fdbfa5405ef3ee3f8dad90f29bc8026cb1e1b1", // RM9.138: the example's comment on the derived rail corrected at the same length, and this digest reads the source text (was 83f7b446). RM9.133: balcony rail written out on its three free sides, none along the door (was 5fd8ea57); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 6a0bd017)
     "examples/showcase/kit-of-parts.arch",
   ],
   [
     "4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736", // RM9.299: dishwasher, fridge redrawn (was d3cf8af6). RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015); Net stamp precision (was 6799f296). single rounding of room stamps (was a84c5015); net room stamps and basis note (was 043613a0); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was 20efc1a2); SR7.37 (was cfb882a2; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was f9989af0)
-    "6842874873e1ac408dd1063f7dccd76fe04f5dabe2fc620b93fafec301a821d8", // RM9.133: balcony rail written out on its three free sides, none along the door (was 7083b6b5); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was b1d1c2a2)
+    "42e93d06fb1ecfe71b0100fc77382ba2d552ca7be903c10267204838200bfc47", // RM9.138: the example's comment on the derived rail corrected at the same length, and this digest reads the source text (was 68428748). RM9.133: balcony rail written out on its three free sides, none along the door (was 7083b6b5); SR7.1a: `dims auto all` replaces the hand dims; the balcony's bistro set stands on the outer strip (was b1d1c2a2)
     "examples/showcase/kit-of-parts.inline.arch",
   ],
   [
@@ -429,14 +430,14 @@ const BASELINE: [string, string, string][] = [
   ],
   [
     // SR7.8 (was 24041f74 on main): example source edited, separate chairs drawn twice round dining_table (W_SEAT_DRAWN_TWICE, SR7.8): the four chairs round each ground-floor dining_table removed; the old source gives 24041f74 with the rule out of LINT_RULES and 105cf44f with it
-    "16d6229c3762f1c29d4596a0ac195d99d07ef5d77925755cf1ef9a0a185e21bb", // RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50); net room stamps and basis note (was be73bb4f); SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
+    "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e", // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c). RM9.299: fridge redrawn (was 6294fee6). RM9.299: the bicycle redrawn (was 70350e50); net room stamps and basis note (was be73bb4f); SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 002760cc); SR7.2: upper storey drops the lot line and its frame (was f605e64f); SR7.37 (was c02d25fe; label mask); SR2: new showcase file, measured on this tree
     // SR7.8 (was 500d2c61): the same source edit, four `furniture chair` statements removed from `ground`
     "7794e0ccbe89a01845978b03b911fb2af66f5422b3ae1229ba26e03f6049af25", // SR7.1a: `dims auto all` replaces the hand dims; a bicycle 100 mm nearer the street (was 85b4cac5)
     "examples/showcase/row-houses.arch",
   ],
   [
-    "2254dad00ee846a151547c9de4cf4a5db38725e7cdc370d87d5511b579a7589f", // RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down; SVG and lint() unchanged
-    "ab2f77b72fce468cc8122e0103ae9fc13c3a3c2e68fdbafab126746a427af1e2", // SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was 3942510f)
+    "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc", // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0). RM9.299: dishwasher, fridge redrawn (was fc7069f8). net room stamps and basis note (was 40aac189); SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was f1c37768); SR7.1e (was ed9d92cb): the sheet fit now reserves the margin its axis bubbles take past the `dims auto` chains, so `describe().sheet.drawing_fits` is false and `W_DRAWING_OVERFLOW` reports 110 mm down, as much as its A3 page grows (it grew with no warning before); SVG and lint() unchanged; SR7.37 (was fc41587c; label mask); SR2: new showcase file, measured on this tree; SR7.1h (was 9aefcf06): the `W_DRAWING_OVERFLOW` message text reworded (the overrun is what is drawn beyond the building's outer faces; no margin gives way first), still 110 mm down; SVG and lint() unchanged
+    "5c6798d92c2a370c5cdf4662a9f9c9d85f1f45d1e516c4271530eba8de95ea76", // RM9.469: rack, two pods, one WC moved off columns (was ab2f77b7). SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was 3942510f)
     "examples/showcase/studio-office.arch",
   ],
   [
@@ -949,6 +950,74 @@ suite("clause order: a word that begins a statement stays one", () => {
     expect((read.plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBe("exterior");
     // Without the plugin the word is unknown, so the line is a `wall` statement with a slip in it.
     expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
+  });
+
+  it("fixtures: a wrapped `wall <id>` clause is the clause, a slipped `wall` statement there is not (RM9.189)", () => {
+    expect(compile(WRAPPED_WALL_CLAUSE).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const hosted = parse(WRAPPED_WALL_CLAUSE).plan!.body.filter((s) => /^(door|window|opening|roof)$/.test(s.kind));
+    expect(hosted.map((s) => [s.kind, (s as { wall?: string }).wall])).toEqual([
+      ["door", "shell"],
+      ["door", "shell"],
+      ["window", "shell"],
+      ["opening", "shell"],
+      ["roof", "shell"],
+    ]);
+    // Before RM9.167 the door took `partition` as its wall and `thicknes` was an unknown statement.
+    expect(errorsAt(WRAPPED_WALL_SLIP)).toEqual(['E_PARSE: Expected "thickness" but found "thicknes" @ thicknes']);
+    const door = parse(WRAPPED_WALL_SLIP).plan!.body.find((s) => s.kind === "door") as { wall?: string };
+    expect(door.wall).toBeUndefined();
+  });
+
+  it("a plugin whose keyword is `thickness` begins a statement, but never after `wall <name>` (RM9.189)", () => {
+    const def = (contextual: boolean) =>
+      registerElement({
+        kind: "gauge",
+        keyword: "thickness",
+        ...(contextual ? { contextual: (ctx: ParseCtx) => ctx.peek(1).type === "number" } : {}),
+        parse(ctx: ParseCtx) {
+          const kw = ctx.eatKeyword("thickness");
+          ctx.parseExpr();
+          return { kind: "gauge", id: "", line: kw.line } as never;
+        },
+        idPrefix: () => "gauge",
+        // Never reached: the test only parses.
+        resolve: () => ({}) as never,
+        bounds: () => [],
+        render: () => [],
+      });
+    for (const contextual of [false, true]) {
+      const registry = createRegistry([def(contextual)]);
+      const read = (body: string) => {
+        const { plan: ast, diagnostics } = parse(plan(body), registry);
+        const door = ast!.body.find((s) => s.kind === "door") as { wall?: string };
+        return { kinds: ast!.body.map((s) => s.kind), wall: door.wall, errors: diagnostics.map((d) => d.message) };
+      };
+      const door = "door at (2000,0) width 900";
+      // Where no `wall <name>` stands right before it, it is the plugin's statement.
+      for (const [body, wall] of [
+        [`${door}\n  thickness 5`, undefined],
+        [`${door}\n    wall exterior\n  id = 1\n  thickness 5`, "exterior"],
+        [`${door}\n    wall exterior hinge left\n  thickness 5`, "exterior"],
+      ] as const) {
+        const got = read(body);
+        expect(got.kinds.slice(-1), body).toEqual(["gauge"]);
+        expect(got.wall, body).toBe(wall);
+      }
+      // `wall <name> thickness <expr>` is the wall statement's own shape, plugin or not.
+      const stmt = `${door}\n    wall exterior thickness 100 { (0,2000) (4000,2000) }`;
+      const got = read(stmt);
+      expect(got.errors).toEqual([]);
+      expect(got.kinds.slice(-2)).toEqual(["door", "wall"]);
+      expect(got.wall).toBeUndefined();
+      // Cut short, it is that wall's own error, never the plugin's element: with `thickness` on the
+      // next line too, since a statement's words may wrap.
+      for (const cutShort of ["wall exterior thickness 5", "wall exterior\n  thickness 5"]) {
+        const cut = read(`${door}\n    ${cutShort}`);
+        expect(cut.kinds, cutShort).not.toContain("gauge");
+        expect(cut.wall, cutShort).toBeUndefined();
+        expect(cut.errors, cutShort).toHaveLength(1);
+      }
+    }
   });
 
   it("every word an opening or a roof reads after its `wall <id>` keeps a wrapped clause the clause", () => {

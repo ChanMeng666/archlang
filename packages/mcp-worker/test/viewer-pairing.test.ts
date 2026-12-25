@@ -10,8 +10,8 @@
  *
  * What jsdom cannot show: a real host's clipboard permission (the clipboard here is a stub that
  * accepts or refuses), a real engine's copy of a selection (the selection's text is read instead),
- * and whether a host's iframe is a secure context with Web Crypto (without it nothing is offered,
- * which the `no-digest` case holds).
+ * and whether a host's iframe is a secure context with Web Crypto (`e2e/viewer.spec.ts` runs the built
+ * page in one that is not; with no SHA-256 at all nothing is offered, which the `no-digest` case holds).
  */
 import { webcrypto } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -19,6 +19,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import { afterEach, describe, expect, it } from "vitest";
+import { sha256 } from "../../../test/helpers/digest.js";
+import { canonicalJson } from "../../mcp/src/canonical-json.js";
 import { sha256Hex as toolHash } from "../../mcp/src/tools.js";
 import { makeWorker } from "../src/app.js";
 import { mountViewer, type Page, type ToolResultLike } from "../src/viewer/page.js";
@@ -59,6 +61,12 @@ const edited = (r: ToolResultLike, f: (p: Record<string, unknown>) => void): Too
   const p = payloadOf(r);
   f(p);
   return { content: [{ type: "text", text: JSON.stringify(p, null, 2) }] };
+};
+
+/** What a server from before RM9.548 answered a call with both inputs: the JSON drawn, both hashes in the reply. */
+const drewTheJson = async (source: string, plan_json: unknown): Promise<ToolResultLike> => {
+  const { source_hash } = payloadOf(await compileCall({ source }));
+  return edited(await compileCall({ plan_json }), (p) => Object.assign(p, { source_hash }));
 };
 
 // A synthetic two-storey brief: comments, a `keep`, a trailing comment. Level 0 draws "Living",
@@ -320,11 +328,49 @@ describe("pairing a result with its call", () => {
     }
   });
 
-  it("a Plan JSON input is never offered: no hash, so no result is confirmed, whatever the order", async () => {
+  it("a Plan JSON input is offered by its plan_json_hash: the copied text has that hash and compiles to the drawing", async () => {
+    const workshop = payloadOf(await compileCall({ source: OTHER, format: "json" })).output as Record<string, unknown>;
+    // The host hands the viewer the arguments with the keys in another order than the server got them.
+    const reordered = Object.fromEntries(Object.entries(workshop).reverse());
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(workshop));
+    const result = await compileCall({ plan_json: workshop });
+    for (const seen of [workshop, reordered]) {
+      const r = rig();
+      r.page.input({ plan_json: seen });
+      await r.page.result(result);
+      expect(offered(r)).toMatchObject({ button: "Copy Plan JSON", title: "This call's Plan JSON" });
+      expect(r.el("note").hidden).toBe(true);
+      await r.copy();
+      expect(r.el("note").textContent).toBe("Copied the call's Plan JSON.");
+      const copied = r.copied[0]!;
+      expect(copied).toBe(offered(r)!.text);
+      expect(sha256(copied)).toBe(payloadOf(result).plan_json_hash);
+      expect(JSON.parse(copied)).toEqual(workshop);
+      const again = payloadOf(await compileCall({ plan_json: JSON.parse(copied) }));
+      expect(again.output).toBe(payloadOf(result).output);
+      // It is no `.arch` source: nothing is linted, saved as an original or offered as the next edit's start.
+      expect(r.linted).toEqual([]);
+      expect(r.el("findings-title").textContent).toBe("Compile diagnostics");
+      expect(r.el("arch-row").hidden).toBe(true);
+      expect(r.el("use").hidden).toBe(true);
+    }
+    // A clipboard that refuses: the same text, selected.
+    const denied = rig({ clipboard: "deny" });
+    denied.page.input({ plan_json: workshop });
+    await denied.page.result(result);
+    await denied.copy();
+    expect(denied.win.getSelection()!.toString()).toBe(offered(denied)!.text);
+    expect(denied.el("note").textContent).toMatch(/the Plan JSON is selected below/);
+    // The next call is a source call again: its own title and button.
+    denied.page.input({ source: OTHER });
+    await denied.page.result(await compileCall({ source: OTHER }));
+    expect(offered(denied)).toMatchObject({ button: "Copy as code", title: "This call's .arch source", text: OTHER });
+  });
+
+  it("a Plan JSON result that is not the call's offers nothing, whatever the order", async () => {
     const workshop = payloadOf(await compileCall({ source: OTHER, format: "json" })).output as Record<string, unknown>;
     const mended = payloadOf(await compileCall({ source: FIXED, format: "json" })).output as Record<string, unknown>;
     const [p0, p1] = await Promise.all([compileCall({ plan_json: workshop }), compileCall({ plan_json: mended })]);
-    expect("source_hash" in payloadOf(p0)).toBe(false);
     /** Nothing to copy, and a click on Copy copies nothing. */
     const nothingOffered = async (r: Rig, step: string) => {
       expect(offered(r), step).toBeUndefined();
@@ -332,33 +378,73 @@ describe("pairing a result with its call", () => {
       await r.copy();
       expect(r.copied, step).toEqual([]);
     };
-    // The card's reverse-order case: P0's input, P1's input, P0's result, P1's result.
+    // The reverse-order case: P0's input, P1's input, P0's result, P1's result.
     const r = rig();
     r.page.input({ plan_json: workshop });
     r.page.input({ plan_json: mended });
     await nothingOffered(r, "inputs");
     await r.page.result(p0);
     await nothingOffered(r, "P0's result");
-    expect(r.canvasText()).toContain("Workshop"); // shown, as a result the viewer cannot confirm
-    expect(r.el("note").textContent).toMatch(/Plan JSON input: .* not offered for copy/);
+    expect(r.canvasText()).toContain("Workshop"); // shown, as a result that is not this call's
+    expect(r.el("note").textContent).toMatch(/plan_json_hash does not match the call's Plan JSON/);
     await r.page.result(p1);
-    await nothingOffered(r, "P1's result");
-    expect(r.canvasText()).toContain("Mended"); // the last to arrive is shown; nothing paired, nothing dropped
-    expect(r.linted).toEqual([]); // there is no .arch source to lint
-    expect(r.el("findings-title").textContent).toBe("Compile diagnostics");
-    // In order, and a source call's result (it carries a hash) after it: still nothing offered.
+    expect(r.canvasText()).toContain("Mended");
+    expect(JSON.parse(offered(r)!.text!)).toEqual(mended);
+    await r.page.result(p0); // late again: P1's own result stays
+    expect(r.canvasText()).toContain("Mended");
+    expect(r.el("note").textContent).toMatch(/was ignored/);
+    // A source call's result for the same drawing carries another hash, and an older server's carries none.
+    const cases: Array<[ToolResultLike, boolean, RegExp]> = [
+      [await compileCall({ source: OTHER }), true, /does not carry its Plan JSON's hash/],
+      [edited(p0, (p) => delete p.plan_json_hash), true, /does not carry its Plan JSON's hash/],
+      [p0, false, /cannot compute SHA-256 here, so the call's Plan JSON/],
+    ];
+    for (const [result, withDigest, note] of cases) {
+      const c = rig({ digest: withDigest });
+      c.page.input({ plan_json: workshop });
+      await c.page.result(result);
+      await nothingOffered(c, String(note));
+      expect(c.canvasText(), String(note)).toContain("Workshop");
+      expect(c.el("note").textContent).toMatch(note);
+    }
+    // Both inputs at once: `compile` refuses the call (RM9.548), and neither is offered.
+    const refused = await compileCall({ source: OTHER, plan_json: workshop });
+    expect(payloadOf(refused)).toMatchObject({ ok: false, error_kind: "arguments" });
     const r2 = rig();
-    r2.page.input({ plan_json: workshop });
-    await r2.page.result(p0);
-    await nothingOffered(r2, "in order");
-    await r2.page.result(await compileCall({ source: OTHER }));
-    await nothingOffered(r2, "a hashed result");
-    // Both inputs at once: the tool draws the JSON and hashes the source, so neither is offered.
+    r2.page.input({ source: OTHER, plan_json: workshop });
+    await r2.page.result(refused);
+    await nothingOffered(r2, "both inputs, refused");
+    expect(r2.canvasText()).not.toContain("Workshop");
+    expect(r2.el("status").textContent).toBe("pass `source` or `plan_json`, not both");
+    expect(r2.el("note").textContent).toMatch(/both source and plan_json and nothing was drawn/);
+    // A server from before that drew the JSON, so the source is not the drawing's either.
     const r3 = rig();
     r3.page.input({ source: OTHER, plan_json: workshop });
-    await r3.page.result(await compileCall({ source: OTHER, plan_json: workshop }));
+    await r3.page.result(await drewTheJson(OTHER, workshop));
     await nothingOffered(r3, "both inputs");
     expect(r3.el("note").textContent).toMatch(/both source and plan_json/);
+  });
+
+  it("a late result of a call with both inputs never offers the source the next call sent, though its hash matches", async () => {
+    // One source in both calls; the first also passed a Plan JSON, which is what it drew.
+    const mended = payloadOf(await compileCall({ source: FIXED, format: "json" })).output as Record<string, unknown>;
+    const both = await drewTheJson(OTHER, mended);
+    const own = await compileCall({ source: OTHER });
+    expect(payloadOf(both).source_hash).toBe(payloadOf(own).source_hash);
+    const r = rig();
+    r.page.input({ source: OTHER });
+    await r.page.result(both);
+    expect(r.canvasText()).toContain("Mended"); // drawn, and not from OTHER
+    expect(offered(r)).toBeUndefined();
+    expect(r.linted).toEqual([]);
+    expect(r.el("use").hidden).toBe(true);
+    expect(r.el("note").textContent).toMatch(/drawn from a Plan JSON, not from the call's source/);
+    // The call is still waiting: its own result pairs, and the other, later still, changes nothing.
+    await r.page.result(own);
+    expect(offered(r)?.text).toBe(OTHER);
+    await r.page.result(both);
+    expect(r.canvasText()).toContain("Workshop");
+    expect(offered(r)?.text).toBe(OTHER);
   });
 
   it("one call, one result: a later result that also pairs (an earlier call with another overlay) never replaces it", async () => {
@@ -555,13 +641,15 @@ describe("the tool's results, as the pairing reads them", () => {
     }
   });
 
-  it("every compile result of a source call carries source_hash, ok or not; a plan_json call's never does", async () => {
+  it("every compile result of a source call carries source_hash, ok or not; a plan_json call's carries plan_json_hash", async () => {
     expect(payloadOf(await compileCall({ source: BROKEN })).source_hash).toBe(await toolHash(BROKEN));
     const strict = payloadOf(await compileCall({ source: SRC, strict: true }));
     expect(strict.ok).toBe(false);
     expect(strict.source_hash).toBe(await toolHash(SRC));
     const json = payloadOf(await compileCall({ source: OTHER, format: "json" })).output;
-    expect("source_hash" in payloadOf(await compileCall({ plan_json: json }))).toBe(false);
+    const fromJson = payloadOf(await compileCall({ plan_json: json }));
+    expect("source_hash" in fromJson).toBe(false);
+    expect(fromJson.plan_json_hash).toBe(await toolHash(canonicalJson(json)));
   });
 
   it("an ok result echoes `level` exactly when the call passed one, and `format` always", async () => {
@@ -583,7 +671,18 @@ describe("the tool's results, as the pairing reads them", () => {
     expect(readInput({ plan_json: [1] })).toBeUndefined();
     expect(readInput({ source: "x", level: 1.5 })).toEqual({ text: "x", format: "svg" });
     expect(readInput({ source: "x", plan_json: {} })).toBe("two-inputs");
-    expect(readInput({ plan_json: {} })).toBe("plan-json");
+    expect(readInput({ plan_json: { b: 1, a: [2] }, level: 1, overlay: "woflv" })).toEqual({
+      text: '{"a":[2],"b":1}',
+      planJson: true,
+      format: "svg",
+      level: 1,
+      overlays: ["woflv"],
+    });
+    // Each kind of input reads its own hash: a source's never confirms Plan JSON, nor the other way.
+    const json = { text: "x", planJson: true as const, format: "svg" };
+    expect(pairWith(json, "h", { ok: true, source_hash: "h" })).toEqual({ ok: false, why: "no-hash" });
+    expect(pairWith(json, "h", { ok: true, plan_json_hash: "h" })).toEqual({ ok: true, input: json });
+    expect(pairWith({ text: "x", format: "svg" }, "h", { ok: true, plan_json_hash: "h" })).toMatchObject({ ok: false });
     const input = { text: "x", format: "svg" };
     expect(pairWith(input, "h", { ok: true, source_hash: "h", format: "txt" })).toEqual({
       ok: false,

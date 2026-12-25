@@ -70,6 +70,7 @@ import {
   shortSide,
 } from "./glyph-lib.js";
 import { rectRing } from "../geometry/polygon.js";
+import { pushAll } from "../many.js";
 
 /**
  * A closed star ring: `lobes` outer points at `rOuter` alternating with `lobes` inner points at
@@ -276,7 +277,7 @@ export function drawHedge(r: Rect, g: GlyphCtx): SceneNode[] {
   const edges: PathEdge[] = [];
   let cur = start;
   const to = (p: Point, sag: number): void => {
-    edges.push(...bulgeArc(cur, p, out * sag));
+    pushAll(edges, bulgeArc(cur, p, out * sag));
     cur = p;
   };
   for (let i = 1; i <= n; i++) to(axisPt(r, h + pitch * i, -h), lobe);
@@ -511,7 +512,7 @@ export function drawUmbrella(r: Rect, g: GlyphCtx): SceneNode[] {
   const tips: Point[] = [];
   for (let i = 0; i < 8; i++) tips.push(polar(c, rad, i * 45));
   const edges: PathEdge[] = [];
-  for (let i = 0; i < 8; i++) edges.push(...bulgeArc(tips[i]!, tips[(i + 1) % 8]!, -rad * 0.05));
+  for (let i = 0; i < 8; i++) pushAll(edges, bulgeArc(tips[i]!, tips[(i + 1) % 8]!, -rad * 0.05));
   g.path({ start: tips[0]!, edges }, g.fillFor(g.material?.primary, g.basin));
   for (const t of tips) g.seg(c, t, "extraThin");
   g.dot(c, rad * 0.05, undefined, "thin");
@@ -617,7 +618,8 @@ export function drawMotorcycle(r: Rect, g: GlyphCtx): SceneNode[] {
   const ring = [...left, ...right];
   const sags = [S * 0.02, S * 0.015, S * 0.03, L * 0.025, S * 0.03, S * 0.015, S * 0.02, L * 0.02];
   const edges: PathEdge[] = [];
-  for (let i = 0; i < ring.length; i++) edges.push(...bulgeArc(ring[i]!, ring[(i + 1) % ring.length]!, out * sags[i]!));
+  for (let i = 0; i < ring.length; i++)
+    pushAll(edges, bulgeArc(ring[i]!, ring[(i + 1) % ring.length]!, out * sags[i]!));
   g.path({ start: ring[0]!, edges }, g.body);
   const seat = axisRect(r, L * 0.22, L * 0.48, -S * 0.13, S * 0.13);
   g.path(roundedRectPath(seat, shortSide(seat) * 0.4), g.blank, "extraThin");
@@ -1034,8 +1036,8 @@ export function drawPalm(r: Rect, g: GlyphCtx): SceneNode[] {
   const edges: PathEdge[] = [];
   const sag = rad * 0.075;
   for (let j = 0; j < PALM_FRONDS; j++) {
-    edges.push(...bulgeArc(cuspAt(j), tipAt(j), sag));
-    edges.push(...bulgeArc(tipAt(j), j === PALM_FRONDS - 1 ? start : cuspAt(j + 1), sag));
+    pushAll(edges, bulgeArc(cuspAt(j), tipAt(j), sag));
+    pushAll(edges, bulgeArc(tipAt(j), j === PALM_FRONDS - 1 ? start : cuspAt(j + 1), sag));
   }
   g.path({ start, edges }, g.fillFor(g.material?.primary, g.theme.lawn));
   for (let j = 0; j < PALM_FRONDS; j++) {
@@ -1405,7 +1407,7 @@ export function drawClimber(r: Rect, g: GlyphCtx): SceneNode[] {
   let cur: Point = { x: r.x + r.w, y: yf };
   for (let i = n - 1; i >= 0; i--) {
     const to = { x: r.x + (r.w * i) / n, y: yf };
-    edges.push(...bulgeArc(cur, to, lobe));
+    pushAll(edges, bulgeArc(cur, to, lobe));
     cur = to;
   }
   edges.push({ t: "line", to: start });

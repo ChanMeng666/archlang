@@ -161,6 +161,10 @@
  * Past the count the lines' reports are dropped for the storey with a `chain-line-budget` note, and
  * every other report stands.
  *
+ * The words of a finding cost no more than what found it: a door is named once, reading every room, and
+ * doors × rooms is within the (label, swing) pairs. The room a figure stands in is looked up on a count of
+ * its own ({@link roomFinder}); past it the figure is reported without that room.
+ *
  * The title check is closed form: one comparison per title row.
  */
 
@@ -168,23 +172,16 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { doorLeaves } from "../../geometry.js";
 import { roomRing } from "../../geometry/room-ring.js";
-import {
-  drawnView,
-  type RDim,
-  type RDoor,
-  type ResolvedElement,
-  type ResolvedPlan,
-  type RFurniture,
-  type ROutdoor,
-  type RRoom,
-  type RSection,
-} from "../../ir.js";
+import type { RDim, RDoor, ResolvedElement, ResolvedPlan, RFurniture, ROutdoor, RRoom, RSection } from "../../ir.js";
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
-import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
-import { meteredScene, type SharedScene } from "../../scene-memo.js";
+import type { DrawnAutoDims } from "../../scene-build.js";
+import { autoDimensions, drawnAutoDims, drawnLeaders } from "../../scene-drawn.js";
+import type { SharedScene } from "../../scene-memo.js";
+import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
+import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
+import { titleRowFits, titleValueFits, titleValueWidth } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -207,7 +204,7 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
+import { EM_PER_CHAR, fitEnd } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { GridIndex } from "../../geometry/grid-index.js";
@@ -372,10 +369,54 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   return out;
 }
 
+/** Each room's label as an overprint names it: the first name drawn for it, else its first text.
+ *
+ *  @internal Exported for the test that holds it against a scan of the labels. */
+export function labelTexts(
+  labels: readonly { room: RRoom; prim: { value: string }; isName: boolean }[],
+): Map<RRoom, string> {
+  const out = new Map<RRoom, string>();
+  for (const l of labels) if (l.isName && !out.has(l.room)) out.set(l.room, l.prim.value);
+  for (const l of labels) if (!out.has(l.room)) out.set(l.room, l.prim.value);
+  return out;
+}
+
+/**
+ * The first of `rooms` whose floor holds a point, or `undefined`. Counted: one unit per room a lookup may
+ * read, and one per vertex of a floor whose box holds the point, each before it is read. A lookup that would
+ * pass `cap`, over all the lookups made, answers `undefined`.
+ *
+ * @internal Exported for the test that holds it against a scan of the rooms.
+ */
+export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): (p: Point) => RRoom | undefined {
+  let boxes: Box[] | undefined;
+  let work = 0;
+  return (p) => {
+    work += rooms.length;
+    if (work > cap) return undefined;
+    boxes ??= rooms.map((r) => {
+      const box = emptyBox();
+      for (const v of roomRing(r)) grow(box, v);
+      return box;
+    });
+    for (let i = 0; i < rooms.length; i++) {
+      const box = boxes[i]!;
+      // A box only narrows the floors read, so it stands clear of the floor test's own slack.
+      if (p.x < box.minX - 1 || p.x > box.maxX + 1 || p.y < box.minY - 1 || p.y > box.maxY + 1) continue;
+      const room = rooms[i]!;
+      work += room.poly?.length ?? 4;
+      if (work > cap) return undefined;
+      if (pointInRoomBox(p, roomBox(room))) return room;
+    }
+    return undefined;
+  };
+}
+
 export const annotationOverlap: LintRule = {
   name: "annotation-overlap",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_ANNOTATION_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -667,13 +708,25 @@ export const annotationOverlap: LintRule = {
       e.parts.set(under, found);
     };
     /** A room's label as an overprint names it: its name as drawn, or its area figure when it has none. */
-    const labelText = (room: RRoom): string =>
-      (labels.find((l) => l.room === room && l.isName) ?? labels.find((l) => l.room === room))!.prim.value;
+    const textOf = labelTexts(labels);
+    const labelText = (room: RRoom): string => textOf.get(room)!;
+    /** A door's words, once a door however many labels stand in its swing: they read every room of the storey.
+     *  Paid for already: every room prints a figure and every door has a swing, so doors × rooms is within the
+     *  (label, swing) pairs counted first. */
+    const doorWords = new Map<RDoor, string>();
+    const doorName = (d: RDoor): string => {
+      let words = doorWords.get(d);
+      if (words === undefined) {
+        words = openingName(ctx, d);
+        doorWords.set(d, words);
+      }
+      return words;
+    };
     for (const l of labels) {
       for (const s of syms) {
         if (!over(l.symbol, s.shapes, s.box)) continue;
         const e = hitOn(l);
-        if (!e.hits.includes(s.el)) e.hits.push(s.el);
+        if (!e.parts.has(s.el)) e.hits.push(s.el);
         mark(e, s.el, l);
         // The piece's own label, read only now that the text is over the piece.
         for (const fl of pieceLabels.get(s.el.id) ?? []) {
@@ -694,6 +747,8 @@ export const annotationOverlap: LintRule = {
     // its floor is `W_ROOM_LABEL_OUTSIDE`'s report, whatever it landed on.
     const fabric: { l: (typeof labels)[number]; doors: RDoor[]; wall: boolean; outside: boolean }[] = [];
     for (const l of labels) {
+      // Past the count nothing measured here is reported, so nothing more is measured.
+      if (fabricWork > MAX_ANNOTATION_WORK) break;
       if (l.room.labelAt && !pointInRoomFloor(l.room.labelAt, l.room)) continue;
       const doors = swings.filter((s) => overSwing(l.ink, s)).map((s) => s.door);
       const wall = overWall(l.ink);
@@ -704,11 +759,13 @@ export const annotationOverlap: LintRule = {
     else
       for (const f of fabric) {
         const e = hitOn(f.l);
-        for (const d of f.doors) if (!e.doors.includes(d)) e.doors.push(d);
+        for (const d of f.doors) {
+          if (!e.parts.has(d)) e.doors.push(d);
+          mark(e, d, f.l);
+        }
         e.wall ||= f.wall;
         e.outside ||= f.outside;
         if (f.l.isName) e.nameTight ||= f.wall || f.outside;
-        for (const d of f.doors) mark(e, d, f.l);
         if (f.wall) mark(e, "wall", f.l);
         if (f.outside) mark(e, "floor-edge", f.l);
       }
@@ -803,7 +860,7 @@ export const annotationOverlap: LintRule = {
       const things = listOf([
         ...e.hits.map(symbolWord),
         ...(e.wall ? ["a wall"] : []),
-        ...e.doors.map((d) => `the swing of ${openingName(ctx, d)}`),
+        ...e.doors.map((d) => `the swing of ${doorName(d)}`),
         ...e.leaders.map((r) => `the leader of ${ctx.nameOf(r)}`),
       ]);
       const printed = things === "" ? "" : `${both ? "are" : "is"} printed over ${things}`;
@@ -863,9 +920,10 @@ export const annotationOverlap: LintRule = {
     }
 
     const setting = `\`dims auto ${ir.autoDims ?? "all"}\``;
+    const roomAt = roomFinder(rooms);
     for (const nb of perNumber) {
       const kind = callOutKind(nb.dm);
-      const floor = rooms.find((r) => pointInRoomBox(nb.at, roomBox(r)));
+      const floor = roomAt(nb.at);
       // Where the pieces under it are: the room the number stands in, said only of pieces. A label
       // names its own room (its name, or "of" the room), and a figure beside a wall can stand in the
       // room next to the label it covers (AL6). After the whole list when every label under it is
@@ -1086,7 +1144,9 @@ export const annotationOverlap: LintRule = {
  * shrink a value, so a value whose estimated width exceeds the row between the two side pads
  * starts left of its own caption (which sits at the left pad) and prints over it, and past the
  * frame when it exceeds the row less one pad. Both widths scale with the drawing, so the test is
- * a character count and holds on every sheet and at every scale.
+ * a character count and holds on every sheet and at every scale. A CJK character counts at the whole
+ * em it draws ({@link titleValueWidth}), so the row holds fewer of them; from 17 to 25 the row is
+ * stacked ({@link titleRowStacks}) and the value runs past its edge, not over its caption.
  *
  * Deliberately the value against the ROW, not the value plus its caption: the shared estimate is
  * generous for mixed-case text (0.62 em per character against about 0.5 em for the bundled face),
@@ -1105,6 +1165,7 @@ export const titleOverflow: LintRule = {
   name: "title-overflow",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_TITLE_OVERFLOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1115,25 +1176,32 @@ export const titleOverflow: LintRule = {
     // Ratios only: every length below is a multiple of the reference dimension, so 1 serves.
     const { w, fs, pad } = titleBlockMetrics(1);
     const room = w - 2 * pad;
-    const holds = Math.floor(room / (fs * EM_PER_CHAR));
     const out: Diagnostic[] = [];
     /** The rows, by English caption, whose value is already reported. */
     const overflowing = new Set<string>();
-    if (title)
-      for (const row of titleRows({ ...title }, undefined)) {
+    if (title) {
+      const drawn = titleRows(title, undefined, undefined, sheetText(block?.entries));
+      for (const [i, row] of titleRows(title, undefined).entries()) {
         if (titleValueFits(row.v)) continue;
-        const outside = textWidth(row.v, fs) > w - pad;
+        const outside = titleValueWidth(row.v, fs) > w - pad;
+        // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
+        const holds = fitEnd(row.v, 0, room / (fs * EM_PER_CHAR));
         overflowing.add(row.k);
         out.push({
           severity: "warning",
           code: "W_TITLE_OVERFLOW",
           ...ctx.at(title),
-          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}.`,
+          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
+            titleRowStacks(drawn[i]!, row.k, true)
+              ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
+              : `prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}`
+          }.`,
           hints: [
             `Shorten "${row.v}" to ${holds} characters or fewer — the title block neither wraps nor shrinks a value — and move the rest to a \`notes "…"\` line.`,
           ],
         });
       }
+    }
     if (!block) return out;
     const { level, levelName, scale } = ctx.ir;
     const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
@@ -1174,6 +1242,7 @@ export const thicknessUnplaced: LintRule = {
   name: "thickness-unplaced",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_DIM_THICKNESS_UNPLACED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1188,8 +1257,7 @@ export const thicknessUnplaced: LintRule = {
     const setting = `\`dims auto ${ir.autoDims}\``;
     const out: Diagnostic[] = [];
     for (const u of drawn.layout.unplaced) {
-      // The wall as the sheet draws it: a `status demolish` wall is drawn (dashed) and can carry the figure.
-      const wall = drawnView(ir).walls.find((w) => w.id === u.run.wallId);
+      const wall = ir.walls.find((w) => w.id === u.run.wallId);
       // Never skipped: the run is one of the drawn walls, so it is found; were it not, the report stands without a span.
       const value = wording.plain(wording.mm(u.thickness));
       const where = wallNamed(ctx, u.run);
@@ -1343,6 +1411,7 @@ export const scaleWithoutPaper: LintRule = {
   name: "scale-without-paper",
   family: "annotation",
   layer: "drafting",
+  category: "style",
   stage: "drafting",
   codes: ["W_SCALE_WITHOUT_PAPER"],
   check({ ir, building, at }) {

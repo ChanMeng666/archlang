@@ -5,6 +5,7 @@ import type { Span } from "../diagnostics.js";
 import { heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { ARC_DIRS } from "../ast.js";
 import { evaluateIn } from "../evaluator.js";
+import { ownStatement } from "../fix-producers.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import { failExpected, failNear, idAfterKind, parseIdWithSpan } from "../clause-order.js";
 import type { SceneNode } from "../scene.js";
@@ -27,7 +28,9 @@ import {
   TOKEN_TEXT,
   WALL_STATUSES,
   type WallStatus,
+  LOAD_BEARING,
 } from "../grammar/tokens.js";
+import { pushAll } from "../many.js";
 
 export const wall: ElementDef = {
   kind: "wall",
@@ -45,6 +48,9 @@ export const wall: ElementDef = {
     const thicknessStart = ctx.peek().start;
     const thickness = ctx.parseExpr();
     const thicknessSpan = ctx.spanFrom(thicknessStart);
+    // `load_bearing` (RM9.63): a bare annotation word, once, between the head clauses.
+    const mark = loadBearingReader(ctx);
+    mark.read();
     let material: string | undefined;
     let materialScale: ReturnType<ParseCtx["parseExpr"]> | undefined;
     let materialAngle: ReturnType<ParseCtx["parseExpr"]> | undefined;
@@ -66,6 +72,7 @@ export const wall: ElementDef = {
     // the LAST head clause, immediately before the body, so the wall line reads
     // thickness → material → height → points, and it draws nothing at all: a floor plan is
     // a horizontal cut. Absent, the wall inherits its storey's height.
+    mark.read();
     let height: ReturnType<ParseCtx["parseExpr"]> | undefined;
     let heightSpan: Span | undefined;
     if (ctx.isKeyword("height")) {
@@ -73,11 +80,15 @@ export const wall: ElementDef = {
       height = ctx.parseExpr();
       heightSpan = { start: hk.start, end: ctx.peek(-1).end };
     }
+    mark.read();
     // `status existing|demolish|new` (preview-and-remodel B3a), after `height` and before the
     // body: a fact about the wall; `toScene` draws a `demolish` wall dashed (B3b).
     const status = parseWallStatus(ctx);
+    mark.read();
     // `retaining left|right` (BW15.4), after `status`: an annotation of where earth lies.
     const retaining = parseRetaining(ctx);
+    mark.read();
+    const loadBearing = mark.written();
     // The pairwise forms (ADR 0028 §4) stand where the point list would: the wall's points
     // are derived from the rooms at resolve.
     if (ctx.isKeyword("between") || ctx.isKeyword("around")) {
@@ -103,12 +114,14 @@ export const wall: ElementDef = {
         ...(height !== undefined ? { height } : {}),
         ...(heightSpan !== undefined ? { heightSpan } : {}),
         ...(status !== undefined ? { status } : {}),
+        ...(loadBearing ? { loadBearing } : {}),
         points: [],
         closed: false,
         relation: parseRelation(ctx),
         line: kw.line,
       };
     }
+    misspeltLoadBearing(ctx);
     ctx.eat("lcurly");
     const points: ExprPoint[] = [];
     // Segment-indexed curve clauses: `arcs[k]` is the edge from points[k] to points[k+1].
@@ -155,6 +168,7 @@ export const wall: ElementDef = {
       ...(height !== undefined ? { height } : {}),
       ...(heightSpan !== undefined ? { heightSpan } : {}),
       ...(status !== undefined ? { status } : {}),
+      ...(loadBearing ? { loadBearing } : {}),
       ...(retaining !== undefined ? { retaining } : {}),
       points,
       ...(arcs.some((a) => a !== undefined) ? { arcs } : {}),
@@ -235,7 +249,9 @@ export const wall: ElementDef = {
     // height shares no axis with them.
     const height = n.height !== undefined ? evaluateIn(ctx, n.height) : ctx.storeyHeight;
     if (n.height !== undefined && !isDrawableHeight(height)) {
-      ctx.diag(heightRangeDiagnostic(`Wall "${id}"`, "height", height, n.heightSpan ?? n.span));
+      ctx.diag(
+        heightRangeDiagnostic(`Wall "${id}"`, "height", height, n.heightSpan ?? n.span, ownStatement(ctx, [n.height])),
+      );
     }
     // A pairwise form's points come from the rooms, once the thickness is known (a shared
     // run shorter than the wall is thick is refused). Refused, the wall has no points.
@@ -259,6 +275,7 @@ export const wall: ElementDef = {
       ...(n.status !== undefined ? { status: n.status } : {}),
       // An annotation (BW15.4): echoed by `describe()` and drawn as the soil band (BW15.5), read by nothing else.
       ...(n.retaining !== undefined ? { retaining: n.retaining.side } : {}),
+      ...(n.loadBearing ? { loadBearing: true as const } : {}),
       points,
       ...(arcs ? { arcs } : {}),
       closed: related?.closed ?? n.closed,
@@ -302,11 +319,11 @@ export const wall: ElementDef = {
     for (const loop of loops) {
       for (const e of loop) {
         if (e.t === "line") pts.push(e.a, e.b);
-        else pts.push(...arcExtremes(e.arc));
+        else pushAll(pts, arcExtremes(e.arc));
       }
     }
     // A `retaining` wall's soil band (BW15.5), out to 1.5 thicknesses off the centreline.
-    for (const b of soilBands(w)) pts.push(...b.extent);
+    for (const b of soilBands(w)) pushAll(pts, b.extent);
     return pts;
   },
 
@@ -336,8 +353,11 @@ export const wall: ElementDef = {
    */
   /** At most 2 primitives (the drawing budget, `MAX_DRAW_UNITS`): a wall shares the plan's one poche pass, so at most its material's fill and the face line;
    *  a `retaining` wall adds each soil band it draws, two and a unit per point of its fill ring (BW15.5),
-   *  a demolished one none. */
-  drawCost: (resolved) => 2 + soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0),
+   *  a demolished one none; a `load_bearing` wall adds its core band's two nodes (RM9.63, `coreBandNodes`). */
+  drawCost: (resolved) =>
+    2 +
+    soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0) +
+    ((resolved as RWall).loadBearing ? 2 : 0),
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const w = resolved as RWall;
@@ -407,6 +427,8 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
       // The fix also rewrites the end point as printed (`fmt3`), so the minimum is solved
       // for THAT chord — the one the resolver will see after the fix — not the authored one
       // (an expression end point can carry more than 3 decimals).
+      const chord = [n.points[k]!, n.points[k + 1]!];
+      const own = ownStatement(ctx, [spec.radius, ...chord.flatMap((p) => [p.x, p.y])]);
       const half = minArcRadius(a, b);
       const bFixed = ctx.snapPt({ x: Number(fmt3(b.x)), y: Number(fmt3(b.y)) });
       const printed = (v: number): number => {
@@ -423,7 +445,7 @@ function resolveArcs(n: WallNode, id: string, points: Point[], ctx: ResolveCtx):
         code: "E_ARC_RADIUS",
         span: spec.span ?? n.span,
         hints: [`The radius must be at least half the chord: ${fmt3(min)}.`],
-        ...(spec.span && min > 0
+        ...(spec.span && min > 0 && own
           ? {
               fixes: [
                 {
@@ -519,6 +541,55 @@ function parseRetaining(ctx: ParseCtx): { side: RetainingSide; span: Span } | un
     span: { start: kw.start, end: (wrong ?? kw).end },
   });
   return undefined;
+}
+
+/**
+ * `load_bearing` (RM9.63) between a wall's head clauses: `read` takes the word wherever it
+ * stands, and a second one is `E_DUP_CLAUSE`, reported and read past. The word was a parse error at
+ * each of these places before (a wall's head ends at `{`, `between` or `around`), so no plan that
+ * parsed reads differently. An annotation only: nothing is checked or inferred from it.
+ */
+function loadBearingReader(ctx: ParseCtx): { read(): void; written(): true | undefined } {
+  let first: Span | undefined;
+  return {
+    read() {
+      while (ctx.isKeyword(LOAD_BEARING)) {
+        const t = ctx.next();
+        const span = { start: t.start, end: t.end };
+        if (!first) first = span;
+        else
+          ctx.diag({
+            severity: "error",
+            code: "E_DUP_CLAUSE",
+            message: `\`${LOAD_BEARING}\` is written twice on this wall`,
+            span,
+            relatedSpans: [{ span: first, message: "first written here" }],
+            hints: ["delete one of the two"],
+          });
+      }
+    },
+    written: () => (first ? true : undefined),
+  };
+}
+
+/**
+ * Where a wall's body should start and a word stands instead. `load-bearing` and `load bearing`
+ * (three tokens and two) are a parse error that names the one spelling; any other word is the
+ * body's own error (`Expected lcurly …`, as before), now with a did-you-mean and its fix when the
+ * word is a slip from `load_bearing` (`loadbearing`, `load_bearin`). A word that is no slip
+ * (`shear`, `fire-rated`) gets neither: a wall takes no other tag.
+ */
+function misspeltLoadBearing(ctx: ParseCtx): void {
+  const t = ctx.peek();
+  if (t.type !== "ident") return;
+  if (t.value.toLowerCase() === "load") {
+    const dash = ctx.peek(1).type === "minus";
+    const b = ctx.peek(dash ? 2 : 1);
+    if (b.type === "ident" && b.value.toLowerCase() === "bearing") {
+      ctx.failAt(`Write \`${LOAD_BEARING}\`, with an underscore`, { start: t.start, end: b.end });
+    }
+  }
+  failExpected(ctx, `Expected lcurly but found ${describe(ctx)}`, [TOKEN_TEXT.lcurly], { t, near: [LOAD_BEARING] });
 }
 
 /** `between <A> and <B>` or `around [<A> <B> …]` (at least one room), from the keyword. */

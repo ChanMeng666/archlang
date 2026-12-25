@@ -1,14 +1,18 @@
 /**
- * **A stair, lift or escalator belongs to the room whose FLOOR holds its footprint centre.**
+ * **A stair, lift or escalator belongs to a room only where that room's FLOOR is, never its bounding box.**
  *
  * `roomOfVertical` (what `describe().verticals[].room` and the shaft graph's per-storey
- * `stops[].room` report) used to test the centre against each room's RECTANGLE — its
- * bounding box — which for a concave `polygon` room includes the notch. A stair standing in
+ * `stops[].room` report) used to test its point against each room's RECTANGLE, its
+ * bounding box, which for a concave `polygon` room includes the notch. A stair standing in
  * the notch of an L, on nobody's floor, was reported as inside the L. It now asks the
- * room's shape (`pointInPolygon` on the ring, else `pointInRect` — the containment
+ * room's shape (`pointInPolygon` on the ring, else `pointInRect`: the containment
  * `pointInRoomBox` computes, spelled out to keep `vertical.ts` off the analyze import
  * cycle); a rectangle is its own shape, so a rectangular plan answers exactly as before,
  * closed bounds included.
+ *
+ * Which point: a lift's or an escalator's footprint centre; a stair's, the floor beyond the edge it
+ * is stepped onto, then its own side of that edge, then its centre (RM9.567,
+ * `test/stair-room-at-edge.test.ts`). Every stair here has all three on one floor, or on none.
  */
 
 import { describe as suite, expect, it } from "vitest";

@@ -8,8 +8,9 @@
  * outside Windows-1252 survive; pdfkit's standard-14 Helvetica fallback
  * (`/Encoding /WinAnsiEncoding`) silently dropped or remapped them.
  * `pdfkit` is an OPTIONAL dependency, lazy-`import()`ed so the zero-dep core never
- * hard-requires it; a clear error is thrown if it is absent. Async + Node-oriented
- * — NOT part of `compile()`. Build a Scene with `toScene(ir)` or `compile().scene`. The latter
+ * hard-requires it; a clear error is thrown if it is absent. Async, NOT part of `compile()`. In
+ * Node it imports pdfkit and reads the font from disk; a browser passes both in (`PdfOptions.host`)
+ * and this module then touches no Node API. Build a Scene with `toScene(ir)` or `compile().scene`. The latter
  * is the guarded route: `compile()` refuses a drawing past the drawing budget
  * (`E_DRAWING_LIMIT`) before building the Scene, and `toScene()` on a resolved IR does not.
  *
@@ -66,10 +67,10 @@ import { northBearingDeg } from "../algebra/d4.js";
 import { BUNDLED_FONT_FAMILY, bundledFontPath, glyphDiagnostics, planFonts } from "../backends/font.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { tintUnderPattern } from "../sheet-tables.js";
-import { isGroundSurfacePattern } from "../elements/outdoor.js";
+import { isGroundSurfacePattern } from "./ground-pattern.js";
 import { hatchId, hatchPattern, type HatchSpec } from "../hatches.js";
 import { fmt2, fmt4 } from "../num-format.js";
-import { dashPattern, knockoutMasks } from "../backends/svg.js";
+import { effDash, knockoutMasks } from "../backends/svg.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 
@@ -77,6 +78,9 @@ import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 
 /** PostScript points per millimetre (72 dpi ÷ 25.4 mm/in) — the true-page-size factor. */
 const PT_PER_MM = 72 / 25.4;
+
+/** The longest side of a PDF page, in points (200 inches): ISO 32000-1 Annex C, and Acrobat's own limit. */
+const MAX_PAGE_PT = 14_400;
 
 /**
  * The fixed `Info /CreationDate` every ArchLang PDF carries, in epoch milliseconds —
@@ -91,8 +95,11 @@ const PT_PER_MM = 72 / 25.4;
  */
 const PDF_EPOCH_MS = 0;
 
+/** A paint with the dash the node is drawn with (`effDash`: any even number of lengths, where a paint's own is a pair). */
+type DashedPaint = Omit<Paint, "dash"> & { dash?: readonly number[] };
+
 /** Resolve a Paint fill to a concrete PDF colour, or null for no fill. */
-function fillColor(paint: Paint, theme: Theme): string | null {
+function fillColor(paint: DashedPaint, theme: Theme): string | null {
   const f = paint.fill;
   if (!f || f === "none") return null;
   // SVG hatch pattern refs have no PDF equivalent → fill with the poché base.
@@ -122,23 +129,27 @@ function loopsPath(loops: PathLoop[]): string {
     .join(" ");
 }
 
-/** Apply fill/stroke/width/dash to the path currently built on `doc`; `dash` in place of the paint's
- *  own pair when a caller follows a named line type (the headroom lines, {@link drawLast}). */
-function applyPaint(doc: any, paint: Paint, theme: Theme, dash: readonly number[] | undefined = paint.dash): void {
+const strokeColor = (paint: DashedPaint): string | null =>
+  paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+
+/** Apply fill/stroke/width/dash to the path currently built on `doc`. */
+function applyPaint(doc: any, paint: DashedPaint, theme: Theme): void {
   const fill = fillColor(paint, theme);
-  const stroke = paint.stroke && paint.stroke !== "none" ? paint.stroke : null;
+  const stroke = strokeColor(paint);
+  const dash = paint.dash;
   if (paint.width !== undefined) doc.lineWidth(paint.width);
   doc.lineJoin(paint.linejoin ?? "miter");
   // PDF's own default mitre limit is 10, SVG's is 4 — so without this an acute wall
   // joint grew a spike in the PDF that the SVG never had.
   if (paint.miterLimit !== undefined) doc.miterLimit(paint.miterLimit);
   doc.lineCap(paint.linecap === "square" ? "square" : "butt");
-  if (dash) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
+  // Solid where a length prints as 0, as the SVG's `0 0` is (`theme { lineWeight 0 }`): pdfkit refuses one.
+  if (dash?.every((d) => d >= 0.005)) doc.dash(dash.length > 2 ? [...dash] : dash[0], { space: dash[1] });
   else doc.undash();
   if (fill && stroke) doc.fillAndStroke(fill, stroke);
   else if (fill) doc.fill(fill);
   else if (stroke) doc.stroke(stroke);
-  else doc.stroke();
+  else doc.addContent("n"); // end the path unpainted: `stroke()` would draw it in the last pen
 }
 
 // ---------------------------------------------------------------------------
@@ -417,8 +428,8 @@ function knockouts(scene: Scene): Map<SceneNode, string[]> {
  * `hatches` do not carry (a hand-built Scene), for markup the reader refuses and for an ink pdfkit
  * cannot write; that hatch then keeps its flat stand-in.
  */
-function drawPatterned(doc: any, node: SceneNode, theme: Theme, pats: PatternCtx): boolean {
-  const { prim, paint } = node;
+function drawPatterned(doc: any, node: SceneNode, paint: DashedPaint, theme: Theme, pats: PatternCtx): boolean {
+  const { prim } = node;
   if (prim.t !== "hatch") return false;
   const fill = paint.fill ?? "";
   const id = fill.startsWith("url(#") && fill.endsWith(")") ? fill.slice(5, -1) : "";
@@ -518,6 +529,21 @@ export interface PdfOptions {
    * succeeds either way; those characters come out as empty boxes.
    */
   onDiagnostic?: (d: Diagnostic) => void;
+  /**
+   * What a host with no Node supplies in place of what {@link toPdf} loads for itself: pdfkit's
+   * document class (its browser build) and the bytes of the bundled face
+   * (`assets/fonts/Roboto-Regular.ttf`). The drawing is the same one. The optional CJK face is a
+   * file on disk, so here a character Roboto lacks is reported and drawn as an empty box.
+   */
+  host?: PdfHost;
+}
+
+/** See {@link PdfOptions.host}. */
+export interface PdfHost {
+  /** `pdfkit`'s default export. */
+  PDFDocument: unknown;
+  /** The bundled face, whole. */
+  font: Uint8Array;
 }
 
 /** Draw text honouring the primitive's anchor/baseline/rotation (selectable). */
@@ -557,11 +583,18 @@ function drawText(
   }
 }
 
-function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: PatternCtx | null): void {
-  const { prim, paint } = node;
+function drawNode(doc: any, node: SceneNode, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
+  const { theme } = scene;
+  const { prim } = node;
+  // An opening's cover is there to be read, not seen: neither filled nor stroked, it draws nothing.
+  if (prim.t !== "text" && fillColor(node.paint, theme) === null && strokeColor(node.paint) === null) return;
+  // Dashed as the SVG is: by the named line type (a demolished wall, an axis), else the paint's own pair.
+  const paint: DashedPaint = { ...node.paint, dash: effDash(node, scene.sizes) };
   switch (prim.t) {
     case "polygon":
-      doc.polygon(...prim.pts.map((p) => [p.x, p.y]));
+      // pdfkit's own `polygon`, which takes every point as an argument, written out: a ring may have any length.
+      for (const [i, p] of prim.pts.entries()) i === 0 ? doc.moveTo(p.x, p.y) : doc.lineTo(p.x, p.y);
+      doc.closePath();
       applyPaint(doc, paint, theme);
       break;
     case "line":
@@ -584,7 +617,7 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
         prim.t === "hatch" &&
         paint.fill?.startsWith("url(") === true &&
         (node.layer === "floor" || node.layer === "annotations") &&
-        drawPatterned(doc, node, theme, pats)
+        drawPatterned(doc, node, paint, theme, pats)
       )
         break;
       // The stand-ins: the walls' poché, and any pattern `drawPatterned` declined. A pattern
@@ -644,11 +677,14 @@ function drawNode(doc: any, node: SceneNode, theme: Theme, ctx: TextCtx, pats: P
 
 /** Convert a {@link Scene} to a vector PDF (Uint8Array). Requires optional `pdfkit`. */
 export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8Array> {
-  let PDFDocument: any;
-  try {
-    PDFDocument = (await import(/* webpackIgnore: true */ /* @vite-ignore */ "pdfkit" as string)).default;
-  } catch {
-    throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
+  const host = opts.host;
+  let PDFDocument: any = host?.PDFDocument;
+  if (!host) {
+    try {
+      PDFDocument = (await import(/* webpackIgnore: true */ /* @vite-ignore */ "pdfkit" as string)).default;
+    } catch {
+      throw new Error("PDF export needs the optional dependency 'pdfkit'. Install it: npm install pdfkit");
+    }
   }
 
   const { theme, sizes, bounds: b } = scene;
@@ -676,12 +712,13 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // Page size + the plan→page mapping.
   //
   //  • No sheet (the historical path): 1 mm is treated as 1 pt, so the page is the
-  //    drawing's own padded extent. Unchanged.
+  //    drawing's own padded extent, shrunk whole only where a side would pass the
+  //    longest page PDF readers open (`MAX_PAGE_PT`).
   //  • With a sheet: the page is the TRUE paper size in PostScript points and user
   //    space is scaled by (pt/mm ÷ denominator), so the drawing prints at exactly its
   //    declared scale — a 1:200 A1 sheet measures 841 × 594 mm in the PDF. Stroke
   //    widths and font sizes ride the CTM, so they land at their sheet-mm values.
-  const k = page && scene.sheet ? PT_PER_MM / scene.sheet.denom : 1;
+  const k = page && scene.sheet ? PT_PER_MM / scene.sheet.denom : Math.min(1, MAX_PAGE_PT / Math.max(W, H));
   // `info.CreationDate` is the ONLY variable input pdfkit has (see the header): it
   // defaults to `new Date()` and the trailer `/ID` is an MD5 over the info dict, so
   // pinning it to the sentinel epoch makes the whole file a pure function of the Scene.
@@ -690,6 +727,8 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
     size: [W * k, H * k],
     margin: 0,
     info: { CreationDate: new Date(PDF_EPOCH_MS) },
+    // pdfkit's browser build carries no standard face to start on; the bundled one is selected below.
+    ...(host ? { font: null } : {}),
   });
 
   // Embed the bundled Unicode font and select it for the whole page, exactly as the
@@ -699,14 +738,14 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // dropped or remapped. The face ships with the package (repo `assets/fonts`, copied
   // to `dist/assets`), so a missing file is a broken install: throw rather than fall
   // back to the lossy face that caused the bug.
-  doc.registerFont(BUNDLED_FONT_FAMILY, await bundledFontPath());
+  doc.registerFont(BUNDLED_FONT_FAMILY, host ? host.font : await bundledFontPath());
   doc.font(BUNDLED_FONT_FAMILY);
 
   // Roboto has no CJK glyphs. Plan the faces from the exact strings this
   // render will draw: the optional CJK face is resolved, registered and embedded ONLY when
   // some string needs it, so every other PDF is byte-identical to the single-font one.
   // Whatever no face can draw is reported, never silently lost.
-  const fonts = await planFonts(collectTexts(scene));
+  const fonts = await planFonts(collectTexts(scene), host?.font);
   for (const d of glyphDiagnostics(fonts.missing, "PDF")) opts.onDiagnostic?.(d);
   let ctx = ROBOTO_ONLY;
   if (fonts.cjk) {
@@ -731,7 +770,7 @@ export async function toPdf(scene: Scene, opts: PdfOptions = {}): Promise<Uint8A
   // Element/wall primitives, bucketed by layer (deterministic draw order).
   const pats = patternCtx(scene, k);
   for (const pass of RENDER_PASSES) {
-    for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, theme, ctx, pats);
+    for (const node of scene.nodes) if (node.layer === pass && !isLast(node)) drawNode(doc, node, scene, ctx, pats);
   }
 
   drawChrome(doc, scene, ctx);
@@ -763,7 +802,7 @@ function collectTexts(scene: Scene): string[] {
   // No pattern context: a pattern draws no text, so the dry run takes the stand-ins.
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes)
-      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene.theme, ctx, null);
+      if (node.layer === pass && !isLast(node)) drawNode(recorder, node, scene, ctx, null);
   }
   drawChrome(recorder, scene, ctx);
   drawLast(recorder, scene, ctx, null);
@@ -780,18 +819,11 @@ const isLast = (node: SceneNode): boolean =>
 /**
  * The headroom lines and their labels, after everything else on the page (RM-D241), so turning them
  * on changes no operator drawn before them and their glyphs join the font subset after every other.
- * A line is dashed by its named line type, the pattern the SVG draws it with (a 1.00 m line's
- * `center` has four lengths, which a paint's dash pair cannot carry).
  */
 function drawLast(doc: any, scene: Scene, ctx: TextCtx, pats: PatternCtx | null): void {
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
-      if (node.layer !== pass || !isLast(node)) continue;
-      const { prim } = node;
-      if (prim.t === "line" && node.lineType) {
-        doc.moveTo(prim.a.x, prim.a.y).lineTo(prim.b.x, prim.b.y);
-        applyPaint(doc, node.paint, scene.theme, dashPattern(node.lineType, scene.sizes));
-      } else drawNode(doc, node, scene.theme, ctx, pats);
+      if (node.layer === pass && isLast(node)) drawNode(doc, node, scene, ctx, pats);
     }
   }
 }

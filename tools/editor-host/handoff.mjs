@@ -11,7 +11,7 @@ import { candidate, check, request, startingPlan } from "./shared-wall.mjs";
 
 const FORMAT = "editor-host-handoff/1";
 const MAX_TRIES = 23;
-const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // What neither process looks at. A package that claims less is refused.
 export const UNCHECKED = Object.freeze([
@@ -276,8 +276,16 @@ export function handTo(text, sent, permit, { execArgv = [] } = {}) {
     encoding: "utf8",
     timeout: 60_000,
   });
-  if (child.status === 0) return JSON.parse(child.stdout);
-  const found = child.error?.code ?? child.signal ?? `exit ${child.status}`;
+  let found = child.error?.code ?? child.signal ?? `exit ${child.status}`;
+  if (child.status === 0) {
+    try {
+      const row = JSON.parse(child.stdout);
+      if (typeof row?.answer === "string") return row;
+    } catch {
+      // Nothing, or not JSON: answered below.
+    }
+    found = child.stdout.trim() ? "unreadable output" : "no output";
+  }
   return { answer: "unknown", reason: { code: "no-answer", found, stderr: child.stderr || "" }, mayWrite: false };
 }
 

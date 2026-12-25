@@ -11,6 +11,8 @@ import { wallCorners } from "../src/geometry/corners.js";
 import { wallEndFaces } from "../src/geometry/free-ends.js";
 import { compile, describe as describePlan, joinWallSet, lint, resolvePlan, toDxf } from "../src/index.js";
 import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { drawnView } from "../src/ir/sheet.js";
+import { wallEndsOf } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
 
 type Pt = readonly [number, number];
@@ -279,21 +281,21 @@ describe("the checks on gaps report what they did", () => {
       .filter((d) => d.code === "W_WALL_END_SHORT")
       .map((d) => d.message);
 
-  it("a slit past a free end is reported at its drawn width, thick walls included", () => {
+  it("a slit past a free end is measured from where its cap stood, thick walls included (RM-D430)", () => {
     // The face of b stands at x - 50: 110 mm past the end, 60 mm past where the cap stood.
-    expect(short(facing(4160))).toEqual([expect.stringContaining("ends 110 mm short")]);
-    // Half of 400 mm either way: 230 mm drawn, 30 mm past the cap.
-    expect(short(facing(4430, 400))).toEqual([expect.stringContaining("ends 230 mm short")]);
+    expect(short(facing(4160))).toEqual([expect.stringContaining("ends 60 mm short")]);
+    // Half of 400 mm either way: 230 mm past the end, 30 mm past the cap.
+    expect(short(facing(4430, 400))).toEqual([expect.stringContaining("ends 30 mm short")]);
     // Over 100 mm past the cap it is a wall that ends in the open, as before.
     expect(short(facing(4210))).toEqual([]);
     expect(short(facing(4100))).toEqual([]);
   });
 
-  it("two ends facing each other are one slit, measured end to end", () => {
+  it("two ends facing each other are one slit, measured from cap to cap", () => {
     const src = plan(
       "wall id=a exterior thickness 100 { (0,0) (4000,0) }\n  wall id=b exterior thickness 100 { (4130,0) (8000,0) }",
     );
-    expect(short(src)).toEqual([expect.stringContaining("ends 130 mm short")]);
+    expect(short(src)).toEqual([expect.stringContaining("ends 30 mm short")]);
   });
 
   it("a shell closed by its caps keeps its gross area, and an open one its warning", () => {
@@ -304,6 +306,104 @@ describe("the checks on gaps report what they did", () => {
     expect(describePlan(shell(290)).totals.gross_internal_area_m2).toBe(+((5700 * 4700) / 1e6).toFixed(2));
     const open = lint(shell(900)).map((d) => d.code);
     expect(open).toContain("W_EXTERIOR_RING_OPEN");
+  });
+});
+
+describe("an end on an exterior wall of the storey below keeps its cap", () => {
+  /** Storey 1 as given over a shell 6000 x 8000 mm, its long walls the eaves, and what storey 1 has free. */
+  const over = (attic: string, ground = "", status = ""): string => `plan "p" {
+  units mm
+  level 0 {
+    wall id=shell exterior thickness 300${status} { (0,0) (6000,0) (6000,8000) (0,8000) close }
+    ${ground}
+    room id=r at (0,0) size 6000x8000 label "Room"
+  }
+  level 1 {
+    ${attic}
+    room id=a at (0,0) size 6000x8000 label "Attic"
+  }
+}
+`;
+  const freeIn = (src: string): string[] => {
+    const r = resolveAll(parse(src).plan!);
+    expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    return drawnView(r.levels[1]!.ir).walls.map((w) => {
+      const e = wallEndsOf(w);
+      return `${w.id}:${e?.start?.free ? "s" : "-"}${e?.end?.free ? "e" : "-"}`;
+    });
+  };
+  const gable = "wall id=g exterior thickness 300 { (0,0) (6000,0) }";
+
+  it("a gable on the ring below, over its own wall there, is as long as it was", () => {
+    expect(freeIn(over(gable))).toEqual(["g:--"]);
+    const attic = resolveAll(parse(over(gable)).plan!).levels[1]!.ir.walls;
+    const box = loopBBox(wallBand(attic[0]!, new PointInterner())[0]!);
+    expect([box.minX, box.maxX]).toEqual([-150, 6150]);
+  });
+
+  it("whichever end it is written from, inside the plan, oblique, or stopped on the inner face", () => {
+    expect(freeIn(over("wall id=g exterior thickness 300 { (6000,8000) (0,8000) }"))).toEqual(["g:--"]);
+    expect(freeIn(over("wall id=p partition thickness 100 { (0,4000) (6000,4000) }"))).toEqual(["p:--"]);
+    expect(freeIn(over("wall id=p partition thickness 100 { (0,2000) (6000,5000) }"))).toEqual(["p:--"]);
+    expect(freeIn(over("wall id=p partition thickness 100 { (150,4000) (5850,4000) }"))).toEqual(["p:--"]);
+  });
+
+  it("one end on the eaves and one in the open are read each for itself", () => {
+    expect(freeIn(over("wall id=p partition thickness 100 { (0,4000) (3000,4000) }"))).toEqual(["p:-e"]);
+  });
+
+  it("a gable that stops at the knee line, on the gable wall that goes on below", () => {
+    expect(freeIn(over("wall id=g exterior thickness 300 { (1000,0) (5000,0) }"))).toEqual(["g:--"]);
+  });
+
+  it("a partition below closes nothing", () => {
+    const cross = "wall id=c partition thickness 100 { (3000,0) (3000,8000) }";
+    expect(freeIn(over("wall id=p partition thickness 100 { (0,4000) (3000,4000) }", cross))).toEqual(["p:-e"]);
+  });
+
+  it("a gable on a curved eaves wall keeps it too", () => {
+    const apse = "wall id=apse exterior thickness 300 { (6000,2000) arc (6000,6000) radius 2000 cw }";
+    expect(freeIn(over("wall id=p partition thickness 100 { (6500,4000) (8000,4000) }", apse))).toEqual(["p:s-"]);
+  });
+
+  it("a standing gable does not rest on a wall taken down", () => {
+    expect(freeIn(over(gable, "", " status demolish"))).toEqual(["g:se"]);
+    expect(freeIn(over(gable.replace("300 {", "300 status demolish {"), "", " status demolish"))).toEqual(["g:--"]);
+  });
+
+  it("reads only the storey right below, on a sheet as without one", () => {
+    const far = "wall id=g exterior thickness 300 { (0,8000) (6000,8000) }";
+    const three = `${over(far).trimEnd().slice(0, -1)}  level 2 {\n    ${gable}\n    room id=b at (0,0) size 6000x8000 label "Loft"\n  }\n}\n`;
+    const levels = resolveAll(parse(three).plan!).levels;
+    expect(levels.map((l) => l.ir.walls.map((w) => wallEndsOf(w)?.start?.free ?? false))).toEqual([
+      [false],
+      [false],
+      [true],
+    ]);
+    const sheet = over(gable).replace("units mm", "units mm\n  scale 1:100\n  paper A3");
+    expect(freeIn(sheet)).toEqual(["g:--"]);
+  });
+
+  it("follows an edit of the storey below", () => {
+    expect(freeIn(over(gable))).toEqual(["g:--"]);
+    const narrower = over(gable).replace(
+      "{ (0,0) (6000,0) (6000,8000) (0,8000) close }",
+      "{ (1000,0) (6000,0) (6000,8000) (1000,8000) close }",
+    );
+    expect(freeIn(narrower)).toEqual(["g:s-"]);
+    expect(freeIn(over(gable))).toEqual(["g:--"]);
+  });
+
+  it("a large storey below charges its index, a small one nothing", () => {
+    const stubs = (n: number): string =>
+      Array.from(
+        { length: n },
+        (_, i) => `wall id=x${i} exterior thickness 100 { (${20000 + i * 500},0) (${20000 + i * 500},3000) }`,
+      ).join("\n    ");
+    const steps = (n: number, attic: string): number => evaluationSteps(resolveAll(parse(over(attic, stubs(n))).plan!));
+    const joined = "wall id=g exterior thickness 300 { (0,0) (6000,0) (6000,8000) (0,8000) close }";
+    expect(steps(20, gable) - steps(20, joined)).toBeLessThanOrEqual(0);
+    expect(steps(300, gable)).toBeGreaterThan(steps(300, joined));
   });
 });
 

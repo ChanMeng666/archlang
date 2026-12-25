@@ -28,6 +28,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's superseded run. Every other run has a group of its own, so none is
+# cancelled or, while pending, replaced (test/workflow-concurrency.test.ts).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   analyze:
     name: Analyze (${{ matrix.language }})
@@ -51,6 +57,11 @@ jobs:
           # Nothing to compile for analysis: the core is plain TypeScript and the
           # extractor reads the sources directly, so no `npm ci` / build step.
           build-mode: none
+          # Off: every run on `main` saved a TRAP cache of its own (~25 MB, keyed by the commit) and
+          # nothing removed them (1.7 GB by 2026-12-25, card TR14). A PR that restored one extracted
+          # in 105 s (run 51739109299), `main` without one in 120 s (run 51737390628). It changes no
+          # result: a cached file is one the extractor would read again.
+          trap-caching: false
           # DEFAULT query suite on purpose, and nothing excluded: no custom pack,
           # no `paths-ignore` config, no query filters. Tune only in response to a
           # real finding, and say why in the diff.

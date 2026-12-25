@@ -32,11 +32,17 @@
  * namespaced by the element's instance path exactly as `frame.ts`'s `nsId` does) and from
  * the resolved IR (hosts, derived walls). Post-resolve and outside the evaluator: each
  * statement is walked once (memoised), so the work and the output are linear in the AST, the
- * elements (each lists at most the distinct names and ids its own statement holds, plus one
- * host) and the derived walls times their rooms (a ring's row lists its room set once; the
- * set is computed once per statement). The element count is held by `MAX_ELEMENTS`. No step
- * is charged, because no evaluation happens (there is no meter outside a resolution, see
- * `src/expr.ts`).
+ * elements and the derived walls, plus the ids and names listed. Those can repeat: every piece an
+ * authored wall cuts a derived run into lists the same rooms and the same cutting walls (2,498
+ * cuts: 6.2 million ids, card RM9.506), and every element of a loop body the same names. So a list
+ * is worked out once per statement or per run, and each copy a row takes is charged to a step meter
+ * of the fact's own BEFORE it is made, one step per character JSON prints of it (its quotes and
+ * comma included). The storeys of a plan share one `MAX_EVAL_STEPS`. A row whose lists do not fit
+ * in what is left keeps what identifies it, and its `hostWallId` when that still fits (a roof's always,
+ * which the 3D preview reads; card RM9.513), has empty lists and says
+ * `omitted: "budget"`, and so does the storey's fact; a later, shorter row may still fit. Rows are
+ * charged in resolve order, the elements before the derived walls, and the keeps' `constrains`
+ * (`keep-facts.ts`) after every storey's rows. A row's contacts are charged with it.
  *
  * - `contacts` (PS4.5, `./contacts.ts`): on an authored wall and a furniture piece, the
  *   rectangular rooms' edges it lies ON (a straight segment's centreline, a piece's back edge,
@@ -61,18 +67,30 @@
  * in its `params` like any other expression it reads, and nowhere in `on`.
  */
 
+import { noteAnalysisSteps } from "../analysis-steps.js";
 import type { PlanNode, Statement, StripNode, StripRoomChild, WallsFromRoomsNode, WallsPairClause } from "../ast.js";
-import { nonElementKind } from "../elements/facets.js";
-import { BUILTIN_NAMES } from "../builtins.js";
-import { exprChildren, hasStatementRow, statementBodies, statementReads } from "../cursor.js";
+import { hasStatementRow } from "../cursor.js";
+import { statementBodies } from "../cursor-walk.js";
 import type { Span } from "../diagnostics.js";
-import type { Expr } from "../expr.js";
-import type { RFurniture, ResolvedElement, ResolvedPlan, RRoof, RRoom, RWall, RWallsFromRooms } from "../ir.js";
-import { type ElementDef, pluginDefOf } from "../registry.js";
-import { axisRead, splitDatum } from "../room-datums.js";
+
+import { type Expr, tryChargeSteps, withStepMeter } from "../expr.js";
+import type {
+  DerivedWallRow,
+  RFurniture,
+  ResolvedElement,
+  ResolvedPlan,
+  RRoof,
+  RRoom,
+  RWall,
+  RWallsFromRooms,
+} from "../ir.js";
+import { BUILTIN_REGISTRY, type ElementDef, pluginDefOf } from "../registry.js";
 import { isPluginElement } from "../ir/side-tables.js";
+import { clearInputOf } from "../room-clear.js";
 import { type ContactFact, contactIndex } from "./contacts.js";
 import type { KeepFact } from "./keep-facts.js";
+import { type Reads, readsOf, walkExprs } from "./statement-reads.js";
+export { statementReadIds } from "./statement-reads.js";
 
 /** One element's dependencies. */
 export interface DependsEntry {
@@ -91,6 +109,10 @@ export interface DependsEntry {
   /** The room edges an authored wall or a furniture piece lies on (`./contacts.ts`), less the
    *  rooms in `on`, sorted by room then edge; absent when it lies on none. */
   contacts?: ContactFact[];
+  /** Its lists were not made (the fact's step budget is spent): `on`, `params` and `axes` are empty,
+   *  `contacts` is absent, and so may `hostWallId` be (never a roof's); none of them says it depends on
+   *  nothing. */
+  omitted?: "budget";
 }
 
 /** One derived wall's dependencies (`name` as in `derived_walls[]` and `heights.walls[]`). */
@@ -100,6 +122,8 @@ export interface DerivedWallDepends {
   on: string[];
   /** The names its thickness expression reads. */
   params: string[];
+  /** Its lists were not made, as on {@link DependsEntry.omitted}. */
+  omitted?: "budget";
 }
 
 /** An element whose dependencies nothing proves (AF27): one of a plugin's kind (a new kind or
@@ -121,6 +145,9 @@ export interface DependsUnknown {
 
 /** `describe().depends`: present only when requested (`facts: ["depends"]`). */
 export interface DependsFacts {
+  /** Present only when a row below has it: the lists of those rows were not made, because the
+   *  plan's rows ran past the step budget. */
+  omitted?: "budget";
   /** Every element of the storey (but the `walls from rooms` statement itself and those in
    *  `unknown`), by id. */
   elements: DependsEntry[];
@@ -135,15 +162,6 @@ export interface DependsFacts {
   /** The plan's keeps as static facts (`./keep-facts.ts`), present only when it declares one:
    *  every keep on the top-level object, a storey's own on each `levels[]` entry. */
   keeps?: KeepFact[];
-}
-
-/** What one statement reads, in its own frame. */
-interface Reads {
-  names: ReadonlySet<string>;
-  ids: ReadonlySet<string>;
-  axes: ReadonlySet<string>;
-  /** The ids a plugin declared (`ElementReads.ids`), checked against the storey's elements. */
-  declared?: readonly string[];
 }
 
 type ClauseHit = { stmt: WallsFromRoomsNode; pair: WallsPairClause };
@@ -176,6 +194,9 @@ export interface StatementIndex {
   /** Whether elements of `kind` come from a def the core cannot read (`pluginDefOf`): their
    *  resolved shape is the plugin's, never read as the built-in's (AF27). */
   plugin(kind: string): boolean;
+  /** Whether `kind` is the whole plan's, written beside the storeys and resolved on the lowest alone
+   *  (`ElementDef.planLevelOnly`, the `section` mark). */
+  planLevelOnly(kind: string): boolean;
 }
 
 const key = (span: Span, file: string | undefined): string => `${file ?? ""}\u0000${span.start}:${span.end}`;
@@ -203,8 +224,6 @@ function stripRoomsOf(strip: StripNode): Array<[StripRoomChild, StripRoom]> {
     return [room, { shared, own, ...(i > 0 ? { previous: strip.rooms[i - 1]! } : {}) }];
   });
 }
-
-const BUILTINS: ReadonlySet<string> = new Set(BUILTIN_NAMES);
 
 /** Index every statement of the linked plan: its body, its components, their nested scopes.
  *  `plugins` are the compile's (`CompileOptions.plugins`): a statement of a kind one of them
@@ -246,34 +265,8 @@ export function indexStatements(plan: PlanNode, plugins?: readonly ElementDef[])
     },
     readable: (kind) => !pluginOf(kind) && hasStatementRow(kind),
     plugin: (kind) => pluginOf(kind) !== undefined,
+    planLevelOnly: (kind) => (byKind.get(kind) ?? BUILTIN_REGISTRY.byKind.get(kind))?.planLevelOnly !== undefined,
   };
-}
-
-/** The names an expression reads (minus those its own function literals bind), and the rooms
- *  of the datums it reads. */
-function walkExprs(exprs: readonly Expr[], names: Set<string>, ids: Set<string>, axes?: Set<string>): void {
-  /** The names a function literal around the node binds, each with how many literals bind it. */
-  const bound = new Map<string, number>();
-  const go = (e: Expr): void => {
-    if (e.t === "ref") {
-      const axis = axisRead(e.name);
-      const d = e.name.includes(".") ? splitDatum(e.name) : undefined;
-      if (axis !== undefined) axes?.add(axis);
-      else if (d) ids.add(d.room);
-      else if (!bound.has(e.name)) names.add(e.name);
-    } else if (e.t === "call" && !BUILTINS.has(e.callee) && !bound.has(e.callee)) names.add(e.callee);
-    // A function literal's parameters are bound inside it: counted in and out, never copied, so
-    // nested literals cost their own parameters only (RM9.287).
-    const params = e.t === "fnlit" ? e.params : [];
-    for (const p of params) bound.set(p, (bound.get(p) ?? 0) + 1);
-    for (const c of exprChildren(e)) go(c);
-    for (const p of params) {
-      const n = bound.get(p)! - 1;
-      if (n === 0) bound.delete(p);
-      else bound.set(p, n);
-    }
-  };
-  for (const e of exprs) go(e);
 }
 
 /** The bound names expressions read (a `let`, a parameter, a user function), minus built-ins
@@ -282,90 +275,6 @@ export function exprNames(exprs: readonly Expr[]): Set<string> {
   const names = new Set<string>();
   walkExprs(exprs, names, new Set());
   return names;
-}
-
-/** The room of a dotted `<room>.<edge>` written outside an expression. */
-const datumRoom = (name: string | undefined, ids: Set<string>): void => {
-  const d = name !== undefined ? splitDatum(name) : undefined;
-  if (d) ids.add(d.room);
-};
-
-/** What `s` reads: `plugin`'s declared `reads` when its kind has a plugin def, else the core's
- *  own reading; `undefined` when nothing proves it, `null` when it is malformed
- *  (`statementReads`). */
-function readsOf(s: Statement, plugin?: ElementDef): Reads | null | undefined {
-  const r = statementReads(s, plugin);
-  if (!r) return r;
-  const names = new Set<string>();
-  const ids = new Set<string>(r.ids);
-  const axes = new Set<string>();
-  walkExprs(r.exprs, names, ids, axes);
-  if (plugin) return { names, ids, axes, declared: r.ids };
-  switch (s.kind) {
-    case "room":
-      if (s.rel) ids.add(s.rel.ref);
-      break;
-    case "wall":
-      if (s.relation?.kind === "between") ids.add(s.relation.a.id).add(s.relation.b.id);
-      else if (s.relation) for (const r of s.relation.rooms) ids.add(r.id);
-      break;
-    case "door":
-    case "window":
-    case "opening": {
-      datumRoom(s.attach?.wall, ids);
-      for (const pos of [s.attach?.pos, "between" in s ? s.between?.pos : undefined]) {
-        if (pos?.kind === "from" && "datum" in pos.from) datumRoom(pos.from.datum, ids);
-        if (pos?.kind === "axis") axes.add(pos.label);
-      }
-      if ("between" in s && s.between) ids.add(s.between.a.id).add(s.between.b.id);
-      if (s.kind === "door" && s.swingInto !== undefined) ids.add(s.swingInto);
-      if (s.kind === "door" && s.landing) ids.add(s.landing.stair);
-      break;
-    }
-    case "furniture":
-      datumRoom(s.againstEdge?.edge, ids);
-      if (s.against?.segmentSelect?.kind === "containing") datumRoom(s.against.segmentSelect.edge, ids);
-      if (s.facing) ids.add(s.facing.target);
-      // `in <room>` places a room-relative piece, and picks an `against wall` piece's face
-      // when no `side` is written; on an `at (x,y)` piece it only says whose it is.
-      if (s.room !== undefined && (s.place || (s.against && s.against.side === undefined))) ids.add(s.room);
-      break;
-    case "dim":
-      if (s.curve) {
-        ids.add(s.curve.ref);
-        if (s.curve.segmentSelect?.kind === "containing") datumRoom(s.curve.segmentSelect.edge, ids);
-      }
-      break;
-    // These read nothing beyond their expressions.
-    case "column":
-    case "stair":
-    case "elevator":
-    case "escalator":
-    case "roof":
-    case "void":
-    case "outdoor":
-    case "fence":
-    case "walls":
-    case "section":
-    case "route":
-      break;
-    // A roof window reads the roof it names (`roof <id>`); one found by its centre names none.
-    case "roof_window":
-      if (s.roof !== undefined) ids.add(s.roof);
-      break;
-    default:
-      nonElementKind(s.kind);
-  }
-  return { names, ids, axes };
-}
-
-/** The ids one statement's resolution reads (its `on`, before namespacing), for the resolver's
- *  AF3 sweep: a statement that reads an element dropped for the error value goes with it.
- *  `plugin` is its kind's plugin def (`pluginDefOf`): one that declares no `reads`, or a
- *  malformed one, names no id the sweep can prove, so the sweep takes none with it (AF27); nor
- *  does one whose declared id names nothing, which the sweep checks against the storey. */
-export function statementReadIds(s: Statement, plugin?: ElementDef): ReadonlySet<string> {
-  return readsOf(s, plugin)?.ids ?? new Set();
 }
 
 const sorted = (xs: Iterable<string>): string[] => [...new Set(xs)].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
@@ -380,21 +289,59 @@ function roomSet(stmt: RWallsFromRooms, rooms: readonly RRoom[]): string[] {
     .map((r) => r.id);
 }
 
-/** The `depends` fact of one storey. */
-export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
+/** The steps a list costs: the characters JSON prints of it, each id with its quotes and comma. */
+export const listSteps = (xs: Iterable<string>): number => {
+  let n = 0;
+  for (const x of xs) n += x.length + 3;
+  return n;
+};
+
+/** What JSON prints of a contact beside its room and edge: `{"room":"","edge":""},`. */
+const CONTACT_CHARS = 22;
+
+/** What one plan's `depends` rows have been charged so far, over the storeys read. */
+export interface DependsSpent {
+  steps: number;
+}
+
+/** The `depends` fact of one storey. `spent` is shared by the storeys of a plan, in level order. */
+export function dependsFacts(
+  ir: ResolvedPlan,
+  index: StatementIndex,
+  spent: DependsSpent = { steps: 0 },
+): DependsFacts {
+  return onDependsBudget(spent, () => readDepends(ir, index), {
+    omitted: "budget",
+    elements: [],
+    derived_walls: [],
+  });
+}
+
+/** Run `read` on what is left of the plan's one budget for `depends`. It charges with
+ *  `tryChargeSteps`, which refuses and never unwinds; `stopped` stands for a charge that would. */
+export function onDependsBudget<T>(spent: DependsSpent, read: () => T, stopped: T): T {
+  const run = withStepMeter(spent.steps, read);
+  noteAnalysisSteps(run.used - spent.steps);
+  spent.steps = run.used;
+  return "value" in run ? run.value : stopped;
+}
+
+function readDepends(ir: ResolvedPlan, index: StatementIndex): DependsFacts {
   // A plugin's room is not read as a built-in room (AF27): `kind` is all the core knows of it.
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room" && !index.plugin(e.kind));
   const wallsById = new Map(ir.walls.map((w) => [w.id, w]));
   const statements = ir.elements.filter((e): e is RWallsFromRooms => e.kind === "walls");
   const ns = (e: { _instance?: string }) => (id: string) => (e._instance ? `${e._instance}.${id}` : id);
-  const namesOf = (exprs: readonly (Expr | undefined)[]): Set<string> => {
-    const names = new Set<string>();
-    walkExprs(
-      exprs.filter((x): x is Expr => x !== undefined),
-      names,
-      new Set(),
-    );
-    return names;
+  /** The names a clause's width or thickness reads, walked once however many walls share it. */
+  const widths = new Map<Expr | undefined, { names: ReadonlySet<string>; steps: number }>();
+  const namesOfWidth = (e: Expr | undefined): { names: ReadonlySet<string>; steps: number } => {
+    let w = widths.get(e);
+    if (!w) {
+      const names = exprNames(e ? [e] : []);
+      w = { names, steps: listSteps(names) };
+      widths.set(e, w);
+    }
+    return w;
   };
 
   const contacts = contactIndex(rooms);
@@ -405,18 +352,99 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
   /** The room each strip line made. A strip's rooms resolve in its own order, so the line before
    *  is here by the time a line is read. A strip is never repeated (`E_STRIP_NEST`). */
   const roomOfLine = new Map<StripRoomChild, string>();
+  let omitted = false;
+  /** Whether a row's lists fit; the charge is made before any of them is. */
+  const fits = (steps: number): boolean => {
+    if (tryChargeSteps(steps)) return true;
+    omitted = true;
+    return false;
+  };
+  /** What a statement's reads cost to list once, by the reads (one object per statement). */
+  const readSteps = new Map<Reads, { steps: number; ids: number }>();
+  const stepsOfReads = (r: Reads, instance: string | undefined): number => {
+    let s = readSteps.get(r);
+    if (!s) {
+      s = { steps: listSteps(r.names) + listSteps(r.axes) + listSteps(r.ids), ids: r.ids.size };
+      readSteps.set(r, s);
+    }
+    return s.steps + (instance ? s.ids * (instance.length + 1) : 0);
+  };
+  /**
+   * The names a room written `clear <W>x<D>` reads through its walls (ADR 0039): its centreline
+   * size is the clear size plus half of each edge's wall, so it follows the thicknesses of its
+   * group's `walls from rooms`. `exterior` where an edge took the exterior wall; where one took a
+   * partition, `partition` and every `between … thickness` that names the room. Each statement's
+   * pair clauses are indexed by room once, so a room's lookup is a map.
+   */
+  const clearWalls = new Map<string | undefined, { ast: WallsFromRoomsNode; pairs: Map<string, Expr[]> }>();
+  for (const s of statements) {
+    const ast = index.statement(s.span, s._file);
+    if (ast?.kind !== "walls" || clearWalls.has(s._instance)) continue;
+    const pairs = new Map<string, Expr[]>();
+    for (const p of ast.pairs ?? []) {
+      if (p.kind !== "thickness") continue;
+      for (const id of [p.a.id, p.b.id]) {
+        const of = pairs.get(id) ?? [];
+        of.push(p.thickness);
+        pairs.set(id, of);
+      }
+    }
+    clearWalls.set(s._instance, { ast, pairs });
+  }
+  const clearReads = (room: RRoom): { names: ReadonlySet<string>; steps: number } | undefined => {
+    const input = clearInputOf(room);
+    const walls = input && clearWalls.get(room._instance);
+    if (!walls) return undefined;
+    const edges = Object.values(input.edges);
+    const local = room._instance ? room.id.slice(room._instance.length + 1) : room.id;
+    const exprs = [
+      ...(edges.some((x) => x.as === "exterior") ? [walls.ast.exterior] : []),
+      ...(edges.some((x) => x.as === "partition") ? [walls.ast.partition, ...(walls.pairs.get(local) ?? [])] : []),
+    ];
+    const names = new Set(exprs.flatMap((x) => [...namesOfWidth(x).names]));
+    return { names, steps: listSteps(names) };
+  };
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls") continue;
     const on = new Set<string>();
     let params: Iterable<string> = [];
     let axes: Iterable<string> = [];
+    // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
+    // neither its host nor its contacts are read off it as a built-in's would be.
+    const core = !index.plugin(e.kind);
+    // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
     let hostWallId: string | undefined;
+    if (core) {
+      if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
+      else if (e.kind === "furniture") hostWallId = (e as RFurniture)._againstWall;
+      else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
+    }
+    const hostSteps = hostWallId !== undefined ? hostWallId.length + 3 : 0;
     const prefix = ns(e);
+    // An authored host stands in `on` as well: paid for there too, unless the statement's own ids,
+    // which are, name it (RM9.513).
+    const hostRow = (ids?: ReadonlySet<string>): number => {
+      if (hostWallId === undefined || wallsById.get(hostWallId)?._derived) return hostSteps;
+      const own = e._instance ? hostWallId.slice(e._instance.length + 1) : hostWallId;
+      return ids?.has(own) && prefix(own) === hostWallId ? hostSteps : 2 * hostSteps;
+    };
+    /** Its row without its lists. The wall's name repeats in every row it hosts, so it is paid for on
+     *  its own; the 3D preview places a roof by it, so a roof's is always there. */
+    const unlisted = (): void => {
+      const named = hostWallId !== undefined && (tryChargeSteps(hostSteps) || e.kind === "roof");
+      const host = named ? { hostWallId } : {};
+      elements.push({ id: e.id, kind: e.kind, on: [], params: [], axes: [], ...host, omitted: "budget" });
+    };
     const clause = e.kind === "opening" && e._derived ? index.clause(e.span, e._file) : undefined;
     if (e.kind === "opening" && e._derived && clause?.pair.kind === "open") {
       // A derived `open between` opening: its clause's width, its pair.
+      const names = namesOfWidth(clause.pair.width);
+      if (!fits(listSteps(e._derived.between) + names.steps + hostRow())) {
+        unlisted();
+        continue;
+      }
       for (const r of e._derived.between) on.add(r);
-      params = namesOf([clause.pair.width]);
+      params = names.names;
     } else {
       const stmt = index.statement(e.span, e._file);
       const r = stmt && index.reads(stmt);
@@ -444,7 +472,19 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
         continue;
       }
       if (r) {
+        if (!fits(stepsOfReads(r, e._instance) + hostRow(r.ids))) {
+          unlisted();
+          continue;
+        }
         params = r.names;
+        const walled = e.kind === "room" ? clearReads(e as RRoom) : undefined;
+        if (walled) {
+          if (!fits(walled.steps)) {
+            unlisted();
+            continue;
+          }
+          params = [...r.names, ...walled.names];
+        }
         axes = r.axes;
         for (const id of r.ids) on.add(prefix(id));
       } else if (e.kind === "room") {
@@ -452,22 +492,22 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
         const line = index.stripRoom(e.span, e._file);
         if (line) {
           const parts = [index.reads(line.shared), index.reads(line.own)];
+          const before = line.previous && roomOfLine.get(line.previous);
+          roomOfLine.set(line.own.rooms[0]!, e.id);
+          let steps = before !== undefined ? before.length + 3 : 0;
+          for (const p of parts) if (p) steps += stepsOfReads(p, undefined);
+          if (!fits(steps)) {
+            unlisted();
+            continue;
+          }
           params = parts.flatMap((p) => [...(p?.names ?? [])]);
           axes = parts.flatMap((p) => [...(p?.axes ?? [])]);
-          const before = line.previous && roomOfLine.get(line.previous);
           if (before !== undefined) on.add(before);
-          roomOfLine.set(line.own.rooms[0]!, e.id);
         }
+      } else if (!fits(hostRow())) {
+        unlisted();
+        continue;
       }
-    }
-    // A plugin's element (AF27) is what its `reads` declares: its resolved shape is its own, so
-    // neither its host nor its contacts are read off it as a built-in's would be.
-    const core = !index.plugin(e.kind);
-    // The wall it is hosted on or backed onto: always `hostWallId`; in `on` only when authored.
-    if (core) {
-      if (e.kind === "door" || e.kind === "window" || e.kind === "opening") hostWallId = e.host?.wallId;
-      else if (e.kind === "furniture") hostWallId = (e as RFurniture)._againstWall;
-      else if (e.kind === "roof") hostWallId = (e as RRoof)._follows;
     }
     if (hostWallId !== undefined) on.add(hostWallId);
     // A derived wall is never named in `on` (ADR 0028 §3), even where the author could spell
@@ -478,6 +518,11 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
       core && ((e.kind === "wall" && !(e as RWall)._derived) || e.kind === "furniture")
         ? contacts.of(e as RWall | RFurniture, on)
         : [];
+    // At most 64, so they are found first and paid for before the row takes them.
+    if (!fits(touches.reduce((n, c) => n + c.room.length + c.edge.length + CONTACT_CHARS, 0))) {
+      unlisted();
+      continue;
+    }
     elements.push({
       id: e.id,
       kind: e.kind,
@@ -503,27 +548,45 @@ export function dependsFacts(ir: ResolvedPlan, index: StatementIndex): DependsFa
     const thicknessOf = new Map<string, Expr>();
     for (const p of ast?.pairs ?? [])
       if (p.kind === "thickness") thicknessOf.set(pairKey(prefix(p.a.id), prefix(p.b.id)), p.thickness);
-    let ring: string[] | undefined;
+    let ring: { rooms: string[]; steps: number } | undefined;
+    const ringOf = (): { rooms: string[]; steps: number } => {
+      if (!ring) {
+        const set = roomSet(s, rooms);
+        ring = { rooms: set, steps: listSteps(set) };
+      }
+      return ring;
+    };
+    /** Each run's `on`: what it costs, and the list itself once a row can pay for it, worked out
+     *  once however many pieces the run was cut into. */
+    const runs = new Map<DerivedWallRow | string, { by: ReadonlySet<string>; steps: number; on?: string[] }>();
     for (const w of s._derivedWalls) {
       // A demolished derived wall (B3a) is gone from the analysis, like an authored one.
       if (w.status === "demolish") continue;
       const between = w._derived?.between;
-      if (!between && ring === undefined) ring = roomSet(s, rooms);
-      const on = new Set(between ?? ring);
       // An authored wall that took a span of this run over: the remainder's ends follow it.
       // A piece split off a run is named `<run>~<n>`.
       const row = rowOf.get(w.id) ?? rowOf.get(w.id.replace(/~\d+$/, ""));
-      for (const d of row?.dropped ?? []) on.add(d.by);
+      let run = runs.get(row ?? w.id);
+      if (!run) {
+        const by = new Set(row?.dropped?.map((d) => d.by));
+        run = { by, steps: (between ? listSteps(between) : ringOf().steps) + listSteps(by) };
+        runs.set(row ?? w.id, run);
+      }
       let thickness: Expr | undefined;
       if (ast) {
         if (w._derived?.ring) thickness = ast.exterior;
         else thickness = (between && thicknessOf.get(pairKey(between[0], between[1]))) || ast.partition;
       }
-      derived_walls.push({ name: w.id, on: sorted(on), params: sorted(namesOf([thickness])) });
+      const names = namesOfWidth(thickness);
+      if (fits(run.steps + names.steps)) {
+        run.on ??= sorted([...(between ?? ringOf().rooms), ...run.by]);
+        derived_walls.push({ name: w.id, on: [...run.on], params: sorted(names.names) });
+      } else derived_walls.push({ name: w.id, on: [], params: [], omitted: "budget" });
     }
   }
   derived_walls.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   return {
+    ...(omitted ? { omitted: "budget" as const } : {}),
     elements,
     derived_walls,
     ...(contacts.truncated() ? { contacts_truncated: true as const } : {}),

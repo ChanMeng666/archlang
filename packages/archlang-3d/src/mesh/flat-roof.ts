@@ -7,19 +7,24 @@
  * - `roof overhang`: on the wall it follows (`Roof.wall`);
  * - `roof polygon`: at the storey height where a column, or a wall without a `height` of its own, stands under
  *   its outline. Else at the height the greatest length of wall inside the outline has. Lengths within 1 mm of
- *   each other are a tie, and the lower height is taken. A chimney never counts; without any wall it is the
- *   storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
+ *   each other are a tie, and the lower height is taken. A chimney never counts, but one built on the house does
+ *   where nothing else is under the outline; without any wall it is the storey height. A wall is read on its own line (`Wall.line`), never on its share of the corners, which the
  *   order of the statements decides; one that only runs into a joint under the outline does not count;
- * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower.
+ * - the roof the preview assumes: at the storey height, or on the walls where every one of them is lower. A chimney is
+ *   none of them (card RM9.326): the slab lies on the tallest of the others.
  *
  * A wall that reaches higher goes on through (`build.ts`). A height that was chosen, or that is not the
  * tallest wall's, is ledgered (`roof-flat-height`). Under a written top the walls and posts keep their own height,
  * so they can end below it: that is ledgered too (`roof-flat-gap`, {@link gapUnder}).
  */
-import type { Assumption, Level, Polygon, Roof, Um, Wall } from "../scene3d/types.js";
+import type { Assumption, Level, Polygon, Pt, Roof, Um, Wall } from "../scene3d/types.js";
 import { rect } from "./extrude.js";
-import { OVERLAP_MIN_UM2, type RoofCuts } from "./roof.js";
-import { lengthInside } from "./slab.js";
+import { edgesOf, type Line, OVERLAP_MIN_UM2, type RoofCuts, thinStrip } from "./roof.js";
+import { boxOf, cornersOf, lengthInside, planArea, type Rect } from "./slab.js";
+import { BoxIndex } from "./plan-index.js";
+import type { SlabCuts } from "./slab-cuts.js";
+import { ANNEXE_REASON } from "./stack.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The assumed thickness of a flat roof's slab. */
 export const ROOF_MM = 150;
@@ -44,22 +49,44 @@ const rowOf = (lv: Level, id: string, z: Um, from: Record<string, unknown>): Ass
   rule: "roof-flat-height",
 });
 
-/** The assumed roof over a storey that has none. */
-export function assumedHeight(lv: Level, id: string): FlatHeight {
+/**
+ * What a wall is to a flat roof's height. A chimney carries none: neither one standing free, nor one built on the
+ * house unless nothing else is under an outline. An `annexe` is built on the house and too wide to be a chimney: a
+ * wall, and the ledger says why. `undefined`: the allowance does not reach to tell.
+ */
+export type ChimneyKind = "none" | "free" | "on the house" | "annexe";
+
+/**
+ * The assumed roof over a storey that has none. `chimney` is asked only where no wall reaches the storey height by
+ * itself, from the tallest down to the first that is none. One it cannot tell counts as a wall, and the ledger says so.
+ */
+export function assumedHeight(lv: Level, id: string, chimney: (w: Wall) => ChimneyKind | undefined): FlatHeight {
   const tallest = tallestOf(lv);
-  const z = Math.min(tallest, lv.storeyHeight);
-  return z === tallest ? { z } : { z, row: rowOf(lv, id, z, { from: "storey height" }) };
+  let z = Math.min(tallest, lv.storeyHeight);
+  let from: Record<string, unknown> = { from: "storey height" };
+  let said = z !== tallest;
+  if (!lv.walls.some((w) => !w.heightAuthored && w.height >= lv.storeyHeight))
+    for (const w of [...lv.walls].sort((a, b) => b.height - a.height)) {
+      const kind = w.heightAuthored ? chimney(w) : "none";
+      if (kind === "free" || kind === "on the house") continue;
+      z = Math.min(w.height, z);
+      if (z < lv.storeyHeight) from = { from: "tallest wall but a chimney" };
+      if (kind === "annexe") from = { ...from, no_chimney: { wall: w.id, reason: ANNEXE_REASON } };
+      if (!kind) from = { ...from, unresolved: `whether ${w.id} is a chimney: past the geometry budget` };
+      said = z !== tallest || kind === "annexe" || !kind;
+      break;
+    }
+  return said ? { z, row: rowOf(lv, id, z, from) } : { z };
 }
 
 /**
- * A roof the plan writes without planes: its written top less the slab, or on what carries it. `chimney`: whether a wall is one, `undefined` when `cuts` does not
- * reach to tell. Every comparison is charged to `cuts`; past its end the roof lies at the storey height, and
- * the ledger says so.
+ * A roof the plan writes without planes: its written top less the slab, or on what carries it. Every comparison is
+ * charged to `cuts`, as is what `chimney` asks; past its end the roof lies at the storey height, and the ledger says so.
  */
 export function flatHeight(
   lv: Level,
   roof: Roof,
-  chimney: (w: Wall) => boolean | undefined,
+  chimney: (w: Wall) => ChimneyKind | undefined,
   cuts: RoofCuts,
 ): FlatHeight {
   if (roof.top !== undefined) {
@@ -91,7 +118,10 @@ export function flatHeight(
     if (area > OVERLAP_MIN_UM2) under = "column";
   }
   /** The length (µm) inside the outline of the walls of each height. */
-  const runs = new Map<Um, number>();
+  const walls = new Map<Um, number>();
+  /** The same of the chimneys built on the house. */
+  const stacks = new Map<Um, number>();
+  const annexes: string[] = [];
   for (const w of lv.walls) {
     const run = w.line && lengthInside(w.line, w.thickness / 2 - TIE_UM, roof.ring, charge);
     if (!run) return unread();
@@ -100,22 +130,26 @@ export function flatHeight(
       under ??= "wall without a height of its own";
       continue;
     }
-    const flue = chimney(w);
-    if (flue === undefined) return unread();
-    if (flue) continue;
-    runs.set(w.height, (runs.get(w.height) ?? 0) + run.inside);
+    const kind = chimney(w);
+    if (kind === undefined) return unread();
+    if (kind === "free") continue;
+    if (kind === "annexe") annexes.push(w.id);
+    const to = kind === "on the house" ? stacks : walls;
+    to.set(w.height, (to.get(w.height) ?? 0) + run.inside);
   }
-  const longest = Math.max(0, ...runs.values());
+  const runs = under || walls.size ? walls : stacks;
+  const longest = Math.max(0, maxOf([...runs.values()]));
   const tied = longest > TIE_UM ? [...runs].flatMap(([h, run]) => (longest - run <= TIE_UM ? [h] : [])) : [];
-  const z = under || !tied.length ? lv.storeyHeight : Math.min(...tied);
+  const z = under || !tied.length ? lv.storeyHeight : minOf(tied);
   const others = [...runs.keys()].filter((h) => h !== z).sort((a, b) => a - b);
-  if (z === tallest && !others.length) return { z };
+  if (z === tallest && !others.length && !annexes.length) return { z };
   return {
     z,
     row: rowOf(lv, roof.id, z, {
       from: under || !tied.length ? "storey height" : "longest walls under the outline",
       ...(under ? { under } : {}),
       ...(!under && tied.length > 1 ? { tied_heights: tied.map((h) => h / 1000).sort((a, b) => a - b) } : {}),
+      ...(annexes.length ? { no_chimney: { walls: annexes, reason: ANNEXE_REASON } } : {}),
       ...(others.length ? { other_heights: others.map((h) => h / 1000) } : {}),
     }),
   };
@@ -197,4 +231,70 @@ export function gapUnder(
     provenance: "derived",
     rule: "roof-flat-gap",
   };
+}
+
+/** The flat roof's width limit applies to a return attached to a wider
+ * slab too. An edge and a facing edge (possibly of a hole) bound a strip
+ * over the interval where they run alongside one another. Remove just
+ * those strips, then apply the area limit to any isolated corners. */
+const MM = 1000;
+
+/** Rings after a cut have solid on their left, including at a hole. */
+function strip(a: Pt, b: Pt, c: Pt, d: Pt): Polygon | undefined {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  const offset = (p: Pt) => dx * (p[1] - a[1]) - dy * (p[0] - a[0]);
+  const across = offset(c);
+  if (!(across > 0 && across < MM * len && across === offset(d))) return;
+  const along = (p: Pt) => dx * (p[0] - a[0]) + dy * (p[1] - a[1]);
+  const lo = Math.max(0, along(d));
+  const hi = Math.min(along(b), along(c));
+  if (lo >= hi) return;
+  const at = (t: number, h: number): Pt => [
+    a[0] + Math.round((t * dx - h * dy) / along(b)),
+    a[1] + Math.round((t * dy + h * dx) / along(b)),
+  ];
+  return { outer: [at(lo, 0), at(hi, 0), at(hi, across), at(lo, across)] };
+}
+
+/** A failed width check leaves the same decision to the caller as a failed cut. */
+export function wideParts(p: Polygon, cuts: SlabCuts, omit: (p: Polygon) => void): Polygon[] | null {
+  if (!cuts.charge(1 + (p.holes?.length ?? 0))) return null;
+  const n = cornersOf([p]);
+  if (!cuts.charge(n * n)) return null;
+  if (planArea([p]) <= OVERLAP_MIN_UM2 || thinStrip(p)) {
+    omit(p);
+    return [];
+  }
+  // Only edges within a millimetre can face each other across a sliver.
+  // Index all the edges once, including the edges of holes.
+  if (!cuts.charge(n * 2)) return null;
+  const edges = [p.outer, ...(p.holes ?? [])].flatMap(edgesOf);
+  const index = new BoxIndex<{ box: Rect; edge: Line; i: number }>((cost) => cuts.charge(cost));
+  for (const [i, edge] of edges.entries()) index.add({ box: boxOf(edge), edge, i });
+  const strips: Polygon[] = [];
+  for (const [i, edge] of edges.entries()) {
+    const [x0, y0, x1, y1] = boxOf(edge);
+    const near = index.near([x0 - MM, y0 - MM, x1 + MM, y1 + MM]);
+    if (!near) return null;
+    for (const { i: j, edge: other } of near) {
+      if (j <= i) continue;
+      const part = strip(...edge, ...other);
+      if (!part) continue;
+      // Bound the list before the split can reserve all its edge pairs.
+      if (!cuts.charge(4 * (1 + strips.length))) return null;
+      strips.push(part);
+    }
+  }
+  if (!strips.length) return [p];
+  const split = cuts.cut(p, strips, "roof");
+  if (!split || !cuts.charge(split.clear.length + split.under.length)) return null;
+  if (!cuts.charge(cornersOf(split.clear) ** 2)) return null;
+  for (const q of split.under) omit(q);
+  return split.clear.filter((q) => {
+    if (planArea([q]) > OVERLAP_MIN_UM2 && !thinStrip(q)) return true;
+    omit(q);
+    return false;
+  });
 }

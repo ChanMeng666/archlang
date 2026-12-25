@@ -1,40 +1,13 @@
 /**
- * Whether a wall turns at the end of a run, and the tightest corner nib a door leaves there: the test
- * `W_DOOR_NEAR_CORNER` reports by, shared with `W_OPENING_AT_JUNCTION` and its move search so they
- * defer to that rule by the same test, never a restatement of it. A leaf of `src/lint/`, so that the
- * opening rules and the door rules can share it without importing each other (card AF9 moved it here
- * from `src/lint/rules/doors.ts`, unchanged).
+ * Whether a wall turns at the end of a run: the test `W_DOOR_NEAR_CORNER` reads (`src/lint/door-nib.ts`),
+ * shared with `W_OPENING_AT_JUNCTION` and its move search so they defer to that rule by the same test,
+ * never a restatement of it, and with the resolver's search for a place on a wall (`src/host-spot.ts`),
+ * so it stands outside `src/lint/`, as `src/opening-junctions.ts` does.
  */
 
-import type { Point } from "../ast.js";
-import type { WallSegment } from "../geometry.js";
-import { arcOpeningVoid } from "../geometry/arc-band.js";
-import { type Arc, arcLength, arcTangentAt } from "../geometry/arc.js";
-import type { RDoor } from "../ir.js";
-
-/**
- * The tightest CORNER end of a door's host run whose nib is under `need` (the one
- * `W_DOOR_NEAR_CORNER` reports), or null when that rule is silent for the door. Exported so
- * `W_OPENING_AT_JUNCTION` defers to this rule by the same test, never a restatement of it.
- */
-export function tightestCorner(
-  d: Pick<RDoor, "at" | "width">,
-  seg: WallSegment,
-  wallSegs: readonly WallSegment[],
-  need: number,
-  ownRun?: (s: WallSegment) => boolean,
-): { have: number; corner: Point } | null {
-  const runs = jambRuns(d, seg);
-  if (!runs || !(need > 0)) return null;
-  let worst: { have: number; corner: Point } | null = null;
-  for (const end of ["a", "b"] as const) {
-    const have = Math.max(0, end === "a" ? runs.toA : runs.toB);
-    if (have >= need) continue;
-    if (!isCorner(seg, end, wallSegs, ownRun)) continue;
-    if (!worst || have < worst.have) worst = { have, corner: seg[end] };
-  }
-  return worst;
-}
+import type { Point } from "./ast.js";
+import type { WallSegment } from "./geometry.js";
+import { type Arc, arcTangentAt } from "./geometry/arc.js";
 
 /**
  * Below this turn two runs are one straight wall. 5 degrees — at a wall's half-thickness
@@ -43,32 +16,6 @@ export function tightestCorner(
  * arc's tangent, so a curve that hands over to a straight run smoothly reads as smooth.
  */
 const COLLINEAR_TURN_RAD = (5 * Math.PI) / 180;
-
-/**
- * Along-run distance (mm) from each of a door's jambs to the two ends of its host
- * segment — arc length on a curve, projection on a straight run. `null` when the door is
- * not on this segment at all (a degenerate run, or an `at (x,y)` door off its own wall,
- * which `W_DOOR_OFF_WALL` owns).
- *
- * A negative result means the opening runs PAST that end; the caller floors it at zero,
- * so the warning reports the nib that exists rather than a negative length.
- */
-export function jambRuns(d: Pick<RDoor, "at" | "width">, seg: WallSegment): { toA: number; toB: number } | null {
-  if (seg.arc) {
-    // `arcOpeningVoid` is the single existing answer for where an opening lands along a
-    // curve — the same one the curved band measurement uses — so the jamb positions here
-    // cannot disagree with the ones the drawing cuts.
-    const span = arcOpeningVoid(seg.arc, d.at, d.width, seg.thickness);
-    if (!span) return null;
-    return { toA: span[0], toB: arcLength(seg.arc) - span[1] };
-  }
-  const vx = seg.b.x - seg.a.x;
-  const vy = seg.b.y - seg.a.y;
-  const len = Math.hypot(vx, vy);
-  if (!(len > 0)) return null;
-  const u = ((d.at.x - seg.a.x) * vx + (d.at.y - seg.a.y) * vy) / len;
-  return { toA: u - d.width / 2, toB: len - u - d.width / 2 };
-}
 
 /** Unit tangent at one end of a segment, pointing INTO it. Arc-aware. */
 function tangentInto(seg: { a: Point; b: Point; arc?: Arc }, end: "a" | "b"): Point | null {

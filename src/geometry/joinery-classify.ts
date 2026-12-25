@@ -10,7 +10,7 @@ import { distPointToArc } from "./arc.js";
 import { distPointToSegment } from "../geometry.js";
 import { MITER_LIMIT } from "../scene.js";
 import type { GridBox } from "./grid-index.js";
-import { cellsSpanned, GridIndex } from "./grid-index.js";
+import { cellsFilled, cellsSpanned, GridIndex } from "./grid-index.js";
 import { type Edge, SNAP_MM, edgeEnd, edgeLength, edgeStart, edgeTangentAt, loopBBox, loopWinding } from "./band.js";
 import { perp } from "./intersect.js";
 import type { EdgeGroup, JoineryCut, JoineryWall } from "./joinery.js";
@@ -322,6 +322,7 @@ export function classify(
   cuts: readonly JoineryCut[],
   faces: readonly string[] | undefined,
   work: CompileWork | undefined,
+  fuse = SNAP_MM,
 ): Classified[] {
   let reads = 0;
   let winds = 0;
@@ -382,6 +383,18 @@ export function classify(
   chargeDraw(0, cells);
   for (let i = 0; i < entries.length; i++) wallIndex.insert(edgeBoxes[i]!, i);
   const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)));
+  // A cut is bucketed into every cell its box fills too, and the median cut sets the cell: a wide
+  // opening among many narrow ones can fill thousands (900 of them 14 million, 0.7 s and 700 MB of
+  // cells, measured). Charged as an edge's place is, one unit a cell past a floor, before any cell is
+  // filled. The floor is {@link GROUP_WORK} for each edge of the cut's loop, which is what reading
+  // those edges as groups is charged below: it prices an ordinary cut's few cells, and no cut of the
+  // corpus fills more than 70, so no plan of it counts more than it did. A cut too large to bucket is
+  // one entry, which every scan that reads it pays for (card RM9.135).
+  let cutCells = 0;
+  for (const c of cuts) {
+    cutCells += Math.max(cellsFilled(c.bbox, cutIndex.cellSize) - GROUP_WORK * c.loop.length, 0);
+  }
+  chargeDraw(0, cutCells);
   for (const c of cuts) cutIndex.insert(c.bbox, c);
 
   const pointBox = (p: Point): GridBox => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y });
@@ -456,7 +469,7 @@ export function classify(
       n++;
       tick(1);
       const d = edgeDist(mid, en.edge);
-      if (d >= SNAP_MM && d < dmin) dmin = d;
+      if (d >= fuse && d < dmin) dmin = d;
       doubted(d);
       if (d > en.reach || seen[en.slot] === gi) return;
       seen[en.slot] = gi;
@@ -466,7 +479,7 @@ export function classify(
       tick(1 + c.loop.length);
       for (const e of c.loop) {
         const d = edgeDist(mid, e);
-        if (d >= SNAP_MM && d < dmin) dmin = d;
+        if (d >= fuse && d < dmin) dmin = d;
         doubted(d);
       }
     });
@@ -566,7 +579,7 @@ export function classify(
       if (far(s.ownOf(i), mid, r)) return;
       tick(1);
       const d = edgeDist(mid, entries[i]!.edge);
-      if (d >= SNAP_MM && d < dmin) dmin = d;
+      if (d >= fuse && d < dmin) dmin = d;
       doubted(d);
     };
     const covers = (k: number, p: Point): boolean => {
@@ -618,7 +631,7 @@ export function classify(
         tick(c.loop.length);
         for (const e of c.loop) {
           const d = edgeDist(mid, e);
-          if (d >= SNAP_MM && d < dmin) dmin = d;
+          if (d >= fuse && d < dmin) dmin = d;
           doubted(d);
         }
       });

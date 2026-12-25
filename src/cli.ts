@@ -25,6 +25,7 @@
  *   spec      print the one-prompt language spec (spec.llm.md)
  *   new       scaffold a starter .arch
  *   explain   look up an error code
+ *   doctor    report what this install can do
  *   link      print a playground URL that opens the plan
  *   import    convert an OpenPlan3D plan (JSON) to .arch source + a report
  *

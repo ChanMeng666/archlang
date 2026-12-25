@@ -17,6 +17,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels that PR's superseded run. Every other run has a group of its own, so none is
+# cancelled or, while pending, replaced (test/workflow-concurrency.test.ts).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   selftest:
     runs-on: ubuntu-latest
@@ -27,7 +33,10 @@ jobs:
         with:
           node-version: 20
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies (for the local tsx CLI)
         run: npm ci

@@ -17,7 +17,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   foot, beside the facts line, in the served bytes. `&edit` in the hash
   (`#z=…&edit`, or `#edit`) opens edit mode; `arch link` and the docs' "Open in playground" add it,
   and a link copied here does not. The compiler, the editor, the panels, three.js, the GLB writer
-  and jsPDF are their own chunks, loaded on first use (the compiler also when the browser is idle,
+  and the PDF exporter (pdfkit) are their own chunks, loaded on first use (the compiler also when the browser is idle,
   never under Save-Data or 2g).
 - **Plan gallery (ruling PG-D2):** the header's one way to choose a plan. Its trigger names the
   plan on screen (`▦ Furnished Flat ▾`); it opens a grid of thumbnail cards under the example
@@ -45,7 +45,7 @@ consumes the built core (`../dist/index.js`). Deployed at
   link (with ADR 0034's note beside them), **Embed**, and **Export**: Copy SVG, Copy PNG, Image to
   share (card EMB.4) and Download SVG · PNG · PDF · DXF · TXT · GLB (GLB is the whole plan, written in the page with its
   note that the browser does not validate it; it works whether or not the 3D view was opened, and
-  loads the 3D chunk and the writer on the first click, as PDF loads jsPDF). **⋯** (More) holds the
+  loads the 3D chunk and the writer on the first click, as PDF loads pdfkit and the core's vector exporter: the same drawing `archlang compile -f pdf` writes, made in the page). **⋯** (More) holds the
   render theme and a11y, **Format / Finish / Saved** (they open the editor first), and the links
   (agents, docs, guide, reference, spec, example plans, npm, GitHub, ArchCanvas). **Make your own**
   holds every way to get a plan of your own and "Continue this plan with your AI": **Open in
@@ -97,6 +97,9 @@ consumes the built core (`../dist/index.js`). Deployed at
     by `scripts/gen-static.mjs`. The compiler loads on first use, or is imported, with nothing
     compiled, when the browser is idle. It is never loaded early under Save-Data or 2g. A failed
     load is forgotten, so the next use tries again.
+  - No first drawing waits for `describe()`. Its chunk loads once a plan is drawn, the compile job
+    sends the facts after that drawing (`html[data-facts="pending"]` until then, `failed` when the
+    chunk did not load), and from then on a render brings both at once.
   - Every render's compile, describe and lint run in a module Web Worker (`compile-worker.ts`), and
     so does a dragged knob's.
     - Sequence numbers drop stale replies, so the last edit wins.
@@ -129,7 +132,7 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `shell.ts` | the header's Source toggle, the Share and More (⋯) menus (one open at a time; neither opens a tab) and the Make-your-own dialog (it forwards the sheet's chat links and Copy for LLM to actions.ts) |
 | `checks-panel.ts` / `checks-overlay.ts` | the Checks layer (lazy): the review rings over the drawing and their findings list, over the drawing in view mode, docked in the Checks tab in edit mode |
 | `level-switcher.ts` / `levels.ts` | the one storey switcher, on the stage under Plan \| 3D |
-| `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads both on first use or when idle. The embed loads only the drawing code. |
+| `compiler.ts` / `describe-core.ts` | separate chunks for drawing and describing a plan. The main page loads the drawing code on first use or when idle, and the describing code once a plan is drawn (the facts follow the drawing). The embed loads only the drawing code. |
 | `compile-worker.ts` | the compile job (`runCompileJob`: compile, describe, lint for one render request) and its client (`createCompileClient`): a module Web Worker, one request in flight and one waiting, an 8 s watchdog, and the page as fallback (card MP6) |
 | `facts-line.js` | the facts line's words, plain JavaScript so `scripts/gen-static.mjs` writes the same line into the served page from Node |
 | `edit-mode.ts` | edit mode, loaded on first entry: the editor, diagnostics, Describe (the Facts tab), Lint (Repair, Suggest) and Intent (the Checks tab) |
@@ -150,7 +153,10 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `share.ts` | `#z=` deflate-raw permalink encode/decode (reads legacy `#src=`), the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link and reads `#s=<id>` |
 | `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share → Download GLB, and the GLB writer (its own lazy chunk) |
 | `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
-| `raster-export.ts` | the PNG/PDF rasterising and the download helper behind Share → Export |
+| `embed-dialog.ts` / `embed-snippets.ts` | Share → Embed: the dialog (its own chunk) and the snippets it offers |
+| `press-core.ts` / `press-panels.ts` | what Format, Finish, Repair and the DXF and TXT downloads run, and the panels Finish and Repair fill, loaded on the press or when their menu opens |
+| `raster-export.ts` | the PNG rasterising and the download helper behind Share → Export |
+| `pdf-export.ts` | Download PDF's lazy door: the core's vector `toPdf` on pdfkit's browser build, with the bundled face |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
 | `examples.ts`, `escape.ts` | example plans, HTML-escape helper |

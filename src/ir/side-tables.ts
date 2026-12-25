@@ -11,6 +11,7 @@
  */
 
 import type { Point } from "../ast.js";
+import type { Span } from "../diagnostics.js";
 import type { CeilingFacts } from "../datum.js";
 import type { WallEnds } from "../geometry/band.js";
 import type { DatumTable } from "../room-datums.js";
@@ -18,6 +19,7 @@ import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, ROutdoor, RWall } from "./types.js";
+import { pushAll } from "../many.js";
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
@@ -50,16 +52,23 @@ export function thawed<T extends ResolvedElement>(el: T): T {
   return Object.create(Object.getPrototypeOf(el) as object | null, fields) as T;
 }
 
+/**
+ * The plan's `grid`, by the wall list a group hands to `ElementDef.rewall`, set just before that call
+ * (RM9.138). Beside the list and not a parameter: a third parameter narrows what a published plugin's
+ * `rewall` may be. A list the resolver did not hand out has none, and a caller then reads no grid.
+ */
+export const gridOfWalls = new WeakMap<readonly RWall[], number>();
+
 /** What derives walls: an element's def (`ElementDef.yieldsWalls`). */
 type Deriver = { yieldsWalls?(el: ResolvedElement): readonly RWall[] } | undefined;
 
-/** The stamped copies of a plugin's frozen derived walls, by the element that derived them. */
-const thawedWalls = new WeakMap<ResolvedElement, readonly RWall[]>();
+/** A plugin's checked wall list, replaced by stamped copies if its walls were frozen. */
+export const checkedWalls = new WeakMap<ResolvedElement, readonly RWall[]>();
 
 /** The walls `el` derives, as the resolver holds them: the hook's own, or the copies
  *  {@link stampDerived} made, so a wall is the same object each time it is asked for. */
 export function yieldedWalls(def: Deriver, el: ResolvedElement): readonly RWall[] {
-  return thawedWalls.get(el) ?? def?.yieldsWalls?.(el) ?? [];
+  return checkedWalls.get(el) ?? def?.yieldsWalls?.(el) ?? [];
 }
 
 /** The zone and the file of a statement, on the walls its element `el` derived; a frozen one is
@@ -69,7 +78,7 @@ export function stampDerived(def: Deriver, el: ResolvedElement, e: { zone?: stri
   let kids = yieldedWalls(def, el);
   if (!kids.every(Object.isExtensible)) {
     kids = kids.map(thawed);
-    thawedWalls.set(el, kids);
+    checkedWalls.set(el, kids);
   }
   for (const w of kids) {
     if (e.zone !== undefined) w._zone = e.zone;
@@ -151,6 +160,25 @@ export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, Instance
   return instanceBodiesOfIr.get(ir) ?? new Map();
 }
 
+/** Each resolved storey's `place` statements, by instance prefix. */
+export const instancePlacesOfIr = new WeakMap<ResolvedPlan, ReadonlyMap<string, InstancePlace>>();
+
+/** Where one instance's `place` statement is: its span, in `file` when it was imported. */
+export interface InstancePlace {
+  span?: Span;
+  file?: string;
+}
+
+/**
+ * Where the `place` statement of each of one storey's instances is, keyed as
+ * {@link instanceBodiesOf} keys them (card AF17). Two `place`s may share an alias (one in each
+ * branch of an `if`), so the alias does not find the statement; its span does. Internal:
+ * `describe --facts provenance` reads it, and nothing else.
+ */
+export function instancePlacesOf(ir: ResolvedPlan): ReadonlyMap<string, InstancePlace> {
+  return instancePlacesOfIr.get(ir) ?? new Map();
+}
+
 /**
  * What one resolution spent of the evaluation-step budget (`MAX_EVAL_STEPS`, `src/expr.ts`),
  * counted from the steps the storeys below it spent; `exhausted` when it crossed the budget
@@ -159,6 +187,8 @@ export function instanceBodiesOf(ir: ResolvedPlan): ReadonlyMap<string, Instance
 interface StepsSpent {
   used: number;
   exhausted: boolean;
+  /** The part of `used` that went on hints and fixes (`tryChargeAdvice`); absent: none. */
+  advice?: number;
 }
 export const stepsSpent = new WeakMap<ResolvedPlan, StepsSpent>();
 
@@ -271,13 +301,13 @@ export function keepResultsOf(ir: ResolvedPlan, levels: readonly ResolvedLevel[]
     const st = keepStateOfIr.get(s);
     if (st?.results) {
       any = true;
-      out.push(...st.results);
+      pushAll(out, st.results);
     }
   }
   const plan = stackedResultsOfIr.get(storeys[0]!);
   if (plan) {
     any = true;
-    out.push(...plan);
+    pushAll(out, plan);
   }
   return any ? out : undefined;
 }
@@ -289,7 +319,7 @@ export function stepsOf(ir: ResolvedPlan): StepsSpent {
 
 /** The evaluation steps a whole resolution spent (every storey). Internal: for the tests
  *  that pin the budget against the corpus; not part of the public surface. */
-export function evaluationSteps(res: PlanResolution): number {
+export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): number {
   const top = res.levels.length > 0 ? res.levels[res.levels.length - 1]!.ir : res.ir;
   let used = stepsOf(top).used;
   // A storey left unevaluated above a crossing carries no count; the crossing storey's does.

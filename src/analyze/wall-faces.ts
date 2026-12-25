@@ -47,22 +47,17 @@ import { segmentsOfWall } from "../geometry.js";
 import { distPointToSegment } from "../geometry/polygon.js";
 import { roomCurveCount, roomExtent, roomRing } from "../geometry/room-ring.js";
 import type { RRoom, RWall } from "../ir.js";
-import { joinWallSet } from "../wall-lowering.js";
+import { joinWallSet } from "../wall-join.js";
 import {
   type BoundaryPiece,
   boxesMeet,
   type Curve,
   curvesOfLoop,
   MAX_NET_CURVES,
-  type NetAreaAdmit,
-  netAreaPairWork,
-  netAreaProbeWork,
-  pieceCount,
-  type RoomRegion,
   regionBoundary,
   roomRegion,
-  splitCurves,
 } from "./net-area.js";
+import { maxOf, minOf } from "../many.js";
 
 /**
  * The most wall segments a storey may have for its faces to be computed. The joinery splits
@@ -150,7 +145,7 @@ export interface WallFace {
 export interface FaceWork {
   probes: number;
   loopTests: number;
-  /** The inside tests {@link faceCover} asked of the cover elements. */
+  /** The inside tests `faceCover` asked of the cover elements. */
   coverTests: number;
 }
 
@@ -199,10 +194,10 @@ export function wallContacts(walls: readonly RWall[], limit: number): number {
       const h = s.thickness / 2;
       const pts = s.arc ? arcExtremes(s.arc) : [s.a, s.b];
       boxes.push({
-        minX: Math.min(...pts.map((p) => p.x)) - h,
-        minY: Math.min(...pts.map((p) => p.y)) - h,
-        maxX: Math.max(...pts.map((p) => p.x)) + h,
-        maxY: Math.max(...pts.map((p) => p.y)) + h,
+        minX: minOf(pts.map((p) => p.x)) - h,
+        minY: minOf(pts.map((p) => p.y)) - h,
+        maxX: maxOf(pts.map((p) => p.x)) + h,
+        maxY: maxOf(pts.map((p) => p.y)) + h,
       });
     }
   let n = 0;
@@ -260,12 +255,14 @@ const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
 export type FaceRoom = Pick<RRoom, "id" | "at" | "size" | "poly" | "circle" | "edges"> & {
   /** Parts of a roof strip under another roof. Only the strip outside their union assigns floor. */
   except?: readonly Point[][];
+  /** It is a lift car: the gap round it in its shaft is no floor. */
+  lift?: true;
 };
 
 /**
  * The walled faces of a storey, or `null` when there is nothing to read (no wall, or no wall
  * body that bands), or a {@link WallFacesRefused} when a count is over its cap. `cover` is what
- * {@link faceCover} will measure each face against and `rooms` what {@link roomOutside} will
+ * `faceCover` will measure each face against and `rooms` what {@link roomOutside} will
  * measure; both enter the budget, which is charged before any face or room is measured. A
  * storey whose walls close no region returns an empty `faces`.
  */
@@ -423,7 +420,7 @@ export function wallFaces(
   return { outline, faces, solid, faceAt, loopsNear, budget, work };
 }
 
-/** What {@link faceCover} measures for one face. */
+/** What `faceCover` measures for one face. */
 export interface FaceCover {
   /** The face's floor area (mm²). */
   area: number;
@@ -434,7 +431,7 @@ export interface FaceCover {
 }
 
 /**
- * One piece of the boundary of a face's unassigned floor, as {@link faceCover} walked it: the
+ * One piece of the boundary of a face's unassigned floor, as `faceCover` walked it: the
  * piece, the curve it lies on, and whose edge that curve is (an index into the `rooms` given, or
  * `-1` for the face's own walls).
  */
@@ -442,108 +439,6 @@ export interface FacePiece {
   piece: BoundaryPiece;
   curve: Curve;
   owner: number;
-}
-
-/**
- * How much of face `fi` no room covers, and which rooms border what is left — or `null`
- * when the face is not measured (too many curves, or a figure out of range). `pieces`, when
- * given, receives every piece of the unassigned floor's boundary the measurement counted
- * (`src/analyze/unassigned-pieces.ts` reads them); the figures are the same either way. `admit`,
- * when given, is offered each count of the work in reads before that work runs: the split's pair
- * tests, then the walk over the pieces the split really made. It answers whether that may run, and
- * a refusal is `"unafforded"`. Without it the caller relies on {@link FACE_BUDGET_CAPS}.
- */
-export function faceCover(
-  wf: WallFaces,
-  fi: number,
-  rooms: readonly FaceRoom[],
-  pieces?: FacePiece[],
-): FaceCover | null;
-export function faceCover(
-  wf: WallFaces,
-  fi: number,
-  rooms: readonly FaceRoom[],
-  pieces: FacePiece[],
-  admit: NetAreaAdmit,
-): FaceCover | null | "unafforded";
-export function faceCover(
-  wf: WallFaces,
-  fi: number,
-  rooms: readonly FaceRoom[],
-  pieces?: FacePiece[],
-  admit?: NetAreaAdmit,
-): FaceCover | null | "unafforded" {
-  const f = wf.faces[fi]!;
-  if (!(f.area > 0)) return null;
-  const regions: Array<{ k: number; reg: RoomRegion }> = [];
-  rooms.forEach((r, k) => {
-    const reg = roomRegion(r);
-    if (!(reg.gross > 0 && boxesMeet(reg.box, f.box, 0))) return;
-    if (r.except?.length) {
-      const cuts = r.except.map((poly) => roomRegion({ at: r.at, size: r.size, poly }));
-      const inside = reg.inside;
-      reg.inside = (p) => inside(p) && !cuts.some((cut) => cut.inside(p));
-      for (const cut of cuts) {
-        reg.insideCost += cut.insideCost;
-        for (const c of cut.curves) reg.curves.push(c);
-      }
-    }
-    regions.push({ k, reg });
-  });
-  const curves = [...f.curves];
-  const owner: number[] = f.curves.map(() => -1);
-  for (const { k, reg } of regions) {
-    for (const c of reg.curves) {
-      curves.push(c);
-      owner.push(k);
-    }
-  }
-  if (curves.length > MAX_NET_CURVES) return null;
-  if (admit && !admit(netAreaPairWork(curves.length))) return "unafforded";
-  const splits = splitCurves(curves);
-  // A probe meets the loops of one cell, then every region: its box, and the edges its inside test reads.
-  const insideCost = regions.reduce((n, { reg }) => n + 1 + reg.insideCost, 0);
-  if (admit && !admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), insideCost)))
-    return "unafforded";
-  const covers = ({ reg }: { reg: RoomRegion }, p: Point): boolean => {
-    wf.work.coverTests++;
-    return reg.inside(p);
-  };
-  const bordering = new Set<number>();
-  const unassigned = regionBoundary(
-    curves,
-    (p) => wf.faceAt(p) === fi && !regions.some((r) => covers(r, p)),
-    { x: f.box.minX, y: f.box.minY },
-    (piece: BoundaryPiece) => {
-      const k = owner[piece.curve]!;
-      if (k >= 0) bordering.add(k);
-      pieces?.push({ piece, curve: curves[piece.curve]!, owner: k });
-    },
-    splits,
-  );
-  const eps = 1e-9 * f.area + 1e-3;
-  if (!Number.isFinite(unassigned) || unassigned < -eps || unassigned > f.area + eps) return null;
-  return {
-    area: f.area,
-    unassigned: Math.min(f.area, Math.max(0, unassigned)),
-    bordering: [...bordering].sort((a, b) => a - b),
-  };
-}
-
-/**
- * The floor of `r` inside face `fi` (mm²), or `null` when it is not measured: too many curves, or `admit` refused
- * a count of the work, offered as {@link faceCover} offers its own.
- */
-export function roomInFace(wf: WallFaces, fi: number, r: FaceRoom, admit: NetAreaAdmit): number | null {
-  const { box, curves: walls } = wf.faces[fi]!;
-  const reg = roomRegion(r);
-  const curves = [...walls, ...reg.curves];
-  if (curves.length > MAX_NET_CURVES || !admit(netAreaPairWork(curves.length))) return null;
-  const splits = splitCurves(curves);
-  if (!admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), 1 + reg.insideCost)))
-    return null;
-  const inside = (p: Point): boolean => wf.faceAt(p) === fi && reg.inside(p);
-  return regionBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits);
 }
 
 /** What {@link roomOutside} measures for one room. */

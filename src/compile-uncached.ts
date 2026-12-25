@@ -9,12 +9,14 @@
  * functions it calls.
  */
 import { renderCompileErrorSvg } from "./backends/error-svg.js";
+import { circulationWalks } from "./overlays/circulation.js";
 import { headroomLayer } from "./overlays/headroom.js";
 import { woflvTableLayer } from "./overlays/woflv-table.js";
 import type { CompileWork } from "./compile-work.js";
 import { compileUncachedWithoutErrorCard, type StoreyLayer } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 import { toIso } from "./view/iso.js";
+import { SPOKEN } from "./describe/spoken.js";
 
 /**
  * One compile, uncached; `work`, when given, counts the drawing's work (see `compileWork`,
@@ -23,8 +25,9 @@ import { toIso } from "./view/iso.js";
  * `overlays: ["headroom"]`'s lines drawn over each storey's plan (RM9.74, `src/overlays/headroom.ts`;
  * drawn nowhere else either, and never over the deprecated `view`), and `overlays: ["woflv"]`'s table
  * after them (RM9.75, `src/overlays/woflv-table.ts`; likewise, and not with `drawingOnly`, which draws
- * no table). The deprecated `view`'s drawer is handed in from here too (RM9.447), so the compiler
- * chunk does not carry it.
+ * no table). The deprecated `view`'s drawer is handed in from here too (RM9.447), and so are
+ * the `circulation` overlay's and the words an accessible drawing is read aloud in (card RM7.1,
+ * `src/describe/spoken.ts`), so the compiler chunk carries none of them.
  */
 export function compileUncached(source: string, opts: CompileOptions, work?: CompileWork): CompileResult {
   const layers = opts.view
@@ -35,7 +38,7 @@ export function compileUncached(source: string, opts: CompileOptions, work?: Com
         ...(opts.overlays?.includes("woflv") && !opts.drawingOnly ? [woflvTableLayer] : []),
       ];
   const layer = layers.length > 1 ? both(layers) : layers[0];
-  const result = compileUncachedWithoutErrorCard(source, opts, work, layer, toIso);
+  const result = compileUncachedWithoutErrorCard(source, opts, work, layer, toIso, circulationWalks, SPOKEN);
   if (result.errors.length > 0 && opts.onError === "svg") {
     // Opt-in only: a broken plan yields a self-describing error card instead of
     // a blank. Default (no `onError`) leaves `svg === ""`, byte-identical to the
@@ -54,8 +57,8 @@ function both(layers: readonly StoreyLayer[]): StoreyLayer {
       diagnostics: each.flatMap((e) => e.diagnostics),
       ...(each.every((e) => e.draw)
         ? {
-            draw: (i, scene, onError) => {
-              for (const e of each) e.draw!(i, scene, onError);
+            draw: (i, scene, onError, room, warn) => {
+              for (const e of each) e.draw!(i, scene, onError, room, warn);
             },
           }
         : {}),
