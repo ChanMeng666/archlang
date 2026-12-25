@@ -17,7 +17,7 @@ import { footedLooks, type Meter } from "../src/section/sloped.js";
 import { sectionView, withRoofs } from "../src/section/view.js";
 import type { Scene3D } from "../src/scene3d/types.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
-import { check } from "./section-oracle.js";
+import { check, unlikeItsShell } from "./section-oracle.js";
 
 /**
  * A dormer's sides, a slab's sloping edge and roof windows are drawn (card RM9.453), and a view with too many sloping
@@ -374,6 +374,87 @@ describe("RM9.295: the roof and the walls under it are where the 3D preview's tr
     ];
     expect(roofs("main-and-wing")).toEqual(["L2/roof:roof_1", "L2/roof:roof_2"]);
     expect(ROOFS).toContain("main-and-wing");
+  });
+
+  // The ray check asks nothing of a wall above the height the view leaves it out from (`Body.stop`), which it
+  // takes from the build. T1 (`unlikeItsShell`) is what holds that height to the mesh's own triangles, and it knew
+  // one sloped roof a storey: under two, each with its own eaves, it asked every wall to stop at the lower one.
+  /** The storeys with two sloped roofs or more, by fixture. */
+  const TWO: ReadonlyArray<readonly [name: string, level: number]> = ROOFS.flatMap((name) =>
+    roofed(fixture(name)).scene.levels.flatMap((l) =>
+      l.roofs.filter((r) => r.form !== "flat").length > 1 ? [[name, l.level] as const] : [],
+    ),
+  );
+  const onStorey = (rows: readonly string[], level: number): string[] => rows.filter((r) => r.startsWith(`L${level}/`));
+
+  it("every storey under two sloped roofs or more stops where the mesh's own triangles say, a roof at a time", () => {
+    expect(TWO.map(([name]) => name)).toEqual([
+      "courtyard",
+      "crowded",
+      "flush-pair",
+      "hip-covered",
+      "hip-shared",
+      "main-and-wing",
+      "polygon-wing",
+      "window-covered",
+    ]);
+    let rows = 0;
+    for (const [name, level] of TWO) {
+      const c = collectMesh(roofed(fixture(name)).scene);
+      expect(onStorey(unlikeItsShell(c), level), name).toEqual([]);
+      rows += c.leftOut.filter((l) => l.why === "under-slope" && l.level === level).length;
+    }
+    expect(rows).toBe(18);
+  });
+
+  it("main-and-wing: the wing stops at its own eaves, 1172.61 mm above the main roof's", () => {
+    const c = collectMesh(roofed(W).scene);
+    const from = (key: string): number | undefined =>
+      c.leftOut.find((l) => l.key === key && l.why === "under-slope")?.from;
+    // The main roof's underside meets its walls' outer face 1100 mm up, the wing's 2272.61: the main wall under the
+    // wing's roof is the lowest top there, below the wing's own walls (2400).
+    expect([from("L2/wall:main"), from("L2/wall:wing"), from("L2/wall:mid")]).toEqual([
+      1_100_000, 2_272_610, 1_100_000,
+    ]);
+    // The main wall is cut where the wing's roof takes over: a piece to each roof's stop, none above the higher.
+    const tops = (key: string): number[] => c.solids.filter((s) => s.key === key).map((s) => s.z1);
+    expect(tops("L2/wall:main")).toEqual(expect.arrayContaining([1_100_000, 2_272_610]));
+    expect(Math.max(...tops("L2/wall:main"))).toBe(2_272_610);
+    expect(Math.max(...tops("L2/wall:wing"))).toBe(2_272_610);
+  });
+
+  /** Ways the height goes wrong under the second roof, as the build that would give them: T1 has to name each. */
+  const STOPS: Record<string, (c: CollectedMesh) => CollectedMesh> = {
+    "the wing is left out from the main roof's eaves": (c) => ({
+      ...c,
+      leftOut: c.leftOut.map((l) =>
+        l.key === "L2/wall:wing" && l.why === "under-slope" ? { ...l, from: 1_100_000 } : l,
+      ),
+    }),
+    "the wing is kept up to its own lowest top, over the main wall beside it": (c) => ({
+      ...c,
+      leftOut: c.leftOut.map((l) =>
+        l.key === "L2/wall:wing" && l.why === "under-slope" ? { ...l, from: 2_400_000 } : l,
+      ),
+      solids: c.solids.map((s) => (s.key === "L2/wall:wing" ? { ...s, z1: 2_400_000 } : s)),
+    }),
+    "the main wall stands to the wing's eaves under its own roof": (c) => ({
+      ...c,
+      solids: c.solids.map((s) => (s.key === "L2/wall:main" ? { ...s, z1: 2_272_610 } : s)),
+    }),
+    "a door under the main roof stops with the wing": (c) => ({
+      ...c,
+      leftOut: c.leftOut.map((l) =>
+        l.key === "L2/door:d1" && l.why === "under-slope" ? { ...l, from: 2_049_478 } : l,
+      ),
+    }),
+  };
+  it.each(Object.keys(STOPS))("T1 names it when %s", (fault) => {
+    const c = collectMesh(roofed(W).scene);
+    expect(onStorey(unlikeItsShell(c), 2)).toEqual([]);
+    expect(
+      onStorey(unlikeItsShell((STOPS[fault] as (c: CollectedMesh) => CollectedMesh)(c)), 2).length,
+    ).toBeGreaterThan(0);
   });
 
   /** Ways a sloping top goes wrong, as the solids that would give them: the check has to find each. */
