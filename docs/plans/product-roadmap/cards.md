@@ -5556,6 +5556,24 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 结果逐字节不变，只有第二条的提示变；大房间多门的方案给出前后时间。
 
+<a id="rm9-542"></a>
+
+### RM9.542 · 文档里九处与 1.77.0 实际不符的说法 — `todo` · P2 · 0.5 日 · opus · 依赖无
+
+2026-12-25 用发布版跑遍 174 个完整示例、320 个诊断条目和约 130 条命令找到，每条都重现过：
+
+1. `compile -f txt` 会写出 `plan.txt`，不会把文字平面图打到标准输出（`docs-site/guide.md:60`、`docs-site/agents.md:106-107`）：改成 `-f txt -o -` 或 `preview --ascii`；多层图还要 `--level <n>`。`skills/` 与 `plugins/` 里的同一句等 Claude 目录申诉结束后再改，记在这里。
+2. `docs/language-reference.md:1939-1941` 说 `room polygon` 的弧边不支持，其实支持（同文件 1802 行起）：删掉那句。
+3. 从北或西进入的楼梯：`:2787-2789` 教人对调尺寸，结果是 `E_VERT_SIZE`；改成放进组件再 `mirror y`（横跑用 `mirror x`），与 `spec.llm.md:83` 一致。
+4. `docs-site/examples.md:719-720` 说教室示例通过无障碍检查，实际有 `W_WC_SIDE_CLEARANCE`（425，需 450 mm）：把 `examples/classroom-block.arch:101` 的坐便器移 25 mm，锁定值先列出。
+5. `docs/analysis.md:65`、`:345`、`:348`、`:353` 的 studio 数字过时：窗朝 W，浴室 4200 mm / 2.04，卧室到浴室 4600 mm / 1.3。
+6. `docs-site/examples.md:593-594` 图书馆：公共区 10 间 973.06 m²，员工区 2 间 197.5 m²。
+7. 花园住宅的地面：15 块，11 种里的 9 种（`docs/language-reference.md:3709`、`docs-site/examples.md:208-209`）。
+8. `docs/analysis.md:1208` 应为 25 of 27；`docs-site/examples.md:357` 应为 41 件家具。
+9. `docs-site/agents.md:139-140` 缺退出码 4（源码已变，重读再改）。
+
+**验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
