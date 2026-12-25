@@ -196,6 +196,24 @@ describe("ci.yml's vitest shard jobs", () => {
     expect(step).toContain("TEST_DURATIONS_OUT: test-durations.json");
     expect(step).not.toContain("--reporter=json");
   });
+
+  it("a failed durations upload skips nothing after it: lenient in nightly, whose drift check follows it unguarded", () => {
+    const nightly = readFileSync(resolve(ROOT, ".github/workflows/nightly.yml"), "utf8").replace(/\r\n/g, "\n");
+    const job = nightly.slice(nightly.indexOf("\n  full-matrix:"), nightly.indexOf("\n  fuzz-deep:"));
+    const steps = job.split("\n      - ").map((s) =>
+      s
+        .split("\n")
+        .filter((l) => !/^\s*#/.test(l))
+        .join("\n"),
+    );
+    const upload = steps.findIndex((s) => s.startsWith("name: Upload the regenerated durations"));
+    const drift = steps.findIndex((s) => s.includes("run: npm run check:drift"));
+    expect(upload).toBeGreaterThan(0);
+    expect(drift).toBeGreaterThan(upload);
+    // Only the upload is lenient: the tests and the drift check still fail the night.
+    expect(steps.filter((s) => s.includes("continue-on-error"))).toEqual([steps[upload]]);
+    expect(steps[upload]).toContain("\n        continue-on-error: true\n");
+  });
 });
 
 describe("test/durations-reporter.ts", () => {
