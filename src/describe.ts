@@ -131,8 +131,6 @@ import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } f
 import { r2, r3 } from "./describe/shared.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
-import type { DiffFabric } from "./describe/fabric.js";
-import { diffFabricOf } from "./describe/fabric.js";
 import { siteBlock } from "./site-block.js";
 
 export type { OutdoorScheduleRow, ScheduleRow } from "./sheet-tables.js";
@@ -1120,7 +1118,9 @@ export function describeSource(source: string, opts: DescribeOptions, optInFacts
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  return describeWithAutoIds(source, opts, optInFacts).summary;
+  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+  // Each storey summarised under its own net-area total (U.22, `summarize`).
+  return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }
 
 /**
@@ -1141,46 +1141,6 @@ export function describeWithoutClearHeights(
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
   return describeSource(source, opts);
-}
-
-/** @internal The rooms of one storey whose id was assigned, not written. */
-export function autoRoomIdsOf(ir: ReturnType<typeof resolvePlan>["ir"]): Set<string> {
-  const ids = new Set<string>();
-  for (const e of ir?.elements ?? []) if (e.kind === "room" && (e as RRoom)._idAuthored !== true) ids.add(e.id);
-  return ids;
-}
-
-/**
- * @internal `describe()`, plus the ids of the summary's top-level `rooms[]` whose id was
- * an assigned positional auto-id (`room_<n>`) rather than author-declared — read from the
- * SAME resolve, so `diffPlans` needs no second resolve and no guess from the id's spelling.
- * Not public API: `describe()`'s own output is exactly what it was (the flag never reaches
- * a `RoomSummary`), and the set is a side channel for the diff alone.
- *
- * Without `optInFacts` the summary has none of the {@link HANDED_IN_FACTS}, asked for or not:
- * `diffPlans` reads none of them.
- */
-export function describeWithAutoIds(
-  source: string,
-  opts: DescribeOptions = {},
-  optInFacts?: OptInFacts,
-): {
-  summary: SceneSummary;
-  autoRoomIds: ReadonlySet<string>;
-  fabric: DiffFabric;
-  /** The resolve itself, for the roofs `diffPlans` compares on every storey (`src/diff-roofs.ts`). */
-  resolved: ReturnType<typeof resolvePlan>;
-} {
-  const resolved = resolvePlan(source, opts);
-  const { ir, diagnostics, levels, plan } = resolved;
-  const autoRoomIds = autoRoomIdsOf(ir);
-  return {
-    // Each storey summarised under its own net-area total (U.22, `summarize`).
-    summary: summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source),
-    autoRoomIds,
-    fabric: diffFabricOf(ir),
-    resolved,
-  };
 }
 
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The

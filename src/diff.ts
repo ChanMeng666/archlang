@@ -20,15 +20,8 @@
  * consumes `PlanDiff` verbatim.
  */
 
-import {
-  autoRoomIdsOf,
-  describeWithAutoIds,
-  type DescribeOptions,
-  type DiffHostFact,
-  type DiffWallFact,
-  type RoomSummary,
-  type SceneSummary,
-} from "./describe.js";
+import type { DescribeOptions, DiffHostFact, DiffWallFact, RoomSummary, SceneSummary } from "./describe.js";
+import { autoRoomIdsOf, describeWithAutoIds } from "./describe/diff-summary.js";
 import { indexStatements } from "./analyze/depends.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
