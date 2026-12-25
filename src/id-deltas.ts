@@ -965,6 +965,37 @@ export function idDeltas(a: Draft, b: Draft, primary?: Pairs | null, roofs?: Roo
         paired.set(r.level ?? null, on.set(`${kind}:${r.idBefore ?? r.id}`, r.id));
       }
     }
+    // A whole-plan mark stands on each plan's lowest storey. Under other numbers those two are compared
+    // for it alone, and no storey of one number is (RM9.509).
+    const wholePlan = (e: ResolvedElement) => (a.index ?? b.index)?.planLevelOnly(e.kind) === true;
+    const only = (p: ResolvedPlan, keep: (e: ResolvedElement) => boolean): ResolvedPlan => ({
+      ...p,
+      elements: p.elements.filter(keep),
+    });
+    const [low, high] = [a.levels.find((l) => l.ir === a.ir), b.levels.find((l) => l.ir === b.ir)];
+    if (low && high && low.level !== high.level) {
+      chargeSteps(2 * (low.ir.elements.length + high.ir.elements.length));
+      const marks = [only(low.ir, wholePlan), only(high.ir, wholePlan)] as const;
+      if (marks[0].elements.length + marks[1].elements.length > 0) {
+        for (const [plans, l] of [
+          [before, low],
+          [after, high],
+        ] as const)
+          plans.set(
+            l.level,
+            only(l.ir, (e) => !wholePlan(e)),
+          );
+        chargeSteps(208 * (marks[0].elements.length + marks[1].elements.length));
+        const [old, next] = [
+          inventory(aa, { ...marks[0], walls: [] }, a.index),
+          inventory(bb, { ...marks[1], walls: [] }, b.index),
+        ];
+        const pairs = pairFurniture(old.furniture, next.furniture, loops);
+        if (!pairs || "signal" in pairs.loops) return exhausted;
+        loops = pairs.loops;
+        compareLevel(low.level, old, next, pairs, out, edit, new Map());
+      }
+    }
     for (const [level, x] of before) {
       const y = after.get(level);
       const main = primary && x === a.ir && y === b.ir;

@@ -1852,6 +1852,11 @@ Healed (0): none
 Unchanged diagnostics: 1
 ```
 
+**What a lock lets pass.** A lock (`--lock`, `lock`) holds an element's place, size, host, swing and
+kind, a wall's category, `status` and `retaining` side, and a piece's written `clear front` and `clear
+sides`. **A new label alone passes**, on a room, a piece of furniture, an `outdoor` or a `route`: the
+report still lists it under `changed`. To hold a name as well, look for a row of the locked id there.
+
 ### Following an automatic id across drafts
 
 Suppose two doors stand at x = 3000 and 5000 mm. Insert a door at x = 1000 mm before
@@ -1889,7 +1894,8 @@ and section are absent.
   **before filtering or sorting**, even by storey. One candidate can still be
   uncertain. A missing storey or instance leaves an empty list.
 
-Each `level` (`null` without levels) is separate. Compare resolved elements, including
+Each `level` (`null` without levels) is separate. A `section` mark is the whole plan's and is compared
+once, whatever number the lowest storey has on each side. Compare resolved elements, including
 plugins and standing walls, within one instance and kind. Derived walls, `walls from
 rooms` and unnamed `open between` openings have no usable address here. Retained
 written ids are reserved. An automatic id can become a written one. Removing a

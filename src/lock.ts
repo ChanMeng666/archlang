@@ -28,6 +28,7 @@ import { chargeSteps, withStepMeter } from "./expr.js";
 import { keyOf, reservePluginValue } from "./id-deltas.js";
 import { geometryChange } from "./impact-geometry.js";
 import type { ResolvedElement } from "./ir.js";
+import { fmt3 } from "./num-format.js";
 import type { Span } from "./diagnostics.js";
 
 /** Where an element's statement stands on one side: its byte span, in `file` when imported. */
@@ -144,6 +145,17 @@ function sameButLabel(a: ResolvedLockElement, b: ResolvedLockElement): boolean {
   return p === q;
 }
 
+/** A piece's written `clear front|sides`, which the resolver keeps beside the fields a row reads. */
+function clearChange(a: ResolvedLockElement, b: ResolvedLockElement): string | undefined {
+  if (a.plugin || b.plugin || a.resolved?.kind !== "furniture" || b.resolved?.kind !== "furniture") return undefined;
+  const [p, q] = [a.resolved._clear, b.resolved._clear];
+  const said = (mm: number | undefined): string => (mm === undefined ? "none" : `${fmt3(mm)} mm`);
+  const parts = (["front", "sides"] as const).flatMap((side) =>
+    p?.[side] === q?.[side] ? [] : [`clear ${side} ${said(p?.[side])} → ${said(q?.[side])}`],
+  );
+  return parts.length > 0 ? parts.join(", ") : undefined;
+}
+
 /** The change of an id on both sides: its row, or what the row leaves out or a new label hides. */
 function changeOf(
   row: ChangeLike | undefined,
@@ -230,7 +242,10 @@ function compareLocks(
     // A change row can follow a renamed room by label. A lock follows only its written id.
     const oneSided = !a ? "added" : !b ? "removed" : undefined;
     const row = byId.get(id);
-    const c = oneSided ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided } : changeOf(row, a!, b!);
+    const cleared = oneSided ? undefined : clearChange(a!, b!);
+    const c = oneSided
+      ? { kind: (a ?? b)!.kind, change: oneSided, detail: oneSided }
+      : (changeOf(row, a!, b!) ?? (cleared ? { kind: b!.kind, change: "changed", detail: cleared } : undefined));
     if (!c) continue;
     const kind = word((b ?? a)!.kind);
     const swung = a?.swing !== undefined && b?.swing !== undefined && a.swing !== b.swing;
@@ -252,7 +267,9 @@ function compareLocks(
             ? swingPhrase
             : swung
               ? `${c.detail}; ${swingPhrase}`
-              : c.detail;
+              : cleared && c.detail !== cleared
+                ? `${c.detail}; ${cleared}`
+                : c.detail;
     out.violations.push({
       code: "E_LOCKED_ELEMENT_CHANGED",
       id,

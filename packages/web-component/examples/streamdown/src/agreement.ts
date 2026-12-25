@@ -1103,6 +1103,9 @@ async function differences(
       ),
     );
   const otherFacts = factsOf(await attempt(describe && (() => describe(other.source))));
+  // Without both descriptions a height, a floor level or a turn that set the two apart would go unsaid.
+  if (otherFacts === undefined || before === undefined)
+    return { from, why: "nothing gave the heights and the turns of both plans" };
   const [was, is, now] = [turned(otherFacts), turned(before), turned(after)];
   const heights = storeyFacts(otherFacts, before, true);
   if (heights.length && after === undefined) return { from, why: "nothing gave the heights of the plan" };

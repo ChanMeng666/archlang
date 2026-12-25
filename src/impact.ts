@@ -809,7 +809,8 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
   const sharedKeys = new Map<StripNode, string>();
   for (const e of ir.elements as ResolvedElement[]) {
     if (e.kind === "walls" || e.kind === "wall" || side.kind.has(e.id)) continue;
-    if (!roofs && isRoofKind(e.kind)) continue;
+    // The lowest storeys' comparison reads a whole-plan mark, whatever number each has (RM9.509).
+    if (!roofs && (isRoofKind(e.kind) || index?.planLevelOnly(e.kind))) continue;
     side.kind.set(e.id, e.kind);
     if (demolishedRoof(e)) side.demolished.add(e.id);
     if (e.kind === "room") side.rooms.set(e.id, e as RRoom);
@@ -1091,6 +1092,7 @@ function otherStoreys(
       const [a, b] = [storeySide(A, level), storeySide(B, level)];
       indexElements(a, { ...beforeOpts, lock: undefined }, false);
       indexElements(b, { ...opts, lock: undefined }, false);
+      for (const s of [a, b]) s.unknown = s.unknown.filter((u) => u.derived || !s.index?.planLevelOnly(u.kind));
       const match = alignFurniture(a, b, loops);
       const read = areas.storey!(level)!; // both sides resolved, and both have this level
       const displayIds = new Map(match?.displayIds);

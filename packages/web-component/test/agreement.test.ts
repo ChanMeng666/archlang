@@ -669,6 +669,19 @@ group("what else the change did", () => {
     });
   });
 
+  it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
+    const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
+    const from = two.replace('"First floor" height 3000', '"First floor" height 2400');
+    const about = { from, agreement: none, other: { message: "o", source: two } };
+    expect((await compare(from, about)).differences).toMatchObject({ rows: [{ name: "storey 2", kept: true }] });
+    for (const missing of [two, from]) {
+      const describe = async (s: string) => (s === missing ? Promise.reject(new Error("offline")) : core.describe(s));
+      const r = await compare(from, { ...about, tools: { ...TOOLS, describe } });
+      expect(r.differences).toEqual({ from: "o", why: "nothing gave the heights and the turns of both plans" });
+      expect(receiptText(r)).toContain("what set the start apart from o: not compared (nothing gave the heights");
+    }
+  });
+
   it("a storey added below or taken away sets no storey against another", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const from = two
