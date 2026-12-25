@@ -786,7 +786,7 @@
     {
       "id": "three-bed-2bath",
       "valid": true,
-      "lintWarnings": 9,
+      "lintWarnings": 10,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -1750,7 +1750,7 @@
     {
       "id": "sized-kitchen-flat",
       "valid": true,
-      "lintWarnings": 5,
+      "lintWarnings": 6,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
@@ -1946,7 +1946,7 @@
     {
       "id": "sized-wet-room",
       "valid": true,
-      "lintWarnings": 5,
+      "lintWarnings": 6,
       "physicalWarnings": 0,
       "semanticPass": true,
       "failures": [],
