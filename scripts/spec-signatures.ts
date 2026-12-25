@@ -129,13 +129,15 @@ export function buildSignatures(
       if (!rest.startsWith(`${topic} `) || end < 0) throw new Error(`"${topic}": its OR form is not \`${topic} … }\``);
       usages.push(rest.slice(0, end + 2));
     }
-    const forms = usages.map((u): SignatureForm => ({
-      usage: u,
-      params: readForm(u).map((p) => {
-        const kinds = kindsOf(topic, p.name);
-        return kinds === undefined ? p : { ...p, kinds };
+    const forms = usages.map(
+      (u): SignatureForm => ({
+        usage: u,
+        params: readForm(u).map((p) => {
+          const kinds = kindsOf(topic, p.name);
+          return kinds === undefined ? p : { ...p, kinds };
+        }),
       }),
-    }));
+    );
 
     const named = new Set(usages.flatMap((u) => u.match(/[a-z]+(?=Id>|\.edge>|>| <id)/g) ?? []));
     const refersTo = Object.keys(lines).filter((t) => t !== topic && named.has(t));
@@ -160,9 +162,7 @@ export function buildSignatures(
         shared: codeTopics[e.code]?.length === 1 && codeTopics[e.code]![0] === topic ? 0 : 1,
         size: e.example.length + e.fixed!.length,
       }))
-      .sort(
-        (a, b) => a.unnamed - b.unnamed || a.shared - b.shared || a.size - b.size || (a.code < b.code ? -1 : 1),
-      );
+      .sort((a, b) => a.unnamed - b.unnamed || a.shared - b.shared || a.size - b.size || (a.code < b.code ? -1 : 1));
     if (pairs.length === 0) throw new Error(`no catalogued error of "${topic}" has a wrong and a right snippet`);
     out[topic] = {
       forms,
