@@ -10,10 +10,10 @@ import { describe, expect, it } from "vitest";
 import { ID_TEXT_READERS } from "../src/lsp-ids.js";
 import { walkFiles } from "./helpers/corpus.js";
 
-/** `<x>.label ?? <x>.id`, `label ?? id`: a room's (or an opening's) name with its id as the fallback. */
-const READ = /\blabel \?\? (?:[\w.]+\.)?id\b/;
+/** `<x>.label ?? <x>.id`, `label ?? id`, or with `||` (an empty label read as none): a room's (or an opening's) name with its id as the fallback. */
+const READ = /\blabel (?:\?\?|\|\|) (?:[\w.]+\.)?id\b/;
 /** The same, as the whole argument of a call: the function that reads the name. */
-const CALL = /(?<![.\w])(\w+)\(\s*(?:[\w.]+\.)?label \?\? (?:[\w.]+\.)?id\s*[,)]/;
+const CALL = /(?<![.\w])(\w+)\(\s*(?:[\w.]+\.)?label (?:\?\?|\|\|) (?:[\w.]+\.)?id\s*[,)]/;
 
 /**
  * The sites that take the name without calling a reader on that line, and what each does with it.

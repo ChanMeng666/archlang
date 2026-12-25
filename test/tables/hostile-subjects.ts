@@ -110,10 +110,12 @@ export const READERS: Readonly<Record<string, Reader>> = {
   completion: (s) => offsets(s).map((o) => core.completion(s, o).length),
   definition: (s) => offsets(s).map((o) => core.definition(s, o)),
   rename: (s) => offsets(s).map((o) => core.rename(s, o, "renamed_zz")),
+  renameOutcome: (s) => offsets(s).map((o) => core.renameOutcome(s, o, "renamed_zz")),
   signatureHelp: (s) => offsets(s).map((o) => core.signatureHelp(s, o)),
   offsetToLineCol: (s) => offsets(s).map((o) => core.offsetToLineCol(s, o)),
   codeActions: (s) => core.codeActions(s, whole(s)),
   refactorActions: (s) => core.refactorActions(s, whole(s)),
+  refactor: (s) => core.refactor(s, { kind: "inline-let", name: firstLet(s) }),
   // From the parsed plan.
   astToJson: (s) => (ast(s) ? core.astToJson(ast(s)!) : null),
   levelBlocks: (s) => (ast(s) ? core.levelBlocks(ast(s)!).length : null),
@@ -251,6 +253,10 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
   {
     why: "reads a brief, a config or a foreign file, never a plan: its own suites give it hostile JSON (`test/intent*.test.ts`, `test/sanitize.test.ts`, `test/openplan3d-malformed.test.ts`)",
     names: ["intentFromJson", "compileIntent", "sanitizeConfig", "openPlan3dToArch", "lookupReference"],
+  },
+  {
+    why: "reads the caller's request (`--refactor`'s value), never a plan: `test/refactor.test.ts` gives it malformed ones",
+    names: ["parseRefactor"],
   },
   {
     why: "reads one result of another function with nothing of the plan left to vary: a subscore list, a check result, an error value, a null",

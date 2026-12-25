@@ -81,6 +81,7 @@ export const VALUES: Readonly<Record<string, { value: (c: Ctx) => string; text?:
   "<name>": { value: () => "w", text: true },
   // The plan's own first `let`: an override of a name the plan does not write is refused.
   "<NAME=value>": { value: (c) => `${firstLet(c.source)}=3100`, text: true },
+  "--refactor <name>": { value: (c) => `inline-let:${firstLet(c.source)}`, text: true },
   "<old.arch>": { value: (c) => file(c, "old.arch", c.source) },
 };
 
@@ -261,6 +262,8 @@ const CODE = /\b[EW]_[A-Z0-9_]+\b/;
  */
 export const ANSWERS_IN_WORDS: Readonly<Record<string, string>> = {
   edit: "refuses an edit that does not fit the plan and says which way: `not edited (changed-number)`, `(unexpected-via)`",
+  "fix --refactor":
+    "refuses a refactoring the plan has no name for and says why: `not refactored (unknown-name)`, `(rebound)`",
   "validate --graph": "a verdict: `graph mismatch`, with each connection that differs",
 };
 

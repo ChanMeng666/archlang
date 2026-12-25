@@ -46,6 +46,7 @@ const VALUES: Readonly<Record<string, { value: (source: string) => unknown; text
   expected_hash: { value: sha256, text: true },
   old: { value: () => "3000", text: true },
   via: { value: () => "w", text: true },
+  acc_id_prefix: { value: () => "p1-", text: true },
 };
 
 /** Parameters that are not run, with the reason. */
@@ -67,6 +68,8 @@ const NEEDS: Readonly<Record<string, (source: string) => Record<string, unknown>
 /** What a choice needs beside it. A PNG is drawn 400 pixels wide: the default size of a 70 m plan is a raster no machine holds (card RM9.590). */
 const BESIDE: Readonly<Record<string, Record<string, unknown>>> = {
   "compile.format=png": { width: 400 },
+  // Refused without it: the prefix is of the ids only an accessible drawing has.
+  "compile.acc_id_prefix": { accessible: true },
   // `width` is the PNG's: it is refused beside any other format.
   ...(BACKENDS.png ? { "compile.width": { format: "png" } } : {}),
 };
