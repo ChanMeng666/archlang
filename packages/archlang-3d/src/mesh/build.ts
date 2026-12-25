@@ -1527,13 +1527,14 @@ function levelNodes(
   ground?: StoreyGround,
   onGround?: GroundSurfaces,
   place?: StepsPlace,
-  walls: ReadonlyMap<Wall, WallMove> = new Map(),
+  moves: ReadonlyArray<ReadonlyMap<Wall, WallMove>> = [],
   off?: OffRooms,
 ): MeshNode[] {
   const laid = (slabs[at] as () => LaidSlab)();
   const below = levels[at - 1];
   const above = levels[at + 1];
   const e = lv.elevation;
+  const walls: ReadonlyMap<Wall, WallMove> = moves[at] ?? new Map();
   const out: MeshNode[] = [];
   /**
    * Degenerate holes `extrude` left out of the shells built since the last `node` call (and the
@@ -2131,11 +2132,14 @@ function levelNodes(
   });
   const openings = new Map(lv.openings.map((o) => [o.id, o] as const));
   const hostOf = new Map(lv.walls.map((w) => [w.id, w] as const));
-  /** How far an opening goes to the ground (card RM9.557). */
-  const downOf = (o: Level["openings"][number]): number => {
-    const host = hostOf.get(o.host);
-    return host ? openingDown(o, walls.get(host), e) : 0;
-  };
+  /** How far an opening of the storey `levels[j]` goes to the ground (card RM9.557), `hosts` being its walls. */
+  const downIn =
+    (j: number, hosts: ReadonlyMap<string, Wall>) =>
+    (o: Level["openings"][number]): number => {
+      const host = hosts.get(o.host);
+      return host ? openingDown(o, moves[j]?.get(host), (levels[j] as Level).elevation) : 0;
+    };
+  const downOf = downIn(at, hostOf);
   /** Where a wall starts, and an opening as it is built, over the storey's floor as every other height is. */
   const footAt = (w: Level["walls"][number] | undefined): number => ((w && walls.get(w)?.foot) ?? e) - e;
   const sillOf = (o: Level["openings"][number]): number => o.sill + downOf(o);
@@ -2210,8 +2214,10 @@ function levelNodes(
     obstacles: ReturnType<typeof railObstacles>;
     hosts: Map<string, Level["walls"][number]>;
     beside: (w: Level["walls"][number], p: Pt, tread: number) => boolean;
+    /** How far an opening there goes to the ground: a storey a cellar stair passes may lie on it (card RM9.557). */
+    down: (o: Level["openings"][number]) => number;
   }
-  const own: Passed = { e, obstacles, hosts: hostOf, beside: besideTread };
+  const own: Passed = { e, obstacles, hosts: hostOf, beside: besideTread, down: downOf };
   const passed = new Map<number, Passed>();
   const storeyOf = (z: number, top: number | undefined): Passed => {
     let j = at;
@@ -2225,10 +2231,12 @@ function levelNodes(
       const reach = Math.min(slabBottom(over, here) - here.elevation, here.storeyHeight);
       const roofs = roofsOver(here, levels);
       const under = roofField(roofs);
+      const hosts = new Map(here.walls.map((w) => [w.id, w] as const));
       read = {
         e: here.elevation,
         obstacles: railObstacles(here, (n) => atSlab.charge(n)),
-        hosts: new Map(here.walls.map((w) => [w.id, w] as const)),
+        hosts,
+        down: downIn(j, hosts),
         beside: besideIn(
           under,
           under ? localRoofProbes(roofs, atSlab) : undefined,
@@ -2280,7 +2288,7 @@ function levelNodes(
       // passed a storey, the doorway is the cut the door makes in that storey's wall.
       const on = (fromBelow(o) ? openings.get(o.source.id) : o)?.on;
       if (on?.stair === s.id && at.startsWith(`landing ${on.landing},`)) return true;
-      const down = storey === own ? downOf(o) : 0;
+      const down = storey.down(o);
       const closes = (!host || storey.beside(host, p, tread)) && openingCloses(o, tread - down);
       const field = `beside(${o.id}, ${at})`;
       // What needs no word: a door or a passage open beside the climb, a window wholly over the handrail.
@@ -4850,7 +4858,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       grounds[i],
       onGround,
       place,
-      moves[i],
+      moves,
       off[i],
     );
     sink?.endStorey(lv, over);

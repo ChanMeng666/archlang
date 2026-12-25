@@ -458,3 +458,46 @@ describe("small readings along the climb", () => {
     expect(met(2)).toEqual(["head"]);
   });
 });
+
+describe("a storey the climb passes that lies on the ground (RM9.576 over RM9.557)", () => {
+  // A cellar's stair outdoors, up past the ground floor. The garden wall beside it carries the storey above, so it
+  // keeps its top and its gate goes down to the ground, 800 mm under the floor.
+  const src = `plan "P" {
+  units mm
+  site { ground -800 }
+  datum level 0
+  level -1 height 2800 {
+    wall id=n exterior thickness 300 { (0,0) (5000,0) (5000,8000) (0,8000) close }
+    room id=r at (0,0) size 5000x8000
+    stair id=st dir up width 1000 {
+      flight at (8300,2000) size 1000x3600 risers 14
+      landing at (8300,900) size 2260x1100
+      flight at (9560,2000) size 1000x3600 risers 14
+    }
+  }
+  level 0 height 2800 {
+    wall id=h exterior thickness 300 { (0,0) (5000,0) (5000,8000) (0,8000) close }
+    room id=r at (0,0) size 5000x8000
+    void id=v at (8300,900) size 2260x4700
+    wall id=g garden thickness 200 { (10660,600) (10660,7000) }
+    door id=gate at (10660,3800) width 900 wall g
+  }
+  level 1 height 2800 {
+    wall id=n exterior thickness 300 { (0,0) (14000,0) (14000,8000) (0,8000) close }
+    room id=r at (0,0) size 14000x8000
+    stair id=st dir down width 1000 {
+      flight at (8300,2000) size 1000x3600 risers 14
+      landing at (8300,900) size 2260x1100
+      flight at (9560,2000) size 1000x3600 risers 14
+    }
+  }
+}`;
+
+  it("a gate beside the climb is read where it is built", () => {
+    const rows = built(src).mesh.assumptions.filter((a) => a.rule === "stair-side-beside-opening");
+    // The middle tread is 1405 over the ground floor, over the gate's head at 1300: the wall is beside it there.
+    expect(rows.map((a) => [a.field, a.value])).toEqual([
+      ["beside(gate, flight 2, right)", { sill: -800, head: 1300, tread: 1405, read_as: "wall" }],
+    ]);
+  });
+});
