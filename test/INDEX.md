@@ -757,6 +757,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/step-budget.test.ts` — The evaluation-step budget (`MAX_EVAL_STEPS`, `src/expr.ts`): one deterministic counter across a whole resolution, every storey, instance, call and loop iteration. Imports `src/diagnostics.ts`, `src/expr.ts`, `src/geometry/polygon.ts`, `src/import.ts`, `src/index.ts`, `src/ir.ts`, `src/markdown.ts`, `src/parser.ts`, `src/registry.ts`, `src/site-block.ts`, `src/terrain.ts`, `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/stepped-facade-dims.test.ts` — `dims auto all` on a STEPPED facade: no opening may drop out of the chains without a diagnostic. Imports `src/index.ts`, `src/scene.ts`.
 - `test/strict-element.test.ts` — Strict desk author and receiver against the built package's public declarations. Imports `test/helpers/tmp.ts`.
+- `test/strip-grid.test.ts` — RM9.562 — a `strip` on a `grid`: each room stands against the snapped edge of the one before. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/strip.test.ts` — T1e — room strip. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/style-keys-draw.test.ts` — Every accepted `style <kind> { <attr> … }` key moves its own kind's ink and nothing else (WS.5). Imports `src/index.ts`, `src/theme.ts`, `test/helpers/corpus.ts`.
 - `test/style-reference-section.test.ts` — The language reference's "Per-element styles — `style`" section agrees with `STYLE_KEYS` (WS.6). Imports `src/grammar/tokens.ts`, `src/theme.ts`.

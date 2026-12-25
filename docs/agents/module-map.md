@@ -456,6 +456,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `plugin-shape.ts` | The resolved shape a plugin's result must have when it names a built-in kind (RM9.287, RM-D331). | none |
 | `pure.ts` | `pure(() => value)` returns `value`, built once at module load exactly as written. It marks a top-level constant whose initializer has no effect outside the value it builds, but whose shape a bundler cannot prove that of: a spread… | none |
 | `registry.ts` | Element registry: the single extension point. Each element type is one module exporting an {@link ElementDef}; parse/resolve/render iterate the registry rather than a hard-coded switch. Adding an element = one new module + one `register`… | none |
+| `rel-place.ts` | Where a rectangle stands against the side of another: the one arithmetic behind a relational room (`right-of a`, `src/layout.ts`) and a `strip` (`src/ir/expand.ts`), so the two cannot drift. Pure; the caller snaps the result to the grid. | none |
 | `repair-check.ts` | Check repair trials through resolve and the drawing estimate before accepting a furniture edit. | none |
 | `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | none |
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |

@@ -2010,9 +2010,11 @@ strip <right|left|down|up> at (x,y) gap <mm> [height|width <mm>] {
 }
 ```
 
-A **row or column of rooms** laid out end to end. `<dir>` is the fill axis; each
-room's main-axis offset is the running sum of the previous rooms' extents plus
-`gap`, and the shared cross dimension is the strip's `height` (for a horizontal
+A **row or column of rooms** laid out end to end. `<dir>` is the fill axis: the
+first room stands at the origin (a `left` or `up` strip ends there), and each later
+room stands against the far edge of the room before it, `gap` away, exactly as if it
+were written `right-of`/`left-of`/`below`/`above` that room. With a `grid`, that edge
+is the snapped one, so rooms whose sizes snap still meet. The shared cross dimension is the strip's `height` (for a horizontal
 `right`/`left` strip) or `width` (for a vertical `down`/`up` strip). A room gives
 its **main-axis extent** with `size <main>`, and may override the shared cross with
 `size <main>x<cross>`. Declaration order is fill order.
