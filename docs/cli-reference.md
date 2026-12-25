@@ -572,7 +572,7 @@ $ archlang repair plan.arch -o repaired.arch
 
 apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false) and source_hash, plus line, word, occurrences, side, diagnostics or difference where they apply
 
 | Flag | Does |
 | --- | --- |
@@ -784,7 +784,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 206 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 206 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 46 KB; errors = the diagnostic catalog, 95 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 206 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 47 KB; errors = the diagnostic catalog, 95 KB) |
 | `--for <topic,…>` | print only these parts of the spec (at most 8, comma-separated): a section (rules, start, structure, clauses, scripting, keywords, cli, examples) or one Elements line by its keyword (door, furniture, …), with its typed signature for openings, furniture, stairs and storeys; an unknown name lists every topic and the nearest spelling |
 | `--json` | structured result on stdout, messages on stderr |
 

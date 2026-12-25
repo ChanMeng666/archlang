@@ -22,9 +22,12 @@ import { compileUncached } from "./compile-uncached.js";
 import { describe as describePlan } from "./describe-full.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { KEYWORDS } from "./grammar/tokens.js";
+import { link } from "./import.js";
 import { MODULE_CAP_BYTES, utf8ByteLength } from "./input-limit.js";
 import { isLexWord, lex, type Token } from "./lexer.js";
 import { lint as lintPlan } from "./lint.js";
+import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { NULL_WORLD } from "./world.js";
 
 /** One occurrence of a number in the text, 1-based as an editor shows it. */
 export interface RefactorPlace {
@@ -63,6 +66,9 @@ export type RefactorReason =
   | "unread-word"
   | "unsupported-shape"
   | "comment-inside"
+  | "comment-lost"
+  | "imported-name"
+  | "tree-differs"
   | "invalid-name"
   | "name-taken"
   | "invalid-literal"
@@ -112,6 +118,8 @@ export interface RefactorDone {
   pages: number;
   /** `inline-let`: lines, in the text given, of the comments that still spell the name. They are kept. */
   mentions?: number[];
+  /** `inline-let`: the value is written in parentheses at each read. */
+  wrapped?: boolean;
 }
 
 export type RefactorResult = RefactorDone | RefactorRefusal;
@@ -163,9 +171,12 @@ export function parseRefactor(spec: string): RefactorRequest | { error: string }
  *  must not overflow the stack. Comments are trivia and are skipped. */
 function eachNode(root: unknown, visit: (node: Record<string, unknown>) => void): void {
   const stack: unknown[] = [root];
+  // An imported component's `scope` can hold the component itself.
+  const seen = new Set<object>();
   while (stack.length > 0) {
     const node = stack.pop();
-    if (node === null || typeof node !== "object") continue;
+    if (node === null || typeof node !== "object" || seen.has(node)) continue;
+    seen.add(node);
     if (Array.isArray(node)) {
       for (let i = node.length - 1; i >= 0; i--) stack.push(node[i]);
       continue;
@@ -262,6 +273,8 @@ interface Proposal {
   edits: RefactorEdit[];
   replaced: number;
   mentions?: number[];
+  /** `inline-let`: the value is written in parentheses at each read. */
+  wrapped?: boolean;
 }
 
 function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string): Proposal | RefactorRefusal {
@@ -300,13 +313,13 @@ function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string
   if (!last || last.end !== span.end)
     return refuse("unsupported-shape", `the value of \`${name}\` could not be read off the text`, { line });
   const valueStart = valueTokens[0]!.start;
-  if ((plan.comments ?? []).some((c) => c.span.start >= valueStart && c.span.start < span.end))
+  // Anywhere in the statement: after `let`, after the name or after `=` it would be deleted with the
+  // statement, and inside the value it would be copied to every read.
+  if ((plan.comments ?? []).some((c) => c.span.start >= span.start && c.span.start < span.end))
     return refuse(
       "comment-inside",
-      `a comment is written inside the value of \`${name}\`; it would be copied to every read`,
-      {
-        line,
-      },
+      `a comment is written inside \`let ${name}\`; it would be lost, or copied to every read`,
+      { line },
     );
 
   // A name the value reads must mean the same thing wherever the value is written again.
@@ -314,12 +327,16 @@ function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string
   eachNode(binding.value, (n) => {
     const read = n.t === "ref" ? n.name : n.t === "call" ? n.callee : undefined;
     if (typeof read !== "string" || captured !== undefined) return;
-    if ((names.bound.get(read) ?? 0) > 1 || names.assigned.has(read)) captured = read;
+    // Nothing binds it (a built-in), or one `let` directly in the plan does, and nothing else: not a
+    // parameter, a loop variable or a second `let`, any of which gives the word another meaning there.
+    const bindings = names.bound.get(read) ?? 0;
+    const planLet = plan.body.some((s) => s.kind === "let" && s.name === read);
+    if (names.assigned.has(read) || bindings > 1 || (bindings === 1 && !planLet)) captured = read;
   });
   if (captured !== undefined)
     return refuse(
       "captured",
-      `the value of \`${name}\` reads \`${captured}\`, which is bound or assigned more than once: it may not mean the same at every read`,
+      `the value of \`${name}\` reads \`${captured}\`, which a parameter, a loop, an assignment or another \`let\` also binds: it may not mean the same at every read`,
       { line, word: captured },
     );
 
@@ -370,7 +387,7 @@ function inlineLet(source: string, plan: PlanNode, tokens: Token[], name: string
   const word = new RegExp(`(?<![\\w.])${name}(?![\\w])`);
   const lineAt = lineIndex(source);
   const mentions = (plan.comments ?? []).filter((c) => word.test(c.text)).map((c) => lineAt(c.span.start));
-  return { edits, replaced: reads.size, mentions };
+  return { edits, replaced: reads.size, mentions, wrapped: wrapped !== text };
 }
 
 // ── extract-let ──────────────────────────────────────────────────────────────
@@ -380,9 +397,15 @@ interface Occurrence {
   end: number;
   line: number;
   col: number;
+  /** Written where a bare word is text, not a value: the name goes in parentheses. */
+  wrap?: boolean;
   /** The `dimension` token (`4000x3000`) this number is half of. */
   dimension?: Token;
 }
+
+/** How many occurrences and places `extract-let` has visited while choosing, since the module loaded.
+ *  A test reads it to hold that work to the size of the request, by count and not by the clock. */
+export const refactorWork = { steps: 0 };
 
 const RESERVED: ReadonlySet<string> = new Set(Object.values(KEYWORDS).flat() as string[]);
 
@@ -413,11 +436,14 @@ function extractLet(
     });
 
   const occurrences: Occurrence[] = [];
-  for (const t of tokens) {
+  for (let k = 0; k < tokens.length; k++) {
+    const t = tokens[k]!;
     const text = source.slice(t.start, t.end);
-    if (t.type === "number" && text === literal)
-      occurrences.push({ start: t.start, end: t.end, line: t.line, col: t.col });
-    else if (t.type === "dimension") {
+    if (t.type === "number" && text === literal) {
+      // `set door(width: D)` takes a bare word as text; in parentheses it is the value.
+      const bare = tokens[k - 1]?.type === "colon" && ["comma", "rparen"].includes(tokens[k + 1]?.type ?? "");
+      occurrences.push({ start: t.start, end: t.end, line: t.line, col: t.col, ...(bare ? { wrap: true } : {}) });
+    } else if (t.type === "dimension") {
       const x = text.search(/[xX×]/);
       if (x <= 0) continue;
       if (text.slice(0, x) === literal)
@@ -439,11 +465,32 @@ function extractLet(
       );
     chosen = occurrences;
   } else {
+    if (request.at.length === 0) return refuse("no-place", "no place is given after the @", { occurrences: places });
+    // One pass to index the occurrences; each place is then one lookup, and a line is walked once
+    // however many times it is asked for.
     const onLine = new Map<number, Occurrence[]>();
-    for (const o of occurrences) onLine.set(o.line, [...(onLine.get(o.line) ?? []), o]);
+    const atColumn = new Map<string, Occurrence>();
+    for (const o of occurrences) {
+      refactorWork.steps++;
+      const line = onLine.get(o.line);
+      if (line) line.push(o);
+      else onLine.set(o.line, [o]);
+      atColumn.set(`${o.line}:${o.col}`, o);
+    }
     const picked = new Set<Occurrence>();
+    const wholeLines = new Set<number>();
     for (const place of request.at) {
-      const hits = (onLine.get(place.line) ?? []).filter((o) => place.col === undefined || o.col === place.col);
+      refactorWork.steps++;
+      let hits: readonly Occurrence[];
+      if (place.col !== undefined) {
+        const hit = atColumn.get(`${place.line}:${place.col}`);
+        hits = hit ? [hit] : [];
+      } else {
+        hits = onLine.get(place.line) ?? [];
+        if (hits.length > 0 && wholeLines.has(place.line)) continue;
+        wholeLines.add(place.line);
+        refactorWork.steps += hits.length;
+      }
       if (hits.length === 0)
         return refuse(
           "no-occurrence",
@@ -491,7 +538,7 @@ function extractLet(
 
   const halves = new Map<Token, Occurrence[]>();
   for (const o of chosen) {
-    if (!o.dimension) edits.push({ start: o.start, end: o.end, text: name });
+    if (!o.dimension) edits.push({ start: o.start, end: o.end, text: o.wrap ? `(${name})` : name });
     else halves.set(o.dimension, [...(halves.get(o.dimension) ?? []), o]);
   }
   // `4000x3000` is one token; with a name in it the two halves are written apart.
@@ -608,6 +655,123 @@ function svgDifference(before: string, after: string, page: number): RefactorDif
 
 const errorsOf = (ds: readonly Diagnostic[]): Diagnostic[] => ds.filter((d) => d.severity === "error");
 
+// ── What the proof cannot see ────────────────────────────────────────────────
+
+/**
+ * Does a component brought in by an `import` spell `name`: read, call, assign or bind it? Its body is
+ * text of another file, expanded against this plan's names, so a `let` added here would be read there and
+ * a `let` removed here would be missed there, in a branch that may not run in this compile.
+ */
+function importedSpelling(plan: PlanNode, name: string, opts: AnalyzeOptions): boolean {
+  if (plan.imports.length === 0) return false;
+  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
+  const linked = link(plan, opts.world ?? NULL_WORLD, registry).plan;
+  let spelled = false;
+  for (const [key, def] of linked.components) {
+    if (plan.components.get(key) === def) continue;
+    eachNode(def, (n) => {
+      if (spelled) return;
+      for (const k of ["name", "callee", "varName"] as const) {
+        const tagged = k === "name" ? n.t === "ref" || n.kind === "let" || n.kind === "assign" : true;
+        if (tagged && n[k] === name) spelled = true;
+      }
+      if (Array.isArray(n.params) && n.params.includes(name)) spelled = true;
+    });
+    if (spelled) return true;
+  }
+  return false;
+}
+
+/** Keys that say where a node is written, not what it is. */
+const isPositionKey = (k: string): boolean => /^(?:span|line|col|comments)$|Spans?$/.test(k);
+
+/**
+ * Is `without` the tree `withLet` becomes when its plan-level `let <name>` is removed and every read of
+ * the name is replaced by the value? Positions and comments are not compared. This is what shows that
+ * each rewritten word reads the `let`: where the grammar takes a word as a label, an id or a callee
+ * (`at axis BAY`, `levels L1 L2`) the trees part, whether or not that statement runs in this compile.
+ * Returns the path where they part.
+ */
+function treeDifference(withLet: PlanNode, without: PlanNode, name: string): string | undefined {
+  const binding = withLet.body.find((s): s is LetNode => s.kind === "let" && s.name === name);
+  if (!binding) return ".body";
+  const entries = (m: Map<unknown, unknown>): unknown[] => [...m.entries()];
+  const stack: Array<[unknown, unknown, string]> = [[withLet, without, ""]];
+  while (stack.length > 0) {
+    let [a, b, path] = stack.pop()!;
+    if (a === withLet.body) a = withLet.body.filter((s) => s !== binding);
+    if (
+      a !== null &&
+      typeof a === "object" &&
+      (a as { t?: unknown }).t === "ref" &&
+      (a as { name?: unknown }).name === name
+    )
+      a = binding.value;
+    if (a instanceof Map) a = entries(a);
+    if (b instanceof Map) b = entries(b);
+    if (a === null || b === null || typeof a !== "object" || typeof b !== "object") {
+      if (!Object.is(a, b)) return path || ".";
+      continue;
+    }
+    if (Array.isArray(a) || Array.isArray(b)) {
+      if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return path || ".";
+      for (let i = a.length - 1; i >= 0; i--) stack.push([a[i], b[i], `${path}[${i}]`]);
+      continue;
+    }
+    const x = a as Record<string, unknown>;
+    const y = b as Record<string, unknown>;
+    const keysOf = (o: Record<string, unknown>): string[] =>
+      Object.keys(o)
+        .filter((k) => o[k] !== undefined && !isPositionKey(k))
+        .sort();
+    const keys = keysOf(x);
+    const other = keysOf(y);
+    if (keys.length !== other.length || keys.some((k, i) => k !== other[i])) return path || ".";
+    for (const k of keys) stack.push([x[k], y[k], `${path}.${k}`]);
+  }
+  return undefined;
+}
+
+// ── Putting it together ──────────────────────────────────────────────────────
+
+type Compiled = ReturnType<typeof compileUncached>;
+const pagesOf = (r: Compiled): string[] => (r.pages ? r.pages.map((p) => p.svg) : [r.svg]);
+
+/**
+ * The first difference between what two texts produce, `after` being `before` with `edits` applied (in
+ * order, none overlapping): the number of pages, each page's SVG byte for byte, then
+ * `compile().diagnostics`, `describe()` and `lint()` value for value with spans moved by the edits.
+ * `undefined` when there is none. Both texts must compile.
+ */
+export function outputDifference(
+  before: string,
+  after: string,
+  edits: readonly RefactorEdit[],
+  opts: AnalyzeOptions = {},
+  compiled?: { before: Compiled; after: Compiled },
+): RefactorDifference | undefined {
+  const original = compiled?.before ?? compileUncached(before, opts);
+  const twin = compiled?.after ?? compileUncached(after, opts);
+  const [was, is] = [pagesOf(original), pagesOf(twin)];
+  if (was.length !== is.length)
+    return { surface: "pages", path: "count", before: String(was.length), after: String(is.length) };
+  for (let p = 0; p < was.length; p++) if (was[p] !== is[p]) return svgDifference(was[p]!, is[p]!, p);
+  const surfaces: Array<[RefactorDifference["surface"], () => [unknown, unknown]]> = [
+    ["diagnostics", () => [original.diagnostics, twin.diagnostics]],
+    ["describe", () => [describePlan(before, opts), describePlan(after, opts)]],
+    ["lint", () => [lintPlan(before, opts), lintPlan(after, opts)]],
+  ];
+  const moved = mover(edits);
+  for (const [surface, read] of surfaces) {
+    const [a, b] = read();
+    const d = firstDifference(a, b, moved);
+    if (d) return { surface, ...d };
+  }
+  return undefined;
+}
+
+const commentTexts = (text: string): string[] => lex(text).comments.map((c) => c.text);
+
 /**
  * Apply one named refactoring to `source`, or say why not. The result's `source` draws the same pages
  * byte for byte and gives the same `describe()`, `lint()` and compiler diagnostics; `opts` are the
@@ -622,54 +786,73 @@ export function refactor(source: string, request: RefactorRequest, opts: Analyze
       side: "before",
       diagnostics: errorsOf(original.diagnostics),
     });
+  const { name } = request;
+  if (importedSpelling(original.ast, name, opts))
+    return refuse(
+      "imported-name",
+      `an imported component also writes \`${name}\`: it would read this plan's \`let\`, whether or not it runs here`,
+      { word: name },
+    );
 
-  const tokens = lex(source).tokens;
+  const lexed = lex(source);
   const proposed =
     request.kind === "inline-let"
-      ? inlineLet(source, original.ast, tokens, request.name)
-      : extractLet(source, original.ast, tokens, request);
+      ? inlineLet(source, original.ast, lexed.tokens, name)
+      : extractLet(source, original.ast, lexed.tokens, request);
   if ("ok" in proposed) return proposed;
   const edits = [...proposed.edits].sort((a, b) => a.start - b.start || a.end - b.end);
+
+  // The text may not outgrow what a refactoring reads: add the growth up before building anything.
+  let length = source.length;
+  for (const e of edits) length += e.text.length - (e.end - e.start);
+  const tooLarge = (): RefactorRefusal =>
+    refuse("too-large", `the rewritten plan would be over ${MODULE_CAP_BYTES} bytes, more than a refactoring writes`);
+  if (length > MODULE_CAP_BYTES) return tooLarge();
   const candidate = applyEdits(source, edits);
+  if (utf8ByteLength(candidate) > MODULE_CAP_BYTES) return tooLarge();
+
+  // Every comment is still there, word for word and in order.
+  const [had, has] = [lexed.comments.map((c) => c.text), commentTexts(candidate)];
+  if (had.length !== has.length || had.some((c, i) => c !== has[i]))
+    return refuse("comment-lost", "the rewrite would lose or change a comment");
 
   const twin = compileUncached(candidate, opts);
   if (!twin.ast || errorsOf(twin.diagnostics).length > 0)
-    return refuse("compile-error", "the rewritten plan does not compile", {
-      side: "after",
-      diagnostics: errorsOf(twin.diagnostics),
-    });
+    return refuse(
+      "compile-error",
+      proposed.wrapped
+        ? `the rewritten plan does not compile: the value of \`${name}\` is more than one word, so it is written in parentheses at each read, and a read may stand where only a bare number or name is taken`
+        : "the rewritten plan does not compile",
+      { side: "after", diagnostics: errorsOf(twin.diagnostics) },
+    );
 
-  const pagesOf = (r: typeof original): string[] => (r.pages ? r.pages.map((p) => p.svg) : [r.svg]);
-  const [was, is] = [pagesOf(original), pagesOf(twin)];
-  const differs = (difference: RefactorDifference): RefactorRefusal =>
-    refuse(
+  // Each rewritten word is a read of the `let`, and nothing else in the tree moved.
+  const parted =
+    request.kind === "inline-let"
+      ? treeDifference(original.ast, twin.ast, name)
+      : treeDifference(twin.ast, original.ast, name);
+  if (parted !== undefined)
+    return refuse(
+      "tree-differs",
+      `the rewritten plan does not parse as the same plan with \`${name}\` ${request.kind === "inline-let" ? "written out" : "named"}: the two part at ${parted}, where the word is not read as a value`,
+    );
+
+  const difference = outputDifference(source, candidate, edits, opts, { before: original, after: twin });
+  if (difference)
+    return refuse(
       "output-differs",
       `the rewritten plan is not the same plan: ${difference.surface} differs at ${difference.path} (${difference.before} → ${difference.after})`,
       { difference },
     );
-  if (was.length !== is.length)
-    return differs({ surface: "pages", path: "count", before: String(was.length), after: String(is.length) });
-  for (let p = 0; p < was.length; p++) if (was[p] !== is[p]) return differs(svgDifference(was[p]!, is[p]!, p));
-
-  const surfaces: Array<[RefactorDifference["surface"], (text: string) => unknown]> = [
-    ["diagnostics", (text) => (text === source ? original : twin).diagnostics],
-    ["describe", (text) => describePlan(text, opts)],
-    ["lint", (text) => lintPlan(text, opts)],
-  ];
-  const moved = mover(edits);
-  for (const [surface, read] of surfaces) {
-    const d = firstDifference(read(source), read(candidate), moved);
-    if (d) return differs({ surface, ...d });
-  }
 
   return {
     ok: true,
     kind: request.kind,
-    name: request.name,
+    name,
     source: candidate,
     edits,
     replaced: proposed.replaced,
-    pages: was.length,
+    pages: pagesOf(original).length,
     ...(proposed.mentions?.length ? { mentions: proposed.mentions } : {}),
   };
 }

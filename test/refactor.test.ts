@@ -1,6 +1,6 @@
 /** refactor — inline-let; refactor — extract-let; refactor — the proof; refactor — the examples; arch fix --refactor. */
 
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,6 +16,7 @@ import {
   type RefactorResult,
 } from "../src/index.js";
 import { lex } from "../src/lexer.js";
+import { outputDifference, refactorWork } from "../src/refactor.js";
 import type { World } from "../src/world.js";
 import { allStoreysDiagnosticsParts } from "./helpers/byte-identity-payload.js";
 import { corpusFiles } from "./helpers/corpus.js";
@@ -83,14 +84,22 @@ describe("refactor — inline-let", () => {
     expect(r.replaced).toBe(3);
   });
 
-  it("moves a diagnostic's span with the text it points at", () => {
-    // W_DOOR_OFF_WALL spans the door statement, which holds the read of Y.
-    expect(compile(PLAN).diagnostics.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL"]);
-    const r = done(refactor(PLAN, { kind: "inline-let", name: "Y" }));
-    const [before] = compile(PLAN).diagnostics;
-    const [after] = compile(r.source).diagnostics;
-    expect(PLAN.slice(before!.span!.start, before!.span!.end)).toBe("door at (2000, Y) width 900 wall exterior");
-    expect(r.source.slice(after!.span!.start, after!.span!.end)).toBe("door at (2000, 3600) width 900 wall exterior");
+  it("moves a diagnostic's spans with the text they point at", () => {
+    // W_DOOR_OFF_WALL points at the door, below the removed line, and at the wall, which holds the read.
+    const text = (source: string) => {
+      const [d] = compile(source).diagnostics;
+      expect(d?.code).toBe("W_DOOR_OFF_WALL");
+      return [d!.span!, d!.relatedSpans![0]!.span].map((x) => source.slice(x.start, x.end));
+    };
+    const r = done(refactor(PLAN, { kind: "inline-let", name: "T" }));
+    expect(text(PLAN)).toEqual([
+      "door at (2000, Y) width 900 wall exterior",
+      "wall exterior thickness T { (0,0) (4000,0) (4000,H) (0,H) close }",
+    ]);
+    expect(text(r.source)).toEqual([
+      "door at (2000, Y) width 900 wall exterior",
+      "wall exterior thickness 200 { (0,0) (4000,0) (4000,H) (0,H) close }",
+    ]);
   });
 
   it.each([
@@ -250,10 +259,11 @@ describe("refactor — the proof", () => {
     expect(done(refactor(named.source, { kind: "inline-let", name: "SHELL" })).source).toBe(QUOTED);
   });
 
-  it("refuses when a diagnostic's fix would be written differently", () => {
-    // W_DOOR_OFF_WALL offers the statement rewritten, quoting its width as written.
-    const r = refused(refactor(PLAN, { kind: "extract-let", name: "DOOR", literal: "900" }));
-    expect(r.difference).toMatchObject({ surface: "diagnostics", path: "[0].fixes[0].edits[0].newText" });
+  it("refuses when a diagnostic would say something else", () => {
+    // A door at a computed position is offered no fix; at a written one it is. Inlining Y would add it.
+    const r = refused(refactor(PLAN, { kind: "inline-let", name: "Y" }));
+    expect(r.reason).toBe("output-differs");
+    expect(r.difference).toMatchObject({ surface: "diagnostics", path: "[0]" });
   });
 
   it("covers every storey's page", () => {
@@ -312,8 +322,271 @@ describe("refactor — the examples", () => {
     expect(accepted["inline-let"]).toBeGreaterThan(20);
     expect(accepted["extract-let"]).toBeGreaterThan(20);
     for (const reason of reasons)
-      expect(["function", "rebound", "captured", "compile-error", "output-differs", "unread-word"]).toContain(reason);
+      expect([
+        "function",
+        "rebound",
+        "captured",
+        "compile-error",
+        "output-differs",
+        "unread-word",
+        "tree-differs",
+        "imported-name",
+      ]).toContain(reason);
   }, 120_000);
+});
+
+describe("refactor — what the proof alone cannot see", () => {
+  const SHELL = `  room id=a at (0,0) size 4000x3000
+  wall exterior thickness T { (0,0) (4000,0) (4000,3000) (0,3000) close }
+}
+`;
+
+  // The whole statement is removed, so a comment anywhere in it would go with it.
+  it.each([
+    ["after `let`", "  let # T: shell, agreed\n    T = 200\n"],
+    ["after the name", "  let T # T: shell, agreed\n    = 200\n"],
+    ["after `=`", "  let T = # T: shell, agreed\n    200\n"],
+  ])("never deletes a comment written %s", (_where, written) => {
+    const source = `plan "T" {\n${written}${SHELL}`;
+    expect(compile(source).diagnostics).toEqual([]);
+    const r = refactor(source, { kind: "inline-let", name: "T" });
+    expect(r.ok ? r.source : r.reason).toBe("comment-inside");
+  });
+
+  it("keeps the list of comments, word for word, in every accepted rewrite of this file's plans", () => {
+    const comments = (text: string) => lex(text).comments.map((c) => c.text);
+    for (const [source, request] of [
+      [PLAN, { kind: "inline-let", name: "T" }],
+      [PLAN, { kind: "inline-let", name: "H" }],
+      [PLAN, { kind: "extract-let", name: "WIDE", literal: "4000", at: "all" }],
+    ] as const) {
+      const r = done(refactor(source, request));
+      expect(comments(r.source)).toEqual(comments(source));
+    }
+  });
+
+  describe("a component brought in by an import", () => {
+    const dir = mkdtempSync(join(tmpdir(), "archlang-refactor-import-"));
+    writeFileSync(
+      join(dir, "lib.arch"),
+      `plan "lib" {
+  let T = 100
+  component cell(w) {
+    room id=r at (0,0) size w x 2500
+    wall exterior thickness T { (0,0) (w,0) (w,2500) (0,2500) close }
+  }
+}
+`,
+    );
+    const world = worldFor(dir);
+
+    it("refuses to name a number with a word the component reads", () => {
+      const source = `plan "T" {
+  import "lib.arch": cell
+  room id=a at (0,0) size 4000x3000
+  wall partition thickness 100 { (0,0) (4000,0) }
+  place cell(3000) as c at (5000,0)
+}
+`;
+      expect(compile(source, { world }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const r = refused(refactor(source, { kind: "extract-let", name: "T", literal: "100" }, { world }));
+      expect(r).toMatchObject({ reason: "imported-name", word: "T" });
+      // A word the library does not write is fine.
+      expect(
+        done(refactor(source, { kind: "extract-let", name: "PARTITION", literal: "100" }, { world })).replaced,
+      ).toBe(1);
+    });
+
+    it("refuses to remove a let the component reads in a branch that does not run", () => {
+      const source = `plan "T" {
+  import "lib.arch": cell
+  let T = 200
+  let ON = 0
+  room id=a at (0,0) size 4000x3000
+  wall exterior thickness T { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  if ON == 1 {
+    place cell(3000) as c at (5000,0)
+  }
+}
+`;
+      expect(compile(source, { world }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      expect(refused(refactor(source, { kind: "inline-let", name: "T" }, { world })).reason).toBe("imported-name");
+    });
+  });
+
+  describe("a word that is not read as a value, in a branch that does not run", () => {
+    const GRID = `plan "T" {
+  axes { x at 0, 4000, 8000 y at 0, 3000 }
+  let WIDE = 0
+  room id=a at (0,0) size 8000x3000
+  wall id=w1 exterior thickness 200 { (0,0) (8000,0) (8000,3000) (0,3000) close }
+  if WIDE == 1 {
+    STATEMENT
+  }
+}
+`;
+    it.each([
+      ["an opening's axis label", "door on w1 at axis 2 width 900", ".body[3].then[0].attach.pos.label"],
+      ["a keep's axis label", "keep on axis 2 w1", ".body[3].then[0].axis.label"],
+    ])("refuses a number that is %s", (_what, statement, path) => {
+      const source = GRID.replace("STATEMENT", statement);
+      expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      const r = refused(refactor(source, { kind: "extract-let", name: "BAY", literal: "2" }));
+      expect(r.reason).toBe("tree-differs");
+      expect(r.message).toContain(path);
+    });
+
+    it("refuses a value that would become the arguments of the word before it", () => {
+      const source = `plan "T" {
+  let L1 = 1
+  let L2 = 1 + 1
+  level 0 "G" {
+    room id=p at (0,0) size 3000x3000
+    walls from rooms exterior 200 partition 100
+  }
+  level 1 "A" {
+    room id=p at (0,0) size 3000x3000
+    walls from rooms exterior 200 partition 100
+  }
+  level 2 "B" {
+    room id=p at (0,0) size 3000x3000
+    walls from rooms exterior 200 partition 100
+  }
+  keep stacked p on levels 0 L1 L2
+}
+`;
+      expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      // `levels 0 L1 (1 + 1)` is a call of L1.
+      const r = refused(refactor(source, { kind: "inline-let", name: "L2" }));
+      expect(["tree-differs", "compile-error"]).toContain(r.reason);
+    });
+  });
+
+  it("refuses a value that reads a built-in which a parameter also names", () => {
+    const source = `plan "T" {
+  let W = min(4000, 5000)
+  let ON = 0
+  component cell(min) {
+    room id=r at (0,0) size W x min
+  }
+  room id=a at (0,0) size W x 3000
+  if ON == 1 {
+    place cell(3000) as c at (5000,0)
+  }
+}
+`;
+    expect(compile(source).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(refused(refactor(source, { kind: "inline-let", name: "W" }))).toMatchObject({
+      reason: "captured",
+      word: "min",
+    });
+    // Without the parameter the built-in means one thing everywhere.
+    expect(
+      done(
+        refactor(source.replace("cell(min)", "cell(d)").replace("W x min", "W x d"), { kind: "inline-let", name: "W" }),
+      ).replaced,
+    ).toBe(2);
+  });
+
+  it("writes a name in parentheses where a bare word would be text", () => {
+    const source = `plan "T" {
+  set door(width: 900)
+  room id=a at (0,0) size 4000x3000
+  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+  door at (2000,0) width 800 wall exterior
+}
+`;
+    const r = done(refactor(source, { kind: "extract-let", name: "D", literal: "900" }));
+    expect(r.source).toContain("  let D = 900\n  set door(width: (D))\n");
+  });
+
+  it("says that the parentheses are why, where a value of several words cannot stand", () => {
+    const source = `plan "T" {
+  let H = 1000 + 1700
+  height 3000 clear H
+  room id=a at (0,0) size 4000x3000
+  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+}
+`;
+    const r = refused(refactor(source, { kind: "inline-let", name: "H" }));
+    expect(r).toMatchObject({ reason: "compile-error", side: "after" });
+    expect(r.message).toContain("in parentheses");
+  });
+});
+
+describe("refactor — bounded work", () => {
+  it("refuses a rewrite that would outgrow the size limit, before building it", () => {
+    const reads = Array.from({ length: 1000 }, (_, i) => `  let n${i} = len(S)\n`).join("");
+    const source = `plan "T" {\n  let S = "${"a".repeat(600_000)}"\n  room id=a at (0,0) size 4000x3000\n${reads}}\n`;
+    expect(refused(refactor(source, { kind: "inline-let", name: "S" })).reason).toBe("too-large");
+  });
+
+  it("chooses among many occurrences on one line in work that grows with their number, not its square", () => {
+    const n = 5000;
+    const source = `plan "T" {\n  let xs = [${Array.from({ length: n }, () => "1").join(", ")}]\n  room id=a at (0,0) size 4000x3000\n}\n`;
+    const cases: Array<[string, { line: number; col?: number }[]]> = [
+      ["the line, asked for n times", Array.from({ length: n }, () => ({ line: 2 }))],
+      ["each column once", Array.from({ length: n }, (_, i) => ({ line: 2, col: 13 + 3 * i }))],
+    ];
+    for (const [what, at] of cases) {
+      const before = refactorWork.steps;
+      const r = refactor(source, { kind: "extract-let", name: "ONE", literal: "1", at });
+      expect(r.ok ? "ok" : r.reason, what).not.toBe("no-occurrence");
+      // n occurrences indexed, n places looked up, and the line walked once.
+      expect(refactorWork.steps - before, what).toBeLessThanOrEqual(3 * n);
+    }
+  }, 60_000);
+
+  it("refuses an empty list of places", () => {
+    expect(refused(refactor(PLAN, { kind: "extract-let", name: "D", literal: "900", at: [] })).reason).toBe("no-place");
+  });
+});
+
+describe("refactor — each output is compared", () => {
+  const BED = `plan "T" {
+  room id=a at (0,0) size 4000x3000 label "Bed" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door on a.bottom at center width 900
+  window on a.top width 1200
+  furniture bed in a anchor top-left size 1500x2000 clear front 600
+}
+`;
+
+  it("the drawing: a wider window is a different page", () => {
+    const d = outputDifference(BED, BED.replace("width 1200", "width 300"), []);
+    expect(d).toMatchObject({ surface: "svg" });
+    expect(d?.path).toMatch(/^page 1, character \d+$/);
+  });
+
+  it("describe(): a clearance that draws nothing", () => {
+    expect(outputDifference(BED, BED.replace("clear front 600", "clear front 2600"), [])).toEqual({
+      surface: "describe",
+      path: ".furniture[0].clear.front.declared",
+      before: "600",
+      after: "2600",
+    });
+  });
+
+  it("lint(): a warning's span must be where the edits moved it, and nowhere else", () => {
+    const spans = lint(BED).filter((d) => d.span);
+    expect(spans.length).toBeGreaterThan(0);
+    expect(compile(BED).diagnostics).toEqual([]);
+    // Two spaces more before the plan's first statement: same drawing, same describe(), every span two on.
+    const at = BED.indexOf("  room");
+    const shifted = `${BED.slice(0, at)}  ${BED.slice(at)}`;
+    expect(outputDifference(BED, shifted, [{ start: at, end: at, text: "  " }])).toBeUndefined();
+    // Told of no edit, the same pair differs, and it is lint() that says so.
+    expect(outputDifference(BED, shifted, [])).toMatchObject({ surface: "lint", path: expect.stringMatching(/span$/) });
+  });
+
+  it("a span that starts inside rewritten text has nowhere to go", () => {
+    const [warning] = compile(PLAN).diagnostics;
+    const start = warning!.span!.start;
+    // The same text, declared as rewritten across the warning's first characters.
+    const edit = { start: start - 2, end: start + 2, text: PLAN.slice(start - 2, start + 2) };
+    expect(outputDifference(PLAN, PLAN, [edit])).toMatchObject({ surface: "diagnostics", path: "[0].span" });
+    expect(outputDifference(PLAN, PLAN, [])).toBeUndefined();
+  });
 });
 
 describe("arch fix --refactor", () => {
@@ -417,6 +690,36 @@ describe("arch fix --refactor", () => {
       expect(r.status, args.join(" ")).toBe(3);
     }
     expect(readFileSync(file, "utf8")).toBe(PLAN);
+  });
+
+  it("writes to -o and leaves the input, keeps a .bak with --backup, and streams stdin to stdout", async () => {
+    const file = write("out.arch", PLAN);
+    const expected = done(refactor(PLAN, { kind: "inline-let", name: "T" })).source;
+    const out = join(dir, "out-copy.arch");
+    const copy = await runArch(["fix", file, "--refactor", "inline-let:T", "-o", out, "--json"]);
+    expect(JSON.parse(copy.stdout)).toMatchObject({ ok: true, wrote: true, target: out });
+    expect(readFileSync(out, "utf8")).toBe(expected);
+    expect(readFileSync(file, "utf8")).toBe(PLAN);
+
+    expect(existsSync(`${file}.bak`)).toBe(false);
+    const kept = await runArch(["fix", file, "--refactor", "inline-let:T", "--backup", "--json"]);
+    expect(JSON.parse(kept.stdout).backup).toBe(`${file}.bak`);
+    expect(readFileSync(`${file}.bak`, "utf8")).toBe(PLAN);
+    expect(readFileSync(file, "utf8")).toBe(expected);
+
+    const piped = await runArch(["fix", "-", "--refactor", "inline-let:T", "--quiet"], { input: PLAN });
+    expect(piped.status).toBe(0);
+    expect(piped.stdout).toBe(expected);
+    // A refusal on stdin prints no plan.
+    const none = await runArch(["fix", "-", "--refactor", "inline-let:NOPE", "--quiet"], { input: PLAN });
+    expect(none.status).toBe(2);
+    expect(none.stdout).toBe("");
+  });
+
+  it("the manifest's output names the JSON fields of a refactoring", () => {
+    const fix = buildManifest("9.9.9").commands.find((c) => c.name === "fix")!;
+    for (const field of ["refactor", "replaced", "pages", "mentions", "reason", "difference"])
+      expect(fix.output).toContain(field);
   });
 
   it("leaves a plain `fix` as it was", async () => {
