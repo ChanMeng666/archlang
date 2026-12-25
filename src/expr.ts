@@ -905,20 +905,21 @@ export function elementSite(el: { span?: Span; _file?: string }): void {
 /**
  * Run `fn` with a fresh meter starting at `used` steps (what earlier storeys of the same
  * resolution spent, and `advice` of them on hints and fixes), restoring whatever meter was active before. Returns the steps used in
- * total, and the signal when the budget was crossed.
+ * total, those of them spent on advice where any were, and the signal when the budget was crossed.
  */
 export function withStepMeter<T>(
   used: number,
   fn: () => T,
   advice = 0,
-): ({ value: T } | { signal: StepLimitSignal }) & { used: number; advice: number } {
+): ({ value: T } | { signal: StepLimitSignal }) & { used: number; advice?: number } {
   const outer = meter;
   const m: StepMeter = { used, limit: MAX_EVAL_STEPS, advice, span: undefined, file: undefined, frame: undefined };
   meter = m;
+  const spent = () => ({ used: m.used, ...(m.advice > 0 ? { advice: m.advice } : {}) });
   try {
-    return { value: fn(), used: m.used, advice: m.advice };
+    return { value: fn(), ...spent() };
   } catch (e) {
-    if (e instanceof StepLimitSignal) return { signal: e, used: m.used, advice: m.advice };
+    if (e instanceof StepLimitSignal) return { signal: e, ...spent() };
     throw e;
   } finally {
     meter = outer;
