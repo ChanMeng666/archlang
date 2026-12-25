@@ -17,6 +17,8 @@
  * stair rule asking for the stairs under the roof on a storey none arrives on, which noted 3 more analysis steps
  * on each storey a roof is carried onto, the five inline plans go red and no other row.
  *
+ * The steps include the label search, where columns were added and a second read removed (RM9.183), so a row can be the net of the two.
+ *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 

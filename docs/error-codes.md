@@ -5353,7 +5353,7 @@ roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 
 **Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.
 
-**Fix.** Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, the others right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.
+**Fix.** Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, on a `ridge x|y` roof only; the others right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.
 
 ```arch static
 component eaves(h) { column at (0,0) size 300x300 }

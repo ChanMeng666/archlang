@@ -36,7 +36,7 @@ describe("W_ROOF_WORD_PLACED", () => {
       severity: "warning",
       message: '`eaves (…)` after a roof places the component "eaves"; the roof has no `eaves` from it',
       hints: [
-        "for the roof's clause, write `eaves 1200 + 300` without parentheses, right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)",
+        "for the roof's clause, write `eaves 1200 + 300` without parentheses, right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)",
         "to place the component, call it on a line of its own",
       ],
     });
@@ -73,6 +73,20 @@ describe("W_ROOF_WORD_PLACED", () => {
     expect(codes(`${ROOF} ceiling 1100 ${eaves}`)).not.toEqual([]);
     const flat = quoted(`${ROOF} flat (2000)`);
     expect(codes(`${ROOF} ceiling 1400 ${flat}`)).toEqual([]);
+  });
+
+  it("the hint holds for a flat roof, which has no pitch, and for a mono-pitch, which takes no verge", () => {
+    const first = (line: string): string => raised(plan(line))[0]!.hints![0]!;
+    const codes = (line: string): (string | undefined)[] => all(plan(line)).map((d) => d.code);
+    const flat = first("roof overhang 300 eaves (2400)");
+    expect(flat).toContain("`eaves 2400`");
+    expect(flat).toContain("`eaves` right after the outline on a roof with no pitch");
+    expect(codes("roof overhang 300 eaves 2400")).toEqual([]);
+    const mono = "roof overhang 300 rise up pitch 35";
+    expect(first(`${mono} verge (400)`)).toContain("right after `roof overhang <mm>`, on a `ridge x|y` roof only");
+    expect(codes("roof overhang 300 verge 400 rise up pitch 35")).toEqual(["E_ROOF_SIDE"]);
+    expect(first(`${mono} eaves (1200)`)).toContain("`eaves 1200` without parentheses, right after the pitch");
+    expect(codes(`${mono} eaves 1200`)).toEqual([]);
   });
 
   it("quotes the value alone, and no value that would read as a call again or runs over two lines", () => {

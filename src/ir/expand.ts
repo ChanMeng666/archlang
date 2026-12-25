@@ -502,8 +502,8 @@ function expandScopeFrame(
             hints: [
               `for the roof's clause, write \`${clause}\` without parentheses, ${
                 stmt.name === "verge"
-                  ? "right after `roof overhang <mm>` (a `roof polygon` takes none)"
-                  : "right after the pitch, in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
+                  ? "right after `roof overhang <mm>`, on a `ridge x|y` roof only"
+                  : "right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat` (the last two need a `ceiling`)"
               }`,
               "to place the component, call it on a line of its own",
             ],
