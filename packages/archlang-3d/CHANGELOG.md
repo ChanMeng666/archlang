@@ -16,6 +16,20 @@
 
 ### Fixed
 
+- `archlang3d roof-plan`: two roofs that share an oblique eave or other edge are told apart where the shorter one ends,
+  also when the corners round to the micrometre and the two edges are no longer exactly on one line (card RM9.327). The
+  arrow of the flatter roof could stand at the top of the steeper one, not at the free end of its own eave, and the
+  eave could be drawn whole by the lower one. A roof wholly under a steeper one on such an eave is reported as hidden
+  where rounding used to leave it a few micrometres to show.
+- `archlang3d roof-plan` says that the plan writes no roof over part of the building for exterior walls with their own
+  `height` that turn or meet at an angle but do not close, such as three round a yard (card RM9.327). A straight wall
+  that stands free, such as a parapet, still brings no such note.
+- `archlang3d build --storey` and `view --storey` refuse a number too large to be exact as bad usage. A very long one
+  was read as `Infinity`. The manifest's `--out` now also gives the default name under `--storey <n>`,
+  `.storey-<n>.glb` (card RM9.433).
+- A door, window or opening written a little beside its wall's line is built in the middle of its hole, which the
+  core now cuts on the wall's line (card RM8.8d). Its `centre`, `jambs` and `leaves` in Scene3D lie there too.
+
 These came from the review of earlier work (card RM9.502).
 
 - A full-height lining wall along the inside of an outer wall no longer moves the assumed flat roof off that outer

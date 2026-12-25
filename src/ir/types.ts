@@ -168,6 +168,10 @@ export interface Opening {
   sill?: number;
   /** Top of the opening above this storey's floor, in mm. */
   head?: number;
+  /** The wall segment (by index) an opening hosted by name or by its rooms stands on, present only
+   *  where its point, snapped to the grid, is past the wall's reach or nearer another segment. The
+   *  cut is made there. */
+  seg?: number;
 }
 
 export interface RWall extends RBase {

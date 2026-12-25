@@ -36,7 +36,7 @@ import { hasClosingSegment } from "./geometry.js";
 import { AREA_BASIS_NOTE, MITER_LIMIT } from "./scene.js";
 import type { HatchSpec } from "./hatches.js";
 import { hatchedWalls, hatchesUsed, hatchKey, hatchOf, isNewWork, NEW_WORK_FILL, patternId } from "./hatches.js";
-import { PointInterner, SNAP_MM, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
+import { PointInterner, SNAP_MM, blockCut, loopBBox, loopWinding, openingCut, wallBand } from "./geometry/band.js";
 import { costedOverlapIndex, overlapIndex } from "./geometry/grid-index.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import { wallCorners } from "./geometry/corners.js";
@@ -44,6 +44,7 @@ import { carryWallEnds, wallEndsOf } from "./ir/side-tables.js";
 import type { GridBox } from "./geometry/grid-index.js";
 import type { JoineryCut, JoineryResult, JoineryWall } from "./geometry/joinery.js";
 import { RETRACE_PRECISION, bandBBox, emitLoops, joinWalls, loopsToPolygons, toPathLoop } from "./geometry/joinery.js";
+import { maxOf } from "./many.js";
 
 /** What the joinery reads of a wall: its band, its hatch and the openings cut through it.
  *  `id` is optional because the joinery only ever prints it in a diagnostic. */
@@ -53,7 +54,7 @@ export type JoinableWall = Pick<
 > & { id?: string };
 
 /** A resolved wall as {@link Scene.walls} carries it: the joinery's inputs plus `category`;
- *  an opening is only the `at`/`width` it cuts. Arrays are shared with the wall, not copied. */
+ *  an opening is only the `at`/`width` it cuts (and its `seg`, where it has one). Arrays are shared with the wall, not copied. */
 function sceneWall(w: RWall): SceneWall {
   return {
     category: w.category,
@@ -67,7 +68,7 @@ function sceneWall(w: RWall): SceneWall {
     material: w.material,
     hatchScale: w.hatchScale,
     hatchAngle: w.hatchAngle,
-    openings: w.openings.map((o) => ({ at: o.at, width: o.width })),
+    openings: w.openings.map((o) => ({ at: o.at, width: o.width, ...(o.seg !== undefined ? { seg: o.seg } : {}) })),
   };
 }
 
@@ -197,14 +198,14 @@ function freeCrossingCuts(
   for (const [at, arms] of armsAt) {
     // The thickest run across each arm's end: the face its jamb stops at.
     const face = (a: CrossingArm): number =>
-      Math.max(0, ...arms.filter((b) => Math.abs(b.away.x * a.away.x + b.away.y * a.away.y) < 0.5).map(half));
+      Math.max(0, maxOf(arms.filter((b) => Math.abs(b.away.x * a.away.x + b.away.y * a.away.y) < 0.5).map(half)));
     const open = arms.filter((a) => a.jamb !== null && a.jamb <= face(a) + SNAP_MM);
     const standing = arms.filter((a) => !open.includes(a));
     if (open.length < 2 || standing.length > 1) continue;
-    const reach = Math.max(...arms.map(half));
+    const reach = maxOf(arms.map(half));
     const stood = standing[0];
     const host = walls[(stood ?? open[0]!).wall]!;
-    const block = openingCut({ ...host, thickness: 2 * reach }, { at, width: 2 * reach }, intern);
+    const block = blockCut({ ...host, thickness: 2 * reach }, { at, width: 2 * reach }, intern);
     if (!block) continue;
     const box = loopBBox(block);
     if (bands.some((w) => !arms.some((a) => a.wall === w.index) && bandTouches(w, box, at))) continue;
@@ -216,7 +217,7 @@ function freeCrossingCuts(
     const piece = (along: number, across: number, length: number, breadth: number): EdgeLoop | null => {
       const { x: ux, y: uy } = stood.away;
       const centre = { x: at.x + ux * along - uy * across, y: at.y + uy * along + ux * across };
-      return openingCut({ ...host, thickness: breadth }, { at: centre, width: length }, intern);
+      return blockCut({ ...host, thickness: breadth }, { at: centre, width: length }, intern);
     };
     const own = half(stood);
     const beside = reach - own;

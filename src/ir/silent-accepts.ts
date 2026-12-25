@@ -29,12 +29,30 @@ export const METRE_ROOM_SIDE_MM = 100;
 export const METRE_WALL_THICKNESS_MM = 10;
 
 /**
+ * The hint of `W_LENGTH_IN_METRES` in a plan whose `units ft` or `units in` was refused (RM9.33): the
+ * clause as written, that suffix on each number. A thickness of 1 or more after `units ft` is read as
+ * inches: no wall is a foot thick for each of them. None where the clause is not bare numbers
+ * (`0.25in` has its unit, a name may), or where the literal would still be under the threshold.
+ */
+function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, values: readonly number[], span?: Span) {
+  const text = span ? m.src.slice(span.start, span.end) : "";
+  if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text)) return [];
+  const size = what === "size";
+  const feet = m.unit === "ft" && (size || values[0]! < 1);
+  const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
+  if (size ? roomSizeLooksMetric(mm[0]!, mm[1]!) : thicknessLooksMetric(mm[0]!)) return [];
+  const meant = text.replace(/[\d.]+/g, feet ? "$&ft" : "$&in");
+  return [`If you meant ${feet ? "feet" : "inches"}, write \`${what} ${meant}\`.`];
+}
+
+/**
  * `W_LENGTH_IN_METRES`: `values`, as written, read as millimetres although they look like metres.
  * `what` is the clause (`size`, `thickness`), `subject` the element; the hint quotes the clause
- * written in millimetres. Returns whether it reported.
+ * written in millimetres, or, in a plan that wrote `units ft` or `units in`, in that unit
+ * ({@link imperialHint}). Returns whether it reported.
  */
 export function noteMetres(
-  ctx: Pick<ResolveCtx, "diag">,
+  ctx: Pick<ResolveCtx, "diag" | "unitMeant" | "sameFile">,
   subject: string,
   what: string,
   values: readonly number[],
@@ -44,11 +62,16 @@ export function noteMetres(
   const written = values.map(fmt3).join(" x ");
   const asMm = values.map((v) => `${fmt3(v)} mm`).join(" x ");
   const meant = values.map((v) => fmt3(v * 1000)).join("x");
+  // An imported component's lengths are its own module's, which this plan's `units` says nothing of.
+  const hints =
+    ctx.unitMeant && ctx.sameFile(undefined)
+      ? imperialHint(ctx.unitMeant, what, values, span)
+      : [`If you meant metres, write \`${what} ${meant}\`.`];
   ctx.diag({
     severity: "warning",
     code: "W_LENGTH_IN_METRES",
     message: `${subject} ${what} ${written} is read as ${asMm}: lengths are millimetres`,
-    hints: [`If you meant metres, write \`${what} ${meant}\`.`],
+    ...(hints.length ? { hints } : {}),
     ...(span ? { span } : {}),
   });
   return true;
@@ -104,7 +127,7 @@ export const thicknessLooksMetric = (t: number): boolean => t > 0 && t < METRE_W
  * `walls from rooms`).
  */
 export function noteThickness(
-  ctx: Pick<ResolveCtx, "diag" | "grid">,
+  ctx: Pick<ResolveCtx, "diag" | "grid" | "unitMeant" | "sameFile">,
   subject: string,
   written: number,
   drawn: number,

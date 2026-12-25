@@ -28,8 +28,8 @@ export interface ImpactCoveragePart {
   after: ImpactStorey[];
   /** The storeys it did not read, present when there is one: nothing is known of them. */
   not_compared?: ImpactStoreys;
-  /** What it does not read on a storey it compared, as `<element>.<what>`: an edit of only these has
-   *  no row there. The words are listed in `docs/analysis.md`. */
+  /** What it does not read on a storey it compared, as `<element>.<what>`, or `<element>` for all of it:
+   *  an edit of only these has no row there. The words are listed in `docs/analysis.md`. */
   not_read?: string[];
 }
 
@@ -61,16 +61,20 @@ export interface ImpactCoverage {
 const WALLS_NOT_READ = ["category", "demolished", "height", "material", "retaining", "status", "within_tolerance"].map(
   (k) => `wall.${k}`,
 );
+/** What the storeys above the lowest leave to `elements`: a mark of the whole plan, all of it. */
+const MARKS_NOT_READ = ["section"];
 /** What the roof comparison leaves out (`src/diff-roofs.ts`, "What is compared"), of a roof window
  *  too, where `changed` does not show it either. */
 const ROOFS_NOT_READ = ["ceiling", "demolished", "edges", "status", "within_tolerance"].map((k) => `roof.${k}`);
 /** What neither shows on a common lowest storey. */
 const LOWEST_ROOFS_NOT_READ = ["roof.demolished_one_side"];
 
-/** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe. */
+/** What {@link coverageOf} reads of one side; `lowest` is the storey its top-level facts describe, and
+ *  `marked` says that the plan has a mark of its own beside the storeys (a `section`). */
 interface CoverageSide {
   storeys: ImpactStorey[];
   lowest: ImpactStorey;
+  marked?: boolean;
 }
 
 /** @internal The coverage of a report; a side is null when it does not resolve. */
@@ -117,7 +121,8 @@ export function coverageOf(
       if (left.before.length + left.after.length > 0) others.not_compared = left;
       else delete others.not_compared;
     }
-    if (others.status === "compared") others.not_read = [...WALLS_NOT_READ];
+    if (others.status === "compared")
+      others.not_read = [...(a?.marked || b?.marked ? MARKS_NOT_READ : []), ...WALLS_NOT_READ];
   }
   return {
     storeys: { before: a ? [...sa] : null, after: b ? [...sb] : null },

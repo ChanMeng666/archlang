@@ -79,6 +79,7 @@ import {
   segmentLength,
   segmentPointAlong,
   type WallSegment,
+  onWallReach,
 } from "../../geometry.js";
 import { arcOpeningVoid } from "../../geometry/arc-band.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
@@ -108,6 +109,7 @@ import {
   runJunctionsWithin,
   sameInLineRun,
 } from "../in-line-run.js";
+import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -151,7 +153,7 @@ export function onRun(el: Hosted, order: number, seg = el.host): OnRun | null {
   const u = unitOf(sub(seg.b, seg.a));
   if (!u) return null;
   const rel = sub(el.at, seg.a);
-  if (Math.abs(cross(u, rel)) > seg.thickness / 2 + Math.max(seg.thickness, 1)) return null;
+  if (Math.abs(cross(u, rel)) > onWallReach(seg.thickness)) return null;
   const s = dot(rel, u);
   return { el, order, seg, lo: s - el.width / 2, hi: s + el.width / 2 };
 }
@@ -392,7 +394,7 @@ export function moveUnit(o: OnRun, all: readonly OnRun[]): MoveUnit {
         doubleDoor(o.el, p.el),
     ),
   ];
-  return { leaves, lo: Math.min(...leaves.map((l) => l.lo)), hi: Math.max(...leaves.map((l) => l.hi)) };
+  return { leaves, lo: minOf(leaves.map((l) => l.lo)), hi: maxOf(leaves.map((l) => l.hi)) };
 }
 
 /**

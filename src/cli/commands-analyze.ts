@@ -109,6 +109,7 @@ import {
   usageErrorFor,
   withSource,
 } from "./io.js";
+import { pushAll } from "../many.js";
 
 // ---------------------------------------------------------------------------
 // Bounded output — the narrowing filters behind `describe --room/--select`
@@ -341,7 +342,9 @@ function factLines(s: SceneSummary): string[] {
     const linked = s.depends.elements.filter(
       (e) => e.on.length > 0 || e.params.length > 0 || e.axes.length > 0 || e.hostWallId !== undefined,
     ).length;
-    const unlisted = [...s.depends.elements, ...s.depends.derived_walls].filter((r) => r.omitted).length;
+    // The top level repeats the lowest storey; a plan's rows run out on any of them (RM9.513).
+    const storeys = s.levels ? s.levels.flatMap((l) => l.depends ?? []) : [s.depends];
+    const unlisted = storeys.flatMap((d) => [...d.elements, ...d.derived_walls]).filter((r) => r.omitted).length;
     out.push(
       `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""}${unlisted > 0 ? `; ${unlisted} row(s) without their lists (step budget; each says omitted)` : ""} (--json for the lists)`,
     );
@@ -383,7 +386,7 @@ function factLines(s: SceneSummary): string[] {
       `headroom: ${measured} of ${s.headroom.rooms.length} room(s) measured under a lining, ${lines} line(s) at ${s.headroom.thresholds_mm.join("/")} mm (--json for the figures)`,
     );
   }
-  if (s.woflv) out.push(...woflvLines(s.woflv));
+  if (s.woflv) pushAll(out, woflvLines(s.woflv));
   return out;
 }
 
@@ -449,27 +452,27 @@ function takeoffMd(plan: string, storeys: ReadonlyArray<{ title?: string; q: Qua
     // A demolition row can precede the first row with a face length or area.
     const wallCols = columnsOf(q.walls).filter((c) => c !== "status");
     if (split) wallCols.push("status");
-    out.push("", `${h}walls`, "", ...mdTable(wallCols, q.walls as unknown as Record<string, number | string>[]));
+    pushAll(out, ["", `${h}walls`, "", ...mdTable(wallCols, q.walls as unknown as Record<string, number | string>[])]);
     if (q.faces_omitted) out.push("", `Face lengths omitted: ${q.faces_omitted}.`);
-    out.push("", `${h}rooms`, "", ...mdTable(columnsOf(q.rooms), q.rooms as unknown as Record<string, number>[]));
+    pushAll(out, ["", `${h}rooms`, "", ...mdTable(columnsOf(q.rooms), q.rooms as unknown as Record<string, number>[])]);
     const floor = {
       floor_area_net_m2: q.floor_area_net_m2,
       ...(q.waste_pct !== undefined ? { waste_pct: q.waste_pct } : {}),
       ...(q.floor_area_with_waste_m2 !== undefined ? { floor_area_with_waste_m2: q.floor_area_with_waste_m2 } : {}),
     };
-    out.push("", `${h}floor`, "", ...mdTable(Object.keys(floor), [floor]));
-    out.push(
+    pushAll(out, ["", `${h}floor`, "", ...mdTable(Object.keys(floor), [floor])]);
+    pushAll(out, [
       "",
       `${h}doors`,
       "",
       ...mdTable(["kind", "width_mm", "count"], q.doors as unknown as Record<string, number>[]),
-    );
-    out.push(
+    ]);
+    pushAll(out, [
       "",
       `${h}windows`,
       "",
       ...mdTable(["width_mm", "count"], q.windows as unknown as Record<string, number>[]),
-    );
+    ]);
   }
   return `${out.join("\n")}\n`;
 }
@@ -1354,7 +1357,7 @@ export function cmdImpact(args: Args, io: CliIo): number {
         (v) => `  ${v.id}: ${where(v.before, before, beforeFile)} → ${where(v.after, after, afterFile)}`,
       );
       const lines = [head, ...report.summary];
-      if (spans.length > 0) lines.push("Locked elements that changed, before → after:", ...spans);
+      if (spans.length > 0) pushAll(lines, ["Locked elements that changed, before → after:", ...spans]);
       io.stdout.write(`${lines.join("\n")}\n`);
     }
     return report.lock && !report.lock.ok ? EXIT.USER : EXIT.OK;

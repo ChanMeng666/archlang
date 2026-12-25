@@ -41,6 +41,7 @@ import type { LintContext, LintRule, RoofsAbove } from "../context.js";
 import { cite } from "../rule-ref.js";
 import { landingDepth } from "../stair-facts.js";
 import { stairName } from "./stairs.js";
+import { maxOf, minOf } from "../../many.js";
 
 const listOf = (xs: readonly string[]): string =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
@@ -125,7 +126,7 @@ function pastRoof(ctx: LintContext, v: RStair, r: StairUnderRoof, level: number)
  * has no sloped lining at all.
  */
 function sidesDiffer({ surfaces = [] }: RRoof, read: "roof" | "ceiling"): boolean {
-  const differ = (xs: number[]): boolean => Math.max(...xs) - Math.min(...xs) > 1e-6;
+  const differ = (xs: number[]): boolean => maxOf(xs) - minOf(xs) > 1e-6;
   const sloped = (kind: "roof" | "ceiling") => surfaces.filter((s) => s.kind === kind && s.source !== "flat");
   const of = sloped(read);
   if (read === "ceiling" && of.length === 1) return sloped("roof").length === 2;

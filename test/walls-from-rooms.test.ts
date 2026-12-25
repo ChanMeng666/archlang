@@ -339,6 +339,32 @@ suite("probe agreement (PS3.0 part A, PR #222)", () => {
 // The statement
 
 suite("the statement", () => {
+  it("a floor in separate parts is told of `except` and `wall … around`, and that way compiles (RM9.33)", () => {
+    const rooms = "  room id=a at (0,0) size 4000x3000\n  room id=b at (6000,0) size 3000x3000";
+    const more = "\n  room id=c at (9000,0) size 3000x3000";
+    const stmt = "\n  walls from rooms exterior 200 partition 100";
+    const hintsOf = (src: string) => compile(src).diagnostics.find((x) => x.code === "E_ROOMS_NOT_TILING")!.hints!;
+    const apart = hintsOf(plan(rooms + stmt));
+    expect(apart).toHaveLength(2);
+    expect(apart[1]).toContain("`{ except <room> }`");
+    expect(apart[1]).toContain("`wall … around [<room> …]`");
+    expect(codesOf(plan(`${rooms}${stmt} { except b }\n  wall exterior thickness 200 around [b]`))).toEqual([]);
+    const two = `${stmt} { except b except c }\n  wall exterior thickness 200 around [b c]\n  wall partition thickness 100 between b and c`;
+    expect(codesOf(plan(rooms + more + two))).toEqual([]);
+    // A part with a polygon room: `around` refuses it, and the hint says its walls are typed.
+    const poly =
+      "  room id=a at (0,0) size 4000x3000\n  room id=g polygon (6000,0) (10000,0) (10000,2000) (8000,2000) (8000,4000) (6000,4000)";
+    expect(hintsOf(plan(poly + stmt))[1]).toContain("else points typed by hand (`{ (x,y) … close }`)");
+    const typed = `{ (6000,0) (10000,0) (10000,2000) (8000,2000) (8000,4000) (6000,4000) close }`;
+    expect(codesOf(plan(`${poly}${stmt} { except g }\n  wall exterior thickness 200 ${typed}`))).toEqual([]);
+    expect(codesOf(plan(`${poly}${stmt} { except g }\n  wall exterior thickness 200 around [g]`))).toEqual([
+      "E_ROOM_NOT_RECTANGLE",
+    ]);
+    // Leaving a room out mends no hole, so a floor with one is not told to.
+    const ring = `  room id=n at (0,0) size 6000x2000\n  room id=s at (0,4000) size 6000x2000\n  room id=w at (0,2000) size 2000x2000\n  room id=e at (4000,2000) size 2000x2000`;
+    expect(hintsOf(plan(ring + stmt))).toHaveLength(1);
+  });
+
   it("every refusal is a catalogued error on the statement, naming the rooms", () => {
     const stmt = "walls from rooms exterior 200 partition 100";
     const src = plan(`  room id=a at (0,0) size 4000x3000\n  room id=b at (5000,0) size 3000x3000\n  ${stmt}`);

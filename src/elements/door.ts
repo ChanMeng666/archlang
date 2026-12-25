@@ -28,6 +28,7 @@ import {
   tangentDoorLeaves,
   unit,
   wallFaceProbes,
+  onWallReach,
 } from "../geometry.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
@@ -71,6 +72,7 @@ import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
 import { fmtMessage } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
 import { reprint } from "./reprint.js";
+import { pushAll } from "../many.js";
 
 /**
  * The words `set door(…)` reads, by key: the only `set` defaults a door applies. The parser holds
@@ -132,7 +134,7 @@ function swingInto(
   const room = rooms.find((r) => r.id === roomId);
   if (!room || !host || room._unplaced) return notAdjacent();
   // The room borders the wall if the door position sits on the room's perimeter.
-  const tol = host.thickness / 2 + Math.max(host.thickness, 1);
+  const tol = onWallReach(host.thickness);
   // —— Ring path: a `polygon` or `circle` room (a circle carries the 48-gon in `poly`). ——
   if (room.poly) {
     const ring = room.poly;
@@ -359,7 +361,7 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // EXISTING code, unmoved and unrewritten, and a plan that names no kind emits the
   // same primitives in the same order it always did.
   if (dr.doorKind !== undefined && dr.doorKind !== "double") {
-    nodes.push(...renderDoorPanels(dr, { theme, sizes, dir: d, thickness: seg.thickness }));
+    pushAll(nodes, renderDoorPanels(dr, { theme, sizes, dir: d, thickness: seg.thickness }));
     return nodes;
   }
   // Leaf + minor-arc geometry is shared with the swing-clearance lint rule: one leaf for a

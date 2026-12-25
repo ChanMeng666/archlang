@@ -20,13 +20,16 @@
  * The three laws of `docs/agents/commands.md` § Merging a PR, as a train keeps them:
  *   1. A member boards at its pinned SHA: its head, approved by the newest `reviewed <full sha>` comment
  *      from the owner or a collaborator ({@link reviewOf}: the comment's FIRST line is exactly that, so a
- *      review asking for fixes, worded otherwise, never pins). A low-tier PR (`classify()` of
+ *      review asking for fixes, worded otherwise, never pins). A newer `withdrawn <full sha>` comment from
+ *      the same people takes that approval back: the SHA neither boards nor lands at any tier, and a later
+ *      head needs its own approval, a low-tier one too ({@link withdrawalRefusal}). A low-tier PR (`classify()` of
  *      `scripts/risk-tier.mjs` over what it changed since its merge base with `main`) needs none. The train
  *      merges exactly that SHA; at landing each member's head must still be it, its tier is recomputed,
  *      the pin must be in the train head, and the train PR merges with `--match-head-commit <train head>`.
  *   2. At build, each member's own CI workflow RUN on its pin must be `completed` and successful; at
  *      landing, the train PR's own run on the train head ({@link latestCiRun}: event `pull_request`, the
- *      train branch, the head SHA, the run's `pull_requests` naming the train PR), then every check-run on
+ *      train branch, the head SHA, the run's `pull_requests` naming the train PR; a run that names no PR
+ *      is reported as that, never accepted: {@link unlinkedCiRun}), then every check-run on
  *      that SHA, read row by row (an empty list is "not yet", never "green"). A run that concluded
  *      `failure` passes only when `Benchmark (informational)` is its only failed job ({@link judgeRun}).
  *   3. The train head is a merged head: landing needs a `reviewed <train head>` comment on the train PR,
@@ -68,7 +71,8 @@
  * nothing, removes its worktree.
  *
  * Land: refuse unless every check of {@link landVerdict} holds; `--wait` polls every 30 s, at most 90
- * minutes, while only CI (or law 3's comment, or GitHub's UNKNOWN merge state) is pending, and re-reads a
+ * minutes, while only CI (or law 3's comment, or GitHub's UNKNOWN merge state) is pending, printing a line
+ * when what it waits for changes and otherwise one in {@link WAIT_REPORT_POLLS} polls, and re-reads a
  * BLOCKED merge state that lags green CI for a short bounded grace ({@link BLOCKED_POLL}). Before merging
  * it prints FT1's answer, `node scripts/ci-proven.mjs --run <that run>` (`proves: yes|no|unknown (…)`):
  * information, never a refusal. Then `gh pr merge --merge --match-head-commit <full sha>`, then the state
@@ -77,7 +81,8 @@
  * merged on its own once its head is reachable from `main`; each is polled, bounded, and cleaned up by
  * {@link cleanupPlan}. Then the train branch (only at the recorded head) and the train's own worktree.
  *
- * {@link forbidden} is checked before every `git` and `gh` call.
+ * {@link forbidden} is checked before every `git` and `gh` call. A `gh` read ({@link isGhRead}) that fails
+ * on a transient error (HTTP 5xx, a network timeout) is retried, bounded ({@link READ_RETRY}); a write never is.
  * Exit codes: 0 done, 2 stopped for an agent, 1 error or a problem after the merge. Zero dependencies.
  */
 import { spawnSync } from "node:child_process";
@@ -108,6 +113,7 @@ import {
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
+  goneFiles,
   importLinked,
   importReader,
   isChangelog,
@@ -138,6 +144,10 @@ export const INFORMATIONAL_CHECKS = ["Benchmark (informational)"];
 /** A `mergeStateStatus` the train PR may merge from. BEHIND and DIRTY mean `main` moved: rebuild. */
 export const MERGEABLE_STATES = ["CLEAN", "UNSTABLE", "HAS_HOOKS"];
 export const WAIT = { intervalMs: 30_000, timeoutMs: 90 * 60_000 };
+/** While `--wait` waits for the same thing, print one line in this many polls (every 5 minutes at 30 s). */
+export const WAIT_REPORT_POLLS = 10;
+/** A read that fails on a transient error is tried this often in all, waiting 2, 4, then 8 s between. */
+export const READ_RETRY = { intervalMs: 2_000, attempts: 4 };
 /** GitHub marks indirect merges asynchronously: poll each member this often, this many times. */
 export const MEMBER_POLL = { intervalMs: 10_000, attempts: 18 };
 /** GitHub computes `mergeStateStatus` lazily: an UNKNOWN is re-read this often, this many times. */
@@ -200,7 +210,7 @@ function nodeModulesBelow(dir, depth) {
 }
 /** GitHub's BLOCKED lags the last check by seconds: under `--wait`, with CI green, re-read it this often. */
 export const BLOCKED_POLL = { intervalMs: 10_000, attempts: 6 };
-/** The cap on reading `main`'s push runs; slower is "cannot tell", and the train goes on. */
+/** The cap on one read of `main`'s push runs; slower is "cannot tell" (not retried), and the train goes on. */
 const MAIN_RED_TIMEOUT_MS = 5_000;
 /** The refusal for a merge state outside MERGEABLE_STATES; {@link onlyBlocked} matches its BLOCKED text. */
 const stateRefusal = (state) => `the train PR's mergeStateStatus is ${state}`;
@@ -280,25 +290,87 @@ export function forbidden(cmd, args) {
   return null;
 }
 
+/** Whether a `gh` call only reads; anything unlisted counts as a write (`gh api`: {@link forbidden} allows a GET only). */
+export const isGhRead = (args) =>
+  args[0] === "api" ||
+  (args[0] === "repo" && args[1] === "view") ||
+  (args[0] === "pr" && (args[1] === "view" || args[1] === "list"));
+
+const TRANSIENT_GH =
+  /\bHTTP 5\d\d\b|\bstatus code:? 5\d\d\b|\btimeout\b|\btimed out\b|context deadline exceeded|connection reset|unexpected EOF|error connecting to|Something went wrong while executing your query/i;
+
+/** Whether `gh`'s stderr names an error a repeated read may not meet: a 5xx, a timeout, a dropped connection. */
+export const isTransientGh = (stderr) => TRANSIENT_GH.test(String(stderr ?? ""));
+
 const FIRST_LINE_REVIEW = /^reviewed ([0-9a-f]{40})[ \t]*$/;
+/**
+ * A withdrawal only ever refuses, so its first line is read generously: any case, blanks or backticks around
+ * it, seven or more leading characters of the SHA, text after it. One that starts with the word and names no
+ * SHA that way is still a withdrawal ({@link withdrawalsOf}: `hex` null).
+ */
+const WITHDRAWN_LINE = /^[\s`]*withdrawn/i;
+const WITHDRAWN_SHA = /^[\s`]*withdrawn[\s`:]+([0-9a-f]{7,40})(?![0-9a-z])/i;
+
+const isNewer = (a, b) => a.at > b.at || (a.at === b.at && a.i > b.i);
+
+/** The owner's and collaborators' comments as `{ at, i, body }`, line ends normalised. */
+const reviewerComments = (comments) =>
+  (Array.isArray(comments) ? comments : []).flatMap((c, i) =>
+    REVIEWERS.includes(c?.authorAssociation) && typeof c?.body === "string"
+      ? [{ at: Date.parse(c.createdAt ?? "") || 0, i, body: c.body.replace(/\r\n?/g, "\n") }]
+      : [],
+  );
+
+/** Every approval, `{ at, i, sha }`: the first line is exactly `reviewed <40-hex>`. */
+const approvalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const m = FIRST_LINE_REVIEW.exec(body.split("\n")[0]);
+    return m ? [{ at, i, sha: m[1] }] : [];
+  });
+
+/** Every withdrawal, `{ at, i, hex, line }`: `hex` the SHA or its start, null when the line names none. */
+const withdrawalsOf = (comments) =>
+  reviewerComments(comments).flatMap(({ at, i, body }) => {
+    const line = body.trimStart().split("\n")[0];
+    if (!WITHDRAWN_LINE.test(line)) return [];
+    return [{ at, i, hex: WITHDRAWN_SHA.exec(line)?.[1].toLowerCase() ?? null, line: line.trim() }];
+  });
+
+/**
+ * Why the withdrawals among `comments` keep `sha` from merging, or null; `what` names it in the answer.
+ *   1. The newest comment about `sha` is a withdrawal. One that fits neither `sha` nor any approved SHA (not
+ *      readable, or mistyped) counts as being about `sha`: only a newer `reviewed <sha>` answers it.
+ *   2. Another SHA's approval was withdrawn and not given again. The content may live on in `sha` (a sync),
+ *      so `sha` needs its own approval, whatever its tier.
+ */
+export function withdrawalRefusal(comments, sha, what) {
+  const approvals = approvalsOf(comments);
+  const answer = `a new \`reviewed ${sha}\` approves it`;
+  const quote = (w) => `\`${w.line.replaceAll("`", "").slice(0, 80)}\``;
+  const standing = withdrawalsOf(comments).filter(
+    (w) => !approvals.some((a) => isNewer(a, w) && (a.sha === sha || (w.hex !== null && a.sha.startsWith(w.hex)))),
+  );
+  const fits = (w, s) => w.hex !== null && s.startsWith(w.hex);
+  const own = standing.find((w) => fits(w, sha));
+  if (own) return `${what} was withdrawn (${quote(own)}); ${answer}`;
+  const unread = standing.find((w) => !approvals.some((a) => fits(w, a.sha)));
+  if (unread) return `${what} is held by a withdrawal that names no commit approved here (${quote(unread)}); ${answer}`;
+  const newest = approvals.reduce((best, a) => (!best || isNewer(a, best) ? a : best), null);
+  if (standing.length > 0 && newest?.sha !== sha)
+    return `${what} needs its own approval, at any tier: an earlier commit was withdrawn (${quote(standing[0])}); ${answer}`;
+  return null;
+}
 
 /**
  * The SHA the newest approving comment names, or null: among comments by the owner or a collaborator,
  * those whose FIRST line is exactly `reviewed <40-hex>` (trailing blanks allowed; further lines may
  * follow), the newest by `createdAt` (array order breaks ties). It means "approved to merge at this SHA";
- * `reviewed <sha>: needs fixes` on the first line is not one.
+ * `reviewed <sha>: needs fixes` on the first line is not one. Null too when that newest approval was
+ * withdrawn ({@link withdrawalRefusal}): an older approval, of another SHA, never comes back into force.
  */
 export function reviewOf(comments) {
-  let best = null;
-  (Array.isArray(comments) ? comments : []).forEach((c, i) => {
-    if (!REVIEWERS.includes(c?.authorAssociation) || typeof c?.body !== "string") return;
-    const first = c.body.replace(/\r\n/g, "\n").split("\n")[0] ?? "";
-    const m = FIRST_LINE_REVIEW.exec(first);
-    if (!m) return;
-    const at = Date.parse(c.createdAt ?? "") || 0;
-    if (!best || at > best.at || (at === best.at && i > best.i)) best = { at, i, sha: m[1] };
-  });
-  return best?.sha ?? null;
+  const sha = approvalsOf(comments).reduce((best, a) => (!best || isNewer(a, best) ? a : best), null)?.sha ?? null;
+  return sha !== null && withdrawalRefusal(comments, sha, "it") === null ? sha : null;
 }
 
 /** Whether the newest approving comment names `sha`. */
@@ -309,6 +381,23 @@ export const approvedAt = (comments, sha) => SHA.test(sha ?? "") && reviewOf(com
  * names PR `pr` with base `main` (the run belongs to that PR), or null.
  */
 export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
+  return newestRun(
+    runsResponse,
+    { sha, branch, repo },
+    (r) => Array.isArray(r.pull_requests) && r.pull_requests.some((p) => p?.number === pr && p?.base?.ref === MAIN),
+  );
+}
+
+/**
+ * The newest `pull_request` run for `sha` on `branch` of `repo` that names no PR at all (GitHub leaves
+ * `pull_requests` empty at times), or null. Such a run cannot be told to be this PR's, so it never counts as
+ * its CI; {@link judgeRun} names it instead of saying there is no run.
+ */
+export function unlinkedCiRun(runsResponse, { sha, branch, repo }) {
+  return newestRun(runsResponse, { sha, branch, repo }, (r) => (r.pull_requests ?? []).length === 0);
+}
+
+function newestRun(runsResponse, { sha, branch, repo }, linked) {
   const runs = Array.isArray(runsResponse?.workflow_runs) ? runsResponse.workflow_runs : [];
   const mine = runs.filter(
     (r) =>
@@ -317,8 +406,7 @@ export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
       r.event === "pull_request" &&
       r.head_branch === branch &&
       r.head_repository?.full_name === repo &&
-      Array.isArray(r.pull_requests) &&
-      r.pull_requests.some((p) => p?.number === pr && p?.base?.ref === MAIN),
+      linked(r),
   );
   return mine.sort((a, b) => b.id - a.id)[0] ?? null;
 }
@@ -327,9 +415,16 @@ export function latestCiRun(runsResponse, { sha, branch, repo, pr }) {
  * A CI run's verdict: `{ pending }` while there is none or it runs, `{ failed }` once it has not passed,
  * `{ ok, note }` when it passed. A run that concluded `failure` passes when its only failed jobs (the
  * latest attempt's, from `jobsResponse`) are informational; `note` then says so (a proof needs a
- * successful run, so `main`'s push run will run in full).
+ * successful run, so `main`'s push run will run in full). `unlinked` ({@link unlinkedCiRun}) only words the
+ * pending item when there is no run: it is never accepted.
  */
-export function judgeRun(run, jobsResponse, what) {
+export function judgeRun(run, jobsResponse, what, unlinked = null) {
+  if (!run && unlinked)
+    return {
+      pending:
+        `${what}: CI run ${unlinked.id} (${unlinked.conclusion ?? unlinked.status}) names no pull request ` +
+        "(GitHub returned its `pull_requests` empty), so it cannot be told to be this PR's",
+    };
   if (!run) return { pending: `${what}: no CI run yet` };
   if (run.status !== "completed") return { pending: `${what}: CI run ${run.id} is ${run.status}` };
   if (run.conclusion === "success") return { ok: true, note: null };
@@ -371,19 +466,21 @@ export function shapeReasons(pr, repo) {
  * Whether a PR may board, from its `gh pr view` JSON, its tier, its own CI run on its head and that run's
  * jobs. Returns `{ ok, pinned, reasons, note }`; `pinned` is the SHA the train merges (law 1).
  */
-export function memberVerdict({ pr, repo, tier, run, jobs }) {
+export function memberVerdict({ pr, repo, tier, run, jobs, unlinked = null }) {
   const reasons = shapeReasons(pr, repo);
   const head = pr?.headRefOid;
   if (!SHA.test(head ?? "")) reasons.push("no head SHA");
   let pinned = null;
   if (!TIERS.includes(tier)) reasons.push("its risk tier could not be read");
   else if (SHA.test(head ?? "")) {
-    if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
+    const withdrawn = withdrawalRefusal(pr.comments, head, "its head");
+    if (withdrawn) reasons.push(withdrawn);
+    else if (tier === "low" || approvedAt(pr.comments, head)) pinned = head;
     else reasons.push(`its newest approval is not \`reviewed ${head}\` (tier ${tier}; law 1)`);
   }
   let note = null;
   if (pinned) {
-    const s = judgeRun(run, jobs, "its own CI on the pin");
+    const s = judgeRun(run, jobs, "its own CI on the pin", unlinked);
     if (s.pending || s.failed) reasons.push(s.pending ?? s.failed);
     else note = s.note;
   }
@@ -570,7 +667,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
  * Every refusal and every pending item before landing, from what was read. `f` holds `rec`, the train
  * PR's view (`train`), `mainSha`, the members' views by number (`members`), what was re-derived per member
  * (`derived[n]`: `{ tier, contained }`, the tier from `classify()` and whether the pin is in the train
- * head), `ciRun` and its `jobs`, the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
+ * head), `ciRun` and its `jobs` (`unlinked`: {@link unlinkedCiRun}, when there is no `ciRun`), the check-runs response (`checks`) and, for law 3, the trees (`headTree`,
  * `memberTree`), git's {@link treeDiff} between them (`changed`) and what main brought (`brought`). Refusals carry a `kind`: `review` (law 3) is the only one a `--wait` waits through.
  */
 export function landVerdict(f) {
@@ -607,8 +704,10 @@ export function landVerdict(f) {
       refuse("member", `${who} is ${r}`);
     if (v.headRefOid !== m.pinned)
       refuse("member", `${who}'s head is ${v.headRefOid}, not its pinned ${m.pinned}: abandon and rebuild`);
+    const withdrawn = withdrawalRefusal(v.comments, m.pinned, `${who}'s pin`);
     if (!TIERS.includes(d?.tier)) refuse("member", `${who}'s tier could not be recomputed`);
     else if (d.tier !== m.tier) refuse("member", `${who} is tier ${d.tier} now, not the recorded ${m.tier}: rebuild`);
+    else if (withdrawn) refuse("member", withdrawn);
     else if (d.tier !== "low" && !approvedAt(v.comments, m.pinned))
       refuse("member", `${who}'s newest approval is not \`reviewed ${m.pinned}\` (law 1)`);
     if (d?.contained !== true) refuse("member", `${who}'s pinned ${m.pinned} is not in the train head`);
@@ -620,9 +719,11 @@ export function landVerdict(f) {
     changed: f.changed,
     brought: f.brought,
   });
-  if (law.required && !approvedAt(train?.comments, rec.head))
+  const withdrawn = withdrawalRefusal(train?.comments, rec.head, "the train head");
+  if (withdrawn) refuse("review", withdrawn);
+  else if (law.required && !approvedAt(train?.comments, rec.head))
     refuse("review", `law 3: the train PR's newest approval is not \`reviewed ${rec.head}\` (${law.why})`);
-  const s = judgeRun(f.ciRun, f.jobs, "the train head");
+  const s = judgeRun(f.ciRun, f.jobs, "the train head", f.unlinked);
   if (s.pending) pending.push(s.pending);
   if (s.failed) refuse("ci", `${s.failed}: read the failing job; abandon and rebuild without the culprit`);
   if (s.note) notes.push(s.note);
@@ -647,6 +748,25 @@ export function landVerdict(f) {
 
 /** Whether a `--wait` keeps polling: something is pending and nothing but law 3 is refused. */
 export const keepWaiting = (v) => v.pending.length > 0 && v.refusals.every((r) => r.kind === "review");
+
+const PENDING_CHECK = /^check "(.*)" is \S+$/;
+
+/**
+ * What a `--wait` line says of the pending items: every other item whole, the unfinished checks as a count
+ * and the first three names. `key` changes when something other than the set of unfinished checks does.
+ */
+export function waitSummary(pending) {
+  const names = pending.map((p) => PENDING_CHECK.exec(p)?.[1]).filter((n) => n !== undefined);
+  const items = pending.filter((p) => !PENDING_CHECK.test(p));
+  const key = JSON.stringify([...items, names.length > 0]);
+  if (names.length > 0) {
+    const shown = names.slice(0, 3).join(", ");
+    items.push(
+      `${names.length} check${names.length === 1 ? "" : "s"} not finished (${shown}${names.length > 3 ? ", …" : ""})`,
+    );
+  }
+  return { key, text: items.join("; ") };
+}
 
 /** Whether the only thing in the way is a BLOCKED merge state, everything else (CI included) having passed. */
 export const onlyBlocked = (v) =>
@@ -679,6 +799,12 @@ export function cleanupPlan({ merged, members }) {
     return { number: m.number, deleteBranch: true, comment, note: null };
   });
 }
+
+/** The comment a landing leaves on each member, only once the merge SHA is known (a resume compares it whole). */
+export const landedComment = (trainPr, mergeSha) => `landed by train #${trainPr} (${mergeSha})`;
+/** Whether `comments` hold exactly that comment: one that only starts like it, or names another merge, does not count. */
+export const hasLandedComment = (comments, trainPr, mergeSha) =>
+  (comments ?? []).some((c) => String(c?.body ?? "").trim() === landedComment(trainPr, mergeSha));
 
 /** The flags; an unknown one throws. */
 export function parseArgs(argv) {
@@ -739,7 +865,7 @@ const samePath = (a, b) => {
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
  * `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
- * `unknownPoll` and `blockedPoll` (the poll bounds). Returns the exit code.
+ * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). Returns the exit code.
  */
 export function main(argv, opts = {}) {
   const write = opts.out ?? ((l) => process.stdout.write(`${l}\n`));
@@ -756,6 +882,7 @@ export function main(argv, opts = {}) {
   const memberPoll = opts.memberPoll ?? MEMBER_POLL;
   const unknownPoll = opts.unknownPoll ?? UNKNOWN_POLL;
   const blockedPoll = opts.blockedPoll ?? BLOCKED_POLL;
+  const readRetry = opts.readRetry ?? READ_RETRY;
   let args;
   try {
     args = parseArgs(argv);
@@ -808,7 +935,14 @@ export function main(argv, opts = {}) {
   const gh = (ghArgs, { ok = [0], timeout } = {}) => {
     const no = forbidden("gh", ghArgs);
     if (no) throw new Error(`refusing to run gh ${ghArgs.join(" ")}: ${no}`);
-    const r = ghRun(ghArgs, here.root, timeout);
+    const attempts = isGhRead(ghArgs) ? readRetry.attempts : 1;
+    let r = ghRun(ghArgs, here.root, timeout);
+    for (let i = 1; i < attempts && r.status !== 0 && isTransientGh(r.stderr); i++) {
+      const ms = readRetry.intervalMs * 2 ** (i - 1);
+      log(`gh ${ghArgs.join(" ")}: ${String(r.stderr).trim()}; read again in ${ms / 1000} s (${i} of ${attempts - 1})`);
+      sleep(ms);
+      r = ghRun(ghArgs, here.root, timeout);
+    }
     const status = r.status;
     if (ok !== "any" && !ok.includes(status))
       throw new Error(`gh ${ghArgs.join(" ")} exited ${status}: ${String(r.stderr ?? "").trim()}`);
@@ -828,11 +962,15 @@ export function main(argv, opts = {}) {
   const ciRuns = (repo, sha) =>
     ghJson(["api", `repos/${repo}/actions/workflows/ci.yml/runs?head_sha=${sha}&event=pull_request&per_page=100`]);
   const runJobs = (repo, id) => ghJson(["api", `repos/${repo}/actions/runs/${id}/jobs?filter=latest&per_page=100`]);
-  /** The run for a PR's SHA and, when it concluded `failure`, its jobs (to tell a Benchmark-only failure). */
+  /**
+   * The run for a PR's SHA and, when it concluded `failure`, its jobs (to tell a Benchmark-only failure);
+   * without one, the run that names no PR (`unlinked`), if any.
+   */
   const ciRunOf = (repo, { sha, branch, pr }) => {
-    const r = v0(() => latestCiRun(ciRuns(repo, sha), { sha, branch, repo, pr }));
+    const all = v0(() => ciRuns(repo, sha));
+    const r = latestCiRun(all, { sha, branch, repo, pr });
     const jobs = r?.status === "completed" && r.conclusion === "failure" ? v0(() => runJobs(repo, r.id)) : null;
-    return { run: r, jobs };
+    return { run: r, jobs, unlinked: r ? null : unlinkedCiRun(all, { sha, branch, repo }) };
   };
   const remoteTip = (branch) => {
     const line = here.git("ls-remote", REMOTE, `refs/heads/${branch}`);
@@ -956,7 +1094,7 @@ export function main(argv, opts = {}) {
         continue;
       }
       let tier = null;
-      let ci = { run: null, jobs: null };
+      let ci = { run: null, jobs: null, unlinked: null };
       const head = pr?.headRefOid;
       if (SHA.test(head ?? "")) {
         const f = here.gitRaw(["fetch", "-q", REMOTE, `refs/pull/${n}/head`], { ok: "any" });
@@ -967,7 +1105,7 @@ export function main(argv, opts = {}) {
         tier = tierOf(base, head);
         ci = ciRunOf(repo, { sha: head, branch: pr.headRefName, pr: n });
       }
-      const v = memberVerdict({ pr, repo, tier, run: ci.run, jobs: ci.jobs });
+      const v = memberVerdict({ pr, repo, tier, ...ci });
       if (!v.ok) refusals.push(`#${n}: ${v.reasons.join("; ")}`);
       else {
         if (v.note) log(`#${n}: ${v.note}`);
@@ -1112,7 +1250,14 @@ export function main(argv, opts = {}) {
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
-      const importsOf = importReader(wt);
+      const gone = goneFiles(
+        wt,
+        [...own.values()].flatMap(({ mb, files }) => [
+          ...t.names("diff", "--name-only", "--no-renames", mb, base),
+          ...files,
+        ]),
+      );
+      const importsOf = importReader(wt, gone);
       const exportsDiff = (from, to) =>
         t
           .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
@@ -1133,7 +1278,7 @@ export function main(argv, opts = {}) {
         focus[m.number] = {
           scripted: m.scripted,
           ...focusFiles({ prFiles, mainFiles: otherFiles, hand: [], sets: fsets }),
-          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets }),
+          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets, gone }),
           changedExports: ex.declarations,
           changedExportBodies: ex.bodies,
         };
@@ -1354,6 +1499,7 @@ export function main(argv, opts = {}) {
         mainSha: remoteTip(MAIN),
         ciRun: ci.run,
         jobs: ci.jobs,
+        unlinked: ci.unlinked,
         checks: v0(() => ghJson(["api", `repos/${repo}/commits/${rec.head}/check-runs?per_page=100`])),
         headTree: one ? treeOf(rec.head) : null,
         memberTree: one ? treeOf(rec.members[0].pinned) : null,
@@ -1372,9 +1518,15 @@ export function main(argv, opts = {}) {
     const deadline = now().getTime() + waitBounds.timeoutMs;
     let unknownTries = 0;
     let blockedTries = 0;
+    let reported = { key: null, polls: 0 };
     for (;;) {
       if (args.wait && keepWaiting(v) && now().getTime() < deadline) {
-        log(`waiting ${Math.round(waitBounds.intervalMs / 1000)} s: ${v.pending.join("; ")}`);
+        const { key, text } = waitSummary(v.pending);
+        if (key !== reported.key || reported.polls >= WAIT_REPORT_POLLS) {
+          log(`waiting (read every ${Math.round(waitBounds.intervalMs / 1000)} s): ${text}`);
+          reported = { key, polls: 0 };
+        }
+        reported.polls++;
         sleep(waitBounds.intervalMs);
       } else if (onlyUnknown(v) && unknownTries < unknownPoll.attempts) {
         unknownTries++;
@@ -1388,16 +1540,18 @@ export function main(argv, opts = {}) {
       v = landVerdict(facts);
     }
     const { rec } = facts;
-    if (!v.ok) {
+    const refuseUnless = (verdict) => {
+      if (verdict.ok) return;
       const lines = [
         `not landing #${n}:`,
-        ...v.refusals.map((r) => `  ${r.msg}`),
-        ...v.pending.map((p) => `  pending: ${p}`),
+        ...verdict.refusals.map((r) => `  ${r.msg}`),
+        ...verdict.pending.map((p) => `  pending: ${p}`),
       ];
-      if (v.refusals.length === 0)
+      if (verdict.refusals.length === 0)
         lines.push(args.wait ? "  (the wait timed out)" : "  re-run with --wait to wait for CI");
       throw new Stop(2, lines);
-    }
+    };
+    refuseUnless(v);
     for (const note of v.notes) log(note);
     redMainGate(repo);
 
@@ -1405,6 +1559,12 @@ export function main(argv, opts = {}) {
     // `scripts/ci-proven.mjs --run`)? A "no" means `main` runs every leg itself.
     const proof = readProof(facts.ciRun.id, repo);
     log(`main push proof (ci-proven --run ${facts.ciRun.id}): ${proof}`);
+
+    // The reads above take minutes at worst: read every PR's state, head and comments again, the train's last,
+    // so that a pin withdrawn meanwhile still stops the merge.
+    const members = Object.fromEntries(rec.members.map((x) => [x.number, viewPr(x.number, MEMBER_FIELDS)]));
+    const { state, headRefOid, comments } = viewPr(n, "state,headRefOid,comments");
+    refuseUnless(landVerdict({ ...facts, members, train: { ...facts.train, state, headRefOid, comments } }));
 
     // The merge, pinned to the recorded head. Then read the state: cleanup is decided only from it.
     log(`merging #${n} at ${rec.head}`);
@@ -1447,7 +1607,6 @@ export function main(argv, opts = {}) {
       if (Object.values(views).every((v) => v?.state === "MERGED")) break;
       if (attempt + 1 < memberPoll.attempts) sleep(memberPoll.intervalMs);
     }
-    const marker = `landed by train #${n} (`;
     const openList = (flag, branch) =>
       (ghJson(["pr", "list", flag, branch, "--state", "open", "--json", "number"]) ?? []).map((p) => p.number);
     const plan = cleanupPlan({
@@ -1459,7 +1618,7 @@ export function main(argv, opts = {}) {
           number: mm.number,
           pinned: mm.pinned,
           state: v?.state,
-          commented: (v?.comments ?? []).some((c) => String(c?.body ?? "").startsWith(marker)),
+          commented: hasLandedComment(v?.comments, n, mergeSha),
           remoteTip: merged ? remoteTip(mm.branch) : null,
           dependents: merged ? openList("--base", mm.branch) : [],
           heads: merged ? openList("--head", mm.branch) : [],
@@ -1480,8 +1639,10 @@ export function main(argv, opts = {}) {
         deleteRemoteBranch(mm.branch);
         r.branchDeleted = true;
       }
-      if (step.comment) {
-        gh(["pr", "comment", String(step.number), "--body", `${marker}${mergeSha})`]);
+      if (step.comment && !SHA.test(mergeSha))
+        r.note = [r.note, "no comment: the merge SHA is unread"].filter(Boolean).join("; ");
+      else if (step.comment) {
+        gh(["pr", "comment", String(step.number), "--body", landedComment(n, mergeSha)]);
         r.commented = true;
       }
       results.push(r);

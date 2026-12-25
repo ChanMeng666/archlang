@@ -41,6 +41,7 @@ import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js"
 import { pairReads } from "./plan-steps.js";
 import { approachColumns } from "./standing-columns.js";
 import { RING_READS_PER_STEP, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { maxOf, minOf } from "../many.js";
 
 /** What {@link blockedApproach} finds. */
 export interface ApproachBlock {
@@ -298,7 +299,7 @@ export function rectToArc(r: BBox, arc: Arc): number {
   const inRect = (p: Point): boolean => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
   if (inRect(arc.a) || inRect(arc.b)) return 0;
   const corners: Point[] = rectRing(r);
-  let best = Math.min(...corners.map((p) => distPointToArc(p, arc)), distToRect(arc.a, r), distToRect(arc.b, r));
+  let best = Math.min(minOf(corners.map((p) => distPointToArc(p, arc))), distToRect(arc.a, r), distToRect(arc.b, r));
   const { center: c, r: R } = arc;
   for (let i = 0; i < 4; i++) {
     const p = corners[i]!;
@@ -467,10 +468,10 @@ export function windowCover(band: WindowBand, r: BBox, tol: number): WindowCover
   const ys = clipped.map((p) => p.y);
   const ls = local.map((p) => p.x);
   return {
-    covered: Math.max(...xs) - Math.min(...xs),
-    lo: Math.min(...ls),
-    hi: Math.max(...ls),
-    across: Math.max(...ys) - Math.min(...ys),
+    covered: maxOf(xs) - minOf(xs),
+    lo: minOf(ls),
+    hi: maxOf(ls),
+    across: maxOf(ys) - minOf(ys),
   };
 }
 
@@ -535,7 +536,7 @@ export const lowUnitCover = hobWindowCover;
 export function hobNearHost(band: WindowBand, r: BBox): number {
   const { c, n } = band;
   const ys = rectRing(r).map((p) => (p.x - c.x) * n.x + (p.y - c.y) * n.y);
-  return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? Math.min(...ys.map(Math.abs)) : 0;
+  return ys.every((y) => y >= 0) || ys.every((y) => y <= 0) ? minOf(ys.map(Math.abs)) : 0;
 }
 
 // Like standingBefore for fronts, keep the two closest obstacles on each side of a standing

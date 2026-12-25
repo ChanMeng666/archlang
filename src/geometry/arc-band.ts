@@ -50,6 +50,7 @@ import type { Point } from "../ast.js";
 import { type Arc, arcAngleOffset, arcContainsRay } from "./arc.js";
 import type { BBox } from "./rect.js";
 import { rectRing } from "./polygon.js";
+import { maxOf, minOf } from "../many.js";
 
 const TAU = Math.PI * 2;
 
@@ -174,8 +175,8 @@ export function arcBandIntrusion(fr: BBox, arc: Arc, thickness: number): ArcBand
   if (radii.length === 0) return null;
 
   const half = thickness / 2;
-  const lo = Math.max(Math.min(...radii), arc.r - half);
-  const hi = Math.min(Math.max(...radii), arc.r + half);
+  const lo = Math.max(minOf(radii), arc.r - half);
+  const hi = Math.min(maxOf(radii), arc.r + half);
   return hi - lo > 0 ? { depth: hi - lo, runs } : null;
 }
 

@@ -53,6 +53,7 @@ import { classifyLabelUses } from "./vocabulary.js";
 import { droppedForErrorValue } from "./ir/side-tables.js";
 import { kindsWith } from "./elements/facets.js";
 import { hasColumnBox } from "./plugin-shape.js";
+import { maxOf, minOf } from "./many.js";
 
 /** Most keeps one plan may declare: 12 × the 80 that would pin every edge of the largest example. */
 export const MAX_KEEPS = 1_000;
@@ -1444,10 +1445,10 @@ function wallScan(ir: ResolvedPlan): WallScan {
         const xs = ex.map((p) => halfOf(p.x));
         const ys = ex.map((p) => halfOf(p.y));
         curved.push({
-          x0: Math.min(...xs) - half,
-          x1: Math.max(...xs) + half,
-          y0: Math.min(...ys) - half,
-          y1: Math.max(...ys) + half,
+          x0: minOf(xs) - half,
+          x1: maxOf(xs) + half,
+          y0: minOf(ys) - half,
+          y1: maxOf(ys) + half,
         });
         continue;
       }

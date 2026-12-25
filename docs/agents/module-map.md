@@ -210,8 +210,9 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `choice.ts` | Which plan the next edit starts from, in the viewer (card EMB.10): the state behind "Use this version", what is remembered of it, and the two texts it can hand over. No DOM; `page.ts` wires it. The rules are those of… | none |
 | `display.ts` | Full screen for the viewer (card EMB.7), apart from the handshake so a test can drive it. | none |
 | `download.ts` | What the viewer saves, what the files are called, and the routes a file can take out of the page (`page.ts` wires them to the buttons). | none |
-| `page.ts` | The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own source to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it. | none |
-| `pairing.ts` | Which call a `compile` result belongs to, and whether the viewer may offer that call's source. | none |
+| `page.ts` | The viewer page: a `compile` result drawn or shown as text, its diagnostics, and the call's own input to copy, apart from the MCP App handshake (`viewer.ts`) so a test can drive it. | none |
+| `pairing.ts` | Which call a `compile` result belongs to, and whether the viewer may offer that call's input. | none |
+| `sha256.ts` | SHA-256 (FIPS 180-4) for a page without Web Crypto: `crypto.subtle` exists only in a secure context, and a host may serve the viewer's frame from a plain `http:` origin. `viewer.ts` uses it only there. | none |
 | `svg-element.ts` | Builds the hosted MCP viewer's SVG element from the compiler's output: sanitised, then sized by its `viewBox`. | none |
 | `svg-sanitize.ts` | The one way a compiled SVG string becomes a DOM node in a browser surface. The compiler emits only `circle defs desc g line mask path pattern polygon rect svg text title tspan`, all in the SVG namespace, so none of what is removed here is… | none |
 | `view.ts` | The viewer's pan, zoom and framing, apart from the MCP App handshake so a test can drive it. | none |
@@ -221,6 +222,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `canonical-json.ts` | One text for one JSON value, whatever order its keys arrived in: RFC 8785 (JSON Canonicalization Scheme) for the values JSON.parse makes. No whitespace, keys sorted by UTF-16 code unit, strings and numbers as `JSON.stringify` writes them. | none |
 | `json-bytes.ts` | The size of a value's compact JSON, counted without building it: {@link jsonBytesOver} walks the value the way `JSON.stringify` (no replacer, no indent) writes it and adds up the UTF-8 bytes it would write, stopping as soon as the count… | none |
 | `png.ts` | What `compile` says about `format:"png"`, written once. | none |
 | `server.ts` | ArchLang MCP server — a thin stdio Model Context Protocol shim over the `@chanmeng666/archlang` LIBRARY (never a subprocess of the CLI). Every tool wraps one pure, exported function; the core stays zero-dependency — the MCP SDK lives ONLY… | none |
@@ -300,6 +302,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `preview.ts` | The SVG preview: the pan/zoom controller, the SVG-into-stage display, the floating toolbar (zoom / fit / fullscreen and the Paths layer; copying and downloading the drawing are Share → Export since card PG4, ruling PG-D5), and the… | none |
 | `preview3d.ts` | The "3D preview" output tab (card A5). Loaded on first open only (`main.ts` imports this module dynamically), so three.js and the separate archlang-3d package never reach the startup chunks. | none |
 | `raster-export.ts` | Client-side rasterization + download helpers shared by the preview (copy PNG) and the multi-format download (PNG/PDF). The core's PNG/PDF backends are Node-only, so the playground rasterizes the SVG through a <canvas> instead. | none |
+| `recovery.ts` | The way back from a failed edit (card RM9.212): the parts of the diagnostics drawer that are about the failure as a whole, not one row. Which text the drawing on screen is of; what a person can do here when the compiler gave nothing to go… | none |
 | `restore-point.ts` | What "Undo my last change" puts back (card RM9.232): the last text the editor's document held that compiled without errors, in this session and in memory only (never stored or sent). | none |
 | `reveal.ts` | Bringing a chosen Checks finding into view (card RM9.357): where the drawing must stand so that a part of it shows clear of the panels floating over it. Pure arithmetic over screen boxes, unit-tested in Node; pan-zoom.ts makes the move… | none |
 | `room-card.ts` | The room's facts card: a click on a room in the drawing opens it in the drawing's top-left corner, with the room's area, size, use, neighbours and openings, all describe()'s (room-facts.ts). In edit mode it also offers "Jump to source"… | none |
@@ -434,6 +437,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `lower-landings.ts` | The `outdoor` surfaces another flight's foot reaches, found once per storey by the resolver. Apart from `src/steps-height.ts` (card RM9.500), which reads them back for `describe()` and lint. Charged to the step meter before anything is… | charges the step meter |
 | `lsp.ts` | Pure language-services core for the ArchLang LSP (T5.3). | none |
 | `manifest.ts` | CLI capability manifest — the whole `archlang` API surface as one structured document, so an AI agent can discover commands, flags, formats, elements, lint profiles, error codes, and fixture categories in a single `archlang manifest… | none |
+| `many.ts` | Array operations for lists of any length (card RM9.508). | none |
 | `markdown.ts` | Markdown embedding helpers — extract ` ```arch ` fenced blocks from a Markdown document and rewrite each to an image reference, mirroring mermaid-cli's markdown mode. | none |
 | `naming.ts` | How a lint, taste or resolver MESSAGE names a room that has no label (plan-soundness PS2.22, PS2.29), and where a thing stands on the storey. | none |
 | `next.ts` | `nextDiagnostic(input)` — the ONE thing to fix first (plan-soundness PS5.3), chosen by a fixed precedence over everything `arch validate` knows about a plan: | none |

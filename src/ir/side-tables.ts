@@ -18,6 +18,7 @@ import type { KeepRecord, KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
 import type { PaperOpeningTags } from "../opening-schedule.js";
 import type { ResolvedElement, ResolvedPlan, ResolvedLevel, PlanResolution, ROutdoor, RWall } from "./types.js";
+import { pushAll } from "../many.js";
 
 /**
  * A plugin's element the plugin froze or sealed, so it carries no `_plugin` mark (RM9.287): the
@@ -270,13 +271,13 @@ export function keepResultsOf(ir: ResolvedPlan, levels: readonly ResolvedLevel[]
     const st = keepStateOfIr.get(s);
     if (st?.results) {
       any = true;
-      out.push(...st.results);
+      pushAll(out, st.results);
     }
   }
   const plan = stackedResultsOfIr.get(storeys[0]!);
   if (plan) {
     any = true;
-    out.push(...plan);
+    pushAll(out, plan);
   }
   return any ? out : undefined;
 }

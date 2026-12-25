@@ -45,6 +45,7 @@ import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
+import { maxOf, minOf, pushAll } from "./many.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).
  *  Re-exported by the eval's `assertions.ts`; the byte-equivalence criterion is that
@@ -877,7 +878,7 @@ function checkOne(
         : unreachable.length > 0
           ? [`unreachable: ${unreachable.join(", ")}`]
           : [];
-      causes.push(...upstairs);
+      pushAll(causes, upstairs);
       if (cutOff.length > 0) {
         // A shaft can join a cut-off storey and still not count: it is live only from a
         // room you can reach on its other storey (a stair in a sealed store is dead).
@@ -1199,8 +1200,8 @@ function rectOfRoom(r: RoomSummary): { w: number; h: number } | null {
   }
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const w = Math.max(...xs) - Math.min(...xs);
-  const h = Math.max(...ys) - Math.min(...ys);
+  const w = maxOf(xs) - minOf(xs);
+  const h = maxOf(ys) - minOf(ys);
   return w > 0 && h > 0 ? { w, h } : null;
 }
 

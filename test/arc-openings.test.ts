@@ -85,7 +85,8 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
   ["fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
-  ["ee2f9b1520ea036cf2e49366cc697a97929ff9da4425e8ff45b5ad062fb8f06d", "inline:oblique-wall"], // net room stamps and basis note (was a20604d7)
+  // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
+  ["ffc681755a9d2dbe7fad2a9123db54c36547a4be2f9b484a9770a912320619f8", "inline:oblique-wall"], // net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
   ["f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's

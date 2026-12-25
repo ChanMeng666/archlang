@@ -304,7 +304,8 @@ export interface ConditionReport {
   writes?: string;
 }
 
-/** One element the change moved. `because` is absent for the statement that was edited itself. */
+/** One element the change moved. `because` is absent for the statement that was edited itself. Where the
+ *  comparison left the cause out for its size, `because` says that. */
 export interface Consequence {
   name: string;
   detail: string;
@@ -367,7 +368,8 @@ export interface Receipt {
   windows: string[] | null;
   comparison: Comparison | { why: string };
   /** Present when the parent was chosen over another plan. */
-  differences?: { from: string; rows: Difference[] } | { from: string; why: string };
+  /** `why` says what was not compared. The `rows` beside it were found all the same. */
+  differences?: { from: string; rows: Difference[]; why?: string } | { from: string; why: string };
   confirmEach: boolean;
   /**
    * `continue`: the plan can be the next parent. `reject`: it breaks the agreement, so go back to the
@@ -608,6 +610,8 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
     ...(storey === undefined ? {} : { storey }),
   };
 }
+/** The kinds written beside the storeys, for the whole plan. `impact` compares them with the lowest storey. */
+const WHOLE_PLAN: ReadonlySet<string> = new Set(["section"]);
 /**
  * Everything a report says changed. A roof or roof window of the two storeys the report's own lists are of
  * stands in those lists; every other one is in `roofs` and `roof_windows` alone. A report with no
@@ -615,6 +619,28 @@ function roofRow(kind: string, r: Record<string, unknown>): Changed {
  */
 function changedOf(report: unknown): Changed[] {
   const own = at(at(report, "coverage"), "elements");
+  const row = (c: Record<string, unknown>, where: Omit<Layer, "of">): Changed => {
+    const last = rows(c.why).at(-1);
+    const name = `${c.kind} ${c.name}`;
+    // A long text of a `let` is in the report's `lets`, which a receipt does not carry.
+    const change = String(last?.change).startsWith("changed;") ? "changed" : last?.change;
+    const because = c.why_omitted
+      ? "something the comparison had no room to list"
+      : last && line(`${last.name} ${change}`);
+    return {
+      ...where,
+      kind: String(c.kind),
+      id: String(c.id),
+      name,
+      was: name,
+      detail: line(c.detail),
+      ...(because ? { because } : {}),
+    };
+  };
+  // Where the report's own lists set two different storeys against each other, they still say what became
+  // of the whole plan's marks: no other list has those.
+  const [before, after] = ["before", "after"].map((side) => num([at(own, side)].flat()[0]));
+  const marks = lowestPair(report) ? [] : rows(at(report, "changed")).filter((c) => WHOLE_PLAN.has(String(c.kind)));
   const pair = at(own, "status") === "compared" ? lowestPair(report) : undefined;
   // A plan without `level` beside one with it: the row bears the one number there is.
   const carried = pair ? [pair.before, pair.after, undefined] : [];
@@ -625,21 +651,8 @@ function changedOf(report: unknown): Changed[] {
           .map((r) => roofRow(kind, r))
       : [];
   return [
-    ...layersOf(report).flatMap(({ of, ...where }) =>
-      rows(at(of, "changed")).map((c): Changed => {
-        const last = rows(c.why).at(-1);
-        const name = `${c.kind} ${c.name}`;
-        return {
-          ...where,
-          kind: String(c.kind),
-          id: String(c.id),
-          name,
-          was: name,
-          detail: line(c.detail),
-          ...(last ? { because: line(`${last.name} ${last.change}`) } : {}),
-        };
-      }),
-    ),
+    ...layersOf(report).flatMap(({ of, ...where }) => rows(at(of, "changed")).map((c) => row(c, where))),
+    ...marks.map((c) => row(c, { before, after })),
     ...roofs("roofs", "roof"),
     ...roofs("roof_windows", "roof window"),
   ];
@@ -1103,9 +1116,17 @@ async function differences(
       ),
     );
   const otherFacts = factsOf(await attempt(describe && (() => describe(other.source))));
+  // What could not be compared is said beside the rows that were found.
+  const gaps = new Set<string>();
+  // Without both descriptions a height, a floor level or a turn that set the two apart would go unsaid.
+  const described = otherFacts !== undefined && before !== undefined;
+  if (!described) gaps.add("nothing gave the heights and the turns of both plans");
   const [was, is, now] = [turned(otherFacts), turned(before), turned(after)];
-  const heights = storeyFacts(otherFacts, before, true);
-  if (heights.length && after === undefined) return { from, why: "nothing gave the heights of the plan" };
+  let heights = described ? storeyFacts(otherFacts, before, true) : [];
+  if (heights.length && after === undefined) {
+    gaps.add("nothing gave the heights of the plan");
+    heights = [];
+  }
   const changed = new Set(storeyFacts(before, after, true).map((f) => f.was));
   // The parent's storeys that the candidate still has, under whatever number.
   const still = new Set(
@@ -1132,16 +1153,23 @@ async function differences(
     ["after", "added", true],
   ] as const) {
     const all = alone(side);
-    if (all.length && after === undefined) return { from, why: "nothing gave the storeys of the plan" };
+    if (all.length && after === undefined) {
+      gaps.add("nothing gave the storeys of the plan");
+      continue;
+    }
     for (const n of all) out.push({ name: `storey ${n}`, detail, kept: inCandidate.has(n) === has });
   }
   for (const c of changedOf(apart.got)) {
     const [a, b] = [was.get(key(c.before, c.id)), is.get(key(c.after, c.id))];
     const turn = c.kind === "furniture" && a !== undefined && b !== undefined && a !== b;
-    const roof = c.kind.startsWith("roof"); // compared on every storey, a storey taken away included
-    const unread = isRecord(coverage) && !roof && !read.has(c.after);
+    // Compared whatever storeys each side has.
+    const always = c.kind.startsWith("roof") || WHOLE_PLAN.has(c.kind);
+    const unread = isRecord(coverage) && !always && !read.has(c.after);
     const gone = unread && after !== undefined && !inCandidate.has(c.after);
-    if (unread && !gone) return { from, why: `the elements${onStorey(c.after)} were not compared` };
+    if (unread && !gone) {
+      gaps.add(`the elements${onStorey(c.after)} were not compared`);
+      continue;
+    }
     // A turned piece keeps its direction though the change resized or moved it.
     const here = lowest && c.after === lowest.before ? lowest.after : c.after;
     out.push({
@@ -1150,7 +1178,9 @@ async function differences(
       kept: !gone && (turn && after !== undefined ? now.get(key(here, c.id)) === b : !moved.has(key(c.after, c.name))),
     });
   }
-  return { from, rows: out };
+  if (gaps.size === 0) return { from, rows: out };
+  const why = [...gaps].join("; ");
+  return out.length ? { from, rows: out, why } : { from, why };
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1226,15 +1256,18 @@ export function receiptText(r: Receipt): string {
           ...list(c.added, (f) => `new: ${f.code} ${f.message}`),
           ...list(c.cleared, (f) => `cleared: ${f.code} ${f.message}`),
         ]),
-    ...(r.differences
-      ? "why" in r.differences
-        ? [`- what set the start apart from ${line(r.differences.from)}: not compared (${r.differences.why})`]
-        : list(
-            r.differences.rows,
-            (d) =>
-              `${d.kept ? "kept from" : "no longer as in"} the plan it started from, unlike ${line(r.differences?.from)}: ${d.name} ${d.detail}`,
-          )
+    ...(r.differences && "rows" in r.differences
+      ? list(
+          r.differences.rows,
+          (d) =>
+            `${d.kept ? "kept from" : "no longer as in"} the plan it started from, unlike ${line(r.differences?.from)}: ${d.name} ${d.detail}`,
+        )
       : []),
+    ...(r.differences?.why === undefined
+      ? []
+      : [
+          `- ${"rows" in r.differences ? "what else" : "what"} set the start apart from ${line(r.differences.from)}: not compared (${r.differences.why})`,
+        ]),
     "",
     "Still open:",
     ...r.open.map((x) => `- ${line(x)}`),

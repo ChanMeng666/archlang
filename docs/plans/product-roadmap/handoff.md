@@ -17,23 +17,23 @@
 
 核主线和 PR。[取卡与分工](v3.md#scope-work) · [AI 本位](design/ai-native.md) · [AF52–63](v3.md#agent-design) · [AF64–79](design/extension-scope.md) · [第三方模组开发 AF80–88](design/extension-author.md)。已完成只另开卡。
 
-**下一阶段已开工（2026-12-25，[RM-D436](rulings.md#rm-d436)：只用 Claude）。** 第一波 18 个会话已派出，谁在做哪张卡以协调者的台账为准；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。旧卡已按 1.76.0 核实过一遍，不成立的已关。
+**下一阶段已开工（2026-12-25，[RM-D436](rulings.md#rm-d436)：只用 Claude）。** 第一波 18 个会话已派出，谁在做哪张卡以协调者的台账为准；协调者当所有者不在来推进（[RM-D437](rulings.md#rm-d437)）；派工前先查开着的 PR 排重（草稿 PR 即认领）。同一行排队，各行同时做（RM-D194）。合并见 `cloud.md` § Merging。旧卡已按 1.76.0 核实过一遍，不成立的已关。
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
 | 核心 | [RM9.510](cards.md#rm9-510)（#2332，LB-Mike 开 PR）→ [RM6.1d](cards.md#rm6-1d) 与 [RM3.1c](cards.md#rm3-1c) | `src/geometry/`、`src/plan-json/` |
-| 检查 | [RM1.6c](cards.md#rm1-6c)、[RM1.2f](cards.md#rm1-2f)、[RM1.2i](cards.md#rm1-2i)；[CR10b](cards.md#cr10b) 与 [RM0.10](cards.md#rm0-10) | `src/lint/`、`src/error-catalog/` |
-| 3D | [RM8.6c](cards.md#rm8-6c)、[RM8.3b](cards.md#rm8-3b)、[RM9.280](cards.md#rm9-280)、[RM9.345](cards.md#rm9-345) | `mesh/` |
+| 检查 | [RM9.516](cards.md#rm9-516)、[RM9.183](cards.md#rm9-183)；[RM1.6c](cards.md#rm1-6c)、[RM1.2f](cards.md#rm1-2f)、[RM1.2i](cards.md#rm1-2i)；[CR10b](cards.md#cr10b) 与 [RM0.10](cards.md#rm0-10) | `src/lint/`、`src/error-catalog/` |
+| 3D | [RM8.6c](cards.md#rm8-6c)、[RM8.3b](cards.md#rm8-3b)、[RM9.280](cards.md#rm9-280)、[RM9.345](cards.md#rm9-345)；[RM9.321](cards.md#rm9-321)、[RM9.326](cards.md#rm9-326) | `mesh/` |
 | MCP | [RM9.137](cards.md#rm9-137)、[RM9.194](cards.md#rm9-194)；[RM9.180](cards.md#rm9-180)、[RM9.278](cards.md#rm9-278) | `packages/mcp/` |
 | DXF 与文档 | [RM9.511](cards.md#rm9-511)；[RM9.186](cards.md#rm9-186) | `e2e/dxf_*.py`、`docs/` |
-| 流程 | [TR39](cards.md#tr39)、[TR4](cards.md#tr4)；[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `scripts/`、`.github/` |
+| 流程 | [RM9.515](cards.md#rm9-515) 先做，[RM9.517](cards.md#rm9-517)；[TR39](cards.md#tr39)、[TR4](cards.md#tr4)；[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `scripts/`、`.github/` |
 | 测试耗时 | [RM9.490](cards.md#rm9-490)：看夜间连续两次 | `test/` |
 | 代理交接 | [AF40](cards.md#af40)；[AF87](cards.md#af87) 的 Codex 一侧等用 Codex 时 | `design/kitchen-two-agents/` |
 | 到期再做 | [RM9.340](cards.md#rm9-340)（2026-12-30 起） | `src/geometry/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核，RM9.159 的 stdio 源码上限、RM9.136 (2) 与 RM9.138 (1) 归所有者。RM9.94 (1)、RM9.109 (3) 另余。
+**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）；[RM9.343](cards.md#rm9-343)（共享的 vitest 2.1.9，锁文件 3.2.7）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1)、RM9.109 (3) 另余。
 
 **剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。
 
