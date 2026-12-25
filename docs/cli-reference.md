@@ -581,6 +581,7 @@ apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fi
 | `--dry-run` | compute the result but do not write it (the diff preview still prints) |
 | `--backup` | before rewriting a file in place, save the original bytes to &lt;file&gt;.bak |
 | `--force` | keep a pass even if it raises the error count |
+| `--refactor <name>` | instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:&lt;name&gt;`, or `extract-let:&lt;name&gt;=&lt;number&gt;[@&lt;line&gt;[:&lt;col&gt;],…\|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical |
 | `--expected-hash <sha256>` | refuse with E_STALE_SOURCE (exit 4) unless the input file's bytes hash to this SHA-256 (`source_hash` in a --json result); checked first, under --dry-run and -o too, and again just before writing: a narrower race, not a lock |
 | `--import-root <dir>` | read `import`ed modules from under this directory (default: the working directory); a module outside it, a non-.arch file or one over 1 MiB is refused with a diagnostic, never read |
 | `--json` | structured result on stdout, messages on stderr |
@@ -594,6 +595,12 @@ $ archlang fix plan.arch --dry-run
 
 # the same preview as data: which fixes would be applied, plus the `diff` they produce
 $ archlang fix plan.arch --dry-run --json
+
+# preview naming every 200 as `let WALL = 200`; refused unless the drawing, describe() and lint() stay identical
+$ archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run
+
+# write the value of `let WALL` at each read and remove the `let`, under the same proof
+$ archlang fix plan.arch --refactor inline-let:WALL --json
 
 # apply the machine-applicable fixes in place, keeping the original as plan.arch.bak
 $ archlang fix plan.arch --backup --json

@@ -177,6 +177,7 @@ export const EXERCISED: Record<string, string> = {
   "fix --dry-run": "test/cli-fix-backup.test.ts",
   "fix --backup": "test/cli-fix-backup.test.ts",
   "fix --force": "test/cli-flag-matrix.test.ts",
+  "fix --refactor": "test/refactor.test.ts",
   "fix --expected-hash": "test/cli-expected-hash.test.ts",
   "fix --import-root":
     "TODO: parsed for every compiling command (import-rooted.test.ts drives compile and lint only); no test passes it here",

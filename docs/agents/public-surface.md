@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
+Totals: 777 exports (256 values, 521 types), 484 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1076,6 +1076,22 @@ Totals: 766 exports (253 values, 513 types), 478 flagged (75 values).
 | `WallJson` | type | none |
 | `WallPointJson` | type | none |
 | `WallsFromRoomsJson` | type | none |
+
+## `src/refactor.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `REFACTOR_FORMS` | value | `test` |
+| `RefactorDifference` | type | none |
+| `RefactorDone` | type | none |
+| `RefactorEdit` | type | none |
+| `RefactorPlace` | type | none |
+| `RefactorReason` | type | none |
+| `RefactorRefusal` | type | none |
+| `RefactorRequest` | type | `test` |
+| `RefactorResult` | type | `test` |
+| `parseRefactor` | value | `src/cli`, `test` |
+| `refactor` | value | `src/cli`, `test` |
 
 ## `src/registry.ts`
 

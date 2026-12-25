@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang fix <file> --refactor <name>` applies one named refactoring that keeps the plan the same (card AF16), through `fix`'s own write path: `--dry-run`, `-o`, `--backup` and `--expected-hash` mean what they mean there. `inline-let:<name>` writes the value of a plan-level `let` at each read and removes the `let`; `extract-let:<name>=<number>` adds `let <name> = <number>` and reads it where that number is written, at the places given after `@` (`@<line>[:<col>],…`), everywhere with `@all`, or at its only place. A number written more than once is never chosen for you. Before anything is written the plan is compiled before and after, and the rewrite is refused (exit 2, nothing written) unless every page's SVG is byte-identical and `describe()`, `lint()` and the compiler's diagnostics are the same, apart from source positions that the rewrite itself moved; the refusal names which output differs and where. Comments are kept, including the one beside a removed `let`. Not included: turning an absolute room into `right-of`, and hand-written walls into `walls from rooms`. `describe()` reports how a room and a wall were placed, so those two always change it. The library exports `refactor()` and `parseRefactor()`; the MCP `fix` tool does not take the option.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

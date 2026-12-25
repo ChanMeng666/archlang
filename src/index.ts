@@ -487,6 +487,17 @@ export type { ImpactLock, LockElement, LockRefusal, LockSide, LockSpan, LockViol
 // became of each lock, or a refusal without a draft. It writes nothing.
 export { edit } from "./edit.js";
 export type { EditRequest, EditResult } from "./edit.js";
+export { parseRefactor, refactor, REFACTOR_FORMS } from "./refactor.js";
+export type {
+  RefactorDifference,
+  RefactorDone,
+  RefactorEdit,
+  RefactorPlace,
+  RefactorReason,
+  RefactorRefusal,
+  RefactorRequest,
+  RefactorResult,
+} from "./refactor.js";
 // Architectural lint: habitability rules as `W_*` diagnostics — every room
 // enterable, bedrooms have a window, doors wide enough, the building has an entrance.
 // Pure; the ruleset is data. Surfaced as `arch lint`.

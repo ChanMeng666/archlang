@@ -139,6 +139,8 @@ export interface Args {
   charset?: string;
   /** `--unsafe`: (fix) widen the applied-fix gate to also apply `maybe-incorrect` fixes. */
   unsafe?: boolean;
+  /** `--refactor <name>`: (fix) apply one named, meaning-preserving refactoring instead of the fixes. */
+  refactor?: string;
   /** `--dry-run`: (fix/finish) compute the result but never write it. */
   dryRun?: boolean;
   /** `--backup`: (fix/finish) save the original bytes to `<target>.bak` before overwriting in place. */
@@ -290,6 +292,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--install": { key: "install", kind: "boolean" },
   "--unsafe": { key: "unsafe", kind: "boolean" },
   "--dry-run": { key: "dryRun", kind: "boolean" },
+  "--refactor": { key: "refactor", kind: "string" },
   "--backup": { key: "backup", kind: "boolean" },
   "--write": { key: "write", kind: "boolean" },
   "--json": { key: "json", kind: "boolean" },
