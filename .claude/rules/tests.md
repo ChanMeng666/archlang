@@ -34,6 +34,6 @@ paths:
   test context's `await annotate(message)` to flush and await task updates (`test/sheet-annotations.test.ts`).
   PR CI skips the Windows and Node 18/20 shards. A train is where these first show (RM-D308).
 - **Under heavy machine load the visual and sheet tests can time out.** Suspect the load before the
-  code; never raise the global `testTimeout` (only `test:coverage` sets its own, RM-D308).
+  code; never raise the global `testTimeout` (only `test:coverage` relaxes limits, in `vitest.coverage.config.ts`).
 - **`npx tsx test/keep-weak-law-gen.ts` needs a reason argument** and prints only a usage line without one, so a
   conflict in `test/keep-byte-identity-baseline.ts` stays unresolved if you do not read its output.
