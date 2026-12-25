@@ -16,22 +16,18 @@ import { compile, describe, lint } from "../src/index.js";
 import { af7StrippedApi } from "./helpers/af7-notes.js";
 import { allStoreysDigestWithDiagnostics, type CompilerApi } from "./helpers/byte-identity-digest.js";
 import { WALL_BETWEEN_AROUND_PLANS } from "./tables/wall-between-around-plans.js";
+import { WHOLE } from "./corpus-digests/whole.js";
 
 const API: CompilerApi = { compile, describe, lint };
 
-const DIGESTS: [string, string][] = [
-  // PS4.4: every row whose plan resolves re-measured once for the new totals key (gross internal area); see test/byte-identity-baseline.ts.
-  // PS2.69: `lint()` only, in these three rows: kitchen "C"'s `W_ROOM_NO_FIXTURE` hint no longer
-  // quotes its fixture set (the counter's placement would stand in front of the exterior door and
-  // raise `W_EXIT_APPROACH_BLOCKED`, which the hint's set verification now re-lints, PS2.17), so it
-  // names the fixtures and says why; same code, same span, no new code.
-  ["pairwise-forms", "5e70fe39e6f6bfadd98baeeb0174be65957618ad9ff7452dee55a273f4e39fca"], // RM9.516: a default sill is marked `sill_default` (was 46c756a3). net room stamps and basis note (was 40e35506); `centreline_at`, see ./byte-identity-baseline.ts
-  ["beside-walls-from-rooms", "05373d683345e5dc0b40ad2afaf19c4be131f65de6f85a315389a332b7285e42"], // RM1.5b: a printed negative half rounds away from zero (was 8447853a). net room stamps and basis note (was 2b099428); `centreline_at`, see ./byte-identity-baseline.ts
-  ["frames", "5925f798c6b5cca4a7b1e83b64cb24ad6e810dc132092cc6a16e2e0ec368c3dc"], // RM9.516: a default sill is marked `sill_default` (was d27f327f). net room stamps and basis note (was 9538cf26); `centreline_at`, see ./byte-identity-baseline.ts; #367, see test/byte-identity-baseline.ts; AL3a: SVG + lint, see ./byte-identity-baseline.ts; CV-F1 (was d9f1e88d): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
-  ["widen-4000", "c510a75dafd9df600fdaa9059b22ac936c842be5e19670ce2d2d0507f7de9773"], // net room stamps and basis note (was c728d0c5); `centreline_at`, see ./byte-identity-baseline.ts
-  ["widen-4500", "19be71b6986c26a793ae53b2d297e0530eb0b51021b94959ba822a2e08694236"], // RM1.5b: a printed negative half rounds away from zero (was ce08de4a). net room stamps and basis note (was 867ccff0); `centreline_at`, see ./byte-identity-baseline.ts
-  ["refused", "1f4fb408b16b085005e80e9768e4f6b1c4e13e13eb8041750d808a7b622e6328"], // PS2.29: message text only, same code, same span // AF7 (RM-D69): only added related notes (was 7e18b4bf, AF7_MAIN)
-];
+const DIGESTS: [string, string][] = WHOLE.rows([
+  ["pairwise-forms", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[0][1]")],
+  ["beside-walls-from-rooms", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]")],
+  ["frames", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[2][1]")],
+  ["widen-4000", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[3][1]")],
+  ["widen-4500", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[4][1]")],
+  ["refused", WHOLE.of("table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[5][1]")],
+]);
 
 /** AF7 (RM-D69): `main`'s digest of each row AF7 re-measured. The row's own digest body, with AF7's
  *  related notes taken out of `compile().diagnostics` and `describe()`, gives it back. */

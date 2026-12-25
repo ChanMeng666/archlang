@@ -100,6 +100,66 @@ export function pinsOf(tree: Tree, file: string): Set<string> {
   return pins;
 }
 
+/**
+ * A pin that moved, the lines that hold its value and how many moved rows read it. The lines are found by VALUE: two
+ * plans that draw the same hold it twice, and only the row's name says which of them moved.
+ */
+export interface PinLine {
+  pinned: string;
+  now: string;
+  /** Each literal: `file:line`, and its row's name when the literal stands in a table row or a named constant. */
+  at: { line: string; row: string }[];
+  rows: number;
+}
+
+/**
+ * What a pin's literal is called: the constant or the key it is given to, else the first other string of the
+ * innermost `[…]` around it (a table row, whichever way round), else empty.
+ */
+function rowName(text: string, at: number): string {
+  const given = /([\w$]+)(?:\s*:[^=\n]*)?\s*=\s*["'`]?$|["']([^"'\n]+)["']\s*:\s*["'`]?$/.exec(
+    text.slice(Math.max(0, at - 300), at),
+  );
+  if (given) return given[1] ?? given[2] ?? "";
+  // Read from the last top-level statement before the pin, strings and comments whole: a bracket in a plan's
+  // name or in a note is no bracket.
+  let start = 0;
+  for (const m of text.matchAll(/^(?:export|const|let|function|describe|suite|it)\b/gm))
+    if (m.index < at) start = m.index;
+  const open: string[][] = [];
+  for (const m of text.slice(start).matchAll(/"((?:[^"\\\n]|\\.)*)"|\/\/.*|\/\*[\s\S]*?\*\/|[[\]]/g)) {
+    if (m[0] === "[") open.push([]);
+    else if (m[0] === "]") {
+      const strings = open.pop();
+      if (strings && start + m.index > at) return strings.find((s) => !/^[0-9a-f]{64}$/.test(s)) ?? "";
+    } else if (m[1] !== undefined) open.at(-1)?.push(m[1]);
+  }
+  return "";
+}
+
+/**
+ * The moved rows by the literal that holds them, in first-moved order. A pin measured as two values (one digest
+ * two different payloads shared) is two entries; a pin in several files names each.
+ */
+export function pinLines(tree: Tree, moved: readonly { file: string; pinned: string; now: string }[]): PinLine[] {
+  const out = new Map<string, PinLine & { files: Set<string> }>();
+  for (const m of moved) {
+    const key = `${m.pinned} ${m.now}`;
+    const entry = out.get(key) ?? { pinned: m.pinned, now: m.now, at: [], rows: 0, files: new Set<string>() };
+    out.set(key, entry);
+    entry.rows++;
+    for (const f of reach(tree, m.file)) if (tree.holders.has(f)) entry.files.add(f);
+  }
+  return [...out.values()].map(({ files, ...l }) => {
+    for (const f of [...files].sort()) {
+      const text = tree.text.get(f) as string;
+      for (const m of text.matchAll(new RegExp(`\\b${l.pinned}\\b`, "g")))
+        l.at.push({ line: `${f}:${text.slice(0, m.index).split("\n").length}`, row: rowName(text, m.index) });
+    }
+    return l;
+  });
+}
+
 /** The digest test files, sorted, each with the pin holders it reaches besides itself. */
 export function digestFiles(tree: Tree): { file: string; via: string[] }[] {
   const out: { file: string; via: string[] }[] = [];
