@@ -106,22 +106,38 @@ const BLOCK_KINDS = new Set(["for", "if", "while", "level", "zone"]);
 
 type Range = { start: number; end: number };
 
-/** The comments written inside `span`. */
-const commentsIn = (span: Range, comments: readonly Comment[]): Comment[] =>
-  comments.filter((c) => c.span.start > span.start && c.span.start < span.end);
-
-/** The tokens of `source` inside `span`, read from the lex memo the parse filled. */
-function tokensIn(span: Range, source: string): Token[] {
-  const { tokens } = lex(source);
+/** The first index in `sorted` whose `at` is past `offset`; its length when none is. */
+function firstAfter<T>(sorted: readonly T[], at: (x: T) => number, offset: number): number {
   let lo = 0;
-  for (let hi = tokens.length; lo < hi; ) {
+  for (let hi = sorted.length; lo < hi; ) {
     const mid = (lo + hi) >> 1;
-    if (tokens[mid]!.start < span.start) lo = mid + 1;
-    else hi = mid;
+    if (at(sorted[mid]!) > offset) hi = mid;
+    else lo = mid + 1;
   }
-  const out: Token[] = [];
-  for (let i = lo; i < tokens.length && tokens[i]!.start < span.end; i++) out.push(tokens[i]!);
-  return out;
+  return lo;
+}
+
+/** The comments written inside `span`, found without reading the others. */
+const commentsIn = (span: Range, comments: readonly Comment[]): Comment[] =>
+  comments.slice(
+    firstAfter(comments, (c) => c.span.start, span.start),
+    firstAfter(comments, (c) => c.span.start, span.end - 1),
+  );
+
+/** A plan's tokens, by its comment list: `lex`'s own memo hashes the whole source on every read. */
+const TOKENS = new WeakMap<readonly Comment[], readonly Token[]>();
+
+/** The tokens of `source` inside `span`; `comments` is the plan's whole list. */
+function tokensIn(span: Range, comments: readonly Comment[], source: string): Token[] {
+  let tokens = TOKENS.get(comments);
+  if (!tokens) {
+    tokens = lex(source).tokens;
+    TOKENS.set(comments, tokens);
+  }
+  return tokens.slice(
+    firstAfter(tokens, (t) => t.start, span.start - 1),
+    firstAfter(tokens, (t) => t.start, span.end - 1),
+  );
 }
 
 /**
@@ -180,7 +196,7 @@ function stripDoc(s: StripNode, comments: Comment[], source: string): Doc | unde
 function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefined {
   if (s.relation || commentsIn(s.span!, comments).length === 0) return undefined;
   const arcs = (s.arcs ?? []).flatMap((a) => (a?.span ? [a.span] : []));
-  const tokens = tokensIn(s.span!, source);
+  const tokens = tokensIn(s.span!, comments, source);
   const at: Range[] = [];
   let depth = 0;
   let k = 0;
@@ -202,9 +218,9 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
 }
 
 /** Where an `if`'s first block ends, just past its `}`: a comment before that is the first block's. */
-function thenEnd(span: Range, source: string): number {
+function thenEnd(span: Range, comments: readonly Comment[], source: string): number {
   let depth = 0;
-  for (const t of tokensIn(span, source)) {
+  for (const t of tokensIn(span, comments, source)) {
     if (t.type === "lcurly") depth++;
     else if (t.type === "rcurly" && --depth === 0) return t.end;
   }
@@ -220,10 +236,9 @@ function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
     case "if": {
       // Each block weaves its own comments (RM9.525); one beside the word `else` is the second's.
       const { start, end } = s.span!;
-      const inside = s.else ? commentsIn(s.span!, comments) : comments;
-      const mid = s.else && inside.length > 0 ? thenEnd(s.span!, source) : end;
-      const parts: Doc[] = [`if ${exprStr(s.cond)} `, blockDoc(s.then, { start, end: mid }, inside, source)];
-      if (s.else) parts.push(" else ", blockDoc(s.else, { start: mid - 1, end }, inside, source));
+      const mid = s.else && commentsIn(s.span!, comments).length > 0 ? thenEnd(s.span!, comments, source) : end;
+      const parts: Doc[] = [`if ${exprStr(s.cond)} `, blockDoc(s.then, { start, end: mid }, comments, source)];
+      if (s.else) parts.push(" else ", blockDoc(s.else, { start: mid - 1, end }, comments, source));
       return concat(parts);
     }
     case "level":
@@ -292,7 +307,7 @@ function rowLines(
   const inside = commentsIn(span, comments);
   if (inside.length === 0) return rows.map((r) => r.doc);
   const written: Array<Range & { key: string }> = [];
-  const tokens = tokensIn(span, source);
+  const tokens = tokensIn(span, comments, source);
   for (let i = tokens.findIndex((t) => t.type === "lcurly") + 1; i < tokens.length - 1; i++) {
     const { start, end } = tokens[i]!;
     const key = starts(tokens, i);
@@ -309,7 +324,7 @@ function rowLines(
     const row = prev && sameLine(prev.end, c.span.start, source) ? prev : written[next];
     if (!row) footer.push(c.text);
     else if (row === prev && row.end <= c.span.start && !trail.has(row.key)) trail.set(row.key, c.text);
-    else lead.set(row.key, [...(lead.get(row.key) ?? []), c.text]);
+    else (lead.get(row.key) ?? lead.set(row.key, []).get(row.key)!).push(c.text);
   }
   const lines: Doc[] = [];
   for (const r of rows) {
@@ -445,23 +460,21 @@ function weaveSlots(slots: Slot[], comments: Comment[], source: string): Doc[] {
   const leading = new Map<number, Comment[]>();
   const trailing = new Map<number, Comment[]>();
   const footer: Comment[] = [];
+  let next = 0;
   const add = (m: Map<number, Comment[]>, i: number, c: Comment): void => {
     (m.get(i) ?? m.set(i, []).get(i)!).push(c);
   };
 
   for (const c of comments) {
-    if (slots.some((s) => s.block && c.span.start > s.start && c.span.start < s.end)) continue; // handled by recursion
-    let prev = -1;
-    for (let i = 0; i < slots.length; i++) {
-      if (slots[i]!.end <= c.span.start) prev = i;
-      else break;
-    }
+    // The slots are in source order and never overlap, and neither do the comments.
+    while (next < slots.length && slots[next]!.start <= c.span.start) next++;
+    const before = slots[next - 1];
+    if (before?.block && c.span.start > before.start && c.span.start < before.end) continue; // handled by recursion
+    // The last slot that ends before the comment: `before`, or the one it stands inside's predecessor.
+    const prev = before && before.end > c.span.start ? next - 2 : next - 1;
     if (prev >= 0 && sameLine(slots[prev]!.end, c.span.start, source)) add(trailing, prev, c);
-    else {
-      const next = slots.findIndex((s) => s.start > c.span.start);
-      if (next >= 0) add(leading, next, c);
-      else footer.push(c);
-    }
+    else if (next < slots.length) add(leading, next, c);
+    else footer.push(c);
   }
 
   const lines: Doc[] = [];
