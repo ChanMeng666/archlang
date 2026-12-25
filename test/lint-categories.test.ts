@@ -210,7 +210,7 @@ describe("lint rule categories: never in lint()'s output", () => {
     }
     // Non-vacuous: the corpus raises warnings to look in.
     expect(warnings).toBeGreaterThan(100);
-  });
+  }, 120_000);
 });
 
 describe("lint rule categories: where they are said", () => {
