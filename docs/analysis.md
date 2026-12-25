@@ -714,8 +714,11 @@ Two fields carry it, and they sit at deliberately different levels:
 
 - **`levels[i].verticals`** — the runs drawn on *that* storey, as facts:
   `{ id, kind, dir?, room, bbox, flight_width?, rail?, flights?, landings?, turn? }`. `room` is the
-  room whose rectangle contains the footprint's centre (or `null`); on a block stair, the centre
-  of the flight boarded on that storey. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
+  room a stair is boarded in: the first room whose floor holds the point 1 mm beyond the middle of
+  the edge it is stepped onto (the arrow's tail, on a block stair that of the flight boarded on that
+  storey), so a flight that runs under or over another room is not said to be in it. Where there is
+  no room beyond the edge, it is the room the edge is on the boundary of, then the room over the
+  flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
   (`bbox`, `turn`) and `turn`, the net of its landings' turns: `left`, `right`, `half` or `none`,
   as the person climbing turns.
@@ -739,10 +742,11 @@ Two fields carry it, and they sit at deliberately different levels:
 }
 ```
 
-A stop adds `steps_off` only on a shaft with a block stair, and only when a person steps off it
-in another room than `room`, the room it is boarded in: `{ below?, above? }`, the room reached
-from the stop on that side, `null` where that flight ends in no room and absent where there is no
-such stop.
+A stair's stop adds `steps_off` only when a person steps off it in another room than `room`, the
+room it is boarded in: `{ below?, above? }`, the room reached from the stop on that side, read
+beyond the edge stepped off across as `room` is read beyond the edge stepped onto, `null` where
+that flight ends in no room and absent where there is no such stop. The two ends of a block stair
+can stand in two rooms, and so can the head and the foot of one straight flight on a middle storey.
 
 **Reachability through a shaft.** A storey is *grounded* when it has a way in from the ground
 of its own: an exterior door that does not open onto an `outdoor balcony`. A door opens over a
@@ -875,7 +879,10 @@ more segments into the same budget.
 
 The edge stepped off at is the **head of the flight from the arrival side**: arriving from
 below, the end opposite where the storey below boards that run (its arrow's tail), and
-likewise from above. It is not this storey's own tail: on a middle storey whose flight
+likewise from above; coming down onto a stair that climbs on to a stop that climbs on again, its
+own foot. The walk starts in the room beyond that edge, the room `steps_off` names. A second
+stair drawn on the same rectangle under another id (the flight down and the flight up of one
+stairwell) keeps no halo across that edge either. It is not this storey's own tail: on a middle storey whose flight
 climbs on, you arrive at the head of the flight below, not at the foot of the next one. The
 run's halo is lifted there too, so the landing is walkable. An escalator is stepped off at
 that one end only; a lift car on the side with floor, as above. An escalator's direction of travel is read

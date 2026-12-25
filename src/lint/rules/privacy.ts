@@ -1022,13 +1022,17 @@ function circulationOnly(uses: ReadonlySet<UseKind>): boolean {
 
 /**
  * Does the room hold a stair, lift or escalator of this storey? A run belongs to the room
- * {@link roomOfVertical} names, the room `describe().verticals[].room` names: the first whose
- * floor (its shape) holds the centre of the flight boarded here, never the box round a block
- * stair. Such a room is a landing, the storey's way in from another storey, whether or not the
- * other storey is drawn.
+ * {@link roomOfVertical} names, the room `describe().verticals[].room` names: for a stair the room at
+ * the edge it is boarded across, never the box round a block stair; and to the room a person steps
+ * off it into where that is another (`VerticalStop.steps_off`). Such a room is a landing, the
+ * storey's way in from another storey, whether or not the other storey is drawn.
  */
 function holdsVertical(ctx: LintContext, room: RRoom): boolean {
-  return ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms) === room.id);
+  if (ctx.verticals.some((v) => roomOfVertical(v, ctx.rooms) === room.id)) return true;
+  return (ctx.building.connections ?? []).some((c) => {
+    const off = c.stops.find((s) => s.level === ctx.ir.level)?.steps_off;
+    return off !== undefined && (off.below === room.id || off.above === room.id);
+  });
 }
 
 /**

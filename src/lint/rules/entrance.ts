@@ -92,8 +92,18 @@ function storeyGap(ctx: LintContext, level: number): Gap {
   }
   if (here.length > 0) {
     // The hint takes the shaft with a stop on a storey that has a way in: that is the one to mend.
-    const stopElsewhere = (c: VerticalConnection): VerticalStop | undefined =>
-      c.stops.find((s) => s.level !== level && reachable.has(s.level));
+    // A stair whose ends stand in two rooms is ridden one flight at a time (`roomAwareReach`), so its
+    // break is at the stop with a way in NEAREST this storey, the lower on a tie: a person reaches
+    // that storey and cannot walk to the flight that leaves it for here. Any other shaft carries from
+    // every stop at once, and the first such stop is named, as it always was.
+    const stopElsewhere = (c: VerticalConnection): VerticalStop | undefined => {
+      const live = c.stops.filter((s) => s.level !== level && reachable.has(s.level));
+      if (!c.stops.some((s) => s.steps_off)) return live[0];
+      return live.reduce<VerticalStop | undefined>(
+        (best, s) => (best === undefined || Math.abs(s.level - level) < Math.abs(best.level - level) ? s : best),
+        undefined,
+      );
+    };
     const dead = here.find((c) => stopElsewhere(c) !== undefined) ?? here[0]!;
     const word = kindWord(dead.kind);
     const other = stopElsewhere(dead);

@@ -738,7 +738,10 @@ describe("every reader of the footprint reads the pieces, not the box", () => {
     const box = { x: s.at.x + s.size.w / 2, y: s.at.y + s.size.h / 2 };
     expect(box.x).toBeLessThan(3000 + 500);
     expect(roomOfVertical(s, rooms)).toBe("b");
-    expect(roomOfVertical({ ...s, dir: "down", _tail: "left" }, rooms)).toBe("a");
+    // Coming down, it is boarded at the head of the last flight, in the first room. Resolved from
+    // `dir down` as written (RM9.567): the room is read beyond the boarded flight's own tail, which a
+    // `dir` swapped on the resolved `dir up` stair would leave at the landing.
+    expect(roomOfVertical(stairOf(src.replace("dir up", "dir down")), rooms)).toBe("a");
   });
 
   it("furniture in the notch is on nothing, on a piece it is on the stair", () => {
