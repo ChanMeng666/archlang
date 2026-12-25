@@ -64,6 +64,7 @@ export const VALUES: Readonly<Record<string, { value: (c: Ctx) => string; text?:
   "<offset>": { value: (c) => String(Math.floor(c.source.length / 2)) },
   "--level <n>": { value: () => "1" },
   "--scale <n>": { value: () => "2" },
+  "--scale <k>": { value: () => "2" },
   "--cols <n>": { value: () => "60" },
   "--jobs <n>": { value: () => "2" },
   "<sha256>": { value: (c) => sha256(c.text) },
@@ -95,7 +96,7 @@ const INTENT = JSON.stringify({ roomsInclude: [{ concept: "bedroom" }] });
 
 /**
  * What a command refuses to run without, given the flag under test: the rest of an `edit`
- * request, an offset for `complete`, something to measure against for `score` and `impact`.
+ * request, an offset for `complete`, a factor for `transform`, something to measure against for `score` and `impact`.
  */
 export const COMMAND_NEEDS: Readonly<Record<string, (c: Ctx, flag: string) => string[]>> = {
   edit: (c, flag) =>
@@ -103,6 +104,7 @@ export const COMMAND_NEEDS: Readonly<Record<string, (c: Ctx, flag: string) => st
       .filter(([k]) => k !== flag)
       .flat(),
   complete: (c, flag) => (flag === "--at" ? [] : ["--at", String(Math.floor(c.source.length / 2))]),
+  transform: (_c, flag) => (flag === "--scale" ? [] : ["--scale", "2"]),
   score: (_c, flag) => (flag === "--brief" || flag === "--taste" ? [] : ["--taste", "generic"]),
   impact: (c, flag) => (flag === "--set" || flag === "--against" ? [] : ["--against", file(c, "old.arch", c.source)]),
 };
@@ -264,6 +266,8 @@ export const ANSWERS_IN_WORDS: Readonly<Record<string, string>> = {
   edit: "refuses an edit that does not fit the plan and says which way: `not edited (changed-number)`, `(unexpected-via)`",
   "fix --refactor":
     "refuses a refactoring the plan has no name for and says why: `not refactored (unknown-name)`, `(rebound)`",
+  transform:
+    "refuses a plan whose scaled text is not the plan times the factor and says which way: `not scaled (not-uniform)`, `(mixed-use)`",
   "validate --graph": "a verdict: `graph mismatch`, with each connection that differs",
 };
 

@@ -13,6 +13,18 @@ export const RELATIVE_FIELDS: Readonly<Record<string, string>> = {
 };
 
 /**
+ * The parts of a result that are written in a placed component's own coordinates, by the path that
+ * leads to them, each with what it is measured from. The same field names hold plan positions
+ * elsewhere in the same result, so these are excused by path and never by name.
+ */
+export const RELATIVE_PATHS: readonly { readonly path: RegExp; readonly why: string }[] = [
+  {
+    path: /\.components\[\d+\]\.body\./,
+    why: "Plan JSON's `components[].body` is the component's own body, measured from its origin; `instances[].at` and the flattened rows hold the plan positions, and move",
+  },
+];
+
+/**
  * Numbers as large as a position of the table's plans that are not one, each with what it is.
  * Every other number of that size has to change when the plan moves (`MoveOptions.fixed`,
  * `test/helpers/hostile-laws.ts`): the plans stand 200 m from the origin, so a result that still
