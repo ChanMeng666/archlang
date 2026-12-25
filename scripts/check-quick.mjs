@@ -6,6 +6,8 @@
  *
  * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
  * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
+ * It also measures each changed page that has a size cap (`scripts/byte-caps.mjs`): one over it is refused, the
+ * others are printed with what is left. A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
@@ -56,6 +58,8 @@
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
+import { capLine, capsOf } from "./byte-caps.mjs";
+import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, writeSync } from "node:fs";
 import { availableParallelism } from "node:os";
@@ -183,6 +187,19 @@ try {
 if (changed.length === 0 && gone.length === 0) {
   console.log(`check:quick: nothing changed against ${BASE}.`);
   process.exit(0);
+}
+
+// A page over its size cap fails CI minutes from now, and nothing below changes its size: say it first.
+const caps = capsOf(ROOT, changed);
+if (caps.length > 0) {
+  console.log(`check:quick: size caps of the changed pages (scripts/byte-caps.mjs)`);
+  for (const c of caps) console.log(`  - ${capLine(c)}`);
+}
+if (!LIST && caps.some((c) => c.left < 0)) {
+  console.error(
+    "\n✗ check:quick: over a size cap. Cut the page, or move the detail to one without a cap; a raise is the owner's.",
+  );
+  process.exit(2);
 }
 
 const LINTABLE = /\.(ts|tsx|mts|cts|js|mjs|cjs|json|jsonc|css)$/;
@@ -387,6 +404,8 @@ if (missing.length > 0) {
   );
   process.exit(2);
 }
+const behind = unbuilt ? distNote(distState(ROOT)) : undefined;
+if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
 const dist = holdDist(ROOT, "check:quick");
 if (dist.stop !== undefined) {
   console.error(`\n✗ ${dist.stop}`);
@@ -404,9 +423,8 @@ for (const s of steps) {
   });
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status !== 0) {
-    console.error(
-      `\n✗ check:quick: ${s.name} failed (${secs}s). Fix it before pushing.${s.onFail ? ` ${s.onFail}` : ""}`,
-    );
+    const why = s.onFail ?? (s.needsBuild ? behind : undefined);
+    console.error(`\n✗ check:quick: ${s.name} failed (${secs}s). Fix it before pushing.${why ? ` ${why}` : ""}`);
     process.exit(status);
   }
   console.log(`✓ ${s.name} (${secs}s)`);

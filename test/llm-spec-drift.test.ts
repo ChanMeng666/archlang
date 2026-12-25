@@ -11,6 +11,8 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as caps from "../scripts/byte-caps.mjs";
 import { assertNoStrayFence, renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
 import { FURNITURE_ANCHORS, SCHEDULE_SUBJECTS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
@@ -148,7 +150,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // `## Keyword reference` enum bullet now lists only the value words no code span or fence
     // shows (derived), the CLI/settings blocks lost their alignment padding, and a few
     // sentences that restated another line were folded into it.
-    expect(spec.length).toBeLessThan(30_000);
+    expect(spec.length).toBeLessThan(caps.SPEC_CAP_CHARS);
   });
 
   it("gives no shell or npx direction: both MCP servers serve it as archlang://spec (HX.5)", () => {

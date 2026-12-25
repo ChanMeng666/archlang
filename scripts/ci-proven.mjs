@@ -17,7 +17,7 @@
 //      that head, and (on `main`) was merged as M (looked up by commit, then, as that index can lag
 //      a merge, by head branch: the same conditions on the same fields either way);
 //   e. that run was full: in its latest attempt every job in FULL_RUN_JOBS is present, every job but
-//      the informational ones concluded `success`, and no job ran a NOTHING_TO_RUN step (a job whose
+//      the informational ones concluded `success` (or, for COVERED_JOBS, `skipped`), and no job ran a NOTHING_TO_RUN step (a job whose
 //      steps were all guarded off reports success too, so success alone proves nothing).
 // Anything else, including any API error, timeout or unexpected shape, is "not proven": the run
 // then does all its work, exactly as without this script. It always exits 0.
@@ -74,6 +74,13 @@ export const FULL_RUN_JOBS = [
 
 /** Jobs that never gate: any conclusion is accepted (the run's own `success` still covers them). */
 export const INFORMATIONAL_JOBS = ["Benchmark (informational)"];
+
+/**
+ * Jobs a full run skips at job level, as other jobs of the same run do their work: `windows-early` runs an
+ * ordinary PR's changed tests, and the Windows shards run every file. `skipped` is accepted for these alone;
+ * any other conclusion must be `success`.
+ */
+export const COVERED_JOBS = ["Windows early tests"];
 
 /**
  * The marker steps a step-guarded leaf runs when it skips its work (ci.yml). A proving run in which
@@ -192,6 +199,7 @@ export function fullRun(jobsResponse, run) {
     if (!isObj(job) || typeof job.name !== "string") return { ok: false, reason: "unexpected job entry" };
     if (job.run_attempt !== run.run_attempt) return { ok: false, reason: `job "${job.name}" is from another attempt` };
     if (INFORMATIONAL_JOBS.includes(job.name)) continue;
+    if (COVERED_JOBS.includes(job.name) && job.status === "completed" && job.conclusion === "skipped") continue;
     if (job.status !== "completed" || job.conclusion !== "success")
       return { ok: false, reason: `job "${job.name}" concluded ${job.conclusion}` };
     if (!Array.isArray(job.steps)) return { ok: false, reason: `job "${job.name}" lists no steps` };
