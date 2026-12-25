@@ -108,7 +108,7 @@ const BASELINE: [string, string][] = [
   ["662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd", "examples/showcase/riverside-house.arch"],
   ["6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e", "examples/showcase/row-houses.arch"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
   ["d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc", "examples/showcase/studio-office.arch"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
-  ["c3d281efcd35d9f62c9971cab495217f4de83bfd9e709b2e94c66dffcef28710", "test/stair-facts-fixtures/haus_winders.arch"],
+  ["472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816", "test/stair-facts-fixtures/haus_winders.arch"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["4f6a20821e86f3e3bedacbe9b9fbe7f39558b65eefb0261cda02686d6053bcc0", "quarter-turn dir up, no height"],
   ["1f5f72afda9a329ef169721c9e88379733918555818ce98a58cbf5f541819b11", "quarter-turn dir up, height 2750"],
   ["1cba089c386a9153e429564de8c95f77f02a1698f2336c639b4c658a651e0a0a", "quarter-turn dir down, no height"],

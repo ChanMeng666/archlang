@@ -10,6 +10,12 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
+ * Taken: RM9.568 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
+ * The catalogue's fix text of W_SPACE_NOT_ENCLOSED and W_SHAFT_FOOTPRINT_MISMATCH, which `validate --json` carries. Nothing else moves.
+ * test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch (was a2e4d6fb)
+ * test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch (was 7a4e3baa)
+ * test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch (was 72492243)
+ * test/plans/plan-soundness/repro/gallery-bench-pinch.arch (was f72726b5)
  * Taken: RM9.572 merged into wave 2 integration C, same 351 inputs; decided by the coordinator. Resolution steps are unchanged.
  * A hob next to a fridge has no landing on that side: lint gains W_HOB_NO_LANDING, and the hint of W_HOB_FRIDGE_GAP names the move that clears both. Nothing else moves.
  * eval/goldens/sized-kitchen-flat.arch (was ed189d66)
@@ -1328,7 +1334,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bow-strip-unassigned.arch",
-    "a2e4d6fbc2e6e153bec45076ba6c5042e41d2b600c6a2be0e2f744725e487ac1",
+    "270c9293df48d9c2ed46894e08df6de582b1e35e48a86c1db70a7fbc0f27fd6d",
     99,
   ],
   [
@@ -1368,7 +1374,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/round-snug-unassigned.arch",
-    "7a4e3baa8d4d42b717685ac019643f4ddd7fe85c9091bd5b36635b7cab7908cb",
+    "0e80ef48cb0abda3eacac9226b6c1b4932f2252cd45daf6930d93a3f4625a4d1",
     50,
   ],
   [
@@ -1478,7 +1484,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch",
-    "72492243988767326eb2b8e1d59629cb556a4786c0aab7a2098a72886fc58480",
+    "7113de1920f3f2dea41e4280c1a4a46f9588065cce4eb9906754c40abe6f1bb5",
     199,
   ],
   [
@@ -1975,7 +1981,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "f72726b51271e54649ccbd0047b0a68282b02ec2104f081b5c79707e4312a3dc",
+    "136cbcd12fd115d7754bc0a82d32a96941d6090d560fc55f1402e7b63f0d08a6",
     2039,
   ],
   [
