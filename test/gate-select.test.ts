@@ -642,6 +642,17 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+    // Beside a red run too, which keeps its own exit code.
+    const red = rig({ "test/mine.test.ts": 7 }, null);
+    try {
+      const r = red.run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).not.toBe(0);
+      expect(r.stderr).toContain(
+        "slow tests of vitest: the test files this branch changed (1 file). vitest left no report",
+      );
+    } finally {
+      rmSync(red.dir, { recursive: true, force: true });
+    }
   }, 60_000);
 
   it("--only runs the named files alone, under the lock, and never reads as the gate", () => {
@@ -1523,6 +1534,28 @@ describe("planTests: what the gate runs for a change set", () => {
     it("a decision record wakes the page table's test, a new one too", () => {
       expect(woken(["docs/adr/9999-not-written-yet.md"])).toEqual(["test/docs-page-meta.test.ts"]);
       expect(woken(["docs/adr/README/x.md", "docs/testing.md"])).toEqual([]);
+    });
+
+    it("the syntax tree's module and the package root wake the test of the root's values (RM9.591)", () => {
+      for (const f of ["src/ast.ts", "src/index.ts"]) expect(woken([f]), f).toEqual(["test/index-values.test.ts"]);
+    });
+
+    it("every file that yields the error value wakes its law, and what the MCP servers say their two tests (RM9.591)", () => {
+      const law = "test/error-value-law.test.ts";
+      const yields = files.filter(
+        (f) => /^src\/.*\.ts$/.test(f) && readFileSync(join(ROOT, f), "utf8").includes("// error value:"),
+      );
+      expect(yields.length).toBeGreaterThan(3);
+      for (const f of [...yields, "src/builtins.ts", "src/ir/new.ts"]) expect(woken([f]), f).toContain(law);
+      for (const f of [
+        "packages/mcp/src/tools.ts",
+        "packages/mcp-worker/src/server.ts",
+        "packages/mcp/capabilities.md",
+      ])
+        expect(woken([f]), f).toEqual([
+          "packages/mcp/test/tool-bytes.test.ts",
+          "packages/mcp/test/capabilities.test.ts",
+        ]);
     });
 
     it("a stair's reading wakes every block-stair suite, a new one too", () => {
