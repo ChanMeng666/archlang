@@ -1492,9 +1492,10 @@ A chimney drawn with one closed `wall` statement also excludes the floor inside 
 another room, but must take no more than half of its own, and have no door, window, opening or room
 inside. A wall that carries a roof with a lining (`ceiling`)
 or surrounds that roof's bearing ring is never a flue. A roof with no lining on the ring, such as a chimney's cap,
-changes nothing. A recognised flue contributes no area
+changes nothing on its own storey. A cap that rises past the storey above still counts there as a roof the ring carries,
+so a ring drawn on that storey round the same flue is not recognised. A recognised flue contributes no area
 and no contour lines.
-This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for a non-exterior ring with a written height that clears the full roof thickness, standing free or built on an exterior wall.
+This area calculation accepts an `exterior` wall or an unwritten height, while the 3D preview opens a roof only for a non-exterior ring with a written height that clears the full roof thickness, standing free or built on an exterior wall and at most 1,200 mm wide.
 
 The rule does not recognise a ring made of several walls, a chimney written only on the storey
 below, or a solid ring whose inside closes up. A solid ring has no enclosed floor to distinguish
