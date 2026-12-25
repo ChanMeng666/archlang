@@ -160,7 +160,7 @@ describe("what stays as it was", () => {
   const same = (src: string): void => {
     const { mesh, scene } = built(src);
     expect(rows(mesh)).toEqual([]);
-    const ledger: Scene3D["assumptions"] = [];
+    const ledger: Mesh3D["assumptions"] = [];
     // The very slab of the rooms and walls: the upper storey with its outdoor surfaces taken away.
     const bare = scene.levels.map((l) => ({ ...l, outdoor: [] }));
     expect(storeySlab(scene.levels, 1, ledger, new SlabCuts())).toEqual(storeySlab(bare, 1, [], new SlabCuts()));
@@ -198,7 +198,7 @@ describe("what stays as it was", () => {
     const spent = new SlabCuts();
     while (spent.charge(1_000_000));
     while (spent.charge(1));
-    const ledger: Scene3D["assumptions"] = [];
+    const ledger: Mesh3D["assumptions"] = [];
     const laid = storeySlab(scene.levels, 1, ledger, spent);
     expect(planArea(laid!.region)).toBe(6300 * 6300 * 1e6);
     expect(ledger.map((a) => [a.id, a.rule])).toEqual([["t", "slab-under-outdoor-unresolved"]]);

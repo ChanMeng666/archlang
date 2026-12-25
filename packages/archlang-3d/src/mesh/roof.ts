@@ -989,6 +989,12 @@ function cheekAt(roof: Roof, dormers: readonly RoofPlane[], others: readonly Roo
 
 const cheekKey = (a: Pt, b: Pt): string => `${a} ${b}`;
 
+/**
+ * What each strip costs the wall it is in, for each it has already: all of them are looked at for each piece of its top.
+ * Measured: the allowance goes to about 440 on one wall, which take 5 s.
+ */
+const STRIP_WORK = 2000;
+
 /** The strip of a wall behind a wing's board: there the lower plane goes on over it, and the board stands on it. */
 export interface BehindBoard {
   /** The cheek whose board it is. */
@@ -1066,6 +1072,7 @@ export function behindBoards(
           return Math.max(...run) - Math.min(...run) > 2 * o.thickness;
         });
         if (wide || o.cuts.some(meets)) return true;
+        if (!cuts.charge(STRIP_WORK * (1 + (out.get(o.id)?.length ?? 0)))) return true;
         crossing.push(o.id);
         return false;
       });
@@ -1798,7 +1805,8 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
         poly,
         [
           ...roofsOver.flatMap((c) => (lone ? c.bends : [...c.bends, ...c.rims])),
-          ...(to.behind ?? []).flatMap((s) => edgesOf(s.ring)),
+          // Its line is the cheek, a bend of the roofs already.
+          ...(to.behind ?? []).flatMap((s) => edgesOf(s.ring).slice(1)),
         ],
         pts,
       );
@@ -1808,9 +1816,13 @@ export function roofField(roofs: readonly Overhead[]): RoofField | undefined {
       const strips = (to.behind ?? []).map(
         (s, k): Face => ({ roof: roofs.indexOf(s.roof), part: 1 + planes + k, ring: s.ring, under: s.under }),
       );
+      const boxes = strips.map((s) => box([...s.ring]));
       const owner = (c: Cell): Face | undefined => {
         const at = centreOf(c, pts);
-        const strip = strips.find((s) => where(at, s.ring) !== false);
+        const strip = strips.find((s, k) => {
+          const b = boxes[k] as ReturnType<typeof box>;
+          return at[0] >= b.x0 && at[0] <= b.x1 && at[1] >= b.y0 && at[1] <= b.y1 && where(at, s.ring) !== false;
+        });
         if (strip) return strip;
         const available =
           to.outside !== undefined && roofsOver.some((r) => r.rooms || r.keep !== undefined)

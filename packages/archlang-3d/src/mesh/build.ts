@@ -681,6 +681,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly atSlab: SlabCuts;
   /** What a stair's railing may spend reading the slab above (card RM9.288), apart, so no wall's cut runs short of it. */
   readonly atRail = new SlabCuts();
+  /** What finding the walls behind a wing's boards may spend (card RM9.558), apart for the same reason. */
+  readonly atBoards = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -2286,7 +2288,7 @@ function levelNodes(
       plans
         .filter(({ w, plan }) => w.followsRoof ?? wallFollows(field, w, plan))
         .map(({ w, cuts, plan }) => ({ id: w.id, plan, thickness: w.thickness, cuts })),
-      atSlab,
+      chimneys.atBoards,
     );
     return behindOf;
   };
