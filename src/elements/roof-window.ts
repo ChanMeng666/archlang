@@ -170,7 +170,9 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         HOST,
         `names roof "${n.roof}", which is not a roof written in the same file on this storey`,
         n.roofSpan,
-        n.roof === "overhang" || n.roof === "polygon" || KEYWORDS.element.includes(n.roof) ? CLAUSE_HINT : undefined,
+        n.roof === "overhang" || n.roof === "polygon" || (KEYWORDS.element as readonly string[]).includes(n.roof)
+          ? CLAUSE_HINT
+          : undefined,
       );
     if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
     if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);

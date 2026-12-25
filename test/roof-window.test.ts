@@ -247,8 +247,7 @@ suite("2. the host, and the one face", () => {
 
   it("a `roof` clause that took a statement's word as its id says so", () => {
     const w = "  roof_window at (2000, 1200) width 780 length 1180 roof";
-    const hints = (src: string) =>
-      errors(src).flatMap((d) => (d.code === "E_ROOF_WINDOW_HOST" ? (d.hints ?? []) : []));
+    const hints = (src: string) => errors(src).flatMap((d) => (d.code === "E_ROOF_WINDOW_HOST" ? (d.hints ?? []) : []));
     for (const [name, src] of [
       ["overhang", plan(`${BOX}${w} overhang 600 ridge x pitch 26`)],
       ["polygon", plan(`${BOX}${w} polygon (0,0) (8000,0) (8000,5000) (0,5000) ridge x pitch 26`)],

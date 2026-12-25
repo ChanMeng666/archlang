@@ -239,16 +239,13 @@ suite("5. a mirrored `place` draws the same pair", () => {
       .sort();
   };
 
-  it.each(["barn", "pocket"])(
-    "`%s` pair: `mirror x` about the door's centre line draws the same marks",
-    (kind) => {
-      const door = `door ${kind} at (4000,0) width 2000 wall w slide both swing in open 0.3`.replace(
-        kind === "pocket" ? " swing in" : "\u0000",
-        "",
-      );
-      expect(marks(placed(door, "at (8000,0) mirror x"))).toEqual(marks(placed(door, "at (0,0)")));
-    },
-  );
+  it.each(["barn", "pocket"])("`%s` pair: `mirror x` about the door's centre line draws the same marks", (kind) => {
+    const door = `door ${kind} at (4000,0) width 2000 wall w slide both swing in open 0.3`.replace(
+      kind === "pocket" ? " swing in" : "\u0000",
+      "",
+    );
+    expect(marks(placed(door, "at (8000,0) mirror x"))).toEqual(marks(placed(door, "at (0,0)")));
+  });
 
   it("`mirror y` moves only a barn pair's face", () => {
     const barn = "door barn at (4000,0) width 2000 wall w slide both swing in open 0.3";
