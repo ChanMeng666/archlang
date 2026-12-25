@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-25
+
 ### Added
 
 - `mountReplay` tells its host when the browser takes the WebGL context away and when it is back
@@ -24,8 +26,9 @@
 ### Changed
 
 - Beside a roof written over a part of the building, the flat roof the preview assumes no longer goes through the
-  slopes or over a garden (card RM9.574). A plan that writes no roof, or whose roofs cover every room of its top
-  storey whole, builds what it built, but for the ring of walls below.
+  slopes or over a garden (card RM9.574). For a plan that writes no roof, see the entries under Fixed on a courtyard or
+  garden (RM9.547) and on a `void` over a courtyard (RM9.578); of the list below only the ring of walls touches it, or a
+  plan whose roofs cover every room of its top storey whole.
   - Where pitched roofs cover less than half of the outline of the top storey's walls, a band of flat roof no longer
     runs on along the walls under them, through the slopes. A wall that keeps the storey's height keeps the band as far
     as the written roof stays under the flat roof's top: under a canopy against it, and along the lowest part of the
@@ -135,20 +138,16 @@
   roof terrace, nor the walls round one, nor a low wing wall (card RM9.547). An area between the walls is open where
   an `outdoor` surface other than a `balcony` lies there and no `room` does, and where a wall lower than the house
   that goes round no room closes it off. A surface that runs on past the walls, as a driveway into a garage does,
-  opens nothing; a garage with no `room` whose walls are lower than the house does open: write a `room` in it. Only
-  the surfaces drawn on the top storey are read, so a courtyard through two storeys that is drawn on the lower one
-  alone keeps its roof. `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the plan
-  names no room there (`roof-over-no-room`). A plan that writes a roof kept its mesh until card RM9.574, above; a
-  roof with `status demolish` does not count as one.
+  opens nothing; a garage with no `room` whose walls are lower than the house does open: write a `room` in it. The
+  surfaces read are those drawn on the top storey: a courtyard through two storeys that is drawn on the lower one alone
+  is open where the upper storey writes a `void` over it (RM9.578, above), and keeps its roof without one.
+  `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the plan names no room there
+  (`roof-over-no-room`). For a plan that writes a roof, see card RM9.574, above; a roof with `status demolish` does not
+  count as one.
 - A `roof overhang … edges` whose wall runs straight on from a `wall` part into a `verge` part is cut where the
   word changes (card RM9.322). The core joins the two parts into one edge of the face, and the preview gave the
   whole edge the word over its middle: a verge board also along the part against the house, or none along the free
   part. A point in the middle of a wall where the word stays the same still adds no corner.
-
-### Documentation
-
-- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above, and which ledger
-  row says so (card RM9.322).
 - A garden wall, a retaining wall and any other wall that runs round no room stand on the ground where the plan writes
   `site { ground }` or a `terrain` (card RM9.557). They stood at the floor of the house, on a strip of its slab, over a
   strip of lawn. The written `height` of such a wall counts from the ground, as a post's does, and its gate and what
@@ -171,6 +170,11 @@
   with no `room`; paving, patios, driveways, decks and balconies are as before. The ledger row is `outdoor-not-over-rooms`.
 - `archlang3d section` and `elevation` say that a terrain is not drawn whenever the plan writes one, also beside a
   `ground`, and give the level the ground is drawn at (card RM9.557).
+
+### Documentation
+
+- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above, and which ledger
+  row says so (card RM9.322).
 
 ## [0.15.0] - 2026-12-25
 

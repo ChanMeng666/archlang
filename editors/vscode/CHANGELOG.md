@@ -23,6 +23,15 @@ are documented here. The format is based on
   an `import`, the new name is taken, the old or the new name is written in a statement the plan does not run as it
   stands, or the id belongs to another kind of element.
 
+## [0.64.0] - 2026-12-25
+
+### Changed
+
+- **Rebundled the core at `@chanmeng666/archlang@1.78.0`** (no new statement or keyword). New warnings, among them
+  `W_STAIR_DIR_MISMATCH`, `W_DOOR_ONTO_VOID`, `W_STOREY_TOO_LOW` and `W_ROOF_WORD_PLACED`, show in Problems. Format
+  Document keeps every comment once and no longer writes `north up` into a plan that says nothing of north. A quick fix
+  no longer writes one element's position into a loop or a component that draws several.
+
 ### Fixed
 
 - **Rename Symbol** changes the name you picked and every use of it, and nothing else: calls inside a label's `{…}`,
