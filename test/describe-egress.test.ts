@@ -326,7 +326,98 @@ suite("egress over a roof", () => {
   });
 });
 
+/** A hall, a landing and a bedroom on three storeys, the two stairs with an id each; `top` goes on the third. */
+const threeStoreys = (
+  top: string,
+  ground = "door id=front on hall.left at 6500 from start width 1000 swing into hall",
+): string => `plan "S3" {
+  units mm
+  height 2800
+  level 1 "Ground" {
+    wall id=shell exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=hall at (0,0) size 10000x8000 label "Hall" uses hall
+    ${ground}
+    stair id=st at (1500,1000) size 1000x3400 dir up
+  }
+  level 2 "First" {
+    wall id=shell exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=land at (0,0) size 10000x8000 label "Landing" uses circulation
+    stair id=st at (1500,1000) size 1000x3400 dir down
+    stair id=s2 at (6500,1000) size 1000x3400 dir up
+  }
+  level 3 "Second" {
+    wall id=shell exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+    room id=bed at (0,0) size 10000x8000 label "Bedroom" uses bedroom
+    stair id=s2 at (6500,1000) size 1000x3400 dir down
+    ${top}
+  }
+}
+`;
+
 suite("egress: what is no way out", () => {
+  const DJ = "door id=dj on bed.right at center width 900 swing into bed";
+
+  it("does not leave by a door into the air two stairs up, each stair with its own id", () => {
+    const e = egress(threeStoreys(DJ));
+    expect(e.exits.map((x) => x.door)).toEqual(["front"]);
+    expect(e.not_walked).toEqual([{ kind: "door", id: "dj", level: 3, reason: "no-ground-drawn" }]);
+    expect(row(e, "bed", 3)).toMatchObject({ hops: 3, second_route: false });
+    expect(row(e, "hall", 1).second_route).toBe(false);
+  });
+
+  it("stands on a deck two stairs up and goes no further", () => {
+    const e = egress(threeStoreys(`${DJ}\n    outdoor deck id=out at (10150,2000) size 2500x4000`));
+    expect(e.exits.map((x) => x.door)).toEqual(["front"]);
+    expect("not_walked" in e).toBe(false);
+    expect(row(e, "bed", 3)).toMatchObject({ hops: 3, second_route: false });
+    expect(row(e, "hall", 1).second_route).toBe(false);
+  });
+
+  it("takes a storey above a garage door for an upper storey", () => {
+    const e = egress(threeStoreys(DJ, "door id=up garage on hall.left at 5000 from start width 2400"));
+    expect(e.exits).toEqual([{ door: "up", kind: "door", door_kind: "garage", level: 1, room: "hall" }]);
+    expect(row(e, "bed", 3).second_route).toBe(false);
+  });
+
+  it("asks a storey above a walk-out basement to draw the ground its door opens onto", () => {
+    // A house on a bank: the lower storey walks out at the back, the street door is one storey up.
+    const street = "door id=street on land.left at 6500 from start width 1000 swing into land";
+    const bank = (ground: string): string =>
+      threeStoreys("", "door id=front on hall.left at 6500 from start width 1000 swing into hall").replace(
+        "stair id=s2 at (6500,1000) size 1000x3400 dir up",
+        `stair id=s2 at (6500,1000) size 1000x3400 dir up\n    ${street}\n    ${ground}`,
+      );
+    const bare = egress(bank(""));
+    expect(bare.exits.map((x) => x.door)).toEqual(["front"]);
+    expect(bare.not_walked).toEqual([{ kind: "door", id: "street", level: 2, reason: "no-ground-drawn" }]);
+    const drawn = egress(bank("outdoor paving id=pavement at (-2150,5000) size 2000x3000"));
+    expect(drawn.exits.map((x) => x.door)).toEqual(["front", "street"]);
+    expect(row(drawn, "land", 2)).toMatchObject({ hops: 1, second_route: true });
+  });
+
+  it("reads courtyard-home's court, closed by room walls and no one ring, as a place to cross", () => {
+    const e = describe(EXAMPLE_FILES["showcase/courtyard-home.arch"]!, { world: EXAMPLES_WORLD, facts: ["egress"] })
+      .egress!;
+    expect(e.exits.map((x) => x.door)).toEqual(["d_front", "d_side", "d_terrace"]);
+    expect(row(e, "r_living", 1).hops).toBe(2);
+  });
+
+  it("reads one opening drawn as two walls taken down as one opening", () => {
+    const e = egress(`plan "K2" {
+  units mm
+  room id=a at (0,0) size 6000x5000 label "A" uses living
+  room id=b at (6000,0) size 4000x5000 label "B" uses bedroom
+  wall id=shell exterior thickness 200 { (0,0) (10000,0) (10000,5000) (0,5000) close }
+  wall id=w1 partition thickness 100 status demolish { (6000,0) (6000,2500) }
+  wall id=w2 partition thickness 100 status demolish { (6000,2500) (6000,5000) }
+  door id=d1 on shell at 2000 width 900
+  door id=d2 at (3000,5000) width 900 wall shell
+}
+`);
+    expect(row(e, "b").second_route).toBe(false);
+    expect(must(row(e, "b"))).toEqual(["opening:w1", "room:a"]);
+  });
+
   it("does not leave by an upstairs door with nothing drawn outside it", () => {
     const air = "door id=dj on bed.right at center width 900 swing into bed";
     const e = egress(house(STAIR_UP, `${STAIR_DOWN}\n    ${air}`));
@@ -388,13 +479,13 @@ suite("egress: what is no way out", () => {
     expect(shut.exits).toEqual([]);
     expect(row(shut, "hall")).toMatchObject({ hops: null, no_route: "no-way-out" });
     const e = egress(yard("door id=gate on yard at 3000 width 1200"));
-    expect(e.exits).toEqual([{ door: "gate", kind: "door", door_kind: "hinged", room: "yard" }]);
-    expect(must(row(e, "hall"))).toEqual(["door:front", "courtyard:yard", "door:gate"]);
-    expect(routes(row(e, "hall"))).toEqual(["front>yard gate>outside"]);
+    expect(e.exits).toEqual([{ door: "gate", kind: "door", door_kind: "hinged", room: "@front" }]);
+    expect(must(row(e, "hall"))).toEqual(["door:front", "courtyard:@front", "door:gate"]);
+    expect(routes(row(e, "hall"))).toEqual(["front>@front gate>outside"]);
     const two = egress(
       yard("door id=gate on yard at 3000 width 1200\n  opening id=gap at (14000,5000) width 1500 wall yard"),
     );
-    expect(must(row(two, "hall"))).toEqual(["door:front", "courtyard:yard"]);
+    expect(must(row(two, "hall"))).toEqual(["door:front", "courtyard:@front"]);
     expect(row(two, "hall").second_route).toBe(false);
   });
 
@@ -462,12 +553,98 @@ suite("egress: what is no way out", () => {
 /** The examples the rebuilt graph does not cover, and why (a new example joins here or is checked). */
 const ORACLE_BEYOND: Record<string, string> = {
   "courtyard-family.arch": "a place that is no room",
+  "courtyard-house.arch": "a place that is no room",
   "garden-house.arch": "a place that is no room",
   "showcase/city-apartment.arch": "a place that is no room",
+  "showcase/courtyard-home.arch": "a place that is no room",
   "showcase/ferry-terminal.arch": "an escalator",
-  "showcase/kit-of-parts.arch": "not ok",
   "showcase/kit-of-parts.inline.arch": "a place that is no room",
   "showcase/renovation.arch": "a place that is no room",
+};
+/**
+ * The ways out of each example, written by hand from its drawing: the doors and openings that lead
+ * to the outside. Not among them: a door onto a balcony (garden-house, city-apartment, renovation,
+ * kit-of-parts), a door into a courtyard closed by walls on every side (courtyard-family,
+ * courtyard-house, courtyard-home; garden-courtyard's is open to the garden, so its two court doors
+ * are ways out), and a door on no outer wall. An example that is not here has none.
+ */
+const EXAMPLE_NOWHERE: Record<string, readonly string[]> = {
+  // A wardrobe's bifold doors on a free-standing partition.
+  "tiny-house.arch": ["d_ward"],
+};
+const EXAMPLE_EXITS: Record<string, readonly string[]> = {
+  "accessible.arch": ["d_main"],
+  "aquarium.arch": ["d_main", "d_exit_w"],
+  "attached.arch": ["d_main"],
+  "bungalow.arch": ["d_front", "d_garden"],
+  "classroom-block.arch": ["d_front", "d_east"],
+  "clinic.arch": ["d_main"],
+  "corner-cafe.arch": ["d_front", "d_goods"],
+  "courtyard-family.arch": ["d_front", "d_garage", "d_back", "d_garden"],
+  "courtyard-house.arch": ["d_front"],
+  "furnished-flat.arch": ["d_front"],
+  "gallery-l.arch": ["entry"],
+  "garden-house.arch": ["1:d_front", "1:d_garage", "1:d_patio", "1:d_deck"],
+  "garden-loft.arch": ["d_main"],
+  "hexagon-pavilion.arch": ["d_main"],
+  "hillside-villa.arch": ["1:d_front", "1:d_garage", "1:d_utility_ext", "1:d_living_garden"],
+  "imports.arch": ["door_1"],
+  "knob-flat.arch": ["d_front"],
+  "laneway-house.arch": ["d_front", "d_garden"],
+  "library.arch": ["d_main", "d_service", "d_exit_e"],
+  "materials.arch": ["d_shop", "d_ped"],
+  "museum-wing.arch": ["exit"],
+  "museum-wings.arch": ["west.exit", "east.exit", "d_main_w"],
+  "museum.arch": ["door_1", "door_2", "door_5"],
+  "one-room.arch": ["d_in"],
+  "parametric.arch": ["door_1", "door_2", "door_3"],
+  "practice-office.arch": ["d_front", "d_east"],
+  "relational.arch": ["door_1"],
+  "remodel.arch": ["d_front"],
+  "sheet-notes.arch": ["d_front"],
+  "showcase/cafe-bakery.arch": ["d_entry", "d_terrace", "d_delivery"],
+  "showcase/city-apartment.arch": ["4:d_front"],
+  "showcase/courtyard-home.arch": ["1:d_front", "1:d_side", "1:d_terrace"],
+  "showcase/drafting-sheets.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.blueprint.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.dark.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.materials.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.mono.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.presentation.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.rendered.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.theme-from.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/drafting-sheets.theme-override.arch": ["d_front", "d_garage", "d_garage_side", "d_terrace"],
+  "showcase/ferry-terminal.arch": ["1:d_main", "1:d_cafe_quay", "1:d_core_out"],
+  "showcase/first-room.arch": ["door_1"],
+  "showcase/garden-cottage.arch": ["1:d_front", "1:d_boot_out", "1:d_terrace", "1:d_deck"],
+  "showcase/garden-courtyard.arch": ["d_front", "d_court_l", "d_court_w", "d_garden"],
+  "showcase/health-centre.arch": ["d_main", "d_exit", "d_plant"],
+  "showcase/kit-of-parts.inline.arch": ["3:d_front"],
+  "showcase/library-pavilion.arch": ["1:d_main", "1:d_staff_out", "1:d_terrace"],
+  "showcase/renovation.arch": ["4:d_front"],
+  "showcase/riverside-house.arch": ["1:d_front", "1:d_side", "1:d_living_terrace", "1:d_dining_terrace"],
+  "showcase/row-houses.arch": [
+    "1:h1.d_front",
+    "1:h1.d_garden",
+    "1:h2.d_front",
+    "1:h2.d_garden",
+    "1:h3.d_front",
+    "1:h3.d_garden",
+    "1:h4.d_front",
+    "1:h4.d_garden",
+    "1:h5.d_front",
+    "1:h5.d_garden",
+  ],
+  "showcase/studio-office.arch": ["d_entry"],
+  "studio.arch": ["d_main"],
+  "terrace-row.arch": ["u1.front", "u1.rear", "u2.front", "u2.rear", "u3.front", "u3.rear", "u4.front", "u4.rear"],
+  "themed.arch": ["door_2"],
+  "tiny-house.arch": ["d_front"],
+  "townhouse.arch": ["1:d_front", "1:d_back"],
+  "transit-hall.arch": ["d_main", "d_staff_entry"],
+  "turning-stair.arch": ["1:door_1"],
+  "two-bed.arch": ["d_front"],
+  "two-storey.arch": ["1:front"],
 };
 /** The example whose imports resolve from its own folder. */
 const UNLINKED = "showcase/kit-of-parts.arch";
@@ -545,26 +722,38 @@ suite("egress laws", () => {
   /**
    * The same facts worked out another way: a graph rebuilt from what `describe()` reports without
    * the fact (`access.edges` of each storey, the stops of each stair), then each place and each
-   * link taken away in turn and the way out searched for again. What leads outside is taken from
-   * the fact's `exits` and `not_walked` (the suites above hold those readings). Returns why a plan
-   * is beyond it: a place that is no room, an escalator, a stop in no room.
+   * link taken away in turn and the way out searched for again. What leads outside is `ways`,
+   * written by hand per plan (never the fact's own `exits`, which are checked against it), and
+   * `nowhere` the doors with no room behind them that lead nowhere. Returns why a plan is beyond
+   * it: a door onto a place that is no room (a balcony, a deck, a courtyard), an escalator, a stop
+   * in no room.
    */
-  const oracle = (src: string, world?: typeof EXAMPLES_WORLD): string | null => {
+  const oracle = (
+    src: string,
+    ways: readonly string[],
+    nowhere: readonly string[] = [],
+    world?: typeof EXAMPLES_WORLD,
+  ): string | null => {
     const s = describe(src, { ...(world ? { world } : {}), facts: ["egress"] });
     if (!s.ok) return "not ok";
     const e = s.egress!;
     type L = { key: string; a: string; b: string };
     const links: L[] = [];
-    const skipped = new Set((e.not_walked ?? []).map((n) => `${n.kind}:${n.id}:${n.level ?? ""}`));
-    const exits = new Set(e.exits.map((x) => `${x.kind}:${x.door}:${x.level ?? ""}`));
+    expect(e.exits.map((x) => (x.level === undefined ? x.door : `${x.level}:${x.door}`))).toEqual(ways);
+    const exits = new Set(ways);
     for (const l of s.levels ?? [s]) {
       const level = "level" in l ? (l.level as number) : undefined;
       const rooms = new Set(l.rooms.map((r) => r.id));
       for (const edge of l.access.edges) {
         const key = `${edge.kind}:${edge.doorId}:${level ?? ""}`;
-        if (skipped.has(key)) continue;
-        const [a, b] = edge.between.map((n) => (rooms.has(n) ? `${level ?? ""}|${n}` : exits.has(key) ? "OUT" : null));
-        if (a == null || b == null) return "a place that is no room";
+        const way = level === undefined ? edge.doorId : `${level}:${edge.doorId}`;
+        if (edge.ambiguous) continue;
+        const [a, b] = edge.between.map((n) => (rooms.has(n) ? `${level ?? ""}|${n}` : exits.has(way) ? "OUT" : null));
+        if (a == null || b == null) {
+          // A door with no room behind it that is no way out: nowhere, when the plan's author says so here.
+          if (nowhere.includes(way)) continue;
+          return "a place that is no room";
+        }
         // The runs of one demolished wall between the same two rooms are one link.
         if (!links.some((x) => x.key === key && x.a === a && x.b === b)) links.push({ key, a, b });
       }
@@ -636,24 +825,25 @@ suite("egress laws", () => {
   it("agrees with a graph rebuilt from access.edges, each place and link taken away in turn", () => {
     const beyond: Record<string, string> = {};
     for (const rel of Object.keys(EXAMPLE_FILES)) {
-      const why = oracle(EXAMPLE_FILES[rel]!, EXAMPLES_WORLD);
+      if (rel === UNLINKED) continue;
+      const why = oracle(EXAMPLE_FILES[rel]!, EXAMPLE_EXITS[rel] ?? [], EXAMPLE_NOWHERE[rel], EXAMPLES_WORLD);
       if (why !== null) beyond[rel] = why;
     }
     expect(beyond).toEqual(ORACLE_BEYOND);
-    for (const src of [
-      row3(
-        "door id=d1 on p1 at 3000 width 900 swing into bed\n  door id=d2 on p2 at 3000 width 900 swing into bed",
-        "door id=back on living.left at center width 1000 swing into living",
-      ),
-      row3(
-        "door id=d2 on p2 at 1500 width 900 swing into bed\n  door id=d3 on p2 at 4500 width 900 swing into bed",
-        "door id=side on hall.top at center width 1000 swing into hall",
-      ),
-      house(STAIR_UP, STAIR_DOWN),
-      house(STAIR_UP, `${STAIR_DOWN}\n    door id=dj on bed.right at center width 900 swing into bed`),
-      terrace(""),
-    ])
-      expect(oracle(src), src).toBeNull();
+    const both =
+      "door id=d1 on p1 at 3000 width 900 swing into bed\n  door id=d2 on p2 at 3000 width 900 swing into bed";
+    const pair =
+      "door id=d2 on p2 at 1500 width 900 swing into bed\n  door id=d3 on p2 at 4500 width 900 swing into bed";
+    const air = "door id=dj on bed.right at center width 900 swing into bed";
+    for (const [src, ways, nowhere] of [
+      [row3(both, "door id=back on living.left at center width 1000 swing into living"), ["front", "back"]],
+      [row3(pair, "door id=side on hall.top at center width 1000 swing into hall"), ["front", "side"]],
+      [house(STAIR_UP, STAIR_DOWN), ["1:front"]],
+      [house(STAIR_UP, `${STAIR_DOWN}\n    ${air}`), ["1:front"], ["2:dj"]],
+      [threeStoreys(air), ["1:front"], ["3:dj"]],
+      [terrace(""), ["1:front"], ["2:t"]],
+    ] as ReadonlyArray<readonly [string, readonly string[], (readonly string[])?]>)
+      expect(oracle(src, ways, nowhere), src).toBeNull();
   }, 60_000);
 
   it("does not change when one storey is turned, flipped or moved", () => {
@@ -735,8 +925,8 @@ suite("egress laws", () => {
     expect(Math.max(...small.rooms.map((r) => r.must_pass.length))).toBe(199);
     expect(small.rooms.reduce((n, r) => n + r.must_pass.length, 0)).toBe(10_000);
     expect(JSON.stringify(small).length).toBeLessThan(MAX_STEPS);
-    // 1600 rooms in a chain would list 2.5 million: omitted before any of it is made.
-    const s = describe(snake(40), { facts: ["egress"] });
+    // 400 rooms in a chain would list 160,000: omitted before any of it is made.
+    const s = describe(snake(20), { facts: ["egress"] });
     expect(s.ok).toBe(true);
     expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
   }, 30_000);
@@ -748,16 +938,16 @@ suite("egress laws", () => {
     expect(far.second_route).toBe(false);
     expect(must(far)).toEqual(["room:r0_0", "door:out1"]);
     expect(JSON.stringify(small).length).toBeLessThan(MAX_STEPS);
-    const s = describe(ring(300), { facts: ["egress"] });
+    const s = describe(ring(200), { facts: ["egress"] });
     expect(s.ok).toBe(true);
     expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
   }, 30_000);
 
   it("shares one budget between the storeys of a building", () => {
-    // One ring of 300 rooms fits; the same ring on each of two storeys, joined by a stair, does not.
+    // One ring of 200 rooms fits; the same ring on each of two storeys, joined by a stair, does not.
     const body = (stair: string): string =>
-      ring(150).split("\n").slice(2, -2).concat(`  stair id=st at (500,500) size 1000x2000 dir ${stair}`).join("\n");
-    expect(egress(ring(150)).omitted).toBeUndefined();
+      ring(100).split("\n").slice(2, -2).concat(`  stair id=st at (500,500) size 1000x2000 dir ${stair}`).join("\n");
+    expect(egress(ring(100)).omitted).toBeUndefined();
     const two = `plan "Two" {\n  units mm\n  height 2800\n  level 1 "G" {\n${body("up")}\n  }\n  level 2 "F" {\n${body("down")}\n  }\n}\n`;
     const s = describe(two, { facts: ["egress"] });
     expect(s.ok, JSON.stringify(s.diagnostics.slice(0, 2))).toBe(true);
@@ -765,14 +955,23 @@ suite("egress laws", () => {
   }, 30_000);
 
   it("is omitted whole past the step budget, and leaves the rest of the summary as it was", () => {
-    // 40 x 40 rooms with a door on every shared edge: 1600 rooms, each with two routes to find.
+    const src = snake(20);
+    const s = describe(src, { facts: ["egress"] });
+    expect(s.ok).toBe(true);
+    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    const { egress: _e, ...rest } = s;
+    expect(JSON.stringify(rest)).toBe(JSON.stringify(describe(src)));
+  }, 30_000);
+
+  it("gives no row where a storey has more walls than its walled regions are read for", () => {
+    // 40 x 40 rooms: 1600 walled regions, past the cap of the reader that tells a courtyard from the street.
     const src = gridPlan(40, 40, () => ({ right: true, down: true }), [
       OUT1,
       "door id=out2 on r39_39.right at center width 900",
     ]);
     const s = describe(src, { facts: ["egress"] });
     expect(s.ok).toBe(true);
-    expect(s.egress).toEqual({ omitted: "budget", exits: [], rooms: [] });
+    expect(s.egress).toEqual({ omitted: "enclosure", exits: [], rooms: [] });
     const { egress: _e, ...rest } = s;
     expect(JSON.stringify(rest)).toBe(JSON.stringify(describe(src)));
   }, 30_000);

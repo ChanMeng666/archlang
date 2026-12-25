@@ -1414,7 +1414,6 @@ export function summarizeResolved(
           edges: l.access.edges,
           tol,
           notWayIn: notWayInOn(l.level),
-          fromBelow: building?.fromBelow.has(l.level) ?? false,
         }))
       : [{ ir, edges: top.access.edges, tol }];
     const run = analysisMeter()(() => readers.egress(storeys));

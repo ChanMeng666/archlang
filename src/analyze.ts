@@ -36,7 +36,6 @@ import { mergedLength, overlap1d, type BBox } from "./geometry/rect.js";
 import {
   collinearOverlapLength,
   pointInPolygon,
-  polygonArea,
   polygonBounds,
   polygonsOverlap,
   rectRing,
@@ -922,11 +921,24 @@ export type EgressEnd =
   | { to: "room"; id: string }
   /** An `outdoor balcony` or a roof deck: `id` is the first slab of the group that touch. */
   | { to: "slab"; id: string; surface: "balcony" | "deck" }
-  /** Open air inside a closed `exterior` wall ring and on no room: `id` is the innermost such ring's. */
-  | { to: "courtyard"; id: string };
+  /** Open air the storey's walls close in, on no room. `id` is the `outdoor` surface the first
+   *  connector into it opens onto, when no other courtyard is named so, else `@<that connector>`. */
+  | { to: "courtyard"; id: string; face: number };
 
 /** Why {@link egressWalk} leaves a connector out. */
-export type EgressSkip = "ambiguous" | "onto-unwalkable-ground" | "onto-roof" | "no-ground-drawn" | "joins-nothing";
+export type EgressSkip =
+  | "ambiguous"
+  | "onto-unwalkable-ground"
+  | "onto-roof"
+  | "no-ground-drawn"
+  | "enclosure-not-read"
+  | "joins-nothing";
+
+/** Is a point of a storey on a wall's body, and which region closed in by walls holds it (-1: none)? */
+export interface EnclosureReader {
+  solid(p: Point): boolean;
+  faceAt(p: Point): number;
+}
 
 /** A storey's connectors as {@link egressWalk} reads them. */
 export interface EgressWalk {
@@ -951,20 +963,25 @@ const RUN_TOUCH_MM = 0.5;
  *   no planting bed, no balcony and no deck that nothing joins to the ground. Onto such a deck it
  *   leads to the deck; with nothing drawn it leads nowhere (`no-ground-drawn`). A door over the
  *   roof of a storey below (`notWayIn`) leads nowhere, or to its roof deck, as in every walk;
- * - open air inside a closed straight `exterior` wall ring, on no room, is a courtyard: a place to
- *   cross, never the outside. A connector with no room on either face (a gate) joins the two
- *   places its faces stand in, so a courtyard with a gate in its ring leads out;
- * - the runs a demolished wall leaves open between the same two rooms, end to end, are one opening
- *   ({@link openRunsOf} cuts a run at every room vertex); a second opening of the same wall further
- *   along is `<wall>#2`.
+ * - open air the storey's walls close in (`o.faces`: a hole of the union of every wall's body,
+ *   doors not cutting it), on no room, is a courtyard: a place to cross, never the outside. A
+ *   connector with no room on either face (a gate) joins the two places its faces stand in, so a
+ *   courtyard with a gate in its wall leads out. An inner wall's door with no room behind it
+ *   leads into the courtyard its walls close, or nowhere. Where the probe stands on a wall's
+ *   body, or a door's outward side cannot be told, the connector is left out
+ *   (`enclosure-not-read`): never taken for a way out;
+ * - the runs demolished walls leave open between the same two rooms, end to end, are one opening,
+ *   whichever wall each run was ({@link openRunsOf} cuts a run at every room vertex, and one
+ *   opening may be drawn as two walls). It is named by its first run's wall; a second opening of
+ *   that wall further along is `<wall>#2`.
  *
- * A pair of leaves leads outside where either leaf does. Each probe and each ring test is charged
- * to the step meter.
+ * A pair of leaves leads outside where either leaf does. Each probe, and each pair of runs
+ * compared, is charged to the step meter.
  */
 export function egressWalk(
   edges: readonly AccessEdge[],
   ir: ResolvedPlan,
-  o: { tol: number; notWayIn?: IdSet; fromBelow?: boolean },
+  o: { tol: number; notWayIn?: IdSet; fromBelow?: boolean; faces: EnclosureReader | null },
 ): EgressWalk {
   const walked = storeyWalkEdges(edges, ir, true, o.notWayIn ?? NO_IDS);
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
@@ -983,31 +1000,31 @@ export function egressWalk(
   // On a storey not entered from below a deck is ground, and so is a balcony that touches one.
   const deckGroups = new Set<ROutdoor | undefined>();
   for (const [slab, group] of offGround ?? []) if (slab.surface === "deck") deckGroups.add(group);
-  const rings = ir.walls
-    .filter(
-      (w) =>
-        w.category === "exterior" &&
-        w.status !== "demolish" &&
-        hasClosingSegment(w) &&
-        !(w.arcs ?? []).some((x) => x !== undefined),
-    )
-    .map((w) => ({ id: w.id, points: w.points, area: Math.abs(polygonArea(w.points)) }));
-  const ringWork = rings.reduce((n, r) => n + r.points.length, 0) + rooms.length + outdoors.length + 1;
+  const probeWork = rooms.length + outdoors.length + 1;
+  /** Per walled region a connector opens into: the surface the first one stands on, and that connector. */
+  const courts = new Map<number, { surface?: string; via: string }>();
+  let reading = "";
 
   /** What open air at `p` is, on this storey: a slab, a courtyard, the outside, or nothing to stand on. */
   const openAir = (p: Point): EgressEnd | EgressSkip => {
-    chargeSteps(ringWork);
+    chargeSteps(probeWork);
     const here = outdoors.filter((s) => pointInPolygon(p.x, p.y, outdoorRing(s)));
     // A balcony is off the ground unless the drawing joins it to it; so is a deck on a storey entered from below.
     const off = here.find((s) => offSlab(s) && (o.fromBelow || !deckGroups.has(offGround?.get(s))));
-    if (off)
-      return { to: "slab", id: groupOf.get(off.id) ?? off.id, surface: off.surface === "deck" ? "deck" : "balcony" };
+    if (off) {
+      // Named and typed by the first slab of the group that touch.
+      const id = groupOf.get(off.id) ?? off.id;
+      const first = outdoors.find((s) => s.id === id) ?? off;
+      return { to: "slab", id, surface: first.surface === "deck" ? "deck" : "balcony" };
+    }
     if (o.fromBelow && !here.some((s) => groundWalkable(s.surface) && s.surface !== "planting"))
       return "no-ground-drawn";
-    let inner: (typeof rings)[number] | undefined;
-    for (const r of rings)
-      if (pointInPolygon(p.x, p.y, r.points) && (inner === undefined || r.area < inner.area)) inner = r;
-    return inner ? { to: "courtyard", id: inner.id } : { to: "outside" };
+    if (o.faces === null) return { to: "outside" };
+    if (o.faces.solid(p)) return "enclosure-not-read";
+    const face = o.faces.faceAt(p);
+    if (face < 0) return { to: "outside" };
+    if (!courts.has(face)) courts.set(face, { ...(here[0] ? { surface: here[0].id } : {}), via: reading });
+    return { to: "courtyard", id: "", face };
   };
   /** Where the outside end of edge `e` leads: past either leaf of a pair is a way out. */
   const outside = (e: AccessEdge): EgressEnd | EgressSkip => {
@@ -1015,8 +1032,8 @@ export function egressWalk(
     for (const id of edgeIds(e)) {
       const c = ways.get(id);
       const p = c && outwardProbe(c, onRoom)?.p;
-      // The outward side cannot be told: the door keeps the reading it always had, where one is allowed.
-      const end: EgressEnd | EgressSkip = p ? openAir(p) : o.fromBelow ? "no-ground-drawn" : { to: "outside" };
+      // The outward side cannot be told: never taken for a way out.
+      const end: EgressEnd | EgressSkip = p ? openAir(p) : "enclosure-not-read";
       if (typeof end !== "string" && end.to === "outside") return end;
       first ??= end;
     }
@@ -1037,8 +1054,26 @@ export function egressWalk(
     ];
   };
   const touch = (p: Point, q: Point): boolean => Math.hypot(p.x - q.x, p.y - q.y) <= RUN_TOUCH_MM;
-  /** Per demolished wall, the openings read so far, and the last run with the rooms it joins. */
-  const opened = new Map<string, { count: number; ends: [Point, Point]; pair: string }>();
+  // Runs between the same two rooms that meet end to end are one opening, whichever wall each was.
+  const runPair = runs.map((_, k) => [...(walked[firstRun + k]?.between ?? [])].sort().join("\u0000"));
+  const runEnd = runs.map((_, k) => runEnds(k));
+  const { find, join } = unions(runs.length);
+  chargeSteps(runs.length * runs.length);
+  for (let i = 0; i < runs.length; i++)
+    for (let j = i + 1; j < runs.length; j++)
+      if (runPair[i] === runPair[j] && runEnd[i]!.some((p) => runEnd[j]!.some((q) => touch(p, q)))) join(i, j);
+  /** Per run, the name of the opening it is the first run of; undefined for a run joined to an earlier one. */
+  const openingName: Array<string | undefined> = [];
+  const perWall = new Map<string, number>();
+  const seenGroup = new Set<number>();
+  runs.forEach((r, k) => {
+    const g = find(k);
+    if (seenGroup.has(g)) return;
+    seenGroup.add(g);
+    const n = (perWall.get(r.id) ?? 0) + 1;
+    perWall.set(r.id, n);
+    openingName[k] = n > 1 ? `${r.id}#${n}` : r.id;
+  });
 
   const out: EgressWalk = { links: [], skipped: [] };
   const read = (e: AccessEdge, i: number): EgressSkip | null => {
@@ -1049,16 +1084,12 @@ export function egressWalk(
     let id = e.doorId;
     const run = i - firstRun;
     if (run >= 0 && runs[run]?.id === e.doorId) {
-      const ends = runEnds(run);
-      const pair = [...e.between].sort().join("\u0000");
-      const last = opened.get(e.doorId);
-      const joined = last !== undefined && last.pair === pair && ends.some((p) => last.ends.some((q) => touch(p, q)));
-      const count = (last?.count ?? 0) + (joined ? 0 : 1);
-      opened.set(e.doorId, { count, ends, pair });
-      if (joined) return null;
-      if (count > 1) id = `${e.doorId}#${count}`;
+      const name = openingName[run];
+      if (name === undefined) return null;
+      id = name;
     }
-    const ends: EgressEnd[] = [];
+    reading = e.doorId;
+    const to: EgressEnd[] = [];
     const [n0, n1] = e.between;
     if ((n0 === EXTERIOR_NODE && n1 === "") || (n0 === "" && n1 === EXTERIOR_NODE)) {
       // No room on either face: a gate joins what its two faces stand in.
@@ -1068,31 +1099,40 @@ export function egressWalk(
       for (const p of [plus, minus]) {
         const end = openAir(p);
         if (typeof end === "string") return end;
-        ends.push(end);
+        to.push(end);
       }
     } else {
       for (const n of e.between) {
-        if (roomIds.has(n)) ends.push({ to: "room", id: n });
+        if (roomIds.has(n)) to.push({ to: "room", id: n });
         else if (n === EXTERIOR_NODE) {
           const end = outside(e);
           if (typeof end === "string") return end;
-          ends.push(end);
+          to.push(end);
+        } else if (n === "" && e.between.some((m) => roomIds.has(m))) {
+          // An inner wall's door with no room behind it: into a courtyard its walls close, or nowhere.
+          const end = outside(e);
+          if (typeof end === "string") return end;
+          if (end.to !== "courtyard") return "joins-nothing";
+          to.push(end);
         } else {
           // Rewired by the walk from the outside: a roof deck's node, or a door that leads nowhere.
           const slab = n.startsWith(`${EXTERIOR_NODE}#`) ? n.slice(EXTERIOR_NODE.length + 1) : "";
           if (slab === "" || slab.includes("#"))
             return n !== "" && edges[i]!.between.includes(EXTERIOR_NODE) ? "onto-roof" : "joins-nothing";
-          ends.push({
+          to.push({
             to: "slab",
             id: slab,
-            surface: outdoors.some((s) => s.id === slab && s.surface === "deck") ? "deck" : "balcony",
+            surface: outdoors.find((s) => s.id === slab)?.surface === "deck" ? "deck" : "balcony",
           });
         }
       }
     }
-    const [a, b] = ends as [EgressEnd, EgressEnd];
-    if (a.to === b.to && (a.to === "outside" || (a as { id: string }).id === (b as { id: string }).id))
-      return "joins-nothing";
+    const [a, b] = to as [EgressEnd, EgressEnd];
+    const same =
+      a.to === "courtyard" || b.to === "courtyard"
+        ? a.to === "courtyard" && b.to === "courtyard" && a.face === b.face
+        : a.to === b.to && (a.to === "outside" || a.id === (b as typeof a).id);
+    if (same) return "joins-nothing";
     const c = kind === "door" ? ways.get(e.doorId) : undefined;
     out.links.push({
       id,
@@ -1107,6 +1147,15 @@ export function egressWalk(
     const why = read(e, i);
     if (why !== null) out.skipped.push({ id: e.doorId, kind: e.kind, why });
   }
+  // Name each courtyard: by the surface its first connector stands on where that names one courtyard only.
+  const named = new Map<string, number>();
+  for (const c of courts.values()) if (c.surface !== undefined) named.set(c.surface, (named.get(c.surface) ?? 0) + 1);
+  for (const l of out.links)
+    for (const end of [l.a, l.b]) {
+      if (end.to !== "courtyard") continue;
+      const c = courts.get(end.face)!;
+      end.id = c.surface !== undefined && named.get(c.surface) === 1 ? c.surface : `@${c.via}`;
+    }
   return out;
 }
 

@@ -1765,6 +1765,13 @@ What it does not read:
 - anything inside a room. A room is one place, crossed from any of its doors to any other:
   furniture, partitions drawn inside a room, a `void` in its floor and the clear width of a door
   are not looked at;
+- a room's open sides. A room with no wall on a side (a loggia, a porch) is joined to what is
+  beside it only by a door or an `opening` drawn there, as in `access`: it is not taken for the
+  outside, nor for a way to it;
+- stairs outside. A stair is walked between the rooms its stops stand in. A stop that stands in
+  no room (a stair on a deck, or down a bank) is joined to nothing there: not to the deck, the
+  balcony or the ground it stands on. So an outside stair is no route in this fact, and its stop
+  is listed (`stop-in-no-room`);
 - distance. `hops` counts the doors, openings and flights on a route, not its length;
 - windows. A window is never a way out;
 - how far apart two routes are. `second_route` can be two doors side by side into the same hall;
@@ -1782,23 +1789,35 @@ A door or cased opening to the outside is a way out, with these exceptions:
   no further. This holds on every storey, so a balcony door beside a front door is no way out
   here, though `access.entrances` lists it. A balcony the drawing joins to the ground (it writes
   `steps`, or it or a deck it touches meets paving or a lawn) is ground;
-- one into a courtyard leads to the courtyard: open air inside a closed straight `exterior` wall
-  ring and on no room, named by that wall's id. A courtyard leads out only by a connector of its
-  own, a gate or an opening in its ring;
-- on a storey a stair, lift or escalator arrives on from a storey below that has a door from the
-  ground, a door is a way out only where that storey draws ground outside it: an `outdoor` surface
-  a person walks on that is no planting bed and no balcony, and a deck only when the drawing
-  joins it to the ground. Onto a deck that nothing joins to the ground it leads to the deck; with
-  nothing drawn outside it, it leads nowhere (`no-ground-drawn`). A storey that meets a bank
-  draws the ground it meets (`outdoor path`, `paving`, `lawn`);
+- one into a courtyard leads to the courtyard: open air that the storey's walls close in on every
+  side, whichever walls they are (one ring, or the walls of the rooms around it), and on no room.
+  A door in a wall does not open the region; a gap with no wall does. A courtyard leads out only
+  by a connector of its own, a gate or an opening in a wall around it. It is named by the
+  `outdoor` surface drawn in it, else `@` and the first door into it. A door whose outside
+  cannot be told (the point outside it is on a wall's body) is left out (`enclosure-not-read`);
+- on an upper storey a door is a way out only where that storey draws ground outside it: an
+  `outdoor` surface a person walks on that is no planting bed and no balcony, and a deck only
+  when the drawing joins it to the ground. Onto a deck that nothing joins to the ground it leads
+  to the deck; with nothing drawn outside it, it leads nowhere (`no-ground-drawn`). An upper
+  storey is one that a stair, lift or escalator joins to a lower storey that has a door in an
+  outer wall (a garage door counts), or that is an upper storey itself, so two stairs in a row
+  climb as one does;
 - one over the roof of a storey below leads nowhere (`W_EXTERIOR_DOOR_ONTO_ROOF`), or to the roof
   deck drawn there;
 - one onto ground no one walks on (`outdoor water`) leads nowhere.
 
-On a storey with no arrival from below, a deck is ground. Two rooms drawn side by side with no
+**A house on a bank.** Where the lowest storey walks out at the back and the street door is one
+storey up, that street door is on an upper storey by the rule above. It is a way out here only
+when its storey draws the ground it opens onto (`outdoor paving`, `lawn`, `driveway`); otherwise
+it is listed as `no-ground-drawn`, though `access.entrances` names it. The fact cannot tell a
+street door on a bank from a door into the air one storey up, and it does not guess. The one-line
+text says how many doors were left out for this reason.
+
+On a storey that is no upper storey, a deck is ground. Two rooms drawn side by side with no
 door or opening between them are not joined, as in `access`. A wall taken down between two rooms
-is one opening however many vertices cut its line; a second opening of the same wall, into another
-room or past a standing piece, is `<wall>#2`.
+is one opening however many vertices cut its line and however many walls it was drawn as (it is
+named by the first); a second opening of the same wall, into another room or past a standing
+piece, is `<wall>#2`.
 
 | Key | Meaning |
 |---|---|
@@ -1809,7 +1828,7 @@ room or past a standing piece, is `<wall>#2`.
 | `rooms[].second_route` | `true` when two routes share no door, opening or flight. That is the case exactly when `must_pass` names none; the two routes share no room either exactly when `must_pass` is empty. |
 | `rooms[].routes[]` | The two such routes when `second_route`, else the one shortest route, else none. Each step goes through `via` into `to`; the last has `to_kind: "outside"`. |
 | `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
-| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and where it lets out there is not drawn). Absent when empty. |
+| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`; `on-one-storey` (a stair, lift or escalator drawn on one storey only); `ambiguous` (a connector touching three or more rooms); `onto-roof`; `no-ground-drawn`; `enclosure-not-read`; `onto-unwalkable-ground`; `joins-nothing`; and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and the stop is joined to nothing it stands on). Absent when empty. |
 
 Balconies and decks that touch are one place. It is named by the first of them in source order
 and carries that slab's kind (`balcony` or `deck`), so `to` can name another slab of the group
@@ -1859,8 +1878,11 @@ with the page, so turning or mirroring the plan does not change it.
 It runs under the step meter, and what it prints is charged too: every item of `must_pass`,
 `routes`, `exits` and `not_walked` costs one step per character before it is made, so the fact
 is a few megabytes of JSON at most. A chain of n rooms lists about n² items: 100 rooms in a chain
-fit and 1,600 do not. Past the budget `egress` is `{ "omitted": "budget", "exits": [], "rooms": [] }`
-and the rest of the summary is unchanged.
+fit and 400 do not. Past the budget `egress` is `{ "omitted": "budget", "exits": [], "rooms": [] }`
+and the rest of the summary is unchanged. A storey with more walls than its walled regions are
+read for (more than 2,000 wall segments, 1,600 places where walls meet or 400 closed regions)
+gives `"omitted": "enclosure"` the same way: what is outside cannot be told there, so no row is
+given.
 
 ## Impact — change one number, see what follows
 

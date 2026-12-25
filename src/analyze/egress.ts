@@ -13,18 +13,22 @@
  * stair and escalator (`verticalConnections`), from the room a person boards it in to the room
  * they step off in. An escalator that carries one way is walked that way only.
  *
- * **What leads outside** is `egressWalk`'s to say: not a balcony, a roof deck or a courtyard
- * closed by an `exterior` wall ring; on a storey entered from below, only a door with ground drawn
- * outside it.
+ * **What leads outside** is `egressWalk`'s to say: not a balcony, a roof deck or a courtyard the
+ * storey's walls close in (`wallFaces`); on an upper storey, only a door with ground drawn outside
+ * it. An upper storey is one a shaft joins to a lower storey that has a door in an outer wall, or
+ * that is an upper storey itself (the closure, worked out here: two stairs with two ids climb as
+ * one does). Where a doubt remains the fact says less: a connector is left out, never taken for a
+ * way out, and a storey past `wallFaces`' caps omits the fact (`omitted: "enclosure"`).
  *
  * **What is not read.** Furniture, clear widths, voids and anything inside a room: a room is one
- * place, crossed from any of its doors to any other. A window is never a way out. `hops` counts
+ * place, crossed from any of its doors to any other. A room's side with no wall joins nothing. A window is never a way out. `hops` counts
  * connectors, not distance. Two rooms with no door or opening between them are not joined.
  *
  * **What is not walked** is listed in {@link EgressFacts.not_walked}: a lift (a room that only a
  * lift lets out of has {@link EgressRoom.no_route} `"lift-only"`), a shaft drawn on one storey
  * only, a connector that joins nothing or leads nowhere, and the stop of a stair that stands in no
- * room (the stair is walked between its stops; where it lets out there is not drawn).
+ * room (the stair is walked between its stops; the stop is joined to nothing it stands on, so a
+ * stair outside is no route here).
  *
  * **Must pass** ({@link EgressRoom.must_pass}). The places, connectors and flights on EVERY route
  * from the room to the outside, nearest first: the room's dominators in the graph with the arcs
@@ -49,6 +53,7 @@
 import { type AccessEdge, type EgressEnd, egressWalk, roomUses } from "../analyze.js";
 import type { UseKind } from "../ast.js";
 import { chargeSteps } from "../expr.js";
+import { wallFaces } from "./wall-faces.js";
 import type { ResolvedPlan, RRoom } from "../ir.js";
 import {
   escalatorTravel,
@@ -130,14 +135,16 @@ export interface EgressNotWalked {
     | "onto-unwalkable-ground"
     | "onto-roof"
     | "no-ground-drawn"
+    | "enclosure-not-read"
     | "joins-nothing"
     | "stop-in-no-room";
 }
 
 /** `describe().egress`. */
 export interface EgressFacts {
-  /** When the step budget runs out, every list is empty. */
-  omitted?: "budget";
+  /** Every list is empty: the step budget ran out, or a storey has more walls than its walled
+   *  regions are read for (`wallFaces`' caps), so what is outside cannot be told. */
+  omitted?: "budget" | "enclosure";
   exits: EgressExit[];
   rooms: EgressRoom[];
   /** Present only when something is not walked. */
@@ -155,8 +162,6 @@ export interface EgressStorey {
   tol: number;
   /** The storey's doors that are no way in (`buildingGround().notWayIn`). */
   notWayIn?: Pick<ReadonlySet<string>, "has" | "size">;
-  /** Does a shaft arrive on it from a storey below with a door from the ground (`levelsEnteredFromBelow`)? */
-  fromBelow?: boolean;
 }
 
 interface Place {
@@ -228,15 +233,43 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     }
   });
 
+  // The shafts: every stair, lift and escalator drawn on two storeys or more.
+  const connections =
+    storeys.length > 1 ? verticalConnections(storeys.map((s) => ({ level: s.level ?? 0, ir: s.ir }))) : [];
+  // A storey is entered from below when a shaft joins it to a lower storey that has a door to the
+  // outside of its own, or is itself entered from below: the closure over every shaft, whatever its
+  // kind or the way it carries, so two stairs with two ids climb as one does. A garage door counts,
+  // and so does a door that is then read as leading nowhere: a doubt makes a storey an upper one.
+  const levelIndex = new Map(storeys.map((s, si) => [s.level, si]));
+  const below: number[][] = storeys.map(() => []);
+  for (const c of connections) {
+    chargeSteps(c.levels.length * c.levels.length);
+    const on = c.levels.map((l) => levelIndex.get(l)!).sort((x, y) => x - y);
+    for (const [k, si] of on.entries()) for (let j = 0; j < k; j++) below[si]!.push(on[j]!);
+  }
+  const fromBelow: boolean[] = [];
+  storeys.forEach((_, si) => {
+    fromBelow[si] = below[si]!.some((lo) => fromBelow[lo] || storeys[lo]!.edges.some((e) => e.exterior));
+  });
+
   // Links: each storey's connectors, as they are walked toward the outside.
+  let unread = false;
   storeys.forEach((s, si) => {
+    if (unread) return;
     const end = (e: EgressEnd): number => {
       if (e.to === "outside") return OUT;
       if (e.to === "room") return byKey.get(`${si}\u0000room\u0000${e.id}`)!;
-      if (e.to === "courtyard") return placeOf(si, `court\u0000${e.id}`, () => ({ kind: "courtyard", id: e.id }));
+      if (e.to === "courtyard") return placeOf(si, `court\u0000${e.face}`, () => ({ kind: "courtyard", id: e.id }));
       return placeOf(si, `slab\u0000${e.id}`, () => ({ kind: e.surface, id: e.id }));
     };
-    const walk = egressWalk(s.edges, s.ir, { tol: s.tol, notWayIn: s.notWayIn, fromBelow: s.fromBelow });
+    // The regions the storey's walls close in: counted and capped by `wallFaces` before it joins them.
+    chargeSteps(8 * s.ir.walls.reduce((n, w) => n + w.points.length, 0) + 1);
+    const faces = wallFaces(s.ir.walls);
+    if (faces !== null && "refused" in faces) {
+      unread = true;
+      return;
+    }
+    const walk = egressWalk(s.edges, s.ir, { tol: s.tol, notWayIn: s.notWayIn, fromBelow: fromBelow[si]!, faces });
     for (const x of walk.skipped) skip({ kind: x.kind, id: x.id, ...levelOf(si), reason: x.why });
     for (const l of walk.links)
       links.push({
@@ -251,9 +284,10 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       });
   });
 
+  // What is outside cannot be told on a storey whose walls are past `wallFaces`' caps: no row is given.
+  if (unread) return { omitted: "enclosure", exits: [], rooms: [] };
+
   // Links: one per pair of adjacent stops of every shaft. A shaft drawn on one storey joins nothing.
-  const connections =
-    storeys.length > 1 ? verticalConnections(storeys.map((s) => ({ level: s.level ?? 0, ir: s.ir }))) : [];
   const joined = new Set(connections.map((c) => c.id));
   storeys.forEach((s, si) => {
     for (const v of verticalsOf(s.ir))
@@ -551,8 +585,14 @@ function dominators(
   const meet = (x: number, y: number): number => {
     while (x !== y) {
       chargeSteps(1);
-      while (post[x]! < post[y]!) x = idom[x]!;
-      while (post[y]! < post[x]!) y = idom[y]!;
+      while (post[x]! < post[y]!) {
+        chargeSteps(1);
+        x = idom[x]!;
+      }
+      while (post[y]! < post[x]!) {
+        chargeSteps(1);
+        y = idom[y]!;
+      }
     }
     return x;
   };
