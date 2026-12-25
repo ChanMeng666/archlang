@@ -5824,7 +5824,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 2. 收窄的允许清单只在第二个任务里查：构建任务里也查一遍，试运行才看得出。
 3. 本地门的钩子：`npx -w … tsx`、`cmd /c npx tsx`、`pnpm tsx` 等漏过；路径里带 `node` 的 `--prefix` 被误拒（`local-gate.mjs:116`）；`npm run check -- --prefix ../other` 仍漏过。修，或写成已知限制。
 4. 损坏的 bundle 以 1 退出而不是 2；`test/local-gate-hook.test.ts:35`、`:332` 仍用 5 秒时限。
-5. 旧的代码运行重跑变绿，会关掉更新一次红的 issue（`main-red.yml`）。
+5. 旧的代码运行重跑变绿，会关掉更新一次红的 issue（`main-red.yml`）；排队慢的旧运行晚于新的红结束时也会。两次报警同时跑时，新写的“仍然红”会被另一次关掉；读接口偶尔 502 时不开 issue。
 6. MCP 冒烟只认得核心版本：部署后 Worker 自己的改动分辨不出，要一个整个 Worker 的构建编号。
 
 <a id="rm9-566"></a>
@@ -5838,6 +5838,34 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 - `W_DIM_OVERLAP` 的修复只避开一条别的尺寸线（`dims.ts:541`）。
 - `W_FIXTURE_FLOATING` 在离墙 100 mm 时不报；`keep` 点不到组件里的家具。先查是不是有意的。
 - 封闭地面的计算超过上限时退回旧读法却不说（RM1.3e）：`access` 里写原因，`lint` 给一条覆盖说明。
+
+<a id="rm9-567"></a>
+
+### RM9.567 · 楼梯上来到哪间房算错，整层就被说成走不到 — `todo` · **P1** · 1–1.5 日 · fable · 依赖 RM9.532、RM9.533
+
+用 1.77.0 重现（2026-12-25）：
+
+- 二楼卧室盖在楼梯低的那一头，楼梯口在过道：算成从卧室上来，过道被误报“只能穿过卧室到达”，两间房的走动都量不出来。隔墙移 200 mm 就全对。楼梯下的封闭储物间会让整个二楼变成走不到。`src/vertical.ts:337` 的 `roomOfVertical` 取占地的中心；折返梯已经按下梯的那条边读（`steps_off`）。文档 `docs/analysis.md:717` 写着中心，约 811、872 行又写从下梯的边走。
+- 同一位置上下两跑用两个 id（参考允许）时，中间那层的走动检查全部关掉，也不说；同样的方案用一个 id 就会报 500 mm 的窄处（`src/analyze/nav-grid.ts:528` 的 `withArrivalEdges` 只给到达的那部梯让出 300 mm）。
+- `W_NO_ENTRANCE` 点错楼层：断开的是第二层，提示却叫人给第一层开门（`src/lint/rules/entrance.ts:97` 的 `stopElsewhere`）。
+
+预览与改造的卡 H9 记着第一条的原因，但只说了反方向的一种后果。
+
+**要做。** 起步和下梯各取那条边外面的房间，直跑、转角、折返、旋梯、放置过的组件一致；`describe`、走动、隐私深度与提示读同一处。先列出语料里会变的事实。
+
+**验收。** 随机两层方案在八种转向镜像下一致；起步与下梯在同一间房的方案逐字节不变。
+
+<a id="rm9-568"></a>
+
+### RM9.568 · 楼梯事实的五处小错 — `todo` · P2 · 1 日 · opus · 依赖 RM9.533
+
+- 上下两层对“哪头是上”说法相反（组件一层镜像、一层没有），没有警告（`src/lint/rules/vertical.ts` 的 `shaftFootprintMismatch` 只比轴向与重叠）。
+- 顶层写 `dir up`：画出通向空处的 `UP`，还按不存在的一跑报太陡、叫人加长好楼梯（`stairTooSteep`）。直说上面没有楼层，问是不是 `dir down`。
+- 绕方井一直左转的楼梯写成 `turn: "right"`（`src/vertical.ts:275` 只比首尾两跑）。
+- 跳过一层的楼梯，踏步高只有真实的一半（`src/lint/stair-step-facts.ts`）：用整段爬升，或写省略原因。
+- 井道里的电梯四周 0.88 m² 空隙被报 `W_FLOOR_UNASSIGNED`，叫人画已经画了的电梯。
+
+**验收。** 每条照提示改一遍，原来的发现消失，也没有新的。语料里新增或变动的报告先列出。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
