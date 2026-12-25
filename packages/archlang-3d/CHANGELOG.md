@@ -5,8 +5,10 @@
 ## [0.14.0] - 2026-12-25
 
 The core peer range rises to `^1.76.0` (`MIN_CORE`): the valleys and the wall dormers below are read from the core's
-`roofValleys` and `dormeredSurfaces`, new in core 1.76.0. Update the two packages together. The reads stay
-feature-detected.
+`roofValleys` and `dormeredSurfaces`, new in core 1.76.0. Update the two packages together. If an
+install is forced beside core 1.75, the valleys between two roofs are missing from the model and nothing says so, and
+a plan with a `dormer` is refused as a plan that does not parse (`E3D_PLAN_ERRORS`). `E3D_CORE_TOO_OLD` names only a
+much older core, one without `resolvePlan` or `hatchKey`.
 
 The Mesh3D and GLB of many plans change, such as those with a flat roof, winders, a `ground` or a `roof_window`; each
 entry says which. The ledger rules `stair-landing-solid` and `stair-winders-solid` are gone, and `stair-winders-slab` holds an object
