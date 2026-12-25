@@ -151,8 +151,17 @@ describe("a reach-in closet (RM9.35)", () => {
 
   it("the depth is the ruleset's own `minPathClearWidthMm`", () => {
     expect(codes(deep(850))).toEqual([BLOCKED, NARROW]);
-    expect(codes(deep(850), { ruleset: "accessibility-advisory" })).toEqual([]);
-    expect(codes(deep(901), { ruleset: "accessibility-advisory" })).toEqual([BLOCKED, NARROW]);
+    // At 900 mm the doors themselves are too narrow to walk through, so the doorway alone is asked.
+    const wide = { ruleset: { minPathClearWidthMm: 900 } };
+    expect(codes(deep(900), wide).includes(BLOCKED!)).toBe(false);
+    expect(codes(deep(901), wide)).toContain(BLOCKED);
+  });
+
+  it("a flight of stairs in it makes it a way through", () => {
+    const stair = "stair id=s at (200,3550) size 2600x600 dir up";
+    const small = "furniture shelf at (1500,3550) size 1000x600 in clo";
+    expect(codes(closet([PIECE, small]))).toEqual([]);
+    expect(codes(closet([PIECE, `${small}\n    ${stair}`]))).toContain(BLOCKED);
   });
 
   it("each storey is read by itself", () => {
