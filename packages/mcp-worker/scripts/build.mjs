@@ -157,7 +157,8 @@ await build({
   logLevel: "warning",
 });
 
-// What this build serves /svg/ as: the post-deploy smoke compares the live Worker with it.
+// What this build serves /svg/ as: the post-deploy smoke compares the live Worker with it. It changes
+// when the core does; a change to the Worker's own code alone leaves it as it was.
 writeFileSync(join(DIST, "render-version.txt"), RENDER_VERSION);
 
 const size = (f) => {

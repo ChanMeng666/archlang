@@ -17,7 +17,9 @@
  * non-200 (a `wrangler deploy` takes a few seconds to propagate to every edge); a redirect check
  * likewise retries a wrong status or `Location`. A 200 whose BODY fails its assertion is a real
  * failure and is never retried — waiting can't fix wrong bytes. The one exception: the mcp site's
- * drawing from a Worker older than the deployed one, which a finished deploy replaces.
+ * drawing (`checkStudio`) is asked for again, 5s apart for up to 120s, while a Worker with another
+ * core than the deployed one still answers. The previous version has answered more than 50s after a
+ * deploy. An old Worker with the same core has the same render version and is not told apart.
  *
  * Exit codes: 0 all checks passed · 1 at least one check failed · 2 bad usage.
  */
@@ -34,6 +36,8 @@ const CANONICAL_LINE_HTML = CANONICAL_LINE.replace(/&/g, "&amp;").replace(/</g, 
 
 const ATTEMPTS = 6;
 const RETRY_MS = 5000;
+/** How long the mcp drawing may come from the previous Worker: as long as deploy-bridge.mjs's ARRIVE_CAP_MS. */
+const STUDIO_CAP_MS = 120_000;
 const DOCS_SCRIPT_TIMEOUT_MS = 15_000;
 
 // ---------------------------------------------------------------------------
@@ -721,7 +725,7 @@ async function shortLinkChecks() {
 // The hosted MCP Worker (packages/mcp-worker). Its contract is the protocol and one image URL:
 // `initialize` must carry the server's instructions, `tools/list` the tool set, and an /svg/ URL
 // minted by the SHARED encoder (the one `archlang link` uses) must answer exactly the bytes
-// `compile()` produces for that plan, from the version just built — so this site reads the built core
+// `compile()` produces for that plan, from the core just built — so this site reads the built core
 // and Worker (`npm run mcp-worker:build` first).
 // ---------------------------------------------------------------------------
 
@@ -749,15 +753,21 @@ const rpcResult = (body) => {
   return msg.result;
 };
 
-// `deployed` is the render version of the build just deployed. While a deploy spreads, a request can
-// still reach the Worker before it: that one names another version, may draw other bytes, and
-// answers a pin it does not serve with a redirect to /svg/ (never followed: the resulting 200 is
-// revalidatable). Each of those asks again, from the unpinned URL. Wrong bytes from the deployed
+// `deployed` is the render version of the build just deployed: it names the CORE, not the Worker's own
+// code, so it changes only when the core does. While such a deploy spreads, a request can still reach
+// the Worker before it: that one names another version, may draw other bytes, and answers a pin it
+// does not serve with a redirect to /svg/ (never followed: the resulting 200 is revalidatable). Each
+// of those asks again, from the unpinned URL, until STUDIO_CAP_MS. Wrong bytes from the deployed
 // version itself fail at once.
 async function checkStudio(base, svgPath, want, deployed) {
+  const end = Date.now() + STUDIO_CAP_MS;
   let last;
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    if (attempt > 1) await sleep(RETRY_MS);
+  for (let attempt = 1; ; attempt++) {
+    if (attempt > 1) {
+      if (Date.now() + RETRY_MS > end)
+        throw new Error(`${last} on attempt ${attempt - 1}, after ${STUDIO_CAP_MS / 1000}s`);
+      await sleep(RETRY_MS);
+    }
     const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
     contentType("image/svg+xml")(body, res);
     header("cache-control", "max-age=300")(body, res);
@@ -800,7 +810,6 @@ async function checkStudio(base, svgPath, want, deployed) {
     }
     return [`studio.arch, ${body.length} chars = compile(); pinned ${version} immutable`];
   }
-  throw new Error(`${last} on attempt ${ATTEMPTS}`);
 }
 
 /** The render version packages/mcp-worker/scripts/build.mjs bundled into the Worker it built. */
