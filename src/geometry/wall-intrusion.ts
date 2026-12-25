@@ -18,6 +18,7 @@ import { arcBandIntrusion, arcOpeningVoid } from "./arc-band.js";
 import type { Vec, WallSegment } from "../geometry.js";
 import { normal, sub, unit } from "../geometry.js";
 import { type BBox, overlap1d } from "./rect.js";
+import { maxOf, minOf } from "../many.js";
 
 type Pay = (steps: number) => void;
 
@@ -186,8 +187,7 @@ function bandMeetsRectOnPlanAxes(fr: BBox, s: { a: Point; b: Point }, f: SegFram
   const xs = [s.a.x + ox, s.a.x - ox, s.b.x + ox, s.b.x - ox];
   const ys = [s.a.y + oy, s.a.y - oy, s.b.y + oy, s.b.y - oy];
   return (
-    overlap1d(fr.x, fr.x + fr.w, Math.min(...xs), Math.max(...xs)) > 0 &&
-    overlap1d(fr.y, fr.y + fr.h, Math.min(...ys), Math.max(...ys)) > 0
+    overlap1d(fr.x, fr.x + fr.w, minOf(xs), maxOf(xs)) > 0 && overlap1d(fr.y, fr.y + fr.h, minOf(ys), maxOf(ys)) > 0
   );
 }
 

@@ -62,6 +62,7 @@ import {
   type TableColumn,
 } from "../sheet-tables.js";
 import { inkWidth } from "../text-metrics.js";
+import { maxOf } from "../many.js";
 
 /** The CAD layer of the table: area (`AREA`), the WoFlV figures (`WOFL`). */
 export const WOFLV_TABLE_LAYER = "A-AREA-WOFL";
@@ -277,7 +278,7 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
   const notes = c.notes;
   const w = Math.max(
     cols.reduce((s, col) => s + col.w, 0),
-    ...[c.caption, ...notes].map((s) => inkWidth(s, fs, otherEm) + 2 * fs),
+    maxOf([c.caption, ...notes].map((s) => inkWidth(s, fs, otherEm) + 2 * fs)),
   );
   cols[0]!.w += w - cols.reduce((s, col) => s + col.w, 0);
   const h = rowH * rowCount(c);
@@ -289,7 +290,7 @@ function drawTable(c: Cells, scene: Scene): number | undefined {
   const gap = refDim * TABLE_GAP;
   const t = chrome.tables;
   const boxes = t ? [t.schedule, t.openings, t.outdoor, t.legend, t.notes].filter((b) => !!b) : [];
-  let x = boxes.length > 0 ? Math.max(...boxes.map((b) => b!.x0 + b!.w)) + gap : scene.bounds.minX;
+  let x = boxes.length > 0 ? maxOf(boxes.map((b) => b!.x0 + b!.w)) + gap : scene.bounds.minX;
   let y = t ? t.top : chromeBandBottom(chrome) + refDim * GAP_F;
   // Clear of the scale bar and title block band: a sheet's row stands above it.
   const bandTop = chrome.scaleBar.y0;

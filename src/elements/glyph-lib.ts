@@ -67,6 +67,7 @@ import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim 
 import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
 import type { FamilyMaterials, FixtureMaterial } from "./fixtures-glyphs.js";
+import { pushAll } from "../many.js";
 
 /** An axis-aligned footprint in plan millimetres: top-left corner plus extents. */
 export interface Rect {
@@ -831,7 +832,7 @@ export function scallopPath(c: Point, lobes: number, cusp: number, apex: (j: num
   const mid = cusp * Math.cos((step / 2) * (Math.PI / 180)); // the chord's distance from c
   for (let j = 0; j < lobes; j++) {
     const to = j === lobes - 1 ? start : cuspAt(j + 1);
-    edges.push(...bulgeArc(j === 0 ? start : cuspAt(j), to, apex(j) - mid));
+    pushAll(edges, bulgeArc(j === 0 ? start : cuspAt(j), to, apex(j) - mid));
   }
   return { start, edges };
 }

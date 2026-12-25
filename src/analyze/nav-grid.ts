@@ -44,6 +44,7 @@ import {
 import { matchesLivingDining } from "../vocabulary.js";
 import { solidFurniture } from "../fixtures-catalog.js";
 import { neighbours4 } from "./grid.js";
+import { maxOf, minOf } from "../many.js";
 
 /** Radius (mm) of the walking body obstacles are inflated by (clearance erosion). */
 export const DEFAULT_BODY_RADIUS_MM = 300;
@@ -626,11 +627,11 @@ function nearestPairs(g: NavGrid, as: readonly number[], bs: readonly number[]):
     out.push([a, b]);
   };
   for (const a of as) {
-    const d = Math.min(...bs.map((b) => man(a, b)));
+    const d = minOf(bs.map((b) => man(a, b)));
     for (const b of bs) if (man(a, b) === d) add(a, b);
   }
   for (const b of bs) {
-    const d = Math.min(...as.map((a) => man(a, b)));
+    const d = minOf(as.map((a) => man(a, b)));
     for (const a of as) if (man(a, b) === d) add(a, b);
   }
   return out;
@@ -1061,10 +1062,10 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
       // The band's extent: a straight run spans its endpoints, a curve its endpoints
       // plus whichever axis extremes its sweep actually reaches (closed form).
       const span = arc ? arcExtremes(arc) : [a, b];
-      const loX = Math.min(...span.map((p) => p.x)) - half;
-      const hiX = Math.max(...span.map((p) => p.x)) + half;
-      const loY = Math.min(...span.map((p) => p.y)) - half;
-      const hiY = Math.max(...span.map((p) => p.y)) + half;
+      const loX = minOf(span.map((p) => p.x)) - half;
+      const hiX = maxOf(span.map((p) => p.x)) + half;
+      const loY = minOf(span.map((p) => p.y)) - half;
+      const hiY = maxOf(span.map((p) => p.y)) + half;
       const ix0 = clamp(Math.floor((loX - minX) / cell), 0, nx - 1);
       const ix1 = clamp(Math.floor((hiX - minX) / cell), 0, nx - 1);
       const iy0 = clamp(Math.floor((loY - minY) / cell), 0, ny - 1);
@@ -1846,7 +1847,7 @@ function labelPointOrbit(poly: readonly Point[]): Point[] {
     // The inverse of a signed permutation is its transpose.
     return { at: { x: a * l.x + c * l.y + cx, y: b * l.x + d * l.y + cy }, width: distToPolygonEdge(l, ring) };
   });
-  const widest = Math.max(...found.map((f) => f.width));
+  const widest = maxOf(found.map((f) => f.width));
   const out: Point[] = [];
   const seen = new Set<string>();
   for (const f of found) {

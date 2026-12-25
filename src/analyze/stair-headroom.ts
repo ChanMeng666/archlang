@@ -65,6 +65,7 @@ import {
   SLIVER,
 } from "./carried-roof.js";
 import { charge } from "./charged-slabs.js";
+import { maxOf, minOf } from "../many.js";
 
 /** A stair that arrives on a storey. */
 export interface StairArrival {
@@ -235,7 +236,7 @@ function overlapOf(ring: readonly Point[], q: PlanBox): Point[] {
   const part = clipToConvex(ringOf({ x: q[0], y: q[1], w: q[2] - q[0], h: q[3] - q[1] }), ring, charge);
   if (part.length < 2) return [];
   const flat = q[0] === q[2] || q[1] === q[3];
-  const spread = (k: "x" | "y"): number => Math.max(...part.map((p) => p[k])) - Math.min(...part.map((p) => p[k]));
+  const spread = (k: "x" | "y"): number => maxOf(part.map((p) => p[k])) - minOf(part.map((p) => p[k]));
   return (flat ? spread("x") + spread("y") > 1e-6 : Math.abs(ringArea2(part)) / 2 > SLIVER) ? part : [];
 }
 
@@ -280,16 +281,16 @@ function sectionOf(c: CarriedRoof, k: 0 | 1, over = false, wings: JoinedRoof["fa
     const plane = planeOf(face)!;
     const [xs, ys] = [face.ring.map((p) => p.x), face.ring.map((p) => p.y)];
     const [us, vs] = k ? [ys, xs] : [xs, ys];
-    const [from, to] = [Math.min(...us), Math.max(...us)];
+    const [from, to] = [minOf(us), maxOf(us)];
     // A plane is highest across the slope at one side of the face, the same one all along it.
     const z = (u: number): number =>
-      Math.max(...[Math.min(...vs), Math.max(...vs)].map((v) => zAt(plane, k ? { x: v, y: u } : { x: u, y: v })));
+      maxOf([minOf(vs), maxOf(vs)].map((v) => zAt(plane, k ? { x: v, y: u } : { x: u, y: v })));
     every.push([from, to, z(from), z(to)]);
   }
   // Beside each dormer stands the same section again.
   const pieces = steps ? [...new Map(every.map((p) => [p.join(), p])).values()] : every;
-  const lo = Math.min(...pieces.map((p) => p[0]));
-  const hi = Math.max(...pieces.map((p) => p[1]));
+  const lo = minOf(pieces.map((p) => p[0]));
+  const hi = maxOf(pieces.map((p) => p[1]));
   // `b - len + len` can round past `b`: that near an outer end is on it.
   const at = (v: number): number => {
     const u = v < lo && v > lo - 1e-6 ? lo : v > hi && v < hi + 1e-6 ? hi : v;
@@ -429,7 +430,10 @@ export function readStairUnderRoof(
   );
   const headUnderRoof = leastOver(head);
   // A wing run in may stand higher than a mono-pitch main roof does inside its wall centrelines.
-  const highest = [...c.surfaces, ...(joined?.faces.map((f) => f.face) ?? [])].reduce((m, s) => Math.max(m, ...s.z), 0);
+  const highest = [...c.surfaces, ...(joined?.faces.map((f) => f.face) ?? [])].reduce(
+    (m, s) => Math.max(m, maxOf(s.z)),
+    0,
+  );
   const across = head[slope + 2]! - head[slope]!;
   const section = sectionOf(c, slope);
   // Each carried section has one continuous run above the floor. For a move or a turn it
@@ -530,7 +534,7 @@ export function readStairUnderRoof(
     wallBound: lo > section.lo || hi < section.hi || length(1 - square) > breadth,
     across,
     level,
-    flight: Math.min(...pieces.map((p) => leastOver(boxOf(p))), cap),
+    flight: Math.min(minOf(pieces.map((p) => leastOver(boxOf(p)))), cap),
     past,
     byStair,
     byVoid,
@@ -573,7 +577,7 @@ function factOf(
     return r.omitted === "roof-outline" ? { under_roof_omitted: r.omitted } : { under_roof: { omitted: r.omitted } };
   const past =
     r.past.length > 0
-      ? { past_line: true as const, past_mm: atMicron(Math.max(...[...r.byStair, ...r.byVoid].map((p) => p.mm))) }
+      ? { past_line: true as const, past_mm: atMicron(maxOf([...r.byStair, ...r.byVoid].map((p) => p.mm))) }
       : {};
   const [roof_level, head, flight] = [levelOf(r.roof), atMicron(r.head), atMicron(r.flight)];
   return {

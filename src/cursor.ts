@@ -258,9 +258,11 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
   },
   let: (s, out) => out.push(s.value),
   assign: (s, out) => out.push(s.value),
-  instance: (s, out) => out.push(...s.args),
+  instance: (s, out) => {
+    for (const a of s.args) out.push(a);
+  },
   place: (s, out) => {
-    out.push(...s.args);
+    for (const a of s.args) out.push(a);
     pt(out, s.at);
   },
   for: (s, out) => out.push(s.iter),

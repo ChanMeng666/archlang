@@ -142,6 +142,7 @@ import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr } from "./expr.js";
 import { openRunsOf } from "./analyze.js";
 import { voidPieces } from "./elements/void.js";
+import { maxOf, pushAll } from "./many.js";
 
 /** Intrusion (mm) past which a piece counts as colliding with a wall — mirrors lint. */
 const SLACK_MM = 30;
@@ -591,7 +592,7 @@ function computeSwingPush(
   const clr = DEFAULT_RULESET.swingClearanceMm;
   const hit = swings.filter((s) => sectorIntersectsRect(s, fr, clr));
   if (hit.length === 0 || grid <= 0) return null;
-  const maxR = Math.max(...hit.map((s) => s.radius));
+  const maxR = maxOf(hit.map((s) => s.radius));
   const bound = 2 * maxR + Math.max(fr.w, fr.h) + 4 * grid;
   let best: { shift: number; clean: boolean; dx: number; dy: number } | null = null;
   let tie = false;
@@ -1956,8 +1957,9 @@ function repairPass(
   for (const st of storeys) {
     const stairs = floors.get(st.level) ?? [];
     const seenIds = new Set<string>();
-    edits.push(
-      ...repairStorey(
+    pushAll(
+      edits,
+      repairStorey(
         st.ir,
         plan,
         st.level,
@@ -2040,7 +2042,7 @@ function repairPass(
       const errors = newErrors(trial);
       if (!errors.length) {
         accepted = candidate;
-        for (const edit of batch) changes.push(...edit.changes);
+        for (const edit of batch) pushAll(changes, edit.changes);
         return true;
       }
       for (let i = batch.length - 1; i >= 0; i--) Object.assign(batch[i]!.node, prior[i]);

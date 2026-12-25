@@ -45,6 +45,7 @@ import { cadTurnOf, weightWidth } from "../scene.js";
 import { arcPrims, arrowHead, spanSectorLoop } from "./glyph-lib.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieceCount, polarPoint, spanArc } from "../geometry/arc.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { pushAll } from "../many.js";
 
 /**
  * How far apart the two glass lines are, as a fraction of the host wall's thickness: 50 mm
@@ -386,10 +387,10 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: theme.opening },
     },
   ];
-  for (const off of [h, -h]) nodes.push(...strokes(spanArc(span, rOf(off)), theme.wallStroke));
+  for (const off of [h, -h]) pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.wallStroke));
   const g = (GLAZING_GAP * t) / 2;
   for (const off of wn.windowKind === "fixed" ? [0] : [g, -g])
-    nodes.push(...strokes(spanArc(span, rOf(off)), theme.windowPane));
+    pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.windowPane));
   if (out) {
     const side = out.x * n.x + out.y * n.y > 0 ? 1 : -1;
     const sill = withHalf(span, Math.min(Math.PI, span.half + (SILL_HORN * t) / arc.r));
@@ -400,7 +401,7 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: "none", stroke: theme.wallStroke, width: sizes.thin },
     });
   }
-  if (wn.windowKind) nodes.push(...kindMarksOnArc(wn, span, rOf, t, strokes, theme, sizes));
+  if (wn.windowKind) pushAll(nodes, kindMarksOnArc(wn, span, rOf, t, strokes, theme, sizes));
   return nodes;
 }
 
@@ -450,7 +451,7 @@ function kindMarksOnArc(
     const reach = Math.min(SLIDE_MARK_REACH * t, SLIDE_MARK_SHARE * hw);
     const head = Math.min(SLIDE_HEAD_LENGTH * t, reach / 2);
     const run = withHalf(span, Math.min(span.half, reach / r));
-    nodes.push(...strokes(spanArc(run, r), theme.windowPane, "extraThin"));
+    pushAll(nodes, strokes(spanArc(run, r), theme.windowPane, "extraThin"));
     // Each head points along the run at its tip, outward: the tangent there, signed.
     for (const [th, s] of [
       [run.th0, -1],
@@ -550,7 +551,7 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   }
   if (wn.windowKind) {
     const { at, hw: half, free } = mitre?.clear ?? { at: wn.at, hw, free: undefined };
-    nodes.push(...kindMarks(wn, at, half, free, d, n, seg.thickness, theme, sizes));
+    pushAll(nodes, kindMarks(wn, at, half, free, d, n, seg.thickness, theme, sizes));
   }
   return nodes;
 }

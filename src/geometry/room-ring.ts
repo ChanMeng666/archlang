@@ -21,6 +21,7 @@ import { type Arc, fullCircleArc } from "./arc.js";
 import { type EdgeLoop, edgeStart, loopArea, loopBBox } from "./band.js";
 import type { GridBox } from "./grid-index.js";
 import { polygonArea, rectRing } from "./polygon.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The shape fields of a room's floor (the ones `RRoom` carries). */
 export interface RoomShape {
@@ -93,10 +94,10 @@ export function roomExtent(r: RoomShape): GridBox {
   if (r.poly) {
     const pts = r.poly;
     return {
-      minX: Math.min(...pts.map((p) => p.x)),
-      minY: Math.min(...pts.map((p) => p.y)),
-      maxX: Math.max(...pts.map((p) => p.x)),
-      maxY: Math.max(...pts.map((p) => p.y)),
+      minX: minOf(pts.map((p) => p.x)),
+      minY: minOf(pts.map((p) => p.y)),
+      maxX: maxOf(pts.map((p) => p.x)),
+      maxY: maxOf(pts.map((p) => p.y)),
     };
   }
   return { minX: r.at.x, minY: r.at.y, maxX: r.at.x + r.size.w, maxY: r.at.y + r.size.h };
@@ -214,7 +215,7 @@ export function ringOfEdges(edges: EdgeLoop): Point[] {
   const out: Point[] = [];
   for (const e of edges) {
     if (e.t === "line") out.push(e.a);
-    else out.push(...ringArcPoints(e.arc));
+    else pushAll(out, ringArcPoints(e.arc));
   }
   return out;
 }
