@@ -66,6 +66,7 @@
  */
 
 import { isServiceCounter } from "./lint/clearance-measure.js";
+import { landingOutside, storedBehind } from "./lint/reach-in-closet.js";
 import { wallPhraseOf, wallRef } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
 import { parse } from "./parser.js";
@@ -113,7 +114,7 @@ import { segmentsOfWall, doorLeaves, type DoorSwing } from "./geometry.js";
 import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
 import { pointInPolygon } from "./geometry/polygon.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
-import { type BuildingContext, buildLintContext } from "./lint/context.js";
+import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
 import { isLoungeSeat, seatFrontWall, wallCutsOf } from "./lint/rules/furniture-relations.js";
 import { onStairZones, type StairZone, zoneReads } from "./lint/rules/stairs.js";
@@ -1277,6 +1278,8 @@ function hardConflictsOf(
   cased: ROpening[] = [],
   stairs: readonly StairZone[] = [],
   columns: readonly ColumnPart[] = [],
+  /** Is the footprint in the reach-in closet the door or opening leads into, where it blocks no one? */
+  stored: (c: RDoor | ROpening, r: BBox) => boolean = () => false,
 ): Map<string, HardConflict> {
   const out = new Map<string, HardConflict>();
   const rect = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
@@ -1318,10 +1321,16 @@ function hardConflictsOf(
       openingBlock(
         d,
         DEFAULT_RULESET.doorwayLandingMm,
-        furniture.filter((f) => !isServiceCounter(f.category)).map(rect),
+        furniture.filter((f) => !isServiceCounter(f.category) && !stored(d, rect(f))).map(rect),
       )?.blocked === false;
     for (const f of furniture) {
-      if (landing && !open && !(d.kind === "opening" && isServiceCounter(f.category)) && rectsOverlap(landing, rect(f)))
+      if (
+        landing &&
+        !open &&
+        !(d.kind === "opening" && isServiceCounter(f.category)) &&
+        rectsOverlap(landing, rect(f)) &&
+        !stored(d, rect(f))
+      )
         out.set(`doorway|${d.id}|${f.id}`, {
           refs: [f.id],
           would: () => `block the clear approach through ${d.kind} "${d.id}"`,
@@ -1382,7 +1391,13 @@ export function sourceConflicts(source: string, opts: AnalyzeOptions = {}, withS
     const cased = st.ir.elements.filter((e): e is ROpening => e.kind === "opening");
     const all = st.ir.elements.filter((e): e is RColumn => e.kind === "column");
     const columns = columnParts(all, st.ir.walls, [...doors, ...cased], ownAllowance()) ?? wholeColumns(all);
-    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, floors.get(st.level) ?? [], columns))
+    let ctx: LintContext | undefined;
+    const stored = (c: RDoor | ROpening, r: BBox): boolean => {
+      ctx ??= buildLintContext(st.ir, DEFAULT_RULESET, LINT_RULES);
+      return storedBehind(ctx, c, r);
+    };
+    const stairs = floors.get(st.level) ?? [];
+    for (const [k, c] of hardConflictsOf(furniture, st.ir.walls, doors, cased, stairs, columns, stored))
       conflicts.set(`${level}|${k}`, { ...c, level });
   }
   // A broken hard keep (ADR 0033, `W_KEEP_VIOLATED`) counts in the no-worse law as every
@@ -2186,9 +2201,15 @@ function repairStorey(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   // A door on a stair landing stands above the pieces on the floor, as lint reads it: none is moved for it.
   const floorDoors = doors.filter((d) => !d.on);
+  // The approach into a reach-in closet is kept on the other side of the wall alone, as lint reads it.
+  const lintCtx = buildLintContext(ir, DEFAULT_RULESET, LINT_RULES);
+  const landingOf = (c: RDoor | ROpening): BBox | null => {
+    const l = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
+    return l && landingOutside(lintCtx, c, l);
+  };
   const doorLandings = floorDoors
     .filter((d) => !isGarageDoor(d))
-    .map((d) => doorLandingRect(d, DEFAULT_RULESET.doorwayLandingMm))
+    .map(landingOf)
     .filter((l): l is BBox => l !== null);
   // A cased opening keeps the same clear approach as a door (`W_DOORWAY_BLOCKED`, PS2.11e), for
   // every piece but a service counter, which stands across one as its servery hatch. One wider
@@ -2197,13 +2218,15 @@ function repairStorey(
   const counted = ir.elements
     .filter((e): e is RFurniture => e.kind === "furniture" && !isServiceCounter(e.category))
     .map((f) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h }));
+  const countedAt = (o: ROpening): BBox[] => counted.filter((r) => !storedBehind(lintCtx, o, r));
   const openingLandings = ir.elements
     .filter((e): e is ROpening => e.kind === "opening")
     .filter(
       (o) =>
-        o.width <= DOORWAY_WIDTH_MM || openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, counted)?.blocked !== false,
+        o.width <= DOORWAY_WIDTH_MM ||
+        openingBlock(o, DEFAULT_RULESET.doorwayLandingMm, countedAt(o))?.blocked !== false,
     )
-    .map((o) => doorLandingRect(o, DEFAULT_RULESET.doorwayLandingMm))
+    .map(landingOf)
     .filter((l): l is BBox => l !== null);
   const landingsFor = (category: string): BBox[] =>
     isServiceCounter(category) ? doorLandings : [...doorLandings, ...openingLandings];

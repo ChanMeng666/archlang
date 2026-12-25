@@ -592,6 +592,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/public-surface.test.ts` — the public type surface is closed; resolvePlan from the package root keeps linked content; DIM_TICK is the drawn tick. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/pure-guard.test.ts` — `pure()` (src/pure.ts): every call is marked, takes an arrow, and the arrow has no outside effect (card RM0.7e).
 - `test/rank-fixes.test.ts` — rankFixes; cmdFix pick-one reduction (rankFixes + applyFixes); L1's pick (l1Fixes). Imports `src/index.ts`.
+- `test/reach-in-closet.test.ts` — A reach-in closet is reached into from the room its doors open off (card RM9.35, `src/lint/reach-in-closet.ts`): what it holds blocks neither its doorway (`W_DOORWAY_BLOCKED`) nor a walk (`W_PATH_TOO_NARROW`). Imports `src/index.ts`, `src/repair.ts`, `src/world.ts`, `test/helpers/repair-conflicts.ts`, `test/tables/ring-by-roof-plans.ts`.
 - `test/reachability-blind-spots.test.ts` — RM1.3a — where a person ARRIVES on a storey: a stair-reached upper storey's rooms are reachable (PS0.3), an upper storey's balcony door is no way in (PS0.3), and a balcony door is no arrival for a room a door from the... Imports `src/analyze.ts`, `src/analyze/entrance.ts`, `src/index.ts`, `src/ir.ts`, `test/helpers/corpus.ts`, `test/helpers/world.ts`.
 - `test/readme-3d.test.ts` — The 3D preview on the READMEs (public-surfaces card X7): the PS-D12 line and the limits line are carried verbatim, the page they point at is linked, every poster image is a shipped asset the manifest lists, each 3D li...
 - `test/readme-package-pictures.test.ts` — A first-screen picture on each package's page (card RM9.242). Imports `src/index.ts`.
@@ -886,7 +887,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.
 - `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/helpers/rendered-theme-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
-- `test/helpers/repair-conflicts.ts` — imports `src/analyze.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/rect.ts`, `src/geometry/swing-overlap.ts`, `src/geometry/wall-intrusion.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`.
+- `test/helpers/repair-conflicts.ts` — imports `src/analyze.ts`, `src/fixtures-catalog.ts`, `src/geometry.ts`, `src/geometry/rect.ts`, `src/geometry/swing-overlap.ts`, `src/geometry/wall-intrusion.ts`, `src/ir.ts`, `src/lint.ts`, `src/lint/clearance-measure.ts`, `src/lint/context.ts`, `src/lint/reach-in-closet.ts`, `src/lint/rules/stairs.ts`, `src/lint/storeys.ts`.
 - `test/helpers/repair-fix-corpus.ts` — imports `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/helpers/reroll-law.ts` — imports `src/world.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/world.ts`.
 - `test/helpers/roof-dormer-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/roof-dormer-plans.ts`.

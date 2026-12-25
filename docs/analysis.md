@@ -2157,6 +2157,10 @@ as a piece of exterior wall between the outermost wall ends that reach it:
 - The line is broken where open-air ground, an `outdoor` surface or a room open to the sky, reaches it or comes
   within 100 mm of it. Over a balcony cut into the roof there, no warning is dropped until exterior walls round it run
   out to the line. One set further back does not break the line, so its sides are not checked.
+- A gap in a cross wall between two rooms the walls and the roof enclose is inside the house, and is not reported.
+  Open-air ground on that wall's line keeps the warning, wherever along it the ground lies, unless one room on each
+  side covers the whole gap: then only ground on the gap itself does, so the corner terrace of an L-shaped attic
+  does not. A gap that runs on to the eaves is no such gap.
 
 So gables may be written to the line or full width, as on the storey below. A warning that stays because an
 end stops short of its nearest line gives the distance when the wall as drawn stops no more than 1000 mm inside it:
@@ -2269,7 +2273,12 @@ ruling RM-D150).
 (300 mm) past each face of the wall, for a door and for a leaf-less `opening` alike (a counter
 across an opening is a servery hatch and does not count). A `column` counts where it stands clear of
 the walls. A door on a stair landing is read against columns only, and a move it is offered keeps it on
-the landing. `W_LEAF_ACROSS_DOORWAY` reads the same
+the landing. What stands in a **reach-in closet** does not count, since it is reached from the room outside, not
+walked in to: a rectangular room whose only use is `storage`, walled on all four sides, at most
+`minPathClearWidthMm` deep between its walls (700 mm; 900 under `accessibility-advisory`), whose doors and openings
+are all in one long side and lead to one room. `W_PATH_TOO_NARROW` measures the walk to it as if it were empty, and
+`repair` leaves its contents where they are. A bed in front of its door, or a `column` in it, is read as anywhere
+else. `describe().circulation` still measures the closet with its contents. `W_LEAF_ACROSS_DOORWAY` reads the same
 zone from the same face for another door's parked leaf. `W_LEAF_TOO_WIDE` fires on a swinging leaf
 over 1219 mm: a wide doorway is a `door double`, two leaves of half its width.
 

@@ -63,6 +63,7 @@ import { widenedStair } from "../widened-stair.js";
 import { MAX_ATTRIBUTION_MEASURES } from "../work.js";
 import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
+import { walkedRound } from "../reach-in-closet.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
 import { maxOf } from "../../many.js";
@@ -157,7 +158,7 @@ function circulationOf(ctx: LintContext, from: "walk" | "nearest" = "walk"): Cir
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    walkOf(ctx).solids,
+    walkedRound(ctx, walkOf(ctx).solids),
     // The storey's own arrivals, given only where no door from the ground is (PS0.3).
     walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
@@ -495,7 +496,7 @@ function readingsWithRunsWidened(
     ctx.ir.walls,
     ctx.doors,
     ctx.openings,
-    walkOf(ctx).solids,
+    walkedRound(ctx, walkOf(ctx).solids),
     walkedFromShafts(view.access, arrivals, ctx.rooms, ctx.ir),
     ctx.rules.tolMm,
     ctx.verticals.map(widen),
@@ -764,7 +765,7 @@ function attributeBottlenecks(
       ctx.ir.walls,
       doors,
       openings,
-      walkOf(ctx).solids,
+      walkedRound(ctx, walkOf(ctx).solids),
       walkedFromShafts(access, ctx.building.arrivalShafts, ctx.rooms, ctx.ir),
       ctx.rules.tolMm,
       verticals,
