@@ -54,6 +54,7 @@ import type { WallSegment } from "./geometry.js";
 import type { RWall } from "./ir.js";
 import { fmt3, fmtMessage } from "./num-format.js";
 import { evaluateIn } from "./evaluator.js";
+import { ownStatement } from "./fix-producers.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 
@@ -137,8 +138,17 @@ export function isPlacedHeight(h: number): boolean {
  * — the `E_ROOF_*` precedent, where an `arc` edge is refused rather than approximated.
  * The fix is to DROP the clause (falling back to the inherited default), because the one
  * thing nobody can guess is what the author meant instead.
+ *
+ * `fixable` false withholds that fix: the statement draws other elements whose height is in range
+ * (`ownStatement`, `src/fix-producers.ts`).
  */
-export function heightRangeDiagnostic(subject: string, clause: string, value: number, span?: Span): Diagnostic {
+export function heightRangeDiagnostic(
+  subject: string,
+  clause: string,
+  value: number,
+  span?: Span,
+  fixable = true,
+): Diagnostic {
   // A `sill` is the ONE height measured from the floor that may sit ON it, so it gets its
   // own sentence. Telling an author that a sill "must be greater than 0" is a lie the
   // compiler itself contradicts one line later — `sill 0` is a floor-length window and is
@@ -149,7 +159,7 @@ export function heightRangeDiagnostic(subject: string, clause: string, value: nu
     code: "E_HEIGHT_RANGE",
     message: `${subject} has a \`${clause}\` of ${fmtMessage(value)} mm — ${bound} and no more than ${MAX_HEIGHT} mm (100 m)`,
     ...(span ? { span } : {}),
-    ...(span
+    ...(span && fixable
       ? {
           fixes: [
             {
@@ -274,7 +284,10 @@ export function resolveOpeningHeights(
   if (clauses.sill !== undefined) {
     const v = evaluateIn(ctx, clauses.sill);
     if (isPlacedHeight(v)) sill = v;
-    else ctx.diag(heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan));
+    else
+      ctx.diag(
+        heightRangeDiagnostic(subject, "sill", v, clauses.sillSpan ?? stmtSpan, ownStatement(ctx, [clauses.sill])),
+      );
   }
 
   let head = defaults.head;
@@ -282,7 +295,10 @@ export function resolveOpeningHeights(
   if (clauses.head !== undefined) {
     const v = evaluateIn(ctx, clauses.head);
     if (isDrawableHeight(v)) written = head = v;
-    else ctx.diag(heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan));
+    else
+      ctx.diag(
+        heightRangeDiagnostic(subject, "head", v, clauses.headSpan ?? stmtSpan, ownStatement(ctx, [clauses.head])),
+      );
   }
 
   if (sill >= head) {
@@ -294,7 +310,7 @@ export function resolveOpeningHeights(
         `${subject} has a \`sill\` of ${fmtMessage(sill)} mm at or above its \`head\` of ${fmtMessage(head)} mm — ` +
         `there is no opening between them`,
       ...(span ? { span } : {}),
-      ...(clauses.sillSpan
+      ...(clauses.sillSpan && ownStatement(ctx, [clauses.sill, clauses.head])
         ? {
             fixes: [
               {
@@ -329,7 +345,7 @@ export function resolveOpeningHeights(
         `the opening would run out through the top of the wall`,
       hints: [inheritedNote],
       ...(span ? { span } : {}),
-      ...(clauses.headSpan
+      ...(clauses.headSpan && ownStatement(ctx)
         ? {
             fixes: [
               {

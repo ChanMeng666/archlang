@@ -133,6 +133,13 @@ export interface ResolveCtx {
    * module, not into the importer (card AF1).
    */
   sameFile(file: string | undefined): boolean;
+  /**
+   * Does the statement being resolved draw more than one element: a loop's body, a component
+   * placed or called twice, a component two storeys call? A fix that writes this element's own
+   * numbers into it would write them into the others too (`ownStatement`, `src/fix-producers.ts`).
+   * Optional (append-only); absent: one element.
+   */
+  sharedStatement?(): boolean;
   /** Active `set <kind>(…)` overrides for the element being resolved (by attr
    *  name), or undefined when none are in scope. Elements apply these only to
    *  attributes the user left unspecified. */
