@@ -116,8 +116,8 @@ export interface EndAtRoof {
 export interface RingByRoof {
   /** The ends that reach a line or stop short of one, by {@link endKey}. */
   ends: ReadonlyMap<string, EndAtRoof>;
-  /** Ends strictly inside the shared edge of two indoor rooms, no open-air ground on the wall's line. Only
-   *  relevant once both are enclosed. */
+  /** Ends strictly inside the shared edge of two indoor rooms, no open-air ground on the wall's line, or
+   *  none on the gap itself where the two rooms cover it whole. Only relevant once both are enclosed. */
   interior: ReadonlySet<string>;
   /** The walls and the lines between them leave no room out. */
   closed: boolean;
@@ -217,39 +217,72 @@ function crossing({ wall, at: end, which }: ShellEnd, { axis, at, up }: FloorLin
   }
 }
 
+/** The free end that `e`'s wall, run on along its own line, comes to first: the far side of `e`'s gap. */
+function facingEnd(e: ShellEnd, axis: "x" | "y", ends: readonly ShellEnd[]): ShellEnd | undefined {
+  const o = axis === "x" ? "y" : "x";
+  const out = Math.sign(e.at[o] - e.wall.points[e.which === 0 ? 1 : 0]![o]);
+  let near: ShellEnd | undefined;
+  charge(ends.length);
+  for (const f of ends) {
+    const off = out * (f.at[o] - e.at[o]);
+    if (f.at[axis] === e.at[axis] && off > 0 && (!near || off < out * (near.at[o] - e.at[o]))) near = f;
+  }
+  return near;
+}
+
 /** A free end on a straight cross wall can face another such end inside the house.
  *  Require indoor floor on both sides of its entire cap, on the actual common edge
  *  of two rectangles, with no open-air ground on the wall's line or within {@link MEETS_ROOF_MM}
- *  of its faces: the gap could lead onto it.
+ *  of its faces: the gap could lead onto it. Ground on that line past the gap is no way out of it where one
+ *  room on each side covers the whole gap, from the end to the one it faces, and both walls' caps: only
+ *  ground on the gap counts there. A gap with no end to face runs on to the eaves, and the whole line counts.
  *  This supplies no wall and closes no room. */
-function betweenRooms({ at, wall }: ShellEnd, rooms: readonly RRoom[], air: readonly Point[][]): boolean {
+function betweenRooms(
+  e: ShellEnd,
+  { ends, rooms }: Pick<OpenShells, "ends" | "rooms">,
+  air: readonly Point[][],
+): boolean {
+  const { at, wall } = e;
   if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
   const [a, b] = wall.points;
   const axis = a!.x === b!.x ? "x" : a!.y === b!.y ? "y" : undefined;
   if (!axis) return false;
   const o = axis === "x" ? "y" : "x";
   const h = wall.thickness / 2;
-  let before = false;
-  let after = false;
-  charge(4 * rooms.length);
-  for (const r of rooms) {
-    if (r.poly || r.circle || r.edges) continue;
-    const ring = roomRing(r);
-    const lo = ring[0]!;
-    const hi = ring[2]!;
-    if (lo[o] >= at[o] - h || hi[o] <= at[o] + h) continue;
-    if (lo[axis] === at[axis] && hi[axis] > at[axis] + h) after = true;
-    if (hi[axis] === at[axis] && lo[axis] < at[axis] - h) before = true;
-  }
-  if (!before || !after) return false;
+  /** Does one room on each side, on the walls' line, cover `from..to` along it, and reach past a face `cap` off it? */
+  const covered = (from: number, to: number, cap: number): boolean => {
+    let before = false;
+    let after = false;
+    charge(4 * rooms.length);
+    for (const r of rooms) {
+      if (r.poly || r.circle || r.edges) continue;
+      const ring = roomRing(r);
+      const lo = ring[0]!;
+      const hi = ring[2]!;
+      if (lo[o] >= from || hi[o] <= to) continue;
+      if (lo[axis] === at[axis] && hi[axis] > at[axis] + cap) after = true;
+      if (hi[axis] === at[axis] && lo[axis] < at[axis] - cap) before = true;
+    }
+    return before && after;
+  };
+  /** The open-air ground over the walls' line between `from` and `to`, `cap` and the rule's 100 mm to each side. */
+  const over = (rings: readonly Point[][], from: number, to: number, cap: number): Point[][] => {
+    const [u, v] = [at[axis] - cap - MEETS_ROOF_MM, at[axis] + cap + MEETS_ROOF_MM];
+    const box: PlanBox = axis === "x" ? [u, from, v, to] : [from, u, to, v];
+    return rings.filter((ring) => {
+      charge(4 * (ring.length + 4));
+      return Math.abs(ringArea2(clipToBox(ring, ...box))) > 1;
+    });
+  };
+  if (!covered(at[o] - h, at[o] + h, h)) return false;
   // The gap runs on from this end along the wall's line, past the rooms read here.
-  const reach = h + MEETS_ROOF_MM;
-  const [from, to] = [at[axis] - reach, at[axis] + reach];
-  const line: PlanBox = axis === "x" ? [from, -Infinity, to, Infinity] : [-Infinity, from, Infinity, to];
-  return !air.some((ring) => {
-    charge(4 * (ring.length + 4));
-    return Math.abs(ringArea2(clipToBox(ring, ...line))) > 1;
-  });
+  const onLine = over(air, -Infinity, Infinity, h);
+  if (onLine.length === 0) return true;
+  const facing = facingEnd(e, axis, ends);
+  if (!facing) return false;
+  const cap = Math.max(h, facing.wall.thickness / 2);
+  const [from, to] = [Math.min(at[o], facing.at[o]) - cap, Math.max(at[o], facing.at[o]) + cap];
+  return covered(from, to, cap) && over(onLine, from, to, cap).length === 0;
 }
 
 /** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for. */
@@ -332,7 +365,7 @@ export function ringByRoof(
     if (pieces.length && open.rooms.length > 1) {
       charge(open.ends.length);
       for (const e of open.ends)
-        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open.rooms, air)) interior.add(endKey(e));
+        if (!ends.get(endKey(e))?.reaches && betweenRooms(e, open, air)) interior.add(endKey(e));
     }
     return pieces;
   });

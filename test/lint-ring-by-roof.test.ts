@@ -26,6 +26,7 @@ import { makeVirtualWorld } from "../src/world.js";
 import {
   ALSO_CLOSED,
   atticOf,
+  cornerTerrace,
   divided,
   eastGable,
   eastWall,
@@ -422,6 +423,24 @@ suite("past a budget: a coverage skip, and every warning stays", () => {
       return eastWall("(9000,1552) (9000,5448)", 9000, deck);
     };
     expect(cost(teeth(102)) - cost(teeth(2))).toBeGreaterThanOrEqual(200);
+  }, 30_000);
+
+  it("reading a gap whole, past ground on its wall's line, costs steps for each room again", () => {
+    // Each room beside the house is read once for the end's own cap and, with the terrace on the line, once more for
+    // the whole gap.
+    const plan = (n: number) =>
+      cornerTerrace({
+        air: [
+          "outdoor deck at (4500,1552) size 4500x1448",
+          ...Array.from(
+            { length: n },
+            (_, i) => `room id=x${i} at (${30000 + i * 4000},0) size 3000x3000 uses storage`,
+          ),
+        ].join("\n    "),
+      });
+    const without = (n: number) => plan(n).replace("outdoor deck at (4500,1552) size 4500x1448", "");
+    const grows = (of: (n: number) => string) => cost(of(41)) - cost(of(1));
+    expect(grows(plan)).toBeGreaterThan(grows(without));
   }, 30_000);
 
   it("the second reading's: the walls and the roof's pieces run under the caps of the first", () => {
