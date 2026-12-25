@@ -90,7 +90,7 @@ function randomCase(next: () => number, onGrid: boolean): Case {
   const grid = pick(GRIDS);
   const step = onGrid ? grid || 1 : 10;
   const len = (lo: number, hi: number) => Math.round((lo + next() * (hi - lo)) / step) * step || step;
-  const coord = () => (Math.round((next() * 8000 - 4000) / step) * step) || 0;
+  const coord = () => Math.round((next() * 8000 - 4000) / step) * step || 0;
   return {
     grid,
     dir: pick(DIRS),
@@ -210,7 +210,10 @@ ${tail}}`;
       const a = compile(s, { noCache: true });
       const b = compile(m, { noCache: true });
       expect(a.svg, s).toBe(b.svg);
-      expect(a.diagnostics.map((d) => d.code), s).toEqual(b.diagnostics.map((d) => d.code));
+      expect(
+        a.diagnostics.map((d) => d.code),
+        s,
+      ).toEqual(b.diagnostics.map((d) => d.code));
     }
   });
 });
