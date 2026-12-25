@@ -14,8 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- Playground: a diagnostic in the editor can be followed to its place in the source from the keyboard (card RM9.522). Its message, and the line:col in its Details, are now buttons. Messages, hints and fixes in the diagnostics drawer and in Checks show the language's words in the source's type instead of Markdown backticks. On a small upright phone (320×568, 360×640) the 3D view's warnings no longer cover the storeys and the view buttons, except in the editor at 320 px while a shared plan's notice and its knobs are both on screen, where they still reach under one button.
-- The hosted MCP viewer keeps the next call's id in "Use this version" after a call was refused before the tool ran, for example by a rate limit (card RM9.522).
+- Playground: a diagnostic in the editor can be followed to its place in the source from the keyboard (card RM9.522). Its message, and the line:col in its Details, are now buttons, and dragging over the words selects them instead of jumping. Messages, hints and fixes in the diagnostics drawer and in Checks show the language's words in the source's type instead of Markdown backticks. The editor's own tooltip, 3D Inspect's Checks and the brief's correction prompts do too. On a small upright phone (320×568, 360×640) the 3D view's warnings no longer cover the storeys and the view buttons: they scroll in the room there is. On phones under 600 px tall, while a shared plan's notice and its knobs are both open, there is not a line of room, and the warnings go behind the buttons.
+- The hosted MCP viewer keeps the next call's id in "Use this version" after a call was refused before the tool ran, for example by a rate limit, and a late refusal of an earlier call no longer hides the current call's result (card RM9.522).
 
 ## [1.77.0] - 2026-12-25
 

@@ -131,6 +131,6 @@ export function renderIntent(el: HTMLElement, source: string, intentText: string
       : `<p class="intent-none">Every assertion in the brief holds.</p>`) +
     (feedback.length
       ? `<p class="intent-vh">Correction prompts <span class="intent-tag">--feedback</span></p>` +
-        `<ul class="intent-list">${feedback.map((f) => `<li>${escapeHtml(f)}</li>`).join("")}</ul>`
+        `<ul class="intent-list">${feedback.map((f) => `<li>${proseHtml(f)}</li>`).join("")}</ul>`
       : "");
 }

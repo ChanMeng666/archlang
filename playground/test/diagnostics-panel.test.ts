@@ -10,6 +10,7 @@ import { ERROR_CATALOG } from "archlang/error-catalog";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { diagnosticRows, diagnosticsHtml, renderDiagnostics, UNDO_LABEL } from "../src/diagnostics-panel.js";
+import { renderIntent } from "../src/intent-panel.js";
 import { renderLint } from "../src/lint-panel.js";
 import { proseHtml, prosePlain } from "../src/prose.js";
 
@@ -33,7 +34,9 @@ describe("the diagnostics drawer, for a person", () => {
     // The first line: the message, in plain type, and nothing written for a tool.
     expect(r).toMatch(/^<div class="diagrow diag-error" data-i="0" data-offset="\d+"><div class="diag-head">/);
     const head = r.slice(0, r.indexOf("</div>") + "</div>".length);
-    expect(head).toMatch(/<div class="diag-head"><button class="diag-msg" type="button">[^<]+<\/button><\/div>$/);
+    expect(head).toMatch(
+      /<div class="diag-head"><button class="diag-msg" type="button" aria-expanded="false">[^<]+<\/button><\/div>$/,
+    );
     // The code, the line:col and the remedy: in Details, which opens closed.
     const fold = r.slice(r.indexOf("<details"));
     expect(fold).toMatch(/^<details class="diag-more"><summary>Details<\/summary>/);
@@ -103,6 +106,17 @@ describe("the language's words in backticks (card RM9.522)", () => {
     expect(el.innerHTML).not.toContain("`");
     expect(el.querySelector(".hint")!.innerHTML).toBe('Add <span class="lang-word">uses bath</span>.');
     expect(el.querySelector(".diag-apply")!.getAttribute("title")).toBe("add uses bath");
+  });
+});
+
+describe("the brief's correction prompts (card RM9.522)", () => {
+  it("name the language's words in the source's type, with no backtick", () => {
+    const el = new JSDOM("<div></div>").window.document.querySelector("div")!;
+    const source = 'plan "P" {\n  room id=a at (0,0) size 3000x3000 label "Living"\n}\n';
+    renderIntent(el, source, JSON.stringify({ roomsInclude: [{ concept: "bath" }] }));
+    expect(el.querySelector(".intent-list .lang-word")).not.toBeNull();
+    expect(el.textContent).toContain("room whose label, uses");
+    expect(el.textContent).not.toContain("`");
   });
 });
 

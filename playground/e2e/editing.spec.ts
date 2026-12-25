@@ -125,8 +125,10 @@ test.describe("editing", () => {
     await expect(row.locator(".diag-undo")).toBeFocused();
     await page.keyboard.press("Shift+Tab");
     await expect(message).toBeFocused();
+    await expect(message).toHaveAttribute("aria-expanded", "false");
     await page.keyboard.press("Enter");
     await expect(row.locator(".diag-more")).toHaveAttribute("open", "");
+    await expect(message).toHaveAttribute("aria-expanded", "true");
     await expect(editor).toBeFocused();
     await typed();
 
@@ -145,6 +147,35 @@ test.describe("editing", () => {
     await expect(page.locator('.mview[data-mview="code"]')).toHaveAttribute("aria-pressed", "true");
     await expect(editor).toBeFocused();
     await typed();
+  });
+
+  test("the editor's tooltip sets backticked words in the source's type", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(
+      page,
+      'plan "P" {\n  wall w thickness 100 { (0,0) (4000,0) }\n  opening on w at 500 widthh 900\n}\n',
+    );
+    await page.locator(".cm-lintRange").last().hover();
+    const tip = page.locator(".cm-diagnosticText", { hasText: "This opening has no" });
+    await expect(tip.locator(".lang-word")).toHaveText("width <mm>");
+    await expect(tip).not.toContainText("`");
+  });
+
+  test("a diagnostic's words can be selected with the mouse: the drag does not jump", async ({ page }) => {
+    await gotoEdit(page);
+    await setEditorSource(page, ARC_RADIUS_ERROR_PLAN);
+    const message = page.locator("#errors .diag-msg").first();
+    const box = (await message.boundingBox())!;
+    await page.mouse.move(box.x + 1, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 120, box.y + 8, { steps: 5 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => String(getSelection()))).toContain("Wall");
+    await expect(message).toHaveAttribute("aria-expanded", "false");
+    // A plain press still opens the row and goes to the source.
+    await message.click();
+    await expect(message).toHaveAttribute("aria-expanded", "true");
+    await expect(page.locator(".cm-content")).toBeFocused();
   });
 
   test("a compile that throws replaces the old rows with the ways back, and the next one clears them", async ({

@@ -494,7 +494,9 @@ test.describe("phone layout", () => {
   // mode. 740x360 is a phone on its side (card RM8.10b): one row holds the chip, the warnings and the
   // group, whose own foot the group must clear too. At 667x375 three storeys leave the warnings their
   // least width, and the chip scrolls sideways. 320x568 and 360x640 are short upright phones (card
-  // RM9.522): the lede and the caption's sentence make the room, and the warnings scroll in it.
+  // RM9.522): the caption's sentence takes a thin line and the warnings scroll in what is left. The
+  // page's lede (PG-D6) and that sentence (PG-D4) stay on screen in view mode at every size here, and in
+  // edit mode the tools stay clear of the storey chip whose row they share.
   for (const [width, height, plan, storeys] of [
     [320, 568, JOINT_PLAN, 1],
     [320, 568, JOINT_ON_THREE, 3],
@@ -533,7 +535,8 @@ test.describe("phone layout", () => {
           expect(overlaps(n!, top!), `the warnings overlap the top group (${where})`).toBe(false);
           if (storeys > 1) expect(chip, `the storeys (${where})`).toBeTruthy();
           if (chip) expect(overlaps(n!, chip), `the warnings overlap the storeys (${where})`).toBe(false);
-          expect(n!.height, `two lines to read (${where})`).toBeGreaterThanOrEqual(41);
+          if (chip) expect(overlaps(top!, chip), `the top group overlaps the storeys (${where})`).toBe(false);
+          expect(n!.height, `a line to read (${where})`).toBeGreaterThanOrEqual(27);
           expect(overlaps(top!, foot!), `the top group overlaps the foot (${where})`).toBe(false);
           expect(n!.y, `inside the stage, top (${where})`).toBeGreaterThanOrEqual(stage!.y);
           expect(n!.x, `inside the stage, left (${where})`).toBeGreaterThanOrEqual(stage!.x);
@@ -543,6 +546,11 @@ test.describe("phone layout", () => {
           expect(n!.width, `wide enough to read (${where})`).toBeGreaterThanOrEqual(159);
           expect(n!.height, `at most 40% of the stage (${where})`).toBeLessThanOrEqual(stage!.height * 0.4 + 1);
         }).toPass({ timeout: 10_000 });
+        await expect(page.locator("#preview3d .p3d-lead strong")).toBeVisible();
+        if (mode === "view") {
+          await expect(page.locator("#lede")).toBeVisible();
+          await expect(page.locator("#lede")).toBeInViewport({ ratio: 1 });
+        }
       }
     });
   }

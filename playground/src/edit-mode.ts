@@ -383,8 +383,8 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     if (!intentOutput.innerHTML) runIntent();
   });
 
-  // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and reveal the
-  // catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
+  // Diagnostics drill-down — click a row (or press Enter on its message) to jump to its source span and
+  // reveal the catalogued cause/fix/example. "Apply fix" runs the diagnostic's machine-applicable
   // fix through the same `applyFixes` the `arch fix` CLI uses, so the playground and the
   // command line make the identical edit.
   errorsEl.addEventListener("click", (e) => {
@@ -432,6 +432,9 @@ export function mountEditMode(ctx: EditCtx): EditMode {
 
     const row = target?.closest<HTMLElement>(".diagrow");
     if (!row) return;
+    // The end of a drag that selected the row's words is no press: a jump would drop the selection.
+    const picked = getSelection();
+    if (e.detail > 0 && picked?.type === "Range" && row.contains(picked.anchorNode)) return;
     // The row's Details: its summary opens and closes it by itself; a click elsewhere on the row
     // outside it (the message) opens or closes it too (`.open` follows, the `toggle` listener below).
     if (target?.closest(".diag-more > summary")) return;
@@ -448,8 +451,10 @@ export function mountEditMode(ctx: EditCtx): EditMode {
     "toggle",
     (e) => {
       const more = e.target as Element;
-      if (more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))
-        more.closest(".diagrow")?.classList.toggle("open", more.open);
+      if (!(more instanceof HTMLDetailsElement && more.classList.contains("diag-more"))) return;
+      const row = more.closest(".diagrow");
+      row?.classList.toggle("open", more.open);
+      row?.querySelector(".diag-msg")?.setAttribute("aria-expanded", String(more.open));
     },
     true,
   );

@@ -125,7 +125,7 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
         `</details>`;
       return (
         `<div class="diagrow diag-${d.severity}${open ? " open" : ""}" data-i="${i}"${offset != null ? ` data-offset="${offset}"` : ""}>` +
-        `<div class="diag-head"><button class="diag-msg" type="button">${proseHtml(d.message)}</button></div>` +
+        `<div class="diag-head"><button class="diag-msg" type="button" aria-expanded="${open}">${proseHtml(d.message)}</button></div>` +
         `${next}${actions}${details}</div>`
       );
     })
