@@ -598,9 +598,11 @@ function joined(ctx: LintContext, between: readonly string[]): string {
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]!}`;
 }
 
-/** The rooms each opening joins where it stands ({@link servesSame}), read off every room once per opening
- *  and not once per move checked: an opening of a crowd is hinted at for every pair it is in (card RM9.521). */
-const servesNow = new WeakMap<LintContext, Map<Hosted, string>>();
+type Joined = ReturnType<typeof connectorConnection>;
+/** What each opening joins where it stands and where a move would put it ({@link servesSame}), read off every
+ *  room once per opening and place: an opening of a crowd is hinted at for every pair it is in, and most of
+ *  those hints name one place (card RM9.521). */
+const joins = new WeakMap<LintContext, Map<Hosted, Map<string, Joined>>>();
 
 /**
  * Does each moved leaf still serve exactly the rooms it serves now, with each side of it in
@@ -609,15 +611,24 @@ const servesNow = new WeakMap<LintContext, Map<Hosted, string>>();
  */
 export function servesSame(ctx: LintContext): MoveCheck {
   const key = (b: readonly string[]): string => [...b].sort().join("|");
-  const now = servesNow.get(ctx) ?? new Map<Hosted, string>();
-  servesNow.set(ctx, now);
+  const read = joins.get(ctx) ?? new Map<Hosted, Map<string, Joined>>();
+  joins.set(ctx, read);
+  const joinsAt = (el: Hosted, at: Hosted["at"]): Joined => {
+    const byPlace = read.get(el) ?? new Map<string, Joined>();
+    read.set(el, byPlace);
+    const place = `${at.x},${at.y}`;
+    let r = byPlace.get(place);
+    if (r === undefined) {
+      r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      byPlace.set(place, r);
+    }
+    return r;
+  };
   return (moved) => {
     let first: readonly string[] | null = null;
     for (const { el, at } of moved) {
-      let before = now.get(el);
-      if (before === undefined)
-        now.set(el, (before = key(connectorConnection(el, ctx.roomRects, ctx.rules.tolMm).between)));
-      const r = connectorConnection({ ...el, at }, ctx.roomRects, ctx.rules.tolMm);
+      const before = key(joinsAt(el, el.at).between);
+      const r = joinsAt(el, at);
       if (r.ambiguous || r.straddles !== undefined || key(r.between) !== before) return null;
       first ??= r.between;
     }
@@ -1085,7 +1096,10 @@ export const openingOverlap: LintRule = {
     const names = new Map<OnRun, string>();
     const nameOf = (o: OnRun): string => {
       let name = names.get(o);
-      if (name === undefined) names.set(o, (name = openingName(ctx, o.el)));
+      if (name === undefined) {
+        name = openingName(ctx, o.el);
+        names.set(o, name);
+      }
       return name;
     };
     for (const [j, i] of overlapCandidates(ctx, all, min)) {

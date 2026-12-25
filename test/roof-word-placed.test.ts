@@ -78,7 +78,9 @@ describe("W_ROOF_WORD_PLACED", () => {
   it("reports a call written once, once, whatever runs it: a loop or a component placed twice", () => {
     expect(raised(plan(`for i in 0..3 { ${ROOF} eaves (1000 + i) }`))).toHaveLength(1);
     const wing = `${COMPONENTS}\n  component wing() { room at (0,0) size 6000x4000\n    ${ROOF} eaves (1000) }`;
-    expect(raised(plan("place wing() as a at (0,9000)\n    place wing() as b at (9000,9000) mirror x", wing))).toHaveLength(1);
+    expect(
+      raised(plan("place wing() as a at (0,9000)\n    place wing() as b at (9000,9000) mirror x", wing)),
+    ).toHaveLength(1);
   });
 
   it("reads an imported component of that name, and leaves an unknown one to E_UNKNOWN_COMPONENT", () => {

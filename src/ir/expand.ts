@@ -10,7 +10,16 @@
  * a {@link Scope} copies when it flattens, each charged before the work it pays for.
  */
 
-import type { AstElement, ComponentDef, ElementKind, InstanceNode, PlaceNode, RoomNode, Statement, StripNode } from "../ast.js";
+import type {
+  AstElement,
+  ComponentDef,
+  ElementKind,
+  InstanceNode,
+  PlaceNode,
+  RoomNode,
+  Statement,
+  StripNode,
+} from "../ast.js";
 import { moduleBindings } from "../import.js";
 import { beforeRoomsReader } from "../room-datums.js";
 import { clauseWordCallHint } from "../clause-order.js";

@@ -45,10 +45,10 @@
  * the 2,000 overlapping walls of `test/rectilinear-sides.test.ts` at 10,128,967, under the cap too) and
  * 295,996 tag tests (900 windows on a 6 m wall, `test/sheet-annotations.test.ts`) and 337,396 units of the
  * split (the same 300 off-wall openings; the static plans written in the test files are read too). The
- * room-label relocation's largest storey counted 14,700,184 reads when its cap was set, and 14,561,282
- * since the grid's columns are charged and a label's own place is read once (card RM9.183) (a living room 1.2 km long with 200
- * bedrooms under it, `comb(200)` in `test/drawing-meter.test.ts`) and its largest whole plan, the
- * 24-storey tower, 74,211,188, now 73,088,840; left out, as hostile plans built to stop that cap, the crowds of small
+ * room-label relocation's largest storey, a living room 1.2 km long with 200 bedrooms under it (`comb(200)`
+ * in `test/drawing-meter.test.ts`), counted 14,700,184 reads when its cap was set and counts 14,561,282 since
+ * the grid's columns are charged and a label's own place is read once (card RM9.183); its largest whole plan,
+ * the 24-storey tower, 74,211,188 and 73,088,840. Left out, as hostile plans built to stop that cap, the crowds of small
  * rooms with long labels the same file builds (`crowd(40, 50)` and its stores, the card's input, at
  * about 470,000,000; `crowd(30, 40)` and its stores at 172,311,590). What
  * `test/drawing-meter.test.ts` re-reads to pin the margins is narrower: the corpus `.arch` files, the
