@@ -36,7 +36,8 @@ places were verified and nothing about which is better.
 ## Two steps
 
 **The grid proposes.** The sheet is rendered small, one pixel per cell, and a cell counts as taken
-when it is visibly not blank paper. Blank rectangles at least as large as the legend, plus the
+when it is visibly not blank paper. Blank is the sheet's own ground colour, read from the file, so
+a themed or dark sheet is searched like a white one. Blank rectangles at least as large as the legend, plus the
 clear margin and one cell on every side, are collected in reading order. Each is widened and then
 deepened as far as it stays blank. The trim and the host's keep-out areas are marked on the grid
 first. The grid decides nothing: a hairline can cover two percent of a cell and leave it reading
@@ -48,18 +49,23 @@ A proposal is offered only when nothing reaches into it, in this order:
 | Reason | What is checked |
 | --- | --- |
 | `trim` | The rectangle against the paper edge less the trim the host gives |
-| `frame` | A stroked outline spanning most of the sheet: its line, and all paper outside it |
+| `frame` | A stroked outline spanning most of the sheet: its line, and all paper outside it. With a double frame, inside every line |
 | `keep-out` | Areas the host reserves, in paper millimetres |
-| `title block` | The whole outline of the title block, blank rows included |
-| `existing legend` | The whole outline around a `LEGEND` heading |
-| `text` | The inked box of each text, measured with the font files the repository bundles, after any rotation |
-| `pen` | Each stroked edge by its real line, widened by half its pen. Arcs are traced, and widened by the little they stray from their straight pieces |
+| `title block` | The whole outline of the title block, blank rows included. It is known by its drawing: the sheet furniture that opens with an unfilled outline |
+| `existing legend` | The whole outline around a heading that reads `LEGEND` |
+| `text` | The inked box of each text after any rotation, measured in the bundled Roboto and widened to the core's width for the wider of Roboto and bold Helvetica |
+| `pen` | Each stroked edge by its real line, widened by half its pen. Arcs are traced, and widened by the little they stray from their straight pieces. A mitred corner reaches further, by half the pen over the sine of half its angle, up to the miter limit |
 | `fill` | The inside of every filled shape, however pale |
 
 A rectangle beside a diagonal line is free even though it lies inside the line's bounding box.
 A filled shape's holes are treated as filled, a dashed line as solid and a masked hatch as
 unmasked, so each of those can only refuse more. The clear margin the host asks for is added to
 every check.
+
+A legend whose heading is not the English word `LEGEND` is not recognised as a legend. Its lines,
+fills and texts still refuse a rectangle like any other ink, but blank paper inside its outline is
+not reserved. The same holds for a title block drawn some other way. The answer cannot tell you
+that a sheet has no legend, only that none was recognised.
 
 When the whole blank area is refused, the legend's own size in that area's first corner is
 checked once more. If that fails too, the proposal is listed under `refused` with every reason
@@ -83,17 +89,30 @@ Coordinates are paper millimetres from the sheet's top-left corner. A candidate'
 - **A referenced file is missing**: an `<image>` or `<use>` points outside the file. What it
   would draw, and where, is unknown.
 - **A text has no measurable extent**: no bundled font has its glyphs.
-- **A shape cannot be traced**: a transform or path command the compiler does not write.
-- **Budget exhausted**: the work is counted, never timed. Reading stops at the shape limit. The defaults allow 1,000,000 grid
-  cells, 50,000 shapes, 32 proposals and 4,000,000 shape checks. An A3 sheet at 2 cells per
-  millimetre is 498,960 cells. An A0 sheet at that grid is refused before anything is rendered.
+- **A shape cannot be traced**: a transform or path command the compiler does not write. Lists of
+  `translate`, `rotate` and uniform `scale` are read, which covers the swatches of a legend.
+- **The file is damaged**: a tag is cut off, a group never closes, or the drawing ends early.
+- **The question is not whole**: a keep-out area without a positive width and height, a legend
+  size that is not positive, or a grid other than 1 or 2 cells per millimetre.
+- **The ground colour is not a plain colour**, so blank paper cannot be told from ink.
+- **Budget exhausted**: the work is counted, never timed. The defaults allow 1,000,000 grid
+  cells, 50,000 shapes, 2,000 texts, 32 blank areas and 4,000,000 shape checks. Each text is
+  measured by a small render of its own, which is why texts have their own count. An A3 sheet at
+  2 cells per millimetre is 498,960 cells. An A0 sheet at that grid is refused on its paper size
+  alone, before the rest of the file is read. Reading stops at the shape or text limit. When the
+  sheet has more blank areas than the budget, nothing is offered, because the sheet was not
+  searched to its end.
+
+An empty `candidates` list under `checked` therefore means the whole sheet was searched and no
+place survived.
 
 ## Limits
 
 - The reader accepts only the default plan view the compiler writes. It is not a general SVG
   reader.
-- Text extents come from the bundled Roboto and CJK files. A viewer that substitutes another
-  font inks a slightly different box. The clear margin is the host's allowance for that.
+- Text extents come from the bundled Roboto and CJK files, widened as the table says. A viewer
+  that substitutes a face wider than bold Helvetica inks a larger box. The clear margin is the
+  host's allowance for that, and its default is zero.
 - A verified rectangle is clear of what is drawn. Whether a legend there reads well is for a
   person to judge.
 - This is an example for a host to copy and change. It adds no placement API, no language form

@@ -5,7 +5,7 @@
  * Nothing is drawn, moved or scored: the answer is a list of rectangles in paper millimetres.
  */
 import { Resvg } from "@resvg/resvg-js";
-import { type Fonts, type Page, type Point, type Role, readPage, type Shape } from "./page.js";
+import { type Fonts, type Page, type Point, type Role, readPage, readPaper, type Shape } from "./page.js";
 
 /** A rectangle on paper, millimetres from the sheet's top-left corner. */
 export interface Rect {
@@ -28,7 +28,7 @@ export interface Ask {
   /** Counted work allowed. Lower them to see the refusal; the defaults cover an A1 sheet at 1 cell per mm. */
   budget?: Partial<typeof BUDGET>;
 }
-export const BUDGET = { cells: 1_000_000, shapes: 50_000, proposals: 32, checks: 4_000_000 };
+export const BUDGET = { cells: 1_000_000, shapes: 50_000, texts: 2_000, proposals: 32, checks: 4_000_000 };
 
 export type Why = Role | "trim" | "keep-out";
 export interface Refusal {
@@ -112,17 +112,27 @@ export interface Screen {
   /** 1 where the render shows something other than blank paper. */
   taken: Uint8Array;
 }
-/** Render the sheet small and mark the cells that are visibly not blank. A screen, never a verdict. */
+/**
+ * Render the sheet small and mark the cells that are visibly not blank. A screen, never a verdict.
+ * Blank is the sheet's own ground colour, whatever the theme painted it.
+ */
 export function screen(svg: string, page: Page, cellsPerMm: number, fonts: Fonts): Screen {
   const width = Math.round(page.paper.width * cellsPerMm);
   const height = Math.round(page.paper.height * cellsPerMm);
   const font = (fonts(page.characters) ?? fonts("0"))!.font;
-  const pixels = new Resvg(svg, { fitTo: { mode: "width", value: width }, background: "#ffffff", font }).render()
-    .pixels;
+  const [r, g, b] = page.ground;
+  const background = `rgb(${r},${g},${b})`;
+  const pixels = new Resvg(svg, { fitTo: { mode: "width", value: width }, background, font }).render().pixels;
+  if (pixels.length !== 4 * width * height) throw new Error("the render is not the size of the grid");
   const taken = new Uint8Array(width * height);
-  // Under 8 of 255 from white on every channel reads as blank paper.
+  // Under 8 of 255 from the ground on every channel reads as blank paper.
   for (let k = 0; k < taken.length; k++) {
-    if (Math.min(pixels[4 * k]!, pixels[4 * k + 1]!, pixels[4 * k + 2]!) <= 247) taken[k] = 1;
+    const off = Math.max(
+      Math.abs(pixels[4 * k]! - r),
+      Math.abs(pixels[4 * k + 1]! - g),
+      Math.abs(pixels[4 * k + 2]! - b),
+    );
+    if (off >= 8) taken[k] = 1;
   }
   return { width, height, taken };
 }
@@ -197,19 +207,21 @@ export function inTheWay(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keep
     hit.set("keep-out", null);
   }
   for (const s of shapes) if (!hit.has(s.role) && reaches(s, model)) hit.set(s.role, s.line);
-  // Past the frame line is off the drawing, even where the paper is blank.
-  const frame = shapes.flatMap((s) => (s.role === "frame" && s.kind === "edge" ? [s] : []));
-  if (
-    frame.length &&
-    !hit.has("frame") &&
-    !corners(model).every((p) =>
-      inside(
-        p,
-        frame.map((s) => s.a),
-      ),
-    )
-  ) {
-    hit.set("frame", frame[0]!.line);
+  // Past a frame line is off the drawing, even where the paper is blank. With a double frame the
+  // drawing is inside every line, so each outline is asked on its own.
+  if (!hit.has("frame")) {
+    const frames = new Map<number, { ring: Point[]; line: number }>();
+    for (const s of shapes) {
+      if (s.role !== "frame" || s.kind !== "edge") continue;
+      const frame = frames.get(s.element) ?? { ring: [], line: s.line };
+      frame.ring.push(s.a);
+      frames.set(s.element, frame);
+    }
+    for (const { ring, line } of frames.values()) {
+      if (corners(model).every((p) => inside(p, ring))) continue;
+      hit.set("frame", line);
+      break;
+    }
   }
   return ORDER.filter((why) => hit.has(why)).map((why) => ({ why, line: hit.get(why) ?? null }));
 }
@@ -217,23 +229,45 @@ export function inTheWay(page: Page, ask: Pick<Ask, "trimMm" | "clearMm" | "keep
 export function place(svg: string, ask: Ask, fonts: Fonts): Answer {
   const budget = { ...BUDGET, ...ask.budget };
   const no = (reason: string): Answer => ({ result: "not verified", reason });
-  const page = readPage(svg, fonts, budget.shapes);
+  const { legend, cellsPerMm, trimMm = 0, clearMm = 0, keepOut = [] } = ask;
+  // A question that is not whole is not answered in part: a keep-out area without a height would
+  // otherwise be quietly dropped and its paper offered.
+  const positive = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v > 0;
+  const zeroUp = (v: unknown) => typeof v === "number" && Number.isFinite(v) && v >= 0;
+  if (!positive(legend?.width) || !positive(legend?.height)) return no("the legend needs a positive width and height");
+  if (cellsPerMm !== 1 && cellsPerMm !== 2) return no("the grid is 1 or 2 cells per millimetre");
+  if (!zeroUp(trimMm) || !zeroUp(clearMm)) return no("the trim and the clear margin are numbers, zero or more");
+  if (!Array.isArray(keepOut)) return no("the keep-out areas are a list");
+  for (const [k, area] of keepOut.entries()) {
+    if (!area || !zeroUp(area.x) || !zeroUp(area.y) || !positive(area.width) || !positive(area.height)) {
+      return no(`keep-out area ${k + 1} needs x, y and a positive width and height`);
+    }
+  }
+  for (const [name, count] of Object.entries(budget)) if (!zeroUp(count)) return no(`the ${name} budget is a count`);
+
+  // The grid is refused on the paper size alone, before the file is read or anything is rendered.
+  const sheet = readPaper(svg);
+  if ("reason" in sheet) return no(sheet.reason);
+  const { paper } = sheet;
+  const cells: [number, number] = [Math.round(paper.width * cellsPerMm), Math.round(paper.height * cellsPerMm)];
+  if (cells[0] * cells[1] > budget.cells)
+    return no(`budget exhausted: ${cells[0] * cells[1]} cells, ${budget.cells} allowed`);
+  const page = readPage(svg, fonts, budget);
   if ("reason" in page) return no(page.reason);
   if (page.unreadable.length) {
     const [first] = page.unreadable;
     return no(`line ${first!.line}: ${first!.why}`);
   }
-  const { paper, shapes } = page;
-  const { legend, cellsPerMm, trimMm = 0, clearMm = 0, keepOut = [] } = ask;
-  if (!(legend.width > 0 && legend.height > 0 && trimMm >= 0 && clearMm >= 0))
-    return no("the legend size, trim and clearance must be positive");
-  const cells: [number, number] = [Math.round(paper.width * cellsPerMm), Math.round(paper.height * cellsPerMm)];
-  if (cells[0] * cells[1] > budget.cells)
-    return no(`budget exhausted: ${cells[0] * cells[1]} cells, ${budget.cells} allowed`);
+  const { shapes } = page;
 
   // One blank cell is given up on every side, so a rectangle never leans on a half-covered cell.
   const need = (mm: number) => Math.ceil((mm + 2 * clearMm) * cellsPerMm) + 2;
-  const grid = screen(svg, page, cellsPerMm, fonts);
+  let grid: Screen;
+  try {
+    grid = screen(svg, page, cellsPerMm, fonts);
+  } catch (error) {
+    return no(`the renderer could not draw the file: ${error instanceof Error ? error.message : String(error)}`);
+  }
   // What the host already knows is off limits needs no proposal. The check below still tests both.
   const block = (r: Rect) => {
     const x1 = Math.max(0, Math.floor(r.x * cellsPerMm));
@@ -251,7 +285,11 @@ export function place(svg: string, ask: Ask, fonts: Fonts): Answer {
   block({ x: 0, y: paper.height - trimMm, width: paper.width, height: trimMm });
   block({ x: 0, y: 0, width: trimMm, height: paper.height });
   block({ x: paper.width - trimMm, y: 0, width: trimMm, height: paper.height });
-  const proposals = propose(grid, need(legend.width), need(legend.height), budget.proposals);
+  // One more than the budget is asked for, to know whether the sheet was searched to its end.
+  const proposals = propose(grid, need(legend.width), need(legend.height), budget.proposals + 1);
+  if (proposals.length > budget.proposals) {
+    return no(`budget exhausted: more than ${budget.proposals} blank areas to check`);
+  }
 
   let checks = 0;
   function refusals(r: Rect) {
