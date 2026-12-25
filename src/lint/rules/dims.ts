@@ -236,18 +236,32 @@ export const dimOverlap: LintRule = {
       return sign === null ? null : band({ ...b.dm, offset: sign * offset }, dimFont);
     };
     const bandOf = new Map(bands.map((b) => [b.dm, b]));
-    // A statement's bands as each offset would leave them, built once however many placements report it.
-    const moved = new Map<string, Map<Band, Band | null>>();
-    const movedTo = (key: string, offset: number): Map<Band, Band | null> => {
-      const k = `${key}|${offset}`;
-      let m = moved.get(k);
-      if (!m) {
-        m = new Map(bands.filter((b) => b.key === key).map((b) => [b, bumped(b, offset)]));
-        moved.set(k, m);
+    // The one offset every report of a statement asks for, `null` where they differ. Those fixes are not
+    // the same, so `reconcileSharedFixes` drops them unread: a statement is moved to one offset at most.
+    const asked = new Map<string, number | null>();
+    for (const { later, offset } of bumps)
+      asked.set(
+        later.key,
+        (asked.get(later.key) ?? offset) === offset && asked.get(later.key) !== null ? offset : null,
+      );
+    // A statement's bands as that offset would leave them, with how far each goes, and every other
+    // statement's: built once however many placements report it.
+    const reads = new Map<string, { siblings: Moved[]; others: Band[] }>();
+    const readOf = (key: string, offset: number): { siblings: Moved[]; others: Band[] } => {
+      let r = reads.get(key);
+      if (!r) {
+        r = { siblings: [], others: [] };
+        for (const was of bands) {
+          const now = was.key === key ? bumped(was, offset) : null;
+          if (now) r.siblings.push({ was, now, dx: now.mid.x - was.mid.x, dy: now.mid.y - was.mid.y });
+          else if (was.key !== key) r.others.push(was);
+        }
+        reads.set(key, r);
       }
-      return m;
+      return r;
     };
     for (const { d, later, offset } of bumps) {
+      if (asked.get(later.key) === null) continue;
       const drawn = drawnBy.get(later.report)!;
       if (drawn.length === 1 && later.dm._instance === undefined && (ctx.building.storeyCount ?? 1) <= 1) continue;
       const needs = (dm: RDim): boolean => {
@@ -259,13 +273,17 @@ export const dimOverlap: LintRule = {
         unfitForAll.set(d, "they do not all need the same edit");
         continue;
       }
-      const siblings = movedTo(later.key, offset);
+      const { siblings, others } = readOf(later.key, offset);
       const clears = (dm: RDim): boolean => {
-        const was = bandOf.get(dm)!;
-        const now = siblings.get(was)!;
-        if (bands.some((b) => b.key !== now.key && meet(now, b))) return false;
-        for (const [b, then] of siblings) if (b !== was && then && meet(now, then) && !meet(was, b)) return false;
-        return true;
+        const own = siblings.find((m) => m.was.dm === dm)!;
+        if (others.some((b) => meet(own.now, b))) return false;
+        // Two that go the same way as far stand to each other as they did.
+        return siblings.every(
+          (m) =>
+            (Math.abs(m.dx - own.dx) < FLOAT_EPS_MM && Math.abs(m.dy - own.dy) < FLOAT_EPS_MM) ||
+            !meet(own.now, m.now) ||
+            meet(own.was, m.was),
+        );
       };
       if (!drawn.every(clears)) unfitForAll.set(d, "that edit would draw one of them over another dimension");
     }
@@ -486,6 +504,17 @@ const pointWords = (p: Point): string => `(${fmt2(p.x)}, ${fmt2(p.y)})`;
  *  collapses to a zero-length placeholder). */
 function hasDrawnBand(dm: RDim): boolean {
   return !!dm.span && dm.offset !== 0 && length(sub(dm.to, dm.from)) > 0;
+}
+
+/** Float noise on how far a dimension moves, mm. */
+const FLOAT_EPS_MM = 1e-6;
+
+/** A band before and after the bump, and how far its line goes. */
+interface Moved {
+  was: Band;
+  now: Band;
+  dx: number;
+  dy: number;
 }
 
 /** One dim's drawn band: the frame of its measured segment, the midpoint of the drawn

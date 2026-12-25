@@ -334,7 +334,7 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
         ? `a fix could be derived for only ${withFix} of them`
         : agree
           ? unfit!
-          : "they need different edits";
+          : "they are not offered the same fix";
     const names = someOf(s.ids.map(({ id, level }) => (s.levels.size > 1 ? `${id} on level ${level}` : id)));
     const hint = placed
       ? `This statement is shared by ${s.placements.size} placed instances (${names}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`

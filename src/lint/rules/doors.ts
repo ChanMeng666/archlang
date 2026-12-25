@@ -97,6 +97,16 @@ export const swingObstructed: LintRule = {
       !sameStanding(a.d, b.d) && swingsCollide(a.s, b.s, clr);
     if (swings.some((a) => a.d.on && swings.some((b) => apart(a, b)))) ctx.skip("landing-door");
     const min = passableDoorWidthMm(rules);
+    const flips = new Map<RDoor, DoorSwing | null>();
+    /** {@link otherJamb}, worked out once a door. */
+    const flippedSwing = (d: RDoor): DoorSwing | null => {
+      let s = flips.get(d);
+      if (s === undefined) {
+        s = otherJamb(d);
+        flips.set(d, s);
+      }
+      return s;
+    };
     const warned = new Set<RDoor>();
     const standing = leafColumns(ctx);
     const extra = pairAllowance(ctx.building.planSteps);
@@ -199,7 +209,12 @@ export const swingObstructed: LintRule = {
        *  shared, and a double door it would form with a third door at one exact width is a
        *  coincidence the bisection must not land on. A flip rewrites the statement, so another door
        *  the same statement draws is read as flipped too (`together`, RM9.538). */
-      const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
+      const shared = swings.some((o) => o.d !== d && sameStatement(o.d, d));
+      const offColumns = standing.clears(
+        d.at,
+        2 * d.width,
+        (shared ? 3 : 2) + Math.ceil(Math.log2(Math.max(2, d.width))),
+      );
       const clearOf =
         (collide: typeof swingsCollide, together = false) =>
         (sw: DoorSwing | null): boolean =>
@@ -208,19 +223,16 @@ export const swingObstructed: LintRule = {
           offColumns(sw) &&
           swings.every((o) => {
             if (o.d === d || !sameStanding(d, o.d)) return true;
-            const s = together && sameStatement(o.d, d) ? otherJamb(o.d) : o.s;
+            const s = together && sameStatement(o.d, d) ? flippedSwing(o.d) : o.s;
             return s === null || !collide(sw, s, clr);
           });
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on, and its
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
       const flipped = d.hinge === "left" ? "right" : "left";
-      const flipClears = !double && clearOf(swingsCollide, true)(otherJamb(d));
-      // Clear while the statement's other doors stay as they are, which the edit does not leave them.
-      const flipClearsAlone =
-        !double &&
-        !flipClears &&
-        swings.some((o) => o.d !== d && sameStatement(o.d, d)) &&
-        clearOf(swingsCollide)(otherJamb(d));
+      // Where the statement draws other doors, the flip is read twice: with them flipped too, as the fix
+      // leaves them, and with them as they are, as an author who gives this door its own statement does.
+      const together = !double && clearOf(swingsCollide, true)(flippedSwing(d));
+      const alone = shared ? !double && clearOf(swingsCollide)(flippedSwing(d)) : together;
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clearOf(swingsCollideAsIndependent));
       // The swing as WRITTEN: `door.transform` flips `swing` under a reflecting frame, so a
       // mirrored instance's plan-space swing is the opposite of its source clause.
@@ -244,7 +256,9 @@ export const swingObstructed: LintRule = {
         hints: [
           ...(double
             ? []
-            : [`Hang the leaf on the other jamb — \`hinge ${flipped}\`${flipClears ? " (this clears it)" : ""}.`]),
+            : [
+                `Hang the leaf on the other jamb — \`hinge ${flipped}\`${together && alone ? " (this clears it)" : ""}.`,
+              ]),
           `Open it to the other side of the wall — \`swing ${writtenSwing === "in" ? "out" : "in"}\`.`,
           `Move the door along its wall (${d._relation ? "the position in " : ""}\`${place}\`)${movePiece}.`,
           // Only a width strictly under the door's own, recomputed and proved clear, is
@@ -269,9 +283,9 @@ export const swingObstructed: LintRule = {
                 `${missedColumn ? "Check the clearance around" : "The leaf meets"} ${posts.length === 1 ? "column" : "columns"} ${posts.map((p) => `\`${p.column.id}\``).join(", ")}: whether a column can move is not in the plan.`,
               ]),
         ],
-        ...(flipClears || flipClearsAlone ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
+        ...(together || alone ? fixesFrom(doorHingeFlipFix(d, flipped)) : {}),
       };
-      if (flipClearsAlone) unfitForAll.set(diag, "with every one of them flipped, their swings would meet");
+      if (alone && !together) unfitForAll.set(diag, "with every one of them flipped, their swings would meet");
       // RM1.6b: a clearance of 0 asks nothing of the ruleset: the leaf meets the piece itself.
       out.push(clr > 0 ? cite(rules, "swingClearanceMm", diag) : diag);
       // The pair was found first: the door's other leaf can meet a column that is no part of it.

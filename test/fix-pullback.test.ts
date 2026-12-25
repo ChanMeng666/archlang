@@ -160,7 +160,9 @@ ${places}
     for (const d of ds) {
       expect(d.fixes).toBeUndefined();
       expect("fixes" in d).toBe(false);
-      expect(d.hints!.at(-1)).toContain("shared by 2 placed instances (a.wc_1, b.wc_1), and they need different edits");
+      expect(d.hints!.at(-1)).toContain(
+        "shared by 2 placed instances (a.wc_1, b.wc_1), and they are not offered the same fix",
+      );
     }
     // Each hint still names its own instance's local answer.
     expect(ds.map((d) => d.hints![0])).toEqual([

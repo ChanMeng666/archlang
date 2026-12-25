@@ -83,6 +83,11 @@ const WITHHELD: [string, string, string][] = [
     "component",
     plan(...called("x,n", 'room at (x,0) size 3000x3000 label "{n}"', '0,"Powder"', '4000,"Kitchen"')),
   ],
+  [
+    "W_FOOTPRINT_TRANSPOSED",
+    "loop",
+    plan(...hall(9000, 6000), loop("furniture bed at (1000+i*3000,1000) size 2000x1500 rotate i*90")),
+  ],
   ["W_SEAT_DRAWN_TWICE", "loop", plan(...TABLE, loop(`furniture chair at (1600+i*4000,1000) ${CHAIR}`))],
   [
     "W_SEAT_DRAWN_TWICE",
@@ -91,7 +96,10 @@ const WITHHELD: [string, string, string][] = [
   ],
 ];
 
-/** Every element needs the same edit. */
+/**
+ * Every element needs the same edit. No row has its statement beside the `level` blocks: a statement a
+ * lint fix edits is refused there (`E_LEVEL_MIX`), so what two storeys share is a component.
+ */
 const KEPT: [string, string, string, string][] = [
   ["W_FIXTURE_BACK_TO_ROOM", "loop", "rotate 0", plan(...hall(6000), loop(`furniture wc at (1000+i*2000,100) ${WC}`))],
   [
@@ -179,7 +187,7 @@ describe("a lint fix on a statement that draws several elements", () => {
   it("says how many elements the statement draws and why, naming only the first few", () => {
     const hint = (src: string, code: string): string => raised(src, code)[0]!.hints!.at(-1)!;
     expect(hint(WITHHELD[0]![2], "W_FIXTURE_BACK_TO_ROOM")).toContain(
-      "draws 2 elements (wc_1, wc_2), and they need different edits, so no fix is offered",
+      "draws 2 elements (wc_1, wc_2), and they are not offered the same fix, so no fix is offered",
     );
     const doors = plan(...hall(60_000), loop(`door pocket at (800+i*4400,0) ${POCKET}`, 12));
     expect(hint(doors, "W_POCKET_RUN")).toContain(
@@ -215,6 +223,19 @@ describe("a lint fix on a statement that draws several elements", () => {
       plan(...hall(9000), TOP, ...more, loop("dim (i*4000,3000)->(i*4000+3000,3000) offset 450"));
     expect(texts(raised(src(), "W_DIM_OVERLAP"))).toEqual([["offset 846"]]);
     expect(texts(raised(src("dim (4000,3000)->(7000,3000) offset 860"), "W_DIM_OVERLAP"))).toEqual([[]]);
+  });
+
+  it("says a flip clears a door only when it does with the statement's other doors as they are, too", () => {
+    // The flip clears the cabinet, and together the two doors stay apart. Alone it meets the other door.
+    const src = plan(
+      ...hall(9000, 1600),
+      cabinet(3080, 700, "40x40"),
+      ...called("x,y", `door at (x,y) ${HINGED}`, "3500,0", "3500,1600"),
+    );
+    const [d, ...rest] = raised(src, "W_SWING_OBSTRUCTED");
+    expect(rest).toEqual([]);
+    expect("fixes" in d!).toBe(false);
+    expect(d!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right`.");
   });
 
   it("keeps no offset that would stand two of its own dimensions on one line", () => {
