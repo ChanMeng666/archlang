@@ -593,7 +593,7 @@ describe("glyphs-kitchen — the dashed-overhead convention", () => {
       expect(nodes.length).toBeGreaterThan(1);
       for (const n of nodes) {
         expect(n.lineType, `${category} is above the cut plane — every line of it is dashed`).toBe("dashed");
-        // Both fields, for the reason glyph-lib's header gives: SVG follows the name, PDF the number.
+        // Both fields, for the reason glyph-lib's header gives.
         expect(n.paint.dash).toBeDefined();
       }
       // The outline is unfilled, so whatever it overhangs still reads through it.

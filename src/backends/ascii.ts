@@ -35,8 +35,8 @@
 import type { Point } from "../ast.js";
 import type { PathLoop, Scene, SceneNode, ScenePrim } from "../scene.js";
 import { arcFromPrimitive, arcPointAt, arcTessellate } from "../geometry/arc.js";
-import { polygonLabelPoint } from "../geometry/polygon.js";
-import { pushAll } from "../many.js";
+import { polygonArea, polygonLabelPoint } from "../geometry/polygon.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 import { plainText } from "../text-safe.js";
 import { OUTDOOR_LAYERS } from "../elements/outdoor.js";
 
@@ -253,6 +253,10 @@ function floorSpans(prim: ScenePrim, y: number): [number, number][] {
   return xs.flatMap((x, k): [number, number][] => (k % 2 === 0 ? [[x, xs[k + 1]!]] : []));
 }
 
+/** A floor's area, to tell a room from the one it lies in. */
+const floorArea = (prim: ScenePrim): number =>
+  prim.t === "circle" ? Math.PI * prim.r * prim.r : polygonArea(polylinesOf(prim)[0]?.pts ?? []);
+
 /** Does `p` stand on the floor? */
 const standsOn = (prim: ScenePrim, p: Point): boolean => floorSpans(prim, p.y).some(([l, r]) => l <= p.x && p.x < r);
 
@@ -379,7 +383,7 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     line(colOf(a.x), rowOf(a.y), colOf(c.x), rowOf(c.y), (cc, rr) => plotOver(cc, rr, ch));
   }
 
-  /** The cells a room's name keeps off: every wall, door and window glyph, then each name as it is written. */
+  /** The cells of a wall, door or window glyph, which a room's name keeps off. */
   const taken = grid.map((row) => row.map((c) => c !== SPACE));
 
   // ---- Pass 3: furniture (one uppercase marker per item, later element wins) ----
@@ -443,6 +447,35 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
   // is written where the drawing wrote it. Never by a box: an L-shaped room's box holds the room in
   // its notch, whose name it then took, and a lawn's box holds the whole house. The ground (an
   // `outdoor` surface) rides both passes too, and is neither a room to be named nor a name to borrow.
+  const rowMiddle = (row: number): number => b.minY + ((row + 0.5) * H) / rows;
+  /** The rows a floor reaches into. */
+  const rowsOf = (floor: ScenePrim): number[] => {
+    const ys = floor.t === "circle" ? [floor.center.y - floor.r, floor.center.y + floor.r] : [];
+    for (const { pts } of polylinesOf(floor)) for (const p of pts) ys.push(p.y);
+    if (ys.length === 0) return [];
+    const top = rowOf(minOf(ys));
+    return Array.from({ length: rowOf(maxOf(ys)) - top + 1 }, (_, i) => top + i);
+  };
+  // A name's own point, or the area figure's where the room has no name. A label the drawing led off its
+  // floor has a leader there and none here, where it would name the neighbour it stands on: it goes back
+  // to its own floor.
+  const rooms = roomFloors(scene.nodes, isGround).map((room) => {
+    const drawnAt = (room.name ?? room.stamp)?.at;
+    return { ...room, at: drawnAt && standsOn(room.node.prim, drawnAt) ? drawnAt : floorPoint(room.node.prim) };
+  });
+  /** The area of the smallest room each cell belongs to: a room inside another keeps its cells for its own name. */
+  const smallest = grid.map((row) => row.map(() => Infinity));
+  for (const { node, at } of rooms) {
+    const area = floorArea(node.prim);
+    const claim = (row: number, y: number): void => {
+      for (const [l, r] of floorSpans(node.prim, y))
+        for (let c = colOf(l); c <= colOf(r); c++) smallest[row]![c] = Math.min(smallest[row]![c]!, area);
+    };
+    for (const row of rowsOf(node.prim)) claim(row, rowMiddle(row));
+    claim(rowOf(at.y), at.y); // a floor thinner than a row may miss every row's middle
+  }
+  /** The cells of the names written so far, each with a cell of space at both ends. */
+  const named = grid.map((row) => row.map(() => false));
   /** A stretch of cells for a name, and how far it stands from where the name would have been centred. */
   interface Spot {
     row: number;
@@ -452,19 +485,20 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
   }
   /**
    * Where a name of `length` cells goes: the row, its first cell and how many cells it has. It stands on
-   * the floor, a cell clear of the floor's edge, and on no wall, door or window glyph (nor on a name
-   * written before). Centred on `at` in its own row if it is whole there; else whole in the nearest row
+   * the floor, a cell clear of the floor's edge, on no wall, door or window glyph, in no smaller room
+   * that lies on the same floor, and off every name written before. Centred on `at` in its own row if it is whole there; else whole in the nearest row
    * that takes it, a row counting as two columns (the shape of a cell); else where the most of it shows.
-   * A floor with no clear cell at all (a corridor as thin as its walls' row) has it over the glyphs of
-   * its own row: a room is never without a name for that.
+   * A floor with no such cell at all (a corridor as thin as its walls' row) has it in its own row, over
+   * the glyphs there but never over a name.
    */
   const nameSpot = (floor: ScenePrim, at: Point, length: number): Spot | undefined => {
-    const [col, own] = [colOf(at.x), rowOf(at.y)];
+    const [col, own, area] = [colOf(at.x), rowOf(at.y), floorArea(floor)];
     const spotsIn = (row: number, y: number, clear: boolean): Spot[] => {
       const out: Spot[] = [];
       for (const [l, r] of floorSpans(floor, y)) {
         const end = colOf(r);
-        const free = (c: number): boolean => c < end && !(clear && taken[row]![c]);
+        const free = (c: number): boolean =>
+          c < end && !named[row]![c] && !(clear && (taken[row]![c] || smallest[row]![c]! < area));
         for (let c = colOf(l) + 1; c < end; c++) {
           const from = c;
           while (free(c)) c++;
@@ -484,15 +518,11 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
       );
     const here = best(spotsIn(own, at.y, true));
     if (here?.len === length) return here;
-    const ys = floor.t === "circle" ? [floor.center.y - floor.r, floor.center.y + floor.r] : [];
-    for (const { pts } of polylinesOf(floor)) for (const p of pts) ys.push(p.y);
-    const [top, bottom] = ys.reduce(([lo, hi], y) => [Math.min(lo, y), Math.max(hi, y)], [Infinity, -Infinity]);
     const spots = here ? [here] : [];
-    for (let row = rowOf(top); row <= rowOf(bottom); row++)
-      if (row !== own) pushAll(spots, spotsIn(row, b.minY + ((row + 0.5) * H) / rows, true));
+    for (const row of rowsOf(floor)) if (row !== own) pushAll(spots, spotsIn(row, rowMiddle(row), true));
     return best(spots) ?? best(spotsIn(own, at.y, false));
   };
-  for (const { node, name, stamp } of roomFloors(scene.nodes, isGround)) {
+  for (const { node, name, at } of rooms) {
     const label = name?.value ?? node.elementId; // fall back to the room id (annotate)
     if (!label) continue;
     // One CELL per code point, and never a control character: a label reaches the
@@ -501,20 +531,13 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     // to. `Array.from` also keeps an astral character whole, so truncating can't
     // leave half a surrogate pair behind.
     const chars = Array.from(plainText(label, "?"));
-    // The name's own point, or the area figure's where the room has no name. A label the drawing led
-    // off its floor has a leader there and none here, where it would name the neighbour it stands on:
-    // it goes back to its own floor.
-    const drawnAt = (name ?? stamp)?.at;
-    const at = drawnAt && standsOn(node.prim, drawnAt) ? drawnAt : floorPoint(node.prim);
     const spot = nameSpot(node.prim, at, chars.length);
     if (!spot) continue;
     // A name too long for its floor is cut, and says so; a single cell holds its first letter.
     const text =
       chars.length <= spot.len ? chars : spot.len === 1 ? chars.slice(0, 1) : [...chars.slice(0, spot.len - 1), g.cut];
-    for (let i = 0; i < text.length; i++) {
-      plotOver(spot.start + i, spot.row, text[i]!);
-      taken[spot.row]![spot.start + i] = true;
-    }
+    for (let i = 0; i < text.length; i++) plotOver(spot.start + i, spot.row, text[i]!);
+    named[spot.row]!.fill(true, Math.max(0, spot.start - 1), spot.start + text.length + 1);
   }
 
   // rstrip each row (trailing spaces carry no information and bloat goldens).

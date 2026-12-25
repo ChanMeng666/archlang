@@ -230,8 +230,23 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
       "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",
     ]);
-    // The recorded text is the old one: today's differs in every row that has a name to move.
-    expect(STRAIGHT_ROWS.some((r) => renderAscii(compile(r.src).scene!) !== ASCII_BEFORE_RM9_526[r.name])).toBe(true);
+  });
+
+  it("RM9.526: with the room names blanked, the recorded text of every row is today's: only names moved", () => {
+    for (const { name, src } of STRAIGHT_ROWS) {
+      const names = [...src.matchAll(/ room .*label "([^"]+)"/g)].map((m) => m[1]!);
+      expect(names.length, name).toBeGreaterThan(0);
+      const blanked = (text: string) =>
+        names.reduce((t, n) => {
+          expect(t.split(n).length, `${name}: ${n}`).toBe(2);
+          return t.replace(n, " ".repeat(n.length));
+        }, text);
+      const lines = (text: string) =>
+        blanked(text)
+          .split("\n")
+          .map((l) => l.trimEnd());
+      expect(lines(renderAscii(compile(src).scene!)), name).toEqual(lines(ASCII_BEFORE_RM9_526[name]!));
+    }
   });
 
   it("RM9.536: with its change undone every row of the WoFlV table's DXF law holds the digest it had before", () => {
