@@ -947,11 +947,12 @@ export function joinWalls(
     plus: (c: Classified) => boolean,
     minus: (c: Classified) => boolean,
     onKept?: (e: Edge, c: Classified, way: Way) => void,
+    of: readonly Classified[] = classified,
   ): Chain[] => {
-    const ways = classified.map((c): Way => (plus(c) === minus(c) ? 0 : plus(c) ? 1 : -1));
+    const ways = of.map((c): Way => (plus(c) === minus(c) ? 0 : plus(c) ? 1 : -1));
     const run = (): Chain[] => {
       const kept: Edge[] = [];
-      classified.forEach((c, i) => {
+      of.forEach((c, i) => {
         const way = ways[i]!;
         if (way === 0) return;
         const e = way === 1 ? c.edge : reverseEdge(c.edge);
@@ -962,6 +963,8 @@ export function joinWalls(
     };
     const chains = run();
     if (chains.every((c) => c.closed)) return chains;
+    // `settle` reads every edge and is charged for each, so an open pass over a few is made again over all.
+    if (of !== classified) return chain(plus, minus);
     return settle(ways, classified, key, budget) ? run() : chains;
   };
 
@@ -1009,10 +1012,19 @@ export function joinWalls(
   // with "owned by that group" narrowed to "owned by that group, on that face".
   const splitFills: JoinerySplit["fills"] = [];
   for (const group of groups) {
+    // A face's pass keeps only edges with that face on a side, so each is handed those alone, in their order:
+    // one face a wall (the 3D preview's ownership) then reads every edge twice, not once a wall.
+    const beside = new Map<string, Classified[]>();
+    for (const c of classified) {
+      const sides = [c.plus?.group === group && c.plusFace, c.minus?.group === group && c.minusFace];
+      for (const f of new Set(sides)) if (typeof f === "string") beside.get(f)?.push(c) ?? beside.set(f, [c]);
+    }
     for (const face of faces) {
       const chains = chain(
         (c) => c.plus?.group === group && c.plusFace === face,
         (c) => c.minus?.group === group && c.minusFace === face,
+        undefined,
+        beside.get(face) ?? [],
       );
       splitFills.push({ group, face, loops: finishLoops(chains, key) });
     }
