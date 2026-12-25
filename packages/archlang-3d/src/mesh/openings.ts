@@ -39,7 +39,7 @@
 import type { Assumption, Level, Opening, Polygon, Pt } from "../scene3d/types.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
-import { BoxIndex } from "./plan-index.js";
+import { BoxTree } from "./box-tree.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -210,11 +210,11 @@ interface Obstacle extends Piece {
 
 /** A set of obstacles a piece is tested against, each test rejected by bounding box first. */
 class Obstacles {
-  /** One index a class, so a query reads what stands beside its piece alone. Nothing here is refused. */
-  private readonly near = new Map<ObstacleClass, BoxIndex<Obstacle>>();
+  /** One index a class, so a query reads what stands beside its piece alone, however many stand in one row (`box-tree.ts`). */
+  private readonly near = new Map<ObstacleClass, BoxTree<Obstacle>>();
 
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
-    const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
+    const index = this.near.get(cls) ?? new BoxTree<Obstacle>();
     this.near.set(cls, index);
     index.add({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
   }
@@ -300,11 +300,11 @@ interface Cut {
  * each with its opening there), or `null`: such an opening gets no trim, since each one's lining
  * would stand in the other's.
  */
-function cutOverlap(o: Opening, cuts: BoxIndex<Cut>): string | null {
+function cutOverlap(o: Opening, cuts: BoxTree<Cut>): string | null {
   const own = { outer: o.cut };
   // Of all it overlaps, the id that sorts first: never the order the plan writes them in.
   let first: string | null = null;
-  for (const { id, poly } of cuts.near(boxOf(own)) ?? []) {
+  for (const { id, poly } of cuts.near(boxOf(own))) {
     if (id === o.id || (first !== null && id >= first)) continue;
     if (overlapArea(poly, own) > CLASH_UM2) first = id;
   }
@@ -451,7 +451,7 @@ export function storeyTrim(
   const out = new Map<string, TrimResult>();
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
-  const cuts = new BoxIndex<Cut>(() => true);
+  const cuts = new BoxTree<Cut>();
   for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
   for (const input of inputs) {
     const plan = input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, e, prism);
@@ -546,7 +546,7 @@ export function storeyTrim(
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
 function planDoor(
   input: TrimInput,
-  cuts: BoxIndex<Cut>,
+  cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
@@ -724,7 +724,7 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
 function planWindow(
   input: TrimInput,
   level: Level,
-  cuts: BoxIndex<Cut>,
+  cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
 ): WindowPlan | { kind: "none"; result: TrimResult } {

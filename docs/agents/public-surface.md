@@ -675,8 +675,8 @@ Totals: 770 exports (254 values, 516 types), 480 flagged (75 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `HatchSpec` | type | none |
-| `hatchKey` | value | `packages/archlang-3d` |
-| `hatchOf` | value | `packages/archlang-3d` |
+| `hatchKey` | value | `packages/archlang-3d`, `test` |
+| `hatchOf` | value | `packages/archlang-3d`, `test` |
 
 ## `src/id-deltas.ts`
 

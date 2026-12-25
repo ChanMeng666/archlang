@@ -73,10 +73,12 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `box-tree.ts` | Boxes filed in a tree of boxes, for plans with very many of one thing (card RM9.570): each box of the tree is divided in two at the middle of its longer side until it holds few. `plan-index.ts` files by a square grid over everything… | none |
 | `build.ts` | Scene3D → Mesh3D (archlang-3d M1a, card A2). Every solid is a closed prism over a Scene3D polygon (`extrude.ts`); no boolean is computed here, because the core's joinery already gave each wall its owned pieces with the openings removed… | none |
 | `c16.ts` | The 16-gon's exact table, used by the T0 generators (`t0.ts`: round sections). Pure, browser-safe, no import. | none |
 | `caps.ts` | A plan polygon in triangles, also where its rings touch: a hole that meets another, or the outer ring, in one point (card RM9.428). `prism` refuses such a polygon, since the upright edge at that point would be four faces'; `drape` gives… | none |
 | `door-slide.ts` | Where a door that slides stands under `--doors plan` (product-roadmap card RM9.145): its leaves at the door's own `open`, each on the track the plan draws it on. The core draws these kinds in `src/elements/door-panels.ts` and exports no… | none |
+| `edge-points.ts` | Which vertex lies strictly inside a segment between two others, asked for every edge of a cap's triangles (`splitTJunctions` in `extrude.ts`, card RM9.570). The plain scan reads every vertex for every edge; here the vertices are filed… | none |
 | `extrude.ts` | Prisms: a plan polygon (with holes) between two heights → one closed triangle shell, in the exporters' axes (X = plan x, Y = up, Z = plan y), integer micrometres. Caps are earcut's (ISC) triangles after `splitTJunctions`; neither adds a… | none |
 | `flat-roof.ts` | Where a flat roof lies (card RM9.417). One whose height the plan writes (`Roof.top`, card RM9.464) has its top there, whatever stands under it. Any other roof without planes states an outline and no height, so the preview takes the height… | none |
 | `open-air.ts` | What of the top storey's outline the assumed flat roof leaves open to the sky, in a plan that writes no roof (card RM9.547). That outline (`Level.footprint`) is the outer ring of all the walls, filled, so a walled garden or a courtyard… | none |
@@ -85,6 +87,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `outdoor.ts` | The site in 3D (product-roadmap card RM8.3, backlog VA.2): each `outdoor` surface a thin slab and each `fence` a low-poly solid per style, built from the Scene3D's `outdoor` and `fences` (the core's `ROutdoor` and `RFence`, read as they… | none |
 | `plan-index.ts` | What a cut asks of many points at once (`cutUnder` in `slab.ts`), without reading every point for every point: which side of a ring one is on, and which points lie near one or near an edge. Each gives the very answer the plain scan gives… | none |
 | `proud.ts` | An attic's floor under the roof carried onto it from below (card RM9.380): which parts of its slab, and of the finish on it, end inside that roof, so that neither stands out of the slope. | none |
+| `ring-side.ts` | Which side of a ring a point is on (moved from `extrude.ts`, which still exports both, so that `plan-index.ts` and it can read each other). | none |
 | `roof-beside.ts` | The flat roof assumed over what a carried `roof polygon` leaves of the top storey (card RM9.420). A polygon acts on that storey inside its own outline alone (`scene3d/polygon-carry.ts`), so what lies beside it keeps the slab it has… | none |
 | `roof.ts` | The declared roof planes in the mesh (card RM9.77; `docs/plans/product-roadmap/design/pitched-roofs-3d-preview.md` §3, §4, decided by RM-D197): | none |
 | `site-ground.ts` | What stands on the outdoor ground (card RM9.427; `docs/plans/product-roadmap/design/outdoor-ground-3d.md`). Only for a plan that writes `site { ground <mm> }` or a `terrain` (card RM9.428, `terrain.ts`): without either nothing here is… | none |

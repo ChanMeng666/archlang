@@ -250,6 +250,7 @@ export function cellsOf(poly: Polygon, pts: Points): Cell[] {
     for (const p of r) flat.push(p[0], p[1]);
   });
   const tris = splitTJunctions(earcut(flat, holes, 2), flat);
+  if (!tris) return [];
   const id = (i: number): number => pts.of([flat[2 * i] as number, flat[2 * i + 1] as number]);
   const out: Cell[] = [];
   for (let t = 0; t < tris.length; t += 3) {

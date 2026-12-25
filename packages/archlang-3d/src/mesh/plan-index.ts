@@ -4,7 +4,7 @@
  * plain scan gives, the order of the points included; only the points and edges that cannot matter are passed over.
  */
 import type { Pt } from "../scene3d/types.js";
-import { passes, where } from "./extrude.js";
+import { passes, where } from "./ring-side.js";
 
 /** A ring with fewer edges than this is read whole. */
 const SMALL_RING = 24;

@@ -1356,8 +1356,10 @@ function levelNodes(
    * `node` reads and resets this count for its own shells.
    */
   let holesLeftOut = 0;
+  /** The shells since the last `node` call that `extrude` refused for the size of their caps (`MAX_CAP_SPLIT_WORK`). */
+  let capsTooLarge = 0;
   const prism: typeof extrude = (poly, z0, z1, splits) => {
-    const s = extrude(poly, z0, z1, splits);
+    const s = extrude(poly, z0, z1, splits, () => capsTooLarge++);
     if (s) {
       holesLeftOut += degenerateHoles(poly);
       sink?.prism(s, poly, z0, z1);
@@ -1373,13 +1375,26 @@ function levelNodes(
     part?: string,
   ): void => {
     const ok = shells.filter((s): s is Shell => s !== null);
-    // A refused shell (degenerate, or a hole touching its ring) is never dropped silently.
-    if (ok.length < shells.length) {
+    // A shell left out for the size of its caps is said apart from a degenerate one (card RM9.570).
+    const large = Math.min(capsTooLarge, shells.length - ok.length);
+    capsTooLarge = 0;
+    if (large > 0) {
       ledger.push({
         kind,
         id,
         field: "shells_dropped",
-        value: shells.length - ok.length,
+        value: large,
+        provenance: "derived",
+        rule: "shell-caps-too-large",
+      });
+    }
+    // A refused shell (degenerate, or a hole touching its ring) is never dropped silently.
+    if (shells.length - ok.length > large) {
+      ledger.push({
+        kind,
+        id,
+        field: "shells_dropped",
+        value: shells.length - ok.length - large,
         provenance: "derived",
         rule: "shell-degenerate-or-touching-hole",
       });
