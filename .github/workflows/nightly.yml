@@ -268,11 +268,12 @@ jobs:
         if: ${{ matrix.os == 'ubuntu-latest' && matrix.node != 22 }}
 
       # The slowest runner also names, in the job summary, the tests at 70 % or more of their own
-      # limit (scripts/slow-tests-reporter.mjs): a report, it fails nothing.
+      # limit (scripts/slow-tests-reporter.mjs): a report, it fails nothing. A named reporter replaces
+      # the `github-actions` one vitest adds by itself on Actions, so it is named too, as in ci.yml.
       - name: Test (with the tests near their limit)
         if: ${{ matrix.os == 'windows-latest' }}
         shell: bash
-        run: NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm test -- --reporter=default --reporter=./scripts/slow-tests-reporter.mjs
+        run: NEAR_LIMIT_SUMMARY="$GITHUB_STEP_SUMMARY" npm test -- --reporter=default --reporter=github-actions --reporter=./scripts/slow-tests-reporter.mjs
 
       # The Node 22 ubuntu leg also records per-file durations, import and collect included
       # (test/durations-reporter.ts): download the `test-durations` artifact and merge it into

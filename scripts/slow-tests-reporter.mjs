@@ -41,6 +41,20 @@ export function slowTestsReport(rows) {
   );
 }
 
+/**
+ * Run `write` for the file `name` holds, if it is set. Vitest waits for every reporter and a throw here would turn
+ * a green run red, so a failed write only says why; `check:quick` itself fails when its report is not there.
+ */
+function leave(name, write) {
+  const path = process.env[name];
+  if (!path) return;
+  try {
+    write(path);
+  } catch (err) {
+    console.error(`slow-tests-reporter: ${name} was not written: ${err?.message ?? err}`);
+  }
+}
+
 export default class SlowTestsReporter {
   root = process.cwd();
   limit = 5000;
@@ -66,7 +80,7 @@ export default class SlowTestsReporter {
       };
       for (const t of f.tasks) visit(t, [t.name]);
     }
-    if (process.env.SLOW_TESTS_OUT) writeFileSync(process.env.SLOW_TESTS_OUT, JSON.stringify(rows));
-    if (process.env.NEAR_LIMIT_SUMMARY) appendFileSync(process.env.NEAR_LIMIT_SUMMARY, nearLimitReport(near));
+    leave("SLOW_TESTS_OUT", (path) => writeFileSync(path, JSON.stringify(rows)));
+    leave("NEAR_LIMIT_SUMMARY", (path) => appendFileSync(path, nearLimitReport(near)));
   }
 }

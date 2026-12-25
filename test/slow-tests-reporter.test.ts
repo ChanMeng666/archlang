@@ -6,9 +6,9 @@ import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { nearLimitReport, SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
+import SlowTestsReporter, { nearLimitReport, SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
 import { withTmpDir } from "./helpers/tmp.js";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -78,6 +78,25 @@ describe.concurrent("limited group", { timeout: 60_000 }, () => {
       for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
     });
   }, 120_000);
+
+  it("a report that cannot be written says why and throws nothing: a green run stays green", async () => {
+    await withTmpDir((dir) => {
+      // A directory is no file to write to.
+      vi.stubEnv("SLOW_TESTS_OUT", dir);
+      vi.stubEnv("NEAR_LIMIT_SUMMARY", dir);
+      const said = vi.spyOn(console, "error").mockImplementation(() => {});
+      try {
+        new SlowTestsReporter().onFinished([]);
+        expect(said.mock.calls.map(([line]) => String(line))).toEqual([
+          expect.stringMatching(/SLOW_TESTS_OUT was not written: E[A-Z]+/),
+          expect.stringMatching(/NEAR_LIMIT_SUMMARY was not written: E[A-Z]+/),
+        ]);
+      } finally {
+        said.mockRestore();
+        vi.unstubAllEnvs();
+      }
+    });
+  });
 
   it("the nightly's list puts the nearest to its limit first", () => {
     const row = (file: string, ms: number, limit: number) => ({ file, test: "x", ms, limit });

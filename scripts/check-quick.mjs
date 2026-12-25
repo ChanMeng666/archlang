@@ -553,8 +553,12 @@ for (const s of steps) {
   try {
     slow.push(...JSON.parse(readFileSync(slowOut, "utf8")).filter((r) => mine.includes(r.file)));
   } catch {
-    // A run that failed is red already; a green one that says nothing must not pass for one with no slow test.
-    if (status === 0) failed.push({ name: s.name, status: 1, why: "vitest left no report of its slow tests" });
+    // Said for a red run too: its slow tests were not checked either. A run that failed keeps its own exit code.
+    failed.push({
+      name: `slow tests of ${s.name}`,
+      status: 1,
+      why: "vitest left no report of its slow tests, so none was checked; its output above may say why",
+    });
   }
   rmSync(slowOut, { force: true });
 }
