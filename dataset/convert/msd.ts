@@ -81,8 +81,8 @@ export const MAX_PLAN_ENTITIES = 5_000;
 const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** An arc is recovered from at least this many consecutive chords. */
 const ARC_MIN_CHORDS = 4;
-/** The largest turn between two chords of one arc, in radians (35°). */
-const ARC_MAX_TURN = (35 * Math.PI) / 180;
+/** The largest turn between two chords of one arc, in radians (20°: a regular polygon of up to 17 sides stays a polygon). */
+const ARC_MAX_TURN = (20 * Math.PI) / 180;
 /** The smallest turn that still counts as curving (0.5°). */
 const ARC_MIN_TURN = (0.5 * Math.PI) / 180;
 /** Chords of one arc differ in length by at most this factor. */
@@ -426,6 +426,7 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
     left_out: leftOut,
     source: empty,
   });
+  if (id === "") return skip("no_floor_id");
   if (rows.length > MAX_PLAN_ENTITIES) return skip("too_many_entities");
 
   // 1. Parse every polygon, in source units.
@@ -653,7 +654,9 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
         if (Math.max(p.y, q.y) < bb.minY - SNAP_MM || Math.min(p.y, q.y) > bb.maxY + SNAP_MM) continue;
         for (const v of corners[bi]!) {
           const s = dot(sub(v, p), u);
-          if (s > SNAP_MM && s < l - SNAP_MM && Math.abs(cross(u, sub(v, p))) <= SNAP_MM) on.push({ s, v });
+          const off = cross(sub(q, p), sub(v, p));
+          // Exactly on the edge already (an axis-aligned T): nothing to share.
+          if (off !== 0 && s > SNAP_MM && s < l - SNAP_MM && Math.abs(off) / l <= SNAP_MM) on.push({ s, v });
         }
       }
       on.sort((a, b) => a.s - b.s);
@@ -666,7 +669,12 @@ export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion 
   }
 
   // 7. Read the walls back off the finished rings.
-  const insideRoom = (p: Pt): boolean => rooms.some((r) => pointInRing(p, r.ring));
+  const roomBoxes = rooms.map((r) => bbox(r.ring));
+  const insideRoom = (p: Pt): boolean =>
+    rooms.some((r, k) => {
+      const b = roomBoxes[k]!;
+      return p.x >= b.minX && p.x <= b.maxX && p.y >= b.minY && p.y <= b.maxY && pointInRing(p, r.ring);
+    });
   const measureEdge = (p: Pt, q: Pt): { thickness: number; category: Run["category"] } => {
     const out = outward(unit(sub(q, p)));
     const widths: number[] = [];
@@ -878,10 +886,15 @@ function sourceFacts(
   openings: readonly { door: boolean; ring: Ring }[],
 ): SourceFacts {
   const rs = areas.filter((a) => a.map.kind === "room");
+  const boxes = rs.map((r) => bbox(r.net));
+  const apart = (a: Box, b: Box, gap: number): boolean =>
+    a.minX > b.maxX + gap || b.minX > a.maxX + gap || a.minY > b.maxY + gap || b.minY > a.maxY + gap;
   const doorPairs = new Set<string>();
   for (const o of openings) {
     if (!o.door) continue;
+    const ob = bbox(o.ring);
     const near = rs
+      .filter((_, k) => !apart(ob, boxes[k]!, DOOR_TOUCH_MM))
       .map((r) => ({ id: r.id, d: ringDistance(o.ring, r.net) }))
       .filter((x) => x.d <= DOOR_TOUCH_MM)
       .sort((p, q) => p.d - q.d || (p.id < q.id ? -1 : 1));
@@ -891,7 +904,8 @@ function sourceFacts(
   const wallPairs = new Set<string>();
   for (let i = 0; i < rs.length; i++) {
     for (let j = i + 1; j < rs.length; j++) {
-      if (facing(rs[i]!.net, rs[j]!.net)) wallPairs.add(pairKey(rs[i]!.id, rs[j]!.id));
+      if (!apart(boxes[i]!, boxes[j]!, MAX_WALL_MM) && facing(rs[i]!.net, rs[j]!.net))
+        wallPairs.add(pairKey(rs[i]!.id, rs[j]!.id));
     }
   }
   return {
@@ -1147,7 +1161,11 @@ export function findArcs(ring: Ring): Piece[] {
 function fitCircle(ring: Ring, i: number, j: number): { centre: Pt; radius: number; sweep: number } | null {
   const n = ring.length;
   const at = (k: number): Pt => ring[k % n]!;
-  const centre = circumcentre(at(i), at(Math.floor((i + j) / 2)), at(j));
+  // The two ends and the middle span the run best; a full circle ends where it began, so it takes thirds.
+  const closed = dist(at(i), at(j)) < 1;
+  const centre = closed
+    ? circumcentre(at(i), at(i + Math.floor((j - i) / 3)), at(i + Math.floor(((j - i) * 2) / 3)))
+    : circumcentre(at(i), at(Math.floor((i + j) / 2)), at(j));
   if (!centre) return null;
   const radius = dist(centre, at(i));
   const tol = 3 + radius * 0.002;
