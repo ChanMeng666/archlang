@@ -571,12 +571,15 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
   const { p, q, len } = s.run;
   const u = { x: (q.x - p.x) / len, y: (q.y - p.y) / len };
   const along = (x: Point): number => (x.x - p.x) * u.x + (x.y - p.y) * u.y;
+  const across = (x: Point): number => (x.y - p.y) * u.x - (x.x - p.x) * u.y;
   let onLine = false;
   for (const seg of s.segs) {
     const [a, b] = [along(seg.a), along(seg.b)];
     const sl = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);
     // Parallel to the run, and reaching some of it.
     if (Math.abs(Math.abs(b - a) - sl) > EPS || Math.max(a, b) <= EPS || Math.min(a, b) >= len - EPS) continue;
+    // Its body meets the gap between the two rooms, as what it covers was read: one beside it closes nothing.
+    if (Math.abs(across(seg.a)) - seg.thickness / 2 - WALL_BODY_SLACK_MM > s.run.sep / 2) continue;
     onLine = true;
     const w = walls.get(seg.wallId);
     if (!w || w.closed || w._derived || w._relation) continue;

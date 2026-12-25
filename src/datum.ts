@@ -297,12 +297,13 @@ interface Raised {
   written: number | undefined;
 }
 
-/** What `E_SILL_ABOVE_HEAD` asks for in words: a `head` above the sill where the wall has room for one. */
-function sillHint({ sill, head, written }: Raised, wallHeight: number): string {
+/** What `E_SILL_ABOVE_HEAD` asks for in words: a `head` above the sill where the wall has room for one, or the two
+ *  exchanged where a fix does that. */
+function sillHint({ sill, head, written }: Raised, wallHeight: number, exchange: boolean): string {
   const wall = `the ${fmtMessage(wallHeight)} mm wall`;
   if (sill >= wallHeight)
     return `Lower the \`sill\`: it must be below the \`head\`, which can be no higher than ${wall}.`;
-  return `${written === undefined ? "For a high window, write its `head` too" : "Raise the `head`"}: above the \`sill\` of ${fmtMessage(sill)} mm and no higher than ${wall}. Or lower the \`sill\` below ${fmtMessage(head)} mm.`;
+  return `${written === undefined ? "For a high window, write its `head` too" : "Raise the `head`"}: above the \`sill\` of ${fmtMessage(sill)} mm and no higher than ${wall}. Or lower the \`sill\` below ${fmtMessage(head)} mm${exchange ? ", or, if the two are the wrong way round, exchange them, as the fix does" : ""}.`;
 }
 
 /**
@@ -354,7 +355,8 @@ export function resolveOpeningHeights(
   if (sill >= head) {
     const span = clauses.sillSpan ?? clauses.headSpan ?? stmtSpan;
     const raised = { sill, head, written };
-    const fix = sillFix(clauses, raised, defaults, wallHeight);
+    const own = ownStatement(ctx, [clauses.sill, clauses.head]);
+    const fix = own ? sillFix(clauses, raised, defaults, wallHeight) : [];
     ctx.diag({
       severity: "error",
       code: "E_SILL_ABOVE_HEAD",
@@ -362,8 +364,8 @@ export function resolveOpeningHeights(
         `${subject} has a \`sill\` of ${fmtMessage(sill)} mm at or above its \`head\` of ${fmtMessage(head)} mm — ` +
         `there is no opening between them`,
       ...(span ? { span } : {}),
-      hints: [sillHint(raised, wallHeight)],
-      ...(fix.length > 0 && ownStatement(ctx, [clauses.sill, clauses.head]) ? { fixes: fix } : {}),
+      hints: [sillHint(raised, wallHeight, fix[0]?.applicability === "machine-applicable")],
+      ...(fix.length > 0 ? { fixes: fix } : {}),
     });
     sill = defaults.sill;
     if (sill >= head) head = defaults.head;

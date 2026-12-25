@@ -157,3 +157,31 @@ describe("E_SILL_ABOVE_HEAD", () => {
     expect(only(plan("sill 901 head 901"), S).fixes).toHaveLength(1);
   });
 });
+
+describe("what stands beside the line, and what the fix does", () => {
+  it("does not extend a wall that stands beside a slanted line", () => {
+    const src = `plan "N" {
+  units mm
+  wall exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }
+  wall id=near partition thickness 100 { (400,0) (4200,3800) }
+  wall id=on_it partition thickness 100 { (0,0) (4000,4000) }
+  room id=a polygon (0,0) (8000,8000) (0,8000) uses bedroom
+  room id=b polygon (0,0) (8000,0) (8000,8000) uses living
+}`;
+    const hint = only(src, "W_BOUNDARY_NO_WALL").hints![0]!;
+    expect(hint).toContain("Extend wall `on_it` to close the gap");
+    settles(src, src.replace("(0,0) (4000,4000)", "(0,0) (8000,8000)"), "W_BOUNDARY_NO_WALL");
+  });
+
+  it("the hint says what the fix does", () => {
+    const src = `plan "W" {
+  units mm
+  room id=r at (0,0) size 4000x4000 uses living
+  walls from rooms exterior 200 partition 100
+  window on r.top at center width 1200 sill 2200 head 900
+}`;
+    const d = compile(src, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD")!;
+    expect(d.hints![0]).toContain("if the two are the wrong way round, exchange them, as the fix does");
+    expect(d.fixes![0]!.applicability).toBe("machine-applicable");
+  });
+});

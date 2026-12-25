@@ -80,7 +80,7 @@ export const OPENINGS_ENTRIES = defineEntries({
   ),
   E_SILL_ABOVE_HEAD: e(
     "A window's sill sits at or above its head.",
-    "A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two is wrong is for the author to say.",
+    "A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused, and never swapped by the compiler: which of the two is wrong is for the author to say, by an edit or by running the fix.",
     "Lower the `sill` below the `head`, or raise the `head`; a high window writes both, since the default head is 2100 mm. When both are written the wrong way round, `archlang fix` exchanges them. Otherwise the fix drops the `sill` clause for the 900 mm default: `maybe-incorrect`, since it loses a number you wrote, and not offered when the head is no higher than that default. Neither is offered when the statement draws several openings from computed heights.",
     "window id=w on wall1 at 50% width 1200 sill 2400 head 2100   # error: sill above head",
     "wall id=wall1 exterior thickness 200 { (0,0) (4000,0) }\nwindow id=w on wall1 at 50% width 1200 sill 900 head 2100   # fixed: sill under head",
