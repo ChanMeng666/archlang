@@ -3,6 +3,12 @@
 //   npm run build && npm -w packages/mcp-worker run build
 //   cd packages/mcp-worker && wrangler dev --local --port 8917 --var MEASURE_CPU:1
 //   node packages/mcp-worker/scripts/measure-cpu.mjs --base http://127.0.0.1:8917 [--reps 7]
+//     [--tools reroll,lint]   only these tools (default: all, with initialize, tools/list and /svg/)
+//     [--plans a.arch,b.arch] these files instead of examples/, the synthetic grids and the floods
+//
+// The Worker takes 600 messages a minute from one address, locally too, and answers 429 past that:
+// the script then waits out `retry-after` and asks again, so a full run takes minutes. The refused
+// request is not a sample.
 //
 // With MEASURE_CPU=1 the Worker reports its own handler time in `x-archlang-handler-ms`
 // (performance.now() around the handler, body included). Where the runtime freezes that clock
@@ -15,7 +21,7 @@
 // Zero dependencies; it never prints a source.
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { encodePlanHash } from "../../../src/cli/share-codec.mjs";
 
@@ -27,11 +33,16 @@ const opt = (name, dflt) => {
 };
 const BASE = (opt("--base", "http://127.0.0.1:8917") ?? "").replace(/\/+$/, "");
 const REPS = Number(opt("--reps", "7"));
+const list = (name) => opt(name)?.split(",").filter(Boolean);
+const ONLY = list("--tools");
+const PLANS = list("--plans");
 
-const examples = readdirSync(join(REPO, "examples"))
-  .filter((f) => f.endsWith(".arch"))
-  .sort()
-  .map((f) => ({ name: f, source: readFileSync(join(REPO, "examples", f), "utf8") }));
+const examples = PLANS
+  ? PLANS.map((f) => ({ name: basename(f), source: readFileSync(f, "utf8") }))
+  : readdirSync(join(REPO, "examples"))
+      .filter((f) => f.endsWith(".arch"))
+      .sort()
+      .map((f) => ({ name: f, source: readFileSync(join(REPO, "examples", f), "utf8") }));
 
 /** A synthetic plan of about `kb` KB: a grid of rooms joined by doors, to see how cost scales. */
 function synthetic(kb) {
@@ -48,7 +59,7 @@ function synthetic(kb) {
   }
   return { name: `synthetic-${kb}kb (${i} rooms)`, source: `${text}}\n` };
 }
-const SYNTH = [8, 16, 32, 60].map(synthetic);
+const SYNTH = PLANS ? [] : [8, 16, 32, 60].map(synthetic);
 
 /**
  * Diagnostic floods (EH1.11, S-F1): sources at (or near) the Worker's 64 KiB cap that each raise thousands
@@ -61,7 +72,7 @@ function flood(name, unit, kb = 64) {
   const room = kb * 1024 - head.length - tail.length;
   return { name: `flood: ${name}`, source: head + unit.repeat(Math.ceil(room / unit.length)).slice(0, room) + tail };
 }
-const FLOODS = [
+const ALL_FLOODS = [
   flood("@ (one per byte)", "@"),
   // JSON escapes a NUL as six bytes, so 40 KiB keeps the request body under BODY_CAP_BYTES.
   flood("NUL (one per byte, 40 KiB)", "\u0000", 40),
@@ -74,15 +85,24 @@ const FLOODS = [
   flood("250-term sum (ast size)", `let b = ${"1+".repeat(250)}1\n`),
   flood("120-deep nested if (ast size)", `${"if true { ".repeat(120)}${"}".repeat(120)}\n`),
 ];
-const FLOOD_TOOLS = ["compile", "describe", "lint", "validate", "fmt", "ast"];
+const FLOODS = PLANS ? [] : ALL_FLOODS;
+const FLOOD_TOOLS = ["compile", "describe", "lint", "validate", "fmt", "ast"].filter((t) => !ONLY || ONLY.includes(t));
 
 const HEADERS = { "content-type": "application/json", accept: "application/json, text/event-stream" };
 let nextId = 1;
 
 async function timed(url, init) {
-  const t0 = performance.now();
-  const res = await fetch(url, init);
-  const body = await res.text();
+  let t0;
+  let res;
+  let body;
+  // The limit's window is a minute, so a third refusal in a row is not this script's own pace.
+  for (let attempt = 1; ; attempt++) {
+    t0 = performance.now();
+    res = await fetch(url, init);
+    body = await res.text();
+    if (res.status !== 429 || attempt === 3) break;
+    await new Promise((done) => setTimeout(done, 1000 * (Number(res.headers.get("retry-after")) || 60)));
+  }
   const wall = performance.now() - t0;
   const handler = Number(res.headers.get("x-archlang-handler-ms") ?? Number.NaN);
   return { status: res.status, body, wall, handler };
@@ -121,6 +141,9 @@ const TOOLS = {
   fmt: (s) => call("fmt", { source: s }),
   ast: (s) => call("ast", { source: s }),
 };
+for (const t of ONLY ?? [])
+  if (!(t in TOOLS)) throw new Error(`--tools: no ${t}; one of ${Object.keys(TOOLS).join(", ")}`);
+const RUN = Object.entries(TOOLS).filter(([t]) => !ONLY || ONLY.includes(t));
 
 const samples = {}; // key -> [{ms, source}]
 let clock = "handler";
@@ -144,7 +167,7 @@ async function main() {
     capabilities: {},
     clientInfo: { name: "measure", version: "0" },
   });
-  for (let r = 0; r < REPS; r++) {
+  for (let r = 0; r < (ONLY ? 0 : REPS); r++) {
     record(
       "initialize",
       await rpc("initialize", {
@@ -158,11 +181,11 @@ async function main() {
   }
   for (const ex of [...examples, ...SYNTH]) {
     const reps = ex.name.startsWith("synthetic") ? Math.min(3, REPS) : REPS;
-    for (const [tool, run] of Object.entries(TOOLS)) {
+    for (const [tool, run] of RUN) {
       for (let r = 0; r < reps; r++) record(tool, await run(ex.source), ex.name);
     }
     // /svg/: each repetition a distinct payload (a trailing comment), so every one is a cache miss.
-    for (let r = 0; r < reps; r++) {
+    for (let r = 0; r < (ONLY ? 0 : reps); r++) {
       const src = `${ex.source}\n# measure ${r} ${Date.now()}\n`;
       record("GET /svg/ (miss)", await timed(`${BASE}/svg/${encodePlanHash(src)}`), ex.name);
     }
@@ -190,16 +213,17 @@ async function main() {
     `clock: ${clock === "handler" ? "x-archlang-handler-ms (inside the Worker)" : "client wall time (handler clock read 0)"}`,
   );
   console.log(
-    `corpus: ${examples.length} examples × ${REPS} reps; synthetic p50 at ${SYNTH.map((s) => s.name).join(", ")}`,
+    `corpus: ${examples.length} ${PLANS ? "plans" : "examples"} × ${REPS} reps${SYNTH.length ? `; synthetic p50 at ${SYNTH.map((s) => s.name).join(", ")}` : ""}`,
   );
   console.log("");
   console.log(
-    `| tool | p50 ms | p95 ms | max ms | slowest example | ${SYNTH.map((s) => s.name.split(" ")[0]).join(" | ")} |`,
+    `| tool | p50 ms | p95 ms | max ms | ${["slowest example", ...SYNTH.map((s) => s.name.split(" ")[0])].join(" | ")} |`,
   );
-  console.log(`|---|---:|---:|---:|---|${SYNTH.map(() => "---:").join("|")}|`);
+  console.log(`|---|---:|---:|---:|${["---", ...SYNTH.map(() => "---:")].join("|")}|`);
   for (const r of rows)
-    console.log(`| ${r.key} | ${f(r.p50)} | ${f(r.p95)} | ${f(r.max)} | ${r.worst} | ${r.synth.join(" | ")} |`);
+    console.log(`| ${r.key} | ${f(r.p50)} | ${f(r.p95)} | ${f(r.max)} | ${[r.worst, ...r.synth].join(" | ")} |`);
 
+  if (!FLOODS.length || !FLOOD_TOOLS.length) return;
   console.log("");
   console.log(`| flood | ${FLOOD_TOOLS.map((t) => `${t} p50 ms`).join(" | ")} |`);
   console.log(`|---|${FLOOD_TOOLS.map(() => "---:").join("|")}|`);
