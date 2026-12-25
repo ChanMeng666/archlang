@@ -279,7 +279,8 @@ bytes and is a place a model can guess wrong; P4 and Gleam's "one way to do it" 
   `at (x,y)` (`spec.llm.md:79`).
 - The kind word after `width` is still a parse error (backlog EV.8).
 
-AF26 audits them; any change to the grammar they lead to is a separate, ruled card.
+AF26 audits them; any change to the grammar they lead to is a separate, ruled card. The audit is
+[`af26-irregular-grammar.md`](af26-irregular-grammar.md).
 
 **Fixed since (read 2026-11-20 UTC):** finding 1 by AF1 (#944); finding 2 by AF6 (#946); the `dor`,
 `sofaa` and `right-of hal` items by AF2 (#978); `wdth`'s spurious error by AF3 (#951);
