@@ -11,7 +11,7 @@
  * (C9). The floor is measured between finished faces (C2): the room on its wall centrelines, clipped
  * to each lining patch (which already stops at the bearing ring's inner faces), less every wall's
  * band and every `void` of the storey, overlaps taken once. One closed wall without openings wholly
- * in one room cuts out its interior too, unless it encloses a room or a roof bearing.
+ * in one room cuts out its interior too, unless it encloses a room or the bearing of a lined roof.
  * A ring crossing a room boundary keeps its hole and is flagged for the WoFlV floor test.
  * Areas are horizontal and exact
  * (`src/geometry/slab-area.ts`), unrounded until printed. A line is where two DIFFERENT bands meet
@@ -444,6 +444,7 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
     charge(r.surfaces?.length ?? 0);
     return r._follows !== undefined && r.surfaces?.some((s) => s.kind === "ceiling");
   });
+  const withLining = new Set(lined);
   // One lining meets no other, so a storey with fewer than two pays nothing for the valleys.
   // A dormer is read by the same join, whatever stands beside its roof.
   const { meetings, surfaces, sides, unsettled } =
@@ -455,8 +456,9 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   for (const e of ir.elements) {
     if (standingRoof(e)) {
       const roof = e;
-      if (roof._follows !== undefined) followed.add(roof._follows);
-      else bearings.push(roof.ring);
+      // A roof with no lining (a `roof polygon` never has one) says nothing of the floor under it: it can be a flue's
+      // cap, so the ring it lies on is no bearing.
+      if (roof._follows !== undefined && withLining.has(roof)) followed.add(roof._follows);
       const byWall = roof._follows !== undefined && roof.edges !== undefined;
       if (byWall) charge(5 * (roof.surfaces?.length ?? 0));
       const polygon = meeting.has(roof) || (byWall && roof.surfaces?.some((s) => !axisRectangle(s.ring)));
