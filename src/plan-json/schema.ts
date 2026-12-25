@@ -19,12 +19,14 @@ import {
   RAIL_EDGES,
   RAIL_SIDES,
   USE_KINDS,
+  VERTICAL_DIRS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
 import { DOOR_ENUMS, DOOR_KINDS, DOOR_SWING_BUILDING, WALL_STATUSES, WINDOW_KINDS } from "../grammar/tokens.js";
 import { MAX_HEIGHT } from "../datum.js";
 import { SEGMENT_SELECT_RE } from "../segment-select.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
+import { VERTICAL_KINDS } from "../vertical.js";
 import { ROOM_TYPES } from "./room-types.js";
 import { OPENING_KIND_ENUM } from "./from-json.js";
 import { pure } from "../pure.js";
@@ -71,6 +73,12 @@ const INSTANCE_MARKER = {
     "Output-only, and present only when the payload carries `instances`: the placed instance this row was born inside. The row is that instance's element in plan coordinates under its dotted id (`west.kit`), kept for a reader that only wants geometry. On input a marked row is regenerated from its component and an edit to it is IGNORED: edit `components[].body` (or `instances[]`) instead. A marked row's `id` must start with `<instance>.` (a dimension has none), so a root row cannot be marked and lost by mistake (E_JSON_SCHEMA). Never present on a row inside `components[].body`.",
 } as const;
 
+/** A footprint: rings of points, each implicitly closed. */
+const FOOTPRINT_RINGS = {
+  type: "array",
+  items: { type: "array", items: POINT_SCHEMA },
+} as const;
+
 /**
  * The JSON Schema (2020-12) for {@link PlanJson}, description-rich for LLM consumption.
  * This object is the single source of truth: `scripts/gen-plan-schema.ts` writes it to
@@ -81,7 +89,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
   $id: "https://archlang.uk/plan.schema.json",
   title: "ArchLang Plan",
   description:
-    "A floor plan as structured JSON (RPLAN / DStruct2Design convention). Coordinates are millimetres; the origin is top-left with +x right and +y DOWN. Fields marked output-only are produced by planToJson and ignored on input. Scripting (let/for/if/component) and import are not representable — author those in .arch source; the one exception is a placed component that derives its walls, carried by `components`/`instances`. Vertical circulation (stair/escalator/elevator) is not projected: Plan JSON has no member for it.",
+    "A floor plan as structured JSON (RPLAN / DStruct2Design convention). Coordinates are millimetres; the origin is top-left with +x right and +y DOWN. Fields marked output-only are produced by planToJson and ignored on input. Scripting (let/for/if/component) and import are not representable — author those in .arch source; the one exception is a placed component that derives its walls, carried by `components`/`instances`. Vertical circulation (stair/escalator/elevator) and floor voids are listed output-only, with the floor they take (`verticals`, `voids`); they are not written back.",
   type: "object",
   required: ["plan", "rooms", "walls", "openings", "furniture"],
   additionalProperties: false,
@@ -669,6 +677,47 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
         date: { type: "string", description: "Date string." },
         number: { type: "string", description: "Drawing number, e.g. A-101." },
         revision: { type: "string", description: "Drawing revision, e.g. B." },
+      },
+    },
+    verticals: {
+      type: "array",
+      description:
+        "Output-only: the vertical circulation drawn on this storey (`stair`, `elevator`, `escalator`), in source order, each with the floor it stands on. The ids are those of `describe().verticals[]`, and the same id in another storey's document is the same shaft. Omitted when the storey draws none. Ignored on input: the document cannot write these statements back, so they are also reported as dropped.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["kind", "id", "footprint"],
+        properties: {
+          kind: { enum: [...VERTICAL_KINDS], description: "What the run is; an `elevator` is a lift shaft." },
+          id: { type: "string", description: "The run's id, shared by every storey it is drawn on." },
+          dir: {
+            enum: [...VERTICAL_DIRS],
+            description: "`dir up|down` as declared on this storey. Not on an `elevator`.",
+          },
+          footprint: {
+            ...FOOTPRINT_RINGS,
+            description:
+              "The floor the run stands on, in millimetres: rings of points, each implicitly closed. One rectangle, or for a stair written as flights and landings one rectangle per piece in climbing order (a flight first, then landing and flight in turn; a stair that ends on winders ends on a landing). The pieces themselves, never their bounding box, which on a turning stair holds floor that is no stair. A run inside a placed component is listed under its dotted id (`west.st`), already in plan coordinates.",
+          },
+        },
+      },
+    },
+    voids: {
+      type: "array",
+      description:
+        "Output-only: the holes in this storey's floor plate (`void`), in source order, under the ids of `describe().voids[]`. Omitted when the storey declares none. Ignored on input, and reported as dropped.",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["id", "footprint"],
+        properties: {
+          id: { type: "string", description: "The void's id." },
+          footprint: {
+            ...FOOTPRINT_RINGS,
+            description:
+              "The hole, in millimetres: one ring, implicitly closed, the rectangle's four corners or the ring of the `polygon` spelling as written. Never the bounding box of a polygon. An array of rings, as a run's `footprint` is.",
+          },
+        },
       },
     },
     edges: {

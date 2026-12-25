@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Plan JSON lists each storey's stairs, lift shafts, escalators and floor voids, with the floor they take (card RM9.12). A storey's document gains `verticals` (`kind`, `id`, `dir` as that storey declares it, `footprint`) and `voids` (`id`, `footprint`), under the ids `describe()` gives them, so the same id in two storeys' documents is one shaft. A `footprint` is rings of points in millimetres: one ring of four corners for a straight run, a lift or a rectangular void; one ring per flight and landing of a turning stair, in climbing order, never the box around them; the ring as written for a `polygon` void. An element inside a `place`d component is listed under its dotted id, already in plan coordinates. Both keys are output-only: `planFromJson` and `compile --from-json` ignore them, the four kinds stay in `dropped`, and their `compile -f json` notes now read "Plan JSON lists stairs for reading only (`verticals`); a plan made from this export leaves out …" in place of "Plan JSON carries no stairs; this export leaves out …". A storey with none has neither key, so the document of a plan with no stair, lift, escalator or void is byte-identical; `version` stays 1 and the schema only grows. The new public types are `VerticalJson` and `VoidJson`. `compile()`, `describe()` and `lint()` are unchanged.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

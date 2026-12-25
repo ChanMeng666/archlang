@@ -733,8 +733,9 @@ describe("plan-json — G.10: a frame's reflection is projected", () => {
  * Backlog 6.3 — the same projection for a reflected DOOR and DIMENSION (`_mirror`): the flag
  * records the frame's reflection (a sliding door's track, a zero-offset call-out's number
  * side), is present ONLY when reflected, and its way back is refused like furniture's.
- * Vertical runs (`_tail`) are deliberately not projected — Plan JSON has no stair/escalator/
- * elevator members. These tests go red if the flag is dropped from either projection.
+ * Vertical runs (`_tail`) are deliberately not projected: a run is listed by its footprint alone
+ * (`verticals`, RM9.12; test/plan-json-footprints.test.ts). These tests go red if the flag is dropped
+ * from either projection.
  */
 describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions", () => {
   const placed = (mirror: string): string => `plan "p" {
@@ -815,7 +816,7 @@ describe("plan-json — 6.3: a frame's reflection reaches doors and dimensions",
     }
   });
 
-  it("projects no `_tail`: a vertical run leaves no member in Plan JSON", () => {
+  it("projects no `_tail`: a plan with no vertical run has no member for one", () => {
     const j = planToJson(placed(" mirror x")).json as unknown as Record<string, unknown>;
     expect(Object.keys(j).some((k) => /stair|escalator|elevator|tail/i.test(k))).toBe(false);
   });

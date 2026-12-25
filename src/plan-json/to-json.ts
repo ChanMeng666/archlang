@@ -73,6 +73,7 @@ import type {
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
 import { buildInputGraph } from "./input-graph.js";
+import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 
@@ -383,6 +384,10 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       ...mark(f),
     }));
 
+  // Output-only (RM9.12): what stands on, and what is cut out of, this storey's floor.
+  const verticals = verticalsJson(ir);
+  const voids = voidsJson(ir);
+
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
   const totalArea = outlineRoomTotal(rooms, (rm) => rm.area ?? 0, ir._roomUnions?.all);
@@ -432,6 +437,8 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(fences.length > 0 ? { fences } : {}),
     ...(carried ? { components: carried.components, instances: carried.instances } : {}),
     ...(ir.title ? { title: titleToJson(ir.title) } : {}),
+    ...(verticals.length > 0 ? { verticals } : {}),
+    ...(voids.length > 0 ? { voids } : {}),
     edges: buildEdges(access),
     input_graph: buildInputGraph(roomEls, doorEls, openingEls, tol, access),
   };
@@ -455,8 +462,9 @@ function titleToJson(t: TitleNode): TitleJson {
   return out;
 }
 
-/** The element kinds Plan JSON has no row for (`KIND_FACETS.unprojected`), in registration order.
- *  Every other kind is projected. */
+/** The element kinds Plan JSON cannot write back (`KIND_FACETS.unprojected`), in registration order:
+ *  no input row, so each is a dropped clause. The vertical runs and `void` among them are listed
+ *  output-only (`verticals`, `voids`). Every other kind is projected. */
 export const UNPROJECTED_KINDS: readonly KindsWith<"unprojected">[] = kindsWith("unprojected");
 
 /**
