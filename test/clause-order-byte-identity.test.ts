@@ -951,6 +951,24 @@ suite("clause order: a word that begins a statement stays one", () => {
     expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
   });
 
+  it("fixtures: a wrapped `wall <id>` clause is the clause, a slipped `wall` statement there is not (RM9.189)", () => {
+    const clause = readFileSync(join(ROOT, "test/clause-order/wrapped-wall-clause.arch"), "utf8");
+    expect(compile(clause).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const hosted = parse(clause).plan!.body.filter((s) => /^(door|window|opening|roof)$/.test(s.kind));
+    expect(hosted.map((s) => [s.kind, (s as { wall?: string }).wall])).toEqual([
+      ["door", "shell"],
+      ["door", "shell"],
+      ["window", "shell"],
+      ["opening", "shell"],
+      ["roof", "shell"],
+    ]);
+    // Before RM9.167 the door took `partition` as its wall and `thicknes` was an unknown statement.
+    const slip = readFileSync(join(ROOT, "test/clause-order/wrapped-wall-slip.arch"), "utf8");
+    expect(errorsAt(slip)).toEqual(['E_PARSE: Expected "thickness" but found "thicknes" @ thicknes']);
+    const door = parse(slip).plan!.body.find((s) => s.kind === "door") as { wall?: string };
+    expect(door.wall).toBeUndefined();
+  });
+
   it("a plugin whose keyword is `thickness` begins a statement, but never after `wall <name>` (RM9.189)", () => {
     const def = (contextual: boolean) =>
       registerElement({
@@ -976,7 +994,7 @@ suite("clause order: a word that begins a statement stays one", () => {
         return { kinds: ast!.body.map((s) => s.kind), wall: door.wall, errors: diagnostics.map((d) => d.message) };
       };
       const door = "door at (2000,0) width 900";
-      // On its own line, or behind a clause that has a word between, it is the plugin's statement.
+      // Where no `wall <name>` stands right before it, it is the plugin's statement.
       for (const [body, wall] of [
         [`${door}\n  thickness 5`, undefined],
         [`${door}\n    wall exterior\n  id = 1\n  thickness 5`, "exterior"],
@@ -992,11 +1010,14 @@ suite("clause order: a word that begins a statement stays one", () => {
       expect(got.errors).toEqual([]);
       expect(got.kinds.slice(-2)).toEqual(["door", "wall"]);
       expect(got.wall).toBeUndefined();
-      // Cut short, it is that wall's own error, never the plugin's element.
-      const cut = read(`${door}\n    wall exterior thickness 5`);
-      expect(cut.kinds).not.toContain("gauge");
-      expect(cut.wall).toBeUndefined();
-      expect(cut.errors).toHaveLength(1);
+      // Cut short, it is that wall's own error, never the plugin's element: with `thickness` on the
+      // next line too, since a statement's words may wrap.
+      for (const cutShort of ["wall exterior thickness 5", "wall exterior\n  thickness 5"]) {
+        const cut = read(`${door}\n    ${cutShort}`);
+        expect(cut.kinds, cutShort).not.toContain("gauge");
+        expect(cut.wall, cutShort).toBeUndefined();
+        expect(cut.errors, cutShort).toHaveLength(1);
+      }
     }
   });
 

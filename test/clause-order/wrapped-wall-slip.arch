@@ -1,0 +1,8 @@
+# RM9.189: the same place, but the line is a `wall` statement with a slip (`thicknes`), which RM9.167 stopped reading as the clause.
+plan "Slipped wall after an opening" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "Room" uses living
+  door id=d at (1000,4000) width 900
+    wall partition thicknes 100 { (3000,0) (3000,3000) }
+}

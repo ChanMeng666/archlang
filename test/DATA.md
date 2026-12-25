@@ -21,6 +21,7 @@ list is a sample, not the whole set: `rg -l "<folder>" test scripts` finds every
 | `__snapshots__/` | Vitest snapshot files, one per snapshotting test | — | `accessible-svg.test.ts`, `annotate.test.ts`, `error-svg.test.ts`, `iso-snapshot.test.ts`, `scene.test.ts`, `snapshot.test.ts` |
 | `callout-fixtures/` | A plan with thickness call-outs for the net-area oracles | — | `dim-thickness-callout.test.ts`, `net-area.test.ts` |
 | `check-set/` | The public check set: plan pairs, each judged on one lint code | [README](check-set/README.md) | `check-set.test.ts`, `lint-report.test.ts` |
+| `clause-order/` | A `wall <id>` clause on a line of its own after each statement that takes one, and a slipped `wall` statement in the same place | — | `clause-order-byte-identity.test.ts` |
 | `community-canary/` | Fixture lock for the nightly community-package canary | [README](community-canary/README.md) | `scripts/community-canary.mjs` |
 | `defect-corpus/` | Plans with one verified defect each, plus clean twins | [README](defect-corpus/README.md) | `defect-corpus.test.ts` |
 | `finish-fixtures/` | A plan before `finish`, for the finish and annotation tests | — | `finish-furnish.test.ts`, `annotation-dim-lines.test.ts` |
