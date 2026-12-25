@@ -27,6 +27,8 @@
  * RM9.557 (approved in review, 2026-12-25): all old values reproduced on e5718fcbe. Four plans move, each with the same
  * Scene3D: a lawn or planting is no longer laid into the house, so the strip of it past the wall's centreline is cut
  * and it needs no 0.5 mm lift over the slab. Each row says which surfaces.
+ * ferry-terminal has both RM8.6c's change and this one: without RM9.557 it gives 0c7894f9. The two share no node and no
+ * row: `L1/stair:st_quay:rail` is as RM8.6c alone builds it, `g_east` and `g_west` with their rows as RM9.557 alone does.
  *
  * RM9.558 (coordinator's approval, 2026-12-25): two plans move; 192bbca6c, without the card, still gives the old values.
  * In both the scene, every other node and every other ledger row are equal, and putting back what is named here gives
@@ -53,7 +55,7 @@ import { PIN_TOOL } from "./pins.js";
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
   "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
-  "examples/showcase/ferry-terminal.arch": "0c7894f992d4db7e5e0d76721468b36df8337cd13c2418331fa7cce052056c7f",
+  "examples/showcase/ferry-terminal.arch": "2ef08b1299fa12746f19b202ba8d0a1fc32bb34ad0841ef63e977662f6d4ba5e",
   // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
   "examples/showcase/library-pavilion.arch": "ab6590b4d877227e6659c57761db1bc8ee76fef31bd611be58b98b4738e156e8",
   "examples/showcase/riverside-house.arch": "b4dc6fa47a9b5f81806e4d91a2d63aa3aa8a230bb6da5a93de7585f319cb4188",
