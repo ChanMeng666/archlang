@@ -5,7 +5,18 @@ import { closedStretches } from "../src/analyze/open-runs.js";
 import { arcContainsRay, arcFromChord, distPointToArc } from "../src/geometry/arc.js";
 import { distPointToSegment, segmentLength, segmentPointAlong, wallFaceProbes } from "../src/geometry.js";
 import type { WallSegment } from "../src/geometry.js";
-import { compile, describe as describePlan, lint } from "../src/index.js";
+import {
+  checkGraph,
+  compile,
+  describe as describePlan,
+  lint,
+  lintWithCoverage,
+  planToJson,
+  suggestTopology,
+  validateIntent,
+} from "../src/index.js";
+import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { openRunsRead } from "../src/analyze/demolished-runs.js";
 
 type P = [number, number];
 
@@ -78,7 +89,7 @@ describe("a wall that stays closes what the demolished wall left open", () => {
       ["old", ["hall", "bed"], 3800],
     ]);
     const twice = edges(pair("wall id=old2 partition thickness 100 status demolish { (4000,0) (4000,4000) }"));
-    expect(twice.map((e) => e[2])).toEqual([3800, 3800]);
+    expect(twice).toEqual([["old", ["hall", "bed"], 3800]]);
   });
 
   it("a corner written in the middle of a room's straight side does not halve the way through", () => {
@@ -147,6 +158,160 @@ describe("the way through is as wide as the walls that stay leave it", () => {
     const d = describePlan(src);
     const widths = d.levels?.map((l) => l.access?.edges.find((e) => e.doorId === "x1")?.estimatedClearWidth);
     expect(widths).toEqual([1700, 600]);
+  });
+});
+
+/** Hall and bedroom parted at `split`; the partition that comes out stood at x 4000. */
+const moved = (split: number, body: string) => `plan "M" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  ${body}
+  room id=hall at (0,0) size ${split}x4000 uses hall
+  room id=bed at (${split},0) size ${8000 - split}x4000 uses bedroom
+  door id=front on shell at 22000 width 900
+}`;
+const OLD = "wall id=old partition thickness 100 status demolish { (4000,0) (4000,4000) }";
+
+describe("a wall that comes out with one room on both its faces joins nothing", () => {
+  for (const by of [60, 150, 200])
+    it(`the partition moved ${by} mm, with no door in it`, () => {
+      const at = 4000 + by;
+      const src = moved(at, `${OLD}\n  wall id=nw partition thickness 100 status new { (${at},0) (${at},4000) }`);
+      expect(edges(src)).toEqual([]);
+      expect(codes(src)).toContain("W_ROOM_DISCONNECTED");
+    });
+
+  it("a short pier that ends at a wall that stays", () => {
+    const src = moved(
+      6000,
+      `wall id=w partition thickness 100 { (6000,0) (6000,4000) }
+  wall id=old partition thickness 100 status demolish { (5700,2000) (6000,2000) }`,
+    );
+    expect(edges(src)).toEqual([]);
+    expect(codes(src)).toContain("W_ROOM_DISCONNECTED");
+  });
+});
+
+describe("one way through is one run, however the wall that came out was drawn", () => {
+  const whole = "wall id=x1 partition thickness 100 status demolish { (3000,0) (3000,1300) }";
+  const drawn = (walls: string) => passage(1300).replace(whole, walls);
+  const out = (id: string, ...ys: number[]) =>
+    `wall id=${id} partition thickness 100 status demolish { ${ys.map((y) => `(3000,${y})`).join(" ")} }`;
+  const ways: [string, string][] = [
+    ["as one segment", whole],
+    ["two segments of one wall", out("x1", 0, 650, 1300)],
+    ["drawn the other way", out("x1", 1300, 650, 0)],
+    ["a sliver under 1 mm between two segments", out("x1", 0, 650, 650.5, 1300)],
+    ["two walls end to end", `${out("x1", 0, 650)}\n  ${out("x2", 650, 1300)}`],
+    ["two walls, 0.8 mm apart", `${out("x1", 0, 650)}\n  ${out("x2", 650.8, 1300)}`],
+    [
+      "two walls of two thicknesses",
+      `${out("x1", 0, 650)}\n  ${out("x2", 650, 1300).replace("100 status", "150 status")}`,
+    ],
+    ["two walls either side of an old doorway", `${out("x1", 0, 350)}\n  ${out("x2", 900, 1300)}`],
+    ["two walls that overlap", `${out("x1", 0, 900)}\n  ${out("x2", 400, 1300)}`],
+  ];
+  for (const [name, walls] of ways)
+    it(name, () => {
+      const src = drawn(walls);
+      expect(src).toContain(walls);
+      expect(edges(src)).toEqual([["x1", ["kit", "liv"], 1000]]);
+      expect(codes(src)).not.toContain("W_PATH_TOO_NARROW");
+    });
+
+  it("a wall that stays in the gap keeps the two sides apart", () => {
+    const stub = "wall id=k partition thickness 100 { (3000,650) (3000,700) }";
+    expect(edges(drawn(`${out("x1", 0, 650)}\n  ${stub}\n  ${out("x2", 700, 1300)}`)).map((e) => e[2])).toEqual([
+      500, 450,
+    ]);
+    expect(edges(drawn(`${whole}\n  ${stub}`)).map((e) => e[2])).toEqual([500, 450]);
+  });
+
+  it("a curve drawn as two arcs", () => {
+    const one = edges(curved());
+    // The arc's own middle: 2500 from its centre at (1500,2000).
+    const two = curved().replace(
+      "{ (3000,0) arc (3000,4000) radius 2500 cw }\n  \n",
+      "{ (3000,0) arc (4000,2000) radius 2500 cw arc (3000,4000) radius 2500 cw }\n  \n",
+    );
+    expect(two).toContain("arc (4000,2000)");
+    const got = edges(two);
+    expect(got).toHaveLength(1);
+    expect(got[0]![2]).toBe(one[0]![2]);
+  });
+});
+
+describe("a passage held by a run", () => {
+  /** The bedroom is behind a crack, and has a bathroom of its own behind a door. */
+  const suite = (to: number) => `plan "D" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  ${OLD}
+  wall id=nw partition thickness 150 status new { (4000,0) (4000,${to}) }
+  wall id=q partition thickness 100 { (6000,0) (6000,4000) }
+  door id=bd on q at 2000 width 800
+  room id=hall at (0,0) size 4000x4000 uses hall
+  room id=bed at (4000,0) size 2000x4000 uses bedroom
+  room id=bath at (6000,0) size 2000x4000 uses bath
+  door id=front on shell at 22000 width 900
+}`;
+  const about = (src: string) => lint(src).filter((d) => d.message.includes("demolished wall stood"));
+
+  it("a crack into a room with a door to another room is named, once", () => {
+    for (const [to, left] of [
+      [3899, 1],
+      [3850, 50],
+      [3300, 600],
+      [3201, 699],
+    ] as const) {
+      const found = about(suite(to));
+      expect(found).toHaveLength(1);
+      expect(found[0]!.message).toContain(`to the bedroom squeezes to ${left} mm`);
+    }
+    expect(about(suite(3200))).toEqual([]);
+  });
+
+  it("a door as narrow on the way is named with it, and following both hints clears the walk", () => {
+    const src = passage(900).replace("width 900 swing out", "width 660 swing out");
+    const w = lint(src).find((d) => d.code === "W_PATH_TOO_NARROW" && d.message.includes("office"))!;
+    expect(w.message).toContain("600 mm between the walls that stay");
+    expect(w.message).toContain("the door from outside into the hall, 600 mm clear");
+    expect(w.hints).toContain('Widen door "front" to `width 760` (now 660).');
+    const wide = passage(1000).replace("width 900 swing out", "width 760 swing out");
+    expect(codes(wide)).not.toContain("W_PATH_TOO_NARROW");
+  });
+
+  it("a gap where nothing is drawn beside a short run does not narrow the room", () => {
+    const src = moved(4000, "wall id=old partition thickness 100 status demolish { (4000,0) (4000,500) }");
+    expect(edges(src)).toEqual([["old", ["hall", "bed"], 400]]);
+    const bed = describePlan(src).circulation?.rooms.find((r) => r.roomId === "bed");
+    expect(bed?.bottleneckClearWidthMm).toBe(840);
+    expect(codes(src)).not.toContain("W_PATH_TOO_NARROW");
+    // The overlay reads the same rule: no 400 on the drawing.
+    expect(compile(src, { overlays: ["circulation"] }).svg).not.toMatch(/>400</);
+  });
+
+  it("a stair behind a run reaches the storey above", () => {
+    const up = (old: string) => `plan "U" {
+  units mm
+  level 0 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+    wall id=old partition thickness 100 ${old} { (4000,0) (4000,4000) }
+    room id=hall at (0,0) size 4000x4000 uses hall
+    room id=back at (4000,0) size 4000x4000 uses living
+    stair id=st at (6000,500) size 1000x3000 dir up
+    door id=front on shell at 22000 width 900
+  }
+  level 1 {
+    wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+    room id=loft at (0,0) size 8000x4000 uses living
+    stair id=st at (6000,500) size 1000x3000 dir down
+  }
+}`;
+    expect(describePlan(up("")).vertical?.reachable_levels).toEqual([0]);
+    const src = up("status demolish");
+    expect(describePlan(src).vertical?.reachable_levels).toEqual([0, 1]);
+    expect(codes(src)).not.toContain("W_NO_ENTRANCE");
   });
 });
 
@@ -259,16 +424,91 @@ describe("closedStretches against the band sampled point by point", () => {
 });
 
 describe("the work is bounded", () => {
-  it("900 demolished walls over 900 that stay end at the step budget with the runs found so far", () => {
-    const n = 900;
-    const walls = Array.from({ length: n }, (_, i) => {
+  /** `n` demolished lengths, no two on one line, over `n` that stay. */
+  const storey = (n: number, door: boolean) => {
+    const pts = (at: (i: number) => string) => Array.from({ length: n + 1 }, (_, i) => at(i)).join(" ");
+    return `wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+    wall partition thickness 300 status demolish { ${pts((i) => `(${3820 + i * 1.2},${(i % 2) * 4000})`)} }
+    wall partition thickness 50 { ${pts((i) => `(${3950 + (i % 2) * 100},${100 + i * 10})`)} }
+    room id=hall at (0,0) size 4000x4000 uses hall
+    room id=bath at (4000,0) size 4000x4000 uses bath
+    stair id=st at (500,500) size 1000x2000 dir ${door ? "up" : "down"}
+    ${door ? "door id=front on shell at 22000 width 900" : ""}`;
+  };
+  const tower = (n: number, storeys: number) =>
+    `plan "T" {\n  units mm\n${Array.from({ length: storeys }, (_, k) => `  level ${k} {\n    ${storey(n, k === 0)}\n  }`).join("\n")}\n}`;
+  const one = `plan "O" {\n  units mm\n    ${storey(300, true)}\n}`;
+  const WAYS = [
+    "W_ROOM_DISCONNECTED",
+    "W_ROOM_UNREACHABLE",
+    "W_PATH_TOO_NARROW",
+    "W_BOUNDARY_NO_WALL",
+    "W_ROOM_NOT_ENCLOSED",
+  ];
+
+  it("overlapping segments on one line are read as one length", () => {
+    const walls = Array.from({ length: 300 }, (_, i) => {
       const y = (i % 30) * 100;
-      return `wall partition thickness 100 status demolish { (4000,0) (4000,4000) }
-  wall partition thickness 100 { (4000,${y}) (4000,${y + 60}) }`;
+      return `${OLD.replace("id=old ", "")}\n  wall partition thickness 100 { (4000,${y}) (4000,${y + 60}) }`;
     });
-    const found = edges(pair(walls.join("\n  "))).length;
-    expect(found).toBeGreaterThan(0);
-    // Unbounded, every demolished wall would leave some 29 stretches.
-    expect(found).toBeLessThan(n * 10);
+    // One stretch after each of the 30 stubs but the first (its gap is inside the shell's 100 mm), and not
+    // one more for every wall drawn over it.
+    expect(edges(pair(walls.join("\n  ")))).toHaveLength(29);
   }, 30_000);
+
+  it("a storey past its budget says so, and calls no room cut off", () => {
+    const d = describePlan(one);
+    expect(d.access.open_runs_omitted).toBe("budget");
+    expect(d.access.rooms).toEqual([]);
+    expect(d.access.hasEntrance).toBe(true);
+    expect(d.circulation).toBeNull();
+    const { diagnostics, coverage } = lintWithCoverage(one);
+    expect(diagnostics.map((x) => x.code).filter((c) => WAYS.includes(c!))).toEqual([]);
+    expect(JSON.stringify(coverage)).toContain("open-run-budget");
+    expect(suggestTopology(one).filter((x) => x.code !== "W_BEDROOM_NO_WINDOW")).toEqual([]);
+    const page = planToJson(one).json!;
+    expect([page.edges, page.input_graph]).toEqual([undefined, undefined]);
+    const g = checkGraph(one, { hall: ["bath"] });
+    expect(g).toMatchObject({ ok: false, missing_connections: [], unread_connections: [["hall", "bath"]] });
+    const check = validateIntent(one, {
+      adjacency: { requiredEdges: { bath: ["hall"] }, source: "brief" },
+      reachable: true,
+    });
+    const unmet = check.violations.map((v) => v.code);
+    expect(unmet).toContain("E_INTENT_UNMEASURED");
+    expect(unmet).not.toContain("E_INTENT_UNREACHABLE");
+    expect(unmet).not.toContain("E_INTENT_NOT_ADJACENT");
+  }, 30_000);
+
+  it("the storeys of a plan share one total, each the same part whichever is asked first", () => {
+    const src = tower(150, 20);
+    const { levels } = resolvePlan(src);
+    const reads = [...levels].reverse().map((l) => openRunsRead(l.ir, DEFAULT_TOL));
+    expect(reads.map((r) => r.stop)).toEqual(Array(20).fill("plan-budget"));
+    expect(reads.reduce((n, r) => n + r.spent, 0)).toBeLessThanOrEqual(15_547_000);
+    const d = describePlan(src);
+    expect(d.levels?.map((l) => l.access.open_runs_omitted)).toEqual(Array(20).fill("plan-budget"));
+    expect(d.vertical?.reachable_levels).toHaveLength(20);
+    const { diagnostics, coverage } = lintWithCoverage(src);
+    expect(diagnostics.map((x) => x.code).filter((c) => WAYS.includes(c!))).toEqual([]);
+    expect(JSON.stringify(coverage)).toContain("plan-budget");
+  }, 30_000);
+
+  it("a room of many corners is paid for by its corners", () => {
+    const spent = (corners: number) => {
+      const top = Array.from({ length: corners }, (_, i) => `(${100 + (i * 3800) / corners},${100 + (i % 2)})`);
+      const src = pair("").replace(
+        /room id=hall polygon .* uses hall/,
+        `room id=hall polygon ${top.join(" ")} (4000,0) (4000,4000) (0,4000) uses hall`,
+      );
+      expect(edges(src)).toHaveLength(1);
+      return openRunsRead(resolvePlan(src).ir!, DEFAULT_TOL).spent;
+    };
+    expect(spent(1900)).toBeGreaterThan(5 * spent(190));
+  });
+
+  it("a storey read to the end has no such key", () => {
+    expect(describePlan(pair("")).access).not.toHaveProperty("open_runs_omitted");
+    expect(JSON.stringify(lintWithCoverage(pair("")).coverage)).not.toContain("budget");
+  });
 });

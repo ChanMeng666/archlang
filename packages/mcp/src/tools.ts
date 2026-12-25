@@ -1284,6 +1284,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           missing_rooms: gc.missing_rooms,
           missing_connections: gc.missing_connections,
           extra_connections: gc.extra_connections,
+          ...(gc.unread_connections ? { unread_connections: gc.unread_connections } : {}),
         };
       }
       let intentBlock: Record<string, unknown> | undefined;

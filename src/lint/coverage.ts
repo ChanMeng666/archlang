@@ -204,6 +204,9 @@ export type LintSkipReason =
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
    *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
+  /** Reading which rooms the storey's demolished walls leave joined passed the step budget
+   *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
+  | "open-run-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -307,6 +310,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "column-budget": "too many columns, walls and doors on the storey to read which columns stand in the way",
   "roof-not-carried":
     "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
+  "open-run-budget":
+    "too many demolished walls on the storey to read which rooms they leave joined, so how a room is reached is not judged",
 };
 
 /**
@@ -347,6 +352,8 @@ export interface SkipNote {
   level?: number;
   /** For an `enclosure-budget` skip, the cap that tripped. */
   cap?: EnclosureBudgetCap;
+  /** The codes a rule was held from, when it judged its others: the rule itself is then not skipped. */
+  codes?: readonly string[];
 }
 
 /** One reason a family skipped, with the rooms it skipped for it. */
@@ -425,7 +432,9 @@ export function foldCoverage(
     for (const n of mine) {
       // The plan's total can stop several rules of a family, on different storeys: one entry each.
       const whole = n.reason === "plan-budget";
-      const key = n.room ? `${n.reason}|room|${n.level ?? ""}` : `${n.reason}|plan|${whole ? n.rule : (n.cap ?? "")}`;
+      const key = n.room
+        ? `${n.reason}|room|${n.level ?? ""}`
+        : `${n.reason}|plan|${whole ? [n.rule, ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {
         g = {
@@ -437,14 +446,14 @@ export function foldCoverage(
                 ? ENCLOSURE_CAP_WHY[n.cap]
                 : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
-          ...(whole ? { codes: [...(rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
+          ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),
           ...(n.room && n.level !== undefined ? { level: n.level } : {}),
         };
         groups.set(key, g);
       }
       if (!n.room) {
-        planRuns.add(`${n.rule}|${n.level ?? ""}`);
+        if (!n.codes) planRuns.add(`${n.rule}|${n.level ?? ""}`);
         if (n.level !== undefined) {
           const ls = planLevels.get(key) ?? new Set<number>();
           planLevels.set(key, ls.add(n.level));

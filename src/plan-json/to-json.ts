@@ -41,7 +41,7 @@ import {
 import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { openRunsOf, outdoorsOf } from "../analyze.js";
+import { openRunsOf, openRunsStop, outdoorsOf } from "../analyze.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
 import { edgeStart } from "../geometry/band.js";
@@ -432,8 +432,9 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(fences.length > 0 ? { fences } : {}),
     ...(carried ? { components: carried.components, instances: carried.instances } : {}),
     ...(ir.title ? { title: titleToJson(ir.title) } : {}),
-    edges: buildEdges(access),
-    input_graph: buildInputGraph(roomEls, doorEls, openingEls, tol, access),
+    ...(openRunsStop(ir, tol)
+      ? {}
+      : { edges: buildEdges(access), input_graph: buildInputGraph(roomEls, doorEls, openingEls, tol, access) }),
   };
   // `windowEls` intentionally unused beyond its inclusion in `openings`; keep the
   // binding for symmetry with the resolved-element filters above.

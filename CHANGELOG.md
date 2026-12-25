@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- The way a `status demolish` wall leaves open is measured against the walls that stay (card RM9.543). A new wall on the old line, or crossing it, closes its stretch, so a room walled in again reports `W_ROOM_DISCONNECTED` instead of a 4 m passage. The width runs between the faces of the walls that stay, no longer between centrelines, and `W_PATH_TOO_NARROW`, `describe().circulation` and `--overlay circulation` read it. A demolished curved wall joins its two rooms too.
+- The way a `status demolish` wall leaves open is measured against the walls that stay (card RM9.543). A new wall on the old line, or crossing it, closes its stretch, so a room walled in again reports `W_ROOM_DISCONNECTED` instead of a 4 m passage. The width runs between the faces of the walls that stay, no longer between centrelines, and `W_PATH_TOO_NARROW`, `describe().circulation` and `--overlay circulation` read it. A demolished curved wall joins its two rooms too. It joins them only where one stands on each of its faces, so a partition moved a little aside leaves no passage, and a wall drawn in several lengths, or either side of an old doorway, leaves one passage. Past the step budget `describe().access` carries `open_runs_omitted`, `lint` files `open-run-budget` or `plan-budget`, and no room is called cut off.
 - `dims auto` no longer dimensions a `status demolish` wall (card RM9.544). Its chains, radii and thickness figures read the walls that stay, so the overall figure agrees with `dim faces` and `bbox_outer`. A thickness figure still keeps off a demolished wall's dashes.
 
 ### Changed

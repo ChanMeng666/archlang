@@ -10,7 +10,7 @@
 import type { RRoom, RDoor, ROpening, ResolvedPlan } from "../ir.js";
 import { resolvePlan, roomUses, buildDoorAccessGraph, DEFAULT_TOL, type AnalyzeOptions } from "../analyze.js";
 import { roomToward, verticalConnections } from "../vertical.js";
-import { openRunsOf, outdoorsOf } from "../analyze.js";
+import { openRunsOf, openRunsStop, outdoorsOf } from "../analyze.js";
 import { roomTypeForUses } from "./room-types.js";
 import { buildInputGraph } from "./input-graph.js";
 
@@ -25,6 +25,10 @@ export interface GraphCheck {
   missing_connections: [string, string][];
   /** Connections present in the plan but not requested (as resolved room-id pairs). */
   extra_connections: [string, string][];
+  /** Intended connections between two rooms of a storey whose demolished walls were too many to read
+   *  (`describe().access.open_runs_omitted`), and which no door or opening makes: not known to be
+   *  missing, so not listed there. Present only when there is one, and `ok` is then false. */
+  unread_connections?: [string, string][];
 }
 
 /**
@@ -114,7 +118,10 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
     const [x, y] = (rank.get(a) ?? 0) <= (rank.get(b) ?? 0) ? [a, b] : [b, a];
     actual.set(pairKey(a, b), [x, y]);
   };
+  const unreadRooms: ReadonlySet<string>[] = [];
   for (const p of plans) {
+    if (openRunsStop(p, DEFAULT_TOL))
+      unreadRooms.push(new Set(p.elements.flatMap((e) => (e.kind === "room" ? [e.id] : []))));
     const pr = p.elements.filter((e): e is RRoom => e.kind === "room");
     const pd = p.elements.filter((e): e is RDoor => e.kind === "door");
     const po = p.elements.filter((e): e is ROpening => e.kind === "opening");
@@ -143,16 +150,20 @@ export function checkGraph(source: string, intent: Record<string, string[]>, opt
     (rank.get(p[0]) ?? 0) - (rank.get(qy[0]) ?? 0) || (rank.get(p[1]) ?? 0) - (rank.get(qy[1]) ?? 0);
 
   const missing: [string, string][] = [];
-  for (const [k, pair] of intended) if (!actual.has(k)) missing.push(pair);
+  const unread: [string, string][] = [];
+  for (const [k, pair] of intended)
+    if (!actual.has(k)) (unreadRooms.some((s) => pair.every((id) => s.has(id))) ? unread : missing).push(pair);
   const extra: [string, string][] = [];
   for (const [k, pair] of actual) if (!intended.has(k)) extra.push(pair);
   missing.sort(byRank);
+  unread.sort(byRank);
   extra.sort(byRank);
 
   return {
-    ok: missingRooms.length === 0 && missing.length === 0 && extra.length === 0,
+    ok: missingRooms.length === 0 && missing.length === 0 && extra.length === 0 && unread.length === 0,
     missing_rooms: missingRooms,
     missing_connections: missing,
     extra_connections: extra,
+    ...(unread.length > 0 ? { unread_connections: unread } : {}),
   };
 }

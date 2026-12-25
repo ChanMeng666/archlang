@@ -20,6 +20,9 @@ type Facts = Omit<SceneSummary, "diagnostics">;
 function renderAccessGraph(facts: Facts): string {
   const access = facts.access;
   if (!access) return `<p class="ag-note">No access graph available for this plan.</p>`;
+  if (access.open_runs_omitted) {
+    return `<p class="ag-note">Which rooms are reached is not shown: this storey has too many demolished walls to read.</p>`;
+  }
   if (!access.hasEntrance) {
     return `<p class="ag-note">No exterior entrance — add a <code>door</code> on an exterior wall to model reachability.</p>`;
   }

@@ -1057,7 +1057,10 @@ encloses nothing, hosts nothing (a door, window or opening in it is
 counts in no net area, and where it stood between two
 rooms the access graph, circulation and the reachability rules join them across its run, a curved
 one too, as wide as the walls that stay leave it: a standing wall on the old line, or crossing it,
-closes the stretch between its faces.
+closes the stretch between its faces. The wall joins two rooms only where one stands on each of its
+faces: with a new partition a little beside the old line, both faces are in one room and nothing is
+joined. Demolished walls end to end on one line are one passage however they were drawn, and so is
+an old doorway between two of them.
 `describe --json` adds `wall_status` (the count by status and each wall's status) only on a
 storey that writes one; Plan JSON carries `status` on a wall and on `walls_from_rooms`.
 

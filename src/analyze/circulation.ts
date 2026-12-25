@@ -48,7 +48,15 @@
 
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
 import type { ArrivingRun, RVertical } from "../vertical.js";
-import { accessDigraph, reachFrom, isBedroom, isKitchen, isWetRoom, type AccessGraph } from "../analyze.js";
+import {
+  accessDigraph,
+  reachFrom,
+  isBedroom,
+  isKitchen,
+  isWetRoom,
+  type AccessConnector,
+  type AccessGraph,
+} from "../analyze.js";
 import type { NavCache, Nav, NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
@@ -68,7 +76,7 @@ import {
   roomRep,
   routeBetween,
 } from "./nav-grid.js";
-import { openRunCaps } from "./open-run-widths.js";
+import { openRunCaps, runHold } from "./open-run-widths.js";
 export { walkedFromShafts } from "./shaft-walk.js";
 
 export type { NavCache, NavGrid, NavExtent, NavStats } from "./nav-grid.js";
@@ -259,6 +267,8 @@ export function roomBottlenecks(
   avoiding?: { request: ReadonlyMap<string, ReadonlySet<string>>; result: Map<string, number> },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
+  /** The storey's open runs, in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
@@ -305,10 +315,12 @@ export function roomBottlenecks(
   const widest = widestBottleneck(nav.g, nav.sources, nav.sourceClear, undefined, pred);
   const roomWidest = perRoomMax(nav.roomCells, widest);
   const caps = openRunCaps(access, [...doors, ...openings]);
+  const held = runHold(caps, nav.g, nav.roomCells, openRuns, origin);
+  const start = { cells: nav.sources, seed: nav.sourceClear };
   const indexOf = new Map<string, number>();
   rooms.forEach((r, ri) => {
     if (!doorReachable.has(r.id)) return;
-    out.set(r.id, Math.round(Math.min(roomWidest[ri]!, caps?.(r.id)?.clearMm ?? Infinity)));
+    out.set(r.id, Math.round(held(ri, r.id, roomWidest[ri]!, start).clearMm));
     indexOf.set(r.id, ri);
   });
   if (!avoiding || !pred) return out;
@@ -316,45 +328,56 @@ export function roomBottlenecks(
   const touches = (k: number, ex: ReadonlySet<string>): boolean =>
     (g.openedBy?.get(k) ?? []).some((id) => ex.has(id)) ||
     nav.sources.some((src, i) => src === k && ex.has(nav.sourceIds[i]!));
-  const searched = new Map<string, Float64Array>();
+  /** The grid and its ways in with those connectors' doorways and entrances left out, made on first need. */
+  const without = (ex: ReadonlySet<string>) => {
+    const free = g.free.slice();
+    for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
+    const cells: number[] = [];
+    const seed: number[] = [];
+    nav.sources.forEach((src, i) => {
+      if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
+    });
+    nav.sources.forEach((src, i) => {
+      if (free[src]) {
+        cells.push(src);
+        seed.push(nav.sourceClear[i]!);
+      }
+    });
+    const left = { ...g, free };
+    let widest: Float64Array | undefined;
+    return {
+      widest: () => (widest ??= widestBottleneck(left, cells, seed)),
+      // The open runs with those connectors left out too: nothing but another way beats them.
+      hold: runHold(
+        caps && openRunCaps(access, [...doors, ...openings], ex),
+        left,
+        nav.kind === "ok" ? nav.roomCells : [],
+        openRuns,
+        origin,
+      ),
+      start: { cells, seed },
+    };
+  };
+  const searched = new Map<string, ReturnType<typeof without>>();
   for (const [roomId, ex] of avoiding.request) {
     const ri = indexOf.get(roomId);
     if (ri === undefined) continue;
-    // The open runs' cap with those connectors left out too: nothing but another way beats it.
-    const cap = caps ? (openRunCaps(access, [...doors, ...openings], ex)?.(roomId)?.clearMm ?? 0) : Infinity;
+    const key = [...ex].sort().join("\u0000");
+    let w = searched.get(key);
+    if (!w) {
+      w = without(ex);
+      searched.set(key, w);
+    }
     const cells = nav.roomCells[ri]!;
     // 1. The walk the reading took, back from the room's best cell: if it avoids them, it stands.
     let at = -1;
     for (const k of cells) if (at < 0 || widest[k]! > widest[at]!) at = k;
     let clean = at >= 0;
     for (let k = at; clean && k >= 0; k = pred[k]!) if (touches(k, ex)) clean = false;
-    if (clean) {
-      avoiding.result.set(roomId, Math.min(out.get(roomId)!, Math.round(cap)));
-      continue;
-    }
+    let best = clean ? roomWidest[ri]! : Number.NEGATIVE_INFINITY;
     // 2. Otherwise a search on this grid with those doorways and entrances left out.
-    const key = [...ex].sort().join("\u0000");
-    let w = searched.get(key);
-    if (!w) {
-      const free = g.free.slice();
-      for (const [k, ids] of g.openedBy ?? []) if (ids.some((id) => ex.has(id))) free[k] = 0;
-      const srcs: number[] = [];
-      const seeds: number[] = [];
-      nav.sources.forEach((src, i) => {
-        if (ex.has(nav.sourceIds[i]!)) free[src] = 0;
-      });
-      nav.sources.forEach((src, i) => {
-        if (free[src]) {
-          srcs.push(src);
-          seeds.push(nav.sourceClear[i]!);
-        }
-      });
-      w = widestBottleneck({ ...g, free }, srcs, seeds);
-      searched.set(key, w);
-    }
-    let best = Number.NEGATIVE_INFINITY;
-    for (const k of cells) best = Math.max(best, w[k]!);
-    avoiding.result.set(roomId, Math.round(Math.max(0, Math.min(best, cap))));
+    if (!clean) for (const k of cells) best = Math.max(best, w.widest()[k]!);
+    avoiding.result.set(roomId, Math.round(Math.max(0, w.hold(ri, roomId, best, w.start).clearMm)));
   }
   return out;
 }
@@ -408,6 +431,8 @@ export function computeCirculation(
    * cells of every grid the model builds ({@link NavStats}); an out-parameter only.
    */
   share: { navCache?: NavCache; routes?: boolean; stats?: NavStats } = {},
+  /** The storey's open runs (`openRunsOf`), in the order `access` was built from. Append-only. */
+  openRuns: readonly AccessConnector[] = [],
 ): CirculationModel | null {
   const navCache = share.navCache;
   const stats = share.stats;
@@ -623,6 +648,7 @@ export function computeCirculation(
   const roomWidest = perRoomMax(roomCells, widest); // widest route *into* each room's floor
   // Where a demolished wall stood the grid sees no doorway: the access graph's width holds (RM9.543).
   const caps = openRunCaps(access, [...doors, ...openings]);
+  const held = runHold(caps, g, roomCells, openRuns, origin);
   // Name each room's entrance only when there is a choice, so a single-entrance plan's
   // facts keep their bytes.
   const perRoomEntrance = (access.hasEntrance ? access.entrances.length : shafts.length) > 1;
@@ -664,7 +690,9 @@ export function computeCirculation(
     roomFacts.push({
       roomId: rooms[ri]!.id,
       walkDistanceMm: Math.round(walkExact),
-      bottleneckClearWidthMm: Math.round(Math.min(roomWidest[ri]!, caps?.(rooms[ri]!.id)?.clearMm ?? Infinity)),
+      bottleneckClearWidthMm: Math.round(
+        held(ri, rooms[ri]!.id, roomWidest[ri]!, { cells: sources, seed: sourceClear }).clearMm,
+      ),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
       ...(perRoomEntrance ? { entranceId: sourceIds[from[a]!]! } : {}),
     });
@@ -693,7 +721,11 @@ export function computeCirculation(
       toRoomId: rooms[best]!.id,
       walkDistanceMm: Math.round(walkExact),
       bottleneckClearWidthMm: Math.round(
-        Math.min(wide[best]!, caps?.(rooms[best]!.id, rooms[fromIdx]!.id)?.clearMm ?? Infinity),
+        held(best, rooms[best]!.id, wide[best]!, {
+          cells: roomCells[fromIdx]!,
+          seed: Number.POSITIVE_INFINITY,
+          from: rooms[fromIdx]!.id,
+        }).clearMm,
       ),
       detourRatio: straight > 0 ? r2(walkExact / straight) : 1,
     });

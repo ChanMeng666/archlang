@@ -60,7 +60,8 @@ const onLanding = (c: LintContext["connectors"][number]): boolean => c.kind === 
 export function hasWayIn(ctx: LintContext, r: RRoom): boolean {
   const rect = ctx.roomRects.get(r.id)!;
   const onEdge = (c: { at: { x: number; y: number } }): boolean => pointOnRoomEdge(c.at, rect, ctx.rules.tolMm);
-  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c)) || ctx.openRuns.some(onEdge)) return true;
+  if (ctx.connectors.some((c) => !onLanding(c) && onEdge(c))) return true;
+  if (ctx.openRuns.some((c) => c.openRun?.between.includes(r.id))) return true;
   return ctx.connectors.some(onLanding) && ctx.access().edges.some((e) => e.on && e.between.includes(r.id));
 }
 

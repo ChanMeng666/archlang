@@ -35,8 +35,8 @@ type Band = Pick<WallSegment, "a" | "b" | "arc" | "thickness">;
 const TOUCH_MM = 1e-3;
 
 /** What reading one standing wall against one run is charged, in steps (`src/expr.ts`): measured at
- *  about 10 microseconds a pair, against 7 steps a microsecond. */
-export const PAIR_STEPS = 70;
+ *  about 20 microseconds a pair, against 7 steps a microsecond. */
+export const PAIR_STEPS = 140;
 
 /** An outline curve, unbounded: a line (point and unit direction) or a circle. */
 type Curve = { p: Point; d: Point } | { c: Point; r: number };
