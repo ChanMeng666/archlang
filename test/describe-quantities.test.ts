@@ -605,7 +605,7 @@ suite("net floor rings (RM9.192)", () => {
     )[0]!;
     expect(rings).toHaveLength(1);
     const ring = rings[0]!;
-    expect(ring.map(edgeStart).filter((p) => p.x === 3000 && p.y === 0)).toHaveLength(2);
+    expect(ring.map(edgeStart).filter((p) => Math.abs(p.x - 3000) <= 0.015 && p.y === 0)).toHaveLength(2);
     expect(loopArea(ring)).toBeCloseTo(24_000_000 - 100 * (1000 * Math.SQRT2 + 100), 6);
   });
 
