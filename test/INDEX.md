@@ -552,6 +552,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/openings-between-digests.test.ts` — The relational-opening digest table (ADR 0028 §5; card PS3.4): SHA-256 over SVG, `describe()`, `lint()` and `compile().diagnostics` of every storey of each plan in `test/tables/openings-between-plans.ts`, pinned in it... Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/openings-between-plans.ts`.
 - `test/openings-between.test.ts` — Openings by relation (ADR 0028 §5; card PS3.4): - `door|opening … between <A> and <B> [at <pos>]` and `door|window|opening … on <room>.<edge> [at <pos>]`, with `<pos>` one of `center`, `<mm> from start|end`, `<mm> fro... Imports `src/analyze.ts`, `src/error-catalog.ts`, `src/expr.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-relation.ts`, `src/room-datums.ts`.
 - `test/openplan3d-malformed.test.ts` — malformed OpenPlan3D input. Imports `src/error-catalog.ts`, `src/import/limits.ts`, `src/index.ts`, `test/helpers/json-mutate.ts`, `test/setup/fast-check.ts`.
+- `test/order-invariance.test.ts` — The statement-order law (RM1.5a): a plan's rooms written in another order are the same plan. Imports `src/index.ts`, `test/helpers/d4-oracle.ts`, `test/helpers/event-loop.ts`, `test/helpers/order-shuffle.ts`.
 - `test/outdoor-byte-identity.test.ts` — The byte-identity law for `outdoor`, `fence` and `site { boundary … }`. Imports `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/digest.ts`.
 - `test/outdoor-steps-byte-identity.test.ts` — `outdoor … steps` (card RM9.432, design `docs/plans/product-roadmap/design/entrance-steps.md`): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/byte-identity-digest.ts`, `test/tables/outdoor-steps-plans.ts`.
 - `test/outdoor-steps-height.test.ts` — The height facts of `outdoor … steps` (card RM9.432, part 2): `drop`, `riser`, `foot_level`, the foot against the ground, and `W_STAIR_RISER_TOO_HIGH`. Imports `src/expr.ts`, `src/index.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/steps-height.ts`, `src/terrain.ts`.
@@ -883,6 +884,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/new-families-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.
 - `test/helpers/opening-head-law.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`.
 - `test/helpers/opening-moves.ts` — imports `src/analyze.ts`, `src/geometry.ts`, `src/index.ts`, `src/ir.ts`, `src/opening-junctions.ts`.
+- `test/helpers/order-shuffle.ts` — imports `src/ast.ts`, `src/index.ts`, `test/helpers/d4-oracle.ts`.
 - `test/helpers/outdoor-schedule-work.ts` — imports `src/ir.ts`, `src/parser.ts`, `src/sheet-tables.ts`.
 - `test/helpers/partition-areas.ts` — imports `src/index.ts`.
 - `test/helpers/path-prim.ts` — imports `src/ast.ts`, `src/scene.ts`.

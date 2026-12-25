@@ -744,24 +744,43 @@ function summarizeStorey(
   // poly-aware `pointInRoomBox`, never the bounding box. The box is the wrong datum for a
   // concave room (its notch is inside the box and outside the floor).
   // A `polygon` void belongs to the room that holds most of it: each grid cell of its ring
-  // votes its area for the room whose floor holds the cell's centre, and the largest total wins
-  // (the first room written on a tie). The cells are a set the frame carries onto itself, so the
-  // answer is the same however the void is placed, which a single probe point chosen in page
-  // order (`polygonLabelPoint`'s scan, or "the largest piece") is not.
+  // votes its area for the room whose floor holds the cell's centre, and the largest total wins.
+  // The cells are a set the frame carries onto itself, so the answer is the same however the void
+  // is placed, which a single probe point chosen in page order (`polygonLabelPoint`'s scan, or
+  // "the largest piece") is not. Nothing in the count reads an order (CRF2): a cell whose centre
+  // lies on two floors votes for both, a room's votes are added smallest first, so the total is
+  // the same whichever cell a frame lists first, and of two rooms with equal totals the one whose
+  // id sorts first wins, wherever each is written.
   const ownerOfRing = (v: RVoid): RRoom | undefined => {
-    const votes = new Map<string, number>();
+    const votes = new Map<string, number[]>();
     for (const p of voidPieces(v)) {
       const c = { x: p.at.x + p.size.w / 2, y: p.at.y + p.size.h / 2 };
-      const r = roomEls.find((room) => pointInRoomBox(c, roomRects.get(room.id)!));
-      if (r) votes.set(r.id, (votes.get(r.id) ?? 0) + p.size.w * p.size.h);
+      // A centre on a party line is on both floors: the cell votes for each room that holds it,
+      // never for the one written first.
+      for (const r of roomEls) {
+        if (!pointInRoomBox(c, roomRects.get(r.id)!)) continue;
+        const cast = votes.get(r.id);
+        if (cast) cast.push(p.size.w * p.size.h);
+        else votes.set(r.id, [p.size.w * p.size.h]);
+      }
     }
     let best: RRoom | undefined;
-    for (const r of roomEls) if ((votes.get(r.id) ?? 0) > (best ? votes.get(best.id)! : 0)) best = r;
+    let bestTotal = 0;
+    for (const r of roomEls) {
+      const cast = votes.get(r.id);
+      if (!cast) continue;
+      let total = 0;
+      for (const a of cast.sort((x, y) => x - y)) total += a;
+      if (total > bestTotal || (total === bestTotal && best !== undefined && r.id < best.id)) {
+        best = r;
+        bestTotal = total;
+      }
+    }
     return best;
   };
   const voids: VoidSummary[] = voidEls.map((v) => {
-    const centre = { x: v.at.x + v.size.w / 2, y: v.at.y + v.size.h / 2 };
-    const owner = v.parts ? ownerOfRing(v) : roomEls.find((r) => pointInRoomBox(centre, roomRects.get(r.id)!));
+    // A rectangle is its own one piece, so its centre casts the one vote.
+    const owner = ownerOfRing(v);
     return {
       id: v.id,
       at: { ...v.at },

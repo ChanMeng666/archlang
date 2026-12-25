@@ -76,10 +76,14 @@ export const furnitureOnVoid: LintRule = {
         seen.add(g.of);
         const r = g.rect;
         const centre = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
-        const room = ctx.rooms.find((x) => {
+        // A centre on a party line is on two floors: the room whose id sorts first is named,
+        // wherever the rooms are written, as `describe()` gives a void to a room (CRF2).
+        let room: (typeof ctx.rooms)[number] | undefined;
+        for (const x of ctx.rooms) {
           const b = ctx.roomRects.get(x.id);
-          return b !== undefined && pointInRoomBox(centre, b);
-        });
+          if (b !== undefined && pointInRoomBox(centre, b) && (room === undefined || x.id < room.id)) room = x;
+        }
+        const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const where = withStorey(room ? `in ${ctx.nameOf(room)}` : ctx.placeAt(centre), ctx);
         const what = WHAT[g.of.kind];
         const { ox, oy } = rectOverlapAmounts(foot, r);
@@ -89,7 +93,7 @@ export const furnitureOnVoid: LintRule = {
           ...ctx.at(piece),
           message: `Furniture "${piece.label ?? piece.category}" stands on ${what.noun} ${where}: it covers ${mm(ox)} × ${mm(oy)} mm of ${what.of}, and there is no floor there to stand on.`,
           hints: [
-            `Move or resize it so it clears \`${g.of.id}\` (x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
+            `Move or resize it so it clears \`${g.of.id}\` (${span}), or move the ${g.of.kind === "void" ? "void" : g.of.kind === "elevator" ? "lift" : "escalator"}.`,
           ],
         });
       }
