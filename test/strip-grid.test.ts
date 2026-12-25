@@ -1,14 +1,23 @@
 /** RM9.562 — a `strip` on a `grid`: each room stands against the snapped edge of the one before. */
 
 import { describe, expect, it } from "vitest";
-import { compile } from "../src/index.js";
+import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { resolve } from "../src/ir.js";
 import type { RRoom } from "../src/ir.js";
 
 const resolved = (src: string) => resolve(parse(src).plan!);
 const roomsOf = (src: string): RRoom[] => resolved(src).ir.elements.filter((e): e is RRoom => e.kind === "room");
-const geom = (src: string) => roomsOf(src).map((r) => [r.id, r.at.x, r.at.y, r.size.w, r.size.h]);
+/** `+ 0` folds a snapped `-0` into `0`: a strip adds to its origin, a written `at (-40,0)` does not. */
+const geom = (src: string) => roomsOf(src).map((r) => [r.id, r.at.x + 0, r.at.y + 0, r.size.w, r.size.h]);
+/** `describe()` but for `freedom`, which says how a room was WRITTEN (`strip`, `relational`, `absolute`). */
+const facts = (src: string): string => {
+  const { freedom: _written, ...rest } = describePlan(src) as unknown as Record<string, unknown>;
+  return JSON.stringify(rest);
+};
+/** `lint()` without the spans, which follow the bytes of the source and not the plan. */
+const findings = (src: string): string =>
+  JSON.stringify(lint(src).map((d) => [d.severity, d.code, d.message, d.hints]));
 const codes = (src: string): string[] => compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "");
 
 /** mulberry32: a fixed seed, so the same 300 plans every run. */
@@ -200,7 +209,7 @@ ${tail}}`;
     }
   });
 
-  it("a strip whose every number is on the grid is byte-identical to the running sum it was", () => {
+  it("a strip in whole millimetres, every number on the grid, is byte-identical to the running sum it was", () => {
     const next = rng(1562);
     for (let i = 0; i < 300; i++) {
       const c = randomCase(next, true);
@@ -214,6 +223,37 @@ ${tail}}`;
         a.diagnostics.map((d) => d.code),
         s,
       ).toEqual(b.diagnostics.map((d) => d.code));
+      expect(facts(s), s).toBe(facts(m));
+      expect(findings(s), s).toBe(findings(m));
     }
+  });
+
+  it("a snapped origin of -0 is the same room as a written one (the sweep's comparison folds the sign)", () => {
+    const c: Case = { grid: 100, dir: "right", ox: -40, oy: 0, gap: 0, cross: 3000, rooms: [{ main: 1800 }] };
+    expect(geom(stripSrc(c))).toEqual(geom(relationalSrc(c)));
+    expect(compile(stripSrc(c), { noCache: true }).svg).toBe(compile(relationalSrc(c), { noCache: true }).svg);
+    expect(facts(stripSrc(c))).toBe(facts(runningSumSrc(c)));
+  });
+
+  it("without a grid, fractions add in a relational room's order: the last digit may differ from the old sum", () => {
+    // 0.1 + 0.2 + 0.3 is 0.6000000000000001 added room by room, and was 0.6 as origin + (0.2 + 0.3).
+    const c: Case = {
+      grid: 0,
+      dir: "right",
+      ox: 0.1,
+      oy: 0,
+      gap: 0,
+      cross: 3000,
+      rooms: [{ main: 0.2 }, { main: 0.3 }, { main: 1000 }],
+    };
+    const s = stripSrc(c);
+    const r = relationalSrc(c);
+    expect(roomsOf(s).map((x) => x.at.x)).toEqual([0.1, 0.1 + 0.2, 0.1 + 0.2 + 0.3]);
+    expect(roomsOf(runningSumSrc(c)).map((x) => x.at.x)[2]).toBe(0.6);
+    // The drawing prints three decimals, so its bytes are the old ones; `describe()` prints the number whole.
+    expect(compile(s, { noCache: true }).svg).toBe(compile(runningSumSrc(c), { noCache: true }).svg);
+    expect(compile(s, { noCache: true }).svg).toBe(compile(r, { noCache: true }).svg);
+    expect(facts(s)).toBe(facts(r).replaceAll('"placement":"relational"', '"placement":"strip"'));
+    expect(facts(s)).not.toBe(facts(runningSumSrc(c)));
   });
 });

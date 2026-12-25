@@ -80,8 +80,9 @@ const SIDE_OF: Readonly<Record<RelConstraint["dir"], SideWord>> = {
 };
 
 /**
- * `place` against one run of a polygon reference: the closed form of `place`, with the run for the
- * rectangle's side. The rectangle's arithmetic above stays as it is, operand for operand.
+ * `place` against one run of a polygon reference: the closed form of `relativeAt`
+ * (`src/rel-place.ts`), with the run for the rectangle's side. The rectangle's arithmetic there
+ * stays as it is, operand for operand.
  */
 function placeOnRun(room: RelRoom, run: EdgeLine, snapPt: (p: Point) => Point): void {
   const { dir, gap } = room._rel;
