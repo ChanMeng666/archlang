@@ -12,9 +12,8 @@
  *   catalogue, the Worker's limits), not from the generator, so an entry the generator stopped
  *   rendering, or a tool the Worker gains, fails. Every code a fix producer declares
  *   (`FIX_PRODUCERS`, `src/fixable-codes.ts`, card AF8) is on the line of each applicability it
- *   declares, marked CLI exactly when it is the `while` rewrite (the `fix` stage, which only
- *   `archlang fix` proves) and with its row's `when` for that applicability; the `while` rewrite put
- *   to the `fix` tool shows it does not reach it, and a `lint` fix shows it does (RM9.126).
+ *   declares, with its row's `when` for that applicability and no CLI mark: the `while` rewrite
+ *   (RM9.137) and a `lint` fix (RM9.126) put to the `fix` tool show that it applies both.
  * - **Wording.** No promise of design, layout, furniture, IFC, BIM or 3D (the card's "do not"). One
  *   allowance, by ruling on PR #703: the `repair` tool's own title, "Repair furniture placement",
  *   is a factual title read off the registry, not a promise; only that one derived line may say
@@ -32,7 +31,7 @@ import { createHostedServer } from "../../mcp-worker/src/server.js";
 import { CAPABILITIES_PATH, renderCapabilities } from "../scripts/gen-capabilities.js";
 import { FIX_PRODUCERS } from "../../../src/fixable-codes.js";
 import { proveWhileFixes } from "../../../src/while-fix.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName } from "../src/tools.js";
+import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 import { call, codes, connect } from "./helpers.js";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -97,6 +96,14 @@ describe("archlang://capabilities", () => {
     }
   });
 
+  it("calls `archlang manifest` the CLI's manifest, never this page (card RM5.1b)", () => {
+    const line = committed()
+      .split("\n")
+      .find((l) => l.startsWith("- `archlang manifest`: "));
+    expect(line).toContain("the CLI manifest");
+    expect(line).not.toMatch(/this (?:document|page)/i);
+  });
+
   it("states every *_LIMIT budget and the hosted caps it names in INSTRUCTIONS", () => {
     const text = committed();
     const budgets = Object.keys(ERROR_CATALOG).filter((c) => /^[EW]_\w+_LIMIT$/.test(c));
@@ -104,11 +111,16 @@ describe("archlang://capabilities", () => {
     for (const c of budgets) expect(text, c).toContain(`- \`${c}\`: ${ERROR_CATALOG[c]!.message}`);
     expect(text).toContain(`over ${SOURCE_CAP_BYTES / 1024} KB with \`E_INPUT_TOO_LARGE\``);
     expect(text).toContain(`more than ${MCP_PER_PERIOD} requests in ${RATE_PERIOD_SECONDS} s gets \`E_RATE_LIMITED\``);
+    expect(text).toContain(`The npm server refuses a plan argument over ${STDIO_SOURCE_CAP_BYTES / 1024 / 1024} MiB`);
+    const wrangler = JSON.parse(
+      readFileSync(resolve(REPO, "packages/mcp-worker/wrangler.jsonc"), "utf8").replace(/^\s*\/\/.*$/gm, ""),
+    ) as { limits: { cpu_ms: number } };
+    expect(text).toContain(`limits a request to about ${wrangler.limits.cpu_ms / 1000} s of CPU time`);
     expect(INSTRUCTIONS).toMatch(/\blimit\b/);
     expect(text).toContain("## Limits");
   });
 
-  it("lists every code a fix producer declares under each applicability it declares, CLI only for the `while` rewrite", () => {
+  it("lists every code a fix producer declares under each applicability it declares, none of them the CLI's alone", () => {
     const text = committed();
     const start = text.indexOf("\n## What `fix` resolves\n");
     expect(start, "no section on what `fix` resolves").toBeGreaterThan(0);
@@ -125,7 +137,7 @@ describe("archlang://capabilities", () => {
       for (const a of p.applicability)
         for (const code of Object.keys(p.codes)) {
           const m = want.get(a) ?? new Map<string, string>();
-          const notes = [...(p.stage === "fix" ? ["CLI"] : []), ...(p.when?.[a] !== undefined ? [p.when[a]] : [])];
+          const notes = p.when?.[a] !== undefined ? [p.when[a]] : [];
           m.set(code, `\`${code}\`${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`);
           want.set(a, m);
         }
@@ -135,7 +147,7 @@ describe("archlang://capabilities", () => {
     expect(section.split("\n").filter((l) => l.startsWith("- ")).length).toBe(want.size);
   });
 
-  it("the fix tool leaves the `while` rewrite to `archlang fix`, which is what CLI says", async () => {
+  it("the fix tool proves the `while` rewrite as `archlang fix` does, so its code carries no CLI mark (RM9.137)", async () => {
     const source = [
       'plan "P" {',
       "  units mm",
@@ -147,14 +159,14 @@ describe("archlang://capabilities", () => {
       "}",
     ].join("\n");
     expect(FIX_PRODUCERS.find((p) => Object.hasOwn(p.codes, "W_WHILE_DEPRECATED"))?.stage).toBe("fix");
-    // `archlang fix` proves and attaches it…
     expect(proveWhileFixes(source).map((p) => p.fix.fixId)).toEqual(["while-to-for"]);
-    // …the tool sees the warning and no fix.
     const client = await connect();
     expect(codes(await call(client, "compile", { source }))).toContain("W_WHILE_DEPRECATED");
-    const out = await call(client, "fix", { source, unsafe: true });
-    expect(out.applied).toEqual([]);
-    expect(out.source).toBe(source);
+    const out = await call(client, "fix", { source });
+    expect(out).toMatchObject({ ok: true, passes: 1, applied: [{ code: "W_WHILE_DEPRECATED" }] });
+    expect(out.source).toContain("for i in 0..4 {");
+    expect(committed()).toContain("`W_WHILE_DEPRECATED` (outside any component)");
+    expect(committed()).not.toContain("CLI;");
   });
 
   it("the fix tool applies a lint fix, so lint codes carry no CLI mark (RM9.126 (7))", async () => {
