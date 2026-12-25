@@ -462,7 +462,7 @@ suite("describe --facts provenance: bounded", () => {
 
 /**
  * The byte-identity law: the whole surface of these plans, by SHA-256, taken with this digest on
- * the tree before the fact existed (`origin/main` at 99c63f0a). The fact is opt-in, so nothing
+ * the tree before the fact existed (`origin/main` at 99c63f0a, and the same at 8fc0d42c). The fact is opt-in, so nothing
  * here may move because it exists.
  */
 const PINS: Readonly<Record<string, string>> = {
