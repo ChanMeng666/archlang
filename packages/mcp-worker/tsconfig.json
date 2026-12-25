@@ -25,5 +25,5 @@
       "@chanmeng666/archlang/share": ["../../dist/share.d.ts"]
     }
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "e2e", "playwright.config.ts"]
 }

@@ -142,3 +142,39 @@ describe.each(SITES)("$job", ({ job, site }) => {
     for (const a of specs) for (const b of specs) if (a !== b) expect(b.includes(a), `${a} in ${b}`).toBe(false);
   });
 });
+
+/**
+ * The hosted MCP viewer's specs (`packages/mcp-worker/e2e`, card RM9.165) run whole, in one step of one
+ * Playground Chromium shard, so the required `Playground E2E (Playwright)` check gates on them.
+ */
+describe("the MCP viewer specs", () => {
+  const block = jobBlock("e2e-playground-chromium");
+  const step = (name: string) => {
+    const start = block.indexOf(`- name: ${name}\n`);
+    expect(start, `no step "${name}"`).toBeGreaterThan(0);
+    return block.slice(start, block.indexOf("\n\n", start));
+  };
+
+  it("run whole in one shard, on the Worker that shard built, and their results are read", () => {
+    expect(collected("packages/mcp-worker").length).toBeGreaterThan(0);
+    const build = step("Build hosted MCP Worker");
+    const shard = Number(/matrix\.shard == (\d+)/.exec(build)?.[1]);
+    expect(shardSpecs(block).has(shard)).toBe(true);
+    expect(build).toContain("run: npm run mcp-worker:build:only");
+    const run = step("Run the MCP viewer specs");
+    // Both run after a red playground spec; the Worker is built after them, so a broken build hides none.
+    const guard = "!cancelled() && env.FULL_CI == 'true' && steps.specs.outcome != 'skipped' && ";
+    expect(build).toContain(`{{ ${guard}matrix.shard == ${shard} }}\n`);
+    expect(build).toContain("id: mcp-worker\n");
+    expect(run).toContain(`{{ ${guard}steps.mcp-worker.outcome == 'success' && matrix.shard == ${shard} }}\n`);
+    expect(block.indexOf("- name: Run E2E specs\n")).toBeLessThan(block.indexOf(build));
+    // The whole command: a spec list or a `--grep` here would leave a case out.
+    expect(run.split("run: >-\n")[1]?.trim()).toBe("npx playwright test -c packages/mcp-worker --project=chromium");
+    expect(block.indexOf(build)).toBeLessThan(block.indexOf(run));
+    expect(step("Flaky tests")).toContain(
+      `matrix.shard == ${shard} && 'packages/mcp-worker/test-results/results.json'`,
+    );
+    for (const dir of ["test-results", "playwright-report"])
+      expect(block).toContain(`\n            packages/mcp-worker/${dir}\n`);
+  });
+});

@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The playground's 3D warnings on a phone held sideways no longer cover the view buttons or sit under the storey buttons, and in edit mode the view buttons no longer cover Present and the caption (card RM8.10b). The storey buttons of a tall building scroll sideways there. An edit that leaves a storey's warnings as they were is no longer announced again by a screen reader.
 - Tooling: the merge train (`scripts/merge-train.mjs`, card TR1) reads GitHub again, up to three more times, when a read fails with a 5xx or a timeout; a write is sent once. `--land --wait` prints a line when what it waits for changes and otherwise one in ten polls. A `withdrawn <sha>` comment takes a `reviewed <sha>` back: that commit then neither boards nor lands, a later head needs its own `reviewed`, and the comments are read again just before the merge. A CI run GitHub links to no pull request is named as that instead of "no CI run yet", and still refused.
 - Tooling: the re-review focus of `sync:main` and the train lists a module one side deleted or renamed that the other still imports, marked `[deleted]` (card TP1b).
+- The hosted MCP viewer waits up to ten minutes, not one, for the host to answer a download, so a confirmation you leave open is no longer reported as "No answer". Where the page has no Web Crypto (a frame on a plain `http:` address) it computes SHA-256 itself: a file is still named for its own bytes, and the call's source can still be confirmed and copied. A drawing that carries a comment or a processing instruction, which the compiler never writes, is shown but not offered as a file (card RM9.166).
+
+### Added
+
+- The hosted MCP viewer has "Copy Plan JSON" under a drawing compiled from `plan_json` (card RM9.163). In both MCP servers, a `compile` result for a call that passed `plan_json` now ends with `plan_json_hash`, the SHA-256 of that object's canonical text (RFC 8785: keys sorted, no whitespace). The viewer offers the copy only when that hash matches the call's own input, and the text it copies has that hash.
 
 ## [1.76.0] - 2026-12-25
 
