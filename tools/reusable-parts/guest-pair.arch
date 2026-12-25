@@ -1,0 +1,44 @@
+# Two guest units, one the reflection of the other. The bathrooms share one wet wall.
+plan "Guest pair" {
+  units mm
+  import "parts/wet-room.arch": wet_room
+  import "parts/bedroom.arch": bedroom
+
+  let E = 200         # exterior wall
+  let P = 100         # partition
+  let W = 6400        # overall width, wall centre to wall centre
+  let X = 3800        # bedroom | bathroom
+  let H = 1500        # hall | bedroom
+  let B = 2700        # hall | bathroom
+  let Y = 4700        # the wall between the two units, with the wet wall in it
+  let e = E / 2
+  let p = P / 2
+
+  let bed_a = 1600    # width of the bed in unit A
+
+  room id=hall_a polygon (0,0) (W,0) (W,B) (X,B) (X,H) (0,H) label "Hall A" uses hall entry
+  room id=room_a at (0,H) size X x (Y - H) label "Bedroom A" uses bedroom
+  room id=wash_a at (X,B) size (W - X) x (Y - B) label "Bath A" uses bath
+  room id=wash_b at (X,Y) size (W - X) x (Y - B) label "Bath B" uses bath
+  room id=room_b at (0,Y) size X x (Y - H) label "Bedroom B" uses bedroom
+  room id=hall_b polygon (0,2*Y-H) (X,2*Y-H) (X,2*Y-B) (W,2*Y-B) (W,2*Y) (0,2*Y) label "Hall B" uses hall entry
+  walls from rooms exterior E partition P
+
+  # Clear sizes: the centreline size less half a wall at each end.
+  place wet_room(W - X - p - e, Y - B - P, true) as bath_a at (X + p, B + p)
+  place wet_room(W - X - p - e, Y - B - P, true) as bath_b at (X + p, 2 * Y - B - p) mirror y
+  place bedroom(X - e - p, Y - H - P, bed_a, true) as sleep_a at (e, H + p)
+  place bedroom(X - e - p, Y - H - P, 1600, true) as sleep_b at (e, 2 * Y - H - p) mirror y
+
+  door id=d_a on hall_a.top at 5000 from hall_a.left width 1000 swing inward
+  door id=d_b on hall_b.bottom at 5000 from hall_b.left width 1000 swing inward
+  door id=d_room_a between hall_a and room_a at 3150 from room_a.left width 800 swing into room_a
+  door id=d_room_b between hall_b and room_b at 3150 from room_b.left width 800 swing into room_b
+  door id=d_wash_a between hall_a and wash_a at 550 from wash_a.left width 800 swing into wash_a
+  door id=d_wash_b between hall_b and wash_b at 550 from wash_b.left width 800 swing into wash_b
+  window id=w_a on room_a.left at center width 1200
+  window id=w_b on room_b.left at center width 1200
+
+  keep min clear wash_a 1700
+  keep min clear wash_b 1700
+}

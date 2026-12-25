@@ -64,7 +64,7 @@ export type ReferenceLookup =
       ok: false;
       /**
        * `empty`: no topic named; `unknown`: a name is not a topic; `too_many`: more than
-       * {@link MAX_REFERENCE_TOPICS} names; `layout`: the spec read has not the layout the table describes.
+       * {@link MAX_REFERENCE_TOPICS} distinct names; `layout`: the spec read has not the layout the table describes.
        */
       reason: "empty" | "unknown" | "too_many" | "layout";
       unknown?: UnknownTopic[];
