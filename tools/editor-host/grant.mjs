@@ -83,8 +83,8 @@ function inspect(original, draft, grant) {
   if (before.reads.size) return unknown("import-not-checked");
   const delta = diffPlans(a, b);
   difference.plan = delta;
-  if (!report.ok || !delta.ok || report.unknown?.length || report.contacts_truncated || !report.lock.checked)
-    return unknown("incomplete-comparison");
+  const cut = report.unknown?.length || report.contacts_truncated || report.contacts_omitted;
+  if (!report.ok || !delta.ok || cut || !report.lock.checked) return unknown("incomplete-comparison");
 
   const was = describe(a);
   const now = describe(b);

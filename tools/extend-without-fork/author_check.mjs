@@ -348,7 +348,9 @@ export function check(host, sample, { measure = false } = {}) {
   }
   function dependencies(source) {
     const { ok, depends } = host.describe(source, { ...opts, facts: ["depends"] });
-    const facts = ok && (depends?.unknown?.find(target)?.reason ?? depends?.elements?.find(target)?.params);
+    const row = depends?.elements?.find(target);
+    if (row?.omitted) throw new Unobserved("dependency lists omitted (" + row.omitted + ") for " + id);
+    const facts = ok && (depends?.unknown?.find(target)?.reason ?? row?.params);
     if (!facts) throw new Unobserved("no dependency facts for " + id);
     return facts;
   }

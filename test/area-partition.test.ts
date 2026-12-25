@@ -47,6 +47,19 @@ it("locates a stale JSON page, a stale SVG stamp and exchanged rooms without rel
   expect(() => checkPartition(sheet, rooms, fresh, stale)).toThrow("T2 L2 right SVG net stamp");
   const swapped = rooms.map((r) => ({ ...r, id: r.id === "left" ? "right" : "left" }));
   expect(() => checkPartition(sheet, swapped, fresh, svg)).toThrow("T2 L2 left describe outline");
+
+  // Damage one scalar at a time. Keep the declared outline and all other channels intact.
+  const wrongNet = structuredClone(rooms);
+  const left = wrongNet.find((r) => r.id === "left")!;
+  left.net_area_m2 = left.area_m2;
+  expect(() => checkPartition(sheet, wrongNet, fresh, svg)).toThrow("T2 L2 left describe net");
+  const bentFloor = structuredClone(fresh);
+  bentFloor.rooms.find((r) => r.id === "left")!.floor_polygon![0]!.x += 1;
+  expect(() => checkPartition(sheet, rooms, bentFloor, svg)).toThrow("T2 L2 left Plan JSON floor_polygon");
+  const tiltedDivider = structuredClone(fresh);
+  tiltedDivider.walls.find((w) => w.id === "divider")!.points[0]!.x += 1;
+  expect(() => checkPartition(sheet, rooms, tiltedDivider, svg)).toThrow("T2 L2 left Plan JSON divider");
+
   const thicker = fresh.walls.map((w) => (w.id === "divider" ? { ...w, thickness: 200 } : w));
   expect(() => checkPartition(sheet, rooms, { ...fresh, walls: thicker }, svg)).toThrow("T2 L2 left Plan JSON net");
   const noBasis = svg.replace("Room areas net of walls (* room outline)", "Room outlines");
