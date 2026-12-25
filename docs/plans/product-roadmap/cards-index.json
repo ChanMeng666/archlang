@@ -469,6 +469,7 @@
     {"id":"RM9.528","title":"三条检查对单间公寓、玻璃门和阁楼误报","status":"todo","depends":"依赖 RM9.519、RM9.521","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-528"},
     {"id":"RM9.529","title":"家具提示给出做不到的建议","status":"todo","depends":"依赖 RM9.519、RM9.521","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-529"},
     {"id":"RM9.530","title":"L 形房子缺口里的尺寸线被说成画在屋内","status":"todo","depends":"依赖 RM9.521","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-530"},
+    {"id":"RM9.531","title":"提前检查的评审余项（#2400）","status":"todo","depends":"依赖 RM9.518","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-531"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},

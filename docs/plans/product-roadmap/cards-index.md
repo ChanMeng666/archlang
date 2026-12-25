@@ -476,6 +476,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.528 | 三条检查对单间公寓、玻璃门和阁楼误报 | `todo` | 依赖 RM9.519、RM9.521 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-528) |
 | RM9.529 | 家具提示给出做不到的建议 | `todo` | 依赖 RM9.519、RM9.521 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-529) |
 | RM9.530 | L 形房子缺口里的尺寸线被说成画在屋内 | `todo` | 依赖 RM9.521 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-530) |
+| RM9.531 | 提前检查的评审余项（#2400） | `todo` | 依赖 RM9.518 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-531) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
