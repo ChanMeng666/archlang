@@ -80,7 +80,8 @@ describe("W_SWING_OBSTRUCTED states the measured deficit", () => {
   it("enumerates the remedies as hints, not as one vague sentence", () => {
     const d = one(swingPlan(`furniture box at (2000,2600) size 1500x900 label "X"`), "W_SWING_OBSTRUCTED");
     expect(d.hints?.length).toBeGreaterThanOrEqual(4);
-    expect(d.hints!.join("\n")).toMatch(/hinge right/);
+    // The box stands across the whole doorway, so the other jamb is no remedy and is not named (RM9.552).
+    expect(d.hints!.join("\n")).not.toMatch(/hinge right/);
     expect(d.hints!.join("\n")).toMatch(/swing out/);
     expect(d.hints!.join("\n")).toMatch(/`archlang repair`/);
     expect(d.hints!.join("\n")).toMatch(/leafless `opening`/);

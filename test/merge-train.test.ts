@@ -1719,24 +1719,22 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     }
   });
 
-  it("waits quietly", async () => {
+  it("waits quietly", async ({ annotate }) => {
     await settleWorkerRpc();
     const { r, go, err } = await builtTrain();
     // 25 polls on the same pending item: a line at the first, then every tenth; the last word lists it whole.
-    // The first poll reads everything again; the others are given its facts, as a read is dozens of git processes.
     let t = 0;
-    let reads = 0;
     const clock = {
-      reread: (facts: unknown, again: () => unknown) => (reads++ === 0 ? again() : facts),
       now: () => new Date(t),
       sleep: () => {
         t += 30_000;
       },
       wait: { intervalMs: 30_000, timeoutMs: 750_000 },
     };
+    // One synchronous call that reads git at every poll and cannot yield: flush the task updates right before it.
+    await annotate("25 polls in one synchronous call");
     expect(go(["--land", "99", "--wait"], fakeGh(r, { noChecks: true }), /$^/, 0, clock)).toBe(2);
     expect(t).toBe(750_000);
-    expect(reads).toBe(25);
     expect(WAIT_REPORT_POLLS).toBe(10);
     expect(err.filter((l) => l.includes("waiting (read every 30 s)"))).toHaveLength(3);
     expect(err.join("\n")).toContain("pending: no check-runs on the train head yet");
