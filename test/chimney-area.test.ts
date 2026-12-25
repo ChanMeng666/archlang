@@ -488,3 +488,82 @@ suite("unsettled deductions", () => {
     expect(read(src).w).toMatchObject({ withheld: "deduction", withheld_by: ["ch"] });
   });
 });
+
+suite("a capped flue, and rings drawn on each other (RM9.321)", () => {
+  const cap = "roof overhang 60 wall ch";
+
+  it.each([
+    ["flat, on the flue's wall", cap],
+    ["pitched, on the flue's wall", `${cap} ridge x pitch 20 eaves 4000`],
+    ["drawn on the flue's line", "roof polygon (4200,4300) (4800,4300) (4800,4800) (4200,4800)"],
+    ["drawn past the flue", "roof polygon (4100,4200) (4900,4200) (4900,4900) (4100,4900)"],
+  ])("leaves the flue's inside out of the area under a cap %s", (_, roof) => {
+    // 56.31 and 46.61, as without the cap. The inside, 480 × 380, was 0.18 m² too much.
+    const { h, w } = read(plan(`${flue}\n  ${roof}`));
+    expect(floor(plan(`${flue}\n  ${roof}`))).toBeCloseTo(56_313_600, 5);
+    expect(h).toEqual(read(plan()).h);
+    expect(w.counted_m2).toBe(46.61);
+  });
+
+  it("holds a low capped flue to the 1.50 m limit too", () => {
+    for (const [height, counted] of [
+      [1500, undefined],
+      [1501, 46.61],
+    ] as const) {
+      const { w } = read(plan(`${flue.replace("3900", String(height))}\n  ${cap}`));
+      expect(w.counted_m2).toBe(counted);
+      expect(w.withheld_by).toEqual(counted ? undefined : ["ch"]);
+    }
+  });
+
+  it("names low rings drawn on each other, and not a liner inside them", () => {
+    const ring = (id: string, height: number) => flue.replace("id=ch", `id=${id}`).replace("3900", String(height));
+    const liner =
+      "wall id=li partition thickness 20 height 900 { (4400,4400) (4600,4400) (4600,4600) (4400,4600) close }";
+    for (const [walls, by] of [
+      [
+        [ring("a", 1200), ring("b", 1200)],
+        ["a", "b"],
+      ],
+      [
+        [ring("a", 1200), ring("b", 900), ring("c", 1200)],
+        ["a", "b", "c"],
+      ],
+      [
+        [liner, ring("a", 1200), ring("b", 1200)],
+        ["a", "b"],
+      ],
+      // The second drawn the other way round.
+      [
+        [
+          ring("a", 1200),
+          ring("b", 1200).replace(/\{ (.*) close/, (_, p) => `{ ${p.split(" ").reverse().join(" ")} close`),
+        ],
+        ["a", "b"],
+      ],
+      // A high one deducts that floor, whatever stands on it.
+      [[ring("a", 1200), ring("b", 3900)], undefined],
+    ] as const) {
+      const src = plan(walls.join("\n  "));
+      expect(floor(src)).toBeCloseTo(56_313_600, 5);
+      expect(read(src).w.withheld_by).toEqual(by);
+      expect(read(src).w.counted_m2).toBe(by ? undefined : 46.61);
+    }
+  });
+
+  it("names both of two oblique rings drawn on each other in opposite directions", () => {
+    // Turned by a 3-4-5 angle: the two areas can differ in the last digit.
+    const at = [
+      [4200, 3000],
+      [4680, 3360],
+      [4380, 3760],
+      [3900, 3400],
+    ].map(([x, y]) => `(${x! + 0.1},${y! + 0.3})`);
+    const ring = (id: string, points: string[]) =>
+      `wall id=${id} partition thickness 120 height 1200 { ${points.join(" ")} close }`;
+    for (const turn of [0, 1, 2, 3]) {
+      const back = [...at.slice(turn), ...at.slice(0, turn)].reverse();
+      expect(read(plan(`${ring("a", at)}\n  ${ring("b", back)}`)).w.withheld_by, String(turn)).toEqual(["a", "b"]);
+    }
+  });
+});

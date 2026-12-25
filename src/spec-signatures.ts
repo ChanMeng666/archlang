@@ -612,7 +612,8 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
       "E_LEVEL_DUP",
       "E_LEVEL_MIX",
       "E_LEVEL_NEST",
-      "W_CLEAR_HEIGHT_MISMATCH"
+      "W_CLEAR_HEIGHT_MISMATCH",
+      "W_STOREY_TOO_LOW"
     ],
     "pair": "E_LEVEL_MIX"
   }
