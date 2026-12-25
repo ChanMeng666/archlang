@@ -1,19 +1,9 @@
 /**
- * What lint, `finish()` and the WoFlV table ask of the page chrome `chrome-layout.ts` lays out.
+ * What the WoFlV table asks of the page chrome `chrome-layout.ts` lays out; what lint and `finish()` ask of a
+ * title row is `title-fit.ts`.
  * Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this.
  */
-import { SCALEBAR_LABEL_F, titleBlockMetrics, type ChromeLayout } from "./chrome-layout.js";
-import { inkWidth } from "./text-metrics.js";
-
-/**
- * Do a row's CAPTION and value fit the row together, as `W_TITLE_OVERFLOW` judges a row whose
- * caption `sheet text` writes: both on the faces' advances ({@link inkWidth}), the caption at
- * `0.8 * fs`, against the row between the two side pads.
- */
-export function titleRowFits(caption: string, value: string): boolean {
-  const { w, fs, pad } = titleBlockMetrics(1);
-  return !(inkWidth(caption, fs * 0.8) + inkWidth(value, fs) > w - 2 * pad);
-}
+import { type ChromeLayout, SCALEBAR_LABEL_F } from "./chrome-layout.js";
 
 /**
  * The bottom of the scale bar and title block band as `chrome` lays it out (beside the drawing, or

@@ -370,7 +370,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `builtins.ts` | Built-in functions: a frozen, pure map injected into the global scope as `builtin` Values. Each is total — bad arity / types emit a diagnostic and return a safe default, never throw — and deterministic (no I/O, no clock). | none |
 | `catalog-fix.ts` | The catalogued remediation for a diagnostic code: one row of the catalogue's fix column (`CATALOG_FIXES`, generated from `ERROR_CATALOG`). The error card `compile()` draws (`backends/error-svg.ts`) reads it here. It has a module of its… | none |
 | `chrome-layout.ts` | Shared page-chrome layout — the deterministic geometry of the **scale bar** and **title block** in the bottom page margin, and how far the bottom margin must grow to contain them. Both the SVG and PDF backends build their chrome from this… | none |
-| `chrome-rows.ts` | What lint, `finish()` and the WoFlV table ask of the page chrome `chrome-layout.ts` lays out. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `chrome-rows.ts` | What the WoFlV table asks of the page chrome `chrome-layout.ts` lays out; what lint and `finish()` ask of a title row is `title-fit.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and… | none |
 | `clause-order.ts` | Order-free trailing clauses. A statement's optional keyword-led clauses (`size`, `label`, `rotate`, `clear`, … after a `furniture`'s placement) may come in any order, each once. | none |
 | `clear-spans.ts` | The clear spans of a storey's rooms, as an intent asserts them. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `cli.ts` | ArchLang CLI — agent-native. | none |
@@ -521,6 +521,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
 | `theme-style-key.ts` | The `style` attribute a theme key is written as, for `arch fmt`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
+| `title-fit.ts` | Does a title-block row hold its text? What `W_TITLE_OVERFLOW` reports and `finish` keeps to. Apart from `chrome-layout.ts`, whose geometry it reads, because no drawing asks it: the compile path carries none of it. | none |
 | `to-scene.ts` | The package's `toScene` (`src/index.ts`): `scene-build.ts`'s, with the `circulation` overlay's drawer and the words an accessible drawing is read aloud in (card RM7.1, `src/describe/spoken.ts`) handed in, as `compile()` hands them. A… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |

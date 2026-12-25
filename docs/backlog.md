@@ -1060,9 +1060,12 @@ number per storey (`W01` on each level); a set-unique numbering is an owner call
 
 ### N.6 · Wide glyphs overrun the NOTES column — `todo`
 
-The project-wide width estimate (`src/text-metrics.ts`, 0.62 em per character) has no wide-glyph
-weight, so a line of 57 CJK characters (or 57 `W`) runs past the table's right rule; the page
-does not grow. Needs a per-character width class in the shared estimate, not in the wrapper.
+Chinese, Japanese and Korean lines wrap at the width they draw since card RM9.556 (`fitEnd`,
+`src/text-metrics.ts`). What is left is Latin: a line of 57 capital `W` still counts 0.62 em each and
+runs past the table's right rule; the page does not grow. The same estimate leaves a long Latin room
+name uncut in the ROOM SCHEDULE, where it runs into AREA. And a floor row of the LEGEND measures the
+plan's word for the material but not a Latin word for `floor`, so that word can pass the column. Fixing
+any of them moves sheets in Latin letters.
 
 ### N.7 · Sheet tables at extreme sizes — `declared`
 

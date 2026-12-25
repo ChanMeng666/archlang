@@ -102,6 +102,7 @@ const LINT_ONLY: ReadonlyArray<readonly [off: string, on: string]> = [
   ["src/analyze/walk-ways.ts", "src/analyze/entrance.ts"],
   ["src/algebra/d4-ops.ts", "src/algebra/d4.ts"],
   ["src/chrome-rows.ts", "src/chrome-layout.ts"],
+  ["src/title-fit.ts", "src/chrome-layout.ts"],
   ["src/clear-spans.ts", "src/keep-summary.ts"],
   ["src/describe/opt-in-facts.ts", "src/describe.ts"],
   ["src/diag.ts", "src/diagnostics.ts"],

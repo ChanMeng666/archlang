@@ -190,8 +190,8 @@ import { autoDimensions, drawnAutoDims, drawnLeaders } from "../../scene-drawn.j
 import { type SharedScene } from "../../scene-memo.js";
 import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRows, titleValueFits } from "../../chrome-layout.js";
-import { titleRowFits } from "../../chrome-rows.js";
+import { titleBlockMetrics, titleRows, titleRowStacks } from "../../chrome-layout.js";
+import { titleRowFits, titleValueFits, titleValueWidth } from "../../title-fit.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -214,7 +214,7 @@ import {
   type TextBox,
   textBox,
 } from "../../text-layout.js";
-import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
+import { EM_PER_CHAR, fitEnd } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
 import { GridIndex } from "../../geometry/grid-index.js";
@@ -1154,7 +1154,9 @@ export const annotationOverlap: LintRule = {
  * shrink a value, so a value whose estimated width exceeds the row between the two side pads
  * starts left of its own caption (which sits at the left pad) and prints over it, and past the
  * frame when it exceeds the row less one pad. Both widths scale with the drawing, so the test is
- * a character count and holds on every sheet and at every scale.
+ * a character count and holds on every sheet and at every scale. A CJK character counts at the whole
+ * em it draws ({@link titleValueWidth}), so the row holds fewer of them; from 17 to 25 the row is
+ * stacked ({@link titleRowStacks}) and the value runs past its edge, not over its caption.
  *
  * Deliberately the value against the ROW, not the value plus its caption: the shared estimate is
  * generous for mixed-case text (0.62 em per character against about 0.5 em for the bundled face),
@@ -1184,25 +1186,32 @@ export const titleOverflow: LintRule = {
     // Ratios only: every length below is a multiple of the reference dimension, so 1 serves.
     const { w, fs, pad } = titleBlockMetrics(1);
     const room = w - 2 * pad;
-    const holds = Math.floor(room / (fs * EM_PER_CHAR));
     const out: Diagnostic[] = [];
     /** The rows, by English caption, whose value is already reported. */
     const overflowing = new Set<string>();
-    if (title)
-      for (const row of titleRows({ ...title }, undefined)) {
+    if (title) {
+      const drawn = titleRows(title, undefined, undefined, sheetText(block?.entries));
+      for (const [i, row] of titleRows(title, undefined).entries()) {
         if (titleValueFits(row.v)) continue;
-        const outside = textWidth(row.v, fs) > w - pad;
+        const outside = titleValueWidth(row.v, fs) > w - pad;
+        // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
+        const holds = fitEnd(row.v, 0, room / (fs * EM_PER_CHAR));
         overflowing.add(row.k);
         out.push({
           severity: "warning",
           code: "W_TITLE_OVERFLOW",
           ...ctx.at(title),
-          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}.`,
+          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
+            titleRowStacks(drawn[i]!, row.k, true)
+              ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
+              : `prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}`
+          }.`,
           hints: [
             `Shorten "${row.v}" to ${holds} characters or fewer — the title block neither wraps nor shrinks a value — and move the rest to a \`notes "…"\` line.`,
           ],
         });
       }
+    }
     if (!block) return out;
     const { level, levelName, scale } = ctx.ir;
     const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
