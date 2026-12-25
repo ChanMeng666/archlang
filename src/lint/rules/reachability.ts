@@ -88,7 +88,7 @@ export const reachability: LintRule = {
       // every other storey): its exterior doors open onto balconies, which are ways THROUGH (out
       // of one room and in at another), not ways in from the street (PS0.3).
       // Walked through, each balcony is its own node: a room opening only onto one balcony is not
-      // reached from a room opening onto another (RM1.3b, `separateBalconies`).
+      // reached from a room opening onto another (RM1.3b, `storeyWalkDigraph`).
       // Walked from the outside, a door over a lower storey's footprint that is no way in (RM9.10,
       // `BuildingContext.roofDoors`) is no start: nothing is reached through it.
       const exterior = arrivals.length === 0;

@@ -487,7 +487,7 @@ export function accessDigraph(roomIds: readonly string[], edges: readonly Access
  * Walking through it: {@link EXTERIOR_NODE} is ONE node for every exterior connector of
  * `g`. On an ungrounded storey those are the doors {@link levelIsGrounded} discounted (they
  * open onto an `outdoor balcony`), so a caller walking such a storey hands this a graph built
- * on {@link separateBalconies}' edges, one node per balcony (RM1.3b): every caller in the core
+ * on {@link storeyWalkEdges}' edges, one node per balcony (RM1.3b): every caller in the core
  * does, so a room whose only way out is a door onto balcony B is not reached from a room with
  * a door onto balcony A.
  */
@@ -731,26 +731,24 @@ export function balconyOfDoor(
  *  ({@link separateBalconies}). `#` is no identifier character, so it never names a room. */
 export const balconyNode = (balconyId: string): string => `${EXTERIOR_NODE}#${balconyId}`;
 
+/** A storey's `outdoor balcony` surfaces and, per balcony id, the id of the slab it is part of. */
+interface BalconySlabs {
+  balconies: readonly ROutdoor[];
+  groupOf: ReadonlyMap<string, string>;
+}
+
+/** Each resolved storey's {@link balconySlabs}: every walk of the storey asks for them, and they are
+ *  read off its elements alone, so the pairs of balconies are compared once. */
+const slabsCache = new WeakMap<ResolvedPlan, BalconySlabs>();
+
 /**
- * `edges` with each door onto an `outdoor balcony` joined to THAT balcony's own node
- * ({@link balconyNode}) instead of the one {@link EXTERIOR_NODE}: for a graph walked through the
- * outside but not from it, a storey a shaft reaches and no door from the ground does (RM1.3b,
- * backlog M.4). There, every exterior door opens onto a balcony, and one node for all of them
- * joined two separate balconies: a room opening only onto balcony B was reached from a room
- * opening onto balcony A. Two doors onto ONE balcony still join (it is walked across). Only the
- * graph is rewired: the edges a summary reports are never these. The same array when the storey
- * has no balcony door.
+ * Balconies whose shapes overlap or share a run of edge are one slab to walk across (a balcony
+ * wrapping a corner drawn as two): union-find over the pairs, each group named by its first.
  */
-export function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): readonly AccessEdge[] {
+function balconySlabs(ir: ResolvedPlan): BalconySlabs {
+  const known = slabsCache.get(ir);
+  if (known) return known;
   const balconies = ir.elements.filter((e): e is ROutdoor => e.kind === "outdoor" && e.surface === "balcony");
-  // Every other way out on such a storey is a door onto the roof of a storey below (RM9.10,
-  // `buildingGround`; a door from the ground would have grounded it): each leads nowhere, so each
-  // is its own node, and two of them never join two rooms through the air.
-  if (balconies.length === 0 && !edges.some((e) => e.exterior && e.between.includes(EXTERIOR_NODE))) return edges;
-  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
-  const doors = new Map(ir.elements.filter((e): e is RDoor => e.kind === "door").map((d) => [d.id, d]));
-  // Balconies whose shapes overlap or share a run of edge are one slab to walk across (a balcony
-  // wrapping a corner drawn as two): union-find over the pairs, each group named by its first.
   const parent = balconies.map((_, i) => i);
   const find = (i: number): number => {
     while (parent[i] !== i) i = parent[i]!;
@@ -764,7 +762,32 @@ export function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan
         const b = find(j);
         if (a !== b) parent[Math.max(a, b)] = Math.min(a, b);
       }
-  const groupOf = new Map(balconies.map((b, i) => [b.id, balconies[find(i)]!.id]));
+  const slabs: BalconySlabs = {
+    balconies,
+    groupOf: new Map(balconies.map((b, i) => [b.id, balconies[find(i)]!.id])),
+  };
+  slabsCache.set(ir, slabs);
+  return slabs;
+}
+
+/**
+ * `edges` with each door onto an `outdoor balcony` joined to THAT balcony's own node
+ * ({@link balconyNode}) instead of the one {@link EXTERIOR_NODE}: for a graph walked through the
+ * outside but not from it, a storey a shaft reaches and no door from the ground does (RM1.3b,
+ * backlog M.4). There, every exterior door opens onto a balcony, and one node for all of them
+ * joined two separate balconies: a room opening only onto balcony B was reached from a room
+ * opening onto balcony A. Two doors onto ONE balcony still join (it is walked across). Only the
+ * graph is rewired: the edges a summary reports are never these. The same array when the storey
+ * has no balcony door.
+ */
+function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan): readonly AccessEdge[] {
+  const { balconies, groupOf } = balconySlabs(ir);
+  // Every other way out on such a storey is a door onto the roof of a storey below (RM9.10,
+  // `buildingGround`; a door from the ground would have grounded it): each leads nowhere, so each
+  // is its own node, and two of them never join two rooms through the air.
+  if (balconies.length === 0 && !edges.some((e) => e.exterior && e.between.includes(EXTERIOR_NODE))) return edges;
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const doors = new Map(ir.elements.filter((e): e is RDoor => e.kind === "door").map((d) => [d.id, d]));
   let out: AccessEdge[] | null = null;
   edges.forEach((e, i) => {
     if (!e.exterior || !e.between.includes(EXTERIOR_NODE)) return;
@@ -778,34 +801,41 @@ export function separateBalconies(edges: readonly AccessEdge[], ir: ResolvedPlan
 }
 
 /**
- * The access digraph a storey is walked on (RM1.3d), chosen in one place for three walks, so
- * they cannot drift apart: {@link storeyRoomReach} (the cross-storey reach), the reachability
- * rule and the privacy rules. Other walks still call {@link separateBalconies} themselves:
- * `describe()`'s access counted from shaft seeds, `walkedFromShafts`, and the stair-hint
- * re-measure in `src/lint/rules/circulation-facts.ts`. Walked from the outside (`fromOutside`, a
- * storey with a way in from the ground), the edges as they are, with the one {@link EXTERIOR_NODE}
- * a start; walked through but not from (a storey a shaft arrives on and no door from the ground
- * reaches), one node per balcony ({@link separateBalconies}).
+ * The edges a storey is walked on, chosen in one place for every walk (RM1.3d, RM1.3f), so no two
+ * can drift apart: {@link storeyWalkDigraph}'s walks (the cross-storey reach, the reachability and
+ * privacy rules, `suggestTopology`, the stair-hint re-measure in
+ * `src/lint/rules/circulation-facts.ts`), `describe()`'s access counted from shaft seeds, and
+ * `walkedFromShafts`. Walked from the outside (`fromOutside`, a storey with a way in from the
+ * ground), the edges as they are, with the one {@link EXTERIOR_NODE} a start; walked through but not
+ * from (a storey a shaft arrives on and no door from the ground reaches), one node per balcony
+ * ({@link separateBalconies}).
  */
-export function storeyWalkDigraph(
-  roomIds: readonly string[],
+export function storeyWalkEdges(
   edges: readonly AccessEdge[],
   ir: ResolvedPlan,
   fromOutside: boolean,
   /** Walked from the outside, doors that are no start (RM9.10, `buildingGround().notWayIn`): each
    *  is its own node, so nothing is reached through one from the outside. */
   notWayIn: IdSet = NO_IDS,
-): Digraph<string, AccessEdge> {
-  if (!fromOutside) return accessDigraph(roomIds, separateBalconies(edges, ir));
-  if (notWayIn.size === 0) return accessDigraph(roomIds, edges);
-  return accessDigraph(
-    roomIds,
-    edges.map((e) =>
-      e.exterior && notWayIn.has(e.doorId) && e.between.includes(EXTERIOR_NODE)
-        ? { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? doorNode(e.doorId) : n)) as [string, string] }
-        : e,
-    ),
+): readonly AccessEdge[] {
+  if (!fromOutside) return separateBalconies(edges, ir);
+  if (notWayIn.size === 0) return edges;
+  return edges.map((e) =>
+    e.exterior && notWayIn.has(e.doorId) && e.between.includes(EXTERIOR_NODE)
+      ? { ...e, between: e.between.map((n) => (n === EXTERIOR_NODE ? doorNode(e.doorId) : n)) as [string, string] }
+      : e,
   );
+}
+
+/** {@link accessDigraph} over {@link storeyWalkEdges}: the digraph a storey is walked on. */
+export function storeyWalkDigraph(
+  roomIds: readonly string[],
+  edges: readonly AccessEdge[],
+  ir: ResolvedPlan,
+  fromOutside: boolean,
+  notWayIn: IdSet = NO_IDS,
+): Digraph<string, AccessEdge> {
+  return accessDigraph(roomIds, storeyWalkEdges(edges, ir, fromOutside, notWayIn));
 }
 
 /** The node a door to the outside that leads nowhere stands for in a walk (RM9.10). */

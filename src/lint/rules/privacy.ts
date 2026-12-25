@@ -189,7 +189,7 @@ function connectorBetween(edges: readonly AccessEdge[], a: string, b: string): s
  * never walking THROUGH {@link EXTERIOR_NODE}: the ways in are the sources themselves (a room
  * with a door to the ground is 1, so is a room a shaft lands in), and the one exterior node
  * every door to the outside shares, balcony doors included, must not join two rooms. A balcony's
- * own node (`separateBalconies`, a storey a shaft arrives on) is not that node: it is walked across.
+ * own node (`storeyWalkDigraph`, a storey a shaft arrives on) is not that node: it is walked across.
  */
 function hops(
   g: Digraph<string, AccessEdge>,
@@ -215,7 +215,8 @@ function hops(
   return dist;
 }
 
-/** What the three rules read about one storey, computed once per rule run. */
+/** What the three rules read about one storey, computed once per storey ({@link factsOf}). Read-only:
+ *  every rule of the run is handed the same record. */
 interface Facts {
   g: Digraph<string, AccessEdge>;
   /** Joining access edges (not ambiguous, both ends named). */
@@ -234,7 +235,12 @@ interface Facts {
   depth: Map<string, number>;
   /** Hops from the way in avoiding EVERY private room. */
   depthNoPrivate: Map<string, number>;
+  /** {@link privateDominators}, worked out on the first read: `W_ENTRANCE_INTO_PRIVATE` never asks. */
+  dominators(): ReadonlyMap<string, readonly string[]>;
 }
+
+/** Each storey's {@link Facts}, by its context: the three rules run on one context per storey. */
+const factsCache = new WeakMap<LintContext, Facts>();
 
 /**
  * {@link factsOf} for a rule that reads every room's use, declaring each room with none to the
@@ -336,13 +342,23 @@ function kitchenNearDoor(ctx: LintContext, doorId: string, to: RRoom): { mm: num
   return best && { mm: Number(fmt0(best.mm)), category: best.category };
 }
 
+/** The storey's {@link Facts}, built by the first rule that asks and shared by the rest. */
 function factsOf(ctx: LintContext): Facts {
+  let f = factsCache.get(ctx);
+  if (!f) {
+    f = buildFacts(ctx);
+    factsCache.set(ctx, f);
+  }
+  return f;
+}
+
+function buildFacts(ctx: LintContext): Facts {
   const { rooms, roomRects, building, access } = ctx;
   const all = access().edges;
   const arrivals = building.arrivalRooms.filter((id) => roomRects.has(id));
   // Walked as `reachability.ts` walks it (RM1.3d): where a shaft arrives, the storey's doors to the
   // outside open onto balconies, and each balcony is its own node, walked across (out of one room,
-  // in at another, `separateBalconies`). So a room reached only across a balcony from a bedroom is
+  // in at another, `storeyWalkDigraph`). So a room reached only across a balcony from a bedroom is
   // reached through that bedroom. Elsewhere the one exterior node is never walked through (`hops`).
   const g = storeyWalkDigraph(
     rooms.map((r) => r.id),
@@ -370,7 +386,8 @@ function factsOf(ctx: LintContext): Facts {
     ...ground.filter((w) => keep === null || keep.has(w.doorId)).map((w) => [w.room, 1] as const),
     ...arrivals.map((id) => [id, 1] as const),
   ];
-  return {
+  let doms: Map<string, string[]> | undefined;
+  const f: Facts = {
     g,
     edges,
     arrivals,
@@ -382,7 +399,9 @@ function factsOf(ctx: LintContext): Facts {
     byId: new Map(rooms.map((r) => [r.id, r])),
     depth: hops(g, sources),
     depthNoPrivate: hops(g, sources, (id) => priv.has(id)),
+    dominators: () => (doms ??= privateDominators(ctx, f)),
   };
+  return f;
 }
 
 /**
@@ -489,7 +508,7 @@ export const roomViaPrivate: LintRule = {
     }
     // PS0.10: with no main entrance named, routes are judged from every door to the ground.
     if (ctx.mainEntrance()?.door === null) ctx.skip("no-main-entrance");
-    const doms = privateDominators(ctx, f);
+    const doms = f.dominators();
     if (doms.size === 0) return out;
     // W_BATH_VIA_BEDROOM's own question, asked exactly as `reachability.ts` asks it: where a shaft
     // arrives, the outside is walked through (one node per balcony, as `f.g` is built), never
@@ -639,7 +658,7 @@ export const wetRoomDoor: LintRule = {
     const home = judgesAsDwelling(ctx);
     if (!home) ctx.skip("non-dwelling");
     const edges = f.edges;
-    const doms = privateDominators(ctx, f);
+    const doms = f.dominators();
     const tol = ctx.rules.tolMm;
     const order = new Map(ctx.rooms.map((r, i) => [r.id, i]));
     for (const w of wets) {

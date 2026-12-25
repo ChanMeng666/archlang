@@ -37,7 +37,6 @@ import { MAX_MIN } from "../../algebra/semiring.js";
 import {
   type AccessEdge,
   type AccessGraph,
-  accessDigraph,
   buildDoorAccessGraph,
   connectorClearWidth,
   DEFAULT_CLEAR_ALLOWANCE_MM,
@@ -45,7 +44,7 @@ import {
   EXTERIOR_NODE,
   leavesOf,
   roomBox,
-  separateBalconies,
+  storeyWalkDigraph,
 } from "../../analyze.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
@@ -372,11 +371,13 @@ function narrowArrivals(
   // Each room's door-only capacity from the rooms the runs land in (the walk view's doors, a
   // balcony walked through): widening the run alone clears a room only where every door on its
   // widest way in already clears the minimum. Walked through and not from, each balcony is its
-  // own node (`separateBalconies`), as the walk itself is: a door onto one balcony is no way to a
+  // own node (`storeyWalkDigraph`), as the walk itself is: a door onto one balcony is no way to a
   // room opening only onto another.
-  const g = accessDigraph(
+  const g = storeyWalkDigraph(
     ctx.rooms.map((r) => r.id),
-    separateBalconies(ctx.walkAccess().edges, ctx.ir),
+    ctx.walkAccess().edges,
+    ctx.ir,
+    false,
   );
   const doorCap = bestPaths(g, {
     s: MAX_MIN,
