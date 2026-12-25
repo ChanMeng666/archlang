@@ -871,22 +871,26 @@ function summarizeStorey(
     outdoorsOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
-  // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532).
-  const throughGraph = notWayIn.size > 0 ? arrivalAccess(doorGraph, { ...inputs, notWayIn: undefined }) : arrivalGraph;
+  // `access` walks across a roof deck it does not start from, so there the deck's doors stay (RM9.532): it
+  // drops the balcony doors the walk drops, and no other.
+  const dropped = new Set(doorGraph.entrances.filter((id) => !notWayIn.has(id)));
+  for (const id of arrivalGraph.entrances) dropped.delete(id);
+  const throughEdges =
+    arrivalGraph === doorGraph ? doorGraph.edges : doorGraph.edges.filter((e) => !dropped.has(e.doorId));
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);
   const counted =
     seeds.length > 0
       ? accessGraphOf(
           roomEls.map((r) => r.id),
           // Walked through, not from: one node per balcony (RM1.3b, `storeyWalkEdges`).
-          [...storeyWalkEdges(throughGraph.edges, ir, false)],
+          [...storeyWalkEdges(throughEdges, ir, false)],
           seeds,
         ).rooms
       : notWayIn.size > 0
         ? accessGraphOf(
             roomEls.map((r) => r.id),
             // A door over a storey below is no start, and a roof deck is walked across (RM9.532).
-            [...storeyWalkEdges(throughGraph.edges, ir, true, notWayIn)],
+            [...storeyWalkEdges(throughEdges, ir, true, notWayIn)],
           ).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);

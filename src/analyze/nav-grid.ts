@@ -521,6 +521,13 @@ function entryMidpoint(f: Pick<RVertical, "at" | "size">, e: RectEdge): Point {
   return { x: r.x + r.w, y: r.y + r.h / 2 };
 }
 
+/** The point a storey walked from shaft `a` is anchored at: the middle of the edge stepped off, or of the car
+ *  where a lift opens on both flanks, neither of which comes first in a mirrored plan. */
+const shaftPoint = (a: ShaftArrival): Point =>
+  a.flight.kind === "elevator" && a.edges.length > 1
+    ? { x: a.flight.at.x + a.flight.size.w / 2, y: a.flight.at.y + a.flight.size.h / 2 }
+    : entryMidpoint(a.flight, a.edges[0]!);
+
 /**
  * The vertical obstacles with each ARRIVING run's arrival edge(s) added to the edges its halo
  * is lifted outside. `townhouse`'s middle storey is the case: you step off the ground flight
@@ -1743,7 +1750,7 @@ export function buildNav(
   const footById = new Map(doors.flatMap((d) => (d._foot ? [[d.id, { ...d._foot, run: d.on?.stair }] as const] : [])));
   const foot0 = viaShaft ? undefined : footById.get(entranceId);
   const entrancePoint = viaShaft
-    ? entryMidpoint(arrivals[0]!.flight, arrivals[0]!.edges[0]!)
+    ? shaftPoint(arrivals[0]!)
     : foot0
       ? entryMidpoint(foot0, foot0.edge)
       : atOf(access.edges.find((e) => e.doorId === entranceId));

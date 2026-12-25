@@ -47,7 +47,16 @@ import { BOOLEAN, MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
 // Type-only (erased): a value import of `vertical.ts` from here is harmless, but the
 // reverse direction is the cycle `levelIsGrounded`'s comment describes, and keeping this
 // edge type-only keeps the two modules' load order trivially acyclic.
-import { type StoreyRoomReach, type StoreySeeds, verticalReach } from "./vertical.js";
+import {
+  piecesOf,
+  type StoreyRoomReach,
+  type StoreySeeds,
+  type VerticalConnection,
+  verticalConnections,
+  verticalReach,
+  type VerticalStop,
+  verticalsOf,
+} from "./vertical.js";
 import {
   ANCHOR_BACK_EDGES,
   BACK_EDGE_ROTATE,
@@ -1046,12 +1055,13 @@ const outdoorsAt = (ir: ResolvedPlan, p: Point): ROutdoor[] =>
  * named) opens over that storey, unless its own storey draws an `outdoor` surface there (a
  * balcony, a terrace's paving, the ground of a hillside): {@link onRoof}. A deck that nothing drawn
  * joins to the ground ({@link roofDecks}) does not count: it stands on that storey's roof (RM9.532),
- * unless another door onto it opens over no footprint: then the whole deck is ground.
+ * unless another door onto it opens over no footprint, or a stair, lift or escalator from a storey below
+ * stops on it or against it in no room: then the whole deck is ground.
  *
  * Such a door may be a roof door or the front door of a storey whose lower neighbour reaches
  * further into a hill, and only the rest of the building tells them apart. So it stops being a way
  * in ONLY when its storey still has another arrival: a door from the ground that opens over no
- * footprint, or a shaft from a storey grounded by such a door ({@link notWayIn},
+ * footprint, or a shaft from a storey grounded by such a door that lands in one of its rooms ({@link notWayIn},
  * `W_EXTERIOR_DOOR_ONTO_ROOF`). Otherwise it keeps the role it always had: it grounds its storey
  * and is walked from. The shaft is read on the building whose storeys are grounded by doors over
  * no footprint alone, and the answer is not iterated. A building with no door over a lower
@@ -1091,12 +1101,48 @@ export function buildingGround(
     // A roof deck is no ground, whoever drew it (RM9.532); any other surface there is what it says.
     if (outdoorsAt(ir, p).some((o) => !outdoorSlabs(ir).decks.has(o.id) || groundDecks.get(level)?.has(o.id)))
       return null;
+    return below(i, p);
+  };
+  /** The nearest storey under storey index `i` whose footprint holds `p`, or null. */
+  const below = (i: number, p: Point): number | null => {
     for (let j = i - 1; j >= 0; j--) if (onFootprint(p, levels[j]!.ir)) return levels[j]!.level;
     return null;
   };
   const roofMemo = new Map<number, ReadonlyMap<string, number>>();
   /** `level:door` of each door of {@link onRoof} that opens onto a deck. */
   const decked = new Set<string>();
+  let shafts: readonly VerticalConnection[] | undefined;
+  /** The decks of storey index `i`, by slab, that a run from a storey below stops on or against, standing in no
+   *  room there. All of them past {@link MAX_ROOF_DECK_STEPS}: each is ground, as {@link roofDecks} has it. */
+  const shaftDecks = (i: number, deckList: readonly ROutdoor[], groupOf: ReadonlyMap<string, string>): Set<string> => {
+    const { level, ir } = levels[i]!;
+    shafts ??= verticalConnections(levels);
+    /** The room a person coming up from below steps off in: a turning stair's own, where its ends part. */
+    const lands = (s: VerticalStop): string | null => (s.steps_off?.below === undefined ? s.room : s.steps_off.below);
+    const outside = new Set(
+      shafts.flatMap((c) => (c.stops.some((s, k) => k > 0 && s.level === level && lands(s) === null) ? [c.id] : [])),
+    );
+    const found = new Set<string>();
+    if (outside.size === 0) return found;
+    const rings = deckList.map((o) => {
+      const ring = outdoorRing(o);
+      return { slab: groupOf.get(o.id)!, ring, box: polygonBounds(ring) };
+    });
+    let steps = 0;
+    for (const v of verticalsOf(ir)) {
+      if (!outside.delete(v.id)) continue; // the first run of an id is its stop
+      for (const r of piecesOf(v))
+        for (const { slab, ring, box } of rings) {
+          const t = BALCONY_TOUCH_MM;
+          const apart =
+            r.x > box.x + box.w + t || box.x > r.x + r.w + t || r.y > box.y + box.h + t || box.y > r.y + r.h + t;
+          steps += apart ? 1 : 1 + 4 * ring.length;
+          if (steps > MAX_ROOF_DECK_STEPS) return new Set(rings.map((x) => x.slab));
+          if (!apart && surfacesTouch(rectRing(r), ring)) found.add(slab);
+        }
+    }
+    return found;
+  };
   const onRoof = (level: number): ReadonlyMap<string, number> => {
     let s = roofMemo.get(level);
     if (s) return s;
@@ -1127,9 +1173,10 @@ export function buildingGround(
         if (roofs.every((r) => r !== null)) ids.set(e.doorId, roofs[0]!);
       }
       // One deck is one place. Where a door onto it stands past the footprint below, the deck runs on to the
-      // ground there (a terrace round a house on a slope), and every door onto it is from the ground.
+      // ground there (a terrace round a house on a slope); where a stair or lift from below comes up onto it, in
+      // no room, people arrive on it. Every door onto it is then from the ground.
       const { slabs, groupOf, decks } = outdoorSlabs(ir);
-      if (ids.size > 0 && decks.size > 0) {
+      if (decks.size > 0) {
         const deckList = slabs.filter((o) => decks.has(o.id));
         const deckOf = (id: string): string | undefined => {
           const c = ways.get(id);
@@ -1137,14 +1184,18 @@ export function buildingGround(
           return on && groupOf.get(on.id);
         };
         const onto = new Map<string, string[]>();
-        const grounds = new Set<string>();
+        const grounds = shaftDecks(i, deckList, groupOf);
         for (const e of graph.edges) {
           if (!e.exterior) continue;
           const on = edgeIds(e)
             .map(deckOf)
             .filter((d): d is string => d !== undefined);
           onto.set(e.doorId, on);
-          if (!ids.has(e.doorId)) for (const d of on) grounds.add(d);
+          for (const id of edgeIds(e)) {
+            const deck = deckOf(id);
+            const p = deck === undefined ? null : pointOutside(ways.get(id)!, rooms);
+            if (p !== null && below(i, p) === null) grounds.add(deck!);
+          }
         }
         for (const [door, on] of onto) {
           if (on.length === 0) continue;
@@ -1170,7 +1221,7 @@ export function buildingGround(
     return g;
   };
   // The storeys whose doors over a footprint keep their role: no other door from the ground, and no
-  // shaft from a storey `strict` grounds. Decided once, on first use.
+  // shaft from a storey `strict` grounds that lands in one of its rooms. Decided once, on first use.
   let keep: ReadonlySet<number> | null = null;
   const kept = (): ReadonlySet<number> => {
     if (keep !== null) return keep;
@@ -1183,9 +1234,11 @@ export function buildingGround(
       levels,
       strict,
       buildingRoomReach(levels, tol, (lv) => (strict(lv) ? onRoof(lv) : NO_ROOF)),
-    ).reachable;
+    ).arrivalRooms;
     keep = new Set(
-      flagged.filter((l) => !strict(l.level) && !reached.has(l.level) && storeyGrounded(l.ir, tol)).map((l) => l.level),
+      flagged
+        .filter((l) => !strict(l.level) && !reached.get(l.level)?.length && storeyGrounded(l.ir, tol))
+        .map((l) => l.level),
     );
     return keep;
   };
