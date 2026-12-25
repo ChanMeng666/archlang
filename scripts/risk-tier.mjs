@@ -28,12 +28,12 @@ export const RULES = [
   ],
   [
     "high",
-    /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
-    "generator, CI, nightly or release gate",
+    /^scripts\/(direct-run\.ts|(release-guard|gitleaks-selftest)\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
+    "generator, CI, nightly, secret-scan or release gate",
   ],
   [
     "high",
-    /^scripts\/(ci-proven|early-tests|merge-train|new-guards|main-red|release-ship|sync-main|sync-pr|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
+    /^scripts\/(ci-proven|early-tests|merge-train|new-guards|main-red|release-ship|sync-main|sync-pr|train-handover|gate-select|nearest-tests|workspaces|biome-steps)\.mjs$/,
     "merge machinery",
   ],
   ["high", /^test\/sequencer\.ts$/, "merge machinery: which shard runs each test file"],

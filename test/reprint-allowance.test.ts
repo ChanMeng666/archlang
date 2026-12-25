@@ -41,15 +41,17 @@ const PAST = REPRINT_FREE_BYTES + 1;
 
 // Each case prints `builds` statement reprints per resolution: an off-wall fix (and, for a hinged
 // door, its flip text), a hinged door on its wall (only the flip text), or a dim (its swap text).
+// `shared`: the builds left on each storey once two storeys draw the statement, which then gets no
+// off-wall fix, so none is printed or charged (RM9.524).
 const cases = [
-  { name: "an off-wall door (fix + flip text)", head: "door at (3000, 3000)", tail: "width 900", builds: 2 },
-  { name: "a hinged door on its wall (flip text)", head: "door on w at 3000", tail: "width 900", builds: 1 },
-  { name: "an off-wall window", head: "window at (3000, 3000)", tail: "width 900", builds: 1 },
-  { name: "an off-wall opening", head: "opening at (3000, 3000)", tail: "width 900", builds: 1 },
-  { name: "a dim (swap text)", head: "dim (0, 1000)->(3000, 1000)", tail: "offset 300", builds: 1 },
+  { name: "an off-wall door (fix + flip text)", head: "door at (3000, 3000)", tail: "width 900", builds: 2, shared: 1 },
+  { name: "a hinged door on its wall (flip text)", head: "door on w at 3000", tail: "width 900", builds: 1, shared: 1 },
+  { name: "an off-wall window", head: "window at (3000, 3000)", tail: "width 900", builds: 1, shared: 0 },
+  { name: "an off-wall opening", head: "opening at (3000, 3000)", tail: "width 900", builds: 1, shared: 0 },
+  { name: "a dim (swap text)", head: "dim (0, 1000)->(3000, 1000)", tail: "offset 300", builds: 1, shared: 1 },
 ] as const;
 
-describe.each(cases)("$name: the free/charged boundary (RR.9)", ({ head, tail, builds }) => {
+describe.each(cases)("$name: the free/charged boundary (RR.9)", ({ head, tail, builds, shared }) => {
   it("a statement up to the allowance is free, one byte past it pays 1 + its length per build", () => {
     expect(steps(plan(sized(head, tail, AT)))).toBe(steps(plan(`${head} ${tail}`)));
     expect(steps(plan(sized(head, tail, PAST))) - steps(plan(sized(head, tail, AT)))).toBe(builds * (1 + PAST));
@@ -59,9 +61,9 @@ describe.each(cases)("$name: the free/charged boundary (RR.9)", ({ head, tail, b
     const extra = (levels: number, ...p: string[]): number =>
       steps(storeys(sized(head, tail, PAST), levels, ...p)) - steps(storeys(sized(head, tail, AT), levels, ...p));
     expect(extra(1)).toBe(builds * (1 + PAST));
-    expect(extra(2)).toBe(2 * builds * (1 + PAST));
+    expect(extra(2)).toBe(2 * shared * (1 + PAST));
     // A `paper` plan resolves each storey twice (the geometry probe, then the drawn pass).
-    expect(extra(2, "  paper A3 landscape")).toBe(4 * builds * (1 + PAST));
+    expect(extra(2, "  paper A3 landscape")).toBe(4 * shared * (1 + PAST));
   });
 });
 
