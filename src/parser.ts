@@ -2404,6 +2404,10 @@ class Parser {
         const t = this.peek();
         const side = KEEP_WORDS.sides.find((s) => t.type === "ident" && t.value === s);
         if (!side) break;
+        // On a later line, a side word before `=` or `(` begins the next statement (an assignment
+        // to a binding of that name, a component call): the clause stops. On the keep's own line
+        // `side (expr)` is still a distance.
+        if (t.line !== this.peek(-1).line && this.isTrailer(this.peek(1))) break;
         if (sides.some((x) => x.side === side)) this.fail(`\`keep site setback\` names \`${side}\` twice`, t);
         this.next();
         sides.push({ side, mm: parseExprPratt(this.ctx) });

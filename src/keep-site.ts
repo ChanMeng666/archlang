@@ -37,7 +37,7 @@
 
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
-import { buildingOutlines } from "./analyze/gross-area.js";
+import { buildingOutlines } from "./analyze/exterior-tree.js";
 import {
   classifyLot,
   edgeCount,
