@@ -387,3 +387,10 @@
     padding: 3px 0 5px;
   }
 }
+/* No text under 12 px on a phone (ruling MP-D2). */
+@media (max-width: 900px) {
+  .inspect-nav button,
+  .inspect-content small {
+    font-size: 12px;
+  }
+}
