@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Scene3D JSON Schema (`archlang3d schema scene3d`) names itself `https://archlang.uk/schemas/scene3d/v0.schema.json`
+  in place of a placeholder on `example.invalid` (card RM0.10). `v0` marks a draft, and nothing is served at that
+  address yet. The shape does not change.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

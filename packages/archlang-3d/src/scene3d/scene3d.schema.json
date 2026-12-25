@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://example.invalid/archlang-3d/scene3d.schema.json",
+  "$id": "https://archlang.uk/schemas/scene3d/v0.schema.json",
   "title": "Scene3D (v1)",
   "description": "Renderer-independent 2.5D building scene read off a resolved ArchLang plan. Plan-aligned: footprints use plan axes (x right, y DOWN); z is height, UP. Every length is integer micrometres (mm x 1000). Handedness is resolved only by exporters.",
   "type": "object",
