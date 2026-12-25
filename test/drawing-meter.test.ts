@@ -475,7 +475,7 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
   // Two storeys of 240 stacked windows test 2,016,857 tags each, under a storey's cap and past the whole
   // compile's together; three of the zig-zag storeys above (12,979,546 units each) likewise. The refusal
   // names the storey being drawn when the plan ran out, and what the storeys before it took.
-  it("compile() refuses storeys that each fit when together they cross a whole-compile cap", async () => {
+  it("compile() refuses storeys that each fit when together they cross a whole-compile cap: the tags", async () => {
     await settleWorkerRpc();
     const tags = tagLevels(2, 240);
     const tagged = storeys(tags).map((m) => m.used[1]!);
@@ -487,18 +487,27 @@ suite("the drawing's meter (card RM9.123 (c))", () => {
     ]);
     expect(t[0]!.level).toBe(1);
     expect(t[0]!.span).toEqual(parse(tags, BUILTIN_REGISTRY).plan!.headerSpan);
-    await yieldToEventLoop();
-    const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
-    const joined = storeys(walls).map((m) => m.used[0]!);
-    for (const opts of [{}, { view: "iso" }]) {
+  }, 120_000);
+
+  // Apart from the tags, and a test a view: in one, the three took 114 s under the nightly's coverage.
+  it.each([
+    ["the plan", {}],
+    ["the axonometric", { view: "iso" }],
+  ] as const)(
+    "compile() refuses storeys that each fit when together they cross a whole-compile cap: the walls of %s",
+    async (_, opts) => {
+      await settleWorkerRpc();
+      const walls = levels(zigzag(3500), zigzag(3500), zigzag(3500));
+      const joined = storeys(walls).map((m) => m.used[0]!);
       await yieldToEventLoop();
       const w = refusals(walls, opts);
       expect(w.map((d) => d.level)).toEqual([2]);
       expect(w[0]!.message).toBe(
         `Joining the walls of level 2 takes the plan past ${MAX_JOINERY_WORK_TOTAL} units of work, the most one plan may take (the storeys before it took ${joined[0]! + joined[1]!}); draw fewer storeys, or split this one or draw fewer walls over one another in it`,
       );
-    }
-  }, 600_000);
+    },
+    120_000,
+  );
 
   // A storey past its own cap is named whatever the storeys before it hold (the review's repro): with
   // nothing tagged below, 300 stacked windows on level 1 meet the storey's cap; with two windows tagged
