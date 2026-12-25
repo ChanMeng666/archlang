@@ -199,7 +199,15 @@ import {
 } from "./diff-roofs.js";
 import { chargeSteps, closest, type Expr, MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
 import type { ResolvedElement, ResolvedPlan, RFurniture, ROpening, RRoofWindow, RRoom, RStair, RWall } from "./ir.js";
-import { idDeltas, idWritten, keyOf, pairFurniture, reservePluginValue, type IdDeltas } from "./id-deltas.js";
+import {
+  elementKey,
+  idDeltas,
+  idWritten,
+  keyOf,
+  pairFurniture,
+  reservePluginValue,
+  type IdDeltas,
+} from "./id-deltas.js";
 import { isPluginElement } from "./ir/side-tables.js";
 import { lex } from "./lexer.js";
 import { keepResultsOf, type ResolvedLevel } from "./ir.js";
@@ -207,7 +215,7 @@ import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
-import { mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
+import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
 import { parse } from "./parser.js";
@@ -543,6 +551,8 @@ interface Side {
   size: Map<string, { w: number; h: number }>;
   /** Resolved stairs in plan coordinates, to distinguish rail-only edits from combined changes. */
   stairs: Map<string, RStair>;
+  /** The elements whose key has more than their plain fields ({@link writtenAside}), to say which of the two changed. */
+  aside: Map<string, ResolvedElement>;
   /** Every accepted keep, measured (`undefined` when the side declares none or does not resolve). */
   keeps?: KeepResult[];
   /** The storeys, for reading a keep's targets on its own storey. */
@@ -765,6 +775,7 @@ function emptyIndexes(): Omit<
     at: new Map(),
     size: new Map(),
     stairs: new Map(),
+    aside: new Map(),
     lock: { elements: new Map(), upper: new Set() },
   };
 }
@@ -844,7 +855,11 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     else if (e.kind === "stair") side.stairs.set(e.id, e);
     const { host: _host, ...rest } = e as unknown as Record<string, unknown>;
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
-    side.fp.set(e.id, keyOf(opening ? rest : e, plugin));
+    side.fp.set(
+      e.id,
+      plugin || isPluginElement(e) ? keyOf(e, plugin) : elementKey((opening ? rest : e) as ResolvedElement),
+    );
+    if (!plugin && !isPluginElement(e) && ASIDE_KINDS.has(e.kind)) side.aside.set(e.id, e);
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
     const line = !s && e.kind === "room" && !plugin && !isPluginElement(e) && index?.stripRoom(e.span, e._file);
@@ -1349,7 +1364,7 @@ function rekeySide(s: Side, renames: ReadonlyMap<string, string>): void {
     }
     for (const [k, v] of held) map.set(k, v);
   };
-  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs])
+  for (const m of [s.kind, s.name, s.fp, s.stmt, s.rows, s.bodies, s.instance, s.at, s.size, s.stairs, s.aside])
     rekey(m as Map<string, unknown>);
   // `unknown` follows the pairing too (AF27): a paired piece is one entry, a removed one its own.
   s.unknown = s.unknown.map((u) => ({ ...u, id: renames.get(u.id) ?? u.id }));
@@ -1596,7 +1611,7 @@ function alignRoofs(
       id: moves.get(e.id)!,
       ...(host === undefined ? {} : { roof: lowest.hosts.get(host) ?? moves.get(host) ?? host }),
     };
-    A.fp.set(e.id, keyOf(renamed, A.pluginKinds.has(e.kind)));
+    A.fp.set(e.id, elementKey(renamed, A.pluginKinds.has(e.kind)));
   }
   A.demolished = new Set([...A.demolished].map((id) => moves.get(id) ?? id));
   rekeySide(A, moves);
@@ -1619,8 +1634,30 @@ function alignRenames(A: Side, renames: NonNullable<DiffAreas["renames"]>, displ
     const to = renames.openings.get(e.id);
     if (e.kind !== "opening" || to === undefined) continue;
     const { host: _host, ...rest } = e;
-    A.fp.set(to, keyOf({ ...rest, id: to }));
+    A.fp.set(to, elementKey({ ...rest, id: to } as ResolvedElement));
   }
+}
+
+/** The kinds {@link writtenAside} reads something of. */
+const ASIDE_KINDS: ReadonlySet<string> = new Set([
+  "furniture",
+  "stair",
+  "elevator",
+  "escalator",
+  "door",
+  "opening",
+  "window",
+  "dim",
+  "roof",
+  "route",
+]);
+
+/** What changed, when it is only what {@link writtenAside} adds; an id that was renumbered is no change. */
+function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string | undefined {
+  if (!a || !b) return undefined;
+  // The host segment is no part of an opening's own row, as in its fingerprint.
+  const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined });
+  return rest(a) === rest(b) ? asideDetail(a, b) || undefined : undefined;
 }
 
 /** Compare the rest of the resolved stair by the same rules as the whole element. */
@@ -1630,7 +1667,7 @@ function stairDetail(before: RStair, after: RStair, detail: string): string {
   const to = sides(after);
   if (from === to) return detail;
   const rail = `rail ${from} → ${to}`;
-  const withoutRail = (s: RStair) => keyOf({ ...s, rail: undefined });
+  const withoutRail = (s: RStair) => elementKey({ ...s, rail: undefined });
   return detail === "changed" && withoutRail(before) === withoutRail(after) ? rail : `${detail}; ${rail}`;
 }
 
@@ -1814,7 +1851,7 @@ function buildChanges(
     else if (kind !== "room" && pa && pb && (pa.x !== pb.x || pa.y !== pb.y)) {
       const d = `moved ${offsetPhrase({ dx: pb.x - pa.x, dy: pb.y - pa.y })}`;
       set("moved", d);
-    } else set("changed", "changed");
+    } else set("changed", asideOnly(A.aside.get(id), B.aside.get(id)) ?? "changed", "changed");
     if (kind === "stair") {
       const from = A.stairs.get(id);
       const to = B.stairs.get(id);

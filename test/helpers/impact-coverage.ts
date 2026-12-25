@@ -29,7 +29,14 @@ export const WALLS_NOT_READ = [
   "wall.status",
   "wall.within_tolerance",
 ];
-export const ROOFS_NOT_READ = ["roof.ceiling", "roof.demolished", "roof.edges", "roof.status", "roof.within_tolerance"];
+export const ROOFS_NOT_READ = [
+  "roof.ceiling",
+  "roof.demolished",
+  "roof.edges",
+  "roof.overhang",
+  "roof.status",
+  "roof.within_tolerance",
+];
 /** The coverage of two plans without `level` blocks, both resolved: all of it compared. */
 export const WHOLE_PLAN: ImpactCoverage = {
   storeys: { before: [null], after: [null] },
