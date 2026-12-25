@@ -1008,6 +1008,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "before rewriting a file in place, save the original bytes to <file>.bak",
       },
       { flag: "--force", description: "keep a pass even if it raises the error count" },
+      {
+        flag: "--refactor",
+        arg: "<name>",
+        description:
+          "instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:<name>`, or `extract-let:<name>=<number>[@<line>[:<col>],…|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical",
+      },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -1015,7 +1021,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)",
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",
@@ -1024,6 +1030,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang fix plan.arch --dry-run --json",
         note: "the same preview as data: which fixes would be applied, plus the `diff` they produce",
+      },
+      {
+        cmd: "archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run",
+        note: "preview naming every 200 as `let WALL = 200`; refused unless the drawing, describe() and lint() stay identical",
+      },
+      {
+        cmd: "archlang fix plan.arch --refactor inline-let:WALL --json",
+        note: "write the value of `let WALL` at each read and remove the `let`, under the same proof",
       },
       {
         cmd: "archlang fix plan.arch --backup --json",
