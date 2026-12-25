@@ -3,6 +3,8 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { judgeMain } from "../scripts/main-red.mjs";
 
 const workflow = (name: string) => readFileSync(join(__dirname, "../.github/workflows", name), "utf8");
 
@@ -35,14 +37,16 @@ interface Scene {
   runs?: Record<number, Run>;
   /** The green push runs, by run number, and what the records step of each did; `null`: the list fails. */
   greens?: Record<number, string> | null;
+  /** The red code push runs in the same list, by run number. */
+  reds?: number[];
 }
 
 /** Run the alarm once; a run's number is its id. Returns what it did to the issue. */
 async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "nothing"> {
-  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {} } = o;
+  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {}, reds = [] } = o;
   const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists ?? 0)}` };
   let did: Awaited<ReturnType<typeof alarm>> = "nothing";
-  const stepOf = (id: number) => (id === 9 ? step : greens?.[id]);
+  const stepOf = (id: number) => (id === 9 ? step : reds.includes(id) ? CODE : greens?.[id]);
   const rest = {
     issues: {
       listForRepo: () => (lists === null ? [] : [issue]),
@@ -75,7 +79,13 @@ async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "not
       },
       listWorkflowRuns: async () => {
         if (greens === null) throw new Error("HTTP 502");
-        return { data: { workflow_runs: Object.keys(greens).map((n) => ({ id: Number(n), run_number: Number(n) })) } };
+        const row = (n: number, conclusion: string) => ({ id: n, run_number: n, conclusion });
+        // Every run whatever `status` asks for: the script must read each conclusion itself.
+        const all = [
+          ...reds.map((n) => row(n, "failure")),
+          ...Object.keys(greens).map((n) => row(Number(n), "success")),
+        ];
+        return { data: { workflow_runs: all } };
       },
     },
   };
@@ -106,11 +116,31 @@ describe("main-red.yml: a red run", () => {
     expect(await failed({ greens: { 10: RECORDS } })).toBe("opened");
     expect(await failed({ greens: null })).toBe("opened");
   });
+
+  it("opens it still when the newer code run is red too", async () => {
+    expect(await failed({ reds: [10] })).toBe("opened");
+  });
+
+  it.each(["failure", "startup_failure", "timed_out"])("%s is red here and to the merge train", async (conclusion) => {
+    expect(await failed({ conclusion })).toBe("opened");
+    const run = { id: 9, run_number: 9, status: "completed", conclusion };
+    expect(judgeMain({ workflow_runs: [run] }).red).toBe(true);
+  });
+
+  it.each(["cancelled", "skipped", "neutral"])("%s does nothing", async (conclusion) => {
+    expect(await failed({ conclusion })).toBe("nothing");
+  });
 });
 
 describe("main-red.yml: a green run closes the issue", () => {
-  it("a code push's run does, whatever the issue lists", async () => {
-    expect(await closes({ step: CODE })).toBe(true);
+  it("a code push's run does, over every older red the issue lists", async () => {
+    expect(await closes({ step: CODE, runs: { 1: red } })).toBe(true);
+  });
+
+  it("a code push's run, re-run to green, does not while a newer red is listed", async () => {
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: red } })).toBe(false);
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: green } })).toBe(true);
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: red }, greens: { 11: CODE } })).toBe(true);
   });
 
   it("a records run does not while another commit's run is red or being re-run", async () => {
