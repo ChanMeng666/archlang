@@ -219,7 +219,7 @@ export interface ResolveCtx {
   squaredTimes?(e: Expr): number | undefined;
   /**
    * The dimension the value `e` last evaluated to is PROVEN to have (`src/dimension.ts`: a length,
-   * an area, a ratio, a count, a mixed sum), recorded by the compiler's own evaluator as it
+   * an area, a ratio, a mixed sum; what counts is a plain number or that many millimetres), recorded by the compiler's own evaluator as it
    * evaluated `e`; undefined when nothing is proven (a bare number). Read right after evaluating
    * `e`, for the dimension check (AF10 step 2). Optional (append-only); absent means never.
    */

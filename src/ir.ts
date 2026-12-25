@@ -36,7 +36,7 @@ import { tryTransformElement } from "./frame.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
-import { noteSquare } from "./ir/silent-accepts.js";
+import { noteDimension } from "./ir/silent-accepts.js";
 import { fmt0, fmt3, MODEL_RANGE_MM } from "./num-format.js";
 import {
   asNum,
@@ -1373,7 +1373,9 @@ function resolveBody(
     if (node === undefined || node.kind === "wall") return;
     const kind = node.kind;
     const subject = ctx.id ? `${kind.charAt(0).toUpperCase()}${kind.slice(1)} "${ctx.id}"` : `\`${kind}\``;
-    noteSquare(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
+    // Proof only, never the name-times-itself signal a size reads: a coordinate is as often a
+    // plain function of a counter (`at (t*600, t*t)`, a parabola) as a length.
+    noteDimension(ctx, subject, `a coordinate of a \`${kind}\``, e, v, node.span);
   };
   const evalStr = (e: Expr): string => {
     const before = refusalHits;

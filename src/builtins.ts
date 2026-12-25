@@ -20,11 +20,20 @@ type BuiltinFn = (args: Value[], onError: OnError, span?: Span) => Value;
 const num = (v: number, d?: Dim): Value => (d === undefined ? { t: "num", v } : { t: "num", v, d });
 /** The proven dimension of an argument. */
 const dimOf = (v: Value | undefined): Dim | undefined => (v?.t === "num" ? v.d : undefined);
-/** The one dimension every argument of `min`/`max` shares ({@link dimSum}); a fold, no allocation. */
+/**
+ * The one dimension every argument of `min`/`max` shares ({@link dimSum}); a fold, no allocation.
+ * The proven arguments are joined first and the unproven ones after, so the order they are written
+ * in never changes the verdict (`max(W/D, W, 100)` and `max(W/D, 100, W)` are both mixed).
+ */
 function dimOfAll(a: Value[]): Dim | undefined {
-  let d = dimOf(a[0]);
-  for (let i = 1; i < a.length; i++) d = dimSum(d, dimOf(a[i]));
-  return d;
+  let d: Dim | undefined;
+  let bare = false;
+  for (const v of a) {
+    const k = dimOf(v);
+    if (k === undefined) bare = true;
+    else d = d === undefined ? k : dimSum(d, k);
+  }
+  return bare ? dimSum(d, undefined) : d;
 }
 
 /** Coerce one argument to a number, diagnosing a mismatch and yielding 0. */

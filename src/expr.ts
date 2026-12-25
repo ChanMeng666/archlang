@@ -16,7 +16,7 @@ import type { Token, TokenType } from "./lexer.js";
 import { lex } from "./lexer.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum } from "./dimension.js";
+import { type Dim, DIM_COUNT, DIM_LENGTH, dimProduct, dimSum, mayBe } from "./dimension.js";
 
 /** Binary operators, by category (arithmetic, comparison, equality, logical). */
 export type BinOp = "+" | "-" | "*" | "/" | "%" | "<" | ">" | "<=" | ">=" | "==" | "!=" | "&&" | "||";
@@ -169,10 +169,11 @@ function squareOf(e: Expr, env: Env): { name: string; n: number } | undefined {
 
 /**
  * "An area if `X` is a length" is said only of a binding that may be one: nothing proven of it
- * (a bare number), or proven a length. A binding proven to be something else (a count, a ratio,
- * an area) is the dimension check's to judge, by what its product is proven to be.
+ * (a bare number), a length, or what counts (a loop's `i`, which may be millimetres). A binding
+ * proven to be no length (a ratio, an area) is the dimension check's to judge, by what its
+ * product is proven to be.
  */
-const maybeLength = (x: Value): boolean => x.t === "num" && (x.d === undefined || x.d === DIM_LENGTH);
+const maybeLength = (x: Value): boolean => x.t === "num" && (x.d === undefined || mayBe(x.d, 1));
 
 /** The binding the length `e` multiplies by itself, if it is one ({@link squareOf}). */
 export function squaredName(e: Expr, env: Env): string | undefined {
@@ -536,8 +537,8 @@ function parseAtom(ts: ExprTokens): Expr {
   const t = ts.peek();
   if (t.type === "number") {
     ts.next();
-    // A number token ending in a letter was written with a unit (`4m`, `12ft`, `5ft6in`).
-    return /[a-z]$/.test(t.value) ? { t: "num", value: t.num!, unit: true } : { t: "num", value: t.num! };
+    // A number token holding a letter was written with a unit (`4m`, `12ft`, `5ft6in`).
+    return /[a-z]/.test(t.value) ? { t: "num", value: t.num!, unit: true } : { t: "num", value: t.num! };
   }
   if (t.type === "string") {
     ts.next();

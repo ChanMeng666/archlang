@@ -100,12 +100,15 @@ export function noteSquare(
   room = false,
 ): void {
   if (value === 0) return;
-  const n = ctx.squaredName?.(e);
-  if (n === undefined) {
+  const name = ctx.squaredName?.(e);
+  if (name === undefined) {
     noteDimension(ctx, subject, what, e, value, span);
     return;
   }
   const times = ctx.squaredTimes?.(e) ?? 2;
+  // The name as written, cut before anything is built from it: a message never grows with a name.
+  const long = cutNote(name, e.t === "ref" ? e.name : "");
+  const n = cutName(name);
   const drawn = quotable(value) ? ` of ${fmt3(value)} mm` : "";
   const at = exprSpan(e) ?? span;
   if (times > 2) {
@@ -119,18 +122,18 @@ export function noteSquare(
     ctx.diag({
       severity: "warning",
       code: "W_AREA_AS_LENGTH",
-      message: `${shown}, ${times === 3 ? "a volume" : "no length"} if \`${n}\` is a length, but ${what} reads it as a length${drawn}`,
+      message: `${shown}, ${times === 3 ? "a volume" : "no length"} if \`${n}\` is a length, but ${what} reads it as a length${drawn}${long}`,
       hints: [`${subject}: write the length itself (\`${n}\`). Lengths are millimetres and are never converted.`],
       ...(at ? { span: at } : {}),
     });
     return;
   }
-  const shown = e.t === "ref" ? e.name : `${n}*${n}`;
+  const shown = e.t === "ref" ? cutName(e.name) : `${n}*${n}`;
   const square = room ? `, or, for a room of that area, \`size ${n} x ${n}\`` : "";
   ctx.diag({
     severity: "warning",
     code: "W_AREA_AS_LENGTH",
-    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}`,
+    message: `\`${shown}\` is \`${n}\` times itself, an area if \`${n}\` is a length, but ${what} reads it as a length${drawn}${long}`,
     hints: [
       `${subject}: write the length itself (\`${n}\`)${square}. Lengths are millimetres and are never converted.`,
     ],
@@ -138,12 +141,29 @@ export function noteSquare(
   });
 }
 
-/** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long). */
+/** The most characters of a name a dimension message or hint quotes. */
+const NAME_QUOTE_MAX = 40;
+/** A name as these messages quote it: whole, or its first {@link NAME_QUOTE_MAX} characters and `…`. */
+const cutName = (name: string): string => (name.length <= NAME_QUOTE_MAX ? name : `${name.slice(0, NAME_QUOTE_MAX)}…`);
+/** Says so, once, when a quoted name was cut: the message is otherwise misread as naming it whole. */
+const cutNote = (...names: string[]): string =>
+  names.some((n) => n.length > NAME_QUOTE_MAX) ? ` (a name over ${NAME_QUOTE_MAX} characters is cut at \`…\`)` : "";
+
+/** `e` as a message quotes it: a name, a two-name operation, else `this value` (never long:
+ *  each name is cut to {@link NAME_QUOTE_MAX} characters before it is quoted). */
 function shownExpr(e: Expr): string {
-  if (e.t === "ref") return `\`${e.name}\``;
-  if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref") return `\`${e.l.name} ${e.op} ${e.r.name}\``;
+  if (e.t === "ref") return `\`${cutName(e.name)}\``;
+  if (e.t === "bin" && e.l.t === "ref" && e.r.t === "ref")
+    return `\`${cutName(e.l.name)} ${e.op} ${cutName(e.r.name)}\``;
   return "this value";
 }
+/** The {@link cutNote} of what {@link shownExpr} quoted. */
+const shownNote = (e: Expr): string =>
+  e.t === "ref"
+    ? cutNote(e.name)
+    : e.t === "bin" && e.l.t === "ref" && e.r.t === "ref"
+      ? cutNote(e.l.name, e.r.name)
+      : "";
 
 /**
  * The dimension check (AF10 step 2): `e`, just evaluated to `value` for a slot that reads a
@@ -186,7 +206,7 @@ export function noteDimension(
           : `${subject}: write a length. ${never}`;
   const report = {
     severity: "warning" as const,
-    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${as}${drawn}`,
+    message: `${shown} is ${dimName(d)}, but ${what} reads it as ${as}${drawn}${shownNote(e)}`,
     hints: [hint],
     ...(at ? { span: at } : {}),
   };

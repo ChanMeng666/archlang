@@ -18,6 +18,12 @@
  * `-4`…`4` (`0` a ratio, `1` a length, `2` an area, `3` a volume), or a {@link isMixed mixed} code
  * for a sum or difference of two dimensions that cannot be one. `undefined` is "not proven", and
  * every operation on it stays `undefined`.
+ *
+ * A stated limit: a sum is read two values at a time, in the order written, and a bare number
+ * beside a ratio or a count proves nothing, so `W / D + 100 + W` loses the ratio before the length
+ * arrives and is quiet, where `W / D + W + 100` is reported. Only a report is ever missed; the
+ * order never makes one. `min` and `max` see all their arguments at once and join the proven ones
+ * first (`dimOfAll`, `src/builtins.ts`).
  */
 export type Dim = number;
 

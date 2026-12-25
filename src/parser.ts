@@ -2127,8 +2127,8 @@ class Parser {
   /** A size: either a `WxH` literal dimension token or `<expr> x <expr>`. */
   private parseDimensions(): { w: Expr; h: Expr } {
     if (this.isType("dimension")) {
-      const d = this.eat("dimension");
-      return { w: { t: "num", value: d.num! }, h: { t: "num", value: d.num2! } };
+      const [w, h] = dimensionSides(this.eat("dimension"));
+      return { w, h };
     }
     const w = parseExprPratt(this.ctx);
     if (this.isKeyword("x")) this.next();
@@ -3107,9 +3107,7 @@ class Parser {
           let m: StripRoomChild["main"];
           let c: StripRoomChild["cross"];
           if (this.isType("dimension")) {
-            const d = this.eat("dimension");
-            m = { t: "num", value: d.num! };
-            c = { t: "num", value: d.num2! };
+            [m, c] = dimensionSides(this.eat("dimension"));
           } else {
             m = parseExprPratt(this.ctx);
             if (this.isKeyword("x")) {
@@ -3168,6 +3166,18 @@ const USE_SET: ReadonlySet<string> = new Set<string>(USE_KINDS);
 const SITE_DATUM_MAX_MM = 10_000_000;
 /** The longest vertical datum name a site writes (BW15.1), in code points. */
 const SITE_DATUM_NAME_MAX = 64;
+
+/**
+ * The two sides of a glued size (`4000x3000`, `4mx3m`, `12ft6x10ft`) as number literals. A side
+ * written with a unit says so (`unit`), as the same literal written apart does (`4m x 3m`): the
+ * dimension check reads it as a proven length (AF10 step 2).
+ */
+function dimensionSides(d: Token): [Expr & { t: "num" }, Expr & { t: "num" }] {
+  const x = d.value.indexOf("x");
+  const side = (value: number, text: string): Expr & { t: "num" } =>
+    /[a-z]/.test(text) ? { t: "num", value, unit: true } : { t: "num", value };
+  return [side(d.num!, d.value.slice(0, x)), side(d.num2!, d.value.slice(x + 1))];
+}
 
 /**
  * How many decimals of a millimetre a number literal writes (BW15.1's `site datum`), read off its
