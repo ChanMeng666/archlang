@@ -124,7 +124,7 @@ export const BASELINE: [string, string][] = [
   ["library", "4427240b8b5d963a8d0481842220f83b0c415f6f74fb778eb475f51375c371f6"], // RM9.367: remove duplicate R8000 and φ16000 (was 67543080). RM9.299: fridge redrawn (was ede8e3e7). net room stamps and basis note (was da04838e); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was bae79f2f); SR.15 (was 0da11bfe); PS2.11e, see header; ARC-W1, see header; CV11-examples (was 7e12451d): example source edited (hob landings added)
   ["materials", "31206562b92cea1dfc68f0a770e20755217633d8f31ba2c04a9c551b25d085d3"], // net room stamps and basis note (was d04cdf2a); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 26e7ea45); RM9.424: the corner of two walls is mitred (was 4f7a035a); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 952aafe0)
   ["museum-wing", "16df2555967a92036cc2e8727028c31d31c46985ca7dfdf7489ee9e1f2c45df7"], // net room stamps and basis note (was 9cd492d6)
-  ["museum-wings", "c09f064c8989aea56d99104dab9b6ddc7564880a147370a41523301342bc4c85"], // net room stamps and basis note (was 951c488f); re-measured, see header; PS2.11e, see header
+  ["museum-wings", "fe05b979773d1da615be65f00db3dcc088aa1cfc89bcc2d5624d597027d4c7f1"], // RM1.3c: museum-wings' two main leaves are one doorway (was c09f064c). net room stamps and basis note (was 951c488f); re-measured, see header; PS2.11e, see header
   ["museum", "d6bd6ef4b505b752e7bf75f58b85d16fed5a7fc137f252361a4d0f9f2a702f50"], // Net stamp precision (was d6bd6ef4). net room stamps and basis note (was e62aeec5); PS2.11e, see header; PS2.74 source edit, see header. RM9.45 round 4: half-up net rounding (was 7075258a)
   ["one-room", "da84766bede3959f93ca432b202bb62a745edb590cfe359f98893585339439d9"], // net room stamps and basis note (was 17b12740)
   ["parametric", "4d335f920491db581b12b54b03e2e8eaded9bf4fc6c50a3ab6be9c37d400d72d"], // net room stamps and basis note (was 529cb37d); RM-D228, RM9.124 (4) B (was 3bc6c11b): the example declares `paper A4 landscape`
@@ -176,7 +176,7 @@ export const SEMANTIC_BASELINE: [string, string][] = [
   ["library", "61cd7e3a20175381dd95f3e323fa9aa2d6d9264a91f6bf0e9a8ebb3fdfe379b7"], // PS2.11e, see header; CV11-examples (was bb9953f9): example source edited (hob landings added)
   ["materials", "d6c3a8933067b9d508883c500fcddca69084064f99a128707d4228a5f686926f"], // RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 076c820e)
   ["museum-wing", "e185d55c240c1c3df463aed1665aec2b33159838277d65d2246e984bd58aed1b"],
-  ["museum-wings", "78c6d81ace5c9aed14cbf82c965e5f0ff63d769ee6706114fe10ac0812005058"], // re-measured, see header; PS2.11e, see header
+  ["museum-wings", "3388a05ba3a4aaacadc9225a4039c4eaafb3c0c91c6177148c519eeff0c75dbf"], // RM1.3c: museum-wings' two main leaves are one doorway (was 78c6d81a). re-measured, see header; PS2.11e, see header
   ["museum", "e01a7d9b9b26ed3d22f200ad386bd49235253b61cdc83fde90743e0df4575eeb"], // PS2.11e, see header
   ["one-room", "48eb98086894551bb9dddcab954a4e3f3d5a532158da11e38fd711134709605a"],
   ["parametric", "f4c102aba5c0ee8ce10701597d4745b0e885a932aa24c98bde0c0b79f0444129"], // RM9.41 (was 144703a7): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE); RM-D228, RM9.124 (4) B (was d063ee0a): the example declares `paper A4 landscape`

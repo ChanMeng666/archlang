@@ -252,7 +252,7 @@ const BASELINE: [string, string, string][] = [
     "examples/museum-wing.arch",
   ],
   [
-    "6ba8e1e8ad2ef611284a39f7948f23ec877b64d7281c7b5a52c7032eef3c6820", // net room stamps and basis note (was 4acccb8e)
+    "c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479", // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8). net room stamps and basis note (was 4acccb8e)
     "5138c8eb05d19204ef65fa34ac995bd1e465d387b82a5bb77c9023a383fd5cd8",
     "examples/museum-wings.arch",
   ],
