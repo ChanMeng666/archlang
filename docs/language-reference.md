@@ -4502,6 +4502,12 @@ a storey left out can only add cover and floor, and can only stand nearer. A row
 and no figure (`measured`, or a side's `measured_mm`) measured nothing: its `residual_mm` of 0 is
 no residual.
 
+One more reason, `not-loaded`, is never given by `compile()`, `describe()`, the CLI or the MCP
+server: it is what a build that carries no reader of the lot says of every site keep (the
+playground's compiler, until it has loaded the reader with the first source that writes
+`keep site`, or when that load fails). Such a row is `holds: false` with no figure, and a keep
+written `hard` is reported by `W_KEEP_VIOLATED` as "was not checked". It never reads as held.
+
 A setback on a later line stops before a statement that begins with one of its words: after
 `keep site setback front 5m`, a next line `side = 2` or `rear(…)` is that assignment or that
 component call. On the keep's own line `side (a + b)` is still the side's distance.

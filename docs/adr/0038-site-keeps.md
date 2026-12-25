@@ -120,6 +120,18 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    describes as the same source with the keeps blanked, once `keeps` and the `W_KEEP_VIOLATED` rows
    are removed (`test/keep-site.test.ts`).
 
+8. **The reader is handed in.** What measures a site keep (`src/keep-site.ts`,
+   `src/analyze/site-metrics.ts`) is an argument of the resolver, never an import of it. Every
+   entry of the package hands it in (`src/resolve-full.ts`: `compile()`, `describe()`, `lint()`,
+   the CLI, the MCP server), so nothing changes for them. A build entry that only draws or
+   describes takes it as an argument and carries none of it: the playground loads it with the
+   first source that writes `keep site`. Handed no reader, the resolver measures nothing and says
+   so: each site keep's row is `holds: false` with `unknown: ["not-loaded"]`, and one written
+   `hard` is reported as not checked. The loop, each keep's first step and the refusal for a plan
+   with no lot stay in the resolver (`evaluateSiteKeeps`, `src/keep.ts`), so the errors are the
+   same with and without a reader. Both ways are held to the same results over the same plans
+   (`test/keep-site-entries.test.ts`).
+
 ## Consequences
 
 - A brief's site numbers can be written beside the plan and re-checked on every edit, in the same
@@ -134,6 +146,12 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
 - Plan JSON drops these keeps as it drops every keep.
 
 ## Alternatives considered
+
+- **Importing the reader from the resolver.** Simplest, and every page that draws a plan then
+  loads the lot's geometry whether or not the plan writes a site keep. Refused for the size of
+  the path every first compile loads.
+- **Leaving a site keep out of a build without the reader.** A keep that is not reported reads
+  as one that holds. Refused: it is listed, and said not to have been checked.
 
 - **Fields on `site`** (`site { setback … far … }`): refused by the owner's ruling. A field would be data with no
   check, or a check with no grade and its own diagnostic family.
