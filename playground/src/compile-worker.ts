@@ -33,7 +33,7 @@
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
 import { describe } from "./describe-core.js";
-import { loadSiteKeeps, siteKeepsNow } from "./site-keeps.js";
+import { loadSiteKeeps, siteKeepsNow, soon } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -352,15 +352,15 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
     };
     // The editor's first request loads `lint` first (card 3.19b). A load that fails is a worker
     // that cannot answer, so the page compiles this request itself, as for any failure here.
-    // A source that writes `keep site` loads its reader first (site-keeps.ts). A load that fails
-    // still answers: the job runs without the reader, and the core says of each such keep that it
+    // A source that writes `keep site` loads its reader first (site-keeps.ts). A load that fails,
+    // or is not in within `SITE_KEEPS_WAIT_MS`, still answers: the job runs without the reader, and the core says of each such keep that it
     // was not checked.
     const run = () => {
       if (jobReady(req)) answer();
       else loadLint(req.lintUrl).then(answer, fail);
     };
     if (req.siteKeepsUrl === undefined || siteKeepsNow()) run();
-    else loadSiteKeeps(req.siteKeepsUrl, import.meta.url).then(run, run);
+    else soon(loadSiteKeeps(req.siteKeepsUrl, import.meta.url)).then(run);
   });
 }
 
@@ -411,6 +411,7 @@ export function createCompileClient(
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
     siteKeepsFor,
+    siteKeepsWaitMs,
     onFrames,
   }: {
     timeoutMs?: number;
@@ -421,6 +422,8 @@ export function createCompileClient(
      * (`CompileRequest.siteKeepsUrl`). A load that fails runs the request without it.
      */
     siteKeepsFor?: (source: string) => Promise<string> | string | undefined;
+    /** How long a request waits for that load (site-keeps.ts `SITE_KEEPS_WAIT_MS`); a test shortens it. */
+    siteKeepsWaitMs?: number;
     /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
     onFrames?: (seq: number, frames: DrawingFrame[]) => void;
   } = {},
@@ -566,8 +569,9 @@ export function createCompileClient(
         return dispatch(req);
       };
       // Each load settles on its own: one that fails leaves its part of the request unset.
-      return Promise.all([files?.catch(() => undefined), reader?.catch(() => undefined)]).then(([loaded, url]) =>
-        attached(loaded, url),
+      // The reader's is waited for no longer than `SITE_KEEPS_WAIT_MS`: the drawing is not held back.
+      return Promise.all([files?.catch(() => undefined), reader && soon(reader, siteKeepsWaitMs)]).then(
+        ([loaded, url]) => attached(loaded, url),
       );
     },
     where: () => (broken ? "page" : "worker"),

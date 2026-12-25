@@ -22,11 +22,31 @@ let reader: Reader | undefined;
 let loading: Promise<Reader> | undefined;
 
 /**
- * Whether `source` may hold a site keep: the words `keep site`. Every such statement has them, so
- * a source without them compiles the same with or without the reader; one where they are only in
- * a comment or a label loads the chunk for nothing and draws the same either way.
+ * Whether `source` may hold a site keep: the words `keep` and `site`, anywhere. Every such
+ * statement has both, whatever stands between them (a comment and a line break may), and neither
+ * an `import` nor a component can bring one in (a keep in a component is refused where it is
+ * written). So a source without both compiles the same with or without the reader; one that has
+ * them elsewhere (any keep beside a `site` block) loads the chunk for nothing and draws the same.
  */
-export const writesSiteKeep = (source: string): boolean => /\bkeep\s+site\b/.test(source);
+export const writesSiteKeep = (source: string): boolean => /\bkeep\b/.test(source) && /\bsite\b/.test(source);
+
+/** How long a compile waits for the reader's chunk before it runs without it (milliseconds). */
+export const SITE_KEEPS_WAIT_MS = 4000;
+
+/**
+ * `load`, settled within {@link SITE_KEEPS_WAIT_MS}: its value, or undefined once it has failed or
+ * the time is up. A chunk that never arrives must not hold the drawing back: the compile then runs
+ * without the reader and the core says of each site keep that it was not checked.
+ */
+export const soon = <T>(load: Promise<T>, ms = SITE_KEEPS_WAIT_MS): Promise<T | undefined> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    const done = (v?: T) => {
+      clearTimeout(timer);
+      resolve(v);
+    };
+    load.then(done, () => done());
+  });
 
 /** The reader, if it has loaded here; undefined until then. */
 export const siteKeepsNow = (): Reader | undefined => reader;

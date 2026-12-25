@@ -129,8 +129,14 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    so: each site keep's row is `holds: false` with `unknown: ["not-loaded"]`, and one written
    `hard` is reported as not checked. The loop, each keep's first step and the refusal for a plan
    with no lot stay in the resolver (`evaluateSiteKeeps`, `src/keep.ts`), so the errors are the
-   same with and without a reader. Both ways are held to the same results over the same plans
-   (`test/keep-site-entries.test.ts`).
+   same with and without a reader, with one exception: the reader's work is charged to the step
+   meter and a missing reader does none, so a plan within reach of the step budget stops at
+   `E_STEP_LIMIT` only when the reader is there. The memos hold the reader in their key only for
+   a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution
+   and one compile result, the same objects whoever asks, and a plan that has them has one per
+   reader, so "not checked" and a verdict never answer for each other. The playground waits a
+   bounded time for the reader and then draws without it. Both ways are held to the same results
+   over the same plans, through the memos in either order (`test/keep-site-entries.test.ts`).
 
 ## Consequences
 

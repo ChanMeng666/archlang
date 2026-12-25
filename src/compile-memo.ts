@@ -9,7 +9,7 @@
  */
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import { idToken } from "./identity.js";
-import type { SiteKeepReader } from "./keep.js";
+import { memoisedBySiteKeeps, type SiteKeepReader } from "./keep.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 /** Small LRU-ish memo cache keyed by source+options. Bounded to 64 entries. */
@@ -86,24 +86,11 @@ export function memoised(
     opts.view ?? null,
     // Appended only when set, so every other key keeps its shape.
     ...(opts.drawingOnly ? ["drawingOnly"] : []),
-    // A compile handed the site keeps' reader is not the one handed none (`compileWithoutErrorCard`).
-    ...(site ? ["siteKeeps"] : []),
   ]);
-  if (!opts.noCache) {
-    const hit = cache.get(key);
-    if (hit) return hit;
-  }
-
-  const result = uncached(source, opts);
-
-  if (!opts.noCache) {
-    if (cache.size >= CACHE_MAX) {
-      const oldest = cache.keys().next().value;
-      if (oldest !== undefined) cache.delete(oldest);
-    }
-    cache.set(key, result);
-  }
-  return result;
+  if (opts.noCache) return uncached(source, opts);
+  // The reader joins the key only for a result that read a site keep: any other plan has one
+  // result, the same object from `compile()` and from `compileWithoutErrorCard`.
+  return memoisedBySiteKeeps(cache, CACHE_MAX, key, site, () => uncached(source, opts));
 }
 
 /** Empty the compile result memo (the first step of `clearCache()`, `src/index.ts`). */

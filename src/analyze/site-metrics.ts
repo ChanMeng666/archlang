@@ -3,7 +3,7 @@
  * (RM-D5, RM1.2b item 3, RM9.9; the fact module the drawing-set indicators are to share).
  *
  * Three readings, each a closed form on the lot ring and the joined exterior outline
- * (`buildingOutlines`, `./exterior-tree.ts`: the outer wall faces, courts taken out), never a bounding
+ * (`exteriorBuildings`, `./exterior-tree.ts`: the outer wall faces, courts taken out), never a bounding
  * box, a centroid or a tessellation:
  *
  * - **Lot edges by side** ({@link classifyLot}): each edge of the lot ring by the way its outward

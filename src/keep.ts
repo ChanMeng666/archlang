@@ -29,6 +29,7 @@
  * faces; the ids and datums as written go in `hints[0]`.
  */
 
+import { idToken } from "./identity.js";
 import type { CompassWord, KeepGrade, KeepNode, KeepRef, NorthDir, Point } from "./ast.js";
 import type { Diagnostic, RelatedSpan, Span } from "./diagnostics.js";
 import { chargeSteps, closest, stepSite } from "./expr.js";
@@ -1862,6 +1863,51 @@ export type SiteKeepReader = (
 /** Why a site keep read by no reader is unknown ({@link evaluateSiteKeeps}). */
 export const SITE_KEEP_NOT_LOADED = "not-loaded";
 
+/** Whether a site keep was handed to {@link evaluateSiteKeeps}, or a memo answered with a result of one, since the innermost {@link memoisedBySiteKeeps} began. */
+let lotRead = false;
+
+/**
+ * A memo over `cache` whose key holds the site keeps' reader only for a result that read one.
+ *
+ * A plan with no site keep resolves and draws the same whoever reads the lot, so its result is
+ * kept under `key` alone and every entry shares the one object, reader or none. A result under
+ * which a site keep was evaluated is kept under `key` and the reader's identity, so a compile
+ * handed no reader ("not checked") and one handed it never answer for each other. Which it is
+ * is not guessed from the source: it is whether {@link evaluateSiteKeeps} ran, here or in a memo
+ * this one's `compute` read.
+ */
+export function memoisedBySiteKeeps<V extends object>(
+  cache: Map<string, V>,
+  max: number,
+  key: string,
+  site: SiteKeepReader | undefined,
+  compute: () => V,
+): V {
+  const read = `${key}|Y${idToken(site)}`;
+  const plain = cache.get(key);
+  if (plain) return plain;
+  const hit = cache.get(read);
+  if (hit) {
+    lotRead = true;
+    return hit;
+  }
+  const before = lotRead;
+  lotRead = false;
+  let mine = true;
+  try {
+    const out = compute();
+    mine = lotRead;
+    if (cache.size >= max) {
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    cache.set(mine ? read : key, out);
+    return out;
+  } finally {
+    lotRead = before || mine;
+  }
+}
+
 /**
  * Measure the plan's site keeps (ADR 0038), after its last storey. `records` may hold other
  * keeps, which are skipped. `storeys` are every storey of the plan, lowest first. One step per
@@ -1884,6 +1930,7 @@ export function evaluateSiteKeeps(
   for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     if (!isSiteKeep(node)) continue;
+    lotRead = true;
     stepSite(node.span);
     chargeSteps(1);
     const text = keepFormText(node);

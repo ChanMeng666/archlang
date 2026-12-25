@@ -2,9 +2,11 @@
  * **The exterior walls as a tree of loops**: one storey's `exterior` walls joined as the drawing
  * joins them, before any opening is cut, and the joined outline's loops nested. Three readers: the
  * gross internal area and the open-shell reading (`./gross-area.ts`, where the rule is written
- * out), and the site keeps (`src/keep-site.ts`), which read {@link buildingOutlines} inside
- * `compile()`. This module is on the compile path for that reader alone; `./gross-area.ts`, which
- * only `describe()` and `lint()` read, is not.
+ * out), the buildings' outlines (`./building-outlines.ts`), and the site keeps
+ * (`src/keep-site.ts`), which read {@link exteriorBuildings} inside a compile handed their reader
+ * (ADR 0038). None of them is on the playground's compile path (`src/compile-path.ts`): the site
+ * keeps' reader is handed to the resolver, not imported by it, and loads apart
+ * (`src/site-keeps-path.ts`).
  *
  * Bounded: the segments and segment contacts are counted and capped before the joinery, the
  * containment tests (loops × outline edges) before the nesting pass. Past a cap the result is
@@ -126,7 +128,7 @@ export interface ExteriorBuilding {
   enclosed: { loop: EdgeLoop; buildings: ExteriorBuilding[]; hollow: number }[];
 }
 
-/** {@link buildingOutlines} with its structure kept, for a reader that decides what a ring inside
+/** The outlines of `buildingOutlines` (`./building-outlines.ts`) with their structure kept, for a reader that decides what a ring inside
  *  a building is. `hollow` counts the outermost loops that enclose nothing (an open run, a garden
  *  wall): the walls there are no building, and the reader says so. Always metered, never kept. */
 export function exteriorBuildings(

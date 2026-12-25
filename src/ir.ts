@@ -92,6 +92,7 @@ import {
   expandKeep,
   evaluateSiteKeeps,
   isSiteKeep,
+  memoisedBySiteKeeps,
   type SiteKeepReader,
   type KeepResult,
   type KeepSink,
@@ -322,6 +323,12 @@ export function clearResolveCache(): void {
 interface ResolveExtras {
   /** The reader of a single-storey plan's site keeps ({@link resolveAllWith}); a storey has none. */
   siteReader?: SiteKeepReader;
+  /**
+   * On the lowest storey of a multi-storey plan whose root writes a site keep: the identity of the
+   * reader the plan was handed (0 for none). The plan's keep rows are recorded beside that storey's
+   * IR (`stackedResultsOfIr`), so it must not be the object another reader's resolution holds.
+   */
+  lotReader?: number;
   level?: LevelStamp;
   /** How many `level` blocks the plan has: a message names the storey only when this is above 1. */
   storeyCount?: number;
@@ -396,8 +403,9 @@ export function extrasKey(extras: ResolveExtras | undefined): string {
   // The sized tag frames a storey adopts (`schedule openings sizes`): absent on every other plan,
   // so its keys are what they were.
   const o = extras.openingTags ? "|O" : "";
-  // The site keeps' reader: absent wherever none is handed in, so those keys are what they were.
-  const r = extras.siteReader ? `|Y${idToken(extras.siteReader)}` : "";
+  // The site keeps' reader is no part of this: `memoisedBySiteKeeps` adds it for a result that read
+  // one. The lowest storey under a root site keep is told apart here (`lotReader`).
+  const r = extras.lotReader === undefined ? "" : `|y${extras.lotReader}`;
   return `${l}|${s}|${h}|T${extras.stepsBefore ?? 0}${extras.storeyCount ? `|N${extras.storeyCount}` : ""}${k}${o}${r}`;
 }
 
@@ -437,7 +445,8 @@ const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | undefined
  * `site` is the reader of the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`; ADR 0038),
  * handed in so that a build entry which never names it does not carry it. Every entry of the
  * package passes it (`resolveAll`, `src/resolve-full.ts`); with `undefined` a site keep is read by
- * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key.
+ * nothing and its row says so (`evaluateSiteKeeps`, `src/keep.ts`). It is part of the memo's key only
+ * for a plan whose site keeps were read (`memoisedBySiteKeeps`): any other plan has one resolution, the same object.
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
@@ -450,16 +459,10 @@ export function resolveAllWith(
     const { ir, diagnostics } = resolveCached(ast, registry, world, siteExtras(site));
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${site ? `:${idToken(site)}` : ""}`;
-  const hit = levelsCache.get(key);
-  if (hit) return hit;
-  const out = resolveLevelsImpl(site, ast, blocks, registry, world);
-  if (levelsCache.size >= RESOLVE_CACHE_MAX) {
-    const oldest = levelsCache.keys().next().value;
-    if (oldest !== undefined) levelsCache.delete(oldest);
-  }
-  levelsCache.set(key, out);
-  return out;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}`;
+  return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
+    resolveLevelsImpl(site, ast, blocks, registry, world),
+  );
 }
 
 /** Resolve a throwaway parsed plan without inserting it or its storeys into any stage memo. */
@@ -763,6 +766,7 @@ function resolveLevelsImpl(
       ...(rootStacked.length > 0 && i === blocks.length - 1 ? { rootKeeps: rootStacked } : {}),
       ...(i === 0 && siteBlock(ast)?.terrain ? { terrain: true } : {}),
       ...(i > 0 && terrainSound ? { terrainSound: true } : {}),
+      ...(i === 0 && rootStacked.some(isSiteKeep) ? { lotReader: idToken(site) } : {}),
     };
     const { ir, diagnostics } = resolveStorey(storeyPlan(ast, b, false, registry), registry, world, extras);
     if (i === 0) terrainSound = groundOfIr.has(ir);
@@ -1151,16 +1155,12 @@ function resolveCached(
   world: World,
   extras?: ResolveExtras,
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(extras)}`;
-  const hit = resolveCache.get(key);
-  if (hit) return hit;
-  const out = resolveImpl(ast, registry, world, extras);
-  if (resolveCache.size >= RESOLVE_CACHE_MAX) {
-    const oldest = resolveCache.keys().next().value;
-    if (oldest !== undefined) resolveCache.delete(oldest);
-  }
-  resolveCache.set(key, out);
-  return out;
+  // Extras that hold the reader alone are a plain plan's: its key is the one it has with none.
+  const { siteReader, ...rest } = extras ?? {};
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${extrasKey(Object.keys(rest).length > 0 ? rest : undefined)}`;
+  return memoisedBySiteKeeps(resolveCache, RESOLVE_CACHE_MAX, key, siteReader, () =>
+    resolveImpl(ast, registry, world, extras),
+  );
 }
 
 /**

@@ -14,9 +14,15 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { compileWithoutErrorCard } from "../src/compile-memo.js";
 import { describeWithoutClearHeights } from "../src/describe.js";
-import { compile, describe } from "../src/index.js";
+import { buildReviewSheet } from "../src/cli/review.js";
+import { clearCache, compile, describe, impact } from "../src/index.js";
+import { resolveAllWith } from "../src/ir.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NULL_WORLD } from "../src/world.js";
+import { runArch } from "./helpers/cli.js";
 import { siteKeepReader } from "../src/keep-site.js";
-import { examples } from "./helpers/corpus.js";
+import { examples, walkFiles } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { reach } from "./helpers/import-walk.js";
 import { worldFor } from "./helpers/world.js";
@@ -80,6 +86,145 @@ suite("the site keeps' reader, handed in: both entries agree", () => {
     expect(compileWithoutErrorCard(src, {}, siteKeepReader)).toBe(read);
     expect(read.diagnostics[0]!.message).toMatch(/they cover 20\.74%/);
     expect(bare.diagnostics[0]!.message).toMatch(/was not checked/);
+  });
+});
+
+/** What a caller is told of the site keeps: the warnings, and the rows' verdicts. */
+const told = (r: { diagnostics: readonly { message: string }[] }): string[] => r.diagnostics.map((d) => d.message);
+const rows = (s: ReturnType<typeof describe>): unknown[] => (s.keeps ?? []).map((k) => [k.holds, k.unknown ?? null]);
+
+suite("through the memos, in either order, each entry gets its own answer", () => {
+  // One storey and two: the two resolvers keep their results in different memos.
+  const HELD = [
+    ["one storey", plan(LOT, HOUSE, "  keep site coverage max 40% hard")],
+    ["two storeys", storeys("  keep site coverage max 40% hard")],
+  ] as const;
+
+  it.each(HELD)("%s: compile() after the playground's compile, and before it", (_, src) => {
+    for (const first of ["bare", "full"] as const) {
+      clearCache();
+      const order = first === "bare" ? [0, 1] : [1, 0];
+      const got: string[][] = [];
+      for (const i of order) got[i] = told(i === 0 ? compileWithoutErrorCard(src) : compile(src));
+      expect(got[1], `compile(), ${first} first`).toEqual([]);
+      expect(got[0], `no reader, ${first} first`).toHaveLength(1);
+      expect(got[0]![0]).toMatch(/was not checked/);
+    }
+  });
+
+  it.each(HELD)("%s: describe() after the playground's describe, and before it", (_, src) => {
+    for (const first of ["bare", "full"] as const) {
+      clearCache();
+      // A compile of each kind first, so the resolver's memo holds both when describe() asks.
+      if (first === "bare") {
+        compileWithoutErrorCard(src);
+        compile(src);
+      } else {
+        compile(src);
+        compileWithoutErrorCard(src);
+      }
+      expect(rows(describeWithoutClearHeights(src)), first).toEqual([[false, ["not-loaded"]]]);
+      expect(rows(describe(src)), first).toEqual([[true, null]]);
+      expect(rows(describeWithoutClearHeights(src, {}, siteKeepReader)), first).toEqual([[true, null]]);
+    }
+  });
+
+  it("a plan with no site keep has one result and one resolution, whoever asks", () => {
+    for (const src of [plan(LOT, HOUSE), storeys(), plan(LOT, HOUSE, "  keep fixed h.left at 0")]) {
+      clearCache();
+      const bare = compileWithoutErrorCard(src);
+      expect(compileWithoutErrorCard(src, {}, siteKeepReader)).toBe(bare);
+      expect(compile(src)).toBe(bare);
+      const ast = parse(src).plan!;
+      const one = resolveAllWith(undefined, ast, BUILTIN_REGISTRY, NULL_WORLD);
+      const two = resolveAllWith(siteKeepReader, ast, BUILTIN_REGISTRY, NULL_WORLD);
+      // A one-storey plan's resolution is wrapped afresh each call: the IRs are the memo's objects.
+      expect(two.ir).toBe(one.ir);
+      expect(two.levels.map((l) => l.ir)).toEqual(one.levels.map((l) => l.ir));
+      for (const [i, l] of two.levels.entries()) expect(l.ir).toBe(one.levels[i]!.ir);
+    }
+  });
+
+  it("a plan whose site keep was read has one resolution per reader", () => {
+    for (const [, src] of HELD) {
+      const ast = parse(src).plan!;
+      const none = resolveAllWith(undefined, ast, BUILTIN_REGISTRY, NULL_WORLD);
+      const read = resolveAllWith(siteKeepReader, ast, BUILTIN_REGISTRY, NULL_WORLD);
+      // The plan's rows are recorded beside the lowest storey's IR: not one object for both.
+      const low = (r: typeof none) => r.levels[0]?.ir ?? r.ir;
+      expect(low(read)).not.toBe(low(none));
+      expect(low(resolveAllWith(undefined, ast, BUILTIN_REGISTRY, NULL_WORLD))).toBe(low(none));
+      expect(low(resolveAllWith(siteKeepReader, ast, BUILTIN_REGISTRY, NULL_WORLD))).toBe(low(read));
+    }
+  });
+});
+
+suite("every entry of the package hands the reader in", () => {
+  const BROKEN = plan(LOT, HOUSE, "  keep site coverage max 5% hard");
+  const HELD = plan(LOT, HOUSE, "  keep site coverage max 40% hard");
+  const text = (v: unknown): string => JSON.stringify(v);
+
+  it("review, impact, and the CLI's validate, describe and compile report the measured keep", async () => {
+    expect(text(buildReviewSheet(BROKEN))).toMatch(/they cover 20\.74%/);
+    expect(text(buildReviewSheet(BROKEN))).not.toMatch(/not checked|not-loaded/);
+    // Residuals only a reader can give: 0.4 - 0.2074 held, 0.05 - 0.2074 broken.
+    const moved = impact(HELD, BROKEN).keeps!;
+    expect(text(moved)).toMatch(/"before":0\.1926/);
+    expect(text(moved)).toMatch(/"after":-0\.1574/);
+    for (const args of [
+      ["validate", "-", "--json"],
+      ["describe", "-", "--json"],
+      ["compile", "-", "--json"],
+    ]) {
+      const run = await runArch(args, { input: BROKEN });
+      expect(run.stdout + run.stderr, args[0]).toMatch(/20\.74/);
+      expect(run.stdout + run.stderr, args[0]).not.toMatch(/not checked|not-loaded/);
+    }
+    const held = await runArch(["validate", "-", "--json"], { input: HELD });
+    expect(held.stdout).not.toMatch(/not checked|not-loaded|W_KEEP_VIOLATED/);
+  });
+
+  // lint, diff, edit and the LSP print nothing of a keep, so no result of theirs can show the
+  // reader. What holds them is the type and this: the resolver's reader is a required argument,
+  // and only the files below may name the functions that take it, or the ones where it is optional.
+  it("only the named files reach the resolver without going through src/resolve-full.ts", () => {
+    const REQUIRED = /\b(?:resolveWith|resolveAllWith|resolveAllUnmemoisedWith|resolvePlanWith)\b/;
+    const OPTIONAL =
+      /\b(?:compileUncachedWithoutErrorCard|compileWork|compileWithoutErrorCard|describeSource|describeWithAutoIds|describeWithoutClearHeights)\s*\(/;
+    const code = (f: string): string =>
+      readFileSync(f, "utf8")
+        .split("\n")
+        .filter((l) => !/^\s*(?:\*|\/\/|\/\*)/.test(l))
+        .join("\n");
+    const naming = (re: RegExp): string[] =>
+      walkFiles("src", (n) => n.endsWith(".ts"))
+        .map((f) => f.replace(/\\/g, "/"))
+        .filter((f) => re.test(code(f)))
+        .sort();
+    expect(naming(REQUIRED)).toEqual([
+      "src/analyze.ts", // resolvePlanWith: declares it
+      "src/describe.ts", // hands on the reader it was handed (`FactReaders.siteKeeps`, or its `site`)
+      "src/ir.ts", // declares the three
+      "src/pipeline.ts", // hands on the reader `compileUncached` or the playground gave it
+      "src/resolve-full.ts", // the wrappers every other file imports
+    ]);
+    expect(naming(OPTIONAL)).toEqual([
+      "src/compile-memo.ts", // the playground's compile: its caller's reader, or none
+      "src/compile-uncached.ts", // compile(): siteKeepReader
+      "src/describe-full.ts", // describe(): READERS.siteKeeps
+      "src/describe.ts", // declares them
+      "src/diff.ts", // siteKeepReader, both sides
+      "src/pipeline.ts", // declares them
+    ]);
+    for (const [f, n] of [
+      ["src/compile-uncached.ts", 1],
+      ["src/diff.ts", 2],
+      ["src/describe-full.ts", 1],
+      ["src/compile.ts", 1],
+    ] as const) {
+      const handed = code(f).match(/siteKeepReader\b(?=[,)])|siteKeeps: siteKeepReader/g) ?? [];
+      expect(handed.length, f).toBeGreaterThanOrEqual(n);
+    }
   });
 });
 

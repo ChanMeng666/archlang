@@ -16,7 +16,7 @@ import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecisio
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
-import { siteKeepsNow } from "./site-keeps.js";
+import { siteKeepsNow, soon } from "./site-keeps.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
@@ -106,9 +106,19 @@ function renderWhenReady(source: string, refit: boolean): void {
     render(source, refit);
     return;
   }
-  void Promise.all([libs?.catch(() => undefined), reader?.catch(() => undefined)]).then(() => {
+  // The reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
+  // the plan again, checked.
+  let drawn = false;
+  void Promise.all([libs?.catch(() => undefined), reader && soon(reader)]).then(() => {
+    drawn = true;
     if (mine === asked) render(source, refit);
   });
+  reader?.then(
+    () => {
+      if (drawn && mine === asked) render(source, false);
+    },
+    () => {},
+  );
 }
 
 toolbar?.addEventListener("click", (e) => {

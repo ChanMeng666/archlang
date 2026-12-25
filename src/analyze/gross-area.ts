@@ -42,8 +42,8 @@
  * **Where it runs.** `describe()` (its storey summary; `validateIntent` reads it there), and
  * `lint()` through {@link exteriorRuns}, the same tree read for what the figure does not add
  * (`src/analyze/open-shell.ts`). The tree both read is built in `./exterior-tree.ts`, which a plan
- * that writes a `keep site …` also reads inside `compile()`, paying for it on the step meter
- * (`src/keep-site.ts`); this module and its figure are not on that path. The figure is never computed inside `compile()`: the accessible-SVG caption (`compile(…, { accessible:
+ * that writes a `keep site …` also reads inside a compile handed the keeps' reader, paying for it on
+ * the step meter (`src/keep-site.ts`); this module and its figure are not on that path. The figure is never computed inside `compile()`: the accessible-SVG caption (`compile(…, { accessible:
  * true })` → `captionForPlan`, `src/describe/caption.ts`) reads only the plan name, the rooms, the
  * centreline total and the entrances, and that module does not import this one. So `compile()`'s step and drawing budgets need no charge
  * for it (`test/brief-bound-caption.test.ts` counts zero calls there). Measured on the 300-ring
