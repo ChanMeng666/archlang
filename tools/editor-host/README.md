@@ -524,11 +524,13 @@ The first event gives the room door a heavier frame, so its leaf is 100 mm narro
 | The room door's own text changed | `round`: `door_a` and `door_b` changed, `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
 | The same event again, under any id | `no-task` (`already-applied`), naming the round that made that step from that text. Its draft is handed on only while every file that round read is unchanged |
 | The same step from the same files after the change was undone | `no-task` (`already-handled`): nothing is chosen twice, so a change that keeps flipping ends |
-| A comment in the library; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same |
+| A comment in the library; two imports that change places; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same. A round that is still open stays open: the answer lists it under `carried` with what it has not mended |
+| Nothing drawn moved, and the compiler or the check says something it did not | `full-check` (`findings-differ`) |
+| A file the host does not hold, written against a text | `unknown` (`file-not-held`). Written against an empty file it is a new file |
 | The library now imports the plan, or a type places itself | `stopped`, on the compiler's own `E_IMPORT_CYCLE` or `E_RECURSION`. The host keeps the last library that resolved |
 | The doors that changed cannot be named for certain | `full-check`: every placed door is to be gone over, and none is called untouched |
 | The comparison did not finish | `unknown` (`not-compared`) |
-| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file, a path written with `./`, `..`, `//` or a backslash (`path-not-plain`) | `refused` |
+| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file, a path the host does not hold that is written with `./`, `..`, `//` or a backslash (`path-not-plain`) or differs from one it holds only in case (`path-differs-in-case`) | `refused` |
 | An id the host took for another change | `refused` (`event-id-reused`). Only an event the host took holds its id, so a delivery that was refused does not shut out the true one |
 
 **Naming the doors.** The host resolves the plan before and after (`resolved()` and
@@ -563,12 +565,15 @@ A repair has to take away every `fresh` finding: one left standing, on any store
 away (`mends-nothing`). Where the event added nothing, a repair may mend what is `still` there. The
 first repair that passes is the round's draft and no later one is (`already-chosen`). A round with
 nothing standing takes no repair (`nothing-to-mend`), a `full-check` takes none
-(`doors-not-named`), and neither does a round another event has overtaken (`superseded`: the host's
-files are no longer the ones the round left). Choosing writes nothing: the host's copy follows the
+(`doors-not-named`), and neither does a round another event has overtaken (`superseded`: a file the
+round read is no longer as the round left it). A file the round did not read may have moved on; the
+repair is tried on the files the host holds now. Choosing writes nothing: the host's copy follows the
 library and never the draft.
 
 Not covered:
 
+- Two spellings of one file that differ in more than case (a link, another folder that holds a copy)
+  are two files to the host.
 - Findings are filed where `impact()` files them. The narrow walk stands at the room, so the round
   lists it as new "at something that did not change" and does not say which door caused it.
 - A file imported whole (`import "wing.arch" as wing`) has no component text to compare, so a change

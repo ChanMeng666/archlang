@@ -159,7 +159,14 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     if (extra) return out("refused", "unexpected-field", { field: extra });
     if (event.tool !== tool) return out("refused", "wrong-tool", { event: event.tool, installed: tool });
     if (digest(event.text) !== event.to) return out("refused", "text-differs");
-    if (!plain(event.file)) return out("refused", "path-not-plain");
+    // A path the host holds is taken as the host writes it. Any other has to be written plainly, and is
+    // not a second spelling of one the host holds.
+    if (!Object.hasOwn(state.files, event.file)) {
+      if (!plain(event.file)) return out("refused", "path-not-plain");
+      const like = Object.keys(state.files).find((path) => path.toLowerCase() === event.file.toLowerCase());
+      if (like !== undefined) return out("refused", "path-differs-in-case", { held: like });
+      if (event.from !== digest("")) return out("unknown", "file-not-held");
+    }
     if (event.file === state.entry) return out("refused", "not-a-dependency");
     if (event.from === event.to) return out("no-task", "no-change");
     // An id stands for one change. Only an event that was taken holds its id.
@@ -170,10 +177,10 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
       // Delivered twice. It belongs to the round that made this very step, and that round's draft still
       // stands only while every file the round read is as the round left it.
       const round = rounds.findLast((r) => r.step === step);
-      const stands = round?.read.every((path) => own(round.next.files, path) === own(state.files, path)) === true;
+      const stands = round !== undefined && current(round, state);
       return out("no-task", "already-applied", {
         round: round?.event ?? null,
-        chosen: (stands && round.chosen) || null,
+        chosen: stands && round.chosen ? { ...round.chosen } : null,
         ...(round && !stands ? { since: "its files have changed" } : {}),
       });
     }
@@ -181,7 +188,10 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     // The same step from the same files, come round again: its round has been held, and nothing is chosen twice.
     const first = seen.get(digest([state.files, event.file, event.to]));
     if (first)
-      return { ...out("no-task", "already-handled", { round: first.event, chosen: first.chosen ?? null }), next };
+      return {
+        ...out("no-task", "already-handled", { round: first.event, chosen: first.chosen ? { ...first.chosen } : null }),
+        next,
+      };
 
     const [before, after] = [reading(state), reading(next)];
     const taken = { next, step: `${event.file} ${held} ${event.to}`, read: [...after.reads.keys()] };
@@ -196,7 +206,11 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     const users = after.storeys.flatMap(({ level, ir }) =>
       (ir.instances ?? []).map(({ name, component }) => ({ level, instance: name, component })),
     );
-    if (changed.length === 0 && same([...before.reads.keys()], [...after.reads.keys()]))
+    const sameReads = same([...before.reads.keys()].sort(), [...after.reads.keys()].sort());
+    const [was, now] = [standing(state, before.world), standing(next, after.world)];
+    // Nothing drawn moved. It is no task only where the compiler and the check say the same as before, too.
+    const quiet = changed.length === 0 && sameReads;
+    if (quiet && was && now && minus(now, was).length + minus(was, now).length === 0)
       return { ...out("no-task", "resolves-the-same"), ...taken };
 
     let report;
@@ -209,7 +223,6 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
       // Answered below.
     }
     const keeps = report?.keeps ?? { broke: [], healed: [] };
-    const [was, now] = [standing(state, before.world), standing(next, after.world)];
     const lists = [report?.diagnostics?.broke, report?.diagnostics?.healed, keeps.broke, keeps.healed];
     if (report?.ok !== true || !lists.every(Array.isArray) || !was || !now) return out("unknown", "not-compared");
     // What `impact()` lists, with the keeps it lists apart. It pairs a finding by its code and its object,
@@ -223,7 +236,8 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     // Why the changed doors cannot be named for certain. Any one of these sends the round over the whole plan.
     const doubt = [];
     if (held !== event.from) doubt.push({ code: "base-differs" });
-    if (!same([...before.reads.keys()].sort(), [...after.reads.keys()].sort())) doubt.push({ code: "imports-differ" });
+    if (!sameReads) doubt.push({ code: "imports-differ" });
+    if (quiet) doubt.push({ code: "findings-differ" });
     const names = retyped(before, after, event.file);
     if (!names) doubt.push({ code: "not-parsed" });
     const owned = changed.map((row) => ({ row, by: owner(row, users) }));
@@ -251,14 +265,25 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     };
   }
 
+  /** Whether every file a round read is, in `files`, as the round left it. */
+  const current = (round, { files }) => round.read.every((path) => own(round.next.files, path) === own(files, path));
+
   /** Take one event of the list. A round is opened only where a door really came out different. */
   function handle(event) {
     const round = judge(structuredClone(event));
+    const before = state;
     if (round.next) {
       if (!ids.has(event.id)) ids.set(event.id, `${event.file} ${event.from} ${event.to}`);
       // The dependency is somebody else's file: the host's copy follows it whether or not a round opens.
       if (round.reason.code !== "already-handled") seen.set(digest([state.files, event.file, event.to]), round);
       state = round.next;
+    }
+    // An open round whose plan resolves the same after this event is still about the plan the host holds:
+    // it moves on to the new files, and what it left unmended is said again here.
+    if (round.reason.code === "resolves-the-same") {
+      const open = rounds.filter((r) => r.answer === "round" && !r.chosen && current(r, before));
+      for (const r of open) r.next = round.next;
+      if (open.length) round.carried = open.map((r) => ({ round: r.event, fresh: [...r.fresh], still: [...r.still] }));
     }
     round.repairs = [];
     rounds.push(round);
@@ -274,11 +299,12 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     if (!rounds.includes(round) || !round.next) return no("no-round");
     if (round.answer !== "round") return no("doors-not-named");
     if (!Object.hasOwn(allow, copy)) return no("copy-not-allowed");
-    // Another event has moved the files on: this round is about a plan nobody holds any more.
-    if (digest(round.next.files) !== digest(state.files)) return no("superseded");
+    // Another event has changed a file this round read: it is about a plan nobody holds any more. A file
+    // it did not read may have moved on, so the repair is tried on the files the host holds now.
+    if (!current(round, state)) return no("superseded");
     // What a repair has to take away: all that is new since the event; where nothing is, something of what stood already.
     if (round.fresh.length + round.still.length === 0) return no("nothing-to-mend");
-    const grant = openGrant(round.next, { scope: allow[copy], protect, choose: false, compare });
+    const grant = openGrant(structuredClone(state), { scope: allow[copy], protect, choose: false, compare });
     const alternative =
       other && Object.hasOwn(allow, other.copy) ? { scope: allow[other.copy], edits: other.edits } : undefined;
     const result = grant.propose(edits, alternative);
@@ -286,7 +312,9 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
       const after = [...round.fresh, ...round.still];
       const found = standing(result.candidate, resolved(result.candidate).world);
       // Counted like the round's own lists, so one storey mended does not stand for two.
-      result.left = found ? minus(round.fresh, minus(round.fresh, found)) : round.fresh;
+      // What stands after the repair is first set against what stood before the event; the rest is the event's.
+      const rest = found ? minus(found, round.still) : [];
+      result.left = found ? minus(round.fresh, minus(round.fresh, rest)) : round.fresh;
       result.added = found ? minus(found, after) : [];
       const mended = found ? minus(after, found) : [];
       if (!found) result.reasons.push({ code: "not-checked" });
@@ -294,7 +322,7 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
       else if (result.added.length) result.reasons.push({ code: "adds-findings", added: result.added });
       else if (mended.length === 0) result.reasons.push({ code: "mends-nothing" });
       else if (choose !== true) result.reasons.push({ code: "trial-only" });
-      else if (round.chosen) result.reasons.push({ code: "already-chosen", chosen: round.chosen });
+      else if (round.chosen) result.reasons.push({ code: "already-chosen", chosen: { ...round.chosen } });
       else {
         result.answer = "next-draft";
         round.chosen = { copy, files: digest(result.candidate.files) };
@@ -304,33 +332,53 @@ export function openRounds(original, { tool, allow = {}, protect = [], choose = 
     return result;
   }
 
-  return { handle, repair, rounds, state: () => structuredClone(state) };
+  return {
+    handle,
+    repair,
+    /** The rounds so far, in a list of the caller's own. A round is the host's record; `repair` takes it as given out. */
+    get rounds() {
+      return [...rounds];
+    },
+    state: () => structuredClone(state),
+  };
 }
 
+/** Words of a plan or an event on one line: they cannot pass for a line of this report. */
+const oneLine = (x) => String(x).replace(/\s+/g, " ");
+
 export function present(round) {
-  const lines = [`${round.event}: ${round.answer} (${round.reason.code})`];
+  const of = round.reason.round ? `, round ${oneLine(round.reason.round)}` : "";
+  const lines = [`${oneLine(round.event)}: ${round.answer} (${round.reason.code}${of})`];
   const storey = (f) => (f.level === null ? "" : ` on storey ${f.level}`);
+  const name = (f) => (f.code === "keep" ? `keep ${oneLine(f.message)}` : f.code);
   const found = (list) =>
-    list.map((f) => `${f.code}${f.object === null ? "" : ` at ${f.object}`}${storey(f)}`).join(", ") || "nothing";
+    list.map((f) => `${name(f)}${f.object === null ? "" : ` at ${oneLine(f.object)}`}${storey(f)}`).join(", ") ||
+    "nothing";
   const codes = (list) => list.map((f) => `${f.code}${storey(f)}`).join(", ");
+  const names = (list) => list.map((u) => oneLine(u.instance)).join(", ");
   for (const u of round.affected ?? [])
     lines.push(
-      `  ${u.instance}  made from ${u.component}; changed ${u.rows.map((r) => r.id).join(", ")}; new: ${found(u.broke)}`,
+      `  ${oneLine(u.instance)}  made from ${oneLine(u.component)}; changed ${u.rows.map((r) => oneLine(r.id)).join(", ")}; new: ${found(u.broke)}`,
     );
   if (round.elsewhere?.broke.length)
     lines.push(`  new, at something that did not change: ${found(round.elsewhere.broke)}`);
-  if (round.answer === "full-check")
-    lines.push(`  go over ${round.recheck.map((u) => u.instance).join(", ")}; new: ${found(round.broke)}`);
+  if (round.answer === "full-check") lines.push(`  go over ${names(round.recheck)}; new: ${found(round.broke)}`);
   const reworded = (round.fresh ?? []).filter(
     (f) =>
       !(round.broke ?? []).some((b) => b.level === f.level && b.message === f.message) && f.code !== "W_KEEP_VIOLATED",
   );
   if (reworded.length) lines.push(`  stood before and reads differently now: ${codes(reworded)}`);
   if (round.still?.length) lines.push(`  still there: ${codes(round.still)}`);
-  if (round.unaffected?.length) lines.push(`  as it was  ${round.unaffected.map((u) => u.instance).join(", ")}`);
-  if (round.reason.codes) lines.push(`  the compiler says ${round.reason.codes.join(", ")}`);
-  for (const r of round.repairs)
-    lines.push(`  repair on the ${r.copy} copy: ${r.answer}${r.reasons.length ? ` (${r.reasons.join(", ")})` : ""}`);
+  for (const c of round.carried ?? [])
+    lines.push(
+      `  round ${oneLine(c.round)} is still open; not mended: ${codes([...c.fresh, ...c.still]) || "nothing"}`,
+    );
+  if (round.unaffected?.length) lines.push(`  as it was  ${names(round.unaffected)}`);
+  if (round.reason.codes) lines.push(`  the compiler says ${round.reason.codes.map(oneLine).join(", ")}`);
+  for (const r of round.repairs ?? [])
+    lines.push(
+      `  repair on the ${oneLine(r.copy)} copy: ${r.answer}${r.reasons.length ? ` (${r.reasons.join(", ")})` : ""}`,
+    );
   return lines.join("\n");
 }
 

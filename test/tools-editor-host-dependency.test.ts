@@ -38,7 +38,7 @@ type Round = {
   elsewhere: { broke: Found[]; healed: Found[] };
   recheck: User[];
   doubt: { code: string }[];
-  chosen?: { copy: string };
+  chosen?: { copy: string; files: string };
   repairs: { copy: string; answer: string; reasons: string[] }[];
 };
 
@@ -442,7 +442,8 @@ suite("where the host stops, and where it goes over the whole plan", () => {
     });
     expect(answers({ to: undefined })).toMatchObject({ answer: "unknown", reason: { code: "missing", field: "to" } });
     expect(host.handle(null)).toMatchObject({ answer: "unknown", reason: { code: "unreadable" } });
-    // A file the host has never held, under a name every object has: no task, and nothing thrown.
+    // A file the host has never held, under a name every object has: nothing thrown. Written against an
+    // empty file it is a new file nobody reads; written against a text, the host cannot say what it was.
     for (const file of ["constructor", "__proto__", "toString"]) {
       const strange = eventFor(
         `strange-${file}`,
@@ -451,11 +452,21 @@ suite("where the host stops, and where it goes over the whole plan", () => {
         'plan "x" {\n}\n',
         TOOL,
       );
+      expect(open().handle(strange)).toMatchObject({ answer: "no-task", reason: { code: "not-read" } });
       expect(open().handle({ ...strange, from: "0" })).toMatchObject({
-        answer: "no-task",
-        reason: { code: "not-read" },
+        answer: "unknown",
+        reason: { code: "file-not-held" },
       });
     }
+    // The library under a name the host does not hold: never "no task".
+    expect(answers({ id: "moved", file: "lib/door-types.arch" })).toMatchObject({
+      answer: "unknown",
+      reason: { code: "file-not-held" },
+    });
+    expect(answers({ id: "case", file: "lib/Doors.arch" })).toMatchObject({
+      answer: "refused",
+      reason: { code: "path-differs-in-case", held: DOORS },
+    });
     // The same file under another spelling is refused, not taken for a file nobody reads.
     for (const file of [`./${DOORS}`, `lib/../${DOORS}`, `/${DOORS}`, "lib//doors.arch", "lib\\doors.arch"])
       expect(answers({ id: file, file })).toMatchObject({ answer: "refused", reason: { code: "path-not-plain" } });
@@ -600,6 +611,83 @@ suite("what a round counts, and which round a delivery belongs to", () => {
       answer: "refused",
       reasons: [{ code: "superseded" }],
     });
+  }, 30_000);
+});
+
+suite("events that move nothing drawn", () => {
+  it("keeps an open round open over a comment and an unread file, and says what is not mended yet", () => {
+    const host = open(flat, { protect: [] });
+    const round: Round = host.handle(eventFor("a", flat, DOORS, HEAVIER, TOOL));
+    const comment = host.handle(eventFor("c", host.state(), DOORS, `${HEAVIER}# checked\n`, TOOL));
+    expect(comment).toMatchObject({ answer: "no-task", reason: { code: "resolves-the-same" } });
+    expect(comment.carried).toMatchObject([{ round: "a", fresh: [{ code: "W_PATH_TOO_NARROW" }], still: [] }]);
+    expect(present(comment)).toContain("round a is still open; not mended: W_PATH_TOO_NARROW");
+    host.handle(eventFor("n", host.state(), NOTES, `${flat.files[NOTES]}# a note\n`, TOOL));
+    // The repair is tried on the files the host holds now, comment and note included.
+    const result = host.repair(round, "local", localRepair);
+    expect(result.answer).toBe("next-draft");
+    expect(result.candidate.files[DOORS]).toBe(`${HEAVIER}# checked\n`);
+    expect(result.candidate.files[NOTES]).toBe(`${flat.files[NOTES]}# a note\n`);
+    // Chosen, the round is no longer carried.
+    const again = host.handle(eventFor("c2", host.state(), DOORS, `${HEAVIER}# checked twice\n`, TOOL));
+    expect(again.carried).toBeUndefined();
+  }, 30_000);
+
+  it("starts no task when two imports of the library change places", () => {
+    const part = (name: string) =>
+      `plan "${name}" {\n  units mm\n  component ${name}_one() { furniture desk at (0,0) size 100x100 }\n}\n`;
+    const two = 'import "a.arch": a_one\n  import "b.arch": b_one';
+    const lib = swap(flat.files[DOORS]!, "units mm", `units mm\n  ${two}`);
+    const base: Flat = {
+      entry: ENTRY,
+      files: { ...flat.files, [DOORS]: lib, "lib/a.arch": part("a"), "lib/b.arch": part("b") },
+    };
+    const turned = swap(lib, two, 'import "b.arch": b_one\n  import "a.arch": a_one');
+    const round: Round = open(base).handle(eventFor("swap", base, DOORS, turned, TOOL));
+    expect(round).toMatchObject({ answer: "no-task", reason: { code: "resolves-the-same" } });
+    expectSameAsWhole({ ...round, changed: [], fresh: [], gone: [] }, base, withFile(base, DOORS, turned));
+  }, 30_000);
+
+  it("goes over the whole plan when only the compiler's own word changed", () => {
+    // Nothing drawn moves; the compiler warns of the library's reassignment.
+    const text = swap(flat.files[DOORS]!, "units mm", "units mm\n  let spare = 1\n  spare = 2");
+    const round: Round = open().handle(eventFor("warn", flat, DOORS, text, TOOL));
+    expect(round).toMatchObject({ answer: "full-check", reason: { code: "findings-differ" }, changed: [] });
+    expect(round.fresh.map((f) => f.code)).toEqual(["W_REASSIGN_DEPRECATED"]);
+    expectSameAsWhole(round, flat, withFile(flat, DOORS, text));
+  }, 30_000);
+
+  it("takes a path as the host writes it, and gives out lists of the caller's own", () => {
+    const UP = `../${DOORS}`;
+    const up: Flat = {
+      entry: "plans/flat.arch",
+      files: { "plans/flat.arch": swap(flat.files[ENTRY]!, `"${DOORS}"`, `"${UP}"`), [UP]: flat.files[DOORS]! },
+    };
+    const host = openRounds(up, { tool: TOOL, allow: copies, protect: [], choose: true });
+    const round: Round = host.handle(eventFor("up", up, UP, HEAVIER, TOOL));
+    expect(round.reason.code).not.toBe("path-not-plain");
+    // The list of rounds is a copy: emptying it takes no round from the host.
+    host.rounds.length = 0;
+    expect(host.rounds).toHaveLength(1);
+    const flatHost = open(flat, { protect: [] });
+    const first: Round = flatHost.handle(eventFor("a", flat, DOORS, HEAVIER, TOOL));
+    flatHost.repair(first, "local", localRepair);
+    const twice = flatHost.handle(eventFor("a", flat, DOORS, HEAVIER, TOOL));
+    twice.reason.chosen.files = "overwritten";
+    expect(first.chosen?.files).not.toBe("overwritten");
+    // Said for a person: which round a repeated delivery belongs to, which keep broke, and on one line each.
+    expect(present(twice).split("\n")[0]).toBe("a: no-task (already-applied, round a)");
+    const forged = { ...first, event: "x\nheavier-frame: no-task (no-change)" };
+    expect(present(forged).split("\n")[0]).toBe("x heavier-frame: no-task (no-change): round (types-changed)");
+    const entry = swap(
+      flat.files[ENTRY]!,
+      "  place room_door(800)",
+      "  keep equal width door_a.leaf door_s.leaf\n  place room_door(800)",
+    );
+    const kept = withFile(flat, ENTRY, entry);
+    expect(present(open(kept).handle(eventFor("k", kept, DOORS, HEAVIER, TOOL)))).toContain(
+      "keep equal width door_a.leaf door_s.leaf",
+    );
   }, 30_000);
 });
 
