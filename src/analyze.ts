@@ -912,6 +912,55 @@ export function storeyWalkEdges(
   );
 }
 
+/**
+ * The edges a storey is walked on toward the outside (the `egress` fact, card RM1.2b): the edges it is
+ * walked on from the outside ({@link storeyWalkEdges}, with `notWayIn` left out as a way out too), and
+ * a door or cased opening onto an `outdoor balcony` joined to that balcony's node
+ * ({@link balconyNode}) on EVERY storey, one with a door from the ground included: a balcony is a
+ * place to stand and to cross to another door, never the ground. A pair of leaves leads onto the
+ * balcony only where both do. The same array when nothing is rewired.
+ */
+export function egressWalkEdges(
+  edges: readonly AccessEdge[],
+  ir: ResolvedPlan,
+  notWayIn: IdSet = NO_IDS,
+): readonly AccessEdge[] {
+  const walked = storeyWalkEdges(edges, ir, true, notWayIn);
+  const { slabs, groupOf } = outdoorSlabs(ir);
+  const balconies = slabs.filter((o) => o.surface === "balcony");
+  if (balconies.length === 0) return walked;
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const ways = new Map<string, RDoor | ROpening>(
+    ir.elements.filter((e): e is RDoor | ROpening => e.kind === "door" || e.kind === "opening").map((c) => [c.id, c]),
+  );
+  let out: AccessEdge[] | null = null;
+  walked.forEach((e, i) => {
+    if (!e.exterior || !e.between.includes(EXTERIOR_NODE)) return;
+    const onto = edgeIds(e).map((id) => {
+      const c = ways.get(id);
+      return c && balconyOfDoor(c, rooms, balconies);
+    });
+    const first = onto[0];
+    if (!first || !onto.every((b) => b !== undefined)) return;
+    const node = balconyNode(groupOf.get(first.id)!);
+    out ??= [...walked];
+    out[i] = {
+      ...e,
+      between: e.between.map((n) => (n === EXTERIOR_NODE ? node : n)) as [string, string],
+    };
+  });
+  return out ?? walked;
+}
+
+/** The slab a walk's node stands for ({@link balconyNode}): its id, or `undefined` for a room, the
+ *  outside, or a door that leads nowhere. */
+export function slabOfNode(node: string): string | undefined {
+  const prefix = `${EXTERIOR_NODE}#`;
+  if (!node.startsWith(prefix)) return undefined;
+  const id = node.slice(prefix.length);
+  return id.includes("#") ? undefined : id;
+}
+
 /** {@link accessDigraph} over {@link storeyWalkEdges}: the digraph a storey is walked on. */
 export function storeyWalkDigraph(
   roomIds: readonly string[],

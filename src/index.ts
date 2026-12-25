@@ -330,6 +330,12 @@ export type {
   WoflvFacts,
   WoflvRoom,
   WoflvWithheld,
+  EgressExit,
+  EgressFacts,
+  EgressNode,
+  EgressNotWalked,
+  EgressRoom,
+  EgressStep,
 } from "./describe.js";
 // A roof carried up to the storeys above its own, as the surface over them.
 export { carriedRoofs } from "./analyze/carried-roof.js";

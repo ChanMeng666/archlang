@@ -15,6 +15,7 @@ import type { Diagnostic } from "../diagnostics.js";
 import type { AccessGraph, BBox } from "../analyze.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
 import type { CirculationModel } from "../analyze/circulation.js";
+import type { EgressFacts } from "../analyze/egress.js";
 import type { SymmetryFacts } from "../analyze/symmetry.js";
 import type { SyntaxFacts } from "../analyze/syntax.js";
 import type { DependsFacts } from "../analyze/depends.js";
@@ -788,7 +789,7 @@ export interface ZoneSummary {
  * access, circulation, totals, freedom, …). So an agent reads `levels[i]` with the code it
  * already has for a whole plan — a storey IS a plan.
  */
-export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical"> {
+export interface LevelSummary extends Omit<SceneSummary, "ok" | "diagnostics" | "levels" | "vertical" | "egress"> {
   /** The authored storey number (integer; 0/negative legal). */
   level: number;
   /** The storey's name (`level 1 "Ground floor"`), when the source gave one. */
@@ -1127,6 +1128,13 @@ export interface SceneSummary {
    * control, cycle rank). Present **only when requested** (`facts: ["syntax"]`).
    */
   syntax?: SyntaxFacts;
+  /**
+   * The building's egress graph: per room, what every route outside passes and whether a second
+   * route shares no door with the first. A whole-building fact, so it stands on the top-level
+   * summary only, never on a `levels[]` entry. Present **only when requested**
+   * (`facts: ["egress"]`). See {@link EgressFacts}.
+   */
+  egress?: EgressFacts;
   /**
    * What each element is derived from: the ids it reads (`on`) and the bound names its
    * expressions read (`params`), sorted by element id; the derived walls in their own list.

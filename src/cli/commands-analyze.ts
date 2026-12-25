@@ -387,6 +387,15 @@ function factLines(s: SceneSummary): string[] {
     );
   }
   if (s.woflv) pushAll(out, woflvLines(s.woflv));
+  if (s.egress?.omitted) out.push("egress: omitted (step budget)");
+  else if (s.egress) {
+    const e = s.egress;
+    const two = e.rooms.filter((r) => r.second_route).length;
+    const none = e.rooms.filter((r) => r.hops === null).length;
+    out.push(
+      `egress: ${e.rooms.length} room(s), ${e.exits.length} way(s) out: ${two} room(s) with a second route that shares no door, ${e.rooms.length - two - none} with one route, ${none} with none${e.not_walked ? `; ${e.not_walked.length} connector(s) or shaft(s) not walked` : ""} (--json for what each room must pass and its routes)`,
+    );
+  }
   return out;
 }
 

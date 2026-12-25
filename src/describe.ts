@@ -92,6 +92,7 @@ import type {
   onDependsBudget,
   StatementIndex,
 } from "./analyze/depends.js";
+import type { egressFacts } from "./analyze/egress.js";
 import type { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
@@ -217,6 +218,14 @@ export type {
   HeadroomUncovered,
 } from "./analyze/headroom.js";
 export type { WoflvFacts, WoflvRoom, WoflvWithheld } from "./analyze/woflv.js";
+export type {
+  EgressExit,
+  EgressFacts,
+  EgressNode,
+  EgressNotWalked,
+  EgressRoom,
+  EgressStep,
+} from "./analyze/egress.js";
 export type { ContactFact, RoomEdge } from "./analyze/contacts.js";
 export type { KeepFact, KeepRedundancy } from "./analyze/keep-facts.js";
 
@@ -287,7 +296,8 @@ export interface DescribeOptions extends AnalyzeOptions {
    * {@link SceneSummary.symmetry}, `"syntax"` adds {@link SceneSummary.syntax}, `"depends"`
    * adds {@link SceneSummary.depends}, `"clearances"` adds {@link SceneSummary.clearances},
    * `"quantities"` adds {@link SceneSummary.quantities}, `"stairs"` adds {@link SceneSummary.stairs},
-   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv}.
+   * `"headroom"` adds {@link SceneSummary.headroom}, `"woflv"` adds {@link SceneSummary.woflv},
+   * `"egress"` adds {@link SceneSummary.egress}.
    * Absent or empty (the default), the summary is
    * byte-identical to one written before any of them existed.
    */
@@ -316,6 +326,7 @@ export const DESCRIBE_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "egress",
 ] as const;
 
 /** One opt-in fact of {@link DESCRIBE_FACTS}. */
@@ -330,6 +341,7 @@ const HANDED_IN_FACTS = [
   "stairs",
   "headroom",
   "woflv",
+  "egress",
 ] as const satisfies readonly DescribeFact[];
 
 /** One of {@link HANDED_IN_FACTS}. */
@@ -352,6 +364,8 @@ export interface FactReaders {
     keeps: typeof keepFacts;
   };
   clearances: typeof clearanceFacts;
+  /** The building's egress graph (the `egress` fact). */
+  egress: typeof egressFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
   stairSteps: typeof stairStepFacts;
   /** The one measurement both facts are read from: each storey's rooms, lowest storey first. */
@@ -1387,12 +1401,28 @@ export function summarizeResolved(
       });
     }
   }
+  // RM1.2b: the building's egress graph, one fact for every storey together (a route crosses them),
+  // read off the edges each storey's `access` reports and under one step budget.
+  let egress: SceneSummary["egress"];
+  if (readers && opts.facts?.includes("egress")) {
+    const storeys = perLevel
+      ? perLevel.map((l, i) => ({
+          level: l.level,
+          ir: levels[i]!.ir,
+          edges: l.access.edges,
+          notWayIn: notWayInOn(l.level),
+        }))
+      : [{ ir, edges: top.access.edges }];
+    const run = analysisMeter()(() => readers.egress(storeys));
+    egress = "value" in run ? run.value : { ...run, exits: [], rooms: [] };
+  }
   return {
     ok: true,
     ...top,
     totals: withAllLevelsGrossArea(top.totals, perLevel),
     ...(perLevel ? { levels: perLevel } : {}),
     ...(vertical ? { vertical } : {}),
+    ...(egress ? { egress } : {}),
     diagnostics,
     // ADR 0033: the plan's keeps, measured, LAST and only when it declares one, so every byte
     // before it is what it was (PS4.3 design §3.3).

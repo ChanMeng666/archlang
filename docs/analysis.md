@@ -1750,6 +1750,88 @@ entities and layer row numbered after every other, and in PDF it is drawn last (
 as for the headroom lines). `describe()` and `lint()` never learn the option, and without it every
 output is byte-identical.
 
+## Egress — what every way out passes, and whether there is a second
+
+`describe(src, { facts: ["egress"] })` — `archlang describe plan.arch --facts egress --json` — adds
+`egress`: for every room of the building, what a person must pass to get outside, and whether a
+second route exists that shares no door with the first. It is one fact for the whole building,
+since a route crosses storeys: it stands on the top-level summary only, never on a `levels[]`
+entry, and `--level` and `--room` leave it whole. These are facts about the drawn graph. Nothing
+is measured against a building code, and no row says whether a plan complies with one.
+
+The graph has a place for each room of each storey, for each `outdoor balcony` and for each roof
+deck, and one for the outside. Its links are the connectors `access.edges` reports on each storey
+(doors, pairs of leaves, cased openings, the runs a demolished wall leaves open) and one link per
+pair of adjacent stops of every stair and escalator, from the room it is boarded in to the room a
+person steps off in. An escalator that carries one way is walked that way only.
+
+A door or cased opening to the outside is a way out, with three exceptions:
+
+- one onto a balcony or a roof deck leads to that slab, which a person can cross to another door
+  onto it, and no further. This holds on every storey, so a balcony door beside a front door is no
+  way out here, though `access.entrances` lists it;
+- one over the roof of a storey below, on a storey with another arrival, leads nowhere
+  (`W_EXTERIOR_DOOR_ONTO_ROOF`);
+- one onto ground no one walks on (`outdoor water`) leads nowhere.
+
+A deck that the drawing joins to the ground (it writes `steps`, or touches paving or a lawn) is the
+ground. An enclosed courtyard is not told from the street: a door onto one counts as a way out.
+Two rooms drawn side by side with no door or opening between them are not joined, as in `access`.
+
+| Key | Meaning |
+|---|---|
+| `exits[]` | Each way out: `door`, `kind` (`door` or `opening`), `room`, and `level` on a plan with levels. |
+| `rooms[].uses` | The room's `uses`, else what its label says: filter on it for the rooms you ask about. |
+| `rooms[].hops` | Doors, openings and flights on the shortest route outside; `null` with no route. |
+| `rooms[].must_pass[]` | Every room, slab, door, opening and flight that is on every route outside, nearest first. A flight carries `levels`, the two storeys it joins. |
+| `rooms[].second_route` | `true` when two routes share no door, opening or flight. That is the case exactly when `must_pass` names none; the two routes share no room either exactly when `must_pass` is empty. |
+| `rooms[].routes[]` | The two such routes when `second_route`, else the one shortest route, else none. Each step goes through `via` into `to`; the last has `to_kind: "outside"`. |
+| `rooms[].no_route` | With no route: `"lift-only"` when a lift would lead out, else `"no-way-out"`. |
+| `not_walked[]` | What the graph leaves out, with a `reason`: `lift`, `ambiguous` (a connector touching three or more rooms), `onto-roof`, `onto-unwalkable-ground`, `joins-nothing`, and `stop-in-no-room` (a stair's stop that stands in no room: the stair is walked between its stops, and where it lets out there is not drawn). Absent when empty. |
+
+```sh
+archlang describe examples/two-storey.arch --facts egress --json --select egress
+```
+
+```json
+"egress": {
+  "exits": [{ "door": "front", "kind": "door", "level": 1, "room": "hall" }],
+  "rooms": [
+    {
+      "id": "bed2",
+      "level": 2,
+      "uses": ["bedroom"],
+      "hops": 3,
+      "must_pass": [
+        { "kind": "door", "id": "d_bed2", "level": 2 },
+        { "kind": "room", "id": "landing", "level": 2 },
+        { "kind": "stair", "id": "stair", "levels": [1, 2] },
+        { "kind": "room", "id": "hall", "level": 1 },
+        { "kind": "door", "id": "front", "level": 1 }
+      ],
+      "second_route": false,
+      "routes": [
+        [
+          { "via": "d_bed2", "kind": "door", "to_kind": "room", "to": "landing", "level": 2 },
+          { "via": "stair", "kind": "stair", "to_kind": "room", "to": "hall", "level": 1 },
+          { "via": "front", "kind": "door", "to_kind": "outside" }
+        ]
+      ]
+    }
+  ]
+}
+```
+
+(the other six rooms are left out here.) Without `--json` the fact is one line:
+`egress: 7 room(s), 1 way(s) out: 0 room(s) with a second route that shares no door, 7 with one route, 0 with none`.
+
+`must_pass` is the room's dominators in the graph with its arcs reversed and the outside as the
+root, a door being a node as a room is. `second_route` follows from it by Menger's theorem, and
+`routes` shows the pair as two augmenting paths of a unit flow. The fact reads no coordinate of its
+own, so turning or mirroring the plan does not change it. It runs under the step meter: past the
+budget (reached by 1,600 rooms with a door on every shared edge, not by 676) `egress` is
+`{ "omitted": "budget", "exits": [], "rooms": [] }` and the rest of the summary is unchanged.
+
 ## Impact — change one number, see what follows
 
 `impact(before, after)` — `archlang impact plan.arch --set W=4500` or
