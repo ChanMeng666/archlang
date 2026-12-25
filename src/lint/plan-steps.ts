@@ -25,7 +25,7 @@ import { RING_READS_PER_STEP } from "../geometry/polygon.js";
  * `test/lint-plan-budget.test.ts` checks that calibration and separately checks that the
  * furnished tower fits the same total.
  */
-export const MAX_LINT_PLAN_STEPS = 15_547_000;
+export const MAX_LINT_PLAN_STEPS = 16_041_000;
 
 /** What is left of {@link MAX_LINT_PLAN_STEPS} in this run; shared by every storey's context. */
 export interface PlanSteps {

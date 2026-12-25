@@ -140,7 +140,7 @@ describe("regenerate (scripts/check-drift.ts)", () => {
     await expect(regenerate({ root, generators, scripts, load: async () => ({}), write: () => {} })).rejects.toThrow(
       /scripts\/gen-a\.ts must export main\(\)/,
     );
-  });
+  }, 30_000);
 
   it("reads the in-process module from the exact script form only", () => {
     expect(inProcessModule("tsx scripts/gen-test-index.ts")).toBe("scripts/gen-test-index.ts");

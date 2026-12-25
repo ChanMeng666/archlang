@@ -14,7 +14,8 @@ import { runs } from "./setup/fast-check.js";
  * The oracle: `offsetToLineCol` as it was before the line-start table (EH1.11) — a scan
  * from byte 0 on every call. Only `\n` ends a line; a `\r` (lone, or before `\n`) is an
  * ordinary column. The table version must return the same numbers for every source and
- * every offset, clamped, fractional and NaN included.
+ * every offset, clamped, fractional and NaN included. A byte-order mark the source opens with is no
+ * column of line 1 (card RM9.168), which that scan did not know.
  */
 function oracle(source: string, offset: number): { line: number; col: number } {
   const o = Math.max(0, Math.min(offset, source.length));
@@ -28,19 +29,24 @@ function oracle(source: string, offset: number): { line: number; col: number } {
       col++;
     }
   }
+  if (line === 1 && col > 1 && source.startsWith("\uFEFF")) col--;
   return { line, col };
 }
 
 /** Sources made of the characters a line table can get wrong. */
 const lineySource = fc
-  .array(fc.constantFrom("a", " ", "\n", "\r", "\r\n", "\n\n", "é", "\t", "\u0000"), { maxLength: 200 })
+  .array(fc.constantFrom("a", " ", "\n", "\r", "\r\n", "\n\n", "é", "\t", "\u0000", "客", "🏠", "\uFEFF"), {
+    maxLength: 200,
+  })
   .map((parts) => parts.join(""));
+/** The same sources, half of them opening with a byte-order mark. */
+const maybeMarked = fc.tuple(fc.constantFrom("", "\uFEFF"), lineySource).map(([mark, src]) => mark + src);
 
 describe("offsetToLineCol — line-start table agrees with the scan", () => {
   it("random sources (CRLF, lone CR, empty, trailing newline) and random offsets", () => {
     fc.assert(
       fc.property(
-        lineySource,
+        maybeMarked,
         fc.array(fc.oneof(fc.integer({ min: -5, max: 260 }), fc.double({ min: -5, max: 260, noNaN: false })), {
           minLength: 1,
           maxLength: 20,
@@ -54,7 +60,21 @@ describe("offsetToLineCol — line-start table agrees with the scan", () => {
   });
 
   it("edge sources", () => {
-    for (const src of ["", "\n", "\r", "\r\n", "a\n", "a\r\n", "\n\n\n", "a\rb\nc", "x"]) {
+    for (const src of [
+      "",
+      "\n",
+      "\r",
+      "\r\n",
+      "a\n",
+      "a\r\n",
+      "\n\n\n",
+      "a\rb\nc",
+      "x",
+      "\uFEFF",
+      "\uFEFFa\nb",
+      "\uFEFF\na",
+      "a\uFEFFb",
+    ]) {
       for (let o = -1; o <= src.length + 1; o++) expect(offsetToLineCol(src, o)).toEqual(oracle(src, o));
       for (const o of [Infinity, -Infinity, NaN, 0.5, 1.5]) expect(offsetToLineCol(src, o)).toEqual(oracle(src, o));
     }

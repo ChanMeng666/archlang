@@ -17,7 +17,6 @@ const repo = join(dirname(fileURLToPath(import.meta.url)), "..");
 const GENERATED_ELSEWHERE: Readonly<Record<string, string>> = {
   "package-lock.json": "written by npm",
   "docs/showcase.json": "written by `npm run sync:showcase` from an archlang-showcase checkout",
-  "examples/clinic.svg": "a committed SVG no generator writes (scripts/gen-example-svgs.ts header)",
 };
 
 /** The directory a pattern cannot reach outside of: its segments before the first wildcard. */

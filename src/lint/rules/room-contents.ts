@@ -361,6 +361,22 @@ const PIECE_WORDS: readonly (readonly [string, string[]])[] = /* @__PURE__ */ CA
 const NOT_BEFORE: ReadonlySet<string> = new Set(["no", "without", "ex", "future"]);
 const NOT_AFTER: ReadonlySet<string> = new Set(["free", "removed"]);
 
+/**
+ * Catalogue words that, right before one of the head nouns listed for each, say what the room is FOR, not
+ * what it holds (card RM1.2i): painting is done in a "Painting Studio", a "Spa Suite" is the spa, a "Buffet
+ * Area" is where the meal is served. Closed pairs, read only in the singular. Before any other head the word
+ * is the piece, as ruling RM-D35a reads it: a "Spa Deck" holds a spa and a "Buffet Nook" a buffet.
+ */
+const PURPOSE_BEFORE_HEAD: ReadonlyMap<string, readonly string[]> = new Map([
+  ["painting", ["studio", "room"]],
+  ["spa", ["suite"]],
+  ["buffet", ["area"]],
+]);
+
+/** Runs of words that name something else than the piece one of them names, read by neither form: table
+ *  tennis is a game, not a table ("Table Tennis Room"; card RM1.2i). "Table Tennis Table" still names one. */
+const NOT_A_PIECE: readonly (readonly string[])[] = [["table", "tennis"]];
+
 /** One label word against one catalogue word: the same, or, for the run's last word, its regular
  *  plural ("Lockers", "Benches"). */
 const sameWord = (said: string | undefined, w: string, last: boolean): boolean =>
@@ -413,6 +429,9 @@ function unnumbered(words: readonly Said[]): Said[] {
  * and "Lounge with Picture Window" name a door and a window, not a swing or a picture. A word next
  * to a negation ({@link NOT_BEFORE}, {@link NOT_AFTER}) is never read: "Bedroom (no TV)",
  * "Kitchen (with Fridge, no Island)" names a fridge and no island.
+ *
+ * Two closed lists take out words with a second sense (card RM1.2i): {@link PURPOSE_BEFORE_HEAD}
+ * ("Painting Studio") and {@link NOT_A_PIECE} ("Table Tennis Room").
  */
 export function labelPieceWords(label: string): NamedPiece[] {
   const out: NamedPiece[] = [];
@@ -420,15 +439,24 @@ export function labelPieceWords(label: string): NamedPiece[] {
   // last word of a list's noun phrase).
   const read = (words: readonly Said[], end: number, atEnd: boolean): void => {
     for (let i = 0; i < end; ) {
+      const other = NOT_A_PIECE.find((run) => run.every((w, k) => words[i + k]?.low === w));
+      if (other) {
+        i += other.length;
+        continue;
+      }
       const hit = PIECE_WORDS.find(([, run]) =>
         run.every((w, k) => sameWord(words[i + k]?.low, w, k === run.length - 1)),
       );
       const n = hit?.[1].length ?? 1;
       const negated = NOT_BEFORE.has(words[i - 1]?.low ?? "") || NOT_AFTER.has(words[i + n]?.low ?? "");
+      // Before the head itself: the name's last word, straight after this one.
+      const purpose =
+        !atEnd && i + 2 === words.length && PURPOSE_BEFORE_HEAD.get(words[i]!.low)?.includes(words[i + 1]!.low);
       if (
         hit &&
         (atEnd ? i + n === end : i + n <= end) &&
         !negated &&
+        !purpose &&
         !out.some((p) => familyOf(p.word) === familyOf(hit[0]))
       )
         out.push({

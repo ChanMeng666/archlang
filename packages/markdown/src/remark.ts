@@ -7,16 +7,10 @@
  *
  * `as: "html"` (default) inserts a raw HTML node: right for Astro's Markdown and any pipeline that
  * keeps raw HTML. `as: "image"` inserts an image with the SVG as a data URL: right for MDX
- * (Docusaurus), which drops raw HTML. A fence with `static` after the language stays code.
+ * (Docusaurus), which drops raw HTML. A fence with `static` after the language stays code, and one
+ * with `level=2` draws that storey instead of the lowest.
  */
-import {
-  type ArchFence,
-  type ArchRenderOptions,
-  ArchFenceError,
-  formatDiagnostics,
-  renderArchFence,
-  takesFence,
-} from "./render.js";
+import { type ArchFence, type ArchRenderOptions, drawFence, levelOf, renderArchFence, takesFence } from "./render.js";
 
 /** The part of an mdast node this plugin reads or writes. */
 export interface MdastNode {
@@ -66,23 +60,17 @@ function convert(node: MdastNode, walk: Walk): MdastNode | undefined {
       'archlang-markdown: as "image" needs the compile option (compile from "@chanmeng666/archlang")',
     );
   }
-  const result = options.compile(fence.source);
-  const errors = result.diagnostics.filter((d) => d.severity === "error");
-  if (result.svg !== "" && errors.length === 0) {
+  const drawn = drawFence(fence, options.compile, options.onError);
+  if ("problems" in drawn) return { type: "code", lang: "text", meta: null, value: drawn.problems.join("\n") };
+  const level = levelOf(flags);
+  return {
+    type: "image",
     // An image is its own document, so its ids need no scoping.
-    return {
-      type: "image",
-      url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(result.svg)}`,
-      alt: planName(fence.source) ?? "Floor plan",
-      title: null,
-    };
-  }
-  const lines = formatDiagnostics(fence.source, errors.length > 0 ? errors : result.diagnostics);
-  if (options.onError === "throw") {
-    const where = file ? ` in ${file}` : "";
-    throw new ArchFenceError(`an arch block${where} does not compile:\n${lines.join("\n")}`, result.diagnostics);
-  }
-  return { type: "code", lang: "text", meta: null, value: lines.join("\n") };
+    url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(drawn.svg)}`,
+    // Two storeys of one plan on a page are two pictures, so the alt text names the one asked for.
+    alt: (planName(fence.source) ?? "Floor plan") + (level === undefined ? "" : `, level ${level}`),
+    title: null,
+  };
 }
 
 function visit(node: MdastNode, walk: Walk): void {

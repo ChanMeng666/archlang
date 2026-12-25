@@ -30,6 +30,7 @@ import {
   runAxis,
   tailEdge,
   writesRisers,
+  verticalRect as rectOf,
 } from "../vertical.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
@@ -38,7 +39,7 @@ import { drawnRisers, drawnTreads, landingRise, landingRisers, risersBelow, wind
 import { sameBlock } from "./block-stair-match.js";
 import { maxOf, minOf } from "../many.js";
 
-export { drawnRisers, drawnTreads, landingRisers, winderRisers };
+export { drawnRisers, drawnTreads, landingRisers, rectOf, winderRisers };
 
 /** The least landing length in a building other than a dwelling: Approved Document K (2013)
  *  1.23a, "an unobstructed length a minimum of 1200mm on each landing" [V]. */
@@ -78,14 +79,6 @@ export interface Landing {
   /** On a `turn`, the leg read ({@link turnLegs}). */
   turn?: TurnLeg;
 }
-
-/** A stair's footprint rectangle. */
-export const rectOf = (v: { at: Point; size: { w: number; h: number } }): BBox => ({
-  x: v.at.x,
-  y: v.at.y,
-  w: v.size.w,
-  h: v.size.h,
-});
 
 /** The run's length along its flight axis; on a block stair, the sum of its flights. */
 export const runLength = (v: RStair): number => flightsOf(v).reduce((n, f) => n + flightRun(f), 0);
@@ -447,6 +440,39 @@ function wallBodies(ctx: LintContext): WallBody[] {
   return out;
 }
 
+/** How far past landing `l`'s step `poly` first stands in `probe`, the middle half of the landing's band:
+ *  `null` when it misses it, or only touches it and `solid` is asked. */
+function standsAt(
+  poly: readonly Point[],
+  l: Pick<Landing, "rect" | "edge">,
+  probe: BBox,
+  solid: boolean,
+): number | null {
+  const clipped = clipToRect(poly, probe);
+  if (clipped.length < 3 || (solid && !hasArea(clipped))) return null;
+  let d = Infinity;
+  for (const p of clipped) d = Math.min(d, pastEdge(l.rect, l.edge, p));
+  return Math.max(0, d);
+}
+
+/**
+ * How deep the floor beyond the foot and beyond the head of `v` stands clear of the stair's own other
+ * pieces, each up to `need`: what {@link landingBlock} reads as `ownPiece`, for a stair a hint is about to
+ * quote, so a redrawing never takes the landing its own stair is stepped off onto.
+ */
+export function ownLandingClear(v: RStair, need: number): [foot: number, head: number] {
+  const clear = (top: boolean): number => {
+    const { flight, edge } = flightEnd(v, top);
+    const l: Landing = { end: top ? "head" : "foot", edge, rect: rectOf(flight), width: v.width };
+    const probe = beyond(l.rect, edge, need, l.width / 2);
+    return ownPieces(v, l).reduce(
+      (n, p) => Math.min(n, standsAt(rectCorners(p.x, p.y, p.w, p.h), l, probe, false) ?? need),
+      need,
+    );
+  };
+  return [clear(false), clear(true)];
+}
+
 /**
  * How deep the floor stands clear beyond landing `l`'s step, up to `need`: the nearest wall body
  * (cased openings cut out), another of the stair's own `pieces` or, at a foot, `void`, met across
@@ -471,14 +497,10 @@ function landingBlock(
   const probe = beyond(r, l.edge, need, l.width / 2);
   let best: LandingBlock | null = null;
   const consider = (poly: readonly Point[], what: LandingBlock["what"]): void => {
-    const clipped = clipToRect(poly, probe);
-    if (clipped.length < 3) return;
     // A touch is not an overlap: a wall whose face is the landing's edge stands beside it, not in it,
     // and so does a void that ends at the step (the stairwell of a flight below, under this one).
-    if ((l.end === "turn" || "void" in what) && !hasArea(clipped)) return;
-    let d = Infinity;
-    for (const p of clipped) d = Math.min(d, pastEdge(r, l.edge, p));
-    d = Math.max(0, d);
+    const d = standsAt(poly, l, probe, l.end === "turn" || "void" in what);
+    if (d === null) return;
     if (d + VERTEX_EPS < need && (best === null || d < best.depth)) best = { depth: d, what };
   };
   for (const b of bodies) consider(b.quad, { wall: b.seg });

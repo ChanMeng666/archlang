@@ -41,7 +41,7 @@ export interface DiagnosticJson {
   line?: number;
   /** 1-based column of `span.start`; present only when the diagnostic has a `span`. */
   col?: number;
-  /** `[start, end)` byte range; present only when the diagnostic has a `span`. */
+  /** `[start, end)` range in UTF-16 code units; present only when the diagnostic has a `span`. */
   span?: [number, number];
   /**
    * The `.arch` module `span` (and every `fixes[].edits[].span`) is measured in, when that
@@ -61,8 +61,8 @@ export interface DiagnosticJson {
   /** Follow-up suggestions; present only when the diagnostic carries hints. */
   hints?: string[];
   /** Machine-applicable fix alternatives; present only when the diagnostic
-   *  carries `fixes`. Each entry's edit spans are `[start, end)` byte ranges into
-   *  the original source (mutually-exclusive alternatives — apply at most one). */
+   *  carries `fixes`. Each entry's edit spans are `[start, end)` ranges in
+   *  UTF-16 code units into the original source (mutually-exclusive alternatives — apply at most one). */
   fixes?: FixSuggestionJson[];
   /** The storey that raised it (a multi-storey plan's authored `level` number);
    *  present only when the diagnostic carries one. See {@link Diagnostic.level}. */
@@ -93,8 +93,8 @@ export interface DiagnosticJson {
    * `<name>`). Present only on an `E_PARSE` whose alternatives the parser knows; after `cause`.
    */
   expected?: string[];
-  /** The byte offset of that token, when the diagnostic is spanned elsewhere (a missing clause);
-   *  after `expected`. */
+  /** The offset (UTF-16 code units) of that token, when the diagnostic is spanned elsewhere (a
+   *  missing clause); after `expected`. */
   expectedAt?: number;
   /** How many entries of a long list `expected` leaves out (it keeps the first 16); last of the three. */
   expectedMore?: number;

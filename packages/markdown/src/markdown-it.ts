@@ -5,7 +5,8 @@
  *   import { archMarkdownIt } from "@chanmeng666/archlang-markdown/markdown-it";
  *   md.use(archMarkdownIt, { compile });
  *
- * A fence with `static` after the language (```arch static) stays a highlighted code block.
+ * A fence with `static` after the language (```arch static) stays a highlighted code block;
+ * one with `level=2` draws that storey of the plan instead of the lowest.
  */
 import { type ArchFence, type ArchRenderOptions, renderArchFence, splitInfo, takesFence } from "./render.js";
 
