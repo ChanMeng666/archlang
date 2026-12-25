@@ -177,7 +177,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
       },
       {
         doorKind: oneOf("hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"),
-        on: object({ stair: id, landing: integer }, { top: integer, slab: oneOf(true) }),
+        on: object({ stair: id, landing: integer }, { top: integer, slab: oneOf(true), from: integer }),
         leaves: array(array(pt, 2, 3)),
         hinge: oneOf("left", "right"),
         swing: oneOf("in", "out"),
@@ -213,6 +213,7 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
           ),
         ),
         rail: array(oneOf("top", "bottom", "left", "right")),
+        climb: object({ to: integer, rise: integer }),
       },
     ),
   ),

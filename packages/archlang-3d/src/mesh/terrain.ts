@@ -612,7 +612,7 @@ export function layTerrain(
           ? []
           : [{ polys: [o.polygon], from: lv.elevation, steps: !!solidSteps(o), of: { storey: i, order } }],
       ),
-      { polys: stairPlans(lv, levels[i + 1]), from: lv.elevation + 1 },
+      { polys: stairPlans(levels, i), from: lv.elevation + 1 },
       // Steps stand on their foot, so the ground is open over a flight from the top of its lowest tread up. So is a
       // surface written after them: unlike a deck, treads carry nothing.
       ...flightsBelow(lv, Number.POSITIVE_INFINITY).map(({ plan, top }): Dug => {

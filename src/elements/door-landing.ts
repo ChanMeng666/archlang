@@ -160,6 +160,7 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   const across = edge === "top" || edge === "bottom" ? size.w : size.h;
   const l = verticalRect(level);
   d.on = { stair: id, landing: n };
+  d._landingSpan = span;
   d._foot = {
     at,
     size,
@@ -195,9 +196,14 @@ export function landingsOnClimb(levels: readonly ResolvedLevel[]): void {
       const wall = walls.find((w) => w.id === d.host?.wallId);
       const top = wall?._heightAuthored ? wall.height! : storeyHeight;
       if (top < storeyHeight && head > top) {
+        // Stamped as the resolver stamps its own (`stampProvenance`): the clause, its file and its instance.
+        const at = d._landingSpan ?? d.span;
         l.diagnostics.push({
           ...aboveWall(d.id, stair, sill, head, top),
-          ...(d.span ? { span: d.span } : {}),
+          ...(at ? { span: at } : {}),
+          ...(d._file === undefined ? {} : { file: d._file }),
+          ...(d._instance === undefined ? {} : { instance: d._instance }),
+          ...(d._component === undefined ? {} : { component: d._component }),
           level: l.level,
         });
         continue;

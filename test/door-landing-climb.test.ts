@@ -13,7 +13,8 @@
 import { describe as suite, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
 import { compile, describe, lint, type RDoor, type RStair } from "../src/index.js";
-import { climbRise, shaftNeighbours } from "../src/lint/shaft-neighbours.js";
+import { climbRise, shaftNeighbours, stairClimbs } from "../src/lint/shaft-neighbours.js";
+import { facesOf } from "../src/view/extrude.js";
 import { drawnRisers, landingRise, risersBelow } from "../src/stair-rise.js";
 
 const STAIR = (dir: string): string => `stair id=st dir ${dir} width 1000 {
@@ -206,7 +207,75 @@ suite("a door on a landing of a stair that climbs past a storey (card RM9.576)",
         ],
       ]);
       expect(errs[0]!.hints).toEqual(["Raise the host wall's own `height`."]);
-      expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toContain("door id=front");
+      // At the clause, as the same refusal on the storey's own landing is (review m1).
+      expect(src.slice(errs[0]!.span!.start, errs[0]!.span!.end)).toBe("on st.landing");
+      expect([errs[0]!.instance, errs[0]!.component, errs[0]!.file]).toEqual([undefined, undefined, undefined]);
     }
+  });
+
+  it("names the instance and the component the door was placed from (review m1)", () => {
+    const low = SHELL.replace("thickness 300", "thickness 300 height 2600");
+    const placed = (body: string, i: number) => ({
+      head: `  component k${i}() {\n    ${body}\n  }\n`,
+      body: `place k${i}() as wing at (20000,20000)`,
+    });
+    const src = building(
+      [
+        [0, 2800],
+        [1, 2800],
+        [2, 2800],
+      ],
+      [],
+      placed,
+      `${DOOR} head 1000`,
+      low,
+    );
+    const [err, ...more] = errorsOf(src);
+    expect(more).toEqual([]);
+    expect([err!.code, err!.level, err!.instance, err!.component]).toEqual(["E_OPENING_ABOVE_WALL", 0, "wing", "k0"]);
+    expect(src.slice(err!.span!.start, err!.span!.end)).toBe("on st.landing");
+  });
+});
+
+suite("the climb the core gives a reader outside it (stairClimbs, review m2)", () => {
+  const three = [
+    [0, 2800],
+    [1, 2800],
+    [2, 3000],
+  ] as const;
+  const climbs = (src: string) =>
+    stairClimbs(resolvePlan(src).levels.map((l) => ({ level: l.level, ir: l.ir }))).map((m) => [...m]);
+
+  it("is climbRise, storey by storey: the storey arrived on and the height to its floor", () => {
+    expect(climbs(building(three))).toEqual([[["st", { to: 2, rise: 5600 }]], [], []]);
+    expect(climbs(building(three, [1]))).toEqual([
+      [["st", { to: 1, rise: 2800 }]],
+      [["st", { to: 2, rise: 2800 }]],
+      [],
+    ]);
+    expect(read(building(three)).rise).toBe(5600);
+  });
+
+  it("stops at a lift of the same id: the stair has no climb, and its door stands on its own storey's landing", () => {
+    const src = building(three).replace(VOID, "elevator id=st at (8300,300) size 2260x3000");
+    expect(climbs(src)).toEqual([[], [], []]);
+    expect(read(src).sill).toBe(1400);
+  });
+});
+
+suite("--view under a door over its own storey (review m6)", () => {
+  it("draws the wall under the doorway no higher than the wall", () => {
+    const src = building([
+      [0, 2800],
+      [1, 2800],
+      [2, 2800],
+      [3, 2800],
+    ]);
+    expect(read(src).sill).toBe(4200);
+    const [ground] = resolvePlan(src).levels;
+    const top = Math.max(
+      ...facesOf([{ ir: ground!.ir, index: 0 }]).flatMap((f) => f.loops.flatMap((l) => l.map((p) => p.z))),
+    );
+    expect(top).toBe(2800);
   });
 });

@@ -1,8 +1,8 @@
 /**
  * A stair that climbs past a storey is one climb (card RM9.576): the storey between draws no stair of its id,
- * so the stair is built once, from the storey it climbs from to the nearest one above that draws it
- * (`mesh/stair-climb.ts`). The core reads the same climb (`climbRise`): its door on a landing stands at the
- * height the landing is built at here, and its `describe --facts stairs` riser is the riser built.
+ * so the stair is built once, from the storey it climbs from to the one the core has it arrive on
+ * (`Stair.climb`, from the core's `stairClimbs`; read in `mesh/stair-climb.ts`). Its door on a landing stands
+ * at the height the landing is built at here, and its `describe --facts stairs` riser is the riser built.
  *
  * The core's half is `test/door-landing-climb.test.ts`.
  */
@@ -188,17 +188,27 @@ describe("a stair that climbs past a storey is built once, over the whole climb 
     expect(past(mesh)).toEqual([]);
   });
 
-  it("reads the stops off the storeys' own stairs", () => {
-    const lv = (level: number, dirs: ReadonlyArray<"up" | "down">): Level =>
-      ({ level, stairs: dirs.map((dir) => ({ id: "s", dir })) }) as unknown as Level;
-    const levels = [lv(0, ["up"]), lv(1, []), lv(2, []), lv(3, ["down"]), lv(4, [])];
-    expect([0, 1, 2, 3, 4].map((i) => stopAbove(levels, i, "s"))).toEqual([3, 3, 3, undefined, undefined]);
+  it("reads the climb the core wrote on the stair, and works none out (review m2)", () => {
+    const lv = (level: number, dir?: "up" | "down", to?: number): Level =>
+      ({
+        level,
+        stairs: dir ? [{ id: "s", dir, ...(to === undefined ? {} : { climb: { to, rise: 1 } }) }] : [],
+      }) as unknown as Level;
+    const levels = [lv(0, "up", 3), lv(1), lv(2), lv(3, "down"), lv(4)];
+    expect([0, 1, 2, 3, 4].map((i) => stopAbove(levels, i, "s"))).toEqual([
+      3,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
     expect(stopAbove(levels, 0, "other")).toBeUndefined();
     // The stop on storey 3 is the head of the climb from storey 0, so storey 2 builds nothing for it.
-    expect([0, 1, 2].map((i) => climbsFromLower(levels, i, "s"))).toEqual([false, true, true]);
-    // A `dir down` stop below it instead: nothing is known to climb, and the storey under the head builds it.
-    expect(climbsFromLower([lv(0, ["down"]), lv(1, []), lv(2, ["down"])], 1, "s")).toBe(false);
-    expect(climbsFromLower([lv(0, []), lv(1, ["down"])], 0, "s")).toBe(false);
+    expect([0, 1, 2].map((i) => climbsFromLower(levels, i, "s"))).toEqual([false, false, true]);
+    // The same storeys without the fact: nothing is known to climb past a storey.
+    const bare = [lv(0, "up"), lv(1), lv(2), lv(3, "down")];
+    expect(stopAbove(bare, 0, "s")).toBeUndefined();
+    expect(climbsFromLower(bare, 2, "s")).toBe(false);
   });
 
   it("no shipped example holds such a stair, so none of their meshes moves", () => {

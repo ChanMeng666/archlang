@@ -36,12 +36,26 @@
   past it, whatever its height. Each tread is now asked for the landing past it as it is for the flight past it, three
   risers or more lower, with a wall between the two closing it and a doorway in that wall opening it again. The stretch
   is in the same `stair-balustrade-over-flight` row. Three and four flights that lie only beside one another were
-  already guarded on each side, and build what they built; so does every dog-leg.
-- A stair that climbs past a storey that does not draw it is built once, over the whole height, to the nearest storey
-  above that draws a stair of its id (card RM9.576). It was built twice, a storey each: once from its own storey and
-  once more from the storey under its upper stop. The core reads the same climb for its checks and for a door on a
-  landing, so the landing, its door and the risers agree. `assumptions` has a `stair-rise-past-storey` row with the
-  storey reached and the height. The drafting-order replay's walk still takes such a stair a storey at a time.
+  already guarded on each side, and build what they built; so does every dog-leg. A tread whose middle is on the line
+  where such a landing ends and the flight below it begins is the landing's.
+- A stair that climbs past a storey that does not draw it is built once, over the whole height (card RM9.576). It was
+  built twice, a storey each. The climb is the core's: its `stairClimbs` says which storey each `dir up` stair arrives
+  on, the adapter writes that on a stair that passes a storey (`Stair.climb`, optional in Scene3D), and the mesh, the walk and the ground
+  under the building read it and work nothing out. So the landing, its door and the risers agree with `lint` and
+  `describe --facts stairs`; where a lift of the same id stands on the storey between, the core stops the stair there
+  and so does the preview. With a core that has no `stairClimbs`, or a Scene3D written without the field, every stair
+  climbs to the next storey, as before. `assumptions` has a `stair-rise-past-storey` row with the storey reached and
+  the height. Along such a climb:
+  - each tread asks the storey it stands in for the walls, columns and openings beside it, so a wall of the lowest
+    storey no longer closes the side of a flight a storey over it;
+  - the railing stands clear of every slab the climb passes and of the one it arrives at, not of the first alone;
+  - a door on a landing over its own storey is cut in the wall of the storey its sill stands in (`on.from`, optional
+    in Scene3D) and of the one over that, and its leaf is built to its head. Where no wall there can be opened the
+    door is not built and `landing-door-stops-at-storey-top` says so (`not_built`);
+  - the drafting-order replay walks it as one climb, through the storeys it passes;
+  - a `rail` clause on the stop it arrives at is not read, and `stair-rail-on-upper-stop` says so;
+  - the ground under a storey it passes names no foot or head of it.
+
   Buildings whose stairs stop on every storey they pass are byte for byte as before.
 - A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an
   `id` always had (card RM8.6c). A `:`, `/` or space in an id is written as `%3A`, `%2F` or `%20` in the name of its

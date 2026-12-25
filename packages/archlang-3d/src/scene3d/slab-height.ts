@@ -31,8 +31,25 @@ export const slabBottom = (lv: SlabLevel, below: SlabLevel | undefined): number 
 
 /** A low landing door needs no continuation. A taller one without a resolved
  * top was refused. Walking and proximity opening must agree on that distinction. */
-export function clearLanding(o: Opening, lower: Level, upper: Level | undefined): boolean {
+export function clearLanding(o: Opening, lower: Level, upper: Level | undefined, base: Level = lower): boolean {
   return (
-    !!o.on && !o.on.slab && !!upper && (o.on.top !== undefined || o.head <= slabBottom(upper, lower) - lower.elevation)
+    !!o.on &&
+    !o.on.slab &&
+    !!upper &&
+    // A doorway that starts over its own storey (`on.from`) is built only once its wall there is cut (`top`).
+    (o.on.top !== undefined || (!o.on.from && o.head <= slabBottom(upper, base) - lower.elevation))
   );
+}
+
+/**
+ * The storey a landing door's doorway starts in and the one over it: the door's own storey `levels[i]` and the
+ * next, or, on a stair that climbs past storeys (`on.from`, card RM9.576), those many further up.
+ */
+export function landingStoreys(
+  o: Opening,
+  levels: readonly Level[],
+  i: number,
+): [Level | undefined, Level | undefined] {
+  const b = i + (o.on?.from ?? 0);
+  return [levels[b], levels[b + 1]];
 }

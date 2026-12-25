@@ -91,6 +91,32 @@ export const climbsTo = (v: RVertical, near: ShaftNeighbours | undefined): Shaft
 export const climbRise = (v: RVertical, ir: ResolvedPlan, near: ShaftNeighbours | undefined): number =>
   climbsTo(v, near)?.rise ?? ir.storeyHeight;
 
+/** How far a `dir up` stair climbs ({@link stairClimbs}): the storey it arrives on and the height to it, mm. */
+export interface StairClimb {
+  to: number;
+  rise: number;
+}
+
+/**
+ * Per storey of `levels` (ascending), by id, the climb of the `dir up` stair that has a stair for its next stop
+ * above: {@link climbsTo} for a reader outside the core (the 3D preview), so it builds the climb `lint()` judges
+ * and a door on a landing stands on. A stair with no entry climbs its own storey.
+ */
+export function stairClimbs(levels: readonly NeighbourStorey[]): Array<Map<string, StairClimb>> {
+  const near = shaftNeighbours(levels);
+  return levels.map(({ ir }, i) => {
+    const out = new Map<string, StairClimb>();
+    // The first run of an id on a storey is its stop there, as `shaftNeighbours` reads it.
+    const seen = new Set<string>();
+    for (const v of verticalsOf(ir)) {
+      const to = seen.has(v.id) ? undefined : climbsTo(v, near[i]!.get(v.id));
+      seen.add(v.id);
+      if (to) out.set(v.id, { to: to.level, rise: to.rise });
+    }
+    return out;
+  });
+}
+
 /**
  * Is `v` a stair drawn `dir up` on the last stop of its shaft: it comes up from a storey below, and no storey above
  * draws it? Nothing drawn is climbed from here, so no check measures that climb. A stair drawn on one storey alone

@@ -206,18 +206,64 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
   const laid = laidSlabs(cuts);
   for (const [i, lv] of levels.entries()) {
     if (!lv.openings.some((o) => o.on)) continue;
-    const upper = levels[i + 1];
-    const third = levels[i + 2];
-    const walls = storeys[i + 1]?.ir.walls;
     const hosts = new Map(lv.walls.map((w) => [w.id, w]));
     const stairs = new Map(lv.stairs.map((s) => [s.id, s]));
-    for (const o of lv.openings) {
-      const host = hosts.get(o.host);
-      if (!o.on || !host) continue;
-      const top = host.height;
+    // The slots this loop adds to `lv` are another storey's doors: read the storey's own.
+    for (const o of [...lv.openings]) {
+      const own = hosts.get(o.host);
+      if (!o.on || !own) continue;
+      // The storey the doorway starts in: the door's own, or, on a stair that climbs past storeys (card RM9.576),
+      // the one whose floor is the last at or under the landing. Heights stay over the door's own floor.
+      let b = i;
+      while (levels[b + 1] && (levels[b + 1] as Level).elevation - lv.elevation <= o.sill) b++;
+      const base = levels[b] as Level;
+      const off = base.elevation - lv.elevation;
+      const refused = (reason: string, wall: number, drawn?: "not built"): void => {
+        ledger.push({
+          kind: "door",
+          id: o.id,
+          field: `head_mm(L${lv.level})`,
+          value: {
+            ...(drawn
+              ? { not_built: "on a stair landing over its own storey: no wall there could be opened for it" }
+              : { drawn_low: "on a stair landing: its opening and leaf stop under the storey above" }),
+            sill_mm: o.sill / 1000,
+            head_mm: o.head / 1000,
+            wall_mm: wall / 1000,
+            reason,
+          },
+          provenance: "derived",
+          rule: "landing-door-stops-at-storey-top",
+        });
+      };
+      let host = own;
+      if (b > i) {
+        // Its own wall ends under the landing: the doorway is cut in the wall that stands on it in that storey.
+        const walls = storeys[b]?.ir.walls;
+        const match = walls ? continuation(o, own, base, walls, false, cuts) : MISSING;
+        o.on.from = b - i;
+        let reason: string | undefined = MISSING;
+        if (typeof match === "string") reason = match;
+        else if (match) {
+          match.slot.sill = o.sill - off;
+          match.slot.head = Math.min(o.head - off, match.wall.height);
+          reason = cutWall(base, match.wall, match.slot, cuts);
+        }
+        if (reason !== undefined || typeof match !== "object") {
+          // Nothing of it is built (`from` with no `top`): its own wall ends under it, and no wall over could be opened.
+          refused(`in the storey of level ${base.level}: ${reason ?? MISSING}`, own.height, "not built");
+          continue;
+        }
+        host = match.wall;
+        o.on.top = off + host.height;
+      }
+      const upper = levels[b + 1];
+      const third = levels[b + 2];
+      const walls = storeys[b + 1]?.ir.walls;
+      const top = off + host.height;
       const rise = upper ? upper.elevation - lv.elevation : top;
       const head = o.head - rise;
-      if (head <= 0 && (!upper || o.head <= slabBottom(upper, lv) - lv.elevation)) continue;
+      if (head <= 0 && (!upper || o.head <= slabBottom(upper, base) - lv.elevation)) continue;
       const landing = stairs.get(o.on.stair)?.landings?.[o.on.landing - 1];
       let slab: string | undefined;
       const open = (): number | string => {
@@ -311,20 +357,7 @@ export function openLandingDoors(levels: Level[], storeys: readonly Storey[], le
       };
       const result = open();
       if (typeof result === "string") {
-        ledger.push({
-          kind: "door",
-          id: o.id,
-          field: `head_mm(L${lv.level})`,
-          value: {
-            drawn_low: "on a stair landing: its opening and leaf stop under the storey above",
-            sill_mm: o.sill / 1000,
-            head_mm: o.head / 1000,
-            wall_mm: top / 1000,
-            reason: result,
-          },
-          provenance: "derived",
-          rule: "landing-door-stops-at-storey-top",
-        });
+        refused(result, top);
         continue;
       }
       o.on.top = result;

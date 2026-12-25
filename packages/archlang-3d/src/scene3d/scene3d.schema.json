@@ -557,7 +557,8 @@
             "stair": { "$ref": "#/$defs/id" },
             "landing": { "type": "integer" },
             "top": { "$ref": "#/$defs/um" },
-            "slab": { "const": true }
+            "slab": { "const": true },
+            "from": { "type": "integer", "minimum": 1 }
           }
         },
         "doorKind": {
@@ -758,6 +759,20 @@
           "description": "The sides of the page the plan lets carry a balustrade, empty for none; absent when the plan does not say (every open side carries one).",
           "items": {
             "enum": ["top", "bottom", "left", "right"]
+          }
+        },
+        "climb": {
+          "type": "object",
+          "description": "How far a dir up stair that passes a storey climbs, as the core reads it: the number of the storey it arrives on and the height to that storey's floor. Absent: it climbs to the next storey.",
+          "required": ["to", "rise"],
+          "additionalProperties": false,
+          "properties": {
+            "to": {
+              "type": "integer"
+            },
+            "rise": {
+              "$ref": "#/$defs/um"
+            }
           }
         },
         "landings": {

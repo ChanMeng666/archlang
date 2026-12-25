@@ -455,7 +455,7 @@ describe("where a climb starts and ends beside a surface on the ground (card RM9
     const ground = { at: () => true, zAt: () => 7, parts } as unknown as StoreyGround;
     const storey = (...stairs: unknown[]) => ({ stairs }) as unknown as Level;
     const met = (lv: Level, below?: Level) =>
-      stairsOnGround(ground, lv, below, undefined).map((m) => [m.surface, m.stair, m.end, m.z]);
+      stairsOnGround(ground, below ? [below, lv] : [lv], below ? 1 : 0).map((m) => [m.surface, m.stair, m.end, m.z]);
     expect(met(storey(up))).toEqual([["low", "s", "foot", 7]]);
     expect(met(storey(), storey(up))).toEqual([["high", "s", "head", 7]]);
     // Written from both storeys it is one stair, and one that starts further down is not this storey's.

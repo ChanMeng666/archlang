@@ -521,6 +521,9 @@ export interface RDoor extends RBase {
    *  height, how far the wall's face may stand off the landing, and the height its host wall itself
    *  writes, if below the storey's. */
   _landing?: { stair: string; n?: number; span: Span; rise: number; slack: number; wall?: number };
+  /** Where the `on <stair>.landing` clause is written, kept once the door stands on its landing: a refusal that
+   *  waits for the whole building (`landingsOnClimb`) points at it. Internal, like `_file`. */
+  _landingSpan?: Span;
   /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */

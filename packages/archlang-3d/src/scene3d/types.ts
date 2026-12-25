@@ -134,8 +134,10 @@ export interface Opening {
   kind: "door" | "window" | "opening";
   doorKind?: DoorKind;
   /** The landing the door stands on. For a door continued in the next wall, top is the combined
-   * wall top above this floor. slab means the slab obstructs the landing or the far side of the door. */
-  on?: { stair: string; landing: number; top?: Um; slab?: true };
+   * wall top above this floor. slab means the slab obstructs the landing or the far side of the door.
+   * from: on a stair that climbs past storeys, how many storeys over its own the doorway starts in (its
+   * sill is at or over that storey's floor); the wall there carries the cut (`<id>#above`). Absent: its own. */
+  on?: { stair: string; landing: number; top?: Um; slab?: true; from?: number };
   /** The host wall's id. */
   host: string;
   /** The plan footprint the opening removes, from the core's `openingCut`. */
@@ -252,6 +254,12 @@ export interface Stair {
    * empty for `rail none`. Absent when the plan does not say: then every open side carries one.
    */
   rail?: Side[];
+  /**
+   * How far a `dir up` stair that passes a storey climbs, as the core reads it (`stairClimbs`, card RM9.576):
+   * the number of the storey it arrives on and the height to that storey's floor. Absent on every other stair,
+   * from a core without `stairClimbs`, and on a Scene3D written before it: such a stair climbs to the next storey.
+   */
+  climb?: { to: number; rise: Um };
 }
 
 /**

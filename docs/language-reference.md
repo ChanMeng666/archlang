@@ -2188,6 +2188,9 @@ window occupies the same spot or the preview cannot cut the run, the door stops 
 wall and the ledger gives the reason
 (`landing-door-stops-at-storey-top`). A section or elevation also reports doors drawn too low.
 If the slab of a third storey reaches the doorway, the leaf and frame stop at its underside.
+On a stair that climbs past storeys the landing can stand over the door's own storey: the doorway is
+then cut in the wall of the storey its sill stands in and of the one over that, by the same rules, and
+where no wall there can be opened the door is not built and the same ledger row says so.
 
 Leave a `void` over the whole landing. At an internal door, extend it at least 150 mm past the far
 face of the doorway so the visitor can step through. Where the slab still covers part of the landing

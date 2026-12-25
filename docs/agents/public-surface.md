@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
+Totals: 784 exports (258 values, 526 types), 487 flagged (75 values).
 
 ## `src/algebra/d4.ts`
 
@@ -932,6 +932,13 @@ Totals: 782 exports (257 values, 525 types), 486 flagged (75 values).
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
 | `LintOptions` | type | `playground` |
 | `LintRuleset` | type | `test` |
+
+## `src/lint/shaft-neighbours.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `StairClimb` | type | none |
+| `stairClimbs` | value | `packages/archlang-3d` |
 
 ## `src/lint/stair-step-facts.ts`
 
