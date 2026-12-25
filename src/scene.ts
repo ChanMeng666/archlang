@@ -486,7 +486,7 @@ export interface Scene {
    */
   walls?: readonly SceneWall[];
   /**
-   * Which runs of {@link nodes} are one door, window, catalogued fixture or dimension, so the DXF
+   * Which runs of {@link nodes} are one door, window, cased opening, catalogued fixture or dimension, so the DXF
    * can write them as a `BLOCK` and an `INSERT`, or a `DIMENSION`. **Export metadata, never drawn**,
    * and non-enumerable: it is not part of the Scene as data, so `JSON.stringify(scene)` does not
    * show it, and a copy of a Scene does not carry it and exports flat. `toScene` sets it as a lazy

@@ -300,6 +300,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `nudge.ts` | The one quiet hint: "Change a number and watch it redraw", the stage notice (main.ts `flash`) with an "Edit this plan" action that opens the source beside the drawing (card RM9.232; it pointed at Make your own before, whose first way in… | none |
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
 | `panel-motion.ts` | Appear / disappear for lazy 3D panels (Present, Inspect, Walk options / map). Enter: opacity + translate at --dur-base on --ease-out. Exit: --dur-base-out on --ease-in, then `hidden` (CSS `.is-closing`). Under reduced motion every… | none |
+| `pdf-export.ts` | Download PDF's door (backlog U.18): the vector PDF the CLI writes, drawn here in the browser. actions.ts reaches this module through one dynamic import on the first PDF download, so nothing in it is on a visit's path: pdfkit's browser… | none |
 | `plan3d.ts` | The 3D preview's one way from a plan's source to its Mesh3D (card X5), apart from the DOM so a Node test runs it exactly as the page does (`playground/test/glb-export.test.ts`): what the 3D preview shows and what Download GLB writes both… | none |
 | `present3d.ts` | On-demand presentation tools shared by orbit and walk. | none |
 | `press-core.ts` | The core functions the header actions run only when a button is pressed (card 3.18): Format, Finish, Repair furniture and the DXF and TXT downloads. actions.ts reaches them through one dynamic import of this door (`loadActionsCore`), so a… | none |
@@ -472,6 +473,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
+| `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-units.ts` | Where a length changes unit. In: {@link planLen} takes a millimetre length into a plan's unit, on the unit's lattice; {@link planTol} and {@link planTol2} take a rounding allowance, unrounded. Out: {@link mmOf} and {@link mm2Of} take a… | none |

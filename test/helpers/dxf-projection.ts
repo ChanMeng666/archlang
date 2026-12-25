@@ -75,15 +75,41 @@ export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_ba
   return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
 }
 
+/** A cased opening's block name (`src/elements/opening.ts`). */
+const isOpeningBlock = (p: { t: string; name?: string }): boolean => p.t === "block" && p.name!.startsWith("OPENING-");
+
+/**
+ * Card RM4.2 (J18) undone on `copy`, a copy of `scene`: its parts without the cased openings', so a
+ * writer puts each opening's nodes down flat, as it did. A Scene with no parts (a flat file) has
+ * nothing to undo. Returns how many it took off.
+ */
+export function withoutOpeningBlocks(scene: Scene, copy: Scene): number {
+  const parts = scene.parts;
+  if (!parts) return 0;
+  const kept = parts.filter((p) => !isOpeningBlock(p));
+  Object.defineProperty(copy, "parts", { value: kept, enumerable: false, configurable: true });
+  return parts.length - kept.length;
+}
+
 /**
  * `toDxf(scene)` as it was before card RM9.536: with the unpainted cover of each doorway drawn (four
  * LINEs on `A-DOOR`), no `$EXTMIN`/`$EXTMAX`, empty extents on the Model layout, and the opening view
  * 1000 mm high at the origin. The covers come back by giving them a stroke in the Scene, which the DXF
  * does not write; the header, the layout and the view are set back in the text. A file whose sheet note reserved a footer stated its extents already, so it
  * is not one this can undo.
+ *
+ * It is also the file of before card RM4.2 (J18), which made a cased opening a block: the opening's
+ * part is taken off the Scene first ({@link withoutOpeningBlocks}), so the file holds no `OPENING-*`
+ * BLOCK, BLOCK_RECORD or INSERT and every handle after them is the one it was. `keep.openingBlocks`
+ * leaves that one change in, for the test that shows the pins moved by it.
  */
-export function beforeCoversAndExtents(scene: Scene, toDxf: (scene: Scene) => string): string {
+export function beforeCoversAndExtents(
+  scene: Scene,
+  toDxf: (scene: Scene) => string,
+  keep: { openingBlocks?: boolean } = {},
+): string {
   const covered: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+  if (!keep.openingBlocks) withoutOpeningBlocks(scene, covered);
   covered.nodes = scene.nodes.map((n) =>
     (n.layer === "doors" || n.layer === "openings") && n.paint.stroke === undefined && n.paint.fill === "none"
       ? { ...n, paint: { ...n.paint, stroke: "cover" } }

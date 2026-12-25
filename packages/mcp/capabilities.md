@@ -61,7 +61,7 @@ Each `lint` warning code has one, declared by its rule; `explain` returns it as 
 - `dxf`: CLI, library (`toDxf()`) or playground download, no dependency
 - `txt`: no dependency
 - `json`: no dependency
-- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.
+- `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.
 - `png`: needs the optional `@resvg/resvg-js`
 
 `compile` returns `svg`, `txt`, `json`, `png` on the npm server (`png` only where its optional renderer is installed), and `svg`, `txt`, `json` on the hosted server.

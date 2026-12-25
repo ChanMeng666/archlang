@@ -85,7 +85,8 @@ const API: ArcOpeningsLawApi = {
 const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
-  ["ee51e3e5a0ef650e357ff768f856a4758e7b5efb0174b7de11e27df25ee3be6f", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ee51e3e5)
+  ["8e1fcdbabe4298471c065a69958bb1983ca4136ba041138b3250d936ac0cbfe8", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
@@ -98,7 +99,8 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
   // RM9.45: net stamps and updated note (was 3d5461ed); one DXF room-area note (was 3ed1c9ef).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
-  ["c8a7c4287154a2fc7a0d919bfba9959d65687da9218ff12cecddc08bb2997b4f", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c8a7c428)
+  ["eee91eb4aa57affc096fa59af0d4afcd512e343dbcf44cac2101e0b2665cf6c8", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;

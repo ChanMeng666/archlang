@@ -35,13 +35,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** Measured with `src/` at `e3e2265a4` (see the header): `[row, DXF digest, PDF digest]`. */
 const BASELINE: [string, string, string][] = [
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 75f3a57d)
   [
     "examples/accessible.arch",
     // RM9.536: no line across a doorway; extents and view (was a4129468) — DXF
-    "75f3a57da29fef19eba24ff841a05bb358c9252645170d7e5991d4917c65407b",
+    "649cc5e543ec3e298f7093b55d9c6d1dd4f01841b7fc5187e47b3f217945a5e5",
     // RM9.535: no box round a doorway (was cf7fb697) — PDF
     "68c231a1e2e5571fd87e47e0401560456d07c5577368b1e57dffa6c596d33dec",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was f39d16a7)
   [
     "examples/aquarium.arch",
     // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
@@ -57,64 +59,71 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was 6c55b829) — PDF
     "67dc5a021135bca90aa0b0068867c2285c9747256d3c5aeca8667150f0e2da0d",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 42cc0795)
   [
     "examples/bungalow.arch",
     // RM9.299: fridge redrawn (was 0bb34a44) — DXF
     // RM9.536: no line across a doorway; extents and view (was f79a98bc) — DXF
-    "42cc07950a4b0d3e034521921f4a38b393971e7ce642a2d918680b3dd6f45d0b",
+    "a4258db3f38eb7855853fdf422b4019bcc8b0bd9d13560160b6d4430296aeda0",
     // RM9.299: fridge redrawn (was 3ace0f04) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 4c668b99) — PDF
     "82e34066840ea95445dbd73062c3beeeb7dd629ef44d7ca4f9480eecf8224be6",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 6db17038)
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "6db17038627505d03d0f19c29bcf5b20449bdbbd43df80a9606ea4cdf414cbe8",
+    "711a467c59f292f84a23ff9fdb625c9ce7c030516d151d8896afb2800566d6f8",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
     "d0171c4a92f55fa314a82fc4088187b4fd3e6d69fd6cd46b237851d211e7015f",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
     "examples/clinic.arch",
     // RM9.536: no line across a doorway; extents and view (was bb0307e8) — DXF
-    "de258ee2b8dab9d9205520be48a9c813d4ea8870097ee46b92e1bb6932351687",
+    "59d01525322eeb34393a5150c34ce6652350bf968ec4b69b6a24949d7f668c11",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
     "cfd55eb8722117fece7f040a3e59eeaa3d3afb6346a3f44de743d6986c24e3ba",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 391bd7f8)
   [
     "examples/corner-cafe.arch",
     // RM9.299: fridge redrawn (was 27dd0fd3) — DXF
     // RM9.536: no line across a doorway; extents and view (was 8714677b) — DXF
-    "391bd7f80866fe6a5c9c71d70b7282d3d3e8f3a97e5f339e0f17b27eaca7004c",
+    "d6989ed47c426edbb1a8dc45b63ecf5912db155f113978457964661a81bc8b8e",
     // RM9.299: fridge redrawn (was 4d62c3ac) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 782d5e56) — PDF
     "5c74bf284479aa8d5df8c5ff2f682a784c4e25a8b7cc069e9a83fa65a4cb430f",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7cb88d18)
   [
     "examples/courtyard-family.arch",
     // RM9.299: fridge redrawn (was fd419127) — DXF
     // RM9.299: bunk_bed and crib redrawn (was e50ba601) — DXF
     // RM9.536: no line across a doorway; extents and view (was 23d176ce) — DXF
-    "7cb88d18b849765bb9656007a5749d73f5f1e38764032dc7e50a1256c44b57bf",
+    "1c8b7e1253081148925f93e1af2ca70c038c471a6ad080e49e9a73f0d2c16611",
     // RM9.299: fridge redrawn (was 6686358a) — PDF
     // RM9.299: bunk_bed and crib redrawn (was 1f6235e1) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
     "fe0ee96d1315df9c0813a0d4a7272c3bb4e4cf47d3e514b06122db387b2bc64d",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0f4e8d4f)
   [
     "examples/courtyard-house.arch",
     // RM9.299: fridge redrawn (was 7b3ad1aa) — DXF
     // RM9.536: no line across a doorway; extents and view (was d2b9ae69) — DXF
-    "0f4e8d4feefac8a77e3cc3efd87d7beba847e448516d1bd9db63ce3c08b7521c",
+    "95762716621bd2e9e9e6ed2c6127c1659ed2ae010ebccdd3da633dacfad67773",
     // RM9.299: fridge redrawn (was ca7a1f2e) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 5a476288) — PDF
     "fd0bb52d1abd14128ac71e1fd301745d493f266a0e9db12011df8511603f61f6",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was acff856f)
   [
     "examples/furnished-flat.arch", // RM9.299: the bidet redrawn (was 9fcf88d7, 8eaec7df)
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 96af6ee5) — DXF
     // RM9.299: vanity redrawn (was 6fb73aab) — DXF
     // RM9.536: no line across a doorway; extents and view (was ccdebc3e) — DXF
-    "acff856f012f7297ba0528c87484b1fd407311a374347fd4f956735756aa738a",
+    "cc7391e7922e2e24317ffcaa752da64c05e59ccacecb6250ffdf6c1c36fbca5a",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 46e94ca2) — PDF
     // RM9.299: vanity redrawn (was 87317e81) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 65068111) — PDF
@@ -127,11 +136,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was c4e0ffab) — PDF
     "685f64dc55dbd40a307ac063de8f4346ea7147a931821924c32f3097e4788271",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 2e40bb92)
   [
     "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
     // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
-    "2e40bb92d9d9e479fde0abb62bd33effe54c808866fdd240fce5d1b5697dc62f",
+    "2baf785d5ed2bd6c384b34d512a639f33cf3b377923b2bb9e67cae737ecfbf45",
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
     "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
@@ -145,13 +155,15 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was 9cc264ef) — PDF
     "300d7cdf33056c15216588031272d48637b4d2dfe30959c8ce145742b317a320", // RM9.438: example source edited (was b5455276)
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8cb4971d)
   [
     "examples/hexagon-pavilion.arch",
     // RM9.536: no line across a doorway; extents and view (was 62e33d1d) — DXF
-    "8cb4971d36317ed7ebcd5a8b92ff57fa618f793ba7fdb72144ba38f419bdc7d4", // RM9.367: remove duplicate φ6000 (was 114a888c)
+    "2c06b5cf56dcfcede12e3daf9424b079cd3b7863ad94217ce417ecc7a07a5122", // RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
     "c93804d64fffbd6b17883a447555f26cff9d6675b6a53a7def2edb00caebe441", // RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
     "examples/hillside-villa.arch",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
@@ -169,10 +181,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was 429f10b7) — PDF
     "15372cf4b530b15369ad191797559963b49ef1c4c787de4286804ff680f187c8",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 130c8716)
   [
     "examples/knob-flat.arch",
     // RM9.536: no line across a doorway; extents and view (was 6e320719) — DXF
-    "130c8716a6cec205387aa8028419bc6f4033acd640f1c05a8ecc1791b644ba88",
+    "3bc5c9cdbd0f1976493401a2b6caea46cdf15ab836746a38e4be63c9f684151e",
     // RM9.535: no box round a doorway (was f2e23293) — PDF
     "5fdee4246ca2837655d44750ef70f9d9a81dcaca1f44562720a843a41a499622",
   ],
@@ -185,11 +198,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was 283753f6) — PDF
     "af9b42e6b098e79917cc6fc98af5df8ae770d4d0561970cddfb1c1b864dc54a0",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1b97494c)
   [
     "examples/library.arch",
     // RM9.299: fridge redrawn (was e80db5cf) — DXF
     // RM9.536: no line across a doorway; extents and view (was 85ab7bee) — DXF
-    "1b97494c567f63ad063dd5c017c241e3ee5fabcc0b7abea8ddecdadcb64ff370", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
+    "87ef0458e5c60246a5ba9602d101c5b85d1bcb51543fb0eda74ff1045daf49b5", // RM9.367: remove duplicate R8000 and φ16000 (was 90a868c8)
     // RM9.299: fridge redrawn (was 3e3cf9ab) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was b420e738) — PDF
     "d9b01361181b752ba1e0a31642e8345547b53995d275012084600bf12cbb827f", // RM9.367: remove duplicate R8000 and φ16000 (was 3448b3c5)
@@ -201,24 +215,27 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 86d35b75) — PDF
     "84f8f9e30fb9a7783ce587295951cb17d3bd8a07fb52c38962417c78abb58ad4", // RM9.424: the corner of two walls is mitred (was 52b38313)
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 25c88a53)
   [
     "examples/museum-wing.arch",
     // RM9.536: no line across a doorway; extents and view (was dc855079) — DXF
-    "25c88a533f1d0ff3f8804576cdce357a775ff10622df948dcd62df9245092bdc",
+    "ee6babc7ddbd3e250a4389ee11adf3e6ec332af9a2bbab9c5b449a7cfe9ac494",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was c6f479fe) — PDF
     "eee55566be8f997eafbf98efd7b1357bab2062943f9b613778163595ef9e2b2d",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 1d60cb2c)
   [
     "examples/museum-wings.arch",
     // RM9.536: no line across a doorway; extents and view (was 1d234ef9) — DXF
-    "1d60cb2ce0f741f7d506d0ba8c0c8de435df19644e9bb3f2b6cf7822ffceba41",
+    "a319a0cc02b18ac6af77e0d7af46a37182f658e57247848b36f2d65ab8984f0b",
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 1fabfde5) — PDF
     "5c193b797f524afcc8aec6aad422d5f77dfbcbb3a32929ad75e4c69243c0cbc3",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0406c541)
   [
     "examples/museum.arch",
     // RM9.536: no line across a doorway; extents and view (was cd1321f0) — DXF
-    "0406c541ea901104e15c6fa64682815e9c2ec24d516c5c7ce75909e176120707",
+    "5360b7f0db17793453d873898f54b537afc9d761eaf996908ff62ba43aff71cb",
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 81bbf59d) — PDF
     "d3a71c6435f8f41b30cffa52bd09fe5682cbf90a6499be41c735586dd38b2cc7",
   ],
@@ -236,29 +253,32 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f4b17844) — PDF
     "049e1f7b8185fe056804512c2747d1a0b8c1502a6879cda9f467b7d7e6ad793a",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was e7585a42)
   [
     "examples/practice-office.arch",
     // RM9.299: fridge redrawn (was 8ebd88a1) — DXF
     // RM9.536: no line across a doorway; extents and view (was d3314251) — DXF
-    "e7585a423288cd71a211e09eb86a9d674498321593c5d31ee790c7ad048261dd",
+    "2ce07ace391c440f55e5108f9ebb3eac4b964446ba82aec901ade6962026509a",
     // RM9.299: fridge redrawn (was 5ef5c481) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 32de14c9) — PDF
     "600d939d138d176b079c85dad2d4e9ae4ee437c6bafa19a92c1e5e081506eac8",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 96c5fe07)
   [
     "examples/relational.arch",
     // RM9.299: fridge redrawn (was 913b5883) — DXF
     // RM9.536: no line across a doorway; extents and view (was bd380d0b) — DXF
-    "96c5fe07e5c223537a02db62b38502356a52506b3b01d2d50968d444e31acf3d",
+    "78167349106b22d1799901ed3ba966ca506cb3c4b338f9bf3a146e90e3e651a8",
     // RM9.299: fridge redrawn (was 88b62702) — PDF
     // RM9.535: no box round a doorway (was 9644b507) — PDF
     "8bc91ea8ba2ad8a9220ac9f7c8eb9551badbbaa233f602440c7f47b770589140",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 744f06ea)
   [
     "examples/remodel.arch",
     // RM9.299: fridge redrawn (was cf7d1b1c) — DXF
     // RM9.536: no line across a doorway; extents and view (was 9bc9c03d) — DXF
-    "744f06eaeca48c92cba212180555812a3e284ace8dcdf496cbf9ebdfc407e68b",
+    "a30439574bcdf6c4a2b52deef058e921ad5addd5fbc03246fa62fa2aeadaac79",
     // RM9.299: fridge redrawn (was aedd1418) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was e8cf7d1f) — PDF
     "3e0798cca5758b657a753f6e1de0d22a40551b754ca9d02846d24a4bea522ba4",
@@ -270,20 +290,22 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
     "024cc64aa2024f82592a41a03676ef67818cd161d7a20b996e1e53b16bb6a7a2",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
     "examples/studio.arch",
     // RM9.299: fridge redrawn (was f86d0c3f) — DXF
     // RM9.536: no line across a doorway; extents and view (was d65e6bc4) — DXF
-    "7286de060eb49b33753ef7def16780fcd7f971240a93330903897d678a4645ef",
+    "310d5ad9b34df824c87ea0732ccdb1c0c67d3116a7389daa1eed79bf5d97d608",
     // RM9.299: fridge redrawn (was 6e0b05ab) — PDF
     // RM9.535: no box round a doorway (was 3e022c8f) — PDF
     "3f26df456c148f07eb5ba1727e258c4e738b8e00c27a5b239f729799cb7f9c19",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ab129f58)
   [
     "examples/terrace-row.arch",
     // RM9.299: fridge redrawn (was ae74fd13) — DXF
     // RM9.536: no line across a doorway; extents and view (was 1beaa037) — DXF
-    "ab129f586a529fccc075ddeb2060216786346a78b87cfd99c630b16012ce8c77",
+    "e8e14a388f39941db119e6b7e57c3027be32e6a25a0fa6cf256680751a1fa88c",
     // RM9.299: fridge redrawn (was 379e78b4) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 6f830389) — PDF
     "298889d8a97606bf289b195d8c22f33a4ee56faae59e684933f73cf05b2b5a77",
@@ -304,19 +326,21 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway (was 2283bfb1) — PDF
     "d864f1a8c1a00ca2609bce6161adae05e2da390828352209c1aba8d468689e1c", // RM9.438: example source edited (was b963ba23)
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was b4a13fa5)
   [
     "examples/townhouse.arch",
     // RM9.299: fridge redrawn (was 7461e840) — DXF
     // RM9.536: no line across a doorway; extents and view (was d4179a71) — DXF
-    "b4a13fa5d400c2a7eb3000a203cf92302e10a372ab43876268ea788f7b7e0a88",
+    "8775f6cd87d9c6239cf4696a43f674d276bac9e6555f2d408499e233e1b8428f",
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
     "fb67d6960935bb60ab621aff2b936685bd0f4eface3bb1b024ae707b7047761d",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0d50b0b1)
   [
     "examples/transit-hall.arch",
     // RM9.536: no line across a doorway; extents and view (was f9348ac0) — DXF
-    "0d50b0b1b8005dbb913382875b3fa772737619d4cbdeacac8e22a5ad8fc25c45",
+    "609c78c1200551f320216441ddf0df328ba8498248a29220f699858c2551534e",
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 772616a7) — PDF
     "8dc72a9a30c255bd52873869df68303a1aeef7a7b7ca2ef19723e2e59653aacc",
   ],
@@ -327,11 +351,12 @@ const BASELINE: [string, string, string][] = [
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 80ce9315) — PDF
     "d72f4e7e3d35d6b5ba6b277406f5484ae01586771cbc0ea66ddf0c6414dac419",
   ],
+  // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 8f59ae9a)
   [
     "examples/two-bed.arch",
     // RM9.299: fridge redrawn (was e5aa6504) — DXF
     // RM9.536: no line across a doorway; extents and view (was 22963798) — DXF
-    "8f59ae9a03bfba4047f4873d9a8328d05361c91e0b9579474e22a649c5b530f7",
+    "497112cb3cd469ec2ec9919b8ea813e505cec4c0f945052c715ba66675d90b57",
     // RM9.299: fridge redrawn (was 4f98c16b) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was ac48f795) — PDF
     "d7dbe460b4f2c7ef360f61c774adedb36f2c19ad42e1de31d3b9edb971281a72",

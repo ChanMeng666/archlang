@@ -55,7 +55,7 @@
  * nodes are re-filed (never redrawn) through {@link classifyWallSet} — see
  * {@link wallRefiling}.
  *
- * Doors, windows, catalogued fixtures and dimensions go through {@link Scene.parts}: the nodes an
+ * Doors, windows, cased openings, catalogued fixtures and dimensions go through {@link Scene.parts}: the nodes an
  * element drew become a `BLOCK` with one `INSERT`, or a `DIMENSION` with its own anonymous block.
  * The entities are the ones a flat file holds, written in the block's frame; nothing is redrawn. A
  * block holds no block and no `INSERT` is an array, so the file stays linear in what the drawing
