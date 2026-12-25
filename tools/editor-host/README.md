@@ -502,3 +502,68 @@ Not covered:
 - A set placed inside an `if`, a `for` or another component cannot be granted alone
   (`outside-statement`). One inside a `zone` can.
 - Pieces made by a `for` cannot have ids of their own, so a change to them may stay `unknown`.
+
+## When a shared door type changes
+
+A practice keeps its door types in one library file. Somebody changes one, and every plan that
+places it may read differently. From the repository root, after `npm run build`, run
+
+```sh
+node tools/editor-host/dependency.mjs
+```
+
+The flat is made up and held in memory: two bedroom doors placed from `room_door(w)`, a store door
+from `store_door()`, and a file nobody imports. The events are a list in the file. Nothing listens
+for them, waits, or reports anywhere, and nothing is written.
+
+The first event gives the room door a heavier frame, so its leaf is 100 mm narrower than ordered.
+`openRounds(original, { tool, allow, protect, choose }).handle(event)` answers:
+
+| Event | Answer |
+|---|---|
+| The room door's own text changed | `round`: `door_a` and `door_b` changed, `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
+| The same event again, under any id | `no-task` (`already-applied`), with the draft the first round chose |
+| The same step from the same files after the change was undone | `no-task` (`already-handled`): nothing is chosen twice, so a change that keeps flipping ends |
+| A comment in the library; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same |
+| The library now imports the plan, or a type places itself | `stopped`, on the compiler's own `E_IMPORT_CYCLE` or `E_RECURSION`. The host keeps the last library that resolved |
+| The doors that changed cannot be named for certain | `full-check`: every placed door is to be gone over, and none is called untouched |
+| The comparison did not finish | `unknown` (`not-compared`) |
+| Another tool version, a text that does not match its digest, a field it does not know, the plan's own file | `refused` |
+
+**Naming the doors.** The host resolves the plan before and after (`resolved()` and
+`differences()` of `shared-set.mjs`, every storey) and takes each changed row to the innermost
+placed component it stands in. The round names its doors only when every changed row stands in a
+component whose own text changed, under the name the plan imports it by. Otherwise it is a
+`full-check`, and so it is when the event was written against another text than the host holds
+(`base-differs`), when the library reads other files than before (`imports-differ`), or when
+`impact()` could not say which automatic id became which. A `let` at the top of the library that
+two types read is such a case: no type's text changed, and two doors did.
+
+The compiler compiles a plan whole, so a round saves no compile time. What is local is which doors
+get a task, and what a repair may change.
+
+**Two repairs, each on its own copy.** `repair(round, copy, edits, other)` tries one edit on one of
+the working copies the host allowed in `allow`, through `openGrant()` of `shared-set.mjs`, on the
+plan as the event left it. A copy the host did not allow is refused before anything is computed.
+
+- `local`: order bedroom A's door 100 mm wider in the plan. Only `door_a` changes: `next-draft`.
+- `shared`: make every frame lighter in the library. It mends the walk too, and widens bedroom
+  B's door, which the host protects: `refused` (`lock-changed`), with the local repair as the
+  alternative.
+
+A repair that passes but leaves the round's new finding standing is a trial (`not-mended`). The
+first that mends it is the round's draft and no later one is (`already-chosen`). A round where
+nothing broke takes no repair (`nothing-to-mend`), and a `full-check` takes none either
+(`doors-not-named`). Choosing writes nothing: the host's copy follows the library and never the draft.
+
+Not covered:
+
+- Findings are filed where `impact()` files them. The narrow walk stands at the room, so the round
+  lists it as new "at something that did not change" and does not say which door caused it.
+- A file imported whole (`import "wing.arch" as wing`) has no component text to compare, so a change
+  to it is a `full-check`.
+- A door placed from a component is not checked against the furniture of the plan around it by
+  `W_SWING_OBSTRUCTED`, so this example cannot show a leaf that newly meets a wardrobe.
+
+`test/tools-editor-host-dependency.test.ts` sets every round against the whole plan worked out
+again from `describe()` and `lint()`, on two storeys and with a mirrored door as well.
