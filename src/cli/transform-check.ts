@@ -618,7 +618,7 @@ export function compareScaled(
               `${who} would have ${what} at ${axisName(axis)} = ${mm(d)} mm, ${mm(off)} mm from ${mm(c * k)} mm (the old ${mm(c)} mm × ${k}); at most ${mm(allowed)} mm is allowed`,
               off,
             );
-          worst = Math.max(worst, off);
+          if (allowed <= offGridTolerance + SAME) worst = Math.max(worst, off);
           if (!aligned) return;
           const key = Math.round(c / SAME);
           const met = lines[axis].get(key);
@@ -639,7 +639,7 @@ export function compareScaled(
               `${who} would have ${what} ${mm(d)} mm, ${mm(off)} mm from ${mm(c * k)} mm (the old ${mm(c)} mm × ${k}); at most ${mm(allowed)} mm is allowed`,
               off,
             );
-          worst = Math.max(worst, off);
+          if (allowed <= offGridTolerance + SAME) worst = Math.max(worst, off);
         };
         const stays = (c: unknown, d: unknown, what: string): void => {
           if (c === d) return;
@@ -961,8 +961,9 @@ export function compareScaled(
             const [pn, qn] = [wallNow.points[seg.i]!, wallNow.points[(seg.i + 1) % wallNow.points.length]!];
             const run = Math.hypot(q.x - p.x, q.y - p.y) || 1;
             const runNow = Math.hypot(qn.x - pn.x, qn.y - pn.y) || 1;
-            const along = ((mid.x - p.x) * (q.x - p.x) + (mid.y - p.y) * (q.y - p.y)) / run;
-            const alongNow = ((midNow.x - pn.x) * (qn.x - pn.x) + (midNow.y - pn.y) * (qn.y - pn.y)) / runNow;
+            // Where its middle is along the wall's direction, measured from the plan's origin, not the wall's start.
+            const along = (mid.x * (q.x - p.x) + mid.y * (q.y - p.y)) / run;
+            const alongNow = (midNow.x * (qn.x - pn.x) + midNow.y * (qn.y - pn.y)) / runNow;
             const off = Math.abs(((mid.x - p.x) * (q.y - p.y) - (mid.y - p.y) * (q.x - p.x)) / run);
             const offNow = Math.abs(((midNow.x - pn.x) * (qn.y - pn.y) - (midNow.y - pn.y) * (qn.x - pn.x)) / runNow);
             const offset = el._authored?.mode === "against" ? el._authored.offset : undefined;

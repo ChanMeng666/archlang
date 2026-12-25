@@ -53,6 +53,73 @@ const worstEdge = (before: string, after: string, k: number): number => {
   return worst;
 };
 
+/**
+ * A comparison of its own, with none of the command's numbers: where each opening's middle, each piece
+ * of furniture, each wall's points, each axis and each dimension's ends are, on every storey, against the
+ * old ones times `k`. Returns what is out of place.
+ */
+type Loose = any;
+const outOfPlace = (before: string, after: string, k: number): string[] => {
+  const storeys = (source: string): Loose[] => {
+    const r = resolvePlan(source);
+    return r.levels.length > 0 ? r.levels.map((l) => l.ir) : [r.ir];
+  };
+  const [was, now] = [storeys(before), storeys(after)];
+  const bad: string[] = [];
+  was.forEach((ir, n) => {
+    const grid: number = ir.grid;
+    const half = grid > 0 ? grid / 2 : 0.5;
+    let thickest = 0;
+    for (const w of ir.walls) thickest = Math.max(thickest, w.thickness);
+    /** A statement that writes a number off the grid had its place moved onto it by the compiler. */
+    const allowed = (el: Loose): number => {
+      const text = el.span ? before.slice(el.span.start, el.span.end) : "";
+      const off = grid > 0 && [...text.matchAll(/\d+(\.\d+)?/g)].some((m) => Number(m[0]) % grid !== 0);
+      return off ? half * (1 + k) : half;
+    };
+    const check = (who: string, a: number, b: number, tol: number): void => {
+      if (Math.abs(b - a * k) > tol + 1e-6) bad.push(`${who}: ${b} is not ${a} × ${k} within ${tol}`);
+    };
+    const lists: Array<[Loose[], Loose[]]> = [
+      [ir.elements, now[n].elements],
+      [ir.walls, now[n].walls],
+    ];
+    for (const [a, b] of lists)
+      a.forEach((el: Loose, i: number) => {
+        const to = b[i];
+        const who = `${el.kind} ${el.id}`;
+        if (el.kind === "door" || el.kind === "window" || el.kind === "opening") {
+          if (el._corner) return;
+          check(`${who} middle x`, el.at.x, to.at.x, allowed(el));
+          check(`${who} middle y`, el.at.y, to.at.y, allowed(el));
+        } else if (el.kind === "furniture" && el._placement === "absolute") {
+          check(`${who} x`, el.at.x, to.at.x, allowed(el));
+          check(`${who} y`, el.at.y, to.at.y, allowed(el));
+        } else if (el.kind === "furniture" && el._placement === "against-wall") {
+          // Along its wall its middle scales; across it, it keeps its distance: one of the two must scale.
+          const [cx, cy] = [el.at.x + el.size.w / 2, el.at.y + el.size.h / 2];
+          const [dx, dy] = [to.at.x + to.size.w / 2 - cx * k, to.at.y + to.size.h / 2 - cy * k];
+          if (Math.min(Math.abs(dx), Math.abs(dy)) > allowed(el) + 1e-6) bad.push(`${who}: middle off by ${dx}, ${dy}`);
+        } else if (el.kind === "wall") {
+          el.points.forEach((p: Loose, j: number) => {
+            check(`${who} point ${j} x`, p.x, to.points[j].x, half);
+            check(`${who} point ${j} y`, p.y, to.points[j].y, half);
+          });
+        } else if (el.kind === "dim") {
+          const tol = half + (Math.abs(1 - k) * thickest) / 2;
+          for (const end of ["from", "to"]) {
+            check(`${who} ${end} x`, el[end].x, to[end].x, tol);
+            check(`${who} ${end} y`, el[end].y, to[end].y, tol);
+          }
+        }
+      });
+    (ir.axes ?? []).forEach((axis: Loose, i: number) => {
+      check(`axis ${axis.label}`, axis.pos, now[n].axes[i].pos, half);
+    });
+  });
+  return bad;
+};
+
 describe("arch transform --scale: a count is never taken for a length", () => {
   it("refuses a bare number times a name when nothing says which is the length", async () => {
     const { status, out } = await run(
@@ -259,10 +326,10 @@ describe("arch transform --scale: stairs and the openings over them", () => {
   });
 
   it("leaves the void over a stair at the stair's size", async () => {
-    const { status, out } = await run(readFileSync(join(examples, "two-storey.arch"), "utf8"), "--scale", "0.9");
+    const { status, out } = await run(readFileSync(join(examples, "two-storey.arch"), "utf8"), "--scale", "2");
     expect([status, out.reason]).toEqual([0, undefined]);
-    expect(out.source).toContain("stair id=stair at (100,900) size 900x3250 dir down");
-    expect(out.source).toContain("void id=gallery at (100,900) size 900x3250");
+    expect(out.source).toContain("stair id=stair at (200,2000) size 900x3250 dir down");
+    expect(out.source).toContain("void id=gallery at (200,2000) size 900x3250");
   });
 
   it("refuses a void over a stair that is not the stair's size, by name", async () => {
@@ -342,7 +409,7 @@ describe("arch transform --scale: what the second review found written wrongly",
   it("refuses furniture against a wall whose rounded stride carries it off its place", async () => {
     const { status, out } = await run(
       plan(
-        `${hall}\n  for i in 0..5 {\n    furniture desk size 1200x600 against wall s offset i * 1500 + 1000\n  }`,
+        `${hall}\n  for i in 0..5 {\n    furniture desk against wall s offset i * 1500 + 1000 size 1200x600 in a\n  }`,
         "  grid 100\n",
       ),
       "--scale",
@@ -424,12 +491,12 @@ describe("arch transform --scale: what the second review found written wrongly",
     const body = "  let M = 1500\n  room id=a at (0,0) size 6000x4000\n";
     for (const [what, line] of [
       ["axis", "  axes { x at 0, M, M * 2, M * 3, M * 4 }"],
-      ["dim", "  dim (0,0)->(M * 4,0)"],
+      ["dim", "  room id=b at (0,5000) size M x 3000\n  dim (0,0)->(M * 4,0)"],
     ] as const) {
       const { status, out } = await run(plan(body + line, "  grid 100\n"), "--scale", "0.9");
       expect([what, status, out.reason, out.wrote]).toEqual([what, 2, "not-uniform", false]);
       expect(out.error).toContain(what);
-      expect(out.error).toMatch(/200 mm from 5400 mm/);
+      expect(out.error).toMatch(what === "axis" ? /100 mm from 2700 mm/ : /200 mm from 5400 mm/);
     }
   });
 
@@ -438,8 +505,8 @@ describe("arch transform --scale: what the second review found written wrongly",
     const { status, out } = await run(source, "--scale", "2");
     expect([status, out.reason]).toEqual([0, undefined]);
     expect(out.source).toContain("circle at (6000,6000) radius 4000");
-    // 2000 × 0.9 = 1800 → 1800; 3000 × 0.9 = 2700: on a 500 mm grid the radius lands 200 mm short of 1800.
-    const coarse = await run(plan("  room id=a circle at (3000,3000) radius 2000", "  grid 500\n"), "--scale", "0.8");
+    // On a 500 mm grid the centre lands on 2500 and the radius on 2000: its near side is 400 mm from 900.
+    const coarse = await run(plan("  room id=a circle at (3000,3000) radius 2000", "  grid 500\n"), "--scale", "0.9");
     expect([coarse.status, coarse.out.reason]).toEqual([2, "not-uniform"]);
   });
 
@@ -547,25 +614,40 @@ describe("arch transform --scale over the examples, through the whole command", 
         expect([f, resolvePlan(out.source).diagnostics.filter((d) => d.severity === "error")]).toEqual([f, []]);
         const tolerance = out.geometry.tolerance_mm;
         expect([f, worstEdge(source, out.source, Number(k)) <= tolerance + 1e-6]).toEqual([f, true]);
-        expect([f, out.geometry.max_error_mm <= out.geometry.placed_tolerance_mm]).toEqual([f, true]);
+        expect([f, outOfPlace(source, out.source, Number(k))]).toEqual([f, []]);
+        expect([f, out.geometry.max_error_mm <= out.geometry.off_grid_tolerance_mm]).toEqual([f, true]);
         expect(readFileSync(path, "utf8")).toBe(source);
       }
       expect({ accepted, refused }).toEqual(EXPECTED[k]);
     });
 });
 
-/** What the examples do at each factor: how many scale, and why each of the others is refused. */
+/**
+ * What the examples do at each factor: how many scale, and why each of the others is refused.
+ * `not-uniform` at 0.9 is a rounded number (a stride, a `let`, an offset along a wall) that carries
+ * something more than half the grid from its place; `compile-error` is a door or a stair of a size that
+ * stays no longer fitting; `fixed-changed` is a text that prints a length, or an arc whose angles moved.
+ */
 const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, string> }> = {
   "0.9": {
-    accepted: 25,
+    accepted: 14,
     refused: {
-      // A component's or a loop's rounded stride lands a wall or a chair off the grid's half.
+      "classroom-block.arch": "not-uniform",
       "clinic.arch": "not-uniform",
       "corner-cafe.arch": "not-uniform",
-      "library.arch": "not-uniform",
+      "courtyard-house.arch": "not-uniform",
+      "furnished-flat.arch": "not-uniform",
+      "garden-house.arch": "not-uniform",
+      "hexagon-pavilion.arch": "not-uniform",
+      "hillside-villa.arch": "not-uniform",
+      "museum.arch": "not-uniform",
       "practice-office.arch": "not-uniform",
       "terrace-row.arch": "not-uniform",
-      // A door of a width that stays ends too near a corner of a wall that shrank.
+      "townhouse.arch": "not-uniform",
+      "transit-hall.arch": "not-uniform",
+      "two-storey.arch": "not-uniform",
+      "library.arch": "fixed-changed",
+      "parametric.arch": "fixed-changed",
       "courtyard-family.arch": "compile-error",
       "relational.arch": "compile-error",
       "remodel.arch": "compile-error",
@@ -578,8 +660,14 @@ const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, 
     },
   },
   "2": {
-    accepted: 32,
+    accepted: 28,
     refused: {
+      // Furniture of a component, placed by an edge or an anchor the comparison cannot read back.
+      "hillside-villa.arch": "not-uniform",
+      "relational.arch": "not-uniform",
+      "terrace-row.arch": "not-uniform",
+      // A dimension's text prints an area.
+      "parametric.arch": "fixed-changed",
       "courtyard-family.arch": "compile-error",
       "courtyard-house.arch": "compile-error",
       "materials.arch": "compile-error",
