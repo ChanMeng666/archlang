@@ -193,9 +193,6 @@ export const BASELINE: [string, string][] = [
  * datum layer has no business moving a drawing, so if this pair ever disagrees — the
  * whole-surface digest moving while this one holds — the change is in the SVG and this
  * file's own claim is what is wrong.
- *
- * The four values shared with `roof-void-byte-identity.test.ts` are the cross-check
- * described in the header.
  */
 export const SEMANTIC_BASELINE: [string, string][] = [
   ["accessible", "337d9fc2cd8075fb8c3cacb6511df291e35c5419528e9070e5348a0bc56d6d45"],

@@ -11,8 +11,9 @@
  * They were measured on `5298b99`, the last commit before the ground forms,
  * **before the first `src/` edit of this branch**, by running the existing
  * `test/roof-void-byte-identity.test.ts` and confirming its four digests green. That
- * suite's `BASELINE` covers the same four examples with the same `digest()` body, so the
- * numbers below are that measurement, carried across rather than re-derived.
+ * suite's `BASELINE` covers the same four examples with the same `digest()` body, and both
+ * suites read one row per example (`test/corpus-digests/ground-storey.ts`), so neither
+ * checks the other.
  *
  * Carrying them is deliberate and is the cheapest correct thing available: taking a
  * "fresh" baseline from a tree that already contains the change would prove determinism,

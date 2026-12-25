@@ -24,20 +24,54 @@ const READERS = readdirSync(join(REPO_ROOT, "test"), { recursive: true, encoding
 const ROW = /^\["([0-9a-f]{64})", ("[^"]+")\],$/;
 interface Row {
   file: string;
+  /** The table's exported name: `stair.ts` holds three. */
+  table: string;
   digest: string;
   /** The row's name in its quotes, as a reader writes it. */
   quoted: string;
 }
-const ROWS: Row[] = TABLE_FILES.flatMap((file) =>
-  read(file)
-    // A long name puts the two values on lines of their own: read such a row as one line.
-    .replace(/\[\n\s+("[0-9a-f]{64}"),\n\s+("[^"]+"),\n\s+\],/g, "[$1, $2],")
-    .split("\n")
-    .flatMap((line) => {
-      const m = ROW.exec(line.trim());
-      return m ? [{ file, digest: m[1]!, quoted: m[2]! }] : [];
-    }),
-);
+const ROWS: Row[] = TABLE_FILES.flatMap((file) => {
+  let table = "";
+  return (
+    read(file)
+      // A long name puts the two values on lines of their own: read such a row as one line.
+      .replace(/\[\n\s+("[0-9a-f]{64}"),\n\s+("[^"]+"),\n\s+\],/g, "[$1, $2],")
+      .split("\n")
+      .flatMap((line) => {
+        table = /^export const (\w+) = digestTable\(/.exec(line)?.[1] ?? table;
+        const m = ROW.exec(line.trim());
+        return m ? [{ file, table, digest: m[1]!, quoted: m[2]! }] : [];
+      })
+  );
+});
+
+/**
+ * The rows a file reads, as `TABLE "name"`: `TABLE.of("name")` anywhere, and the bare names of a
+ * `TABLE.rows([…])` or `TABLE.digestFirst([…])` list, for a table it imports. A name in a tuple is the law's own.
+ */
+function rowsRead(text: string): Set<string> {
+  const out = new Set<string>();
+  const imports = [...text.matchAll(/^import \{([^}]*)\} from "[./]+\/corpus-digests\/[\w-]+\.js";/gm)];
+  for (const table of imports.flatMap((m) => m[1]!.split(",").map((s) => s.trim())).filter(Boolean)) {
+    for (const m of text.matchAll(new RegExp(`\\b${table}\\.of\\(\\s*("[^"\\n]+")`, "g"))) out.add(`${table} ${m[1]}`);
+    for (const list of text.matchAll(new RegExp(`\\b${table}\\.(?:rows|digestFirst)\\(`, "g"))) {
+      let depth = 0;
+      for (const m of text.slice(list.index + list[0].length).matchAll(/"[^"\n]*"|\/\/.*|[[\]]/g)) {
+        if (m[0] === "[") depth++;
+        else if (m[0] === "]") depth--;
+        else if (depth === 1 && m[0].startsWith('"')) out.add(`${table} ${m[0]}`);
+        if (depth === 0) break;
+      }
+    }
+  }
+  return out;
+}
+
+/** The rows fewer than two of `files` read, as `TABLE "name"`. */
+function lonely(files: readonly string[]): string[] {
+  const reads = files.map((f) => rowsRead(read(f)));
+  return ROWS.map((r) => `${r.table} ${r.quoted}`).filter((row) => reads.filter((r) => r.has(row)).length < 2);
+}
 
 const literals = (text: string): string[] => [...text.matchAll(/"([0-9a-f]{64})"/g)].map((m) => m[1]!);
 
@@ -72,14 +106,26 @@ describe("a digest several laws read is written once", () => {
     expect(again.sort(), "a digest a shared table holds, written out again: name its row instead").toEqual(OTHER_PLANS);
   });
 
-  it("every row is named by at least two test files", () => {
-    const readers = new Map<string, number>();
-    for (const text of READERS.map(read).filter((t) => t.includes("corpus-digests/"))) {
-      const quoted = new Set([...text.matchAll(/"[^"\n]+"/g)].map((m) => m[0]));
-      for (const q of quoted) readers.set(q, (readers.get(q) ?? 0) + 1);
-    }
-    const lonely = ROWS.filter((r) => (readers.get(r.quoted) ?? 0) < 2).map((r) => `${r.file}: ${r.quoted}`);
-    expect(lonely).toEqual([]);
+  it("every row is read, from its own table, by at least two test files", () => {
+    expect(lonely(READERS)).toEqual([]);
+  });
+
+  it("the count can fail: without one reader of a table its rows are lonely, though other files name the plans", () => {
+    const without = (...gone: string[]) => lonely(READERS.filter((f) => !gone.includes(f)));
+    const ground = ["laneway-house", "studio", "gallery-l", "aquarium"].map(
+      (n) => `GROUND_STOREY "examples/${n}.arch"`,
+    );
+    const [outdoor, roofVoid] = ["test/outdoor-byte-identity.test.ts", "test/roof-void-byte-identity.test.ts"] as const;
+    expect(without(outdoor).sort()).toEqual([...ground].sort());
+    expect(without(outdoor, roofVoid).sort()).toEqual([...ground].sort());
+  });
+
+  it("reads a row by its table, not by its name alone", () => {
+    const text =
+      'import { A, B } from "./corpus-digests/x.js";\nimport { C } from "./other.js";\n' +
+      'const X = A.rows([\n  "one[0]", // "no"\n  ["mine", A.of("two")],\n  ["own", "hex"],\n]);\n' +
+      'const Y = [B.of("three"), C.of("four"), "five"];\n';
+    expect([...rowsRead(text)].sort()).toEqual(['A "one[0]"', 'A "two"', 'B "three"']);
   });
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {

@@ -531,15 +531,15 @@ export const STAIR_WITHOUT_NOTES = digestTable("STAIR_WITHOUT_NOTES", [
  * The same, with `describe()` adding room areas row by row (`describeWithRowSums`), as before RM9.67.
  */
 export const STAIR_WITH_ROW_SUMS = digestTable("STAIR_WITH_ROW_SUMS", [
-  // RM9.67: overlapping rooms counted once in totals (was 5c4c306e)
+  // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it
   ["5c4c306eedf487223c5312a498a898c752023c994920234b90c60c9e7705fc22", "inline:overlap-no-grid"],
 
-  // RM9.67: overlapping rooms counted once in totals (was d351b7c1)
+  // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it
   ["d351b7c1dfda4e1507d1a093def7de5609c3ee1793b457d8b72d702ede7f1415", "inline:overlap-past-the-grid"],
 
-  // net room stamps and basis note (was 77ecc92e); RM9.67: overlapping rooms counted once in totals (was b4b8e8e2)
+  // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it; net room stamps and basis note (was 77ecc92e)
   ["b4b8e8e2644d9288d07f2803f5e3a000b4cd8fbf4d982adfe272ff062aba624a", "inline:sheet-macro"],
 
-  // net room stamps and basis note (was 4ee5b0cc); RM9.67: overlapping rooms counted once in totals (was a4746332)
+  // the value before RM9.67 (overlapping rooms counted once in totals): putting the row-by-row sums back must give it; net room stamps and basis note (was 4ee5b0cc)
   ["a4746332df60fddf09dd89445585407020c33cb484ff0e2398c6ee40c7c6f275", "inline:sheet-word-as-names"],
 ]);

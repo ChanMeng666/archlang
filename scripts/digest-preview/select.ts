@@ -100,12 +100,41 @@ export function pinsOf(tree: Tree, file: string): Set<string> {
   return pins;
 }
 
-/** A pin that moved, the lines that hold it (`file:line`) and how many moved rows read it. */
+/**
+ * A pin that moved, the lines that hold its value and how many moved rows read it. The lines are found by VALUE: two
+ * plans that draw the same hold it twice, and only the row's name says which of them moved.
+ */
 export interface PinLine {
   pinned: string;
   now: string;
-  at: string[];
+  /** Each literal: `file:line`, and its row's name when the literal stands in a table row or a named constant. */
+  at: { line: string; row: string }[];
   rows: number;
+}
+
+/**
+ * What a pin's literal is called: the constant or the key it is given to, else the first other string of the
+ * innermost `[…]` around it (a table row, whichever way round), else empty.
+ */
+function rowName(text: string, at: number): string {
+  const given = /([\w$]+)(?:\s*:[^=\n]*)?\s*=\s*["'`]?$|["']([^"'\n]+)["']\s*:\s*["'`]?$/.exec(
+    text.slice(Math.max(0, at - 300), at),
+  );
+  if (given) return given[1] ?? given[2] ?? "";
+  // Read from the last top-level statement before the pin, strings and comments whole: a bracket in a plan's
+  // name or in a note is no bracket.
+  let start = 0;
+  for (const m of text.matchAll(/^(?:export|const|let|function|describe|suite|it)\b/gm))
+    if (m.index < at) start = m.index;
+  const open: string[][] = [];
+  for (const m of text.slice(start).matchAll(/"((?:[^"\\\n]|\\.)*)"|\/\/.*|\/\*[\s\S]*?\*\/|[[\]]/g)) {
+    if (m[0] === "[") open.push([]);
+    else if (m[0] === "]") {
+      const strings = open.pop();
+      if (strings && start + m.index > at) return strings.find((s) => !/^[0-9a-f]{64}$/.test(s)) ?? "";
+    } else if (m[1] !== undefined) open.at(-1)?.push(m[1]);
+  }
+  return "";
 }
 
 /**
@@ -123,9 +152,9 @@ export function pinLines(tree: Tree, moved: readonly { file: string; pinned: str
   }
   return [...out.values()].map(({ files, ...l }) => {
     for (const f of [...files].sort()) {
-      (tree.text.get(f) as string).split("\n").forEach((line, i) => {
-        if (line.includes(l.pinned)) l.at.push(`${f}:${i + 1}`);
-      });
+      const text = tree.text.get(f) as string;
+      for (const m of text.matchAll(new RegExp(`\\b${l.pinned}\\b`, "g")))
+        l.at.push({ line: `${f}:${text.slice(0, m.index).split("\n").length}`, row: rowName(text, m.index) });
     }
     return l;
   });

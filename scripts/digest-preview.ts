@@ -317,9 +317,12 @@ if (JSON_OUT) {
     }
   }
   if (lines.length > 0) {
-    console.log(`\nThe ${lines.length} line(s) that hold them (file:line, now, rows that read it):`);
+    console.log("\nThe lines that hold them (file:line, row name, pinned, now, moved rows that read it):");
     for (const l of lines) {
-      console.log(`  ${l.at.join(", ")}\n    pinned ${l.pinned}\n    now    ${l.now}  (${l.rows} rows)`);
+      if (l.at.length > 1)
+        console.log(`  ${l.at.length} lines hold this value; the moved rows above say which of these names moved:`);
+      for (const a of l.at) console.log(`  ${a.line}${a.row ? ` ${a.row}` : ""}`);
+      console.log(`    pinned ${l.pinned}\n    now    ${l.now}  (${l.rows} rows)`);
     }
   }
   if (failed.length > 0) {

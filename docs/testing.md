@@ -166,9 +166,9 @@ old SVG back into the new payload and reproducing the old digest, then re-measur
 **One digest, one row.** A digest that several laws assert (the same digest function over the same plan)
 is one row of `test/corpus-digests/`: a file per digest function, a row per plan, its history in the
 comment above it. A law names its rows (`WHOLE.rows([…])`), so an agreed change edits the row and every
-law follows; `npm run digest:preview` lists the lines that hold the moved rows. A plan that `import`s and
-is compiled with no World has its own row (`… (no world)`). A pin only one law holds stays in that law,
-as does one whose payload differs. `test/corpus-digests.test.ts` fails when a law writes a shared digest
+law follows; `npm run digest:preview` lists the lines that hold the moved rows, each with its row's name.
+A plan that `import`s and is compiled with no World has its own row (`… (no world)`). A pin only one law
+holds stays in that law, as does one whose payload differs. `test/corpus-digests.test.ts` fails when a law writes a shared digest
 out again, and keeps the blank line between rows that lets two branches move different plans without a
 conflict.
 
@@ -198,8 +198,10 @@ table literal. Record the measured tree and the patch in the baseline's header.
   A test that needs a different set says why beside it. `test/no-duplicate-helpers.test.ts` fails a new local
   `worldFor`, `createHash("sha256")` or `readdirSync("examples")` unless it is on that file's allow-list.
 - **Where shared code lives.** Pure helpers under `test/helpers/`; data tables (plan sources, case lists, decided
-  rows) under `test/tables/`; neither is collected (only `*.test.ts` is). Byte-identity baselines stay beside the
-  tests that pin them (`test/*baseline*.ts`, risk tier high).
+  rows) under `test/tables/`; neither is collected (only `*.test.ts` is). A digest several byte-identity laws read
+  is a row of `test/corpus-digests/` (§ 3); a digest one law reads stays in that law or in the `test/*baseline*.ts`
+  beside it. `scripts/risk-tier.mjs` rates all of these medium (only a `*baseline*.json` is high), so a PR that
+  changes a value there says so itself.
 - **CLI: run it in-process** with `runArch(args, { input?, cwd? })` from `test/helpers/cli.ts`
   (`{ status, stdout, stderr }`, through `runCli` and a capturing `CliIo`): no child process, so it
   costs milliseconds and coverage sees the commands. `spawnArch` (same shape) is only for what a

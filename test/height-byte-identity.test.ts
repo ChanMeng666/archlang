@@ -69,11 +69,10 @@
  * with a scratch script whose payload separator differed by one character, and reported
  * four "failures" over artifacts that were in fact byte-identical.
  *
- * The measurement is cross-checked against a law that already existed: `studio`,
- * `gallery-l`, `laneway-house` and `aquarium`'s SEMANTIC digests are, character for
- * character, the four in `roof-void-byte-identity.test.ts`'s `SEMANTIC_BASELINE`. Two
- * independently-written callers of one shared body agreeing on four values is what says
- * the body is the sanctioned one.
+ * When it was taken, the measurement was checked against a law that already existed: the
+ * SEMANTIC digests of `studio`, `gallery-l`, `laneway-house` and `aquarium` equalled the four
+ * `roof-void-byte-identity.test.ts` then held itself. That law reads this table's rows now, so
+ * the comparison is history, not a check that still runs.
  */
 
 import { exampleNames } from "./helpers/corpus.js";

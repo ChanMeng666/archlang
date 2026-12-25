@@ -8,9 +8,9 @@
  * payload ({@link allStoreysDigestWithDiagnostics}: every storey's SVG, `describe()` and `lint()`,
  * plus `compile().diagnostics`), **measured against `src/` at `10c3de3dd`** (the main this branch
  * starts from), before any source change, by this suite's own digest body
- * (`test/helpers/byte-identity-digest.ts`) and rows ({@link siteDatumLawRows}). Cross-check that the
- * body is the sanctioned one: the row for `examples/accessible.arch` is character for character the
- * one `datum-ground-byte-identity.test.ts` carries.
+ * (`test/helpers/byte-identity-digest.ts`) and rows ({@link siteDatumLawRows}). When
+ * measured, the row for `examples/accessible.arch` equalled the one `datum-ground-byte-identity.test.ts`
+ * held. Both laws read one row now (`test/corpus-digests/whole.ts`), so that is history, not a check.
  *
  * The sweep was proved able to fail before it was trusted: with `describe()` planted to report a
  * `datum_absolute` of 0 on every plan (which opens the `heights` block), 109 of the 112 rows went red.
