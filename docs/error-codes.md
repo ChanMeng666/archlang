@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **130 warnings**
+**191 errors** · **132 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -258,6 +258,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
+| [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
@@ -313,6 +314,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
 | [`W_STAIR_UNMATCHED`](#w_stair_unmatched) | warning | A run of vertical circulation appears on only one storey. |
+| [`W_STOREY_TOO_LOW`](#w_storey_too_low) | warning | A storey's written height is too low for its clear height or for the slab above. |
 | [`W_SWING_OBSTRUCTED`](#w_swing_obstructed) | warning | A door swing is obstructed or lacks clearance. |
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
@@ -356,7 +358,7 @@ accDescr "x"   # fixed: at plan level, beside units
 
 **Cause.** An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000
@@ -751,7 +753,7 @@ door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is again
 
 **Cause.** `open <f>` is the fraction of its travel a sliding-family panel is DRAWN at — 0 is closed, 1 fully open — so a value outside `[0,1]` names a position the panel cannot reach. It is a drawing fact only: nothing measured (`lint`, `describe`, the intent channel) reads it, so a half-open door can never silence a clearance warning.
 
-**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you. Omit it entirely for the default 0.5.
+**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.
 
 ```arch static
 door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]
@@ -1184,7 +1186,7 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 **Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
+**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height
@@ -1951,7 +1953,7 @@ let x = k * 2   # fixed: stays finite
 
 **Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
 
-**Fix.** Lower the `head` to the wall's height (the fix does exactly that), or raise the wall with `wall … height`.
+**Fix.** Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -2766,7 +2768,7 @@ room id=b right-of a align bottom size 3000x3000   # fixed: a vertical edge for 
 
 **Cause.** An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000
@@ -3034,7 +3036,7 @@ room id=a at (0,0) size W x 3000   # archlang impact plan.arch --set D=4500: err
 
 **Cause.** A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two numbers is wrong is not something the compiler can know.
 
-**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix) restores the 900 mm default.
+**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix, unless the statement draws several openings from computed heights) restores the 900 mm default.
 
 ```arch static
 window id=w on wall1 at 50% width 1200 sill 2400 head 2100   # error: sill above head
@@ -4954,6 +4956,25 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 import "lib.arch" as lib   # warning when lib.arch only declares components
 ```
 
+## W_IMPORT_SECTION
+
+*warning* — A module imported whole has a section mark that is left out.
+
+**Cause.** `import "<file>" as <name>` makes a component of the module's drawable statements, and a `section` mark is not one of them: it cuts the whole building, so it belongs to the plan that is compiled and would otherwise be drawn once per copy. The message names the first mark the module writes and this plan does not. Only this plan's own imports are read.
+
+**Fix.** Write a `section` of the same name in this plan, at this plan's coordinates (the module can keep its own), or import a named component with `import "<file>": <name>`.
+
+```arch static
+import "wing.arch" as wing   # warning when wing.arch writes section A
+```
+
+**Fixed.**
+
+```arch static
+import "wing.arch" as wing
+section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
 ## W_KEEP_VIOLATED
 
 *warning* — A hard keep does not hold.
@@ -6118,13 +6139,33 @@ level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }
 level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on both levels
 ```
 
+## W_STOREY_TOO_LOW
+
+*warning* — A storey's written height is too low for its clear height or for the slab above.
+
+**Cause.** A storey's `height` runs from its floor to the floor above, so it holds both the clear height and the `slab` the storey above writes. It is reported when that `slab` is as deep as the `height` or deeper, or when the storey's own `clear` is more than its `height` and no slab above gives a value to compare (`W_CLEAR_HEIGHT_MISMATCH` does that). A storey that writes no `height` is not judged. Nothing is changed: `describe()` reports what was written.
+
+**Fix.** Raise the `height`, or lower the `slab` of the storey above or the `clear`, whichever number is wrong.
+
+```arch static
+level 1 height 300 { }
+  level 2 slab 320 { }   # warning: the slab above is deeper than the storey
+```
+
+**Fixed.**
+
+```arch static
+level 1 height 3000 { }
+  level 2 slab 320 { }   # fixed: 2680 clear
+```
+
 ## W_SWING_OBSTRUCTED
 
 *warning* — A door swing is obstructed or lacks clearance.
 
 **Cause.** If the leaf hits furniture, a fixture or a `column`, the warning gives the required radius, the distance from the hinge and the shortfall. If the leaf misses a piece or column but comes too close, the warning says the leaf does not touch it and gives the closest gap and the required clearance. A gap equal to the requirement is enough. For example, a 60 mm gap falls short of the 150 mm required by `accessibility-advisory`. The warning names each piece in source order. A column counts only where it stands clear of walls or in a doorway. A slanted or curved wall hides none of it. With no clearance required, a leaf that only touches a column is clear. Two door swings can also obstruct each other. A double door's leaves may meet at their shared closed jamb. A door on a stair landing (`on <stair>.landing`) is checked against columns on its storey and other doors on its landing, but no furniture.
 
-**Fix.** Hang the leaf on the other jamb (`hinge left|right`, a machine-applicable fix), open it the other way (`swing in|out`), or use a `pocket` or `sliding` door, which sweeps nothing. The hint names one of these only when the door, so changed, hits no furniture, column, stair or other door, and no leaf then stands across a doorway; it names `pocket` only where the wall has room for the panel. When no other `hinge` or `swing` passes, it says so and there is no fix. Otherwise move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width, which would bring `W_DOOR_CLEARANCE`), or make it a leafless `opening`.
+**Fix.** Hang the leaf on the other jamb (`hinge left|right`, a machine-applicable fix), open it the other way (`swing in|out`), or use a `pocket` or `sliding` door, which sweeps nothing. The hint names one of these only when the door, so changed, hits no furniture, column, stair or other door, and no leaf then stands across a doorway; it names `pocket` only where the wall has room for the panel. When no other `hinge` or `swing` passes, it says so and there is no fix; it also says when they were not checked, as for a statement that draws doors on two storeys. Otherwise move the door along its wall, move the obstruction (`archlang repair`), narrow the leaf to the width the warning quotes (never below the minimum passable width, which would bring `W_DOOR_CLEARANCE`), or make it a leafless `opening`.
 
 ```arch static
 door at (4000,1500) width 900 swing in   # lint: leaf sweeps onto the bed

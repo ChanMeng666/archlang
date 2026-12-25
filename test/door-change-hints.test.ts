@@ -185,7 +185,8 @@ describe("what one statement draws is tried together", () => {
   it("a flip that suits one door of a loop is not offered when it sends another into a piece", () => {
     const alone = lint(cell(0, first)).filter((d) => d.code === SWING);
     expect(alone).toHaveLength(1);
-    expect(alone[0]!.fixes).toHaveLength(1);
+    expect(alone[0]!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right` (this clears it).");
+    expect(about(swap(cell(0, first), "hinge left", "hinge right"))).toEqual([]);
     const two = lint(cell(0, `${first}\n  ${third}`)).filter((d) => d.code === SWING);
     expect(two).toHaveLength(1);
     expect(two[0]!.fixes).toBeUndefined();
@@ -235,7 +236,135 @@ describe("what else a changed leaf can meet", () => {
   });
 });
 
+describe("two leaves written by hand that close onto one jamb", () => {
+  const room = (walls: string, b: string) => `plan "T" {
+  units mm
+  ${walls}
+  room id=r at (0,0) size 6000x4000
+  door id=a on w1 at 2550 width 900 hinge left swing in
+  door id=b on ${b} width 900 hinge right swing in
+  furniture box at (2140,780) size 40x40
+}`;
+  it.each([
+    [
+      "on one wall",
+      room("wall id=w1 exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }", "w1 at 3450"),
+    ],
+    [
+      "on two walls in line",
+      room(
+        "wall id=w1 exterior thickness 200 { (0,0) (3000,0) }\n  wall id=w2 exterior thickness 200 { (3000,0) (6000,0) (6000,4000) (0,4000) (0,0) }",
+        "w2 at 450",
+      ),
+    ],
+  ])("%s: the swing that keeps them a pair is named, and nothing that parts them", (_name, src) => {
+    const d = only(src, SWING);
+    expect(about(src)).toEqual([SWING]);
+    const a = "at 2550 width 900 hinge left swing in";
+    // Each of these clears the box and leaves two doors with no pier between them.
+    expect(about(swap(src, a, "at 2550 width 900 hinge right swing in"))).toEqual(["W_OPENING_OVERLAP"]);
+    const pocket = swap(swap(src, a, "at 2550 width 900 slide right"), "door id=a", "door pocket id=a");
+    expect(about(pocket)).toContain("W_OPENING_OVERLAP");
+    expect(about(swap(src, a, "at 2550 width 779 hinge left swing in"))).toEqual(["W_OPENING_OVERLAP"]);
+    expect(d.fixes).toBeUndefined();
+    expect(d.hints![0]).toBe("Open it to the other side of the wall — `swing out`.");
+    expect(d.hints!.join("\n")).not.toMatch(/other jamb|sweeps nothing|Narrow the door to/);
+    expect(about(swap(src, a, "at 2550 width 900 hinge left swing out"))).toEqual([]);
+  });
+});
+
+describe("a statement that draws a door on two storeys", () => {
+  // The leaf is blocked on level 1 as hung, and would be on level 2 on the other jamb.
+  const src = (draw: string) => `plan "T" {
+  units mm
+  component flat() {
+    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+    door id=d on w at 3000 width 900 hinge left swing in
+  }
+  level 1 {
+    ${draw.replace("NAME", "a")}
+    furniture box at (2590,780) size 40x40
+  }
+  level 2 {
+    ${draw.replace("NAME", "b")}
+    furniture box at (3370,780) size 40x40
+  }
+}`;
+  it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: no change is named, and no fix", (draw) => {
+    for (const plan of [src(draw), swap(src(draw), "hinge left", "hinge right")]) {
+      const found = lint(plan).filter((d) => d.code === SWING);
+      expect(found).toHaveLength(1);
+      expect(found[0]!.fixes).toBeUndefined();
+      const said = found[0]!.hints!.join("\n");
+      expect(said).toContain(
+        "No other `hinge`, `swing` or kind of door was checked for the door: its statement also draws a door on another storey.",
+      );
+      expect(said).not.toMatch(/this clears it|other jamb|other side of the wall|sweeps nothing|Narrow the door to/);
+    }
+  });
+
+  it("a door drawn on one storey of the same plan keeps its hint and its fix", () => {
+    const own = src("flat()")
+      .replace(/flat\(\)\n(\s+furniture box at \(3370)/, "$1")
+      .replace(
+        "level 2 {",
+        "level 2 {\n    wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }",
+      );
+    const found = lint(own).filter((d) => d.code === SWING);
+    expect(found).toHaveLength(1);
+    expect(found[0]!.hints![0]).toContain("(this clears it)");
+    expect(found[0]!.fixes).toHaveLength(1);
+  });
+});
+
+describe("how the statement is written", () => {
+  it("a length in feet and inches keeps its fraction of a millimetre", () => {
+    const src = `plan "T" {
+  units mm
+  room id=a at (0,0) size 4000x4000
+  room id=b right-of a size 3000x4000
+  walls from rooms exterior 200 partition 100
+  door id=d between a and b at 2000 from start width 2ft8in hinge left swing in head 6ft8in
+  furniture box at (3500,1700) size 200x200
+}`;
+    const said = only(src, SWING).hints!.join("\n");
+    expect(said).toMatch(/`door pocket id=d between a and b at 2000 from start width 812\.8( slide right)? head 2032`/);
+  });
+
+  it("W_LEAF_ACROSS_DOORWAY says the kind it names takes no `hinge` or `swing`", () => {
+    const src = flat(`${FRONT} hinge left swing into hall
+  door id=db between hall and bed at 4650 from start width 800 hinge left swing into bed`);
+    const said = only(src, LEAF).hints!.join("\n");
+    expect(said).toMatch(/a `pocket` door \((with `slide right`, )?without `hinge` or `swing`\)/);
+  });
+});
+
 describe("the count", () => {
+  it("trying changes takes no column warning from a later door", () => {
+    // A hundred columns beside every leaf: checking the changes costs many times what finding the warnings does.
+    const n = 300;
+    const doors = Array.from({ length: n }, (_, i) => `  door on w at ${20000 + i} width 900 hinge left swing in`);
+    const columns = Array.from(
+      { length: 100 },
+      (_, i) => `  column at (${19600 + (i % 10) * 90},${200 + Math.floor(i / 10) * 60}) size 20x20`,
+    );
+    const src = `plan "T" {
+  units mm
+  wall id=w exterior thickness 200 { (0,0) (40000,0) (40000,4000) (0,4000) close }
+  room id=r at (0,0) size 40000x4000 label "Room"
+${doors.join("\n")}
+${columns.join("\n")}
+}`;
+    const { diagnostics, coverage } = lintWithCoverage(src);
+    const byDoor = new Map<number, string>();
+    for (const d of diagnostics)
+      if (d.code === SWING && !byDoor.has(d.span!.start)) byDoor.set(d.span!.start, d.message);
+    expect(byDoor.size).toBe(n);
+    for (const said of byDoor.values()) expect(said).toContain("column");
+    expect(coverage!.families.flatMap((f) => f.skipped ?? []).map((s) => s.reason)).toContain("column-budget");
+  }, 30_000);
+
   it("past its steps no change is named, and the run says so", () => {
     // Every statement its own, each leaf in a cabinet, all doors of a stack within reach of one another.
     const n = 420;
@@ -251,7 +380,13 @@ ${doors.join("\n")}
     const said = diagnostics.filter((d) => d.code === SWING);
     expect(said).toHaveLength(n);
     const last = said[n - 1]!.hints!.join("\n");
-    expect(last).toContain("No other `hinge` or `swing`");
+    expect(last).toContain(
+      "Not every other `hinge`, `swing` or kind of door was checked for the door: the check ran out of steps (see the lint coverage report).",
+    );
+    expect(last).not.toContain("was found");
+    expect(last).not.toMatch(/other jamb|other side of the wall|sweeps nothing/);
+    // The first one's changes were all tried.
+    expect(said[0]!.hints!.join("\n")).toContain("No other `hinge` or `swing` for the door");
     expect(coverage!.families.flatMap((f) => f.skipped ?? []).map((s) => s.reason)).toContain("hint-budget");
   }, 30_000);
 });
