@@ -136,20 +136,21 @@ function planLevelMarks(body: readonly Statement[], registry: Registry): string[
  * `W_IMPORT_SECTION`: the marks each module the compiled plan imports whole (`import … as`) writes at
  * its plan level and the plan does not write itself. A mark the plan writes under the same name is
  * taken as the module's, copied: a module that draws alone keeps its own. Only the plan's own imports
- * are read; a module that imports another whole is told so when it is compiled itself, as the
+ * are read, and only those that bound (`whole`); a module that imports another whole is told so when it is compiled itself, as the
  * module's other warnings are. One scan of each module's top level, however many times it is imported.
  */
 function reportMarksLeftOut(
   plan: PlanNode,
+  whole: readonly ImportNode[],
   registry: Registry,
   modules: ReadonlyMap<string, Module | null>,
   diagnostics: Diagnostic[],
 ): void {
   let own: Set<string> | undefined;
   const lostOf = new Map<Module, string[]>();
-  for (const imp of plan.imports) {
+  for (const imp of whole) {
     const r = resolveSpec(imp.spec, "");
-    const mod = imp.wholeAs !== undefined && "path" in r ? modules.get(r.path) : undefined;
+    const mod = "path" in r ? modules.get(r.path) : undefined;
     if (!mod) continue;
     let lost = lostOf.get(mod);
     if (!lost) {
@@ -309,7 +310,8 @@ function loadModule(
   return mod;
 }
 
-/** Resolve one import statement and merge its components into `target`. */
+/** Resolve one import statement and merge its components into `target`. True when it bound a whole
+ *  file (`import … as`). */
 function mergeImport(
   target: CompMap,
   imp: ImportNode,
@@ -320,14 +322,14 @@ function mergeImport(
   stack: Set<string>,
   cache: Map<string, Module | null>,
   parseModule: typeof parse,
-): void {
+): boolean {
   const r = resolveSpec(imp.spec, baseDir);
   if ("error" in r) {
     diagnostics.push({ severity: "error", code: "E_IMPORT_BAD_SPEC", message: r.error, span: imp.span });
-    return;
+    return false;
   }
   const mod = loadModule(r.path, world, registry, diagnostics, imp.span, stack, cache, parseModule);
-  if (!mod) return;
+  if (!mod) return false;
 
   // `import "<path>" as <name>` — the whole file becomes one component (see
   // `wholeFileComponent`). A name clash is the same conflict error as a named import.
@@ -339,7 +341,7 @@ function mergeImport(
         message: `Imported name "${imp.wholeAs}" conflicts with an existing component`,
         span: imp.span,
       });
-      return;
+      return false;
     }
     if (mod.body.filter(inWholeFile(registry)).length === 0) {
       diagnostics.push({
@@ -351,7 +353,7 @@ function mergeImport(
       });
     }
     target.set(imp.wholeAs, wholeFileComponent(imp.wholeAs, r.path, mod.body, mod.comps, registry));
-    return;
+    return true;
   }
 
   const bind = (name: string, as: string): void => {
@@ -382,6 +384,7 @@ function mergeImport(
   } else {
     for (const it of imp.items) bind(it.name, it.alias ?? it.name);
   }
+  return false;
 }
 
 /**
@@ -402,8 +405,10 @@ export function link(
   const merged: CompMap = new Map(plan.components);
   const stack = new Set<string>();
   const cache = new Map<string, Module | null>();
-  for (const imp of plan.imports) mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache, parseModule);
-  reportMarksLeftOut(plan, registry, cache, diagnostics);
+  const whole = plan.imports.filter((imp) =>
+    mergeImport(merged, imp, "", world, registry, diagnostics, stack, cache, parseModule),
+  );
+  reportMarksLeftOut(plan, whole, registry, cache, diagnostics);
 
   // The imperial literals of every module loaded count with the plan's own (UF.13).
   let imperial = plan.imperial ?? 0;
