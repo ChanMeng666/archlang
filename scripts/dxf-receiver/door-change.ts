@@ -100,11 +100,11 @@ export function issue(text: string): { sheets: Sheet[]; files: string[] } {
       name: page.name ?? "",
       doors: plan.openings
         .filter((o) => o.kind === "door")
-        .map((o) => ({ key: key("door", o.id!), at: [o.x!, -o.y!], width: o.width })),
+        .map((o) => ({ key: key("door", o.id!), at: [o.x!, 0 - o.y!], width: o.width })),
       rooms: plan.rooms.map((room) => ({
         key: key("room", room.id!),
         label: room.label ?? "",
-        ring: room.floor_polygon!.map((p): Point => [p.x, -p.y]),
+        ring: room.floor_polygon!.map((p): Point => [p.x, 0 - p.y]),
         area_m2: room.area!,
         netText: net.get(room.id!)!.toFixed(1) + " m²",
       })),

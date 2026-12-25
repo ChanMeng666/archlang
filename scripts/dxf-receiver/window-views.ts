@@ -86,16 +86,17 @@ export function views(text: string): Views {
           throw new Error(`window ${o.id} is not on the north or south face`);
         const span: [number, number] = [o.x - o.width / 2, o.x + o.width / 2];
         // A wall of this storey that stands between the viewer and the window hides what it covers.
+        // One that ends exactly at a jamb counts too: its end and the jamb are then one line on the sheet.
         const front = segments.filter(
           (s) => (side === "north" ? Math.max(s.a.y, s.b.y) < o.y : Math.min(s.a.y, s.b.y) > o.y) && s.a.y === s.b.y,
         );
         const covers = front
           .map((s) => ({ id: s.id, from: Math.min(s.a.x, s.b.x) - s.half, to: Math.max(s.a.x, s.b.x) + s.half }))
-          .filter((c) => c.from < span[1] && c.to > span[0]);
+          .filter((c) => c.from <= span[1] && c.to >= span[0]);
         const all = covers.some((c) => c.from <= span[0] && c.to >= span[1]);
         return {
           key: { sourceSha256, level: page.level, instancePath: [], kind: "window", id: o.id! },
-          plan: { at: [o.x, -o.y], width: o.width },
+          plan: { at: [o.x, 0 - o.y], width: o.width },
           facade: {
             side,
             fromWest: span,

@@ -195,7 +195,7 @@ suite("a door made 100 mm wider, handed over as DXF (RM9.218)", () => {
   );
 
   it("says on its page what was run, and leaves the CAD programs blank", () => {
-    const page = readFileSync("scripts/dxf-receiver/DOOR-CHANGE.md", "utf8");
+    const page = readFileSync("scripts/dxf-receiver/DOOR-CHANGE.md", "utf8").replace(/\s+/g, " ");
     expect(page).toContain("node --import tsx scripts/dxf-receiver/door-change.ts --send handoff");
     expect(page).toContain("node --import tsx scripts/dxf-receiver/door-change.ts --receive handoff");
     expect(page).toContain("No CAD program was run");

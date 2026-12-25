@@ -138,10 +138,12 @@ suite("a window made 100 mm wider, measured in three drawings (RM9.372)", () => 
     expect(statuses(all)).toContain("w_a north elevation: occluded");
     expect(statuses(all)).toContain("w_b north elevation: measured");
     expect(statuses(screened("(2000,-2000) (3500,-2000)"))).toContain("w_a north elevation: partly occluded");
-    // A wall whose face ends exactly at the window's edge covers nothing of it.
-    const beside = screened("(0,-2000) (1100,-2000)");
-    expect(checkViews(beside, beside).findings).toEqual([]);
-    expect(statuses(beside)).toContain("w_a north elevation: measured");
+    // A wall whose face ends exactly at the window's edge: the sheet draws one line for both, so the
+    // window is listed as partly hidden. One millimetre clear of it, the window is measured.
+    expect(statuses(screened("(0,-2000) (1100,-2000)"))).toContain("w_a north elevation: partly occluded");
+    const clear = screened("(0,-2000) (1099,-2000)");
+    expect(checkViews(clear, clear).findings).toEqual([]);
+    expect(statuses(clear)).toContain("w_a north elevation: measured");
   });
 
   it("calls two windows of one room ambiguous in the schedule, and still measures them elsewhere", () => {

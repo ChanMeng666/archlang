@@ -63,7 +63,8 @@ These are not failures. The report lists them under their own status so nobody r
 - **out of view**: the window is on another face. `w_a` is not in the south elevation.
 - **occluded**: a wall of the same storey stands in front of the whole window, so the elevation
   shows nothing there.
-- **partly occluded**: such a wall covers part of it. The visible part is not measured.
+- **partly occluded**: such a wall covers part of it, or ends exactly at one of its edges, where
+  the sheet draws one line for both. The visible part is not measured.
 - **ambiguous**: two windows in one room give two schedule rows that only the mark tells apart.
   The mark is made by the drawing and is not in the source, so the check names both rows and
   picks neither.
