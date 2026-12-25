@@ -1,9 +1,12 @@
 /** scripts/risk-tier.mjs. */
 
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import { classify } from "../scripts/risk-tier.mjs";
 
+const ROOT = resolve(__dirname, "..");
 const tier = (...files: string[]) => (classify(files) as { tier: string }).tier;
 
 describe("scripts/risk-tier.mjs", () => {
@@ -134,6 +137,12 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("docs\\agents\\iron-laws.md")).toBe("high");
     expect(tier("./AGENTS.md")).toBe("high");
     expect(tier(".github\\workflows\\ci.yml")).toBe("high");
+  });
+
+  it("rates no partly generated file low: drift does not cover it whole, so a train that rewrites one needs a review", () => {
+    const { partial } = JSON.parse(readFileSync(join(ROOT, ".claude/hooks/generated-artifacts.json"), "utf8"));
+    expect(partial.length).toBeGreaterThan(0);
+    for (const f of partial) expect(tier(f), f).not.toBe("low");
   });
 
   it("takes the highest tier any path reaches; an unnamed path is medium", () => {

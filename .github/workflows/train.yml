@@ -44,15 +44,19 @@
 #     could write main's Actions cache. `npm ci` runs outside it at the base, before any member's commit is
 #     in the tree: main's lockfile and code only, as before. It hands over a git bundle and a manifest.
 #   - `train` holds TRAIN_TOKEN (in its last step, and in the check above, before anything is handed over) and
-#     runs none of that code: no `npm`, no script of the train's tree, only main's copy of scripts/. It believes nothing handed over. It reads every member from GitHub
-#     again (pin, review, CI), makes every merge again, and takes from the bundle only the content of
-#     generated artifacts that a committed list names (never under `.github/`, plain files only). A train
-#     commit's date is the train's name, so the same merges are the same commits: the head must be the SHA
-#     handed over, which covers members, pins, parents, trees and messages. Else nothing is pushed.
+#     runs none of that code: no `npm`, no script of the train's tree, only main's copy of scripts/. It
+#     believes nothing handed over. It reads every member from GitHub again (pin, review, CI), makes every
+#     merge again, and takes from the bundle only the content of generated artifacts that both a committed
+#     list and the train head's own list name (never under `.github/`, plain files only). A train commit's
+#     date is the train's name, so the same merges are the same commits: the head must be the SHA handed
+#     over, which covers members, pins, parents, trees and messages. Else nothing is pushed.
 #   What that does not prove: that the artifacts' content is what the generators give. The members' code makes
-#   it, wherever it runs. The train PR's own CI judges that: `check:drift` (in the required `Node 22` and
-#   `Windows (tests + drift)` checks) generates them again on machines of its own, and law 3's review reads
-#   the head. Both hold before a landing, as before.
+#   it, wherever it runs. For an artifact its generator writes whole, the train PR's own CI judges that:
+#   `check:drift` (in the required `Node 22` and `Windows (tests + drift)` checks) generates it again on
+#   machines of its own. For the few written in part (`partial` in .claude/hooks/generated-artifacts.json) the
+#   generator keeps the text outside its markers, so drift is green on a change there and only a reader can
+#   see it: the build names each one it regenerated, "not covered by drift: read its whole diff". Law 3 asks
+#   for that review whenever a member could have run code: none of these paths is low tier.
 # Landing and abandoning run main's scripts only, in `train` alone.
 #
 # `concurrency: train` serialises the runs (a third dispatch replaces a pending one; GitHub keeps one

@@ -145,7 +145,15 @@ import {
   treeDiff,
 } from "./sync-main.mjs";
 import { applyPayload } from "./sync-pr.mjs";
-import { dockerBox, parseBoxReport, readHandover, stampOf, takeRegenerated, writeHandover } from "./train-handover.mjs";
+import {
+  Refused,
+  dockerBox,
+  parseBoxReport,
+  readHandover,
+  stampOf,
+  takeRegenerated,
+  writeHandover,
+} from "./train-handover.mjs";
 
 export const TRAIN_PREFIX = "train/";
 const MAIN = "main";
@@ -196,8 +204,8 @@ export function withoutSecrets(fn) {
 }
 
 /**
- * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`); true on success. It runs at the base,
- * before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
+ * `npm ci` in the train's worktree (`TRAIN_NODE_MODULES=install`) or in the container's clone (`container`);
+ * true on success. It runs at the base, before any member merges, so it installs main's dependencies (as the link mode shares the primary's).
  */
 export function defaultInstall(cwd) {
   const r = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], {
@@ -634,10 +642,20 @@ export function parseRecord(body) {
 export const trainTitle = (members) => `train: ${members.map((m) => `#${m.number}`).join(" ")}`;
 
 /**
+ * What a reviewer must read of the regenerated artifacts themselves: those a generator writes only in part
+ * (`partial` in the artifact list). It keeps the text outside its markers, so `check:drift` stays green on a
+ * change there, and no other check judges it.
+ */
+export const partialLines = (partial) =>
+  partial.map(
+    (p) => `not covered by drift: read its whole diff: ${p} (its generator keeps what is outside its markers)`,
+  );
+
+/**
  * The train PR's body: three lines, the record, the human list, law 3, then the focus (escaped, cut at
  * {@link FOCUS_CAP}). Returns `{ body, cut }`; `cut` says the full focus belongs in a comment.
  */
-export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
+export function renderBody({ rec, law, focusText, partial = [], cap = FOCUS_CAP }) {
   const lines = [
     "Merge train built by `scripts/merge-train.mjs`: one full CI run lands every member below, each merged at its",
     "pinned (reviewed) head. The coordinator lands it by dispatching `train.yml` with",
@@ -667,6 +685,7 @@ export function renderBody({ rec, law, focusText, cap = FOCUS_CAP }) {
       ? `Law 3: ${law.why}; the red team reads this head, then posts \`reviewed ${rec.head}\` here.`
       : `Law 3: ${law.why}; no new review is needed to land.`,
   );
+  if (partial.length > 0) lines.push("", ...partialLines(partial).map((l) => htmlText(bodyLine(l))));
   const cut = Boolean(focusText) && focusText.length > cap;
   if (focusText) {
     const shown = cut ? `${focusText.slice(0, cap)}\n… (cut here; the full focus is in a comment below)` : focusText;
@@ -903,7 +922,7 @@ const samePath = (a, b) => {
 /**
  * The script. `opts`: `cwd` (any checkout of the repository), `out`/`err` (print a line), `gh(args, cwd)`
  * (returns `{ status, stdout, stderr }`; default the `gh` CLI), `runGen(root)` (default `npm run gen:all`),
- * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install`), `env` (default `process.env`),
+ * `guards(root)` (default {@link runGuards}), `install(root)` (default `npm ci`, only with `TRAIN_NODE_MODULES=install` or `container`), `env` (default `process.env`),
  * `box` (default {@link dockerBox}, only with `TRAIN_NODE_MODULES=container`),
  * `proof(runId, repo)` (default FT1's `ci-proven.mjs --run`), `now()`, `sleep(ms)`, `wait`, `memberPoll`,
  * `unknownPoll`, `blockedPoll` and `readRetry` (the poll and retry bounds). Returns the exit code.
@@ -1115,6 +1134,10 @@ export function main(argv, opts = {}) {
     if (e instanceof Stop) {
       for (const l of e.lines) err(`train: ${l}`);
       return e.code;
+    }
+    if (e instanceof Refused) {
+      err(`train: ${e.message}; nothing was pushed`);
+      return 2;
     }
     err(`train: error: ${e.message}`);
     return 1;
@@ -1426,10 +1449,17 @@ export function main(argv, opts = {}) {
           changedExportBodies: ex.bodies,
         };
       }
-      const focusLines = members.flatMap((m) => [
-        `#${m.number} ${m.title}`,
-        ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map((l) => `  ${l}`),
-      ]);
+      // By every list, the tip's too: none of them can take a file off this one.
+      const partialNow = artifactSets([t.showText(`HEAD:${ARTIFACTS_JSON}`)]).partial;
+      const partial = regenerated.filter((p) => sets.partial.has(p) || partialNow.has(p));
+      const focusLines = partialLines(partial);
+      for (const m of members)
+        focusLines.push(
+          `#${m.number} ${m.title}`,
+          ...reportLines({ head, scripted: m.scripted, focus: focus[m.number], other: OTHER_SIDE }).map(
+            (l) => `  ${l}`,
+          ),
+        );
       const focusText = focusLines.map(bodyLine).join("\n");
 
       const rec = {
@@ -1449,8 +1479,8 @@ export function main(argv, opts = {}) {
         })),
         dropped,
       };
-      const { body, cut } = renderBody({ rec, law, focusText });
-      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, law, mainRun, focus };
+      const { body, cut } = renderBody({ rec, law, focusText, partial });
+      const report = { trainPr: null, url: null, dryRun: args.dryRun, rec, regenerated, partial, law, mainRun, focus };
 
       // 7. Push and open the train PR (not with --dry-run, nor in the jobs without the token).
       if (args.dryRun) {
@@ -1518,8 +1548,10 @@ export function main(argv, opts = {}) {
       const num = /\/pull\/(\d+)/.exec(created.stdout)?.[1];
       if (created.status !== 0 || !num)
         throw new Stop(1, [
+          "the train PR's body:",
+          ...body.split("\n").map((l) => `  ${l}`),
           `pushed ${branch} (${head}) but the train PR was not created: ${created.stderr.trim()}`,
-          `open it by hand with the body above, or delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
+          `open it by hand with the body above, or, before any new run, delete the branch: git push ${REMOTE} --delete refs/heads/${branch}`,
           ...(where ? [where] : []),
         ]);
       if (comment !== null) {
@@ -1539,9 +1571,11 @@ export function main(argv, opts = {}) {
     const { branch, base, head } = checked;
     if (!isTrainBranch(branch) || !SHA.test(head ?? "") || here.git("rev-parse", `refs/heads/${branch}`) !== head)
       throw new Error(`${args.open} does not name a train checked in this checkout`);
+    const kept = `the local branch and its worktree stay at ${trainWorktree(primaryRoot(), branch)}`;
     const tip = remoteTip(MAIN);
-    if (tip !== base) throw new Stop(2, [`${MAIN} moved from ${base} to ${tip}; nothing was pushed; dispatch again`]);
-    if (remoteTip(branch) !== null) throw new Stop(2, [`${branch} is on ${REMOTE} already; nothing was pushed`]);
+    if (tip !== base)
+      throw new Stop(2, [`${MAIN} moved from ${base} to ${tip}; nothing was pushed; dispatch again`, kept]);
+    if (remoteTip(branch) !== null) throw new Stop(2, [`${branch} is on ${REMOTE} already; nothing was pushed`, kept]);
     const { number, url } = pushAndOpen(checked);
     out(args.json ? JSON.stringify({ trainPr: number, url, branch, base, head }) : `train PR #${number}: ${url}`);
     return 0;
@@ -1598,6 +1632,7 @@ export function main(argv, opts = {}) {
           members: rec.members,
           dropped: rec.dropped.map((d) => ({ ...d, needs: dropRemedy(d.with, d.number) })),
           regenerated: report.regenerated,
+          notCoveredByDrift: report.partial,
           law3: report.law,
           mainRun: report.mainRun,
           focus: Object.fromEntries(Object.entries(report.focus).map(([n, f]) => [n, focusJson(f)])),

@@ -16,7 +16,7 @@
  * again from GitHub's facts with main's scripts; a train commit carries the time in the train's name
  * ({@link stampOf}), so the same merges give the same SHAs. From the bundle it takes one thing: the content of
  * the generated artifacts, as the one commit on top of those merges ({@link takeRegenerated}: paths a committed
- * `.claude/hooks/generated-artifacts.json` names, never under `.github/`, plain files, modes unchanged).
+ * `.claude/hooks/generated-artifacts.json` and the train head's own name, never under `.github/`, plain files, modes unchanged).
  *
  *   node scripts/train-handover.mjs report      (inside the container, after `gen:all`) the report on stdout
  *
@@ -38,8 +38,15 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MAX_FAILURES, runGuards } from "./early-tests.mjs";
-import { nulPaths } from "./sync-main.mjs";
+import { ARTIFACTS_JSON, artifactSets, nulPaths } from "./sync-main.mjs";
 import { containerStdout, isPlainPath, PAYLOAD_CAP } from "./sync-pr.mjs";
+
+/** The hand-over is not what this job may push: `merge-train.mjs` stops for an agent (exit 2). */
+export class Refused extends Error {
+  constructor(why) {
+    super(`the hand-over is refused: ${why}`);
+  }
+}
 
 const SHA = /^[0-9a-f]{40}$/;
 const BUNDLE = "train.bundle";
@@ -256,7 +263,7 @@ const keysAre = (v, keys) =>
 /** The manifest of a hand-over at `dir`, `{ branch, base, head, members, bundle }`; anything unexpected throws. */
 export function readHandover(dir, repo) {
   const bad = (what) => {
-    throw new Error(`the hand-over is refused: ${what}`);
+    throw new Refused(what);
   };
   const names = readdirSync(dir).sort();
   if (JSON.stringify(names) !== JSON.stringify([MANIFEST, BUNDLE]))
@@ -289,13 +296,13 @@ export function readHandover(dir, repo) {
 /**
  * Take the regenerated artifacts from the bundle into the index and worktree of `t`, whose HEAD holds the
  * merges just made here; returns their paths. Refused unless the bundle's one ref is the manifest's head, that
- * head is HEAD itself or one commit whose only parent is HEAD, and each path it changes is in `allowed`, a
- * plain path outside `.github/`, and a plain file whose mode did not change (100644 for a new one).
+ * head is HEAD itself or one commit whose only parent is HEAD, and each path it changes is in `allowed` and in
+ * the list of that head itself (what the train PR's drift check will cover), a plain path outside `.github/`, and a plain file whose mode did not change (100644 for a new one).
  */
 export function takeRegenerated(t, { manifest, allowed }) {
   const { git, gitRaw } = t;
   const no = (why) => {
-    throw new Error(`the hand-over is refused: ${why}`);
+    throw new Refused(why);
   };
   const { bundle, branch, head } = manifest;
   if (git("bundle", "list-heads", bundle) !== `${head} refs/heads/${branch}`)
@@ -323,12 +330,15 @@ export function takeRegenerated(t, { manifest, allowed }) {
     );
   const raw = nulPaths(gitRaw(["diff-tree", "-r", "-z", "--raw", "--no-renames", tip, head]).stdout.toString("utf8"));
   if (raw.length === 0 || raw.length % 2 !== 0) no("its last commit changes nothing");
+  const covered = artifactSets([t.showText(`${head}:${ARTIFACTS_JSON}`)]).artifacts;
   const paths = [];
   for (let i = 0; i < raw.length; i += 2) {
     const [from, to, , , status] = raw[i].slice(1).split(" ");
     const path = raw[i + 1];
     if (!isPlainPath(path) || !allowed.has(path))
       no(`its last commit changes a file that is not a generated artifact: ${JSON.stringify(path)}`);
+    if (!covered.has(path))
+      no(`its last commit changes ${path}, which its own ${ARTIFACTS_JSON} no longer lists: no drift check covers it`);
     const fine = status === "A" ? to === "100644" : /^100(?:644|755)$/.test(from) && (status === "D" || to === from);
     if (!fine) no(`its last commit makes ${path} something else than the plain file it was (${raw[i]})`);
     paths.push(path);

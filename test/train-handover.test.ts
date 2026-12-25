@@ -31,7 +31,7 @@ function repo() {
   return { root, dir, git, base: git(dir, "rev-parse", "HEAD") };
 }
 
-describe("the container the members' code runs in", () => {
+describe("the container the members' code runs in", { timeout: 60_000 }, () => {
   it("gets its own clone, main's scripts read-only, and nothing else: no network, variable, socket, root or capability", () => {
     const args = boxArgs({ box: "/t/box", main: "/w", user: "1001:1001" }) as string[];
     expect(args.map((a) => a.replaceAll("\\", "/"))).toEqual([
