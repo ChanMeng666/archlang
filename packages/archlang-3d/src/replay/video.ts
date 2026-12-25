@@ -58,6 +58,11 @@ export interface VideoOptions {
   crf?: number;
   /** {@link withSupersample}: 1 (off) unless given; the key-frame baseline is taken without it. */
   supersample?: number;
+  /**
+   * Called after each key frame is hashed, with the canvas as it was hashed (a PNG of the same pixels):
+   * how a test keeps the very frames whose hashes it compares. Omitted, nothing is encoded.
+   */
+  onKeyFrame?: (label: string, png: Uint8Array) => void;
 }
 
 /** The page the browser opens: the replay with its own playback off, so every frame is chosen by `__seek`. */
@@ -105,6 +110,13 @@ function removeScratch(dir: string): void {
   }
 }
 
+/** The bytes of a `toDataURL` result, which must be of `type` (a browser falls back to PNG silently). */
+function bytesOf(url: string, type: string): Uint8Array {
+  const head = `data:${type};base64,`;
+  if (!url.startsWith(head)) throw new Error(`the browser did not encode ${type} (got ${url.slice(0, 32)}…)`);
+  return new Uint8Array(Buffer.from(url.slice(head.length), "base64"));
+}
+
 /** Render key frames (and, given `mp4`, every frame) of a replay HTML in headless Chromium. */
 export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
   const fps = o.fps ?? 30;
@@ -136,6 +148,10 @@ export async function renderReplay(o: VideoOptions): Promise<VideoReport> {
     const hasStrip = (await page.locator("#archlang-replay-strip").count()) > 0;
     for (const k of keyFrames(o.events)) {
       keys.push({ ...k, sha256: await hashAt(k.t) });
+      if (o.onKeyFrame) {
+        const url = await page.locator("#archlang-replay").evaluate((c) => (c as HTMLCanvasElement).toDataURL());
+        o.onKeyFrame(k.label, bytesOf(url, "image/png"));
+      }
       if (hasStrip) {
         const text = await page.locator("#archlang-replay-strip").evaluate((el) => el.textContent ?? "");
         strips.push({ label: k.label, text });
@@ -287,11 +303,6 @@ export async function renderStill(o: StillOptions): Promise<Still> {
     writeFileSync(file, seekOnly(withSupersample(o.html, o.supersample)));
     const chromium = await loadChromium();
     browser = await chromium.launch({ args: SWIFTSHADER_ARGS });
-    const bytesOf = (url: string, type: string): Uint8Array => {
-      const head = `data:${type};base64,`;
-      if (!url.startsWith(head)) throw new Error(`the browser did not encode ${type} (got ${url.slice(0, 32)}…)`);
-      return new Uint8Array(Buffer.from(url.slice(head.length), "base64"));
-    };
     const page = await browser.newPage({
       viewport: { width: o.width + 40, height: o.height + 120 },
       deviceScaleFactor: 1,

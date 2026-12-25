@@ -1466,6 +1466,17 @@ jobs:
         # `npm run check:3d` is this script without arguments; npm would eat a bare `--pass=` flag.
         run: npm -w packages/archlang-3d run e2e -- --pass=${{ matrix.pass }}
 
+      # The two frames and their difference, when the replay's comparison failed (e2e/replay.e2e.ts).
+      - name: Upload the differing replay frames
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-3d-frames-${{ matrix.pass }}
+          path: packages/archlang-3d/test-results
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
+
   # The required `3D package (check:3d)` check, over both passes, as `Playground E2E
   # (Playwright)` is over its jobs: both keep FULL_CI step guards, so this always requires
   # `success`. `always()`, not `!cancelled()`, for the reason given there.
