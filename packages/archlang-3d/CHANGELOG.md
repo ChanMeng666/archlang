@@ -8,7 +8,9 @@
   (`onContextLost`, `onContextRestored`, and `handle.contextLost`; card RM9.14). Until now a lost context left the
   preview blank or stale with no word to the host. The canvas keeps the frame it shows, calls made meanwhile are
   remembered, and on the context's return the handle draws again what it was last asked for: the replay time, the
-  camera, the storeys, the roof and the settled scene's shadows. A host that passes neither option draws what it drew
+  camera, the storeys, the roof, the settled scene's shadows and the size (a `resize` asked for meanwhile waits, since
+  a canvas cannot change size and keep its picture). A picture asked of the presentation meanwhile fails with
+  "its WebGL context is lost", no longer with "Picture too large.". A host that passes neither option draws what it drew
   before. The README's "In a page" shows the calls a host has for the storeys shown, a camera it names and that
   frame as a picture; they were already there (`view.showStoreys`, `view.restore`, `view.state`, the canvas's own
   `toDataURL`).

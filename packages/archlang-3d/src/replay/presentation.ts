@@ -112,6 +112,9 @@ export function presentation(
     },
     async snapshot(longEdge) {
       if (disposed || !enabled()) throw new Error("Finish the replay first.");
+      // Said as what it is: without this the size check below fails and blames the picture's size.
+      if (renderer.getContext().isContextLost())
+        throw new Error("The 3D preview is paused: its WebGL context is lost.");
       const canvas = renderer.domElement;
       const { width, height } = canvas;
       const ratio = longEdge / Math.max(1, camera.aspect);

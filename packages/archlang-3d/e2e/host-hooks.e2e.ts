@@ -3,9 +3,10 @@
  * `./browser`'s exports alone: a lost WebGL context, the storeys shown and a camera it names.
  *
  * The laws, in Playwright's Chromium on SwiftShader:
- * - a lost context is heard once (`onContextLost`), the canvas keeps its frame, and calls made
- *   meanwhile are remembered; when the context is back the handle has drawn before
- *   `onContextRestored` is heard, and the frame is the one a mount that never lost it draws;
+ * - a lost context is heard once (`onContextLost`), the canvas keeps its frame and its size, from
+ *   the moment the context goes (before the event), and calls made meanwhile are remembered, a new
+ *   size among them; when the context is back the handle has drawn before `onContextRestored` is
+ *   heard, and the frame is the one a mount that never lost it draws, at the size last asked for;
  * - a held view (a camera by position, target and lens, the storeys shown) comes back the same,
  *   and the same view restored on a fresh mount draws the same frame, so a host can also recover
  *   by mounting again;
@@ -32,23 +33,24 @@ import { EXAMPLES_LIST, WORLD } from "../test/corpus.js";
 
 const ENTRY = fileURLToPath(new URL("./fixtures/host-hooks-entry.ts", import.meta.url));
 
+const SIZE = { width: 480, height: 270 };
+/** Another size and another shape, for a `resize` while the context is away. */
+const OTHER = { width: 300, height: 320 };
+
 function planOf(name: string) {
   const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";
   const r = adaptPlan(src, { world: WORLD });
   if (!r.ok) throw new Error(`${name}: ${r.refusal.code}`);
   const mesh = buildMesh(r.scene);
-  const payload: ReplayPayload = replayPayload(mesh, {
-    title: name,
-    svg: compile(src, { world: WORLD }).svg,
-    width: 480,
-    height: 270,
-  });
+  const sized = (size: typeof SIZE): ReplayPayload =>
+    replayPayload(mesh, { title: name, svg: compile(src, { world: WORLD }).svg, ...size });
+  const payload = sized(SIZE);
   // What `presentation` reads, as plain data for the page.
   const studio = JSON.parse(JSON.stringify({ mesh, levels: r.scene.levels, storeys: r.storeys })) as Omit<
     PresentationOptions,
     "reduced"
   >;
-  return { payload, studio };
+  return { payload, studio, other: sized(OTHER) };
 }
 
 /** A camera the host names: no preset, no drag. */
@@ -64,7 +66,7 @@ describe("a host's hooks on the mounted replay (card RM9.14)", () => {
   let dir = "";
   let browser: Browser;
   let page: Page;
-  const { payload: two, studio } = planOf("two-storey.arch");
+  const { payload: two, studio, other } = planOf("two-storey.arch");
 
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), "archlang3d-hooks-"));
@@ -90,15 +92,18 @@ describe("a host's hooks on the mounted replay (card RM9.14)", () => {
     }, t);
   const now = () => page.evaluate(() => window.__hosted?.frameHash());
   const heard = () => page.evaluate(() => window.__heard);
-  const hears = (word: string) => page.waitForFunction((w) => window.__heard.some((h) => h.startsWith(w)), word);
-  const lose = async () => {
-    await page.evaluate(() => window.__lose());
-    await hears("lost");
+  /** Do `act` in the page and wait until the host has heard `word` once more than before it. */
+  const hearing = async (word: string, act: () => Promise<unknown>) => {
+    const count = (w: string) => window.__heard.filter((h) => h.startsWith(w)).length;
+    const before = await page.evaluate(count, word);
+    await act();
+    await page.waitForFunction(([w, n]) => window.__heard.filter((h) => h.startsWith(w)).length > n, [
+      word,
+      before,
+    ] as const);
   };
-  const giveBack = async () => {
-    await page.evaluate(() => window.__giveBack());
-    await hears("restored");
-  };
+  const lose = () => hearing("lost", () => page.evaluate(() => window.__lose()));
+  const giveBack = () => hearing("restored", () => page.evaluate(() => window.__giveBack()));
 
   it("a lost context holds the frame, and its return draws what a mount that never lost it draws", async () => {
     await mount(false);
@@ -107,15 +112,21 @@ describe("a host's hooks on the mounted replay (card RM9.14)", () => {
     expect(mid).not.toBe(end);
     expect(await at(1)).toBe(end);
 
-    await lose();
+    // The context is gone at once and the event comes on a later task. A frame asked for in
+    // between is not drawn either: at t = 0.5 the core's drawing would be laid over the frame that
+    // stays, with nothing of the replay under it.
+    const between = await page.evaluate(async () => {
+      window.__lose();
+      window.__hosted?.seek(0.5);
+      return { heard: window.__heard.length, frame: await window.__hosted?.frameHash() };
+    });
+    expect(between).toEqual({ heard: 0, frame: end });
+    await page.waitForFunction(() => window.__heard.length > 0);
     expect(await heard()).toEqual(["lost:true"]);
     expect(await now(), "the canvas keeps its frame").toBe(end);
-    // Asked for while there is no context: nothing is drawn (at t = 0 the core's drawing would be
-    // laid over the frame that stays), and the last time asked for is remembered.
-    expect(await at(0), "not even the drawing is laid over the frame").toBe(end);
+    // Asked for while there is no context: nothing is drawn, and the last time asked for is remembered.
+    expect(await at(0.5), "not even the drawing is laid over the frame").toBe(end);
     expect(await at(0.4), "nothing is drawn without a context").toBe(end);
-    await page.evaluate(() => window.__hosted?.resize(480, 270));
-    expect(await now()).toBe(end);
 
     await giveBack();
     expect(await heard()).toEqual(["lost:true", "restored:false"]);
@@ -131,6 +142,46 @@ describe("a host's hooks on the mounted replay (card RM9.14)", () => {
     await giveBack();
     expect(await heard()).toEqual(["lost:true", "restored:false"]);
     expect(await now()).toBe(end);
+  });
+
+  it("a new size asked for without a context leaves the frame, and is the size drawn on its return", async () => {
+    const size = () =>
+      page.evaluate(() => {
+        const canvas = document.getElementById("c") as HTMLCanvasElement;
+        return [canvas.width, canvas.height];
+      });
+    // What a mount that never lost its context draws at the other size.
+    await page.evaluate((p) => window.__host(p, false), other);
+    const freshEnd = await at(1);
+    const freshMid = await at(0.4);
+
+    await mount(false);
+    const end = await at(1);
+    expect(end).not.toBe(freshEnd);
+    await lose();
+    // Setting a canvas's size clears it, and nothing could be drawn to fill it.
+    await page.evaluate((o) => window.__hosted?.resize(o.width, o.height), OTHER);
+    expect(await size(), "the canvas keeps its size").toEqual([SIZE.width, SIZE.height]);
+    expect(await now(), "and its frame").toBe(end);
+    // The last size asked for is the one taken, with the last time asked for.
+    await page.evaluate(() => window.__hosted?.resize(77, 55));
+    await page.evaluate((o) => window.__hosted?.resize(o.width, o.height), OTHER);
+    expect(await at(0.4)).toBe(end);
+
+    await giveBack();
+    expect(await size()).toEqual([OTHER.width, OTHER.height]);
+    expect(await page.evaluate(() => window.__restoredHash), "drawn at the new size before the host hears").toBe(
+      freshMid,
+    );
+    expect(await at(1), "as a fresh mount at that size draws it").toBe(freshEnd);
+    // A size that is the canvas's own still gets its frame back.
+    await lose();
+    await page.evaluate((o) => window.__hosted?.resize(o.width, o.height), OTHER);
+    await page.evaluate(() => {
+      window.__heard = [];
+    });
+    await giveBack();
+    expect(await now()).toBe(freshEnd);
   });
 
   it("a held camera and the storeys shown come back, and restore the same on a fresh mount", async () => {
@@ -190,14 +241,22 @@ describe("a host's hooks on the mounted replay (card RM9.14)", () => {
       await page.evaluate(() => window.__hosted?.view?.at(1));
       return now();
     };
-    await page.evaluate(() => {
-      const handle = window.__hosted;
-      handle?.view?.preset("iso");
-      handle?.presentation?.light({ mode: "Presentation", bearing: 140, hour: 15 });
-    });
+    await page.evaluate(() => window.__hosted?.view?.preset("iso"));
+    const plain = await lit();
+    await page.evaluate(() => window.__hosted?.presentation?.light({ mode: "Presentation", bearing: 140, hour: 15 }));
     const shaded = await lit();
+    expect(shaded, "the light changes the frame").not.toBe(plain);
     expect(await lit(), "the lit frame is stable").toBe(shaded);
     await lose();
+    // A picture asked for now fails for the reason it fails.
+    expect(
+      await page.evaluate(() =>
+        window.__hosted?.presentation?.snapshot(1920).then(
+          () => "a picture",
+          (e: Error) => e.message,
+        ),
+      ),
+    ).toContain("WebGL context is lost");
     await giveBack();
     // The shadow map is drawn on demand, and the lost context took it: a frame drawn without
     // asking for it again has no shadows.
