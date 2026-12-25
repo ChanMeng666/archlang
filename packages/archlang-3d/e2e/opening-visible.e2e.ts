@@ -110,6 +110,8 @@ describe("a window and a door in the frame (card RM9.225)", () => {
     //    built and drawn, fully clear. Against the normal mount the frame differs where the glass
     //    reads, and by as much: the pane's whole contribution is what went missing.
     const normal = await seenFrom(page, full, [GLASS, FRAME], [NORTH]);
+    // `seenFrom` leaves the page on the mount without its last key: mount the whole house again.
+    expect(await frameOf(full, NORTH)).toBe(whole);
     await page.evaluate(() => window.__keep("whole"));
     expect(normal[GLASS]?.north?.pixels).toBeGreaterThanOrEqual(200);
     await page.evaluate((key) => {

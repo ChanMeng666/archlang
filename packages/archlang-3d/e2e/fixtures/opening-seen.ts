@@ -59,7 +59,8 @@ export async function show(page: Page, view: FixedView): Promise<void> {
 
 /**
  * For each of `keys` and each of `views`: what the node adds to `p`'s frame there. One mount of `p`
- * and one per key.
+ * and one per key. The page is left on the last of them, `p` without the last key at the last view:
+ * mount `p` again before keeping or reading a frame of the whole.
  */
 export async function seenFrom(
   page: Page,
