@@ -22,10 +22,10 @@
  * name that moved is re-exported from here. `compile()` does not reach this module (card RM9.285).
  * The symmetry, syntax and stair roof readers each draw on one step meter across storeys.
  *
- * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `clearances` and
- * `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
+ * It imports no reader of the clear-height facts (`headroom`, `woflv`), of the `symmetry`, `depends`,
+ * `clearances` and `stairs` facts or of the net floor rings: the public `describe()` (`describe-full.ts`) hands them in (the
  * facts' as {@link FactReaders}), and the playground's `describe` chunk, which never asks for any, serves
- * {@link describeWithoutClearHeights} without them, refusing those five facts.
+ * {@link describeWithoutClearHeights} without them, refusing those six facts.
  */
 
 import type {
@@ -85,14 +85,14 @@ import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
 import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
-import {
-  type DependsSpent,
+import type {
+  DependsSpent,
   dependsFacts,
   indexStatements,
   onDependsBudget,
-  type StatementIndex,
+  StatementIndex,
 } from "./analyze/depends.js";
-import { keepFacts } from "./analyze/keep-facts.js";
+import type { keepFacts } from "./analyze/keep-facts.js";
 import { buildInputGraph } from "./plan-json/input-graph.js";
 import { inZone, netRoomTotal, outlineRoomTotal } from "./analyze/room-union.js";
 import { measureRoomAreas, outdoorSchedule, roomScheduleFromAreas } from "./sheet-tables.js";
@@ -325,6 +325,7 @@ export type DescribeFact = (typeof DESCRIBE_FACTS)[number];
  *  whose code no default summary runs (card RM9.285). */
 const HANDED_IN_FACTS = [
   "symmetry",
+  "depends",
   "clearances",
   "stairs",
   "headroom",
@@ -343,6 +344,13 @@ export interface FactReaders {
   /** The CLI will keep only this storey's opt-in analyses. */
   onlyLevel?: number;
   symmetry: typeof symmetryFacts;
+  /** The `depends` fact: the plan's statements, each storey's rows, and the keeps on the same budget. */
+  depends: {
+    index: typeof indexStatements;
+    storey: typeof dependsFacts;
+    onBudget: typeof onDependsBudget;
+    keeps: typeof keepFacts;
+  };
   clearances: typeof clearanceFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
   stairSteps: typeof stairStepFacts;
@@ -1152,7 +1160,8 @@ export function describeWithAutoIds(
   const resolved = resolvePlan(source, opts);
   const { ir, diagnostics, levels, plan } = resolved;
   const autoRoomIds = autoRoomIdsOf(ir);
-  const statements = plan && opts.facts?.includes("depends") ? indexStatements(plan, opts.plugins) : undefined;
+  const statements =
+    readers && plan && opts.facts?.includes("depends") ? readers.depends.index(plan, opts.plugins) : undefined;
   return {
     // Each storey summarised under its own net-area total (U.22, `summarize`).
     summary: summarizeResolved(ir, diagnostics, levels, opts, statements, plan, quantities, readers),
@@ -1248,7 +1257,7 @@ export function summarizeResolved(
       const run = syntax(() => syntaxFacts(access));
       result.syntax = "value" in run ? run.value : { ...run, k: 0, cycleRank: 0, rooms: [] };
     }
-    if (statements && opts.facts?.includes("depends")) result.depends = dependsFacts(storey, statements, dependsSpent);
+    if (readers && statements) result.depends = readers.depends.storey(storey, statements, dependsSpent);
     return result;
   };
   let topFacts: OptionalFacts | undefined;
@@ -1303,11 +1312,11 @@ export function summarizeResolved(
   }
   // ADR 0033 / PS4.3b: the keeps as static facts, under `depends` (the plan's every keep on the
   // top-level object, a storey's own on its `levels[]` entry), only when the plan declares one.
-  if (keeps && plan && top.depends) {
-    const facts = onDependsBudget(
+  if (readers && keeps && plan && top.depends) {
+    const facts = readers.depends.onBudget(
       dependsSpent,
       () =>
-        keepFacts(plan, ir, levels, keeps, (level) =>
+        readers.depends.keeps(plan, ir, levels, keeps, (level) =>
           level === undefined ? top.depends : perLevel?.find((l) => l.level === level)?.depends,
         ),
       [],
