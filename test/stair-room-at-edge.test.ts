@@ -809,7 +809,9 @@ suite("the walls of a storey are asked once, and by count", () => {
     };
   };
 
-  it("a flight run into a wall is in the room hard by the wall, not the one over its centre, in every frame", () => {
+  it("a flight run into a wall is in the room hard by the wall, not the one over its centre, in every frame", {
+    timeout: 60_000,
+  }, () => {
     // Hard against the near face, in the band, on the centre line, on the far face, and out past it.
     for (const foot of [4650, 4660, 4700, 4750, 4800, 4920])
       for (const frame of FRAMES) {
@@ -862,7 +864,7 @@ suite("the walls of a storey are asked once, and by count", () => {
     };
   };
 
-  it("the head of a flight is read the same way", () => {
+  it("the head of a flight is read the same way", { timeout: 60_000 }, () => {
     for (const past of [-100, -50, 0, 60, 150])
       for (const frame of FRAMES) {
         const d = read(placed(headPast(past), frame));

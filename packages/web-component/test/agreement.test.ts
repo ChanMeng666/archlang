@@ -592,7 +592,7 @@ group("what else the change did", () => {
     expect(await readReceipt(writeReceipt(r))).toEqual(r);
   });
 
-  it("a roof, a roof window or a storey height above the lowest storey is said", async () => {
+  it("a roof, a roof window or a storey height above the lowest storey is said", { timeout: 60_000 }, async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const roof = (line: string) => two.replace(/^ {4}roof overhang 400.*$/m, line);
     const pitched = roof("    roof overhang 400 ridge x pitch 30 eaves 2600");

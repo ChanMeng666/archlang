@@ -25,6 +25,10 @@
  * the third integration branch gives, which has no `load_bearing`. SVG, `describe()`, `lint()` and
  * Scene are what they were on the two plans compared part by part.
  *
+ * Three rows re-taken at the fifth wave-2 integration branch, which `main` took after the sixth: `describe()`
+ * alone moved on two (the ways in of RM1.3e) and one `lint()` warning's hints on the third (RM9.552). SVG,
+ * diagnostics, Scene and DXF are byte for byte those of `6005851b7`, compared part by part.
+ *
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -86,7 +90,7 @@ const BASELINE: [string, string][] = [
   ["examples/sheet-notes.arch", "5486a9691ab821961f08b269073d8e5f3bf131ca2fb7793a70558e8d5cd1e10e"],
   ["examples/showcase/cafe-bakery.arch", "15b7e1b56776b5757d186001d288b52e5a5afacaae19ea80c71d41750a8e8f08"],
   ["examples/showcase/city-apartment.arch", "291d151f50dbd30e70d508a0fedeb4d199899df3454214c51796d3d25aaeb28f"],
-  ["examples/showcase/courtyard-home.arch", "95c933bfbaefd061116aefece7747d723a8d759ad5a75bec12bb504dea044d7a"],
+  ["examples/showcase/courtyard-home.arch", "b46ad65c3b07cd5a3a89bf041d7529e68fb0eadc448f0a0898c44853b81a6676"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
   ["examples/showcase/drafting-sheets.arch", "7a4a5c1bc2f4ed1440a19440622a6c78a5f68fe6aa8ee666819ba0ba8c3a4d36"],
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
@@ -127,7 +131,7 @@ const BASELINE: [string, string][] = [
   ["examples/showcase/library-pavilion.arch", "062772232cd3b5b0c3ffa2dca5e47a5174685ff9e2df5f3253b9877c9af3f42e"],
   ["examples/showcase/renovation.arch", "9d1ababe0557e001110c9ad11c3582446b198f2c1414949f3d813c3efc3c3c41"],
   ["examples/showcase/riverside-house.arch", "f1fc41f4325833532c996162b88362fa235b99ef3330cc4c217a76934003def0"],
-  ["examples/showcase/row-houses.arch", "9206a924301cfe687cf2296e788425eb577e30390f87f57de37c5732d7d8ab57"],
+  ["examples/showcase/row-houses.arch", "50db4aeb803635ee4ee8dff4d72600e1052389e1d2dddb62d57375e530172700"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
   ["examples/showcase/studio-office.arch", "213a135889afa1a10eccbae71c89936722bc6a76577991351dda454799bcc865"],
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
   ["examples/terrace-row.arch", "a62dd144906d0c573f27c9dc7bfe5c4a3ee871e72b31951ab378bdd4bb4cb88e"],
@@ -154,7 +158,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "55031a19ab4c592dfb28373b0300fcb9a100919d2bf3c571e9f278a1227e7ce2"],
   ["test/fixtures/lock-partition-moved.arch", "ed173c20e478f67ad9d1c1b55dc1de062f597e69d15f226057635946104b8454"],
   ["test/fixtures/lock-window-moved.arch", "291db6c1564f41c396a3ee72f19303a73ca27faabbb522104e8b93b326a34d44"],
-  ["test/fixtures/off-path-bypass.arch", "64ab50716b930923aaf588df8df12a50de927da149189b429da60c28d063139e"],
+  ["test/fixtures/off-path-bypass.arch", "ef03db222f9dd69594bf1a601ed16a529badd0da458eb2c82c0470414374a634"], // RM9.552: door hints offer only what fits (was 64ab5071).
   ["test/fixtures/roof-planes/entry-canopy.arch", "31dbeadf1842bbaf1b9eb82388f941967d23e05cb46eadf0adc31d2fa2cd89ee"],
   ["test/fixtures/roof-planes/gable-room.arch", "63c33f2bbbead519b338b3ad4c5f10e7fe3d4546988765ccc2d2961ff90ef7db"],
   [
