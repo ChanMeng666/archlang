@@ -248,7 +248,7 @@ import {
 } from "./roof.js";
 import { drawAs, type DrawnAs, type PlanePiece, type TopPiece } from "./sloped-pieces.js";
 import { type LeftOut, type RoofStop, type Solid, SolidSink, type Standing } from "./solids.js";
-import type { Mesh3D, MeshNode, NodeKind, Shell, Stage } from "./types.js";
+import { type Mesh3D, type MeshNode, type NodeKind, nameOf, type Shell, type Stage } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
 const MM = 1000;
@@ -467,7 +467,18 @@ function flatRoofPlan(
   }
   const rings = roofs.map((r) => r.ring);
   const whole = planArea(footprint);
-  const coverFootprint = !coversShare(footprint, rings, whole * ROOF_COVERS);
+  const share = coversShare(footprint, rings, whole * ROOF_COVERS);
+  // Not told: taken for covered, as a room whose cut does not resolve is, and the ledger says so.
+  if (share.covers === undefined)
+    ledger.push({
+      kind: "roof",
+      id: `L${lv.level}`,
+      field: "footprint_beside",
+      value: { reason: share.reason },
+      provenance: "derived",
+      rule: "roof-cover-unresolved",
+    });
+  const coverFootprint = share.covers === false;
   // Half the storey is no word on the rooms of the other half (card RM9.471).
   const beside = coverFootprint ? undefined : besidePlanes(lv, roofs, gaps, ROOF_COVERS, ledger);
   if (beside) return { gaps: beside.gaps, coverFootprint, footprint, beside };
@@ -508,10 +519,22 @@ function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "
 }
 
 /**
- * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
- * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it.
+ * The most edges of roof outlines that `coversShare` asks `areaUnder` with (card RM9.280): it cuts by every edge's
+ * whole line, so its cells grow with their square (`areaUnder` alone, 800 edges of a saw-tooth outline: 2.2 s; 256
+ * some 0.2 s).
  */
-function coversShare(footprint: readonly Polygon[], rings: readonly Pt[][], least: number): boolean {
+export const MAX_UNION_EDGES = 256;
+
+/**
+ * Whether `rings` together lie over at least `least` (µm²) of `footprint`. The union cuts the footprint by every edge
+ * of every ring, so it is only asked where neither the largest single ring nor the sum of all settles it. Longer
+ * outlines are cut along their own edges, out of one `SlabCuts`. `undefined` where that does not tell.
+ */
+function coversShare(
+  footprint: readonly Polygon[],
+  rings: readonly Pt[][],
+  least: number,
+): { covers: boolean } | { covers?: undefined; reason: string } {
   const [most, sum] = rings.reduce(
     ([m, n], ring) => {
       const area = footprint.reduce((s, f) => s + overlapArea(f, { outer: ring }), 0);
@@ -520,9 +543,19 @@ function coversShare(footprint: readonly Polygon[], rings: readonly Pt[][], leas
     [0, 0],
   );
   const margin = least * 1e-6;
-  if (most > least + margin) return true;
-  if (sum < least - margin) return false;
-  return footprint.reduce((s, f) => s + areaUnder(f, rings), 0) >= least;
+  if (most > least + margin) return { covers: true };
+  if (sum < least - margin) return { covers: false };
+  if (rings.reduce((n, r) => n + r.length, 0) <= MAX_UNION_EDGES)
+    return { covers: footprint.reduce((s, f) => s + areaUnder(f, rings), 0) >= least };
+  const cuts = new SlabCuts();
+  const outlines = rings.map((outer) => ({ outer }));
+  let under = 0;
+  for (const f of footprint) {
+    const cut = cuts.cut(f, outlines, "roof");
+    if (!cut) return { reason: cuts.refused ? "exceeds the geometry budget" : "a cut does not resolve" };
+    under += planArea(cut.under);
+  }
+  return { covers: under >= least };
 }
 
 /** `lv` without the walls `out` in the open; all of them where none else stands. */
@@ -1398,7 +1431,7 @@ function levelNodes(
     }
     if (ok.length === 0) return;
     const made: MeshNode = {
-      key: `L${lv.level}/${kind}:${id}${part ? `:${part}` : ""}`,
+      key: `L${lv.level}/${kind}:${nameOf(id)}${part ? `:${part}` : ""}`,
       level: lv.level,
       kind,
       id,
@@ -1757,6 +1790,23 @@ function levelNodes(
       rule: "top-follows-roof",
     });
   };
+  /**
+   * Two pitched roofs of one storey one over the other: a top follows the first written (of two polygons that share a
+   * wall, the higher) up through a lower one (RM9.280). Not told: a flat roof, which has no planes to follow, and a
+   * lower roof that `shapers` leaves out, where a polygon that covers the rooms of the storey is there too.
+   */
+  const throughLedger = (kind: "wall" | "column", id: string, built: readonly FollowedSolid[]): void => {
+    const lower = new Set(built.flatMap((b) => [...(b.through ?? [])]));
+    if (lower.size > 0)
+      ledger.push({
+        kind,
+        id,
+        field: `through(L${lv.level})`,
+        value: [...lower].sort(),
+        provenance: "derived",
+        rule: "top-through-lower-roof",
+      });
+  };
 
   /**
    * How far a post outdoors goes to the ground (µm over the floor; card RM9.427), its foot and its top. One
@@ -1808,6 +1858,7 @@ function levelNodes(
         });
         const [low, high] = [minOf(built.map((b) => b.low)), maxOf(built.map((b) => b.high))];
         followLedger("column", c.id, low, high);
+        throughLedger("column", c.id, built);
         node(
           "column",
           c.id,
@@ -1822,6 +1873,7 @@ function levelNodes(
       const s = underRoof(box, post.foot, field.solid(box, post.foot, e, to), undefined, false, tops?.tops);
       if (stop && s.high === ceiling) stopLedger("column", c.id);
       followLedger("column", c.id, s.low, s.high);
+      throughLedger("column", c.id, [s]);
       node("column", c.id, i, s.shells, { top_low_mm: s.low / MM, top_high_mm: s.high / MM });
       return;
     }
@@ -2465,6 +2517,7 @@ function levelNodes(
         if (stop && high === ceiling) stopLedger("wall", w.id);
         if (parted.get(w.id)?.body.some((x) => x.stop && solid(x).high === ceiling)) partLedger();
         followLedger("wall", w.id, Math.min(high, minOf(tops.map((t) => t.low))), high);
+        throughLedger("wall", w.id, tops);
         for (const o of cut) {
           const low = minOf(cutOf(o).map((x) => solid(x.graze ? { ...x, stop: false } : x).low));
           topOver.set(o.id, low);
@@ -2627,17 +2680,13 @@ function levelNodes(
     );
   });
 
-  // A part's node is named `<kind>:<id>:<part>` (V-GLTF-02), so an id holding a `:`, a `/` or a
-  // space cannot name one: such an opening (a passage the core names after its two rooms,
-  // `opening between a and b`, `a|b:open`) keeps no trim, and the ledger says so.
-  const nameless = (o: (typeof lv.openings)[number]): boolean => /[:/\s]/.test(o.id);
   // The trim (card RM8.6, `openings.ts`): every opening's at once, so it never depends on the order
   // the plan writes them in (RM8.6b), round the storey's walls, columns, doorways and furniture,
   // each piece of furniture at the heights it is built to below (RM8.6b n3).
   const unreadTrim = new Set<string>();
   const trimInputs: TrimInput[] = lv.openings.flatMap((o) => {
     const host = hostOf.get(o.host);
-    if (!host || nameless(o) || closed.has(o.id) || fromBelow(o)) return [];
+    if (!host || closed.has(o.id) || fromBelow(o)) return [];
     // The lining and casing belong to the one door below, across both storeys.
     if (o.on?.top !== undefined) {
       const top = o.on.top;
@@ -2758,16 +2807,7 @@ function levelNodes(
     // and board, each a part of the opening's node, every size a share of the host's thickness.
     // A late probe of a leg or sill can fail after the opening itself was measured.
     const trim = unreadTrim.has(o.id) ? undefined : trims.get(o.id);
-    if (hostOf.has(o.host) && nameless(o)) {
-      ledger.push({
-        kind: o.kind,
-        id: o.id,
-        field: "trim",
-        value: "the id names no part node",
-        provenance: "default",
-        rule: "opening-trim-omitted",
-      });
-    } else if (trim) {
+    if (trim) {
       pushAll(ledger, trim.ledger);
       for (const t of trim.parts) {
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting

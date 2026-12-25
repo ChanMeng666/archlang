@@ -36,8 +36,16 @@ export type NodeKind =
   | "outdoor"
   | "fence";
 
+/**
+ * An element's id as a node's name spells it (card RM8.6c). The name is `<kind>:<id>[:<part>]` under its storey's
+ * node, so a `:`, a `/` or a space in the id (a passage the core names after its two rooms, `a|b:open`) is written
+ * as `%` and its hex code there (`a|b%3Aopen`); `%` itself too, so no two ids share a name. Every other id is
+ * written as it is.
+ */
+export const nameOf = (id: string): string => id.replace(/[%:/\s]/g, (c) => encodeURIComponent(c));
+
 export interface MeshNode {
-  /** `L<level>/<kind>:<id>[:<part>]`, unique in the mesh (plan §3.6). */
+  /** `L<level>/<kind>:<id>[:<part>]`, the id as `nameOf` writes it, unique in the mesh (plan §3.6). */
   key: string;
   level: number;
   kind: NodeKind;
