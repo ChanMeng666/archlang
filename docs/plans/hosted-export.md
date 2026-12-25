@@ -371,6 +371,60 @@ states a platform limit of 10 MiB compressed, ADR 0034, and the hosted Worker wa
 2026-11-30). If it passes, the next step is a `/pdf/` route like § 1, as its own card, and a new look at the
 playground's raster PDF (backlog U.18).
 
+### 6.1 Result of the test (RM9.40, 2026-12-25)
+
+**It passes: no stop condition holds.** `toPdf` ran in a Worker under `wrangler dev --local` (wrangler
+4.108.0, `nodejs_compat`) with `pdfkit` 0.20.2's `js/pdfkit.browser.mjs` and the font passed as bytes, and
+answered a valid PDF for every plan. The build was a scratch one in a temporary directory; nothing of it is
+in the repository, and `pdfkit` was added to no package.
+
+| plan | Worker PDF bytes | CLI PDF bytes | same bytes | same objects, decoded | wall p50 ms | wall p95 ms | of which `toPdf` p50 ms |
+|---|---:|---:|---|---|---:|---:|---:|
+| one-room | 9,092 | 9,059 | no | yes | 27 | 40 | 21 |
+| studio | 14,798 | 14,311 | no | yes | 33 | 37 | 23 |
+| courtyard-house | 27,616 | 26,320 | no | yes | 46 | 67 | 34 |
+| hillside-villa, level 1 | 35,240 | 33,469 | no | yes | 60 | 79 | 40 |
+| hillside-villa, level 2 | 26,510 | 25,264 | no | yes | 54 | 87 | 32 |
+| 60 KB synthetic (963 rooms) | 30,502 | 28,993 | no | yes | 330 | 432 | 71 |
+
+- **Valid, and not the CLI's bytes.** `pdfinfo` reads each file (one page, creation date 1970). Every
+  object and every stream, once inflated, equals the CLI's (read with pypdf 6.21.4), as do the trailer
+  `/ID`, the text `pdftotext` extracts and a 1,600-pixel `pdftoppm` raster. Only the compressed bytes
+  differ: the browser build deflates with `fflate`, the Node build with `zlib`. A `/pdf/` route could
+  therefore not promise "the file the CLI writes" byte for byte as `/dxf/` does; a test would compare the
+  inflated objects, or the route would state that the bytes differ.
+- **Time.** Wall time for one request on this machine, 20 requests a plan, read by the client; the
+  stop condition is written in CPU time on the platform, which was not measured. The largest example
+  p95 is 87 ms against the 1,000 ms line and the 60 KB plan 432 ms against 2,500 ms; of the 60 KB plan's
+  330 ms, 71 ms is `toPdf` and the rest is the compile a `/svg/` miss also pays.
+- **Size.** Measured on the scratch Worker (the core, the link codec and the route, minified): 1,889,973
+  bytes, 671,511 gzip without `pdfkit`; 2,431,270 and 888,172 with it and its dependencies (+541,297,
+  +216,661 gzip); 3,118,428 and 1,202,211 with the font inlined as base64 as well. The whole growth is
+  +1,228,455 bytes and +530,700 gzip (518 KiB), against the 1 MiB line. Imported as a `Data` module, as the
+  playground does, the font would cost its 515,100 bytes (261,231 gzip) in place of the base64 text; that
+  form was not built. The hosted Worker measured 1,363,935 bytes gzip on this branch.
+
+**What the scratch build had to change, and a route would have to do properly:**
+
+1. **The core has no way to take the font as bytes.** `bundledFontPath()` and `fontCoverage()`
+   (`src/backends/font.ts`) read `node:fs`, and `toPdf` registers a path. The test replaced three places in
+   the built core. A route needs a seam for the bytes in the core, which is a core change with its own
+   byte-identity law.
+2. **`pdfkit.browser.mjs` fails to load in a bundled Worker.** Its top level runs
+   `new URL('./data/sRGB_IEC61966_2_1.icc', import.meta.url)`, which throws `Invalid URL string` there;
+   the core's `catch` reports that as "needs the optional dependency 'pdfkit'". The test replaced the
+   expression with a string (the profile is read only for PDF/A output).
+3. **The browser build has no standard font.** `new PDFDocument()` opens Helvetica and throws until
+   `registerStdFonts()` is called with `pdfkit/js/standard-fonts/Helvetica.mjs` (6,173 bytes). With it
+   registered the font numbering equals the CLI's.
+
+**Not tested:** a deployed Worker and its CPU time; a plan with CJK text (the optional CJK face is an
+11 MB package and is not in the Worker, so such a plan would report missing glyphs); a sheet-sized or
+hatched plan beyond these five; memory; `pdfkit.node.mjs` under `nodejs_compat`.
+
+**Next step, if the owner wants it:** a `/pdf/` route as its own card, after the font seam in item 1. Until
+a route ships, PDF stays CLI and playground only, and no public text changes.
+
 ## 7. What this plan does not touch
 
 - ADR 0036's decisions 1 to 3, and HX.3.

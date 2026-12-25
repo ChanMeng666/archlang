@@ -2249,6 +2249,15 @@ grows by more than 1 MiB (the repository states a platform limit of 10 MiB compr
 Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
 own card, and a fresh look at the raster PDF (U.18). **Size:** S for the test, M for a route.
 
+**Test run 2026-12-25 (RM9.40): it passes, no stop condition holds** (`docs/plans/hosted-export.md` § 6.1).
+A scratch Worker under `wrangler dev --local` answered a valid PDF for all five plans. Its inflated objects
+equal the CLI's and its bytes do not (the browser build deflates with `fflate`). Wall time on the test
+machine: largest example p95 87 ms, 60 KB plan p95 432 ms; platform CPU time was not measured. Growth with
+the font inlined: +530,700 bytes gzip. A route still needs three things the test patched by hand: a way to
+give the core the font as bytes (`src/backends/font.ts` reads `node:fs`), a fix for the browser build's
+top-level `new URL(…, import.meta.url)`, and a registered Helvetica. Nothing was added to the product, and
+PDF stays CLI and playground only until a route is carded and ships.
+
 ### HX.3 · Copy a reference to an element from a rendered plan — `parked`
 
 **Observed.** No request is recorded. The idea: a person points at an element in a rendered plan and
