@@ -635,14 +635,12 @@ describe("the balustrade (card RM8.6)", () => {
       const newel = upper.filter((_, k) => plan[k]?.[0] === 60_000 && plan[k]?.[1] === 60_000);
       const balusters = upper.filter((_, k) => plan[k]?.[0] === 30_000 && plan[k]?.[1] === 30_000);
       expect([handrail.length, balusters.length, newel.length, upper.length], String(len2)).toEqual([1, 6, 1, 8]);
-      const [[, , , , top, end]] = handrail as [number[]];
-      const [[, , n0, , post, n1]] = newel as [number[]];
-      expect(end as number).toBeGreaterThan(n0 as number);
-      expect(end as number).toBeLessThan(n1 as number);
-      expect((n0 as number) <= (1_500 + len2) * MM && (n1 as number) >= (1_500 + len2 - 1) * MM, String(len2)).toBe(
-        true,
-      );
-      expect(top as number).toBeLessThan(post as number);
+      const [[, , , , top, end]] = handrail as [ReturnType<typeof extent>];
+      const [[, , n0, , post, n1]] = newel as [ReturnType<typeof extent>];
+      expect(end).toBeGreaterThan(n0);
+      expect(end).toBeLessThan(n1);
+      expect(n0 <= (1_500 + len2) * MM && n1 >= (1_500 + len2 - 1) * MM, String(len2)).toBe(true);
+      expect(top).toBeLessThan(post);
     }
     const long = buildMesh(adapted(dogleg(2400)).scene);
     expect(sides(long).slice(0, 4)).toEqual([
