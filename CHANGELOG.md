@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The playground keeps the plan you picked when the page is reloaded while a knob is still held (card RM2.1b). A knob moved within a quarter of a second of picking a plan cancelled that plan's save, so the reload opened the plan before it. The picked plan is now saved when the knob first moves; the knob's own value is still saved when it is let go.
 - The playground's 3D warnings on a phone held sideways no longer cover the view buttons or sit under the storey buttons, and in edit mode the view buttons no longer cover Present and the caption (card RM8.10b). The storey buttons of a tall building scroll sideways there. An edit that leaves a storey's warnings as they were is no longer announced again by a screen reader.
+- The hosted MCP viewer waits up to ten minutes, not one, for the host to answer a download, so a confirmation you leave open is no longer reported as "No answer". Where the page has no Web Crypto (a frame on a plain `http:` address) it computes SHA-256 itself: a file is still named for its own bytes, and the call's source can still be confirmed and copied. A drawing that carries a comment or a processing instruction, which the compiler never writes, is shown but not offered as a file (card RM9.166).
+
+### Added
+
+- The hosted MCP viewer has "Copy Plan JSON" under a drawing compiled from `plan_json` (card RM9.163). In both MCP servers, a `compile` result for a call that passed `plan_json` now ends with `plan_json_hash`, the SHA-256 of that object's canonical text (RFC 8785: keys sorted, no whitespace). The viewer offers the copy only when that hash matches the call's own input, and the text it copies has that hash.
 
 ## [1.76.0] - 2026-12-25
 
