@@ -1864,7 +1864,8 @@ export function drawScene(
   }
 
   // The annotation passes are done: the drawing goes back where its footprint stood (card ARC-W1).
-  for (const { from, drawn } of drawnBack) spliceAll(nodes, from, drawn.length, drawn);
+  // Node for node, in place: a splice per opening would move every node after it each time.
+  for (const { from, drawn } of drawnBack) for (const [i, node] of drawn.entries()) nodes[from + i] = node;
 
   // Opt-in diagnostic overlays (ADR 0008): appended AFTER all nodes and after chrome
   // layout, so the default Scene (no overlays) is byte-identical and the overlay never

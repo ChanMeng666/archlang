@@ -153,6 +153,23 @@ suite("a sealed wall ring inside a room", () => {
     expect(read(ring(44)).w.withheld).toBeUndefined();
   });
 
+  it("measures the rooms beside many finely drawn rings that stand outside every one of them", {
+    timeout: 30_000,
+  }, () => {
+    // 44 round garden beds of 800 points. Reading each one's area would take the storey's whole step budget.
+    const beds = Array.from({ length: 44 }, (_, k) => {
+      const pts = Array.from({ length: 800 }, (_, i) => {
+        const t = (2 * Math.PI * i) / 800;
+        const [x, y] = [k * 6000 + 2000 * Math.cos(t), 14_000 + 2000 * Math.sin(t)];
+        return `(${x.toFixed(2)},${y.toFixed(2)})`;
+      });
+      return `wall id=bed${k} partition thickness 100 height 400 { ${pts.join(" ")} close }`;
+    });
+    const { h, w } = read(plan(beds.join("\n  ")));
+    expect(h.omitted).toBeUndefined();
+    expect(w).toEqual(read(plan("")).w);
+  });
+
   it.each(["opening", "window", "door"])("keeps the inside of a ring with a hosted %s", (kind) => {
     const { h, w } = read(plan(`${flue}\n  ${kind} id=access on ch at 300 width 200`));
     expect(h.floor_m2).toBe(56.5);

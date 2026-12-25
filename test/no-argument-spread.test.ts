@@ -71,18 +71,69 @@ suite("a plan with a very long list", () => {
   });
 });
 
+suite("the drawing put back over a curved wall's openings", () => {
+  it("moves no node that follows them", () => {
+    const N = 200;
+    // One quarter circle of radius 60 m with 200 openings, then fences whose posts stand after them in the Scene.
+    const openings = Array.from({ length: N }, (_, i) => `  opening on w at ${1000 + i * 450} width 60`);
+    const fences = Array.from(
+      { length: 40 },
+      (_, i) => `  fence post { (0,${70_000 + i * 100}) (60000,${70_000 + i * 100}) }`,
+    );
+    const src = `plan "Arc" {\n  units mm\n  wall id=w exterior thickness 200 { (60000,0) arc (0,60000) radius 60000 cw }\n${[...openings, ...fences].join("\n")}\n}\n`;
+    const splice = Array.prototype.splice;
+    let moved = 0;
+    Array.prototype.splice = function (this: unknown[], ...args: Parameters<typeof splice>) {
+      const out = splice.apply(this, args);
+      moved += out.length;
+      return out;
+    } as typeof splice;
+    try {
+      const { scene, errors } = compile(src);
+      expect(errors).toEqual([]);
+      expect(scene!.nodes.length).toBeGreaterThan(2000);
+      // Once per opening, the tail would come to N times the nodes after them.
+      expect(moved).toBeLessThan(scene!.nodes.length);
+    } finally {
+      Array.prototype.splice = splice;
+    }
+  });
+});
+
 suite("no call in src/ spreads a list into its arguments", () => {
-  /** Callees whose parameters fix the count: a box's four sides, a pair of ends, one message's parts, the catalogue's families. */
-  const FIXED = new Set(["clipToBox", "summarizeStorey", "diag", "open", "segment", "Object.assign"]);
+  /** File and callee, where the count is fixed: by the callee's own parameters, or by what the file passes. */
+  const FIXED = new Set([
+    // A box's four sides.
+    "analyze/carried-roof.ts clipToBox",
+    "analyze/headroom.ts clipToBox",
+    "analyze/stair-headroom.ts clipToBox",
+    "lint/ring-by-roof.ts clipToBox",
+    // A wrapper handing on its own parameters.
+    "describe.ts summarizeStorey",
+    // One refusal's code, text and span.
+    "elements/roof.ts diag",
+    // The two ends of a gap, and of a ridge piece.
+    "lint/rules/enclosure.ts open",
+    "overlays/ridge-line.ts segment",
+    // The catalogue's families, a list written in the source.
+    "error-catalog.ts Object.assign",
+  ]);
 
   const spreads = (name: string, text: string): string[] => {
     const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
     const out: string[] = [];
+    /** `f.apply(self, list)` and `Reflect.apply(f, self, list)` pass the list as arguments too. */
+    const applies = (node: ts.CallExpression | ts.NewExpression): boolean =>
+      (ts.isPropertyAccessExpression(node.expression) ? node.expression.name.text === "apply" : false) &&
+      (node.arguments?.length ?? 0) > 1;
     const visit = (node: ts.Node): void => {
-      if ((ts.isCallExpression(node) || ts.isNewExpression(node)) && node.arguments?.some(ts.isSpreadElement)) {
+      if (
+        (ts.isCallExpression(node) || ts.isNewExpression(node)) &&
+        (node.arguments?.some(ts.isSpreadElement) || applies(node))
+      ) {
         const callee = node.expression.getText();
         const line = file.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-        if (!FIXED.has(callee)) out.push(`${name}:${line} ${callee}`);
+        if (!FIXED.has(`${name} ${callee}`)) out.push(`${name}:${line} ${callee}`);
       }
       ts.forEachChild(node, visit);
     };
@@ -97,10 +148,34 @@ suite("no call in src/ spreads a list into its arguments", () => {
   });
 
   it("sees the forms it refuses", () => {
-    expect(spreads("a.ts", "Math.min(...xs);\nout.push(1, ...f(ys));\nnew Set(...zs);\nclipToBox(r, ...box);")).toEqual(
-      ["a.ts:1 Math.min", "a.ts:2 out.push", "a.ts:3 Set"],
-    );
+    const refused = [
+      "Math.min(...xs);",
+      "out.push(1, ...f(ys));",
+      "new Set(...zs);",
+      "Math.max.apply(null, xs);",
+      "Reflect.apply(Math.max, null, xs);",
+      // Named above for other files only.
+      "Object.assign({}, ...xs);",
+      "clipToBox(r, ...box);",
+    ];
+    expect(spreads("a.ts", refused.join("\n"))).toEqual([
+      "a.ts:1 Math.min",
+      "a.ts:2 out.push",
+      "a.ts:3 Set",
+      "a.ts:4 Math.max.apply",
+      "a.ts:5 Reflect.apply",
+      "a.ts:6 Object.assign",
+      "a.ts:7 clipToBox",
+    ]);
+    expect(spreads("lint/ring-by-roof.ts", "clipToBox(r, ...box);")).toEqual([]);
     // An array or object literal, and a parameter, take a list of any length.
-    expect(spreads("a.ts", "f([...xs], { ...o });\nconst g = (...a: number[]) => a;")).toEqual([]);
+    expect(spreads("a.ts", "f([...xs], { ...o });\nconst g = (...a: number[]) => a;\nplugin.apply(plan);")).toEqual([]);
+  });
+
+  it("names no exception that is gone", () => {
+    for (const row of FIXED) {
+      const [file, callee] = row.split(" ") as [string, string];
+      expect(readFileSync(join("src", file), "utf8"), row).toContain(`${callee}(`);
+    }
   });
 });

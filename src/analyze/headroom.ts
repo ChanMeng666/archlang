@@ -343,7 +343,7 @@ function enclosureOf(
     if (contains(outer, bearing)) return;
   }
   charge(ir.elements.length);
-  const areaMm2 = enclosedMm2(outer, [x0, y0, x1, y1]);
+  let areaMm2 = 0;
   let owner: RRoom | undefined;
   let split = false;
   for (const room of ir.elements) {
@@ -366,6 +366,8 @@ function enclosureOf(
     )
       return;
     charge(outer.length + ring.length);
+    // Read at the first room the outside overlaps: a ring outside every room pays nothing for it.
+    if (!owner) areaMm2 = enclosedMm2(outer, [x0, y0, x1, y1]);
     if (owner || 4 * areaMm2 > Math.abs(ringArea2(ring)) || !contains(ring, outer)) split = true;
     owner = room;
   }
