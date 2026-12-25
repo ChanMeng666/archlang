@@ -65,7 +65,9 @@ As the [language reference](/reference) states it:
   an axonometric view.
 - **Walls on two layers.** A wall of category `exterior` goes on `A-WALL-EXTR` and every other wall
   on `A-WALL-INTR`, so you can freeze the partitions and keep the envelope. A remodel's demolished
-  and new walls go on `A-WALL-DEMO` and `A-WALL-NEWW`.
+  and new walls go on `A-WALL-DEMO` and `A-WALL-NEWW`. From the library,
+  `toDxf(scene, { loadBearingLayer: true })` also files each wall the author annotated `load_bearing`
+  on `A-WALL-LOAD`; the layer records that annotation and is no structural statement.
 - **Blocks.** Each door, window and catalogued fixture is a `BLOCK` with one `INSERT`, named by what
   it is, such as `DOOR-HINGED-900` or `WINDOW-FIXED-1500`. One door shape used four times is one
   block with four inserts.
