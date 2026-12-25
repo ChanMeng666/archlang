@@ -27,6 +27,22 @@
   the top. A wall on the line between the two flights still takes its place, except along a doorway in it, and a `rail`
   clause that does not name the side leaves it out. The ledger gives the stretch (`stair-balustrade-over-flight`).
   The railing of a void above stands clear of the new newel, as of any other. Other stairs do not change.
+- An outside stair whose foot hangs over a lower ground (`site { ground … }` or a `terrain`) stands on a plain plinth,
+  from the ground to the floor it climbs from (card RM9.502). It is as wide as the stair and as deep as its first tread,
+  or its first few where the risers are low. On a slope it goes down to the lowest ground round it; what of the foot
+  lies over the building, a deck or a balcony gets none. The plan does not say what stands there, so the ledger has a
+  `stair-plinth-assumed` row (`stair-plinth-unresolved` where the preview could not tell what stands there), and a
+  section or an elevation that shows the plinth has a note (`section-stair-plinth-assumed`). Those show it only where
+  the plan writes `ground`, for they draw no `terrain`. The stair itself does not change.
+- A room drawn further from its walls than the thickest wall of the storey is thick, or short of a curved wall, got its
+  assumed flat roof with a gap beside it, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
+  `roof-beside-gap-open` row now gives its area, and `roof-beside-gap-unresolved` says where that could not be told.
+  For this, Scene3D's `wallArcPoints` is also written for a plan with a roof at a chord tolerance of your own choice.
+- `archlang3d roof-plan` lists a roof as hidden where a steeper one covers it and the two share an oblique eave, also
+  when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). In a random
+  run of 36,000 covered roofs 83 were missing from the list, and 10 still are.
+- No list of the plan is passed as call arguments any more, which an engine refuses past its own limit with a
+  `RangeError` (card RM9.523).
 
 ## [0.15.0] - 2026-12-25
 

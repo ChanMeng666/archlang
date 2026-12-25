@@ -55,6 +55,7 @@
  * frame at `t` is the same frame however it was reached (`__seek`, plan §6.5).
  */
 import type { Mesh3D, MeshNode, Stage } from "../mesh/types.js";
+import { maxOf } from "../many.js";
 
 export const PHASE = {
   /** Footprints have all appeared. */
@@ -415,7 +416,7 @@ export function stateAt(events: readonly ReplayEvent[], t: number): ReplayState 
  * When the combined view's settle starts: once everything has risen (`PHASE.done`), and never
  * before the last storey's last node is up (`ends`: each storey's last `riseTo`).
  */
-const settleFrom = (ends: readonly number[]): number => Math.max(PHASE.done, ...ends);
+const settleFrom = (ends: readonly number[]): number => Math.max(PHASE.done, maxOf(ends));
 
 /**
  * The key frames: when each stage first shows, the drawing, the tilt, then (combined view only)

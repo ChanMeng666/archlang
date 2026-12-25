@@ -24,6 +24,7 @@ import { boxOf, cornersOf, lengthInside, planArea, type Rect } from "./slab.js";
 import { BoxIndex } from "./plan-index.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import { ANNEXE_REASON } from "./stack.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The assumed thickness of a flat roof's slab. */
 export const ROOF_MM = 150;
@@ -137,9 +138,9 @@ export function flatHeight(
     to.set(w.height, (to.get(w.height) ?? 0) + run.inside);
   }
   const runs = under || walls.size ? walls : stacks;
-  const longest = Math.max(0, ...runs.values());
+  const longest = Math.max(0, maxOf([...runs.values()]));
   const tied = longest > TIE_UM ? [...runs].flatMap(([h, run]) => (longest - run <= TIE_UM ? [h] : [])) : [];
-  const z = under || !tied.length ? lv.storeyHeight : Math.min(...tied);
+  const z = under || !tied.length ? lv.storeyHeight : minOf(tied);
   const others = [...runs.keys()].filter((h) => h !== z).sort((a, b) => a - b);
   if (z === tallest && !others.length && !annexes.length) return { z };
   return {

@@ -10,7 +10,7 @@ import type { SlabCuts } from "../mesh/slab-cuts.js";
 import type { Level, Polygon, Pt } from "./types.js";
 
 /** Two edges this near (µm) run along one another. */
-const ALONG_UM = 1000;
+export const ALONG_UM = 1000;
 
 /**
  * A parapet turns where its next length leaves the direction of the first by more than this: the sine of 15°. Two knee

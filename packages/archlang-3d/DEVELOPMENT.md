@@ -81,7 +81,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
   above (`stair-rail-slab.ts`), a post at each step of a winder landing's rail (`railPosts`), a balustrade beside
   another flight along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
-  `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from), a hidden roof (`roof.ts`:
+  `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from;
+  `stair-plinth.ts`: the plinth assumed under a foot that hangs over a lower ground, `stair:<id>:plinth`, which a view
+  draws as a solid of the stair without a `foot`), a hidden roof (`roof.ts`:
   the planes the plan declares, as 150 mm slabs with fascia and verge boards, and the wall, lintel and
   post tops that follow their underside, past the end of a storey above too (`clearOf`, `overWall`); a roof the core carries onto a storey above its own,
   `Level.carried`, is that storey's too, its planes lowered by the core's `drop`, `roofsOver`, and
@@ -107,7 +109,8 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   slab intact. When they cover half or more, `besidePlanes` (`mesh/roof-beside.ts`, card RM9.471) still gives each
   room covered less than half (`ROOF_COVERS`) that slab outside the roofs, a terrace drawn as a `room` included, and
   `besideOpen` lays it on the stretches of wall along those rooms, never on a wall that just ends there. Past its
-  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
+  `SlabCuts`, or where a cut does not resolve, `roof-beside-rooms-unresolved` says so. `openFloor` then records the floor beside those
+  rooms that no roof, slab or `room` has (`roof-beside-gap-open`), on an allowance of its own. Elsewhere rooms, walls following the slope and walls with a written height get no assumed slab
   under a plane. The slab lies at the storey height, or at the tallest wall where every wall but a chimney is lower
   (`assumedHeight`, `flat-roof.ts`). For a flat roof the plan writes, `flatHeight` decides. One with a written
   height (`Roof.top`, `roof … eaves <mm>` with no pitch, card RM9.464) has its top there; `gapUnder` ledgers the walls and posts that end below it

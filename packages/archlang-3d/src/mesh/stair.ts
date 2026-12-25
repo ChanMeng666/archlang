@@ -28,6 +28,7 @@ import { boxOf, cornersOf, inRing, type Rect } from "./slab.js";
 import type { Foot } from "./solids.js";
 import type { SlabOver } from "./stair-rail-slab.js";
 import type { Shell } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 type Obstacle = { box: Rect } & (
   | { wall: Wall; body: Polygon }
@@ -335,6 +336,25 @@ export function stairParts(stair: Stair, z0: number, rise: number, name: string)
     if (under > z0 && going > 0) out.push({ ring: band(run, run + going), z0, z1: under, foot: soffit });
   });
   return out;
+}
+
+/**
+ * The plan a stair's foot stands on (card RM9.502): across its first flight, and along it the whole treads under which
+ * the solids a section draws ({@link stairParts}) and the stringers reach the floor. `undefined` for a stair that
+ * `stairSolid` refuses.
+ */
+export function stairFoot(stair: Stair, rise: number): Polygon | undefined {
+  const f = stair.flights?.[0];
+  if (!f || !(rise > 0)) return undefined;
+  const riser = rise / stairRisers(stair.flights as StairFlight[], stair.landings);
+  const treads = Math.min(f.treads, Math.ceil((SECTION_WAIST_MM * 1000) / riser));
+  const yRun = alongY(f.foot);
+  const [run, extent, lo] = yRun ? [f.size.h, f.size.w, f.at[0]] : [f.size.w, f.size.h, f.at[1]];
+  const width = Math.min(stair.width, extent);
+  const c0 = lo + Math.round((extent - width) / 2);
+  const [d0, d1] = [runCoordinate(f, 0), runCoordinate(f, Math.round((run * treads) / f.treads))];
+  const [a, b] = [Math.min(d0, d1), Math.max(d0, d1)];
+  return yRun ? rect(c0, a, c0 + width, b) : rect(a, c0, b, c0 + width);
 }
 
 // ── Product-roadmap card RM8.6: the stair in its parts ──────────────────────────────────────────
@@ -805,7 +825,7 @@ function detailOf(
           else runs.push([da, db]);
         }
         const kept = runs.filter(([da, db]) => db - da >= np);
-        bare.push(...kept);
+        pushAll(bare, kept);
         return kept;
       });
       // Beside the stair's other flights, each tread is asked for the one lying past its middle: a flight within
@@ -1005,7 +1025,7 @@ function detailOf(
             .filter((p) => Math.abs((horizontal ? p[1] : p[0]) - at) <= 1)
             .map((p) => (horizontal ? p[0] : p[1]));
           if (on.length < 2) continue;
-          const [p0, p1] = [Math.max(q0, Math.min(...on)), Math.min(q1, Math.max(...on))];
+          const [p0, p1] = [Math.max(q0, minOf(on)), Math.min(q1, maxOf(on))];
           if (p1 > p0) pieces.push([p0, p1, st.top]);
         }
         return pieces.sort((a, b) => a[0] - b[0]);
