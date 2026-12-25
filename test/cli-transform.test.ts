@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { scaleSource } from "../src/cli/transform.js";
 import { sha256Hex } from "../src/cli/source-hash.js";
+import { compile } from "../src/index.js";
 import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -426,5 +427,55 @@ describe("arch transform --scale over the examples", () => {
       "laneway-house.arch": "mixed-use",
       "museum-wings.arch": "imports",
     });
+  });
+});
+
+describe("arch transform --scale: a room by its clear size, a load-bearing wall", () => {
+  const BODY = `  grid 50
+  room id=l at (0,0) SIZE_L label "Living" uses living
+  room id=r right-of l align top SIZE_R label "Bedroom" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door id=d between l and r at 1500 from r.top width 900
+  wall id=g garden thickness 250 load_bearing { (0,6000) (8000,6000) }`;
+  const written = (l: string, r: string): string => plan(BODY.replace("SIZE_L", l).replace("SIZE_R", r));
+  const CLEAR = written("clear 4150x3800", "clear 3550x3800 faces top exterior");
+
+  it("scales the room between its wall centrelines, as the same room written `size`", async () => {
+    const twin = written("size 4300x4000", "size 3700x4000");
+    for (const k of ["0.9", "1.37"]) {
+      const [a, b] = [scaleSource(CLEAR, k), scaleSource(twin, k)];
+      if (!a.ok || !b.ok) throw new Error("refused");
+      expect(compile(a.source, { noCache: true }).svg).toBe(compile(b.source, { noCache: true }).svg);
+      expect(a.source).toContain("faces top exterior");
+      expect(a.source).toContain("walls from rooms exterior 200 partition 100");
+      // The annotation stays, and so does the wall's thickness.
+      expect(a.source).toContain("thickness 250 load_bearing {");
+    }
+    writeFileSync(file, CLEAR);
+    const r = await runArch(["transform", file, "--scale", "0.9", "--json"]);
+    expect(r.status).toBe(0);
+    // 4300 and 3700 between centres become 3850 and 3350 on the grid; the walls take 150 off each.
+    expect(json(r.stdout).source).toContain("clear 3700x3400");
+    expect(json(r.stdout).source).toContain("clear 3200x3400 faces");
+  });
+
+  it("reads the mark on either side of `thickness`, and is not refused for a clear size in two numbers", () => {
+    expect(scaled("  wall id=g garden thickness 250 material brick load_bearing { (0,0) (8000,0) }")).toBe(
+      "  wall id=g garden thickness 250 material brick load_bearing { (0,0) (4000,0) }",
+    );
+    const two = scaleSource(CLEAR.replace("4150x3800", "4150 x 3800"), "0.9");
+    expect(two.ok && two.source).toContain("clear 3700 x 3400");
+  });
+
+  it("refuses a clear size it cannot place, and one the walls leave nothing of", () => {
+    const one = (size: string): string =>
+      `  let W = 4000\n  room id=a at (0,0) clear ${size}\n  walls from rooms exterior 200 partition 100`;
+    expect(refusal(one("W x 3000"))).toBe("unsupported");
+    expect(refusal(one("300x3000"), "0.1")).toBe("out-of-range");
+    expect(
+      refusal(
+        "  component c() {\n    room id=a at (0,0) clear 3000x3000\n    walls from rooms exterior 200 partition 100\n  }\n  place c() as p at (0,0)",
+      ),
+    ).toBe("unsupported");
   });
 });

@@ -28,6 +28,10 @@
  * that met at one coordinate still meet, however the room was placed (by coordinates, by `right-of`, in
  * a `strip`).
  *
+ * **A clear size.** A room written `clear <W>x<D>` is measured between its walls, which stay, so the clear
+ * numbers are not `k` times the old ones. The room's centreline size is scaled and rounded as a written
+ * `size` is, and the walls' part of it, the same number before and after, is taken off again.
+ *
  * **Stairs.** A stair keeps its size. A stair of flights is moved as one piece, by as much as the corner
  * of its first piece moves; a void that lies exactly over a stair keeps the stair's size and moves with
  * it. Both need those points written as plain numbers.
@@ -202,6 +206,7 @@ const CLAUSES: Readonly<Record<string, Cls>> = {
   material: "-",
   status: "-",
   retaining: "-",
+  load_bearing: "-",
   hinge: "-",
   swing: "-",
   slide: "-",
@@ -235,7 +240,7 @@ const CLAUSES: Readonly<Record<string, Cls>> = {
 const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   wall: { default: "-", "{": "S" },
   fence: { default: "-", "{": "S" },
-  room: { default: "-" },
+  room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
   door: { default: "-", at: "P" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
@@ -371,11 +376,8 @@ function writtenMm(text: string): Dec {
   return mm;
 }
 
-/** `text` (a literal with its unit) times `k`, in millimetres, exactly. */
-function scaledMm(text: string, k: Dec): Dec {
-  const mm = writtenMm(text);
-  return { n: mm.n * k.n, e: mm.e + k.e };
-}
+/** `a` times `b`, exactly. */
+const times = (a: Dec, b: Dec): Dec => ({ n: a.n * b.n, e: a.e + b.e });
 
 /** A coordinate with its sign. */
 interface Signed {
@@ -399,11 +401,10 @@ function moved(at: Signed, k: Dec, unit: Dec): bigint {
 }
 
 /**
- * The rounded near and far edge of a size `text` measured from the coordinate `base`, at the unit's
+ * The rounded near and far edge of a size `w` measured from the coordinate `base`, at the unit's
  * decimals: each edge is rounded where it lands, so two rooms that met at one coordinate still meet.
  */
-function edges(base: Signed, text: string, k: Dec, unit: Dec): [bigint, bigint] {
-  const w = writtenMm(text);
+function edges(base: Signed, w: Dec, k: Dec, unit: Dec): [bigint, bigint] {
   const e = Math.max(base.value.e, w.e);
   const near = (base.negative ? -1n : 1n) * widen(base.value, e);
   const far = near + widen(w, e);
@@ -422,6 +423,8 @@ interface Literal {
   v: number;
   /** For a `size` of one room: the coordinate the compiler put its near edge at. */
   base?: Signed;
+  /** For a `clear` size of one room: that side of the room between the wall centrelines, as the compiler made it. */
+  centre?: Dec;
   /**
    * For a point that moves with a stair, which keeps its size: this point as written and the stair's
    * first corner. The point goes where it was, moved by as much as that corner moves.
@@ -1088,6 +1091,8 @@ class Reader {
     let corner = owner.follows;
     // The box of the room being read: the statement's own, or that of the strip's room the cursor is in.
     let box = owner.box;
+    // A `size`, or a room's `clear` (furniture has a `clear` of its own, which stays): two sides, or one.
+    const sized = (): boolean => word === "size" || (word === "clear" && owner.kind === "room");
     // Whether a clause word that takes a value was just read: what follows is its value, whatever it is named.
     let awaited = false;
     // The statement's own keyword.
@@ -1109,7 +1114,7 @@ class Reader {
       }
       if (t.type === "ident" && !value) {
         // `size A x B`: the `x` between the two sides is a word, whatever is named `x`.
-        if (word === "size" && side === 1 && t.value === "x") {
+        if (sized() && side === 1 && t.value === "x") {
           awaited = true;
           this.i++;
           continue;
@@ -1157,7 +1162,7 @@ class Reader {
         }
       }
       if (t.type === "dimension") {
-        this.dimension(t, cls, word, box);
+        this.dimension(t, cls, word, sized() ? box : undefined);
         side = 2;
         this.i++;
         continue;
@@ -1195,7 +1200,7 @@ class Reader {
       const first = this.i;
       const count = this.literals.length;
       const v = this.expr(cls === "P");
-      if (word === "size") {
+      if (sized()) {
         // One plain number for one side of one room: its far edge is rounded where it lands.
         const lit = this.i === first + 1 && this.literals.length === count + 1 ? this.literals[count]!.lit : undefined;
         if (lit && box && cls === "S") {
@@ -1203,9 +1208,9 @@ class Reader {
           const mm = Number(decText(writtenMm(lit.text)));
           // A size of one number (a strip's room) is the side that has that length.
           const axis = two ? side : mm === box.w && mm !== box.h ? 0 : mm === box.h && mm !== box.w ? 1 : -1;
-          const base = axis < 0 ? undefined : signedOf(axis === 0 ? box.x : box.y);
-          if (base) lit.base = base;
+          if (axis >= 0) this.stands(lit, box, axis, word);
         }
+        if (word === "clear" && !lit?.centre) this.noClear(line);
         side++;
       }
       if (cls === "P" && this.peek()?.type === "percent") {
@@ -1222,9 +1227,26 @@ class Reader {
       [x + 1, t.end],
     ].forEach(([start, end], axis) => {
       this.ask(this.number(t, start!, end!), cls === "P" ? "S" : cls, t.line, `\`${word}\` on line ${t.line}`);
-      const base = word === "size" && cls === "S" && box ? signedOf(axis === 0 ? box.x : box.y) : undefined;
-      if (base) this.literals[this.literals.length - 1]!.lit.base = base;
+      const { lit } = this.literals[this.literals.length - 1]!;
+      if (cls === "S" && box) this.stands(lit, box, axis, word);
+      if (word === "clear" && cls === "S" && !lit.centre) this.noClear(t.line);
     });
+  }
+
+  /** Give one side of one room's size where the compiler put it, and a `clear` one the centreline side it made. */
+  private stands(lit: Literal, box: Box, axis: number, word: string): void {
+    const base = signedOf(axis === 0 ? box.x : box.y);
+    if (base) lit.base = base;
+    const centre = base && word === "clear" ? signedOf(axis === 0 ? box.w : box.h) : undefined;
+    if (centre) lit.centre = centre.value;
+  }
+
+  private noClear(line: number): never {
+    throw new Refuse(
+      "unsupported",
+      `line ${line}: a \`clear\` size is scaled only where it is two plain numbers of one room, outside a component or a loop: its walls keep their thickness, so it is not the old number times the factor (write the room's centreline \`size\`)`,
+      line,
+    );
   }
 
   /** The point opening at token `open` when it is two plain numbers, each with or without a sign; `end` is past its `)`. */
@@ -1570,20 +1592,34 @@ export function scaleSource(source: string, scale: string): TransformDraft | Tra
       }
       const [, , unit] = NUMBER.exec(lit.text)!;
       const shift = UNIT_SHIFT[unit ?? "mm"]!;
-      const exact = scaledMm(lit.text, k);
-      let fine = fineness(writtenMm(lit.text), grid);
+      // A clear size scales as the centreline side it makes; the walls' part comes off after the rounding.
+      const side = lit.centre ?? writtenMm(lit.text);
+      const exact = times(side, k);
+      let fine = fineness(side, grid);
       let snapped = snap(exact, fine);
       if (lit.base) {
         // One side of one room: both of its edges are rounded where they land, so rooms that met still meet.
         fine = finer(fine, fineness(lit.base.value, grid));
-        const [near, far] = edges(lit.base, lit.text, k, fine);
+        const [near, far] = edges(lit.base, side, k, fine);
         snapped = far - near;
         if (snapped <= 0n)
           throw new Refuse("out-of-range", `line ${lit.token.line}: \`${lit.text}\` scales to nothing`, lit.token.line);
       }
       const top = Math.max(exact.e, fine.e);
       if (widen({ n: snapped, e: fine.e }, top) !== widen(exact, top)) rounded++;
-      change(lit, decText({ n: snapped, e: fine.e + shift }) + (unit ?? ""));
+      let to: Dec = { n: snapped, e: fine.e };
+      if (lit.centre) {
+        const written = writtenMm(lit.text);
+        const e = Math.max(to.e, side.e, written.e);
+        to = { n: widen(to, e) - (widen(side, e) - widen(written, e)), e };
+        if (to.n <= 0n)
+          throw new Refuse(
+            "out-of-range",
+            `line ${lit.token.line}: the clear size \`${lit.text}\` scales to nothing between its walls`,
+            lit.token.line,
+          );
+      }
+      change(lit, decText({ n: to.n, e: to.e + shift }) + (unit ?? ""));
     }
     changes.sort((a, b) => a.start - b.start);
     let out = "";
