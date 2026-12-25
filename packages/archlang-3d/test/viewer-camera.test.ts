@@ -259,9 +259,11 @@ describe("the ground under the viewer's cameras (card RM9.437)", () => {
 
   it("a wide site draws its lawn back in every frame", () => {
     const { handle, view } = mounted(LARGE_SITE);
+    // The ground goes behind the longest stack: road and path on the lawn. The lawn stops at the house (RM9.557), so
+    // the slab, with all three over it before, no longer makes that one longer.
     const apart = [
       [3, 24],
-      [5, 40],
+      [4, 32],
     ];
     expect(offsets("L1/outdoor:lawn")).toEqual(apart);
     view.preset("top");

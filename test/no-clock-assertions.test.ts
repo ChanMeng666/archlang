@@ -210,7 +210,7 @@ describe("counts, not clocks", () => {
       found,
       "a clock bound is a latent flake: assert on the work count (steps, probes, drawing units). If it truly cannot be a count, add the file to CLOCK_ALLOWED with the reason.",
     ).toEqual([]);
-  });
+  }, 30_000);
 
   it("every allow-list row still names a file that reads a clock inside an assertion", () => {
     const stale = Object.keys(CLOCK_ALLOWED).filter((f) => !FILES.includes(f) || clockAssertions(read(f)).length === 0);

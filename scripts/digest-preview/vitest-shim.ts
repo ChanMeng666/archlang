@@ -247,7 +247,13 @@ function makeDescribe(skip: boolean) {
   });
 }
 
-export const describe = Object.assign(makeDescribe(false), { skip: makeDescribe(true) });
+const describeRun = makeDescribe(false);
+const describeSkip = makeDescribe(true);
+export const describe = Object.assign(describeRun, {
+  skip: describeSkip,
+  skipIf: (cond: unknown) => (cond ? describeSkip : describeRun),
+  runIf: (cond: unknown) => (cond ? describeRun : describeSkip),
+});
 export const suite = describe;
 
 // ---- vi: spies on plain objects; a module cannot be replaced ---------------------------------

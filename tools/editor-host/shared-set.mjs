@@ -148,7 +148,7 @@ export function bare(value) {
 }
 
 /** Resolve a plan and keep every import it really read. */
-function resolved({ entry, files }) {
+export function resolved({ entry, files }) {
   const virtual = makeVirtualWorld(files);
   const reads = new Map();
   const world = {
@@ -160,11 +160,11 @@ function resolved({ entry, files }) {
   };
   const { ir, levels, diagnostics } = resolvePlan(files[entry], { world });
   const storeys = levels.length ? levels : ir ? [{ level: null, ir }] : [];
-  return { world, reads, storeys, ok: Boolean(ir) && !diagnostics.some((d) => d.severity === "error") };
+  return { world, reads, storeys, diagnostics, ok: Boolean(ir) && !diagnostics.some((d) => d.severity === "error") };
 }
 
 /** Every difference between two resolved plans, on every storey. Rows of one id are set against each other, never by order. */
-function differences(before, after) {
+export function differences(before, after) {
   const rows = [];
   for (const level of new Set([...before.storeys, ...after.storeys].map((s) => s.level))) {
     const [was, now] = [before, after].map((side) => {

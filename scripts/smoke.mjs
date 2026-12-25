@@ -722,11 +722,13 @@ async function shortLinkChecks() {
 }
 
 // ---------------------------------------------------------------------------
-// The hosted MCP Worker (packages/mcp-worker). Its contract is the protocol and one image URL:
+// The hosted MCP Worker (packages/mcp-worker). Its contract is the protocol and two plan URLs:
 // `initialize` must carry the server's instructions, `tools/list` the tool set, and an /svg/ URL
 // minted by the SHARED encoder (the one `archlang link` uses) must answer exactly the bytes
 // `compile()` produces for that plan, from the core just built — so this site reads the built core
 // and Worker (`npm run mcp-worker:build` first).
+// The /dxf/ URL of the same payload must answer `toDxf`'s bytes as a file download, and the hosted
+// `link` must name that URL.
 // ---------------------------------------------------------------------------
 
 /** A JSON-RPC POST to /mcp, with the Accept header Streamable HTTP requires. */
@@ -759,7 +761,7 @@ const rpcResult = (body) => {
 // does not serve with a redirect to /svg/ (never followed: the resulting 200 is revalidatable). Each
 // of those asks again, from the unpinned URL, until STUDIO_CAP_MS. Wrong bytes from the deployed
 // version itself fail at once.
-async function checkStudio(base, svgPath, want, deployed) {
+async function checkStudio(base, svgPath, want, deployed, kind = SVG_KIND) {
   const end = Date.now() + STUDIO_CAP_MS;
   let last;
   for (let attempt = 1; ; attempt++) {
@@ -769,17 +771,17 @@ async function checkStudio(base, svgPath, want, deployed) {
       await sleep(RETRY_MS);
     }
     const { body, res } = await fetchOk(base + svgPath, { cache: "no-cache" });
-    contentType("image/svg+xml")(body, res);
+    contentType(kind.type)(body, res);
     header("cache-control", "max-age=300")(body, res);
     header("etag", '"')(body, res);
-    isSvg()(body);
+    kind.shape()(body, res);
     const pinned = res.headers.get("content-location");
     if (!pinned?.startsWith("/v/") || !pinned.endsWith(svgPath))
       throw new Error(`content-location is ${JSON.stringify(pinned)}, expected /v/…${svgPath}`);
     const version = pinned.split("/")[2];
     const stale = version !== encodeURIComponent(deployed);
     if (body !== want) {
-      last = `body (${body.length} chars, version ${version}) is not compile()'s SVG (${want.length} chars)`;
+      last = `body (${body.length} chars, version ${version}) is not ${kind.what} (${want.length} chars)`;
       if (!stale) throw new Error(last);
       last += `; the deployed version is ${deployed}`;
       continue;
@@ -803,14 +805,29 @@ async function checkStudio(base, svgPath, want, deployed) {
     }
     if (!(copy.headers.get("cache-control") ?? "").split(",").some((s) => s.trim() === "immutable"))
       throw new Error(`the pinned copy is not immutable: ${copy.headers.get("cache-control")}`);
-    if (bytes !== want) throw new Error("the pinned copy's bytes are not compile()'s SVG");
+    if (bytes !== want) throw new Error(`the pinned copy's bytes are not ${kind.what}`);
     if (stale) {
       last = `the Worker serves version ${version}, but the deployed version is ${deployed}`;
       continue;
     }
-    return [`studio.arch, ${body.length} chars = compile(); pinned ${version} immutable`];
+    return [`studio.arch, ${body.length} chars = ${kind.is}; pinned ${version} immutable`];
   }
 }
+
+// Declared after checkStudio, which reads them only when called: packages/mcp-worker/test/smoke.test.ts
+// loads this file from `async function checkStudio` on.
+// `kind` is what a plan URL answers: the image (checkStudio's default), or the DXF download.
+const SVG_KIND = { type: "image/svg+xml", what: "compile()'s SVG", is: "compile()", shape: () => isSvg() };
+const DXF_KIND = {
+  type: "application/dxf",
+  what: "toDxf()'s DXF",
+  is: "toDxf()",
+  shape: () => (body, res) => {
+    header("content-disposition", 'attachment; filename="floorplan.dxf"')(body, res);
+    if (!body.includes("ENTITIES") || !body.trimEnd().endsWith("EOF"))
+      throw new Error(`not a DXF file (starts with ${JSON.stringify(body.slice(0, 40))})`);
+  },
+};
 
 /** The render version packages/mcp-worker/scripts/build.mjs bundled into the Worker it built. */
 function builtRenderVersion() {
@@ -824,9 +841,10 @@ function builtRenderVersion() {
 
 async function mcpChecks() {
   const { encodePlanHash } = await import("../src/cli/share-codec.mjs");
-  const { compile } = await import("../dist/index.js");
+  const { compile, toDxf } = await import("../dist/index.js");
   const studio = readFileSync(join(ROOT, "examples", "studio.arch"), "utf8");
   const svgPath = `/svg/${encodePlanHash(studio)}`;
+  const dxfPath = `/dxf/${encodePlanHash(studio)}`;
   return [
     // The root README is markdown for agents, not a search result.
     route("/", contentType("text/markdown"), header("x-robots-tag", "noindex")),
@@ -855,6 +873,35 @@ async function mcpChecks() {
       name: "/svg/<studio.arch payload>",
       run: (base) => checkStudio(base, svgPath, compile(studio, { noCache: true }).svg, builtRenderVersion()),
     },
+    {
+      name: "/dxf/<studio.arch payload>",
+      run: (base) =>
+        checkStudio(
+          base,
+          dxfPath,
+          toDxf(compile(studio, { noCache: true }).scene, { roomAreas: true }),
+          builtRenderVersion(),
+          DXF_KIND,
+        ),
+    },
+    // The URL an agent is given is the one that was just checked: `link` names it, at this origin.
+    mcpCall(
+      "/mcp link names the DXF download",
+      "tools/call",
+      { name: "link", arguments: { source: studio } },
+      (body, _res, ctx) => {
+        const text = (rpcResult(body).content ?? []).find((c) => c.type === "text")?.text ?? "{}";
+        const dxf = JSON.parse(text).dxf;
+        if (!dxf || new URL(dxf.url).pathname !== dxfPath)
+          throw new Error(
+            `link's dxf is ${JSON.stringify(dxf)?.slice(0, 120)}, expected a url ending ${dxfPath.slice(0, 24)}…`,
+          );
+        if (new URL(dxf.url).origin !== new URL(ctx.base).origin)
+          throw new Error(`link's dxf.url is at ${new URL(dxf.url).origin}, not ${new URL(ctx.base).origin}`);
+        if (dxf.storeys !== 1) throw new Error(`studio.arch has one storey; link says ${dxf.storeys}`);
+        ctx.notes.push(`dxf.url at ${new URL(dxf.url).origin}, ${dxf.storeys} storey`);
+      },
+    ),
   ];
 }
 

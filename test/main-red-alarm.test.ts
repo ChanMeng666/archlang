@@ -1,0 +1,187 @@
+/** .github/workflows/main-red.yml's script, run over a fake GitHub: which runs open and close the main-red issue (card TR26). */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { judgeMain } from "../scripts/main-red.mjs";
+
+const workflow = (name: string) => readFileSync(join(__dirname, "../.github/workflows", name), "utf8");
+
+/** The `script: |` block, without its indentation, as actions/github-script receives it. */
+const SCRIPT = (() => {
+  const lines = workflow("main-red.yml").split(/\r?\n/);
+  const at = lines.findIndex((l) => l.trim() === "script: |");
+  const body = lines.slice(at + 1).filter((l) => l.startsWith(" ".repeat(12)) || l.trim() === "");
+  return body.map((l) => l.slice(12)).join("\n");
+})();
+const AsyncFunction = (async () => {}).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<void>;
+
+const BOT = { login: "github-actions[bot]" };
+const url = (id: number) => `https://github.com/owner/repo/actions/runs/${id}`;
+/** Whether the step that only a records push runs ran, in the green run under test. */
+const RECORDS = "success";
+const CODE = "skipped";
+type Run = { status: string; conclusion: string | null };
+const red: Run = { status: "completed", conclusion: "failure" };
+const green: Run = { status: "completed", conclusion: "success" };
+
+interface Scene {
+  /** Run 9, the one that just completed: its conclusion, and what its records step did. */
+  conclusion?: string;
+  step?: string;
+  /** The run the open issue's body names; `null` when no issue is open. */
+  lists?: number | null;
+  comments?: Array<{ user: { login: string }; body: string }>;
+  /** The runs that can be read one by one; any other read fails. */
+  runs?: Record<number, Run>;
+  /** The green push runs, by run number, and what the records step of each did; `null`: the list fails. */
+  greens?: Record<number, string> | null;
+  /** The red code push runs in the same list, by run number. */
+  reds?: number[];
+}
+
+/** Run the alarm once; a run's number is its id. Returns what it did to the issue. */
+async function alarm(o: Scene): Promise<"closed" | "opened" | "commented" | "nothing"> {
+  const { conclusion = "success", step, lists = 1, comments = [], runs = {}, greens = {}, reds = [] } = o;
+  const issue = { number: 5, user: BOT, body: `<!-- archlang-main-red -->\n- aaaaaaaa "x": ${url(lists ?? 0)}` };
+  let did: Awaited<ReturnType<typeof alarm>> = "nothing";
+  const stepOf = (id: number) => (id === 9 ? step : reds.includes(id) ? CODE : greens?.[id]);
+  const rest = {
+    issues: {
+      listForRepo: () => (lists === null ? [] : [issue]),
+      listComments: () => comments,
+      createLabel: async () => {},
+      addLabels: async () => {},
+      createComment: async () => {
+        if (did === "nothing") did = "commented";
+      },
+      create: async () => {
+        did = "opened";
+        return { data: { number: 6 } };
+      },
+      update: async () => {
+        did = "closed";
+      },
+    },
+    actions: {
+      listJobsForWorkflowRun: ({ run_id }: { run_id: number }) => {
+        const c = stepOf(run_id);
+        return [
+          { name: "Node 18" },
+          { name: "Node 22", steps: c ? [{ name: "Is before's push run still green?", conclusion: c }] : [] },
+        ];
+      },
+      getWorkflowRun: async ({ run_id }: { run_id: number }) => {
+        const run = runs[run_id];
+        if (!run) throw new Error("HTTP 502");
+        return { data: { id: run_id, run_number: run_id, head_sha: "a".repeat(40), ...run } };
+      },
+      listWorkflowRuns: async () => {
+        if (greens === null) throw new Error("HTTP 502");
+        const row = (n: number, conclusion: string) => ({ id: n, run_number: n, conclusion });
+        // Every run whatever `status` asks for: the script must read each conclusion itself.
+        const all = [
+          ...reds.map((n) => row(n, "failure")),
+          ...Object.keys(greens).map((n) => row(Number(n), "success")),
+        ];
+        return { data: { workflow_runs: all } };
+      },
+    },
+  };
+  const github = { rest, paginate: async (list: (args: unknown) => unknown[], args: unknown) => list(args) };
+  const wr = { id: 9, run_number: 9, head_sha: "b".repeat(40), conclusion, html_url: url(9) };
+  const context = { repo: { owner: "owner", repo: "repo" }, payload: { workflow_run: wr } };
+  const core = { info: () => {}, warning: () => {} };
+  await new AsyncFunction("github", "context", "core", SCRIPT)(github, context, core);
+  return did;
+}
+const closes = async (o: Scene) => (await alarm(o)) === "closed";
+
+describe("main-red.yml: a red run", () => {
+  const failed = (o: Scene) => alarm({ conclusion: "failure", step: CODE, lists: null, ...o });
+
+  it("opens the issue, or comments on the open one", async () => {
+    expect(await failed({})).toBe("opened");
+    expect(await failed({ lists: 1 })).toBe("commented");
+  });
+
+  it("does neither once a newer code run is green: it would stay open until the next code push", async () => {
+    expect(await failed({ greens: { 10: CODE } })).toBe("nothing");
+    expect(await failed({ greens: { 10: CODE }, lists: 1 })).toBe("nothing");
+  });
+
+  it("opens it still when the green run is older, or a records run, or the list cannot be read", async () => {
+    expect(await failed({ greens: { 8: CODE } })).toBe("opened");
+    expect(await failed({ greens: { 10: RECORDS } })).toBe("opened");
+    expect(await failed({ greens: null })).toBe("opened");
+  });
+
+  it("opens it still when the newer code run is red too", async () => {
+    expect(await failed({ reds: [10] })).toBe("opened");
+  });
+
+  it.each(["failure", "startup_failure", "timed_out"])("%s is red here and to the merge train", async (conclusion) => {
+    expect(await failed({ conclusion })).toBe("opened");
+    const run = { id: 9, run_number: 9, status: "completed", conclusion };
+    expect(judgeMain({ workflow_runs: [run] }).red).toBe(true);
+  });
+
+  it.each(["cancelled", "skipped", "neutral"])("%s does nothing", async (conclusion) => {
+    expect(await failed({ conclusion })).toBe("nothing");
+  });
+});
+
+describe("main-red.yml: a green run closes the issue", () => {
+  it("a code push's run does, over every older red the issue lists", async () => {
+    expect(await closes({ step: CODE, runs: { 1: red } })).toBe(true);
+  });
+
+  it("a code push's run, re-run to green, does not while a newer red is listed", async () => {
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: red } })).toBe(false);
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: green } })).toBe(true);
+    expect(await closes({ step: CODE, lists: 10, runs: { 10: red }, greens: { 11: CODE } })).toBe(true);
+  });
+
+  it("a records run does not while another commit's run is red or being re-run", async () => {
+    expect(await closes({ step: RECORDS, runs: { 1: red } })).toBe(false);
+    expect(await closes({ step: RECORDS, runs: { 1: { status: "in_progress", conclusion: null } } })).toBe(false);
+  });
+
+  it("a records run does once every other listed run is green", async () => {
+    expect(await closes({ step: RECORDS, runs: { 1: green } })).toBe(true);
+  });
+
+  it("a records run closes the red it left itself, re-run to green", async () => {
+    expect(await closes({ step: RECORDS, lists: 9 })).toBe(true);
+  });
+
+  it("the runs of the workflow's own comments count, anyone else's do not", async () => {
+    const comment = (login: string) => [{ user: { login }, body: `Still red:\n- cccccccc "y": ${url(2)}` }];
+    const runs = { 1: green, 2: red };
+    expect(await closes({ step: RECORDS, comments: comment(BOT.login), runs })).toBe(false);
+    expect(await closes({ step: RECORDS, comments: comment("someone"), runs })).toBe(true);
+  });
+
+  it("a records run does once a newer code run than the listed red one is green", async () => {
+    expect(await closes({ step: RECORDS, runs: { 1: red }, greens: { 2: CODE } })).toBe(true);
+    expect(await closes({ step: RECORDS, runs: { 1: red }, greens: { 2: RECORDS } })).toBe(false);
+  });
+
+  it("a listed run that cannot be read leaves the issue open, without failing the alarm", async () => {
+    expect(await closes({ step: RECORDS })).toBe(false);
+  });
+
+  it("a run whose records step cannot be found is read as a records run", async () => {
+    expect(await closes({ runs: { 1: red } })).toBe(false);
+  });
+
+  it("the step it looks for is ci.yml's, in the job `Node 22`, on a records push only", () => {
+    const yml = workflow("ci.yml");
+    const job = yml.slice(yml.indexOf("\n  node-22:\n"));
+    expect(job.slice(0, job.indexOf("- name: Set up Node.js 22"))).toMatch(
+      /^\n {2}node-22:\n {4}name: Node 22\n[\s\S]*- name: Is before's push run still green\?\n {8}if: needs\.changes\.outputs\.records_push == 'true'\n/,
+    );
+    expect(SCRIPT).toContain(`=== "Is before's push run still green?"`);
+  });
+});

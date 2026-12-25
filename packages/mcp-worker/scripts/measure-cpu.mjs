@@ -156,10 +156,11 @@ for (const t of ONLY ?? [])
 const RUN = Object.entries(TOOLS).filter(([t]) => !ONLY || ONLY.includes(t));
 
 const samples = {}; // key -> [{ms, label, kind}], kind unset for a corpus plan
+const dxfBytes = new Map(); // plan -> the bytes of its /dxf/ file
 let clock = "handler";
 const NO_PLAN = { name: "-" };
 const record = (key, r, { name: label, kind }) => {
-  // 422 is /svg/'s answer for a plan that does not compile (imports.arch needs a World): measured too.
+  // 422 is /svg/'s and /dxf/'s answer for a plan that does not compile (imports.arch needs a World): measured too.
   if (r.status !== 200 && r.status !== 422) throw new Error(`${key} on ${label}: HTTP ${r.status}`);
   const ms = Number.isFinite(r.handler) && r.handler > 0 ? r.handler : r.wall;
   if (!(Number.isFinite(r.handler) && r.handler > 0)) clock = "wall";
@@ -200,6 +201,13 @@ async function main() {
       const src = `${ex.source}\n# measure ${r} ${Date.now()}\n`;
       record("GET /svg/ (miss)", await timed(`${BASE}/svg/${encodePlanHash(src)}`), ex);
     }
+    // /dxf/: the same, every repetition a cache miss; the file's size is kept beside its time.
+    for (let r = 0; r < (ONLY ? 0 : reps); r++) {
+      const src = `${ex.source}\n# measure dxf ${r} ${Date.now()}\n`;
+      const res = await timed(`${BASE}/dxf/${encodePlanHash(src)}`);
+      record("GET /dxf/ (miss)", res, ex);
+      if (res.status === 200) dxfBytes.set(ex.name, Buffer.byteLength(res.body));
+    }
   }
 
   for (const fl of FLOODS) {
@@ -232,6 +240,14 @@ async function main() {
   console.log(`|---|---:|---:|---:|${["---", ...SYNTH.map(() => "---:")].join("|")}|`);
   for (const r of rows)
     console.log(`| ${r.key} | ${f(r.p50)} | ${f(r.p95)} | ${f(r.max)} | ${[r.worst, ...r.synth].join(" | ")} |`);
+
+  // The /dxf/ response sizes: the largest example's file and each synthetic plan's.
+  const largest = [...dxfBytes].filter(([n]) => examples.some((e) => e.name === n)).sort((a, b) => b[1] - a[1])[0];
+  console.log("");
+  console.log("| /dxf/ file | bytes |");
+  console.log("|---|---:|");
+  if (largest) console.log(`| largest example (${largest[0]}) | ${largest[1]} |`);
+  for (const sy of SYNTH) if (dxfBytes.has(sy.name)) console.log(`| ${sy.name} | ${dxfBytes.get(sy.name)} |`);
 
   if (!FLOODS.length || !FLOOD_TOOLS.length) return;
   console.log("");
