@@ -1012,18 +1012,24 @@ export interface BehindBoard {
  *
  * A board is left broken by its walls, as before, where one of them runs along it (a wing without eaves: its own side
  * wall is what closes it), and so is one over an opening, whose head the lower plane would bring down. `walls`: those
- * that follow the roof. All of it is paid for in `cuts`; what that refuses stays as it was.
+ * that follow the roof. All of it is paid for in `cuts`; what that refuses stays as it was, and `unread` is told its roof.
  */
 export function behindBoards(
   roofs: readonly Roof[],
   walls: ReadonlyArray<{ id: string; plan: readonly Polygon[]; thickness: number; cuts: ReadonlyArray<readonly Pt[]> }>,
   cuts: SlabCuts,
+  unread: (roof: Roof) => void = () => {},
 ): Map<string, BehindBoard[]> {
   const out = new Map<string, BehindBoard[]>();
-  for (const roof of roofs)
+  // Finding the plane over a board reads every plane there is.
+  const planes = roofs.reduce((n, r) => (r.planes ?? []).reduce((m, p) => m + p.ring.length, n + 1), 0);
+  const corners = walls.reduce((n, o) => n + o.plan.reduce((m, q) => m + cornersOf(q), o.cuts.length), 0);
+  for (const roof of roofs) {
+    const before = cuts.refused;
     for (const c of cheeksOf(roof)) {
       const { a, b, p } = c;
       if (p.dormer) continue;
+      if (!cuts.charge(planes + corners)) break;
       const { len, quad, host, wing } = cheekAt(
         roof,
         dormersOf(roof),
@@ -1031,7 +1037,6 @@ export function behindBoards(
         c,
       );
       if (!host || !wing || wing.dormer) continue;
-      if (!cuts.charge(walls.reduce((n, o) => n + o.plan.reduce((m, q) => m + cornersOf(q), o.cuts.length), 0))) break;
       const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const inner = quad.outer[3] as Pt;
       const depth = (inner[0] - a[0]) * -uy + (inner[1] - a[1]) * ux;
@@ -1072,7 +1077,7 @@ export function behindBoards(
           return Math.max(...run) - Math.min(...run) > 2 * o.thickness;
         });
         if (wide || o.cuts.some(meets)) return true;
-        if (!cuts.charge(STRIP_WORK * (1 + (out.get(o.id)?.length ?? 0)))) return true;
+        if (!cuts.charge(STRIP_WORK * o.plan.length * (1 + (out.get(o.id)?.length ?? 0)))) return true;
         crossing.push(o.id);
         return false;
       });
@@ -1084,6 +1089,8 @@ export function behindBoards(
           { cheek: cheekKey(a, b), roof, ring: quad.outer, under: (q) => top(q) - ROOF_BUILDUP_MM * MM },
         ]);
     }
+    if (cuts.refused !== before) unread(roof);
+  }
   return out;
 }
 

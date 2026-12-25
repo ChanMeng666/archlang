@@ -14,6 +14,14 @@
 - The board that closes a wing's eaves over a lower main roof goes on over the main wall, which stops behind it (card
   RM9.558). The end of that wall stood level with the face of the board and showed as a patch in it. Where the wing's
   own side wall stands in the board, or a door or window crosses it, it stays as it was.
+- A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
+  two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
+  outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most
+  1,200 mm wide: a wider ring, such as a porch or an annexe, stays a wall like any other. A chimney on the house has a
+  `wall-through-roof` row only where a roof stays closed, and a flue beside it now says why it opens none
+  (`roof-chimney-closed`).
+- The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
+  chimney no longer lifts it to the storey height (card RM9.326).
 
 ## [0.15.0] - 2026-12-25
 

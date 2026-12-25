@@ -140,15 +140,21 @@ function covered(area: Polygon, pieces: Polygon[], cuts: DoorCuts): boolean | un
   return false;
 }
 
-/** Pay for one slab read per level even if two storeys' doors reach it. */
-function laidSlabs(levels: readonly Level[], cuts: DoorCuts) {
+/**
+ * Pay for one slab read per level even if two storeys' doors reach it. `carriedOnto`: the planes the core carries onto a
+ * storey, whose own list (`Level.carried`) is not written yet. A `roof polygon` that this package carries itself is not
+ * among them, and neither is the inside of a chimney, where no landing fits.
+ */
+function laidSlabs(levels: readonly Level[], cuts: DoorCuts, carriedOnto: (at: number) => Polygon[]) {
   const outdoors = new SlabCuts();
   const slabs = new Map<Level, Polygon[] | null>();
   return (lv: Level) => {
     const cached = slabs.get(lv);
     if (cached !== undefined) return cached;
     if (!cuts.charge(lv.voids.length + lv.footprint.length + lv.floors.length)) return null;
-    const pieces = storeySlab(levels, levels.indexOf(lv), [], outdoors, (n) => cuts.charge(n))?.pieces ?? null;
+    const at = levels.indexOf(lv);
+    const options = { pay: (n: number) => cuts.charge(n), carried: at > 0 ? carriedOnto(at - 1) : [] };
+    const pieces = storeySlab(levels, at, [], outdoors, options)?.pieces ?? null;
     slabs.set(lv, pieces);
     return pieces;
   };
@@ -203,9 +209,14 @@ function continuation(
 
 /** One geometry allowance for all the building's landing doors, including the scans,
  * intersections and local splits. Only the freshly assembled levels change here. */
-export function openLandingDoors(levels: Level[], storeys: readonly Storey[], ledger: Assumption[]): void {
+export function openLandingDoors(
+  levels: Level[],
+  storeys: readonly Storey[],
+  ledger: Assumption[],
+  carriedOnto: (at: number) => Polygon[] = () => [],
+): void {
   const cuts = new DoorCuts();
-  const laid = laidSlabs(levels, cuts);
+  const laid = laidSlabs(levels, cuts, carriedOnto);
   for (const [i, lv] of levels.entries()) {
     if (!lv.openings.some((o) => o.on)) continue;
     const upper = levels[i + 1];

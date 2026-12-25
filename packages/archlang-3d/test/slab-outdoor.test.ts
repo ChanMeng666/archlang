@@ -115,9 +115,11 @@ describe("a terrace over a room", () => {
     expect(slabAt(mesh, 6600, 3000, z)).toBe(true);
   });
 
-  it("a void in the terrace stays open", () => {
+  it("a void in the terrace opens the slab, and the 50 mm surface goes on over it", () => {
     const { mesh } = built(house(`${DECK}\n    void id=v at (7000,1000) size 1000x1000`));
     expect(slabAt(mesh, 7500, 1500, 2700)).toBe(false);
+    const deck = mesh.nodes.filter((n) => n.kind === "outdoor").flatMap((n) => n.shells);
+    expect(deck.some((s) => inside(s, at(7500, 1500, 2775)))).toBe(true);
   });
 
   it("two surfaces that overlap share one slab", () => {
@@ -153,6 +155,117 @@ describe("a terrace over a room", () => {
 }`).mesh;
     expect(rows(only).map((r) => r.value)).toEqual([{ area_mm2: 9700 * 5700, over_storey: -1 }]);
     expect(slabAt(only, 5000, 3000, 2700, 0)).toBe(true);
+  });
+});
+
+describe("a wall below that goes on up past the terrace", () => {
+  const stack = (x: number, height = 6000): string =>
+    `wall id=stack partition thickness 100 height ${height} { (${x},2000) (${x + 600},2000) (${x + 600},2600) (${x},2600) close }`;
+  const standsAt = (m: Mesh3D, id: string, x: number, y: number, z: number): boolean =>
+    m.nodes.some(
+      (n) => n.kind === "wall" && n.id === id && n.level === 0 && n.shells.some((s) => inside(s, at(x, y, z))),
+    );
+  /** Up from the floor to its top, and no slab in it at any height. */
+  const whole = (m: Mesh3D, id: string, points: ReadonlyArray<readonly [number, number]>, top: number): void => {
+    for (const [x, y] of points) {
+      for (const z of [100, 2590, 2610, 2700, 2790, 2810, top - 5])
+        expect(standsAt(m, id, x, y, z), `${x},${y},${z}`).toBe(true);
+      expect(standsAt(m, id, x, y, top + 5), `${x},${y}`).toBe(false);
+      for (const z of [2610, 2700, 2790]) expect(slabAt(m, x, y, z), `${x},${y},${z}`).toBe(false);
+    }
+  };
+  const stopRows = (m: Mesh3D, id: string) =>
+    m.assumptions.filter((a) => a.id === id && /slab-above/.test(a.rule)).map((a) => a.rule);
+
+  it("a chimney in the room stands whole, and the slab goes round it", () => {
+    const { mesh } = built(house(DECK, { below: stack(8000) }));
+    whole(
+      mesh,
+      "stack",
+      [
+        [8000, 2300],
+        [8600, 2300],
+        [8300, 2000],
+        [8300, 2600],
+      ],
+      6000,
+    );
+    expect(stopRows(mesh, "stack")).toEqual([]);
+    // Closed by its outer face, 700 by 700 mm: no slab inside it.
+    expect(slabAt(mesh, 8300, 2300, 2700)).toBe(false);
+    expect([7940, 8660].map((x) => slabAt(mesh, x, 2300, 2700))).toEqual([true, true]);
+    expect(rows(mesh).map((r) => (r.value as { area_mm2: number }).area_mm2)).toEqual([21_945_000 - 700 * 700]);
+  });
+
+  it("one over the outside wall is not stopped on one side alone", () => {
+    const { mesh } = built(house(DECK, { below: stack(9700) }));
+    whole(
+      mesh,
+      "stack",
+      [
+        [9700, 2300],
+        [10300, 2300],
+      ],
+      6000,
+    );
+    expect(stopRows(mesh, "stack")).toEqual([]);
+    expect(slabAt(mesh, 9640, 2300, 2700)).toBe(true);
+  });
+
+  it("an outside wall written as its own parapet keeps its thickness, and stops under the upper room as before", () => {
+    const src = house("outdoor id=t deck at (6150,0) size 3850x6000").replace(
+      "walls from rooms exterior 300 partition 100",
+      "wall id=ex exterior thickness 300 height 3700 { (0,0) (10000,0) (10000,6000) (0,6000) close }",
+    );
+    const { mesh } = built(src);
+    // Both halves of its 300 mm, on the three sides of the terrace.
+    whole(
+      mesh,
+      "ex",
+      [
+        [9880, 3000],
+        [10120, 3000],
+        [8000, -120],
+        [8000, 120],
+        [8000, 5880],
+        [8000, 6120],
+      ],
+      3700,
+    );
+    expect([standsAt(mesh, "ex", 0, 3000, 2590), standsAt(mesh, "ex", 0, 3000, 2610)]).toEqual([true, false]);
+    expect(rows(mesh).map((r) => (r.value as { area_mm2: number }).area_mm2)).toEqual([3700 * 5700]);
+  });
+
+  it("an open wall is one too; one that ends at the floor or under it is covered", () => {
+    const wall = (h: number) => `wall id=fw partition thickness 100 height ${h} { (7000,1000) (9000,1000) }`;
+    whole(
+      built(house(DECK, { below: wall(4500) })).mesh,
+      "fw",
+      [
+        [7000, 1000],
+        [8000, 1000],
+        [9000, 1000],
+      ],
+      4500,
+    );
+    for (const h of [2750, 2800]) {
+      const { mesh } = built(house(DECK, { below: wall(h) }));
+      expect(stopRows(mesh, "fw")).toEqual(["stops-under-slab-above"]);
+      expect(slabAt(mesh, 8000, 1000, 2700)).toBe(true);
+    }
+  });
+
+  it("where a roof is said to be carried onto the storey below, nothing is laid under it", () => {
+    const { scene } = built(house());
+    const roof = [
+      [6000, 0],
+      [11000, 0],
+      [11000, 7000],
+      [6000, 7000],
+    ].map(([x, y]) => [x! * 1000, y! * 1000] as [number, number]);
+    const laid = storeySlab(scene.levels, 1, [], new SlabCuts(), { carried: [{ outer: roof }] });
+    expect(laid?.added).toBeUndefined();
+    expect(storeySlab(scene.levels, 1, [], new SlabCuts())?.added?.parts).toHaveLength(1);
   });
 });
 

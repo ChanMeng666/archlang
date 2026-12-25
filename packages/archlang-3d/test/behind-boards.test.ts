@@ -123,7 +123,10 @@ describe("where the board stays as it was", () => {
     const spent = new SlabCuts();
     while (spent.charge(1_000_000));
     while (spent.charge(1));
-    expect(behindBoards(lv.roofs, walls, spent).size).toBe(0);
+    const unread: string[] = [];
+    expect(behindBoards(lv.roofs, walls, spent, (roof) => unread.push(roof.id)).size).toBe(0);
+    // The roof the boards are of: the ledger's `roof-cheek-walls-unresolved` names it.
+    expect(unread).toEqual([lv.roofs[0]?.id]);
     expect([...behindBoards(lv.roofs, walls, new SlabCuts())].map(([id, s]) => [id, s.length])).toEqual([["main", 2]]);
     const thin = walls.map((w) => ({ ...w, thickness: 100_000 }));
     expect(behindBoards(lv.roofs, thin, new SlabCuts()).size).toBe(0);
