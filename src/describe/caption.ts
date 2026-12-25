@@ -139,7 +139,8 @@ export function buildCaption(s: CaptionInput, basis?: CaptionAreaBasis, building
         basis && r.net_area_m2 !== undefined
           ? `${fmt2(r.net_area_m2)} m²${r.net_area_m2 === r.area_m2 ? "" : " net"}`
           : area(r.area_m2, basis?.walled.has(r.id));
-      return `${r.label ?? r.id} (${figure})`;
+      // `label ""` draws no name (`room.render`), so the room goes by its id here too.
+      return `${r.label || r.id} (${figure})`;
     });
     const more = s.rooms.length - shown.length;
     list = `: ${parts.join(", ")}${more > 0 ? `, and ${more} more` : ""}`;
