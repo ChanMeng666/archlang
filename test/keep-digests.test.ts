@@ -55,7 +55,7 @@ const K3_DIGESTS: [string, string][] = [
   ["align-equal", "fb107b95c634dd09911133a1b45d18d5b9cb089b2da02b4f2bdbc59604a64255"], // AF7 (RM-D69): only added related notes (was 55af8ab0, AF7_MAIN)
   ["grid50-cx", "228ee2ace2ddb073968fb94ba4373256f03c6f2155fbd51ac21f987a9a536132"], // AF7 (RM-D69): only added related notes (was e795fbb0, AF7_MAIN)
   ["instance", "23b38922d5e070ea652b1560cc3f22e0129891cc0cf8f025f92be4c6d374f2b3"], // AF7 (RM-D69): only added related notes (was 90cc05d6, AF7_MAIN); AF7 round 1: `east.shell` and `west.shell` are noted at their two `place` statements, not once at the body (was 663f52ba)
-  ["loops", "30b88405c83c79f690bbc60d62d32a9a59afc8594457fb443a4ae10ee9970703"], // RM9.551: lint hints name a change that was tried (was 9e6d4833)
+  ["loops", "30b88405c83c79f690bbc60d62d32a9a59afc8594457fb443a4ae10ee9970703"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 9e6d4833)
   ["min-clear-arcbbox", "55acb01f1499b66ad02edf89b736e1f1947bcede85564dee2ebe842b6f547572"], // #367, see the header; RM9.568: catalogue Fix text only; lint verdicts unchanged (was 0c2e5d95)
   ["min-clear-derived", "50217fb42eed03770f6adab3455b56d8f160d25a845872f6499006a3b56ef192"],
   ["min-clear-joins", "e2bd5fe25e0921db5f91f0c3dac0f4fe05856ee091b4b0e75015e8a33f927d87"], // overlap warning quotes the net stamp (was 27c1b91a); round 2: the `skipped` reasons; #367 and AL3b, see the header // AF7 (RM-D69): only added related notes (was b3c96b56, AF7_MAIN); SR7.71a: catalogue Fix text for W_ANNOTATION_OVERLAP reworded; lint verdicts unchanged (was 4b5fb812); SR7.71c: the same Fix text gives the remedies for a number over the outdoor name (alone or with the area figure) and over the area figure alone apart; lint verdicts unchanged (was f558bdfa); RM9.568: catalogue Fix text only; lint verdicts unchanged (was 52c4fe0a)
@@ -68,12 +68,12 @@ const K3_DIGESTS: [string, string][] = [
   ["min-clear", "367f2a9efad686f70a06504e9dbc2b5665195590d8553a4df762f8dc50118c78"], // round 2: the `skipped` reasons beside skipped_walls (round 1: the nib no longer counts in the hall)
   ["offset-fixed", "f8afef106464365ae24ae204ed60ac392b2bb90d25913872d7acc47cd85ce29c"], // AF7 (RM-D69): only added related notes (was 08450960, AF7_MAIN)
   ["on-axis", "fa54ca816608e2c83b235ecf8327db9fad097880213b18db4f85be001d0b7934"], // AF7 (RM-D69): only added related notes (was 1a2d6ca6, AF7_MAIN)
-  ["paper", "84a84bf733d5a2cae1774ada6bf54314ca9aac39b38bba1753a6eaf696d49be2"], // RM9.551: lint hints name a change that was tried (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
+  ["paper", "84a84bf733d5a2cae1774ada6bf54314ca9aac39b38bba1753a6eaf696d49be2"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was b676836d). RM9.528: what lights a room, stair arrivals and slides that fit (was e9c7b5c4). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was eb8f3fea)
   ["refused-limit", "8744e79cb97e882640c5f1feda1291407d108e8e1348b5b7075df6a2df182a9f"],
   ["refused-placement", "7b35c19d6e7a9dac16ea52eb13ee4058a26f2dd392fd86ecb72bafd12f7fb133"], // round 1: a keep in a component is refused where it is written // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 8f764cae)
   ["refused", "6cef484f7bdc41f15c34025e8e3b10b393a92d47c3581f1a0f51332d87b33cda"], // round 1: numbers through num-format // AF7 (RM-D69): only added related notes (was 99ea1ef2, AF7_MAIN) // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was b09fe496)
   ["single-storey-stacked", "48276ef85686d15aa6c05f90629dd4df8935276e3208cc394867f8688a05a48e"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was df3b4580)
-  ["widen-after", "7ea57d2bd2eaa0ab397c06e206b200742ad44f0045b09d6e111f4fd5d5e8088b"], // RM9.551: lint hints name a change that was tried (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
+  ["widen-after", "7ea57d2bd2eaa0ab397c06e206b200742ad44f0045b09d6e111f4fd5d5e8088b"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was e8f823aa). round 2: the `skipped` reasons, and the hint lists them // AF7 (RM-D69): only added related notes (was 510134f7, AF7_MAIN); RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was e08ae400)
   ["widen-before", "56eacd448b0a4e5b0da1979044a9e2118ae3bec764a7e18fcd57741c1894b622"], // RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was a4620b68)
 ];
 
@@ -92,7 +92,7 @@ const AF7_MAIN: [string, string][] = [
   ["offset-fixed", "084509601305bc7bf6b27649efd0c3124fdbac2ab6e97daaf69e22aa05ed021e"],
   ["on-axis", "1a2d6ca631da7360538737b946c0e143b5586b5a905d10497d270f30e0c9890c"],
   ["refused", "af0204c4528cc834b8eebbc41a35ba6eff8ea3ce5462ed3f43045f2ae3df9ff3"], // RM9.9: the catalogued fix of E_KEEP_PLACEMENT/TARGET/VALUE also says what a `keep site` needs (was 99ea1ef2)
-  ["widen-after", "e0aeced7e76c97598b1dbe184ab17d860f53ab25a18342f0f636ffb8258c2ab7"], // RM9.551: lint hints name a change that was tried (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
+  ["widen-after", "e0aeced7e76c97598b1dbe184ab17d860f53ab25a18342f0f636ffb8258c2ab7"], // RM9.551: the catalogued fix of W_BOUNDARY_NO_WALL, which `validate --json` carries, says to extend a wall that ends at the gap (was 823939ef). RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 510134f7)
 ];
 
 suite("keep · K3, the keep rows: a digest table over the corpus", () => {
