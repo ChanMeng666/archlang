@@ -28,7 +28,7 @@ export const RULES = [
   ],
   [
     "high",
-    /^scripts\/(direct-run\.ts|release-guard\.sh|(ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
+    /^scripts\/(direct-run\.ts|release-guard\.sh|(audit-signatures|ci-push-range|docs-leg|playwright-flaky|release-ci-run)\.mjs)$/,
     "generator, CI, nightly or release gate",
   ],
   [
