@@ -3,8 +3,8 @@
  *
  * The pins were measured with `allStoreysDigestWithDiagnostics` against a `git archive` of 879997dc9
  * (main before the form existed), imports rooted at each example, by this very digest body: every
- * page's SVG, `describe()`, `lint()` and `compile().diagnostics`. The same rows stand in
- * `test/opening-size-tags-byte-identity.test.ts`, measured by the same body, which cross-checks them.
+ * page's SVG, `describe()`, `lint()` and `compile().diagnostics`.
+ * `test/opening-size-tags-byte-identity.test.ts` reads the same rows (`test/corpus-digests/whole.ts`).
  *
  * The second test per example is the toggle law: `show route` is a drawing switch, so a plan with a
  * route has the same `describe()` and `lint()` whether its kind is shown or not. The twins are of

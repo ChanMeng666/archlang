@@ -61,13 +61,13 @@
  * deliberately left with warnings — `aquarium` and `two-storey` had their prose edited in
  * the same branch and did not move, since a plan that lints clean has no spans to shift.
  *
- * ## Other tables carry copies of these rows
+ * ## Other laws read these rows
  *
- * `garage-`, `outdoor-` and `roof-void-byte-identity.test.ts` carry their own copies of some of
- * these rows (and whole-surface digests under their own body); the four `SEMANTIC_BASELINE` values
- * shared with `roof-void-byte-identity.test.ts` are a cross-check of this table. A change that
- * moves a row here moves those copies for the same reason, and each is re-measured in the same
- * commit with its own digest body.
+ * `garage-`, `outdoor-` and `roof-void-byte-identity.test.ts` hold some of these plans too and read
+ * their digests from here ({@link drawnDigest}, {@link semanticDigest}; card RM9.579), so a row that
+ * moves is changed once. `outdoor-` and `roof-void-` also pin the ground storey under their own body
+ * (`test/corpus-digests/ground-storey.ts`). Keep the blank line between two rows: with it, branches
+ * that move different plans merge without a conflict.
  *
  * ## The evidence a re-measure needs
  *
@@ -193,9 +193,6 @@ export const BASELINE: [string, string][] = [
  * datum layer has no business moving a drawing, so if this pair ever disagrees — the
  * whole-surface digest moving while this one holds — the change is in the SVG and this
  * file's own claim is what is wrong.
- *
- * The four values shared with `roof-void-byte-identity.test.ts` are the cross-check
- * described in the header.
  */
 export const SEMANTIC_BASELINE: [string, string][] = [
   ["accessible", "337d9fc2cd8075fb8c3cacb6511df291e35c5419528e9070e5348a0bc56d6d45"],
@@ -294,3 +291,16 @@ export const SEMANTIC_BASELINE: [string, string][] = [
  * tests assert it.
  */
 export const AUTHORS_HEIGHT: readonly string[] = ["turning-stair", "two-storey"];
+
+const digestIn =
+  (table: readonly (readonly [string, string])[]) =>
+  (name: string): string => {
+    const row = table.find(([n]) => n === name);
+    if (!row) throw new Error(`byte-identity-baseline: no row is called "${name}"`);
+    return row[1];
+  };
+
+/** {@link BASELINE}'s digest of one example, for a law that holds only some of them. */
+export const drawnDigest = digestIn(BASELINE);
+/** {@link SEMANTIC_BASELINE}'s, likewise. */
+export const semanticDigest = digestIn(SEMANTIC_BASELINE);

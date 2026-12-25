@@ -81,6 +81,14 @@ const HAVE_RULES = [
   "test/while-byte-identity-baseline.ts",
 ].sort();
 
+/** Files above whose digests all live in the shared tables (`test/corpus-digests/`) now. */
+const READS_SHARED = [
+  "test/datum-ground-byte-identity.test.ts",
+  "test/silent-accepts.test.ts",
+  "test/wall-status-byte-identity.test.ts",
+  "test/while-byte-identity-baseline.ts",
+];
+
 describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () => {
   it("every live excluded path has a content rule, and every absent one is genuinely gone", () => {
     expect(GUARDED.length).toBeGreaterThan(0);
@@ -92,22 +100,19 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     }
   });
 
-  it.each(["test/byte-identity-baseline.ts", "test/while-byte-identity-baseline.ts"])(
-    "%s holds only digests and names of examples that ship",
-    (file) => {
-      // A pure data file: measured SHA-256 values keyed by example name. Tying the names to
-      // real plans makes this a little stronger than a shape check. Any other long unbroken
-      // string — a token, a key, a base64 blob — fails here.
-      const opaque = opaqueLiteralsIn(file);
-      expect(opaque.length).toBeGreaterThan(0);
-      const unexplained = opaque.filter((s) => {
-        if (/^[0-9a-f]{64}$/.test(s)) return false;
-        if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)) return true;
-        return !existsSync(resolve(ROOT, "examples", `${s}.arch`));
-      });
-      expect(unexplained, "an opaque string that is neither a digest nor a shipped example name").toEqual([]);
-    },
-  );
+  it.each(["test/byte-identity-baseline.ts"])("%s holds only digests and names of examples that ship", (file) => {
+    // A pure data file: measured SHA-256 values keyed by example name. Tying the names to
+    // real plans makes this a little stronger than a shape check. Any other long unbroken
+    // string — a token, a key, a base64 blob — fails here.
+    const opaque = opaqueLiteralsIn(file);
+    expect(opaque.length).toBeGreaterThan(0);
+    const unexplained = opaque.filter((s) => {
+      if (/^[0-9a-f]{64}$/.test(s)) return false;
+      if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)) return true;
+      return !existsSync(resolve(ROOT, "examples", `${s}.arch`));
+    });
+    expect(unexplained, "an opaque string that is neither a digest nor a shipped example name").toEqual([]);
+  });
 
   it("test/import-module-lets.test.ts holds only digests and the names of corpus directories", () => {
     // A test file whose closing byte-identity table pins every corpus plan, eval goldens
@@ -121,19 +126,41 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     expect(unexplained, "an opaque string that is neither a digest nor a corpus directory").toEqual([]);
   });
 
-  it.each([
-    "test/double-door-byte-identity.test.ts",
-    "test/silent-accepts.test.ts",
-    "test/wall-status-byte-identity.test.ts",
-  ])("%s holds only digests and catalogued diagnostic codes", (file) => {
-    // A byte-identity suite whose BASELINE pins every corpus plan by path (a `.` and a `/`, so
-    // no candidate) and measured SHA-256 value; its assertions name diagnostics by code. What
-    // remains must be a digest or a code the error catalog defines.
-    const opaque = opaqueLiteralsIn(file);
-    expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length).toBeGreaterThan(0);
-    const unexplained = opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s) && !Object.hasOwn(ERROR_CATALOG, s));
-    expect(unexplained, "an opaque string that is neither a digest nor a catalogued code").toEqual([]);
+  it("the shared digest tables hold only digests, and the files below read them", () => {
+    // Card RM9.579 moved the digests several laws read into `test/corpus-digests/`. The rule moved with
+    // them: a table's opaque strings are SHA-256 values and the name it exports itself under, nothing else (a
+    // plan's name carries a `.` or a `:`, or is spelled in words).
+    const files = readdirSync(resolve(ROOT, "test/corpus-digests")).map((f) => `test/corpus-digests/${f}`);
+    for (const file of files) {
+      const opaque = opaqueLiteralsIn(file);
+      expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length, file).toBeGreaterThan(0);
+      expect(
+        opaque.filter(
+          (s) => !/^[0-9a-f]{64}$/.test(s) && !read(file).includes(`export const ${s} = digestTable("${s}"`),
+        ),
+        `${file}: an opaque string that is not a digest`,
+      ).toEqual([]);
+    }
+    for (const file of READS_SHARED) expect(read(file), file).toMatch(/from "\.\/corpus-digests\/whole\.js"/);
   });
+
+  it.each(READS_SHARED)("%s holds no opaque string but catalogued diagnostic codes", (file) => {
+    // Every digest these files held is a row of a shared table now, so not even a digest is expected here.
+    expect(opaqueLiteralsIn(file).filter((s) => !Object.hasOwn(ERROR_CATALOG, s))).toEqual([]);
+  });
+
+  it.each(["test/double-door-byte-identity.test.ts"])(
+    "%s holds only digests and catalogued diagnostic codes",
+    (file) => {
+      // A byte-identity suite whose BASELINE pins every corpus plan by path (a `.` and a `/`, so
+      // no candidate) and measured SHA-256 value; its assertions name diagnostics by code. What
+      // remains must be a digest or a code the error catalog defines.
+      const opaque = opaqueLiteralsIn(file);
+      expect(opaque.filter((s) => /^[0-9a-f]{64}$/.test(s)).length).toBeGreaterThan(0);
+      const unexplained = opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s) && !Object.hasOwn(ERROR_CATALOG, s));
+      expect(unexplained, "an opaque string that is neither a digest nor a catalogued code").toEqual([]);
+    },
+  );
 
   it("packages/archlang-3d/test/pins.ts holds only digests and the names of its stress plans", () => {
     // Pinned SHA-256 values of GLBs, keyed by plan: a shipped example with its `.arch` (a `.`, so no
@@ -150,20 +177,17 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     expect(unexplained, "an opaque string that is neither a digest nor a stress plan's name").toEqual([]);
   });
 
-  it.each(["test/datum-ground-byte-identity.test.ts", "test/site-street-optional-byte-identity.test.ts"])(
-    "%s holds only digests",
-    (file) => {
-      // A byte-identity law whose BASELINE pins corpus plans by path (a `.` and a `/`, so no
-      // candidate) and measured SHA-256 value, and whose assertions name nothing opaque. Every
-      // candidate must therefore be a digest: the tightest rule a digest table admits.
-      const opaque = opaqueLiteralsIn(file);
-      expect(opaque.length).toBeGreaterThan(0);
-      expect(
-        opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s)),
-        "an opaque string that is not a digest",
-      ).toEqual([]);
-    },
-  );
+  it.each(["test/site-street-optional-byte-identity.test.ts"])("%s holds only digests", (file) => {
+    // A byte-identity law whose BASELINE pins corpus plans by path (a `.` and a `/`, so no
+    // candidate) and measured SHA-256 value, and whose assertions name nothing opaque. Every
+    // candidate must therefore be a digest: the tightest rule a digest table admits.
+    const opaque = opaqueLiteralsIn(file);
+    expect(opaque.length).toBeGreaterThan(0);
+    expect(
+      opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s)),
+      "an opaque string that is not a digest",
+    ).toEqual([]);
+  });
 
   it("test/room-arc-edges.test.ts holds only digests, catalogued codes and the intent module's own words", () => {
     // ARC2's laws: a byte-identity BASELINE keyed by corpus path (a `.` and a `/`, so no candidate)

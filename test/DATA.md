@@ -22,6 +22,7 @@ list is a sample, not the whole set: `rg -l "<folder>" test scripts` finds every
 | `callout-fixtures/` | A plan with thickness call-outs for the net-area oracles | — | `dim-thickness-callout.test.ts`, `net-area.test.ts` |
 | `check-set/` | The public check set: plan pairs, each judged on one lint code | [README](check-set/README.md) | `check-set.test.ts`, `lint-report.test.ts` |
 | `community-canary/` | Fixture lock for the nightly community-package canary | [README](community-canary/README.md) | `scripts/community-canary.mjs` |
+| `corpus-digests/` | The digests several byte-identity laws read, a row per plan (`docs/testing.md` § 3) | — | `corpus-digests.test.ts`, `terrain-byte-identity.test.ts` |
 | `defect-corpus/` | Plans with one verified defect each, plus clean twins | [README](defect-corpus/README.md) | `defect-corpus.test.ts` |
 | `finish-fixtures/` | A plan before `finish`, for the finish and annotation tests | — | `finish-furnish.test.ts`, `annotation-dim-lines.test.ts` |
 | `fixtures/` | General-purpose plans and schemas shared by many tests | — | `axes.test.ts` |

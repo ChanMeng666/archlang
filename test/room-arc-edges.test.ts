@@ -9,8 +9,9 @@
  * **measured against `src/` at `ececc428`** (`refactor/arc2-room-ring-seam`, the tree this form is
  * built on; `main` at `64875946` is the same tree), extracted by `git archive` and its own copy of this digest body run against it. The set
  * is every plan of `examples/` and `test/fixtures/`: none writes an arc in a room ring, and none
- * moved. Cross-check that the body is the sanctioned one: `examples/accessible.arch`'s row is
- * character for character the one `wall-status-byte-identity.test.ts` carries.
+ * moved. When measured, `examples/accessible.arch`'s row equalled the one
+ * `wall-status-byte-identity.test.ts` held. Both laws read one row now (`test/corpus-digests/whole.ts`),
+ * so that is history, not a check.
  *
  * Beyond these pins, the PR's corpus sweep (695 sources: these directories, `test/recovery-corpus`,
  * `eval/`, and every `arch` fence of `docs/`, `README.md` and `spec.llm.md`) hashed SVG, diagnostics,

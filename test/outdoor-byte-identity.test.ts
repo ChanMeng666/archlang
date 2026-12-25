@@ -11,8 +11,9 @@
  * They were measured on `5298b99`, the last commit before the ground forms,
  * **before the first `src/` edit of this branch**, by running the existing
  * `test/roof-void-byte-identity.test.ts` and confirming its four digests green. That
- * suite's `BASELINE` covers the same four examples with the same `digest()` body, so the
- * numbers below are that measurement, carried across rather than re-derived.
+ * suite's `BASELINE` covers the same four examples with the same `digest()` body, and both
+ * suites read one row per example (`test/corpus-digests/ground-storey.ts`), so neither
+ * checks the other.
  *
  * Carrying them is deliberate and is the cheapest correct thing available: taking a
  * "fresh" baseline from a tree that already contains the change would prove determinism,
@@ -85,8 +86,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
 import { type CompilerApi, semanticDigestWith } from "./helpers/byte-identity-digest.js";
-import { GROUND_STOREY } from "./corpus-digests/ground-storey.js";
 import { semanticDigest } from "./byte-identity-baseline.js";
+import { GROUND_STOREY } from "./corpus-digests/ground-storey.js";
 
 /** SHA-256 over the SVG + `describe()` + `lint()` of one example, as measured at `5298b99`.*
  *

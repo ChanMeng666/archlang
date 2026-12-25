@@ -68,8 +68,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, planToJson } from "../src/index.js";
 import { type CompilerApi, semanticDigestWith } from "./helpers/byte-identity-digest.js";
-import { GROUND_STOREY } from "./corpus-digests/ground-storey.js";
 import { semanticDigest } from "./byte-identity-baseline.js";
+import { GROUND_STOREY } from "./corpus-digests/ground-storey.js";
 
 /**
  * SHA-256 over the SVG + `describe()` + `lint()` of one example, as measured on main.

@@ -8,9 +8,10 @@
  * `88d83823`** (`main` before the clause), with that tree extracted by `git archive` and its own
  * copy of this suite's digest body (`test/helpers/byte-identity-digest.ts`) run against it — never a
  * rebuilt working tree. The set is every plan of `examples/` and `test/fixtures/`: all 47 write no
- * `status`, and none moved. Cross-check that the body is the sanctioned one: the rows for
- * `examples/accessible.arch` and `test/fixtures/zones-levels.arch` are character for character the
- * ones `double-door-byte-identity.test.ts` carries.
+ * `status`, and none moved. When measured, the rows for
+ * `examples/accessible.arch` and `test/fixtures/zones-levels.arch` equalled the ones
+ * `double-door-byte-identity.test.ts` held. Both laws read one row now (`test/corpus-digests/whole.ts`),
+ * so that is history, not a check.
  *
  * The sweep was proved able to fail before it was trusted: with `describe()` planted to emit its
  * `wall_status` block on every storey, 45 of the 47 rows went red. The other two,

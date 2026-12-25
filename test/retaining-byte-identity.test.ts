@@ -8,9 +8,10 @@
  * ({@link allStoreysDigestWithDiagnostics}: every storey's SVG, `describe()` and `lint()`, plus
  * `compile().diagnostics`), **measured against `src/` at `193c39d0b`** (the main this branch starts
  * from), before any source change, by this suite's own digest body
- * (`test/helpers/byte-identity-digest.ts`) and rows ({@link retainingLawRows}). Cross-check that the
- * body is the sanctioned one: the row for `examples/accessible.arch` is character for character the
- * one `site-datum-byte-identity.test.ts` carries, and so is the site-datum table's `no-street` row.
+ * (`test/helpers/byte-identity-digest.ts`) and rows ({@link retainingLawRows}). When
+ * measured, the row for `examples/accessible.arch` and the site-datum table's `no-street` row equalled
+ * the ones `site-datum-byte-identity.test.ts` held. Both laws read one row now
+ * (`test/corpus-digests/whole.ts`), so that is history, not a check.
  *
  * The rows are the corpus (`examples/`, `test/fixtures/`, gerontec's house), this card's own inline
  * plans, and every `plan "…"` source the `test/tables/*.ts` modules export (304 rows in all).

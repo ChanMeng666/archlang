@@ -243,7 +243,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
  * stairs, and nothing else on their pages or in their facts moves. The values before are in #2324.
  */
 // biome-ignore format: a row stays alone on its line, the one shape the secret scan reads as a digest row.
-const CLEAR_HEIGHT: [string, string][] = CLEAR_HEIGHT.rows([
+const CLEAR_HEIGHT_ROWS: [string, string][] = CLEAR_HEIGHT.rows([
   // RM9.200 wide rule: each room with no lining on a storey with no measured headroom is named (was c7c7d5a2)
   ["test/fixtures/roof-planes/entry-canopy.arch", "7fbfe11edcddbf22e95921b4986b0653dbfeba52b4643a94091b2b80d17d05b4"],
   ["test/fixtures/roof-planes/gable-room.arch", "e9642bd3973fd1b91aae49bdeec9a62240a69942f86a7401d2d00de87a00bd23"],
@@ -333,7 +333,7 @@ for (const name of corpusFiles({ dirs: ["test"] })) {
   if (!allRows.has(name))
     allRows.set(name, { name, src: readFileSync(name, "utf8"), dir: dirname(join(REPO_ROOT, name)) });
 }
-const CLEAR = new Map(CLEAR_HEIGHT);
+const CLEAR = new Map(CLEAR_HEIGHT_ROWS);
 
 const worldOf = (name: string) => {
   const { dir } = allRows.get(name)!;
@@ -357,7 +357,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
   it("pins every roof plane except the gable with flues, plus the original refusals", () => {
     expect(allRows.size).toBe(615); // ST.4: a stair that ends on winders, no roof (was 614); RM9.376: two appliance pairs (was 610)
     const due = [...allRows.keys()].filter(planedOrRefused);
-    expect(CLEAR_HEIGHT.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
+    expect(CLEAR_HEIGHT_ROWS.map(([name]) => name)).toEqual(due.filter((name) => name !== GABLE));
     expect(due.filter((name) => !CLEAR.has(name))).toEqual([GABLE]);
   }, 30_000);
 
@@ -372,7 +372,7 @@ suite("a roof carried across storeys — the byte-identity law", () => {
     30_000,
   );
 
-  it.each(CLEAR_HEIGHT)(
+  it.each(CLEAR_HEIGHT_ROWS)(
     "%s keeps both facts and both overlays",
     (name, clear) => {
       const { src } = allRows.get(name)!;

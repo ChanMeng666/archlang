@@ -80,6 +80,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "test/fixtures/storeys-eaves-overflow.arch",
   "test/fixtures/zones-levels.arch",
   "test/fixtures/zones-wings.arch",
+  // Subfolder plans that write `slide`, measured at `1e80c1e6b`.
   "examples/showcase/garden-cottage.arch",
   "examples/showcase/garden-courtyard.arch",
   "examples/showcase/health-centre.arch",

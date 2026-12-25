@@ -9,8 +9,8 @@
  * `describe()` and `lint()`, plus `compile().diagnostics`), **measured against `src/` at
  * `f1fb3a0cf`** (the main this branch starts from), before any source change, by this suite's own
  * digest body (`test/helpers/byte-identity-digest.ts`) and rows ({@link terrainLawRows}).
- * Cross-check that the body is the sanctioned one: all 304 rows this law shares with
- * `retaining-byte-identity.test.ts` carry that suite's digest character for character.
+ * When measured, all 304 rows this law shares with `retaining-byte-identity.test.ts` equalled that
+ * suite's. Both laws read one row now (`test/corpus-digests/whole.ts`), so that is history, not a check.
  *
  * The rows are the corpus (`examples/`, `test/fixtures/`, gerontec's house), every inline plan of
  * `test/tables/*.ts` and this card's own two inline plans (306 rows in all).

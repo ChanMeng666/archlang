@@ -44,7 +44,7 @@ const TODAY: [string, string, string][] = [
  * open boundary at the host's free end a partition with a face, where nothing is drawn, and now
  * names what is. One string; put it back and the old digest comes back.
  */
-const FREE_END = "69900e8e55bf459092d87ab9200d203e4a8eb5479c0bd03f87f3b24d5d2fd684"; // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 8b652497): the refusal gains a maybe-incorrect move fix, `at 560 from start`; with it taken out the old digest returns
+const FREE_END = WHOLE.of("table:open-crossing-plans#NIB_HOSTS.stemAtFreeEnd");
 
 suite("a door beside an open boundary (#368)", () => {
   it("places the issue's door, on the wall the room's edge names", () => {

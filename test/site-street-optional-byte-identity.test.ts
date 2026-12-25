@@ -12,10 +12,10 @@
  * `test/fixtures/` and `test/stair-facts-fixtures/`, the `test/main-entrance-fixtures/` plans that
  * write a `site` (the street-side door this change re-routes), and {@link SITE_STREET_INLINE_ROWS}:
  * the orientation rule firing, a southern hemisphere under a turned `north`, and a `site` with every
- * field on a storey plan. None moved. Cross-check that the body is the sanctioned one: the rows for
+ * field on a storey plan. None moved. When measured, the rows for
  * `examples/accessible.arch`, `test/fixtures/zones-levels.arch` and
- * `test/stair-facts-fixtures/haus_winders.arch` are character for character the ones
- * `datum-ground-byte-identity.test.ts` carries.
+ * `test/stair-facts-fixtures/haus_winders.arch` equalled the ones `datum-ground-byte-identity.test.ts`
+ * held. Both laws read one row now (`test/corpus-digests/whole.ts`), so that is history, not a check.
  *
  * The sweep was proved able to fail before it was trusted: with `deriveSite` planted to return no
  * name, the 32 rows that write a `site` went red (`describe().site` lost its names, and the main

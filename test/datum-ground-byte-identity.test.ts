@@ -12,9 +12,9 @@
  * `test/stair-facts-fixtures/haus_winders.arch` (three storeys with heights and a `slab`, the case
  * the forms are for), and {@link DATUM_GROUND_INLINE_ROWS}: the words `datum` and `ground` as the
  * names they have always been, and a `site` and storey heights with every other clause. None moved.
- * Cross-check that the body is the sanctioned one: the rows for `examples/accessible.arch` and
- * `test/fixtures/zones-levels.arch` are character for character the ones
- * `wall-status-byte-identity.test.ts` carries.
+ * When measured, the rows for `examples/accessible.arch` and `test/fixtures/zones-levels.arch` equalled
+ * the ones `wall-status-byte-identity.test.ts` held. Both laws read one row now
+ * (`test/corpus-digests/whole.ts`), so that is history, not a check.
  *
  * The sweep was proved able to fail before it was trusted: with `describe()` planted to report a
  * `ground` of 0 on every plan (which opens the `heights` block), 57 of the 59 rows went red. The
