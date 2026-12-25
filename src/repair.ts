@@ -54,9 +54,13 @@
  *     runs along the anchored axis, else the whole placement becomes an absolute `at`
  *     (carrying the rotation the anchor had derived, so nothing is silently dropped);
  *   * a statement with **more than one** resolved instance (a `for` body, a component
- *     instantiated twice), expression coordinates, or an `against wall` anchor → left
- *     exactly as written and **reported** in `unresolved`, naming the construct and the
- *     instances, so a scripted overlap can never look like a clean run.
+ *     instantiated twice, a component two storeys call), expression coordinates, or an
+ *     `against wall` anchor → left exactly as written and **reported** in `unresolved`,
+ *     naming the construct and the instances, so a scripted overlap can never look like a
+ *     clean run.
+ *
+ * Moves are worked out on the drawn plan. A statement inside a `place`d component is written in
+ * that component's own frame, so every number is pulled back through it first ({@link ownFramesOf}).
  *
  * Pure: parse → resolve (wall/door/room geometry) → mutate a private clone of the
  * parsed AST → re-emit via the formatter. No I/O, deterministic.
@@ -127,6 +131,7 @@ import {
   requiresWall,
   isUnderlay,
 } from "./fixtures-catalog.js";
+import { type Frame, inverse, makeFrame, transformDeg, transformRect, tryTransformElement } from "./frame.js";
 import type { ResolvedLevel, ResolvedPlan, RWall, RColumn, RDoor, RRoom, ROpening, RFurniture, RVoid } from "./ir.js";
 import { keepResultsOf } from "./ir.js";
 import type {
@@ -161,10 +166,11 @@ export interface RepairChange {
    * edits. A single move may combine reasons across iteration steps.
    */
   kind: "moved" | "rotated";
-  /** Footprint corner before/after. Equal for a `rotated` change (nothing moves). */
+  /** Footprint corner before/after, on the drawn plan (where `describe` puts the piece), also for a
+   *  statement inside a `place`d component. Equal for a `rotated` change (nothing moves). */
   from: { x: number; y: number };
   to: { x: number; y: number };
-  /** Quarter-turn before/after — present on a `rotated` change only. */
+  /** Quarter-turn before/after, on the drawn plan as `from`/`to` are — on a `rotated` change only. */
   fromRotate?: number;
   toRotate?: number;
   /**
@@ -860,8 +866,9 @@ function orientationVerdict(
   walls: RWall[],
   /** The storey's polygon rooms: a piece standing in one is not judged, as lint does not. */
   polyRooms: readonly RRoom[] = [],
-  /** True when the statement states its turn with `facing`, so no `rotate` may be written. */
-  faced = false,
+  /** Given when the statement states its turn with `facing`, so no `rotate` may be written: the
+   *  number a `rotate` in that statement would need for a turn on the plan. */
+  faced?: (rotate: number) => number,
 ): { to: number; reason: string; problem: string } | Ambiguous | null {
   if (!orientationMatters(category)) return null;
   // A POLYGON room has no north/south/east/west sides: `W_FIXTURE_BACK_TO_ROOM` declines a piece
@@ -921,7 +928,7 @@ function orientationVerdict(
     const to = rotateForBackEdge(target);
     if (to === rotate) return null;
     const how = near.length === 1 ? "took the nearest wall face" : `their faces were equally near; ${words}`;
-    if (faced) return facedTurn(target, problem);
+    if (faced) return facedTurn(target, problem, faced);
     return {
       to,
       reason: `turned to put its back against the wall on its ${target} side (walls on its ${targets.join("/")} side; ${how})`,
@@ -930,7 +937,7 @@ function orientationVerdict(
   }
   const to = rotateForBackEdge(target);
   if (to === rotate) return null;
-  if (faced) return facedTurn(target, problem);
+  if (faced) return facedTurn(target, problem, faced);
   return {
     to,
     reason: `turned to put its back against the wall on its ${target} side`,
@@ -940,8 +947,8 @@ function orientationVerdict(
 
 /** A piece whose turn `facing <id>` states (ADR 0029 §3) takes no `rotate`: writing one would
  *  state the turn twice (`E_FACING_CONFLICT`), so the turn is reported, as lint offers no fix. */
-const facedTurn = (target: RectEdge, problem: string): Ambiguous => ({
-  ambiguous: `has its back to the room, and its turn is stated by \`facing\` — point the \`facing\` at something on its ${target} side, or replace it with \`rotate ${rotateForBackEdge(target)}\``,
+const facedTurn = (target: RectEdge, problem: string, own: (rotate: number) => number): Ambiguous => ({
+  ambiguous: `has its back to the room, and its turn is stated by \`facing\` — point the \`facing\` at something on its ${target} side, or replace it with \`rotate ${own(rotateForBackEdge(target))}\``,
   problem,
 });
 
@@ -1021,10 +1028,8 @@ function collectSites(plan: PlanNode): Site[] {
         // A `place`d instance. Same shape as a bare call — ONE statement can draw N
         // pieces, so the body is walked once and every site inside it is enclosed, which
         // is what turns a would-be rewrite into an `unresolved` entry instead of an edit
-        // that silently moves every instance. It is enclosed even for a SINGLE `place`,
-        // because the piece's coordinates are the component's local ones while the move
-        // repair computed is in plan coordinates: under a `rotate`/`mirror` the two are
-        // not the same number, so the honest answer is to say so.
+        // that silently moves every instance. Drawn once, it is rewritten, in the
+        // component's own frame ({@link ownFramesOf}).
         case "place": {
           const def = plan.components.get(st.name);
           if (def && !seen.has(def)) {
@@ -1048,6 +1053,58 @@ const spanKey = (s: Span | undefined): string => (s ? `${s.start}:${s.end}` : ""
  *  could collide with a node linked in from another module (whose offsets are that
  *  file's), so the category joins it. */
 const instKey = (span: Span | undefined, category: string): string => `${spanKey(span)}|${category}`;
+
+// ---- a statement inside a `place`d component: its own frame --------------------
+
+/** The frame a statement's numbers are written in, when it is not the plan's. */
+interface OwnFrame {
+  /** The component's own frame → the plan, and back. */
+  toPlan: Frame;
+  toOwn: Frame;
+  /** The instance path (`west.inner`), which namespaces the ids inside it. */
+  path: string;
+  component: string;
+}
+
+/** The own frames of a storey's instances: the ones its elements were carried through, so a corner
+ *  sent there and back is the corner `resolve` will put the piece at. */
+function ownFramesOf(ir: ResolvedPlan): Map<string, OwnFrame> {
+  const out = new Map<string, OwnFrame>();
+  for (const i of ir.instances ?? []) {
+    const toPlan = makeFrame({
+      origin: i.at,
+      rotate: i.rotate,
+      ...(i.mirror ? { mirror: i.mirror } : {}),
+      prefix: "",
+      component: i.component,
+    });
+    out.set(i.name, { toPlan, toOwn: inverse(toPlan), path: i.name, component: i.component });
+  }
+  return out;
+}
+
+/** The walls each instance's statements can see (its own and its nested instances'), in its frame. */
+function ownWallsOf(walls: readonly RWall[], frames: ReadonlyMap<string, OwnFrame>): Map<string, RWall[]> {
+  const out = new Map<string, RWall[]>();
+  for (const w of walls) {
+    for (let path = w._instance ?? ""; path !== ""; path = path.slice(0, Math.max(0, path.lastIndexOf(".")))) {
+      const own = frames.get(path);
+      const local = own && tryTransformElement(own.toOwn, w);
+      if (!local || typeof local === "string") continue;
+      const list = out.get(path);
+      if (list) list.push(local as RWall);
+      else out.set(path, [local as RWall]);
+    }
+  }
+  return out;
+}
+
+/** A quarter-turn on the plan as the statement writes it. */
+const ownDeg = (own: OwnFrame | undefined, deg: number): number => (own ? transformDeg(own.toOwn, deg) : deg);
+
+/** The words the change log adds when the number written is not the plan's. */
+const inOwnFrame = (own: OwnFrame): string =>
+  `written in the coordinates of component "${own.component}", placed as "${own.path}"`;
 
 // ---- room-anchored placement: re-expressing a move as an `inset` ---------------
 
@@ -1134,6 +1191,8 @@ function insetForTarget(
   place: PlaceModel,
   target: { x: number; y: number },
   snap: (v: number) => number,
+  /** How far a coordinate may be out: a target carried into a component's frame is not exact. */
+  tol = 0,
 ): number | null {
   let want: number | null = null;
   const axes: Array<[InsetAxis, number]> = [
@@ -1144,10 +1203,10 @@ function insetForTarget(
     if (ax.coef === 0) continue;
     const i = (t - ax.base) / ax.coef;
     if (want === null) want = i;
-    else if (want !== i) return null;
+    else if (Math.abs(want - i) > tol) return null;
   }
   if (want === null || want < 0) return null;
-  for (const [ax, t] of axes) if (snap(ax.base + ax.coef * want) !== t) return null;
+  for (const [ax, t] of axes) if (Math.abs(snap(ax.base + ax.coef * want) - t) > tol) return null;
   return want;
 }
 
@@ -1170,12 +1229,16 @@ interface Piece {
   cur: { x: number; y: number };
   w: number;
   h: number;
-  /** Resolved quarter-turn (an anchor-derived rotation included). */
+  /** Resolved quarter-turn (an anchor-derived rotation included), on the plan. */
   rotate: number;
+  /** The frame the statement is written in, when a `place` carried it. Everything else here is on
+   *  the plan, `place` excepted. */
+  own?: OwnFrame;
   /** Set when the resolver derived the rotation rather than the author writing it. */
   rotateDerived: boolean;
   room?: BBox;
-  /** Present for a `in <room> …` piece — how to re-express a move as an `inset`. */
+  /** Present for a `in <room> …` piece — how to re-express a move as an `inset`, in the frame the
+   *  statement is written in. */
   place?: PlaceModel;
   /** Every position this piece has held in this pass, oldest first — the `"x,y"` keys.
    *  Ordered, not a set, because a repeat has to yield the CYCLE (the stretch from the
@@ -1953,6 +2016,7 @@ function repairPass(
   // multi-storey plan that includes the head of a flight arriving from below. A plan without a
   // stair reads none.
   const floors = stairFloorsOf(ir, levels);
+  const drawnBy = drawnByStatement(storeys);
   const edits: FurnitureEdit[] = [];
   for (const st of storeys) {
     const stairs = floors.get(st.level) ?? [];
@@ -1962,6 +2026,7 @@ function repairPass(
       repairStorey(
         st.ir,
         plan,
+        drawnBy,
         st.level,
         (id, reason, span) => note(id, reason, span, st.level, seenIds),
         seenIds,
@@ -2083,6 +2148,26 @@ function repairPass(
   return { source: accepted, changes, unresolved, changed: accepted !== source };
 }
 
+/** How many pieces each furniture statement draws, over every storey, keyed by {@link instKey}. */
+type DrawnBy = ReadonlyMap<string, number>;
+
+/**
+ * Count what each statement draws on the whole plan, as the resolver counts it for a fix
+ * (`sharedStatement`, `src/registry.ts`): a component two storeys place once each is one statement
+ * and two pieces. Counted on the pieces drawn, so a call in an untaken `if` does not count.
+ */
+function drawnByStatement(storeys: readonly { ir: ResolvedPlan }[]): DrawnBy {
+  const drawn = new Map<string, number>();
+  for (const { ir } of storeys)
+    for (const e of ir.elements) {
+      if (e.kind !== "furniture") continue;
+      const f = e as RFurniture;
+      const k = instKey(f.span, f.category);
+      drawn.set(k, (drawn.get(k) ?? 0) + 1);
+    }
+  return drawn;
+}
+
 /** The four fields a repair can rewrite. An absent original must also be restored. */
 function placementOf(f: FurnitureNode) {
   return { at: f.at, room: f.room, place: f.place, rotate: f.rotate };
@@ -2162,6 +2247,8 @@ function editAttribution(plan: PlanNode, storeys: { level?: number; ir: Resolved
 function repairStorey(
   ir: ResolvedPlan,
   plan: PlanNode,
+  /** What each statement draws, over every storey ({@link drawnByStatement}). */
+  drawnBy: DrawnBy,
   level: number | undefined,
   note: (id: string, reason: string, span?: Span) => void,
   notedIds: Set<string>,
@@ -2234,6 +2321,13 @@ function repairStorey(
     if (list) list.push(rf);
     else byStatement.set(k, [rf]);
   }
+  const frames = ownFramesOf(ir);
+  let ownWalls: Map<string, RWall[]> | undefined;
+  /** Built when the first room-anchored piece of a component asks. */
+  const wallsSeenBy = (own: OwnFrame): RWall[] => {
+    ownWalls ??= ownWallsOf(walls, frames);
+    return ownWalls.get(own.path) ?? [];
+  };
   const sites = collectSites(plan);
   const siteOfKey = new Map<string, Site>();
   const ambiguousKeys = new Set<string>();
@@ -2249,6 +2343,7 @@ function repairStorey(
     const k = instKey(rf.span, rf.category);
     const site = siteOfKey.get(k);
     const instances = byStatement.get(k) ?? [];
+    const elsewhere = (drawnBy.get(k) ?? 0) - instances.length;
     const room = rf.room ? roomRects.get(rf.room) : undefined;
     const base: Occupant = {
       ord,
@@ -2272,10 +2367,12 @@ function repairStorey(
       if (!site || ambiguousKeys.has(k))
         return "repair could not tie it back to a single statement in this file (an imported or duplicated statement) — adjust the source it comes from";
       const f = site.f;
-      if (instances.length > 1) {
+      if (instances.length + elsewhere > 1) {
         const where = site.enc ? `${site.enc.what} at line ${site.enc.line}` : `line ${f.line}`;
         const ids = instances.map((i) => i.id).join(", ");
-        return `its placement is scripted — ${where} expands to ${instances.length} pieces (${ids}), so one statement cannot carry one piece's own position or rotation; edit the source`;
+        // The other storeys' pieces are counted, not named: each is named in its own storey's note.
+        const more = elsewhere > 0 ? `, and ${elsewhere} on other storeys` : "";
+        return `its placement is scripted — ${where} expands to ${instances.length + elsewhere} pieces (${ids}${more}), so one statement cannot carry one piece's own position or rotation; edit the source`;
       }
       if (f.against)
         return `it is anchored with \`against wall ${f.against.wall}\`, so the wall decides where it sits — change the \`offset\`/\`side\`, or move what it conflicts with`;
@@ -2296,6 +2393,14 @@ function repairStorey(
       return;
     }
     const f = site.f;
+    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
+    /** A box of the plan in the frame the statement is written in. */
+    const written = (b: BBox): BBox => {
+      if (!own) return b;
+      const { at, size } = transformRect(own.toOwn, b, b);
+      return { ...at, ...size };
+    };
+    const ownRect = written(base.rect);
     const p: Piece = {
       site,
       f,
@@ -2308,18 +2413,19 @@ function repairStorey(
       rotate: rf.rotate ?? 0,
       // A turn `facing` derives is not written out: the clause stays and keeps deriving it, and a
       // `rotate` beside it would state the turn twice (`E_FACING_CONFLICT`).
-      rotateDerived: f.rotate === undefined && f.facing === undefined && rf.rotate !== undefined,
+      rotateDerived: f.rotate === undefined && f.facing === undefined && ownDeg(own, rf.rotate ?? 0) !== 0,
+      ...(own ? { own } : {}),
       ...(room ? { room } : {}),
       ...(f.place
         ? {
             place: placeModel(
               f.place,
-              rf.room ?? "",
-              roomRects.get(rf.room ?? "") ?? base.rect,
-              rf.size.w,
-              rf.size.h,
+              own && rf.room ? rf.room.slice(own.path.length + 1) : (rf.room ?? ""),
+              written(roomRects.get(rf.room ?? "") ?? base.rect),
+              ownRect.w,
+              ownRect.h,
               (f.place.mode === "anchor" ? litNum(f.place.inset) : 0) ?? 0,
-              walls,
+              own ? wallsSeenBy(own) : walls,
             ),
           }
         : {}),
@@ -2571,7 +2677,7 @@ function repairStorey(
       p.rotate,
       walls,
       polyRoomEls,
-      p.f.facing !== undefined,
+      p.f.facing !== undefined ? (deg) => ownDeg(p.own, deg) : undefined,
     );
     if (verdict === null) continue;
     if ("ambiguous" in verdict) {
@@ -2654,7 +2760,8 @@ function repairStorey(
       changedIds.add(p.id);
     }
     if (p.turn) {
-      p.f.rotate = numExpr(p.turn.to);
+      const to = ownDeg(p.own, p.turn.to);
+      p.f.rotate = numExpr(to);
       changes.push({
         id: p.id,
         category: p.f.category,
@@ -2665,7 +2772,7 @@ function repairStorey(
         toRotate: p.turn.to,
         via: "rotate",
         ...(sp ? { span: sp } : {}),
-        reason: p.turn.reason,
+        reason: p.own && to !== p.turn.to ? `${p.turn.reason}; ${inOwnFrame(p.own)}` : p.turn.reason,
         ...(level !== undefined ? { level } : {}),
       });
       changedIds.add(p.id);
@@ -2703,13 +2810,15 @@ function repairStorey(
       note(o.id, say(fix), spanOf(o.id, o.span));
       continue;
     }
+    const rf = irFurniture[o.ord]!;
+    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     const verdict = orientationVerdict(
       fr,
       o.category,
       o.rotate,
       walls,
       polyRoomEls,
-      irFurniture[o.ord]!._facing !== undefined,
+      rf._facing !== undefined ? (deg) => ownDeg(own, deg) : undefined,
     );
     if (verdict === null) continue;
     note(o.id, say(verdict), spanOf(o.id, o.span));
@@ -2749,6 +2858,8 @@ interface PlannedWrite {
    * difference is what the change log has to report: `to` is a promise about the output.
    */
   target: { x: number; y: number };
+  /** The corner an absolute `at` writes: `target` in the frame the statement is written in. */
+  at: { x: number; y: number };
   via: NonNullable<RepairChange["via"]>;
   extra: string[];
   /** The `inset` value, when the placement can express the move as one. */
@@ -2774,10 +2885,23 @@ interface PlannedWrite {
  * `inset` branch needs no snap for the mirror-image reason: a room-anchored coordinate
  * is resolver-derived and is *not* snapped, and {@link insetForTarget} already proves
  * its own forward reproduction.
+ *
+ * Inside a `place`d component the statement's numbers are the component's own: the grid, the
+ * room's edges and the `inset` are all read there, as `resolve` reads them, and the result is
+ * carried back to the plan by the instance's frame.
  */
 function planWrite(p: Piece, snap: (v: number) => number): PlannedWrite {
+  const own = p.own;
+  const cur = own ? transformRect(own.toOwn, p.cur, p) : { at: p.cur, size: { w: p.w, h: p.h } };
+  const onPlan = (at: Point): Point => {
+    if (!own) return at;
+    const to = transformRect(own.toPlan, at, cur.size).at;
+    // An axis the move leaves alone reads as it did: the way there and back is not exact.
+    const settle = (v: number, was: number): number => (Math.abs(v - was) <= 1e-6 ? was : v);
+    return { x: settle(to.x, p.orig.x), y: settle(to.y, p.orig.y) };
+  };
   if (p.place && p.f.place && p.f.place.mode === "anchor") {
-    const i = insetForTarget(p.place, p.cur, (v) => v);
+    const i = insetForTarget(p.place, cur.at, (v) => v, own ? 1e-6 : 0);
     if (i !== null) {
       // The `inset` is what the source carries, so round IT and read the position back
       // out of the placement's own linear model (`coord = base + coef * inset`, the
@@ -2785,8 +2909,10 @@ function planWrite(p: Piece, snap: (v: number) => number): PlannedWrite {
       // would promise a position the rewritten statement does not resolve to.
       const ri = printed(i);
       const axis = (ax: InsetAxis): number => (ax.coef === 0 ? ax.base : ax.base + ax.coef * ri);
+      const at = { x: axis(p.place.x), y: axis(p.place.y) };
       return {
-        target: { x: axis(p.place.x), y: axis(p.place.y) },
+        target: onPlan(at),
+        at,
         via: "inset",
         inset: ri,
         extra: [
@@ -2795,21 +2921,26 @@ function planWrite(p: Piece, snap: (v: number) => number): PlannedWrite {
       };
     }
   }
-  const target = { x: printed(snap(p.cur.x)), y: printed(snap(p.cur.y)) };
-  if (!p.place || !p.f.place) return { target, via: "at", extra: [] };
+  const at = { x: printed(snap(cur.at.x)), y: printed(snap(cur.at.y)) };
+  const target = onPlan(at);
+  const framed = own && (at.x !== target.x || at.y !== target.y) ? [inOwnFrame(own)] : [];
+  if (!p.place || !p.f.place) return { target, at, via: "at", extra: framed };
   const place = p.f.place;
   const clause = place.mode === "centered" ? "centered" : `anchor ${place.anchor}`;
   return {
     target,
+    at,
     via: "placement",
     extra: [
       `\`in ${p.place.roomId} ${clause}\` could not express the move as an \`inset\`, so it became an absolute \`at\``,
+      ...framed,
     ],
   };
 }
 
 /** Apply a {@link planWrite} decision to the AST clone. `p.cur` is already the plan's
- *  {@link PlannedWrite.target}, so what is written and what is reported are one number. */
+ *  {@link PlannedWrite.target}, where {@link PlannedWrite.at} resolves, so what is written and what
+ *  is reported are one position. */
 function applyWrite(p: Piece, w: PlannedWrite): void {
   const place = p.f.place;
   if (w.via === "inset") {
@@ -2822,9 +2953,10 @@ function applyWrite(p: Piece, w: PlannedWrite): void {
     p.f.place = undefined;
     p.f.room = p.place!.roomId; // keep the ownership the `in <room>` carried
     if (p.rotateDerived && p.f.rotate === undefined) {
-      p.f.rotate = numExpr(p.rotate);
-      w.extra.push(`the anchor-derived \`rotate ${p.rotate}\` is now written out`);
+      const rotate = ownDeg(p.own, p.rotate);
+      p.f.rotate = numExpr(rotate);
+      w.extra.push(`the anchor-derived \`rotate ${rotate}\` is now written out`);
     }
   }
-  p.f.at = { x: numExpr(p.cur.x), y: numExpr(p.cur.y) };
+  p.f.at = { x: numExpr(w.at.x), y: numExpr(w.at.y) };
 }
