@@ -519,6 +519,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.571 | 待拆的墙还影响图纸大小和开口 | `todo` | 依赖 RM9.544 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-571) |
 | RM9.572 | 楼梯净高、入口和灶台提示的余项 | `todo` | 依赖 RM9.532、RM9.533 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-572) |
 | RM9.573 | 会话检查工具漏选和多等 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-573) |
+| RM9.574 | 屋面写了一部分时，平板不该穿过坡屋面，也不该盖住花园 | `todo` | 依赖 RM9.547、RM9.280 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-574) |
+| RM9.575 | `impact` 与 `diff` 在上层和按编号处仍会认错门 | `todo` | 依赖 RM9.509 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-575) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `done` | 依赖无 | RM-D245 RM-D300 RM-D437 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
