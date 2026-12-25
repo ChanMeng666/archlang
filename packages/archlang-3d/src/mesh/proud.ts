@@ -153,7 +153,10 @@ export function planeBands(p: RoofPlane, bottom: Um, clear: Um, cuts: Pick<RoofC
   const top = heightOf(p.ring, p.z);
   const face: Face = { roof: 0, ring: p.ring, under: top };
   const pts = new Points();
-  let cells: Cell[] = cellsOf({ outer: p.ring }, pts);
+  const whole = cellsOf({ outer: p.ring }, pts);
+  // Past `MAX_CAP_SPLIT_WORK` the bands are not known, as when the allowance here runs out.
+  if (!whole) return null;
+  let cells: Cell[] = whole;
   for (const z of [clear, bottom]) {
     const line = contour(face, z, cells, pts);
     if (line) cells = cutCells(cells, line, pts);
@@ -311,6 +314,8 @@ export function proudOf(
       if (!cuts.charge(reads + (lines.length + 1) * (edgesIn(poly).length + lines.length + reads))) return null;
       const pts = new Points();
       let cells = cellsOf(poly, pts);
+      // No cells because the cap is too large is not "all of it goes": nothing is known (card RM9.570).
+      if (!cells) return null;
       for (const q of lines) {
         if (!cuts.charge(cells.reduce((n, c) => n + c.length, 0))) return null;
         cells = cutCells(cells, [q, [q[0] + down[0] * 1e6, q[1] + down[1] * 1e6]], pts);

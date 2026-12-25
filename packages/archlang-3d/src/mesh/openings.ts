@@ -42,7 +42,7 @@
 import type { Assumption, Level, Opening, Polygon, Pt } from "../scene3d/types.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import { type CutSector, cutSector, sectorBand, where } from "./extrude.js";
-import { BoxIndex } from "./plan-index.js";
+import { BoxTree } from "./box-tree.js";
 import type { Shell } from "./types.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -238,14 +238,14 @@ interface Obstacle extends Piece {
 
 /** A set of obstacles a piece is tested against, each test rejected by bounding box first. */
 class Obstacles {
-  /** One index a class, so a query reads what stands beside its piece alone. Nothing here is refused. */
-  private readonly near = new Map<ObstacleClass, BoxIndex<Obstacle>>();
+  /** One index a class, so a query reads what stands beside its piece alone, however many stand in one row (`box-tree.ts`). */
+  private readonly near = new Map<ObstacleClass, BoxTree<Obstacle>>();
 
   /** `down`: how far (µm) the wall an opening is in goes to the ground with its trim (card RM9.557). */
   constructor(private readonly down: (opening: string) => number) {}
 
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
-    const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
+    const index = this.near.get(cls) ?? new BoxTree<Obstacle>();
     this.near.set(cls, index);
     const by = owner === undefined ? 0 : this.down(owner);
     index.add({
@@ -360,11 +360,11 @@ interface Cut {
  * each with its opening there), or `null`: such an opening gets no trim, since each one's lining
  * would stand in the other's.
  */
-function cutOverlap(o: Opening, cuts: BoxIndex<Cut>): string | null {
+function cutOverlap(o: Opening, cuts: BoxTree<Cut>): string | null {
   const own = { outer: o.cut };
   // Of all it overlaps, the id that sorts first: never the order the plan writes them in.
   let first: string | null = null;
-  for (const { id, poly } of cuts.near(boxOf(own)) ?? []) {
+  for (const { id, poly } of cuts.near(boxOf(own))) {
     if (id === o.id || (first !== null && id >= first)) continue;
     if (overlapArea(poly, own) > CLASH_UM2) first = id;
   }
@@ -381,11 +381,11 @@ interface Body {
 }
 
 /** The storey's wall bodies, indexed when first asked for. */
-function wallBodies(level: Level): () => BoxIndex<Body> {
-  let index: BoxIndex<Body> | undefined;
+function wallBodies(level: Level): () => BoxTree<Body> {
+  let index: BoxTree<Body> | undefined;
   return () => {
     if (index) return index;
-    index = new BoxIndex<Body>(() => true);
+    index = new BoxTree<Body>();
     for (const { id, body, height, thickness } of level.walls)
       for (const poly of body) index.add({ id, poly, height, thickness, box: boxOf(poly) });
     return index;
@@ -420,7 +420,7 @@ const LEADS_ON = Math.cos((75 * Math.PI) / 180);
  * `t` is the wall's thickness, `head` the opening's (µm over the floor) where it is built, as the walls' heights are:
  * a wall that went to the ground took its openings along. Seven points an end at most.
  */
-function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [string | null, string | null] {
+function bareEnds(o: Opening, t: number, head: number, walls: BoxTree<Body>): [string | null, string | null] {
   const f = jambFrame(o);
   if (!f) return [null, null];
   const sector = cutSector(o.cut, o.jambs, o.centre);
@@ -449,10 +449,14 @@ function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [
       const [cos, sin] = [Math.cos(a), Math.sin(a)];
       p = [Math.round(sector.c[0] + x * cos - y * sin), Math.round(sector.c[1] + x * sin + y * cos)];
     }
-    return (walls.near([p[0], p[1], p[0], p[1]]) ?? []).filter(
-      (b) =>
-        b.height >= head && where(p, b.poly.outer) !== false && !(b.poly.holes ?? []).some((h) => where(p, h) === true),
-    );
+    return walls
+      .near([p[0], p[1], p[0], p[1]])
+      .filter(
+        (b) =>
+          b.height >= head &&
+          where(p, b.poly.outer) !== false &&
+          !(b.poly.holes ?? []).some((h) => where(p, h) === true),
+      );
   };
   /**
    * How the side of `b` that faces the opening runs, `v` off the centreline and at most `within` past the jamb: the sine
@@ -547,6 +551,8 @@ export interface TrimInput {
 export interface TrimResult {
   parts: TrimPart[];
   ledger: Assumption[];
+  /** How many of the parts' `null` shells were refused for the size of their caps, not as degenerate (card RM9.570). */
+  tooLarge?: number;
 }
 
 const END = ["start", "end"] as const;
@@ -645,28 +651,45 @@ interface WindowPlan {
  *    board, or on the sill block when the board is left out.
  *
  * Every omission is ledgered with what it met, end by end.
+ *
+ * The parts are all built here, before any is given a node. `refused`, when given, is how many shells `prism` has
+ * refused so far for the size of their caps: each opening's result carries its own count of them (`tooLarge`), so
+ * that the reason stays with the opening whose part it was.
  */
 export function storeyTrim(
   level: Level,
   inputs: readonly TrimInput[],
   e: number,
-  prism: Prism,
+  build: Prism,
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
   down: (opening: string) => number = () => 0,
+  refused?: () => number,
 ): Map<string, TrimResult> {
   const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
+  /** The opening whose part is being built. */
+  let owner = "";
+  const prism: Prism = (poly, z0, z1) => {
+    const before = refused?.() ?? 0;
+    const shell = build(poly, z0, z1);
+    const result = out.get(owner);
+    if (refused && result && refused() > before) result.tooLarge = (result.tooLarge ?? 0) + refused() - before;
+    return shell;
+  };
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
-  const cuts = new BoxIndex<Cut>(() => true);
+  const cuts = new BoxTree<Cut>();
   for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
   const walls = wallBodies(level);
   for (const input of inputs) {
+    // The result is made before its first part: a part built while planning is counted against it too.
+    const result: TrimResult = { parts: [], ledger: [] };
+    out.set(input.o.id, result);
+    owner = input.o.id;
     const plan =
       input.o.kind === "window"
-        ? planWindow(input, level, cuts, e, prism)
-        : planDoor(input, cuts, walls, e, prism, down(input.o.id));
-    out.set(input.o.id, plan.result);
+        ? planWindow(input, level, cuts, e, prism, result)
+        : planDoor(input, cuts, walls, e, prism, down(input.o.id), result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
   }
@@ -739,7 +762,10 @@ export function storeyTrim(
     }
   }
   const casings = new Obstacles(down);
-  for (const d of doors) finishDoor(d, casings, e, prism);
+  for (const d of doors) {
+    owner = d.input.o.id;
+    finishDoor(d, casings, e, prism);
+  }
   // 3. Sills and boards: a casing beats a horn; two windows' horns or spans that meet are both cut.
   const plannedSlabs = new Obstacles(down);
   const plannedCores = new Obstacles(down);
@@ -777,7 +803,10 @@ export function storeyTrim(
       }
     }
   }
-  for (const w of windows) w.finish();
+  for (const w of windows) {
+    owner = w.input.o.id;
+    w.finish();
+  }
   return out;
 }
 
@@ -819,14 +848,14 @@ function narrow(d: DoorPlan, face: Face, k: 0 | 1, past: number): void {
 /** Plans a doorway's lining (built at once: it stands in its own cut) and its casing's candidates. */
 function planDoor(
   input: TrimInput,
-  cuts: BoxIndex<Cut>,
-  walls: () => BoxIndex<Body>,
+  cuts: BoxTree<Cut>,
+  walls: () => BoxTree<Body>,
   e: number,
   prism: Prism,
   down: number,
+  result: TrimResult,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
-  const result: TrimResult = { parts: [], ledger: [] };
   const { parts, ledger } = result;
   const f = jambFrame(o);
   if (!f) return { kind: "none", result };
@@ -1024,12 +1053,12 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
 function planWindow(
   input: TrimInput,
   level: Level,
-  cuts: BoxIndex<Cut>,
+  cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
+  result: TrimResult,
 ): WindowPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
-  const result: TrimResult = { parts: [], ledger: [] };
   const { parts, ledger } = result;
   const f = jambFrame(o);
   if (!f) return { kind: "none", result };

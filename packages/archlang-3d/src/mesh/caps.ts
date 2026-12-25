@@ -43,6 +43,7 @@ function covering(rings: readonly Pt[][], area: number): Cap[] | undefined {
   });
   const flat = pts.flat();
   const tris = splitTJunctions(earcut(flat, holes, 2), flat);
+  if (!tris) return undefined;
   const out: Cap[] = [];
   let sum = 0;
   for (let i = 0; i < tris.length; i += 3) {

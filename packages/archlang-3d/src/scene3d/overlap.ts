@@ -11,6 +11,7 @@
 import earcut from "earcut";
 import type { Floor, Polygon, Pt } from "./types.js";
 import { maxOf, minOf } from "../many.js";
+import { BoxTree } from "../mesh/box-tree.js";
 
 /** More than this much overlap (µm², i.e. 1 cm²) is reported and lifted (plan §4.2). */
 export const FLOOR_OVERLAP_MIN_UM2 = 1e8;
@@ -139,9 +140,14 @@ export function overlapTest(): (p: Polygon, q: Polygon) => boolean {
 /** Every pair of a storey's floors overlapping by more than 1 cm², in declaration order. */
 export function floorOverlaps(floors: readonly Floor[]): FloorOverlap[] {
   const out: FloorOverlap[] = [];
-  for (let j = 1; j < floors.length; j++) {
-    for (let i = 0; i < j; i++) {
-      const [a, b] = [floors[i] as Floor, floors[j] as Floor];
+  // Only the earlier floors whose box meets this one's are read, in their order: `overlapArea` is 0 for the rest.
+  // All are filed before the first is asked about: filed one by one as they are asked, the tree reads the newest
+  // of them in a row, which is a sixth of every pair again.
+  const filed = new BoxTree<{ box: BBox; floor: Floor; at: number }>();
+  for (const [at, floor] of floors.entries()) filed.add({ box: bboxOf(floor.polygon.outer), floor, at });
+  floors.forEach((b, at) => {
+    for (const { floor: a, at: before } of filed.near(bboxOf(b.polygon.outer))) {
+      if (before >= at) continue;
       const area = overlapArea(a.polygon, b.polygon);
       if (!(area > FLOOR_OVERLAP_MIN_UM2)) continue;
       const mm2 = Math.round(area / 1e6);
@@ -152,7 +158,7 @@ export function floorOverlaps(floors: readonly Floor[]): FloorOverlap[] {
         message: `Rooms ${a.id} and ${b.id} overlap by ${mm2} mm²; ${b.id}'s floor is lifted 0.5 mm above ${a.id}'s so the two never draw in the same plane.`,
       });
     }
-  }
+  });
   return out;
 }
 

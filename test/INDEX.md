@@ -453,6 +453,8 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/iso-snapshot.test.ts` — **Snapshots of the axonometric**, in both presets, over four plans chosen for what each one reaches: - `studio` — the lint-clean, import-free flagship: one storey, straight walls, doors and windows. Imports `src/index.ts`, `src/world.ts`.
 - `test/iso-sort.test.ts` — **The painter's order is total, and the culling sign is measured rather than assumed.** Two claims, and they fail in different ways. Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/view/camera.ts`, `src/view/extrude.ts`, `src/view/paint.ts`.
 - `test/joinery-classify-oracle.test.ts` — The joinery's classification (card RM9.123) against the full scan it replaced, kept here VERBATIM as the oracle and compared BIT FOR BIT. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/grid-index.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery-classify.ts`, `src/geometry/joinery-settle.ts`, `src/geometry/joinery.ts`, `src/hatches.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene.ts`, `test/helpers/arbitrary-joinery.ts`, `test/setup/fast-check.ts`.
+- `test/joinery-face-split-oracle.test.ts` — Card RM9.570: a split's fills are chained face by face over the edges beside each face, and over every edge again when that pass leaves a chain open. Imports `src/geometry/joinery-settle.ts`, `src/geometry/joinery.ts`, `test/helpers/arbitrary-joinery.ts`, `test/helpers/joinery-before-face-buckets.ts`.
+- `test/joinery-face-split.test.ts` — Card RM9.570: `joinWalls` chains a split's fills face by face, and with one face a wall (the 3D preview's ownership, `packages/archlang-3d/src/walls/ownership.ts`) it read every edge once a wall. Imports `test/helpers/digest.ts`, `test/helpers/face-split-digest.ts`.
 - `test/joinery-near-tangent.test.ts` — Walls, curved ones above all, that run almost ALONG another boundary: the joined outline still closes. Imports `src/ast.ts`, `src/draw-meter.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/joinery-settle.ts`, `src/geometry/joinery.ts`, `src/index.ts`, `src/wall-join.ts`, `test/helpers/arbitrary-joinery.ts`.
 - `test/joinery-oracle.test.ts` — Property tests for `src/geometry/joinery.ts`, against two ORACLES and four intrinsic laws. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/backend.ts`, `src/geometry/band.ts`, `src/geometry/clipper.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery.ts`, `src/geometry/union.ts`, `test/helpers/arbitrary-joinery.ts`, `test/helpers/joinery-laws.ts`.
 - `test/joinery-pipeline.test.ts` — The joinery, as it reaches a drawing — over every shipped example. Imports `src/index.ts`, `src/scene.ts`, `test/helpers/corpus.ts`, `test/helpers/digest.ts`, `test/helpers/joinery-laws.ts`.
@@ -941,6 +943,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/digest.ts` — imports `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/dxf-projection.ts` — imports `src/scene.ts`, `src/sheet-text.ts`, `test/helpers/dxf.ts`.
 - `test/helpers/expected-oracle.ts` — imports `src/diagnostics.ts`, `src/grammar/tokens.ts`, `src/lexer.ts`, `src/parser.ts`, `src/registry.ts`.
+- `test/helpers/face-split-digest.ts` — imports `src/index.ts`, `test/helpers/digest.ts`.
 - `test/helpers/families-law-rm89.ts` — imports `test/helpers/new-families-law.ts`.
 - `test/helpers/finish-digest.ts` — imports `src/index.ts`, `src/world.ts`, `test/helpers/digest.ts`.
 - `test/helpers/finish-furnish-shared.ts` — imports `src/furnish.ts`, `src/index.ts`, `src/world.ts`, `test/helpers/corpus.ts`.
@@ -958,6 +961,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/interiors-meet.ts` — imports `src/ast.ts`.
 - `test/helpers/invert-roof-changes.ts` — imports `src/diff-roofs.ts`.
+- `test/helpers/joinery-before-face-buckets.ts` — imports `src/ast.ts`, `src/compile-work.ts`, `src/draw-meter.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/grid-index.ts`, `src/geometry/intersect.ts`, `src/geometry/joinery-classify.ts`, `src/geometry/joinery-settle.ts`, `src/scene.ts`.
 - `test/helpers/joinery-laws.ts` — imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/scene.ts`.
 - `test/helpers/keep-d4.ts` — imports `src/algebra/d4.ts`, `src/ast.ts`, `src/expr.ts`, `src/room-datums.ts`.
 - `test/helpers/keep-harness.ts` — imports `src/ast.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/af7-notes.ts`, `test/helpers/digest.ts`, `test/helpers/keep-weak-law.ts`, `test/helpers/validate-json-run.ts`.

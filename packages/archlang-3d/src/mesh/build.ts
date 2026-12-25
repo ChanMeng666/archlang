@@ -1157,8 +1157,23 @@ function openRoofs(
         }
       }
       const openings = [...standing.map((w) => w.opening), ...rings.map((h) => h.plan)];
-      const { parts, failed } = roofParts(r, lv.elevation, chimneys.cuts, openings);
+      const { parts, failed, tooLarge } = roofParts(r, lv.elevation, chimneys.cuts, openings);
       if (!failed) sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, lv.elevation, openings);
+      // The roof as opened replaces the one built: so does the count of its pieces past the cap's allowance.
+      if (!failed) {
+        const said = ledger.find((a) => a.kind === "roof" && a.id === r.id && a.rule === "shell-caps-too-large");
+        if (said) said.value = tooLarge;
+        else if (tooLarge > 0)
+          ledger.push({
+            kind: "roof",
+            id: r.id,
+            field: "shells_dropped",
+            value: tooLarge,
+            provenance: "derived",
+            rule: "shell-caps-too-large",
+          });
+        if (said && tooLarge === 0) ledger.splice(ledger.indexOf(said), 1);
+      }
       for (const w of failed ? [] : windows) {
         const reason = why.get(w);
         if (!w.row && reason) {
@@ -1401,7 +1416,9 @@ function proudUnder(
       if (w.followsRoof ?? wallFollows(field, w, w.footprint)) {
         // Beside a room an outline takes from the roof, or past the roof's edge, a part of it keeps its height.
         const parts: WallPart[] = [];
-        for (const p of w.footprint) field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts });
+        // Of a wall whose cap is past the allowance no part is known: nothing is cut to it (card RM9.570).
+        for (const p of w.footprint)
+          if (field.solid(p, 0, 0, { thickness: w.thickness, outside: w.height, parts }).tooLarge) return null;
         pushAll(
           out,
           parts.flatMap((p) => (p.roof ? [] : [{ plan: p.poly, closes: true }])),
@@ -1543,8 +1560,10 @@ function levelNodes(
    * `node` reads and resets this count for its own shells.
    */
   let holesLeftOut = 0;
+  /** The shells since the last `node` call that `extrude` refused for the size of their caps (`MAX_CAP_SPLIT_WORK`). */
+  let capsTooLarge = 0;
   const prism: typeof extrude = (poly, z0, z1, splits) => {
-    const s = extrude(poly, z0, z1, splits);
+    const s = extrude(poly, z0, z1, splits, () => capsTooLarge++);
     if (s) {
       holesLeftOut += degenerateHoles(poly);
       sink?.prism(s, poly, z0, z1);
@@ -1568,13 +1587,26 @@ function levelNodes(
     part?: string,
   ): void => {
     const ok = shells.flatMap((s) => (s === null ? [] : [onItsGround(s)]));
-    // A refused shell (degenerate, or a hole touching its ring) is never dropped silently.
-    if (ok.length < shells.length) {
+    // A shell left out for the size of its caps is said apart from a degenerate one (card RM9.570).
+    const large = Math.min(capsTooLarge, shells.length - ok.length);
+    capsTooLarge = 0;
+    if (large > 0) {
       ledger.push({
         kind,
         id,
         field: "shells_dropped",
-        value: shells.length - ok.length,
+        value: large,
+        provenance: "derived",
+        rule: "shell-caps-too-large",
+      });
+    }
+    // A refused shell (degenerate, or a hole touching its ring) is never dropped silently.
+    if (shells.length - ok.length > large) {
+      ledger.push({
+        kind,
+        id,
+        field: "shells_dropped",
+        value: shells.length - ok.length - large,
         provenance: "derived",
         rule: "shell-degenerate-or-touching-hole",
       });
@@ -1635,7 +1667,9 @@ function levelNodes(
     // Its top slopes: a view that draws no roof does not draw it either, and its sheet counts it as left out.
     ...under.flatMap((p) => {
       const tops = sink && ([] as TopPiece[]);
-      const shells = proud?.lowered(p, 0, e, tops, bottom - e).shells ?? [];
+      const lowered = proud?.lowered(p, 0, e, tops, bottom - e);
+      if (lowered?.tooLarge) capsTooLarge++;
+      const shells = lowered?.shells ?? [];
       const pieces = (tops ?? []).map((t): PlanePiece => ({ ...t, z0: bottom }));
       const drawn: DrawnAs = new Map();
       drawAs(
@@ -1848,6 +1882,8 @@ function levelNodes(
     capped = false,
     pieces?: TopPiece[],
   ): FollowedSolid => {
+    // Counted here, where it is built for a node, and never where a solid is only asked about.
+    if (built.tooLarge) capsTooLarge++;
     const tops = { low: e + built.low, high: e + built.high, capped, ...(pieces ? { pieces } : {}) };
     sink?.follows(built.shells, poly, e + bottom, tops, outside === undefined ? undefined : e + outside);
     return built;
@@ -3018,7 +3054,11 @@ function levelNodes(
       lv.walls.length + i,
       [
         ...(field && to
-          ? pieces.flatMap((x) => field.solid(x.poly, start, e, pieceFollow(x, to, w.thickness), splitsHere).shells)
+          ? pieces.flatMap((x) => {
+              const built = field.solid(x.poly, start, e, pieceFollow(x, to, w.thickness), splitsHere);
+              if (built.tooLarge) capsTooLarge++;
+              return built.shells;
+            })
           : w.body.map((p) => prism(p, e + start, e + w.height, splitsHere))),
       ],
       {
@@ -3154,7 +3194,10 @@ function levelNodes(
       return [floor + (T0_MOUNT_MM[family] ?? 0) * MM, floor + h];
     },
     (id) => downs.get(id) ?? 0,
+    () => capsTooLarge,
   );
+  // Each opening's result carries its own count of them, to its own nodes below.
+  capsTooLarge = 0;
   lv.openings.forEach((o, i) => {
     if (closed.has(o.id) || fromBelow(o)) return;
     moveBy = downOf(o);
@@ -3168,6 +3211,7 @@ function levelNodes(
     const trim = unreadTrim.has(o.id) ? undefined : trims.get(o.id);
     if (trim) {
       pushAll(ledger, trim.ledger);
+      let large = trim.tooLarge ?? 0;
       for (const t of trim.parts) {
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting
         // default like every other, ledgered.
@@ -3182,6 +3226,10 @@ function levelNodes(
             rule: "trim-material-default",
           });
         }
+        // A part refused for the size of its cap is ledgered so on this opening, and on no other.
+        const refused = Math.min(large, t.shells.filter((sh) => !sh).length);
+        capsTooLarge = refused;
+        large -= refused;
         node(o.kind, o.id, i, t.shells, { host: o.host }, t.part);
       }
     }
@@ -3892,8 +3940,18 @@ function levelNodes(
     if (opened?.failed) for (const l of lights) unlit(l.id, "the roof could not be cut there");
     const lit = opened && !opened.failed;
     if (lit) chimneys.opened.set(r.ring, written);
-    const { parts, bare, edgesBare } = lit ? opened : roofParts(r, e);
+    const { parts, bare, edgesBare, tooLarge } = lit ? opened : roofParts(r, e);
     for (const p of parts) node("roof", r.id, i, p.shells, { form: r.form }, p.part);
+    // A piece of a plane whose cells are past the allowance is no shell at all, so `node` cannot count it.
+    if (tooLarge > 0)
+      ledger.push({
+        kind: "roof",
+        id: r.id,
+        field: "shells_dropped",
+        value: tooLarge,
+        provenance: "derived",
+        rule: "shell-caps-too-large",
+      });
     sink?.roof(`L${lv.level}/roof:${r.id}`, lv.level, r, e, lit ? holes : []);
     for (const l of lit ? lights : []) {
       node("roof", l.id, i, l.frame, ofWindow, "frame");

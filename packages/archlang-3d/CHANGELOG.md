@@ -42,6 +42,18 @@
   - the ground under a storey it passes names no foot or head of it.
 
   Buildings whose stairs stop on every storey they pass are byte for byte as before.
+- Very large plans build in time that grows with their size, not its square (card RM9.570), and what is built is the
+  same. A wall of 14 arcs at a chord tolerance of 0.001 mm (10,080 corners a ring) is meshed in about 0.5 s where it
+  took 12, and one of 180 arcs (129,600 corners) in about 6 s where it did not finish in 100. 4,996 doors on one wall
+  are meshed in about 1 s where they took 4, and 2,400 separate one-room buildings are adapted in about 2 s where they
+  took 10. The vertex on a cap triangle's edge, a hole's place among the others, the obstacles beside a piece of trim
+  and the floors that overlap are each found through an index (`mesh/box-tree.ts`, `mesh/edge-points.ts`). Splitting
+  one cap has a limit on its reads (`MAX_CAP_SPLIT_WORK`): past it the solid is left out and ledgered
+  `shell-caps-too-large`, also where it stands under a pitched roof or is a piece of one. The wall of 180 arcs takes
+  a fifth of it. One shape is not faster: a long thin outline at an angle to both axes, with its corners in line along
+  both sides, is still read corner for corner. It takes a third of the limit at 9,800 corners, the most a room can
+  write, and a scene that carries one past about 17,000 corners, which was built before, is now left out and
+  ledgered. Along an axis such a strip of 28,002 corners takes a hundredth of the limit.
 
 ## [0.16.0] - 2026-12-25
 
