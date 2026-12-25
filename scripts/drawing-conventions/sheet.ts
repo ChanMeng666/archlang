@@ -10,7 +10,7 @@ export interface Pen {
   layer: string | null; // null: sheet furniture drawn outside every CAD layer
   /** Set for a hatch line: the id of the fill pattern that draws it wherever that pattern is used. */
   pattern?: string;
-  model: number; // stroke-width as written, in model units
+  model: number | null; // stroke-width as written, in model units; null when the stroke states none
   count: number;
   line: number;
 }
@@ -28,8 +28,12 @@ export interface Sheet {
   ratio: [number, number] | null;
   /** The scale denominator, only when both axes agree and the title block's SCALE row, if any, says the same. */
   denom: number | null;
-  /** The denominator printed in the title block's SCALE row; null when there is no such row to compare. */
+  /**
+   * The denominator the title block prints: the row whose value has the shape `1:n`, whatever its
+   * caption says. null when no row has that shape, and then the scale rests on the two axes alone.
+   */
   stated: number | null;
+  confirmedBy: "the two axes and the printed scale" | "the two axes alone" | null;
   reason: string | null;
 }
 export interface Facts {
@@ -64,7 +68,16 @@ function readSheet(root: string): Sheet {
   const height = length(attr(root, "height"));
   const box = attr(root, "viewBox")?.split(" ").map(Number) ?? null;
   const viewBox = box?.length === 4 && box.every(Number.isFinite) && box[2]! > 0 && box[3]! > 0 ? box : null;
-  const sheet: Sheet = { width, height, viewBox, ratio: null, denom: null, stated: null, reason: null };
+  const sheet: Sheet = {
+    width,
+    height,
+    viewBox,
+    ratio: null,
+    denom: null,
+    stated: null,
+    confirmedBy: null,
+    reason: null,
+  };
   if (!width || !height || !viewBox) return { ...sheet, reason: "no sheet size or viewBox" };
   if (!width[1] && !height[1]) return { ...sheet, reason: "no paper: the size carries no unit" };
   const mm = [width, height].map(([n, unit]) => n * (MM_PER[unit] ?? Number.NaN));
@@ -162,8 +175,13 @@ export function measure(svg: string): Facts | Damage {
     // Inside <defs> only a fill pattern's lines reach the paper. A mask's strokes cut ink away.
     if ((!defs || pattern !== null) && stroke !== undefined && stroke !== "none") {
       const model = Number(pen);
-      // An unstated pen is the renderer's default: there is no number in the file to measure.
+      // A stroke with no width is drawn at whatever the viewer defaults to. That is a pen on the
+      // paper with no number in the file, so it is listed with no width instead of being left out.
       if (pen === undefined) {
+        const key = JSON.stringify([layer, pattern, null]);
+        const row = pens.get(key);
+        if (row) row.count++;
+        else pens.set(key, { layer, ...(pattern === null ? {} : { pattern }), model: null, count: 1, line: here });
       } else if (!(Number.isFinite(model) && model > 0)) {
         damaged.push({ line: here, what: `stroke-width "${pen}" is not a positive number` });
       } else {
@@ -199,13 +217,19 @@ export function measure(svg: string): Facts | Damage {
     }
   }
   // A scale is confirmed by the sheet size and, where the title block prints one, by that too.
-  const printed = titleBlock?.SCALE?.match(/^1:(\d+(?:\.\d+)?)$/);
-  if (printed) {
-    sheet.stated = Number(printed[1]);
-    if (sheet.denom !== null && Math.abs(sheet.denom - sheet.stated) >= 0.01) {
-      sheet.reason = `scale unconfirmed: the sheet size gives 1:${sheet.denom}, the title block prints ${titleBlock!.SCALE}`;
+  // The printed scale is found by the shape of its value, so a renamed caption does not hide it.
+  const printed = Object.values(titleBlock ?? {}).flatMap((value) => {
+    const m = value.match(/^1:(\d+(?:\.\d+)?)$/);
+    return m ? [Number(m[1])] : [];
+  });
+  if (sheet.denom !== null) {
+    const denom = sheet.denom;
+    const other = printed.find((n) => Math.abs(denom - n) >= 0.01);
+    if (other !== undefined) {
+      sheet.reason = `scale unconfirmed: the sheet size gives 1:${denom}, the title block prints 1:${other}`;
       sheet.denom = null;
-    }
+    } else sheet.confirmedBy = printed.length ? "the two axes and the printed scale" : "the two axes alone";
   }
+  sheet.stated = printed[0] ?? null;
   return { svgSha256, sheet, layers, pens: [...pens.values()], texts, titleBlock };
 }

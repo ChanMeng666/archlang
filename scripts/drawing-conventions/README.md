@@ -36,7 +36,7 @@ delivered file it came from.
 
 | Fact | Read from | On this sheet |
 | --- | --- | --- |
-| Paper size and scale | `width`, `height` and `viewBox` of the root element. The scale is used only when both axes give the same ratio and the title block's `SCALE` row, if it prints `1:n`, gives it too | 420 × 297 mm, 1:50 |
+| Paper size and scale | `width`, `height` and `viewBox` of the root element. The scale is used only when both axes give the same ratio and every title block value of the shape `1:n` gives it too | 420 × 297 mm, 1:50 |
 | Layers | The `id` of each layer group, in file order | `A-FLOR`, `A-WALL`, `A-DOOR`, `A-GLAZ`, `A-ANNO-TEXT`, `A-ANNO-DIMS`, `A-ANNO` |
 | Pens | Each distinct `stroke-width` per layer, with its count. A hatch line is listed once under the fill pattern that draws it | 4.5 to 25 model units, 0.09 to 0.5 mm on paper |
 | Text heights | The `font-size` each run of characters inherits | 76 to 175 model units, 1.52 to 3.5 mm on paper |
@@ -77,7 +77,8 @@ There are three kinds of result besides `pass`.
   No convention is applied to a damaged file.
 - **`note`** means the measurement differs from that office's preference. The other office may
   pass the same measurement.
-- **`missing field`** means there was nothing to check. A layer the office asks for is absent, a
+- **`missing field`** means there was nothing to check. A stroke states no width (it is listed
+  with `model: null`, apart from the pens that were measured). A layer the office asks for is absent, a
   text carries no height, the title block lacks a row or prints it empty (`absent` and `empty`
   are listed apart), or the paper scale could not be confirmed so no paper size exists. An absent layer is not proof of a lost object: a plan with no windows
   has no `A-GLAZ` layer.
@@ -86,8 +87,10 @@ A width labelled in inches on a millimetre sheet makes the two axes disagree. Th
 reports `scale unconfirmed`, both ratios are kept as evidence, and the pen and text questions
 become `missing field`. When both sizes carry the same wrong unit the axes agree with each other,
 so the ratio is also compared with the scale the title block prints. A sheet labelled 420 × 297 cm
-gives 1:5 against a printed 1:50 and is `scale unconfirmed` too. A sheet with no `SCALE` row has
-only the two axes to go on. The layer and title block answers do not depend on the unit and stay as
+gives 1:5 against a printed 1:50 and is `scale unconfirmed` too. The printed scale is found by
+the shape of its value, `1:n`, so a row whose caption was renamed still counts. Each pen and text
+finding says what its scale rests on: `the two axes and the printed scale`, or
+`the two axes alone` when no value in the block has that shape. The layer and title block answers do not depend on the unit and stay as
 they were. Limits are compared in whole micrometres, so a pen written exactly at a limit is at it.
 
 ## What stays separate

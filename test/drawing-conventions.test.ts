@@ -236,6 +236,50 @@ suite("two office conventions read one sheet (RM9.374)", () => {
     ]);
   });
 
+  it("finds the printed scale by its value when the row is renamed, and says when only the axes speak", () => {
+    const renamed = compile(
+      source.replace("paper A3 landscape", 'paper A3 landscape\n  sheet text { scale "MASSSTAB" }'),
+    );
+    expect(renamed.diagnostics).toEqual([]);
+    expect(read(renamed.svg!).titleBlock).toMatchObject({ MASSSTAB: "1:50" });
+    expect(read(renamed.svg!).sheet).toMatchObject({
+      denom: 50,
+      stated: 50,
+      confirmedBy: "the two axes and the printed scale",
+    });
+    const both = read(plant(plant(renamed.svg!, 'width="420mm"', 'width="420cm"'), 'height="297mm"', 'height="297cm"'));
+    expect(both.sheet).toMatchObject({
+      denom: null,
+      stated: 50,
+      confirmedBy: null,
+      reason: "scale unconfirmed: the sheet size gives 1:5, the title block prints 1:50",
+    });
+    expect(finding(both, kestrelYard, "pen")!.status).toBe("missing field");
+    expect(finding(both, kestrelYard, "text")!.status).toBe("missing field");
+    // With no value of the shape 1:n anywhere in the block, the answer says what the scale rests on.
+    const silent = read(plant(svg, ">1:50</text>", ">as noted</text>"));
+    expect(silent.sheet).toMatchObject({ denom: 50, stated: null, confirmedBy: "the two axes alone" });
+    expect(finding(silent, kestrelYard, "pen")!.measured.scale).toBe("the two axes alone");
+    expect(finding(silent, kestrelYard, "text")!.measured.scale).toBe("the two axes alone");
+    expect(finding(facts, kestrelYard, "pen")!.measured.scale).toBe("the two axes and the printed scale");
+  });
+
+  it("reports a stroke that states no width, apart from the pens it measured", () => {
+    const layerTag = '<g id="A-DOOR" inkscape:groupmode="layer" inkscape:label="A-DOOR">';
+    const bare = read(plant(svg, layerTag, `${layerTag}\n<line x1="0" y1="0" x2="900" y2="0" stroke="#333333"/>`));
+    const line = svg.split("\n").indexOf(layerTag) + 2;
+    for (const office of [alderFinch, kestrelYard]) {
+      expect(finding(bare, office, "pen", "missing field")).toMatchObject({
+        measured: { withoutWidth: [{ layer: "A-DOOR", model: null, count: 1, line }] },
+      });
+      // The measured pens keep their verdict, and no other rule moves.
+      const rest = interpret(bare, office).findings.filter((x) => !(x.rule === "pen" && x.status === "missing field"));
+      expect(rest.map((x) => `${x.rule}: ${x.status}`)).toEqual(statuses(facts, office));
+    }
+    // A shape with no stroke at all draws no pen and is not listed.
+    expect(facts.pens.every((p) => p.model !== null)).toBe(true);
+  });
+
   it("calls a broken file damaged and lets no office read it", () => {
     const cases: [string, string, RegExp][] = [
       ["truncated", svg.slice(0, Math.floor(svg.length / 2)), /never closes|cut off/],

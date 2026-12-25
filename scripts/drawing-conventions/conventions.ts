@@ -70,18 +70,33 @@ export function interpret(facts: Facts, convention: Convention): Reading {
     add("pen", "missing field", { sheet: reason });
     add("text", "missing field", { sheet: reason });
   } else {
-    const pens = facts.pens.map((p) => ({ ...p, paperMm: mm(p.model, denom) }));
+    const unstated = facts.pens.filter((p) => p.model === null);
+    const pens = facts.pens.flatMap((p) => (p.model === null ? [] : [{ ...p, paperMm: mm(p.model, denom) }]));
     const thin = pens.filter((p) => um(p.paperMm) < um(convention.pen.minMm));
     const least = pens.reduce((a, p) => Math.min(a, p.paperMm), Number.POSITIVE_INFINITY);
-    if (!pens.length) add("pen", "missing field", { pens: 0 });
-    else add("pen", thin.length ? "note" : "pass", { minMm: convention.pen.minMm, thinnestMm: least, below: thin });
+    const scale = facts.sheet.confirmedBy;
+    if (pens.length) {
+      add("pen", thin.length ? "note" : "pass", {
+        minMm: convention.pen.minMm,
+        thinnestMm: least,
+        below: thin,
+        scale,
+      });
+    }
+    // A stroke that states no width cannot be checked, however many others pass.
+    if (unstated.length || !pens.length) add("pen", "missing field", { withoutWidth: unstated });
 
     const unsized = facts.texts.filter((t) => t.size === null);
     const sized = facts.texts.flatMap((t) => (t.size === null ? [] : [{ ...t, paperMm: mm(t.size, denom) }]));
     const small = sized.filter((t) => um(t.paperMm) < um(convention.text.minMm));
     const smallest = sized.reduce((a, t) => Math.min(a, t.paperMm), Number.POSITIVE_INFINITY);
     if (sized.length) {
-      add("text", small.length ? "note" : "pass", { minMm: convention.text.minMm, smallestMm: smallest, below: small });
+      add("text", small.length ? "note" : "pass", {
+        minMm: convention.text.minMm,
+        smallestMm: smallest,
+        below: small,
+        scale,
+      });
     }
     if (unsized.length || !sized.length) add("text", "missing field", { withoutHeight: unsized });
   }
