@@ -78,7 +78,8 @@ describe("scripts/risk-tier.mjs", () => {
     expect(tier("scripts/ci-proven.mjs")).toBe("high");
     expect(tier("scripts/merge-train.mjs")).toBe("high");
     // They decide what runs before a train is pushed, and on the open PRs.
-    for (const f of ["scripts/early-tests.mjs", "scripts/new-guards.mjs"]) expect(tier(f)).toBe("high");
+    for (const f of ["scripts/early-tests.mjs", "scripts/new-guards.mjs", "scripts/train-handover.mjs"])
+      expect(tier(f)).toBe("high");
     expect(tier("scripts/main-red.mjs")).toBe("high");
     expect(tier("scripts/sync-main.mjs")).toBe("high");
     expect(tier("scripts/sync-pr.mjs")).toBe("high");
