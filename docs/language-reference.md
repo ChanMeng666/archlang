@@ -800,7 +800,7 @@ exactly as the same component written inline beside a `let W = 5000` would.
 **A diagnostic raised inside an imported body names its file.** Its `span` is
 measured in *that* module, so `Diagnostic.file` says which one, and
 `archlang fix` **refuses** to apply a fix whose edits belong to another file — it
-tells you where the real edit goes instead of splicing foreign byte offsets into
+tells you where the real edit goes instead of splicing foreign offsets into
 the importer.
 
 See [`examples/museum-wing.arch`](../examples/museum-wing.arch) (the wing, a
@@ -3117,7 +3117,9 @@ roof polygon (x,y) … (ridge x|y | rise up|down|left|right) pitch <deg> [eaves 
 
 - The clauses stay on the roof's line. A clause word followed by `=` or `(` starts a statement
   instead (`flat = 2`, `ridge(1000)`), so write a height as `eaves 2000 + 400`, not
-  `eaves (2000 + 400)`.
+  `eaves (2000 + 400)`. In a plan with a component of that name such a call places it, and
+  `W_ROOF_WORD_PLACED` says so when the call has one value and stands on the roof's line; to place the
+  component, call it on a line of its own.
 - `ridge x|y` is a gable whose ridge runs along that axis. The two sides are alike, with the ridge
   midway between the two faces parallel to it, unless a side is given values of its own (below). `rise <side>` is a mono-pitch rising toward that side of the page.
 - `pitch` is in degrees, strictly between 0 and 90. The rise over run is `tan(pitch)` with its
@@ -3599,17 +3601,16 @@ midpoint: an edge is against a wall when it lies within half that wall's thickne
 wall's centreline, which accepts both authoring conventions (drawing the balcony to the
 centreline, or to the outer face).
 
-The outer-face convention is safe only where that face stands on the `grid`. Before the question is
-asked, the balcony's position and its size are each rounded to the nearest multiple of the `grid` (a
-half goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000` has its
-outer face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the
-wall, and the edge against the wall is railed too. On the opposite wall, centred on `y = 0`,
-`at (1000,-1640) size 4000x1515` is written to end on the face at -125, but is drawn from -1650 with
-a depth of 1500 and ends at -150, clear of the wall as well. Where the rounding goes into the wall
-instead, that edge gets no railing, but the balcony is still drawn moved or resized. If half the
-wall's thickness is not a multiple of the `grid`, write the railed edges yourself (here
-`rail bottom left right` for the first balcony), or draw the balcony to the wall's centreline, with
-the centreline, the position and the size all on the `grid`.
+An edge that a straight wall runs along, parallel to it and level with the edge's midpoint, may also
+stand off that wall's face by half a `grid` step (at least 1 mm), and never by more than half the
+wall's thickness. The balcony's position and its size are each rounded to the nearest multiple of the
+`grid` (a half goes up), so either can move the edge off the wall. A 250 mm wall centred on `y = 4000`
+has its outer face at 4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of
+the wall, and its edge along the wall is still read as against it. An edge farther off than that is
+railed: the position and the size can both round away from the wall, up to a whole `grid` step
+together. Write the railed edges yourself there (`rail bottom left right`), or draw the balcony to the
+wall's centreline, with the centreline, the position and the size all on the `grid`. The balcony
+itself is drawn where the rounding put it.
 
 `rail <edges>` overrides the derivation outright. The words are `top`, `bottom`, `left`,
 `right` — repeatable, or comma-separated — plus `all` and `none`, the two whole-rectangle
@@ -5286,7 +5287,7 @@ Anything in the last three rows is still *accounted for*: if a mover or orientat
 pass flags it, the piece appears in `unresolved` with the fault **and** the reason it
 was left alone (naming the `for`/component and the resolved piece ids for a scripted
 statement) — so a scripted collision can never read as a clean run. Every entry, change
-or note, carries the statement's byte `span`. A wall-anchored fixture is also an
+or note, carries the statement's `span`. A wall-anchored fixture is also an
 *obstacle*: a movable piece placed after it is separated off it.
 
 **Where two walls are equally good, it chooses by one stated order** and says which key
@@ -5516,7 +5517,7 @@ to branch on a change.
   svg: string;
   errors: CompileError[];          // derived from diagnostics (severity "error")
   warnings: CompileWarning[];      // derived from diagnostics (severity "warning")
-  diagnostics: Diagnostic[];       // every problem, with byte-offset spans
+  diagnostics: Diagnostic[];       // every problem, with spans in UTF-16 units
   ast?: PlanNode;
   scene?: Scene;                   // backend-neutral drawing (for DXF/PDF/PNG)
 }
@@ -5660,7 +5661,9 @@ What a converter has to know, in the order it comes up:
   the `.arch` clause. `x`/`y` stay its end, so ignoring `arc` leaves the chord. The script shows how to
   find the centre and flatten it.
 - **Derived walls.** Under `walls from rooms` the document holds the statement, `walls_from_rooms`,
-  and not the walls. Read them from `describe --json`'s `derived_walls`.
+  and not the walls. `describe --json`'s `derived_walls` lists them by name, with the two rooms of
+  each partition, but gives no coordinates: work those out from the rooms, as
+  [below](#find-the-walls-openings-and-corners).
 
 The example writes **GeoJSON** ([RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)) because it is a
 real format with a short specification and wide support in GIS and web-map tools, and it is itself
@@ -5673,13 +5676,82 @@ on Earth, and RFC 7946 §4 allows that only by agreement between the parties: a 
 longitude and latitude will read them as degrees. A wall is its centreline, not its band, because
 the joined wall outline is not in the document. An opening is its centre.
 
+#### Find the walls, openings and corners
+
+A 3D or CAD script also needs each wall's line, the wall an opening is in, and how walls meet. In
+JavaScript, `resolvePlan()` and `doorLeaves()` give them ready made
+([ADR 0031](adr/0031-core-exports-for-downstream-consumers.md)). Otherwise work them out from two
+files. The rules below are for straight walls.
+
+```sh
+archlang compile plan.arch -f json -o plan.json
+archlang describe plan.arch --facts depends --json > facts.json
+```
+
+With `level` blocks there is one `plan.L<n>.json` per storey, and `facts.json` has each storey in
+`levels[]` (the keys at its top are the lowest storey's).
+
+| To find | Read |
+|---|---|
+| Metres, Z up | X = `x` / 1000, Y = -`y` / 1000, Z = (`heights.elevation` + height above that floor) / 1000 |
+| Heights | `heights` in `facts.json`, with every wall's height in `heights.walls[]`. It is there once the plan writes any height, even only a `slab`, so a number in it can be a default |
+| The wall an opening is in | `hostWallId` of the opening's `id` in [`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from): an `id` in `walls[]` or a derived wall's name. `openings[].wall` is only a category. On a very large plan a row can lack it and say `omitted: "budget"` |
+| The hole | half of `width` each way from `x`, `y`, along that wall |
+| A hinged door's leaf (no `door_kind`) | walk along the wall: `hinge: "left"` is the side of the hole you reach first, `right` the second. `swing: "in"` opens to your right as the page shows it, `out` to your left |
+| Other doors' leaves | `door_kind: "double"`: two leaves, each half of `width`, one hung on each side. Any other `door_kind` has no swinging leaf |
+| A wall coming down | `status: "demolish"`: leave it out of the finished building |
+
+Seen from above, a clockwise outline is still clockwise in metres: only the sign of the area formula
+changes. A `floor_polygon` can run either way, so check each one before you make a face from it.
+
+**Which way a wall runs.** One in `walls[]` runs through its `points`, and a `closed` one then goes
+back to the first. A derived `exterior` wall runs with its rooms on the right, as the page shows it.
+A partition runs from its end with the smaller `y`, then the smaller `x`.
+
+**Derived walls** (`walls_from_rooms`). Do this once for the plan, without the rooms whose id has a
+dot (`west.bed`: a placed component's) and without those in `except`. With `status: "demolish"` on
+the statement, all of its walls are coming down and `derived_walls` is absent.
+
+1. Cut each room's `floor_polygon` edges wherever another of these rooms has a corner on them. A
+   piece one room has is `exterior`; a piece two rooms share is their partition. The thickness is
+   the statement's, or the pair's own in `between[]`.
+2. Drop the pieces round a hole that a `void` fills (`voids` in `facts.json`): it has no wall.
+3. Drop the stretches in `derived_walls[].dropped`: the wall named in `by` stands there instead.
+4. Join the pieces that touch in one line and have the same name. Names are in `derived_walls[]`,
+   in the rows with `from: "rooms"`: match a partition by the two rooms in `between`, in either
+   order. When a name also comes with `#2` or `~2`, the wall of an opening is the one its `x`, `y`
+   lies on.
+
+**In a placed component**, the statement and its rooms are in `components[]`, one entry of
+`instances[]` per placing. Do step 1 there and turn each piece the way it runs. Then move it, in
+this order: `mirror` (`x`: x → -x, `y`: y → -y), `rotate` (90: (x, y) → (-y, x), and again for 180
+and 270), `at`. An absent key means none. Steps 2 to 4 come after the move: `walls[]`, `voids`,
+`dropped` and `openings` are in plan coordinates already, and an opening's `mirror: true` is already
+in its `hinge` and `swing`. Names there start with the instance, once: `west.living|bed`. A
+component that derives walls inside another placed component is refused
+([`E_JSON_DERIVED_IN_INSTANCE`](error-codes.md#e_json_derived_in_instance)).
+
+**`open between`** is in `walls_from_rooms.open[]`, not in `openings`. Take the edge the two rooms
+share and cut each end back by half the thickness of the thickest wall that meets it there at a right
+angle, one coming down included: that is the hole. With a `width`, the hole is that wide, in the
+middle of it. `openings[]` in `facts.json` has its width, under an id like `living|kitchen:open`.
+
+**How walls meet** has no field. At each wall end or corner, count the directions in which wall
+leaves the point: one is a free end, two a corner (in one line, an end-to-end joint), three with two
+in one line a T, four a crossing. A wall that stops on or inside another's face counts as reaching
+its centreline. An edge that is open all the way is not a wall here.
+
+**Ids to keep.** Store only ids the plan writes with `id=`. An automatic one is a count: add a door
+and `door_2` can become `door_3`. `compile -f json --json` lists them in `dropped`, as `auto id`. A
+derived wall's name is as steady as its rooms' ids, and its `#2` or `~2` can change.
+
 ### Diagnostics
 
 The compiler never throws on bad source: it recovers from syntax errors and
 reports **all** problems in a single pass. Each is a `Diagnostic`:
 
 ```ts
-interface Span { start: number; end: number; }          // byte offsets into source
+interface Span { start: number; end: number; }          // UTF-16 code units into source
 type Severity = "error" | "warning";
 interface Diagnostic {
   severity: Severity;
@@ -5688,6 +5760,17 @@ interface Diagnostic {
   code?: string;     // stable machine code, e.g. "E_ROOM_SIZE"
   hints?: string[];  // optional "did you mean …?" suggestions
 }
+```
+
+A `Span` counts UTF-16 code units, as JavaScript indexes a string, so
+`source.slice(span.start, span.end)` is the text it covers. It is not a UTF-8 byte range: `客` is one
+unit and three bytes, `🏠` two units and four bytes. Outside JavaScript, count the same units. In
+Python, read the file with its line ends as they are, and let a span cover half an emoji:
+
+```python
+source = open(path, encoding="utf-8", newline="").read()
+units = source.encode("utf-16-le", "surrogatepass")
+text = units[2 * start : 2 * end].decode("utf-16-le", "surrogatepass")
 ```
 
 `formatDiagnostic(source, d)` (also exported) renders a caret-framed snippet:
@@ -5701,8 +5784,9 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
    = help: did you mean 3000x4000?
 ```
 
-`offsetToLineCol(source, offset)` converts a byte offset to a 1-based
-`{ line, col }`. The `archlang` CLI prints these frames for every diagnostic.
+`offsetToLineCol(source, offset)` converts an offset in the same units to a 1-based
+`{ line, col }`; `col` counts UTF-16 code units too. A byte-order mark the source opens with is no
+column, so an offset on line 1 reads the same `col` as without it, while its span is one more. The `archlang` CLI prints these frames for every diagnostic.
 
 `compile(source, opts?)` options:
 
@@ -5710,7 +5794,7 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
 - `noCache` — bypass the memoization cache.
 - `theme` — theme overrides layered on top of the plan's `theme { … }` directive.
 - `annotate` — stamp each drawn primitive that has a source span with a
-  `data-span="start:end"` attribute so tooling can map a clicked element back to its
+  `data-span="start:end"` attribute (the same UTF-16 units) so tooling can map a clicked element back to its
   source. **Default output is byte-identical** without it (see
   [ADR 0007](adr/0007-opt-in-source-annotation.md)).
 - `overlays` — opt-in overlays drawn on top of the plan. `["circulation"]` draws the
@@ -6054,7 +6138,7 @@ of three reasons:
 - `no-statement`: the resolved element carries no span that finds its statement
   (its `resolve` dropped `span`), so the entry has no `span` either.
 
-The other two carry the statement's byte `span`. The `impact()` summary lists
+The other two carry the statement's `span`. The `impact()` summary lists
 these elements under `Unknown dependencies (n)`. Their own statement gives them
 no dependency, and one unknown after the edit is not given what it read before
 it either, so outside a `place` they are never `held`, and a change of one ends

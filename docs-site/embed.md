@@ -140,7 +140,8 @@ export default defineConfig({
 ```
 
 Then write a plan in a code block whose language is `arch`. A plan with errors shows them in its
-place. The [package README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)
+place. A plan with several storeys draws its lowest one; in any release of the plugin after 0.1.1,
+` ```arch level=2 ` draws level 2. The [package README](https://github.com/ChanMeng666/archlang/tree/main/packages/markdown#readme)
 has the setup for Astro and Docusaurus, and every option.
 
 ## In a GitHub README

@@ -67,7 +67,7 @@ export function verticalsOf(ir: ResolvedPlan): RVertical[] {
   return ir.elements.filter(isVertical);
 }
 
-/** The footprint rectangle of a vertical run: on a block stair, the bounding box of its pieces,
+/** The footprint rectangle of a vertical run or of one piece of a block stair: on a block stair, the bounding box of its pieces,
  *  which holds floor that is no stair ({@link piecesOf}, {@link boardedFlight}). */
 export function verticalRect(v: Pick<RVertical, "at" | "size">): BBox {
   return { x: v.at.x, y: v.at.y, w: v.size.w, h: v.size.h };
@@ -166,8 +166,9 @@ export function flightEnd(v: RStair, top: boolean): { flight: RStair; edge: Rect
  *  flights are then every other one from the first. */
 export function piecesOf(v: RVertical): BBox[] {
   if (!isBlockStair(v)) return [verticalRect(v)];
-  const rect = (p: RStairPiece): BBox => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h });
-  return v.flights.flatMap((f, i) => (i < v.landings.length ? [rect(f), rect(v.landings[i]!)] : [rect(f)]));
+  return v.flights.flatMap((f, i) =>
+    i < v.landings.length ? [verticalRect(f), verticalRect(v.landings[i]!)] : [verticalRect(f)],
+  );
 }
 
 /**
