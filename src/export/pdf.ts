@@ -8,8 +8,9 @@
  * outside Windows-1252 survive; pdfkit's standard-14 Helvetica fallback
  * (`/Encoding /WinAnsiEncoding`) silently dropped or remapped them.
  * `pdfkit` is an OPTIONAL dependency, lazy-`import()`ed so the zero-dep core never
- * hard-requires it; a clear error is thrown if it is absent. Async + Node-oriented
- * — NOT part of `compile()`. Build a Scene with `toScene(ir)` or `compile().scene`. The latter
+ * hard-requires it; a clear error is thrown if it is absent. Async, NOT part of `compile()`. In
+ * Node it imports pdfkit and reads the font from disk; a browser passes both in (`PdfOptions.host`)
+ * and this module then touches no Node API. Build a Scene with `toScene(ir)` or `compile().scene`. The latter
  * is the guarded route: `compile()` refuses a drawing past the drawing budget
  * (`E_DRAWING_LIMIT`) before building the Scene, and `toScene()` on a resolved IR does not.
  *

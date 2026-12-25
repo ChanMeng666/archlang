@@ -83,7 +83,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | M.22 | `finish` furnish stage: what it leaves alone (limits, not defects) | `todo` | Found in the robustness programme (ADR 0022) | [↗](backlog.md#m22--finish-furnish-stage-what-it-leaves-alone-limits-not-defects--todo) |
 | M.23 | Default PNG export of a large sheet is over 2000 px on a side | `todo` | Found in the robustness programme (ADR 0022) | [↗](backlog.md#m23--default-png-export-of-a-large-sheet-is-over-2000-px-on-a-side--todo) |
 | D.4 | Fence ticks and window sills draw outside `bounds()` | `declared` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d4--fence-ticks-and-window-sills-draw-outside-bounds--declared) |
-| D.5 | DXF drops a hatch's `origin`/`zoom` | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d5--dxf-drops-a-hatchs-originzoom--todo) |
+| D.5 | DXF dropped a hatch's `origin`/`zoom` (done; to archive) | `note` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d5--dxf-dropped-a-hatchs-originzoom-done-to-archive--note) |
 | D.6 | `pool_table` is catalogued `symmetric` but is not quarter-turn exact | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d6--pool_table-is-catalogued-symmetric-but-is-not-quarter-turn-exact--todo) |
 | D.7 | The sheet draws two different hairlines | `parked` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d7--the-sheet-draws-two-different-hairlines--parked) |
 | D.8 | The before/after specimen tool lives outside the repo (a want) | `todo` | Found in the symbol redraw (ADR 0023) | [↗](backlog.md#d8--the-beforeafter-specimen-tool-lives-outside-the-repo-a-want--todo) |
@@ -113,7 +113,7 @@ The `/loop` driver takes the topmost `todo` row and opens that one entry through
 | U.14 | No `arch diff` verb, though `diffPlans` is exported | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u14--no-arch-diff-verb-though-diffplans-is-exported--todo) |
 | U.15 | No `arch doctor` | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u15--no-arch-doctor--todo) |
 | U.16 | `arch new` has one starter and cannot list templates | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u16--arch-new-has-one-starter-and-cannot-list-templates--todo) |
-| U.18 | The playground PDF is raster | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u18--the-playground-pdf-is-raster--todo) |
+| U.18 | The playground PDF was raster (done by RM4.2; to archive) | `note` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u18--the-playground-pdf-was-raster-done-by-rm42-to-archive--note) |
 | U.19 | A global install can fail on the `arch` alias bin where npm's prefix is `/usr` | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u19--a-global-install-can-fail-on-the-arch-alias-bin-where-npms-prefix-is-usr--todo) |
 | U.23 | The net-area meter is per storey read, so many storeys still make `describe()` slow | `todo` | Found by the fresh-agent audit (2026-10-13) | [↗](backlog.md#u23--the-net-area-meter-is-per-storey-read-so-many-storeys-still-make-describe-slow--todo) |
 | O.3 | Whether the Claude plugin directory publishes later versions after approval is unobserved | `todo` | Registry listings (opened 2026-10-10) | [↗](backlog.md#o3--whether-the-claude-plugin-directory-publishes-later-versions-after-approval-is-unobserved--todo) |

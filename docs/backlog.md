@@ -1436,13 +1436,12 @@ a corner tick lies along the bisector, past both runs. Re-run: `fence picket { (
 (5932.8, 67.2). `window.bounds()` is empty on purpose (its comment); the sill stands 0.2 t proud
 of the outside face, and `window.measures()` covers it. The page margin absorbs both today.
 
-### D.5 · DXF drops a hatch's `origin`/`zoom` — `todo`
+### D.5 · DXF dropped a hatch's `origin`/`zoom` (done; to archive) — `note`
 
-`toDxf` writes a `HATCH` from the material, scale and angle and drops `origin` and `zoom`
-(`src/export/dxf.ts`); SVG and PDF honour them (PDF tiles a ground surface, a legend swatch and a room `floor` from the SVG's own `<pattern>` at its `origin` and `zoom`, `drawPatterned` in `src/export/pdf.ts`, and fills only the walls with the solid poché base).
-Re-run: `examples/garden-house.arch -f dxf` carries the legend and 23 `HATCH` entities on level 1,
-so its ground swatches tile from the drawing origin at full size, the framing the SVG swatch was
-moved off. A plugin's hatch with an `origin` is affected the same way.
+Done on `main` before card RM4.2 looked (2026-12-25): `DxfBuilder.hatch` (`src/export/dxf.ts`)
+writes a pattern's seed points from the fill's `origin` and scales its lines by `zoom`, as the SVG
+and the PDF do (PDF: `drawPatterned`, `src/export/pdf.ts`). Nothing is left of it. The entry waits
+only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 ### D.6 · `pool_table` is catalogued `symmetric` but is not quarter-turn exact — `todo`
 
@@ -1950,19 +1949,15 @@ compiles clean. **Size:** S.
 
 - U.17 · No report says how many diagnostics carry a machine fix — done by #898 → archived (lab)
 
-### U.18 · The playground PDF is raster — `todo`
+### U.18 · The playground PDF was raster (done by RM4.2; to archive) — `note`
 
-**Observed (engineering gap audit, row 32).** The playground builds its PDF through jsPDF
-(`playground/src/actions.ts`), while the CLI writes a vector PDF at true scale. Since 2026-11-01 a
-plan with a sheet prints at its paper size, so its scale holds; the PDF is still a raster, which is
-what remains of this card.
-
-**Hypothesis.** The playground cannot load pdfkit; the core already produces the sheet SVG.
-Whether a vector path is worth the bundle is open.
-The hosted server's side of the same gap (no vector PDF for a user who has only the hosted server) is HX.2.
-
-**Gate:** CI's `npm run e2e:playground` covers the chosen behaviour; the playground bundle size
-before and after is quoted. **Size:** M.
+Done by card RM4.2 (part 1). Download PDF runs the core's `toPdf` in the browser on pdfkit's browser
+build (`playground/src/pdf-export.ts`, `PdfOptions.host`): paths and embedded text, the CLI's page.
+pdfkit, the exporter and the font are fetched on the first PDF only, and the plan is uploaded
+nowhere. jsPDF and html2canvas are gone from the bundle. One case is still a picture: a plan with
+text the bundled face lacks (CJK labels, whose optional face is an 11 MB file the page does not
+carry) is saved as one image page, and the status line says so. The hosted server's side of the gap
+is HX.2. The entry waits only for `scripts/backlog-archive.mjs`, which needs the lab checkout.
 
 ### U.19 · A global install can fail on the `arch` alias bin where npm's prefix is `/usr` — `todo`
 
@@ -2230,8 +2225,9 @@ needs no dependency and no storage, and costs the model a short URL instead of 7
 reads the bundled font (`assets/fonts/Roboto-Regular.ttf`, 515,100 bytes) through lazy `node:fs`
 (`src/backends/font.ts`). The hosted Worker build and the playground Worker both replace `pdfkit` with a
 module that throws (`packages/mcp-worker/scripts/build.mjs`, `playground/wrangler.jsonc`). `pdfkit`
-0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); no repository code uses it. The
-playground's PDF is a raster made with jsPDF (U.18); on 2026-11-30 a hosted-only user gets that one
+0.20.2 ships a browser build, `js/pdfkit.browser.mjs` (241 KB); the playground uses it since RM4.2, no Worker does. The
+playground's PDF was a raster made with jsPDF until card RM4.2 (U.18), which draws it in the browser
+with that build; on 2026-11-30 a hosted-only user got the raster
 (`skills/archlang-export/SKILL.md` says "a vector PDF needs the CLI"). The CLI's PDFs measure 8,000 to
 74,502 bytes for the examples above (28,993 bytes for the 60 KB synthetic plan).
 
@@ -2247,7 +2243,7 @@ box:** one AI-collaboration day. **Stop condition** (the coordinator's proposal,
 box, or p95 CPU exceeds 1,000 ms for any example or 2,500 ms for the 60 KB plan, or the Worker's gzip size
 grows by more than 1 MiB (the repository states a platform limit of 10 MiB compressed, ADR 0034; the hosted
 Worker was 1,024 KiB gzip on 2026-11-30). If it passes, the next step is a `/pdf/` route like HX.1's, as its
-own card, and a fresh look at the raster PDF (U.18). **Size:** S for the test, M for a route.
+own card. (The playground's PDF is vector since RM4.2, U.18.) **Size:** S for the test, M for a route.
 
 ### HX.3 · Copy a reference to an element from a rendered plan — `parked`
 

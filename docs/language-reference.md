@@ -5599,7 +5599,7 @@ safe escape: a character past the Basic Multilingual Plane (an emoji) is written
 double-byte code `\M+` followed by five hexadecimal digits may be decoded. ezdxf also drops a `^`
 that ends a one-line text.
 
-**DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
+**DXF blocks and dimensions.** Each door, window, cased opening and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape
 share one definition, named by what they are: `DOOR-HINGED-900`, `WINDOW-FIXED-1500`,
 `FURN-SOFA-2000X900`, with `-2` for a second shape under a name (the same door hinged the other way, a
@@ -5608,8 +5608,9 @@ the middle of its footprint, so one door on four walls is one block with four `I
 another angle or a curved one the block is drawn as the plan has it. Every `dim` and `dims auto` figure
 is a rotated `DIMENSION` that measures along its own line, with an anonymous `*D` block holding what the
 drawing drew. Its `R`, `φ` or `text` is an override, and so is a figure that is not a whole number of
-millimetres; any other figure is the reader's own measure. A cased `opening` has no
-entity of its own: the walls end at its jambs. An uncatalogued `furniture` word stays plain entities. Apart from the room loops on `A-AREA`, exploding
+millimetres; any other figure is the reader's own measure. A cased `opening` is an `INSERT` of
+`OPENING-<width>` at the middle of its passage, so a CAD program counts and finds it. Its block is empty: the walls end at
+its jambs and no line crosses the doorway. An uncatalogued `furniture` word stays plain entities. Apart from the room loops on `A-AREA`, exploding
 the file gives the same entities as a flat export, and the check is [ezdxf](https://ezdxf.mozman.at/), an independent reader, run in CI. The file is a
 complete AutoCAD 2000 one: every object has a handle and an owner, and the file holds the tables, the
 two reserved blocks and the OBJECTS section the format requires. A hatch that is not solid names its

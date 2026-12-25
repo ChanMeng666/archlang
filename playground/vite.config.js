@@ -71,7 +71,6 @@ const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FIL
  * loads it there at once.
  */
 
-/** The core's version: the root package.json's, never retyped. */
 /**
  * pdfkit and every package it imports, which only Download PDF reaches (src/pdf-export.ts): one
  * lazy chunk, `pdfkit`. The list is pdfkit's dependency tree as the lockfile has it; a package
@@ -80,6 +79,7 @@ const isLint = (id) => id === LINT_DOOR || (id.startsWith(CORE_DIST) && LINT_FIL
 const PDF_MODULES =
   /node_modules[\\/](?:pdfkit|fontkit|fflate|linebreak|png-js|@noble[\\/](?:ciphers|hashes)|@swc[\\/]helpers|base64-js|brotli|clone|dfa|fast-deep-equal|pako|restructure|tiny-inflate|tslib|unicode-properties|unicode-trie)[\\/]/;
 
+/** The core's version: the root package.json's, never retyped. */
 const coreVersion = () => JSON.parse(readFileSync(resolve(__dirname, "../package.json"), "utf8")).version;
 
 /**

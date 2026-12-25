@@ -45,7 +45,7 @@ modelled on `GET /svg/<payload>` (`packages/mcp-worker/src/app.ts`, `handleSvg`)
 | `format:"dxf"` as text in `compile` | Costs the same order of tokens as the SVG already returned (0.8 to 1.4 times, measured 2026-11-30), and the user still has no file. |
 | Short-link `.dxf` or `.pdf` (`/s/<id>.dxf`) | A plan is stored only when its owner asks (ADR 0034), and the MCP `link` tool "fetches nothing" by design (`openWorldHint:false`, `packages/mcp/src/tools.ts`). Storing a plan to mint a link would reverse both. |
 | A DXF format in the stdio server | A local agent has the CLI, the primary agent interface (ADR 0012, ADR 0015). The stdio server needs no origin and no URL. |
-| A playground deep link that opens on an export | Needs a new hash flag and a playground change; the PDF it reached would still be the raster one (backlog U.18). Not ruled out later; not the first step. |
+| A playground deep link that opens on an export | Needs a new hash flag and a playground change; the PDF it reached was the raster one when this was written (vector since card RM4.2, backlog U.18). Not ruled out later; not the first step. |
 
 **How an agent learns the URL is part of the build.** The hosted server names it where ADR 0026 deferred
 "A `link` result that also names the `/svg/` URL". The `link` tool's promise must stay true: the
@@ -228,7 +228,7 @@ Most pages describe the language and the CLI, and those sentences are accurate; 
 | 13 | `docs-site/text-to-dxf-floor-plan.md` | 105 to 107 | "Neither MCP server writes DXF; DXF and PDF come from the CLI or the playground, and the MCP `link` tool opens the plan in the playground, where the DXF can be downloaded." | Accurate. Changes with HX.1. |
 | 14 | `docs-site/floor-plan-with-a-coding-agent.md` | 148 | "DXF and PDF come from the CLI or the playground." | Accurate. Changes with HX.1. |
 | 15 | `docs-site/agents.md` | 40, 49 | "`archlang-export`: deliver SVG, PNG, PDF or DXF files"; the prompt "Export that plan as DXF." | Accurate (a skill; the agent routes to the CLI or the playground). |
-| 16 | `plugins/archlang/plugin.json` | 4, 17, 39 | Description "…export .arch plans through the archlang CLI, and the ArchLang MCP server."; keyword `dxf`; starter prompt "Put plan.arch on an A3 sheet and give me a link to download it as a PDF." | Accurate (the PDF comes from the playground's raster export, `link` then Share, Export, Download). |
+| 16 | `plugins/archlang/plugin.json` | 4, 17, 39 | Description "…export .arch plans through the archlang CLI, and the ArchLang MCP server."; keyword `dxf`; starter prompt "Put plan.arch on an A3 sheet and give me a link to download it as a PDF." | Accurate (the PDF comes from the playground's export, `link` then Share, Export, Download; a raster when this was written, vector since card RM4.2). |
 | 17 | `plugins/archlang/.claude-plugin/plugin.json`, `plugins/archlang-cursor/.cursor-plugin/plugin.json`, `gemini-extension.json`, `packages/mcp/package.json`, root `package.json` | descriptions | No DXF or PDF claim about the MCP server | Accurate. (The plugins' keyword `dxf` and the root keywords `dxf`, `pdf` name the product.) |
 | 18 | `README.md` 10; `llms.txt` 3; `docs/overview.md` 11; `docs-site/.vitepress/config.ts` 105 to 106, 181, 231, 654; `editors/vscode/README.md` 3; `docs-site/{floor-plan-dsl,floor-plans-as-code,javascript,vs-mermaid,guide}.md` | | "compiles `.arch` source to SVG/DXF/PDF" and the like | Accurate: they describe the compiler and the CLI, not the MCP tools. `README.md` 10 is pinned by `test/site-doors.test.ts`; the home title by `test/docs-page-meta.test.ts`. |
 | 19 | `llms-full.txt`, `spec.llm.md`, `skills/archlang/SKILL.md`, the copilot and cursor instruction files | | "render a plan to SVG/DXF/TXT/PDF/PNG" under `archlang compile` | Accurate (CLI manifest text; generated). |
@@ -342,8 +342,8 @@ only" in HX.2 and in the wording of HX.4, if any one holds: the browser build do
 for the examples within the box; the p95 CPU for any example exceeds 1,000 ms or for the 60 KB plan exceeds
 2,500 ms (half of `cpu_ms: 5000`); or the Worker's gzip size grows by more than 1 MiB (the repository
 states a platform limit of 10 MiB compressed, ADR 0034, and the hosted Worker was 1,024 KiB gzip on
-2026-11-30). If it passes, the next step is a `/pdf/` route like § 1, as its own card, and a new look at the
-playground's raster PDF (backlog U.18).
+2026-11-30). If it passes, the next step is a `/pdf/` route like § 1, as its own card. (The playground's PDF is
+vector since card RM4.2, backlog U.18.)
 
 ## 7. What this plan does not touch
 
