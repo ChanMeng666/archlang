@@ -145,9 +145,10 @@ function groupsOf(changed: readonly ImpactChange[], ir: ResolvedPlan | null | un
   return out;
 }
 
-/** What no row shows beside `coverage`'s own `not_read`: a storey's own figures and the plan's settings
- *  (an edit of one that moves an element shows as that element's row). */
-const ALSO_NOT_READ = ["level.height", "level.clear", "level.slab", "plan.settings"];
+/** What no row shows beside `coverage`'s own `not_read`: a storey's own figures, the plan's settings
+ *  (an edit of one that moves an element shows as that element's row), the zone an element is in (not in
+ *  its fingerprint) and the `keep` statements (`impact` reports those under `keeps`). */
+const ALSO_NOT_READ = ["level.height", "level.clear", "level.slab", "plan.settings", "element.zone", "keep"];
 
 /** `world` with every file it is asked for kept, by path; a missing file as `null`. */
 function recording(world: World | undefined): { world: World | undefined; read: Map<string, string | null> } {

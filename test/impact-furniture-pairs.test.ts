@@ -11,6 +11,12 @@ const table = (x: number, more = "", size = "800x800", id = ""): string =>
 const chair = (x: number): string => `furniture chair at (${x},0) size 500x500`;
 const chairs = (xs: string): string => `for x in [${xs}] { furniture chair at (x,0) size 500x500 }`;
 
+/** The healed findings that say no piece of their loop (RM2.3): the code, and the pieces each could be about. */
+const healedAmong = (a: string, b: string) =>
+  impact(a, b)
+    .diagnostics.healed.filter((d) => d.element === undefined)
+    .map((d) => [d.code, d.among, d.among_count]);
+
 const rows = (a: string, b: string): string[] =>
   impact(a, b)
     .changed.map((c) => `${c.id}: ${c.detail}`)
@@ -18,8 +24,7 @@ const rows = (a: string, b: string): string[] =>
 const findings = (a: string, b: string) => {
   const r = impact(a, b);
   expect(r.ok).toBe(true);
-  // One that does not say its piece is shown by the first it could be about (RM2.3).
-  const name = (xs: typeof r.diagnostics.broke) => xs.map((d) => `${d.code} ${d.element ?? d.among?.[0]}`);
+  const name = (xs: typeof r.diagnostics.broke) => xs.map((d) => `${d.code} ${d.element}`);
   return {
     broke: name(r.diagnostics.broke),
     healed: name(r.diagnostics.healed),
@@ -60,10 +65,12 @@ suite("a finding on a loop that was split", () => {
   it("is one healed and one broke when a piece went too: only an edit that changes no piece is read further", () => {
     const a = plan(table(3000), chairs("0,1000,2000,3000"));
     const b = plan(table(3000), chairs("1000,2000"), chair(3000));
+    // The loop's finding does not say which of its four chairs it was on, so it names none of them.
     expect(findings(a, b)).toMatchObject({
       broke: ["W_FURNITURE_OVERLAP chair_4"],
-      healed: ["W_FURNITURE_OVERLAP chair_2"],
+      healed: ["W_FURNITURE_OVERLAP undefined"],
     });
+    expect(healedAmong(a, b)).toEqual([["W_FURNITURE_OVERLAP", ["chair_2", "chair_3", "chair_4", "chair_5"], 4]]);
   });
 
   it("does not pass a new finding for an old one, whatever it says", () => {
@@ -89,9 +96,12 @@ suite("a finding on a loop that was split", () => {
 
   it("does not take a new one on a statement none of the loop's pieces went to", () => {
     const bed = "furniture bed at (0,0) size 1000x2000";
-    const r = findings(plan(table(0), chairs("0,1000,2000")), plan(table(0), chair(5000), chairs("1000,2000"), bed));
+    const [a, b] = [plan(table(0), chairs("0,1000,2000")), plan(table(0), chair(5000), chairs("1000,2000"), bed)];
+    const r = findings(a, b);
     expect(r.broke).toEqual(["W_FURNITURE_OVERLAP bed_5"]);
-    expect(r.healed).toEqual(["W_FURNITURE_OVERLAP chair_2"]);
+    // The loop's finding names none of its three chairs.
+    expect(r.healed).toEqual(["W_FURNITURE_OVERLAP undefined"]);
+    expect(healedAmong(a, b)).toEqual([["W_FURNITURE_OVERLAP", ["chair_2", "chair_3", "chair_4"], 3]]);
   });
 
   it("leaves a statement with one successor its own when another could go elsewhere", () => {

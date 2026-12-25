@@ -4,8 +4,11 @@
  * file, that holds the span, and among several (a component placed more than once, a `for` body)
  * the one the diagnostic can be shown to mean. `impact` and `preview --review` both read it here.
  * Pure. The elements are indexed once per file (n log n in the statements); a diagnostic then climbs
- * the nesting of its statement (log n; every span when a plugin's spans cross), and one of a repeated
- * statement reads its own text once against that statement's copies, indexed once per statement.
+ * the nesting of its statement (log n; every span when a plugin's spans cross). A repeated statement's
+ * copies are indexed once, by instance and by id, and a diagnostic of it reads its own text against
+ * those indexes: no diagnostic goes through the copies. The one pass over them that a quoted door,
+ * window or opening asks for (the nearest room) is made once per pool of copies and connector, so its
+ * cost is copies × the connectors quoted, not copies × diagnostics. `among` is that pool itself.
  */
 
 import type { Diagnostic } from "./diagnostics.js";
@@ -33,7 +36,6 @@ interface Held {
   up?: Held;
   /** Built the first time a diagnostic of a repeated statement asks, once per statement. */
   byInstance?: Map<string, ResolvedElement[]>;
-  byId?: Map<string, ResolvedElement[]>;
 }
 
 const pushTo = <K>(m: Map<K, ResolvedElement[]>, k: K, e: ResolvedElement): void => {
@@ -118,6 +120,37 @@ export function diagnosticLocator(
     }
     return connectors.get(id) ?? [];
   };
+  // Per pool of copies, read once however many diagnostics the statement has: whether all are rooms,
+  // and the room nearest each connector a hint quotes (`null`: none, or a tie).
+  const idsOf = new Map<readonly ResolvedElement[], Map<string, ResolvedElement[]>>();
+  const allRooms = new Map<readonly ResolvedElement[], boolean>();
+  const nearest = new Map<readonly ResolvedElement[], Map<ResolvedElement, ResolvedElement | null>>();
+  const nearestRoom = (pool: readonly ResolvedElement[], connector: ResolvedElement): ResolvedElement | null => {
+    let known = nearest.get(pool);
+    if (!known) {
+      known = new Map();
+      nearest.set(pool, known);
+    }
+    let found = known.get(connector);
+    if (found === undefined) {
+      const at = (connector as RDoor | ROpening | RWindow).at;
+      let near: ResolvedElement | undefined;
+      let nearD = Infinity;
+      let tie = false;
+      for (const e of pool) {
+        const ring = roomRing(e as RRoom);
+        const dist = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
+        if (dist < nearD) {
+          near = e;
+          nearD = dist;
+          tie = false;
+        } else if (dist === nearD) tie = true;
+      }
+      found = near && !tie ? near : null;
+      known.set(connector, found);
+    }
+    return found;
+  };
   return (d, quotesIds) => {
     if (!d.span) return {};
     let read = readers.get(d.file);
@@ -132,51 +165,46 @@ export function diagnosticLocator(
       const own = d.instance === undefined || held.e._instance === d.instance;
       return own ? { ...whole, element: held.e } : whole;
     }
-    if (!held.byInstance || !held.byId) {
+    if (!held.byInstance) {
       held.byInstance = new Map();
-      held.byId = new Map();
-      for (const e of held.copies) {
-        if (e._instance !== undefined) pushTo(held.byInstance, e._instance, e);
-        pushTo(held.byId, e.id, e);
-      }
+      for (const e of held.copies) if (e._instance !== undefined) pushTo(held.byInstance, e._instance, e);
     }
     const inside = d.instance === undefined ? undefined : held.byInstance.get(d.instance);
     if (d.instance !== undefined && !inside) return whole;
     const pool = inside ?? held.copies;
     if (pool.length === 1) return { ...whole, element: pool[0] };
-    const within = (e: ResolvedElement): boolean => !inside || e._instance === d.instance;
+    let ids = idsOf.get(pool);
+    if (!ids) {
+      ids = new Map();
+      for (const e of pool) pushTo(ids, e.id, e);
+      idsOf.set(pool, ids);
+    }
     const hints = (d.hints ?? []).join("\n");
     for (const text of quotesIds ? [hints, d.message] : [hints]) {
       const named = new Set<ResolvedElement>();
       for (const word of quotedWords(text)) {
-        for (const e of held.byId.get(word) ?? []) if (within(e)) named.add(e);
+        // Two of one id cannot be told apart by it: the first two are enough to know.
+        for (const e of (ids.get(word) ?? []).slice(0, 2)) named.add(e);
         if (named.size > 1) break;
       }
       if (named.size === 1) return { ...whole, element: [...named][0] };
     }
     // A hint that quotes a door or opening (the bottleneck of a walk, say) places the diagnostic:
     // the one tied room whose floor that connector stands on (nearest its outline).
-    if (pool.every((e) => e.kind === "room")) {
+    let rooms = allRooms.get(pool);
+    if (rooms === undefined) {
+      rooms = pool.every((e) => e.kind === "room");
+      allRooms.set(pool, rooms);
+    }
+    if (rooms) {
       const quoted = new Set<ResolvedElement>();
       for (const word of quotedWords(hints)) {
-        for (const e of connectorsNamed(word)) quoted.add(e);
+        for (const e of connectorsNamed(word).slice(0, 2)) quoted.add(e);
         if (quoted.size > 1) break;
       }
       if (quoted.size === 1) {
-        const at = ([...quoted][0] as RDoor | ROpening | RWindow).at;
-        let near: ResolvedElement | undefined;
-        let nearD = Infinity;
-        let tie = false;
-        for (const e of pool) {
-          const ring = roomRing(e as RRoom);
-          const dist = pointInPolygon(at.x, at.y, ring) ? 0 : distToPolygonEdge(at, ring);
-          if (dist < nearD) {
-            near = e;
-            nearD = dist;
-            tie = false;
-          } else if (dist === nearD) tie = true;
-        }
-        if (near && !tie) return { ...whole, element: near };
+        const near = nearestRoom(pool, [...quoted][0]!);
+        if (near) return { ...whole, element: near };
       }
     }
     return { ...whole, among: pool };

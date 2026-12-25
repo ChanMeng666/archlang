@@ -269,7 +269,15 @@ suite("what the report did not compare (RM2.2 review)", () => {
     expect(rowsOf(r)).toEqual([]);
     expect(r.summary[0]).toBe("No differences in what is compared");
     const unread = r.summary.find((l) => l.startsWith("Not read, so an edit of only these has no row:"));
-    for (const what of ["level.height", "level.clear", "level.slab", "plan.settings", "wall.material"])
+    for (const what of [
+      "level.height",
+      "level.clear",
+      "level.slab",
+      "plan.settings",
+      "element.zone",
+      "keep",
+      "wall.material",
+    ])
       expect(unread).toContain(what);
   });
   it("says 'No differences' of a plan against itself", () => {

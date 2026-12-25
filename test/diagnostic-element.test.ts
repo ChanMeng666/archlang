@@ -317,3 +317,93 @@ ${first}  door at (6005,0) width 800 wall exterior
     expect([snapped(r.diagnostics.broke), snapped(r.diagnostics.healed)]).toEqual([[], []]);
   });
 });
+
+/** Each listed finding as `code element`, with its storey on a plan of several. */
+const told = (a: string, b: string) => {
+  const r = impact(a, b);
+  expect(r.ok).toBe(true);
+  const of = (xs: typeof r.diagnostics.broke) =>
+    xs.map((d) => `${d.code} ${d.element}${d.level !== undefined ? ` L${d.level}` : ""}`);
+  return { healed: of(r.diagnostics.healed), broke: of(r.diagnostics.broke), unchanged: r.diagnostics.unchanged_count };
+};
+/** `body` as a one-storey plan, or as the upper storey of two. */
+const storeys = (upper: boolean, body: string): string =>
+  upper
+    ? `plan "T" {\n  units mm\n  grid 50\n  level 1 {\n    room id=g at (0,0) size 6000x4000\n  }\n  level 2 {\n${body}  }\n}\n`
+    : `plan "T" {\n  units mm\n  grid 50\n${body}}\n`;
+
+suite.each([
+  ["the lowest storey", false, ""],
+  ["a storey above", true, " L2"],
+] as const)("a new automatic id spelled like an id the other side wrote: %s", (_, upper, at) => {
+  const ROOM = "  room id=r at (0,0) size 6000x4000\n";
+  const written = "  furniture id=table_1 table at (500,500) size 810x800\n";
+  const unnamed = (w: number) => `  furniture table at (3000,500) size ${w}x800\n`;
+  const snapped = (r: ReturnType<typeof told>, side: "healed" | "broke") =>
+    r[side].filter((x) => x.startsWith("W_GRID_SNAPPED"));
+
+  it("the written piece is taken away: its finding healed, the other piece's stays", () => {
+    // Before: `table_1` (written) and `table_2`, both off the grid. After: the second alone, now `table_1`.
+    const r = told(storeys(upper, ROOM + written + unnamed(810)), storeys(upper, ROOM + unnamed(810)));
+    expect(snapped(r, "healed")).toEqual([`W_GRID_SNAPPED table_1${at}`]);
+    expect(snapped(r, "broke")).toEqual([]);
+  });
+  it("and the other piece goes off the grid in the same edit: one healed, one broke", () => {
+    const r = told(storeys(upper, ROOM + written + unnamed(800)), storeys(upper, ROOM + unnamed(810)));
+    expect(snapped(r, "healed")).toEqual([`W_GRID_SNAPPED table_1${at}`]);
+    expect(snapped(r, "broke")).toEqual([`W_GRID_SNAPPED table_1${at}`]);
+  });
+  it("a room's written id that a new chair's number is spelled like", () => {
+    // Before: the room is `chair_1`, off the grid. After: the room is `r`, and the chair (now `chair_1`) is off it.
+    const before = "  room id=chair_1 at (0,0) size 6010x4000\n  furniture chair at (3000,500) size 400x400\n";
+    const after = "  room id=r at (0,0) size 6000x4000\n  furniture chair at (3000,500) size 410x400\n";
+    const r = told(storeys(upper, before), storeys(upper, after));
+    expect(snapped(r, "healed")).toEqual([`W_GRID_SNAPPED chair_1${at}`]);
+    expect(snapped(r, "broke")).toEqual([`W_GRID_SNAPPED chair_1${at}`]);
+  });
+});
+
+suite.each([
+  ["the lowest storey", false],
+  ["a storey above", true],
+] as const)("a finding on a wall with no id follows the wall (PS0.23): %s", (_, upper) => {
+  const shell = (...walls: string[]): string =>
+    storeys(
+      upper,
+      `  room id=r at (0,0) size 6000x4000\n  walls from rooms exterior 200 partition 100\n${walls.map((w) => `  wall partition thickness 100 { ${w} }\n`).join("")}`,
+    );
+  const [OUT, IN] = ["(9000,0) (9000,3000)", "(4000,0) (4000,4000)"];
+  const outside = (r: ReturnType<typeof told>, side: "healed" | "broke") =>
+    r[side].filter((x) => x.startsWith("W_WALL_OUTSIDE_SHELL"));
+
+  it("two walls written in the other order: no row, and no finding healed or broke", () => {
+    const [a, b] = [shell(OUT, IN), shell(IN, OUT)];
+    expect(lint(a).filter((d) => d.code === "W_WALL_OUTSIDE_SHELL")).toHaveLength(1);
+    const r = told(a, b);
+    expect([outside(r, "healed"), outside(r, "broke")]).toEqual([[], []]);
+    expect(r.unchanged).toBe(told(a, a).unchanged);
+  });
+  it("the wall ahead of it is taken away: the finding stays with its wall under the new number", () => {
+    const r = told(shell(IN, OUT), shell(OUT));
+    expect([outside(r, "healed"), outside(r, "broke")]).toEqual([[], []]);
+  });
+  it("the wall with the finding is taken away: healed, not passed to the wall that took its number", () => {
+    const r = told(shell(OUT, IN), shell(IN));
+    expect(outside(r, "healed")).toHaveLength(1);
+    expect(outside(r, "broke")).toEqual([]);
+  });
+});
+
+suite("a label the edit wrote is the same finding in other words", () => {
+  const rooms = (label: string): string =>
+    `plan "p" {\n  units mm\n  for i in 0..3 { room at (i * 3000,0) size 1000x1000 label "${label}" }\n}\n`;
+  it("every room of a loop relabeled: its findings are unchanged, not all healed and all broke", () => {
+    const [a, b] = [rooms("Xa"), rooms("Xb")];
+    const small = lint(a).filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    expect(small).toHaveLength(3);
+    expect(small[0]!.message).toContain('"Xa"');
+    const r = told(a, b);
+    expect(r.healed.filter((x) => x.startsWith("W_ROOM_TOO_SMALL"))).toEqual([]);
+    expect(r.broke.filter((x) => x.startsWith("W_ROOM_TOO_SMALL"))).toEqual([]);
+  });
+});

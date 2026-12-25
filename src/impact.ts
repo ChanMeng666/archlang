@@ -415,6 +415,8 @@ export interface ImpactDiagnostic {
   among?: string[];
   /** With `among`: how many elements the statement made, the listed ones included. */
   among_count?: number;
+  /** With `among: []`: the names did not fit the report's character budget ({@link pays}). */
+  among_omitted?: "budget";
   message: string;
   level?: number;
   /** Which pass raised it: `compile` (parse, resolve, render; a broken hard keep's `W_KEEP_VIOLATED` is raised here and reported under `keeps` instead) or `lint`. */
@@ -886,7 +888,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     // A ring written from another vertex, the other way round or with a point on an edge is the same
     // room (PS0.22): its fingerprint reads the ring as every rewriting gives it.
-    const plain = e.kind === "room" ? roomAsRewritten(e as RRoom) : e;
+    const plain = e.kind === "room" && !plugin && !isPluginElement(e) ? roomAsRewritten(e as RRoom) : e;
     side.fp.set(
       e.id,
       plugin || isPluginElement(e) ? keyOf(e, plugin) : elementKey((opening ? rest : plain) as ResolvedElement),
@@ -1118,9 +1120,14 @@ export function impactOf(
     A,
     B,
     ok && !keepsOmitted,
-    match && mergedKeys(match, openings?.moves.size ? openings.key() : undefined),
+    mergedKeys(
+      match,
+      openings?.moves.size ? openings.key() : undefined,
+      compared && areas.renames ? wallKeys(A, B, areas.renames.walls) : undefined,
+    ),
     sentTo,
     above ? upper : undefined,
+    why,
   );
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
@@ -1236,11 +1243,10 @@ function otherStoreys(
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
       // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
-      for (const keys of [match, openings?.moves.size ? openings.key() : undefined])
-        if (keys) {
-          for (const [e, k] of keys.key) findings.key.set(e, k);
-          for (const [e, k] of keys.piece) findings.piece.set(e, k);
-        }
+      const walls = read.areas.renames ? wallKeys(a, b, read.areas.renames.walls) : undefined;
+      const keys = mergedKeys(match, openings?.moves.size ? openings.key() : undefined, walls);
+      for (const [e, k] of keys?.key ?? []) findings.key.set(e, k);
+      for (const [e, k] of keys?.piece ?? []) findings.piece.set(e, k);
       const unknown = unknownOf(a, b, displayIds);
       if (out.changed.length + out.held.length + unknown.length === 0 && !a.contactsTruncated && !a.contactsOmitted)
         return [];
@@ -1330,12 +1336,18 @@ interface FurnitureMatch {
 interface FindingKeys {
   /** By statement ({@link FurnitureMatch.key}): what a finding that does not say its piece is compared by. */
   key: Map<ResolvedElement, string>;
-  /** By piece: a before-side piece has its partner's, and one with no partner a private one. */
+  /** By piece, for every piece a pairing looked at: an after-side one has its own, a before-side one its
+   *  partner's, and one with no partner a private one. */
   piece: Map<ResolvedElement, string>;
 }
 
-/** The key of an element as a finding laid at it is compared; `gone` for one with no partner. */
-const pieceKey = (e: ResolvedElement, gone = false): string => `${gone ? "gone" : "is"}\u0000${nameOf(e).name}`;
+/**
+ * The key of an element as a finding laid at it is compared. `is`: an element no pairing looked at, by
+ * its name. `piece`: one a pairing looked at, by the after side's name. `gone`: a before-side one with no
+ * partner. Three namespaces, as the statement keys have their own (`at`): a new automatic id can be
+ * spelled like an id the before side wrote, on a piece or on a room, and the two are not one element.
+ */
+const pieceKey = (e: ResolvedElement, as: "is" | "piece" | "gone" = "is"): string => `${as}\u0000${nameOf(e).name}`;
 
 /** The {@link FindingKeys} of each of `before` and `after`, paired as `partner` says. */
 function siteKeys<E extends RFurniture | PlainOpening>(
@@ -1352,12 +1364,16 @@ function siteKeys<E extends RFurniture | PlainOpening>(
     const to = goes.get(site(a)) ?? new Map<string, number>();
     goes.set(site(a), to);
     const b = partner.get(a);
-    piece.set(a, b ? pieceKey(b) : pieceKey(a, true));
+    piece.set(a, b ? pieceKey(b, "piece") : pieceKey(a, "gone"));
     if (!b) continue;
     to.set(site(b), (to.get(site(b)) ?? 0) + 1);
     key.set(b, `at\u0000${site(b)}`);
+    piece.set(b, pieceKey(b, "piece"));
   }
-  for (const b of after) key.set(b, `at\u0000${site(b)}`);
+  for (const b of after) {
+    key.set(b, `at\u0000${site(b)}`);
+    piece.set(b, pieceKey(b, "piece"));
+  }
   // A loop can split into many statements. Count each destination once per source
   // statement, even if thousands of its pieces share the result.
   const destination = new Map<string, string>();
@@ -2093,9 +2109,47 @@ const lowestOf = (side: Side): number | undefined => side.levels.find((l) => l.i
 /** A broken hard keep's compile code, which `keeps` reports instead. */
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
-/** The keys of the furniture pairing and of the opening pairing together. */
-const mergedKeys = (f: FindingKeys, o?: FindingKeys): FindingKeys =>
-  o ? { key: new Map([...f.key, ...o.key]), piece: new Map([...f.piece, ...o.piece]) } : f;
+/** The keys of the furniture, opening and wall pairings together; undefined when there is none. */
+function mergedKeys(...all: (FindingKeys | undefined)[]): FindingKeys | undefined {
+  const some = all.filter((k): k is FindingKeys => k !== undefined);
+  if (some.length < 2) return some[0];
+  const out: FindingKeys = { key: new Map(), piece: new Map() };
+  for (const k of some) {
+    for (const [e, v] of k.key) out.key.set(e, v);
+    for (const [e, v] of k.piece) out.piece.set(e, v);
+  }
+  return out;
+}
+
+/**
+ * The {@link FindingKeys} of the walls with no written id that the diff paired by where they stand and not
+ * by their number ({@link DiffAreas.renames}; PS0.23): a finding on one follows it to its new number, and
+ * one on a wall that is gone is not the finding of the wall that took its number. The first wall of a
+ * repeated id stands for it, as everywhere here. Linear in the storey's elements.
+ */
+function wallKeys(A: Side, B: Side, walls: ReadonlyMap<string, string | null>): FindingKeys | undefined {
+  if (walls.size === 0) return undefined;
+  const byId = (side: Side): Map<string, ResolvedElement> => {
+    const m = new Map<string, ResolvedElement>();
+    for (const e of side.ir?.elements ?? []) if (e.kind === "wall" && !m.has(e.id)) m.set(e.id, e);
+    return m;
+  };
+  const [before, after] = [byId(A), byId(B)];
+  const site = (e: ResolvedElement): string => `${e._file ?? ""}\u0000${e.span?.start ?? e.id}`;
+  const out: FindingKeys = { key: new Map(), piece: new Map() };
+  for (const [from, to] of walls) {
+    const a = before.get(from);
+    const b = to === null ? undefined : after.get(to);
+    if (b) {
+      out.key.set(b, `at\u0000${site(b)}`);
+      out.piece.set(b, pieceKey(b, "piece"));
+    }
+    if (!a) continue;
+    out.key.set(a, b ? `at\u0000${site(b)}` : `gone\u0000${site(a)}`);
+    out.piece.set(a, b ? pieceKey(b, "piece") : pieceKey(a, "gone"));
+  }
+  return out;
+}
 
 /** One diagnostic of one side, as {@link diagnosticDelta} compares it. */
 interface Finding {
@@ -2112,8 +2166,8 @@ interface Finding {
   to: readonly string[];
   /** On a storey whose elements are the same: the one that says the same is the same finding (RM9.575). */
   spoken: boolean;
-  /** The labels its text quotes (quoted words that are no element's id on its side), in order: two
-   *  findings that do not say their element and quote other labels are not one finding. */
+  /** The labels its text quotes that both sides have on its storey, in order: two findings that do not
+   *  say their element and quote other such labels are not one finding. */
   labels: string;
 }
 
@@ -2232,6 +2286,7 @@ function diagnosticDelta(
   keys?: FindingKeys,
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
   upper?: UpperFindings,
+  budget?: WhyBudget,
 ): ImpactReport["diagnostics"] {
   // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
   // the same on both sides.
@@ -2250,11 +2305,30 @@ function diagnosticDelta(
     }
     return sites;
   };
+  // The labels of a storey that both sides have: a label tells two findings apart only where it names
+  // something on both sides. One the edit wrote or took away is the same finding in other words.
+  const keptOf = new Map<number | undefined, ReadonlySet<string>>();
+  const keptLabels = (level: number | undefined): ReadonlySet<string> => {
+    let kept = keptOf.get(level);
+    if (!kept) {
+      const labelsOf = (side: Side): Set<string> => {
+        const out = new Set<string>();
+        for (const e of elementsOf(side, level)) {
+          const label = (e as { label?: unknown }).label;
+          if (typeof label === "string" && label !== "") out.add(label);
+        }
+        return out;
+      };
+      const [a, b] = [labelsOf(A), labelsOf(B)];
+      kept = new Set([...a].filter((l) => b.has(l)));
+      keptOf.set(level, kept);
+    }
+    return kept;
+  };
   const project = (side: Side): Finding[] => {
     const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
     const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
     const stmts = new Map<readonly ResolvedElement[], string>();
-    const idsOf = new Map<number | undefined, Set<string>>();
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
@@ -2302,14 +2376,11 @@ function diagnosticDelta(
             stmts.set(at.copies, stmt);
           }
         }
-        let ids = idsOf.get(d.level);
-        if (!ids) {
-          ids = new Set(elementsOf(side, d.level).map((e) => e.id));
-          idsOf.set(d.level, ids);
-        }
+        const kept = keptLabels(d.level);
         const labels: string[] = [];
-        for (const word of quotedWords([d.message, ...(d.hints ?? [])].join("\n")))
-          if (!ids.has(word)) labels.push(word);
+        if (kept.size > 0)
+          for (const word of quotedWords([d.message, ...(d.hints ?? [])].join("\n")))
+            if (kept.has(word)) labels.push(word);
         const untold = at.first && !at.element ? (at.among ?? at.copies!) : undefined;
         let pieces = untold && could.get(at.copies!);
         if (untold && !pieces) {
@@ -2406,7 +2477,14 @@ function diagnosticDelta(
           cmp(p.code, q.code) ||
           (p.level ?? 0) - (q.level ?? 0) ||
           cmp(p.message, q.message),
-      );
+      )
+      // The names `among` lists are the author's, up to four where `element` is one: they stand in the JSON
+      // and in the summary, and are paid for as a row's texts are ({@link pays}).
+      .map((d) => {
+        if (!d.among || !budget) return d;
+        const chars = d.among.reduce((n, name) => n + name.length, 0);
+        return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
+      });
   return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
 }
 
@@ -2620,6 +2698,7 @@ function heldPhrase(h: ImpactHeld): string {
 /** ` on one of a_1, a_2 (2 elements of one repeated statement; which one is not recorded)`, or nothing. */
 function amongPhrase(d: ImpactDiagnostic): string {
   if (!d.among || d.among_count === undefined) return "";
+  if (d.among_omitted) return ` on one of ${d.among_count} elements of one repeated statement ${NOT_LISTED}`;
   const more = d.among_count - d.among.length;
   return ` on one of ${d.among.join(", ")}${more > 0 ? ` and ${more} more` : ""} (${d.among_count} elements of one repeated statement; which one is not recorded)`;
 }
