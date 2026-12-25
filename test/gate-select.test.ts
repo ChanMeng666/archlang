@@ -55,6 +55,9 @@ import {
   textGuards,
   textGuardTrigger,
   treeGuards,
+  unseenFiles,
+  WAKE_RULES,
+  wokenTests,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
@@ -157,6 +160,7 @@ function copyGate(dir: string): void {
   for (const f of [
     "scripts/check-quick.mjs",
     "scripts/biome-steps.mjs",
+    "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
     "scripts/nearest-tests.mjs",
     "scripts/workspaces.mjs",
@@ -306,6 +310,96 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
     const r = run(["--base", "HEAD", "--list", "--no-tests", "--no-drift"]);
     expect(r.status).toBe(0);
     expect(lastLine(r.stdout)).toBe("check:quick EXIT=0");
+  }, 30_000);
+});
+
+describe("check-quick.mjs refuses in a second what used to fail after minutes (RM9.512)", () => {
+  /** A repository with the gate in it, one commit on `main` and a branch `mine`; `run` takes the first `--base`. */
+  const repo = () => {
+    const dir = mkdtempSync(join(tmpdir(), "check-quick-early-"));
+    copyGate(dir);
+    const git = gitIn(dir);
+    const write = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+    };
+    write("package.json", `{ "workspaces": [] }\n`);
+    git("init", "-q", "-b", "main");
+    git("add", "-A");
+    git("commit", "-q", "-m", "base");
+    git("switch", "-q", "-c", "mine");
+    const run = (...args: string[]) =>
+      spawnSync(process.execPath, [join(dir, "scripts", "check-quick.mjs"), ...args, "--base", "main"], {
+        cwd: dir,
+        encoding: "utf8",
+      });
+    return { dir, git, write, run };
+  };
+
+  it("a new file outside git's index: names the command, and leaves a file no generator reads alone", () => {
+    const { dir, write, run } = repo();
+    try {
+      write("src/new.ts", "export const x = 1;\n");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("git add src/new.ts");
+      expect(r.stderr).toContain("npm run gen:all");
+      expect(r.stdout).not.toContain("▶");
+      expect(run("--list").status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(
+      unseenFiles([
+        "test/fixtures/a.arch",
+        ".claude/worktrees/x/src/a.ts",
+        "node_modules",
+        "packages/mcp/node_modules",
+      ]),
+    ).toEqual([]);
+    expect(unseenFiles(["test/a.test.ts", "docs/a.md"])).toEqual(["test/a.test.ts", "docs/a.md"]);
+  }, 30_000);
+
+  it("a docs build that holds dist/: stops and names it", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      write("test/fixtures/a.arch", "x\n");
+      git("add", "-A");
+      const lock = join(dir, ".git", "archlang-dist.lock");
+      writeFileSync(lock, JSON.stringify({ name: "docs:build", pid: process.pid, since: Date.now() }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain(`docs:build (process ${process.pid}`);
+      expect(r.stdout).not.toContain("▶");
+      expect(existsSync(lock), "it is not this run's to free").toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("a merged train head: the branch's own test stays under --max 1, and the plan names the --base to use", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const t = `it("x", () => 1);\n`;
+      write("test/z-mine.test.ts", t);
+      git("add", "-A");
+      git("commit", "-q", "-m", "mine");
+      expect(run("--list").stdout).not.toContain("this branch merges");
+      git("switch", "-q", "-c", "train", "main");
+      for (let i = 0; i < 3; i++) write(`test/a-train-${i}.test.ts`, t);
+      git("add", "-A");
+      git("commit", "-q", "-m", "train");
+      const head = git("rev-parse", "HEAD").toString().trim();
+      git("switch", "-q", "mine");
+      git("merge", "-q", "--no-ff", "-m", "merge train", "train");
+      const out = run("--list", "--max", "1").stdout;
+      expect(out).toContain("test/z-mine.test.ts");
+      expect(out).not.toContain("a-train-");
+      expect(out).toContain(`npm run check:quick -- --base ${head}`);
+      expect(run("--list", "--base", head).stdout).not.toContain("a-train-");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   }, 30_000);
 });
 
@@ -690,7 +784,8 @@ describe("planTests: what the gate runs for a change set", () => {
 
   it("caps own + guards + nearest at --max and puts the extras beyond it", () => {
     const related = Array.from({ length: 30 }, (_, i) => `test/near-${i}.test.ts`);
-    const p = plan(["src/lint/rules/room-contents.ts"], related, { max: 7 });
+    // A module no `WAKE_RULES` row reads: such a rule trades nearest tests for its own (below).
+    const p = plan(["src/furnish.ts"], related, { max: 7 });
     const capped = p.picked.filter((f) => f.startsWith("test/near-"));
     expect(capped).toEqual(related.slice(0, 7));
     expect(p.extras.length).toBeGreaterThan(0);
@@ -781,6 +876,100 @@ describe("planTests: what the gate runs for a change set", () => {
       ["textGuards", DOCS_FLAGS],
     ]);
     expect(plan(["examples/studio.arch"], [], { max: 0 }).extras.map((e) => [e.rule, e.file])).toEqual(always);
+  }, 30_000);
+
+  describe("the tests a kind of change has failed in CI (WAKE_RULES, RM9.512)", () => {
+    const woken = (changed: string[]) => files_(wokenTests(changed, files));
+    const visual = "test/visual.test.ts";
+    const keep = "test/keep-byte-identity.test.ts";
+
+    it("the CLI manifest wakes the contract, help, flag, manifest and spec-length tests", () => {
+      expect(woken(["src/manifest.ts"]).sort()).toEqual([
+        "test/cli-contract.test.ts",
+        "test/cli-flag-matrix.test.ts",
+        "test/cli-help.test.ts",
+        "test/cli-manifest.test.ts",
+        "test/llm-spec-drift.test.ts",
+      ]);
+    });
+
+    it("a catalogue text wakes the goldens and the law over every shipped plan; a lint rule the goldens", () => {
+      for (const f of ["src/error-catalog/rooms.ts", "src/error-catalog-fixes.ts"])
+        expect(woken([f])).toEqual([visual, keep]);
+      expect(woken(["src/lint/rules/doors.ts"])).toEqual([visual]);
+      expect(woken(["src/lint/rules/doors.ts", "src/error-catalog.ts"])).toEqual([visual, keep]);
+    });
+
+    it("a stair's reading wakes every block-stair suite, a new one too", () => {
+      const all = files.filter((f) => /^test\/block-stair.*\.test\.ts$/.test(f));
+      expect(all.length).toBeGreaterThan(8);
+      for (const f of [
+        "src/stair-rise.ts",
+        "src/lint/stair-facts.ts",
+        "src/elements/stair.ts",
+        "src/analyze/headroom.ts",
+        "src/analyze/shaft-walk.ts",
+      ])
+        expect(woken([f]), f).toEqual(expect.arrayContaining(all));
+      expect(files_(wokenTests(["src/stair-rise.ts"], ["test/block-stair-new.test.ts"]))).toEqual([
+        "test/block-stair-new.test.ts",
+      ]);
+    });
+
+    it("wakes nothing for another module, a test or a page, and names no test the tree lacks", () => {
+      for (const f of [
+        "src/furnish.ts",
+        "src/theme.ts",
+        "test/stair-rail.test.ts",
+        "docs/stairs.md",
+        "src/cli/lint.md",
+      ])
+        expect(woken([f]), f).toEqual([]);
+      for (const rule of WAKE_RULES)
+        if (Array.isArray(rule.tests)) for (const t of rule.tests) expect(files).toContain(t);
+    });
+
+    it("a woken test pays for itself: the farthest nearest tests leave, never a changed one or a cheap guard", () => {
+      const related = Array.from({ length: 20 }, (_, i) => `test/near-${i}.test.ts`);
+      const mineTest = "test/near-19.test.ts";
+      const durations = { ...Object.fromEntries(related.map((f) => [f, 5])), [visual]: 22 };
+      const p = plan(["src/lint/context.ts", mineTest], related, { durations }) as unknown as {
+        picked: string[];
+        traded: string[];
+      };
+      expect(p.picked).toContain(visual);
+      expect(p.traded).toEqual([18, 17, 16, 15, 14].map((i) => `test/near-${i}.test.ts`));
+      expect(p.picked).toContain(mineTest);
+      for (const f of p.traded) expect(p.picked).not.toContain(f);
+    }, 30_000);
+
+    it("with no nearest test left, only a dear scanning guard that pins nothing is traded", () => {
+      const dir = mkdtempSync(join(tmpdir(), "gate-trade-"));
+      try {
+        copyGate(dir);
+        const lists = `readdirSync("${"docs"}")`;
+        const guards = { cheap: `${lists};`, dear: `${lists};`, pins: `${lists}; toMatchSnapshot();` };
+        for (const [n, text] of Object.entries(guards)) writeFileSync(join(dir, "test", `${n}.test.ts`), text);
+        const p = plan(["src/lint/context.ts", "docs/a.md"], [], {
+          ROOT: dir,
+          files: [...ALWAYS_GUARDS, visual, ...Object.keys(guards).map((n) => `test/${n}.test.ts`)],
+          durations: { "test/cheap.test.ts": 1, "test/dear.test.ts": 40, "test/pins.test.ts": 40, [visual]: 60 },
+        }) as unknown as { picked: string[]; traded: string[] };
+        expect(p.traded).toEqual(["test/dear.test.ts"]);
+        expect(p.picked).toEqual(expect.arrayContaining(["test/cheap.test.ts", "test/pins.test.ts", visual]));
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
+  it("a branch's own changed tests are never cut by --max; tests a merged branch brought are, and come after", () => {
+    const own = Array.from({ length: 5 }, (_, i) => `test/own-${i}.test.ts`);
+    const theirs = Array.from({ length: 5 }, (_, i) => `test/a-theirs-${i}.test.ts`);
+    const p = plan([...theirs, ...own], [...theirs, ...own], { max: 3, mine: own });
+    expect(p.picked.filter((f) => /own-|theirs-/.test(f))).toEqual(own);
+    const q = plan([...theirs, ...own], [...theirs, ...own], { max: 7, mine: own });
+    expect(q.picked.filter((f) => /own-|theirs-/.test(f))).toEqual([...own, ...theirs.slice(0, 2)]);
   }, 30_000);
 
   describe("the always-run guards", () => {

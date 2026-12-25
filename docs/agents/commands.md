@@ -6,9 +6,9 @@ index of what the names and headers don't say.
 ## Non-obvious scripts
 
 - `npm run check:quick` (`scripts/check-quick.mjs`, selection in `scripts/gate-select.mjs`) is the local
-  pre-push check; its header says what it runs. Five cheap whole-tree guards run for every change (`ALWAYS_GUARDS`).
-  It refuses to run inside an uncommitted merge: commit the merge first.
-  It cannot see any other guard that scans a directory in a way no selection rule reads, and the expensive corpus pins (`keep-byte-identity`, `rendered-theme`) and
+  pre-push check; its header says what it runs. It refuses in a second: an uncommitted merge, a new file not
+  `git add`ed, a tool not at the lockfile's version, `dist/` in use by `docs:build` (`scripts/dist-lock.mjs`).
+  With a train head merged in, pass the `--base` it prints. The slow corpus pins (`rendered-theme`) and
   `typecheck:all` are CI's, so a quick pass is never merge evidence. Commit and push only after reading
   `check:quick EXIT=0` on the exact tree you then commit: a chained `check; commit; push` pushes past a
   failed gate.
@@ -16,8 +16,8 @@ index of what the names and headers don't say.
   `archlang-showcase` in `CHANMENG_ROOT` (default the parent folder; `scripts/cloud-setup.sh` clones the
   ones `CLOUD_SIBLINGS` names) and stop with a message when one is absent. In the lab,
   `node scripts/build-toc.mjs` and `node scripts/build-index.mjs` (both read tracked files: `git add` first).
-- `check:drift` reads `git ls-files`: a new file is invisible to `module-map` and `test-index` until it is
-  `git add`ed. CI checks the merge with `main`, so a branch behind `main` can go red on an artifact that
+- `check:drift` reads `git ls-files`: `git add` a new file first. CI checks the merge with `main`, so
+  a branch behind `main` can go red on an artifact that
   carries a whole-file number (`public-surface`, `context-size`) with a green local drift. The generator list and its order: `GENERATORS` in `scripts/generators.ts`. Run
   `gen:example-svgs` after any rendering change.
 - The owner's `npm run check` = `typecheck` + `lint` + `check:test-wiring` + `check:no-npx-in-plugin` +
@@ -43,7 +43,7 @@ index of what the names and headers don't say.
   `eval/run.ts`). `eval:fidelity` is a separate, judge-free corpus never compared with it. The paid,
   owner-only commands: `docs/agents/iron-laws.md` § Eval & dataset.
 - `npm run digest:preview` (`scripts/digest-preview.ts`) is optional: the 64-hex digest pins of the
-  tests under `test/`, without vitest; `check:quick -- --digests` runs it. `npm run digest:engines` is
+  tests under `test/` and `packages/archlang-3d/test/`, without vitest; `check:quick -- --digests` runs it. `npm run digest:engines` is
   advisory (always exits 0) and measures cross-engine determinism of the output bytes.
 - Generators outside the drift gate: `gen:font-cjk` (Python + fonttools + network), `gen:3d-assets`
   (Chromium and ffmpeg; CI's `3D package suite pass` checks freshness), `sync:showcase` (reads the

@@ -1,9 +1,10 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
- * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
- * `driftWanted` and `missingBuild` for the drift and typecheck steps. No npm dependencies. Besides the files it is
- * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`) and the generated-artifact JSON
+ * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`) and the corpus pins, and `planTests`,
+ * which orders them under their caps; and `driftWanted`, `missingBuild` and `unseenFiles` for the
+ * checks before any test. No npm dependencies. Besides the files it is
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), and the generated-artifact JSON
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
@@ -496,6 +497,60 @@ export function textGuards(ROOT, changed, files, gone = []) {
   return out;
 }
 
+// ---- tests a rule wakes ----------------------------------------------------------------------
+/**
+ * Changes that CI kept failing on after a green gate (RM9.512): the import graph ranks these tests too far
+ * away, and no path or name leads to them. `tests` is a list or a pattern over the tracked test files.
+ *   - The CLI contract, help, flag and spec-length tests all read the manifest through `src/index.ts`.
+ *   - The catalogue's fix texts are part of `validate --json`, which `keep-byte-identity` hashes over every
+ *     shipped plan, and `keep-digests` (a corpus pin already) over its own. A changed character in every fix
+ *     text moved those two of the 94 digest files and no other. A lint rule's messages also move the narrower
+ *     laws of its own subject, which only `digest:preview` lists. `lint-fix-texts` has its own rule.
+ *   - A stair's reading (its facts, risers, headroom, shaft) is what the block-stair suites pin.
+ */
+export const WAKE_RULES = [
+  {
+    why: "the CLI manifest",
+    touches: (f) => f === "src/manifest.ts",
+    tests: [
+      "test/cli-contract.test.ts",
+      "test/cli-flag-matrix.test.ts",
+      "test/cli-help.test.ts",
+      "test/cli-manifest.test.ts",
+      "test/llm-spec-drift.test.ts",
+    ],
+  },
+  {
+    why: "the catalogue's texts",
+    touches: isErrorCatalogue,
+    tests: ["test/visual.test.ts", "test/keep-byte-identity.test.ts"],
+  },
+  {
+    why: "a lint rule",
+    touches: (f) => f === "src/lint.ts" || (f.startsWith("src/lint/") && CODE.test(f)),
+    tests: ["test/visual.test.ts"],
+  },
+  {
+    why: "a stair's reading",
+    touches: (f) => f.startsWith("src/") && CODE.test(f) && /(?:^|[-/])(?:stairs?|headroom|shaft)(?:[-.]|$)/.test(f),
+    tests: /^test\/block-stair[\w-]*\.test\.ts$/,
+  },
+];
+
+/** The tests `WAKE_RULES` names for a change set, each once, as `{ file, why }`; a test the tree lacks is left out. */
+export function wokenTests(changed, files, rules = WAKE_RULES) {
+  const out = [];
+  for (const rule of rules) {
+    const f = changed.find(rule.touches);
+    if (f === undefined) continue;
+    const hits = Array.isArray(rule.tests)
+      ? rule.tests.filter((t) => files.includes(t))
+      : files.filter((t) => rule.tests.test(t));
+    for (const file of hits) if (!out.some((o) => o.file === file)) out.push({ file, why: `${rule.why} (${f})` });
+  }
+  return out;
+}
+
 // ---- corpus pins ------------------------------------------------------------------------------
 /** The recorded seconds assumed for a test file the duration record does not list yet. */
 export const UNKNOWN_SECS = 3;
@@ -666,20 +721,33 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
   return misses;
 }
 
+/** A text guard or source-tree scanner under this many recorded seconds runs in the first test step. */
+export const FIRST_SECS = 1.5;
+/** A scanning guard cheaper than this is never traded for a `WAKE_RULES` test: it is a docs check, not an oracle. */
+export const TRADE_MIN_SECS = 6;
+
 // ---- the test list ----------------------------------------------------------------------------
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
  * (`nearestTests`), `files` the tracked and untracked files, `gone` the paths the branch deleted or renamed
- * away (only the text guards read them). Two parts:
- *   - capped by `max` (`--max`), together and in this order: the branch's own changed test files, the
- *     directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest tests;
- *   - beyond `max`: the always-run and triggered text guards, named tests, tree scanners and
- *     corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
- * Returns `{ own, woken, guards, guardPick, extras, picked, total }`; each extra is `{ file, why, rule }`.
+ * away (only the text guards read them). `mine` is the subset of `changed` this branch wrote itself, when it
+ * also merges another branch (a train head); all of `changed` otherwise. Two parts:
+ *   - capped by `max` (`--max`), together and in this order: the changed test files, the branch's own (`mine`)
+ *     first, the directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest
+ *     tests. The branch's own are never cut, however many they are;
+ *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
+ *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
+ * A test `WAKE_RULES` adds pays for itself in recorded seconds: the farthest nearest tests leave, then the
+ * dearest directory-scanning guards that pin no output (from `TRADE_MIN_SECS`: oracles over every plan in `docs/`), until the plan
+ * costs no more than without it (`traded` lists them; never a changed test, nor a guard that pins its output).
+ * So a rule moves the minutes to the tests CI fails on, and lengthens the gate only when nothing is left to trade.
+ * Returns `{ own, authored, woken, guards, guardPick, extras, picked, traded, first, total }`; each extra is
+ * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
 export function planTests({
   ROOT,
   changed,
+  mine = changed,
   files,
   related,
   gone = [],
@@ -691,7 +759,8 @@ export function planTests({
   const always = alwaysGuards(files, ROOT);
   const candidates = files.filter((f) => !ALWAYS_GUARDS.includes(f));
   const nearest = related.filter((f) => !ALWAYS_GUARDS.includes(f));
-  const own = nearest.filter((f) => changed.includes(f));
+  const authored = nearest.filter((f) => changed.includes(f) && mine.includes(f));
+  const own = [...authored, ...nearest.filter((f) => changed.includes(f) && !mine.includes(f))];
   const woken = SCANNED_DIRS.filter((s) => changed.some(s.touches));
   const guards =
     woken.length > 0
@@ -704,11 +773,11 @@ export function planTests({
         ).filter((g) => !own.includes(g.file))
       : [];
   const guardPick = guards.slice(0, Math.max(0, max - own.length));
-  const capped = [
+  let capped = [
     ...own,
     ...guardPick.map((g) => g.file),
     ...nearest.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
-  ].slice(0, max);
+  ].slice(0, Math.max(max, authored.length));
   const extras = [];
   const addExtras = (rule, list) => {
     for (const g of list) {
@@ -726,9 +795,33 @@ export function planTests({
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
+  // The rules' tests come last, so what they add to the plan is exactly what they have to pay for.
+  const cost = (f) => durations[f] ?? UNKNOWN_SECS;
+  const before = extras.length;
+  addExtras("wakeRules", wokenTests(changed, candidates));
+  let owed = extras.slice(before).reduce((sum, e) => sum + cost(e.file), 0);
+  const traded = [];
+  // The nearest tests from the farthest in, then the scanning guards that pin nothing, the dearest first.
+  const payers = [
+    ...capped.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)).reverse(),
+    ...guardPick
+      .filter((g) => !g.pins && cost(g.file) >= TRADE_MIN_SECS)
+      .map((g) => g.file)
+      .reverse(),
+  ];
+  for (const f of payers) {
+    if (owed <= 0) break;
+    traded.push(f);
+    owed -= cost(f);
+  }
+  capped = capped.filter((f) => !traded.includes(f));
+  const cheap = (e) =>
+    e.rule === "alwaysGuards" ||
+    ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
+  const first = extras.filter(cheap).map((e) => e.file);
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
   const picked = [...extras.map((e) => e.file), ...capped];
-  return { own, woken, guards, guardPick, extras, picked, total };
+  return { own, authored, woken, guards, guardPick, extras, picked, traded, first, total };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
@@ -772,3 +865,13 @@ export function missingBuild(ROOT) {
     .filter((t) => typeof t === "string");
   return [...new Set(types)].filter((t) => !existsSync(join(ROOT, t)));
 }
+
+/**
+ * The untracked files the drift check would call in sync and CI would not: a generator that reads `git ls-files`
+ * (`module-map`, `test-index`) cannot see them, so a new file passes here and goes red there.
+ * A linked `node_modules` (a worktree that borrows another checkout's) shows as an untracked file and is not one.
+ */
+export const unseenFiles = (untracked, artifacts = new Set()) =>
+  untracked.filter(
+    (f) => !f.startsWith(".claude/worktrees/") && !/(?:^|\/)node_modules$/.test(f) && driftWanted([f], artifacts),
+  );
