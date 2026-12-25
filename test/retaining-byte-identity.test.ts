@@ -216,7 +216,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
-  ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
+  ["test/fixtures/storeys-eaves-overflow.arch", "69b622b36dbb5221eaa58ddf67a7cdd39fb96916c75720aa4fcb4ed281bc68c2"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was 3302ed71). RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
   ["test/fixtures/wall-closure/annex-garage.arch", "a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492"], // RM1.5b: a printed negative half rounds away from zero (was 5654674b)
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   [
@@ -232,7 +232,7 @@ const BASELINE: [string, string][] = [
     "test/fixtures/wall-closure/not-garden-wall.arch",
     "ca3f8787dce1efca5f6ace3fdaec1b5f39e3194bf7b7d2bbc75b9c9a423436f3",
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "6ffdfe76d8f3b348764a6aa6ec44528a54e030f4f7ba1f29e42421c9240ab49a"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 09a267a1)
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
     "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3", // RM1.5b: a printed negative half rounds away from zero (was 1e494d56)
@@ -891,7 +891,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-every-path]",
-    "cd0df5da73cd596e81da03ad67dd3ad7fb86cf5018b866798712efffcb27cabe",
+    "20dbf8eb3192ccf784e55f5c925d54590016fd22ffc54ab7aaa7d62f49098697", // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was cd0df5da)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",

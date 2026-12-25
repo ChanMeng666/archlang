@@ -183,14 +183,14 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
-  ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
+  ["test/fixtures/storeys-eaves-overflow.arch", "69b622b36dbb5221eaa58ddf67a7cdd39fb96916c75720aa4fcb4ed281bc68c2"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was 3302ed71). RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
   ["test/fixtures/wall-closure/annex-garage.arch", "a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492"], // RM1.5b: a printed negative half rounds away from zero (was 5654674b)
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   ["test/fixtures/wall-closure/not-boundary-wall.arch", "af70c2f171a8e8f7b8b1f3f3b2cf3ccaafc18c7461a6b839891cdef397a95d53"],
   ["test/fixtures/wall-closure/not-fence.arch", "692d41643167f965d0a9a9c755a23e49c12f2565e07a5992c4e0bb6ae686cc90"],
   ["test/fixtures/wall-closure/not-free-standing.arch", "b70325de47ac21807e11a59169cc72d5763337e47aa628ee136e2d21f1d85a58"],
   ["test/fixtures/wall-closure/not-garden-wall.arch", "ca3f8787dce1efca5f6ace3fdaec1b5f39e3194bf7b7d2bbc75b9c9a423436f3"],
-  ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "6ffdfe76d8f3b348764a6aa6ec44528a54e030f4f7ba1f29e42421c9240ab49a"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 09a267a1)
   ["test/fixtures/wall-closure/not-roof-terrace.arch", "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3"], // RM1.5b: a printed negative half rounds away from zero (was 1e494d56)
   ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"],
   ["test/fixtures/window-kinds/window-kinds.arch", "c94fbf76343d73984f5e64c9719791e59e2fb5d0c09967e4d677569cf9d54e74"], // RM9.516: a default sill is marked `sill_default` (was 3aed9e39)
@@ -204,8 +204,8 @@ const BASELINE: [string, string][] = [
   ["test/recovery-corpus/studio.arch", "5e572408630ff6ae2211ebb78f164d8f5aada472a62db50c67490558412e5547"], // RM9.551: lint hints name a change that was tried (was 28b186d2). RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
   // RM9.299: fridge redrawn (was e675c101)
   ["test/recovery-corpus/terrace-row.arch", "673d162a4313452a0327235e5da48b78cf77f26c2523b07becb10d607b79c7d1"], // RM1.5b: a printed negative half rounds away from zero (was 02ae5307). RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
-  ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
-  ["test/recovery-corpus/two-storey.arch", "64704cb678fd6193b81215ec080ac8a5c5337f9a1cf1774bfb4fde911be8b7cb"], // RM9.438: the suggested shower stands clear of the basin (was 367887b6)
+  ["test/recovery-corpus/themed.arch", "4e6e014353cf19e2868d42f7854fbdc127632d532245656cf77117941b91711e"], // RM1.5b: a printed negative half rounds away from zero; RM9.551: lint hints name a change that was tried (was 15fd06ad)
+  ["test/recovery-corpus/two-storey.arch", "dbf62d32ee3a013a0c423a332e671cf3affb090a6c87c29b4734f064781cb36f"], // RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was 64704cb6). RM9.438: the suggested shower stands clear of the basin (was 367887b6)
   ["eval/goldens/accessible-bath.arch", "c452bc67828c096a39d7bb8402e03f6e464936c9b8eb5eb696fcc860fad284c4"],
   ["eval/goldens/accessible-flat.arch", "85b88928c6ef7c3f1ae2cdd974f7854f6d824b48b16bef438cde3cc862b1bf6d"], // RM1.5b: a printed negative half rounds away from zero (was 90fe151e)
   ["eval/goldens/against-wall-bath.arch", "0beb00aa8d53097b094015641cf405ffc51906c0d8e73ffed9ca0d0d53cdb591"],

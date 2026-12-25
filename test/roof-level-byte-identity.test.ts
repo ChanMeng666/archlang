@@ -68,19 +68,19 @@ const BASELINE: [string, string][] = [
   ["3e83af1db5c058f023809a6c42a992b1f27a9a93a114611c6b9801f34335dc88", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was c1d1f3f0)
   ["ccaf4e7d2c55f41055f326629955975693d2feb7eb7c665244cd40d9962cecdb", "inline:flat-polygon"], // RM9.516: a default sill is marked `sill_default` (was ed85ac6e)
   ["1d1d558ddedd59959c12d6319d3fd35d54bd6abc4f60e3be9d5b59558f3ebf00", "inline:flat-polygon-status"], // RM9.516: a default sill is marked `sill_default` (was faa78393)
-  ["3c3fbbd48fad6aefaa30d5176ab39bb3c8fac69f1712ad5077d663790efb2188", "inline:flat-overhang"],
-  ["128c127045bc85b1313ddaa3329fc01488166ac55401232ef2343c6e94a41ef9", "inline:flat-overhang-wall"],
+  ["cb35767bc8a9b88abe11021c49b3fc5d8a9baf16cba7acc8ef7a658f62c24bcb", "inline:flat-overhang"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 3c3fbbd4)
+  ["8ec7dc6626bfba3090e0224fd558331cedf5bbac43d501d04afd9ac5d3e6b5de", "inline:flat-overhang-wall"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 128c1270)
   ["908478f706d0423aaaf605296133f655ef063166f8690f4d0cd3fba0186cab97", "inline:flat-verge-refused"],
   ["2e65a46bd5af62ffd8c79e637d404f711f8803c5c3fb00c7eaa72fcb8324988b", "inline:mono-eaves"], // RM9.516: a default sill is marked `sill_default` (was 0cc1a388)
-  ["12774ddb6af5c1de93f20ebb3a1b5cb247e254a391b8c22de2bb01910ce18f00", "inline:gable-eaves"],
-  ["bd2c9ec56e1b5c86a4f2ef90ee30745f26fd2902dd17443364676666ba5494e4", "inline:edges-eaves"],
-  ["a029cf18516f2a824416266c8a51a4b9677d767024d6874600cc13bb6fcef4ce", "inline:two-storeys"],
-  ["207aff80632d636264f8204070ab88046e4c2287c5acad7165b69fae7e5a0efe", "inline:eaves-as-a-name"],
+  ["f4060a2451fdd6934853188c5018b8d8697ab426d1750c1daed766ee97544f57", "inline:gable-eaves"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 12774ddb)
+  ["81e8372046d5e46fe9c9bb2f569418a7ca75d175f05b0207998801bb5b993b9b", "inline:edges-eaves"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was bd2c9ec5)
+  ["0e30e1e969a5ce2cbd9a63b10eae4a68d7cb01067e2a61752fdc22b6d708c31d", "inline:two-storeys"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was a029cf18)
+  ["94105ca80a1d2c61899134fbb0f39b8eb7358c99066f822185e3ebab16af44cd", "inline:eaves-as-a-name"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 207aff80)
   ["0deefe1c4b7628f7cd02d4c8f90aa566866f80eb04b845958f62d35dacc43104", "inline:eaves-reassigned-after-roof"], // RM9.516: a default sill is marked `sill_default` (was 1c58d34f)
   ["cc3a5fc59c82aedd8adc63cb68fd6b9a4f974398139c669298735a618187c5a4", "inline:eaves-called-after-roof"], // RM9.516: a default sill is marked `sill_default` (was f2dd6c78)
   ["b2ee45495619f72f6fa7bb1a9e5bff81a33b73dce55ec052043e6b47131921c1", "inline:eaves-on-the-next-line-refused"],
   ["a92bb850f1cc5a0ec8a46ee9af4cd8908351958f311b10523b0b51c9c69b2e95", "inline:malformed-after-polygon"],
-  ["0e85b3ac3b2475f830a9616f5adcb8cd02d3075c87a3dfff7e9174934025c809", "inline:malformed-after-overhang"],
+  ["49dcb7ef3f7ada82caaf7b4be4b134785de2d2cdf570f9eb65e0ad4e3cca7ca0", "inline:malformed-after-overhang"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 0e85b3ac)
   ["d17c7a7d3a93252981d2537a49e8e4d9b4a58d27d708f1c95df94eccfc056383", "inline:ceiling-after-polygon-refused"],
 ];
 
