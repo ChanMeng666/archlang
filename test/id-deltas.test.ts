@@ -81,13 +81,9 @@ for (const { kind, prefix, draft } of edits) {
   });
 }
 
-it("leaves the original positional comparison and the lock verdict alone", () => {
+it("pairs the changed rows as the ids do, and leaves the lock verdict alone", () => {
   const report = impact(doors(two), doors(three), { lock: ["door_2"] });
-  expect(report.changed.map((c) => [c.id, c.change])).toEqual([
-    ["door_1", "moved"],
-    ["door_2", "moved"],
-    ["door_3", "added"],
-  ]);
+  expect(report.changed.map((c) => [c.id, c.change])).toEqual([["door_1", "added"]]);
   expect(report.lock?.refused.map((r) => r.code)).toEqual(["E_LOCK_UNNAMED"]);
   expect(report.summary).toContain("  door door_2 → door_3 (old id reused)");
   expect(impact(doors(two), doors(two))).not.toHaveProperty("id_deltas");
