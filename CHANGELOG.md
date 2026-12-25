@@ -26,6 +26,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- A `strip` on a `grid` lays its rooms end to end when their sizes are off the grid (card RM9.562). Each room's place was the sum of the written sizes, snapped after: three rooms of `size 1840` on `grid 100` left gaps (`E_ROOMS_NOT_TILING`), `size 1860` overlapped, and a `strip left` passed its own origin. Each room now stands against the snapped edge of the room before it, by the same arithmetic as `right-of`, `left-of`, `below` and `above`. A strip whose origin, gap and sizes are all on the grid draws as before; others move, by less than one grid step per room.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
