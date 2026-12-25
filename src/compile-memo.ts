@@ -34,15 +34,19 @@ const CACHE_MAX = 64;
  * @internal
  */
 export function compileWithoutErrorCard(source: string, opts: CompileOptions = {}): CompileResult {
-  // No spoken words are handed in here (card RM7.1, `src/describe/spoken.ts`), so an accessible or
-  // annotated result is not `compile()`'s and takes a key of its own.
   return memoised(
     source,
     chunkOptions(opts, ["circulation", "headroom", "woflv"]),
     compileUncachedWithoutErrorCard,
-    opts.accessible || opts.annotate ? "unspoken" : "",
+    unspoken(opts),
   );
 }
+
+/**
+ * The memo tag of a compile no spoken words are handed to (card RM7.1, `src/describe/spoken.ts`): an accessible
+ * or annotated result of it is not `compile()`'s and takes a key of its own.
+ */
+export const unspoken = (opts: CompileOptions): string => (opts.accessible || opts.annotate ? "unspoken" : "");
 
 /** `opts` without what a playground chunk cannot draw: the error card, the axonometric and the overlays in `without`. */
 export function chunkOptions(
