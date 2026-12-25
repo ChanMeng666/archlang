@@ -14,6 +14,7 @@ import {
   renderFailure,
   UNDO_LABEL,
 } from "../src/diagnostics-panel.js";
+import { renderLint } from "../src/lint-panel.js";
 import { drawnState, ISSUE_URL, recoveryHtml, reportLine } from "../src/recovery.js";
 
 /** Names and words that must never reach the line to copy or the link. */
@@ -80,6 +81,13 @@ describe("the fix that can be made now", () => {
     expect(applicableFix({ ...d!, fixes: [{ ...fix, file: "lib/x.arch" }] })).toBeUndefined();
     expect(applicableFix({ ...d!, fixes: [] })).toBeUndefined();
     expect(applicableFix(undefined)).toBeUndefined();
+  });
+
+  it("the Lint section offers the same fixes, and no others", () => {
+    const [d] = diagnosticRows(diagnosticsOf(NO_EQUALS));
+    const el = panel();
+    renderLint(el, [d!, { ...d!, fixes: [{ ...d!.fixes![0]!, applicability: "maybe-incorrect" }] }], true);
+    expect([...el.querySelectorAll<HTMLElement>(".diag-apply")].map((b) => b.dataset.i)).toEqual(["0"]);
   });
 
   it("an error with neither fix nor hint still names a next step", () => {
