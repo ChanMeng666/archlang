@@ -8,7 +8,8 @@
  *    never share a name, not even one source drawn with and without an overlay;
  *  - the call's `.arch` original, `archlang-plan-<8 hex>[-draft].arch`: the input's own text, the 8 hex
  *    being the start of the result's `source_hash`, which `pairing.ts` has checked against that text.
- *    It exists only for a paired result; the viewer never rebuilds a source from a drawing.
+ *    It exists only for a paired result of a `source` call; the viewer never rebuilds a source from a
+ *    drawing or from Plan JSON.
  * `-draft` says the file was taken while its findings were not proven empty: any finding listed
  * (compile diagnostics or lint, error or warning alike), or the list still loading. Nothing is added to
  * the bytes.
@@ -17,13 +18,23 @@
  *  - host: the host's `downloadFile` capability (MCP Apps `ui/download-file`; the SDK's `App.downloadFile`
  *    does not check the capability itself, so the page does, from `getHostCapabilities().downloadFile`).
  *    The result's `isError` is the host's only word: absent, it is "no error", never "written to disk";
- *    set, the host refused or the person cancelled; a rejected request is a failure;
+ *    set, the host refused or the person cancelled; a rejected request is a failure, and so is no
+ *    answer within {@link DOWNLOAD_ANSWER_MS};
  *  - local: a Blob and an `a[download]`, only in a page that is the top-level document. A browser gives
  *    no signal that a download happened, so the page says it asked;
  *  - manual: in a framed page whose host did not offer `downloadFile`. A sandboxed frame without
  *    `allow-downloads` drops an `a[download]` silently and the page cannot see its own sandbox, so no
  *    download is attempted; the file's text is shown selected, with its name, to save by hand.
  */
+
+/**
+ * How long the viewer waits for the host's answer to `ui/download-file`. The SDK gives up after 60 s,
+ * but this answer can wait for a person: the host may ask them to confirm the download and where to
+ * keep it. Past 60 s the page would say "No answer" and open the by-hand text beside a dialog that is
+ * still open. Ten minutes covers that and still ends, so a host that never answers gives the button
+ * back and the person gets the text.
+ */
+export const DOWNLOAD_ANSWER_MS = 600_000;
 
 export type FileKind = "svg" | "arch";
 
@@ -48,7 +59,10 @@ export function fileName(kind: FileKind, o: { hash?: string; level?: number; dra
 
 /**
  * Whether a file of `text` is what `shown` (the sanitised element `svgElement` built from it) draws:
- * the text opens with `<svg`, parses as XML, and the sanitiser removed no element and no attribute.
+ * the text opens with `<svg`, parses as XML, and the sanitiser removed no element, no attribute, no
+ * comment and no processing instruction (inside the root or after it). A comment draws nothing, but the
+ * file would carry text the person was never shown; the compiler writes neither. A CDATA section is not
+ * counted: the sanitiser keeps its text.
  * The compiler's own output is never changed by it (`svg-sanitize.ts`), so a real drawing passes;
  * one that was cleaned does not, and is then not offered, because its bytes would not be the drawing
  * on show. `svgElement` adds a `width` and a `height` to a sizeless root; those are not counted.
@@ -59,6 +73,8 @@ export function keepsEverything(text: string, shown: Element, parser: DOMParser)
   const doc = parser.parseFromString(body, "image/svg+xml");
   const root = doc.documentElement;
   if (root.nodeName !== "svg" || doc.getElementsByTagName("parsererror").length > 0) return false;
+  // NodeFilter.SHOW_PROCESSING_INSTRUCTION | NodeFilter.SHOW_COMMENT; the sanitiser leaves none of either.
+  if (doc.createTreeWalker(doc, 0x40 | 0x80).nextNode()) return false;
   const tally = (r: Element) => {
     let elements = 1;
     let attributes = r.attributes.length;

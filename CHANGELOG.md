@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The hosted MCP viewer has "Copy Plan JSON" under a drawing compiled from `plan_json` (card RM9.163). In both MCP servers, a `compile` result for a call that passed `plan_json` now ends with `plan_json_hash`, the SHA-256 of that object's canonical text (RFC 8785: keys sorted, no whitespace). The viewer offers the copy only when that hash matches the call's own input, and the text it copies has that hash.
 
+### Fixed
+
+- The hosted MCP viewer waits up to ten minutes, not one, for the host to answer a download, so a confirmation you leave open is no longer reported as "No answer". Where the page has no Web Crypto (a frame on a plain `http:` address) it computes SHA-256 itself: a file is still named for its own bytes, and the call's source can still be confirmed and copied. A drawing that carries a comment or a processing instruction, which the compiler never writes, is shown but not offered as a file (card RM9.166).
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**
