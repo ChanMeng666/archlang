@@ -1,0 +1,317 @@
+/**
+ * What the column, door and stair rules missed, reported wrongly or explained badly (card RM9.503).
+ * Every distance is worked out by hand from the source.
+ */
+import { describe as suite, expect, it } from "vitest";
+
+import { compile, lint } from "../src/index.js";
+import { lintWithCoverage } from "../src/lint.js";
+
+const at = (height: number, ...body: string[]): string =>
+  `plan "F" {\n  units mm\n  height ${height}\n    ${body.join("\n    ")}\n}\n`;
+const one = (...body: string[]): string => at(2745, ...body);
+const ok = (src: string): string => {
+  expect(compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  return src;
+};
+const found = (src: string, code: string, options?: Parameters<typeof lint>[1]) =>
+  lint(ok(src), options).filter((d) => d.code === code);
+const hints = (src: string, code: string): string =>
+  found(src, code)
+    .flatMap((d) => d.hints ?? [])
+    .join("\n");
+/** The plan drawn as a part, placed `how`. */
+const placed = (how: string, ...body: string[]): string =>
+  one(`component c() {\n${body.join("\n")}\n}`, `place c() as u at (20000,20000) ${how}`);
+const TURNS = ["", "rotate 90", "rotate 180", "mirror x", "mirror y"];
+
+const SHELL = "wall id=n exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+const FLOOR = "room id=a at (0,0) size 6000x4000";
+const HALL = "wall id=n exterior thickness 200 { (0,0) (8000,0) (8000,8000) (0,8000) close }";
+
+suite("a leaf in a slanted wall (RM9.503)", () => {
+  // A door in a wall at 45 degrees: its 1000 mm leaf sweeps the wedge between the wall and its normal.
+  const parts = (box: string, dir = "in"): string[] => [
+    "wall id=w partition thickness 100 { (-3000,-3000) (3000,3000) }",
+    "room id=a at (-4000,-4000) size 8000x8000",
+    `door id=d at (353.553390593,353.553390593) width 1000 wall w hinge left swing ${dir}`,
+    `furniture table at ${box}`,
+  ];
+  const hit = (src: string): number => found(src, "W_SWING_OBSTRUCTED").length;
+
+  it.each(TURNS)("meets a piece it crosses with no corner or leaf end in it, %s", (how) => {
+    expect(hit(placed(how, ...parts("(200,-100) size 1800x1400")))).toBe(1);
+  });
+
+  it("varied, and past the leaf's reach it is clear", () => {
+    for (const box of ["(100,-100) size 1800x1400", "(200,-200) size 1800x1400", "(200,-100) size 2800x1500"])
+      expect(hit(one(...parts(box))), box).toBe(1);
+    expect(hit(one(...parts("(1100,-1800) size 1800x700")))).toBe(0);
+  });
+});
+
+suite("a short flight of a turning stair (RM9.503)", () => {
+  const TOO_STEEP = "W_STAIR_TOO_STEEP";
+  const uk = { profile: "uk-residential-advisory" };
+  /** Flights of 2400, `run` and `run` mm with 9, 2 and 2 risers. */
+  const written = (run: number, height = 2745): string =>
+    at(
+      height,
+      HALL,
+      "room id=a at (0,0) size 8000x8000",
+      `stair id=s dir up width 1000 { flight at (1000,3000) size 1000x2400 risers 9 landing at (1000,2000) size 1000x1000 flight at (2000,2000) size ${run}x1000 risers 2 landing at (${2000 + run},2000) size 1000x1000 flight at (${2000 + run},3000) size 1000x${run} risers 2 }`,
+    );
+  /** A flight of 3000 mm and one of `run` mm. */
+  const drawn = (run: number, clause = ""): string =>
+    one(
+      HALL,
+      "room id=a at (0,0) size 8000x8000",
+      `stair id=s dir up width 1000 { flight at (1000,3000) size 1000x3000 landing at (1000,2000) size 1000x1000 flight at (2000,2000) size ${run}x1000${clause} }`,
+    );
+
+  it("a written flight holds the going the profile's pitch cap asks at its riser", () => {
+    // 13 risers up 2745 mm are 211.15 mm, and at the profile's cap that asks a going of about 235 mm.
+    const [d, ...more] = found(written(220), TOO_STEEP, uk);
+    expect(more).toEqual([]);
+    expect(d!.message).toContain("flight 2 climbs 2 risers on its 220 mm run, one tread of 220 mm");
+    expect(d!.message).toContain("a going of at least about 235 mm, under the pitch limit at risers of about 211 mm");
+    expect(found(written(235), TOO_STEEP, uk)).toEqual([]);
+    // No cap, no longer going.
+    expect(found(written(220), TOO_STEEP)).toEqual([]);
+    // Lower risers ask less.
+    expect(found(written(220, 2500), TOO_STEEP, uk)).toEqual([]);
+  });
+
+  it("an unwritten flight holds the two treads it draws", () => {
+    for (const run of [150, 300, 430, 439]) {
+      const [d, ...more] = found(drawn(run), TOO_STEEP);
+      expect(more).toEqual([]);
+      expect(d!.message).toContain(`flight 2 draws 3 risers on its ${run} mm run`);
+      expect(d!.hints![0]).toContain(`Lengthen flight 2 of \`s\` from ${run} mm to at least 440 mm`);
+    }
+    for (const run of [440, 560]) expect(found(drawn(run), TOO_STEEP)).toEqual([]);
+  });
+
+  it("the hint to write a single tread clears it, and is left out where one tread does not fit either", () => {
+    expect(hints(drawn(300), TOO_STEEP)).toContain("write `risers 2` on flight 2 of `s`");
+    expect(found(drawn(300, " risers 2"), TOO_STEEP)).toEqual([]);
+    expect(hints(drawn(150), TOO_STEEP)).not.toContain("risers 2");
+  });
+});
+
+suite("a loft window beside one with its own roof (RM9.503)", () => {
+  const ROOF = "W_OPENING_ABOVE_ROOF";
+  const OWN = "roof polygon (-300,1300) (2000,1300) (2000,2700) (-300,2700) ridge x pitch 5 eaves 2300";
+  const loft = (own: string, below = "roof overhang 400 wall main ridge x pitch 45 eaves 1000"): string =>
+    `plan "p" {
+  units mm
+  level 1 height 2500 {
+    wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=living at (0,0) size 9000x7000
+    ${below}
+  }
+  level 2 height 2500 {
+    wall id=gw exterior thickness 400 { (0,1300) (0,5700) }
+    room id=attic at (0,1300) size 9000x4400 label "Attic"
+    window id=wa at (0,2300) width 600 sill 100 head 1400
+    window id=wb at (0,4700) width 600 sill 100 head 1400
+    ${own}
+  }
+}
+`;
+  const skipped = (src: string): string[] =>
+    lintWithCoverage(ok(src)).coverage!.families.flatMap((f) =>
+      (f.skipped ?? []).filter((x) => x.reason === "no-roof-plane").flatMap((x) => x.rooms ?? []),
+    );
+
+  it("keeps its warning when the other window gets one, as the hint says", () => {
+    expect(found(loft(""), ROOF)).toHaveLength(2);
+    const left = found(loft(OWN), ROOF);
+    expect(left).toHaveLength(1);
+    expect(left[0]!.message).toContain("above the roof of level 1");
+    expect(left[0]!.hints![0]).toContain("on `wb`");
+    expect(skipped(loft(OWN))).toEqual([]);
+  });
+
+  it("is judged by the roof's own outline, not the box round it", () => {
+    const at = (own: string, wb: string) => loft(own).replace("(0,4700) width 600 sill 100 head 1400", wb);
+    // From 300 mm past the roof, and from its very edge.
+    for (const y of [3300, 3000]) {
+      const src = at(OWN, `(0,${y}) width 600 sill 100 head 1900`);
+      expect(found(src, ROOF).flatMap((d) => d.hints!.slice(0, 1).join())[0], String(y)).toContain("on `wb`");
+      expect(skipped(src)).toEqual([]);
+    }
+    // In the notch of an L-shaped one.
+    const notch = `${OWN}\n    roof polygon (2000,1300) (3000,1300) (3000,5700) (-300,5700) (-300,5400) (2000,5400)`;
+    expect(found(at(notch, "(0,4700) width 600 sill 100 head 1400"), ROOF)).toHaveLength(1);
+    // Partly under it, or in the wall of a room under one drawn to the wall's inner face: that roof is read alone.
+    const partly = at(OWN, "(0,2800) width 600 sill 100 head 1900");
+    expect(found(partly, ROOF)).toEqual([]);
+    expect(skipped(partly)).toEqual(["Attic"]);
+    const inner = "roof polygon (200,1300) (2000,1300) (2000,5700) (200,5700) rise left pitch 5 eaves 2300";
+    expect(found(loft(inner), ROOF)).toEqual([]);
+  });
+
+  it("with no roof below there is nothing to compare it with", () => {
+    expect(found(loft(OWN, ""), ROOF)).toEqual([]);
+    expect(skipped(loft(OWN, ""))).toEqual(["Attic"]);
+  });
+});
+
+suite("the floor left at the foot of the only stair (RM9.503)", () => {
+  // A stairwell 2260 x 4000 whose first flight ends at y 3300; the second ends at y 3560.
+  const well = (sofa = ""): string[] => [
+    "wall id=n exterior thickness 200 { (8200,200) (10660,200) (10660,4400) (8200,4400) close }",
+    'room id=k at (8300,300) size 2260x4000 label "Kitchen"',
+    "stair id=s dir up width 1000 { flight at (8300,2000) size 1000x1300 landing at (8300,300) size 2260x1700 flight at (9560,2000) size 1000x1560 }",
+    "door id=front at (8900,200) width 900 wall n on s.landing",
+    sofa,
+  ];
+  const shut = (src: string): number => found(src, "W_ROOM_NO_CLEAR_PATH").length;
+
+  it.each(TURNS)("a slit behind a sofa is no floor that is shut off, %s", (how) => {
+    expect(shut(placed(how, ...well("furniture sofa at (8300,3600) size 2260x600")))).toBe(0);
+    expect(shut(placed(how, ...well("furniture sofa at (8300,3600) size 2260x700")))).toBe(0);
+  });
+
+  it.each(TURNS)("a slit at the foot is no floor to step onto, %s", (how) => {
+    for (const sofa of ["(8300,3400) size 2260x900", "(8300,3450) size 2260x850", "(8300,3350) size 2260x900"])
+      expect(shut(placed(how, ...well(`furniture sofa at ${sofa}`))), sofa).toBe(1);
+  });
+
+  it("the empty well is no finding", () => {
+    expect(shut(one(...well()))).toBe(0);
+  });
+});
+
+suite("a column and the WC (RM9.503)", () => {
+  const SIDE = "W_WC_SIDE_CLEARANCE";
+  const pan = (column: string): string[] => [
+    SHELL,
+    FLOOR,
+    "furniture wc at (2000,100) size 400x700 rotate 0",
+    `column id=c at ${column}`,
+  ];
+
+  it.each(TURNS)("one the pan is drawn into is an overlap, not something beside it, %s", (how) => {
+    const src = placed(how, ...pan("(2300,100) size 300x300"));
+    expect(found(src, "W_FURNITURE_OVERLAP")).toHaveLength(1);
+    expect(found(src, SIDE)).toEqual([]);
+  });
+
+  it("one beside it is still measured", () => {
+    // The centreline is at x 2200 and needs 400 mm: 250 to a column at x 2450.
+    const [d] = found(one(...pan("(2450,100) size 300x300")), SIDE);
+    expect(d!.message).toContain("250 mm from a column beside it");
+  });
+});
+
+suite("the low part of a stair a door meets (RM9.503)", () => {
+  // 5 + 7 treads: 6 risers to the landing, 8 up the second flight, 14 in all, 196.07 mm each. A person's 2000 mm is
+  // 10.2 risers up, 4.2 of the 8 along the second flight, so 1029 mm from x 3000.
+  const side = (x: number): string =>
+    one(
+      HALL,
+      "room id=a at (0,0) size 8000x8000",
+      "stair id=s dir up width 1000 { flight at (2000,4000) size 1000x1400 landing at (2000,3000) size 1000x1000 flight at (3000,3000) size 1960x1000 }",
+      "wall id=q partition thickness 100 { (2000,2850) (8000,2850) }",
+      `door id=e on q at ${x - 2000} width 900 swing out`,
+    );
+
+  it("side entry counts the risers drawn, not the length of the flights", () => {
+    // The doorway spans 450 mm each side of its centre.
+    expect(found(side(4275), "W_STAIR_SIDE_ENTRY")).toHaveLength(1);
+    // By length the reach was 2448 of 3360 mm: 1048 along the second flight, which 4280 and 4295 were inside.
+    for (const x of [4280, 4295, 4300]) expect(found(side(x), "W_STAIR_SIDE_ENTRY"), String(x)).toEqual([]);
+  });
+});
+
+suite("a leaf over a turning stair (RM9.503)", () => {
+  // 6 + 7 risers up 3000 mm: a 2100 mm door head is 9.1 risers up, 3.1 of the 7 along the last flight, so it stands in
+  // the way to x 1897. By the flights' length it was x 1940.
+  const swung = (width: number): string =>
+    `plan "Notch" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (5000,0) (5000,3000) (0,3000) close }
+  wall id=mid partition thickness 100 { (3000,0) (3000,3000) }
+  room id=hall at (0,0) size 3000x3000 label "Hall" uses hall
+  room id=store at (3000,0) size 2000x3000 label "Store" uses storage
+  door id=ds at (3000,700) width ${width} wall mid swing into hall
+  stair id=s dir up width 900 {
+    flight at (100,1100) size 900x1400
+    landing at (100,100) size 1000x1000
+    flight at (1100,100) size 1800x900
+  }
+}
+`;
+
+  it("counts the risers drawn, not the length of the flights", () => {
+    // The leaf reaches x 3000 - width.
+    for (const width of [1060, 1080, 1100])
+      expect(found(swung(width), "W_SWING_OVER_STAIR"), String(width)).toEqual([]);
+    for (const width of [1110, 1120]) expect(found(swung(width), "W_SWING_OVER_STAIR"), String(width)).toHaveLength(1);
+  });
+});
+
+suite("hints that move a piece (RM9.503)", () => {
+  it("off a column, though it stands on a rug", () => {
+    const desk = "furniture desk at (2000,1500) size 1000x600";
+    const column = "column id=c at (2900,1500) size 200x200";
+    const src = one(SHELL, FLOOR, "furniture rug at (1000,1000) size 3000x2000", desk, column);
+    expect(hints(src, "W_FURNITURE_OVERLAP")).toContain('Move it 100 mm left off column "c"');
+    expect(found(src.replace("desk at (2000", "desk at (1900"), "W_FURNITURE_OVERLAP")).toEqual([]);
+    // Another piece there is still in the way.
+    const table = src.replace(
+      "furniture rug at (1000,1000) size 3000x2000",
+      "furniture table at (1000,1500) size 1000x600",
+    );
+    expect(hints(table, "W_FURNITURE_OVERLAP")).not.toContain("100 mm left");
+  });
+
+  // The desk is drawn 300 mm into a wall at x 3000. The nearest clear `offset` is 3550, past the wall.
+  const desk = (...more: string[]): string =>
+    one(
+      SHELL,
+      FLOOR,
+      "wall id=p partition thickness 100 { (3000,0) (3000,2000) }",
+      ...more,
+      "furniture desk against wall n segment 0 offset 3200 size 1000x600 in a",
+    );
+  const offset = (...more: string[]): string =>
+    hints(desk(...more), "W_FURNITURE_WALL_COLLISION").match(/`offset \d+` clears it/)?.[0] ?? "";
+
+  it("out of a wall, not over a hole in the floor or onto a stair", () => {
+    expect(offset()).toBe("`offset 3550` clears it");
+    expect(offset("void id=v at (3050,100) size 1500x1500")).toBe("`offset 2450` clears it");
+    expect(offset("elevator id=l at (3050,100) size 1500x1500")).toBe("`offset 2450` clears it");
+    // It climbs toward the wall: the high end is passed under, and the low end is not.
+    expect(offset("stair id=s at (3050,100) size 1000x3000 dir up")).toBe("`offset 3550` clears it");
+  });
+
+  it("a rug is in no piece's way", () => {
+    expect(offset("furniture rug at (3100,100) size 2000x1500")).toBe("`offset 3550` clears it");
+  });
+});
+
+suite("a double door that meets a door and a column (RM9.503)", () => {
+  const SWING = "W_SWING_OBSTRUCTED";
+  const doors = (...columns: string[]): string[] => [
+    SHELL,
+    FLOOR,
+    "wall id=t partition thickness 100 { (0,2000) (6000,2000) }",
+    "door id=d double on t at 2000 width 1800 swing in",
+    "door id=e on t at 700 width 900 hinge left swing in",
+    ...columns,
+  ];
+  const BOTH = ["column id=c at (2600,1500) size 200x200", "column id=c2 at (2600,2300) size 200x200"];
+
+  it.each(TURNS)("names both, %s", (how) => {
+    const all = found(placed(how, ...doors(...BOTH)), SWING);
+    expect(all.filter((d) => d.message.includes("a column is"))).toHaveLength(1);
+    expect(all.filter((d) => !d.message.includes("a column"))).toHaveLength(1);
+  });
+
+  it("and without the column says only the door", () => {
+    expect(found(one(...doors()), SWING).filter((d) => d.message.includes("column"))).toEqual([]);
+  });
+});

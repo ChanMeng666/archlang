@@ -50,6 +50,9 @@ export interface RoomClearance {
  */
 const MIN_CELL_MM = 100;
 const MAX_CELLS_ROOM = 25_000;
+/** The least depth of clear floor (mm) a person can stand on, both ways: a little under the ruleset's body depth
+ *  (330 mm), so a gap that deep is never lost to the grid. A strip behind a sofa is narrower. */
+const STANDING_MM = 250;
 /** Hard ceiling on one room's nx·ny, for the thin-and-huge rooms the area budget does not bound. */
 const MAX_GRID_CELLS_ROOM = 250_000;
 
@@ -110,6 +113,37 @@ function footCells({ at, size, edge }: NonNullable<RDoor["_foot"]>, g: CellGrid,
     if (cells.length > 0) return cells;
   }
   return [];
+}
+
+/**
+ * Which cells of `free` lie in a clear square {@link STANDING_MM} on a side: floor to stand on, not a slit between
+ * a piece and a wall. Three passes over the grid, whatever the square's size.
+ */
+function standingCells(free: Uint8Array, g: CellGrid): Uint8Array {
+  const { nx, ny } = g;
+  const kx = Math.min(nx, Math.ceil(STANDING_MM / g.w));
+  const ky = Math.min(ny, Math.ceil(STANDING_MM / g.h));
+  /** For each corner of the grid, how many marked cells lie above and to the left of it. */
+  const sums = (marked: Uint8Array): Int32Array => {
+    const s = new Int32Array((nx + 1) * (ny + 1));
+    for (let y = 0; y < ny; y++)
+      for (let x = 0; x < nx; x++)
+        s[(y + 1) * (nx + 1) + x + 1] =
+          marked[y * nx + x]! + s[y * (nx + 1) + x + 1]! + s[(y + 1) * (nx + 1) + x]! - s[y * (nx + 1) + x]!;
+    return s;
+  };
+  const inBox = (s: Int32Array, x0: number, y0: number, x1: number, y1: number): number =>
+    s[y1 * (nx + 1) + x1]! - s[y0 * (nx + 1) + x1]! - s[y1 * (nx + 1) + x0]! + s[y0 * (nx + 1) + x0]!;
+  const clear = sums(free);
+  const corner = new Uint8Array(nx * ny); // the square down and to the right of this cell is clear
+  for (let y = 0; y + ky <= ny; y++)
+    for (let x = 0; x + kx <= nx; x++) if (inBox(clear, x, y, x + kx, y + ky) === kx * ky) corner[y * nx + x] = 1;
+  const corners = sums(corner);
+  const out = new Uint8Array(nx * ny);
+  for (let y = 0; y < ny; y++)
+    for (let x = 0; x < nx; x++)
+      if (inBox(corners, Math.max(0, x - kx + 1), Math.max(0, y - ky + 1), x + 1, y + 1) > 0) out[y * nx + x] = 1;
+  return out;
 }
 
 /** The stairs a walk goes round ({@link computeRoomClearances}), and the allowance their cells are taken from
@@ -238,7 +272,7 @@ export function computeRoomClearances(
     if (onPerim.length === 0 && feet.length === 0)
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
     /** The clear floor of a mask, and how much of it the entrances reach. */
-    const flood = (free: Uint8Array): { reached: number; totalFree: number } => {
+    const flood = (free: Uint8Array): { reached: number; totalFree: number; seen: Uint8Array } => {
       let totalFree = 0;
       for (let k = 0; k < free.length; k++) if (free[k]) totalFree++;
 
@@ -308,7 +342,7 @@ export function computeRoomClearances(
           }
         }
       }
-      return { reached, totalFree };
+      return { reached, totalFree, seen };
     };
     /** Take the stair a room is entered by off a mask; false when its cells could not be read. */
     const blockStairs = (free: Uint8Array): boolean => {
@@ -318,7 +352,7 @@ export function computeRoomClearances(
         return n + Math.max(0, ix1 - ix0 + 1) * Math.max(0, iy1 - iy0 + 1);
       }, 0);
       // With the flood that follows, which visits every cell of the grid a few times.
-      if (!stairs!.take(Math.ceil((stairs!.verticals.length + cells + 8 * nx * ny) / RING_READS_PER_STEP))) {
+      if (!stairs!.take(Math.ceil((stairs!.verticals.length + cells + 16 * nx * ny) / RING_READS_PER_STEP))) {
         stairs!.short();
         return false;
       }
@@ -334,10 +368,15 @@ export function computeRoomClearances(
     if (bare && blockStairs(bare) && area1 * flood(bare).reached >= stairs!.minAreaM2 && blockStairs(free)) {
       const round = flood(free);
       // The total stays the one with the floor under the stair, or a piece that covers the floor at the foot
-      // would leave too little to call the room shut. Only where a person can step off, and gets to all that is
-      // left, is nothing shut off: the room is just full.
-      const full = area1 * read.reached >= stairs!.minAreaM2 && round.reached > 0 && round.reached === round.totalFree;
-      read = { reached: round.reached, totalFree: full ? round.totalFree : read.totalFree };
+      // would leave too little to call the room shut. Only where a person can step off, and gets to all the floor
+      // left to stand on, is nothing shut off: the room is just full. A slit at the foot is no floor to step onto,
+      // and one behind a sofa is none that is shut off (RM9.503).
+      const stand = standingCells(free, grid);
+      const full =
+        area1 * read.reached >= stairs!.minAreaM2 &&
+        stand.some((s, k) => s === 1 && round.seen[k] === 1) &&
+        !stand.some((s, k) => s === 1 && round.seen[k] === 0);
+      read = { ...round, totalFree: full ? round.totalFree : read.totalFree };
     }
     const { reached, totalFree } = read;
 
