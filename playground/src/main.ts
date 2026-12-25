@@ -974,6 +974,9 @@ function gutterReady(source: string, diags: readonly Diagnostic[]) {
   }
 }
 
+/** The storey the 3D inspector's "Plan" picked is still to land: its sheet is fitted when it does. */
+let fitOnLanding: number | undefined;
+
 /** The plan on `paper` last opened, whose drawing's box the worker is measuring (card SR4c). */
 let framing: { seq: number; source: string } | undefined;
 
@@ -1236,7 +1239,14 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
   // Another storey of the plan on screen (the built-in drawing's first render among them) is laid
   // under the view, so a stair and the walls around it stay where they were (card RM9.214).
-  previewCtl.show(displaySvg, refit, fade, !refit && levelWas !== activeLevel);
+  // Only over a drawing this visit has shown: the built-in one a link or a draft hid was never on screen.
+  const storey = !refit && levelWas !== activeLevel && (shownOnStage !== undefined || adoptedBuiltIn);
+  previewCtl.show(displaySvg, refit, fade, storey);
+  // The 3D inspector's "Plan" asked for this storey fitted (`plan`): the sheet now on the stage.
+  if (fitOnLanding === activeLevel) {
+    previewCtl.fit();
+    fitOnLanding = undefined;
+  }
   if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
@@ -1358,10 +1368,12 @@ document.getElementById("tab-preview3d")?.addEventListener("click", () => {
           if (editor?.getDoc() === text) editor.selectRange(a, b);
         },
         plan(level) {
+          // Another storey lands later, laid under the view (RM9.214): fitted then, not the one it replaces.
+          fitOnLanding = lastPages && level !== activeLevel ? level : undefined;
           selectStorey(level, true);
           if (isNarrow() && editing) mobileViews.show("plan");
           else openTab("preview");
-          previewCtl.fit();
+          if (fitOnLanding === undefined) previewCtl.fit();
         },
       }),
     () => {

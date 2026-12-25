@@ -109,15 +109,14 @@ export interface PageMap {
 
 /**
  * The view of the new page that keeps every plan point where `view` drew it on the old one, at the
- * size it had there. `null` when that needs a scale outside the zoom range: the caller then fits.
+ * size it had there. The scale is not clamped: `swapContent` fits instead when it is out of range.
  */
-export function alignedTransform(view: ViewTransform, map: PageMap): ViewTransform | null {
-  const scale = view.scale * map.ratio;
-  if (!(scale >= MIN_SCALE && scale <= MAX_SCALE)) return null;
-  const tx = view.tx + view.scale * map.dx;
-  const ty = view.ty + view.scale * map.dy;
-  return Number.isFinite(tx) && Number.isFinite(ty) ? { scale, tx, ty } : null;
-}
+export const alignedTransform = <V extends ViewTransform>(view: V, map: PageMap): V => ({
+  ...view,
+  scale: view.scale * map.ratio,
+  tx: view.tx + view.scale * map.dx,
+  ty: view.ty + view.scale * map.dy,
+});
 
 /** The pan/zoom controller returned by {@link createPanZoom}. */
 export interface PanZoom {
@@ -131,13 +130,19 @@ export interface PanZoom {
    */
   setContent(w: number, h: number, refit: boolean, frame?: ContentRect | null): void;
   /**
-   * Another page of the same document took the content's place (a storey, card RM9.214). With a
+   * Another page of the same document took the content's place (a storey, card RM9.214), its size
+   * already set (`setContent` without `refit`). With a
    * `map` the view keeps every plan point where it was on screen, at the scale it had, and so do the
    * frame and the view a reveal left; a view that is still the page's own stays the page's own.
    * Without one (the pages cannot be laid over each other), or when the scale that needs is out of
-   * the zoom range, the new page is fitted to its first view, as a new plan is.
+   * the zoom range, the whole new page is fitted: it has no frame of its own to open on (the worker
+   * measures one only when a plan is opened), so not the first view a new plan gets.
+   *
+   * After FIT there is no frame to carry: the view is the whole of the page FIT was pressed on, and
+   * it stays put through the swap, but the next automatic fit (a resize) fits the whole of the page
+   * on the stage by then, whose corner is elsewhere. The drawing moves at that resize, not before.
    */
-  swapContent(w: number, h: number, map: PageMap | null): void;
+  swapContent(map: PageMap | null): void;
   /**
    * The part to frame first arrived after the content did (the worker's drawing box, card SR4c):
    * glide to it, unless the visitor has panned or zoomed, or pressed FIT, since the content landed.
@@ -438,25 +443,17 @@ export function createPanZoom(viewport: HTMLElement, stage: HTMLElement): PanZoo
     } else apply();
   };
 
-  const swapContent = (w: number, h: number, map: PageMap | null) => {
+  const swapContent = (map: PageMap | null) => {
     // A glide ends where it was going: the view the new page is laid under is that one.
     if (gliding) landed();
     const next = map && alignedTransform({ scale, tx, ty }, map);
-    if (!map || !next) return setContent(w, h, true);
-    contentW = w || 1;
-    contentH = h || 1;
+    if (!next || next.scale !== clampScale(next.scale)) return setContent(contentW, contentH, true);
     ({ scale, tx, ty } = next);
-    if (before) {
-      const back = alignedTransform(before, map);
-      before = back && { ...back, userAdjusted: before.userAdjusted };
+    if (before) before = alignedTransform(before, map);
+    if (frame) {
+      const k = 1 / map.ratio;
+      frame = { x: (frame.x - map.dx) * k, y: (frame.y - map.dy) * k, w: frame.w * k, h: frame.h * k };
     }
-    if (frame)
-      frame = {
-        x: (frame.x - map.dx) / map.ratio,
-        y: (frame.y - map.dy) / map.ratio,
-        w: frame.w / map.ratio,
-        h: frame.h / map.ratio,
-      };
     held = null; // what it held in view was a part of the old page
     apply();
   };

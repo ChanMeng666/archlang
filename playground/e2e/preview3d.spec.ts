@@ -2462,6 +2462,43 @@ test.describe("3D inspection", () => {
     await expect(page.locator(".cut-handle")).toBeHidden();
     await expect(page.locator(".walk-toggle")).toBeVisible();
   });
+  // Card RM9.214: "Plan" on a part of another storey fits that storey's sheet, once it has landed. Fitted at
+  // once, it was the sheet being replaced that was fitted, and the new one was then laid under that view:
+  // riverside-house's first floor came up about 2.5 % of its height off the top of the stage.
+  test("Plan on a part of another storey shows that storey's whole sheet, centred", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all");
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByRole("button", { name: "Select", exact: true }).click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    // From above, the first floor's landing (plan point 5000, 2000) is what the pointer meets.
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([5000, 3000, 2000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("code").first()).toHaveText(/^L2 \/ /);
+    await dock.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+    const sheet = page.locator(".pz-stage svg");
+    await expect(sheet).toHaveAttribute("viewBox", "-7762.5 -12850 29700 42000");
+    /** The sheet's margins inside the stage, px: top, bottom, left, right. */
+    const margins = () =>
+      sheet.evaluate((el) => {
+        const s = el.getBoundingClientRect();
+        const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+        return [s.top - v.top, v.bottom - s.bottom, s.left - v.left, v.right - s.right];
+      });
+    await expect.poll(async () => Math.min(...(await margins()))).toBeGreaterThan(0);
+    const [top, bottom, left, right] = (await margins()) as [number, number, number, number];
+    expect(Math.abs(top - bottom), "centred top to bottom").toBeLessThan(1);
+    expect(Math.abs(left - right), "centred left to right").toBeLessThan(1);
+  });
   test("places mixed-height warnings in the scene", async ({ page }) => {
     await page.goto(`/${await shareHash(JOINT_PLAN)}&3d`);
     await waitFor3d(page);
