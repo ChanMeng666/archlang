@@ -293,6 +293,13 @@ export const STILL_OPEN: readonly RingRow[] = [
           air: `${DECK}\n    outdoor deck at (4500,4450) size 1000x300`,
         },
       ],
+      [
+        "with a wall along the eaves in front of the terrace, and none between the terrace and the room",
+        {
+          corner: `${run("(3000,1552) (9000,1552)", 200)}\n    ${run("(4500,3000) (9000,3000)", 200)}`,
+          east: gable(9000, 1552, 5448),
+        },
+      ],
       ["with a second gap that runs to the eaves", { far: gable(4500, 4000, 4400, 200) }],
       ["with the wall past the gap thicker, its drawn end over the room's edge", { far: gable(4500, 5300, 5448, 400) }],
       [

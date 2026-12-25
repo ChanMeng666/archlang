@@ -39,6 +39,7 @@ import { isOpenAir, outdoorsOf } from "../analyze.js";
 import { carriedOver, type CarriedRoof, type FloorLine, type PlanBox, roofedOver } from "../analyze/carried-roof.js";
 import { charge } from "../analyze/charged-slabs.js";
 import { type OpenShells, type OpenShellsRefused, roomsOutside, type ShellEnd } from "../analyze/open-shell.js";
+import type { FaceRoom } from "../analyze/wall-faces.js";
 import type { Point } from "../ast.js";
 import { outdoorRing } from "../elements/outdoor.js";
 import { chargeSteps } from "../expr.js";
@@ -242,14 +243,15 @@ function facingEnd(e: ShellEnd, axis: "x" | "y", ends: readonly ShellEnd[]): She
  *  of two rectangles, with no open-air ground on the wall's line or within {@link MEETS_ROOF_MM}
  *  of its faces: the gap could lead onto it. Ground on that line past the gap is no way out of it where one
  *  room on each side covers the whole gap, from the end to the one it faces, and both walls' caps, and where every
- *  piece of that ground breaks a roof line (`cutting`), so that the walls round it are asked for: `"past-ground"`,
- *  which {@link insideEnds} takes only for a whole line. A gap with no end to face runs on to the eaves: `false`.
+ *  piece of that ground breaks a roof line (`cutting`): `"past-ground"`, that ground onto `beside`. It is taken only
+ *  for a whole line ({@link insideEnds}), and only where the ring leaves the ground outside ({@link ringByRoof}). A gap with no end to face runs on to the eaves: `false`.
  *  This supplies no wall and closes no room. */
 function betweenRooms(
   e: ShellEnd,
   { ends, rooms }: Pick<OpenShells, "ends" | "rooms">,
   air: readonly Point[][],
   cutting: ReadonlySet<readonly Point[]>,
+  beside: Set<readonly Point[]>,
 ): boolean | "past-ground" {
   const { at, wall } = e;
   if (wall.points.length !== 2 || wall.arcs?.[0]) return false;
@@ -293,11 +295,13 @@ function betweenRooms(
   const cap = Math.max(h, facing.wall.thickness / 2);
   const [from, to] = [Math.min(at[o], facing.at[o]) - cap, Math.max(at[o], facing.at[o]) + cap];
   // All the ground again: beside a thicker wall the strip is wider than this end's own.
-  return covered(from, to, cap) && over(air, from, to, cap).length === 0 ? "past-ground" : false;
+  if (!covered(from, to, cap) || over(air, from, to, cap).length > 0) return false;
+  for (const ring of onLine) beside.add(ring);
+  return "past-ground";
 }
 
 /** The ends that face another inside the house ({@link betweenRooms}), onto `interior`. With ground on the wall's
- *  line, only where each other free end on it meets a roof or is inside too: a gap further along may lead onto
+ *  line they are returned instead, that ground with them, and only where each other free end on it meets a roof or is inside too: a gap further along may lead onto
  *  that ground, or run out to the eaves. */
 function insideEnds(
   open: OpenShells,
@@ -305,22 +309,31 @@ function insideEnds(
   cutting: ReadonlySet<readonly Point[]>,
   ends: ReadonlyMap<string, EndAtRoof>,
   interior: Set<string>,
-): void {
+): { past: string[]; beside: ReadonlySet<readonly Point[]> } {
   charge(open.ends.length);
+  const beside = new Set<readonly Point[]>();
   const past: ShellEnd[] = [];
   const out: ShellEnd[] = [];
   for (const e of open.ends) {
     if (ends.get(endKey(e))?.reaches) continue;
-    const inside = betweenRooms(e, open, air, cutting);
+    const inside = betweenRooms(e, open, air, cutting, beside);
     if (inside === true) interior.add(endKey(e));
     else (inside ? past : out).push(e);
   }
   charge(2 * past.length + 2 * out.length);
   const [xs, ys] = [new Set(out.map((e) => e.at.x)), new Set(out.map((e) => e.at.y))];
-  for (const e of past) {
-    const [a, b] = e.wall.points;
-    if (!(a!.x === b!.x ? xs.has(e.at.x) : ys.has(e.at.y))) interior.add(endKey(e));
-  }
+  const whole = past.filter(({ wall: { points }, at }) =>
+    points[0]!.x === points[1]!.x ? !xs.has(at.x) : !ys.has(at.y),
+  );
+  return { past: whole.map(endKey), beside };
+}
+
+/** A ring of ground as {@link roomsOutside} takes a room. */
+function groundRoom(ring: readonly Point[]): FaceRoom {
+  charge(2 * ring.length);
+  const lo = ring.reduce((m, p) => ({ x: Math.min(m.x, p.x), y: Math.min(m.y, p.y) }));
+  const hi = ring.reduce((m, p) => ({ x: Math.max(m.x, p.x), y: Math.max(m.y, p.y) }));
+  return { id: "ground", at: lo, size: { w: hi.x - lo.x, h: hi.y - lo.y }, poly: [...ring] };
 }
 
 /** Steps 1 and 2: the ends against the lines, onto `ends`; the pieces of wall the roofs stand for; the open-air
@@ -403,11 +416,17 @@ export function ringByRoof(
     const air = [...ground.map(outdoorRing), ...sky.map((r) => roomRing(r))];
     const cutting = new Set<readonly Point[]>();
     const pieces = piecesOfRoof(open, roofs, air, ends, cutting);
-    if (pieces.length && open.rooms.length > 1) insideEnds(open, air, cutting, ends, interior);
-    return pieces;
+    const inside = pieces.length && open.rooms.length > 1 ? insideEnds(open, air, cutting, ends, interior) : undefined;
+    const past = inside?.past ?? [];
+    return { pieces, past, ground: past.length > 0 ? [...inside!.beside].map(groundRoom) : [] };
   });
   if (run.stop) return run.stop;
-  if (run.value.length === 0) return { ends, interior, closed: false, left: open.rooms };
-  const left = roomsOutside([...ctx.ir.walls, ...run.value], ctx.rooms);
-  return "refused" in left ? left : { ends, interior, closed: left.length === 0, left };
+  const { pieces, past, ground } = run.value;
+  if (pieces.length === 0) return { ends, interior, closed: false, left: open.rooms };
+  const left = roomsOutside([...ctx.ir.walls, ...pieces], ctx.rooms, ground);
+  if ("refused" in left) return left;
+  // Ground the ring closes round, as behind a wall written along the eaves, has no wall asked for between it and
+  // the rooms: a room may stand open to it.
+  if (!left.groundInside) for (const key of past) interior.add(key);
+  return { ends, interior, closed: left.rooms.length === 0, left: left.rooms };
 }
