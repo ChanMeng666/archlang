@@ -275,11 +275,13 @@ it("measures where the wall stands, however the number is written", () => {
 }, 60_000);
 
 it("says so when the rooms share no upright wall line", () => {
-  // One room above the other: the wall between them lies flat. Both clear spans are read as before.
+  // One room above the other: the wall between them lies flat. The windows are on walls that stay. Both clear spans are read as before.
   const flat = original.source
     .replace("size wall_x x 5000", "size 5000 x wall_x")
     .replace("at (wall_x,0) size (8000 - wall_x) x 5000", "at (0,wall_x) size 5000 x (8000 - wall_x)")
-    .replace("living.bottom", "living.top");
+    .replace("living.bottom", "living.top")
+    .replace("living.left", "living.top")
+    .replace("study.right", "study.bottom");
   const job = { original: { source: flat }, parent: { source: candidate(flat, 3950).source as string }, tool };
   expect(JSON.parse(pack(job)).reading).toEqual({ living: 3800, study: 3900 });
   expect(receive(pack(job), order(job), host)).toMatchObject({
