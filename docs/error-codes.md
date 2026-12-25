@@ -1594,6 +1594,12 @@ place outer() as o at (0,0)   # compile -f json: error, instance "o.i" (nested)
 { "openings": [ { "kind": "portal", "width": 900 } ] }   # error at /openings/0/kind: unknown kind "portal"
 ```
 
+**Fixed.**
+
+```arch static
+{ "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900 } ] }
+```
+
 ## E_JSON_MIRROR
 
 *error* — Plan JSON door, dimension or flattened instance's piece is `mirror: true`, which `.arch` source cannot state.
@@ -1606,6 +1612,12 @@ place outer() as o at (0,0)   # compile -f json: error, instance "o.i" (nested)
 { "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900, "mirror": true } ] }   # error at /openings/0/mirror
 ```
 
+**Fixed.**
+
+```arch static
+{ "openings": [ { "kind": "door", "x": 0, "y": 0, "width": 900 } ] }
+```
+
 ## E_JSON_SCHEMA
 
 *error* — Plan JSON does not match the schema.
@@ -1616,6 +1628,12 @@ place outer() as o at (0,0)   # compile -f json: error, instance "o.i" (nested)
 
 ```arch static
 { "rooms": [ { "x": 0, "y": 0, "width": "big", "height": 3000 } ] }   # error at /rooms/0/width: expected a number
+```
+
+**Fixed.**
+
+```arch static
+{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000 } ] }
 ```
 
 ## E_KEEP_LIMIT
@@ -4985,6 +5003,12 @@ section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its ow
 
 ```arch static
 { "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "name": "Kitchen" } ] }   # warning at /rooms/0/name: did you mean `label`?
+```
+
+**Fixed.**
+
+```arch static
+{ "rooms": [ { "x": 0, "y": 0, "width": 4000, "height": 3000, "label": "Kitchen" } ] }
 ```
 
 ## W_KEEP_VIOLATED

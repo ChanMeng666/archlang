@@ -1852,10 +1852,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Change one room's width, checked",
       annotations: { ...TOOL_ANNOTATIONS, title: "Change one room's width, checked" },
       description:
-        "Change one room's width by replacing one number in `source`; only a rectangle with its own `at` and `size` can be edited. A broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
+        "Change one room's width by replacing one number in `source`: only a rectangle with its own `at` and `size`; a broken `keep` won't stop it: read `impact.keeps`. Widths are whole mm between wall centrelines, so a clear width is smaller by half of each side wall. If the width is a name, pass it as `via`: its `let` changes, and all that reads it can move. An edit that changes a `lock` id, or cannot check it, is refused; a room's lock covers its outline, not what is in it. " +
         "Use it for one settled width; `impact` previews other edits, `validate` gates the result. " +
         'Example: { "source": "plan \\"A\\" {\\n  room id=a at (0,0) size 3000x3000\\n}", "expected_hash": "3cbd65c3be833794eb7e9f4ead89a23dc9d0aec8893cb512f84bb83b6d6496d9", "room": "a", "set": "size.w=3200", "old": "3000" }. ' +
-        "Returns { ok, source, output_hash, impact, locks, … }; nothing is written: save `source`. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.",
+        "Returns { ok, source, output_hash, impact, locks, … }; nothing is written, so save `source` yourself. A refusal is `ok:false` with `error_kind` and a `reason`, no new text: on `changed-draft` read the plan again, on `parameter` pass the name it gives as `via`, and never drop a lock without asking. A plan with `import` or `level` is refused. The same call returns the same result.",
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         expected_hash: z

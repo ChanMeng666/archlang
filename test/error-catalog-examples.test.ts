@@ -183,16 +183,16 @@ const WORLD = makeVirtualWorld({
     'plan "Wing" {\n  units mm\n  section A (500,-900)->(500,1900) look east\n  room id=r at (0,0) size 1000x1000\n}\n',
 });
 
+/** The JSON document of a snippet that is one: all of it before its trailing comment. */
+const jsonOf = (snippet: string): unknown => JSON.parse(snippet.split("   # ")[0]!);
+
 /** Every code an example raises through both channels a `.arch` source has, through `lint()`
  *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
  *  `compile()` with the opt-in headroom overlay when its comment asks for it
  *  (`# compile --overlay headroom: …`, RM-D242: a warning only that option raises). An example that is
  *  a JSON document, up to its trailing comment, is what `planFromJson()` reads (RM9.548). */
 function codesRaisedBy(example: string): string[] {
-  if (example.startsWith("{")) {
-    const json: unknown = JSON.parse(example.slice(0, example.indexOf("   # ")));
-    return planFromJson(json).diagnostics.map((d) => d.code ?? "<uncoded>");
-  }
+  if (example.startsWith("{")) return planFromJson(jsonOf(example)).diagnostics.map((d) => d.code ?? "<uncoded>");
   const src = /^\s*plan\b/.test(example) ? example : wrap(example);
   const profile = /# lint --profile ([a-z-]+)/.exec(example)?.[1];
   const headroom = /# compile --overlay headroom\b/.test(example);
@@ -371,6 +371,12 @@ const maxChangedLines = (exampleStatements: number): number => Math.max(4, examp
 
 /** The error-severity diagnostics `compile()` returns for a snippet wrapped as {@link codesRaisedBy} wraps it. */
 function errorsRaisedBy(snippet: string): string[] {
+  if (snippet.startsWith("{")) {
+    const { source, diagnostics } = planFromJson(jsonOf(snippet));
+    return [...diagnostics, ...(source === undefined ? [] : compile(source, { noCache: true }).diagnostics)]
+      .filter((d) => d.severity === "error")
+      .map((d) => `${d.code ?? "<uncoded>"}: ${d.message}`);
+  }
   const src = /^\s*plan\b/.test(snippet) ? snippet : wrap(snippet);
   return compile(src, { noCache: true, world: WORLD })
     .diagnostics.filter((d) => d.severity === "error")

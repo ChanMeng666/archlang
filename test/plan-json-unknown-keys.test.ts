@@ -43,7 +43,7 @@ describe("a key Plan JSON does not have", () => {
     [doc({}, { lable: "Kitchen" }), "/rooms/0/lable: unknown key, ignored; did you mean `label`?"],
     [doc({}, { use: "kitchen" }), "/rooms/0/use: unknown key, ignored; did you mean `uses`?"],
     [doc({}, { size: "4000x3000" }), "/rooms/0/size: unknown key, ignored; did you mean `width` and `height`?"],
-    [doc({ north: { deg: 10, dgree: 1 } }), "/north/dgree: unknown key, ignored; did you mean `deg`?"],
+    [doc({ north: { deg: 10, Deg: 1 } }), "/north/Deg: unknown key, ignored; did you mean `deg`?"],
     // Nothing near, and a key that is only ever output is not offered (`areas` is one letter from `area`).
     [doc({ stairs: [] }), "/stairs: unknown key, ignored"],
     [doc({}, { areas: 12 }), "/rooms/0/areas: unknown key, ignored"],
