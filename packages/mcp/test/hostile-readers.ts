@@ -7,13 +7,12 @@
  * becomes one reader per value. A new parameter with no value in {@link VALUES} fails the suite,
  * and so does a free-text one that copies itself onto every element.
  */
-import { createHash } from "node:crypto";
+import { sha256 } from "../../../test/helpers/digest.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { resolvePlan } from "../../../src/index.js";
 import type { Reader } from "../../../test/helpers/hostile-laws.js";
 import { connect } from "./helpers.js";
 
-const sha256 = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
 const firstRoom = (source: string): string => {
   const r = resolvePlan(source);
   return (r.levels[0]?.ir ?? r.ir)?.elements.find((e) => e.kind === "room")?.id ?? "a";

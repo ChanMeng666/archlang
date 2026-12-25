@@ -940,7 +940,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/floor-boards-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
-- `test/tables/hostile-cli.ts` — imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/hostile-laws.ts`.
+- `test/tables/hostile-cli.ts` — imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`, `test/helpers/hostile-laws.ts`.
 - `test/tables/hostile-id-rules.ts` — imports `test/helpers/hostile-laws.ts`.
 - `test/tables/hostile-inputs.ts` — imports `src/index.ts`.
 - `test/tables/hostile-known.ts` — imports `test/helpers/hostile-laws.ts`, `test/tables/hostile-inputs.ts`.

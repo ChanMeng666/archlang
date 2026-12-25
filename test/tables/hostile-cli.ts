@@ -10,7 +10,7 @@
  * with its reason. A new flag with an argument this file has no value for fails the suite.
  */
 
-import { createHash } from "node:crypto";
+import { sha256 } from "../helpers/digest.js";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +24,6 @@ interface Ctx {
   readonly dir: string;
 }
 
-const sha256 = (s: string): string => createHash("sha256").update(s, "utf8").digest("hex");
 const firstRoom = (c: Ctx): string => {
   const r = resolvePlan(c.source);
   const ir = r.levels[0]?.ir ?? r.ir;
