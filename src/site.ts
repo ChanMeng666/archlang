@@ -27,7 +27,7 @@
  * `windowFacingPage` probes the window's own wall.
  */
 
-import type { CompassWord, Hemisphere, SiteNode, SiteNodeWithoutStreet } from "./ast.js";
+import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointInRoomBox } from "./analyze.js";
@@ -130,25 +130,11 @@ export interface SiteLotFacts {
   lot_bbox: { x: number; y: number; w: number; h: number };
 }
 
-/**
- * The equator side a `site` block gives the orientation rules, read inside the compiler only:
- * from its `street` block's `hemisphere` (defaulted to `north`), or from a `hemisphere` written
- * without a `street` (RM-D144). `undefined` for a block with neither, which has no orientation,
- * so {@link equatorSide} never meets an unset hemisphere (it reads anything but `north` as the
- * southern hemisphere).
- */
-export function siteOrientation(
-  site: SiteNode | SiteNodeWithoutStreet | undefined,
-): { equator_side: CompassLetter; hemisphere: Hemisphere } | undefined {
-  const hemisphere = site?.hemisphere;
-  if (hemisphere === undefined) return undefined;
-  return { equator_side: equatorSide(hemisphere), hemisphere };
-}
-
 /** The derived names an intent may assert INSTEAD of a bare letter, in schema order.
  *  Every one of them resolves through {@link SiteFacts}, so this list is exactly the
  *  {@link SiteFacts} keys that hold a letter. */
 export const SYMBOLIC_FACINGS = ["street", "back", "equator_side", "sunrise_side", "sunset_side"] as const;
+
 export type SymbolicFacing = (typeof SYMBOLIC_FACINGS)[number];
 
 /** Resolve a symbolic facing to the letter this plan's site gives it. */

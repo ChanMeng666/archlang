@@ -507,37 +507,3 @@ export function matchesLivingDining(text: string): boolean {
   const { uses } = classifyLabelUses(text);
   return uses.includes("living") || uses.includes("dining");
 }
-
-/**
- * Words that read a room's label as part of a building people do not live in (plan-soundness
- * PS2.18). Read by `dwellingReading` (`src/analyze/dwelling.ts`) alone, never by
- * {@link classifyLabelUses}: they give no {@link UseKind}, so no room's `uses` and nothing
- * `describe()` reports changes.
- *
- *  - `canonical` words read non-residential on any plan: a café, restaurant, shop floor
- *    (`retail`), clinic, school or staff room is not a home's room.
- *  - `aliases` are ambiguous and read non-residential only on a plan with no bedroom and no
- *    living room (and never on a room that itself reads as one: "Reception room" is a living room
- *    through the fallback vocabulary), since an "Entrance Lobby" is a flat's
- *    hall, a "Waiting area" a landing, a "Shop" a workshop and a "Meeting nook" a corner of a
- *    living room.
- *
- * Measured against every room label in the corpus (examples/, test/, eval/, docs/ and the doc
- * fences) before it shipped: no plan with a bedroom or living room is read by an ambiguous word
- * alone. A café or shop with a flat above still reads as non-residential throughout (a known
- * limit until PS2.14 declares dwellings); `residential-basic` judges such a plan as a dwelling.
- */
-export const NON_RESIDENTIAL_VOCABULARY: VocabEntry = Object.freeze({
-  canonical: Object.freeze([
-    "cafe",
-    "café",
-    "restaurant",
-    "retail",
-    "clinic",
-    "consulting",
-    "servery",
-    "staff room",
-    "classroom",
-  ]),
-  aliases: Object.freeze(["lobby", "reception", "waiting", "shop", "meeting"]),
-});

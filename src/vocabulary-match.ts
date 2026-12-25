@@ -2,31 +2,7 @@
  * Room names against the vocabulary, for `lint()` and `describe()`.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
-import {
-  tokensOf,
-  synTokens,
-  tokensMatch,
-  prepareEntry,
-  matchPrepared,
-  NON_RESIDENTIAL_VOCABULARY,
-} from "./vocabulary.js";
-import type { VocabEntry, VocabMatch } from "./vocabulary.js";
-
-/** Whole-word (token-bounded) subsequence match: every synonym token appears, in
- *  order, as a whole label token — so "hall" matches "Entrance Hall" but NOT
- *  "Hallmark", and "Bedroom 2" still matches "bedroom". */
-export function synonymMatchesLabel(syn: string, label: string): boolean {
-  return tokensMatch(synTokens(syn), tokensOf(label));
-}
-
-/**
- * Match a label against one {@link VocabEntry}. Canonical words are tried first, so a
- * label carrying both a direct and an indirect term reports `canonical: true` (no
- * alias advisory). Returns `null` when no word matches.
- */
-export function matchVocabulary(label: string, vocab: VocabEntry): VocabMatch | null {
-  return matchPrepared(tokensOf(label), prepareEntry(vocab));
-}
+import { tokensOf, prepareEntry, matchPrepared } from "./vocabulary.js";
 
 /**
  * Words that name a place outdoors with no enclosure of its own, so a wall round it has no gap to
@@ -74,14 +50,4 @@ export function namesOpenAir(text: string, context?: "headroom"): boolean {
   const last = head[head.length - 1];
   if (context === "headroom" && last === "garden" && head[head.length - 2] === "winter") return false;
   return last !== undefined && matchPrepared([last], PREPARED_OPEN_AIR) !== null;
-}
-
-/** {@link NON_RESIDENTIAL_VOCABULARY}, prepared once when this module loads. */
-const PREPARED_NON_RESIDENTIAL = prepareEntry(NON_RESIDENTIAL_VOCABULARY);
-
-/** The first {@link NON_RESIDENTIAL_VOCABULARY} word a label's text reads, token-bounded as
- *  every vocabulary word is, with whether it is one of the ambiguous ones; or `null`. */
-export function nonResidentialWord(text: string): { word: string; ambiguous: boolean } | null {
-  const m = matchPrepared(tokensOf(text), PREPARED_NON_RESIDENTIAL);
-  return m ? { word: m.word, ambiguous: !m.canonical } : null;
 }

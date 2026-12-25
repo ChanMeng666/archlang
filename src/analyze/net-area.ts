@@ -266,7 +266,7 @@ export function arcCurve(arc: Arc): Curve {
  * ------------------------------------------------------------------------- */
 
 /** Positional tolerance for "on the curve" (mm): far below a fmt2 hundredth, far above float noise. */
-const ON_MM = 1e-6;
+export const ON_MM = 1e-6;
 /** Parameter tolerance at a curve's own ends. */
 const T_EPS = 1e-12;
 
@@ -353,15 +353,6 @@ export function curveCrossings(ci: Curve, cj: Curve, ti: Split[], tj: Split[], c
     addT(tl, s, p);
     addT(ta, u, p);
   }
-}
-
-/** Split one wall centreline only where it intersects the finite shell edges. */
-export function shellCrossings(run: Curve, outline: readonly Curve[]): number[] {
-  const hits: Split[] = [];
-  for (const edge of outline) {
-    if (boxesMeet(run.box, edge.box, ON_MM)) curveCrossings(run, edge, hits, []);
-  }
-  return [0, ...hits.map((s) => s.t).sort((a, b) => a - b), 1];
 }
 
 /** Two curves on one line or one circle: each is split where the other ends. */

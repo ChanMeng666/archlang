@@ -10,7 +10,8 @@
  */
 
 import type { UseKind } from "../ast.js";
-import { type Diagnostic, diag } from "../diagnostics.js";
+import { type Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
 import { closest } from "../expr.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
 import { DEFAULT_RULESET, LINT_PROFILE_NAMES, type LintRuleset, type TableKey } from "./ruleset.js";

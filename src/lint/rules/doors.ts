@@ -7,7 +7,7 @@
 import { isDerivedWall } from "../../wall-ref.js";
 import { openingName, wallNamed, wallPhrase } from "../element-phrases.js";
 import { relationText } from "../../opening-relation.js";
-import { det } from "../../algebra/d4.js";
+import { det } from "../../algebra/d4-ops.js";
 import { CLI_NAME } from "../../command-name.js";
 import {
   type AccessEdge,

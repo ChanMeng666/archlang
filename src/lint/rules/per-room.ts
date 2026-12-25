@@ -42,7 +42,8 @@ import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
 import { cite, type RuleKey } from "../rule-ref.js";
 import { innerFaceOfRoomEdge } from "../../fixture-orientation.js";
-import { memoRoomNetAreaMm2, netAreaOmission, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
+import { memoRoomNetAreaMm2, storeyNetAreaBands } from "../../analyze/net-area-memo.js";
+import { netAreaOmission } from "../../analyze/net-area-omission.js";
 import { itemWords, pasteSet, roomDefiningItems, withClearances } from "../defining.js";
 import type { PasteFailure } from "../fixture-paste.js";
 

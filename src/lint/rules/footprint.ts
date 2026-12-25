@@ -16,7 +16,8 @@
  */
 
 import type { Diagnostic } from "../../diagnostics.js";
-import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
+import { type D4 } from "../../algebra/d4.js";
+import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import { symbolFrame } from "../../elements/fixture-families.js";
 import { defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
 import { backsOntoWall } from "../../fixtures-catalog-facts.js";

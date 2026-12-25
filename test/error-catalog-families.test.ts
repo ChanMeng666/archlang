@@ -12,7 +12,7 @@ import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import type { CatalogCode, CatalogEntry } from "../src/error-catalog.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { diag } from "../src/diagnostics.js";
+import { diag } from "../src/diag.js";
 import { FAMILY_NOUN } from "../src/lint/coverage.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 

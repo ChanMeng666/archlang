@@ -42,7 +42,8 @@ import {
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
 import { wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
-import { diag, type Diagnostic } from "../diagnostics.js";
+import { type Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";

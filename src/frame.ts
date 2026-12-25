@@ -191,26 +191,6 @@ export function tp(f: Frame, p: Point): Point {
   return { x: f.a * p.x + f.b * p.y + f.tx, y: f.c * p.x + f.d * p.y + f.ty };
 }
 
-/** The inverse frame (global → local). Exact: `M⁻¹ = adj(M)/det`, and `det = ±1`. */
-export function inverse(f: Frame): Frame {
-  const dt = det(f);
-  const a = f.d / dt;
-  const b = -f.b / dt;
-  const c = -f.c / dt;
-  const d = f.a / dt;
-  return {
-    a,
-    b,
-    c,
-    d,
-    tx: -(a * f.tx + b * f.ty),
-    ty: -(c * f.tx + d * f.ty),
-    prefix: "",
-    component: f.component,
-    rotate: 0,
-  };
-}
-
 /** Does the frame swap the x and y axes (a 90°/270° turn)? Then `w`/`h` swap. */
 function swapsAxes(f: Frame): boolean {
   return f.b !== 0;

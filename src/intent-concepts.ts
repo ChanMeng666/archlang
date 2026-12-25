@@ -28,7 +28,7 @@
 
 import type { RoomSummary } from "./describe.js";
 import { normalizeLabel } from "./vocabulary.js";
-import { synonymMatchesLabel } from "./vocabulary-match.js";
+import { synonymMatchesLabel } from "./vocabulary-words.js";
 
 // The token-bounded matcher core (`normalizeLabel`, `synonymMatchesLabel`) lives in
 // `vocabulary.ts` and is shared with the use-kind classifier; this module keeps the

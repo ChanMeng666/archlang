@@ -47,7 +47,8 @@ import { roomRing } from "../geometry/room-ring.js";
 import { clipToBox, edgesOf, ringArea2, sideCover } from "../geometry/slab-area.js";
 import type { RRoom, RWall } from "../ir.js";
 import type { LintContext, RoofsAbove } from "./context.js";
-import { meterStorey, type StepStop } from "./plan-steps.js";
+import { type StepStop } from "./plan-steps.js";
+import { meterStorey } from "./storey-steps.js";
 
 /**
  * How far inside the line a wall's drawn end may stop and still meet the roof (mm). The line is worked out from

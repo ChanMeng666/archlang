@@ -9,7 +9,7 @@ import type { PlanNode, Point } from "../ast.js";
 import { buildingGround, DEFAULT_TOL, onFootprint } from "../analyze.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
-import { standingRoof } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
 import { datumElevationOf } from "../ir/side-tables.js";
 import { storeyOverBasement } from "../terrain.js";

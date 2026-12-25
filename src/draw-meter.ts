@@ -131,8 +131,8 @@ export const MAX_LABEL_WORK = 147_002_000;
  */
 export const MAX_LABEL_WORK_TOTAL = 742_112_000;
 
-const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
-const TOTALS = [
+export const CAPS = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK, MAX_LABEL_WORK] as const;
+export const TOTALS = [
   MAX_JOINERY_WORK_TOTAL,
   MAX_TAG_TESTS_TOTAL,
   MAX_JOINERY_SPLIT_WORK_TOTAL,
@@ -296,14 +296,4 @@ export function meterDraw(
  */
 export function storeyDrawn(): number[] | undefined {
   return used ? used.map((v, k) => v - from[k]!) : undefined;
-}
-
-/**
- * Whether a storey that counted `counts` stays within a storey's caps and within what the whole caps
- * leave after `spent`, {@link MAX_LABEL_WORK} among them: the verdict {@link meterDraw} reaches drawing
- * it held (`hold`) with `total` = `spent`, since every charge is a count of zero or more. A count
- * missing from `counts` or `spent` is 0.
- */
-export function drawFits(counts: readonly number[], spent: readonly number[]): boolean {
-  return CAPS.every((c, k) => !((counts[k] ?? 0) > Math.min(c, TOTALS[k]! - (spent[k] ?? 0))));
 }

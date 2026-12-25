@@ -34,7 +34,7 @@ import type { Diagnostic, Span } from "../../diagnostics.js";
 import type { Bounds } from "../../geometry.js";
 import { emptyBounds, extendBounds, length, normal, sub, unit } from "../../geometry.js";
 import { dimLineMid, dimReadsInside, dimSwapped } from "../../geometry/dim-side.js";
-import { det } from "../../algebra/d4.js";
+import { det } from "../../algebra/d4-ops.js";
 import type { Point } from "../../ast.js";
 import type { RDim, RDoor, ROpening, RWindow } from "../../ir.js";
 import { unchainedOpenings } from "../unchained-openings.js";

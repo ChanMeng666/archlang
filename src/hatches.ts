@@ -396,10 +396,7 @@ function herringboneBlocks(): readonly (readonly [number, number, number, number
  * symbol detail), and no ground stroke is finer than this, because below it a line stops
  * reproducing in print.
  */
-const hairline = (thin: number): number => (thin * EXTRA_THIN_RATIO[0]) / EXTRA_THIN_RATIO[1];
-
-/** The hairline pen the ground and floor patterns stroke with, from the drawing's `thin` pen. */
-export const hatchHairlineMm = hairline;
+export const hairline = (thin: number): number => (thin * EXTRA_THIN_RATIO[0]) / EXTRA_THIN_RATIO[1];
 
 /**
  * Pattern metadata for every material, wall and ground alike.
@@ -423,7 +420,7 @@ export const hatchHairlineMm = hairline;
  * hatches therefore dissolve or clot as the drawing scale changes — do not copy that. The
  * model is ifc-lite's scale-proportional spacing, and `c.gap` is our version of it.
  */
-const META: Record<string, HatchMeta> = {
+export const META: Record<string, HatchMeta> = {
   poche: {
     natural: 45,
     dxfPattern: "ANSI31",
@@ -1018,34 +1015,11 @@ export function isKnownMaterial(name: string): name is Material {
   return (KNOWN_MATERIALS as readonly string[]).includes(name);
 }
 
-/** Predefined DXF HATCH pattern name for a material (assumed known). */
-export function dxfPatternName(material: string): string {
-  return META[material]!.dxfPattern;
-}
-
-/** Whether a material is a solid (unpatterned) fill — drives the DXF solid flag. */
-export function isSolidFill(material: string): boolean {
-  return material === "none";
-}
-
 /** Render the `<pattern>` markup for a hatch spec (material assumed known). */
 export function hatchPattern(spec: HatchSpec, base: Omit<HatchCtx, "scale" | "angle">): string {
   const meta = META[spec.material]!;
   const ctx = { ...base, ...spec.ink, scale: spec.scale, angle: spec.angle };
   return meta.build(hatchId(spec), spec.bare ? { ...ctx, base: "none" } : ctx, meta.period, meta.pen(ctx.thin));
-}
-
-/**
- * The repeat of a hatch spec's pattern at hatch module `gap`, in drawing units: the very product
- * its SVG builder draws its tile (or board pitch) with, `gap * period * scale`, in that order.
- */
-export function hatchPeriodMm(spec: Pick<HatchSpec, "material" | "scale">, gap: number): number {
-  return gap * META[spec.material]!.period * spec.scale;
-}
-
-/** The width a material's pattern lines are drawn with, from the drawing's `thin` pen ({@link HatchMeta.pen}). */
-export function hatchPenMm(material: string, thin: number): number {
-  return META[material]!.pen(thin);
 }
 
 /**

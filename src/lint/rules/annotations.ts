@@ -185,10 +185,13 @@ import {
 } from "../../ir.js";
 import type { ScenePrim } from "../../scene.js";
 import { BUILTIN_RUNTIME } from "../../registry.js";
-import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
-import { meteredScene, type SharedScene } from "../../scene-memo.js";
+import { type DrawnAutoDims } from "../../scene-build.js";
+import { autoDimensions, drawnAutoDims, drawnLeaders } from "../../scene-drawn.js";
+import { type SharedScene } from "../../scene-memo.js";
+import { meteredScene } from "../../scene-memo-read.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits } from "../../chrome-layout.js";
+import { titleBlockMetrics, titleRows, titleValueFits } from "../../chrome-layout.js";
+import { titleRowFits } from "../../chrome-rows.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,

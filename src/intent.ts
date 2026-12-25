@@ -34,7 +34,7 @@ import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
 import { fmt2, plainDigits } from "./num-format.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
-import { storeyClearSpans } from "./keep-summary.js";
+import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
 import { resolveParsed, resolvePlan } from "./analyze.js";
@@ -45,7 +45,8 @@ import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
-import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
+import { type CompassLetter, type SiteFacts, type SymbolicFacing } from "./site.js";
+import { SYMBOLIC_FACINGS } from "./site.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
 /** Bump when predicate kinds or their *corpus judgments* change (pinned by a test).

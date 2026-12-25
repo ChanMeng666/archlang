@@ -13,7 +13,8 @@ import { backCandidateEdges, backEdgeForRotate, rectOf, rotateForBackEdge, type 
 import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
-import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
+import { type D4 } from "../../algebra/d4.js";
+import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { ColumnPart } from "../../analyze/column-parts.js";
 import { intoColumn } from "../../analyze/column-inside.js";

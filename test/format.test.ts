@@ -14,7 +14,8 @@ import { trimBlanksEnd } from "../src/doc.js";
 import { parse } from "../src/parser.js";
 import { planFromJson, planToJson } from "../src/plan-json.js";
 import type { Theme } from "../src/theme.js";
-import { DEFAULT_THEME, resolveStyleKey, STYLE_KEYS, STYLE_KINDS, styleKeyFor } from "../src/theme.js";
+import { DEFAULT_THEME, resolveStyleKey, STYLE_KEYS, STYLE_KINDS } from "../src/theme.js";
+import { styleKeyFor } from "../src/theme-style-key.js";
 
 const EXAMPLES = exampleNames();
 const LIBS = libNames().map((f) => `lib/${f}`);
