@@ -35,6 +35,7 @@ import { FENCE_PALETTE, GROUND_SPLITS, GROUND_TINT, GROUND_WASH, type GroundTint
 import type { Fence, Polygon, Pt } from "../scene3d/types.js";
 import { slab2d } from "./extrude.js";
 import { footUnder, type StoreyGround } from "./site-ground.js";
+import { maxOf, minOf } from "../many.js";
 
 /** An outdoor surface's slab, mm: thin, its top at the storey's floor level. */
 export const OUTDOOR_MM = 50;
@@ -245,7 +246,7 @@ export const CORE_RAIL_POSTS = [2, 24] as const;
 function railEdge(poly: Polygon, side: string): { a: Pt; b: Pt; n: Pt } | undefined {
   const xs = poly.outer.map((p) => p[0]);
   const ys = poly.outer.map((p) => p[1]);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
   switch (side) {
     case "top":
       return { a: [x0, y0], b: [x1, y0], n: [0, -1] };

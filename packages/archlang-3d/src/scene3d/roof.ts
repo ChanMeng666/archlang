@@ -16,6 +16,7 @@ import type { RRoof, RRoofDormer } from "@chanmeng666/archlang";
 import { um, umPoint } from "../units.js";
 import type { Dormered, RoofValleys, Surface } from "./roof-valleys.js";
 import type { Assumption, Pt, Roof, RoofDatum, RoofEdge, RoofPlane, Source } from "./types.js";
+import { minOf, pushAll } from "../many.js";
 
 /** How near (mm) a plane's edge lies to an outline edge to be it: the core computes both from the same numbers. */
 const NEAR_MM = 0.01;
@@ -107,7 +108,7 @@ function edgeOf(s: Surface, i: number, r: RRoof, met: Seams | undefined): RoofEd
   if (word) return word;
   const [za, zb] = [s.z[i] as number, s.z[j] as number];
   if (Math.abs(za - zb) > NEAR_MM) return "verge";
-  return za - Math.min(...s.z) > NEAR_MM ? "high" : "eave";
+  return za - minOf(s.z) > NEAR_MM ? "high" : "eave";
 }
 
 /**
@@ -171,7 +172,51 @@ function planesOf(surfaces: readonly Surface[], r: RRoof, met: Seams | undefined
   });
 }
 
-function planeOf(s: Surface, r: RRoof, met: Seams | undefined): RoofPlane | undefined {
+/**
+ * `s` with a corner at each outline point in the middle of one of its edges where the written word changes
+ * (card RM9.322). The core joins the wall segments that run on in one line before it derives a face of
+ * `roof overhang … edges`, so a `wall` that runs on into a `verge` is one face edge; each part gets its own
+ * word here. Where the word stays the same nothing is added: the plane is the one a straight wall gives.
+ */
+function wordCornered(s: Surface, r: RRoof): Surface {
+  const words = r.edges;
+  // The core refuses an eave that runs straight on into another word, so only `wall` and `verge` can change on a line.
+  if (!words?.includes("wall") || !words.includes("verge")) return s;
+  const [ring, z]: [P[], number[]] = [[], []];
+  const n = s.ring.length;
+  for (let i = 0; i < n; i++) {
+    const [a, b] = [s.ring[i] as P, s.ring[(i + 1) % n] as P];
+    const [za, zb] = [s.z[i] as number, s.z[(i + 1) % n] as number];
+    ring.push(a);
+    z.push(za);
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len <= NEAR_MM) continue;
+    const along = (p: P): number => ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / len;
+    const off = (p: P): number => Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len;
+    // The outline edges that lie along a–b, each with the part of a–b it covers.
+    const parts = r.ring.flatMap((p, k) => {
+      const q = r.ring[(k + 1) % r.ring.length] as P;
+      if (off(p) > NEAR_MM || off(q) > NEAR_MM) return [];
+      const from = Math.max(0, Math.min(along(p), along(q)));
+      const to = Math.min(len, Math.max(along(p), along(q)));
+      return to - from > NEAR_MM ? [{ from, to, word: words[k] }] : [];
+    });
+    parts.sort((u, v) => u.from - v.from);
+    parts.forEach((part, k) => {
+      const next = parts[k + 1];
+      // Only where one part ends as the next begins: across a recess the outline leaves the line, and that is a corner already.
+      if (!next || next.word === part.word || Math.abs(next.from - part.to) > NEAR_MM) return;
+      if (part.to <= NEAR_MM || part.to >= len - NEAR_MM) return;
+      const t = part.to / len;
+      ring.push({ x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y) });
+      z.push(za + t * (zb - za));
+    });
+  }
+  return ring.length === n ? s : { ...s, ring, z };
+}
+
+function planeOf(surface: Surface, r: RRoof, met: Seams | undefined): RoofPlane | undefined {
+  const s = wordCornered(surface, r);
   const at = s.ring.map(umPoint);
   // Two vertices that round to one micrometre point are one: the edge between them has no length.
   const keep = at.flatMap((p, i) => {
@@ -235,7 +280,7 @@ export function withoutDormers(
   for (let one = ask.pop(); one; one = ask.pop()) {
     if (apart.has(one)) continue;
     apart.add(one);
-    ask.push(...(beside.get(one) ?? []));
+    pushAll(ask, beside.get(one) ?? []);
   }
   return {
     valleys: {
@@ -330,7 +375,11 @@ export function roofOf(
       });
     });
   const made = planesOf(built, r, met);
-  retained?.push(...made.map(([, s]) => s));
+  if (retained)
+    pushAll(
+      retained,
+      made.map(([, s]) => s),
+    );
   const planes = made.map(([p]) => p);
   const asked = built.filter((s) => s.kind === "roof").length;
   if (planes.length < asked)

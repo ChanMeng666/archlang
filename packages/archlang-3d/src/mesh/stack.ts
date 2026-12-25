@@ -2,6 +2,7 @@
 import type { Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { where } from "./extrude.js";
 import { boxOf, boxesNear, coveredBy, inRing, planArea } from "./slab.js";
+import { maxOf, minOf } from "../many.js";
 
 /** A neighbour can own the common side of a flue. The two contacts
  * leave two chains. Only the larger enclosure is the outside, even when
@@ -150,7 +151,7 @@ function contactsOf(w: Wall, ring: readonly Pt[], exterior: boolean, lv: Level, 
             if (Math.abs(off(face, a)) > LEVEL_UM || Math.abs(off(face, b)) > LEVEL_UM) continue;
             const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
             const ends = len > LEVEL_UM ? [run([a, b], c), run([a, b], d)] : [0, 0];
-            const [from, to] = [Math.max(0, Math.min(...ends)), Math.min(len, Math.max(...ends))];
+            const [from, to] = [Math.max(0, minOf(ends)), Math.min(len, maxOf(ends))];
             if (to - from > LEVEL_UM) parts.set(k, [...(parts.get(k) ?? []), { from, to, on, face }]);
           }
         }
@@ -253,7 +254,7 @@ function openedInto(e: Enclosure, lv: Level): boolean {
   const into = (c: Contact, inside: Pt, hosts: readonly Wall[], other: readonly Pt[]): boolean => {
     const [p, q] = [run(c.face, c.a), run(c.face, c.b)];
     const others = other.map((o) => run(c.face, o));
-    const [lo, hi] = [Math.min(...others), Math.max(...others)];
+    const [lo, hi] = [minOf(others), maxOf(others)];
     const gap = lo >= (p + q) / 2 ? [Math.max(p, q), lo] : [hi, Math.min(p, q)];
     const side = -Math.sign(off(c.face, inside));
     return hosts.some((host) =>
@@ -264,7 +265,7 @@ function openedInto(e: Enclosure, lv: Level): boolean {
           const v = at[(i + 1) % at.length] as (typeof at)[number];
           return u.s > 0 === v.s > 0 ? [] : [u.t + ((v.t - u.t) * u.s) / (u.s - v.s)];
         });
-        return met.length > 1 && Math.min(Math.max(...met), gap[1]!) - Math.max(Math.min(...met), gap[0]!) > LEVEL_UM;
+        return met.length > 1 && Math.min(maxOf(met), gap[1]!) - Math.max(minOf(met), gap[0]!) > LEVEL_UM;
       }),
     );
   };

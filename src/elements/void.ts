@@ -373,9 +373,8 @@ export const voidEl: ElementDef = {
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const v = resolved as RVoid;
     const { theme, sizes } = ctx;
-    // One pattern in BOTH fields — the `glyph-lib.ts` dash convention: the SVG serializer
-    // follows `lineType`, the PDF serializer follows `paint.dash`, and a node that names
-    // one and hands the other a different pattern draws two different dashes.
+    // One pattern in BOTH fields — the `glyph-lib.ts` dash convention: the backends follow
+    // `lineType`, and `paint.dash` says the same to a reader of `paint` alone.
     const paint = {
       fill: "none",
       stroke: theme.annotation,

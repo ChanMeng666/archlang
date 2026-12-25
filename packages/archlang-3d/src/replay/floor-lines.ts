@@ -26,6 +26,7 @@
  * is built in node, edge and place order, so the result depends on no `Map` or `Set` iteration order.
  */
 import { det, type LineSource, nearlyFlat, planLine } from "./wall-lines.js";
+import { pushAll } from "../many.js";
 
 /** A flat node as the replay carries it (`ReplayNode`). */
 export interface FlatSource extends LineSource {
@@ -182,7 +183,7 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
         (q) => (q.node !== i ? bodyKey[q.node] === bodyKey[i] : q !== r) && q.t0 < r.t1 && q.t1 > r.t0,
       );
       if (cover.length === 0) {
-        fix.own.push(...r.p0, ...r.p1);
+        pushAll(fix.own, [...r.p0, ...r.p1]);
         kept.push(r);
         continue;
       }
@@ -204,7 +205,7 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
           .map((q) => q.node)
           .sort((a, b) => a - b)[0];
         if (by === undefined) {
-          fix.own.push(...p0, ...p1);
+          pushAll(fix.own, [...p0, ...p1]);
           kept.push({ ...r, t0, t1, p0, p1 });
         } else {
           // A seam inside one node is never drawn: the node rises as one piece.
@@ -284,7 +285,7 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
       if (partners && partners.size > 0 && noCorner(top, body)) {
         const others = [...partners].filter((j) => j !== i).sort((a, b) => a - b);
         if (others.length > 0) pushShared(fix, others, [...s.a, ...s.b]);
-      } else fix.own.push(...s.a, ...s.b);
+      } else pushAll(fix.own, [...s.a, ...s.b]);
     }
   }
   return out;
@@ -293,7 +294,7 @@ export function flatLines(nodes: readonly FlatSource[]): Array<FlatLines | undef
 function pushShared(fix: FlatLines, partners: number[], seg: number[]): void {
   const key = partners.join(",");
   const at = fix.shared.find((s) => s.partners.join(",") === key);
-  if (at) at.positions.push(...seg);
+  if (at) pushAll(at.positions, seg);
   else fix.shared.push({ partners, positions: seg });
 }
 

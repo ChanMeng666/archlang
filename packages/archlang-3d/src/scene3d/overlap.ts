@@ -10,6 +10,7 @@
  */
 import earcut from "earcut";
 import type { Floor, Polygon, Pt } from "./types.js";
+import { maxOf, minOf } from "../many.js";
 
 /** More than this much overlap (µm², i.e. 1 cm²) is reported and lifted (plan §4.2). */
 export const FLOOR_OVERLAP_MIN_UM2 = 1e8;
@@ -83,10 +84,10 @@ function triOverlap(a: Tri, b: Tri): number {
 
 type BBox = [number, number, number, number];
 const bboxOf = (ps: readonly Pt[]): BBox => [
-  Math.min(...ps.map((p) => p[0])),
-  Math.min(...ps.map((p) => p[1])),
-  Math.max(...ps.map((p) => p[0])),
-  Math.max(...ps.map((p) => p[1])),
+  minOf(ps.map((p) => p[0])),
+  minOf(ps.map((p) => p[1])),
+  maxOf(ps.map((p) => p[0])),
+  maxOf(ps.map((p) => p[1])),
 ];
 const apart = (a: BBox, b: BBox): boolean => a[2] <= b[0] || b[2] <= a[0] || a[3] <= b[1] || b[3] <= a[1];
 
@@ -160,7 +161,7 @@ export function floorLifts(floors: readonly Floor[], overlaps: readonly FloorOve
   const steps = new Map<string, number>();
   for (const f of floors) {
     const below = overlaps.filter((o) => o.rooms[1] === f.id).map((o) => steps.get(o.rooms[0]) ?? 0);
-    steps.set(f.id, below.length > 0 ? 1 + Math.max(...below) : 0);
+    steps.set(f.id, below.length > 0 ? 1 + maxOf(below) : 0);
   }
   return new Map([...steps].filter(([, s]) => s > 0).map(([id, s]) => [id, s * FLOOR_LIFT_UM] as const));
 }

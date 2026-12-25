@@ -9,6 +9,7 @@ import type { SlabCuts } from "../mesh/slab-cuts.js";
 import type { Assumption, Level, Polygon, Wall } from "../scene3d/types.js";
 import { umPoint } from "../units.js";
 import { type Piece, type measureJoints, wallOwnership } from "./ownership.js";
+import { pushAll } from "../many.js";
 
 type Measure = Parameters<typeof measureJoints>[1];
 type Parts = Pick<Wall, "footprint" | "body">;
@@ -135,7 +136,7 @@ export function roofJoints(
             full.push(p);
             continue;
           }
-          claimed.push(...s.under);
+          pushAll(claimed, s.under);
           if (
             s.under.length &&
             s.clear.every((q) => {
@@ -145,7 +146,7 @@ export function roofJoints(
           ) {
             gap = true;
             full.push(p);
-          } else full.push(...s.under);
+          } else pushAll(full, s.under);
         }
         return { claimed, full, gap };
       };
@@ -158,7 +159,7 @@ export function roofJoints(
           else {
             const s = split(p, here);
             if (!s) return;
-            out.push(...s.clear);
+            pushAll(out, s.clear);
           }
         }
         return out;
@@ -238,7 +239,7 @@ export function roofJoints(
           for (const loss of s.clear) {
             const actual = split(loss, owned);
             if (!actual) return;
-            joint.push(...actual.under);
+            pushAll(joint, actual.under);
           }
         }
         let high = 0;

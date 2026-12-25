@@ -7,6 +7,7 @@ import type { Polygon, Pt, RoofPlane } from "../scene3d/types.js";
 import { type Cell, cellsOf, heightOf, Points, ROOF_BUILDUP_MM } from "./roof.js";
 import type { Foot } from "./solids.js";
 import type { Shell } from "./types.js";
+import { maxOf, minOf } from "../many.js";
 
 /** A plane over the plan: level across the line from `from` to `to` (`Foot`). */
 export type Slope = Extract<Foot, { kind: "plane" }>;
@@ -137,7 +138,7 @@ export function planePieces(
     const pts = new Points();
     return joinConvex(cellsOf(poly, pts), pts).map((ring): PlanePiece => {
       const zs = ring.map((q) => e + Math.round(z(q)));
-      const [lo, hi] = [Math.min(...zs), Math.max(...zs)];
+      const [lo, hi] = [minOf(zs), maxOf(zs)];
       return { ring, z0: (head ? lo : hi) - deep, z1: hi, ...(foot && head ? { foot, head } : {}) };
     });
   });

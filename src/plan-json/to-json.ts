@@ -15,6 +15,7 @@ import type {
   RDoor,
   RWindow,
   ROpening,
+  OpeningRelation,
   RFurniture,
   RDim,
   RColumn,
@@ -61,6 +62,7 @@ import type {
   WallsFromRoomsJson,
   WallJson,
   OpeningJson,
+  OpeningRelationJson,
   FurnitureJson,
   DimJson,
   ColumnJson,
@@ -75,6 +77,7 @@ import type {
 } from "./types.js";
 import { num, q } from "./source-tokens.js";
 import { buildInputGraph } from "./input-graph.js";
+import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { synthCurveDims } from "../elements/dim.js";
@@ -109,6 +112,15 @@ export function rectPolygon(x: number, y: number, w: number, h: number): PointJs
  */
 function arcJson(a: Arc): WallArcJson {
   return { radius: a.r, dir: a.sweep > 0 ? "cw" : "ccw", ...(Math.abs(a.sweep) > Math.PI ? { major: true } : {}) };
+}
+
+/**
+ * A relational placement as {@link OpeningRelationJson}. Its `at` is the text as written, unless
+ * that reads a name the document does not carry (a `let`, a loop variable, a component's
+ * parameter): then the number it came to, so it reads back where it stood (RM9.563).
+ */
+function relationJson({ _atValue, ...written }: OpeningRelation): OpeningRelationJson {
+  return _atValue === undefined ? written : { ...written, at: _atValue };
 }
 
 /** The sheet as {@link PaperJson}. */
@@ -147,7 +159,7 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
  * wall), the nearest, first in the resolver's order, takes it. Asked with the resolver's own lookup
  * over the walls it would hold, one index per frame: the plan's own openings against the storey's
  * walls as drawn, which stand in that order already, and those of a CARRIED instance against its
- * body's. An instance the document flattens is left to the `place` row.
+ * body's. The point asked is the one the row writes, not the one on the wall's line (`settleOnLine`). An instance the document flattens is left to the `place` row.
  */
 function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
   const { elements, walls } = drawnView(storey);
@@ -165,7 +177,7 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
       const stands = after.get(id) ?? e.host.category;
       const says = prefix ? e.host.category : stands;
       grid ??= new WallGrid(among);
-      const back = grid.hostInfo(e.at, says).host;
+      const back = grid.hostInfo(e._written ?? e.at, says).host;
       if (says !== stands || back?.wallId !== e.host.wallId || back?.index !== e.host.index) out.push(id);
     }
   };
@@ -291,8 +303,8 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
         e.kind === "door" || e.kind === "window" || (e.kind === "opening" && e._derived === undefined),
     )
     .map((e) => {
-      const base: OpeningJson = { kind: e.kind, id: e.id, x: e.at.x, y: e.at.y, width: e.width };
-      if (relationTravels(e)) base.relation = { ...e._relation! };
+      const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
+      if (relationTravels(e)) base.relation = relationJson(e._relation!);
       else if (e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
         // A door's clauses are emitted only when its KIND accepts them, because
@@ -433,6 +445,10 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
       ...mark(f),
     }));
 
+  // Output-only (RM9.12): what stands on, and what is cut out of, this storey's floor.
+  const verticals = verticalsJson(ir);
+  const voids = voidsJson(ir);
+
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
   const totalArea = outlineRoomTotal(rooms, (rm) => rm.area ?? 0, ir._roomUnions?.all);
@@ -482,6 +498,8 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     ...(fences.length > 0 ? { fences } : {}),
     ...(carried ? { components: carried.components, instances: carried.instances } : {}),
     ...(ir.title ? { title: titleToJson(ir.title) } : {}),
+    ...(verticals.length > 0 ? { verticals } : {}),
+    ...(voids.length > 0 ? { voids } : {}),
     edges: buildEdges(access),
     input_graph: buildInputGraph(roomEls, doorEls, openingEls, tol, access),
   };
@@ -505,8 +523,9 @@ function titleToJson(t: TitleNode): TitleJson {
   return out;
 }
 
-/** The element kinds Plan JSON has no row for (`KIND_FACETS.unprojected`), in registration order.
- *  Every other kind is projected. */
+/** The element kinds Plan JSON cannot write back (`KIND_FACETS.unprojected`), in registration order:
+ *  no input row, so each is a dropped clause. The vertical runs and `void` among them are listed
+ *  output-only (`verticals`, `voids`). Every other kind is projected. */
 export const UNPROJECTED_KINDS: readonly KindsWith<"unprojected">[] = kindsWith("unprojected");
 
 /**
@@ -600,7 +619,8 @@ function droppedFromStorey(
   // `retaining left|right` (BW15.4): an annotation the document has no field for.
   const retained = walls.filter((w) => w.retaining !== undefined).map((w) => w.id);
   add("wall retaining", retained.length, retained);
-  // A door `on <stair>.landing`: the document has no stair, so the door comes back on the floor.
+  // A door `on <stair>.landing`: the document lists the stair's landings (`verticals`), and has no
+  // field for the door's link to one, so the door comes back on the floor.
   const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);
   add("door landing", raised.length, raised);
   const moved = rehosted(storey, carried, registry);
@@ -780,7 +800,9 @@ export interface PlanJsonPage {
  * {@link PlanJsonDropped} per clause, the keeps among them, over the whole plan; a row held by one
  * storey says which, so a caller exporting one storey keeps that storey's rows and the plan-wide
  * ones. Absent when nothing was dropped. What the document restates in another form is not
- * dropped: a loop is exported as what it made, a relational position by its result. A `place`d
+ * dropped: a loop is exported as what it made, a relational position by its result. A stair, a
+ * lift, an escalator and a `void` are reported though the document lists them (`verticals`, `voids`):
+ * it lists them to be read and cannot write them back. A `place`d
  * element is exported by its plan coordinates under its dotted id, and the `place` itself is
  * reported (`place`), unless the storey carries it as `components`/`instances`.
  */
@@ -896,7 +918,7 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
         `component "${p.component}" comes in through an \`import\`, and Plan JSON carries only a component written in the compiled file`,
       );
     const body = bodyJson(ir, own.local);
-    const key = JSON.stringify(body);
+    const key = placedKey(body);
     const seen = firstOf.get(p.component);
     if (seen === undefined) {
       firstOf.set(p.component, { instance: p.name, key });
@@ -914,6 +936,16 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
     ...(p.mirror ? { mirror: p.mirror } : {}),
   }));
   return { components, instances };
+}
+
+/**
+ * What two instances' bodies must agree on to be one component: everything but a relational
+ * position's text. That may now be a number read off the instance's own arguments, and two numbers
+ * can snap to one place on the `grid`; the resolved `x`/`y` beside it say whether they did (RM9.563).
+ */
+function placedKey(body: PlanBodyJson): string {
+  const openings = body.openings.map((o) => (o.relation ? { ...o, relation: { ...o.relation, at: undefined } } : o));
+  return JSON.stringify({ ...body, openings });
 }
 
 /** One instance's LOCAL elements as a {@link PlanBodyJson}: projected exactly as the root is

@@ -40,6 +40,7 @@ import {
   roofPlan,
   crossesPane,
 } from "./plan.js";
+import { pushAll } from "../many.js";
 
 export const ROOF_PLAN_TITLE: Words = { zh: "屋顶平面图", en: "Roof plan" };
 /** The dash (mm on the sheet) of the outer wall face under a roof. */
@@ -640,7 +641,7 @@ function placeLabels(
       });
     };
     if (crossesWindow()) assume("roof-plan-arrow-omitted", where, { why: "crosses a roof window", pitch: f.pitch }, id);
-    else arrows.push(...ink);
+    else pushAll(arrows, ink);
     pitchAt.push({ x: (px + ex) / 2, y: (py + ey) / 2, v: u, slide: len / 2, text });
   }
 

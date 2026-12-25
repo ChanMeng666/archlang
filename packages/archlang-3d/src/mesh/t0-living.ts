@@ -26,6 +26,7 @@ import {
   type T0Family,
   upholstered,
 } from "./t0-kit.js";
+import { pushAll } from "../many.js";
 
 /** Intervals `[a, b]` of `n` equal pieces from `from` to `to`, `gap` apart (not centred on 0). */
 function run(from: number, to: number, n: number, gap: number): Array<[number, number]> {
@@ -343,7 +344,7 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         for (let j = 0; j < g; j++) {
           const x0 = -hw + t + 4 + j * (bw + 3);
           const top = base(k) + c * (tall[(j + k) % 3] as number);
-          books.push(...pair(P(covers[(j + k) % 3] ?? "linen", x0, x0 + bw, bz0, bz1, base(k), top)));
+          pushAll(books, pair(P(covers[(j + k) % 3] ?? "linen", x0, x0 + bw, bz0, bz1, base(k), top)));
         }
       }
       const wide = Math.min((W - 2 * t) * 0.45, 260);

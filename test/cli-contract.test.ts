@@ -74,7 +74,7 @@ describe.each(COMMANDS)("%s", (cmd) => {
     } else {
       expect(out).toMatchObject({
         ok: false,
-        error_kind: ["context", "explain"].includes(cmd) ? "arguments" : "source",
+        error_kind: ["context", "explain", "new"].includes(cmd) ? "arguments" : "source",
       });
     }
     if (cmd === "batch" || cmd === "md") {
