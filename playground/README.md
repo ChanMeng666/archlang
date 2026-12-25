@@ -150,6 +150,8 @@ The playground is TypeScript; every module below is `.ts` except the generated g
 | `share.ts` | `#z=` deflate-raw permalink encode/decode (reads legacy `#src=`), the `&edit` mode flag and the `&3d` view flag; asks the Worker for a short link and reads `#s=<id>` |
 | `preview3d.ts` / `plan3d.ts` / `glb-export.ts` | the 3D preview (lazy: three.js and archlang-3d), the plan → Mesh3D path it shares with Share → Download GLB, and the GLB writer (its own lazy chunk) |
 | `social-png.ts` | Share → Export → Image to share: the PNG with an optional credit band, previewed in a dialog (its own chunk) |
+| `embed-dialog.ts` / `embed-snippets.ts` | Share → Embed: the dialog (its own chunk) and the snippets it offers |
+| `press-core.ts` / `press-panels.ts` | what Format, Finish, Repair and the DXF and TXT downloads run, and the panels Finish and Repair fill, loaded on the press or when their menu opens |
 | `raster-export.ts` | the PNG/PDF rasterising and the download helper behind Share → Export |
 | `snapshots.ts` / `storage.ts` | named snapshot history UI + defensive `localStorage` helpers |
 | `gallery.ts` / `plan-label.js` | the header's plan gallery (opens a plan in place, marks the current one, filters, keyboard), and the label → name + tag split it shares with `scripts/gen-static.mjs` |
