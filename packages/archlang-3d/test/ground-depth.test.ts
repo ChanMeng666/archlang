@@ -35,8 +35,8 @@ const inOrder = (nodes: ReplayNode[]) => stackLevels(nodes, new Map(nodes.map((n
 describe("site surfaces drawn apart in depth", () => {
   it("counts the longest stack over each surface, whatever the order of the keys", () => {
     // `cross` sorts before `lawn`, `road` and `yard`, and is written last.
+    // The lawn stops at the house (RM9.557), so nothing lies over the slab.
     expect(levelsOf(LARGE_SITE)).toEqual({
-      "L1/slab:slab": 3,
       "L1/outdoor:lawn": 2,
       "L1/outdoor:road": 1,
       "L1/outdoor:yard": 1,
