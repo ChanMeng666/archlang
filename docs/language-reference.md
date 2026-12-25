@@ -5453,7 +5453,9 @@ The returned `PlanDiff` reports:
   quote a relational placement as written, and `betweenBefore` gives the spaces before. They pair by
   a written `id=`, and with none by the place they stand, as in
   [`impact`](analysis.md#following-an-automatic-id-across-drafts): put a door in ahead of two others and it is the one row. A row with
-  `by_number: true` compares two that only the order written pairs. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
+  `by_number: true` compares two that only the order written pairs,
+  and the summary says so once. Two rows can carry one `kind` and `id`: a `removed` one gives the old number, which another opening
+  can have now, so tell rows apart by `change` as well. An `id=` taken off a door makes it another door. An `open between` with no `id=` has its rooms' ids in its own, so when one is renamed it pairs with
   the one joining the same two rooms, else with the one in the same place and of the same width.
 - **`walls`** — every wall, authored or derived by `walls from rooms`, `added` / `removed` /
   `moved` (with its `offset`) / `resized` (centreline length before and after) /
@@ -5509,7 +5511,7 @@ paired by its resolved id (openings as said above); and a room still unmatched i
 unique among the unmatched rooms on both sides. A room paired across two different ids is
 reported under its **after** id (an id change alone is not a change). Circulation deltas follow the same room
 pairing, and so does the test of which spaces an opening joins. Walls pair by resolved id too:
-an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=` by its
+an authored wall by its `id=`, a derived wall by its rooms, and a wall with no `id=`, where its place does not tell, by its
 positional auto id (e.g. `partition_3`), which shifts when a wall is inserted ahead of it. On a multi-storey plan `diffPlans` compares the **lowest storey only**, exactly as
 `describe()`'s top-level `rooms[]` does, except for `roofs` and `roofWindows`: they cover every
 storey, level *n* against level *n* (a plan without `level` blocks against the other's lowest).

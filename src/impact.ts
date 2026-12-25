@@ -113,7 +113,7 @@
  *
  * **Limits** (recorded, not hidden): elements pair by id, so under `--against` a statement
  * inserted ahead of auto-id'd elements shifts their ids (PS0.23, as in `diffPlans`), except the
- * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509), a
+ * doors, windows and cased openings {@link alignOpenings} pairs as `id_deltas` says (RM9.509; `diffPlans` too, RM9.575), a
  * derived wall or `open between` whose rooms were renamed and a wall with no `id=` when one was
  * written ahead of it or taken away, which pair as `diffPlans` pairs them, and furniture with no written id, which {@link alignFurniture} pairs by its statement and then its
  * geometry, and leaves as removed and added when neither says which piece is which (two calls of
@@ -1197,7 +1197,7 @@ function otherStoreys(
       buildChanges(a, b, diff, out, read.areas, undefined, displayIds, lets, why);
       chargeSteps(both + out.changed.length);
       markNumbered(a, b, out.changed, openings);
-      chargeSteps(4 * both);
+      // These, `sameElements` and `furnitureSentTo` are a few passes over what `storeySide` charged for.
       for (const keys of [match?.key, openings?.moves.size ? openings.key() : undefined])
         for (const [e, k] of keys ?? []) findings.key.set(e, k);
       const unknown = unknownOf(a, b, displayIds);
@@ -2100,26 +2100,25 @@ function diagnosticDelta(
     `${x.channel}\u0000${x.code}\u0000${at}\u0000${x.level ?? ""}`;
   const project = (side: Side): Finding[] => {
     const elementOf = elementReader(side.allElements);
-    // One statement of a component can stand on several storeys: the pairing asks for the piece on this one.
+    // One statement of a component can stand on several storeys: the element is the one on the finding's own.
     const readers = new Map<number, ReturnType<typeof elementReader>>();
-    const pieceOf = (d: Diagnostic, e: ResolvedElement | undefined): ResolvedElement | undefined => {
-      if (d.level === undefined || !upper) return e;
+    const pieceOf = (d: Diagnostic): ResolvedElement | undefined => {
+      if (d.level === undefined) return elementOf(d);
       let read = readers.get(d.level);
       if (!read) {
         read = elementReader(side.levels.find((l) => l.level === d.level)?.ir.elements ?? []);
         readers.set(d.level, read);
       }
-      return read(d);
+      return read(d) ?? elementOf(d);
     };
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const e = elementOf(d);
+        const e = pieceOf(d);
         const element = e && nameOf(e).name;
-        const piece = pieceOf(d, e);
-        const above = piece && upper?.key.get(piece);
+        const above = e && upper?.key.get(e);
         const onLowest = d.level === undefined || d.level === lowestOf(side);
-        const followed = above ?? (piece && onLowest ? paired?.get(piece) : undefined);
+        const followed = above ?? (e && onLowest ? paired?.get(e) : undefined);
         const same = followed || element;
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
@@ -2129,7 +2128,7 @@ function diagnosticDelta(
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
         };
-        const to = (followed && piece && (above ? upper?.sentTo : sentTo)?.get(piece)) || [];
+        const to = (followed && e && (above ? upper?.sentTo : sentTo)?.get(e)) || [];
         const spoken = !!sentTo || (!!above && d.level !== undefined && upper!.same.has(d.level));
         return { key: keyAt(out, same ?? ""), out, to, spoken };
       });

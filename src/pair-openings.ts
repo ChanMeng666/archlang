@@ -84,8 +84,8 @@ function plainOpenings(s: OpeningSide, other: OpeningSide): PlainOpening[] {
 /**
  * Pair the doors, windows and cased openings with no written id as `id_deltas` does (RM9.509). An id with no row there kept its element, and a
  * `matched` one has a new number. What it leaves `undecided` pairs in the order written, among
- * the openings of its kind and instance that are left; where it matched none of these, by number as before.
- * So does a group where a new number is another element's old id. `rows` undefined: nothing was compared.
+ * the openings of its kind and instance that are left (no guess where one is left on each side); where it matched none of these, by number as before.
+ * So does a group where an automatic number on one side is another kind's id on the other. `rows` undefined: nothing was compared.
  * Linear in the elements.
  */
 export function pairOpenings(
@@ -127,9 +127,10 @@ export function pairOpenings(
       partner.set(x, y);
       free.delete(y.id);
     };
-    const mine = new Set(a.map((e) => e.id));
-    /** Whether the id named another kind of element before. */
+    const [mine, theirs] = [new Set(a.map((e) => e.id)), new Set(b.map((e) => e.id))];
+    /** Whether the id named another kind of element before, and whether it names one now. */
     const was = (e: PlainOpening): boolean => !mine.has(e.id) && A.kind.has(e.id);
+    const becomes = (e: PlainOpening): boolean => !theirs.has(e.id) && B.kind.has(e.id);
     const matched = a.flatMap((e) => {
       const row = rows.get(e.id);
       return row?.status === "matched" ? [[e, row.after] as const] : [];
@@ -138,15 +139,18 @@ export function pairOpenings(
     const follow =
       matched.length > 0 &&
       matched.every(([, id]) => free.has(id)) &&
-      b.every((e) => !was(e) || (idWritten(e, B.index) && !targets.has(e.id)));
+      b.every((e) => !was(e) || (idWritten(e, B.index) && !targets.has(e.id))) &&
+      a.every((e) => !becomes(e) || idWritten(e, A.index));
     if (follow) for (const [e, id] of matched) pair(e, free.get(id)!);
     for (const e of a) if (!rows.has(e.id) && free.has(e.id)) pair(e, free.get(e.id)!);
     // By its id where either side wrote it, and where nothing in the group has a new number.
     let left = a.filter((e) => !partner.has(e) && (!follow || rows.get(e.id)?.status !== "removed"));
     const open = left.length > 0;
+    // Where one is left on each side there is no other to take it for.
+    const lone = left.length === 1 && free.size === 1;
     const guess = (x: PlainOpening, y: PlainOpening): void => {
       pair(x, y);
-      guessed.set(rowKey(y.id, false), series);
+      if (!lone) guessed.set(rowKey(y.id, false), series);
     };
     for (const e of left) {
       const y = free.get(e.id);
@@ -270,7 +274,7 @@ export function placedOpenings(
 ):
   | {
       moves: ReadonlyMap<string, string | null>;
-      mark: (rows: ({ id: string; change: string } & NumberedRow)[]) => void;
+      mark: (rows: ({ id: string; kind: string } & NumberedRow)[]) => void;
     }
   | undefined {
   const openings = ({ ir }: Resolve) => ((ir?.elements ?? []) as ResolvedElement[]).filter(isOpening);
@@ -289,7 +293,7 @@ export function placedOpenings(
     : undefined;
   const match = pairOpenings(A, B, rows?.(low[0]?.level ?? null));
   const moves = match?.moves ?? new Map<string, string | null>();
-  const mark = (made: ({ id: string; change: string } & NumberedRow)[]): void => {
+  const mark = (made: ({ id: string; kind: string } & NumberedRow)[]): void => {
     // `impact` has a row for whatever differs, as a door that slid along its wall. The mark is decided by those
     // rows too, so that both say it of the same openings.
     const byId = new Map(after.map((e) => [e.id, e]));
@@ -315,8 +319,11 @@ export function placedOpenings(
     const gone = (r: { id: string; change: string }) =>
       r.change === "removed" && B.kind.has(r.id) && !moves.has(r.id) && !match?.guessed.has(rowKey(r.id, true));
     const written = new Set(after.filter((e) => idWritten(e, ib)).map((e) => e.id));
+    // The same row the other way round: a number that was the written id of another kind.
+    const came = (r: { id: string; kind: string; change: string }) =>
+      r.change === "added" && !written.has(r.id) && (A.kind.get(r.id) ?? r.kind) !== r.kind;
     const shown = made.filter((r) => !(r.change === "added" && A.kind.has(r.id) && written.has(r.id)));
-    const asked = shown.map((r): NumberedRow => ({ id: r.id, change: gone(r) ? "changed" : r.change }));
+    const asked = shown.map((r): NumberedRow => ({ id: r.id, change: gone(r) || came(r) ? "changed" : r.change }));
     markNumbered(A, B, [...differ, ...asked], match);
     asked.forEach((x, i) => {
       if (x.by_number) shown[i]!.by_number = true;

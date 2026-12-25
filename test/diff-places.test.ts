@@ -75,21 +75,51 @@ suite("`diffPlans` and `impact` say the same of openings with no `id=`", () => {
     expect(both(part(...two("door")), part(first("door"), ...two("door")))).toEqual(["door u.door_1 added false"]);
   });
   it("a row names the wall and the figures of its own door", () => {
-    const d = diffPlans(flat(...two("door")), flat(first("door"), cut(4000, { width: 800 }), cut(8000)));
+    // Two at 1000 were edited and one was put in ahead, so only an order says which became which.
+    const x = cut(4000, { width: 800 });
+    const [a, b] = [flat(x, cut(6000), cut(8000)), flat(first("door"), x, cut(6100), cut(8100))];
+    const d = diffPlans(a, b);
     expect(d.openings.map((o) => [o.id, o.change, o.widthBeforeMm, o.widthAfterMm, o.by_number])).toEqual([
-      ["door_1", "added", undefined, 600, true],
-      ["door_3", "resized", 1000, 900, true],
+      ["door_1", "resized", 900, 600, true],
+      ["door_4", "added", undefined, 900, true],
     ]);
     // The mark is explained once, in the words `impact` uses.
     const note = d.summary.filter((s) => s.startsWith("(each door with no id="));
     expect(note).toHaveLength(1);
-    const said = impact(flat(...two("door")), flat(first("door"), cut(4000, { width: 800 }), cut(8000)));
-    expect(said.summary.map((s) => s.trim())).toContain(note[0]);
+    expect(impact(a, b).summary.map((s) => s.trim())).toContain(note[0]);
   });
   it("those only an order pairs are marked, also where the door that moved has no row", () => {
     // Every door slid, so nothing tells which is new: `diffPlans` lists the added one alone.
     const [a, b] = [flat(cut(4000), cut(8000)), flat(cut(2500), cut(4500), cut(8500))];
     expect(both(a, b)).toEqual(["door door_3 added true"]);
+  });
+  it("where one is left on each side there is nothing to mistake it for, and no mark", () => {
+    const [x, y] = two("door") as [string, string];
+    // By a new number too: `door_2` is `door_1` now, and wider.
+    const wide = cut(8000, { width: 1100 });
+    const d = diffPlans(flat(x, y), flat(wide, x));
+    expect(d.openings.map((o) => [o.id, o.change, o.widthBeforeMm])).toEqual([["door_1", "resized", 1000]]);
+    expect(both(flat(x, y), flat(wide, x))).toEqual(["door door_1 resized false"]);
+    expect(d.summary).toEqual(["door door_1 width 1000 mm → 1100 mm"]);
+  });
+  it("an `id=` written on a numbered door is no change; one taken off again is another door, as for a lock", () => {
+    const [x, y] = two("door") as [string, string];
+    const named = cut(4000, { width: 800, id: "e" });
+    expect(both(flat(x, y), flat(named, y))).toEqual([]);
+    expect(both(flat(named, y), flat(x, y)).map((r) => r.replace(/ (true|false)$/, ""))).toEqual([
+      "door door_1 added",
+      "door e removed",
+    ]);
+  });
+  it("one number can stand on two rows: the door that is gone, and the one that has it now", () => {
+    const on = (wall: string, ...lines: string[]) =>
+      plan(shell[0]!, `wall id=${wall} exterior thickness 200 { (0,0) (12000,0) }`, ...lines);
+    const kept = (wall: string) => cut(4000, { width: 700, wall });
+    const d = diffPlans(on("n", cut(2000), kept("n")), on("m", kept("m")));
+    expect(d.openings.map((o) => [o.id, o.change])).toEqual([
+      ["door_1", "removed"],
+      ["door_1", "rehosted"],
+    ]);
   });
   it("a deleted door whose number is written on a window now is gone, and marked as in `impact`", () => {
     const [a, b] = [flat(cut(4000)), flat(cut(8000, { kind: "window", id: "door_1" }))];
@@ -147,6 +177,17 @@ suite("a finding above the lowest storey follows its door or piece", () => {
       );
     const r = impact(src(), src("room id=k at (0,9000) size 3000x3000"));
     expect(told(r).flat().join()).not.toContain("W_DOOR_CLEARANCE");
+  });
+  it("a written id of a part placed under another name on each storey: the storey's own name", () => {
+    const src = (...low: string[]) =>
+      plan(
+        `component c() { ${[...shell, cut(4000, { width: 300, id: "x" })].join("\n")} }`,
+        `level 1 { ${["room id=k at (0,9000) size 3000x3000", ...low].join("\n")} }`,
+        "level 2 { place c() as b at (0,0) }",
+      );
+    const r = impact(src("place c() as a at (0,0)"), src());
+    const found = [...r.diagnostics.broke, ...r.diagnostics.healed].filter((d) => d.code === "W_DOOR_CLEARANCE");
+    expect(found.map((d) => [d.level, d.element])).toEqual([[1, "a.x"]]);
   });
   it("furniture, as on the lowest storey", () => {
     const bed = (x: number) => `furniture bed at (${x},300) size 900x2000`;
