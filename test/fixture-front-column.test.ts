@@ -23,7 +23,7 @@ import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js"
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
-import { registerElement } from "../src/registry.js";
+import { registerElement } from "../src/registry-register.js";
 
 const plan = (body: string) => `plan "Front" { units mm
   grid 1

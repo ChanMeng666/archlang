@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { statementExprs } from "../src/cursor.js";
+import { statementExprs } from "../src/cursor-walk.js";
 import { exprSpan } from "../src/expr.js";
 import {
   compile,

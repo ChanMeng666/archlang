@@ -239,7 +239,7 @@ export interface ClearWorld {
 }
 
 /** What a DECLARED zone or a WC's sides are measured against: a {@link ClearWorld} and the storey's
- *  columns. A rule that measures with {@link measureStrip} (a hob's landing) reads no column. */
+ *  columns. A rule that measures with `measureStrip` (a hob's landing) reads no column. */
 export interface DeclaredWorld extends ClearWorld {
   columns: readonly RColumn[];
 }
@@ -264,12 +264,6 @@ export function clearWorldOf(
     swings,
     columns: columns.filter(hasColumnBox),
   };
-}
-
-/** The clear depth of one strip, capped at its declared depth and floored at 0. */
-export function measureStrip(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure {
-  const { measured, by } = measureStripWithNext(s, world, self);
-  return { measured, by };
 }
 
 /** A straight wall's body, its bounding box, and whether the two are the same shape. */
@@ -311,14 +305,8 @@ const SWING_STEPS = 16;
  *  more than the tolerances and the rounding of {@link polygonStandoff} and {@link swingStandoff}. */
 const BOX_SLACK_MM = 1e-3;
 
-/** Keep the next depth too. If the nearest piece moves away, this is the remaining clearance.
- * A tie counts twice, and an empty strip has its full depth. */
-export function measureStripWithNext(s: Strip, world: ClearWorld, self: RFurniture): ClearMeasure & { next: number } {
-  return readStrip(s, world, self)!;
-}
-
 /** A stopped strip has no depth. In particular its partial minimum is not a safe clearance. */
-function readStrip(
+export function readStrip(
   s: Strip,
   world: ClearWorld,
   self: RFurniture,
@@ -390,7 +378,7 @@ function readStrip(
 
 /** The nearest column inside the strip and nearer than `than`, with how far it stands from the strip's
  *  face: what {@link polygonStandoff} gives for its rectangle, by plain comparisons and no polygon. */
-function nearestColumn(
+export function nearestColumn(
   s: Strip,
   columns: readonly RColumn[],
   than: number,
@@ -414,21 +402,6 @@ function nearestColumn(
     found = column;
   }
   return found && { measured, column: found };
-}
-
-/** {@link measureStripWithNext} with the columns read too, for a WC's sides. A piece or a wall is named
- *  before a column that stands no nearer. */
-export function measureStripToColumns(
-  s: Strip,
-  world: DeclaredWorld,
-  self: RFurniture,
-): { measured: number; by: DeclaredObstacle | null; next: number } {
-  const m = measureStripWithNext(s, world, self);
-  const near = nearestColumn(s, world.columns, m.next);
-  if (near === null) return m;
-  return near.measured < m.measured
-    ? { measured: near.measured, by: { kind: "column", column: near.column }, next: m.measured }
-    : { ...m, next: near.measured };
 }
 
 /** The measured clear depth of a declared zone of `f`: the smallest of its strips (both

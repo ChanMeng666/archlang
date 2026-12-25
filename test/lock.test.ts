@@ -323,14 +323,16 @@ suite("locks on resolved geometry below the diff tolerance", () => {
   });
 
   it("sees a reversed run or a mirrored fixture in an unchanged footprint", () => {
-    for (const body of [
-      "stair id=t at (0,0) size 900x3000 dir up",
-      "escalator id=t at (0,0) size 900x3000 dir up",
-      "elevator id=t at (0,0) size 2000x3000",
-    ]) {
+    // Turned about by `rotate 180` a stair is boarded at the same end, and its break line leans the other
+    // way: the mirror is a second change of the drawing (RM9.546). An escalator and a lift draw both alike.
+    for (const [body, detail] of [
+      ["stair id=t at (0,0) size 900x3000 dir up", "entry bottom → top; mirrored"],
+      ["escalator id=t at (0,0) size 900x3000 dir up", "entry bottom → top"],
+      ["elevator id=t at (0,0) size 2000x3000", "entry bottom → top"],
+    ] as const) {
       const a = source(`component c() {\n ${body}\n }\n place c() as w at (0,0)`);
       const b = a.replace("as w at (0,0)", "as w at (0,3000) mirror y");
-      expect(lockOf(a, b, ["w.t"]).violations).toMatchObject([{ id: "w.t", detail: "entry bottom → top" }]);
+      expect(lockOf(a, b, ["w.t"]).violations).toMatchObject([{ id: "w.t", detail }]);
     }
     const piece = "furniture id=t sofa_l at (0,0)";
     expect(lockOf(source(piece), source(`${piece} mirror`), ["t"]).violations).toMatchObject([{ detail: "mirrored" }]);
