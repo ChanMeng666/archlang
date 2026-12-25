@@ -4,13 +4,16 @@
  * it. The local-gate hook is plain Node with zero dependencies and cannot import TypeScript, so it
  * reads this JSON to refuse an Edit/Write of a generated file. Derived, never retyped; drift-gated
  * like every other artifact (it is a row of the table it renders). Run `npm run gen:generated-artifacts`.
+ * It then stops when `.ignore` has no line for a whole-file artifact, and prints the line to add: `gen:all`
+ * and `check:drift` run it, so a new generated file is told at once and not by a test in CI.
  */
 
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { GENERATED_ARTIFACTS_JSON, GENERATORS } from "./generators.js";
 import { isDirectRun } from "./direct-run.js";
+import { GENERATED_BLOCK, missingIgnoreLines } from "./ignore-file.js";
 
 const ROOT = resolve(fileURLToPath(new URL(".", import.meta.url)), "..");
 
@@ -42,10 +45,27 @@ export function renderGeneratedArtifacts(): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
+/** Throw, with the lines to add, when an `.ignore` text hides a whole-file artifact nowhere. */
+export function assertIgnored(text: string): void {
+  const { artifacts, partial } = JSON.parse(renderGeneratedArtifacts()) as {
+    artifacts: Record<string, string>;
+    partial: string[];
+  };
+  const missing = missingIgnoreLines(
+    text,
+    Object.keys(artifacts).filter((a) => !partial.includes(a)),
+  );
+  if (missing.length > 0)
+    throw new Error(
+      `add to the "${GENERATED_BLOCK}" block of .ignore, so a search skips the generated text:\n  ${missing.join("\n  ")}`,
+    );
+}
+
 /** Write the JSON (`npm run gen:generated-artifacts`; `check:drift` calls it in process). */
 export function main(): void {
   writeFileSync(resolve(ROOT, GENERATED_ARTIFACTS_JSON), renderGeneratedArtifacts());
   console.log(`wrote ${GENERATED_ARTIFACTS_JSON}`);
+  assertIgnored(readFileSync(resolve(ROOT, ".ignore"), "utf8"));
 }
 
 if (isDirectRun(import.meta.url)) main();

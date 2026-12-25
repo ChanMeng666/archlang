@@ -24,6 +24,8 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import * as caps from "../scripts/byte-caps.mjs";
 
 const ROOT = join(__dirname, "..");
 /** Every tracked or new (untracked, not ignored) file on disk. */
@@ -38,12 +40,9 @@ const REPO_FILES = execFileSync("git", ["ls-files", "--cached", "--others", "--e
 /** A file's text with LF line ends, so a CRLF checkout measures the same. */
 const readLf = (f: string): string => readFileSync(join(ROOT, f), "utf8").replace(/\r\n/g, "\n");
 
-/** Bytes an agent instruction file may hold. */
-const FILE_CAP = 20_000;
-
-/** Bytes the product-roadmap handoff may hold, and the ceiling on its lines carrying a date (may only go down). */
-const HANDOFF = "docs/plans/product-roadmap/handoff.md";
-const HANDOFF_CAP = 12_288;
+/** Bytes an agent instruction file and the product-roadmap handoff may hold (`check:quick` reads them there too). */
+const { FILE_CAP, HANDOFF, HANDOFF_CAP } = caps;
+/** The ceiling on the handoff's lines carrying a date (may only go down). */
 const HANDOFF_DATE_LINES = 8;
 
 const DRIVE_PATH = /\b[A-Za-z]:[\\/]/;
@@ -70,9 +69,7 @@ function historyHits(file: string, text: string): string[] {
 
 const AGENT_TEXT = [
   ...REPO_FILES.filter((f) => /^[.]claude\/(?:rules|commands|agents)\/.+\.md$/.test(f)),
-  "docs/agents/commands.md",
-  "docs/agents/gotchas.md",
-  "docs/agents/orchestration.md",
+  ...(caps.CAPPED_AGENT_DOCS as string[]),
 ];
 
 describe("agent instruction files hold no history", () => {
