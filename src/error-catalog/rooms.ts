@@ -11,14 +11,14 @@ export const ROOMS_ENTRIES = defineEntries({
   E_ARC_RADIUS: e(
     "Arc radius too small for its chord.",
     "An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.",
-    "Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you.",
+    "Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.",
     "wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000",
     "wall exterior thickness 200 { (0,0) arc (10000,0) radius 5000 }   # fixed: R is half the 10000 mm chord",
   ),
   E_ROOM_ARC_RADIUS: e(
     "Room ring arc radius too small for its chord.",
     "An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.",
-    "Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you.",
+    "Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.",
     "room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000",
     "room polygon (0,0) (4000,0) arc (4000,4000) radius 2000 cw (0,4000)   # fixed: R is half the 4000 mm chord",
   ),
@@ -129,7 +129,7 @@ export const ROOMS_ENTRIES = defineEntries({
   W_ALIAS_MATCH: w(
     "A room's use was inferred from an indirect alias, not stated.",
     "A room has no authored `uses`, and its function was guessed from its label (or, when it has no label, from its id) via a non-canonical alias (an indirect term like `powder` → WC, `foyer` → entry) rather than a direct word (`wc`, `entrance`). A room with no label is named in the message by where it stands, never by its id; the id and the term taken from it are in the hint. The guess is reasonable but the intent is implicit, so a reader (or agent) cannot tell the classification was assumed.",
-    "Add an explicit `uses …` to the room stating the inferred function — the machine-applicable fix inserts it for you. This pins the classification without changing the room's `describe()` type.",
+    "Add an explicit `uses …` to the room stating the inferred function — the machine-applicable fix inserts it for you, unless the statement draws several rooms and they do not all need the same words. This pins the classification without changing the room's `describe()` type.",
     'room at (0,0) size 2000x1500 label "Powder"   # warning: WC inferred from the alias "powder"; add `uses wc`',
     'room at (0,0) size 2000x1500 label "Powder" uses wc   # fixed: the use stated',
   ),

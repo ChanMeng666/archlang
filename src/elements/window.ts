@@ -25,8 +25,8 @@ import {
   wallClause,
 } from "../attach.js";
 import { idAfterKind, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
-import { fixesFrom, offWallFix, openingWidthFix, ownStatement, windowKindClauseFix } from "../fix-producers.js";
-import { reprint } from "./reprint.js";
+import { fixesFrom, openingWidthFix, windowKindClauseFix } from "../fix-producers.js";
+import { offWallHelp, reprint } from "./reprint.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
@@ -706,16 +706,7 @@ export const windowEl: ElementDef = {
         code: "W_WINDOW_OFF_WALL",
         span: n.span,
         relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          reprint(
-            ctx,
-            n,
-            "off",
-            `${at.x},${at.y}`,
-            () => (ownStatement(ctx) ? offWallFix("window", n, at, ctx.walls) : null),
-            ctx.walls,
-          ),
-        ),
+        ...offWallHelp("window", ctx, n, at),
       });
     }
     const host = ctx.hostSegment(at, n.wall);

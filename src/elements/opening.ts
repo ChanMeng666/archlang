@@ -9,8 +9,8 @@ import type { SceneNode } from "../scene.js";
 import type { ROpening } from "../ir.js";
 import { add, mul, nearestWallNote, normal, segmentDirAt } from "../geometry.js";
 import { leadOf, parseAttachTarget, placedBy, resolveOpeningLead, strayWallClause, wallClause } from "../attach.js";
-import { fixesFrom, offWallFix, openingWidthFix, ownStatement } from "../fix-producers.js";
-import { reprint } from "./reprint.js";
+import { fixesFrom, openingWidthFix } from "../fix-producers.js";
+import { offWallHelp, reprint } from "./reprint.js";
 import { openingCover } from "./glyph-lib.js";
 import { noteSquare } from "../ir/silent-accepts.js";
 import {
@@ -171,16 +171,7 @@ export const opening: ElementDef = {
         code: "W_OPENING_OFF_WALL",
         span: n.span,
         relatedSpans: note ? [note] : undefined,
-        ...fixesFrom(
-          reprint(
-            ctx,
-            n,
-            "off",
-            `${at.x},${at.y}`,
-            () => (ownStatement(ctx) ? offWallFix("opening", n, at, ctx.walls) : null),
-            ctx.walls,
-          ),
-        ),
+        ...offWallHelp("opening", ctx, n, at),
       });
     }
     const host = ctx.hostSegment(at, n.wall);

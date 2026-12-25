@@ -1105,9 +1105,11 @@ function placeOnRun(
       return j.host !== undefined && !j.why && j.wall?.status !== "demolish";
     };
     const words = placed.alts.map((a) => a.word);
-    // Only where a fix may edit: the statement is the compiled source's own (red team round 2, S-B).
-    let ok = clause ? words.filter((w) => w !== "start" && w !== "end" && fits(w)) : [];
-    if (clause && ok.length === 0) ok = ["start", "end"].filter(fits);
+    // Only where a fix may edit: the statement is the compiled source's own (red team round 2, S-B),
+    // and draws this opening alone (RM9.524): the words are read off this opening's walls.
+    const editable = clause !== undefined && ownStatement(ctx);
+    let ok = editable ? words.filter((w) => w !== "start" && w !== "end" && fits(w)) : [];
+    if (editable && ok.length === 0) ok = ["start", "end"].filter(fits);
     ctx.diag({
       ...placed.refused,
       code: "E_OPENING_DATUM",
@@ -1207,7 +1209,9 @@ function placeOnRun(
       ],
       ...fixesFrom(
         exteriorEdgeFix(
-          alt && clause?.wall
+          // Another opening of the same statement may stand on another edge (RM9.524); the
+          // placeholder form names none.
+          alt && clause?.wall && (alt.placeholder || ownStatement(ctx))
             ? [{ span: alt.between ? clause.head : clause.wall, text: alt.text, title: alt.title }]
             : [],
           alt?.placeholder === true,

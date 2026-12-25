@@ -140,6 +140,16 @@ function tokensIn(span: Range, comments: readonly Comment[], source: string): To
   );
 }
 
+/** The index of the `{` that the last `}` of `tokens` closes; -1 when there is none. */
+function lastBlockOpen(tokens: readonly Token[]): number {
+  let depth = 0;
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    if (tokens[i]!.type === "rcurly") depth++;
+    else if (tokens[i]!.type === "lcurly" && --depth === 0) return i;
+  }
+  return -1;
+}
+
 /**
  * A statement with its place in the source. `block` when the comments inside it are in its own
  * `doc`; any other comment inside it moves beside it, to the next line of the enclosing block.
@@ -200,7 +210,8 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
   const at: Range[] = [];
   let depth = 0;
   let k = 0;
-  for (let i = tokens.findIndex((t) => t.type === "lcurly") + 1; i < tokens.length; i++) {
+  // The last block: a clause before the points may hold an `if` expression's.
+  for (let i = lastBlockOpen(tokens) + 1; i < tokens.length; i++) {
     const t = tokens[i]!;
     while (k < arcs.length && t.start >= arcs[k]!.end) k++;
     if (k < arcs.length && t.start >= arcs[k]!.start) {
@@ -217,14 +228,14 @@ function wallDoc(s: WallNode, comments: Comment[], source: string): Doc | undefi
   return concat([wallHeadStr(s), " ", slotsDoc(slots, s.span!, comments, source)]);
 }
 
-/** Where an `if`'s first block ends, just past its `}`: a comment before that is the first block's. */
+/**
+ * Where an `if`'s first block ends, just past its `}`: a comment before that is the first block's.
+ * Read from the end, before the `else` of the second block: the condition may hold an `if`
+ * expression with blocks of its own.
+ */
 function thenEnd(span: Range, comments: readonly Comment[], source: string): number {
-  let depth = 0;
-  for (const t of tokensIn(span, comments, source)) {
-    if (t.type === "lcurly") depth++;
-    else if (t.type === "rcurly" && --depth === 0) return t.end;
-  }
-  return span.end;
+  const tokens = tokensIn(span, comments, source);
+  return tokens[lastBlockOpen(tokens) - 2]?.end ?? span.end;
 }
 
 function statementDoc(s: Statement, comments: Comment[], source: string): Doc {
@@ -293,7 +304,8 @@ interface Row {
 
 /**
  * The lines of a block of `rows`, with the comments inside `span` beside the row they were written
- * beside (RM9.525): on the row's line when it ended that line, else above it, else at the end. The
+ * beside (RM9.525): on the row's line when it ended that line, above it when it stood inside the row
+ * or before it, else at the end. The
  * rows of one key print as one, so a second comment that ended such a line goes above. `starts` is
  * the key a token begins a written row of, if it does.
  */
@@ -321,7 +333,7 @@ function rowLines(
   for (const c of inside) {
     while (next < written.length && written[next]!.start < c.span.start) next++;
     const prev = written[next - 1];
-    const row = prev && sameLine(prev.end, c.span.start, source) ? prev : written[next];
+    const row = prev && (prev.end > c.span.start || sameLine(prev.end, c.span.start, source)) ? prev : written[next];
     if (!row) footer.push(c.text);
     else if (row === prev && row.end <= c.span.start && !trail.has(row.key)) trail.set(row.key, c.text);
     else (lead.get(row.key) ?? lead.set(row.key, []).get(row.key)!).push(c.text);

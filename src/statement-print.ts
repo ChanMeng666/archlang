@@ -31,6 +31,7 @@ import type {
   StairPiece,
   StripNode,
   StripRoomChild,
+  WallArcNode,
   WallNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
@@ -183,6 +184,17 @@ export function wallHeadStr(s: WallNode): string {
   return head;
 }
 
+/**
+ * An `arc` clause: `arc (x,y) radius R [cw|ccw] [major]`. Before a bare point (`pointNext`) a radius
+ * that ends in a name keeps parentheses, or `radius R (0,0)` would read back as the call `R(0,0)`.
+ */
+function arcStr(p: ExprPoint, arc: WallArcNode, pointNext: boolean): string {
+  const r = exprStr(arc.radius);
+  const words = `${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+  const call = pointNext && words === "" && arc.radius.t !== "num" && /\b[A-Za-z_]\w*$/.test(r);
+  return `arc ${ptStr(p)} radius ${call ? `(${r})` : r}${words}`;
+}
+
 /** One text per point of a `wall`'s list, `close` last when it closes; shared with the formatter. */
 export function wallPointStrs(s: WallNode): string[] {
   // A curved edge re-emits as `arc (x,y) radius R [cw|ccw] [major]` — the canonical
@@ -190,7 +202,7 @@ export function wallPointStrs(s: WallNode): string[] {
   const pts = s.points.map((p, i) => {
     const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
     if (!arc) return ptStr(p);
-    return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+    return arcStr(p, arc, i + 1 < s.points.length && !s.arcs?.[i]);
   });
   if (s.closed) pts.push("close");
   return pts;
@@ -271,7 +283,7 @@ function dormersStr(ds: readonly RoofDormer[] | undefined): string {
     .map((d) => {
       const [from, to] = [exprStr(d.from), exprStr(d.to)];
       const apart = /^[-+([]/.test(to);
-      const [a, b] = [apart && /[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
+      const [a, b] = [apart && /\b[A-Za-z_]\w*$/.test(from) ? `(${from})` : from, /^[-+[]/.test(to) ? `(${to})` : to];
       return ` dormer ${d.side} ${a} ${b} eaves ${exprStr(d.eaves)} pitch ${exprStr(d.pitch)}${d.ceiling ? ` ceiling ${exprStr(d.ceiling)}` : ""}`;
     })
     .join("");
@@ -307,7 +319,7 @@ export function statementText(s: LeafStatement): Doc {
             .map((p, i) => {
               const arc = i > 0 ? s.arcs?.[i - 1] : undefined;
               if (!arc) return ptStr(p);
-              return `arc ${ptStr(p)} radius ${exprStr(arc.radius)}${arc.dir ? ` ${arc.dir}` : ""}${arc.major ? " major" : ""}`;
+              return arcStr(p, arc, i + 1 < s.polygon!.length && !s.arcs?.[i]);
             })
             .join(" ")}`
         : s.circle
