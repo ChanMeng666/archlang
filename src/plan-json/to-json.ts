@@ -237,7 +237,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
         e.kind === "door" || e.kind === "window" || (e.kind === "opening" && e._derived === undefined),
     )
     .map((e) => {
-      const base: OpeningJson = { kind: e.kind, id: e.id, x: e.at.x, y: e.at.y, width: e.width };
+      const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
       // Plan JSON carries no `axes`, so a relation positioned `at axis <label>` could not be
       // re-imported (E_OPENING_DATUM): it is exported by its coordinates instead, lossy the way
       // axes already are, never a compile error.

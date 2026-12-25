@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A door, window or opening beside its wall's line now stands on the line for every reader, not only for the hole in the wall (card RM9.520). The symbol, `describe()` and `lint()` read the point as it was written, or as the plan's `grid` left it on a slanted or curved wall, while the hole was already cut on the line. So a door `on <wall> at …` that the grid carried past the wall's reach opened the wall and still got `W_CONNECTOR_AMBIGUOUS`, a door written 250 mm inside or outside a bowed wall 200 mm thick opened it and joined no room, and a symbol stood beside its hole. Plan JSON keeps the written `x` and `y`. How far from a wall counts as on it does not change.
+- An opening reported as off a curved wall (`W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL`, `W_OPENING_OFF_WALL`) no longer cuts it (card RM9.520). The cut had no limit on distance, so a door 400 mm inside a bowed wall was reported and opened the wall too.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**
