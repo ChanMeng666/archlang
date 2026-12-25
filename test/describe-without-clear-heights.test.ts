@@ -17,8 +17,16 @@ import { defectCorpus, examples } from "./helpers/corpus.js";
 import { yieldToEventLoop } from "./helpers/event-loop.js";
 import { worldFor } from "./helpers/world.js";
 
-type HandedIn = "symmetry" | "depends" | "clearances" | "stairs" | "headroom" | "woflv";
-const HANDED_IN: readonly HandedIn[] = ["symmetry", "depends", "clearances", "stairs", "headroom", "woflv"];
+type HandedIn = "symmetry" | "depends" | "clearances" | "stairs" | "headroom" | "woflv" | "placement";
+const HANDED_IN: readonly HandedIn[] = [
+  "symmetry",
+  "depends",
+  "clearances",
+  "stairs",
+  "headroom",
+  "woflv",
+  "placement",
+];
 const REST = DESCRIBE_FACTS.filter(
   (f): f is Exclude<DescribeFact, HandedIn> => !(HANDED_IN as readonly string[]).includes(f),
 );

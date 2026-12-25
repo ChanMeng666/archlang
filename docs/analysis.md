@@ -1208,6 +1208,80 @@ Without `--json` the human summary gains one line, e.g.
 `depends: 22 of 24 element(s) depend on another id, a name, an axis or a host wall; 7 derived wall(s) (--json for the lists)`
 (the two that do not: the living room, placed `at (0,0)`, and the `dim`, whose points are numbers).
 
+## Placement — how each position was written
+
+`describe(src, { facts: ["placement"] })` — `archlang describe plan.arch --facts placement --json`
+— adds `placement`: for every element, the form its position was written in. `depends` lists
+what a whole statement reads; this fact reads only what positions the element (never its size,
+thickness, label or height) and says which of five forms it is:
+
+| `how` | Meaning |
+|---|---|
+| `literal` | every coordinate is one written number (`at (0,0)`, a wall's points) |
+| `computed` | a coordinate is an expression: `params` are the names it reads (a `let`, a component or function parameter, a `for` variable), `on` the rooms whose edge it reads (`r.right`), `axes` the positioning-axis labels |
+| `relative` | it stands from another element: `relation` is the clause's word and `to` the ids it names. What the clause's own values read (a `gap`, an `at <pos>`, an `offset`, an `inset`) is listed as `params`, `on` and `axes`; with none of them, they are written numbers or defaults |
+| `derived` | no statement of its own positions it: a wall `walls from rooms` derived (in `derived_walls[]`) or the opening of an `open between` clause |
+| `unknown` | nothing proves it: a plugin's element, or one whose statement is not found |
+
+`relation` is one of `right-of`, `left-of`, `below`, `above` (a relational room, with its `align`
+word when written), `strip` (a room of a `strip`, after the room before it; the first room of a
+strip is `literal` or `computed`, at the strip's origin), `between` and `around` (a pairwise
+wall, or an opening `between` two rooms), `on` (an opening on a wall or a room edge), `against`
+and `in` (a furniture piece), `radius` and `diameter` (a curve `dim`), `overhang` (a roof
+following a ring) and, on a `derived` row, `open-between`. `along` is how far along its host an
+opening stands (`center`, `percent`, `mm`, `from`, `axis`, `corner`, `default`), or a piece's
+anchor in its room. `hostWallId` is the wall an element is hosted on or backed onto, as `depends`
+gives it; a derived wall is named there only, never in `to`.
+
+Where the statement stands is said beside it, each key present only when it applies:
+
+| Field | Meaning |
+|---|---|
+| `loops` | the `for` variables around the statement, outermost first (`while` for a `while` loop): the row repeats once per iteration |
+| `component` | the component whose body holds the statement |
+| `instance` | the `place … as <name>` path it was born in. Its form is then in the component's own frame, and `placement.instances[]` says how each `place` wrote the origin that carries it (`literal` or `computed`, with the same lists, its `rotate` and `mirror`) |
+| `file` | the imported file the statement is in |
+
+For `examples/relational.arch`:
+
+```json
+{ "id": "living", "kind": "room", "how": "literal" },
+{ "id": "kitchen", "kind": "room", "how": "relative", "relation": "right-of", "to": ["living"], "align": "top" },
+{ "id": "door_2", "kind": "door", "how": "relative", "relation": "between", "to": ["hall", "bed"], "along": "from", "hostWallId": "hall|bed" },
+{ "id": "living|hall:open", "kind": "opening", "how": "derived", "relation": "open-between", "to": ["living", "hall"], "hostWallId": "living|hall" }
+```
+
+and among the derived walls,
+`{ "name": "hall|bed", "how": "derived", "relation": "walls-from-rooms", "to": ["hall", "bed"] }`
+(a ring has `ring: "outer"` or `"inner"` and no `to`; its rooms are in `depends.derived_walls[]`).
+
+### Hints: a room a relation would place exactly
+
+`placement.hints[]`, present only when there is one, lists the rectangular rooms written
+`at (x,y)` with two written numbers that stand exactly where `<dir> <room> align <edge>` with no
+gap would put them. For `examples/two-bed.arch`:
+
+```json
+{ "id": "r_bed1", "relation": "right-of", "to": "r_living", "align": "top", "write": "right-of r_living align top", "replaces": [669, 680] }
+```
+
+`write` is the clause, and `replaces` the span of the `at (x,y)` it stands in for (in the units of
+a diagnostic's `span`). A hint is given only when the room's corner equals what the relation
+computes, to the bit: no tolerance, so a room one millimetre off gets none. Only a room in the
+plan's own source, outside any loop and any component, is hinted, and only against a rectangular
+room with a written id that was resolved before it, so a storey's hints can be applied one at a
+time or all together. Applied, the room lands on the same coordinates and the drawing does not
+move (every example's hints are applied in `test/describe-placement.test.ts`). `describe()` then
+counts the room under `freedom.rooms.relational`, and the hint is gone. It is advice, not a
+warning: `lint` never reports it.
+
+The rows are charged to a step budget of the fact's own, shared by the storeys of a plan, one
+step per character of a list. A row that does not fit keeps its `id`, `kind` and `how`, lists
+nothing and says `omitted: "budget"`, as the storey's `placement.omitted` then does.
+
+Without `--json` the human summary gains one line, e.g.
+`placement: 34 element(s): 10 at written numbers, 0 computed, 23 relative, 1 derived; 8 derived wall(s); 3 room(s) a relation would place exactly (--json for the rows)`.
+
 ## Clearances — what each clearance rule measured
 
 `describe(src, { facts: ["clearances"] })` — `archlang describe plan.arch --facts clearances --json`

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang describe --facts placement` (`describe(src, { facts: ["placement"] })`) says how each element's position was written (card AF17): at written numbers, computed from names or room edges, relative to another element, or derived by `walls from rooms`; the `for` loop, the component and the placed instance around its statement; and how each `place` wrote its origin. Its `hints` list the rooms written `at (x,y)` that stand exactly where `right-of|left-of|below|above <room> align <edge>` would put them, with the clause to write and the span it replaces; applied, the drawing does not move. Opt-in: the default `describe()` is unchanged. `docs/analysis.md` § Placement has the fields.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

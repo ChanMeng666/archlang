@@ -349,6 +349,15 @@ function factLines(s: SceneSummary): string[] {
       `depends: ${linked} of ${s.depends.elements.length} element(s) depend on another id, a name, an axis or a host wall; ${s.depends.derived_walls.length} derived wall(s)${s.depends.unknown ? `; ${s.depends.unknown.length} element(s) whose dependencies are unknown (depends.unknown gives why)` : ""}${unlisted > 0 ? `; ${unlisted} row(s) without their lists (step budget; each says omitted)` : ""} (--json for the lists)`,
     );
   }
+  if (s.placement) {
+    // The top level repeats the lowest storey; a plan's rows run out on any of them.
+    const storeys = s.levels ? s.levels.flatMap((l) => l.placement ?? []) : [s.placement];
+    const count = (how: string): number => s.placement!.elements.filter((e) => e.how === how).length;
+    const hints = storeys.reduce((n, p) => n + (p.hints?.length ?? 0), 0);
+    out.push(
+      `placement: ${s.placement.elements.length} element(s): ${count("literal")} at written numbers, ${count("computed")} computed, ${count("relative")} relative, ${count("derived")} derived${count("unknown") > 0 ? `, ${count("unknown")} unknown` : ""}; ${s.placement.derived_walls.length} derived wall(s); ${hints} room(s) a relation would place exactly${storeys.some((p) => p.omitted) ? "; lists omitted on some rows (step budget)" : ""} (--json for the rows)`,
+    );
+  }
   if (s.clearances) {
     const c = s.clearances;
     out.push(
