@@ -91,7 +91,7 @@ suite("the drawing put back over a curved wall's openings", () => {
     try {
       const { scene, errors } = compile(src);
       expect(errors).toEqual([]);
-      expect(scene!.nodes.length).toBeGreaterThan(2000);
+      expect(scene!.nodes.length).toBeGreaterThan(5 * N);
       // Once per opening, the tail would come to N times the nodes after them.
       expect(moved).toBeLessThan(scene!.nodes.length);
     } finally {
