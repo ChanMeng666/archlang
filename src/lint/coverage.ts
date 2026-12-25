@@ -432,7 +432,7 @@ export function foldCoverage(
           reason: n.reason,
           why:
             n.reason === "hint-budget" && (family === "openings" || family === "doors")
-              ? "too many positions to check along the wall, so later moves are not offered"
+              ? "too many moves along a wall or door changes to check, so later ones are not offered"
               : n.reason === "hint-budget" && (family === "stairs" || family === "circulation")
                 ? "too many ways to lengthen a stair or clear a walk to check, so later hints name less"
                 : n.cap
