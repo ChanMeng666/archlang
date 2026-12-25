@@ -133,6 +133,25 @@ suite("a loft window beside one with its own roof (RM9.503)", () => {
     expect(skipped(loft(OWN))).toEqual([]);
   });
 
+  it("is judged by the roof's own outline, not the box round it", () => {
+    const at = (own: string, wb: string) => loft(own).replace("(0,4700) width 600 sill 100 head 1400", wb);
+    // From 300 mm past the roof, and from its very edge.
+    for (const y of [3300, 3000]) {
+      const src = at(OWN, `(0,${y}) width 600 sill 100 head 1900`);
+      expect(found(src, ROOF).flatMap((d) => d.hints!.slice(0, 1).join())[0], String(y)).toContain("on `wb`");
+      expect(skipped(src)).toEqual([]);
+    }
+    // In the notch of an L-shaped one.
+    const notch = `${OWN}\n    roof polygon (2000,1300) (3000,1300) (3000,5700) (-300,5700) (-300,5400) (2000,5400)`;
+    expect(found(at(notch, "(0,4700) width 600 sill 100 head 1400"), ROOF)).toHaveLength(1);
+    // Partly under it, or in the wall of a room under one drawn to the wall's inner face: that roof is read alone.
+    const partly = at(OWN, "(0,2800) width 600 sill 100 head 1900");
+    expect(found(partly, ROOF)).toEqual([]);
+    expect(skipped(partly)).toEqual(["Attic"]);
+    const inner = "roof polygon (200,1300) (2000,1300) (2000,5700) (200,5700) rise left pitch 5 eaves 2300";
+    expect(found(loft(inner), ROOF)).toEqual([]);
+  });
+
   it("with no roof below there is nothing to compare it with", () => {
     expect(found(loft(OWN, ""), ROOF)).toEqual([]);
     expect(skipped(loft(OWN, ""))).toEqual(["Attic"]);
@@ -204,6 +223,33 @@ suite("the low part of a stair a door meets (RM9.503)", () => {
     expect(found(side(4275), "W_STAIR_SIDE_ENTRY")).toHaveLength(1);
     // By length the reach was 2448 of 3360 mm: 1048 along the second flight, which 4280 and 4295 were inside.
     for (const x of [4280, 4295, 4300]) expect(found(side(x), "W_STAIR_SIDE_ENTRY"), String(x)).toEqual([]);
+  });
+});
+
+suite("a leaf over a turning stair (RM9.503)", () => {
+  // 6 + 7 risers up 3000 mm: a 2100 mm door head is 9.1 risers up, 3.1 of the 7 along the last flight, so it stands in
+  // the way to x 1897. By the flights' length it was x 1940.
+  const swung = (width: number): string =>
+    `plan "Notch" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (5000,0) (5000,3000) (0,3000) close }
+  wall id=mid partition thickness 100 { (3000,0) (3000,3000) }
+  room id=hall at (0,0) size 3000x3000 label "Hall" uses hall
+  room id=store at (3000,0) size 2000x3000 label "Store" uses storage
+  door id=ds at (3000,700) width ${width} wall mid swing into hall
+  stair id=s dir up width 900 {
+    flight at (100,1100) size 900x1400
+    landing at (100,100) size 1000x1000
+    flight at (1100,100) size 1800x900
+  }
+}
+`;
+
+  it("counts the risers drawn, not the length of the flights", () => {
+    // The leaf reaches x 3000 - width.
+    for (const width of [1060, 1080, 1100])
+      expect(found(swung(width), "W_SWING_OVER_STAIR"), String(width)).toEqual([]);
+    for (const width of [1110, 1120]) expect(found(swung(width), "W_SWING_OVER_STAIR"), String(width)).toHaveLength(1);
   });
 });
 

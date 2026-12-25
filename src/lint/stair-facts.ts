@@ -281,15 +281,15 @@ function spend(m: GroundMeter, n: number): boolean {
   return true;
 }
 
-const FACTS = new WeakMap<LintContext, StoreyStairs | null>();
+const FACTS = new WeakMap<LintContext["wallSegs"], StoreyStairs | null>();
 
 /**
  * The stair facts of `ctx`'s storey, measured once and shared by the five rules (memoised on the
- * context). `null` when there is no stair, or when measuring the landings would pass
+ * context's segments, which a context spread for a hint keeps). `null` when there is no stair, or when measuring the landings would pass
  * {@link MAX_STAIR_WORK} (the caller files `stair-budget`).
  */
 export function storeyStairs(ctx: LintContext): StoreyStairs | null {
-  if (FACTS.has(ctx)) return FACTS.get(ctx)!;
+  if (FACTS.has(ctx.wallSegs)) return FACTS.get(ctx.wallSegs)!;
   const stairs = ctx.verticals.filter((v): v is RStair => v.kind === "stair");
   let result: StoreyStairs | null = null;
   if (stairs.length > 0) {
@@ -352,7 +352,7 @@ export function storeyStairs(ctx: LintContext): StoreyStairs | null {
       if (!meter.over) result = measured;
     }
   }
-  FACTS.set(ctx, result);
+  FACTS.set(ctx.wallSegs, result);
   return result;
 }
 

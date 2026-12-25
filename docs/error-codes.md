@@ -5350,7 +5350,7 @@ roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
 
 *warning* — Room has no door — it can't be entered.
 
-**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair.
+**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms.
 
 **Fix.** Add a `door` on one of the room's walls.
 

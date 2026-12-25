@@ -462,39 +462,59 @@ export function opensOntoNoFloor(
   return (a.holders.length === 0 && b.holders.includes(id)) || (b.holders.length === 0 && a.holders.includes(id));
 }
 
-/** A connector that stands between two rooms without joining them ({@link missedRooms}). */
+/** A connector that stands between two rooms and is too far from one to join them ({@link missedRooms}). */
 export interface MissedRooms {
   /** The room on each face of its wall. */
   rooms: [string, string];
-  /** The point on the wall's centreline across from it, where it would join the two; absent where no point of the
-   *  wall is near enough to both, as in a wall more than twice the tolerance thick drawn between its faces. */
-  centred?: Point;
+  /** Would it join the two across from where it stands, on the wall's centreline? No where that is too far from one
+   *  as well, as in a wall more than twice the tolerance thick drawn between its faces. */
+  centred: boolean;
+  /** The point to write for that, a multiple of `step`, checked to join the two; absent where none does. */
+  at?: Point;
 }
 
 /**
- * The two rooms connector `c` stands between, on its straight host, while its own point comes within `tol` of one
- * of them at most: a door written at the face of a thick wall, say. `null` for any other connector, one whose wall
- * has no floor behind it ({@link opensOntoNoFloor}) included. `W_ROOM_UNREACHABLE` reads it (RM9.141).
+ * The two rooms connector `c` stands between, on its straight host, while its own point is farther than `tol` from
+ * one of them at least: a door written at the face of a thick wall, say. `null` for any other connector: one whose
+ * wall has no floor behind it ({@link opensOntoNoFloor}), one within `tol` of both rooms, and one where three rooms
+ * meet, there or across from it (`W_CONNECTOR_AMBIGUOUS`). `W_ROOM_UNREACHABLE` and `W_ROOM_DISCONNECTED` read it
+ * (RM9.141).
  */
 export function missedRooms(
   c: Pick<AccessConnector, "at" | "host" | "_foot"> & { width?: number },
   roomRects: Map<string, RoomBox>,
   tol: number,
+  step = 1,
 ): MissedRooms | null {
   const { host } = c;
   if (!host || host.arc || c._foot || !isOnHost(c)) return null;
   const { n } = wallFaceProbes(host, c.at, 1);
   const off = (c.at.x - host.a.x) * n.x + (c.at.y - host.a.y) * n.y;
-  const centred = { ...c, at: { x: c.at.x - n.x * off, y: c.at.y - n.y * off } };
-  const faces = connectorFaces(centred, roomRects)!;
-  const [a, b] = [roomOfFace(faces[0]), roomOfFace(faces[1])];
-  if (a === undefined || b === undefined || a === b) return null;
-  const joins = (x: typeof c): boolean => {
-    const { between } = connectorConnection(x, roomRects, tol);
-    return between.includes(a) && between.includes(b);
+  const mid = { x: c.at.x - n.x * off, y: c.at.y - n.y * off };
+  const faces = connectorFaces({ ...c, at: mid }, roomRects)!;
+  // Where two rooms meet on a face, either could be meant.
+  if (faces.some((f) => f.holders.length !== 1)) return null;
+  const [a, b] = [faces[0].holders[0]!, faces[1].holders[0]!];
+  if (a === b) return null;
+  const near = (p: Point): boolean => {
+    const touching = roomsAtPoint(p, roomRects, tol);
+    return touching.includes(a) && touching.includes(b);
   };
-  if (joins(c)) return null;
-  return { rooms: [a, b], ...(joins(centred) ? { centred: centred.at } : {}) };
+  const joins = (p: Point): boolean => {
+    const { between, ambiguous } = connectorConnection({ ...c, at: p }, roomRects, tol);
+    return !ambiguous && between.includes(a) && between.includes(b);
+  };
+  if (near(c.at) || connectorConnection(c, roomRects, tol).ambiguous) return null;
+  if (!joins(mid)) return near(mid) ? null : { rooms: [a, b], centred: false };
+  // A point on a slanted wall is no whole number: of the four round it, the nearest that still joins them.
+  const around = (v: number): number[] =>
+    [...new Set([Math.floor(v / step), Math.ceil(v / step)])].map((k) => k * step);
+  const gap = (p: Point): number => Math.hypot(p.x - mid.x, p.y - mid.y);
+  const [at] = around(mid.x)
+    .flatMap((x) => around(mid.y).map((y) => ({ x, y })))
+    .filter(joins)
+    .sort((p, q) => gap(p) - gap(q));
+  return { rooms: [a, b], centred: true, ...(at ? { at } : {}) };
 }
 
 /** Do the open segments p1–p2 and q1–q2 cross (a proper crossing, not a touch)? */

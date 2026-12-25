@@ -785,8 +785,12 @@ export function opensWithout<T extends FrontOf>(
 const NO_FLOOR = new WeakMap<readonly WallSegment[], { gaps: readonly BBox[]; zones: readonly StairZone[] } | null>();
 
 /** The floor `W_FURNITURE_ON_VOID` and `W_FURNITURE_ON_STAIR` keep clear of a piece of `category`, or `null` when
- *  the stairs were too many to read (RM9.491, RM9.503). */
-export function noFloorFor(ctx: LintContext, category: string): readonly BBox[] | null {
+ *  the stairs were too many to read, or `take` refuses the steps of one comparison with each (RM9.491, RM9.503). */
+export function noFloorFor(
+  ctx: LintContext,
+  category: string,
+  take: (rects: number) => boolean,
+): readonly BBox[] | null {
   let kept = NO_FLOOR.get(ctx.wallSegs);
   if (kept === undefined) {
     chargeSteps(ctx.ir.elements.length + ctx.voids.reduce((n, v) => n + (v.parts?.length ?? 1), 0));
@@ -796,7 +800,8 @@ export function noFloorFor(ctx: LintContext, category: string): readonly BBox[] 
     NO_FLOOR.set(ctx.wallSegs, kept);
   }
   if (kept === null) return null;
-  chargeSteps(kept.gaps.length + kept.zones.length);
+  const rects = kept.gaps.length + kept.zones.length;
+  if (rects > 0 && !take(rects)) return null;
   return [...kept.gaps, ...kept.zones.filter((z) => zoneReads(z, category)).map((z) => z.rect)];
 }
 
@@ -810,10 +815,11 @@ export const liesUnder = (a: string, b: string): boolean => isUnderlay(a) !== is
  * ways), `W_WC_SIDE_CLEARANCE` (both ways), `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and
  * `W_HOB_FRIDGE_GAP` (both ways) test, `W_FURNITURE_OVERLAP`'s columns included? The floor `W_FURNITURE_ON_VOID` and
  * `W_FURNITURE_ON_STAIR` keep clear is read too ({@link noFloorFor}), which also stands in for the landing a door
- * on a stair keeps no floor clear on (RM9.491). A rug is stood on, so it is in no piece's way (RM9.503). `self` is the piece being moved, left out of its own overlap test.
- * Room containment and wall backing are the caller's, because only the caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
+ * on a stair keeps no floor clear on (RM9.491). A rug is stood on, so it is in no piece's way (RM9.503). `self` is
+ * the piece being moved, left out of its own overlap test. Room containment and wall backing are the caller's, because
+ * only the caller knows which room and which edge it means. Shared by this module's paste and the wall-collision
  * `offset` hint, so neither quotes a position that trades its warning for another. False once the
- * columns and walls in front could not all be read ({@link takeFront}).
+ * columns, the floor's holes and the walls in front could not all be read ({@link takeFront}).
  */
 export function placementClear(
   ctx: PlacementContext,
@@ -836,7 +842,7 @@ export function placementClear(
   const { parts } = floorColumns(ctx);
   if (parts.length > 0 && !takeFront(ctx, readSteps(parts.length))) return false;
   if (parts.some((p) => intoColumn(fr, p))) return false;
-  const noFloor = noFloorFor(ctx, category);
+  const noFloor = noFloorFor(ctx, category, (rects) => takeFront(ctx, readSteps(rects)));
   if (noFloor === null || noFloor.some((z) => rectsOverlap(z, fr))) return false;
   for (const d of ctx.doors) {
     pay?.(1);

@@ -257,6 +257,8 @@ interface Reading {
   roof: Conflict | null;
   /** Some of the width stands under no declared plane. */
   bare: boolean;
+  /** Does no roof stand over any of the width? */
+  clear: boolean;
   /** Some of the width stands under a plane lower than the head that another roof does not bear out. */
   unsure: boolean;
 }
@@ -329,7 +331,7 @@ function readHead(
   });
   cuts.sort((a, b) => a - b);
 
-  const out: Reading = { lining: null, roof: null, bare: false, unsure: false };
+  const out: Reading = { lining: null, roof: null, bare: false, clear: true, unsure: false };
   const over = (rs: readonly Run[], u: number): Run | undefined => rs.find((r) => r.u0 < u && u < r.u1);
   /**
    * One stretch judged against one kind of plane: `owners` are the roofs there, each with the planes of this
@@ -385,6 +387,7 @@ function readHead(
         ? [{ by, planes: known(bodies) }]
         : [];
     });
+    if (owners.length > 0 || lined.includes(true)) out.clear = false;
     out.roof = judge(lo, hi, owners, out.roof);
     if (!lined.includes(true) && owners.every((o) => o.planes.length === 0)) out.bare = true;
   }
@@ -451,11 +454,11 @@ function skipFor(ctx: LintContext, rooms: readonly RRoom[], reason: LintSkipReas
   for (const r of rooms) ctx.skip(reason, r);
 }
 
-/** The openings no roof of their own storey comes near, with the rooms beside each. */
+/** The openings no roof of their own storey stands over, with the rooms beside each. */
 type BareOpenings = Map<ResolvedElement, readonly RRoom[]>;
 
 /** The storey's openings, each written head compared, warnings onto `out` as they are found. An opening no roof of
- *  the storey comes near goes into `bare`: a roof of a storey below may still stand over it. */
+ *  the storey stands over goes into `bare`, where there is a storey below: a roof of it may still stand there. */
 function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, bare: BareOpenings): void {
   const { elements } = ctx.ir;
   charge(elements.length);
@@ -563,11 +566,11 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, b
       });
     };
     const close = near(covers, ends, host.thickness);
-    if (close.length === 0) {
+    const r = readHead(close, joins, { p, d, n, half: h, w, head, tie });
+    if (r.clear && ctx.building.underRoofs && !close.some((c) => overBeside(c, place))) {
       bare.set(e, rooms);
       continue;
     }
-    const r = readHead(close, joins, { p, d, n, half: h, w, head, tie });
     /** Is the wing drawn as its own roof already, there: the opening is in a shared wall, or the wing's roof is over it? */
     const drawn = (c: Conflict, met: RoofMeeting | undefined): boolean =>
       met !== undefined &&
@@ -609,6 +612,19 @@ function compareHeads(ctx: LintContext, out: Diagnostic[], verdicts: Verdicts, b
 }
 
 const half = (s: WallSegment): number => s.thickness / 2;
+
+/** Does the outline of `c` cover any of the floor along the opening, on a side with a room (on either, with none)? A
+ *  roof drawn to the wall's inner face stands over that room, though not over the wall. */
+function overBeside({ roof: { ring } }: Cover, { host, p, d, n, w, beside }: Placed): boolean {
+  charge(2 * ring.length);
+  const level = ring.map(() => 0);
+  const h = half(host);
+  return [1, -1].some((s, i) => {
+    if (!beside[i] && beside.some((r) => r)) return false;
+    const face = { x: p.x + n.x * h * s, y: p.y + n.y * h * s };
+    return runsOver(ring, level, face, d, { x: n.x * s, y: n.y * s }, w).length > 0;
+  });
+}
 
 /** Is `p`, on a wall that is not the ring `id` a roof follows, off that ring's floor and off its walls? */
 function outside(ctx: LintContext, p: Point, id: string, host: WallSegment): boolean {
@@ -1410,10 +1426,7 @@ function underRoofsBelow(
   const { underRoofs, planSteps } = ctx.building;
   const heads = (e: LintContext["ir"]["elements"][number]): boolean =>
     (e.kind === "door" || e.kind === "window" || e.kind === "opening") && (e as Hosted)._head !== undefined;
-  if (!underRoofs || !ctx.ir.elements.some(heads)) {
-    for (const rooms of bare?.values() ?? []) skipFor(ctx, rooms, "no-roof-plane");
-    return [];
-  }
+  if (!underRoofs || !ctx.ir.elements.some(heads)) return [];
   // Read before this storey's meter: the roofs draw on the plan's total themselves.
   const roofs = ctx.building.roofs?.();
   if (typeof roofs === "string") {

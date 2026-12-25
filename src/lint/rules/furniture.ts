@@ -786,7 +786,10 @@ function collisionHint(
     if (landing) obstacles.push(landing);
   }
   // The holes in the floor and the stairs. A door on a stair landing stands above the piece: these do not (RM9.491).
-  const noFloor = noFloorFor(ctx, f.category);
+  const noFloor = noFloorFor(ctx, f.category, (rects) => {
+    chargeSteps(rects);
+    return true;
+  });
   if (noFloor === null) return generic; // not read, so no place can be called clear, nor all of them taken
   for (const z of noFloor) obstacles.push(z);
   for (const door of ctx.doors) {

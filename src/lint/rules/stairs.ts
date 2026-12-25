@@ -1288,7 +1288,24 @@ export function stairZones(f: StoreyStairs): StairZone[] {
  * storey has no stair or its stair facts are over budget (`factsFor` files the skip). Shared with
  * `repair`, which moves a piece off exactly the floor the rule reports it on (RM9.11).
  */
-export function onStairZones(ctx: LintContext): { f: StoreyStairs; zones: StairZone[] } | null {
+export function onStairZones(ctx: LintContext): StairFloor | null {
+  let kept = STAIR_FLOOR.get(ctx.wallSegs);
+  if (kept === undefined) {
+    kept = readStairFloor(ctx);
+    STAIR_FLOOR.set(ctx.wallSegs, kept);
+  } else if (kept === null && ctx.verticals.some((v) => v.kind === "stair")) ctx.skip("stair-budget");
+  return kept;
+}
+
+interface StairFloor {
+  f: StoreyStairs;
+  zones: StairZone[];
+}
+
+/** {@link onStairZones} per storey, by its segments: a hint asks on a context of its own, and pays for no second read. */
+const STAIR_FLOOR = new WeakMap<LintContext["wallSegs"], StairFloor | null>();
+
+function readStairFloor(ctx: LintContext): StairFloor | null {
   const f = factsFor(ctx);
   if (f === null) return null;
   const low = new Map<StairFacts, Array<BBox | null>>();

@@ -266,7 +266,7 @@ export const swingObstructed: LintRule = {
             ...at(d),
             message: `${misses ? "Door swing clearance" : "Door swing is obstructed"} — ${what}.`,
             hints: [
-              `Move the door along its wall, or open it to the other side: its other leaf meets ${beside.length === 1 ? "column" : "columns"} ${ids}, and whether a column can move is not in the plan.`,
+              `Move the door along its wall: its other leaf meets ${beside.length === 1 ? "column" : "columns"} ${ids}, and whether a column can move is not in the plan.`,
             ],
           };
           additionalSwingFindings.add(more);
