@@ -726,7 +726,9 @@ Two rules follow from "one drawing is issued on one sheet at one scale":
   root plan's settings govern. The module keeps them so it still compiles, and
   reads correctly, on its own;
 - a module's `level` blocks are **dropped** (a storey is a page, and a component
-  is a piece of one page). A module with no drawable body at all warns with
+  is a piece of one page), and so is its plan-level [`section`](#section-mark--where-a-section-cuts-the-plan)
+  mark, which cuts the whole building: a mark this plan does not write under the same name warns with
+  [`W_IMPORT_SECTION`](error-codes.md#w_import_section). A module with no drawable body at all warns with
   [`W_IMPORT_EMPTY_FILE`](error-codes.md#w_import_empty_file) rather than binding
   silence.
 
@@ -4921,7 +4923,9 @@ the 3000 default, reports `no-slab-above` or `default-storey-height`, and a `sla
 the storey reports `slab-above-too-thick`. In the example the basement derives 2190 and the
 ground floor 2430. A `clear` that disagrees with the derived value to 0.001 mm is
 [`W_CLEAR_HEIGHT_MISMATCH`](error-codes.md#w_clear_height_mismatch), which quotes the three numbers
-it compared, and the written value is reported. A single-storey plan can write no `slab`, so it reports a clear height only when it
+it compared, and the written value is reported. Where the storey writes its `height`,
+[`W_STOREY_TOO_LOW`](error-codes.md#w_storey_too_low) reports a `slab` above as deep as that height or
+deeper, and a `clear` of more than that height with no value derived to compare. A single-storey plan can write no `slab`, so it reports a clear height only when it
 writes `clear`, and otherwise nothing. A plan that writes neither clause describes exactly as
 before. The clauses open `describe()`'s `heights` block and nothing else: lint, Plan JSON and the
 quantities read the storey heights as if neither were written.

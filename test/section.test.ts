@@ -263,6 +263,52 @@ suite("plan-level-only elements: derived from the def, not from the word `sectio
     const out = compile(src, { ...opts, world });
     expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     expect(out.svg).not.toContain(">MARKER<");
+    // Left out, and said so (RM6.1d): by the def, so a plugin's mark is named by its own keyword.
+    expect(out.diagnostics.map((d) => d.code)).toEqual(["W_IMPORT_SECTION"]);
+    expect(out.diagnostics[0]!.message).toContain("`marker`");
+    const own = src.replace("\n  place", "\n  marker (0,0)\n  place");
+    expect(compile(own, { ...opts, world }).diagnostics).toEqual([]);
+  });
+});
+
+suite("section marks: a whole-file import says it leaves them out (RM6.1d)", () => {
+  const ROOM = "  room id=r at (0,0) size 1000x1000\n";
+  const cut = (name: string): string => `  section ${name} (500,-900)->(500,1900) look east\n`;
+  const file = (body: string): string => `plan "Mod" {\n  units mm\n${body}}\n`;
+  const world = makeVirtualWorld({
+    "one.arch": file(cut("A") + ROOM),
+    "three.arch": file(cut("A") + cut("B") + ROOM + cut("1")),
+    "none.arch": file(ROOM),
+    "parts.arch": file(`${cut("A")}  component bay() { room id=b at (0,0) size 1000x1000 }\n`),
+    "outer.arch": file(`  import "one.arch" as inner\n  place inner() as i at (0,0)\n`),
+  });
+  const run = (body: string) => compile(plan(body), { world, noCache: true }).diagnostics;
+  const whole = (path: string): string => `  import "${path}" as m\n  place m() as one at (7000,0)`;
+
+  it("names the first mark, counts the rest, and points at the import", () => {
+    const src = plan(whole("three.arch"));
+    const [d, ...rest] = compile(src, { world, noCache: true }).diagnostics;
+    expect(rest).toEqual([]);
+    expect([d!.code, d!.severity, d!.file]).toEqual(["W_IMPORT_SECTION", "warning", undefined]);
+    expect(d!.message).toContain("`section A` and 2 more");
+    expect(src.slice(d!.span!.start, d!.span!.end)).toContain('import "three.arch" as m');
+    expect(run(whole("one.arch"))[0]!.message).toContain("leaves out `section A` of module");
+  });
+
+  it("is gone once this plan writes the marks, and says which are still missing", () => {
+    expect(run(`${cut("A")}${whole("one.arch")}`)).toEqual([]);
+    expect(run(`${cut("A")}${whole("three.arch")}`)[0]!.message).toContain("`section B` and 1 more");
+    // A mark of another name is not the module's.
+    expect(run(`${cut("Z")}${whole("one.arch")}`).map((d) => d.code)).toEqual(["W_IMPORT_SECTION"]);
+  });
+
+  it("says nothing for a module without one, for a named component, or for another module's import", () => {
+    expect(run(whole("none.arch"))).toEqual([]);
+    expect(run(`  import "parts.arch": bay\n  place bay() as b at (7000,0)`)).toEqual([]);
+    expect(run(whole("outer.arch"))).toEqual([]);
+    // …which compiling that module itself reports.
+    const outer = compile(world.read("outer.arch")!, { world, noCache: true }).diagnostics;
+    expect(outer.map((d) => d.code)).toEqual(["W_IMPORT_SECTION"]);
   });
 });
 
