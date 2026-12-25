@@ -99,4 +99,11 @@ export const IMPORT_ENTRIES = defineEntries({
     'Draw in the module\'s plan body, or import one of its named components with `import "<file>": <name>`.',
     'import "lib.arch" as lib   # warning when lib.arch only declares components',
   ),
+  W_IMPORT_SECTION: w(
+    "A module imported whole has a section mark that is left out.",
+    "`import \"<file>\" as <name>` makes a component of the module's drawable statements, and a `section` mark is not one of them: it cuts the whole building, so it belongs to the plan that is compiled and would otherwise be drawn once per copy. The message names the first mark the module writes and this plan does not. Only this plan's own imports are read.",
+    'Write a `section` of the same name in this plan, at this plan\'s coordinates (the module can keep its own), or import a named component with `import "<file>": <name>`.',
+    'import "wing.arch" as wing   # warning when wing.arch writes section A',
+    'import "wing.arch" as wing\nsection A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A',
+  ),
 });

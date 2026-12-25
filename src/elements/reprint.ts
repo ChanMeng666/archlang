@@ -5,16 +5,17 @@
  * Every such fix (and the door's hinge-flipped text `W_SWING_OBSTRUCTED` reads) re-prints the
  * whole statement, as long as its source, so each is built once per parse node and key per memo
  * scope. The scope is the storey's {@link ResolveCtx}, or for the off-wall fix the wall set it reads
- * (`ctx.walls`, reassigned per group on the same ctx), so a component placed twice never shares a
- * fix built against the other place's walls. Every scope is per compile, so a charge never depends
- * on an earlier compile; the key carries every other input the text varies by.
+ * (`ctx.walls`, reassigned per group on the same ctx), so two groups never share a fix built against
+ * the other's walls. A statement that can draw several gets no off-wall fix at all (RM9.524,
+ * {@link canAttach}). Every scope is per compile, so a charge never depends on an earlier compile;
+ * the key carries every other input the text varies by.
  *
  * The charge to the step meter is `1 +` the statement's source length, taken at the build, before
  * it. A build is free only when the statement is at most {@link REPRINT_FREE_BYTES} long AND it is
  * the node's first build of that fix `kind` in this ctx (a `kind` undefined, the door's flip text
- * built for every hinged door, has only the length test). Every other build is charged: a looped
- * statement, whose shared node yields a new key per iteration; a component's second place on one
- * storey; and every build of a statement past the allowance, on every storey.
+ * built for every hinged door, has only the length test). Every other build is charged: one
+ * whose key differs from the node's first, as a door's `open` clamped to 0 in one place and to 1 in
+ * another; and every build of a statement past the allowance, on every storey.
  *
  * The free first build is per ctx, so it recurs per storey (two ctxs under `paper`): a component's
  * node is shared by every storey that places it. The byte allowance is what bounds that (backlog
@@ -31,9 +32,11 @@
  * allowance. `W_UNKNOWN_FURNITURE`'s fix keeps its own memo (`categoryFix`,
  * `src/elements/furniture.ts`), which charges every build, the first included.
  */
+import type { DoorNode, OpeningNode, Point, WindowNode } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import type { ResolveCtx } from "../registry.js";
 import { chargeSteps } from "../expr.js";
+import { attachableWall, isLiteralPoint, ownStatement } from "../fix-producers.js";
 
 /** A parse node whose fix re-prints it: keyed by identity, charged by its source span. */
 export interface ReprintNode {
@@ -49,6 +52,28 @@ export interface ReprintNode {
  * about 26 s within budget at review time (backlog RR.25).
  */
 export const REPRINT_FREE_BYTES = 256;
+
+/** May an off-wall fix write this opening's position into its statement (RM9.524)? */
+export const canAttach = (ctx: ResolveCtx, n: DoorNode | WindowNode | OpeningNode): boolean =>
+  ownStatement(ctx) && isLiteralPoint(n.at!);
+
+/**
+ * The hint of an off-wall warning that says why no fix is offered, where a wall is there to attach
+ * to but {@link canAttach} says no; else nothing. A withheld fix prints nothing, so it is charged
+ * nothing.
+ */
+export function offWallHint(
+  kind: "door" | "window" | "opening",
+  ctx: ResolveCtx,
+  n: DoorNode | WindowNode | OpeningNode,
+  at: Point,
+): { hints?: string[] } {
+  if (canAttach(ctx, n) || !attachableWall(ctx.walls, at)) return {};
+  const why = ownStatement(ctx)
+    ? `The position of this ${kind} is computed, so no fix is offered: one would write a constant over it.`
+    : `This statement can draw more than one ${kind}, so no fix is offered: one position cannot be right for all of them.`;
+  return { hints: [`${why} Correct the \`at\`, or host it on the wall (\`on <wall> at …\`).`] };
+}
 
 const REPRINTS = new WeakMap<object, Map<ReprintNode, Map<string, unknown>>>();
 const FREE_BUILDS = new WeakMap<ResolveCtx, Map<ReprintNode, Set<string>>>();

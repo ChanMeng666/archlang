@@ -1,6 +1,6 @@
 /** .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES. */
 
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -42,6 +42,105 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check("npm --workspace=packages/archlang-3d run e2e")).toBe("e2e / bench");
     expect(check("npm run e2e:docs")).toBe("e2e / bench");
   });
+
+  it("blocks a suite however npm's options are placed, and the 3D suite started through tsx (TR4)", () => {
+    const e2e = [
+      "npm --prefix packages/archlang-3d run e2e",
+      "npm --prefix=packages/archlang-3d run e2e",
+      "npm -C packages/archlang-3d run e2e",
+      "npm run --prefix packages/archlang-3d e2e",
+      "npm run -w packages/archlang-3d e2e",
+      "npm run --workspace packages/archlang-3d e2e -- --pass=suite",
+      "npm run --workspace=packages/archlang-3d --silent e2e",
+      "npm -ws run e2e",
+      "npm --workspaces --if-present run e2e",
+      "npm run -ws --if-present e2e",
+      "npm -s -w a -w b run e2e",
+      "npm --loglevel error run bench",
+      "npm run-script -w packages/archlang-3d e2e",
+      "npm.cmd -w packages/archlang-3d run e2e",
+      "npx tsx packages/archlang-3d/scripts/e2e.ts",
+      "cd packages/archlang-3d && npx tsx scripts/e2e.ts --pass=suite",
+      "npx --yes tsx scripts/e2e.ts",
+      "cd packages/archlang-3d/scripts && npx tsx e2e.ts",
+      "npx tsx --tsconfig tsconfig.json scripts/e2e.ts",
+      "tsx scripts\\e2e.ts",
+      "node_modules/.bin/tsx scripts/e2e.ts",
+      "node --import tsx packages/archlang-3d/scripts/e2e.ts",
+      'npx tsx "packages/archlang-3d/scripts/e2e.ts"',
+      'timeout 900 tsx "$PWD/packages/archlang-3d/scripts/e2e.ts"',
+      "bash -c 'npx tsx scripts/e2e.ts'",
+      'node --import tsx "packages/archlang-3d/scripts/e2e.ts"',
+      "node --import=tsx scripts/e2e.ts",
+      "npx tsx@4 scripts/e2e.ts",
+      "npm run -- e2e",
+      "npm run --loglevel error e2e",
+      "echo a\ntsx scripts/e2e.ts",
+    ];
+    for (const command of e2e) expect(check(command), command).toBe("e2e / bench");
+    // The same option places before the other suites.
+    expect(check("npm -w packages/mcp test")).toBe("npm test");
+    expect(check("npm run -ws test")).toBe("npm test");
+    expect(check("npm --silent test")).toBe("npm test");
+    expect(check("npm run -w packages/mcp check")).toBe("npm run check");
+    expect(check("npm --loglevel error test")).toBe("npm test");
+    expect(check("npm run \\\n  test")).toBe("npm test");
+  }, 30_000);
+
+  it("lets other calls with those options, and mentions of the 3D suite, through (TR4)", () => {
+    for (const command of [
+      "npm run -s lookup -- TR4",
+      "npm run -s check:quick",
+      "npm --prefix docs-site run build",
+      "npm -w packages/archlang-3d run build",
+      "npm run -w packages/archlang-3d prove:pack",
+      "npm run cli -- compile e2e.arch",
+      "npm -g install test",
+      "npm install -D test",
+      "npx tsx scripts/gen-3d-assets.ts",
+      "npx tsx packages/archlang-3d/scripts/prove-pack.ts",
+      "cat packages/archlang-3d/scripts/e2e.ts",
+      "npx biome check a.tsx packages/archlang-3d/scripts/e2e.ts",
+      "npx tsx scripts/x.ts; cat scripts/e2e.ts",
+      'git commit -m "npx tsx scripts/e2e.ts"',
+      // Two commands, one a line, are not one npm call.
+      "npm -v\ntest -f x",
+      "npm -s run lint\ntest -f x",
+      "npm --version\r\ntest -f x",
+      "npm --prefix docs-site run build; test -f x",
+      // tsx as a word, not a command.
+      "grep -n tsx packages/archlang-3d/scripts/e2e.ts",
+      "node scripts/x.mjs tsx.txt scripts/e2e.ts",
+    ])
+      expect(check(command), command).toBeNull();
+  }, 30_000);
+
+  it("reads npm's -C as --prefix, and git's -C as nothing of npm's (TR4)", () => {
+    expect(check(`npm -C ${other} run check`)).toBeNull();
+    expect(check(`npm -C "${other}" test`)).toBeNull();
+    expect(check(`npm -C ${here} run check`, other)).toBe("npm run check");
+    // Which folder is meant cannot be told, or the option moves another call than the heavy one.
+    for (const command of [
+      `cd ${other} && npm -C ${here} run check`,
+      `npm -C ${other} run x && npm run check`,
+      `npm -C ${other} run x && npm -C ${here} run check`,
+      `npm --prefix ${other} -C ${here} run check`,
+    ])
+      expect(check(command), command).toBe("npm run check");
+    expect(check(`npm -C ${other} run x && bash -c 'npx vitest run'`)).toBe("vitest");
+    expect(check(`npm -C ${other} run x && tsx scripts/e2e.ts`)).toBe("e2e / bench");
+    // git's -C, and the script's own argument after `--`.
+    expect(check(`git -C ${other} status && npm run check`)).toBe("npm run check");
+    expect(check(`npm run check -- -C ${other}`)).toBe("npm run check");
+  }, 30_000);
+
+  it("reads a long command in a time that grows with its length, whatever is repeated in it", () => {
+    // Quadratic on any of these, 200 kB would not end within the test's time limit.
+    for (const unit of ["--prefix -w ", "-a b ", "-a ", "npm -a ", "npm -w ", "npm -C x ", "npm run -a ", "-w run "])
+      expect(check(`npm ${unit.repeat(200_000 / unit.length)}x`), unit).toBeNull();
+    for (const unit of ["tsx ", "npx tsx ", "; tsx a", "node --import tsx ", " "])
+      expect(check(`tsx ${unit.repeat(200_000 / unit.length)}x`), unit).toBeNull();
+  }, 60_000);
 
   it("keeps the live demo check in the release instructions and blocks an unmarked run", () => {
     const checklist = readFileSync(join(here, ".claude/commands/release-check.md"), "utf8");
@@ -100,7 +199,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`Set-Location "${other}"; npm test`)).toBeNull();
     expect(check(`npm --prefix ${other} run check`)).toBeNull();
     expect(check("npm run check", other)).toBeNull();
-  });
+  }, 30_000);
 
   it("treats every worktree of a repository as that repository", () => {
     expect(verdict("npm test", otherWorktree, other)).toBe("npm test");
@@ -118,7 +217,7 @@ describe(".claude/hooks/local-gate.mjs", () => {
     expect(check(`cd ${other} && npm --prefix ${here} test`)).toBe("npm test");
     expect(check(`npm --prefix ${other} run x && npm --prefix ${here} test`)).toBe("npm test");
     expect(check(`npm --prefix ${other} run x && npm test`)).toBe("npm test");
-  });
+  }, 30_000);
 
   it("does not count directory changes or || inside quotes, or || after the heavy call", () => {
     expect(check(`cd ${other} && npm test || echo failed`)).toBeNull();
@@ -345,12 +444,47 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
 
   it("settings.json runs the hook for every tool a rule reads", () => {
     const settings = JSON.parse(readFileSync(join(here, ".claude", "settings.json"), "utf8"));
-    const entry = settings.hooks.PreToolUse.find((e: { hooks: { command: string }[] }) =>
-      e.hooks.some((h) => h.command.includes(".claude/hooks/local-gate.mjs")),
+    const entry = settings.hooks.PreToolUse.find((e: { hooks: { args: string[] }[] }) =>
+      e.hooks.some((h) => h.args.some((a) => a.includes(".claude/hooks/local-gate.mjs"))),
     );
     const matched = new Set(String(entry.matcher).split("|"));
     for (const r of RULES as { tools: string[] }[]) for (const t of r.tools) expect(matched, t).toContain(t);
   });
+
+  it("settings.json's command finds the hook from a subfolder, and says so when there is none", () => {
+    const settings = JSON.parse(readFileSync(join(here, ".claude", "settings.json"), "utf8"));
+    expect(settings.hooks.PreToolUse).toHaveLength(1);
+    const [hook] = settings.hooks.PreToolUse[0].hooks as { command: string; args: string[] }[];
+    // Node with arguments, never a shell line: no shell's quoting or variables are in it.
+    expect(hook!.command).toBe("node");
+    expect(hook!.args[0]).toBe("-e");
+    expect(hook!.args).toHaveLength(2);
+    const run = (cwd: string, projectDir: string | undefined, command: string) => {
+      const env = { ...process.env };
+      delete env.CLAUDE_PROJECT_DIR;
+      if (projectDir !== undefined) env.CLAUDE_PROJECT_DIR = projectDir;
+      const input = JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd });
+      return spawnSync(process.execPath, hook!.args, { cwd, env, input, encoding: "utf8" });
+    };
+    const sub = join(here, "packages", "archlang-3d", "scripts");
+    // The session's folder may be the root, a subfolder, or unset; the shell may stand anywhere, another
+    // repository included.
+    for (const [cwd, dir] of [
+      [here, here],
+      [sub, here],
+      [sub, sub],
+      [sub, undefined],
+    ] as const) {
+      const refused = run(cwd, dir, "npm test");
+      expect(refused.status, `${cwd} ${dir}: ${refused.stderr}`).toBe(2);
+      expect(refused.stderr).toContain("npm test is CI's job");
+      expect(run(cwd, dir, "git status").status, `${cwd} ${dir}`).toBe(0);
+    }
+    expect(run(other, here, `cd ${fwd(sub)} && npm test`).status).toBe(2);
+    const none = run(other, other, "npm test");
+    expect(none.status).toBe(1);
+    expect(none.stderr).toContain("NOT checked");
+  }, 30_000);
 
   describe("generated-edit", () => {
     it("the hook's list is GENERATORS, rendered by gen:generated-artifacts and committed fresh", () => {
@@ -403,6 +537,7 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
         "npx vitest run -u test/fixture-byte-identity.test.ts #allow-local-heavy owner",
         "node_modules/.bin/vitest run -t=x -u",
         "npm --prefix . test -- -u -t storeys",
+        "npm -C . test -- -u -t storeys",
         "npx vitest run -u fixture-byte",
         "npx vitest run -u test/fixture-byte-identity",
         'npx vitest run -u -t "re-blessed when redrawn" byte-identity',
@@ -441,6 +576,9 @@ describe(".claude/hooks/local-gate.mjs RULES", () => {
         `cd ${fwd(base)} && rm -rf hu*`,
         `git worktree remove --force ${fwd(husk)}`,
         `git -C ${fwd(base)} worktree remove husk`,
+        // npm's folder is npm's alone.
+        `cd ${fwd(base)} && rm -rf husk && npm -C deep run x`,
+        `cd ${fwd(base)} && rm -rf husk && npm --prefix deep run x`,
       ]) {
         expect(ruleOf("Bash", command), command).toBe("delete-through-link");
       }

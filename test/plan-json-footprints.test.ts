@@ -107,7 +107,7 @@ const EXAMPLES = exampleNames().map((n) => ({ name: n, src: readFileSync(`exampl
 
 /**
  * SHA-256 over every example's documents (`json`, then each of `pages`) with `verticals` and `voids`
- * taken out: what the card must not move. Taken on `main` (99c63f0a), where no document has either
+ * taken out: what the card must not move. Taken on `main` (99c63f0a, and the same on 8fc0d42c), where no document has either
  * key, with {@link strippedDigest} itself.
  */
 const STRIPPED_DIGEST = "c7268b2097c452fcddad135d66392643fb3c9fa57c38a809f9705a516741500e";
