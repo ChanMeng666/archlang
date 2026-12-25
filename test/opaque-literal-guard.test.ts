@@ -75,6 +75,7 @@ const HAVE_RULES = [
   "test/indexnow-script.test.ts",
   "test/open-crossing.test.ts",
   "test/site-street-optional-byte-identity.test.ts",
+  "test/tables/dxf-before-extents.ts",
   "test/room-arc-edges.test.ts",
   "test/silent-accepts.test.ts",
   "test/wall-status-byte-identity.test.ts",
@@ -150,20 +151,21 @@ describe("every gitleaks-excluded file is guarded for what it may CONTAIN", () =
     expect(unexplained, "an opaque string that is neither a digest nor a stress plan's name").toEqual([]);
   });
 
-  it.each(["test/datum-ground-byte-identity.test.ts", "test/site-street-optional-byte-identity.test.ts"])(
-    "%s holds only digests",
-    (file) => {
-      // A byte-identity law whose BASELINE pins corpus plans by path (a `.` and a `/`, so no
-      // candidate) and measured SHA-256 value, and whose assertions name nothing opaque. Every
-      // candidate must therefore be a digest: the tightest rule a digest table admits.
-      const opaque = opaqueLiteralsIn(file);
-      expect(opaque.length).toBeGreaterThan(0);
-      expect(
-        opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s)),
-        "an opaque string that is not a digest",
-      ).toEqual([]);
-    },
-  );
+  it.each([
+    "test/datum-ground-byte-identity.test.ts",
+    "test/site-street-optional-byte-identity.test.ts",
+    "test/tables/dxf-before-extents.ts",
+  ])("%s holds only digests", (file) => {
+    // A byte-identity law whose BASELINE pins corpus plans by path (a `.` and a `/`, so no
+    // candidate) and measured SHA-256 value, and whose assertions name nothing opaque. Every
+    // candidate must therefore be a digest: the tightest rule a digest table admits.
+    const opaque = opaqueLiteralsIn(file);
+    expect(opaque.length).toBeGreaterThan(0);
+    expect(
+      opaque.filter((s) => !/^[0-9a-f]{64}$/.test(s)),
+      "an opaque string that is not a digest",
+    ).toEqual([]);
+  });
 
   it("test/room-arc-edges.test.ts holds only digests, catalogued codes and the intent module's own words", () => {
     // ARC2's laws: a byte-identity BASELINE keyed by corpus path (a `.` and a `/`, so no candidate)

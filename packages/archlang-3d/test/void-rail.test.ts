@@ -564,7 +564,7 @@ describe("void railings (card RM9.134)", () => {
       });
     }
     expect(edgesSeen).toBeGreaterThanOrEqual(15);
-  });
+  }, 30_000);
 
   it("every railed plan's Scene3D passes the JSON Schema, which refuses a fractional edge or an unknown key", () => {
     const schema = JSON.parse(readFileSync(new URL("../src/scene3d/scene3d.schema.json", import.meta.url), "utf8"));

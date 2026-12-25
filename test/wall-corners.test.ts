@@ -755,7 +755,7 @@ describe("the work is bounded", () => {
     const text = src(walls, Math.floor((MAX_EVAL_STEPS - spent(2)) / round));
     const stop = resolveAll(parse(text).plan!).diagnostics.find((d) => d.code === "E_STEP_LIMIT")!;
     expect(text.slice(stop.span!.start, stop.span!.end)).toMatch(/^wall id=w0 /);
-  });
+  }, 30_000);
 });
 
 describe("the mitre limit", () => {

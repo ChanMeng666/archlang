@@ -286,3 +286,5 @@ be14306cad314032282f970f1595a51c16f75d79:test/while-byte-identity-baseline.ts:ge
 0d132a3e05571eb0af8bb49573aac8555f7d4bcb:packages/archlang-3d/test/pins.ts:generic-api-key:99
 # One row keyed by `accessible.arch` in the 3D package's table of Mesh3D digests (`NO_STEPS_MESHES` in packages/archlang-3d/test/pins.ts, `"accessible.arch": "53ba297a…<56 more hex>"`), added by 574a4f9a (RM9.432): the SHA-256 of the mesh of a public example and its ground plane, as JSON, recomputable, grants access to nothing; flagged as its only finding by the nightly gitleaks run 51558464396 on 2026-12-24 (issue #2149).
 574a4f9a68cc124db3bdd58ffd64e67f832c4e69:packages/archlang-3d/test/pins.ts:generic-api-key:156
+# One row keyed by `examples/accessible.arch` in the table of DXF digests taken before RM9.536 (`DXF_BEFORE_RM9_536` in test/tables/dxf-before-extents.ts): the SHA-256 of a generated DXF file, not a key. The nightly of 2026-12-25 reported it.
+5e53dfb218a888f76a2234631416beef53d2197f:test/tables/dxf-before-extents.ts:generic-api-key:7
