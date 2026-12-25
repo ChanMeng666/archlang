@@ -7,7 +7,9 @@
  * stay at their storey's floor. The storey:
  * only those `meta.groundLevels` names (`groundLevelsOf`). The place: whatever lies over the building, the
  * slab of its own storey or of one below it, stays at the floor. So a courtyard's patio stays on its slab,
- * and a lawn drawn over the whole lot goes down round the house and nowhere through it.
+ * and a lawn drawn over the whole lot goes down round the house and nowhere through it: over the rooms it is not
+ * drawn at all (`over-rooms.ts`, card RM9.557). A wall that runs round no room is no part of the building and stands
+ * on the ground (`wall-on-ground.ts`).
  *
  * What stands outdoors asks the same place: on a deck, a balcony or the building it stands at the floor,
  * else on the ground.
@@ -17,6 +19,7 @@ import { buried } from "../scene3d/ground.js";
 import { overlapArea } from "../scene3d/overlap.js";
 import type { Level, Polygon, Pt, Stair, StairFlight, Um } from "../scene3d/types.js";
 import { prism, rect } from "./extrude.js";
+import type { OffRooms } from "./over-rooms.js";
 import { coveredBy, cutUnder, planArea, slabRegion } from "./slab.js";
 import { staysAtFloor } from "./steps.js";
 import type { Sloped, TerrainField } from "./terrain.js";
@@ -29,7 +32,7 @@ const MIN_STRETCH_UM = 1000;
 /** How far (µm) past the end of a stair the surface it meets is looked for. */
 const PAST_STAIR_UM = 50_000;
 
-/** A storey's slab as the building's plan: its outlines, voids and courtyards included. */
+/** A storey's slab as the building's plan (of a storey at the ground, the house's: `houseLevel`): its outlines, voids and courtyards included. */
 export const plateOf = (lv: Level): Polygon[] =>
   slabRegion(lv.footprint, lv.floors, []).map((r): Polygon => ({ outer: r.outer }));
 
@@ -173,7 +176,7 @@ export function footUnder(ground: Pick<StoreyGround, "at" | "zAt">, c: Pt, box: 
 
 /**
  * What of `lv` is on the ground, over the storeys `lower`: on the terrain `land` where its triangles are, else on
- * the flat ground at `z`; `undefined` when nothing of it leaves its floor.
+ * the flat ground at `z`; `undefined` when nothing of it leaves its floor. `off`: what is not drawn over the rooms.
  */
 export function storeyGround(
   lv: Level,
@@ -181,6 +184,7 @@ export function storeyGround(
   z: Um | undefined,
   land?: TerrainField,
   curveTolMm?: number,
+  off?: OffRooms,
 ): StoreyGround | undefined {
   if (!land && (z === undefined || z === lv.elevation)) return undefined;
   const building = [lv, ...lower].flatMap(plateOf);
@@ -192,7 +196,7 @@ export function storeyGround(
     if (staysAtFloor(o)) continue;
     const cut = cutUnder(o.polygon, building, "slab", curveTolMm, arcs.size ? arcs : undefined, "region");
     if (!cut) uncut.set(o.id, "not cut at the building");
-    else if (cut.clear.length > 0) parts.set(o.id, cut);
+    else if (cut.clear.length > 0) parts.set(o.id, off ? { ...cut, under: off.less(o.id, cut.under) } : cut);
   }
   const raised = lv.outdoor.filter((o) => staysAtFloor(o) || uncut.has(o.id)).map((o) => o.polygon);
   const surfaces = new Map<Polygon, ReturnType<typeof onSurface>>();
@@ -385,7 +389,10 @@ export function declaredPlane(
 /** The least of a storey's plan that counts as open to what is under it, µm² (0.1 m²: more than a wall's step). */
 const OPEN_MIN_UM2 = 1e11;
 
-export const ringsOf = (l: Level): Array<readonly Pt[]> => [...l.footprint, ...l.floors.map((f) => f.polygon.outer)];
+export const ringsOf = (l: Level): Array<readonly Pt[]> => [
+  ...(l.house ?? l.footprint),
+  ...l.floors.map((f) => f.polygon.outer),
+];
 
 /**
  * Whether more than a wall's step of a polygon lies under none of `rings`. Each ring takes away the area it shares,

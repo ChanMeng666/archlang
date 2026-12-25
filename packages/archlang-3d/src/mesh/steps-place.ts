@@ -6,6 +6,7 @@
 import { flightPlan, withFlight } from "../scene3d/steps.js";
 import type { Assumption, Level, Outdoor, Polygon, Um } from "../scene3d/types.js";
 import { prism } from "./extrude.js";
+import type { OffRooms } from "./over-rooms.js";
 import { type GroundPart, plateOf, type StoreyGround } from "./site-ground.js";
 import type { SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
@@ -65,6 +66,7 @@ export class StepsPlace {
   constructor(
     private readonly levels: readonly Level[],
     cuts = new SlabCuts(),
+    private readonly off: ReadonlyArray<OffRooms | undefined> = [],
   ) {
     this.near = new Near(cuts);
     this.atFloor = levels.map(() => new Map());
@@ -132,10 +134,10 @@ export class StepsPlace {
       for (const o of lv.outdoor) {
         if (staysAtFloor(o)) continue;
         const part = ground?.parts.get(o.id);
-        const opened = part ? openPart(part, less, floor, onGround) : less([o.polygon], floor);
+        const whole = this.off[i]?.left.get(o.id) ?? [o.polygon];
+        const opened = part ? openPart(part, less, floor, onGround) : less(whole, floor);
         // The floor or terrain cut can already have removed the landing (RM9.499).
-        if (opened && !part?.openedOverSteps && (opened === part || (Array.isArray(opened) && opened[0] === o.polygon)))
-          continue;
+        if (opened && !part?.openedOverSteps && (opened === part || opened === whole)) continue;
         if (Array.isArray(opened)) this.atFloor[i]?.set(o.id, opened);
         else if (opened) ground?.parts.set(o.id, opened);
         ledger.push(row(o, lv.level, opened !== undefined));

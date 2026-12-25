@@ -123,7 +123,10 @@ import {
 } from "../materials.js";
 import { GROUND_Z_RULES } from "../scene3d/ground.js";
 import { FLOOR_LIFT_UM, FLOOR_OVERLAP_MIN_UM2, overlapArea, overlapTest } from "../scene3d/overlap.js";
-import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um } from "../scene3d/types.js";
+import { freeWalls } from "../scene3d/free-walls.js";
+import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Stair, Um, Wall } from "../scene3d/types.js";
+import { EARTH_SURFACES, type OffRooms, offRooms } from "./over-rooms.js";
+import { houseLevel, hungOn, type LaidLevel, type WallMove, wallMoves } from "./wall-on-ground.js";
 import {
   cutSector,
   degenerateHoles,
@@ -1216,7 +1219,7 @@ function storeyOver(
 }
 
 function levelNodes(
-  lv: Level,
+  lv: LaidLevel,
   ledger: Assumption[],
   defaulted: Set<string>,
   flatRoof: FlatRoofPlan | undefined,
@@ -1231,6 +1234,8 @@ function levelNodes(
   ground?: StoreyGround,
   onGround?: GroundSurfaces,
   place?: StepsPlace,
+  walls: ReadonlyMap<Wall, WallMove> = new Map(),
+  off?: OffRooms,
 ): MeshNode[] {
   const laid = (slabs[at] as () => LaidSlab)();
   const below = levels[at - 1];
@@ -1249,8 +1254,19 @@ function levelNodes(
     if (s) {
       holesLeftOut += degenerateHoles(poly);
       sink?.prism(s, poly, z0, z1);
+      if (staying?.has(poly)) stay.add(s);
     }
     return s;
+  };
+  /** The wall a node is of, or is in, goes to the ground by this much (card RM9.557), but for the shells in `stay`. */
+  let moveBy = 0;
+  let staying: ReadonlySet<Polygon> | undefined;
+  const stay = new Set<Shell>();
+  const onItsGround = (s: Shell): Shell => {
+    if (moveBy === 0 || stay.has(s)) return s;
+    const to = { ...s, positions: s.positions.map((v, k) => (k % 3 === 1 ? v + moveBy : v)) };
+    sink?.moved(s, to, moveBy);
+    return to;
   };
   const node = (
     kind: NodeKind,
@@ -1260,7 +1276,7 @@ function levelNodes(
     extras: MeshNode["extras"] = {},
     part?: string,
   ): void => {
-    const ok = shells.filter((s): s is Shell => s !== null);
+    const ok = shells.flatMap((s) => (s === null ? [] : [onItsGround(s)]));
     // A refused shell (degenerate, or a hole touching its ring) is never dropped silently.
     if (ok.length < shells.length) {
       ledger.push({
@@ -2365,6 +2381,10 @@ function levelNodes(
     // under the slab ends, so the two meet vertex to vertex (card RM9.206).
     const split = parted.get(w.id);
     const pieces = split ? [...split.body, ...[...split.cuts.values()].flat()] : [];
+    const { by = 0, base, stay: inHouse } = walls.get(w) ?? {};
+    [moveBy, staying] = [by, inHouse];
+    /** What a wall that keeps its top is built down by, to the ground. */
+    const footing = (): Array<Shell | null> => base?.polys.map((p) => prism(p, base.foot, e)) ?? [];
     const seam = seamOf(pieces.filter((x) => x.stop));
     const ledge = ledgeOf(pieces);
     const splitsHere = split
@@ -2405,6 +2425,7 @@ function levelNodes(
           built.push(lintel);
         }
       }
+      shells.push(...footing());
       node("wall", w.id, i, shells, {
         ...(w.category ? { category: w.category } : {}),
         height_mm: w.height / MM,
@@ -2433,6 +2454,7 @@ function levelNodes(
         if (head < end) shells.push(prism(x.poly, e + head, e + end, split && splitsHere));
       }
     }
+    shells.push(...footing());
     node("wall", w.id, i, shells, {
       ...(w.category ? { category: w.category } : {}),
       height_mm: w.height / MM,
@@ -2451,14 +2473,19 @@ function levelNodes(
     const whole: Piece[] = w.body.map((poly) => ({ poly, stop: false }));
     const pieces = (to?.cap !== undefined && wallClearOf(w, w.body, [whole])?.[0]) || whole;
     const ledge = ledgeOf(pieces);
+    const { by = 0, base, stay: inHouse } = walls.get(w) ?? {};
+    [moveBy, staying] = [by, inHouse];
     const splitsHere = (p: Pt): number[] => (ledge.has(`${p[0]},${p[1]}`) ? [e + w.height] : []);
     node(
       "wall",
       w.id,
       lv.walls.length + i,
-      field && to
-        ? pieces.flatMap((x) => field.solid(x.poly, 0, e, pieceFollow(x, to, w.thickness), splitsHere).shells)
-        : w.body.map((p) => prism(p, e, e + w.height)),
+      [
+        ...(field && to
+          ? pieces.flatMap((x) => field.solid(x.poly, 0, e, pieceFollow(x, to, w.thickness), splitsHere).shells)
+          : w.body.map((p) => prism(p, e, e + w.height))),
+        ...(base?.polys.map((p) => prism(p, base.foot, e)) ?? []),
+      ],
       {
         ...(w.category ? { category: w.category } : {}),
         height_mm: w.height / MM,
@@ -2468,6 +2495,7 @@ function levelNodes(
       "demolish",
     );
   });
+  [moveBy, staying] = [0, undefined];
 
   // A part's node is named `<kind>:<id>:<part>` (V-GLTF-02), so an id holding a `:`, a `/` or a
   // space cannot name one: such an opening (a passage the core names after its two rooms,
@@ -2562,11 +2590,12 @@ function levelNodes(
             ],
           })),
         };
-  /** How far a piece of furniture outdoors goes to the ground, whole (card RM9.427); one hung on a wall stays. */
-  const pieceOn = (f: Level["furniture"][number]): number =>
-    ground && !f.room && !(f.asset.startsWith("t0:") && isHung(f.asset.slice(3))) && ground.at(f.centre)
-      ? ground.zAt(f.centre) - e
-      : 0;
+  /** How far a piece of furniture outdoors goes to the ground, whole (card RM9.427); one hung on a wall goes with it. */
+  const pieceOn = (f: Level["furniture"][number]): number => {
+    if (!ground || f.room) return 0;
+    if (f.asset.startsWith("t0:") && isHung(f.asset.slice(3))) return hungOn(walls, f, atSlab);
+    return ground.at(f.centre) ? ground.zAt(f.centre) - e : 0;
+  };
   const trims = storeyTrim(
     site,
     trimInputs,
@@ -2592,6 +2621,8 @@ function levelNodes(
   );
   lv.openings.forEach((o, i) => {
     if (closed.has(o.id) || fromBelow(o)) return;
+    const host = hostOf.get(o.host);
+    moveBy = (host && walls.get(host)?.by) ?? 0;
     const [j0, j1] = o.jambs;
     // A landing door continued upstairs has a single full-height leaf on this level.
     const head = Math.min(o.head, hostTop(o) ?? o.head);
@@ -3413,10 +3444,11 @@ function levelNodes(
     }
   });
   // Coverage decides whether to assume a slab. Keep it over walls that retain storey height.
-  if (flatRoof && (lv.footprint.length || flatRoof.gaps.length)) {
+  const roofed = lv.walled ? { ...lv, footprint: lv.walled } : lv;
+  if (flatRoof && (roofed.footprint.length || flatRoof.gaps.length)) {
     // `roof`, unless the plan names one of its own so.
     const id = lv.roofs.some((r) => r.id === "roof") ? "roof-default" : "roof";
-    const pieces = defaultRoof(lv, covering, flatRoof, following, ledger, atSlab);
+    const pieces = defaultRoof(roofed, covering, flatRoof, following, ledger, atSlab);
     if (pieces.length) layFlat(id, lv.roofs.length, pieces, assumedHeight(lv, id), "flat");
   }
 
@@ -3428,11 +3460,13 @@ function levelNodes(
   // bottom or the top of a floor, that it overlaps (> 1 cm²). Each lift is ledgered.
   const over = overlapTest();
   /** The surfaces already laid, the highest first: the first one met is the one to stand over (card RM9.471). */
-  const steps: Array<{ polygon: Polygon; step: number }> = [];
+  const steps: Array<{ polys: readonly Polygon[]; step: number }> = [];
   lv.outdoor.forEach((o, i) => {
-    const under = steps.find((p) => over(p.polygon, o.polygon))?.step;
-    const onSlab = laid.clear.some((s) => over(s, o.polygon));
-    const floorsUnder = lv.floors.filter((f) => finishes.get(f)?.some((p) => over(p, o.polygon)));
+    /** What of it is built: a lawn is not, over the rooms (card RM9.557). */
+    const polys = off?.left.get(o.id) ?? [o.polygon];
+    const under = steps.find((p) => p.polys.some((q) => polys.some((r) => over(q, r))))?.step;
+    const onSlab = laid.clear.some((s) => polys.some((q) => over(s, q)));
+    const floorsUnder = lv.floors.filter((f) => finishes.get(f)?.some((p) => polys.some((q) => over(p, q))));
     // Heights (µm above e) its top must not take.
     const taken = new Set<number>([
       ...(onSlab ? [0] : []),
@@ -3441,7 +3475,7 @@ function levelNodes(
     let step = Math.max(onSlab ? 1 : 0, under === undefined ? 0 : 1 + under);
     while (taken.has(step * FLOOR_LIFT_UM)) step++;
     const lower = steps.findIndex((p) => p.step < step);
-    steps.splice(lower < 0 ? steps.length : lower, 0, { polygon: o.polygon, step });
+    steps.splice(lower < 0 ? steps.length : lower, 0, { polys, step });
     const down = ground?.parts.get(o.id);
     // On the ground there are only the other surfaces to stay clear of, a lower storey's among them.
     const groundStep = down
@@ -3454,7 +3488,7 @@ function levelNodes(
       : 0;
     // A storey whose floor is at the ground moves nothing, and its surfaces are there all the same.
     if (down) onGround?.laid.push({ polys: down.clear, step: groundStep });
-    else if (onGround?.z === e) onGround.laid.push({ polys: [o.polygon], step });
+    else if (onGround?.z === e) onGround.laid.push({ polys, step });
     const floorLift = step * FLOOR_LIFT_UM;
     const atFloor = down ? [...down.under, ...(down.past ?? []), ...(down.raised ?? [])] : [];
     // The lift that is said is the one that is built: the floor's where any of it stays there.
@@ -3527,10 +3561,12 @@ function levelNodes(
       });
     } else if (flight)
       shells.push(
-        ...(landing?.under ?? [o.polygon]).map((p) => slabAt(p, e + lift)),
+        ...(off?.less(o.id, landing?.under ?? [o.polygon]) ?? landing?.under ?? [o.polygon]).map((p) =>
+          slabAt(p, e + lift),
+        ),
         ...(landing?.clear ?? []).map((p) => slabAt(p, e + lift, deep)),
       );
-    else shells.push(...(place?.atFloor[at]?.get(o.id) ?? [o.polygon]).map((p) => slabAt(p, e + lift)));
+    else shells.push(...(place?.atFloor[at]?.get(o.id) ?? polys).map((p) => slabAt(p, e + lift)));
     if (ground?.uncut.has(o.id))
       ledger.push({
         kind: "outdoor",
@@ -3907,7 +3943,7 @@ export function collectMesh(scene: Scene3D, opts: MeshOptions = {}): CollectedMe
 
 function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const settled = settleSteps(given.levels);
-  const scene = settled.levels === given.levels ? given : { ...given, levels: settled.levels };
+  const written = settled.levels === given.levels ? given : { ...given, levels: settled.levels };
   const doors = opts.doors ?? "closed";
   // The pose is chosen here, so a `plan` build restates the scene's `door-pose-closed` entry.
   const asked: Assumption = {
@@ -3919,23 +3955,38 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   };
   // The scene's `ground-z-*` rows are about a `meta.groundZ` the plan does not write, which the mesh does
   // not read, so they stay with the scene (DS12). A ground it does write is where the outdoor surfaces lie.
-  const { groundLevels, groundZ } = scene.meta;
+  const { groundLevels, groundZ } = written.meta;
   const declared = groundLevels && groundZ !== undefined ? groundZ : undefined;
-  const footOf = (i: number): number => slabBottom(scene.levels[i] as Level, scene.levels[i - 1]);
+  const footOf = (i: number): number => slabBottom(written.levels[i] as Level, written.levels[i - 1]);
   const flatAt = (i: number): number | undefined =>
-    declared !== undefined && groundLevels?.includes((scene.levels[i] as Level).level) ? declared : undefined;
-  const { terrain } = scene.meta;
-  const tol = scene.meta.params?.curveTolMm;
+    declared !== undefined && groundLevels?.includes((written.levels[i] as Level).level) ? declared : undefined;
+  const { terrain } = written.meta;
+  const tol = written.meta.params?.curveTolMm;
   const curveTol = typeof tol === "number" && Number.isFinite(tol) && tol > 0 ? tol : undefined;
-  const laidLand = terrain && layTerrain(terrain, scene.levels, footOf, flatAt, new SlabCuts(curveTol));
+  /** The garden's walls (card RM9.557), and the house without them where a storey is at another height than the ground. */
+  const garden = new SlabCuts(curveTol);
+  const free = written.levels.map((lv) =>
+    lv.house || lv.outdoor.some((o) => EARTH_SURFACES.has(o.surface)) ? freeWalls(lv, garden) : new Set<Wall>(),
+  );
+  const gardenRows: Assumption[] = [];
+  const off = written.levels.map((lv, i) => offRooms(lv, free[i] as Set<Wall>, garden, gardenRows));
+  const houses = (onLand: boolean): Level[] =>
+    written.levels.map((lv, i) => {
+      const z = flatAt(i);
+      return (z !== undefined && z !== lv.elevation) || (onLand && terrain?.levels.includes(lv.level))
+        ? houseLevel(lv)
+        : lv;
+    });
+  const laidLand = terrain && layTerrain(terrain, houses(true), footOf, flatAt, new SlabCuts(curveTol), off);
   const land = laidLand && "field" in laidLand ? laidLand : undefined;
+  const scene = free.some((s) => s.size > 0) ? { ...written, levels: houses(land !== undefined) } : written;
   const grounds =
     land?.grounds ??
-    scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i), undefined, curveTol));
+    scene.levels.map((lv, i) => storeyGround(lv, scene.levels.slice(0, i), flatAt(i), undefined, curveTol, off[i]));
   const overFloor = openOverFloor(scene.levels, grounds);
   // Only a plan with steps that have a height asks where they stand.
   const place = scene.levels.some((lv) => lv.outdoor.some((o) => solidSteps(o)))
-    ? new StepsPlace(scene.levels)
+    ? new StepsPlace(scene.levels, undefined, off)
     : undefined;
   const overSteps = place?.open(grounds) ?? [];
   const onGround: GroundSurfaces | undefined =
@@ -3949,7 +4000,29 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
   const pitched = scene.levels.some((l) => l.roofs.some((r) => r.planes));
   const last = scene.levels[scene.levels.length - 1];
   const besideRows: Assumption[] = [];
-  const flatRoof = last && flatRoofPlan(last, roofsOver(last, scene.levels), besideRows);
+  const flatRoof = last && flatRoofPlan(written.levels.at(-1) as Level, roofsOver(last, scene.levels), besideRows);
+  const moves = scene.levels.map((lv, i): Map<Wall, WallMove> => {
+    const [ground, above] = [grounds[i], scene.levels[i + 1]];
+    if (!ground || !(lv as LaidLevel).walled) return new Map();
+    const over = [
+      ...roofsOver(lv, scene.levels).map((r) => ({ outer: r.ring })),
+      ...(above ? [...above.footprint.map((outer) => ({ outer })), ...above.floors.map((f) => f.polygon)] : []),
+      ...(above?.outdoor ?? []).map(outdoorReach),
+    ];
+    const roofed = lv === last && flatRoof?.coverFootprint === true;
+    const field = land && terrain?.levels.includes(lv.level) ? land.field : undefined;
+    const made = wallMoves(lv, free[i] as Set<Wall>, ground, field, over, roofed, garden, gardenRows);
+    // A wall whose joint with the house stays is built in those parts.
+    for (const [w, move] of [...made])
+      if (move.body) {
+        const parted = { ...w, body: move.body };
+        made.delete(w);
+        made.set(parted, move);
+        const list = lv.walls.includes(w) ? "walls" : "demolished";
+        lv[list] = (lv[list] as Wall[]).map((o) => (o === w ? parted : o));
+      }
+    return made;
+  });
   const flat = scene.levels.some((l) => l.roofs.some((r) => !r.planes)) || flatRoof !== undefined;
   const ledger: Assumption[] = [
     ...(doors === "closed" ? rows : rows.map((a) => (a.rule === "door-pose-closed" ? asked : a))),
@@ -4040,6 +4113,7 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
     ...overSteps,
     ...(opened?.ledger ?? []),
     ...(laidLand?.ledger ?? []),
+    ...gardenRows,
     // A house with no cellar over a lower ground: the gap is left, as an elevation leaves it.
     ...(lowest === undefined
       ? []
@@ -4100,6 +4174,8 @@ function build(given: Scene3D, opts: MeshOptions, sink?: SolidSink): Mesh3D {
       grounds[i],
       onGround,
       place,
+      moves[i],
+      off[i],
     );
     sink?.endStorey(lv, over);
     return made;

@@ -33,7 +33,7 @@ import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
-import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
+import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
@@ -539,6 +539,7 @@ function notesOf(
   storeys: Scene3D["levels"],
   rows: readonly Assumption[],
   looks: number,
+  terrain: boolean,
 ): Words[] | number {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
@@ -743,11 +744,14 @@ function notesOf(
   const demolished = hasDemolishedRoof(rows);
   if (demolished) out.push({ ...DEMOLISHED_ROOFS });
   if (hasDemolishedRoofWindow(rows)) out.push({ ...DEMOLISHED_ROOF_WINDOWS });
-  if (of(GROUND_Z_TERRAIN_RULE).length > 0)
+  // Whether or not the plan writes a `ground` too (card RM9.557): no sheet draws the triangles.
+  if (terrain) {
+    const at = levelFigure(ground - zero);
     out.push({
-      zh: "未画地形；室外地面按 ±0.000 画平。",
-      en: "Not drawn: the terrain. The ground is drawn level at ±0.000.",
+      zh: `未画地形；室外地面按 ${at} 画平。`,
+      en: `Not drawn: the terrain. The ground is drawn level at ${at}.`,
     });
+  }
   if (of(GROUND_Z_DEFAULT_RULE).length > 0)
     out.push({
       zh: "平面图没有写室外地面标高，按 ±0.000 画。",
@@ -960,6 +964,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
+  const site = storeys[0]?.ir.site ?? storeys[0]?.ir.siteWithoutStreet;
+  const terrain = (site?.terrain?.tris.length ?? 0) > 0;
   const ground = scene.meta.groundZ ?? 0;
   const groundRows = scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule));
   // Telling a curved wall's seams from its edges takes from what the view has left. It refuses no view: past the limit,
@@ -975,13 +981,15 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   let drawing = sectionView(shownOf, view, sameArc);
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
-    looks + seams > MAX_VIEW_LOOKS ? looks + seams : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams);
+    looks + seams > MAX_VIEW_LOOKS
+      ? looks + seams
+      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain);
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
     drawing = sectionView(shownOf, view);
     rows = [...groundRows, ...drawing.assumptions];
-    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
+    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain);
     rows.push({
       kind: "view",
       field: "curved_wall_seams",

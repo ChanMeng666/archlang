@@ -203,6 +203,12 @@ export class SolidSink {
     this.made.set(shell, { poly, z0, z1 });
   }
 
+  /** `to` is `shell` moved up by `dz` (card RM9.557). */
+  moved(shell: Shell, to: Shell, dz: Um): void {
+    const m = this.made.get(shell);
+    if (m) this.made.set(to, m === "with-the-first" ? m : { ...m, z0: m.z0 + dz, z1: m.z1 + dz });
+  }
+
   /**
    * `shells` together are the solid over `poly` from `z0` up to a roof's underside, its tops from `low` to
    * `high`, and to `outside` where no roof is over it (a post has no such part).
