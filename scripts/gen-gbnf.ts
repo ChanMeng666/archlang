@@ -303,7 +303,7 @@ function keepRules(): [string, string][] {
     "on-axis": `( number | ident ) rws keep-ref`,
     stacked: `keep-ref rws ${KEEP_WORDS.levels.map(lit).join(" rws ")} ws expr ( ws expr )+`,
     fixed: `keep-ref rws "at" ws expr`,
-    // ADR 0037: one to three sides, each once (the parser refuses a repeat); a percentage is a
+    // ADR 0038: one to three sides, each once (the parser refuses a repeat); a percentage is a
     // number, a name or a parenthesised expression, then `%`.
     "site-setback": `keep-side ws expr ( rws keep-side ws expr ){0,2}`,
     "site-coverage": `${lit(KEEP_WORDS.limit)} rws ( number | ident | "(" ws expr ws ")" ) ws "%"`,

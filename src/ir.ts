@@ -824,12 +824,16 @@ function resolveLevelsImpl(
         planKeeps.push(d);
       };
       const stacked = evaluateStacked(records, storeys, report);
-      // The keeps that read the lot (ADR 0037), on the same counter; the results in source order.
+      // The keeps that read the lot (ADR 0038), on the same counter; the results in source order.
       if (!records.some((r) => isSiteKeep(r.node))) return stacked;
       const site = evaluateSiteKeeps(
         records,
         levels,
-        { ...(ast.site ? { street: ast.site.street } : {}), north: ast.north },
+        {
+          ...(ast.site ? { street: ast.site.street } : {}),
+          north: ast.north,
+          boundaryWritten: ast.site?.boundary !== undefined,
+        },
         report,
       );
       return inSourceOrder(records, [...stacked, ...site]);
@@ -983,8 +987,8 @@ function inSourceOrder(records: readonly { node: unknown }[], results: KeepResul
 }
 
 /**
- * The root keeps of a multi-storey plan (R12): a `stacked` keep is the plan's, measured after the
- * last storey; any other form there is refused once, with no level (`E_KEEP_PLACEMENT`), and so is
+ * The root keeps of a multi-storey plan (R12): a `stacked` keep and the keeps that read the lot
+ * (`keep site …`, ADR 0038) are the plan's, measured after the last storey; any other form there is refused once, with no level (`E_KEEP_PLACEMENT`), and so is
  * a `stacked` keep on a plan of one storey. Returns the accepted `stacked` keeps and every root
  * keep's span.
  */
@@ -2818,7 +2822,7 @@ function resolveBody(
         diagnostics.push(d);
       },
     });
-    // A single-storey plan's keeps that read the lot (ADR 0037): the plan's, measured here, after
+    // A single-storey plan's keeps that read the lot (ADR 0038): the plan's, measured here, after
     // its one storey. In a `level` block they were refused at expansion, so none reaches this.
     const all = keepSink.list.some((r) => isSiteKeep(r.node))
       ? inSourceOrder(keepSink.list, [
@@ -2826,7 +2830,11 @@ function resolveBody(
           ...evaluateSiteKeeps(
             keepSink.list,
             [{ ir }],
-            { ...(ast.site ? { street: ast.site.street } : {}), north },
+            {
+              ...(ast.site ? { street: ast.site.street } : {}),
+              north,
+              boundaryWritten: ast.site?.boundary !== undefined,
+            },
             (d) => {
               chargeSteps(DIAGNOSTIC_STEPS);
               diagnostics.push(d);

@@ -183,11 +183,31 @@ suite("site metrics: distance from a lot edge to an outline", () => {
       { x: 100, y: 100 },
       { x: 0, y: 100 },
     ];
-    expect(outsideLot(lot, [rect(10, 10, 50, 50)])).toBe(false);
+    expect(outsideLot(lot, [rect(10, 10, 50, 50)], () => {})).toBe(false);
     // On the lot line is not outside it.
-    expect(outsideLot(lot, [rect(0, 0, 50, 50)])).toBe(false);
-    expect(outsideLot(lot, [rect(200, 200, 250, 250)])).toBe(true);
-    expect(outsideLot(lot, [rect(90, 90, 110, 110)])).toBe(true);
+    expect(outsideLot(lot, [rect(0, 0, 50, 50)], () => {})).toBe(false);
+    expect(outsideLot(lot, [rect(200, 200, 250, 250)], () => {})).toBe(true);
+    expect(outsideLot(lot, [rect(90, 90, 110, 110)], () => {})).toBe(true);
+    // A slot of the lot 2 wide crosses a face whose two ends stand inside.
+    const slotted: Point[] = [
+      { x: 0, y: 0 },
+      { x: 100, y: 0 },
+      { x: 100, y: 100 },
+      { x: 31, y: 100 },
+      { x: 31, y: 40 },
+      { x: 29, y: 40 },
+      { x: 29, y: 100 },
+      { x: 0, y: 100 },
+    ];
+    expect(outsideLot(slotted, [rect(10, 10, 50, 50)], () => {})).toBe(true);
+    expect(outsideLot(slotted, [rect(10, 10, 50, 39)], () => {})).toBe(false);
+    // Charged by count before each pass, and refused past the cap.
+    let n = 0;
+    outsideLot(lot, [rect(10, 10, 50, 50)], (k) => {
+      n += k;
+    });
+    expect(n).toBe(4 * 4 + 2 * 4 * 4);
+    expect(outsideLot(lot, [rect(10, 10, 50, 50)], () => {}, 15)).toBe("too-much-work");
   });
 });
 

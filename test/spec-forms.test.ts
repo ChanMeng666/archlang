@@ -890,6 +890,18 @@ const POSITIVE: Snippet[] = [
       keep("on axis <label> <wall|column>, a wall", "keep on axis 2 p"),
       keep("on axis <label> <wall|column>, a column", "column id=c at (3800,2000) size 400x400\n  keep on axis 2 c"),
       keep("fixed <d> at <mm>, the axis datum", "keep fixed axis 2 at 4000"),
+      keep(
+        "site setback, each side once",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site setback front 3000 side 2000 rear 3000",
+      ),
+      keep(
+        "site coverage max <n>%",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site coverage max 40%",
+      ),
+      keep(
+        "site far max <n>, hard spelled",
+        "site { street south boundary (-5000,-5000) (13000,-5000) (13000,12000) (-5000,12000) }\n  keep site far max 1.2 hard",
+      ),
       {
         keyword: "keep",
         note: "stacked at the root of a multi-storey plan, a stair on levels 1 and 2",

@@ -590,7 +590,7 @@ export function keepFacts(
     const reached = [withChains(own)];
     for (const s of onStoreys) if (s) reached.push(indexOn(s).closure(targetIds));
     let constrainsOmitted = reached.some((c) => c.omitted);
-    // A keep that reads the lot (ADR 0037) reads every exterior wall and the lot line: what it
+    // A keep that reads the lot (ADR 0038) reads every exterior wall and the lot line: what it
     // constrains beyond its own values is not traced, and is said to be unknown.
     const site = isSiteKeep(node);
     const constrainsUnknown = site || reached.some((c) => c.unknown);

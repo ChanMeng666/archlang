@@ -27,6 +27,17 @@ export const MAX_GROSS_AREA_TESTS = 4_000_000;
 const segmentCount = (walls: readonly RWall[]): number =>
   walls.reduce((n, w) => n + (hasClosingSegment(w) ? w.points.length : Math.max(0, w.points.length - 1)), 0);
 
+/**
+ * A caller that pays for the reading as it is made (`compile()`'s step meter): `charge` is called
+ * with each pass's count before the pass runs (the segments and their pairs, the contacts the
+ * joinery cuts at, then the containment tests), and `cap` replaces {@link MAX_GROSS_AREA_TESTS}
+ * for the containment tests.
+ */
+export interface TreeMeter {
+  charge: (n: number) => void;
+  cap: number;
+}
+
 /** The storey's exterior walls joined into nesting loops: one reading, two readers. */
 export interface ExteriorTree {
   shell: RWall[];
@@ -55,12 +66,18 @@ export function exteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-
 
 /** The exterior outline as a tree (see the module header): `null` when the storey has no exterior
  *  band at all, `"too-much-work"` past a cap. */
-function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-work" | null {
+function buildExteriorTree(walls: readonly RWall[], meter?: TreeMeter): ExteriorTree | "too-much-work" | null {
   const shell = walls.filter((w) => w.category === "exterior" && w.thickness > 0);
   if (shell.length === 0) return null;
   // Charged before the joinery, with the walled-face rules' own counts.
   if (segmentCount(shell) > MAX_FACE_WALL_SEGMENTS) return "too-much-work";
-  if (wallContacts(shell, MAX_WALL_CONTACTS) > MAX_WALL_CONTACTS) return "too-much-work";
+  const segments = segmentCount(shell);
+  // The contact count tests every pair of segments: a metered caller pays for the pairs first.
+  meter?.charge(segments + (segments * (segments - 1)) / 2);
+  const contacts = wallContacts(shell, MAX_WALL_CONTACTS);
+  if (contacts > MAX_WALL_CONTACTS) return "too-much-work";
+  // The joinery cuts the walls where they meet: one more per contact.
+  meter?.charge(contacts);
   // The band before any opening is cut: a door in the shell leaves the enclosure closed.
   const joined = joinWallSet(
     shell.map((w) => ({ ...w, openings: [] })),
@@ -70,7 +87,8 @@ function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-wo
   const outline = joined.result.outline.filter((l) => l.length > 0);
   const edges = outline.reduce((n, l) => n + l.length, 0);
   // Charged before the containment pass: each loop is tested against every larger loop.
-  if (outline.length * edges > MAX_GROSS_AREA_TESTS) return "too-much-work";
+  if (outline.length * edges > (meter?.cap ?? MAX_GROSS_AREA_TESTS)) return "too-much-work";
+  meter?.charge(outline.length * edges);
 
   const signed = outline.map(loopArea);
   const boxes = outline.map(loopBBox);
@@ -101,8 +119,10 @@ function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-wo
 
 /** Outer faces of closed buildings, including the faces looking into a courtyard.
  * A detached run encloses nothing. A pavilion nested in a court is a building again. */
-export function buildingOutlines(walls: readonly RWall[]): EdgeLoop[] | "too-much-work" {
-  const tree = exteriorTree(walls);
+export function buildingOutlines(walls: readonly RWall[], meter?: TreeMeter): EdgeLoop[] | "too-much-work" {
+  // A metered reading is built for its caller and not kept: its cap is the caller's own, and its
+  // charges are the same whatever was read before.
+  const tree = meter ? buildExteriorTree(walls, meter) : exteriorTree(walls);
   if (tree === "too-much-work") return tree;
   if (!tree) return [];
   const { outline, parent, children } = tree;

@@ -424,7 +424,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `intent-feasibility.ts` | Infeasibility of a brief's stated numbers: the arithmetic that makes "this brief is impossible" checkable, before any plan exists. | none |
 | `intent.ts` | The intent channel — author-time checking of a brief's INTENT against a plan. | charges the step meter |
 | `ir.ts` | Intermediate representation + `resolve(ast)`. | charges the step meter |
-| `keep-site.ts` | The keeps that read the lot (ADR 0037; RM-D5, RM9.9): `keep site setback`, `keep site coverage` and `keep site far`. Each compares a number its author wrote with a fact of the lot and the buildings on it (`src/analyze/site-metrics.ts`)… | charges the step meter |
+| `keep-site.ts` | The keeps that read the lot (ADR 0038; RM-D5, RM9.9): `keep site setback`, `keep site coverage` and `keep site far`. Each compares a number its author wrote with a fact of the lot and the buildings on it (`src/analyze/site-metrics.ts`)… | charges the step meter |
 | `keep.ts` | `keep`: declared invariants, checked by `compile()` and never solved (ADR 0033; plan-soundness PS4.3). | charges the step meter |
 | `label-fit.ts` | A room's label that does not fit shrinks: a **post-pass over the lowered Scene**, after `wrapLabels` and `relocateLabels` (`src/label-placement.ts`) have done what they can at the drawing's label size (#367). | none |
 | `label-placement.ts` | Obstacle-aware relocation of room labels — a **post-pass over the lowered Scene**. | none |
@@ -522,6 +522,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `dormer-at-wing.ts` | Where a wall dormer of the main roof ends under, crosses or stands in the part of that roof a wing takes away (card RM9.461): three planes over one floor, and the highest of them is the roof. {@link dormersAtWings} works out, for one face… | none |
 | `dwelling.ts` | Does the plan read as a dwelling? (plan-soundness PS2.18.) | none |
 | `entrance.ts` | A storey's ways in from outside, and its MAIN entrance (plan-soundness PS0.10). | none |
+| `exterior-tree.ts` | **The exterior walls as a tree of loops**: one storey's `exterior` walls joined as the drawing joins them, before any opening is cut, and the joined outline's loops nested. Three readers: the gross internal area and the open-shell reading… | none |
 | `grid.ts` | The 4-neighbourhood of a row-major cell grid, shared by the nav grid (`circulation.ts`) and the occupancy grid (`occupancy.ts`). | none |
 | `gross-area.ts` | **Gross internal area** (GIA) — the floor enclosed by the exterior walls' inner faces (`describe().totals.gross_internal_area_m2`, plan-soundness PS4.4). | none |
 | `headroom.ts` | `describe --facts headroom` (card RM9.73): per room, the floor under each clear-height band of a declared roof lining and the lines between the bands, the measurement the sloped-ceilings design… | none |
@@ -545,6 +546,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `syntax.ts` | SPACE SYNTAX on the access graph — `describe(src, { facts: ["syntax"] })`. Opt-in. | charges the step meter |
 | `takeoff.ts` | Takeoff adds each room’s drawn outline area to its storey’s quantity facts for JSON and both tables. The CLI and the Playground's Takeoff tab share the same long-form CSV, one row per figure. | none |
 | `unassigned-pieces.ts` | **The pieces of a walled face's unassigned floor**, and whether a person could stand in one (`W_FLOOR_UNASSIGNED`, `src/lint/rules/enclosure.ts`). | none |
+| `wall-ends.ts` | **Wall ends as drawn**: the outline a wall's end is drawn with, and whether a drawn end touches another wall ({@link isFreeWallEnd}). Read by the open-shell reading (`./open-shell.ts`, where a shell end is defined), the enclosure rules… | none |
 | `wall-faces.ts` | **Walled faces** — the closed regions of floor a storey's wall bodies enclose, and how much of each one the rooms cover (plan-soundness PS2.4: `W_FLOOR_UNASSIGNED`, `W_ROOM_OUTSIDE_SHELL`). | none |
 | `woflv.ts` | `describe --facts woflv` (card RM9.75, owner ruling RM-D189): per room, the floor under each clear-height band of `describe --facts headroom` and the area the German Wohnflächenverordnung counts of it (WoFlV §4 Nr. 1–2: floor with a clear… | charges the step meter |
 

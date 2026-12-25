@@ -1,11 +1,11 @@
 /**
- * `keep site setback | coverage | far` (ADR 0037; RM9.9): the weak byte-identity law.
+ * `keep site setback | coverage | far` (ADR 0038; RM9.9): the weak byte-identity law.
  *
  * A plan that writes none of the three forms renders, describes and lints exactly as before, with
  * the same `compile().diagnostics`. The digests below are the whole agent-facing payload
  * ({@link allStoreysDigestWithDiagnostics}: every storey's SVG, `describe()` and `lint()`, plus
  * `compile().diagnostics`), **measured against `src/` at `8fc0d42c4`** (the `main` this branch
- * starts from; measured again at `e5718fcbe`, the `main` merged in before review, with the same rows), that tree extracted by `git archive` and handed this suite's own digest body
+ * starts from; measured again at `e5718fcbe`, the `main` merged in before review, and once more there after the first review round, each time with the same rows), that tree extracted by `git archive` and handed this suite's own digest body
  * (`test/helpers/byte-identity-digest.ts`), never a rebuilt working tree. The rows are every plan
  * of `examples/` and of `test/keep-corpus/`: the second because the change is in the keep
  * pipeline (a keep's default grade is now read per form, a root keep of a storey plan is sorted

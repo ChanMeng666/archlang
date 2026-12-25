@@ -273,7 +273,7 @@ export function keepStage(node: KeepNode, kindOf: KindOf): AuthoringStage {
     const k = kindOf(r.id);
     return k === undefined ? "rooms" : ELEMENT_KIND_STAGES[k];
   };
-  // A keep that reads the lot measures the exterior walls' outer faces (ADR 0037).
+  // A keep that reads the lot measures the exterior walls' outer faces (ADR 0038).
   if (node.form === "site-setback" || node.form === "site-coverage" || node.form === "site-far") return "walls";
   const refs: KeepRef[] =
     node.form === "align" || node.form === "equal"

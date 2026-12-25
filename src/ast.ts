@@ -1259,7 +1259,7 @@ export interface StripNode extends NodeBase {
  * A plan is either single-storey (no `level` block anywhere, the historical shape) or
  * entirely made of level blocks: a drawable statement sitting beside a level block is
  * `E_LEVEL_MIX`. Plan-level *settings* ({@link PLAN_SETTING_KEYWORDS}), the plan-global scope
- * (`let`/`set`/`component`/`import`), a `keep stacked` and a plan-level-only element (the
+ * (`let`/`set`/`component`/`import`), a `keep stacked` or `keep site` and a plan-level-only element (the
  * `section` mark) stay OUTSIDE the levels and apply to every one of them — one building, one
  * sheet spec, one set of components.
  *
@@ -1543,11 +1543,11 @@ export type KeepRef =
   | { t: "el"; id: string; segment?: number; span: Span };
 
 /** The grade of a `keep` (the IFC `IfcConstraintEnum` ladder); `hard` is the default, and
- *  `advisory` for the forms that read the lot (ADR 0037; `keepGradeOf`, `src/keep.ts`). */
+ *  `advisory` for the forms that read the lot (ADR 0038; `keepGradeOf`, `src/keep.ts`). */
 export type KeepGrade = "hard" | "soft" | "advisory";
 
 /** The forms of a `keep`, by their measure: the seven of ADR 0033, and the three that read the lot
- *  (ADR 0037): the author's own setbacks, site coverage (`max`, the percentage as written) and
+ *  (ADR 0038): the author's own setbacks, site coverage (`max`, the percentage as written) and
  *  floor area ratio. */
 export type KeepForm =
   | { form: "align"; refs: KeepRef[] }
@@ -1599,8 +1599,8 @@ export type Statement =
 /**
  * Statement kinds that may sit at plan level in a MULTI-STOREY plan (beside the `level`
  * blocks): the plan-global scope only — `let` bindings, `set` defaults, an `assign`, and
- * an already-reported parse `error` — and a `keep`, which draws nothing: a `stacked` keep
- * belongs at the root, and any other form there is refused at resolve (`E_KEEP_PLACEMENT`, ADR
+ * an already-reported parse `error` — and a `keep`, which draws nothing: a `stacked` keep and
+ * the `site` forms (ADR 0038) belong at the root, and any other form there is refused at resolve (`E_KEEP_PLACEMENT`, ADR
  * 0033), once for the plan rather than per storey. Anything else draws, so it belongs to exactly one
  * storey and mixing it with levels is `E_LEVEL_MIX`. (Settings, `component`s and
  * `import`s are not body statements at all — they are plan fields — so they are always
@@ -1645,13 +1645,13 @@ export const PLAN_SETTING_KEYWORDS = Object.freeze([
 
 /**
  * What may stay beside the `level` blocks, as one phrase: the settings ({@link PLAN_SETTING_KEYWORDS}),
- * the declarations, the plan-global scope ({@link LEVEL_SHARED_KINDS}), a `keep stacked` and the
+ * the declarations, the plan-global scope ({@link LEVEL_SHARED_KINDS}), a `keep stacked` or `keep site` and the
  * plan-level-only element (the `section` mark). `E_LEVEL_MIX`'s catalogue remedy (`LEVEL_MIX_FIX`,
  * `src/level-mix-fix.ts`) reads it, and `test/levels.test.ts` fails when a plan-level form is missing from it.
  */
 export const LEVEL_MIX_STAYS_OUTSIDE =
   `settings (${PLAN_SETTING_KEYWORDS.map((k) => `\`${k}\``).join("/")}), \`component\`/\`import\` declarations, ` +
-  "the plan-global `let`/`set`, a `keep stacked` and a plan-level `section` mark";
+  "the plan-global `let`/`set`, a `keep stacked` or `keep site`, and a plan-level `section` mark";
 
 /** `component NAME(params) { body }` — a reusable parameterised sub-plan. */
 export interface ComponentDef {

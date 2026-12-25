@@ -404,6 +404,10 @@ export const CLAUSE_ATTRIBUTES: readonly string[] = [
   "depth",
   "stacked",
   "levels",
+  "setback",
+  "coverage",
+  "far",
+  "rear",
   "fixed",
   // `wall … status existing|demolish|new` (B3a), taught by `ELEMENT_GRAMMAR.wall` and `.walls`.
   "status",

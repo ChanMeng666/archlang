@@ -2388,7 +2388,7 @@ class Parser {
 
   /**
    * `keep site setback [front <mm>] [side <mm>] [rear <mm>]`, `keep site coverage max <n>%` and
-   * `keep site far max <n>` (ADR 0037), after `site`. A setback names each side at most once and at
+   * `keep site far max <n>` (ADR 0038), after `site`. A setback names each side at most once and at
    * least one. The coverage is a number, a name or a parenthesised expression, then `%`: `%` is
    * the remainder operator inside an expression, so the percentage is never read by the expression
    * parser bare.

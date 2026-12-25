@@ -390,9 +390,20 @@ export interface KeepImpact {
   /** The reported residual in mm on each side it exists on (`before` absent when added,
    *  `after` absent when removed). */
   residual_mm: { before?: number; after?: number };
-  /** Present on a `site coverage` or `site far` keep (ADR 0037): `residual_mm` is then a ratio,
+  /** Present on a `site coverage` or `site far` keep (ADR 0038): `residual_mm` is then a ratio,
    *  `limit − measured`, and no length. */
   unit?: "ratio";
+  /** A keep that reads the lot, on each side it could not be checked in full on: why
+   *  (`describe().keeps[].unknown`). A side listed here with no `residual_mm` was not measured at
+   *  all; with one, the residual is of the part that was measured. */
+  unknown?: { before?: string[]; after?: string[] };
+  /** The storeys left out of the measure on each side (`describe().keeps[].omitted`). */
+  omitted?: { before?: { level?: number; reason: string }[]; after?: { level?: number; reason: string }[] };
+  /** Part of a building stands outside the lot, on each side it does. */
+  outside_lot?: { before?: true; after?: true };
+  /** `site setback`: every side written, with its residual on each side of the comparison (absent
+   *  where it was not measured), so a side that is not the least is seen to move too. */
+  sides?: { side: string; residual_mm: { before?: number; after?: number } }[];
   /** Where the reported residual stands (the after side's; the before side's when removed). */
   at?: KeepAt;
   /** The targets it names whose element changed on its storey (a `stacked` keep: on any level
@@ -2307,8 +2318,23 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     x: { base: string; n: number; r: KeepResult },
     grade: KeepImpact["grade"],
     residual: KeepImpact["residual_mm"],
+    p?: KeepResult,
+    q?: KeepResult,
   ): KeepImpact => {
     const { r } = x;
+    // What a site keep could not read, on each side (`p` before, `q` after).
+    const pair = <T>(a: T | undefined, b: T | undefined): { before?: T; after?: T } | undefined =>
+      a === undefined && b === undefined
+        ? undefined
+        : { ...(a !== undefined ? { before: a } : {}), ...(b !== undefined ? { after: b } : {}) };
+    const unknown = pair(p?.unknown, q?.unknown);
+    const omitted = pair(p?.omitted, q?.omitted);
+    const outside = pair(p?.outsideLot, q?.outsideLot);
+    const sideNames = [...new Set([...(p?.sides ?? []), ...(q?.sides ?? [])].map((s) => s.side))];
+    const sideOf = (k: KeepResult | undefined, side: string): number | undefined => {
+      const h = k?.sides?.find((s) => s.side === side)?.h;
+      return h === undefined ? undefined : mmNumber(h);
+    };
     const span = r.node.span;
     const changed = changedOf(r);
     const fits = pays(
@@ -2323,6 +2349,17 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
       occurrence: x.n + 1,
       residual_mm: residual,
       ...(r.ratio ? { unit: "ratio" as const } : {}),
+      ...(unknown ? { unknown } : {}),
+      ...(omitted ? { omitted } : {}),
+      ...(outside ? { outside_lot: outside } : {}),
+      ...(sideNames.length > 0
+        ? {
+            sides: sideNames.map((side) => ({
+              side,
+              residual_mm: pair(sideOf(p, side), sideOf(q, side)) ?? {},
+            })),
+          }
+        : {}),
       ...(r.at ? { at: r.at } : {}),
       changed: fits ? changed : [],
       ...(fits ? {} : { changed_omitted: "budget" as const }),
@@ -2335,27 +2372,42 @@ function keepDelta(A: Side, B: Side, budget: WhyBudget): ImpactKeeps {
     const { key, r } = x;
     const p = before.get(key);
     if (!p) {
-      out.added.push(row(x, r.grade, { after: keepResidualNumber(r) }));
+      out.added.push(row(x, r.grade, residualOf(undefined, r), undefined, r));
       continue;
     }
-    const residual = { before: keepResidualNumber(p), after: keepResidualNumber(r) };
-    const moved = p.h !== r.h;
+    const residual = residualOf(p, r);
+    // A site keep moved when any side's residual did, or what it could not read changed.
+    const moved = p.h !== r.h || siteState(p) !== siteState(r);
     const flipped = p.grade !== r.grade;
     const grade: KeepImpact["grade"] = flipped ? { before: p.grade, after: r.grade } : r.grade;
-    if (flipped && brokenHard(r)) out.broke.push(row(x, grade, residual));
-    else if (flipped && brokenHard(p)) out.healed.push(row(x, grade, residual));
-    else if (!r.holds && (p.holds || moved)) out.broke.push(row(x, grade, residual));
-    else if (r.holds && !p.holds) out.healed.push(row(x, grade, residual));
+    if (flipped && brokenHard(r)) out.broke.push(row(x, grade, residual, p, r));
+    else if (flipped && brokenHard(p)) out.healed.push(row(x, grade, residual, p, r));
+    else if (!r.holds && (p.holds || moved)) out.broke.push(row(x, grade, residual, p, r));
+    else if (r.holds && !p.holds) out.healed.push(row(x, grade, residual, p, r));
     else if (r.holds && p.holds) {
-      const k = row(x, grade, residual);
+      const k = row(x, grade, residual, p, r);
       if (k.changed.length > 0 || k.changed_omitted || moved) out.held.push(k);
       else out.unchanged_count++;
     } else out.unchanged_count++;
   }
   for (const x of a)
-    if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, { before: keepResidualNumber(x.r) }));
+    if (!afterKeys.has(x.key)) out.removed.push(row(x, x.r.grade, residualOf(x.r, undefined), x.r, undefined));
   return out;
 }
+
+/** A keep's residual on each side it has one: none where a site keep measured nothing. */
+function residualOf(p: KeepResult | undefined, r: KeepResult | undefined): KeepImpact["residual_mm"] {
+  return {
+    ...(p && !p.unmeasured ? { before: keepResidualNumber(p) } : {}),
+    ...(r && !r.unmeasured ? { after: keepResidualNumber(r) } : {}),
+  };
+}
+
+/** What a site keep read beyond its one reported residual: every side's, and what it could not read. */
+const siteState = (r: KeepResult): string =>
+  r.sides || r.unknown || r.omitted || r.outsideLot || r.unmeasured
+    ? JSON.stringify([r.sides?.map((s) => s.h ?? null), r.unknown, r.omitted, r.outsideLot, r.unmeasured])
+    : "";
 
 /** `keep <text> (<grade>[, level n][, occurrence n > 1]): residual <before> → <after> mm[ at
  *  <target>[, level n, <edge> edge]]`. */
@@ -2366,16 +2418,40 @@ function keepLine(k: KeepImpact, named: string): string {
   const where = k.at
     ? ` at ${k.at.target}${k.at.level !== undefined ? `, level ${k.at.level}` : ""}${k.at.edge !== undefined ? `, ${k.at.edge} edge` : ""}`
     : "";
-  const residual =
-    k.residual_mm.before === undefined
-      ? `added, residual ${mm(k.residual_mm.after)}${unit}`
-      : k.residual_mm.after === undefined
-        ? `removed, residual was ${mm(k.residual_mm.before)}${unit}`
-        : `residual ${mm(k.residual_mm.before)} → ${mm(k.residual_mm.after)}${unit}`;
+  // A site keep that measured nothing on a side says so, with why, where a number would stand.
+  const not = (why: string[] | undefined): string => `not measured${why ? ` (${why.join(", ")})` : ""}`;
+  const partly = (why: string[] | undefined): string => (why ? ` (not all measured: ${why.join(", ")})` : "");
+  const side = (v: number | undefined, why: string[] | undefined): string =>
+    v === undefined ? not(why) : `${mm(v)}${unit}${partly(why)}`;
+  const has = (w: "before" | "after"): boolean =>
+    k.residual_mm[w] !== undefined || k.unknown?.[w] !== undefined || k.outside_lot?.[w] !== undefined;
+  // Both sides measured in full: the one line every keep has always had.
+  const plain = k.residual_mm.before !== undefined && k.residual_mm.after !== undefined && !k.unknown;
+  const outsideNote = k.outside_lot?.after ? "; part of a building stands outside the lot" : "";
+  // A setback's other sides, where one moved that is not the reported one.
+  const others = (k.sides ?? [])
+    .filter(
+      (x) =>
+        x.side !== k.at?.target &&
+        x.residual_mm.before !== undefined &&
+        x.residual_mm.after !== undefined &&
+        x.residual_mm.before !== x.residual_mm.after,
+    )
+    .map((x) => `; ${x.side} ${mm(x.residual_mm.before)} → ${mm(x.residual_mm.after)}${unit}`)
+    .join("");
+  const residual = `${
+    !has("before")
+      ? `added, residual ${side(k.residual_mm.after, k.unknown?.after)}`
+      : !has("after")
+        ? `removed, residual was ${side(k.residual_mm.before, k.unknown?.before)}`
+        : plain
+          ? `residual ${mm(k.residual_mm.before)} → ${mm(k.residual_mm.after)}${unit}`
+          : `residual ${side(k.residual_mm.before, k.unknown?.before)} → ${side(k.residual_mm.after, k.unknown?.after)}`
+  }`;
   const grade = typeof k.grade === "string" ? k.grade : `${k.grade.before} → ${k.grade.after}`;
   const level = k.level !== undefined ? `, level ${k.level}` : "";
   const occurrence = k.occurrence > 1 ? `, occurrence ${k.occurrence}` : "";
-  return `  keep ${named} (${grade}${level}${occurrence}): ${residual}${where}`;
+  return `  keep ${named} (${grade}${level}${occurrence}): ${residual}${where}${others}${outsideNote}`;
 }
 
 // ---------------------------------------------------------------------------------------
