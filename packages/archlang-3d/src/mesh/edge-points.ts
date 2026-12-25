@@ -7,6 +7,11 @@
  * is passed over only when those expressions rule out every point in it. Each is a rounded sum of two products, one
  * of `x` alone and one of `y` alone, so it never falls (or never rises) as either grows: over a box it is least and
  * greatest at the corners, however large the coordinates.
+ *
+ * The vertices are filed with the boxes divided across x and y in turn (`fileBoxes`' `turns`), so that the two
+ * sides of a long thin outline along an axis come apart: a line along it then passes through few boxes. Where
+ * such an outline runs at an angle no box along the axes tells its sides apart, and an edge that runs its length
+ * reads every vertex, as the plain scan did (`MAX_CAP_SPLIT_WORK` says how far that reaches).
  */
 
 import { fileBoxes } from "./box-tree.js";
@@ -42,7 +47,7 @@ export function edgePoints(flat: readonly number[], pay: (n: number) => boolean)
 
   // Filing sorts each stretch once a halving: about `n` reads a halving.
   if (!pay(n * Math.ceil(Math.log2(n)))) return () => undefined;
-  const { order, from, to, kids, x0, y0, x1, y1 } = fileBoxes(n, (i) => [x(i), y(i), x(i), y(i)]);
+  const { order, from, to, kids, x0, y0, x1, y1 } = fileBoxes(n, (i) => [x(i), y(i), x(i), y(i)], true);
   // The lowest number in each box; a half comes after the box it halves, so the halves are known first.
   const least: number[] = [];
   for (let k = from.length - 1; k >= 0; k--) {

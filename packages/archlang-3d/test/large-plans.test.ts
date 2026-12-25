@@ -161,6 +161,62 @@ describe("the vertex on an edge, through the index (card RM9.570)", () => {
     expect(reads / edges).toBeLessThan(300);
   }, 30_000);
 
+  /** A strip `m` steps long and one wide, a corner at every step along both sides. */
+  const strip = (m: number, turn: (x: number, y: number) => [number, number]): number[] => {
+    const flat: number[] = [];
+    for (let i = 0; i <= m; i++) flat.push(...turn(i * 1_000_000, 0));
+    for (let i = m; i >= 0; i--) flat.push(...turn(i * 1_000_000, 1_000_000));
+    return flat;
+  };
+  /** The reads splitting `flat`'s triangles pays for, counted as `splitTJunctions` goes, and whether it ends within its allowance. */
+  const readsOf = (flat: number[]): { reads: number; built: boolean } => {
+    const tris = earcut(flat, [], 2);
+    let reads = 0;
+    const onEdge = edgePoints(flat, (n) => {
+      reads += n;
+      return true;
+    });
+    const work: Array<[number, number, number]> = [];
+    for (let t = tris.length - 3; t >= 0; t -= 3)
+      work.push([tris[t] as number, tris[t + 1] as number, tris[t + 2] as number]);
+    while (work.length) {
+      const [a, b, c] = work.pop() as [number, number, number];
+      for (const [u, v, w] of [
+        [a, b, c],
+        [b, c, a],
+        [c, a, b],
+      ] as const) {
+        const p = onEdge(u, v, w) as number;
+        if (p < 0) continue;
+        work.push([p, v, w], [u, p, w]);
+        break;
+      }
+    }
+    // The same count is what the allowance is spent on: one more than it is refused, the count itself is not.
+    const built = splitTJunctions(tris, flat) !== null;
+    expect(built).toBe(reads <= MAX_CAP_SPLIT_WORK);
+    return { reads, built };
+  };
+
+  it("reads a long thin outline along an axis near its edges only: 14 km by 1 m, 28,002 corners", () => {
+    // Its rows of corners in line make earcut fan from one corner to thousands across the strip. With every box
+    // divided across its longer side each fan edge passed through all of them: 1.0e9 reads, past the allowance.
+    const { reads, built } = readsOf(strip(14_000, (x, y) => [x, y]));
+    expect(built).toBe(true);
+    // Measured: 5.3e6.
+    expect(reads).toBeLessThan(2e7);
+  }, 120_000);
+
+  it("still reads a thin outline that runs at an angle corner for corner, within the allowance at what a plan can write", () => {
+    // The exception the allowance's comment names: boxes along the axes do not tell the two sides of such a strip
+    // apart. A room of 9,800 corners is the most the core's limit on written points admits. Measured: 1.37e8.
+    const turned = (x: number, y: number): [number, number] => [(3 * x - 4 * y) / 5, (4 * x + 3 * y) / 5];
+    const { reads, built } = readsOf(strip(4_899, turned));
+    expect(built).toBe(true);
+    expect(reads).toBeGreaterThan(1e8);
+    expect(reads).toBeLessThan(MAX_CAP_SPLIT_WORK / 2);
+  }, 120_000);
+
   it("splits the same triangles as before, in the same order", () => {
     const r = random(9570);
     let splits = 0;

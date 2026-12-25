@@ -18,7 +18,11 @@
   took 10. The vertex on a cap triangle's edge, a hole's place among the others, the obstacles beside a piece of trim
   and the floors that overlap are each found through an index (`mesh/box-tree.ts`, `mesh/edge-points.ts`). Splitting
   one cap has a limit on its reads (`MAX_CAP_SPLIT_WORK`): past it the solid is left out and ledgered
-  `shell-caps-too-large`. The wall of 180 arcs takes a fifth of it.
+  `shell-caps-too-large`, also where it stands under a pitched roof or is a piece of one. The wall of 180 arcs takes
+  a fifth of it. One shape is not faster: a long thin outline at an angle to both axes, with its corners in line along
+  both sides, is still read corner for corner. It takes a third of the limit at 9,800 corners, the most a room can
+  write, and a scene that carries one past about 17,000 corners, which was built before, is now left out and
+  ledgered. Along an axis such a strip of 28,002 corners takes a hundredth of the limit.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most

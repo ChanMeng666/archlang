@@ -89,6 +89,12 @@ const ringBox = (r: readonly Pt[]): [number, number, number, number] => {
  * The most reads one cap's triangles may take to be split at the vertices on their edges: a count, never a time.
  * A wall of 180 arcs at the finest chord (259,200 corners in its two rings) takes a fifth of it; past it the solid
  * is left out and ledgered (`shell-caps-too-large`), never built with an open cap.
+ *
+ * One shape is still read corner for corner (`edge-points.ts`): a long thin outline that runs at an angle to both
+ * axes with its corners in line along both sides. A strip one step wide takes 1.4e8 reads at 9,800 corners, the
+ * most a room can write within the core's limit on points, and passes the allowance at about 17,000. Before
+ * the card such a strip was built, in time that grew as fast and that nothing counted; a scene that carries one
+ * past 17,000 corners is now ledgered and left out. Along an axis the same strip of 28,002 corners takes 5.3e6.
  */
 export const MAX_CAP_SPLIT_WORK = 400_000_000;
 
