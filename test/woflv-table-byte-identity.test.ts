@@ -30,6 +30,7 @@ import { makeNodeWorld } from "../src/cli/io.js";
 import { toDxf } from "../src/export/dxf.js";
 import { woflvLawRows } from "./helpers/woflv-law.js";
 import { dxfDigest, pdfDigest } from "./helpers/woflv-table-law.js";
+import { PINNED_ZLIB } from "./helpers/zlib-bytes.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -665,7 +666,8 @@ suite("the WoFlV table — the export byte-identity law with the option off", ()
     30_000,
   );
 
-  it.skipIf(!HAS_PDFKIT && !process.env.CI)(
+  // The PDF digests cover compressed bytes: outside CI, a Node with another zlib skips them.
+  it.skipIf((!HAS_PDFKIT && !process.env.CI) || !PINNED_ZLIB)(
     "every row: every storey's PDF measured before the table",
     async () => {
       if (!HAS_PDFKIT) throw new Error("optional dep pdfkit missing in CI — the install step is broken");
