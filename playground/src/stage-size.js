@@ -78,3 +78,30 @@ export function stageFrame(viewBox, frame, stage) {
   if (!(x1 > x0 && y1 > y0)) return null;
   return { x: (x0 - viewBox.x) * k, y: (y0 - viewBox.y) * k, w: (x1 - x0) * k, h: (y1 - y0) * k };
 }
+
+/**
+ * How the page `after` lies over the page `before` it replaces on the stage (card RM9.214): a
+ * storey of the same document. Every drawing's viewBox is its page in plan millimetres, so a plan
+ * point is drawn at its own coordinates on both and the two differ only in the viewBox's corner
+ * (and, for a page laid out at the cap, in px per unit: {@link stageBox}). The result maps the new
+ * stage box's px to the old one's: `old = ratio × new + (dx, dy)`.
+ *
+ * Null when the two cannot be laid over each other, and the caller fits the new page instead of
+ * guessing from where its frame sits: a page is missing; one is on `paper` and the other is not; or
+ * both are on `paper` and the sheets differ in size (another paper, another orientation or another
+ * scale: a sheet's viewBox is its paper size times the scale).
+ *
+ * @param {{ viewBox: { x: number; y: number; w: number; h: number }; paper: boolean } | null | undefined} before
+ * @param {{ viewBox: { x: number; y: number; w: number; h: number }; paper: boolean } | null | undefined} after
+ * @returns {{ ratio: number; dx: number; dy: number } | null}
+ */
+export function pageMap(before, after) {
+  if (!before || !after || before.paper !== after.paper) return null;
+  const a = before.viewBox;
+  const b = after.viewBox;
+  if (before.paper && (a.w !== b.w || a.h !== b.h)) return null;
+  const ka = stageBox(a.w, a.h).w / a.w;
+  const kb = stageBox(b.w, b.h).w / b.w;
+  const map = { ratio: ka / kb, dx: (b.x - a.x) * ka, dy: (b.y - a.y) * ka };
+  return map.ratio > 0 && Number.isFinite(map.ratio) && Number.isFinite(map.dx) && Number.isFinite(map.dy) ? map : null;
+}

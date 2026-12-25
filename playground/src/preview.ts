@@ -10,7 +10,7 @@ import { mountInteract } from "./interact.js";
 import { mountRoomCard } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
 import { parseViewBox, stageFrame } from "./stage-size.js";
-import { showSvgInStage, sizeFromViewBox } from "./viewer.js";
+import { notePaper, showSvgInStage, sizeFromViewBox } from "./viewer.js";
 import type { RoomSummary, SceneSummary } from "archlang";
 
 /** Whether the visitor asked the system for less motion (read at each use: it can change). */
@@ -18,8 +18,10 @@ const reducedMotion = (): boolean => window.matchMedia?.("(prefers-reduced-motio
 
 export interface Preview {
   /** Inject a compiled SVG; `refit` re-centres, else preserves the current view. `fade` (default:
-   *  `refit`) fades the drawing in: another plan, or another storey. */
-  show(svg: string, refit: boolean, fade?: boolean): void;
+   *  `refit`) fades the drawing in: another plan, or another storey. `storey`: another storey of the
+   *  plan on screen, which keeps every plan point where it was, or is fitted when its page cannot be
+   *  laid over the last one (card RM9.214, viewer.ts `showSvgInStage`). */
+  show(svg: string, refit: boolean, fade?: boolean, storey?: boolean): void;
   /**
    * Take over the drawing built into the page (`svg[data-prerendered]`, scripts/gen-static.mjs):
    * size it from its viewBox and fit it, so it pans and zooms before the compiler has loaded, and
@@ -139,8 +141,8 @@ export function createPreview(opts: PreviewOpts): Preview {
   mountRoomIndex({ viewport, getRooms, openCard: (room) => card.show(room, true) });
 
   return {
-    show(svg, refit, fade = refit) {
-      showSvgInStage(stage, pz, svg, refit);
+    show(svg, refit, fade = refit, storey = false) {
+      showSvgInStage(stage, pz, svg, refit, storey);
       // Another plan (or storey) fades in where it lands; a recompile of this one never does. Under
       // reduced motion there is no animation (panels.css), so no end to take the class off: never add it.
       const el = fade && !reducedMotion() ? stage.querySelector("svg") : null;
@@ -209,6 +211,8 @@ export function createPreview(opts: PreviewOpts): Preview {
       // attribute, so it goes once read.
       const frame = parseViewBox(el.getAttribute("data-frame"));
       el.removeAttribute("data-frame");
+      // Only a sheet has a drawing to frame; its paper size is not in the page (gen-static).
+      notePaper(el, frame !== null);
       const box = parseViewBox(el.getAttribute("viewBox"));
       const { w, h } = sizeFromViewBox(el.getAttribute("viewBox"));
       el.setAttribute("width", String(w));

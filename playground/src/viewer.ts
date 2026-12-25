@@ -5,7 +5,7 @@
  * Used by both the main playground and the chrome-less embed page.
  */
 import type { PanZoom } from "./pan-zoom.js";
-import { stageBox } from "./stage-size.js";
+import { pageMap, parseViewBox, stageBox } from "./stage-size.js";
 import { sanitizeSvg } from "./svg-sanitize.js";
 
 /** Fallback stage size for an SVG with no usable `viewBox`. */
@@ -33,19 +33,47 @@ export function sizeFromViewBox(viewBox: string | null | undefined): { w: number
 }
 
 /**
+ * Whether each drawing on a stage is a sheet (a plan on `paper`). Its root says so with a size in
+ * millimetres, which the stage's pixel size replaces, so it is noted here before that.
+ */
+const onPaper = new WeakMap<Element, boolean>();
+
+/** Note whether `el`, a drawing put on a stage by other means (`adopt`), is a sheet. */
+export function notePaper(el: Element, paper: boolean): void {
+  onPaper.set(el, paper);
+}
+
+/** A sheet's root carries its paper size (`width="297mm"`); a plan with no `paper` carries none. */
+const isSheetRoot = (el: Element): boolean =>
+  /mm$/.test(el.getAttribute("width") ?? "") && /mm$/.test(el.getAttribute("height") ?? "");
+
+/** The page a drawing on the stage is, for {@link pageMap}; null without a usable viewBox. */
+const pageOf = (el: Element | null | undefined) => {
+  const viewBox = parseViewBox(el?.getAttribute("viewBox"));
+  return el && viewBox ? { viewBox, paper: onPaper.get(el) === true } : null;
+};
+
+/**
  * Put `svg` on the stage. `refit` fits it to its first view: the whole drawing, or, when the new
  * drawing has the very viewBox of the one it replaces (the same sheet re-fitted, as when the editor
  * opens beside it), the part the old one framed (card SR4c), until the worker says otherwise.
+ * `page` (without `refit`): the drawing is another page of the document on the stage (a storey), so
+ * the view keeps every plan point where it was, or fits the new page when the two cannot be laid
+ * over each other (card RM9.214, `pageMap`).
  */
-export function showSvgInStage(stage: HTMLElement, pz: PanZoom, svg: string, refit: boolean): void {
-  const before = stage.querySelector("svg")?.getAttribute("viewBox");
+export function showSvgInStage(stage: HTMLElement, pz: PanZoom, svg: string, refit: boolean, page = false): void {
+  const old = stage.querySelector("svg");
+  const before = old?.getAttribute("viewBox");
+  const was = pageOf(old);
   const el = sanitizeSvg(svg);
   stage.replaceChildren(...(el ? [el] : []));
   const viewBox = el?.getAttribute("viewBox");
   const { w, h } = sizeFromViewBox(viewBox);
   if (el) {
+    notePaper(el, isSheetRoot(el));
     el.setAttribute("width", String(w));
     el.setAttribute("height", String(h));
   }
-  pz.setContent(w, h, refit, refit && viewBox && viewBox === before ? pz.currentFrame() : null);
+  if (page && !refit) pz.swapContent(w, h, pageMap(was, pageOf(el)));
+  else pz.setContent(w, h, refit, refit && viewBox && viewBox === before ? pz.currentFrame() : null);
 }

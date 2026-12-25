@@ -455,3 +455,115 @@ test.describe("Riverside House full links", () => {
     await expect(page.locator("#statusText")).not.toHaveText(message);
   });
 });
+
+/**
+ * Card RM9.214: another storey is drawn under the same view. Riverside's two A3 sheets start at
+ * different plan points, so a view kept as it was moved the stair by the difference (about 2.5 m of
+ * plan); now a point of the plan stays under the same pixel, whatever the view, and FIT still finds
+ * a drawing dragged out of sight, from the keyboard and by touch.
+ */
+test.describe("a storey under the same view (RM9.214)", () => {
+  test.use({ hasTouch: true });
+
+  /** Two corners of the stair well, which both storeys draw at the same plan millimetres. */
+  const SHARED: [number, number][] = [
+    [3450, 150],
+    [4450, 2830],
+  ];
+  /** Each sheet's viewBox: the page says which storey is drawn. */
+  const SHEET = { L1: "-7650 -10390 29700 42000", L2: "-7762.5 -12850 29700 42000" };
+  const svg = (page: Page) => page.locator(".pz-stage svg");
+
+  /** Where the drawing on screen puts the shared points, in CSS px (through its own CTM). */
+  const project = (page: Page): Promise<[number, number][]> =>
+    svg(page).evaluate((el, pts) => {
+      const m = (el as SVGSVGElement).getScreenCTM()!;
+      return pts.map(([x, y]) => {
+        const p = new DOMPoint(x, y).matrixTransform(m);
+        return [p.x, p.y] as [number, number];
+      });
+    }, SHARED);
+
+  const drift = (a: [number, number][], b: [number, number][]) =>
+    Math.max(...a.map((p, i) => Math.hypot(p[0] - b[i]![0], p[1] - b[i]![1])));
+
+  async function pick(page: Page, storey: "L1" | "L2"): Promise<void> {
+    await levelButtons(page)
+      .nth(storey === "L1" ? 0 : 1)
+      .click();
+    await expect(svg(page)).toHaveAttribute("viewBox", SHEET[storey]);
+  }
+
+  /** Ten switches there and back: the shared points never leave their pixel. */
+  async function tenRoundTrips(page: Page, what: string): Promise<void> {
+    const start = await project(page);
+    for (let i = 0; i < 10; i++) {
+      await pick(page, "L2");
+      expect(drift(start, await project(page)), `${what}: L2, round ${i + 1}`).toBeLessThanOrEqual(1);
+      await pick(page, "L1");
+      expect(drift(start, await project(page)), `${what}: L1, round ${i + 1}`).toBeLessThanOrEqual(1);
+    }
+  }
+
+  /** Whether any of the drawing is inside the stage's box. */
+  const inSight = (page: Page): Promise<boolean> =>
+    svg(page).evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+      return r.right > v.left && r.left < v.right && r.bottom > v.top && r.top < v.bottom;
+    });
+
+  for (const [name, size] of [
+    ["desktop", { width: 1280, height: 720 }],
+    ["narrow", { width: 390, height: 844 }],
+  ] as const) {
+    test(`${name}: ten switches there and back leave the stair where it was`, async ({ page }) => {
+      const problems = watchForProblems(page);
+      await page.setViewportSize(size);
+      await page.goto(`/${await shareHash(RIVERSIDE)}`);
+      await waitForPlan(page);
+      await expect(svg(page)).toHaveAttribute("viewBox", SHEET.L1);
+      // The opening view first: a plan on paper glides to its drawing once the worker has measured it.
+      await expect
+        .poll(() =>
+          svg(page).evaluate((el) => {
+            const s = el.getBoundingClientRect();
+            const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+            return Math.max(s.width / v.width, s.height / v.height);
+          }),
+        )
+        .toBeGreaterThan(1.05);
+      await expect(page.locator(".pz-stage.pz-glide-fast, .pz-stage.pz-glide-base")).toHaveCount(0);
+
+      // The page's own first view, then one the visitor made: dragged, and zoomed at a point.
+      await tenRoundTrips(page, "the first view");
+      const box = (await page.locator(".pz-viewport").boundingBox())!;
+      const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x - 43, at.y + 61, { steps: 4 });
+      await page.mouse.up();
+      await page.mouse.wheel(0, -380);
+      await tenRoundTrips(page, "a panned and zoomed view");
+
+      // Dragged out of sight, on the other storey: FIT brings the sheet back.
+      await pick(page, "L2");
+      await page.mouse.move(at.x, at.y);
+      await page.mouse.down();
+      await page.mouse.move(at.x + 5000, at.y + 5000, { steps: 4 });
+      await page.mouse.up();
+      await expect.poll(() => inSight(page)).toBe(false);
+      const fit = page.locator('.pz-toolbar [data-pz="fit"]');
+      if (name === "desktop") {
+        await fit.focus();
+        await page.keyboard.press("Enter");
+      } else await fit.tap();
+      await expect.poll(() => inSight(page)).toBe(true);
+      await pick(page, "L1");
+      expect(await inSight(page), "still in sight on the storey gone back to").toBe(true);
+
+      expect(problems.consoleErrors).toEqual([]);
+      expect(problems.pageErrors).toEqual([]);
+    });
+  }
+});

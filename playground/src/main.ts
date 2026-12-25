@@ -848,7 +848,7 @@ function selectStorey(level: number | "all", follow = false) {
   if (selectedLevel === next) return;
   selectedLevel = next;
   if (next !== null) lastPicked = next;
-  // Keep the current pan/zoom: the storeys of one building share a page box.
+  // The view keeps every plan point where it is (card RM9.214, `show`).
   redraw();
 }
 const levelSwitch = mountLevelSwitcher({ el: storeysEl, onChange: selectStorey });
@@ -1116,6 +1116,7 @@ function renderState(): unknown[] {
 function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, key: string): boolean {
   const { source } = req;
   const refit = refitPending;
+  const levelWas = activeLevel; // the storey of the drawing on the stage
   // Every render waiting on this request or an older one is over: the drawing is at least theirs.
   const ok = result.errors.length === 0;
   // An import that was not read may be a library that failed to load: the same source asks again.
@@ -1233,7 +1234,9 @@ function show(req: CompileRequest, result: CompileResult, knobMoving: boolean, k
   // the one built into the page) and every recompile of the plan on screen never do.
   const fade =
     shownOnStage !== undefined && (refit ? source !== shownOnStage.source : activeLevel !== shownOnStage.level);
-  previewCtl.show(displaySvg, refit, fade);
+  // Another storey of the plan on screen (the built-in drawing's first render among them) is laid
+  // under the view, so a stair and the walls around it stay where they were (card RM9.214).
+  previewCtl.show(displaySvg, refit, fade, !refit && levelWas !== activeLevel);
   if (!in3d()) void preview3d?.then((p) => p?.locate(source, activeLevel));
   shownOnStage = { source, level: activeLevel };
   // A plan on `paper` just opened: its drawing's box follows from the worker (`framePlan`).
