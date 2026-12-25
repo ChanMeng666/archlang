@@ -30,6 +30,13 @@
 
 ### Fixed
 
+- A flight that runs beside a lower landing of its own stair carries a balustrade along it (card RM9.577). Where three
+  flights lie side by side and are not all of one length, the third passes the landing between the first two, a
+  storey's worth lower, and that stretch of its edge stood open: the edge counted as closed wherever a landing lay
+  past it, whatever its height. Each tread is now asked for the landing past it as it is for the flight past it, three
+  risers or more lower, with a wall between the two closing it and a doorway in that wall opening it again. The stretch
+  is in the same `stair-balustrade-over-flight` row. Three and four flights that lie only beside one another were
+  already guarded on each side, and build what they built; so does every dog-leg.
 - A stair that climbs past a storey that does not draw it is built once, over the whole height, to the nearest storey
   above that draws a stair of its id (card RM9.576). It was built twice, a storey each: once from its own storey and
   once more from the storey under its upper stop. The core reads the same climb for its checks and for a door on a

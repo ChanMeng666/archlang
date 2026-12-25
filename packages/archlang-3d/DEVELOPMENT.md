@@ -80,7 +80,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   wall past it (`openingCloses`: a window with wall under it is wall) that the plan's `rail` clause
   does not leave out (`Stair.rail`, `stair-rail-omitted-by-plan`) and that stands inside the opening of the slab
   above (`stair-rail-slab.ts`), a post at each step of a winder landing's rail (`railPosts`), a balustrade beside
-  another flight along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
+  another flight, or a landing of the stair, along the treads where that one is `STAIR_DETAIL.drop` risers or more lower, from the Scene3D's
   `flights` and `landings`, which carry the core's `treadCount`; built once per climb, on the storey it climbs from, up to the nearest storey above that draws a stair of its id (`stair-climb.ts`, `stair-rise-past-storey` where it passes a storey);
   `stair-plinth.ts`: the plinth assumed under a foot that hangs over a lower ground, `stair:<id>:plinth`, which a view
   draws as a solid of the stair without a `foot`), a hidden roof (`roof.ts`:

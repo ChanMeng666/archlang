@@ -422,7 +422,8 @@ export interface StairSide {
   /** The stretches of a `wall` side that carry a balustrade all the same, µm of run from the flight's foot. */
   past?: Array<[number, number]>;
   /**
-   * The stretches past which another flight lies `STAIR_DETAIL.drop` risers or more lower (card RM9.559), which carry a
+   * The stretches past which another flight, or a landing of the stair (card RM9.577), lies `STAIR_DETAIL.drop` risers
+   * or more lower (card RM9.559), which carry a
    * balustrade: µm of run from the flight's foot.
    */
   overFlight?: Array<[number, number]>;
@@ -599,6 +600,8 @@ function joinRuns(
  *   the edge or round its corner, a post as wide as the rail goes from the lower one up to the higher (card RM9.559).
  *   A flight's edge beside another of the stair's flights carries none where the two are nearly level, and one along
  *   the treads past which that flight is `drop` risers or more lower (a dog-leg's upper flight; card RM9.559).
+ *   A landing of the stair past the edge is asked the same way (a third flight beside the landing between the first
+ *   two; card RM9.577).
  *   Where the plan's `rail` clause does not name the side (`Stair.rail`, card RM9.421) an open edge carries none
  *   (`omitted`); a named side with a wall past it carries none either, for the clause only takes away.
  *   Where a newel or the handrail would stand in the slab above (`over`, card RM9.288) it stands at the edge of the
@@ -703,9 +706,11 @@ function detailOf(
       alongY(f.foot),
     );
   const flightBoxes: Box2[] = flights.map((f) => [f.at[0], f.at[1], f.at[0] + f.size.w, f.at[1] + f.size.h]);
-  const landingBoxes: Box2[] = (stair.landings ?? [])
-    .filter((l, i) => climbedAt(flights, l, i))
-    .map((l) => [l.at[0], l.at[1], l.at[0] + l.size.w, l.at[1] + l.size.h]);
+  /** The landings the stair climbs over, each with the flight it follows. */
+  const climbedLandings: Array<{ box: Box2; j: number }> = (stair.landings ?? []).flatMap((l, j) =>
+    climbedAt(flights, l, j) ? [{ box: [l.at[0], l.at[1], l.at[0] + l.size.w, l.at[1] + l.size.h] as Box2, j }] : [],
+  );
+  const landingBoxes: Box2[] = climbedLandings.map((l) => l.box);
   /** The risers climbed before each flight. */
   const before: number[] = [];
   flights.reduce((k, f, i) => {
@@ -833,18 +838,28 @@ function detailOf(
       // Beside the stair's other flights, each tread is asked for the one lying past its middle: a flight within
       // `drop` risers closes the edge, a lower one leaves it open, unless a wall stands on the line between the two
       // (an opening in it answers as one beside any other edge).
+      // A landing of the stair lying past the edge is asked the same way (card RM9.577): where three flights run
+      // side by side, the third passes the landing between the first two, a storey's worth lower. It stands at one
+      // height, its highest step's on `winders`, so it closes the edge wherever any of it is within `drop` risers.
       const overFlight: Array<[number, number]> = [];
-      if (byFlight) {
+      const lowLandings = climbedLandings.filter(({ box, j }) => {
+        const under = climbed + 1 - (before[j + 1] ?? Number.POSITIVE_INFINITY);
+        return j !== i && j + 1 !== i && under >= D.drop && touching([box]).length > 0;
+      });
+      if (byFlight || lowLandings.length > 0) {
         const outward = off < cc ? -1 : 1;
         const edge = outward < 0 ? c0 : c1;
-        const beside = flightBoxes.flatMap((b, j) => {
-          if (j === i || touching([b]).length === 0) return [];
+        const pieceBeside = (b: Box2) => {
           const [u0, u1, a0, a1] = yRun ? [b[1], b[3], b[0], b[2]] : [b[0], b[2], b[1], b[3]];
           const [da, db] = [dOf(u0), dOf(u1)].sort((x, y) => x - y) as [number, number];
           // Its near side, and a point just inside it.
           const near = outward < 0 ? Math.min(edge, a1) : Math.max(edge, a0);
-          return [{ j, da, db, inside: near + outward, line: Math.round((edge + near) / 2) }];
-        });
+          return { da, db, inside: near + outward, line: Math.round((edge + near) / 2) };
+        };
+        const beside: Array<ReturnType<typeof pieceBeside> & { j: number; landing?: number }> = [
+          ...flightBoxes.flatMap((b, j) => (j === i || touching([b]).length === 0 ? [] : [{ j, ...pieceBeside(b) }])),
+          ...lowLandings.map(({ box, j }) => ({ j, landing: before[j + 1] as number, ...pieceBeside(box) })),
+        ];
         // Refused (the caller's allowance is spent): the edge is taken as closed, and the caller says so.
         const treads = beside.length > 0 && pay(n * beside.length) ? n : 0;
         for (let t = 0; t < treads; t++) {
@@ -854,8 +869,9 @@ function detailOf(
           let below: number | undefined;
           let level = false;
           for (const b of beside) {
-            if (b.da >= d || b.db <= d) continue;
-            const under = own - riserAt(b.j, planAt(f, d, b.inside));
+            // A tread whose middle is on the line where a flight ends and a landing begins is the landing's.
+            if ((b.landing === undefined ? b.da >= d : b.da > d) || b.db <= d) continue;
+            const under = own - (b.landing ?? riserAt(b.j, planAt(f, d, b.inside)));
             if (Math.abs(under) < D.drop) level = true;
             else if (under > 0) below = b.line;
           }
