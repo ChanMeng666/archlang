@@ -1938,14 +1938,16 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     return f;
   };
 
-  it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", () => {
+  it("a red read-only guard on the train tip stops the build before the push, naming the member of each line", async () => {
+    await settleWorkerRpc();
     const r = setup();
     r.commit(r.origin, { "test/g.test.ts": "guard\n" }, "a guard");
     r.git(r.work, "fetch", "-q", "origin");
     r.pr(1, "feat/a", { "src/a.ts": "export const a = 2;\n" });
     r.pr(2, "feat/b", { "src/b.ts": "export const b = 2;\n" });
     r.git(r.work, "checkout", "-q", "--detach");
-    const run = (failures: unknown[], flags: string[] = [], broken = false) => {
+    const run = async (failures: unknown[], flags: string[] = [], broken = false) => {
+      await yieldToEventLoop(); // each run is a build of its own
       const err: string[] = [];
       const seen: string[] = [];
       const guards = (root: string) => {
@@ -1967,23 +1969,23 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       return { code, err: err.join("\n"), seen, created: fake.calls.filter((c) => c[1] === "create").length };
     };
     const diff = '+ "a.ts:1 f"\n+ "b.ts:1 f"';
-    const red = run([{ file: "test/g.test.ts", test: "scan", message: "", diff }]);
+    const red = await run([{ file: "test/g.test.ts", test: "scan", message: "", diff }]);
     expect(red).toMatchObject({ code: 2, created: 0, seen: ["export const a = 2;\nexport const b = 2;\n"] });
     expect(red.err).toMatch(/#1 {2}src\/a\.ts:1 {2}f[\s\S]*#2 {2}src\/b\.ts:1 {2}f/);
     expect(r.git(r.origin, "branch", "--list", "train/*")).toBe("");
     expect(existsSync(join(r.work, ".claude", "worktrees", "train-20261115-010203"))).toBe(false);
     // A failure that is all main's: stops the build, unless it is declared the fix. A member's line still stops it.
     const mains = { file: "test/g.test.ts", test: "scan", message: "", diff: '+ "test/g.test.ts:1 f"' };
-    expect(run([mains], ["--dry-run"]).code).toBe(2);
-    const fix = run([mains], ["--dry-run", "--fixes-red-main"]);
+    expect((await run([mains], ["--dry-run"])).code).toBe(2);
+    const fix = await run([mains], ["--dry-run", "--fixes-red-main"]);
     expect(fix.code, fix.err).toBe(0);
     expect(fix.err).toContain("red on main already, going on");
-    expect(run([{ ...mains, diff }], ["--dry-run", "--fixes-red-main"]).code).toBe(2);
+    expect((await run([{ ...mains, diff }], ["--dry-run", "--fixes-red-main"])).code).toBe(2);
     // Guards that throw are guards that could not run.
-    const broken = run([], ["--dry-run"], true);
+    const broken = await run([], ["--dry-run"], true);
     expect(broken.code, broken.err).toBe(0);
     expect(broken.err).toContain("no read-only guard ran (EBUSY: resource busy)");
-    expect(run([])).toMatchObject({ code: 0, created: 1 });
+    expect(await run([])).toMatchObject({ code: 0, created: 1 });
   });
 
   it("retries a read's 5xx at a build; lists an import of a file main deleted", async () => {
