@@ -6,24 +6,27 @@
  * The nav grid (`./nav-grid.ts`) measures clearance from furniture and stamps a doorway's width on
  * the cells its carve opens. A demolished wall is not on the grid at all, so nothing is carved where
  * it stood and the grid reads such a passage as open floor, however close the walls that stay are.
- * The access graph knows its width. So a reading whose widest way by the access graph is held by a run
- * is held to that run.
+ * The access graph knows its width. So a reading wider than the access graph's widest way, on a storey with a
+ * run, is not taken as it is: the grid is searched once more with each run's width on the cells where it
+ * stands, and the reading is the wider of what that finds and the access graph's way. It is held by a run
+ * only where a run is what limits that way; a door beside a narrower run limits it as a door.
  *
  * Not in the access graph: a gap with neither a wall nor an opening drawn in it. Two rooms that touch
  * along such a gap are not joined there, as they never were, and no run stands for it. A walk can use it
- * all the same, so it must not lower a room's width: before a reading is held, the grid is searched once
- * more with each run's width on the cells where it stands, and a way around the runs that is wider is the
- * reading. A storey without a run is never held and searches nothing.
+ * all the same, and the second search finds it. A storey without a run is never held and searches nothing.
  *
  * What it costs, in counts (never time):
  *  - The runs' widths by cell are worked out once per storey ({@link runLimits}) and shared by every grid of the
  *    same frame: the facts, both views of `lint()`, its re-measures and each candidate of `repair`. The cells
  *    of the runs' boxes are added up before one is read; past {@link MAX_RUN_STAMP_CELLS} nothing is
- *    read and every reading is held to the access graph's width, so a way around may be passed over.
+ *    read and no second search is made.
  *  - One search per grid for all the rooms walked to from the entrances, however many are held, and
- *    one per key route's starting room that is held, whose own search the route already made. The routes
- *    of one grid stop at {@link MAX_ROUTE_SEARCH_CELLS}, and are then held to the access graph's width.
+ *    one per key route the access graph reads narrower than the grid, beside the search the route
+ *    already made. The routes are counted first: where all of them would visit more than
+ *    {@link MAX_ROUTE_SEARCH_CELLS}, none is searched, whichever is written first.
  *  - One search of the access graph per start, and none per room.
+ * Where no second search is made the access graph's width stands, so a way around may be passed over, and
+ * `describe().circulation.ways_around_omitted` and lint's coverage (`way-around-budget`) say so.
  */
 
 import type { Point } from "../ast.js";
@@ -155,10 +158,12 @@ export function openRunCaps(access: AccessGraph, connectors: readonly { id: stri
   };
 }
 
-/** A reading after {@link runHold}: held by run number `run`, or the widest way around the runs, whose
- *  narrowest cell is `pinch`, or as it was. */
+/** A reading after {@link runHold}, as it was or narrower: `run` is the number of the run that limits it;
+ *  `pinch`, where no run does, the narrowest cell of the way it was read off. */
 export interface HeldWidth {
   clearMm: number;
+  /** The access graph's width stands with no way around looked for, so nothing says where the pinch is. */
+  unsearched?: true;
   run?: number;
   pinch?: number;
 }
@@ -167,31 +172,38 @@ export interface HeldWidth {
 export interface WalkStart {
   cells: readonly number[];
   seed: number | readonly number[];
-  /** The room it starts in, for a key route. */
-  from?: string;
+}
+
+/** One key route's reading: to room `index` (`id`) from room `from`, which the grid read as `readMm`. */
+export interface RouteReading {
+  index: number;
+  id: string;
+  from: string;
+  readMm: number;
+  start: WalkStart;
 }
 
 /** The most cells the runs' boxes may hold on one storey for their widths to be put on the grid: 32 times
  *  the cells a storey is gridded to (`MAX_CELLS`, `nav-grid.ts`). A run of 1 m takes about 100. */
 export const MAX_RUN_STAMP_CELLS = 8_000_000;
-/** The most cells the key routes' second searches of one grid may visit: 64 searches of the largest storey. */
+/** The most cells the key routes' second searches of one grid may visit together: 64 searches of a storey of
+ *  `MAX_CELLS` (250,000) cells, 8 of the largest grid (`MAX_GRID_CELLS`, `nav-grid.ts`: rooms far apart). */
 export const MAX_ROUTE_SEARCH_CELLS = 16_000_000;
 
 type HeldRun = Pick<AccessConnector, "at" | "width" | "host">;
 
-/** {@link runHold}'s reader: the reading of room `index` (`id`), which the grid read as `readMm` from `start`.
- *  `avoids`, when given, is asked of each cell of the way around: one it refuses is no way around. */
-export type HoldReader = (
-  index: number,
-  id: string,
-  readMm: number,
-  start: WalkStart,
-  avoids?: (cell: number) => boolean,
-) => HeldWidth;
+export interface RunHold {
+  /** The reading of room `index` (`id`) from the entrances, which the grid read as `readMm`. `avoids`, when
+   *  given, is asked of each cell of the way around: one it refuses is no way around (`paths` only). */
+  room(index: number, id: string, readMm: number, avoids?: (cell: number) => boolean): HeldWidth;
+  /** Every key route's reading, in their order. */
+  routes(readings: readonly RouteReading[]): HeldWidth[];
+}
 
 /**
  * The one capping rule (this module's header) over a built grid. `runs` are the storey's open runs in
- * `openRunsOf`'s order and `origin` is where the grid's frame stands in the plan.
+ * `openRunsOf`'s order, `origin` is where the grid's frame stands in the plan and `start` is where the
+ * walks from the entrances start. `paths` keeps the ways found, for {@link RunHold.room}'s `avoids`.
  */
 export function runHold(
   caps: RunCaps | null,
@@ -199,44 +211,62 @@ export function runHold(
   roomCells: readonly (readonly number[])[],
   runs: readonly HeldRun[],
   origin: Point,
-): HoldReader {
-  if (!caps) return (_index, _id, clearMm) => ({ clearMm });
+  start: WalkStart,
+  paths = false,
+): RunHold {
+  if (!caps)
+    return {
+      room: (_index, _id, clearMm) => ({ clearMm }),
+      routes: (readings) => readings.map(({ readMm }) => ({ clearMm: readMm })),
+    };
   const size = g.nx * g.ny;
-  let routeCells = MAX_ROUTE_SEARCH_CELLS;
-  let stamped: NavGrid | undefined;
-  type Around = { best: Float64Array; pinch: Int32Array; pred: Int32Array };
-  const searched = new Map<string | undefined, Around | null>();
-  const around = (start: WalkStart): Around | null => {
-    const limits = runLimits(g, runs, origin);
-    if (!limits) return null;
-    if (start.from !== undefined) {
-      if (routeCells < size) return null;
-      routeCells -= size;
+  type Around = { best: Float64Array; pinch: Int32Array; pred?: Int32Array };
+  let stamped: NavGrid | null | undefined;
+  /** A search of the grid with the runs' widths on it; `null` when they were too many cells to read. */
+  const around = ({ cells, seed }: WalkStart, pred?: Int32Array): Around | null => {
+    if (stamped === undefined) {
+      const limits = runLimits(g, runs, origin);
+      const clearMm = limits && g.clearMm.slice();
+      if (clearMm) for (const [k, width] of limits) clearMm[k] = Math.min(clearMm[k]!, width);
+      stamped = clearMm && { ...g, clearMm };
     }
-    if (!stamped) {
-      const clearMm = g.clearMm.slice();
-      for (const [k, width] of limits) clearMm[k] = Math.min(clearMm[k]!, width);
-      stamped = { ...g, clearMm };
-    }
+    if (!stamped) return null;
     const pinch = new Int32Array(size).fill(-1);
-    const pred = new Int32Array(size).fill(-1);
-    return { best: widestBottleneck(stamped, start.cells, start.seed, pinch, pred), pinch, pred };
+    return { best: widestBottleneck(stamped, cells, seed, pinch, pred), pinch, ...(pred ? { pred } : {}) };
   };
-  return (index, id, readMm, start, avoids) => {
-    const cap = caps.of(id, start.from);
-    if (!cap?.run || cap.clearMm >= readMm) return { clearMm: readMm };
-    const held = { clearMm: cap.clearMm, run: cap.run.index };
-    let way = searched.get(start.from);
-    if (way === undefined) {
-      way = around(start);
-      searched.set(start.from, way);
-    }
-    if (!way) return held;
+  const read = (cap: RunCap, index: number, way: Around | null, avoids?: (cell: number) => boolean): HeldWidth => {
+    const { clearMm, run } = cap;
+    const byRun = run ? { run: run.index } : {};
+    if (!way) return { clearMm, unsearched: true, ...byRun };
     let cell = -1;
     for (const k of roomCells[index]!) if (cell < 0 || way.best[k]! > way.best[cell]!) cell = k;
-    if (cell < 0 || way.best[cell]! <= cap.clearMm) return held;
-    if (avoids) for (let k = cell; k >= 0; k = way.pred[k]!) if (!avoids(k)) return held;
-    return { clearMm: way.best[cell]!, pinch: way.pinch[cell]! };
+    let wider = cell >= 0 && way.best[cell]! > clearMm;
+    if (avoids && way.pred) for (let k = cell; wider && k >= 0; k = way.pred[k]!) wider = avoids(k);
+    if (wider) return { clearMm: way.best[cell]!, pinch: way.pinch[cell]! };
+    return { clearMm, ...(run || cell < 0 ? byRun : { pinch: way.pinch[cell]! }) };
+  };
+  /** The access graph's way, where it is narrower than the grid's. */
+  const capOf = (id: string, readMm: number, from?: string): RunCap | undefined => {
+    const cap = caps.of(id, from);
+    return cap && cap.clearMm < readMm ? cap : undefined;
+  };
+  let fromEntrances: Around | null | undefined;
+  return {
+    room(index, id, readMm, avoids) {
+      const cap = capOf(id, readMm);
+      if (!cap) return { clearMm: readMm };
+      if (fromEntrances === undefined) fromEntrances = around(start, paths ? new Int32Array(size).fill(-1) : undefined);
+      return read(cap, index, fromEntrances, avoids);
+    },
+    routes(readings) {
+      const capped = readings.map(({ id, readMm, from }) => capOf(id, readMm, from));
+      const within = capped.filter((cap) => cap).length * size <= MAX_ROUTE_SEARCH_CELLS;
+      // Each search is dropped as its route is read: only the numbers are kept.
+      return readings.map((r, i) => {
+        const cap = capped[i];
+        return cap ? read(cap, r.index, within ? around(r.start) : null) : { clearMm: r.readMm };
+      });
+    },
   };
 }
 

@@ -212,7 +212,10 @@ export function computeCirculationOverlay(
     repSeed.push(r.seed);
   }
 
-  const held = runHold(openRunCaps(access, [...doors, ...openings]), g, nav.roomCells, openRuns, o);
+  const held = runHold(openRunCaps(access, [...doors, ...openings]), g, nav.roomCells, openRuns, o, {
+    cells: sources,
+    seed: sourceClear,
+  });
   const overlayRooms: OverlayRoom[] = [];
   for (let ri = 0; ri < rooms.length; ri++) {
     const a = rep[ri]!;
@@ -227,9 +230,10 @@ export function computeCirculationOverlay(
       }
     }
     // Held to a demolished wall's passage as the facts are (`runHold`), and drawn where that is.
-    const h = held(ri, rooms[ri]!.id, bestVal, { cells: sources, seed: sourceClear });
+    const h = held.room(ri, rooms[ri]!.id, bestVal);
     const run = h.run === undefined ? undefined : openRuns[h.run];
-    const pinchCell = h.pinch ?? (bestCell >= 0 ? pinchOf[bestCell]! : -1);
+    // With no way around looked for and no run to name, nothing says where the pinch is: none is drawn.
+    const pinchCell = h.unsearched ? -1 : (h.pinch ?? (bestCell >= 0 ? pinchOf[bestCell]! : -1));
     overlayRooms.push({
       roomId: rooms[ri]!.id,
       entranceId: sourceIds[from[a]!]!,

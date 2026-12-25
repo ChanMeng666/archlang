@@ -693,23 +693,36 @@ function attributeBottlenecks(
   measures?: { left: number; storeys: number },
 ): Map<string, AccessEdge[]> {
   const min = ctx.rules.minPathClearWidthMm;
-  // A run a demolished wall leaves open has no leaf to widen, and the grid may know a way round it: here it
-  // limits nothing and is no candidate. `openRunPinch` names the ones that do hold a walk.
+  // A run a demolished wall leaves open has no leaf to widen, so it is no candidate; `openRunPinch` names the
+  // ones that hold a walk. One under the minimum counts at its width where the first readings show that no
+  // way round it is wider: a room at one end reads under the minimum and under the other end's reading,
+  // which a wide way round would have carried over. No door before it can then clear a room behind it, and
+  // the door graph drops that room without a model. Elsewhere the grid may know a way round: it limits nothing.
   const doorIds = new Set(ctx.connectors.map((c) => c.id));
+  const readingOf = (id: string): number =>
+    id === EXTERIOR_NODE ? Number.POSITIVE_INFINITY : (widthOf.get(id) ?? Number.POSITIVE_INFINITY);
+  const holds = ({ between: [a, b] }: AccessEdge): boolean => {
+    const [low, high] = [readingOf(a), readingOf(b)].sort((x, y) => x - y) as [number, number];
+    return low < min && low < high;
+  };
   const edges = view.access.edges
     .filter((e) => !e.ambiguous && e.between[0] !== "" && e.between[1] !== "")
     .map((e) =>
-      ctx.openRuns.length === 0 || doorIds.has(e.doorId) ? e : { ...e, estimatedClearWidth: Number.POSITIVE_INFINITY },
+      ctx.openRuns.length === 0 || doorIds.has(e.doorId) || (e.estimatedClearWidth < min && holds(e))
+        ? e
+        : { ...e, estimatedClearWidth: Number.POSITIVE_INFINITY },
     );
   const tree = bottleneckDoors(ctx, widthOf, edges);
   const candidates = new Map<string, AccessEdge[][]>();
   for (const roomId of warnedRooms) {
     const w = widthOf.get(roomId);
     if (w === undefined) continue;
-    const path = tree(roomId);
+    const path = tree(roomId)?.filter((e) => doorIds.has(e.doorId));
     const atW = (path ?? []).filter((e) => Math.round(e.estimatedClearWidth) === w);
     const under = (path ?? []).filter((e) => e.estimatedClearWidth < min);
-    const own = edges.filter((e) => e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w);
+    const own = edges.filter(
+      (e) => doorIds.has(e.doorId) && e.between.includes(roomId) && Math.round(e.estimatedClearWidth) === w,
+    );
     const both = [...atW, ...own.filter((e) => !atW.includes(e))];
     const seen = new Set<string>();
     const sets: AccessEdge[][] = [];
@@ -1104,6 +1117,8 @@ export const pathTooNarrow: LintRule = {
     const walk = walkView(ctx);
     const full = fullView(ctx);
     const circFull = own.size > 0 ? (circulationOf(ctx, "nearest") ?? circ) : circ;
+    // Some width stands at the access graph's with no way around looked for (RM9.543).
+    if (circ.ways_around_omitted || circFull.ways_around_omitted) ctx.skip("way-around-budget");
     const viewOf = (id: string): View => (own.has(id) ? full : walk);
     const { rooms, nameOf, at } = ctx;
     const min = ctx.rules.minPathClearWidthMm;

@@ -306,6 +306,62 @@ describe("a passage held by a run", () => {
     expect(codes(src.replace("width 660", "width 760"))).not.toContain("W_PATH_TOO_NARROW");
   });
 
+  it("a narrow door beside a narrower passage holds the walk, and is the one named", () => {
+    const src = moved(
+      4000,
+      `wall id=w1 partition thickness 100 { (4000,0) (4000,2000) }
+  wall id=old partition thickness 100 status demolish { (4000,2000) (4000,2500) }
+  wall id=w2 partition thickness 100 { (4000,2500) (4000,4000) }
+  door id=d on w1 at 1000 width 660`,
+    );
+    const bed = (s: string) => describePlan(s).circulation?.rooms.find((r) => r.roomId === "bed");
+    expect(bed(src)?.bottleneckClearWidthMm).toBe(600);
+    const [found, ...more] = lint(src).filter((d) => d.code === "W_PATH_TOO_NARROW");
+    expect(more).toEqual([]);
+    expect(found!.hints![0]).toContain('Widen door "d" to `width 760`');
+    expect(codes(src.replace("width 660", "width 760"))).not.toContain("W_PATH_TOO_NARROW");
+    // The overlay marks the door, not the front door the open floor would be held by.
+    const { svg } = compile(src, { overlays: ["circulation"] });
+    expect(svg).toContain("600");
+    // A gap with no wall drawn in it is still a way round both.
+    expect(bed(src.replace("(4000,2500) (4000,4000)", "(4000,2500) (4000,2600)"))?.bottleneckClearWidthMm).toBe(840);
+  });
+
+  it("a room behind a passage too narrow takes no measure from the storeys above", () => {
+    const storey = (n: number, body: string) => `level ${n} {
+    wall exterior thickness 200 { (0,0) (9000,0) (9000,6000) (0,6000) close }
+    room id=hall${n} at (0,0) size 5000x6000 uses hall
+    ${body}
+  }`;
+    const up = (n: number) => `room id=k${n} at (5000,0) size 4000x6000 uses storage
+    wall partition thickness 100 { (5000,0) (5000,6000) }
+    door id=d${n} at (5000,5000) width 600`;
+    const src = `plan "T" {
+  units mm
+  ${storey(
+    0,
+    `room id=mid at (5000,0) size 4000x3000 uses hall
+    room id=k0 at (5000,3000) size 4000x3000 uses storage
+    wall partition thickness 100 { (5000,0) (5000,1000) }
+    wall id=old partition thickness 100 status demolish { (5000,1000) (5000,1650) }
+    wall partition thickness 100 { (5000,1650) (5000,6000) }
+    wall partition thickness 100 { (5000,3000) (9000,3000) }
+    door id=d0 at (7000,3000) width 600
+    door id=front at (0,5000) width 1000
+    stair id=st at (500,500) size 1000x3600 dir up`,
+  )}
+  ${storey(1, `${up(1)}\n    stair id=st at (500,500) size 1000x3600 dir down\n    stair id=su at (2500,500) size 1000x3600 dir up`)}
+  ${storey(2, `${up(2)}\n    stair id=su at (2500,500) size 1000x3600 dir down`)}
+}`;
+    expect(describePlan(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const hints = lint(src)
+      .filter((d) => d.code === "W_PATH_TOO_NARROW")
+      .map((d) => d.hints!.join(" "));
+    expect(hints).toHaveLength(4);
+    for (const door of ["d1", "d2"])
+      expect(hints.filter((h) => h.includes(`Widen door "${door}" to \`width 760\``))).toHaveLength(1);
+  });
+
   it("a stair behind a run reaches the storey above", () => {
     const up = (old: string) => `plan "U" {
   units mm

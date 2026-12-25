@@ -325,6 +325,13 @@ export function cmdDescribe(args: Args, io: CliIo): number {
               ]
             : [],
         ),
+        ...(summary.levels ?? [summary]).flatMap((s) =>
+          s.circulation?.ways_around_omitted
+            ? [
+                `circulation${"level" in s ? ` on level ${s.level}` : ""}: no wider way around the passages demolished walls leave was looked for, too many cells to read (budget)`,
+              ]
+            : [],
+        ),
         ...factLines(summary),
       ];
       io.stdout.write(lines.join("\n") + "\n");

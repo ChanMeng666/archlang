@@ -207,6 +207,9 @@ export type LintSkipReason =
   /** Reading which rooms the storey's demolished walls leave joined passed the step budget
    *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
   | "open-run-budget"
+  /** The passages demolished walls leave open, or the key routes past them, take too many cells to search for a
+   *  way around (`src/analyze/open-run-widths.ts`; RM9.543): a walk there is judged at the passage's width. */
+  | "way-around-budget"
   /** The step-metered rules spent what one `lint()` run may over the storeys of a plan
    *  (`MAX_LINT_PLAN_STEPS`, `src/lint/plan-steps.ts`): what the rule had not yet read on the storey is not
    *  judged. Each rule it stopped has an entry of its own, which names the rule's `codes`. */
@@ -312,6 +315,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "an opening's head is not compared with the roof of a storey below that has hips, is a `roof polygon`, stands under a storey with no written height or is kept from the room by a roof outline",
   "open-run-budget":
     "too many demolished walls on the storey to read which rooms they leave joined, so how a room is reached is not judged",
+  "way-around-budget":
+    "the passages demolished walls leave open are too many or too long to look for a wider way around, so a walk is judged at the width of the doors and passages on it",
 };
 
 /**

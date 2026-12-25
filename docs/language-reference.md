@@ -5206,6 +5206,7 @@ interface CirculationModel {
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
   columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
+  ways_around_omitted?: "budget"; // too many cells to look for a way around the passages demolished walls leave
 }
 ```
 
