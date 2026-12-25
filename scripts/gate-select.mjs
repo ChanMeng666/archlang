@@ -2,13 +2,13 @@
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
  * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`) and the corpus pins, and `planTests`,
- * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles` and `wrongTools` for the
+ * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles`, `wrongTools` and `linkedModules` for the
  * checks before any test. No npm dependencies. Besides the files it is
- * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), the lockfile (`wrongTools`) and the generated-artifact JSON
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), the lockfile (`wrongTools`, `linkedModules`) and the generated-artifact JSON
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
@@ -878,6 +878,31 @@ export function wrongTools(ROOT, names = GATE_TOOLS) {
     }
     const installed = at === null ? null : JSON.parse(readFileSync(at, "utf8")).version;
     if (installed !== want) out.push({ name, locked: want, installed, at: at === null ? null : dirname(at) });
+  }
+  return out;
+}
+
+/**
+ * The `node_modules` folders of the checkout (the root's and each workspace's, as the lockfile lists them) that are
+ * links, as `{ path, real }` (`real` null when the link is broken). `npm ci` empties the folder it finds there, through
+ * the link: in a worktree that borrows the main checkout's packages it deletes the main checkout's.
+ * Node reports a Windows junction as a symbolic link.
+ */
+export function linkedModules(ROOT) {
+  let dirs = [];
+  try {
+    const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
+    dirs = Object.keys(packages ?? {}).filter((d) => d !== "" && !d.split("/").includes("node_modules"));
+  } catch {}
+  const out = [];
+  for (const dir of ["", ...dirs]) {
+    const path = join(ROOT, dir, "node_modules");
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+    let real = null;
+    try {
+      real = realpathSync(path);
+    } catch {}
+    out.push({ path, real });
   }
   return out;
 }

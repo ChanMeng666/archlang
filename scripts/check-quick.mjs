@@ -65,6 +65,7 @@ import {
   alwaysGuards,
   driftWanted,
   generatedArtifacts,
+  linkedModules,
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
   planTests,
@@ -346,10 +347,24 @@ if (LIST) {
 // What would fail minutes from now, or pass for the wrong reason, is refused before the first step.
 const wrong = wrongTools(ROOT);
 if (wrong.length > 0) {
+  const linked = linkedModules(ROOT);
+  const fix =
+    linked.length === 0
+      ? "Run `npm ci` in this checkout (under a minute), then the gate again."
+      : "Do NOT run `npm ci` yet: " +
+        linked.map((l) => `${l.path} is a link to ${l.real ?? "a folder that is gone"}`).join("; ") +
+        ", and `npm ci` would delete the packages there, through the link. Remove only the link first, never recursively: " +
+        linked
+          .map((l) =>
+            process.platform === "win32"
+              ? `\`[System.IO.Directory]::Delete('${l.path.replaceAll("'", "''")}')\` (PowerShell)`
+              : `\`unlink '${l.path.replaceAll("'", "'\\''")}'\``,
+          )
+          .join(", ") +
+        ". Then run `npm ci` in this checkout, and the gate again.";
   console.error(
     `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
-      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ` +
-      "Run `npm ci` in this checkout (under a minute), then the gate again.",
+      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ${fix}`,
   );
   process.exit(2);
 }

@@ -13,8 +13,11 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
+  symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,6 +43,7 @@ import {
   guardImports,
   listedTrees,
   medianSecs,
+  linkedModules,
   missingBuild,
   NAMED_MAX_SECS,
   namedTests,
@@ -361,6 +365,50 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     expect(unseenFiles([".claude/worktrees/x/src/a.ts", "node_modules", "packages/mcp/node_modules"])).toEqual([]);
     const seen = ["test/fixtures/foo.arch", "test/a.test.ts", "docs/a.md"];
     expect(unseenFiles(seen)).toEqual(seen);
+  }, 30_000);
+
+  it("a linked node_modules with the wrong tools: says to remove the link before npm ci, root and workspace", () => {
+    const { dir, git, write, run } = repo();
+    const main = mkdtempSync(join(tmpdir(), "check-quick-main-"));
+    try {
+      const packages = {
+        "": {},
+        "packages/mcp": {},
+        "node_modules/vitest": { version: "3.2.7" },
+        "packages/mcp/node_modules/x": { version: "1.0.0" },
+      };
+      write("package-lock.json", JSON.stringify({ packages }));
+      write("packages/mcp/package.json", "{}\n");
+      mkdirSync(join(main, "node_modules", "vitest"), { recursive: true });
+      mkdirSync(join(main, "mcp"));
+      writeFileSync(join(main, "node_modules", "vitest", "package.json"), `{ "version": "2.1.9" }`);
+      git("add", "-A");
+      expect(linkedModules(dir)).toEqual([]);
+      symlinkSync(join(main, "node_modules"), join(dir, "node_modules"), "junction");
+      symlinkSync(join(main, "mcp"), join(dir, "packages/mcp/node_modules"), "junction");
+      const links = [
+        { path: join(dir, "node_modules"), real: realpathSync(join(main, "node_modules")) },
+        { path: join(dir, "packages/mcp/node_modules"), real: realpathSync(join(main, "mcp")) },
+      ];
+      expect(linkedModules(dir)).toEqual(links);
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("vitest is 2.1.9, package-lock.json pins 3.2.7");
+      expect(r.stderr).toContain("Do NOT run `npm ci` yet");
+      const remove = process.platform === "win32" ? "[System.IO.Directory]::Delete('" : "unlink '";
+      for (const l of links) {
+        expect(r.stderr).toContain(`is a link to ${l.real}`);
+        expect(r.stderr).toContain("node_modules'");
+      }
+      expect(r.stderr.split(remove)).toHaveLength(3);
+      expect(r.stderr.indexOf(remove)).toBeLessThan(r.stderr.indexOf("Then run `npm ci`"));
+    } finally {
+      // The links first: a recursive delete must not reach through them.
+      for (const l of ["node_modules", "packages/mcp/node_modules"])
+        if (existsSync(join(dir, l))) unlinkSync(join(dir, l));
+      rmSync(dir, { recursive: true, force: true });
+      rmSync(main, { recursive: true, force: true });
+    }
   }, 30_000);
 
   it("a tool that is not the lockfile's version, found where Node finds it (a borrowed node_modules too)", () => {
