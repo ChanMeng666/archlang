@@ -40,7 +40,7 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `AnalyzeOptions` | type | none |
 | `MainEntranceBasis` | type | none |
 | `MainEntranceFact` | type | none |
-| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `test`, `tools` |
+| `resolvePlan` | value | `packages/archlang-3d`, `packages/mcp`, `scripts`, `src/cli`, `test`, `tools` |
 
 ## `src/analyze/carried-roof.ts`
 
@@ -736,7 +736,7 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | `ImpactKeeps` | type | none |
 | `ImpactLet` | type | none |
 | `ImpactOptions` | type | `test` |
-| `ImpactReport` | type | `test` |
+| `ImpactReport` | type | `src/cli`, `test` |
 | `ImpactStep` | type | none |
 | `ImpactTotals` | type | none |
 | `ImpactUnknown` | type | `test` |
@@ -770,7 +770,7 @@ Totals: 794 exports (263 values, 531 types), 484 flagged (68 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `clearCache` | value | `test` |
-| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `test`, `tools` |
+| `parse` | value | `docs-site`, `packages/archlang-3d`, `packages/mcp`, `playground`, `src/cli`, `test`, `tools` |
 
 ## `src/input-limit.ts`
 
