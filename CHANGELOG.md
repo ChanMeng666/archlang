@@ -31,6 +31,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - Tooling: `measure-cpu.mjs` finishes a full run (card RM9.180). It stopped at the server's 600 messages a minute; it now waits and goes on. `--tools` and `--plans` measure only some tools or files.
 - Tooling: the nightly signature audit no longer opens an issue for the version being released (card RM0.11). `npm audit signatures` stops with ETARGET when this package's own new version is not on npm yet; `scripts/audit-signatures.mjs` says that is expected and audits every package again with a published version in its place. Any other error is still reported. `node scripts/compat-check.mjs` also takes `.tgz` paths, and the release checklist uses them to compare a version-bump commit's own tarballs with its source before the tag.
 - Docs: the language reference says how to find walls, openings and corners from the Plan JSON and `describe --facts depends`, for a script that builds a 3D or CAD model (card RM9.540). It corrects a line that sent readers to `derived_walls` for wall positions: that list has names and rooms, and no coordinates.
+- `archlang explain W_LEAF_TOO_WIDE` dates its 1219 mm figure as the rule table does: the 2018 edition of the International Building Code, read second-hand, dropped from the 2021 edition (card RM1.6c). It said "2018 and earlier editions".
 
 ### Fixed
 
@@ -44,6 +45,9 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 - `archlang fmt` keeps the parentheses in `arc (4000,3000) radius (R) (0,3000)`, of a wall or a room's ring. Without them the text read back as a call `R(0, 3000)`, and the point after it was lost.
 - The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server has one work budget a request for these proofs, so a large plan, or one with many loops, may keep its `while`; `skipped` and `unfixedWarnings` then say so.
 - The MCP package's README says that `reroll` returns `complete`, and what `false` means (card RM9.180).
+- `W_STAIR_RISER_TOO_HIGH` and `W_STAIR_TOO_STEEP` no longer quote a redrawing that puts one flight of a turning stair on another piece of it, which was refused with `E_STAIR_PIECES` when pasted, or in the way of its own foot or head, which raised `W_STAIR_NO_LANDING` (card RM1.2f). Another flight takes the treads, or the hint quotes no statement. The statements are quoted unrounded, so a stair written `size 900.5x2900.25` is named as written. The explanation of `W_STAIR_RISER_TOO_HIGH` says what the hint gives for a stair inside a `place`, and counts the risers of a winder landing one way.
+- `W_LABEL_PIECE_MISSING` no longer asks a "Painting Studio" for a painting, a "Spa Suite" for a spa, a "Buffet Area" for a buffet or a "Table Tennis Room" for a table (card RM1.2i). Each word is let off only before those heads (and "Painting Room"): "Spa Deck", "Buffet Nook" and "Table Tennis Table Room" still name the piece.
+- `docs/analysis.md` lists the tiers of `next` in the order they rank: the north hint, then `taste`, then `W_GRID_SNAPPED` (card RM1.2e).
 
 ## [1.77.0] - 2026-12-25
 

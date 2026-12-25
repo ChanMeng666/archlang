@@ -899,8 +899,8 @@ function clipToBox(
  * A swinging leaf wider than {@link LintRuleset.maxHingedLeafMm} (plan-soundness PS2.11e): a
  * `door` with no kind (or `hinged`) is one leaf its full `width` wide, hung on one jamb; a
  * `double` door is two, each half the width. A leaf over 1219 mm (48 in) is heavier and wider
- * than any door is made to swing. Source: the International Building Code (2018 and earlier)
- * 1010.1.1, "The maximum width of a swinging door leaf shall be 48 inches (1219 mm) nominal",
+ * than any door is made to swing. Source: the International Building Code (the 2018 text; other
+ * editions not read: `src/lint/provenance.ts`) 1010.1.1, "The maximum width of a swinging door leaf shall be 48 inches (1219 mm) nominal",
  * larger doors being, its commentary says, difficult to handle and not typically fire tested
  * [S]. A wide doorway is a `double` door, a sliding, folding or pocket door, or a cased opening,
  * and the hint offers them with the width each needs. A `sliding`, `glazed_sliding`, `barn`,

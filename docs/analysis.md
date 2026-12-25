@@ -2722,9 +2722,9 @@ emission order wins:
 | `drafting` | a default `lint()` warning from a drafting-layer rule (the annotation family) | always |
 | `intent` | a failing gating assertion, then a `--graph` mismatch, then an advisory assertion | `--intent`, `--graph` |
 | `profile` | a warning only the named lint profile raises | `--profile <name>` |
+| `info` | the north hint: the plan writes no `north` (code `null`, see Stages below); it ranks after `profile`, above `taste` and the `info` warning below | `--stage drafting` |
 | `taste` | the lowest-scoring assessable taste criterion below 1 | `--taste <profile>` |
 | `info` | an informational compile-channel warning (`W_GRID_SNAPPED`: the drawing already is what it draws) | always |
-| `info` | the north hint: the plan writes no `north` (code `null`, see Stages below); it ranks after `profile`, above `taste` and the warning above | `--stage drafting` |
 
 One exception holds inside the `validity` tier: a door-swing shortfall that comes first yields to the first stair-safety warning or to a finding of an earlier authoring stage (`validate --stage`), so a WC door 85 mm short is not named before a stair with no landing.
 
@@ -2800,8 +2800,8 @@ At `drafting`, a plan that writes no `north` statement still draws a north arrow
 page, so `next` says what the sheet assumes: an `info` item with code `null`, "The plan writes no
 `north`, so the sheet's north arrow assumes the top of the page is north." Its hint is to write
 `north <dir>` (or a bearing) or `north hidden`. It is no diagnostic: `compile()`, `lint()`, plain
-`validate`, `ok`, the exit code and the summary never see it. It ranks after every tier that gates
-(`error` to `profile`) and above `taste` and the `info` warnings, so `next` names it for as long
+`validate`, `ok`, the exit code and the summary never see it. It ranks after the tiers from
+`error` to `profile` (some of whose items gate only under `--strict`, or never) and above `taste` and the `info` warnings, so `next` names it for as long
 as it is outstanding, and the stage is not clean until it is answered. On this last stage the
 stderr stage line calls it informational rather than asking to fix it before advancing. Any
 written `north`, `north hidden` included, answers it. `archlang fmt` prints `north` only when the
