@@ -110,8 +110,16 @@ describe("validate --stage drafting: the north hint", () => {
   });
 
   it("ranks above W_GRID_SNAPPED, the other `info` item: the snap is next only once north is written (RM1.2e)", () => {
-    const snapped = (north: string | null): string =>
-      studio(north).replace("units mm\n", "units mm\n  grid 100\n").replace("size 8000x5000", "size 4050x3000");
+    // Drawn 4100 wide by `grid 100`, inside a shell of that size, so the snap is the plan's one finding.
+    const snapped = (north: string | null): string => `plan "Snapped" {
+  units mm
+  grid 100
+${north === null ? "" : `  ${north}\n`}  wall id=shell exterior thickness 200 { (0,0) (4100,0) (4100,3000) (0,3000) close }
+  room id=r at (0,0) size 4050x3000 label "Studio" uses living
+  door at (2000,3000) width 900 wall shell
+  window at (2000,0) width 1500 wall shell
+}
+`;
     const f = file("snapped.arch", snapped(null));
     for (const taste of [[], ["--taste", "generic"]]) {
       const { exit, out } = run([f, "--stage", "drafting", ...taste]);
@@ -127,7 +135,12 @@ describe("validate --stage drafting: the north hint", () => {
   });
 
   it("the docs' table lists the north hint, `taste` and W_GRID_SNAPPED in the order they rank (RM1.2e)", () => {
-    const rows = readFileSync("docs/analysis.md", "utf8")
+    const docs = readFileSync("docs/analysis.md", "utf8");
+    const table = docs.slice(
+      docs.indexOf("### `next`: the one thing to fix first"),
+      docs.indexOf("One exception holds"),
+    );
+    const rows = table
       .split("\n")
       .filter((l) => /^\| `(error|warning|validity|drafting|intent|profile|taste|info)` \|/.test(l));
     const at = (s: string): number => rows.findIndex((l) => l.includes(s));
