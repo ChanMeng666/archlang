@@ -67,7 +67,13 @@ export const SPEC_SIGNATURES: Readonly<Record<string, SpecSignature>> = {
               "bifold",
               "pocket",
               "glazed_sliding"
-            ]
+            ],
+            "value_kinds": {
+              "both": [
+                "barn",
+                "pocket"
+              ]
+            }
           },
           {
             "name": "open",

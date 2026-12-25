@@ -17,7 +17,14 @@
  */
 import { ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { type DoorClauseName, DOOR_KIND_CLAUSES, DOOR_KINDS, DOOR_SLIDE_BOTH_KINDS, WINDOW_KIND_HINGED, WINDOW_KINDS } from "../src/grammar/tokens.js";
+import {
+  type DoorClauseName,
+  DOOR_KIND_CLAUSES,
+  DOOR_KINDS,
+  DOOR_SLIDE_BOTH_KINDS,
+  WINDOW_KIND_HINGED,
+  WINDOW_KINDS,
+} from "../src/grammar/tokens.js";
 import type { SignatureForm, SignatureParam, SpecSignature } from "../src/spec-slice.js";
 
 /** The statements with a signature: openings, furniture, and stairs with the storeys they join. */
@@ -136,6 +143,7 @@ export function buildSignatures(
       (u): SignatureForm => ({
         usage: u,
         params: readForm(u).map((p) => ({ ...p, ...kindsOf(topic, p.name) })),
+      }),
     );
 
     const named = new Set(usages.flatMap((u) => u.match(/[a-z]+(?=Id>|\.edge>|>| <id)/g) ?? []));
