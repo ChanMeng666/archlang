@@ -48,6 +48,8 @@
  *      rules above left out (`handTests`; within 60 recorded seconds, and besides them each changed module's nearest
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      All of it is in `scripts/gate-select.mjs`.
+ *      Then a test file the branch changed fails the gate when one of its tests took over 1.5 s under
+ *      vitest's default limit, as that one passes the limit on Windows (`scripts/slow-tests-reporter.mjs`, RM9.591).
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -70,6 +72,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
 import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
+import { slowTestsReport } from "./slow-tests-reporter.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeSync } from "node:fs";
@@ -441,7 +444,9 @@ if (!flag("--no-tests")) {
     ["the rest", picked.filter((f) => !early.has(f))],
   ]) {
     if (list.length === 0) continue;
-    steps.push(vitestStep(what, list));
+    const step = vitestStep(what, list);
+    step.args.push("--reporter=default", "--reporter=./scripts/slow-tests-reporter.mjs");
+    steps.push({ ...step, slowTests: true });
   }
 }
 
@@ -518,17 +523,31 @@ if (behind !== undefined) console.error(`\n! check:quick: ${behind}`);
 const dist = lockDist();
 const started = Date.now();
 const failed = [];
+const slowDir = mkdtempSync(join(tmpdir(), "check-quick-slow-"));
+const slowOut = join(slowDir, "slow.json");
+const slow = [];
 for (const s of steps) {
   const t0 = Date.now();
   console.log(`\n▶ ${s.name}`);
-  const status = await runStep(dist, s);
+  const status = await runStep(dist, s.slowTests ? { ...s, env: { ...s.env, SLOW_TESTS_OUT: slowOut } } : s);
   const secs = ((Date.now() - t0) / 1000).toFixed(1);
   if (status === 0) console.log(`✓ ${s.name} (${secs}s)`);
   else {
     failed.push({ name: s.name, status, why: s.onFail ?? (s.needsBuild ? behind : undefined) });
     console.error(`\n✗ ${s.name} failed (${secs}s); the steps after it still run`);
   }
+  if (!s.slowTests) continue;
+  try {
+    slow.push(...JSON.parse(readFileSync(slowOut, "utf8")).filter((r) => mine.includes(r.file)));
+  } catch {
+    // A run that failed is red already; a green one that says nothing must not pass for one with no slow test.
+    if (status === 0) failed.push({ name: s.name, status: 1, why: "vitest left no report of its slow tests" });
+  }
+  rmSync(slowOut, { force: true });
 }
+rmSync(slowDir, { recursive: true, force: true });
+if (slow.length > 0)
+  failed.push({ name: "slow tests with no limit of their own", status: 1, why: slowTestsReport(slow) });
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 if (unrunNote) console.log(`\n${unrunNote}`);
 if (failed.length > 0) {

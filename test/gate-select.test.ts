@@ -179,6 +179,7 @@ function copyGate(dir: string): void {
     "scripts/dist-lock.mjs",
     "scripts/gate-select.mjs",
     "scripts/nearest-tests.mjs",
+    "scripts/slow-tests-reporter.mjs",
     "scripts/workspaces.mjs",
     ".claude/hooks/local-gate.mjs",
     ...ALWAYS_GUARDS,
@@ -510,7 +511,7 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
 
 describe("check-quick.mjs runs every step and reports the failures together (RM9.573)", () => {
   /** The gate over a tiny repository with stand-ins for `npx` and `npm`: each logs its call and exits as told. */
-  const rig = (fails: Record<string, number>) => {
+  const rig = (fails: Record<string, number>, slow: { file: string; test: string; ms: number }[] | null = []) => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-all-"));
     copyGate(dir);
     const git = gitIn(dir);
@@ -533,6 +534,9 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
         `const at = (k) => process.argv.filter((a) => a.startsWith(k)).map((a) => a.slice(k.length).replaceAll('"', ""));\n` +
         `const [report] = at("--outputFile.json=");\n` +
         `if (report) writeFileSync(report, JSON.stringify({ testResults: at("test/").map((f) => ({ name: process.cwd() + "/test/" + f })) }));\n` +
+        // What the gate's own reporter leaves (scripts/slow-tests-reporter.mjs).
+        `const slowOut = process.env.SLOW_TESTS_OUT;\n` +
+        `if (slowOut && ${slow !== null}) writeFileSync(slowOut, ${JSON.stringify(JSON.stringify(slow))});\n` +
         `for (const [k, v] of Object.entries(${JSON.stringify(fails)})) if (args.includes(k)) process.exit(v);\n`,
     );
     for (const t of ["npx", "npm"]) {
@@ -588,6 +592,33 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(r.calls.filter((c) => c.includes("check:drift"))).toHaveLength(1);
       expect(r.calls.filter((c) => c.includes("vitest"))).toHaveLength(2);
       expect(last(r.stdout)).toBe("check:quick EXIT=0");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a slow test with no limit of its own fails the gate in a file the branch changed, and in no other (RM9.591)", () => {
+    const row = (file: string) => ({ file, test: `slow in ${file}`, ms: 1700 });
+    const { dir, run } = rig({}, [row("test/mine.test.ts"), row("test/agent-text-hygiene.test.ts")]);
+    try {
+      const r = run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).toBe(1);
+      const end = r.stderr.slice(r.stderr.indexOf("steps failed"));
+      expect(end).toContain("test/mine.test.ts > slow in test/mine.test.ts (1.7 s)");
+      expect(end).toContain("{ timeout: 60_000 }");
+      expect(r.stderr).not.toContain("slow in test/agent-text-hygiene.test.ts");
+      expect(r.stdout).not.toContain("check:quick passed");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("a test run that leaves no word on its slow tests is no pass (RM9.591)", () => {
+    const { dir, run } = rig({}, null);
+    try {
+      const r = run("--base", "main", "--no-drift");
+      expect(r.status, r.stderr).toBe(1);
+      expect(r.stderr).toContain("left no report of its slow tests");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

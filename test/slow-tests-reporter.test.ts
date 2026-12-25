@@ -1,0 +1,82 @@
+/**
+ * `check:quick` fails a branch's own test that is slow and takes vitest's default limit (RM9.591): Windows runners
+ * are several times slower, PR CI runs few Windows tests, and `main` went red on such a test twice in a day.
+ */
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, readFileSync, realpathSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { SLOW_MS, slowTestsReport } from "../scripts/slow-tests-reporter.mjs";
+import { withTmpDir } from "./helpers/tmp.js";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+describe("the slow tests vitest reports", () => {
+  it("are those over the line with no limit of their own, read from vitest's tasks and not from the text", async () => {
+    await withTmpDir((given) => {
+      const dir = realpathSync.native(given);
+      mkdirSync(join(dir, "test"));
+      copyFileSync(join(ROOT, "scripts/slow-tests-reporter.mjs"), join(dir, "reporter.mjs"));
+      symlinkSync(join(ROOT, "node_modules"), join(dir, "node_modules"), "junction");
+      const put = (f: string, text: string) => writeFileSync(join(dir, f), text);
+      put("package.json", `{ "type": "module" }\n`);
+      put("vitest.config.mjs", "export default {};\n");
+      const head =
+        `import { describe, it, vi } from "vitest";\n` +
+        `const slow = () => new Promise((done) => setTimeout(done, ${SLOW_MS + 200}));\n`;
+      put(
+        "test/a.test.ts",
+        `${head}describe.concurrent("group", () => {
+  it("no limit", slow);
+  it("quick", () => {});
+  it("the default written out", slow, 5000);
+  it("a number", slow, 60_000);
+  it("an option", { timeout: 60_000 }, slow);
+  it("none at all", slow, 0);
+  it.each([1])("row %i: { timeout: 60_000 } is only its name", slow);
+  it.each([1])("row %i with a limit", slow, 60_000);
+  it.skip("skipped", slow);
+});
+describe.concurrent("limited group", { timeout: 60_000 }, () => {
+  describe("inner", () => {
+    it("inherits", slow);
+  });
+});\n`,
+      );
+      put("test/b.test.ts", `${head}vi.setConfig({ testTimeout: 60_000 });\nit("the file's own", slow);\n`);
+      const out = join(dir, "out.json");
+      // A run inside a run: this worker's own variables are not the child's.
+      const env = Object.fromEntries(
+        Object.entries(process.env).filter(([k]) => !/^(?:VITEST|TEST$|NODE_ENV$)/.test(k)),
+      );
+      try {
+        const r = spawnSync(
+          process.execPath,
+          [join(ROOT, "node_modules/vitest/vitest.mjs"), "run", "--reporter=default", "--reporter=./reporter.mjs"],
+          { cwd: dir, encoding: "utf8", env: { ...env, SLOW_TESTS_OUT: out } },
+        );
+        expect(r.status, r.stdout + r.stderr).toBe(0);
+      } finally {
+        // The link first: a recursive delete must not follow it.
+        unlinkSync(join(dir, "node_modules"));
+      }
+      const rows = JSON.parse(readFileSync(out, "utf8")) as { file: string; test: string; ms: number }[];
+      expect(rows.map((r) => [r.file, r.test])).toEqual([
+        ["test/a.test.ts", "group > no limit"],
+        ["test/a.test.ts", "group > the default written out"],
+        ["test/a.test.ts", "group > row 1: { timeout: 60_000 } is only its name"],
+      ]);
+      for (const r of rows) expect(r.ms).toBeGreaterThan(SLOW_MS);
+    });
+  }, 120_000);
+
+  it("names file, test and time, and the limit to write; nothing for no row", () => {
+    const text = slowTestsReport([{ file: "test/a.test.ts", test: "group > x", ms: 2345.6 }]) as string;
+    expect(text).toContain("test/a.test.ts > group > x (2.3 s)");
+    expect(text).toContain("{ timeout: 60_000 }");
+    expect(text).toContain("docs/testing.md");
+    expect(slowTestsReport([])).toBeUndefined();
+  });
+});
