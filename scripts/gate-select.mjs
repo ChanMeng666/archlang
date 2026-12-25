@@ -1,14 +1,15 @@
 /**
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
- * changed module, the text guards and the corpus pins, and `planTests`, which orders them under their caps; and
- * `driftWanted` and `missingBuild` for the drift and typecheck steps. No npm dependencies. Besides the files it is
- * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`) and the generated-artifact JSON
+ * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`) and the corpus pins, and `planTests`,
+ * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles`, `wrongTools` and `linkedModules` for the
+ * checks before any test. No npm dependencies. Besides the files it is
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), the lockfile (`wrongTools`, `linkedModules`) and the generated-artifact JSON
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, posix } from "node:path";
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
@@ -496,6 +497,60 @@ export function textGuards(ROOT, changed, files, gone = []) {
   return out;
 }
 
+// ---- tests a rule wakes ----------------------------------------------------------------------
+/**
+ * Changes that CI kept failing on after a green gate (RM9.512): the import graph ranks these tests too far
+ * away, and no path or name leads to them. `tests` is a list or a pattern over the tracked test files.
+ *   - The CLI contract, help, flag and spec-length tests all read the manifest through `src/index.ts`.
+ *   - The catalogue's fix texts are part of `validate --json`, which `keep-byte-identity` hashes over every
+ *     shipped plan, and `keep-digests` (a corpus pin already) over its own. A changed character in every fix
+ *     text moved those two of the 94 digest files and no other. A lint rule's messages also move the narrower
+ *     laws of its own subject, which only `digest:preview` lists. `lint-fix-texts` has its own rule.
+ *   - A stair's reading (its facts, risers, headroom, shaft) is what the block-stair suites pin.
+ */
+export const WAKE_RULES = [
+  {
+    why: "the CLI manifest",
+    touches: (f) => f === "src/manifest.ts",
+    tests: [
+      "test/cli-contract.test.ts",
+      "test/cli-flag-matrix.test.ts",
+      "test/cli-help.test.ts",
+      "test/cli-manifest.test.ts",
+      "test/llm-spec-drift.test.ts",
+    ],
+  },
+  {
+    why: "the catalogue's texts",
+    touches: isErrorCatalogue,
+    tests: ["test/visual.test.ts", "test/keep-byte-identity.test.ts"],
+  },
+  {
+    why: "a lint rule",
+    touches: (f) => f === "src/lint.ts" || (f.startsWith("src/lint/") && CODE.test(f)),
+    tests: ["test/visual.test.ts"],
+  },
+  {
+    why: "a stair's reading",
+    touches: (f) => f.startsWith("src/") && CODE.test(f) && /(?:^|[-/])(?:stairs?|headroom|shaft)(?:[-.]|$)/.test(f),
+    tests: /^test\/block-stair[\w-]*\.test\.ts$/,
+  },
+];
+
+/** The tests `WAKE_RULES` names for a change set, each once, as `{ file, why }`; a test the tree lacks is left out. */
+export function wokenTests(changed, files, rules = WAKE_RULES) {
+  const out = [];
+  for (const rule of rules) {
+    const f = changed.find(rule.touches);
+    if (f === undefined) continue;
+    const hits = Array.isArray(rule.tests)
+      ? rule.tests.filter((t) => files.includes(t))
+      : files.filter((t) => rule.tests.test(t));
+    for (const file of hits) if (!out.some((o) => o.file === file)) out.push({ file, why: `${rule.why} (${f})` });
+  }
+  return out;
+}
+
 // ---- corpus pins ------------------------------------------------------------------------------
 /** The recorded seconds assumed for a test file the duration record does not list yet. */
 export const UNKNOWN_SECS = 3;
@@ -666,20 +721,28 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
   return misses;
 }
 
+/** A text guard or source-tree scanner under this many recorded seconds runs in the first test step. */
+export const FIRST_SECS = 1.5;
+
 // ---- the test list ----------------------------------------------------------------------------
 /**
  * What the gate would run, as a pure function of the change set. `related` is the import-distance order
  * (`nearestTests`), `files` the tracked and untracked files, `gone` the paths the branch deleted or renamed
- * away (only the text guards read them). Two parts:
- *   - capped by `max` (`--max`), together and in this order: the branch's own changed test files, the
- *     directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest tests;
- *   - beyond `max`: the always-run and triggered text guards, named tests, tree scanners and
- *     corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
- * Returns `{ own, woken, guards, guardPick, extras, picked, total }`; each extra is `{ file, why, rule }`.
+ * away (only the text guards read them). `mine` is the subset of `changed` this branch wrote itself, when it
+ * also merges another branch (a train head); all of `changed` otherwise. Two parts:
+ *   - capped by `max` (`--max`), together and in this order: the changed test files, the branch's own (`mine`)
+ *     first, the directory-scanning guards an `examples/` or `docs/**\/*.md` change wakes, then the nearest
+ *     tests. The branch's own are never cut, however many they are;
+ *   - beyond `max`: the always-run and triggered text guards, the tests `WAKE_RULES` wakes, named tests, tree
+ *     scanners and corpus pins. Each rule has its own budget so a full scanner list leaves room for corpus pins.
+ * A test `WAKE_RULES` wakes is only ever added: it leaves every other pick in place, and lengthens the gate.
+ * Returns `{ own, authored, woken, guards, guardPick, extras, picked, first, total }`; each extra is
+ * `{ file, why, rule }`; `first` is the cheap whole-tree and text guards, which `check:quick` runs before the rest.
  */
 export function planTests({
   ROOT,
   changed,
+  mine = changed,
   files,
   related,
   gone = [],
@@ -691,7 +754,8 @@ export function planTests({
   const always = alwaysGuards(files, ROOT);
   const candidates = files.filter((f) => !ALWAYS_GUARDS.includes(f));
   const nearest = related.filter((f) => !ALWAYS_GUARDS.includes(f));
-  const own = nearest.filter((f) => changed.includes(f));
+  const authored = nearest.filter((f) => changed.includes(f) && mine.includes(f));
+  const own = [...authored, ...nearest.filter((f) => changed.includes(f) && !mine.includes(f))];
   const woken = SCANNED_DIRS.filter((s) => changed.some(s.touches));
   const guards =
     woken.length > 0
@@ -708,7 +772,7 @@ export function planTests({
     ...own,
     ...guardPick.map((g) => g.file),
     ...nearest.filter((f) => !own.includes(f) && !guardPick.some((g) => g.file === f)),
-  ].slice(0, max);
+  ].slice(0, Math.max(max, authored.length));
   const extras = [];
   const addExtras = (rule, list) => {
     for (const g of list) {
@@ -719,6 +783,7 @@ export function planTests({
   addExtras("alwaysGuards", always);
   addExtras("textGuards", textGuards(ROOT, changed, files, gone));
   addExtras("namedTests", namedTests(changed, candidates, durations));
+  addExtras("wakeRules", wokenTests(changed, candidates));
   addExtras("treeGuards", treeGuards(ROOT, changed, files, TREE_MAX_FILES, TREE_MAX_SECS, durations));
   if (changed.some((f) => f.startsWith("src/") && CODE.test(f))) {
     addExtras(
@@ -726,9 +791,13 @@ export function planTests({
       corpusPins(scanningGuards(ROOT, ["examples"], candidates, SCANNED_DIRS, durations), nearest, pinSecs, durations),
     );
   }
+  const cheap = (e) =>
+    e.rule === "alwaysGuards" ||
+    ((e.rule === "textGuards" || e.rule === "treeGuards") && (durations[e.file] ?? UNKNOWN_SCAN_SECS) < FIRST_SECS);
+  const first = extras.filter(cheap).map((e) => e.file);
   const total = new Set([...related, ...guards.map((g) => g.file), ...extras.map((e) => e.file)]).size;
   const picked = [...extras.map((e) => e.file), ...capped];
-  return { own, woken, guards, guardPick, extras, picked, total };
+  return { own, authored, woken, guards, guardPick, extras, picked, first, total };
 }
 
 // ---- which deterministic CI steps a change set needs -----------------------------------------
@@ -771,4 +840,69 @@ export function missingBuild(ROOT) {
     .map((e) => (typeof e === "object" && e !== null ? e.types : undefined))
     .filter((t) => typeof t === "string");
   return [...new Set(types)].filter((t) => !existsSync(join(ROOT, t)));
+}
+
+/**
+ * The untracked files CI will not have. A generator that reads `git ls-files` (`module-map`, `test-index`) cannot
+ * see them, so drift passes here and goes red there; a test finds its forgotten fixture here and not there.
+ * A linked `node_modules` (a worktree that borrows another checkout's) shows as an untracked file and is not one.
+ */
+export const unseenFiles = (untracked) =>
+  untracked.filter((f) => !f.startsWith(".claude/worktrees/") && !/(?:^|\/)node_modules$/.test(f));
+
+/** The tools the gate runs through `npx`. */
+export const GATE_TOOLS = ["@biomejs/biome", "typescript", "tsx", "vitest"];
+
+/**
+ * The gate's tools whose installed version is not the one `package-lock.json` pins, as
+ * `{ name, locked, installed, at }` (`installed` null when absent): found as Node finds them, so a worktree
+ * that borrows another checkout's `node_modules` is judged by what it really runs (RM9.343). Empty when there
+ * is no lockfile to compare with; a tool the lockfile does not list is skipped.
+ */
+export function wrongTools(ROOT, names = GATE_TOOLS) {
+  let locked;
+  try {
+    locked = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")).packages ?? {};
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of names) {
+    const want = locked[`node_modules/${name}`]?.version;
+    if (want === undefined) continue;
+    let at = null;
+    for (let dir = ROOT; ; dir = dirname(dir)) {
+      const p = join(dir, "node_modules", name, "package.json");
+      if (existsSync(p)) at = p;
+      if (at !== null || dirname(dir) === dir) break;
+    }
+    const installed = at === null ? null : JSON.parse(readFileSync(at, "utf8")).version;
+    if (installed !== want) out.push({ name, locked: want, installed, at: at === null ? null : dirname(at) });
+  }
+  return out;
+}
+
+/**
+ * The `node_modules` folders of the checkout (the root's and each workspace's, as the lockfile lists them) that are
+ * links, as `{ path, real }` (`real` null when the link is broken). `npm ci` empties the folder it finds there, through
+ * the link: in a worktree that borrows the main checkout's packages it deletes the main checkout's.
+ * Node reports a Windows junction as a symbolic link.
+ */
+export function linkedModules(ROOT) {
+  let dirs = [];
+  try {
+    const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
+    dirs = Object.keys(packages ?? {}).filter((d) => d !== "" && !d.split("/").includes("node_modules"));
+  } catch {}
+  const out = [];
+  for (const dir of ["", ...dirs]) {
+    const path = join(ROOT, dir, "node_modules");
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+    let real = null;
+    try {
+      real = realpathSync(path);
+    } catch {}
+    out.push({ path, real });
+  }
+  return out;
 }
