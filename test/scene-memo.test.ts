@@ -22,7 +22,7 @@ import {
   sceneMemoStats,
 } from "../src/scene-memo.js";
 import { memoScene } from "../src/scene-memo-read.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/to-scene.js";
 import { AREA_BASIS_NOTE, type Scene } from "../src/scene.js";
 
 const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
