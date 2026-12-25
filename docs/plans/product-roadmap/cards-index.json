@@ -476,6 +476,7 @@
     {"id":"RM9.535","title":"PDF 把要拆的墙画成实线，还在每个门口画一个框","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-535"},
     {"id":"RM9.536","title":"DXF 在门口画封闭的框，打开时只看到图的一角","status":"todo","depends":"依赖 RM9.527","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-536"},
     {"id":"RM9.537","title":"托管 `fix` 的预算看不到两条家具检查的工作量（#2404 评审余项）","status":"todo","depends":"依赖 RM9.137","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-537"},
+    {"id":"RM9.538","title":"检查规则给出的修复也会改坏循环里的其他元素","status":"todo","depends":"依赖 RM9.524、RM9.528","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-538"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},

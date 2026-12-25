@@ -5516,6 +5516,16 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 该方案在托管服务里的实测时间写进 PR；超出时先停下证明并返回结果。
 
+<a id="rm9-538"></a>
+
+### RM9.538 · 检查规则给出的修复也会改坏循环里的其他元素 — `todo` · **P1** · 0.5–1 日 · opus · 依赖 RM9.524、RM9.528
+
+与 RM9.524 同一个毛病，出在 `lint()` 的修复上，而且 `arch fix` 不加 `--unsafe` 就会用。已重现：`W_FIXTURE_BACK_TO_ROOM`（循环里两面对墙的坐便器在 180 与 0 之间来回翻，直到轮数用完，最后总有一个是错的）、`W_POCKET_RUN`、`W_DIM_INSIDE`。只读过代码的：`W_SWING_OBSTRUCTED`、`W_DIM_OVERLAP`、`W_DIM_TEXT_MISMATCH`、`W_ALIAS_MATCH`、`W_ROOM_PAST_ROOF`，以及 `doorway-move.ts`、`furniture-relations.ts`、`footprint.ts` 里的移动。
+
+`reconcileSharedFixes`（`src/lint.ts:271-333`）已会处理 `place` 两次的组件，让它也认得循环和直接调用的组件，不另写一套。各元素要同一个改法时可以保留。
+
+**验收。** 每个代码一例循环、一例组件：要么没有修复，要么改完全部元素都对；只画一个元素的语句，修复逐字节不变。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `todo` · P3 · 设计 1 日 · opus · 依赖无
 
