@@ -27,14 +27,13 @@
  */
 
 import type { PlanNode, Statement } from "./ast.js";
-import { roomUses } from "./analyze/rooms.js";
-import { namesOpenAir } from "./vocabulary.js";
+import { classifyLabelUses, matchesLivingDining, namesOpenAir, nonResidentialWord } from "./vocabulary.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
 import type { Registry } from "./registry.js";
 import { BUILTIN_REGISTRY } from "./element-docs.js";
 import { parse } from "./parser.js";
 import { isLexWord, lex } from "./lexer.js";
-import { eachExpr, eachStatement } from "./cursor.js";
+import { eachExpr, eachStatement, statementBodies } from "./cursor.js";
 import { resolveParsed } from "./analyze.js";
 import { resolveAllUnmemoised } from "./ir.js";
 import { NULL_WORLD } from "./world.js";
@@ -66,7 +65,7 @@ interface IdIndex {
   /** Where each reference the resolution looked up begins (the whole dotted name's first byte). */
   read: Set<number>;
   /** Where each statement expansion ran begins. */
-  reached: Set<number>;
+  reached: Set<number>[];
 }
 
 const key = (s: Span): string => `${s.start}:${s.end}`;
@@ -210,6 +209,27 @@ export function idDefinition(source: string, offset: number, registry: Registry)
   return named && RENAMED_KINDS.includes(named.kind) ? named.span : undefined;
 }
 
+/**
+ * Every function the compiler reads a room's name with, which is its `label` or, with none, its
+ * id (`label ?? id`): a room's uses and the alias they were read from (`classifyLabelUses`: lint
+ * rules, `keep`, headroom, the alias warning), open air (`namesOpenAir`), whether the plan is a
+ * dwelling (`nonResidentialWord`, `src/analyze/dwelling.ts`) and the circulation targets
+ * (`matchesLivingDining`, `src/analyze/nav-grid.ts`). `test/id-readers.test.ts` holds every
+ * `label ?? id` of `src/` against this list.
+ */
+export const ID_TEXT_READERS = { classifyLabelUses, matchesLivingDining, namesOpenAir, nonResidentialWord };
+
+/** What a room with no `label` is read as under the id `id`: equal for two ids that read alike. */
+function readAs(id: string): string {
+  return JSON.stringify([
+    classifyLabelUses(id),
+    matchesLivingDining(id),
+    namesOpenAir(id),
+    namesOpenAir(id, "headroom"),
+    nonResidentialWord(id),
+  ]);
+}
+
 /** A rename's edits, or why it was refused. */
 export type RenameOutcome = { edits: FixEdit[] } | { refused: string };
 
@@ -243,27 +263,64 @@ function idNameAt(plan: PlanNode, offset: number): IdName | undefined {
   return hit;
 }
 
+/** Why a statement the resolution did not run is one. */
+type NotRun = "never" | "stacked";
+
+/**
+ * The statements whose lookups the resolution did not make, each with why. A statement no plan's
+ * expansion ran; one inside an `if` or a loop that a storey's expansion ran without running it
+ * (the same component placed on another storey may take that `if`, and names that storey's ids);
+ * and a `keep stacked`, which stands outside every `level` and is read across them.
+ */
+function notRun(index: IdIndex): { span: Span; why: NotRun }[] {
+  const out: { span: Span; why: NotRun }[] = [];
+  const everywhere = (at: number): boolean => index.reached.every((r) => r.has(at));
+  const anywhere = (at: number): boolean => index.reached.some((r) => r.has(at));
+  const go = (body: Statement[], parent: Statement | undefined): void => {
+    for (const s of body) {
+      const at = s.span?.start;
+      // A `level` is split into its own plan before expansion: its statements are run, it is not.
+      if (s.kind !== "level" && s.span && at !== undefined) {
+        if (s.kind === "keep" && s.form === "stacked" && !anywhere(at)) out.push({ span: s.span, why: "stacked" });
+        else if (!anywhere(at)) out.push({ span: s.span, why: "never" });
+        else if (parent?.span && parent.kind !== "level" && !everywhere(at)) {
+          // Run in one plan's expansion and not in another that ran the statement around it.
+          const around = parent.span.start;
+          if (index.reached.some((r) => r.has(around) && !r.has(at))) out.push({ span: s.span, why: "never" });
+        }
+      }
+      for (const b of statementBodies(s)) go(b, s);
+    }
+  };
+  go(index.plan.body, undefined);
+  for (const c of index.plan.components.values()) go(c.body, undefined);
+  return out;
+}
+
 /**
  * Where `name` is written in text the resolution never ran, so that no lookup could show whether
- * it is a reference: a word of a statement expansion did not reach, or a segment of a dotted name
- * in an expression that was not evaluated. Why the rename is refused, or undefined.
+ * it is a reference: a word of a statement expansion did not reach ({@link notRun}), or a segment
+ * of a dotted name in an expression that was not evaluated. Why the rename is refused, or undefined.
  */
 function stray(index: IdIndex, source: string, name: string): string | undefined {
   const line = (at: number): number => source.slice(0, at).split("\n").length;
   const has = (word: string): boolean => word === name || word.split(".").includes(name);
-  const spans: Span[] = [];
-  eachStatement(index.plan, (s) => {
-    // A `level` is split into its own plan before expansion: its statements are run, it is not.
-    if (s.kind !== "level" && s.span && !index.reached.has(s.span.start)) spans.push(s.span);
-  });
+  const spans = notRun(index);
   if (spans.length > 0) {
-    spans.sort((a, b) => a.start - b.start);
+    spans.sort((a, b) => a.span.start - b.span.start);
     let k = 0;
     let end = -1;
+    let why: NotRun = "never";
     for (const t of lex(source).tokens) {
-      for (; k < spans.length && spans[k]!.start <= t.start; k++) end = Math.max(end, spans[k]!.end);
+      for (; k < spans.length && spans[k]!.span.start <= t.start; k++)
+        if (spans[k]!.span.end > end) {
+          end = spans[k]!.span.end;
+          why = spans[k]!.why;
+        }
       if (t.start < end && t.type === "ident" && has(t.value))
-        return `"${name}" is written on line ${line(t.start)}, in a statement the plan does not run as it stands (an \`if\` not taken, a loop of no turns, or a component never placed), so it may be a reference that cannot be seen`;
+        return why === "stacked"
+          ? `"${name}" is named by the \`keep stacked\` on line ${line(t.start)}, which reads that id on each of its storeys, so one storey's cannot be renamed alone`
+          : `"${name}" is written on line ${line(t.start)}, in a statement the plan does not run as it stands (an \`if\` not taken, a loop of no turns, or a component never placed), so it may be a reference that cannot be seen`;
     }
   }
   let found: number | undefined;
@@ -314,7 +371,7 @@ export function renameId(
     if (!RENAMED_KINDS.includes(named.kind))
       return { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${named.kind}\`` };
     const sp = named.statement.span;
-    if (index.plan.imports.length === 0 && sp && !index.reached.has(sp.start))
+    if (index.plan.imports.length === 0 && sp && !index.reached.some((r) => r.has(sp.start)))
       return {
         refused:
           "this statement is not run as the plan stands (an `if` not taken, a loop of no turns, or a component never placed), so its references cannot be found",
@@ -342,16 +399,12 @@ export function renameId(
       refused: `"${index.categories.has(old) ? old : newName}" is also a wall category here, and a reference may mean either`,
     };
 
-  // A room with no `label` and no `uses` is classified by its id (`roomUses`, `src/analyze/rooms.ts`).
+  // A room with no `label` is read by its id wherever the compiler reads a room's name.
   const named = idNameAt(index.plan, target.decl.start);
-  if (target.kind === "room" && named && named.node.label === undefined && !named.node.uses?.length) {
-    const reads = (id: string): string =>
-      `${[...roomUses({ id })].sort().join(",")}|${namesOpenAir(id)}|${namesOpenAir(id, "headroom")}`;
-    if (reads(old) !== reads(newName))
-      return {
-        refused: `this room has no \`label\` and no \`uses\`, so its id says what it is used for, and "${newName}" reads differently from "${old}"; give the room a \`label\` or a \`uses\` first`,
-      };
-  }
+  if (target.kind === "room" && named && named.node.label === undefined && readAs(old) !== readAs(newName))
+    return {
+      refused: `this room has no \`label\`, so its id is read for what the room is, and "${newName}" reads differently from "${old}"; give the room a \`label\` first`,
+    };
   const unseen = stray(index, source, old) ?? stray(index, source, newName);
   if (unseen !== undefined) return { refused: unseen };
 

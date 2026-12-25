@@ -812,13 +812,30 @@ export function renameOutcome(
     if (id) return id;
   }
   const edits = renameBinding(a, source, offset, newName, registry);
-  return edits ? { edits } : null;
+  if (edits) return { edits };
+  // In a string's `{…}` on a word that names an id: no lookup is recorded there, so say so.
+  if (textAt(a.tokens, offset) === "expr") {
+    let [start, end] = [offset, offset];
+    while (/[\w.]/.test(source[start - 1] ?? "")) start--;
+    while (/[\w.]/.test(source[end] ?? "")) end++;
+    const parts = new Set(source.slice(start, end).split("."));
+    let id: string | undefined;
+    eachIdName(a.plan, (n) => {
+      if (n.node.id !== undefined && parts.has(n.node.id)) id = n.node.id;
+    });
+    if (id !== undefined)
+      return {
+        refused: `"${id}" inside a string's \`{…}\` is not followed to the element it names; rename the id at its \`id=\` or at a reference outside a string`,
+      };
+  }
+  return null;
 }
 
 /**
  * Why an element id `name` cannot be renamed for the plan's plugin statements: one declares it
- * among the ids it reads (`reads().ids`, which carry no position to edit), or it is written in one
- * whose references are unknown (AF27).
+ * among the ids it reads (`reads().ids`, which carry no position to edit), or it is written in
+ * text whose names are not all known ({@link Analysis.opaque}: a plugin statement whose references
+ * are unknown, AF27, and what the parser refused or read past).
  */
 function pluginHolds(a: Analysis, source: string, registry: Registry, name: string): string | undefined {
   let declared: string | undefined;
@@ -830,7 +847,7 @@ function pluginHolds(a: Analysis, source: string, registry: Registry, name: stri
     return `the plugin statement \`${declared}\` reads the id "${name}", and where it writes it is not known`;
   const word = new RegExp(`(?<![\\p{L}\\p{N}_])${name}(?![\\p{L}\\p{N}_])`, "u");
   return a.opaque.some((sp) => word.test(source.slice(sp.start, sp.end)))
-    ? `"${name}" is written in a plugin statement whose references are unknown`
+    ? `"${name}" is written in text that is not read: a statement that does not parse, a setting a later one overrides, or a plugin statement whose references are unknown`
     : undefined;
 }
 

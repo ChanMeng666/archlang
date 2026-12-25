@@ -11,6 +11,7 @@ import {
   createRegistry,
   definition,
   hover,
+  lint,
   registerElement,
   rename,
   renameOutcome,
@@ -307,10 +308,8 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
   level 1 { room id=core at (0,0) size 3000x3000 label "Core" }
 }`;
     expect(errorsOf(stacked)).toEqual([]);
-    expect(refusal(stacked, "core at", "shaft")).toMatch(
-      // The keep stands outside every `level`, where expansion runs no statement: its `core` is
-      // a name nothing looked up, which refuses the rename before the proof is asked.
-      /^"core" is written on line 3, in a statement the plan does not run as it stands/,
+    expect(refusal(stacked, "core at", "shaft")).toBe(
+      '"core" is named by the `keep stacked` on line 3, which reads that id on each of its storeys, so one storey\'s cannot be renamed alone',
     );
   });
 
@@ -338,7 +337,7 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
   it("the name written in a plugin statement whose references are unknown", () => {
     const opaque = mark({});
     expect(refusal(MARKED, "a at", "hall", opaque)).toBe(
-      '"a" is written in a plugin statement whose references are unknown',
+      '"a" is written in text that is not read: a statement that does not parse, a setting a later one overrides, or a plugin statement whose references are unknown',
     );
     expect(refusal(MARKED, "b right-of", "a2", opaque)).not.toMatch(/plugin statement/);
     expect(renamed(MARKED.replace("mark a", "mark hall"), "b right-of", "hall", opaque)).toMatch(/plugin statement/);
@@ -559,22 +558,101 @@ describe("RM9.53: a room of a `strip` is a room like any other", () => {
   });
 });
 
-describe("RM9.53: a room with no `label` and no `uses` is read by its id", () => {
-  const src = `plan "U" {
-  units mm
-  room id=den at (0,0) size 4000x3000
-  room id=bath at (4000,0) size 4000x3000 label "Bath"
-}`;
+describe("RM9.53: a room with no `label` is read by its id", () => {
+  const why = (old: string, to: string): string =>
+    `this room has no \`label\`, so its id is read for what the room is, and "${to}" reads differently from "${old}"; give the room a \`label\` first`;
+  const two = (first: string): string =>
+    `plan "U" {\n  units mm\n  ${first}\n  room id=k at (4000,0) size 3000x3000 label "Kitchen"\n}`;
+  /** Every diagnostic code of compile and lint, sorted: what a rename must not move. */
+  const codes = (src: string): string[] =>
+    [...compile(src, { noCache: true }).diagnostics, ...lint(src)].map((d) => d.code ?? "").sort();
+  /** The text with `old`'s `id=` rewritten by hand, as the rename would have. */
+  const forced = (src: string, old: string, to: string): string => src.replace(`id=${old}`, `id=${to}`);
 
-  it("a new id that reads as another use, or as none, is refused; one that reads the same is not", () => {
+  it.each([
+    ["its use (`roomUses`)", "room id=den at (0,0) size 4000x3000", "den", "kitchen"],
+    ["its use, to none", "room id=den at (0,0) size 4000x3000", "den", "zq1"],
+    ["a dwelling or not (`nonResidentialWord`)", "room id=cafe at (0,0) size 4000x3000", "cafe", "zone"],
+    ["the same with `uses` written", "room id=cafe at (0,0) size 4000x3000 uses storage", "cafe", "zone"],
+    ["and the other way", "room id=zone at (0,0) size 4000x3000", "zone", "cafe"],
+    [
+      "a circulation target (`matchesLivingDining`)",
+      "room id=dining at (0,0) size 4000x3000 uses storage",
+      "dining",
+      "r1",
+    ],
+    ["the alias its use was read from", "room id=wc at (0,0) size 4000x3000", "wc", "powder"],
+    ["open air (`namesOpenAir`)", "room id=deck at (0,0) size 4000x3000 uses storage", "deck", "r1"],
+  ])("refused when the new id changes %s", (_what, first, old, to) => {
+    const src = two(first);
     expect(errorsOf(src)).toEqual([]);
-    const why = (to: string): string =>
-      `this room has no \`label\` and no \`uses\`, so its id says what it is used for, and "${to}" reads differently from "den"; give the room a \`label\` or a \`uses\` first`;
-    expect(reason(src, "den at", "kitchen")).toBe(why("kitchen"));
-    expect(reason(src, "den at", "zq1")).toBe(why("zq1"));
-    expect(renamed(src, "den at", "den2")).toBe(src.replace("id=den", "id=den2"));
-    // A labelled room is read by its label, so its id is free.
-    expect(renamed(src, "bath at", "zq1")).toBe(src.replace("id=bath", "id=zq1"));
+    expect(reason(src, `${old} at`, to)).toBe(why(old, to));
+    expect(rename(src, src.indexOf(`${old} at`), to)).toBeNull();
+  });
+
+  it("what the refusal prevents: the rename by hand moves a warning", () => {
+    const src = two("room id=cafe at (0,0) size 4000x3000");
+    expect(codes(src)).not.toContain("W_HABITABLE_NO_WINDOW");
+    expect(codes(forced(src, "cafe", "zone"))).toContain("W_HABITABLE_NO_WINDOW");
+    const wc = two("room id=wc at (0,0) size 4000x3000");
+    expect(codes(wc)).not.toContain("W_ALIAS_MATCH");
+    expect(codes(forced(wc, "wc", "powder"))).toContain("W_ALIAS_MATCH");
+  });
+
+  it("an id that reads the same is renamed, and a labelled room's id is free", () => {
+    const src = two("room id=r1 at (0,0) size 4000x3000");
+    expect(renamed(src, "r1 at", "zq1")).toBe(forced(src, "r1", "zq1"));
+    expect(codes(forced(src, "r1", "zq1"))).toEqual(codes(src));
+    expect(renamed(src, "k at", "cafe")).toBe(forced(src, "k", "cafe"));
+    expect(codes(forced(src, "k", "cafe"))).toEqual(codes(src));
+  });
+});
+
+describe("RM9.53: the reasons name what is in the way", () => {
+  it("a component placed on two storeys, its `if` taken on one: the other storey's id is not renamed past it", () => {
+    const src = `plan "L" {
+  units mm
+  component part(g) {
+    room id=m at (5000,0) size 2000x2000 label "M"
+    if g { furniture sofa in hall centered size 1800x800 }
+  }
+  level 0 {
+    room id=hall at (0,0) size 4000x3000 label "Hall"
+    part(true)
+  }
+  level 1 {
+    room id=hall at (0,0) size 4000x3000 label "Hall"
+    part(false)
+  }
+}`;
+    expect(errorsOf(src)).toEqual([]);
+    const notRun = /^"hall" is written on line 5, in a statement the plan does not run as it stands/;
+    // Level 1 runs the component and not its `if`: `in hall` there would name level 1's room.
+    expect(reason(src, "hall at", "lobby")).toMatch(notRun);
+    const upper = renameOutcome(src, src.lastIndexOf("hall at"), "lobby");
+    expect(upper && "refused" in upper && upper.refused).toMatch(notRun);
+    // The component's own room is run on both, and renamed.
+    expect(renamed(src, "m at", "mm")).toBe(src.replace("id=m", "id=mm"));
+    // Taken on both storeys, the one `in hall` names each storey's room: still not one's to rename.
+    const both = src.replace("part(false)", "part(true)");
+    expect(reason(both, "hall at", "lobby")).toBe('one reference names "hall" of two different declarations');
+  });
+
+  it("a setting written twice: the name in the one that is overridden is text that is not read", () => {
+    const src = `plan "T" {\n  units mm\n  title { project "{hall}" project "b" }\n  room id=hall at (0,0) size 4000x3000 label "H"\n}`;
+    expect(errorsOf(src)).toEqual([]);
+    expect(reason(src, "hall at", "lobby")).toBe(
+      '"hall" is written in text that is not read: a statement that does not parse, a setting a later one overrides, or a plugin statement whose references are unknown',
+    );
+  });
+
+  it("the cursor in a string's `{…}` on a word that names an id: said, not passed over", () => {
+    const src = `plan "B" {\n  units mm\n  let n = 2\n  room id=hall at (0,0) size 4000x3000 label "H {n}"\n  room id=b at (4000,0) size 3000x3000 label "{hall.left}"\n}`;
+    expect(reason(src, "hall.left", "lobby")).toBe(
+      '"hall" inside a string\'s `{…}` is not followed to the element it names; rename the id at its `id=` or at a reference outside a string',
+    );
+    // A binding there is renamed as before.
+    expect(renamed(src, "n}", "count")).toBe(src.replace("let n", "let count").replace("{n}", "{count}"));
   });
 });
 

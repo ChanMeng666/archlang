@@ -85,7 +85,7 @@ import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth
 import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
-import { closeIdScope, idSpanOf, openIdScope } from "./id-spans.js";
+import { closeIdScope, idSpanOf, openIdScope, openReach } from "./id-spans.js";
 import { evaluateKeeps, evaluateStacked, expandKeep, type KeepSink, type StackedStorey, violationOf } from "./keep.js";
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print.js";
@@ -1216,6 +1216,7 @@ function resolveBody(
   const budget: ElementBudget = { count: 0, capped: false };
   const errorValue = { skipped: false };
   const keepSink: KeepSink = { list: [], count: extras.keepsBefore ?? 0, limited: extras.keepsLimited === true };
+  openReach();
   const entries = expandScope(
     ast.body,
     globalScope,

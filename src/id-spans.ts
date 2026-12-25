@@ -56,13 +56,6 @@ export function recordWordSpan(key: object, span: Span): void {
  */
 const REF_SPANS = new WeakMap<object, Record<string, Span>>();
 
-/** Record the span of the reference `holder[field]` names. */
-export function recordRefSpan(holder: object, field: string, span: Span): void {
-  const held = REF_SPANS.get(holder);
-  if (held) held[field] = span;
-  else REF_SPANS.set(holder, { [field]: span });
-}
-
 /** The reference spans of the statement being parsed, until {@link commitRefSpans} gives them its node. */
 let pending: Record<string, Span> | undefined;
 
@@ -120,8 +113,9 @@ export interface IdScope {
 }
 
 let scopes: IdScope[] | undefined;
-/** Where each statement of the open file that expansion reached begins; see {@link noteReached}. */
-let reached: Set<number> | undefined;
+/** Where each statement of the open file that expansion reached begins, one set for each plan
+ *  expanded (each storey is one); see {@link noteReached}. */
+let reached: Set<number>[] | undefined;
 let fileNow: (() => string | undefined) | undefined;
 
 /**
@@ -129,12 +123,12 @@ let fileNow: (() => string | undefined) | undefined;
  * order they resolved. Only the language service asks; `compile()` never does, so a lookup site's
  * {@link noteIdUse} is one comparison there and allocates nothing.
  */
-export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[]; reached: Set<number> } {
+export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[]; reached: Set<number>[] } {
   const before = scopes;
   const beforeReached = reached;
   const beforeFile = fileNow;
   const mine: IdScope[] = [];
-  const seen = new Set<number>();
+  const seen: Set<number>[] = [];
   scopes = mine;
   reached = seen;
   try {
@@ -153,7 +147,12 @@ export function collectIdScopes<T>(fn: () => T): { value: T; scopes: IdScope[]; 
  * One comparison in a compile.
  */
 export function noteReached(span: Span | undefined, file: string | undefined): void {
-  if (reached && span && file === undefined) reached.add(span.start);
+  if (reached && span && file === undefined) reached[reached.length - 1]?.add(span.start);
+}
+
+/** A plan's expansion starts (a storey's is one): the statements it runs are kept apart from the last one's. */
+export function openReach(): void {
+  reached?.push(new Set());
 }
 
 /** Is a resolution's reference index being collected? For a site whose note would cost a walk. */
