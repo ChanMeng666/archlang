@@ -15,7 +15,7 @@ import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { drawScene } from "../src/scene-build.js";
 import { NULL_WORLD } from "../src/world.js";
-import { longPile, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
+import { longPile, stackedOnRuns, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
 import { sha256 } from "./helpers/digest.js";
 
 const sha = (v: unknown): string => sha256(JSON.stringify(v));
@@ -110,6 +110,22 @@ suite("`W_OPENING_OVERLAP` over openings stacked on one run (card RM9.135 (3))",
   for (const [n, step, grid, warnings, digest, runTests] of cases)
     it(`${n} windows ${step} mm apart${grid ? ` on a ${grid} mm grid` : ""} lint to the same bytes`, () => {
       const src = stackedWindows(n, step, grid);
+      const r = lintWithCoverage(src);
+      expect(r.diagnostics).toHaveLength(warnings);
+      expect(sha(r)).toBe(digest);
+      expect(lintWork(src).inLineRunTests).toBe(runTests);
+    }, 30_000);
+
+  // On a wall drawn as several runs in line, reading an opening's junctions is counted as well, once
+  // for every pair it is in: the count taken on the tree before the change, as the digests are.
+  const onRuns: Array<[n: number, step: number, parts: number, warnings: number, digest: string, runTests: number]> = [
+    [60, 0, 4, 1_770, "d108adc7dc68d66922437e0ea6627803ee032f254db65c2538f6acc20880c2f8", 13_113],
+    [60, 7, 6, 1_770, "f77fe21f6666e91c3b5a785b59425a68f9dd33d8d38d877fb8136e6692fb7c58", 13_133],
+    [150, 0, 4, 11_175, "0c14cdd626e0eed2ce1d858f7c70b169dbeb3c2594e69df5f51ec748a45ca757", 58_245],
+  ];
+  for (const [n, step, parts, warnings, digest, runTests] of onRuns)
+    it(`${n} windows ${step} mm apart on a wall of ${parts} runs in line lint to the same bytes and count`, () => {
+      const src = stackedOnRuns(n, step, parts);
       const r = lintWithCoverage(src);
       expect(r.diagnostics).toHaveLength(warnings);
       expect(sha(r)).toBe(digest);

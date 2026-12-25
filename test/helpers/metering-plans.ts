@@ -48,3 +48,25 @@ export const stackedWindows = (n: number, step: number, grid?: number): string =
     `  for i in 0..${n} { window at (3000 + i * ${step}, 0) width 900 wall w }`,
     "}",
   ].join("\n");
+
+/**
+ * As {@link stackedWindows}, on a wall drawn as `parts` runs in line: reading an opening's junctions
+ * there is itself counted, for every pair it is in.
+ */
+export const stackedOnRuns = (n: number, step: number, parts: number): string => {
+  const length = 12000 + n * step;
+  const part = length / parts;
+  return [
+    'plan "P" {',
+    "  units mm",
+    ...Array.from(
+      { length: parts },
+      (_, k) => `  wall id=s${k} exterior thickness 200 { (${k * part},0) (${(k + 1) * part},0) }`,
+    ),
+    `  wall id=w exterior thickness 200 { (${length},0) (${length},6000) (0,6000) (0,0) }`,
+    `  room id=r at (0,0) size ${length}x6000 label "Room" uses living`,
+    "  door id=e at (2000,6000) width 900 wall w",
+    `  for i in 0..${n} { window at (${part} + i * ${step}, 0) width 900 }`,
+    "}",
+  ].join("\n");
+};

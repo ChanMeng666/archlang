@@ -1099,6 +1099,9 @@ export const openingOverlap: LintRule = {
     // leave it and a refusal part-way gives what that search would have given (card RM9.135).
     const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
     const movesOf = (o: OnRun, what: string): string[] => {
+      // The junctions are read for every pair, as they were: on a wall drawn as several runs in
+      // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
+      const js = jsOf(o);
       const hit = kept.get(o)?.get(what);
       if (hit) {
         for (let k = 0; k < hit.takes.length; k++) {
@@ -1121,7 +1124,7 @@ export const openingOverlap: LintRule = {
             },
             o,
             all,
-            jsOf(o),
+            js,
             what,
           );
         }
@@ -1142,7 +1145,7 @@ export const openingOverlap: LintRule = {
         },
         o,
         all,
-        jsOf(o),
+        js,
         what,
       );
       if (!work.stop) {
