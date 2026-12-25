@@ -23,6 +23,8 @@ import {
   lookupReference,
   MAX_REFERENCE_TOPICS,
   REFERENCE_TOPICS,
+  renderSignature,
+  signatureOf,
   SPEC_TOPIC_TABLE,
   topicsForCode,
   withSee,
@@ -193,7 +195,14 @@ describe("archlang context --for", () => {
     expect(r.status).toBe(0);
     const doorLine = SPEC.split("\n").find((l) => l.startsWith("door "))!;
     const furnitureLine = SPEC.split("\n").find((l) => l.startsWith("furniture "))!;
-    expect(r.stdout).toBe(`\`\`\`text\n${doorLine}\n\`\`\`\n\n\`\`\`text\n${furnitureLine}\n\`\`\`\n`);
+    // Each line as on the page, then its typed signature (AF18, `./spec-signatures.test.ts`).
+    const signed = (t: string): string => renderSignature(t, signatureOf(t)!);
+    expect(r.stdout).toBe(
+      `\`\`\`text\n${doorLine}\n\`\`\`\n\n${signed("door")}\n\`\`\`text\n${furnitureLine}\n\`\`\`\n\n${signed("furniture")}`,
+    );
+    // A topic with no signature prints its line alone.
+    const wallLine = SPEC.split("\n").find((l) => l.startsWith("wall "))!;
+    expect((await runArch(["context", "--for", "wall"])).stdout).toBe(`\`\`\`text\n${wallLine}\n\`\`\`\n`);
   });
 
   it("--json returns the topics as lookupReference does", async () => {

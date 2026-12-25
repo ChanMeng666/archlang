@@ -198,7 +198,7 @@ interface ReferenceCore {
     requested: readonly string[],
     whole: string,
   ) =>
-    | { ok: true; topics: { topic: string; text: string }[] }
+    | { ok: true; topics: { topic: string; text: string; signature?: unknown }[] }
     | { ok: false; reason: string; unknown?: unknown[]; topics_available: string[]; hint: string };
   REFERENCE_TOPICS: readonly string[];
   MAX_REFERENCE_TOPICS: number;
@@ -1559,7 +1559,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Read the language spec by topic",
       annotations: { ...TOOL_ANNOTATIONS, title: "Read the language spec by topic" },
       description:
-        "Read part of the ArchLang language spec instead of the whole page: one of its sections, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text }] }, each topic once, in the order named, its text exactly as the spec has it. Each topic is also the `archlang://reference/{topic}` resource; the whole spec is the `archlang://spec` resource. " +
+        "Read part of the ArchLang language spec instead of the whole page: one of its sections, or one statement's grammar line by its keyword. Start a plan with the topics rules and start (the rules, and a plan that lints clean); read a statement's topic when the plan needs it (door, furniture, stair, …), or the topics `validate`'s `next` names in `see`. Returns { ok:true, topics: [{ topic, text, signature? }] }, each topic once, in the order named, its text exactly as the spec has it; `signature`, on door, window, opening, furniture, stair, void and level, lists the statement's clauses (required or not, and the kinds that take them), its codes and one error corrected. Each topic is also the `archlang://reference/{topic}` resource; the whole spec is the `archlang://spec` resource. " +
         'Example: { "topics": ["door", "furniture"] }. ' +
         `No topic, a name that is not a topic, or more than ${MAX_TOPICS_TEXT} is \`ok:false\` with \`error_kind\` "arguments", a \`reason\` (empty, unknown or too_many), every topic in \`topics_available\`, the nearest spelling of each unknown name in \`unknown[].did_you_mean\`, and a \`hint\`. The same call returns the same result.`,
       inputSchema: {

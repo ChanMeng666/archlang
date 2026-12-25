@@ -37,6 +37,40 @@ export interface SpecTopic {
   text: string;
 }
 
+/** One clause of a statement's form. */
+export interface SignatureParam {
+  /** The word that leads it, or what stands there: `placement`, `kind`, `body`, a placeholder's name. */
+  name: string;
+  /** What it takes, as the grammar line writes it (after its leading word); empty for a bare word. */
+  syntax: string;
+  /** The form cannot leave it out. */
+  required: boolean;
+  /** The kind words that take it, where only some do; with any other kind it is refused. */
+  kinds?: readonly string[];
+}
+
+/** One way to write a statement. */
+export interface SignatureForm {
+  /** The whole form on one line; square brackets mark what may be left out. */
+  usage: string;
+  params: readonly SignatureParam[];
+}
+
+/** A statement's typed signature (card AF18), as `gen:spec` writes it (`src/spec-signatures.ts`). */
+export interface SpecSignature {
+  forms: readonly SignatureForm[];
+  /** The clauses after the placement come in any order. */
+  any_order: boolean;
+  /** The topics of the statements its clauses can name; one a written clause names must be in the plan. */
+  refers_to: readonly string[];
+  /** The topics of the other statements its notes speak of (a `stair`: the `level` and the `void` above). */
+  related: readonly string[];
+  /** The catalogued codes about it, sorted. */
+  codes: readonly string[];
+  /** The code whose catalogue entry shows it wrong and right. */
+  pair: string;
+}
+
 /**
  * The spec cut into its topics, in page order, with the text before the first topic (`header`):
  * `header + topics' texts`, with {@link SPEC_ELEMENT_FENCE} around the element lines and the blank
