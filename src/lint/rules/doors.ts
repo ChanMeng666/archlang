@@ -62,7 +62,7 @@ export const additionalSwingFindings = new WeakSet<Diagnostic>();
  * tell: it files what it would say here, and `reconcileSharedFixes` (`src/lint.ts`), which sees them all, puts
  * it in place of what the finding says otherwise, that nothing was checked (cards RM9.552 and RM9.491a).
  */
-export const agreedOnEveryStorey = new WeakMap<Diagnostic, Required<Pick<Diagnostic, "hints" | "fixes">>>();
+export const agreedOnEveryStorey = new WeakMap<Diagnostic, Required<Pick<Diagnostic, "code" | "hints" | "fixes">>>();
 
 /**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
@@ -281,6 +281,7 @@ export const swingObstructed: LintRule = {
         isShared(ctx, d) && changes.flips(d) ? fixesFrom(doorHingeFlipFix(d, hang.toHinge)).fixes : undefined;
       if (flip)
         agreedOnEveryStorey.set(diag, {
+          code: "W_SWING_OBSTRUCTED",
           hints: [
             `Hang the leaf on the other jamb — \`hinge ${hang.toHinge}\` (this clears it on every storey the statement is drawn on).`,
             ...diag.hints!.filter((h) => !unhung.includes(h)),

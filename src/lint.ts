@@ -359,13 +359,15 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
         agreed.every((a) => a !== undefined && JSON.stringify(a.fixes.map((f) => f.edits)) === edits);
       if (all)
         idx.forEach((i, n) => {
-          const { hints, fixes } = agreed[n]!;
-          const file = diags[i]!.file;
-          out[i] = carry(diags[i]!, {
-            ...diags[i]!,
-            hints,
-            ...(n === 0 ? { fixes: file === undefined ? fixes : fixes.map((f) => ({ ...f, file })) } : {}),
-          });
+          const d = diags[i]!;
+          const a = agreed[n]!;
+          // The first finding carries the edit, in the file its statement is in.
+          out[i] = carry(
+            d,
+            n === 0
+              ? { ...d, ...a, fixes: a.fixes.map((f) => (d.file === undefined ? f : { ...f, file: d.file })) }
+              : { ...d, hints: a.hints },
+          );
         });
       continue;
     }
