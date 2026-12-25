@@ -39,83 +39,60 @@ import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { roofPlanesLawRows } from "./helpers/roof-planes-law.js";
+import { WHOLE } from "./corpus-digests/whole.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
 /** Measured at `cbbd89dd1` (see the header): `[digest, row]`. */
-const BASELINE: [string, string][] = [
-  ["90db6dadceeb4c8ebda69435201a449aedb02e64e060f3a18b7c80b3b4cd9789", "examples/accessible.arch"],
-  ["8e8dd80882545c2d777c7dcbc00566e0507fd34142072d75917a60043ee14301", "examples/aquarium.arch"],
-  ["d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d", "examples/attached.arch"],
-  // RM9.299: fridge redrawn (was 53c2ffed)
-  ["c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643", "examples/bungalow.arch"],
-  ["99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c", "examples/classroom-block.arch"],
-  ["f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e", "examples/clinic.arch"],
-  // RM9.299: fridge redrawn (was d740f0f9)
-  ["c13be8a595eb01189d90b109d6886256e77087972108b02c8de367f5fe0139ae", "examples/corner-cafe.arch"],
-  // RM9.299: fridge redrawn (was 651f25bc)
-  // RM9.299: bunk_bed and crib redrawn (was 0710ea72)
-  ["b296d002716fce1849ff8f73980ae532f79a06d31f877255e5b4a81a5cee63b8", "examples/courtyard-family.arch"],
-  // RM9.299: fridge redrawn (was 889ec701)
-  ["b9ef5206f792cf84fac58334e3cb8ec22309318c809ee5b07bf60e5509671442", "examples/courtyard-house.arch"],
-  // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a6c9de10)
-  // RM9.299: the bidet redrawn (was 18632c5a)
-  // RM9.299: vanity redrawn (was 22ab6bd0)
-  ["35fe5e2deee006d09d928ba461ee89ae8d5360b9f2b5c5aabf11b8b7f75be8de", "examples/furnished-flat.arch"],
-  ["18a96064fb9da89162e146ddd18b316cb6db1b548a6eff89f186ba4ae1037bfa", "examples/gallery-l.arch"],
-  // RM9.133: balcony rail written out on its three free sides, none along the door (was d8193e1c)
-  // RM9.299: dryer, fridge redrawn (was 0a246a2e)
-  // RM9.299: the bicycle redrawn (was b23e8fb4)
-  ["d2e64d738d6b768b9ffe27dd4ae6546ee1753bc4d97cac71137541683c00f68c", "examples/garden-house.arch"],
-  // RM9.299: fridge redrawn (was 0e156cc7)
-  ["c3ad3303c3e595f613cc868cfb076628a6511b636c2255375db7ce16deb85965", "examples/garden-loft.arch"], // RM9.438: example source edited (was 30e7c6fd)
-  ["4e8e51f9b0f7436a320f7ae8701829c73c886625ab37c942235eda2cdeb9c3c2", "examples/hexagon-pavilion.arch"], // RM9.367: remove duplicate φ6000 (was 5e14cae9)
-  // RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81)
-  ["96602d892eb43b05ede4aae195ed151e02c53d60a301d1f572d64884157ac6c4", "examples/hillside-villa.arch"],
-  ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
-  ["78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658", "examples/knob-flat.arch"],
-  // RM9.299: fridge redrawn (was 559e9ffd)
-  ["280a574d745a0740d87b2510e3238504aea87d8ecc750981ceed3d44eca70b44", "examples/laneway-house.arch"],
-  // RM9.299: fridge redrawn (was 9814b7cb)
-  ["d14896a61e680552837bd3f818930faf57fbe462dd8eef32cb6c68cad0e2e5e4", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was 505c9984)
-  ["f9fc0baaa40f452daae1f2ea0f1add0b9e227466a3ba1cfddde77bb2be90e195", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 576019fb); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 84ed2b03)
-  ["4533ff6cff3dab15d558c785314f3b72bccc72a9f49e37b5dcaab815ce5ce6b6", "examples/museum-wing.arch"],
-  ["c351a53ad16aae5c3d0031b7e9a559b710494da6f63de63d2e7314a86d14d479", "examples/museum-wings.arch"], // RM1.3c: museum-wings' two main leaves are one doorway (was 6ba8e1e8)
-  ["65efe54e8fc184e91b697802cfcb2e493e8af25f78002ee8449dcc2eb3af16b3", "examples/museum.arch"],
-  ["3cb63c1c69dace44f28f1ebe13d7e334743be2234ef787cf2e831a1469cd67a5", "examples/one-room.arch"],
-  ["1d1e292f3a2a718c845d8ead56c532293645b6ac5fea15506fba3e5ca8fe1cce", "examples/parametric.arch"],
-  // RM9.299: fridge redrawn (was 1d151495)
-  ["7af5a92058c6539631c4968a130dcffdb2e868f6ed6b715232d6016729ed4b1f", "examples/practice-office.arch"],
-  // RM9.299: fridge redrawn (was 10e13b28)
-  ["f6dc90078ef71c8d069b5730bd012e18ea23f5f7ba09e368c7fe5557e28dbf19", "examples/relational.arch"],
-  // RM9.299: fridge redrawn (was 793b3090)
-  ["c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7", "examples/remodel.arch"],
-  ["4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f", "examples/sheet-notes.arch"],
-  // RM9.299: fridge redrawn (was 596c87df)
-  ["a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef", "examples/studio.arch"],
-  // RM9.299: fridge redrawn (was 84613296)
-  ["590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d", "examples/terrace-row.arch"],
-  ["b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1", "examples/themed.arch"],
-  // RM9.299: fridge redrawn (was e3b75eb1)
-  ["cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b", "examples/tiny-house.arch"], // RM9.438: example source edited (was 2007cec1)
-  // RM9.299: fridge redrawn (was a8048bf0)
-  ["ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453", "examples/townhouse.arch"],
-  ["c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de", "examples/transit-hall.arch"],
-  ["96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af", "examples/turning-stair.arch"],
-  // RM9.299: fridge redrawn (was faa904f4)
-  ["ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473", "examples/two-bed.arch"],
-  // RM9.299: fridge redrawn (was b021c696)
-  ["e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644", "examples/two-storey.arch"], // RM9.438: example source edited (was 626ffd42)
-  ["da3f12a272ab2a835dd754e2820db0f81bfeb850d2703d4b3c194fbfaec91a70", "inline:legacy-overhang"],
-  ["42135acb6e30f2eb249de138fab571f28cba544bc8375def4356ec2cc2d6a230", "inline:legacy-overhang-named"],
-  ["94ca7c5a7baff9ee7ce3ade1a6e19a6abbd1bbec566f2ebadac1198da1c699b0", "inline:legacy-polygon"],
-  ["0fd7a421f22f5924530ccff288a9c43a307e3942878214a3514294a771b7a9fe", "inline:clause-words-as-names"],
-  ["1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4", "inline:malformed-roof"],
-  ["bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff", "inline:rise-reassigned-after-roof"],
-  ["3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99", "inline:ridge-called-after-roof"],
-  ["9e5e295b66757a8225947ef73c4da3cb196889c739d5afff89149bce2b02411b", "inline:words-reassigned-after-roof"],
-];
+const BASELINE: [string, string][] = WHOLE.digestFirst([
+  "examples/accessible.arch",
+  "examples/aquarium.arch",
+  "examples/attached.arch",
+  "examples/bungalow.arch",
+  "examples/classroom-block.arch",
+  "examples/clinic.arch",
+  "examples/corner-cafe.arch",
+  "examples/courtyard-family.arch",
+  "examples/courtyard-house.arch",
+  "examples/furnished-flat.arch",
+  "examples/gallery-l.arch",
+  "examples/garden-house.arch",
+  "examples/garden-loft.arch",
+  "examples/hexagon-pavilion.arch",
+  "examples/hillside-villa.arch",
+  "examples/imports.arch",
+  "examples/knob-flat.arch",
+  "examples/laneway-house.arch",
+  "examples/library.arch",
+  "examples/materials.arch",
+  "examples/museum-wing.arch",
+  "examples/museum-wings.arch",
+  "examples/museum.arch",
+  "examples/one-room.arch",
+  "examples/parametric.arch",
+  "examples/practice-office.arch",
+  "examples/relational.arch",
+  "examples/remodel.arch",
+  "examples/sheet-notes.arch",
+  "examples/studio.arch",
+  "examples/terrace-row.arch",
+  "examples/themed.arch",
+  "examples/tiny-house.arch",
+  "examples/townhouse.arch",
+  "examples/transit-hall.arch",
+  "examples/turning-stair.arch",
+  "examples/two-bed.arch",
+  "examples/two-storey.arch",
+  ["inline:legacy-overhang", "da3f12a272ab2a835dd754e2820db0f81bfeb850d2703d4b3c194fbfaec91a70"],
+  ["inline:legacy-overhang-named", "42135acb6e30f2eb249de138fab571f28cba544bc8375def4356ec2cc2d6a230"],
+  "inline:legacy-polygon",
+  ["inline:clause-words-as-names", "0fd7a421f22f5924530ccff288a9c43a307e3942878214a3514294a771b7a9fe"],
+  ["inline:malformed-roof", "1aec61976e74a7e19c408abd387fcb6888e5e133fe00bf722f3da55e570ba1e4"],
+  ["inline:rise-reassigned-after-roof", "bebd5bdf6e8499138910db77329b799e85a0a9797f6b8b5953b4ec8740c936ff"],
+  ["inline:ridge-called-after-roof", "3edb630aa0045e450cd9f747ac6ff2f1e73af6f8be93d846361942c51def8e99"],
+  ["inline:words-reassigned-after-roof", "9e5e295b66757a8225947ef73c4da3cb196889c739d5afff89149bce2b02411b"],
+]);
 
 /** The one moved row (see the header): its digest now, and `cbbd89dd1`'s, which the swap-back recovers. */
 const MOVED: Record<string, { now: string; was: string }> = {

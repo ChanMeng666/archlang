@@ -27,14 +27,12 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { type CompilerApi, allStoreysDigestWithDiagnostics } from "./helpers/byte-identity-digest.js";
 import { SETTING_REPEATED_INLINE_ROWS } from "./tables/setting-repeated-plans.js";
+import { WHOLE } from "./corpus-digests/whole.js";
 
 const API: CompilerApi = { compile, describe: describePlan, lint };
 
 /** Measured at `ade29bac` (see the header). */
-const BASELINE: [string, string][] = [
-  ["inline:every-setting-once", "70496488c3153bd5982e9be5770077e4b146b760676c63302e9bf01cea4ec705"],
-  ["inline:datum-and-theme-from-once", "ffd6838397e46cf3c96b41cb00a4fc55f9d3839b9f962646bb3e41b219b5e799"],
-];
+const BASELINE: [string, string][] = WHOLE.rows(["inline:every-setting-once", "inline:datum-and-theme-from-once"]);
 
 suite("`W_SETTING_REPEATED` — the byte-identity law", () => {
   it.each(BASELINE)("%s: the payload is the one measured before the warning", (row, digest) => {
