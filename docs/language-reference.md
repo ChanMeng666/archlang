@@ -4185,7 +4185,8 @@ row says nothing about parking duty or a count of cars.
 order; a statement may carry several strings and repeated statements append. The text
 column is a fixed width: a note wraps onto further unnumbered lines at its spaces (a `\n`
 always breaks; a run with no space, such as a Chinese sentence, breaks where the line is full), so long text makes the table taller, never wider, and the sheet fit counts
-every wrapped line. Past 200 wrapped lines the plan is refused with `E_DRAWING_LIMIT`.
+every wrapped line. Notes past 200 lines of 57 characters are refused with `E_DRAWING_LIMIT`. A line holds
+about 35 Chinese characters, but that limit counts them like letters, so such notes can draw more lines.
 
 **`legend`** draws a legend derived closed-form from the drawing. It lists the conventions
 a reader cannot read off the plan unaided:

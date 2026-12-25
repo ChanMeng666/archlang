@@ -4,11 +4,20 @@
  * as it always was.
  */
 import { describe, expect, it } from "vitest";
-import { titleBlockMetrics, titleValueFits, titleValueWidth } from "../src/chrome-layout.js";
+import { titleBlockMetrics, titleRowLines, titleValueFits, titleValueWidth } from "../src/chrome-layout.js";
 import { compile, lint } from "../src/index.js";
 import type { TableColumn } from "../src/sheet-tables.js";
-import { charsIn, clip, NOTE_LINE_CHARS, noteLineCount, wrapNote } from "../src/sheet-tables.js";
-import { cellCount, EM_PER_CHAR, fitEnd, inkWidth, textWidth } from "../src/text-metrics.js";
+import {
+  charsIn,
+  clip,
+  MAX_NOTE_LINES,
+  NOTE_LINE_CHARS,
+  noteLineCount,
+  notesRefused,
+  notesRowCount,
+  wrapNote,
+} from "../src/sheet-tables.js";
+import { cellCount, EM_PER_CHAR, fitEnd, hasWide, inkWidth, isCjkCodePoint, textWidth } from "../src/text-metrics.js";
 
 /** The four kinds of text the card names, each long enough to pass every column. */
 const LONG = {
@@ -127,6 +136,35 @@ describe("W_TITLE_OVERFLOW measures a CJK value at the width it draws", () => {
     expect(inkWidth("城市更新项目三号楼住宅改造工程施工图", fs)).toBeGreaterThan(w - pad);
   });
 
+  it("seventeen and eighteen characters keep the caption readable above them, and the warning says so", () => {
+    for (const [value, where] of [
+      ["城市更新项目三号楼住宅改造工程图", "runs past the margin inside the block's frame"],
+      ["城市更新项目三号楼住宅改造工程施工图", "runs out of the block's frame"],
+    ] as const) {
+      const src = plan({ room: "R", title: value });
+      const tb = compile(src, { noCache: true }).scene!.chrome!.titleBlock!;
+      expect(tb.rows[0]!.stacked).toBe(true);
+      const { caption, value: line } = titleRowLines(tb, 0);
+      expect(line - caption).toBeGreaterThan((0.8 * tb.fs + tb.fs) / 2);
+      const [d, ...rest] = titleWarnings(src);
+      expect(rest).toEqual([]);
+      expect(d!.message).toContain(where);
+      expect(d!.message).not.toContain("prints over");
+    }
+  });
+
+  it("a longer one, or one beside a caption `sheet text` writes, is side by side and said to print over it", () => {
+    for (const [n, text] of [
+      [26, ""],
+      [18, 'sheet text { project "工程" }'],
+    ] as const) {
+      const src = plan({ room: "R", title: "图".repeat(n), text });
+      expect(compile(src, { noCache: true }).scene!.chrome!.titleBlock!.rows[0]!.stacked).toBeUndefined();
+      const [d] = titleWarnings(src);
+      expect(d!.message).toContain("prints over the PROJECT caption and runs out of the block's frame");
+    }
+  });
+
   it("a Latin value is judged by the same product as before", () => {
     const { fs } = titleBlockMetrics(1);
     for (let n = 0; n < 60; n++) expect(titleValueWidth("a".repeat(n), fs)).toBe(textWidth("a".repeat(n), fs));
@@ -139,6 +177,60 @@ describe("the count of Latin characters a text is as wide as", () => {
   it("is its length with no wide character, and an em for each wide one", () => {
     for (const s of ["", "Kitchen", "Ш—é", "😀", "\udc00", "ﾘﾋﾞﾝｸﾞ", "￨"]) expect(cellCount(s)).toBe(s.length);
     for (const s of ["厨", "リ", "한", "（", "。", "Ａ", "￥"]) expect(cellCount(s)).toBeCloseTo(1 / EM_PER_CHAR, 9);
+  });
+
+  it("the wide characters are the CJK ones below the surrogates, less the half-width forms", () => {
+    /** The blocks as `isCjkCodePoint` listed them one by one before the card. */
+    const blocks = [
+      [0x1100, 0x11ff],
+      [0x2e80, 0x2fdf],
+      [0x3000, 0x33ff],
+      [0x3400, 0x4dbf],
+      [0x4e00, 0x9fff],
+      [0xa960, 0xa97f],
+      [0xac00, 0xd7ff],
+      [0xf900, 0xfaff],
+      [0xfe30, 0xfe4f],
+      [0xff00, 0xffef],
+      [0x20000, 0x3ffff],
+    ] as const;
+    const wrong: number[] = [];
+    for (let cp = 0; cp <= 0x40100; cp++) {
+      const cjk = blocks.some(([a, b]) => cp >= a && cp <= b);
+      const half = (cp >= 0xff61 && cp <= 0xffdf) || cp >= 0xffe8;
+      if (isCjkCodePoint(cp) !== cjk) wrong.push(cp);
+      if (cp < 0x10000 && hasWide(String.fromCharCode(cp)) !== (cjk && !half)) wrong.push(cp);
+    }
+    expect(wrong).toEqual([]);
+  });
+
+  it("curly quotes, dashes and the ellipsis count an em in a text with a wide character, and only there", () => {
+    const marks = "“”‘’—…·";
+    expect(cellCount(marks)).toBe(marks.length);
+    expect(cellCount(`${marks}厨`)).toBeCloseTo((marks.length + 1) / EM_PER_CHAR, 9);
+    const quoted = "“厨房”——“餐厅”……客厅";
+    const t = drawn(plan({ room: quoted }));
+    expect(t.schedule!.rows[0]!.name).toBe("“厨房”——“...");
+  });
+
+  it("a decomposed Hangul or kana name is as wide as its composed form, and no syllable is split", () => {
+    for (const s of ["침실 하나", "ガレージ・バルコニー", "주방 겸 식당"]) {
+      const nfd = s.normalize("NFD");
+      expect(nfd.length).toBeGreaterThan(s.length);
+      expect(cellCount(nfd)).toBe(cellCount(s));
+    }
+    expect(drawn(plan({ room: "침실 하나".normalize("NFD") })).schedule!.rows[0]!.name).toBe(
+      "침실 하나".normalize("NFD"),
+    );
+    for (const s of ["남향거실겸식당과주방그리고발코니", "ダイニングガーデンガレージバルコニー"])
+      for (let max = 5; max < 30; max++) {
+        expect(clip(s.normalize("NFD"), max)).toBe(clip(s, max).normalize("NFD"));
+        expect(wrapNote(s.normalize("NFD"), max)).toEqual(wrapNote(s, max).map((l) => l.normalize("NFD")));
+      }
+  });
+
+  it("an endless run of vowels joined to nothing is still cut", () => {
+    for (const l of wrapNote("ᅡ".repeat(5000))) expect(l.length).toBeLessThanOrEqual(3 * NOTE_LINE_CHARS);
   });
 
   it("a wide character that would pass the edge is left out, never half drawn", () => {
@@ -210,4 +302,43 @@ it("the NOTES count the sheet fit reserves is the count of lines drawn, wide cha
   expect(noteLineCount([note])).toBe(wrapNote(note).length);
   for (const l of wrapNote(note)) expect(cellCount(l)).toBeLessThanOrEqual(NOTE_LINE_CHARS);
   expect(charsIn(0.7)).toBe(NOTE_LINE_CHARS);
+});
+
+describe("the NOTES cap counts characters, so no plan that drew is refused for its wide lines", () => {
+  const noted = (note: string) => compile(plan({ room: "R", notes: note }), { noCache: true });
+
+  it("8,000 Chinese characters draw, with every line they take in the table", () => {
+    const note = "图".repeat(8000);
+    const out = noted(note);
+    expect(out.errors).toEqual([]);
+    const lines = out.scene!.chrome!.tables!.notes!.lines.length;
+    expect(lines).toBe(Math.ceil(8000 / 35));
+    expect(lines).toBeGreaterThan(MAX_NOTE_LINES);
+    expect(notesRowCount([note])).toBe(1 + lines);
+  });
+
+  it("the cap falls where it did: at 200 lines of 57 characters of any script", () => {
+    const most = MAX_NOTE_LINES * NOTE_LINE_CHARS;
+    for (const ch of ["x", "图", "ᄒ", "ᅡ", "゙", "é"]) {
+      expect(notesRefused([ch.repeat(most)]), ch).toBe(false);
+      expect(notesRefused([ch.repeat(most + 1)]), ch).toBe(true);
+    }
+    const d = noted("图".repeat(most + 1)).diagnostics.find((x) => x.code === "E_DRAWING_LIMIT");
+    expect(d!.message).toContain("57 characters (Latin; about 35 Chinese)");
+  });
+});
+
+it("a floor's CJK word in the LEGEND is held by its column, as a material's is", () => {
+  const src = (sheet: string) => `plan "p" {
+  units mm
+  legend
+  ${sheet}
+  room id=a at (0,0) size 4000x3000 floor timber
+}
+`;
+  const l = drawn(src('sheet text { floor "無垢材のフローリング仕上げの床" }')).legend!;
+  const name = l.entries.find((e) => e.name.includes("無垢材"))!.name;
+  expect(l.pad + inkWidth(name, l.fs)).toBeLessThanOrEqual(l.w - l.swatchW);
+  // A Latin word is not measured, as before (backlog N.6).
+  expect(drawn(src('sheet text { floor "Dielenboden aus geoelter Eiche" }')).legend!.w).toBe(drawn(src("")).legend!.w);
 });

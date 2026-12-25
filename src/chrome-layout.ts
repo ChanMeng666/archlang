@@ -125,17 +125,17 @@ const UNMEASURED_EM = 1;
  * characters draws no wider than that price: always in ASCII, Latin-1 and CJK, and in Roboto for all
  * but the 48 characters {@link UNMEASURED_EM} names.
  *
- * Not a row that `W_TITLE_OVERFLOW` reports as printing over its caption: an authored value longer
- * than its row holds ({@link titleValueFits}), or a value beside a caption `sheet text` writes that the
- * two do not fit together. Such a row is longer than the block accepts; it keeps its place, and the
- * warning says what it prints over. `english` is the row's English caption and `authored` whether
+ * Not an authored value past the row by its count of characters ({@link textWidth}, about 25 of any
+ * script), nor a value beside a caption `sheet text` writes that the two do not fit together. Such a row
+ * keeps its place and `W_TITLE_OVERFLOW` says that it prints over its caption. A CJK value of 17 to 25
+ * characters is wider than its row too ({@link titleValueFits}) and reported, but stacked: it runs past
+ * the row's edge and leaves its caption readable. `english` is the row's English caption and `authored` whether
  * the author wrote the value (every row but the stamped scale and storey). Both widths scale with the
  * drawing, so the test holds on every sheet and at every scale.
  */
 export function titleRowStacks(row: TitleRow, english: string, authored: boolean): boolean {
-  if (authored && !titleValueFits(row.v)) return false;
-  if (row.k !== english) return false;
   const { w, fs, pad } = titleBlockMetrics(1);
+  if (row.k !== english || (authored && textWidth(row.v, fs) > w - 2 * pad)) return false;
   return inkWidth(row.k, fs * 0.8, UNMEASURED_EM) + inkWidth(row.v, fs, UNMEASURED_EM) > w - 2 * pad;
 }
 

@@ -188,7 +188,14 @@ import { BUILTIN_RUNTIME } from "../../registry.js";
 import { autoDimensions, type DrawnAutoDims, drawnAutoDims, drawnLeaders } from "../../scene-build.js";
 import { meteredScene, type SharedScene } from "../../scene-memo.js";
 import { chainStrokes, type DimStroke, dimStrokes, dimTextPrim } from "../../elements/dim.js";
-import { titleBlockMetrics, titleRowFits, titleRows, titleValueFits, titleValueWidth } from "../../chrome-layout.js";
+import {
+  titleBlockMetrics,
+  titleRowFits,
+  titleRows,
+  titleRowStacks,
+  titleValueFits,
+  titleValueWidth,
+} from "../../chrome-layout.js";
 import { drawBudgetDiagnostic } from "../../draw-budget.js";
 import {
   chainReadBox,
@@ -1151,7 +1158,8 @@ export const annotationOverlap: LintRule = {
  * starts left of its own caption (which sits at the left pad) and prints over it, and past the
  * frame when it exceeds the row less one pad. Both widths scale with the drawing, so the test is
  * a character count and holds on every sheet and at every scale. A CJK character counts at the whole
- * em it draws ({@link titleValueWidth}), so the row holds fewer of them.
+ * em it draws ({@link titleValueWidth}), so the row holds fewer of them; from 17 to 25 the row is
+ * stacked ({@link titleRowStacks}) and the value runs past its edge, not over its caption.
  *
  * Deliberately the value against the ROW, not the value plus its caption: the shared estimate is
  * generous for mixed-case text (0.62 em per character against about 0.5 em for the bundled face),
@@ -1183,8 +1191,9 @@ export const titleOverflow: LintRule = {
     const out: Diagnostic[] = [];
     /** The rows, by English caption, whose value is already reported. */
     const overflowing = new Set<string>();
-    if (title)
-      for (const row of titleRows({ ...title }, undefined)) {
+    if (title) {
+      const drawn = titleRows(title, undefined, undefined, sheetText(block?.entries));
+      for (const [i, row] of titleRows(title, undefined).entries()) {
         if (titleValueFits(row.v)) continue;
         const outside = titleValueWidth(row.v, fs) > w - pad;
         // How many of this value's own characters the row holds: about 25 Latin, 16 Chinese.
@@ -1194,12 +1203,17 @@ export const titleOverflow: LintRule = {
           severity: "warning",
           code: "W_TITLE_OVERFLOW",
           ...ctx.at(title),
-          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}.`,
+          message: `The title block's ${row.k} value is ${row.v.length} characters, wider than its row, which holds about ${holds} at the size the value is drawn: it ${
+            titleRowStacks(drawn[i]!, row.k, true)
+              ? `runs ${outside ? "out of" : "past the margin inside"} the block's frame`
+              : `prints over the ${row.k} caption${outside ? " and runs out of the block's frame" : ""}`
+          }.`,
           hints: [
             `Shorten "${row.v}" to ${holds} characters or fewer — the title block neither wraps nor shrinks a value — and move the rest to a \`notes "…"\` line.`,
           ],
         });
       }
+    }
     if (!block) return out;
     const { level, levelName, scale } = ctx.ir;
     const stamp = level !== undefined ? { level, ...(levelName !== undefined ? { name: levelName } : {}) } : undefined;
