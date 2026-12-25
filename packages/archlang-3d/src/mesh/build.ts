@@ -474,7 +474,13 @@ function flatRoofPlan(
 /** The storey's outline without its courtyards, gardens and the walls out there (`open-air.ts`), said in the ledger. */
 function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "footprint" | "out"> {
   const cuts = new SlabCuts();
-  const open = openAir(lv, (w) => (flue(w, lv, cuts) ? "free" : "none"), cuts);
+  const chimney = (w: Level["walls"][number]): ChimneyKind | undefined => {
+    const refused = cuts.refused;
+    const stack = flue(w, lv, cuts);
+    if (cuts.refused > refused) return;
+    return stack ? "free" : "none";
+  };
+  const open = openAir(lv, chimney, cuts);
   const row = (field: string, value: Assumption["value"], rule: string): void => {
     ledger.push({ kind: "roof", id: `L${lv.level}`, field, value, provenance: "derived", rule });
   };
@@ -487,6 +493,7 @@ function outlineUnderRoof(lv: Level, ledger: Assumption[]): Pick<FlatRoofPlan, "
       {
         ...(open.area > 0 ? { area_mm2: mm2(open.area) } : {}),
         ...(open.out.size ? { walls: [...open.out].map((w) => w.id) } : {}),
+        ...(open.part.size ? { walls_in_part: [...open.part].map((w) => w.id) } : {}),
       },
       "roof-open-to-sky",
     );

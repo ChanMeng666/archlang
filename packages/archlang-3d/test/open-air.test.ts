@@ -33,7 +33,11 @@ const plan = (...body: string[]) => `plan "T" {\n units mm\n height 2800\n ${bod
 const HOUSE = 8300 * 5300;
 
 describe("the assumed flat roof is open over a garden (RM9.547)", () => {
-  it.each(orientations)("covers the house and nothing of a walled garden, %s", (_, turn) => {
+  it.each([
+    ...orientations,
+    ["turned the other way", (x: number, y: number) => [y, -x]],
+    ["upside down", (x: number, y: number) => [x, -y]],
+  ] as const)("covers the house and nothing of a walled garden, %s", (_, turn) => {
     const source = plan(living, shell(), garden(), lawn).replace(
       /\((-?\d+),(-?\d+)\)/g,
       (_, x, y) => `(${turn(Number(x), Number(y)).join(",")})`,
@@ -157,6 +161,45 @@ describe("the assumed flat roof is open over a garden (RM9.547)", () => {
     expect(said).toEqual([]);
   });
 
+  it("covers a detached house in a closed garden, and nothing round it", () => {
+    const ring = "{ (-4000,-4000) (12000,-4000) (12000,9000) (-4000,9000) close }";
+    for (const wall of ["exterior thickness 200 height 1800", "garden thickness 200"]) {
+      const { area, hit } = roofOf(plan(living, shell(), `wall id=garden ${wall} ${ring}`));
+      expect(area, wall).toBe(HOUSE);
+      expect(hit(-2000, 0), wall).toBeUndefined();
+    }
+  });
+
+  it("opens a yard behind a curved wall", () => {
+    const bow = "wall id=garden exterior thickness 200 height 1800 { (0,5000) arc (8000,5000) radius 4000 ccw }";
+    const bows = [bow, bow.replace(" ccw", " cw")].map((w) => roofOf(plan(living, shell(), w)));
+    // One of the two bulges away from the house, the other lies over its room.
+    const out = bows.find((b) => b.said.some((a) => (a.value as { area_mm2?: number }).area_mm2));
+    expect(Math.abs((out?.area ?? 0) - HOUSE)).toBeLessThan(1000);
+    expect(out?.hit(4000, 7000)).toBeUndefined();
+  });
+
+  it.each([
+    ["thinner than the house's", 200, 5250],
+    ["as thick as the house's", 300, 5300],
+    ["thicker than the house's", 500, 5400],
+  ])("leaves a low wall against the house bare, %s", (_, t, y) => {
+    const low = `wall id=low exterior thickness ${t} height 500 { (0,${y}) (12000,${y}) }`;
+    const { area, hit, said } = roofOf(plan(living, shell(), low));
+    expect(area).toBe(HOUSE);
+    expect(hit(4000, y)).toBeUndefined();
+    expect(said).toMatchObject([{ value: { walls: ["low"] } }]);
+  });
+
+  it("names a wall that stands in the open along a part of it", () => {
+    const wing = "wall id=long exterior thickness 300 { (0,0) (8000,0) (8000,9000) }";
+    const rest = "wall id=rest exterior thickness 300 { (8000,5000) (0,5000) (0,0) }";
+    const low = "wall id=g exterior thickness 200 height 1800 { (8000,9000) (0,9000) (0,5000) }";
+    const { area, said } = roofOf(plan(living, wing, rest, low));
+    expect(area).toBe(HOUSE);
+    expect(said).toMatchObject([{ value: { walls: ["g"], walls_in_part: ["long"] } }]);
+  });
+
   it("opens a terrace behind its parapet on the top storey", () => {
     const { hit } = roofOf(`plan "T" {
       units mm
@@ -191,6 +234,55 @@ describe("the drawings of a plan with a garden (RM9.547)", () => {
 });
 
 describe("the assumed flat roof stays as it was (RM9.547)", () => {
+  it.each([
+    ["a plot's lawn", "outdoor lawn id=plot at (-1000,-1000) size 10000x7000"],
+    ["a larger plot's lawn", "outdoor lawn id=plot at (-9000,-9000) size 30000x30000"],
+  ])("over a house with no room on %s", (_, ground) => {
+    const { area, said } = roofOf(plan(shell(), ground));
+    expect(area).toBe(HOUSE);
+    expect(said).toEqual([]);
+  });
+
+  it("over a top storey of a stair alone on a deck", () => {
+    const { hit, said } = roofOf(`plan "T" {
+      units mm
+      level 1 "Ground" height 2800 {
+        wall id=g exterior thickness 300 { (0,0) (10000,0) (10000,8000) (0,8000) close }
+        room id=low at (0,0) size 10000x8000 label "Living" uses living
+      }
+      level 2 "Roof" height 2600 {
+        wall id=s exterior thickness 200 { (1000,1000) (5000,1000) (5000,4000) (1000,4000) close }
+        outdoor deck id=t at (0,0) size 10000x8000
+      }
+    }`);
+    expect(hit(3000, 2500)).toBeGreaterThan(5000);
+    expect(said).toEqual([]);
+  });
+
+  it("over a garage with no room that a driveway runs into", () => {
+    const { area, said } = roofOf(
+      plan(
+        `room id=liv at (0,0) size 8000x6000 label "Living" uses living`,
+        "wall id=house exterior thickness 300 { (0,0) (12000,0) (12000,6000) (0,6000) close }",
+        "wall id=p partition thickness 100 { (8000,0) (8000,6000) }",
+        "outdoor driveway id=d at (8500,150) size 3000x13000",
+      ),
+    );
+    expect(area).toBe(12300 * 6300);
+    expect(said).toEqual([]);
+  });
+
+  it("over a low outer wall behind a taller lining", () => {
+    const inner = `room id=liv at (400,400) size 7200x4200 label "Living" uses living`;
+    const lining = "wall id=lin partition thickness 250 { (275,275) (7725,275) (7725,4725) (275,4725) close }";
+    expect(roofOf(plan(inner, shell("height 2500"), lining)).area).toBe(HOUSE);
+  });
+
+  it("and says nothing of holes where the storey draws walls alone", () => {
+    expect(toldOf(plan(shell()))).toEqual([]);
+    expect(toldOf(plan(shell(), "outdoor lawn id=l at (9000,0) size 3000x3000"))).toHaveLength(1);
+  });
+
   /** What the ledger tells of an area with no room that the roof covers. */
   const toldOf = (source: string) =>
     buildMesh(sceneOf(source)).assumptions.flatMap((a) => (a.rule === "roof-over-no-room" ? [a.value] : []));
