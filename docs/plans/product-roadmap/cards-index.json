@@ -507,7 +507,7 @@
     {"id":"RM9.566","title":"第二波里顺带发现的小事","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-566"},
     {"id":"RM9.567","title":"楼梯上来到哪间房算错，整层就被说成走不到","status":"todo","depends":"依赖 RM9.532、RM9.533","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-567"},
     {"id":"RM9.568","title":"楼梯事实的五处小错","status":"todo","depends":"依赖 RM9.533","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-568"},
-    {"id":"RM9.569","title":"采光的几处读法不一致","status":"todo","depends":"依赖 RM9.528","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-569"},
+    {"id":"RM9.569","title":"采光的两处读法不一致","status":"todo","depends":"依赖 RM9.528","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-569"},
     {"id":"RM9.570","title":"3D 在大图上的两处平方级工作","status":"todo","depends":"依赖 RM9.523","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-570"},
     {"id":"RM9.571","title":"待拆的墙还影响图纸大小和开口","status":"todo","depends":"依赖 RM9.544","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-571"},
     {"id":"RM9.572","title":"楼梯净高、入口和灶台提示的余项","status":"todo","depends":"依赖 RM9.532、RM9.533","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-572"},

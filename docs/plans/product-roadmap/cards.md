@@ -5438,7 +5438,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 ### RM9.528 · 五条检查对单间公寓、玻璃门、天窗和阁楼误报 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
 
-(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。(4) 斜屋面窗 `roof_window` 不算采光，提示还说图上画不了天窗：中心落在房间上、又不是 `demolish` 的算一扇窗，提示去掉“天窗”。(5) `W_ROOM_NOT_EQUATOR_FACING`（`src/lint/rules/site.ts`）同样漏读玻璃门。
+(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。(4) 斜屋面窗 `roof_window` 不算采光，提示还说图上画不了天窗：中心落在房间上、又不是 `demolish` 的算一扇窗，归屋面下最高的那一层；提示保留“天窗”，因为平屋顶上的仍画不了，坡屋面用 `roof_window` 写进参考文档。(5) `W_ROOM_NOT_EQUATOR_FACING`（`src/lint/rules/site.ts`）同样漏读玻璃门。
 
 **验收。** 每条先有改前误报的例子，也各有一个仍须报告的反例；语料报告的变化逐条列出。
 
@@ -5869,13 +5869,12 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-569"></a>
 
-### RM9.569 · 采光的几处读法不一致 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.528
+### RM9.569 · 采光的两处读法不一致 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.528
 
 RM9.528 之后，检查把通往室外的玻璃推拉门和房间上方的屋顶窗算作采光，别处还没有：
 
 - `E_INTENT_NO_WINDOW` 与 taste 的采光评分仍只看普通窗。
 - `status demolish` 的窗和玻璃门仍算采光。
-- 屋顶窗写在下层、阁楼在上层时，阁楼得不到采光。
 
 **要做。** 这几处都读 `src/analyze/daylight.ts` 同一个答案。taste 若有锁定的分数，先列旧新值，不自己改。
 
