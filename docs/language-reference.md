@@ -5646,7 +5646,103 @@ What a converter has to know, in the order it comes up:
   the `.arch` clause. `x`/`y` stay its end, so ignoring `arc` leaves the chord. The script shows how to
   find the centre and flatten it.
 - **Derived walls.** Under `walls from rooms` the document holds the statement, `walls_from_rooms`,
-  and not the walls. Read them from `describe --json`'s `derived_walls`.
+  and not the walls. `describe --json`'s `derived_walls` lists them by name, with the two rooms of
+  each partition, but gives no coordinates: work those out from the rooms, as
+  [below](#find-the-walls-openings-and-corners).
+
+#### Find the walls, openings and corners
+
+A 3D or CAD reader wants more than the document lists: every wall's line, the wall each opening is
+in, and how walls meet. For straight walls, all of it follows from two files:
+
+```sh
+archlang compile plan.arch -f json -o plan.json
+archlang describe plan.arch --facts depends --json > facts.json
+```
+
+On a plan with `level` blocks the first command writes one file per storey (`plan.L0.json`, …). In
+the second, read each storey from `levels[]`: the keys at the top are the lowest storey's.
+
+**Metres, Z up.** The plan is in millimetres with `y` down the page. For metres with Z up, and the
+plan the same way round seen from above:
+
+```text
+X = x / 1000    Y = -y / 1000    Z = (elevation + height above this storey's floor) / 1000
+```
+
+`elevation` is in the storey's `heights` block, which is there only when the plan
+[writes a height](#the-gate-heights-are-reported-only-when-you-write-one). Without it, any height
+you use is your own assumption, not the plan's. Changing the sign of `y` turns a clockwise outline
+into a counter-clockwise one, so reverse its points if your tool cares. Work out hinges and swings
+on the plan first, then convert.
+
+**The wall an opening is in.** `openings[].wall` is a wall *category* (`partition`), not an id, and
+an opening placed by its rooms has no `wall` at all. Look the opening's `id` up in
+[`depends.elements[]`](analysis.md#dependencies--what-each-element-derives-from) in the second file
+and read `hostWallId`. It is the `id` of a wall in
+`walls[]`, or the name of a derived wall. The hole runs half the `width` each way from the
+opening's `x`, `y` along that wall. An `open between` clause is not in `openings`: it is in
+`walls_from_rooms.open`.
+
+A wall with `status: "demolish"` is listed too, though it is coming down. Leave it out of a model of
+the finished building; no opening is in one.
+
+**The derived walls.** Cut every room's `floor_polygon` edges wherever another room's corner lies on
+them; the pieces are the wall centrelines. Leave out the rooms in `walls_from_rooms.except`.
+
+- A piece only one room has is the `exterior` wall, `walls_from_rooms.exterior` thick. The exception
+  is a hole a `void` fills, which gets no wall. The document leaves voids out: they are
+  `describe --json`'s `voids`.
+- A piece two rooms share is their partition, named after both (`living|bed`). It is
+  `walls_from_rooms.partition` thick unless `walls_from_rooms.between` gives that pair its own
+  thickness. Pieces that touch, in one straight line and with
+  the same name, are one wall.
+- A wall written by hand on the same line replaces that stretch. `derived_walls[].dropped` gives the
+  two ends of the stretch and the id of the wall that took it.
+- A name can end in `#2` or `~2` when one pair, or the ring, has several walls. Do not work out the
+  number yourself: take the walls with that name before the ending, and pick the one the opening's
+  `x`, `y` lies on.
+- When a placed component derives the walls, its statement is in `components[]`, in the
+  component's own frame. Work the walls out there, then apply that instance's `mirror`, its
+  `rotate` (clockwise on the page) and its `at`, in that order. The rows in `openings` are already
+  moved, and their `hinge` and `swing` fit the moved walls. The instance name goes in front of the
+  whole wall name, once: `west.living|bed`.
+
+**Which way a wall runs.** `hinge` and `swing` are read facing along the wall. `hinge: "left"` is the
+jamb nearer the wall's start and `right` the one nearer its end. `swing: "in"` opens a hinged door to
+your right as you see the page, `out` to your left. A wall in `walls[]` runs in the order of its `points`, and a
+closed one then returns to its first point. A derived wall runs like this:
+
+- the outer ring clockwise on the page, from its corner with the smallest `y`, then the smallest `x`;
+- the ring round a courtyard counter-clockwise, from the same kind of corner;
+- a partition from its end with the smaller `y`, then the smaller `x`.
+
+For example, in [Two rooms](#walls-from-rooms) the second door is at (4000, 1500), 800 wide,
+`hinge left swing in`. Its `hostWallId` is `living|bed`, which runs from (4000, 0) to (4000, 3000).
+So the hole is from `y` 1100 to 1900, the hinge is at (4000, 1100), and the open leaf reaches
+(3200, 1100), in the living room. In metres the hinge is at X 4, Y -1.1.
+
+**How walls meet.** The output has no field for this, so name it from the centrelines: at each wall
+end or corner, count the directions in which wall leaves that point. A wall that stops inside
+another wall's thickness counts as reaching its centreline.
+
+| Directions | The walls make |
+|---|---|
+| one | a free end |
+| two, not in one line | a corner |
+| two, in one line | an end-to-end joint, or no joint if it is one wall |
+| three, two of them in one line | a T |
+| four | a crossing |
+
+Anything else comes only from walls at an angle.
+
+How ArchLang draws each is under [Wall](#wall) ("joined by one pass"), and which wall owns a T is
+under [Output formats](#output-formats).
+
+**Ids to keep.** Only an id the plan writes (`id=`) is safe to store. An automatic one is a count, so
+adding a door can make the old `door_2` into `door_3` and give `door_2` to the new door. A derived
+wall's name is made of its rooms' ids, so it is only as steady as they are, and a `#2` or `~2` can
+change with the plan. `compile -f json` lists the automatic ids in `dropped`, as `auto id`.
 
 The example writes **GeoJSON** ([RFC 7946](https://www.rfc-editor.org/rfc/rfc7946)) because it is a
 real format with a short specification and wide support in GIS and web-map tools, and it is itself
