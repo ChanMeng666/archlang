@@ -1,8 +1,9 @@
 /**
- * A bare host page's script for `e2e/host-hooks.e2e.ts` (card RM9.14): `mountReplay` on a canvas
- * through the options a host has, its handle on `window`. The page also keeps hold of the WebGL
- * context the mount makes, which no host is given, only so the test can take it away
- * (`WEBGL_lose_context`) as a browser does. Bundled with three.js by `bundleViewer`.
+ * A bare host page's script for `e2e/host-hooks.e2e.ts` (card RM9.14) and
+ * `e2e/opening-visible.e2e.ts` (card RM9.225): `mountReplay` on a canvas through the options a host
+ * has, its handle on `window`. The page also keeps hold of the WebGL context the mount makes, which
+ * no host is given, only so the test can take it away (`WEBGL_lose_context`) as a browser does, or
+ * refuse to make one (`__noWebgl`). Bundled with three.js by `bundleViewer`.
  */
 import { mountReplay, type ReplayHandle, type ReplayPayload } from "../../src/replay/mount.js";
 import type { PresentationOptions } from "../../src/replay/presentation.js";
@@ -23,6 +24,12 @@ declare global {
     __restoredHash?: Promise<string>;
     __lose: () => void;
     __giveBack: () => void;
+    /** Set: the page has no WebGL, as a browser with it turned off or a blocked GPU has none. */
+    __noWebgl?: boolean;
+    /** Keep the canvas's pixels under `name`. */
+    __keep: (name: string) => void;
+    /** The canvas against the pixels kept under `name`: how many differ, and the widest channel gap. */
+    __differ: (name: string) => { pixels: number; maxDelta: number };
   }
 }
 
@@ -30,11 +37,35 @@ declare global {
 let ext: LoseContext | null = null;
 const getContext = HTMLCanvasElement.prototype.getContext;
 HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+  if (window.__noWebgl && String(args[0]).startsWith("webgl")) return null;
   const made = (getContext as (...a: unknown[]) => unknown).apply(this, args);
   if (String(args[0]).startsWith("webgl") && made)
     ext = (made as WebGLRenderingContext).getExtension("WEBGL_lose_context") as LoseContext | null;
   return made;
 } as typeof getContext;
+
+const pixels = (): Uint8ClampedArray => {
+  const canvas = document.getElementById("c") as HTMLCanvasElement;
+  return (canvas.getContext("2d") as CanvasRenderingContext2D).getImageData(0, 0, canvas.width, canvas.height).data;
+};
+const kept = new Map<string, Uint8ClampedArray>();
+window.__keep = (name) => {
+  kept.set(name, pixels());
+};
+window.__differ = (name) => {
+  const a = kept.get(name);
+  const b = pixels();
+  if (!a || a.length !== b.length) return { pixels: b.length / 4, maxDelta: 255 };
+  let count = 0;
+  let maxDelta = 0;
+  for (let i = 0; i < a.length; i += 4) {
+    let d = 0;
+    for (let k = 0; k < 4; k++) d = Math.max(d, Math.abs((a[i + k] as number) - (b[i + k] as number)));
+    if (d > 0) count++;
+    if (d > maxDelta) maxDelta = d;
+  }
+  return { pixels: count, maxDelta };
+};
 
 window.__heard = [];
 window.__lose = () => ext?.loseContext();

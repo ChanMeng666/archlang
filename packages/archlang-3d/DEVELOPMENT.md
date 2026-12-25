@@ -314,6 +314,13 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
   warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+- A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
+  `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
+  draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`
+  for a camera the host names, and the 2D canvas's own `toDataURL`. The WebGL context and `renderStill`
+  (`video.ts`, the asset scripts' own) are not exported. A door or a window that "does not show" is
+  looked for layer by layer (card RM9.225; the README's steps, `test/opening-layers.ts`,
+  `e2e/opening-visible.e2e.ts`: what a part adds to the frame at a fixed camera).
 - `src/browser.ts` (`./browser`): `replayPayload` + `mountReplay` + `PREVIEW_LABEL` and
   `PREVIEW_LIMITS` (the PS-D12 line and the limits line, `payload.ts`) for a page
   that shows the replay (the playground's 3D preview tab, card A5); it bundles three.js, so it is

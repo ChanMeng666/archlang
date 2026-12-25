@@ -347,6 +347,37 @@ any time. If the browser never gives the context back (`onContextRestored` is no
 `handle.dispose()`, mount again and restore the kept view. `mountReplay` throws where the browser has
 no WebGL; nothing about the plan, the mesh or the GLB depends on it.
 
+### When a door or a window does not show
+
+Work down the layers and stop at the one that lacks the piece. Having a mesh is not the same as being
+in view, so the last step is a camera, not a file.
+
+1. **The plan.** `archlang describe plan.arch --json` lists the opening on its storey. Ids are counted
+   per storey: `window_1` names one window on each.
+2. **The scene and the mesh.** `adaptPlan(source)` has it in `scene.levels[n].openings`, and
+   `buildMesh(scene).nodes` has its parts under keys such as `L1/window:window_1:frame`,
+   `L1/window:window_1:glass`, `L1/door:d_front` (the leaf), `L1/door:d_front:lining`.
+   `npx archlang3d build plan.arch --json` gives the door and window counts per storey.
+3. **The GLB.** `readGlbNodes(bytes)` from `./node` lists the same keys, and `npx archlang3d check
+   plan.glb` holds the file to them. Glass is written translucent (`alphaMode: BLEND`, alpha 0.4), not
+   clear: a viewer that ignores blending draws it as a pale solid pane.
+4. **The view.** A piece that is in all three and not in the picture is hidden by something or not
+   drawn:
+   - the storey above covers it from the Iso and Top views: `view.showStoreys(n)`, or the storey
+     buttons;
+   - its wall faces away: the views from north, east, south and west each face one side;
+   - the roof, once shown, covers the top storey;
+   - while the replay plays, a storey's pieces lie flat until its walls go up: look at the end frame
+     (`seek(1)`, or Reset);
+   - `handle.contextLost` is true: the browser took the WebGL context and the canvas shows an old
+     frame (see "In a page");
+   - `mountReplay` threw: the browser has no WebGL, and no plan would draw.
+
+If it still does not show, an issue needs the plan, the storey and id of the piece, `view.state()` (the
+camera and storeys), the browser and its version, the operating system and the WebGL renderer the
+browser reports (`chrome://gpu`, or `about:support` in Firefox), and whether the GLB of the same plan
+shows the piece in another viewer.
+
 | Entry | For | Holds |
 |---|---|---|
 | `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |
