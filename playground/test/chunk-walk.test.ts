@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import { chunkWalk } from "../scripts/chunk-walk.mjs";
@@ -118,5 +119,18 @@ describe("chunkWalk (the startup-chunks gate's walk and `npm run size:embed`)", 
     });
     expect(() => w.embedPath()).toThrow(/assets\/embed-a1\.js imports "\.\/gone\.js", which is no built file/);
     expect(() => w.pageRoots("index.html")).toThrow(/index\.html loads no module script/);
+  });
+});
+
+describe("the startup-chunks baseline", () => {
+  it("lets the compiler path grow to less than its budget, so the growth gate can trip first (card RM0.7b)", () => {
+    const b = JSON.parse(readFileSync(new URL("../e2e/startup-chunks.baseline.json", import.meta.url), "utf8")) as {
+      compilerPathBudget: number;
+      growthBudget: number;
+      gzip: Record<string, number>;
+      compilerGzip: Record<string, number>;
+    };
+    const base = [...Object.values(b.gzip), ...Object.values(b.compilerGzip)].reduce((x, y) => x + y, 0);
+    expect(base + b.growthBudget).toBeLessThan(b.compilerPathBudget);
   });
 });
