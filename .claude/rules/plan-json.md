@@ -39,4 +39,5 @@ paths:
   `E_DIAGNOSTIC_LIMIT`. A position probe parses through `parseUnmemoised` so a payload never evicts a
   real source from the parse memo.
 - Scripting (`let`, `for`, `if`, `component`) and `import` are not carried by design, except a placed
-  component that derives its walls (`components`/`instances`).
+  component and its `place`s (`components`/`instances`; `src/plan-json/place-order.ts` restates where
+  each stood, law in `test/plan-json-place.test.ts`).

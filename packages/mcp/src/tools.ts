@@ -702,7 +702,7 @@ function resolveSource(input: {
       source,
       notes: toJson(
         source,
-        diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY"),
+        diagnostics.filter((d) => d.code?.startsWith("W_JSON_")),
       ),
     };
   }

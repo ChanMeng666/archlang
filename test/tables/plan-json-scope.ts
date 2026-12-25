@@ -74,9 +74,9 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "strip", status: "by-result", note: "the rooms it expands to" },
   {
     form: "component + place",
-    status: "dropped",
-    dropped: ["place"],
-    note: "exported flattened under dotted ids; carried as `components`/`instances` only where a placed component derives its walls (PS3.9); RM3.1 second half",
+    status: "partial",
+    dropped: ["place", "place order", "component arguments"],
+    note: "`components`/`instances` (RM3.1): each component as the body its instances resolved to, each `place` printed where its rows stand; reported are a nested `place` or an imported component (exported flattened), an order no position restates, and the parameters of a component placed with different arguments",
   },
   {
     form: "import",

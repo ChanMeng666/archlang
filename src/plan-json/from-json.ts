@@ -258,7 +258,8 @@ const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * Returns the instance names a flattened row's `instance` may name (empty when there are none).
  */
 function validateInstances(json: Record<string, unknown>, val: Validator): ReadonlySet<string> {
-  const declared = new Set<string>();
+  /** Each declared component, with how many `variants` it holds. */
+  const declared = new Map<string, number>();
   const names = new Set<string>();
   const { components, instances } = json;
   if ((components === undefined) !== (instances === undefined))
@@ -273,18 +274,26 @@ function validateInstances(json: Record<string, unknown>, val: Validator): Reado
       }
       if (!(isStr(c.name) && IDENT.test(c.name))) val.err(`${at}/name`, "expected a component name");
       else if (declared.has(c.name)) val.err(`${at}/name`, `component "${c.name}" is declared twice`);
-      else declared.add(c.name);
-      if (!isObj(c.body)) {
-        val.err(`${at}/body`, "expected an object");
-        return;
-      }
-      // The four arrays the schema requires of a body (a root row array may be absent; a
-      // body's may not, so the two agree).
-      for (const k of ["rooms", "walls", "openings", "furniture"])
-        if (c.body[k] === undefined) val.err(`${at}/body/${k}`, "expected an array");
-      validateRows(c.body, `${at}/body`, null, val);
-      if (c.body.walls_from_rooms !== undefined)
-        validateWallsFromRooms(c.body.walls_from_rooms, `${at}/body/walls_from_rooms`, val);
+      else declared.set(c.name, Array.isArray(c.variants) ? c.variants.length : 0);
+      const body = (b: unknown, path: string): void => {
+        if (!isObj(b)) {
+          val.err(path, "expected an object");
+          return;
+        }
+        // The four arrays the schema requires of a body (a root row array may be absent; a
+        // body's may not, so the two agree).
+        for (const k of ["rooms", "walls", "openings", "furniture"])
+          if (b[k] === undefined) val.err(`${path}/${k}`, "expected an array");
+        validateRows(b, path, null, val);
+        if (b.walls_from_rooms !== undefined)
+          validateWallsFromRooms(b.walls_from_rooms, `${path}/walls_from_rooms`, val);
+      };
+      body(c.body, `${at}/body`);
+      if (c.variants !== undefined && !Array.isArray(c.variants)) val.err(`${at}/variants`, "expected an array");
+      if (Array.isArray(c.variants))
+        c.variants.forEach((b, n) => {
+          body(b, `${at}/variants/${n}`);
+        });
     });
   if (instances !== undefined && !Array.isArray(instances)) val.err("/instances", "expected an array");
   if (Array.isArray(instances))
@@ -300,6 +309,15 @@ function validateInstances(json: Record<string, unknown>, val: Validator): Reado
       else names.add(p.name);
       if (!(isStr(p.component) && declared.has(p.component)))
         val.err(`${at}/component`, "expected the name of a component in `components`");
+      else if (
+        p.variant !== undefined &&
+        !(
+          Number.isInteger(p.variant) &&
+          (p.variant as number) >= 1 &&
+          (p.variant as number) <= declared.get(p.component)!
+        )
+      )
+        val.err(`${at}/variant`, "expected the number of one of the component's `variants`, counted from 1");
       reqPoint(p.at, `${at}/at`, val);
       if (p.rotate !== undefined && !(p.rotate === 0 || p.rotate === 90 || p.rotate === 180 || p.rotate === 270))
         val.err(`${at}/rotate`, "expected 0, 90, 180 or 270");

@@ -623,7 +623,7 @@ export function sourceFromJson(
   }
   const { source, diagnostics } = planFromJson(parsed);
   if (source === undefined || hasErrors(diagnostics)) return { error: diagnostics, generated: source };
-  return { source, notes: diagnostics.filter((d) => d.code === "W_JSON_UNKNOWN_KEY") };
+  return { source, notes: diagnostics.filter((d) => d.code?.startsWith("W_JSON_")) };
 }
 
 export function defaultOut(input: string, format: Format): string {

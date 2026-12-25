@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **133 warnings**
+**191 errors** · **135 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -259,6 +259,8 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
 | [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
+| [`W_JSON_RENAMED_ID`](#w_json_renamed_id) | warning | Plan JSON declares one id on more than one row; each row but one was renamed. |
+| [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
@@ -1572,9 +1574,9 @@ door on wall_hall_store width 800   # connect the isolated room
 
 *error* — Plan JSON cannot carry a `place`d component that derives its walls in this plan.
 
-**Cause.** Plan JSON carries `walls from rooms` as the statement, never the walls it derives (ADR 0028 §3). A placed component's statement goes in the payload's `components` record, one resolved body per component with one level of `instances`. Three plans do not fit that record, and `planToJson` (`compile -f json`) refuses them, naming the instance, rather than drop the walls: (a) the plan nests a `place`; (b) two instances of one component resolve to different bodies (different arguments); (c) the component comes in through an `import`.
+**Cause.** Plan JSON carries `walls from rooms` as the statement, never the walls it derives (ADR 0028 §3). A placed component's statement goes in the payload's `components` record, the body each instance resolved to, with one level of `instances`. Two plans do not fit that record, and `planToJson` (`compile -f json`) refuses them, naming the instance, rather than drop the walls: (a) the plan nests a `place`; (b) the component comes in through an `import`. A plan of either shape whose components derive no walls is exported flattened instead, and `dropped` reports its `place`s.
 
-**Fix.** Keep the plan in `.arch` source; or flatten the nesting, give each differing instance its own component, or copy the imported component into the file; or write that component's walls by hand.
+**Fix.** Keep the plan in `.arch` source; or flatten the nesting, or copy the imported component into the file; or write that component's walls by hand.
 
 ```arch static
 component inner() { room id=a at (0,0) size 4000x3000
@@ -4992,6 +4994,42 @@ import "wing.arch" as wing   # warning when wing.arch writes section A
 ```arch static
 import "wing.arch" as wing
 section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
+## W_JSON_RENAMED_ID
+
+*warning* — Plan JSON declares one id on more than one row; each row but one was renamed.
+
+**Cause.** A plan declares an id once, whatever kind of element holds it, so a document passed to `planFromJson` (`compile --from-json`, the MCP `compile` tool's `plan_json`) whose rows repeat an id would be written as source that does not compile (`E_DUP_ID`). A recogniser that names rooms by their type does this: two bedrooms both come out as `MasterRoom`. The first room that declares the id keeps it, because a room is what a reference names (a door's `relation`, a fixture's `room`); where no room declares it, the first row does, in the order the source is written (walls, rooms, `outdoor`, openings, furniture, columns, fences). Each other row takes the first free name of `<id>_2`, `<id>_3`, …, and one warning lists every rename with its JSON path. The root and each component body are separate frames. A reference to the id still means the row that keeps it. Raised by `planFromJson()`, never by `compile()`.
+
+**Fix.** Give each row its own `id` in the document, and point each reference at the row it means. Or accept the names in the warning.
+
+```arch static
+{ "rooms": [ { "id": "MasterRoom", "x": 0, "y": 0, "width": 4000, "height": 3000 }, { "id": "MasterRoom", "x": 4000, "y": 0, "width": 4000, "height": 3000 } ] }   # warning: /rooms/1/id "MasterRoom" is now "MasterRoom_2"
+```
+
+**Fixed.**
+
+```arch static
+{ "rooms": [ { "id": "MasterRoom", "x": 0, "y": 0, "width": 4000, "height": 3000 }, { "id": "SecondRoom", "x": 4000, "y": 0, "width": 4000, "height": 3000 } ] }
+```
+
+## W_JSON_SWING_CONFLICT
+
+*warning* — Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn.
+
+**Cause.** `planToJson` writes a door's `swing` (`in` or `out`, the side it resolved to) and, where the source said `swing inward|outward`, that word as `swing_building`. On the way back `swing_building` is the one read, because it is what the author wrote, and `swing` beside it is not read at all. So a document whose `swing` was edited while `swing_building` stayed draws the door the old way. The warning names each such door by its JSON path, with both values and the side `swing_building` resolves to on that door's wall. Raised by `planFromJson()`, never by `compile()`.
+
+**Fix.** To set the side by hand, delete `swing_building` and keep `swing`. To keep the building-relative word, delete `swing` or set it to the side the warning names.
+
+```arch static
+{ "walls": [ { "id": "w", "category": "exterior", "thickness": 200, "closed": true, "points": [ { "x": 0, "y": 0 }, { "x": 4000, "y": 0 }, { "x": 4000, "y": 3000 }, { "x": 0, "y": 3000 } ] } ], "rooms": [ { "id": "r", "x": 0, "y": 0, "width": 4000, "height": 3000 } ], "openings": [ { "kind": "door", "x": 2000, "y": 0, "width": 900, "wall": "exterior", "swing": "out", "swing_building": "inward" } ] }   # warning: /openings/0 is `in` on its wall
+```
+
+**Fixed.**
+
+```arch static
+{ "walls": [ { "id": "w", "category": "exterior", "thickness": 200, "closed": true, "points": [ { "x": 0, "y": 0 }, { "x": 4000, "y": 0 }, { "x": 4000, "y": 3000 }, { "x": 0, "y": 3000 } ] } ], "rooms": [ { "id": "r", "x": 0, "y": 0, "width": 4000, "height": 3000 } ], "openings": [ { "kind": "door", "x": 2000, "y": 0, "width": 900, "wall": "exterior", "swing_building": "inward" } ] }
 ```
 
 ## W_JSON_UNKNOWN_KEY

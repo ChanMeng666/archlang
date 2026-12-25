@@ -682,30 +682,44 @@ fixture, and an `instance` marker in `freedom`. Read it as: the instance's
 placement is the one authored-absolute degree of freedom, and everything inside
 derives from it — so nudging a wing is one edit, not N.
 
-**Plan JSON.** A placed plan is exported *flattened*: every instance row sits in
-`rooms`/`walls`/`openings`/`furniture` under its dotted id, in plan coordinates, and such a
-payload does not round-trip (the dotted ids are a pathed `E_JSON_SCHEMA` on the way back). The one
-exception is a storey where a placed component derives its walls with `walls from rooms`:
-only there does the payload gain `components` (each component's body, in its own frame and
-names, with the statement as written) and `instances` (`name`, `component`, `at`, `rotate`,
-`mirror`), and every flattened instance row gains `instance: "<name>"`. Every other
-payload is unchanged. The way back prints the root statements, then a
-`component <name>() { … }` per body, then a `place` per instance:
+**Plan JSON.** A placed plan is exported twice over. Every instance row sits in
+`rooms`/`walls`/`openings`/`furniture` under its dotted id, in plan coordinates, marked
+`instance: "<name>"`: that is the plan as drawn, for a reader. And the payload carries what
+the `place`s said: `components` (each component's body, in its own frame and names, with a
+`walls from rooms` statement as written) and `instances` (`name`, `component`, `at`, `rotate`,
+`mirror`, in source order). The way back prints a `component <name>() { … }` per body, before
+the root statements, and a `place` per instance:
 
 - A marked row is **regenerated from its component; an edit to it is ignored**. Edit the
   component's `body` or the `instances` entry instead. A marked row's `id` must start with
   `<name>.` (a dimension has no id), so a root row marked by mistake is refused
   (`E_JSON_SCHEMA`) rather than dropped.
 - A component that takes parameters comes back **parameterless**: its body is the
-  resolved instance, arguments already applied.
-- The round trip compiles to the same SVG and `describe()`, and to the same `lint()` once
-  each finding's `span`, `fixes` and `relatedSpans` are stripped (the printed source is
-  different text), for a plan whose `place`s **follow** its root statements. A plan that
-  places first comes back in that grouped order, which draws within a layer in another
-  order.
-- Refused ([`E_JSON_DERIVED_IN_INSTANCE`](error-codes.md#e_json_derived_in_instance)): a
-  nested `place`, two instances of one component that resolve to different bodies, and a
-  component that comes in through an `import`.
+  resolved instance, arguments already applied. Instances whose arguments resolve to
+  different bodies are carried as one component with `variants` (`body` is the first,
+  `variants[n-1]` the body an instance names with `variant: n`); it comes back as one component
+  that takes the variant's number. The drawing and `describe()` are the same, and `dropped`
+  reports `component arguments`, because a `lint` rule that compares two statements now finds two
+  where the source had one.
+- **Where each `place` stood is restated.** A `place` expands where it is written, so its
+  rows draw among the root's. The way back prints each `place` before the first root row that
+  follows one of its rows in the same array. For a root written in the document's order (walls,
+  rooms, openings, furniture, dimensions) every position comes back: the same SVG, the same
+  `describe()` (but `freedom`, which names how the source wrote a position), and the same
+  `lint()` once each finding's `span`, `fixes` and `relatedSpans` are stripped. A position the
+  arrays cannot hold is reported as `place order` in `dropped`: a root that is not grouped round
+  the `place`, or a `place` written between two kinds that share a drawing pass (after the
+  root's rooms and before its `outdoor`; after its furniture and before a column or fence). So
+  is a component's `dim` written after a root `dim`, or after a later component's: `lint` names
+  one of two overlapping dimensions by which stands first in the source. An opening's
+  `relation` comes back with its position as a number, where the body wrote a parameter.
+- A nested `place` and a component that comes in through an `import` are not carried: the plan
+  is exported flattened only, and `dropped` reports `place`. A `place` whose component drew
+  nothing (an empty body, an `if` that was false) has no row to mark and is reported the same way. A flattened document does not
+  round-trip (the dotted ids are a pathed `E_JSON_SCHEMA` on the way back). Where such a
+  component also derives its walls the export is refused
+  ([`E_JSON_DERIVED_IN_INSTANCE`](error-codes.md#e_json_derived_in_instance)) rather than lose
+  those walls.
 
 ### Whole-file instantiation — `import "…" as <name>` (v1.22)
 
@@ -1236,8 +1250,9 @@ name, the rooms of a partition, the spans an authored wall took) and a `freedom.
 count, both only on a storey that derived a wall. Plan JSON carries the statement as
 `walls_from_rooms`, never the walls it derives. A plan whose `place`d component holds the
 statement carries the component too, in `components`/`instances` (see
-[Placing instances](#placing-instances--place-v122), "Plan JSON"); the few plans that record
-cannot hold are refused (`E_JSON_DERIVED_IN_INSTANCE`) rather than lose those walls.
+[Placing instances](#placing-instances--place-v122), "Plan JSON"); the plans that record
+cannot hold (a nested `place`, an imported component) are refused (`E_JSON_DERIVED_IN_INSTANCE`)
+rather than lose those walls.
 A `place`d component derives its own walls in its own frame; a root statement sees only the
 root's rooms.
 
@@ -4525,7 +4540,9 @@ the four kinds stay in the report below.
 | `outdoor order` | an `outdoor` written before a `room`: the document lists the ground after the rooms |
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
 | `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |
-| `place` | a `place`d instance, exported flattened (one carried as `components`/`instances` is not reported) |
+| `place` | a `place`d instance the record cannot hold (a nested `place`, a component from an `import`), exported flattened, and one that drew nothing. One carried as `components`/`instances` is not reported |
+| `place order` | where a carried `place` stood among the root statements, when the arrays cannot hold it: the way back prints it elsewhere, so the same shapes draw in another order. Also a component's `dim` written after a root `dim`, which `lint` reads. `ids` names the instances |
+| `component arguments` | that two instances of one component were the same body with different arguments: the document carries a body each (`variants`), which a `lint` rule comparing statements reads as two |
 | `stair`, `elevator`, `escalator`, `void` | the statement: the document lists the element and the floor it takes, output-only (`verticals`, `voids`), and cannot write it back |
 | `roof`, `section` | the whole element |
 | `zone` | a `zone` block (its contents are exported) |

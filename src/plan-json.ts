@@ -13,7 +13,10 @@
  *    {@link PlanNode}. It works by emitting canonical `.arch` text and running the
  *    real parser, so every parse-time check is reused. **Not supported** (by design):
  *    scripting (`let`/`for`/`if`/`component`) and `import` — author those in `.arch`; the
- *    exception is a placed component that derives its walls (`components`/`instances`, PS3.9).
+ *    exception is a placed component, carried with its `place`s (`components`/`instances`,
+ *    PS3.9, RM3.1). Two things in a document are settled with one warning each: an id two rows
+ *    declare (`W_JSON_RENAMED_ID`) and a door's `swing` beside a `swing_building` that resolves
+ *    the other way (`W_JSON_SWING_CONFLICT`).
  *  - {@link planToJson} — parse + resolve a `.arch` source and project it OUT to the
  *    same shape, enriched with output-only facts (`area`, `floor_polygon`,
  *    `room_count`, `total_area`, `room_types`, `edges`, `input_graph`). Round-trip

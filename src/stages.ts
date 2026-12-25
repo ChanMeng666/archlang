@@ -77,6 +77,9 @@ export const COMPILE_WARNING_STAGES: Readonly<Record<string, AuthoringStage>> = 
   W_IMPORT_DROPPED: "brief",
   // A key of a Plan JSON document nothing reads, raised before there is a plan.
   W_JSON_UNKNOWN_KEY: "brief",
+  // What reading a Plan JSON document settled for it: a repeated id, a `swing` that is not read.
+  W_JSON_RENAMED_ID: "brief",
+  W_JSON_SWING_CONFLICT: "brief",
   W_WHILE_DEPRECATED: "brief",
   W_REASSIGN_DEPRECATED: "brief",
   // The plan's own `axes`, which belong to the brief.

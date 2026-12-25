@@ -1,0 +1,171 @@
+/**
+ * What `planJsonToArch` settles for a document and says: a repeated id and a contradicted door swing (RM3.1).
+ *
+ * - `W_JSON_RENAMED_ID` (backlog U.7): two rows that declare one id. Ids share one namespace in a
+ *   plan, so the source would be refused (`E_DUP_ID`). The first room that declares it keeps the id
+ *   (else the first row); each other one takes the first free `<id>_2`, `<id>_3`, …, and one warning lists the renames.
+ * - `W_JSON_SWING_CONFLICT` (PS0.20): a door that carries both `swing` and `swing_building`, where
+ *   the side the building-relative word resolves to on its wall is not the `swing` written beside
+ *   it. `swing_building` is the one read; the warning says which side is drawn.
+ *
+ * Invariant: neither changes the document it is given (renamed rows are copies). The rename is
+ * linear in the rows. The swing check resolves the emitted source once, and only for a document in
+ * which some door carries both keys; that resolution is bounded by the step budget like any other,
+ * and its own diagnostics are dropped (compiling the source raises them).
+ */
+
+import { resolvePlan } from "../analyze.js";
+import type { Diagnostic } from "../diagnostics.js";
+import { instanceBodiesOf } from "../ir/side-tables.js";
+import type { ResolvedElement } from "../ir.js";
+import { ROW_ORDER } from "./place-order.js";
+import type { InstanceMark, PlanBodyJson, PlanJson } from "./types.js";
+
+type IdRow = InstanceMark & { id?: string };
+/** The rows that declare an id, in the order the source reads them; a dimension has none. */
+const ID_ROWS = ROW_ORDER.filter((k) => k !== "dims");
+/** How many renames, or doors, one warning spells out before it counts the rest. */
+const LISTED = 12;
+
+const rest = (n: number): string => (n > LISTED ? `, and ${n - LISTED} more` : "");
+
+/** One frame (the root, or a component body) with every id declared once; `renames` grows. */
+function uniqueIds<T extends PlanBodyJson>(frame: T, base: string, renames: string[]): T {
+  const taken = new Set<string>();
+  const declared = (id: unknown): id is string => typeof id === "string" && id !== "";
+  const each = (visit: (row: IdRow, path: string, put: (row: IdRow) => void) => void): void => {
+    for (const key of ID_ROWS) {
+      const rows = (frame[key] ?? []) as IdRow[];
+      rows.forEach((row, i) => {
+        if (row.instance === undefined) visit(row, `${base}/${key}/${i}`, (r) => (out(key)[i] = r));
+      });
+      // `walls from rooms { open id=… }` declares an id too, read after the walls.
+      if (key === "walls")
+        (frame.walls_from_rooms?.open ?? []).forEach((c, i) => {
+          visit(c, `${base}/walls_from_rooms/open/${i}`, (r) => {
+            opens()[i] = r as typeof c;
+          });
+        });
+    }
+  };
+  // Copies, made only when a row is renamed.
+  let copy: T | undefined;
+  const out = (key: (typeof ID_ROWS)[number]): IdRow[] => {
+    copy ??= { ...frame };
+    if (copy[key] === frame[key]) (copy as Record<string, unknown>)[key] = [...(frame[key] ?? [])];
+    return copy[key] as IdRow[];
+  };
+  const opens = (): NonNullable<NonNullable<PlanBodyJson["walls_from_rooms"]>["open"]> => {
+    copy ??= { ...frame };
+    const wfr = frame.walls_from_rooms!;
+    if (copy.walls_from_rooms === wfr) copy.walls_from_rooms = { ...wfr, open: [...(wfr.open ?? [])] };
+    return copy.walls_from_rooms!.open!;
+  };
+  // Every id any row declares is taken first, so a new name is no later row's own.
+  each((row) => {
+    if (declared(row.id)) taken.add(row.id);
+  });
+  // The row that keeps a repeated id: the first ROOM that declares it, since a room is what a
+  // reference names (a door's `relation`, a fixture's `room`, an `open between`), else the first row.
+  const keeper = new Map<string, IdRow>();
+  const rooms = new Set<IdRow>((frame.rooms ?? []) as IdRow[]);
+  each((row) => {
+    if (!declared(row.id)) return;
+    const held = keeper.get(row.id);
+    if (held === undefined || (rooms.has(row) && !rooms.has(held))) keeper.set(row.id, row);
+  });
+  const next = new Map<string, number>();
+  each((row, path, put) => {
+    if (!declared(row.id) || keeper.get(row.id) === row) return;
+    let n = next.get(row.id) ?? 2;
+    while (taken.has(`${row.id}_${n}`)) n++;
+    next.set(row.id, n + 1);
+    const id = `${row.id}_${n}`;
+    taken.add(id);
+    renames.push(`${path}/id "${row.id}" is now "${id}"`);
+    put({ ...row, id });
+  });
+  return copy ?? frame;
+}
+
+/**
+ * `model` with every declared id unique within its frame, and the warning that lists the renames
+ * (none when no id was declared twice, and then `model` itself is returned).
+ */
+export function renameRepeatedIds(model: PlanJson): { model: PlanJson; note?: Diagnostic } {
+  const renames: string[] = [];
+  let out = uniqueIds(model, "", renames);
+  const components = (model.components ?? []).map((c, i) => {
+    const body = uniqueIds(c.body, `/components/${i}/body`, renames);
+    const variants = c.variants?.map((b, n) => uniqueIds(b, `/components/${i}/variants/${n}`, renames));
+    return body === c.body && (variants ?? []).every((b, n) => b === c.variants![n])
+      ? c
+      : { ...c, body, ...(variants ? { variants } : {}) };
+  });
+  if (components.some((c, i) => c !== model.components![i])) out = { ...out, components };
+  if (renames.length === 0) return { model };
+  const n = renames.length;
+  return {
+    model: out,
+    note: {
+      severity: "warning",
+      code: "W_JSON_RENAMED_ID",
+      message: `plan JSON: ${n} id${n === 1 ? " is" : "s are"} declared by more than one row, and a plan declares an id once, so ${
+        n === 1 ? "the other row was" : "each other row was"
+      } renamed: ${renames.slice(0, LISTED).join("; ")}${rest(n)}. A reference to such an id (a door's \`relation\`, a fixture's \`room\`) still means the row that keeps it: the first room that declares it, else the first row.`,
+    },
+  };
+}
+
+type Door = { kind?: unknown; swing?: unknown; swing_building?: unknown } & InstanceMark;
+const both = (o: Door): boolean =>
+  o.kind === "door" && o.instance === undefined && o.swing !== undefined && o.swing_building !== undefined;
+const doorsOf = (frame: PlanBodyJson): Door[] =>
+  ((frame.openings ?? []) as Door[]).filter((o) => o.kind === "door" && o.instance === undefined);
+
+/**
+ * The warning for the doors of `model` whose `swing` is not the side their `swing_building`
+ * resolves to in `source` (the source `model` was emitted as), or nothing. A frame whose doors do
+ * not resolve one for one (an error in the source) is left to the compile that reports it.
+ */
+export function swingConflicts(model: PlanJson, source: string): Diagnostic | undefined {
+  const bodies = (model.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])]);
+  if (![model, ...bodies].some((f) => ((f.openings ?? []) as Door[]).some(both))) return undefined;
+  const { ir } = resolvePlan(source);
+  if (!ir) return undefined;
+  const found: string[] = [];
+  const check = (frame: PlanBodyJson, base: string, resolved: readonly ResolvedElement[] | undefined): void => {
+    const rows = doorsOf(frame);
+    const doors = (resolved ?? []).filter((e) => e.kind === "door" && e._instance === undefined);
+    if (doors.length !== rows.length) return;
+    const paths = new Map(((frame.openings ?? []) as Door[]).map((o, i) => [o, `${base}/openings/${i}`]));
+    rows.forEach((o, i) => {
+      const drawn = (doors[i] as { swing?: string }).swing;
+      if (both(o) && drawn !== undefined && o.swing !== drawn)
+        found.push(
+          `${paths.get(o)} says \`swing: "${String(o.swing)}"\` and \`swing_building: "${String(o.swing_building)}"\`, which is \`${drawn}\` on its wall`,
+        );
+    });
+  };
+  check(model, "", ir.elements);
+  // A body is checked in its own frame, where its first instance resolved it.
+  const local = instanceBodiesOf(ir);
+  (model.components ?? []).forEach((c, i) => {
+    [c.body, ...(c.variants ?? [])].forEach((body, n) => {
+      const first = model.instances?.find((p) => p.component === c.name && (p.variant ?? 0) === n);
+      const at = n === 0 ? `/components/${i}/body` : `/components/${i}/variants/${n - 1}`;
+      if (first) check(body, at, local.get(first.name)?.local);
+    });
+  });
+  if (found.length === 0) return undefined;
+  const n = found.length;
+  return {
+    severity: "warning",
+    code: "W_JSON_SWING_CONFLICT",
+    message: `plan JSON: ${n === 1 ? "a door carries" : `${n} doors carry`} a \`swing\` that is not the side ${
+      n === 1 ? "its" : "their"
+    } \`swing_building\` resolves to. \`swing_building\` is the one read, so ${
+      n === 1 ? "the door is" : "each is"
+    } drawn on that side and \`swing\` is ignored: ${found.slice(0, LISTED).join("; ")}${rest(n)}.`,
+  };
+}
