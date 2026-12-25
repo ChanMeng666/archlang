@@ -571,6 +571,14 @@ describe("chimney openings in the built roof", () => {
             open ? [] : [{ id: "ch", value: { no_chimney: "built on a house wall and more than 1200 mm wide" } }],
           );
         }
+      // A narrow flue beside an annexe says why it opens none, whether the house or its own brick closes the annexe.
+      for (const x0 of [7400, 7500]) {
+        const { mesh } = built(plan(`${box(x0, 1200, 9400, 3800, "porch")}\n${box(x0, 3800, x0 + 500, 4400)}`));
+        expect(openings(mesh)).toEqual([]);
+        expect(closed(mesh)).toMatchObject([
+          { value: { wall: "ch", reason: "shared wall leaves no independent loop" } },
+        ]);
+      }
       // Free of the house it is a chimney at any size.
       expect(openings(built(plan(box(2000, 1200, 4000, 3000))).mesh)).toHaveLength(1);
     });
