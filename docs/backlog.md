@@ -2984,8 +2984,7 @@ WC cannot be pinned with it.
 
 Each item is small; split one off when it is picked up.
 1. #1001: repair's "still stands in a wall where repair left it" note (`src/repair.ts`) has no
-   test; repair's `rotate` for a seat inside a placed component is written in the sheet frame
-   (a pre-existing class, also for a `wc`).
+   test.
 2. #1001 (CV08): seats 250–300 mm from a wall (`garden-loft:46`, `relational:42`,
    `laneway-house:49`) and one-seat sofas stretched deep (`knob-flat:38`, `laneway-house:49`,
    `remodel:55`, `two-bed:48`) are not reported.

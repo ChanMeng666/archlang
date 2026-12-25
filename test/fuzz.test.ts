@@ -654,6 +654,48 @@ describe("repair — inside a placed component", () => {
     );
   }, 120_000);
 
+  it("drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move", async () => {
+    // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
+    const last = "  place body() as g at (0,0)\n}\n";
+    await fc.assert(
+      fc.asyncProperty(planSpec, frame, fc.integer({ min: 1, max: 40 }), async (spec, f, x) => {
+        await yieldToEventLoop();
+        const once = withInstance(spec, { rotate: 0, at: { x: 0, y: 0 } });
+        expect(once.endsWith(last)).toBe(true);
+        const turn = `${f.rotate ? ` rotate ${f.rotate}` : ""}${f.mirror ? ` mirror ${f.mirror}` : ""}`;
+        const src = `${once.slice(0, -last.length)}  level 0 {
+    place body() as g at (0,0)
+    wall id=own partition thickness 100 { (${x * 100},0) (${x * 100},4000) }
+  }
+  level 1 { place body() as h at (${f.at.x * 100},${f.at.y * 100})${turn} }
+}
+`;
+        expect(errorsOf(src), `the plan does not compile:\n\n${src}`).toEqual([]);
+        const r = repair(src);
+        expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
+        expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
+        const corners = (s: string): Map<string, { x: number; y: number }> =>
+          new Map(
+            resolvePlan(s).levels.flatMap((l) =>
+              l.ir.elements.flatMap((e) =>
+                e.kind === "furniture"
+                  ? [[`${l.level}|${e.id}`, { x: (e as RFurniture).at.x, y: (e as RFurniture).at.y }] as const]
+                  : [],
+              ),
+            ),
+          );
+        const before = corners(src);
+        const after = corners(r.source);
+        for (const c of r.changes)
+          if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
+        for (const u of r.unresolved)
+          if (/left as written$/.test(u.reason))
+            expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
+      }),
+      { numRuns: runs(80) },
+    );
+  }, 120_000);
+
   it("writes, when the component is only moved, what it writes at the root", async () => {
     const lines = (s: string): string[] =>
       s

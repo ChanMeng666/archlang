@@ -293,6 +293,26 @@ ${levels.map((l, i) => `  level ${i} { ${l} }`).join("\n")}
     expect(r.unresolved[0]!.reason).toContain("(level 0: `at (2100, 1000)`, level 1: no edit)");
   });
 
+  it("says only the position was left when the storeys then agree on a turn", () => {
+    const tub = "furniture bathtub id=t at (4150,1500) size 700x1700 rotate 270";
+    const r = repair(
+      storeys(
+        tub,
+        "place c() as u at (0,0) wall id=p partition thickness 100 { (4000,1500) (4850,1500) }",
+        "place c() as u at (0,0)",
+      ),
+    );
+    expect(written(r.source)).toEqual(["furniture id=t bathtub at (4150, 1500) size 700x1700 rotate 90"]);
+    expect(r.changes.map((c) => [c.level, c.id, c.kind])).toEqual([
+      [0, "u.t", "rotated"],
+      [1, "u.t", "rotated"],
+    ]);
+    const said = r.unresolved.filter((u) => u.reason.includes("need different edits"));
+    expect(said.map((u) => u.level)).toEqual([0]);
+    expect(said[0]!.reason).toMatch(/^proposed move: pushed clear of wall "p"/);
+    expect(said[0]!.reason).toMatch(/— its position is left as written$/);
+  });
+
   it("leaves it alone when one of them draws it twice", () => {
     const src = storeys(BED, "place c() as u at (0,0)", "place c() as u at (0,0) place c() as v at (9000,0)");
     const r = repair(src);

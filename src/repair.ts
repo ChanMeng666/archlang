@@ -1207,9 +1207,9 @@ function insetForTarget(
     if (want === null) want = i;
     else if (Math.abs(want - i) > tol) return null;
   }
-  if (want === null || want < 0) return null;
+  if (want === null || want < -tol) return null;
   for (const [ax, t] of axes) if (Math.abs(snap(ax.base + ax.coef * want) - t) > tol) return null;
-  return want;
+  return Math.max(0, want);
 }
 
 // ---- pieces --------------------------------------------------------------------
@@ -2204,9 +2204,10 @@ const STOREYS_NAMED = 4;
  * Settle the statements several storeys draw. Each storey worked out its own edit from the text as
  * written; the one text serves them all, so it is changed only when every storey that draws it asks
  * for the same clauses, as ONE edit carrying every storey's changes. Otherwise it stays as written:
- * each storey that wanted an edit is told what the others want, and a piece it had moved goes to
- * `held`, so {@link checkedRun} runs again with that piece in place and its neighbours are not
- * arranged around a move that never happened.
+ * each storey that wanted an edit is told what it was for and what the others want, and a piece it
+ * had moved goes to `held`, so {@link checkedRun} runs again with that piece in place and its
+ * neighbours are not arranged around a move that never happened. That run may still turn the piece,
+ * when every storey then asks for the same turn, so the note it is held with speaks of its position.
  */
 function agreeStoreys(
   edits: readonly FurnitureEdit[],
@@ -2237,11 +2238,14 @@ function agreeStoreys(
     const wants = new Map(asked.map((e) => [e.changes[0]!.level, editWords(e)]));
     const named = levels.slice(0, STOREYS_NAMED).map((l) => `level ${l}: ${wants.get(l) ?? "no edit"}`);
     if (levels.length > STOREYS_NAMED) named.push(`and ${levels.length - STOREYS_NAMED} more`);
-    const why = `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}) — left as written; give each storey its own statement, or edit it by hand`;
+    const why = `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}); give each storey its own statement, or edit it by hand`;
     for (const e of asked) {
       const { id, span, level } = e.changes[0]!;
-      note(id, why, span, level);
-      if (e.changes.some((c) => c.kind === "moved")) held.set(`${level ?? ""}|${e.ref}`, why);
+      const said = e.changes.map((c) => `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`);
+      const reason = `${said.join("; ")} — ${why}`;
+      note(id, `${reason} — left as written`, span, level);
+      if (e.changes.some((c) => c.kind === "moved"))
+        held.set(`${level ?? ""}|${e.ref}`, `${reason} — its position is left as written`);
     }
   }
   return out;
