@@ -613,8 +613,7 @@ function resolveLevelsImpl(
       w = Math.max(w, e.building.w);
       h = Math.max(h, e.building.h);
       extents.push(e);
-      const d = drawnView(probe.ir);
-      const row = tableRowOf(d, d.elements, d.walls, d.zones, blocks.length);
+      const row = tableRowOf(drawnView(probe.ir), blocks.length);
       tableRows = Math.max(tableRows, row.rows);
       tableWidths.push(row.width);
     }

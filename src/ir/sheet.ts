@@ -308,7 +308,7 @@ export function resolveSheet(
   // The page's margin-table row is as wide as its tables side by side, which the paper's width has
   // to hold too (`tableRowOverrun`); measured once, in sheet mm, as `toScene()` lays it out.
   // The exterior doors' ROOM(S) cells under the allowance of a building of one storey.
-  const row = tableRowOf(ast, elements, walls, zones, 1);
+  const row = tableRowOf({ ...ast, elements, walls, zones }, 1);
   const at = withTableRows([drawn], [row.width]);
   // A sheet always carries a SCALE row (the effective scale is stamped in below), so the
   // row count is scale-independent — pass a placeholder so the band reserved for the
@@ -335,33 +335,31 @@ export function resolveSheet(
   return { sheet, openingTags: tagsAt(sheet.denom), stampAreas };
 }
 
-/** The margin-table row one storey will draw, from its statements `p` (the plan's or its IR's), its
- *  elements and walls as drawn: how many rows deep, which a shared sheet reserves the maximum of (the
+/** The margin-table row one storey will draw, from its statements, elements and walls as
+ *  drawn (`p`): how many rows deep, which a shared sheet reserves the maximum of (the
  *  second thing after the extent), and how wide (sheet mm), which is measured on the storey's own
  *  page, its exterior doors' cells under its share of the building's allowance (`exteriorDoorCells`). */
 export function tableRowOf(
   p: Pick<
     ResolvedPlan,
-    "schedule" | "legend" | "legendAll" | "openingSchedule" | "outdoorSchedule" | "notes" | "sheetText"
-  >,
-  elements: readonly ResolvedElement[],
-  walls: readonly RWall[],
-  zones: readonly RZone[] | undefined,
+    | "schedule"
+    | "legend"
+    | "legendAll"
+    | "openingSchedule"
+    | "outdoorSchedule"
+    | "notes"
+    | "sheetText"
+    | "elements"
+    | "walls"
+  > & { zones?: readonly RZone[] | undefined },
   storeys: number,
 ): { rows: number; width: number } {
+  const { elements } = p;
   const tables = {
-    schedule: p.schedule,
-    legend: p.legend,
-    legendAll: p.legendAll,
+    ...p,
     rooms: elements.filter((e): e is RRoom => e.kind === "room"),
-    zones,
-    walls,
     furniture: elements.filter((e): e is RFurniture => e.kind === "furniture"),
     outdoor: elements.filter((e): e is ROutdoor => e.kind === "outdoor"),
-    openingSchedule: p.openingSchedule,
-    outdoorSchedule: p.outdoorSchedule,
-    elements,
-    notes: p.notes,
     text: sheetText(p.sheetText?.entries),
   };
   return {
