@@ -1,13 +1,16 @@
 /**
  * One vitest suite that holds a set of readers to the hostile-input laws (card RM9.580): a test
- * per reader, then the two that read all of them together (the id law and the known list).
- * `test/hostile-inputs-*.test.ts` and `packages/mcp/test/hostile-inputs.test.ts` each call
- * {@link hostileSuite} with the readers they derive.
+ * per reader, then the ones that read all of them together (the id law, the known list, and
+ * whether each reader ever did its work). `test/hostile-inputs-*.test.ts` and
+ * `packages/mcp/test/hostile-inputs-*.test.ts` each call {@link hostileSuite} with the readers
+ * they derive.
  */
 
 import { describe, expect, it } from "vitest";
 import { ID_MAPS, ID_RULES } from "../tables/hostile-id-rules.js";
-import { knownKeys } from "../tables/hostile-known.js";
+import { hostilePlans } from "../tables/hostile-inputs.js";
+import { knownKeys, reorders } from "../tables/hostile-known.js";
+import { RELATIVE_FIELDS } from "../tables/hostile-move-rules.js";
 import { yieldToEventLoop } from "./event-loop.js";
 import {
   argumentEcho,
@@ -20,34 +23,42 @@ import {
   unknownIds,
 } from "./hostile-laws.js";
 
-export interface SuiteOptions extends Pick<LawOptions, "noMove" | "noAcross"> {
+export interface SuiteOptions extends Pick<LawOptions, "noMove" | "noAcross" | "fruitful"> {
   /** At least this many fields must turn out to hold ids, so the id law cannot pass by reading nothing. */
   readonly minIdFields: number;
   /** Readers that take a free-text argument: the same call with that argument replaced by a long text. */
   readonly withText?: Readonly<Record<string, (source: string, text: string) => unknown>>;
+  /**
+   * Readers that answer no row of the table with a result, by name or by a prefix ending in `*`,
+   * each with the reason. Every other reader must answer at least one row; a reader listed here
+   * that does answer one fails the suite until its row is deleted.
+   */
+  readonly barren?: Readonly<Record<string, string>>;
 }
+
+const named = (table: Readonly<Record<string, string>>, reader: string): boolean =>
+  Object.keys(table).some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
 
 /**
  * Define the suite. `readers` maps a name (the one the known list uses) to the reader; a reader
- * is run over every row of the table at three positions and over every scaled row at four sizes.
+ * is run over every row of the table at three positions, over every scaled row at four sizes and
+ * over the sources that cannot be drawn.
  */
 export function hostileSuite(title: string, readers: Readonly<Record<string, Reader>>, opts: SuiteOptions): void {
   describe(title, () => {
     const findings: Finding[] = [];
     const samples: IdSample[] = [];
-    const ran = new Set<string>();
+    const answered = new Map<string, string[]>();
 
     for (const [name, call] of Object.entries(readers)) {
       it(`${name}: runs over the table`, { timeout: 120_000 }, async () => {
-        const run = await runLaws({ [name]: call }, { ...opts, pause: yieldToEventLoop });
+        const run = await runLaws(
+          { [name]: call },
+          { ...opts, pause: yieldToEventLoop, relative: (field) => field in RELATIVE_FIELDS, reorders },
+        );
         findings.push(...run.findings);
         samples.push(...run.samples);
-        ran.add(name);
-        // A reader that produced nothing on every row was not tested: each row compiles.
-        expect(
-          run.samples.length + run.findings.length,
-          `${name} gave a result or a finding on some row`,
-        ).toBeGreaterThan(0);
+        answered.set(name, run.answered.get(name) ?? []);
       });
     }
 
@@ -55,13 +66,35 @@ export function hostileSuite(title: string, readers: Readonly<Record<string, Rea
       it(`${name}: a 60 thousand character argument is not copied onto every element`, {
         timeout: 120_000,
       }, async () => {
-        const f = await argumentEcho(name, call);
+        const f = await argumentEcho(name, call, yieldToEventLoop);
         if (f) findings.push(f);
       });
     }
 
     it("no reader was skipped", () => {
-      expect([...ran].sort()).toEqual(Object.keys(readers).sort());
+      expect([...answered.keys()].sort()).toEqual(Object.keys(readers).sort());
+    });
+
+    it("every reader did its work on some row: a run that is refused every time tests nothing", () => {
+      const barren = [...answered].filter(([, rows]) => rows.length === 0).map(([name]) => name);
+      const listed = Object.keys(readers).filter((r) => named(opts.barren ?? {}, r));
+      expect(
+        barren.filter((r) => !listed.includes(r)),
+        "answered no row with a result: give it a row it can work on, or a reason in the barren table",
+      ).toEqual([]);
+      expect(
+        listed.filter((r) => !barren.includes(r)),
+        "listed as answering nothing, and it answers a row now: delete it from the barren table",
+      ).toEqual([]);
+    });
+
+    it("every row is answered by some reader", () => {
+      const rows = new Set([...answered.values()].flat());
+      expect(
+        hostilePlans()
+          .map((p) => p.name)
+          .filter((r) => !rows.has(r)),
+      ).toEqual([]);
     });
 
     it("the broken laws are exactly the known ones (fix one: delete its row in test/tables/hostile-known.ts)", () => {

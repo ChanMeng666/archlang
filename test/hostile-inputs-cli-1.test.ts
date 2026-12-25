@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../src/index.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
-import { choicesOf, cliReaders, cliPart, NOT_RUN, NOT_RUN_CHOICES, VALUES, WITH } from "./tables/hostile-cli.js";
+import { BARREN, choicesOf, cliFruitful, cliPart, cliReaders, NOT_RUN, NOT_RUN_CHOICES, VALUES, WITH } from "./tables/hostile-cli.js";
 import { noMoveLaw } from "./tables/hostile-subjects.js";
 
 describe("the CLI manifest and the hostile-input table", () => {
@@ -61,4 +61,6 @@ hostileSuite("hostile inputs: CLI flags, part 1 of 6", mine.readers, {
   noMove: noMoveLaw,
   minIdFields: 0,
   withText: mine.withText,
+  fruitful: cliFruitful,
+  barren: BARREN,
 });

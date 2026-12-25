@@ -11,6 +11,8 @@ import { sha256 } from "../../../test/helpers/digest.js";
 import type { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { resolvePlan } from "../../../src/index.js";
 import type { Reader } from "../../../test/helpers/hostile-laws.js";
+import { substantial } from "../../../test/helpers/hostile-laws.js";
+import { BACKENDS, firstLet } from "../../../test/tables/hostile-subjects.js";
 import { connect } from "./helpers.js";
 
 const firstRoom = (source: string): string => {
@@ -18,10 +20,15 @@ const firstRoom = (source: string): string => {
   return (r.levels[0]?.ir ?? r.ir)?.elements.find((e) => e.kind === "room")?.id ?? "a";
 };
 
+const lastRoom = (source: string): string => {
+  const r = resolvePlan(source);
+  return (r.levels[0]?.ir ?? r.ir)?.elements.filter((e) => e.kind === "room").at(-1)?.id ?? "a";
+};
+
 /** The value for a parameter that is no choice, by `tool.param` or by `param`. `text` marks free text. */
 const VALUES: Readonly<Record<string, { value: (source: string) => unknown; text?: true }>> = {
   level: { value: () => 1 },
-  width: { value: () => 800 },
+  width: { value: () => 400 },
   at: { value: (s) => Math.floor(s.length / 2) },
   room: { value: firstRoom, text: true },
   select: { value: () => "rooms,doors,access", text: true },
@@ -31,9 +38,11 @@ const VALUES: Readonly<Record<string, { value: (source: string) => unknown; text
   intent: { value: () => ({ roomsInclude: [{ concept: "bedroom" }] }) },
   brief: { value: () => ({ roomsInclude: [{ concept: "bedroom" }] }) },
   against: { value: (s) => s },
-  set: { value: () => "w=3100", text: true },
+  // The plan's own first `let`: an override of a name the plan does not write is refused.
+  set: { value: (s) => `${firstLet(s)}=3100`, text: true },
   "edit.set": { value: () => "size.w=3100", text: true },
-  lock: { value: (s) => [firstRoom(s)] },
+  // A room other than the one the edit changes: a lock on the edited room refuses every edit.
+  lock: { value: (s) => [lastRoom(s)] },
   expected_hash: { value: sha256, text: true },
   old: { value: () => "3000", text: true },
   via: { value: () => "w", text: true },
@@ -43,7 +52,9 @@ const VALUES: Readonly<Record<string, { value: (source: string) => unknown; text
 const NOT_RUN: Readonly<Record<string, string>> = {
   "compile.plan_json":
     "replaces the source: the input is then Plan JSON, not a plan (the core's `planFromJson` row reads the same plan through it)",
-  "compile.format=png": "the PNG backend is an optional dependency",
+  ...(BACKENDS.png
+    ? {}
+    : { "compile.format=png": "the PNG backend's optional dependency (`@resvg/resvg-js`) is not installed here" }),
 };
 
 /** What a tool refuses to run without, beside the parameter under test. */
@@ -52,6 +63,12 @@ const NEEDS: Readonly<Record<string, (source: string) => Record<string, unknown>
   complete: (s) => ({ at: Math.floor(s.length / 2) }),
   score: () => ({ brief: { roomsInclude: [{ concept: "bedroom" }] } }),
   impact: (s) => ({ against: s }),
+};
+/** What a choice needs beside it. A PNG is drawn 400 pixels wide: the default size of a 70 m plan is a raster no machine holds (card RM9.590). */
+const BESIDE: Readonly<Record<string, Record<string, unknown>>> = {
+  "compile.format=png": { width: 400 },
+  // `width` is the PNG's: it is refused beside any other format.
+  ...(BACKENDS.png ? { "compile.width": { format: "png" } } : {}),
 };
 /** `impact` takes `set` or `against`, never both. */
 const INSTEAD: Readonly<Record<string, readonly string[]>> = { "impact.set": ["against"] };
@@ -68,24 +85,44 @@ export const noValue: string[] = [];
 /** How many tools the server lists. */
 export let tools = 0;
 
-/** A tool's reply as data: each text block parsed when it is JSON. */
-async function callTool(name: string, args: Record<string, unknown>): Promise<unknown> {
-  const r = (await client.callTool({ name, arguments: args })) as {
+/**
+ * A tool's reply as data: each text block parsed when it is JSON. A reply of `error_kind:
+ * "internal"` is thrown: the server turns an exception inside a tool into that reply
+ * (`guarded`, `src/tools.ts`), and read as data it would pass the "never throws" law as one more
+ * refusal.
+ */
+export async function readTool(from: Client, name: string, args: Record<string, unknown>): Promise<unknown> {
+  const r = (await from.callTool({ name, arguments: args })) as {
     isError?: boolean;
     content?: { type: string; text?: string }[];
   };
-  return {
-    isError: r.isError === true,
-    content: (r.content ?? []).map((c) => {
-      if (c.type !== "text" || c.text === undefined) return { type: c.type };
-      try {
-        return JSON.parse(c.text) as unknown;
-      } catch {
-        return c.text;
-      }
-    }),
-  };
+  const content = (r.content ?? []).map((c) => {
+    if (c.type !== "text" || c.text === undefined) return { type: c.type };
+    try {
+      return JSON.parse(c.text) as unknown;
+    } catch {
+      return c.text;
+    }
+  });
+  for (const c of content) {
+    const reply = c as { error_kind?: unknown; error?: unknown } | null;
+    if (reply && typeof reply === "object" && reply.error_kind === "internal")
+      throw new Error(`the ${name} tool failed inside: ${String(reply.error)}`);
+  }
+  return { isError: r.isError === true, content };
 }
+const callTool = (name: string, args: Record<string, unknown>): Promise<unknown> => readTool(client, name, args);
+
+/** Did a tool do its work: no error flag, no `ok: false`, and something in the reply? */
+export const mcpFruitful = (v: unknown): boolean => {
+  const r = v as { isError?: boolean; content?: unknown[] };
+  return r.isError !== true && (r.content ?? []).every((c) => (c as { ok?: unknown } | null)?.ok !== false) && substantial(r.content);
+};
+
+/** Readers that answer no row of the table with a result (`SuiteOptions.barren`), each with the reason. */
+export const BARREN: Readonly<Record<string, string>> = BACKENDS.png
+  ? {}
+  : { "mcp compile.width": "the width of a PNG, and the PNG backend's optional dependency is not installed here" };
 
 // The readers have to exist when a suite is defined, so the server is asked at load.
 for (const t of (await client.listTools()).tools) {
@@ -113,7 +150,8 @@ for (const t of (await client.listTools()).tools) {
       for (const c of choices) {
         if (NOT_RUN[`${key}=${c}`]) notRun.push(`${key}=${c}: ${NOT_RUN[`${key}=${c}`]}`);
         else
-          readers[`mcp ${key}=${c}`] = (s) => callTool(t.name, { ...base(s, param), [param]: schema.items ? [c] : c });
+          readers[`mcp ${key}=${c}`] = (s) =>
+            callTool(t.name, { ...base(s, param), ...(BESIDE[`${key}=${c}`] ?? {}), [param]: schema.items ? [c] : c });
       }
     } else if (schema.type === "boolean")
       readers[`mcp ${key}`] = (s) => callTool(t.name, { ...base(s, param), [param]: true });
@@ -123,7 +161,7 @@ for (const t of (await client.listTools()).tools) {
         noValue.push(key);
         continue;
       }
-      readers[`mcp ${key}`] = (s) => callTool(t.name, { ...base(s, param), [param]: v.value(s) });
+      readers[`mcp ${key}`] = (s) => callTool(t.name, { ...base(s, param), ...(BESIDE[key] ?? {}), [param]: v.value(s) });
       if (v.text) withText[`mcp ${key}`] = (s, text) => callTool(t.name, { ...base(s, param), [param]: text });
     }
   }
