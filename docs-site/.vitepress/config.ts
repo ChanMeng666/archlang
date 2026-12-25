@@ -507,6 +507,11 @@ const PAGE_META = [
     "ADR 36 — no local bridge for agents",
     "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
   ],
+  [
+    "/adr/0037-clear-size-is-input-over-the-centreline-room",
+    "ADR 37 — a room's clear size",
+    "A room may be written by its tape-measured clear size: the compiler adds half of each edge's wall, checks each edge against the derived walls and moves nothing.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };

@@ -78,6 +78,20 @@ export const ROOMS_ENTRIES = defineEntries({
     "room at (0,0) size 0x4000   # error: width is 0",
     "room at (0,0) size 3000x4000   # fixed: a positive width",
   ),
+  E_ROOM_CLEAR: e(
+    "A room's clear size cannot be used here.",
+    "A room written `clear <W>x<D>` gives its clear width and depth, face to face, as a tape reads them, and the compiler adds half of each edge's wall to get the centreline rectangle a room is. That needs a rectangle and the two thicknesses of a `walls from rooms` statement beside it. It is refused on a `polygon` or `circle` room, beside `size` on one room, in a plan or component with no `walls from rooms` (a hand-written `wall` is resolved after the rooms, so a room cannot read its thickness), and on a room the statement leaves out with `except`. A `faces <edge> partition|exterior` clause without `clear`, or a second one for the same edge, is refused the same way. The room is still drawn: from its `size` where it has one, else with the clear size read as the centreline size.",
+    "Add `walls from rooms exterior <mm> partition <mm>` beside the rooms, or write the room's centreline `size`: the clear size plus half of each wall.",
+    "room at (0,0) clear 3000x2000   # error: no `walls from rooms` to read a thickness from",
+    "room at (0,0) clear 3000x2000\nwalls from rooms exterior 200 partition 100   # fixed: the room is 3200x2200 on the centrelines",
+  ),
+  E_ROOM_CLEAR_EDGE: e(
+    "A room's clear size was worked from a wall that is not the one on that edge.",
+    "A room written `clear <W>x<D>` fixes, before any geometry, which wall each of its four edges carries: an edge a relational placement names (`right-of a` names this room's left edge and `a`'s right edge) carries a partition, every other edge the exterior wall, and `faces <edge> partition|exterior` overrides either. After `walls from rooms` derives its walls each assumption is held to the wall that stands there. This edge carries a wall of another class or thickness, several walls, or none, so the room's centreline size is off by half the difference. Nothing is moved or re-derived: the message names the edge, what was assumed and what stands there.",
+    "Write the `faces <edge> partition|exterior` clause the hint quotes. Where the edge meets more than one wall, or a partition with its own `between … thickness` that the room's placement does not name, write the room's centreline `size` instead.",
+    "room at (0,0) clear 3000x3000 faces top partition   # error: the top edge carries the exterior wall\nwalls from rooms exterior 200 partition 100",
+    "room at (0,0) clear 3000x3000   # fixed: every edge of a lone room is exterior\nwalls from rooms exterior 200 partition 100",
+  ),
   E_FLOOR_BOARDS: e(
     "Floor boards need a positive size, a joint of zero or more, a finite direction and a pitch the drawing can hold.",
     "A `floor boards <width>x<length>` measure evaluated out of its domain: a width or length of zero or less, a negative `joint`, or an `along` angle that is not a finite number; or the pitch (width plus joint) is so fine that the room would draw more seams than one DXF hatch holds (50,000). The room draws no boards: a field is refused, never thinned.",

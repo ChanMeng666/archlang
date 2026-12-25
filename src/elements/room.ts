@@ -337,14 +337,17 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
   ];
-  // `clear <W>x<D>` (ADR 0037) stands where `size` does. A room without `size` never parsed, so
-  // the word is free there; on a ring or a circle it reads only with its value on its own line.
+  // `clear <W>x<D>` (ADR 0037) stands where `size` does, on the room's own line with its value, so
+  // a `clear(…)` call or a `clear = …` on the next line stays that statement. A rectangle without
+  // `size` never parsed, so the word is free there; on a ring or a circle it reads only before a
+  // `WxD` literal.
   clauses.unshift(
     {
       word: "clear",
       rank: 0,
       at: () =>
         ctx.isKeyword("clear") &&
+        ctx.peek(-1).line === ctx.peek().line &&
         ctx.peek(1).line === ctx.peek().line &&
         (sized ? ctx.peek(1).type !== "equals" : ctx.peek(1).type === "dimension"),
       startsStatement: () => ctx.isStatementStart("clear"),

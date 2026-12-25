@@ -567,8 +567,9 @@ interface EdgePiece {
  * carry one wall along its whole length, of the class and thickness the room's size was worked
  * from. An edge that does not is `E_ROOM_CLEAR_EDGE`, naming the edge, what was assumed, what
  * stands there and the clause that would agree with it. It reports only: nothing is moved or
- * re-derived. Runs only where a room of the group was written with `clear`; then four passes over
- * the walls' segments per such room, charged before the first.
+ * re-derived. Runs only where a room of the group was written with `clear`: one pass over the
+ * walls' segments to index them by line, then each such room's four edges read the pieces on
+ * their own line, every pass charged before it runs.
  */
 function checkClearRooms(
   rooms: readonly RRoom[],
@@ -594,20 +595,29 @@ function checkClearRooms(
     ),
     ...authored.map((sg) => ({ a: sg.a, b: sg.b, thickness: sg.thickness ?? 0, wallId: sg.wallId })),
   ];
+  // The axis-parallel pieces by the line they lie on, so an edge reads only its own line's.
+  const byLine = new Map<string, typeof pieces>();
+  for (const p of pieces) {
+    const key = p.a.x === p.b.x ? `v${p.a.x}` : p.a.y === p.b.y ? `h${p.a.y}` : undefined;
+    if (key === undefined) continue;
+    const at = byLine.get(key);
+    if (at === undefined) byLine.set(key, [p]);
+    else at.push(p);
+  }
   for (const r of rooms) {
     const c = clearInputOf(r);
     if (c === undefined || excluded.has(r.id)) continue;
-    chargeSteps(4 * (pieces.length + 1));
     const x1 = r.at.x + r.size.w;
     const y1 = r.at.y + r.size.h;
     for (const edge of ROOM_EDGES) {
       const vertical = edge === "left" || edge === "right";
       const line = edge === "left" ? r.at.x : edge === "right" ? x1 : edge === "top" ? r.at.y : y1;
       const [lo0, hi0] = vertical ? [r.at.y, y1] : [r.at.x, x1];
+      const lying = byLine.get(`${vertical ? "v" : "h"}${line}`) ?? [];
+      // One read of each piece on the line, and a sort of those on the edge.
+      chargeSteps(1 + 2 * lying.length);
       const on: EdgePiece[] = [];
-      for (const p of pieces) {
-        const along = vertical ? p.a.x === line && p.b.x === line : p.a.y === line && p.b.y === line;
-        if (!along) continue;
+      for (const p of lying) {
         const [u, v] = vertical ? [p.a.y, p.b.y] : [p.a.x, p.b.x];
         const lo = Math.max(lo0, Math.min(u, v));
         const hi = Math.min(hi0, Math.max(u, v));
@@ -659,7 +669,7 @@ function checkClearRooms(
           hint =
             took.by === "faces"
               ? `Change the clause to \`faces ${edge} ${p.as}\`, or delete it if that is the edge's default.`
-              : `Write \`faces ${edge} ${p.as}\` on room "${r.id}".`;
+              : `Write \`faces ${edge} ${p.as}\` on room "${r.id}": its centreline size then changes by ${numStr(Math.abs(p.thickness - took.thickness) / 2)} mm, so a room placed beside it with \`at\` moves by as much.`;
         }
       }
       ctx.diag({
