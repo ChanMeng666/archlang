@@ -303,7 +303,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_SEAT_FACING_AWAY`](#w_seat_facing_away) | warning | A chair at a table faces away from it. |
 | [`W_SEAT_FACING_WALL`](#w_seat_facing_wall) | warning | A sofa or armchair has its front against a wall. |
 | [`W_SETTING_REPEATED`](#w_setting_repeated) | warning | A setting written twice: the later one silently overrides its value. |
-| [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A bare word in `set <kind>(…)` was taken as text and does nothing. |
+| [`W_SET_VALUE_WORD`](#w_set_value_word) | warning | A key or a bare word in `set <kind>(…)` is not read and does nothing. |
 | [`W_SHAFT_FOOTPRINT_MISMATCH`](#w_shaft_footprint_mismatch) | warning | A shaft's runs on two neighbouring storeys do not stand over each other. |
 | [`W_STAIR_HEADROOM_LOW`](#w_stair_headroom_low) | warning | A stair arrives under the roof of a storey below with too little headroom at its head. |
 | [`W_STAIR_HEAD_VOID`](#w_stair_head_void) | warning | A void opens on the landing at the head of a flight. |
@@ -5856,15 +5856,15 @@ grid 50   # fixed: one grid
 
 ## W_SET_VALUE_WORD
 
-*warning* — A bare word in `set <kind>(…)` was taken as text and does nothing.
+*warning* — A key or a bare word in `set <kind>(…)` is not read and does nothing.
 
-**Cause.** A bare word in a `set` rule is read as text, never as the value of a name, so `set door(width: W)` sets the text "W" and does nothing; so does a word the key does not read (`set door(swing: inward)`). `set door(…)` reads a word only for `hinge` and `swing`. An error at 2.0.
+**Cause.** `set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read (`set door(swing: inward)`) does nothing either; a bare word is an error at 2.0.
 
 **Fix.** Write the value on the element, or a word the key reads.
 
 ```arch static
 let W = 900
-set door(width: W)   # warning: takes `W` as the text "W"; the rule does nothing
+set door(width: W)   # warning: `set door` does not read `width`
 ```
 
 **Fixed.**

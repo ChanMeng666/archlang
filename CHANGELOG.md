@@ -7,7 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION` and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
+Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_TOO_LOW`, `W_IMPORT_SECTION`, `W_SET_VALUE_WORD` for more `set` rules and, for a Plan JSON document, `W_JSON_UNKNOWN_KEY`.
 
 ### Added
 
@@ -28,6 +28,8 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Changed
 
+- `W_SET_VALUE_WORD` names every key a `set` rule does not read, whatever its value (card RM9.555). `set furniture(rotate: 90)`, `set dim(offset: 900)` and `set door(head: 2400)` did nothing and said nothing; only a bare word was reported. The hint gives the two keys that are read, `hinge` and `swing` on `door`. What is drawn does not change. For a bare word on such a key the message is now the same one, and points at the key.
+- Docs: the reference, the furniture page and `archlang spec` say which side `against wall … side left|right` is (card RM9.555): on a wall drawn left to right, `side left` is below it, where `swing in` opens and `retaining right` marks. The behaviour is unchanged.
 - `archlang fmt` and `archlang repair` print `north` only when the plan writes it (card RM1.2d). They used to add `north up` to a plan that said nothing, which answered the north hint of `validate --stage drafting` without the author. The drawing is the same either way, and a plan that writes `north` formats as before. The source `archlang import --from openplan3d` writes is formatted too, so it no longer gains `north up`.
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
@@ -51,6 +53,7 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- An imported component keeps the `set` rules of its own file (card RM9.555). A file with `set door(swing: out)` drew its component's doors opening out, and inward once another plan imported it, without a word. A module's top-level `set` now applies to its components, by name or through `import … as`, and wins over the importing plan's `set`, key by key; a key the module does not set still comes from the importing plan, as before. An import whose module writes no `set` is unchanged.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - `describe --facts headroom` and `woflv` leave the inside of a chimney with a cap (`roof overhang 60 wall ch`) out of the area, as they do without one (card RM9.321). The cap's wall was taken for one that carries the room's roof, so a 600 × 500 mm chimney gave 0.18 m² too much. Two low rings drawn on each other no longer hide each other: the room's WoFlV area is withheld and names both.
