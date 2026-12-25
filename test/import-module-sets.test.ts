@@ -1,6 +1,6 @@
 /**
  * An imported component starts from the `set` defaults of the file it is written in (RM9.555;
- * `componentScope`, `src/ir/expand.ts`). The oracle is the module compiled alone, or the same
+ * `enterComponent`, `src/ir/expand.ts`). The oracle is the module compiled alone, or the same
  * source written inline.
  */
 import { describe as suite, expect, it } from "vitest";

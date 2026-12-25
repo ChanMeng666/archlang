@@ -360,10 +360,10 @@ suite("W_GRID_SNAPPED (PS0.25, 6.10)", () => {
 });
 
 suite("W_SET_VALUE_WORD (PS0.16)", () => {
-  it("gives the value taken as text", () => {
+  it("names the key, or the word its key does not read", () => {
     expect(messages(read("test/silent-accepts/set-value-word.arch"), "W_SET_VALUE_WORD")).toEqual([
-      "`set door` does not read `width`, so `width` does nothing here",
-      '`set door(swing: inward)` takes `inward` as the text "inward", which `swing` does not read, so the rule does nothing',
+      "`set door` does not read `width`, so it does nothing",
+      "`set door` does not read `swing: inward`, so it does nothing",
     ]);
   });
 
@@ -386,7 +386,9 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
     const found = compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_SET_VALUE_WORD");
     expect(found).toHaveLength(1);
     expect(src.slice(found[0]!.span!.start, found[0]!.span!.end)).toBe(key);
-    expect(found[0]!.hints).toContain("`set` reads only `set door(hinge: left|right)` and `set door(swing: in|out)`.");
+    expect(found[0]!.hints).toEqual([
+      "`set` reads only `set door(hinge: left|right)` and `set door(swing: in|out)`; write any other value on each element.",
+    ]);
   });
 
   it("one warning per unread key, and dropping the keys ends them", () => {

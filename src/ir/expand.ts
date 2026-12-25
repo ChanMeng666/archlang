@@ -143,7 +143,7 @@ interface ExpandCtx {
   /** Imported modules' plan-level `let`s and `set`s, shared BY REFERENCE across one resolution. */
   modules: ModuleEnvs;
   /** The plan-level `set` defaults in force and the file they were read for (absent: the
-   *  compiled source and its global scope). See {@link componentScope}. */
+   *  compiled source and its global scope). See {@link enterComponent}. */
   plan?: PlanSets;
   /** The keeps one resolution expands (ADR 0033), shared BY REFERENCE across every call. */
   keeps: KeepSink;
@@ -187,16 +187,16 @@ interface PlanSets {
  * through the same `expandScope` that runs them when the module is compiled or imported
  * whole: so each step is charged before its work, and a `let` that fails reports the same
  * catalogued diagnostic it does in the module, with the module's `file` and a span in it.
- * A module nobody looks into costs nothing and reports nothing.
+ * A module nobody looks into costs nothing and reports nothing, unless it writes a plan-level
+ * `set`: then the first component entered runs it ({@link enterComponent}), since the `set`
+ * defaults it leaves are returned beside the names.
  */
-function moduleFallback(comp: ComponentDef, diagnostics: Diagnostic[], ectx: ExpandCtx): EnvFallback | undefined {
-  const bindings = moduleBindings(comp);
-  return bindings && ((name) => moduleEnv(bindings, comp.file, diagnostics, ectx).env.get(name));
-}
-
-/** Run a module's binding statements, once per resolution: the names they bind and the `set`
- *  defaults they leave (see {@link moduleFallback}). */
-function moduleEnv(bindings: ModuleBindings, file: string | undefined, diagnostics: Diagnostic[], ectx: ExpandCtx) {
+function moduleFallback(
+  bindings: ModuleBindings,
+  file: string | undefined,
+  diagnostics: Diagnostic[],
+  ectx: ExpandCtx,
+) {
   const { modules } = ectx;
   let env = modules.envs.get(bindings);
   if (env === undefined) {
@@ -217,15 +217,13 @@ function moduleEnv(bindings: ModuleBindings, file: string | undefined, diagnosti
         diagnostics,
         0,
         {
-          ...(file !== undefined ? { file } : {}),
-          snap: ectx.snap,
-          seenInstances: new Set<string>(),
+          // Binding statements place, draw and keep nothing, so the other sinks are never read.
+          ...ectx,
+          frame: undefined,
+          file,
           executedWhiles: new Set<string>(),
-          roofCalls: new Set(),
           budget: { count: 0, capped: false },
-          modules,
-          keeps: { list: [], count: 0, limited: false },
-          keepPlace: "component",
+          errorValue: undefined,
         },
         rootZoneFrame(),
       ),
@@ -238,9 +236,8 @@ function moduleEnv(bindings: ModuleBindings, file: string | undefined, diagnosti
 }
 
 /**
- * The scope one instance of `comp` expands in, and the plan-level `set` defaults of the
- * components its body calls. Names: the plan's globals and the parameters, then the module's
- * own `let`s ({@link moduleFallback}).
+ * The scope one instance of `comp` expands in, and the state its body expands under. Names: the
+ * plan's globals and the parameters, then the module's own `let`s ({@link moduleFallback}).
  *
  * `set` defaults (RM9.555): a component starts from those of the file it is written in. Entering
  * a component of another file lays that module's top-level `set`s, as they stand at the end of
@@ -249,29 +246,35 @@ function moduleEnv(bindings: ModuleBindings, file: string | undefined, diagnosti
  * (`import … as`) runs its own `set`s in order, and a component of that file it calls reads
  * them as they stand at the call, as when the file is compiled alone.
  */
-function componentScope(
+function enterComponent(
   comp: ComponentDef,
-  args: Value[],
+  args: readonly Expr[],
+  evalIn: (e: Expr) => Value,
   global: Scope,
   diagnostics: Diagnostic[],
   ectx: ExpandCtx,
-): { scope: Scope; plan: PlanSets } {
+): { scope: Scope; ctx: ExpandCtx } {
+  const { file } = comp;
   const scope = new Scope(global);
+  // The arguments are evaluated in the caller's scope; a missing one is the error value (E_ARGCOUNT).
   comp.params.forEach((p, i) => {
-    scope.vars.set(p, args[i]!);
+    scope.vars.set(p, args[i] !== undefined ? evalIn(args[i]) : POISON);
   });
-  scope.fallback = moduleFallback(comp, diagnostics, ectx);
-  let plan = ectx.plan ?? { scope: global };
-  if (comp.file !== plan.file) {
-    const bindings = moduleBindings(comp);
-    if (bindings?.sets) {
-      const own = new Scope(plan.scope);
-      own.sets = moduleEnv(bindings, comp.file, diagnostics, ectx).sets;
-      plan = { file: comp.file, scope: own };
-    } else plan = { file: comp.file, scope: plan.scope };
+  const bindings = moduleBindings(comp);
+  let from = ectx.plan?.scope ?? global;
+  if (bindings) {
+    const module = () => moduleFallback(bindings, file, diagnostics, ectx);
+    scope.fallback = (name) => module().env.get(name);
+    if (bindings.sets && file !== ectx.plan?.file) {
+      from = new Scope(from);
+      from.sets = module().sets;
+    }
   }
-  if (plan.scope !== global) scope.setParent = plan.scope;
-  return { scope, plan: comp.wholeFile ? { file: comp.file, scope } : plan };
+  if (from !== global) scope.setParent = from;
+  return {
+    scope,
+    ctx: { ...ectx, file, plan: { file, scope: comp.wholeFile ? scope : from }, keepPlace: "component" },
+  };
 }
 
 /** Elements counted so far in one resolution, and whether the cap was hit (sticky: once
@@ -347,7 +350,7 @@ export class Scope {
   /** Active `set <kind>(…)` overrides declared in THIS scope. */
   sets = new Map<ElementKind, ReadonlyMap<string, Value>>();
   /** Where `set` defaults go on from when that is not {@link parent}: on the scope of a component
-   *  reached through an import (see {@link componentScope}). Names always go on from the parent. */
+   *  reached through an import (see {@link enterComponent}). Names always go on from the parent. */
   setParent?: Scope;
   /** Where a name no scope of the chain binds is looked up (an imported component's
    *  module `let`s, see {@link moduleFallback}); the nearest one in the chain applies. */
@@ -382,19 +385,16 @@ export class Scope {
   /** Merge `set` overrides for `kind` down the scope chain (child wins). */
   effectiveSet(kind: ElementKind): ReadonlyMap<string, Value> | undefined {
     let merged: Map<string, Value> | undefined;
-    const chain: Scope[] = [];
     let imported = false;
     for (let s: Scope | undefined = this; s; s = s.setParent ?? s.parent) {
-      chain.push(s);
+      const m = s.sets.get(kind);
+      if (m) {
+        // Every module on the way adds its keys: charged as `flatten` charges a binding.
+        if (imported) chargeSteps(m.size);
+        merged ??= new Map();
+        for (const [k, v] of m) if (!merged.has(k)) merged.set(k, v);
+      }
       if (s.setParent) imported = true;
-    }
-    for (let i = chain.length - 1; i >= 0; i--) {
-      const m = chain[i]!.sets.get(kind);
-      if (!m) continue;
-      // Each module laid over the last adds its keys: charged as `flatten` charges a binding.
-      if (imported) chargeSteps(m.size);
-      merged ??= new Map();
-      for (const [k, v] of m) merged.set(k, v);
     }
     return merged;
   }
@@ -586,31 +586,14 @@ function expandScopeFrame(
             span: stmt.span,
           });
         }
-        const argVals: Value[] = comp.params.map(
-          (_, i) => (stmt.args[i] !== undefined ? evalIn(stmt.args[i]) : POISON), // error value: E_ARGCOUNT
-        );
-        const { scope: childScope, plan } = componentScope(comp, argVals, global, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt.args, evalIn, global, diagnostics, ectx);
         // A LEGACY bare call is TRANSPARENT to zones as it is to coordinates and ids: it
         // splices its body into the caller verbatim, so it pushes no zone segment. Only
         // its statements' spans differ — they belong to the file the component was
         // WRITTEN in, which is what the `file` swap records.
         pushAll(
           out,
-          expandScope(
-            comp.body,
-            childScope,
-            global,
-            comp.scope ?? components,
-            diagnostics,
-            depth + 1,
-            {
-              ...ectx,
-              plan,
-              ...(comp.file !== undefined ? { file: comp.file } : { file: undefined }),
-              keepPlace: "component",
-            },
-            zone,
-          ),
+          expandScope(comp.body, childScope, global, comp.scope ?? components, diagnostics, depth + 1, ctx, zone),
         );
         break;
       }
@@ -626,10 +609,7 @@ function expandScopeFrame(
         if (!child) break;
         const first = out.length;
         const comp = components.get(stmt.name)!;
-        const argVals: Value[] = comp.params.map(
-          (_, i) => (stmt.args[i] !== undefined ? evalIn(stmt.args[i]) : POISON), // error value: E_ARGCOUNT
-        );
-        const { scope: childScope, plan } = componentScope(comp, argVals, global, diagnostics, ectx);
+        const { scope: childScope, ctx } = enterComponent(comp, stmt.args, evalIn, global, diagnostics, ectx);
         // **A `place`d instance IS a zone.** `as west` already names an addressable group
         // of elements with its own id namespace, which is exactly what a `zone` block
         // declares — so the instance pushes its own segment onto the zone frame and every
@@ -648,20 +628,7 @@ function expandScopeFrame(
             comp.scope ?? components,
             diagnostics,
             depth + 1,
-            {
-              frame: child,
-              ...(comp.file !== undefined ? { file: comp.file } : { file: undefined }),
-              snap: ectx.snap,
-              seenInstances: ectx.seenInstances,
-              executedWhiles: ectx.executedWhiles,
-              roofCalls: ectx.roofCalls,
-              budget: ectx.budget,
-              modules: ectx.modules,
-              plan,
-              keeps: ectx.keeps,
-              keepPlace: "component",
-              ...(ectx.errorValue ? { errorValue: ectx.errorValue } : {}),
-            },
+            { ...ctx, frame: child },
             // No label: the instance NAME is already the heading a reader wants, and
             // inventing one ("wing instance") would print the same text for every
             // instance of a component. `describe().instances` says which component.

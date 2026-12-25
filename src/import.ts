@@ -70,7 +70,7 @@ const bindingsByDef = new WeakMap<ComponentDef, ModuleBindings>();
 /** See {@link moduleBindings}. One object per module, shared by the components it declares. */
 export interface ModuleBindings {
   body: Statement[];
-  /** The body holds a `set`, so a component of the module cannot expand before it has run. */
+  /** The body holds a `set` outside every block, so a component of the module cannot expand before it has run. */
   sets: boolean;
 }
 
@@ -80,7 +80,7 @@ export interface ModuleBindings {
  * reassignments, its `set` rules, the control flow that can reach a binding, and those inside a
  * top-level `zone` (a zone is not a scope). Its body falls back to the names they bind, evaluated in the
  * module's own scope (`ir.ts` `moduleFallback`), and starts from the
- * module's `set` defaults (`componentScope`) — "the plan" an imported component was
+ * module's `set` defaults (`enterComponent`) — "the plan" an imported component was
  * written against is its own module. Undefined for a component declared in the compiled
  * source and for the synthetic whole-file component, whose body runs those statements itself.
  */
@@ -91,11 +91,10 @@ export function moduleBindings(def: ComponentDef): ModuleBindings | undefined {
 /**
  * {@link moduleBindings} of one module body — the body the whole-file component is built
  * from, less every statement that draws or places: what is left is what binds a plan-level
- * name or a plan-level default, in source order. A `set` inside a `for`, `while` or `if` is
- * dropped: it ends with its block. A `level` block is dropped as it is for
+ * name or a plan-level default, in source order. A `set` inside a `for`, `while` or `if`
+ * ends with its block, as in the module itself. A `level` block is dropped as it is for
  * the whole-file component (its `let`s are the storey's, not the plan's).
  */
-const notSet = (s: Statement): boolean => s.kind !== "set";
 function bindingsOf(body: Statement[]): Statement[] {
   const out: Statement[] = [];
   for (const s of body) {
@@ -110,13 +109,13 @@ function bindingsOf(body: Statement[]): Statement[] {
         break;
       case "for":
       case "while": {
-        const inner = bindingsOf(s.body).filter(notSet);
+        const inner = bindingsOf(s.body);
         if (inner.length > 0) out.push({ ...s, body: inner });
         break;
       }
       case "if": {
-        const then = bindingsOf(s.then).filter(notSet);
-        const els = s.else ? bindingsOf(s.else).filter(notSet) : [];
+        const then = bindingsOf(s.then);
+        const els = s.else ? bindingsOf(s.else) : [];
         if (then.length > 0 || els.length > 0) out.push({ ...s, then, ...(els.length > 0 ? { else: els } : {}) });
         break;
       }

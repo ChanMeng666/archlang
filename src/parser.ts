@@ -2998,14 +2998,11 @@ class Parser {
     this.report({
       severity: "warning",
       code: "W_SET_VALUE_WORD",
-      message: words
-        ? `\`set ${kind}(${key}: ${tok.value})\` takes \`${tok.value}\` as the text "${tok.value}", which \`${key}\` does not read, so the rule does nothing`
-        : `\`set ${kind}\` does not read \`${key}\`, so \`${key}\` does nothing here`,
+      message: `\`set ${kind}\` does not read \`${words ? `${key}: ${tok.value}` : key}\`, so it does nothing`,
       span: { start: at.start, end: at.end },
       hints: [
         ...(folded !== undefined ? [`Write \`set ${kind}(${key}: ${folded})\`: words match exactly.`] : []),
-        `\`set\` reads only ${read.join(" and ")}.`,
-        "Write any other value on each element instead.",
+        `\`set\` reads only ${read.join(" and ")}; write any other value on each element.`,
       ],
     });
   }
