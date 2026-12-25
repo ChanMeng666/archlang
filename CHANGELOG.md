@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The help for `--overlay headroom` says it also draws the ridge of a gable roof, on `A-ROOF` and with or without a lining (card RM9.274). It named only the clear-height lines. `docs/analysis.md` no longer reads as if the ridge had a label.
 - `spec.llm.md` says what `schedule outdoor` tabulates, instead of only listing the word (card RM9.104): the name, kind and area of each surface with an `id=` or a label, by zone, and `schedule_outdoor[]`. It also describes a balcony's derived railing as the compiler decides it: every edge with no wall along it.
 - The language reference says when a balcony drawn to a wall's outer face gets a railing against that wall (card RM9.138): when the face is off the `grid` and rounding the balcony's position or its size moves the edge clear of the wall. It gives the two ways round it.
+- The playground keeps the plan you picked when the page is reloaded while a knob is still held (card RM2.1b). A knob moved within a quarter of a second of picking a plan cancelled that plan's save, so the reload opened the plan before it. The picked plan is now saved when the knob first moves; the knob's own value is still saved when it is let go.
+- The playground's 3D warnings on a phone held sideways no longer cover the view buttons or sit under the storey buttons, and in edit mode the view buttons no longer cover Present and the caption (card RM8.10b). The storey buttons of a tall building scroll sideways there. An edit that leaves a storey's warnings as they were is no longer announced again by a screen reader.
 
 ## [1.76.0] - 2026-12-25
 
