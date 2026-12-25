@@ -1,5 +1,5 @@
 {
-  "_reason": "RM5.2 (U.15): the new doctor command",
+  "_reason": "RM5.2 (U.15, U.16): the new doctor command, and an unknown `new --template` name",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -172,6 +172,7 @@
     "context ok": ["context", "ok", "section"],
     "context user": ["error_kind", "hint", "ok", "reason", "topics_available", "unknown"],
     "new ok": ["ok", "template"],
+    "new user": ["error", "error_kind", "ok"],
     "import ok": [
       "counts",
       "diagnostics",

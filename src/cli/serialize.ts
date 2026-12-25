@@ -42,19 +42,18 @@ import {
   writeOutput,
 } from "./io.js";
 
-/** Pick the package manager from the environment (lockfiles / npm_config_user_agent). */
-function detectPackageManager(io: CliIo): string {
-  const ua = io.env.npm_config_user_agent ?? "";
-  if (ua.startsWith("pnpm")) return "pnpm";
-  if (ua.startsWith("yarn")) return "yarn";
-  if (existsSync(resolvePath(io.cwd(), "pnpm-lock.yaml"))) return "pnpm";
-  if (existsSync(resolvePath(io.cwd(), "yarn.lock"))) return "yarn";
+/** Pick the package manager from what runs this process (its `npm_config_user_agent`), then the lockfile in `dir`. */
+export function detectPackageManager(userAgent: string, dir: string): "npm" | "pnpm" | "yarn" {
+  if (userAgent.startsWith("pnpm")) return "pnpm";
+  if (userAgent.startsWith("yarn")) return "yarn";
+  if (existsSync(resolvePath(dir, "pnpm-lock.yaml"))) return "pnpm";
+  if (existsSync(resolvePath(dir, "yarn.lock"))) return "yarn";
   return "npm";
 }
 
 /**
  * Auto-install an optional render dependency into the current working directory
- * (the one impure, networked CLI action — opt-in via `--install`). Best-effort:
+ * (opt-in via `--install`; the other networked action is `doctor --check-updates`). Best-effort:
  * Node resolves the dep from the package's own location, so this works when `arch`
  * runs as a project dependency; an `npx`-ephemeral install may not be found. The installer inherits
  * the REAL process stdio, so its output cannot be captured; the banner goes to `process.stderr` to
@@ -62,7 +61,7 @@ function detectPackageManager(io: CliIo): string {
  * `io`.
  */
 function autoInstall(io: CliIo, pkg: string, quiet?: boolean): void {
-  const pm = detectPackageManager(io);
+  const pm = detectPackageManager(io.env.npm_config_user_agent ?? "", io.cwd());
   const cmdArgs = pm === "yarn" ? ["add", pkg] : ["install", pkg];
   if (!quiet) process.stderr.write(`installing ${pkg} via ${pm} … (use SVG/DXF to avoid this)\n`);
   const r = spawnSync(pm, cmdArgs, {

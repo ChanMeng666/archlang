@@ -9,10 +9,11 @@
  */
 
 import { accessSync, constants, existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { delimiter, dirname, join, relative, resolve as resolvePath } from "node:path";
+import { basename, delimiter, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { spawnSync } from "node:child_process";
 import { bundledFontPath, CJK_FONT_PACKAGE, cjkFont } from "../backends/font.js";
 import { CLI_NAME } from "../manifest.js";
+import { detectPackageManager } from "./serialize.js";
 import { type Args, type CliIo, EXIT, HERE, VERSION, emitJson, isRecord } from "./io.js";
 
 const CORE = "@chanmeng666/archlang";
@@ -49,6 +50,8 @@ export interface DoctorEnv {
   cwd: string;
   home?: string;
   path: string;
+  /** What started this process, when a package manager did (`npm_config_user_agent`), else `""`. */
+  userAgent: string;
   platform: NodeJS.Platform;
   /** Loads an optional package as the backends do; rejects when it cannot be loaded. */
   load(pkg: string): Promise<unknown>;
@@ -109,34 +112,64 @@ export function compareVersions(a: string, b: string): number | null {
   return 0;
 }
 
+/** The folders `npx`, `pnpm dlx` and `yarn dlx` fetch a package into for one run. */
+const RUN_ONCE = /[\\/](?:_npx|pnpm[\\/]dlx|dlx-\d+)[\\/]/;
+
 /** How the package at `root` was installed, and the folder that holds its `node_modules`. */
 export function installOf(root: string): { kind: InstallKind; dir: string } {
-  const at = root.search(/[\\/]node_modules[\\/]/);
+  // pnpm's global folder keeps the packages in `.pnpm`, beside its `node_modules` and not inside.
+  const at = root.search(/[\\/](?:node_modules|\.pnpm)[\\/]/);
   if (at < 0) return { kind: "checkout", dir: root };
   const dir = root.slice(0, at) || "/";
-  if (/[\\/]_npx[\\/]/.test(root)) return { kind: "npx", dir };
-  if (/[\\/](?:pnpm|yarn)[\\/]global(?:[\\/]|$)/i.test(dir)) return { kind: "global", dir };
+  if (RUN_ONCE.test(root)) return { kind: "npx", dir };
+  // pnpm's global folder is `<PNPM_HOME>/global/<layout number>`; both hold a package.json, as a project does.
+  if (/[\\/](?:(?:pnpm|yarn)[\\/]global(?:[\\/]|$)|global[\\/]v?\d+$)/i.test(dir)) return { kind: "global", dir };
   return { kind: existsSync(join(dir, "package.json")) ? "project" : "global", dir };
 }
 
+/** Where this copy is installed, and the package manager that put it there. */
+interface Install {
+  kind: InstallKind;
+  dir: string;
+  pm: "npm" | "pnpm" | "yarn";
+}
+
+const GLOBAL_ADD = { npm: "npm install -g", pnpm: "pnpm add -g", yarn: "yarn global add" };
+const PROJECT_ADD = { npm: "npm install", pnpm: "pnpm add", yarn: "yarn add" };
+
+function installedBy(env: DoctorEnv): Install {
+  const at = installOf(env.root);
+  // Whoever started this run says nothing about a global install: the lockfile in its folder does.
+  const pm = detectPackageManager(at.kind === "global" ? "" : env.userAgent, at.dir);
+  // Only Yarn 2 and later has `dlx`, and it has no global installs.
+  return { ...at, pm: at.kind === "npx" && pm === "yarn" ? "npm" : pm };
+}
+
+/** The command that puts the CLI itself on the user's own PATH. */
+const installGlobally = (pm: Install["pm"]): string =>
+  `run \`${GLOBAL_ADD[pm]} ${CORE}${pm === "npm" ? " --include=optional" : ""}\``;
+
 /** The command that puts `spec` where this copy of the CLI looks for it. */
-function installCommand(spec: string, at: { kind: InstallKind; dir: string }): string {
+function installCommand(spec: string, at: Install): string {
   switch (at.kind) {
     case "checkout":
       return `run \`npm install\` in ${at.dir}`;
     case "project":
-      return `run \`npm install "${spec}"\` in ${at.dir}`;
+      return `run \`${PROJECT_ADD[at.pm]} "${spec}"\` in ${at.dir}`;
     case "global":
-      return `run \`npm install -g "${spec}"\``;
+      return `run \`${GLOBAL_ADD[at.pm]} "${spec}"\``;
     case "npx":
-      return `npx keeps its own copy without it: run \`npm install -g ${CORE} --include=optional\`, then \`${CLI_NAME}\``;
+      return `a run-once copy goes without it: ${installGlobally(at.pm)}, then \`${CLI_NAME}\``;
   }
 }
+
+/** What to do when this CLI is the older side. */
+const UPDATE_CLI = `install ${CORE}@latest the way you installed this copy`;
 
 interface Ctx {
   env: DoctorEnv;
   pkg: Record<string, unknown>;
-  at: { kind: InstallKind; dir: string };
+  at: Install;
 }
 
 /** `name@range`, with the range this version of the CLI declares. */
@@ -215,32 +248,78 @@ async function checkCjkFont(ctx: Ctx): Promise<DoctorCheck> {
 // ---------------------------------------------------------------------------
 // The two commands on the PATH (backlog U.19: `arch` is also a coreutils program).
 
-/** npm, pnpm and Yarn launchers are short scripts; a program longer than this is not one. */
-const LAUNCHER_MAX_BYTES = 8192;
+/** npm, pnpm and Yarn launchers are short scripts; a file longer than this is not read as one. */
+const LAUNCHER_MAX_BYTES = 65_536;
+/** How many launchers may stand before the package (Yarn on Windows writes two). */
+const LAUNCHER_DEPTH = 4;
 
 interface OnPath {
   file: string;
-  /** `this`: the running copy; `copy`: another ArchLang install; `other`: some other program. */
-  owner: "this" | "copy" | "other";
+  /**
+   * `this`: the running copy; `copy`: another ArchLang install; `other`: some other program;
+   * `unknown`: nothing in the file says (a version manager's shim, a hand-written wrapper).
+   */
+  owner: "this" | "copy" | "other" | "unknown";
   version?: string;
 }
 
-function ownerOf(file: string, root: string): OnPath {
-  // Unix: npm links the command to `<package>/dist/cli.js`.
-  let pkgRoot: string | undefined = resolvePath(dirname(realOf(file)), "..");
-  if (readJson(join(pkgRoot, "package.json"))?.name !== CORE) {
-    // Windows, pnpm and Yarn write a launcher that names the package folder.
-    pkgRoot = undefined;
-    const text = statSync(file).size <= LAUNCHER_MAX_BYTES ? readText(file) : null;
-    if (!text?.replaceAll("\\", "/").includes(`${CORE}/`)) return { file, owner: "other" };
-    for (const near of ["node_modules", ".."]) {
-      const dir = join(dirname(file), near, CORE);
-      if (existsSync(dir)) pkgRoot ??= realOf(dir);
-    }
+/** The root of the package that the program `real` belongs to, or `null` when it is in none. */
+function packageOf(real: string): string | null {
+  const own = resolvePath(dirname(real), ".."); // `<package>/dist/cli.js`, in a checkout too
+  if (readJson(join(own, "package.json"))?.name === CORE) return own;
+  // Not `node_modules/.bin/…`, which holds launchers.
+  return /^.*[\\/]node_modules[\\/](?!\.)(?:@[^\\/]+[\\/])?[^\\/]+(?=[\\/])/.exec(real)?.[0] ?? null;
+}
+
+/** The package that `file` runs, through symbolic links and the paths written in launchers, or `null`. */
+function programOf(file: string, name: string, depth = LAUNCHER_DEPTH): string | null {
+  const real = realOf(file);
+  const found = packageOf(real);
+  if (found !== null) return found;
+  const text = depth > 0 && statSync(real).size <= LAUNCHER_MAX_BYTES ? readText(real) : null;
+  if (text === null || text.includes("\0")) return null;
+  for (const [, quoted] of text.matchAll(/"([^"\n]+)"/g)) {
+    // A launcher names its target from its own folder: `$basedir/…` (sh), `%~dp0\\…` or `%dp0%\\…` (cmd).
+    const own = /^(?:\$basedir|%~dp0|%dp0%)[\\/]*(.*)$/.exec(quoted!);
+    const target = resolvePath(dirname(file), own ? own[1]!.replaceAll("\\", "/") : quoted!);
+    if (!/[\\/]/.test(quoted!) || !existsSync(target) || !statSync(target).isFile()) continue;
+    const isLauncher = basename(target).replace(/\.(?:cmd|bat|exe)$/i, "") === name;
+    const next = isLauncher ? programOf(target, name, depth - 1) : packageOf(realOf(target));
+    if (next !== null) return next;
   }
-  if (pkgRoot === undefined) return { file, owner: "copy" };
-  const version = versionIn(pkgRoot);
-  return { file, owner: pkgRoot === root ? "this" : "copy", ...(version === undefined ? {} : { version }) };
+  return null;
+}
+
+/** Whether `file` is the operating system's own `arch`: a program, not a script, where systems keep theirs. */
+function isSystemArch(file: string): boolean {
+  const real = realOf(file);
+  if (readText(real)?.startsWith("#!")) return false;
+  return (
+    /^(?:coreutils|busybox|toybox)(?:\.exe)?$/i.test(basename(real)) || /(?:^|[\\/]usr)[\\/]bin$/i.test(dirname(real))
+  );
+}
+
+function ownerOf(file: string, name: string, root: string): OnPath {
+  const program = programOf(file, name);
+  if (program === null) return { file, owner: name === "arch" && isSystemArch(file) ? "other" : "unknown" };
+  const pkg = readJson(join(program, "package.json"));
+  if (pkg === null) return { file, owner: "unknown" };
+  if (pkg.name !== CORE) return { file, owner: "other" };
+  const version = versionIn(program);
+  return { file, owner: realOf(program) === root ? "this" : "copy", ...(version === undefined ? {} : { version }) };
+}
+
+/**
+ * The PATH of the user's own shell. A package manager puts folders in front for the program it runs
+ * (`npx`, `npm run` and their pnpm and Yarn forms): `node_modules/.bin` of the project and of every
+ * folder above it, and temporary ones. What is found only there cannot be typed in a terminal.
+ * Yarn's global folder is the exception: people put its `.bin` on their PATH themselves.
+ */
+function shellPath(env: DoctorEnv): string[] {
+  const dirs = env.path.split(delimiter);
+  if (env.userAgent === "") return dirs;
+  const added = /(?:[\\/]node_modules[\\/]\.bin|[\\/](?:xfs-[0-9a-f]+|yarn--[\d.-]+))[\\/]?$/;
+  return dirs.filter((d) => !added.test(d) || /[\\/]yarn[\\/](?:Data[\\/])?global[\\/]/i.test(d));
 }
 
 /** Every file the shell could run for `name`, in PATH order. */
@@ -248,7 +327,7 @@ function onPath(env: DoctorEnv, name: string): OnPath[] {
   const exts = env.platform === "win32" ? [".exe", ".cmd", ".bat"] : [""];
   const out: OnPath[] = [];
   const seen = new Set<string>();
-  for (const dir of env.path.split(delimiter))
+  for (const dir of shellPath(env))
     for (const ext of exts) {
       const file = resolvePath(env.cwd, dir, name + ext);
       if (seen.has(file)) continue;
@@ -256,7 +335,7 @@ function onPath(env: DoctorEnv, name: string): OnPath[] {
       try {
         if (!statSync(file).isFile()) continue;
         accessSync(file, constants.X_OK);
-        out.push(ownerOf(file, env.root));
+        out.push(ownerOf(file, name, env.root));
       } catch {
         // not there, or not runnable: the shell passes it over too
       }
@@ -274,10 +353,18 @@ function checkCommand({ env, at }: Ctx): DoctorCheck {
       status: "note",
       message: `\`${CLI_NAME}\` is not on the PATH; this copy runs from ${env.root}`,
       ...(at.kind === "project" ? { fix: `in this project, type \`npx ${CLI_NAME}\`` } : {}),
+      ...(at.kind === "npx" ? { fix: `to have the command, ${installGlobally(at.pm)}` } : {}),
     };
   const base = { id: "command", ...(first.version === undefined ? {} : { found: first.version }) };
   if (first.owner === "this")
     return { ...base, status: "ok", message: `\`${CLI_NAME}\` runs this copy (${first.file})` };
+  if (first.owner === "unknown")
+    return {
+      ...base,
+      status: "unknown",
+      message: `cannot tell which program \`${CLI_NAME}\` runs: ${first.file} does not name one (a version manager's shim, or a wrapper)`,
+      fix: `compare \`${CLI_NAME} --version\` with this copy, ${env.version}`,
+    };
   return {
     ...base,
     status: "note",
@@ -295,6 +382,13 @@ function checkAlias({ env }: Ctx): DoctorCheck {
       id: "alias",
       status: "note",
       message: `\`arch\` runs another program (${first.file}); on Linux, macOS and Git Bash it prints the processor type`,
+      fix: `type \`${CLI_NAME}\``,
+    };
+  if (first.owner === "unknown")
+    return {
+      id: "alias",
+      status: "unknown",
+      message: `cannot tell which program \`arch\` runs: ${first.file} does not name one (a version manager's shim, or a wrapper)`,
       fix: `type \`${CLI_NAME}\``,
     };
   const hidden = all.find((p) => p.owner === "other");
@@ -340,19 +434,34 @@ const SKILL_DIRS = [".agents/skills", ".claude/skills", ".codex/skills", ".curso
 const UPDATE_SKILLS = "run `npx skills add ChanMeng666/archlang` again, or update the plugin in your agent";
 
 type Item = NonNullable<DoctorCheck["items"]>[number];
+/** Which side of a mismatch is behind; `text`: the texts differ, and nothing says which is newer. */
+type Behind = "copy" | "cli" | "text";
+type Compared = Item & { behind?: Behind };
+
+/** What to do, by the side that is behind. */
+const SKILL_FIXES: Record<Behind, string> = {
+  copy: `older than this CLI: ${UPDATE_SKILLS}`,
+  cli: `newer than this CLI: ${UPDATE_CLI}`,
+  text: `another text: it may be newer than this CLI, so see \`${CLI_NAME} doctor --check-updates\` first; if this CLI is the latest, ${UPDATE_SKILLS}`,
+};
 
 /** A plugin or extension that declares a version, against the CLI's own. */
-function declared(path: string, version: unknown, cli: string): Item {
+function declared(path: string, version: unknown, cli: string): Compared {
   if (typeof version !== "string") return { path, status: "unknown", message: "declares no version" };
   const c = compareVersions(version, cli);
   // Another file wrote this text: only a version is repeated, never what else it may hold.
   if (c === null) return { path, status: "unknown", message: "declares no readable version" };
   if (c === 0) return { path, status: "ok", message: `declares ${version}, as this CLI` };
-  return { path, status: "note", message: `declares ${version}, ${c < 0 ? "older" : "newer"} than this CLI (${cli})` };
+  return {
+    path,
+    status: "note",
+    message: `declares ${version}, ${c < 0 ? "older" : "newer"} than this CLI (${cli})`,
+    behind: c < 0 ? "copy" : "cli",
+  };
 }
 
 function checkSkills({ env }: Ctx): DoctorCheck {
-  const items: Item[] = [];
+  const compared: Compared[] = [];
   let names: string[] = [];
   try {
     names = readdirSync(join(env.root, "skills")).sort();
@@ -370,39 +479,51 @@ function checkSkills({ env }: Ctx): DoctorCheck {
         if (text === null || seen.has(realOf(path))) continue;
         seen.add(realOf(path));
         const same = text === readText(join(env.root, "skills", name, "SKILL.md"));
-        items.push({
+        compared.push({
           path,
           status: same ? "ok" : "note",
-          message: same ? "the same text as this CLI ships" : "not the text this CLI ships",
+          message: same ? "the same text as this CLI ships" : "not the text this CLI ships (newer, older or edited)",
+          ...(same ? {} : { behind: "text" as const }),
         });
       }
   if (env.home) {
     const gemini = join(env.home, ".gemini/extensions/archlang/gemini-extension.json");
-    if (existsSync(gemini)) items.push(declared(gemini, readJson(gemini)?.version, env.version));
+    if (existsSync(gemini)) compared.push(declared(gemini, readJson(gemini)?.version, env.version));
     const plugins = readJson(join(env.home, ".claude/plugins/installed_plugins.json"))?.plugins;
     for (const [key, value] of Object.entries(isRecord(plugins) ? plugins : {})) {
       if (!key.startsWith("archlang@")) continue;
       for (const p of Array.isArray(value) ? value : [value])
         if (isRecord(p) && typeof p.installPath === "string")
-          items.push(declared(p.installPath, p.version, env.version));
+          compared.push(declared(p.installPath, p.version, env.version));
     }
   }
-  if (items.length === 0)
+  if (compared.length === 0)
     return {
       id: "skills",
       status: "ok",
       message: "no installed ArchLang skill or plugin found here or in the home folder",
     };
-  const off = items.filter((i) => i.status !== "ok").length;
-  return off === 0
-    ? { id: "skills", status: "ok", message: `${items.length} installed skill or plugin file(s) match this CLI`, items }
-    : {
-        id: "skills",
-        status: "note",
-        message: `${off} of ${items.length} installed skill or plugin file(s) do not match this CLI`,
-        fix: UPDATE_SKILLS,
-        items,
-      };
+  const items = compared.map(({ behind: _behind, ...item }) => item);
+  const base = { id: "skills", items };
+  const count = (status: CheckStatus): number => items.filter((i) => i.status === status).length;
+  const [same, off, undeclared] = [count("ok"), count("note"), count("unknown")];
+  const rest = undeclared === 0 ? "" : `; ${undeclared} declare(s) no version, so not compared`;
+  if (off > 0) {
+    const sides = (["copy", "cli", "text"] as const).filter((side) => compared.some((i) => i.behind === side));
+    return {
+      ...base,
+      status: "note",
+      message: `${off} of ${same + off} installed skill or plugin file(s) do not match this CLI${rest}`,
+      fix: sides.map((side) => SKILL_FIXES[side]).join("; "),
+    };
+  }
+  if (same > 0)
+    return { ...base, status: "ok", message: `${same} installed skill or plugin file(s) match this CLI${rest}` };
+  return {
+    ...base,
+    status: "unknown",
+    message: `${undeclared} installed plugin file(s) declare no version, so they cannot be compared`,
+  };
 }
 
 function checkLatest({ env }: Ctx, asked: boolean): DoctorCheck {
@@ -423,14 +544,14 @@ function checkLatest({ env }: Ctx, asked: boolean): DoctorCheck {
       status: "note",
       found: latest,
       message: `${latest} is published and this is ${env.version}`,
-      fix: `install ${CORE}@latest the way you installed this copy`,
+      fix: UPDATE_CLI,
     };
   return { id: "latest", status: "ok", found: latest, message: `${env.version} is up to date (npm has ${latest})` };
 }
 
 /** The whole report, in a fixed order. */
 export async function diagnose(env: DoctorEnv, checkUpdates: boolean): Promise<DoctorCheck[]> {
-  const ctx: Ctx = { env, pkg: readJson(join(env.root, "package.json")) ?? {}, at: installOf(env.root) };
+  const ctx: Ctx = { env, pkg: readJson(join(env.root, "package.json")) ?? {}, at: installedBy(env) };
   return [
     checkNode(ctx),
     await checkBackend(ctx, "png", "@resvg/resvg-js"),
@@ -466,6 +587,7 @@ export function machine(io: CliIo): DoctorEnv {
     cwd: io.cwd(),
     home: io.env.HOME ?? io.env.USERPROFILE,
     path: io.env.PATH ?? io.env.Path ?? "",
+    userAgent: io.env.npm_config_user_agent ?? "",
     platform: process.platform,
     load: (pkg) => import(pkg),
     latinFont: bundledFontPath,
@@ -473,7 +595,8 @@ export function machine(io: CliIo): DoctorEnv {
     latest: () => {
       const r = spawnSync("npm", ["view", CORE, "version"], {
         cwd: io.cwd(),
-        env: { ...io.env },
+        // Windows looks in the current folder before the PATH: an `npm.cmd` lying there must not run.
+        env: { ...io.env, ...(process.platform === "win32" ? { NoDefaultCurrentDirectoryInExePath: "1" } : {}) },
         encoding: "utf8",
         timeout: REGISTRY_TIMEOUT_MS,
         shell: process.platform === "win32",

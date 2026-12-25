@@ -442,7 +442,10 @@ const STRICT_FLAG: ManifestFlag = {
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
   ...COMPILE_FLAGS.map((f) =>
     f === JSON_FLAG
-      ? { ...f, description: `${f.description}; --json=brief leaves out \`summary\`, the plan's facts` }
+      ? {
+          ...f,
+          description: `${f.description}; --json=brief (with the equals sign) leaves out \`summary\`, the plan's facts`,
+        }
       : f,
   ),
   VIEW_FLAG,

@@ -93,7 +93,12 @@ export function cmdNew(args: Args, io: CliIo): number {
     );
     const mean = hint === null ? "" : `did you mean "${hint}"? `;
     const what = name === "" ? "--template needs a name" : `unknown template "${name}"`;
-    return usageErrorFor(io, "new", `${what} (${mean}\`${CLI_NAME} new --list\` prints them all)`);
+    const reason = `${what} (${mean}\`${CLI_NAME} new --list\` prints them all)`;
+    if (args.json) {
+      emitJson(io, { ok: false, error: reason }, "arguments");
+      return EXIT.USAGE;
+    }
+    return usageErrorFor(io, "new", reason);
   }
   return writeTemplate(args, io, found.source, `the ${name} template`);
 }

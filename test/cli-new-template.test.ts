@@ -70,6 +70,10 @@ suite("archlang new --template", () => {
         expect(existsSync(out)).toBe(false);
       }
       expect((await runArch(["new", "--template", "remodle"])).stderr).toContain('did you mean "remodel"?');
+      const json = await runArch(["new", "--template", "remodle", "--json"]);
+      expect(json.status).toBe(EXIT.USAGE);
+      expect(JSON.parse(json.stdout)).toMatchObject({ ok: false, error_kind: "arguments" });
+      expect(JSON.parse(json.stdout).error).toContain('did you mean "remodel"?');
       expect((await runArch(["new", "--list", "-o", out])).status).toBe(EXIT.USAGE);
       expect((await runArch(["new", "--list", "--template", "remodel"])).status).toBe(EXIT.USAGE);
     });
