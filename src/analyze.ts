@@ -363,7 +363,7 @@ export interface AccessGraph {
    *  within the step budget: `budget` for the storey's own, `plan-budget` for its share of the plan's
    *  total. `edges` then holds the doors and openings alone, and `rooms` is empty: which rooms a wall
    *  that came out had parted is not known, so no room is said to be reached or cut off. */
-  open_runs_omitted?: StepStop;
+  open_runs_omitted?: "budget" | "plan-budget";
 }
 
 /**
