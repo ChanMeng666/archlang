@@ -489,7 +489,7 @@ suite("unsettled deductions", () => {
   });
 });
 
-suite("a capped flue (RM9.321)", () => {
+suite("a capped flue, and rings drawn on each other (RM9.321)", () => {
   const cap = "roof overhang 60 wall ch";
 
   it.each([
@@ -513,6 +513,33 @@ suite("a capped flue (RM9.321)", () => {
       const { w } = read(plan(`${flue.replace("3900", String(height))}\n  ${cap}`));
       expect(w.counted_m2).toBe(counted);
       expect(w.withheld_by).toEqual(counted ? undefined : ["ch"]);
+    }
+  });
+
+  it("names low rings drawn on each other, and not a liner inside them", () => {
+    const ring = (id: string, height: number) => flue.replace("id=ch", `id=${id}`).replace("3900", String(height));
+    const liner =
+      "wall id=li partition thickness 20 height 900 { (4400,4400) (4600,4400) (4600,4600) (4400,4600) close }";
+    for (const [walls, by] of [
+      [
+        [ring("a", 1200), ring("b", 1200)],
+        ["a", "b"],
+      ],
+      [
+        [ring("a", 1200), ring("b", 900), ring("c", 1200)],
+        ["a", "b", "c"],
+      ],
+      [
+        [liner, ring("a", 1200), ring("b", 1200)],
+        ["a", "b"],
+      ],
+      // A high one deducts that floor, whatever stands on it.
+      [[ring("a", 1200), ring("b", 3900)], undefined],
+    ] as const) {
+      const src = plan(walls.join("\n  "));
+      expect(floor(src)).toBeCloseTo(56_313_600, 5);
+      expect(read(src).w.withheld_by).toEqual(by);
+      expect(read(src).w.counted_m2).toBe(by ? undefined : 46.61);
     }
   });
 });

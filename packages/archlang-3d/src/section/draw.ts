@@ -28,7 +28,8 @@ import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_PARTIAL_ROOF, BESIDE_ROOF } from "../mesh/roof-beside.js";
 import { type CollectedMesh, collectMesh, FRAME_RULE, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
-import { coversRoom, ROOF_BUILDUP_MM } from "../mesh/roof.js";
+import { coversRoom, ROOF_BUILDUP_MM, RoofCuts } from "../mesh/roof.js";
+import { houseStack } from "../mesh/stack.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
@@ -366,6 +367,8 @@ function unroofed(
       );
       for (const w of level.walls)
         if (through.has(w.id)) cover.push(...w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)));
+        // One on a house wall has no such row, and its own brick does not go round what is inside it.
+        else if (opened.has(w.id)) cover.push(houseStack(w, level, new RoofCuts())?.plan ?? w.footprint[0]!);
       const rooms = level.floors
         .filter((f) => {
           const planes = roofs
