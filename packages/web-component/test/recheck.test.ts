@@ -1,4 +1,5 @@
 import { webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
 import { describe as group, expect, it } from "vitest";
 import * as core from "@chanmeng666/archlang";
 // @ts-expect-error plain repository example outside the TypeScript program
@@ -442,7 +443,11 @@ group("imports: the kit of AF35", () => {
     // The tool is handed the chosen plan, and compiles it over the other library. It says so honestly.
     const strayed: Reader = ({ parent, presented }) => READER({ parent, presented: { ...presented, imports: other } });
     const r = await recheck(await asked(chosen, { open: strayed }));
-    expect(r).toMatchObject({ selection: "matches", inputs: { differ: [`import ${SETS}`] }, goalMet: false });
+    expect(r).toMatchObject({
+      selection: "matches",
+      inputs: { differ: [`import ${SETS}`], notRead: [] },
+      goalMet: false,
+    });
     expect(r.goal).toMatchObject([{ id: "bed2-clear", status: "not-run" }]);
     expect(r.goal?.[0]?.mm).toBeUndefined();
     expect(r.next).toBe("ask");
@@ -462,6 +467,72 @@ group("imports: the kit of AF35", () => {
       inputs: { differ: [`parent import ${SETS}`] },
       next: "ask",
     });
+  }, 30_000);
+
+  it("asks when the reader's tool left a declared file unread", async () => {
+    // The tool reports honestly, and keeps quiet about one file it took.
+    const forgetful: Reader = (plans) => {
+      const opened = READER(plans);
+      return {
+        tools: opened.tools,
+        read: () => {
+          const { [SETS]: _sets, ...presented } = opened.read!().presented;
+          return { parent: opened.read!().parent, presented };
+        },
+      };
+    };
+    const r = await recheck(await asked(chosen, { open: forgetful }));
+    expect(r.inputs).toEqual({ differ: [], notRead: [`import ${SETS}`] });
+    expect(r.goal).toMatchObject([{ id: "bed2-clear", status: "not-run" }]);
+    expect(r).toMatchObject({ goalMet: false, next: "ask" });
+    expect(r.reasons).toEqual([`not measured: the reader's tool did not read every declared file: import ${SETS}`]);
+    // A file declared and never imported is not read either: nobody checked it.
+    const extra: PlanFiles = { source: chosen.source, imports: { ...chosen.imports, "lib/spare.arch": "x" } };
+    const picked = await asked(extra);
+    const spare = await recheck({ ...picked, selection: await select(picked.request, PERSON, extra) });
+    expect(spare).toMatchObject({ inputs: { notRead: ["import lib/spare.arch"] }, next: "ask" });
+  }, 30_000);
+
+  it("sees an import wherever it stands on a line, and none in a comment or a string", async () => {
+    // On the first line, after the brace: the plan imports, and a tool that takes no files cannot measure it.
+    const first = swap(LONG, "{\n", '{ import "lib/a.arch": a_one\n');
+    expect(first.split("\n")[0]).toContain('{ import "lib/a.arch"');
+    const r = await reread({ chosen: { source: first }, presented: { source: first } });
+    expect(r).toMatchObject({ selection: "matches", inputs: "not-reported", goalMet: false, next: "ask" });
+    expect(r.goal).toMatchObject([{ status: "not-run" }]);
+    expect(r.fresh).toBeUndefined();
+    // The word in a comment, in a label and inside a longer name is no import.
+    const words = swap(LONG, "{\n", '{\n  # import "lib/a.arch": a_one\n').replace('label "', 'label "import ');
+    const quiet = await reread({ chosen: { source: words }, presented: { source: words } });
+    expect(quiet.goal).toMatchObject([{ status: "met" }]);
+  }, 30_000);
+
+  it("reports a reader whose tools throw, and measures nothing", async () => {
+    const down: Reader[] = [
+      () => {
+        throw new Error("no tools");
+      },
+      (plans) => ({
+        tools: READER(plans).tools,
+        read: () => {
+          throw new Error("no list");
+        },
+      }),
+      (plans) => ({
+        ...READER(plans),
+        tools: { ...READER(plans).tools, describe: () => Promise.reject(new Error("x")) },
+      }),
+    ];
+    const answers = [];
+    for (const open of down) answers.push(await recheck(await asked(chosen, { open })));
+    expect(answers.map((r) => [r.next, r.goalMet, r.goal?.[0]?.status])).toEqual([
+      ["ask", false, "not-run"],
+      ["ask", false, "not-run"],
+      [answers[2]!.next, answers[2]!.goalMet, answers[2]!.goal?.[0]?.status],
+    ]);
+    expect(answers[2]!.next).not.toBe("continue");
+    expect(answers[0]!.reasons).toEqual(["not measured: the reader's tools could not be opened"]);
+    expect(answers[1]!.reasons).toEqual(["not measured: the reader's tools failed before they answered"]);
   }, 30_000);
 
   it("does not take a choice recorded without its imports for a choice of them", async () => {
@@ -676,6 +747,66 @@ group("the list is the reader's, not the plan's", () => {
     expect(no.next).toBe("stop");
   });
 
+  it("keeps every accepted trade-off, each with the figure that held before it", async () => {
+    const step = (minMm: number, confirmedIn: string, words: string) =>
+      ({ entry: ENTRY.id, by: "person", words, to: { minMm }, confirmedIn }) as const;
+    const twice: Commission = {
+      ...COMMISSION,
+      tradeoffs: [
+        step(3500, "message m-5", "3,500 will do."),
+        // Confirmed nowhere: blanks are no place.
+        step(3300, "  ", "3,300 even."),
+        step(3450, " message m-7 ", "3,450 then."),
+      ],
+    };
+    const r = await withList(twice, twice);
+    expect(r.goal?.[0]?.acceptedAll).toEqual([
+      { wasMm: 3600, to: { minMm: 3500 }, words: "3,500 will do.", confirmedIn: "message m-5" },
+      { wasMm: 3500, to: { minMm: 3450 }, words: "3,450 then.", confirmedIn: "message m-7" },
+    ]);
+    expect(r.goal?.[0]?.accepted).toEqual(r.goal?.[0]?.acceptedAll?.[1]);
+    expect(r.goal?.[0]).toMatchObject({ status: "met", spareMm: 400, againstOriginalMm: 250 });
+    expect(r.goal?.[0]?.notAccepted).toEqual([
+      { by: "person", words: "3,300 even.", why: "nothing says where the person confirmed it" },
+    ]);
+    expect(recheckText(r)).toContain(
+      "was 3,600 mm, now 3,500 mm by a person in message m-5: “3,500 will do.”; was 3,500 mm, now 3,450 mm by a person in message m-7: “3,450 then.”",
+    );
+  });
+
+  it("asks over an empty list, and gives every reason when it stops", async () => {
+    const empty: Commission = { ...COMMISSION, entries: [] };
+    const none = await withList(empty, empty);
+    expect(none).toMatchObject({ goal: [], next: "ask" });
+    expect(none.reasons).toEqual(["the list has no entry, so nothing was measured against it"]);
+    // Not the chosen plan, checked by other rules, a plan left without a reason, and an entry not met: all four.
+    const request = await requestFrom(PLAN_A);
+    const stopped = await recheck({
+      commission: COMMISSION,
+      seal: await seal(COMMISSION),
+      request,
+      selection: await select(request, PERSON, { source: LONG }, [{ plan: { source: TURNED }, why: "" }]),
+      presented: { source: swap(PLAN_SHORT, "keep min clear lounge 3600", "keep min clear lounge 3450") },
+      open: plain(TOOLS),
+      rules: "uk-2024",
+    });
+    expect(stopped.next).toBe("stop");
+    expect(stopped.reasons).toEqual(
+      expect.arrayContaining([
+        "this is not the plan that was chosen: source",
+        `no reason was kept for leaving ${await sha256Hex(TURNED)}`,
+        "checked again with what the choice was not checked with: rules",
+        "living-clear is unmet",
+      ]),
+    );
+  });
+
+  it("spreads no list into a call", () => {
+    // A list as long as a tool cares to make it would overflow the call.
+    const source = readFileSync(new URL("../examples/streamdown/src/recheck.ts", import.meta.url), "utf8");
+    expect(source.split("push(...")).toHaveLength(1);
+  });
+
   it("keeps what a withdrawn entry asked for, and who withdrew it where", async () => {
     const dropped = swap(LONG, KEEP, "");
     const withdrawal = {
@@ -747,6 +878,34 @@ group("the list is the reader's, not the plan's", () => {
       ["quiet", "missing", undefined],
     ]);
     expect(r).toMatchObject({ goalMet: false, next: "stop" });
+    // An entry the tool refuses is not run, with the tool's reason; the valid one beside it is still measured.
+    const bad = { ...ENTRY, id: "bad", measure: { ...ENTRY.measure!, minMm: -5 } };
+    const mixed = await withList({ ...COMMISSION, entries: [ENTRY, bad] }, { ...COMMISSION, entries: [ENTRY, bad] });
+    expect(mixed.goal?.map((g) => [g.id, g.status, g.mm])).toEqual([
+      ["living-clear", "met", 3850],
+      ["bad", "not-run", undefined],
+    ]);
+    expect(mixed.goal?.[1]?.why).toContain("the tool did not accept the agreement");
+    // A tool that cannot measure a clear span, on a plan that states none: not run, never "missing".
+    const blind: Tools = {
+      ...TOOLS,
+      check: async (source, ask) => ({
+        ...(await TOOLS.check!(source, [])),
+        readings: ask.map(() => ({
+          why: "this version of the tool cannot measure a clear span",
+          cannot: true as const,
+        })),
+      }),
+    };
+    const bare = swap(LONG, KEEP, "");
+    const unseen = await withList(COMMISSION, COMMISSION, {
+      open: plain(blind),
+      presented: { source: bare },
+      selection: undefined,
+    });
+    expect(unseen.goal).toMatchObject([
+      { status: "not-run", why: "this version of the tool cannot measure a clear span" },
+    ]);
     // A tool that cannot measure a clear span leaves the plan's own `keep`, which is not this reader's figure.
     const cannot: Tools = {
       ...TOOLS,
@@ -812,9 +971,19 @@ group("side changes in one comparison", () => {
     expect(compareRows(all)).toEqual([
       "chosen | living-clear met 250, study-area not-run | new: none | chosen: matches | ask",
       "thicker partition | living-clear met 150, study-area not-run | new: none | chosen: no | stop",
-      "area on another basis | not measured | new: none | chosen: matches | stop",
+      "area on another basis | not measured | new: not compared | chosen: matches | stop",
       "narrower entrance | living-clear met 250, study-area not-run | new: W_PATH_TOO_NARROW | chosen: no | stop",
     ]);
+    // A plan nobody compared is not a plan with nothing new, and a `|` in a name stays in its cell.
+    const { impact: _impact, ...blind } = TOOLS;
+    const uncompared = await recheck({ ...base, commission: list, presented: { source: LONG }, open: plain(blind) });
+    expect(compareRows([{ name: "a | stop", result: uncompared }])).toEqual([
+      "a \\| stop | living-clear met 250, study-area not-run | new: not compared | chosen: matches | ask",
+    ]);
+    const gapped = structuredClone(all[0]!.result);
+    const c = gapped.fresh!.comparison;
+    if (!("why" in c)) c.gaps.push("storey 2");
+    expect(compareRows([{ name: "gapped", result: gapped }])[0]).toContain("| new: none (not compared: storey 2) |");
     // The room is still called Living; 200 mm more wall took 100 mm of it.
     expect(core.describe(thick).rooms?.map((room) => room.label)).toEqual(
       core.describe(LONG).rooms?.map((room) => room.label),

@@ -224,7 +224,7 @@ given three things by three routes, and takes none of them from the plan:
 | `original` | `intact`, or each part that is not the sealed one (`entry <id>`, `trade-offs`, `open questions`, `parent`, `parent import <path>`, `rules`, `tool`). Then nothing is measured |
 | `selection` | `matches`, `missing` (nobody recorded a choice: it asks, and never takes the last plan), or each part that differs (`source`, `import <path>`, `request`) |
 | `goal` | each entry against the plan handed in: its basis, and `met`, `unmet`, `missing` (the entry gives nothing to measure, or the plan lacks the room), `not-run` (no tool measured it) or `withdrawn` |
-| `inputs` | `as-declared` when each file the tool read is the declared one, by SHA-256; each path that is not; or `not-reported` when the tool does not say |
+| `inputs` | `as-declared` when each file the tool read is the declared one, by SHA-256, and each declared file was read; `differ` and `notRead` with the paths otherwise; or `not-reported` when the tool does not say |
 | `receipt` | `confirmed` only when the earlier receipt is the one made now; else what is stale (`parent`, `request`, `candidate`, `tool`, `rules`, `agreement`, `content`, `unreadable`, `imports`) |
 | `pins` | `tool`, `rules`: where the reader checked with something other than the choice was checked with |
 | `open` | the questions of the list nobody has answered, as they stand |
@@ -232,16 +232,19 @@ given three things by three routes, and takes none of them from the plan:
 `next` is `continue`, `stop` or `ask`, and `recheckText()` says it for a person, with who chose and
 the open questions. `continue` needs all of: the sealed list, the recorded choice of this very plan,
 every entry met by the reader's own tool over the declared files, and the same tool and rules. A
-plan that imports anything is measured only when the tool reports what it read; if it does not, or
-read another file, every entry is `not-run` and `next` is `ask`. A receipt names the plan's own
+plan that imports anything (the word `import` in its own text outside a string and a comment, or a
+declared file) is measured only when the tool reports what it read; if it does not, read another
+file, left a declared one unread, or threw, every entry is `not-run` and `next` is `ask`. An empty
+list asks too. A stop gives the other reasons as well. A receipt names the plan's own
 file and none it imports, so for a plan with imports it is never `confirmed`. Any name, reason or
 question is printed on one line and cut at 300 characters. A plan that meets
 the list as well as the chosen one reads `goal` met and `selection` not this one, and `next` is
 `stop`. A plan file whose bytes are the chosen one's over a changed library differs in
 `import <path>`.
 
-- **A trade-off counts** when a person made it and `confirmedIn` says where. The entry keeps its
-  words, and a withdrawn entry keeps what it asked for, the words of the withdrawal and where. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
+- **A trade-off counts** when a person made it and `confirmedIn` says where (blanks are no place).
+  `acceptedAll` holds every one in order, each with the figure that held just before it. The entry
+  keeps its words, and a withdrawn entry keeps what it asked for, the words of the withdrawal and where. Its report gives the figure before (`accepted.wasMm`), the room left against the minimum
   now (`spareMm`) and against the minimum first given (`againstOriginalMm`). An agent's word, or a
   person's with no record of where, is listed under `notAccepted` and changes nothing.
 - **Only one basis is read**: `shorter-clear-span`. An entry on another basis (a floor area, a width
@@ -249,7 +252,11 @@ the list as well as the chosen one reads `goal` met and `selection` not this one
   plan's own `keep`, for want of a tool, is `not-run` as well.
 - **Two entries may share a name** and be for different things. Each has its own id and its own
   seal, so taking one out shows as `entry <id>` even where the verdict on the plan would be the same.
-- `compareRows()` puts several plans against one list in the same columns.
+- **`missing` is for a room the plan lacks.** Anything else the tool could not read is `not-run` with
+  its reason. An entry the tool refuses is asked again alone, so it does not take a valid one with it
+  (one more tool call for each entry left without a figure).
+- `compareRows()` puts several plans against one list in the same columns. A plan that was not
+  compared reads `new: not compared`, and gaps in a comparison are named.
 
 What it does not do: it signs nothing (the seal shows a mix-up or a rewrite on one route, not a
 forger who holds both). Its tools take a plan by its text, so a plan whose own file is the parent's
