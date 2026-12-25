@@ -6,8 +6,9 @@
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/index.js";
+import { BUILTIN_REGISTRY, buildManifest, resolvePlan } from "../src/index.js";
 import { scaleSource } from "../src/cli/transform.js";
+import { COMPARED_KINDS, compareScaled, NOT_COMPARED } from "../src/cli/transform-check.js";
 import { runArch } from "./helpers/cli.js";
 import { mkTmp } from "./helpers/tmp.js";
 
@@ -322,6 +323,201 @@ describe("arch transform --scale: the factor", () => {
   it("reads the factor as written", async () => {
     const { status, out } = await run(plan("  room at (0,0) size 3000x3000"), "--scale", "0.50");
     expect([status, out.scale]).toEqual([0, "0.50"]);
+  });
+});
+
+describe("arch transform --scale: what the second review found written wrongly", () => {
+  const hall = "  room id=a at (0,0) size 9000x4000\n  wall id=s exterior thickness 200 { (0,0) (9000,0) }";
+
+  it("refuses openings on a wall whose rounded stride carries them off their places", async () => {
+    const { status, out } = await run(
+      plan(`${hall}\n  for i in 0..5 {\n    window on s at i * 1500 + 1000 width 900\n  }`, "  grid 100\n"),
+      "--scale",
+      "0.9",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "not-uniform", false]);
+    expect(out.error).toMatch(/window "window_\d"/);
+  });
+
+  it("refuses furniture against a wall whose rounded stride carries it off its place", async () => {
+    const { status, out } = await run(
+      plan(
+        `${hall}\n  for i in 0..5 {\n    furniture desk size 1200x600 against wall s offset i * 1500 + 1000\n  }`,
+        "  grid 100\n",
+      ),
+      "--scale",
+      "0.9",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "not-uniform", false]);
+    expect(out.error).toMatch(/furniture "desk_\d"/);
+  });
+
+  for (const name of ["offset", "gap", "side", "length", "radius", "width"])
+    it(`scales a \`let\` named \`${name}\`, read right after a clause word that takes a value`, async () => {
+      const source = plan(`  let ${name} = 1500\n${hall}\n  door id=d on s at ${name} from start width 900`);
+      const { status, out } = await run(source, "--scale", "2");
+      expect([name, status, out.reason]).toEqual([name, 0, undefined]);
+      expect(out.source).toContain(`let ${name} = 3000\n`);
+      expect(out.source).toContain(`at ${name} from start width 900`);
+    });
+
+  it("keeps a storey's own `let` apart from another storey's of the same name", async () => {
+    const source = plan(
+      '  level 1 "G" {\n    let n = 7\n    room id=a at (0,0) size 4000x3000 label "Unit {n}"\n  }\n  level 2 "F" {\n    let n = 3000\n    room id=b at (0,0) size n x 3000\n  }',
+    );
+    const { status, out } = await run(source, "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain('let n = 7\n    room id=a at (0,0) size 8000x6000 label "Unit {n}"');
+    expect(out.source).toContain("let n = 6000\n    room id=b at (0,0) size n x 6000");
+  });
+
+  it("keeps a loop's and a branch's own `let` apart from the plan's", () => {
+    const r = scaleSource(
+      plan(
+        '  let n = 7\n  room id=a at (0,0) size 4000x3000 label "Unit {n}"\n  for i in 0..2 {\n    let n = 3000\n    room at (i * 5000, 4000) size n x 3000\n  }\n  if true {\n    let n = 2000\n    room at (0, 8000) size n x 3000\n  }',
+      ),
+      "2",
+    );
+    if (!r.ok) throw new Error(`${r.reason}: ${r.error}`);
+    expect(r.source).toContain("let n = 7\n");
+    expect(r.source).toContain("let n = 6000\n    room at (i * 10000, 8000) size n x 6000");
+    expect(r.source).toContain("let n = 4000\n    room at (0, 16000) size n x 6000");
+  });
+
+  it("refuses a result whose label would read differently", async () => {
+    const { status, out } = await run(
+      plan('  let W = 3000\n  room id=a at (0,0) size W x 3000 label "{W} wide"'),
+      "--scale",
+      "2",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "fixed-changed", false]);
+    expect(out.error).toContain('room "a"');
+    expect(out.error).toContain("label");
+  });
+
+  it("refuses a kept room that the scaled one beside it would fall into", async () => {
+    const { status, out } = await run(
+      plan("  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000"),
+      "--scale",
+      "0.5",
+      "--keep",
+      "a",
+    );
+    expect([status, out.wrote]).toEqual([2, false]);
+    expect(["new-overlap", "edge-parted"]).toContain(out.reason);
+    expect(out.error).toContain('"a"');
+    expect(out.error).toContain('"b"');
+  });
+
+  it("refuses a kept room that leaves the room beside it behind", async () => {
+    const { status, out } = await run(
+      plan("  room id=a at (0,0) size 4000x3000\n  room id=b at (4000,0) size 3000x3000"),
+      "--scale",
+      "2",
+      "--keep",
+      "a",
+    );
+    expect([status, out.reason, out.wrote]).toEqual([2, "edge-parted", false]);
+  });
+
+  it("refuses axes and a dimension that a rounded `let` carries off the building", async () => {
+    const body = "  let M = 1500\n  room id=a at (0,0) size 6000x4000\n";
+    for (const [what, line] of [
+      ["axis", "  axes { x at 0, M, M * 2, M * 3, M * 4 }"],
+      ["dim", "  dim (0,0)->(M * 4,0)"],
+    ] as const) {
+      const { status, out } = await run(plan(body + line, "  grid 100\n"), "--scale", "0.9");
+      expect([what, status, out.reason, out.wrote]).toEqual([what, 2, "not-uniform", false]);
+      expect(out.error).toContain(what);
+      expect(out.error).toMatch(/200 mm from 5400 mm/);
+    }
+  });
+
+  it("compares a round room by its four extreme points", async () => {
+    const source = plan("  room id=a circle at (3000,3000) radius 2000\n  room id=b at (6000,0) size 3000x3000");
+    const { status, out } = await run(source, "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain("circle at (6000,6000) radius 4000");
+    // 2000 × 0.9 = 1800 → 1800; 3000 × 0.9 = 2700: on a 500 mm grid the radius lands 200 mm short of 1800.
+    const coarse = await run(plan("  room id=a circle at (3000,3000) radius 2000", "  grid 500\n"), "--scale", "0.8");
+    expect([coarse.status, coarse.out.reason]).toEqual([2, "not-uniform"]);
+  });
+
+  it("reads a name a `keep` reads as a value that stays", async () => {
+    const guarded = plan(
+      "  let CLEAR = 1200\n  room id=hall at (0,0) size CLEAR x 5000 uses hall\n  keep min clear hall CLEAR",
+    );
+    const { status, out } = await run(guarded, "--scale", "0.9");
+    expect([status, out.reason, out.wrote]).toEqual([2, "mixed-use", false]);
+    const alone = scaleSource(
+      plan("  let CLEAR = 1200\n  room id=hall at (0,0) size 2000x5000 uses hall\n  keep min clear hall CLEAR"),
+      "0.9",
+    );
+    expect(alone.ok && alone.source).toContain("let CLEAR = 1200\n");
+    expect(alone.ok && alone.lets.fixed).toEqual(["CLEAR"]);
+  });
+
+  it("lists the rewritten numbers nothing compared: a component never placed, a branch never taken", async () => {
+    const source = plan(
+      "  component unit(w) {\n    room id=r at (0,0) size w x 3000\n    wall id=p partition thickness 100 { (0,0) (1000,0) }\n  }\n  room id=a at (0,0) size 4000x3000\n  if false {\n    room id=z at (9000,0) size 2000x2000\n  }",
+    );
+    const { status, out } = await run(source, "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.unchecked.map((c: { line: number; from: string }) => `${c.line}:${c.from}`)).toEqual([
+      "4:3000",
+      "5:1000",
+      "9:9000",
+      "9:2000",
+      "9:2000",
+    ]);
+  });
+
+  it("finds the stair under a void on the storey below, not two storeys down", async () => {
+    const source = plan(
+      '  level 1 "A" {\n    room id=a at (0,0) size 8000x6000\n    stair id=s1 at (1000,1000) size 1000x3000 dir up\n  }\n  level 2 "B" {\n    room id=b at (0,0) size 8000x6000\n    stair id=s2 at (3000,1000) size 1000x3000 dir up\n    void id=v1 at (1000,1000) size 1000x3000\n  }\n  level 3 "C" {\n    room id=c at (0,0) size 8000x6000\n    void id=v2 at (3000,1000) size 1000x3000\n    void id=v3 at (500,500) size 2000x4000\n  }',
+    );
+    const { status, out } = await run(source, "--scale", "2");
+    expect([status, out.reason]).toEqual([0, undefined]);
+    expect(out.source).toContain("void id=v1 at (2000,2000) size 1000x3000");
+    expect(out.source).toContain("void id=v2 at (6000,2000) size 1000x3000");
+    // Over the stair two storeys down there is floor in between: this void is an opening like any other.
+    expect(out.source).toContain("void id=v3 at (1000,1000) size 4000x8000");
+  });
+
+  it("says what it allowed and what it did not compare", async () => {
+    const { out } = await run(
+      plan(`${hall}\n  furniture bed in a anchor top-right flush`, "  grid 100\n"),
+      "--scale",
+      "2",
+    );
+    expect(out.geometry.tolerance_mm).toBe(50);
+    expect(out.geometry.not_compared.map((n: { what: string }) => n.what)).toContain(
+      "furniture placed in a room by an anchor",
+    );
+    for (const n of out.geometry.not_compared) expect(n.why.length).toBeGreaterThan(10);
+  });
+});
+
+describe("arch transform --scale: the comparison refuses what it does not know", () => {
+  it("has a row for every kind of element the compiler resolves", () => {
+    const kinds = [...BUILTIN_REGISTRY.byKind.keys()].sort();
+    expect(kinds.length).toBeGreaterThan(15);
+    expect(kinds.filter((kind) => !COMPARED_KINDS.includes(kind))).toEqual([]);
+  });
+
+  it("names in the command's help everything it does not compare", () => {
+    const help = buildManifest("0").commands.find((c) => c.name === "transform")!.output!;
+    for (const { what } of NOT_COMPARED) expect(help).toContain(what);
+  });
+
+  it("refuses a field it has no rule for, by name", () => {
+    const a = plan("  room id=a at (0,0) size 4000x3000");
+    const b = plan("  room id=a at (0,0) size 8000x6000");
+    expect(compareScaled(a, b, 2, { extraField: ["room", "mystery", 7] })).toMatchObject({
+      ok: false,
+      reason: "unregistered",
+    });
+    expect(compareScaled(a, b, 2)).toMatchObject({ ok: true });
   });
 });
 

@@ -117,6 +117,11 @@ export interface TransformDraft {
   /** The written ids given to `--keep`: their statements are left as written, to be locked by the caller. */
   kept_elements: string[];
   changes: ScaledNumber[];
+  /**
+   * Of `changes`, the numbers nothing can compare: they are written in a component that is never placed,
+   * a branch that is never taken or a loop that never runs, so they are in no compiled plan.
+   */
+  unchecked: ScaledNumber[];
   /** The quoted texts that hold a digit: a text is never rewritten, so a size it states is now the old one. */
   texts: Array<{ line: number; col: number; text: string }>;
 }
@@ -615,13 +620,24 @@ interface Owner {
   kind: string;
   /** Set on the statements `--keep` names: nothing in them is read. */
   kept?: boolean;
-  /** The names bound inside the component this statement is written in. */
-  scope?: Map<string, number>;
+  /** The names the statement can read: those of the block it is written in, then of the blocks round it. */
+  scope?: Scope;
+  /** For a `for`: the scope of its body, which holds its counter. */
+  inner?: Scope;
   /** For the one room, void or outdoor surface a statement makes: where the compiler put it. */
   box?: Box;
   /** For a void that lies exactly over a stair: the stair's first corner, which every point of it moves with. */
   follows?: [Signed, Signed];
 }
+
+/** The names a block binds: a component's, a storey's, a loop's or a branch's own, over those of the block round it. */
+interface Scope {
+  names: Map<string, number>;
+  parent?: Scope;
+}
+
+/** The statements whose body is a scope of its own. A `zone` only groups: its names are the block's round it. */
+const SCOPED: ReadonlySet<string> = new Set(["level", "for", "if", "while"]);
 
 /** A resolved rectangle. */
 interface Box {
@@ -636,6 +652,8 @@ interface Geometry {
   boxes: ReadonlyMap<number, Box>;
   /** By where a void's statement starts: where the stair it lies over starts. */
   over: ReadonlyMap<number, { start: number; end: number }>;
+  /** Where every statement that made an element starts, in order. */
+  live: readonly number[];
 }
 
 const SETTING_OWNER: Owner = { kind: "plan" };
@@ -665,7 +683,7 @@ class Reader {
   private readonly fnParams = new Map<string, number[]>();
   private readonly componentParams = new Map<string, number[]>();
   /** The names of the component being read, and over them the parameters of the function being read. */
-  private scope: Map<string, number> | undefined;
+  private scope: Scope | undefined;
   private fnScope: Map<string, number> | undefined;
   private readonly owners: Owner[];
   private i = 0;
@@ -710,7 +728,20 @@ class Reader {
     return undefined;
   }
 
-  claimStatements(body: readonly Statement[], scope?: Map<string, number>): void {
+  /** A block's own scope: the names its statements bind directly, a `zone`'s included. */
+  private blockScope(body: readonly Statement[], parent: Scope | undefined): Scope {
+    const names = new Map<string, number>();
+    const declare = (statements: readonly Statement[]): void => {
+      for (const s of statements) {
+        if (s.kind === "let" && s.value.t !== "fnlit" && !names.has(s.name)) names.set(s.name, this.degrees.fresh());
+        if (!SCOPED.has(s.kind)) for (const inner of statementBodies(s)) declare(inner);
+      }
+    };
+    declare(body);
+    return parent ? { names, parent } : { names };
+  }
+
+  claimStatements(body: readonly Statement[], scope?: Scope): void {
     for (const s of body) {
       const bodies = statementBodies(s);
       const id = bodies.length === 0 ? this.writtenId(s.span) : undefined;
@@ -735,25 +766,28 @@ class Reader {
         owner.follows = corner;
       }
       this.claim(s.span, owner);
-      for (const inner of bodies) this.claimStatements(inner, scope);
+      for (const inner of bodies) {
+        if (!SCOPED.has(s.kind)) {
+          this.claimStatements(inner, scope);
+          continue;
+        }
+        const own = this.blockScope(inner, scope);
+        if (s.kind === "for") {
+          own.names.set(s.varName, this.degrees.fresh());
+          owner.inner = own;
+        }
+        this.claimStatements(inner, own);
+      }
     }
   }
 
   /** A component's parameters and the names its body binds are its own: another component's `n` is another name. */
   claimComponent(def: ComponentDef): void {
-    const scope = new Map<string, number>();
-    for (const p of def.params) scope.set(p, this.degrees.fresh());
-    const declare = (body: readonly Statement[]): void => {
-      for (const s of body) {
-        const name = s.kind === "let" && s.value.t !== "fnlit" ? s.name : s.kind === "for" ? s.varName : undefined;
-        if (name !== undefined && !scope.has(name)) scope.set(name, this.degrees.fresh());
-        for (const inner of statementBodies(s)) declare(inner);
-      }
-    };
-    declare(def.body);
+    const scope = this.blockScope(def.body, undefined);
+    for (const p of def.params) scope.names.set(p, this.degrees.fresh());
     this.componentParams.set(
       def.name,
-      def.params.map((p) => scope.get(p)!),
+      def.params.map((p) => scope.names.get(p)!),
     );
     this.claim(def.span, { kind: "component", scope });
     this.claimStatements(def.body, scope);
@@ -782,8 +816,19 @@ class Reader {
     return (this.peek() ?? this.tokens[Math.max(0, this.i - 1)])!.line;
   }
 
+  /** The variable of a name bound by the function or a block being read; nothing for a name of the plan's own. */
+  private scoped(name: string): number | undefined {
+    const param = this.fnScope?.get(name);
+    if (param !== undefined) return param;
+    for (let scope = this.scope; scope; scope = scope.parent) {
+      const v = scope.names.get(name);
+      if (v !== undefined) return v;
+    }
+    return undefined;
+  }
+
   private nameVar(name: string): number {
-    const scoped = this.fnScope?.get(name) ?? this.scope?.get(name);
+    const scoped = this.scoped(name);
     if (scoped !== undefined) return scoped;
     let v = this.names.get(name);
     if (v === undefined) {
@@ -985,8 +1030,7 @@ class Reader {
     if (t.value.includes(".")) return this.fixed(1, "a room's edge or an axis");
     if (this.noting) this.noting.push({ name: t.value, line });
     // A kept name is not this command's to scale: wherever it is read it fits.
-    if (this.keptLets.has(t.value) && !this.fnScope?.has(t.value) && !this.scope?.has(t.value))
-      return this.degrees.fresh();
+    if (this.keptLets.has(t.value) && this.scoped(t.value) === undefined) return this.degrees.fresh();
     return this.nameVar(t.value);
   }
 
@@ -1033,9 +1077,13 @@ class Reader {
   private readOwned(owner: Owner, from: number, to: number): void {
     const own = (t: number): boolean => this.owners[t] === owner;
     if (owner.kept || owner.kind === "keep" || owner.kind === "error") {
+      this.scope = owner.scope;
       for (let t = from; t < to; t++) {
         const tok = this.tokens[t]!;
         if (!own(t)) continue;
+        // A `keep` holds the plan to a number: a name it reads is that number, and stays.
+        if (owner.kind === "keep" && tok.type === "ident" && this.bound.has(tok.value) && !this.keptLets.has(tok.value))
+          this.degrees.set(this.nameVar(tok.value), 0, `the \`keep\` on line ${tok.line}`, tok.line);
         if (tok.type === "number")
           this.keptNumbers.push({ token: tok, start: tok.start, end: tok.end, text: tok.value, v: -1 });
         else if (tok.type === "dimension") {
@@ -1077,6 +1125,8 @@ class Reader {
     let corner = owner.follows;
     // The box of the room being read: the statement's own, or that of the strip's room the cursor is in.
     let box = owner.box;
+    // Whether a clause word that takes a value was just read: what follows is its value, whatever it is named.
+    let awaited = false;
     // The statement's own keyword.
     this.i++;
     while (this.i < this.end) {
@@ -1085,6 +1135,8 @@ class Reader {
         continue;
       }
       const t = this.tokens[this.i]!;
+      const value = awaited && t.type === "ident" && this.startsValue(true);
+      awaited = false;
       const prev = this.i > from ? this.tokens[this.i - 1]! : undefined;
       if (t.type === "lcurly" || t.type === "rcurly") {
         if (t.type === "lcurly" && table["{"]) cls = table["{"];
@@ -1092,9 +1144,10 @@ class Reader {
         this.i++;
         continue;
       }
-      if (t.type === "ident") {
+      if (t.type === "ident" && !value) {
         // `size A x B`: the `x` between the two sides is a word, whatever is named `x`.
         if (word === "size" && side === 1 && t.value === "x") {
+          awaited = true;
           this.i++;
           continue;
         }
@@ -1121,7 +1174,8 @@ class Reader {
           continue;
         }
         if (owner.kind === "for" && prev?.type === "ident" && prev.value === "for") {
-          this.degrees.set(this.nameVar(t.value), 0, "a loop counter", t.line);
+          const counter = owner.inner?.names.get(t.value) ?? this.nameVar(t.value);
+          this.degrees.set(counter, 0, "a loop counter", t.line);
           this.i += 2;
           continue;
         }
@@ -1132,6 +1186,7 @@ class Reader {
           cls = owner.follows && t.value === "size" ? "F" : clause;
           word = t.value;
           side = 0;
+          awaited = cls !== "-";
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
@@ -1168,6 +1223,8 @@ class Reader {
         continue;
       }
       if (cls === "-" || !this.startsValue(true)) {
+        // After a comma the next value of the same clause follows (`x at 0, M, M * 2`).
+        awaited = t.type === "comma";
         this.i++;
         continue;
       }
@@ -1400,6 +1457,27 @@ export function sameFootprint(v: ResolvedElement, s: ResolvedElement): boolean {
   );
 }
 
+/** Whether the boxes of a void and a stair share floor. */
+function sharesFloor(v: ResolvedElement, s: ResolvedElement): boolean {
+  if (v.kind !== "void" || s.kind !== "stair") return false;
+  const w = Math.min(v.at.x + v.size.w, s.at.x + s.size.w) - Math.max(v.at.x, s.at.x);
+  const h = Math.min(v.at.y + v.size.h, s.at.y + s.size.h) - Math.max(v.at.y, s.at.y);
+  return w > 1e-6 && h > 1e-6;
+}
+
+/**
+ * The stair a void lies over: one of its own storey or of the storey below, the one it lies exactly over
+ * first, else one it shares floor with. A stair two storeys down has a floor in between.
+ */
+export function stairUnder(
+  v: ResolvedElement,
+  own: { elements: readonly ResolvedElement[] },
+  below: { elements: readonly ResolvedElement[] } | undefined,
+): ResolvedElement | undefined {
+  const stairs = [...own.elements, ...(below?.elements ?? [])].filter((el) => el.kind === "stair");
+  return stairs.find((s) => sameFootprint(v, s)) ?? stairs.find((s) => sharesFloor(v, s));
+}
+
 /**
  * What the compiler makes of the plan, for the statements that make one element each outside a component:
  * a room's box, and for a void the stair it lies exactly over. One resolve of the source.
@@ -1409,21 +1487,30 @@ function geometryOf(source: string): Geometry {
   const over = new Map<number, { start: number; end: number }>();
   const resolved = resolvePlan(source);
   const storeys = resolved.levels.length > 0 ? resolved.levels.map((l) => l.ir) : resolved.ir ? [resolved.ir] : [];
-  const all = storeys.flatMap((ir) => ir.elements).filter((el) => el.span && el._instance === undefined);
   const made = new Map<number, number>();
-  for (const el of all) made.set(el.span!.start, (made.get(el.span!.start) ?? 0) + 1);
-  const single = all.filter((el) => made.get(el.span!.start) === 1);
-  const stairs = single.filter((el) => el.kind === "stair");
-  for (const el of single) {
-    if (el.kind === "void") {
-      const stair = stairs.find((s) => sameFootprint(el, s));
-      if (stair) over.set(el.span!.start, stair.span!);
+  const live: number[] = [];
+  for (const ir of storeys)
+    for (const el of ir.elements) {
+      if (!el.span) continue;
+      live.push(el.span.start);
+      if (el._instance === undefined) made.set(el.span.start, (made.get(el.span.start) ?? 0) + 1);
     }
-    const rect =
-      (el.kind === "room" && !el.poly && !el.circle) || ((el.kind === "void" || el.kind === "outdoor") && !el.poly);
-    if (rect) boxes.set(el.span!.start, { x: el.at.x, y: el.at.y, w: el.size.w, h: el.size.h });
-  }
-  return { boxes, over };
+  live.sort((a, b) => a - b);
+  const single = (el: ResolvedElement): boolean =>
+    el.span !== undefined && el._instance === undefined && made.get(el.span.start) === 1;
+  storeys.forEach((ir, n) => {
+    for (const el of ir.elements) {
+      if (!single(el)) continue;
+      if (el.kind === "void") {
+        const stair = stairUnder(el, ir, storeys[n - 1]);
+        if (stair && single(stair) && sameFootprint(el, stair)) over.set(el.span!.start, stair.span!);
+      }
+      const rect =
+        (el.kind === "room" && !el.poly && !el.circle) || ((el.kind === "void" || el.kind === "outdoor") && !el.poly);
+      if (rect) boxes.set(el.span!.start, { x: el.at.x, y: el.at.y, w: el.size.w, h: el.size.h });
+    }
+  });
+  return { boxes, over, live };
 }
 
 /** Parse `--scale`: a plain decimal in {@link SCALE_RANGE}, not 1. */
@@ -1448,8 +1535,9 @@ export function parseScale(text: string): Dec | TransformRefusal {
 }
 
 /**
- * Rewrite the numbers of `source` that scale by the factor `scale`. Nothing is compiled here beyond the
- * parse that finds the statements: the caller compiles the result and compares it with `impact()`.
+ * Rewrite the numbers of `source` that scale by the factor `scale`. The plan is resolved once, for where
+ * its rooms and stairs stand; whether the result is right is the caller's to prove, by compiling it and
+ * comparing the two plans (`compareScaled`, `./transform-check.ts`).
  */
 export function scaleSource(
   source: string,
@@ -1483,7 +1571,8 @@ export function scaleSource(
   try {
     const keptLets = new Set(keep.filter((id) => topLets.has(id)));
     const keptIds = new Set(keep.filter((id) => !topLets.has(id)));
-    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, bound, geometryOf(source));
+    const geometry = geometryOf(source);
+    const reader = new Reader(source, tokens, plan, keptLets, keptIds, functions, bound, geometry);
     for (const def of plan.components.values()) reader.claimComponent(def);
     reader.claimStatements(plan.body);
     for (const id of keep) {
@@ -1599,6 +1688,30 @@ export function scaleSource(
     }
     out += source.slice(at);
 
+    // The blocks that made nothing: a component's body, a branch, a loop's body with no element of any storey in it.
+    const dead: Array<[number, number]> = [];
+    const makes = (from: number, to: number): boolean => {
+      let lo = 0;
+      let hi = geometry.live.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (geometry.live[mid]! < from) lo = mid + 1;
+        else hi = mid;
+      }
+      return lo < geometry.live.length && geometry.live[lo]! < to;
+    };
+    const blocks = (body: readonly Statement[], own: boolean): void => {
+      const [first, last] = [body[0]?.span, body[body.length - 1]?.span];
+      if (own && first && last && !makes(first.start, last.end)) {
+        dead.push([first.start, last.end]);
+        return;
+      }
+      for (const s of body)
+        for (const inner of statementBodies(s)) blocks(inner, s.kind !== "level" && s.kind !== "zone");
+    };
+    blocks(plan.body, false);
+    for (const def of plan.components.values()) blocks(def.body, true);
+
     const scaled: string[] = [];
     const stays: string[] = [];
     const unread: string[] = [];
@@ -1621,6 +1734,9 @@ export function scaleSource(
       lets: { scaled, fixed: stays, kept: [...keptLets].sort(), unread },
       kept_elements: [...keptIds],
       changes: changes.map(({ line, col, from, to }) => ({ line, col, from, to })),
+      unchecked: changes
+        .filter((c) => dead.some(([from, to]) => c.start >= from && c.start < to))
+        .map(({ line, col, from, to }) => ({ line, col, from, to })),
       texts: tokens
         .filter((t) => t.type === "string" && /\d/.test(source.slice(t.start, t.end)))
         .map((t) => ({ line: t.line, col: t.col, text: source.slice(t.start, t.end) })),

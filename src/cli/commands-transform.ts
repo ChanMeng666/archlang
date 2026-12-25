@@ -28,7 +28,7 @@ import { readGuarded, sha256Hex } from "./source-hash.js";
 import { pushAll } from "../many.js";
 import { plural } from "./summary.js";
 import { parseScale, scaleSource, type TransformDraft } from "./transform.js";
-import { type CheckRefusal, type CheckRefusalReason, compareKept, compareScaled } from "./transform-check.js";
+import { type CheckRefusal, type CheckRefusalReason, compareScaled } from "./transform-check.js";
 
 type Refused = "invalid-text" | "compile-error" | "keep-broken" | CheckRefusalReason;
 
@@ -142,20 +142,24 @@ export function cmdTransform(args: Args, io: CliIo): number {
       );
     whole = all.source;
   }
-  const compared = compareScaled(source, whole, k, world);
-  const geometry = compared.ok
-    ? compareKept(source, draft.source, draft.kept_elements, draft.lets.kept, world)
-    : compared;
-  if (!compared.ok || !geometry.ok) {
-    const { reason, error, ok: _ok, ...where } = (compared.ok ? geometry : compared) as CheckRefusal;
+  const compared = compareScaled(source, whole, k, { world });
+  // What is written is what is compared: with --keep that is this text, in which the kept values stay.
+  const written =
+    compared.ok && keep.length > 0
+      ? compareScaled(source, draft.source, k, { world, keepIds: draft.kept_elements, keepLets: draft.lets.kept })
+      : compared;
+  if (!compared.ok || !written.ok) {
+    const { reason, error, ok: _ok, ...where } = (compared.ok ? written : compared) as CheckRefusal;
     return refuse(
       reason,
-      keep.length > 0 && reason === "comparison-failed"
-        ? `with --keep, the plan scaled whole is what is compared with the plan, and it does not compile: ${error}`
+      keep.length > 0 && !compared.ok
+        ? `with --keep, the plan scaled whole is compared with the plan first, and it is refused: ${error}`
         : error,
       { report, where, kind: reason.startsWith("keep") ? "arguments" : "source" },
     );
   }
+  const notCompared = [...compared.not_compared];
+  for (const n of written.not_compared) if (!notCompared.some((m) => m.what === n.what)) notCompared.push(n);
   const brokenKeeps = (report.keeps?.broke ?? []).filter((keepRow) => keepRow.grade === "hard");
   if (brokenKeeps.length > 0)
     return refuse(
@@ -198,7 +202,8 @@ export function cmdTransform(args: Args, io: CliIo): number {
         compared: compared.compared,
         max_error_mm: compared.max_error_mm,
         tolerance_mm: compared.tolerance_mm,
-        placed_tolerance_mm: compared.placed_tolerance_mm,
+        off_grid_tolerance_mm: compared.off_grid_tolerance_mm,
+        not_compared: notCompared,
       },
       impact: report,
       ...(diff ? { diff } : {}),
@@ -223,8 +228,17 @@ export function cmdTransform(args: Args, io: CliIo): number {
   if (diff) io.stderr.write(diff);
   const lines = [head];
   lines.push(
-    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}${keep.length > 0 ? ", scaled whole" : ""}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (${compared.tolerance_mm} mm allowed)`,
+    `  compared with the plan: ${plural(compared.compared, "element")} on ${plural(compared.storeys, "storey")}${keep.length > 0 ? ", scaled whole" : ""}, every coordinate within ${compared.max_error_mm} mm of the old one × ${factor} (allowed: ${compared.tolerance_mm} mm${compared.off_grid_tolerance_mm === compared.tolerance_mm ? "" : `, ${compared.off_grid_tolerance_mm} mm for a thing written off the grid`})`,
   );
+  if (keep.length > 0)
+    lines.push(
+      "  the text written, with what --keep names left as it was: sizes that stay, texts, kept values, shared edges and overlaps compared",
+    );
+  for (const n of notCompared) lines.push(`  not compared: ${n.what} (${n.count}): ${n.why}`);
+  if (draft.unchecked.length > 0)
+    lines.push(
+      `  ${plural(draft.unchecked.length, "number")} rewritten where nothing is compiled (a component never placed, a branch never taken), so compared with nothing: line ${[...new Set(draft.unchecked.map((u) => u.line))].join(", ")}`,
+    );
   if (numbers.rounded > 0)
     lines.push(
       `  ${plural(numbers.rounded, "number")} rounded, each to the fineness it was written with (${numbers.grid_mm > 0 ? `the ${numbers.grid_mm} mm grid, ` : ""}a whole mm, or its decimals)`,
