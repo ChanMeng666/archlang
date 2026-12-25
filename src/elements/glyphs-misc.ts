@@ -470,7 +470,7 @@ export function meetingChairs(r: Rect): ChairSpot[] {
  * a fillet never overruns its edges, and every corner must be a right angle — the fillet centre is
  * `v + (u_prev + u_next) x rad`, which is only `rad` from both edges when they meet square.
  *
- * The curved counterpart of `glyph-lib`'s `easedRing`, which tessellates the same corner. The
+ * The curved counterpart of `glyph-poly.ts`'s `easedRing`, which tessellates the same corner. The
  * reception counter is its only caller, so it stays here; the one sharp corner it needs is the
  * reflex vertex of the L, which is a seam in the real joinery rather than a radius.
  */

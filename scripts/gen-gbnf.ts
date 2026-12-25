@@ -61,7 +61,6 @@ import {
   KEEP_WORDS,
   KEYWORDS,
   SCHEDULE_MODIFIERS,
-  OPERATORS,
   TITLE_FIELDS,
   WALL_STATUSES,
   RETAINING_SIDES,
@@ -69,6 +68,7 @@ import {
   ROOF_EDGE_WORDS,
   WINDOW_KINDS,
 } from "../src/grammar/tokens.js";
+import { OPERATORS } from "../src/grammar/lexical-rules.js";
 import {
   USE_KINDS,
   FURNITURE_ANCHORS,

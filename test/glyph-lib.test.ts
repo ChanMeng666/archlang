@@ -30,7 +30,6 @@ import {
   bulgeArc,
   type CornerRadii,
   dashedPattern,
-  ellipsePoly,
   glyphCtx,
   insetRect,
   insetRectXY,
@@ -41,6 +40,7 @@ import {
   SYMBOL_INK_MIX,
   symbolInk,
 } from "../src/elements/glyph-lib.js";
+import { ellipsePoly } from "../src/elements/glyph-poly.js";
 import { DEFAULT_THEME, hexToHsl, mergeTheme, THEMES } from "../src/theme.js";
 import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
 import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
