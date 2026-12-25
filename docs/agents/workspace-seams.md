@@ -47,6 +47,7 @@ imports `archlang-3d` or `three`.
 | `packages/mcp-worker/scripts/measure-cpu.mjs` | `../../../src/cli/share-codec.mjs` | CPU measurement script encodes a plan hash; the Node share-link encoder is a core CLI file with no package export (the browser-safe decoder is ./share) |
 | `packages/mcp-worker/src/env.d.ts` | `../../mcp/src/tools.js` | types the virtual:archlang-resources module by the stdio server's ResourceName |
 | `packages/mcp-worker/src/server.ts` | `../../mcp/src/tools.js` | the hosted server serves the stdio server's tool set, so it registers the same tools from source (mcp is not published as a library) |
+| `packages/mcp-worker/src/viewer/pairing.ts` | `../../../mcp/src/canonical-json.js` | the viewer checks compile's plan_json_hash, so it must hash the same canonical text; one dependency-free file for both, never a copy |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang` | types come from the same built core that scripts/build.mjs bundles |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/link` | tsc must type the Worker's /link import from the same build the bundler inlines (scripts/build.mjs), not an installed copy that could differ |
 | `packages/mcp-worker/tsconfig.json` | `paths @chanmeng666/archlang/share` | types the Worker's ./share import from the same build the bundler inlines, as for /link |
