@@ -137,10 +137,11 @@ describe("W_TITLE_OVERFLOW measures a CJK value at the width it draws", () => {
   });
 
   it("seventeen and eighteen characters keep the caption readable above them, and the warning says so", () => {
-    for (const [value, where] of [
-      ["城市更新项目三号楼住宅改造工程图", "runs past the margin inside the block's frame"],
-      ["城市更新项目三号楼住宅改造工程施工图", "runs out of the block's frame"],
+    for (const [value, chars, where] of [
+      ["城市更新项目三号楼住宅改造施工详图", 17, "runs past the margin inside the block's frame"],
+      ["城市更新项目三号楼住宅改造工程施工图", 18, "runs out of the block's frame"],
     ] as const) {
+      expect(value).toHaveLength(chars);
       const src = plan({ room: "R", title: value });
       const tb = compile(src, { noCache: true }).scene!.chrome!.titleBlock!;
       expect(tb.rows[0]!.stacked).toBe(true);
