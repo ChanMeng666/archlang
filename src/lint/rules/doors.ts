@@ -43,7 +43,9 @@ import { tightestCorner } from "../corner-nib.js";
 import { inLineRunOf } from "../in-line-run.js";
 import { type ColumnHit, leafColumns } from "../standing-columns.js";
 import { sameStanding } from "../../vertical.js";
-import { pairAllowance } from "../plan-steps.js";
+import { pairAllowance, pairReads } from "../plan-steps.js";
+import { blockedApproach } from "../clearance-measure.js";
+import { junctionLookup, type Keepout, keepouts, moveUnit, type OnRun, openingsOnRuns } from "./openings.js";
 
 /** A second cause on the same door shares the first report's remedy. Keep this beside
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
@@ -894,6 +896,47 @@ function clipToBox(
 }
 
 /**
+ * The width to make a too-wide hinged door a `double` one, or `null` where the hint should not offer it
+ * (RM9.553). A person passes through one leaf, so each is at least {@link passableDoorWidthMm}: a 1300 mm door
+ * is a pair only at 1520. A door that must grow for it has to fit its wall ({@link keepouts}), and either way
+ * the two leaves and the approach must meet no piece, column or other door that the one leaf misses. The reads
+ * are paid for from the storey's allowance; past it no pair is offered.
+ */
+function pairWidths(ctx: LintContext): (d: RDoor) => number | null {
+  const grid = ctx.ir.grid > 0 ? ctx.ir.grid : 1;
+  const least = Math.ceil((2 * passableDoorWidthMm(ctx.rules)) / grid) * grid;
+  const allowance = pairAllowance(ctx.building.planSteps);
+  const clr = ctx.rules.swingClearanceMm;
+  let runs: { all: OnRun[]; junctions: ReturnType<typeof junctionLookup> } | undefined;
+  return (d) => {
+    const reads = 2 * (ctx.furniture.length + ctx.doors.length + ctx.ir.elements.length + ctx.wallSegs.length);
+    if (!allowance.take(pairReads(reads))) return null;
+    const pair: RDoor = { ...d, doorKind: "double", width: Math.max(d.width, least) };
+    if (pair.width > d.width) {
+      runs ??= { all: openingsOnRuns(ctx), junctions: junctionLookup(ctx) };
+      const o = runs.all.find((r) => r.el === d);
+      if (!o) return null;
+      const by = (pair.width - d.width) / 2;
+      const meets = (k: Keepout, grow: number): boolean => k.lo < o.hi + grow - 1e-6 && k.hi > o.lo - grow + 1e-6;
+      const ks = keepouts(ctx, o, moveUnit(o, runs.all), runs.all, runs.junctions(o));
+      if (ks.some((k) => meets(k, by) && !meets(k, 0))) return null;
+    }
+    const [now, then] = [doorLeaves(d), doorLeaves(pair)];
+    /** Does a leaf of the pair meet what the one leaf misses? */
+    const gains = (meets: (s: DoorSwing) => boolean): boolean => then.some(meets) && !now.some(meets);
+    if (!d.on && ctx.furniture.some((f) => gains((s) => sectorIntersectsRect(s, rectOf(f), clr)))) return null;
+    for (const e of ctx.doors) {
+      if (e === d || !sameStanding(d, e)) continue;
+      if (doorLeaves(e).some((t) => gains((s) => swingsCollide(s, t, clr)))) return null;
+    }
+    const columns = leafColumns(ctx);
+    if (gains((s) => !columns.clears(s.hinge, s.radius, 1)(s))) return null;
+    if (blockedApproach(pair, ctx) !== null && blockedApproach(d, ctx) === null) return null;
+    return pair.width;
+  };
+}
+
+/**
  * A swinging leaf wider than {@link LintRuleset.maxHingedLeafMm} (plan-soundness PS2.11e): a
  * `door` with no kind (or `hinged`) is one leaf its full `width` wide, hung on one jamb; a
  * `double` door is two, each half the width. A leaf over 1219 mm (48 in) is heavier and wider
@@ -919,6 +962,7 @@ export const leafTooWide: LintRule = {
     const grid = ctx.ir.grid;
     const atMost = (w: number): number => (grid > 0 ? Math.floor(w / grid) * grid : Math.floor(w));
     const out: Diagnostic[] = [];
+    const pairWidth = pairWidths(ctx);
     for (const d of ctx.doors) {
       const kind = d.doorKind ?? "hinged";
       if (kind !== "hinged" && kind !== "double") continue;
@@ -926,6 +970,7 @@ export const leafTooWide: LintRule = {
       if (leaf <= max) continue;
       const name = openingName(ctx, d);
       const ref = d._idAuthored === true ? `door "${d.id}"` : name;
+      const pair = kind === "double" ? null : pairWidth(d);
       const what =
         kind === "double"
           ? `a double door whose leaves are each ${mm(leaf)} mm wide`
@@ -939,7 +984,7 @@ export const leafTooWide: LintRule = {
           hints: [
             kind === "double"
               ? `Narrow ${ref} to ${mm(atMost(2 * max))} mm or less (\`width ${mm(atMost(2 * max))}\`), or keep the width and make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`
-              : `Make ${ref} a pair of leaves, \`door double … width ${mm(d.width)}\` (each leaf ${mm(d.width / 2)} mm${d.width / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : ""}), or narrow it to ${mm(atMost(max))} mm or less, or make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`,
+              : `${pair === null ? `Narrow ${ref} to` : `Make ${ref} a pair of leaves, \`door double … width ${mm(pair)}\` (each leaf ${mm(pair / 2)} mm${pair / 2 > max ? `, still over ${mm(max)}: narrow it to ${mm(atMost(2 * max))} mm or less too` : pair > d.width ? ", the least that passes a person" : ""}), or narrow it to`} ${mm(atMost(max))} mm or less, or make it a \`sliding\` or \`bifold\` door, or a cased \`opening\` if it needs no door.`,
           ],
         }),
       );

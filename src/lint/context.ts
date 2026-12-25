@@ -112,6 +112,9 @@ export interface BuildingContext {
    * storey). Absent on a single-storey plan; an id with no other stop has no entry.
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
+  /** Another storey of the plan and what its rules read it with, by level: what a stair redrawn on every storey
+   *  is checked against (`stair-redraw.ts`). Absent on a single-storey plan. */
+  storeyAt?: (level: number) => { ir: ResolvedPlan; building: BuildingContext } | undefined;
   /** The storeys a person can reach from outside, shafts counted: `verticalReach`'s `reachable`,
    *  what `describe().vertical.reachable_levels` lists. Absent on a single-storey plan. */
   reachableLevels?: ReadonlySet<number>;

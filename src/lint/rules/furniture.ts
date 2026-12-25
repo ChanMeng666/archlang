@@ -61,6 +61,7 @@ import {
   WALL_COLLISION_SLACK_MM,
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
+import { canShrink } from "../shrink-hint.js";
 import { floorColumns } from "../standing-columns.js";
 import {
   drawStorey,
@@ -309,6 +310,7 @@ export const furnClearance: LintRule = {
       let gap = clear;
       let gn: string | undefined;
       let column: RColumn | undefined;
+      let named: RFurniture | undefined;
       // The nearest piece among them, for a column that closes the front only together with it.
       let beside: { piece: RFurniture; gap: number } | undefined;
       const blockers = frontBlockers(metered, f, clear, others, curved);
@@ -328,6 +330,7 @@ export const furnClearance: LintRule = {
           gap = distance;
           gn = name;
           column = g.kind === "column" ? g : undefined;
+          named = g.kind === "column" ? undefined : g;
         }
         if (!appliances) break; // Preserve the first match for other categories.
       }
@@ -355,7 +358,9 @@ export const furnClearance: LintRule = {
               : []
             : [
                 `Move "${gn}" ${short} mm further from the front of "${fn}".`,
-                `Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`,
+                ...(named && canShrink(named, (f.rotate ?? 0) % 180 === 0 ? "y" : "x", clear - gap)
+                  ? [`Or shrink "${gn}" by ${short} mm on the axis facing "${fn}".`]
+                  : []),
               ]),
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
           `Or move "${fn}" to a wall run with ${required} mm of free floor in front of it${column ? `, clear of column "${column.id}"` : ""}.`,

@@ -114,6 +114,7 @@ import {
   winderRisers,
 } from "../stair-facts.js";
 import { maxOf, minOf } from "../../many.js";
+import { type PieceAt, redrawReader, type VoidMove } from "../stair-redraw.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -755,7 +756,7 @@ export const stairTooSteep: LintRule = {
           message: `${capitalise(stairName(v, ctx))} is too steep: its flights' ${mm(run)} mm run must climb the ${mm(rise)} mm storey, and ${atMost} ${need.risers} risers, ${need.goings} goings and ${landingWords(v, ctx.rules.stairMinGoingMm)}, each ${winding(v)}going at least ${going} mm, but the flights hold only ${short.held.join(" + ")} whole goings, which makes ${risers} risers of ${limitMm(rise / risers)} (${owed === 1 ? "1 going" : `${owed} goings`} short).`,
           hints: [
             joint !== null
-              ? `${joint}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
+              ? `${joint.text}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
               : `Lengthen ${owed === 1 ? `one flight of \`${v.id}\` ${each[0]}` : `${owed} flights of \`${v.id}\`, ${each.join(" and ")}`} on every storey it is drawn on (each flight's \`size\`), or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`,
           ],
         });
@@ -771,8 +772,8 @@ export const stairTooSteep: LintRule = {
           : `${capitalise(stairName(v, ctx))} is too steep: its ${mm(run)} mm run must climb the ${mm(rise)} mm storey, and ${atMost} ${need.risers} risers and ${need.goings} goings of at least ${going} mm, a ${m.required} mm run (${m.short} mm short).`,
         hints: [
           isBlockStair(v)
-            ? `${joint ?? `Lengthen the flights of \`${v.id}\` to at least ${m.required} mm between them on every storey it is drawn on (each flight's \`size\`)`}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
-            : `${joint ?? `Lengthen \`${v.id}\` along its flight to at least ${m.required} mm on every storey it is drawn on (its \`size\`)`}, or correct the storey \`height\` if it is wrong, or draw it as one block stair, \`stair dir up width … { flight … landing … flight … }\`, where a landing replaces one going; flights drawn as separate stairs are still each judged against the whole storey; the ${limits} from the lint profile (\`--profile\`).`,
+            ? `${joint?.text ?? `Lengthen the flights of \`${v.id}\` to at least ${m.required} mm between them on every storey it is drawn on (each flight's \`size\`)`}, or correct the storey \`height\` if it is wrong; the ${limits} from the lint profile (\`--profile\`).`
+            : `${joint?.text ?? `Lengthen \`${v.id}\` along its flight to at least ${m.required} mm on every storey it is drawn on (its \`size\`)`}, or correct the storey \`height\` if it is wrong, or draw it as one block stair, \`stair dir up width … { flight … landing … flight … }\`, where a landing replaces one going; flights drawn as separate stairs are still each judged against the whole storey; the ${limits} from the lint profile (\`--profile\`).`,
         ],
       });
     }
@@ -838,9 +839,9 @@ function tooTight(v: RStair, tight: readonly TightFlight[], ctx: LintContext, ri
       ...(joint === null
         ? []
         : [
-            `${joint}, or correct the storey \`height\` if it is wrong; the limits come from the lint profile (\`--profile\`).`,
+            `${joint.text}, or correct the storey \`height\` if it is wrong; the limits come from the lint profile (\`--profile\`).`,
           ]),
-      keep,
+      ...(joint?.room === false ? [] : [keep]),
       ...(passes
         ? [
             `Or, if it is a single tread, write \`risers 2\` on ${short.map((t) => `flight ${t.flight}`).join(" and ")} of \`${v.id}\`, on every storey that draws this climb.`,
@@ -901,12 +902,6 @@ function runForTreads(t: number, grid: number): number {
   return grid > 0 ? Math.ceil(run / grid) * grid : run;
 }
 
-/** One piece of a stair as written: where it stands and its size. */
-interface PieceAt {
-  at: Point;
-  size: { w: number; h: number };
-}
-
 /** One flight to redraw: `flight` counts from 1 in climbing order (always 1 on a straight stair). */
 export interface Redrawn {
   flight: number;
@@ -923,14 +918,21 @@ export interface Redrawn {
  * it meets, so it keeps meeting it. On a block stair's last flight that is
  * its head, unless the stair ends on winders after it; on a first flight, its foot. A flight with a landing at each end cannot grow without
  * moving the stair's other pieces, so it is not offered (`null`). A straight stair grows at its
- * bottom or right edge, so only its `size` changes, as the earlier hint asked.
+ * bottom or right edge, so only its `size` changes, as the earlier hint asked. `end` keeps the growth to one
+ * end of the stair ({@link GrowEnd}).
  */
-function freeEdge(v: RStair, flights: readonly RStair[], i: number): Side | null {
-  if (!isBlockStair(v)) return runAxis(v) === "y" ? "bottom" : "right";
+function freeEdge(v: RStair, flights: readonly RStair[], i: number, end?: GrowEnd): Side | null {
   const foot = tailEdge(flights[i]!);
-  if (i === v.landings.length) return oppositeSide(foot);
-  return i === 0 ? foot : null;
+  if (!isBlockStair(v)) {
+    if (end === undefined) return runAxis(v) === "y" ? "bottom" : "right";
+    return end === "tail" ? foot : oppositeSide(foot);
+  }
+  if (i === v.landings.length) return end === "tail" ? null : oppositeSide(foot);
+  return i === 0 && end !== "far" ? foot : null;
 }
+
+/** The end of a stair that grows: the end it is entered from on this storey, or the other. */
+type GrowEnd = "tail" | "far";
 
 /** `p` lengthened by `d` mm along its run, at edge `e`: the far edge stays where it is. */
 function grown(p: PieceAt, axis: "x" | "y", e: Side, d: number): PieceAt {
@@ -971,13 +973,14 @@ export function redrawFor(
   risers: number,
   grid: number,
   steep?: { rise: number; rules: StairLimits },
-): { redrawn: Redrawn[]; treads: number; risers: number } | null {
+  end?: GrowEnd,
+): Redrawing | null {
   const flights = flightsOf(v);
   const from: PieceAt[] = flights.map((f) => ({ at: f.at, size: f.size }));
   const pieces = [...from];
   const runs = flights.map(flightRun);
   const treads = drawnTreads(v);
-  const edges = flights.map((_, i) => freeEdge(v, flights, i));
+  const edges = flights.map((_, i) => freeEdge(v, flights, i, end));
   const wrote = flights.map((f) => f._risers);
   const written = [...wrote];
   const now = (): RStair => withFlights(v, pieces, written);
@@ -1028,6 +1031,88 @@ export function redrawFor(
   );
   return { redrawn, treads: treads.reduce((n, t) => n + t, 0), risers: drawnRisers(now()) };
 }
+
+/** What {@link redrawFor} answers. */
+interface Redrawing {
+  redrawn: Redrawn[];
+  treads: number;
+  risers: number;
+}
+
+/** A redrawing and whether the plan has room for it: `"unread"` when that was not worked out. */
+interface Fitted extends Redrawing {
+  room: boolean | "unread";
+  /** The voids to lengthen with it. */
+  voids: VoidMove[];
+  /** It is the redrawing {@link redrawFor} gives first, and no void moves with it. */
+  asIs: boolean;
+}
+
+/**
+ * {@link redrawFor}, at an end that has room for it (RM9.553): its own first answer, then growth at one end only,
+ * then the same with the voids of the storeys above lengthened over the new head. The first of them that sets off
+ * no other stair rule ({@link redrawReader}) is given; where none does, the first with `room: false`.
+ */
+function fittedRedraw(
+  v: RStair,
+  ctx: LintContext,
+  risers: number,
+  steep?: { rise: number; rules: StairLimits },
+): Fitted | null {
+  const first = redrawFor(v, risers, ctx.ir.grid, steep);
+  if (first === null || first.redrawn.length === 0) return null;
+  const plans = [first];
+  for (const end of ["tail", "far"] as const) {
+    const p = redrawFor(v, risers, ctx.ir.grid, steep, end);
+    if (p !== null && p.redrawn.length > 0 && !plans.some((q) => samePlan(q, p))) plans.push(p);
+  }
+  const read = redrawReader(ctx, v);
+  for (const withVoid of [false, true])
+    for (const p of plans) {
+      const voids = read(p.redrawn, withVoid);
+      if (voids === "unread") return { ...first, room: "unread", voids: [], asIs: true };
+      if (voids !== null) return { ...p, room: true, voids, asIs: p === first && voids.length === 0 };
+    }
+  return { ...first, room: false, voids: [], asIs: true };
+}
+
+/** Do two redrawings draw the same pieces? Their texts can agree where they do not: a component's stair is told no place. */
+const samePlan = (a: Redrawing, b: Redrawing): boolean =>
+  a.redrawn.length === b.redrawn.length &&
+  a.redrawn.every((r, i) => {
+    const q = b.redrawn[i]!;
+    return r.flight === q.flight && pieceText(r.to) === pieceText(q.to) && r.risers?.to === q.risers?.to;
+  });
+
+/** The end a stair in a component grows at, where it is not the end its `size` alone moves; and the voids to
+ *  lengthen with it. */
+function withVoids(v: RStair, { redrawn, voids, asIs }: Fitted): string {
+  const parts: string[] = [];
+  if (!asIs && v._instance !== undefined && !isBlockStair(v)) {
+    const { from, to } = redrawn[0]!;
+    const back = to.at.x !== from.at.x || to.at.y !== from.at.y;
+    const side = runAxis(v) === "y" ? (back ? "top" : "bottom") : back ? "left" : "right";
+    parts.push(` at its end toward the ${side} of the page`);
+  }
+  for (const o of voids)
+    parts.push(
+      o.instance === undefined
+        ? `, and the \`void\` over it on level ${fmt0(o.level)} from \`${pieceText(o.from)}\` to \`${pieceText(o.to)}\``
+        : `, and the \`void\` over it on level ${fmt0(o.level)} to cover its new length`,
+    );
+  return parts.join("");
+}
+
+/** What a hint opens on where no end of `v` has room for the run it needs. */
+function noRoom(v: RStair, { redrawn }: Redrawing): string {
+  const need = isBlockStair(v)
+    ? redrawn.map((r) => `${mm(r.run.to)} mm on flight ${r.flight}`).join(" and ")
+    : `a ${mm(redrawn[0]!.run.to)} mm run`;
+  return `Make room for \`${v.id}\` first: it needs ${need}, and longer at either end it would take a landing or the way past it, or meet a wall, a door's swing or the floor above. Move it, or what stands past one of its ends`;
+}
+
+/** Said after a redrawing whose room was not worked out. */
+const UNREAD = " (whether a landing stays clear past the end that grows was not checked)";
 
 const pieceText = (p: PieceAt): string => `at (${mm(p.at.x)},${mm(p.at.y)}) size ${mm(p.size.w)}x${mm(p.size.h)}`;
 
@@ -1087,17 +1172,33 @@ const countSource = (v: RStair): string => {
  * A stair that writes `risers` always opens with one: its steps are counted, so a longer run alone would
  * not say how many to write.
  */
-export function steepRedraw(v: RStair, ctx: LintContext, rise: number): string | null {
+export function steepRedraw(v: RStair, ctx: LintContext, rise: number): { text: string; room: boolean } | null {
   const max = ctx.rules.stairDrawnMaxRiseMm;
+  const limits = { rise, rules: ctx.rules };
+  const unread = (plan: Fitted): string => (plan.room === "unread" ? UNREAD : "");
   if (writesRisers(v)) {
-    const plan = redrawFor(v, risersOwed(rise, ctx.rules), ctx.ir.grid, { rise, rules: ctx.rules });
-    if (plan === null || plan.redrawn.length === 0) return null;
-    return `${redrawText(v, plan.redrawn)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}`;
+    const plan = fittedRedraw(v, ctx, risersOwed(rise, ctx.rules), limits);
+    if (plan === null) return null;
+    if (plan.room === false) return { text: noRoom(v, plan), room: false };
+    return {
+      text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${unread(plan)}`,
+      room: true,
+    };
   }
-  if (max === null || !(max > 0) || !drawsTooFewRisers(v, rise, max)) return null;
-  const plan = redrawFor(v, fewestRisers(rise, max), ctx.ir.grid, { rise, rules: ctx.rules });
-  if (plan === null || plan.redrawn.length === 0) return null;
-  return `${redrawText(v, plan.redrawn)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})`;
+  if (max === null || !(max > 0) || !drawsTooFewRisers(v, rise, max)) {
+    // The rule's own length is enough. An end is named only where the one that `size` alone moves has no room.
+    const plan = fittedRedraw(v, ctx, 0, limits);
+    if (plan === null || plan.room === "unread" || (plan.room && plan.asIs)) return null;
+    if (!plan.room) return { text: noRoom(v, plan), room: false };
+    return { text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} on every storey it is drawn on`, room: true };
+  }
+  const plan = fittedRedraw(v, ctx, fewestRisers(rise, max), limits);
+  if (plan === null) return null;
+  if (plan.room === false) return { text: noRoom(v, plan), room: false };
+  return {
+    text: `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} on every storey it is drawn on, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}: long enough for the going limit and for the riser the drawing implies (${NOMINAL_GOING}; the ruleset's \`stairDrawnMaxRiseMm\` is ${limitMm(max)})${unread(plan)}`,
+    room: true,
+  };
 }
 
 /**
@@ -1201,13 +1302,15 @@ export const stairRiserTooHigh: LintRule = {
         ? `draws ${treads.join(" + ")} treads on its flights' ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`
         : `draws ${drawn} treads on its ${mm(run)} mm run, so it climbs the ${mm(rise)} mm storey on ${risers} risers (${counted})`;
       const why = `${countSource(v)}, and at ${limitMm(max)} a riser the storey takes ${need} risers`;
-      const plan = redrawFor(v, need, ctx.ir.grid, writesRisers(v) ? { rise, rules: ctx.rules } : undefined);
+      const plan = fittedRedraw(v, ctx, need, writesRisers(v) ? { rise, rules: ctx.rules } : undefined);
       const fix =
-        plan === null || plan.redrawn.length === 0
+        plan === null
           ? writesRisers(v)
             ? `Write more \`risers\` on the flights of \`${v.id}\`, each long enough for its treads, on every storey that draws this climb, or correct the storey \`height\` if it is wrong`
             : `Lengthen ${block ? `the flights of \`${v.id}\`` : `\`${v.id}\` along its flight`} on every storey it is drawn on (every ${TREAD_GOING_MM} mm of a flight's run draws one more tread), or correct the storey \`height\` if it is wrong`
-          : `${redrawText(v, plan.redrawn)} ${redrawnOn(v, ctx)}, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}, or correct the storey \`height\` if it is wrong`;
+          : plan.room === false
+            ? `${noRoom(v, plan)}${block ? "" : ", or draw it as one block stair turned at a landing"}, or correct the storey \`height\` if it is wrong`
+            : `${redrawText(v, plan.redrawn)}${withVoids(v, plan)} ${redrawnOn(v, ctx)}, so it draws ${plan.treads} treads and climbs on ${plan.risers} risers of ${limitMm(rise / plan.risers)}${plan.room === "unread" ? UNREAD : ""}, or correct the storey \`height\` if it is wrong`;
       out.push(
         cite(ctx.rules, "stairDrawnMaxRiseMm", {
           severity: "warning",

@@ -151,6 +151,10 @@ export function buildingContexts(
     levels[0] && datumElevationOf(levels[0].ir) === undefined
       ? storeyOverBasement(levels.map((l) => l.level))
       : undefined;
+  const storeyAt = (level: number) => {
+    const [l, building] = [levels.find((x) => x.level === level), out.get(level)];
+    return l && building && { ir: l.ir, building };
+  };
   levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
@@ -174,6 +178,7 @@ export function buildingContexts(
           }
         : {}),
       shaftNeighbours: neighbours.find((x) => x.level === l.level)!.m,
+      storeyAt,
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
       connections,
