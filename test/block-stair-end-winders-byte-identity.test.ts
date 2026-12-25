@@ -143,7 +143,7 @@ const BASELINE: [string, string][] = [
   ["65db04675dc9b96fddb99ae98c5bc14caa7e03962ac686062e57fcf5a30e522d", "three flights winders 3 then level dir up"],
   ["587b83156cf67058b90401cb472e8002b48c3711120999d981eeac091c0daed6", "quarter-turn winders 4 placed mirror x"],
   ["3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa", "quarter-turn winders 4 placed rotate 90"],
-  ["a8df104898c068cfb13958995b01404c2f71da7c50efd159f129901fe19cf699", "shaft winders 4, up below and down above"],
+  ["eca14b40d32c83595d6fcefc20857fd67e6530cff7133321709af236813c2918", "shaft winders 4, up below and down above"], // RM9.528: what lights a room, stair arrivals and slides that fit (was a8df1048).
   [
     "3e29f171f45aad6694eb61fe77964f73c21bc505bbb0be1c5ede037da663762d",
     "`turn` is a `let`, and the count of the winders",

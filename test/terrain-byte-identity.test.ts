@@ -439,7 +439,7 @@ const BASELINE: [string, string][] = [
   ["table:open-crossing-plans#FLUSH[5][1]", "289fe60697e8880e48252e2256f1f7f1a66fe98508244937dd5eed2a81a7e9a0"],
   ["table:open-crossing-plans#FLUSH[6][1]", "81ad1ea4c26dfb7e5342dfddd3802a8ed28fcdde2344d41b48a60cf8182f5707"],
   ["table:open-crossing-plans#FLUSH[7][1]", "42c63bf6fc7830df7573f5fad400fe86070b7621eea78299dce1b68ffabd926c"],
-  ["table:open-crossing-plans#FLUSH[8][1]", "16bdace761fc305e17d21176ac704f64209d01417eac721df73bc7e58bed1f42"],
+  ["table:open-crossing-plans#FLUSH[8][1]", "6c9d81ac9d934489e68dda0256073a54276aeecc8e145442956315284c402c5e"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
   ["table:open-crossing-plans#FLUSH[9][1]", "fc21293c0cf10ad2f0e0a392b484ea79c09de46930c5c038e60ceca881754081"],
   ["table:open-crossing-plans#FLUSH[10][1]", "a820031b38d08338ea2a7a7e166f947f559ed3548c5af0e9c06229ea0fa866e3"],
   ["table:open-crossing-plans#FOUR_OPEN", "bc56b34410ace7f9d5bcd364f1dff0f5fcd2c0b271f4494a3dba9371d6515b21"],
@@ -684,7 +684,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]",
-    "9921c9d0b49c98972d7fddeac970df6249c6f622c709e25a1877b3f8e75b675d",
+    "99c9d3fcb4967c609bc4a700a477842c6b3a38b84291080595ee92c656aeebe8", // RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:fractional-sites]",

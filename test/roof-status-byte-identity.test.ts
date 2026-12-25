@@ -122,7 +122,7 @@ ${windows}
 const WINDOWS: [string, string, string][] = [
   [
     "hosted by point and by name",
-    "a56a6975c5935d18c081f307b3b2424f95d99b0e488550e72e9258155b171dd8",
+    "b1e5d5fe5fe3ce4cc71164b1820fac15128b1123a716df1810a5c8253ae5e724", // RM9.528: what lights a room, stair arrivals and slides that fit (was a56a6975).
     "  roof_window at (2000,1200) width 780 length 1180\n  roof_window at (10000,1200) width 680 length 980 roof roof_2",
   ],
   [

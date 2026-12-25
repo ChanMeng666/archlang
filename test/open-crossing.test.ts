@@ -173,8 +173,8 @@ const FLUSH_DIGESTS: [string, string, string][] = [
   // "no wall material stays" now every arm at a point is read, whatever their number.
   [
     "open-tee",
-    "931fb92a8d31b1e13387534ae7e2f706592cd4a9cd45b8442347795ccffd0a8c",
-    "16bdace761fc305e17d21176ac704f64209d01417eac721df73bc7e58bed1f42",
+    "11280be2c7a4055b41f1f18c640b14062028321870295ca4b5f2c7eb4c974281", // RM9.528: what lights a room, stair arrivals and slides that fit (was 931fb92a).
+    "6c9d81ac9d934489e68dda0256073a54276aeecc8e145442956315284c402c5e", // RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
   ], // net room stamps and basis note (was ebcf80e7)
   // New rows: one run stands at a T, and it ran 60 mm past the point as `three-open` did.
   [
