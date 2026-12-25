@@ -63,6 +63,7 @@ import { passableDoorWidthMm } from "./doors.js";
 import { cite } from "../rule-ref.js";
 import { walkOf } from "../standing-columns.js";
 import { solidFurniture } from "../../fixtures-catalog.js";
+import { maxOf } from "../../many.js";
 
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -347,7 +348,7 @@ function narrowArrivals(
   const need = grid > 0 ? Math.ceil(min / grid) * grid : Math.ceil(min);
   for (const a of landed) {
     const across = a.edges.map((e) => ({ e, w: runWidth(a.flight, e) }));
-    const w = Math.max(...across.map((x) => x.w));
+    const w = maxOf(across.map((x) => x.w));
     widest = Math.max(widest, w);
     if (runs.some((r) => r.id === a.run.id)) continue;
     const { w: sw, h: sh } = a.run.size;
@@ -407,7 +408,7 @@ function readingsWithRunsWidened(
   const need = grid > 0 ? Math.ceil(min / grid) * grid : Math.ceil(min);
   const narrow = new Set(
     landedOn(ctx.building.arrivalShafts, ctx.rooms)
-      .filter((a) => a.flight === a.run && Math.max(...a.edges.map((e) => runWidth(a.flight, e))) < min)
+      .filter((a) => a.flight === a.run && maxOf(a.edges.map((e) => runWidth(a.flight, e))) < min)
       .map((a) => a.run.id),
   );
   const alongOf = new Map(
@@ -567,7 +568,7 @@ function endConnectorsAt(ctx: LintContext, roomId: string, width: number): Acces
   if (ctx.building.arrivalRooms.includes(roomId)) return null;
   const mine = ctx.access().edges.filter((e) => !e.ambiguous && e.between.includes(roomId));
   if (mine.length === 0) return null;
-  if (Math.round(Math.max(...mine.map((e) => e.estimatedClearWidth))) !== width) return null;
+  if (Math.round(maxOf(mine.map((e) => e.estimatedClearWidth))) !== width) return null;
   return mine.filter((e) => Math.round(e.estimatedClearWidth) === width);
 }
 
@@ -711,7 +712,7 @@ function attributeBottlenecks(
   // Each later storey keeps one measure for its own first union: only a first union may
   // spend into that reserve.
   const later = Math.max(0, budget.storeys);
-  const tiers = Math.max(...[...candidates.values()].map((sets) => sets.length));
+  const tiers = maxOf([...candidates.values()].map((sets) => sets.length));
   for (let k = 0; k < tiers; k++) {
     if (budget.left - (k === 0 ? 0 : later) <= 0) break;
     const sets = new Map<string, AccessEdge[]>();

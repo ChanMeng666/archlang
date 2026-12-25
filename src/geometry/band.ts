@@ -91,6 +91,7 @@ import {
   sub2,
   unit2,
 } from "./intersect.js";
+import { pushAll } from "../many.js";
 
 /* ---------------------------------------------------------------------------
  * Edges and loops
@@ -855,7 +856,7 @@ function sideRunEdges(faces: Face[], bevels: Side["bevels"]): Edge[] {
   for (let i = 0; i < faces.length; i++) {
     out.push(faceToEdge(faces[i]!));
     const via = bevels.get(i);
-    if (i < faces.length - 1 && via) out.push(...through(faceEnd(faces[i]!), via, faceStart(faces[i + 1]!)));
+    if (i < faces.length - 1 && via) pushAll(out, through(faceEnd(faces[i]!), via, faceStart(faces[i + 1]!)));
   }
   return out;
 }
@@ -866,7 +867,7 @@ function sideLoopEdges(faces: Face[], bevels: Side["bevels"]): Edge[] {
   for (let i = 0; i < faces.length; i++) {
     out.push(faceToEdge(faces[i]!));
     const via = bevels.get(i);
-    if (via) out.push(...through(faceEnd(faces[i]!), via, faceStart(faces[(i + 1) % faces.length]!)));
+    if (via) pushAll(out, through(faceEnd(faces[i]!), via, faceStart(faces[(i + 1) % faces.length]!)));
   }
   return out;
 }

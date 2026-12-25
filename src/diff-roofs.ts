@@ -61,6 +61,7 @@ import { planeOf } from "./geometry/roof-plane.js";
 import { edgesOf, pairReads, slabAreas, slabBreaks, slabReads } from "./geometry/slab-area.js";
 import { idWritten } from "./id-deltas.js";
 import type { ResolvedPlan, RRoof, RRoofWindow } from "./ir.js";
+import { pushAll } from "./many.js";
 
 /** Two decimals, halves away from zero and never −0: a figure read backwards is its negative. */
 const r2 = (n: number): number => (n < 0 ? -round2(-n) : round2(n)) + 0;
@@ -626,8 +627,8 @@ export function diffRoofs(before: RoofSide, after: RoofSide): RoofDiff {
       const windows = pairWindows(a.windows, b.windows, hosts);
       const rows = roofRows(a.roofs, b.roofs, roofs, at);
       const windowRows = windowRowsOf(a.windows, b.windows, windows, hosts, at, out);
-      out.roofs.push(...rows);
-      out.windows.push(...windowRows);
+      pushAll(out.roofs, rows);
+      pushAll(out.windows, windowRows);
       if (!sa?.lowest || !sb?.lowest) continue;
       out.lowest = {
         pairs: new Map([...ids(roofs), ...ids(windows)]),

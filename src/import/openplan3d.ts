@@ -54,6 +54,7 @@ import {
 } from "./openplan3d-model.js";
 import { detectFloorRooms, matchRecords, matchSections, wallSpans } from "./openplan3d-rooms.js";
 import { pure } from "../pure.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 export type { OpenPlan3dFormat } from "./openplan3d-model.js";
 export type { DroppedEntity as OpenPlan3dDropped, DroppedField as OpenPlan3dDroppedField } from "./openplan3d-model.js";
@@ -324,10 +325,13 @@ function convertBody(json: unknown, options: OpenPlan3dImportOptions): OpenPlan3
     named += r.named;
     if (multi) {
       const head = `  level ${floor.level} ${str(floor.name)}${height !== undefined ? ` height ${num(height)}` : ""} {`;
-      bodies.push(head, ...out.map((l) => `    ${l}`), "  }");
+      pushAll(bodies, [head, ...out.map((l) => `    ${l}`), "  }"]);
     } else {
       if (floor.name) bodies.push(`  # ${commentText(`floor "${floor.name}"`)}`);
-      bodies.push(...out.map((l) => `  ${l}`));
+      pushAll(
+        bodies,
+        out.map((l) => `  ${l}`),
+      );
     }
   });
 
@@ -541,9 +545,9 @@ function rectOf(ring: Pt[]): { x: number; y: number; w: number; h: number } | nu
   }
   const xs = pts.map((p) => p.x);
   const ys = pts.map((p) => p.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  const x = minOf(xs);
+  const y = minOf(ys);
+  return { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y };
 }
 
 function emitFloor(

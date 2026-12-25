@@ -69,6 +69,7 @@ import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The uses WoFlV counts as an ordinary room of the dwelling (§2(1), §4 Nr. 1–2). */
 export const WOFLV_ORDINARY_USES: ReadonlySet<UseKind> = new Set<UseKind>([
@@ -265,8 +266,8 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   charge(past.reduce((n, r) => n + r.length, 0) - 4 * past.length);
   const strips = past.map((r) => {
     const [xs, ys] = [r.map((p) => p.x), r.map((p) => p.y)];
-    const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    return { rings: [r], box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } };
+    const [x, y] = [minOf(xs), minOf(ys)];
+    return { rings: [r], box: { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y } };
   });
   const cutters = past.length > 0 ? [...st.cutters, ...strips] : st.cutters;
   const by = st.candidates

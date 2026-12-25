@@ -27,6 +27,7 @@ import { segmentsOfWall } from "./geometry.js";
 import { type BBox, mergedLength, overlap1d } from "./geometry/rect.js";
 import { BACK_EDGE_DEG, backEdgeOfDeg, degOfBackEdge } from "./algebra/d4.js";
 import { type EdgeLine, extremeRuns, runsText } from "./room-tiling.js";
+import { maxOf, minOf } from "./many.js";
 
 /** An edge of an axis-aligned rectangle. `top` is −y (north); +y is down (SVG). */
 export type RectEdge = "top" | "bottom" | "left" | "right";
@@ -317,7 +318,7 @@ export function innerFaceOfRoomEdge(
           ? (s.a.x + s.b.x) / 2 + s.thickness / 2
           : (s.a.x + s.b.x) / 2 - s.thickness / 2,
   );
-  return edge === "top" || edge === "left" ? Math.max(...faces) : Math.min(...faces);
+  return edge === "top" || edge === "left" ? maxOf(faces) : minOf(faces);
 }
 
 /** {@link backingWallForRoomEdge} for all four edges of `rect` at once. */

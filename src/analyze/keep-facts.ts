@@ -71,6 +71,7 @@ import { type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "../keep.js";
 import { COMPASS_DATUM_ALIASES } from "../room-datums.js";
 import { keepRefText } from "../statement-print.js";
 import { type DependsFacts, exprNames } from "./depends.js";
+import { pushAll } from "../many.js";
 
 /** Most implied paths, and most conflict paths, named in one plan's facts. */
 export const MAX_KEEP_PATHS = 64;
@@ -489,7 +490,7 @@ export function keepFacts(
         const drow = derived.get(id);
         for (const n of row?.params ?? drow?.params ?? []) names.add(n);
         for (const a of row?.axes ?? []) for (const n of axisNamesOf(a)) names.add(n);
-        queue.push(...(row?.on ?? drow?.on ?? []));
+        pushAll(queue, row?.on ?? drow?.on ?? []);
         if (row?.hostWallId !== undefined) queue.push(row.hostWallId);
       }
       return names;
@@ -648,7 +649,7 @@ export function keepFacts(
           const path = pot.path(e.y, e.x);
           const byWeaker = path.rank < rank;
           weaker ||= byWeaker;
-          by.push(...path.labels);
+          pushAll(by, path.labels);
           implied.push({ equation: text, by: path.labels, ...(byWeaker ? { by_weaker: true as const } : {}) });
         } else {
           implied.push({ equation: text });

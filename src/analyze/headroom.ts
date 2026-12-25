@@ -90,6 +90,7 @@ import { area, charge, edges } from "./charged-slabs.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The clear heights the bands are cut at, mm, ascending (the design's 1.00 m and 2.00 m). */
 export const HEADROOM_THRESHOLDS_MM: readonly number[] = [1000, 2000];
@@ -219,7 +220,7 @@ function patchOf(ring: readonly Point[], z: readonly number[], roof?: RRoof, fac
   charge(5 * ring.length);
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [x0, x1, y0, y1] = [minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)];
   if (face) return { x0, y0, x1, y1, face, roof };
   const zAt = (x: number, y: number) => z[ring.findIndex((p) => p.x === x && p.y === y)]!;
   const c: Rectangle["z"] = [zAt(x0, y0), zAt(x1, y0), zAt(x1, y1), zAt(x0, y1)];
@@ -470,11 +471,11 @@ function storeyOf(ir: ResolvedPlan, cap: number, layers?: RoofLayers): Storey {
   for (const ring of unsettled) {
     charge(2 * ring.length);
     const [xs, ys] = [ring.map((p) => p.x), ring.map((p) => p.y)];
-    overlaps.push({ box: [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], ring });
+    overlaps.push({ box: [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)], ring });
   }
   const seams = joined.flatMap(({ lining }) => [...lining!.valleys, ...lining!.cheeks]);
   // Rectangles find their own seams; a roof a wing has cut is read as polygons, which do not.
-  for (const r of meeting) if (r.dormers) seams.push(...(sides?.get(r) ?? dormerSeams(r)));
+  for (const r of meeting) if (r.dormers) pushAll(seams, sides?.get(r) ?? dormerSeams(r));
   if (!patches.length && !layers) return { cap, patches, overlaps, seams, cutters: [] };
   charge(ir.walls.length);
   for (const wall of ir.walls) if (followed.has(wall.id)) bearings.push(wall.points);
@@ -592,8 +593,8 @@ function carriedStorey(st: Storey, ir: ResolvedPlan, over: readonly CarriedRoof[
     if (joined) {
       charge(joined.faces.length + joined.under.length + joined.seams.length);
       for (const { of, face } of joined.faces) patches.push(patchOf(face.ring, face.z, of, face));
-      under.push(...joined.under);
-      seams.push(...joined.seams);
+      pushAll(under, joined.under);
+      pushAll(seams, joined.seams);
       continue;
     }
     charge(c.surfaces.length);
@@ -661,8 +662,8 @@ function sweepFace(
   const v = (a: number, b: number) => x * (b - o.y) - y * (a - o.x);
   const groups = cut.length + 1;
   const z = parts.flatMap(({ p }) => p.face!.z);
-  const low = Math.min(...z),
-    high = Math.max(...z);
+  const low = minOf(z),
+    high = maxOf(z);
   const thresholds = HEADROOM_THRESHOLDS_MM.filter((t) => k && t <= cap && low < t && t <= high);
   const at = (t: number) => (t - z0) / k;
   const project = (pieces: Subject[]) => {
@@ -748,7 +749,7 @@ function seamLines(
     const cuts = [0, len];
     for (const z of [wing, main])
       for (const t of HEADROOM_THRESHOLDS_MM)
-        if (Math.min(...z) < t && t < Math.max(...z)) cuts.push(((t - z[0]) * len) / (z[1] - z[0]));
+        if (minOf(z) < t && t < maxOf(z)) cuts.push(((t - z[0]) * len) / (z[1] - z[0]));
     cuts.sort((p, q) => p - q);
     const differ: [number, number, number, number][] = [];
     for (let i = 0; i + 1 < cuts.length; i++) {
@@ -808,7 +809,7 @@ function measureRoom(room: RRoom, st: Storey, over: readonly CarriedRoof[]): Hea
   const ring = roomRing(room);
   const xs = ring.map((p) => p.x);
   const ys = ring.map((p) => p.y);
-  const box: PlanBox = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const box: PlanBox = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
   const subs: Subject[] = [];
   charge(st.patches.length);
   for (const p of st.patches) {
@@ -1049,8 +1050,8 @@ function reaching(
       else if (s.notCarried) refused.push(s);
     }
   const reaches = (roofs: { box: PlanBox }[]) => {
-    const [x0, y0] = [0, 1].map((i) => Math.min(...roofs.map((c) => c.box[i]!))) as [number, number];
-    const [x1, y1] = [2, 3].map((i) => Math.max(...roofs.map((c) => c.box[i]!))) as [number, number];
+    const [x0, y0] = [0, 1].map((i) => minOf(roofs.map((c) => c.box[i]!))) as [number, number];
+    const [x1, y1] = [2, 3].map((i) => maxOf(roofs.map((c) => c.box[i]!))) as [number, number];
     return ({ at: p, size }: RRoom) => p.x < x1 && x0 < p.x + size.w && p.y < y1 && y0 < p.y + size.h;
   };
   const carried = reaches(all);
