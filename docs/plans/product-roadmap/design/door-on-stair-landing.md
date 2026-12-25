@@ -127,7 +127,7 @@ level -1 "Kellergeschoss" height 2350 {
 | 3D | 地下室墙从 1084.615 开洞到墙顶；一层墙从 0 开到 834.615；门框和门扇只建一次，从 −1265.385 到 +834.615 |
 | 剖面 | 剖到门时，下面是墙，洞从 −1265.385 到 +834.615，中间没有楼板边穿过 |
 | 立面 | 一扇完整的门，±0 的楼层线不穿过它 |
-| 核心的 `--view` | 同 3D 开洞。它只是画面，`describe` 和 `lint` 不读它 |
+| 核心的 `--view` | 不做：`src/view/` 已停止维护（[RM-D433](../rulings.md#rm-d433)） |
 | Plan JSON | 今天没有楼梯这种元素，所以装不下这个关系。必须按现有的“装不下”规则说出来，不能悄悄写成落地的门 |
 
 穿过两层的门有三条规矩：
@@ -201,7 +201,7 @@ level -1 "Kellergeschoss" height 2350 {
 | **C 进出** | 接到楼梯出发的房间、`edges[].on`、步行起点 | `src/analyze.ts`、`src/analyze/connectors.ts`、`src/analyze/nav-grid.ts`、`src/analyze/circulation.ts` | B | 1 日 |
 | **D 检查** | §3.7 里与门有关的各行 | `src/lint/rules/stairs.ts`、`src/lint/rules/doors.ts`、`src/lint/rules/opening-head.ts` | B；与 A 同改 `stairs.ts`，排在 A 后 | 0.5 日 |
 | **E 3D 开洞** | 两层墙各开一段、门只建一次、三种清单行 | `packages/archlang-3d/src/scene3d/build.ts`、`packages/archlang-3d/src/mesh/openings.ts`、`packages/archlang-3d/src/mesh/build.ts` | B；避开同改 3D 楼梯的 RM9.476 | 1 日 |
-| **F 剖面、立面、`--view`** | 楼层线与楼板边不穿门；核心的立体图同样开洞 | `packages/archlang-3d/src/section/`、`src/view/extrude.ts` | E | 0.5 日 |
+| **F 剖面、立面** | 楼层线与楼板边不穿门 | `packages/archlang-3d/src/section/` | E | 0.5 日 |
 | **G 门外的铺地**（可选） | 碰到这扇门的 `outdoor` 从门槛算起 | `src/steps-height.ts`、`packages/archlang-3d/src/mesh/steps-place.ts` | B，与 RM9.454 一起看 | 0.5 日 |
 | **H 直接写平台标高**（可选） | `landing … level`，级高逐跑计算 | 与 A 相同，另加 3D 楼梯与净高 | A，且报告人说要 | 1 日 |
 
