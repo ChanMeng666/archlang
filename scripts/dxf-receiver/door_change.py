@@ -29,7 +29,7 @@ def shoelace(ring):
 
 def wall_gap(lines, at, rotation):
     if rotation not in QUARTER:
-        raise ValueError("Door rotation outside the quarter-turn example")
+        return None
     ux, uy = QUARTER[rotation]
     before = after = None
     for a, b in lines:
@@ -44,14 +44,30 @@ def wall_gap(lines, at, rotation):
     return None if before is None or after is None else after - before
 
 
-def reading(doc):
+def loop_data(e):
+    """The [id, label] a room loop carries, or None when it is not that."""
+    try:
+        data = json.loads("".join(t.value for t in e.get_xdata("ARCHLANG") if t.code == 1000))
+    except ValueError:
+        return None
+    if isinstance(data, list) and len(data) >= 2 and isinstance(data[0], str) and isinstance(data[1], str):
+        return data[0], data[1]
+    return None
+
+
+def reading(doc, data):
     model = doc.modelspace()
     wall_lines = [
         ((e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y))
         for e in model.query("LINE")
         if e.dxf.layer.startswith("A-WALL")
     ]
-    out = {"insunits": doc.header.get("$INSUNITS"), "doors": [], "walls": {}, "loops": [], "texts": []}
+    out = {
+        "insunits": doc.header.get("$INSUNITS"),
+        "doors": [], "walls": {}, "loops": [], "texts": [], "problems": [],
+    }
+    if not data.replace("\r\n", "\n").rstrip().endswith("\nEOF"):
+        out["problems"].append("the file does not end with EOF: it is cut short")
     for e in model:
         layer = e.dxf.layer
         kind = e.dxftype()
@@ -60,20 +76,44 @@ def reading(doc):
         elif kind == "INSERT" and e.dxf.name.startswith("DOOR-"):
             block = doc.blocks.get(e.dxf.name)
             arcs = block.query("ARC") if block is not None else []
-            at = (e.dxf.insert.x, e.dxf.insert.y)
+            at = [e.dxf.insert.x, e.dxf.insert.y]
             rotation = e.dxf.get("rotation", 0)
-            out["doors"].append([
-                layer, e.dxf.name, at[0], at[1], rotation, block is not None,
-                arcs[0].dxf.radius if len(arcs) else None, wall_gap(wall_lines, at, rotation),
-            ])
+            radius = hinge = tip = None
+            if len(arcs):
+                arc = arcs[0]
+                radius = arc.dxf.radius
+                hinge = [arc.dxf.center.x, arc.dxf.center.y]
+                # The arc runs from the leaf shut (on the wall's line, local y 0) to the leaf open.
+                ends = [QUARTER.get(arc.dxf.start_angle), QUARTER.get(arc.dxf.end_angle)]
+                is_open = next((p for p in ends if p is not None and p[1] != 0), None)
+                if is_open is not None:
+                    tip = [hinge[0] + is_open[0] * radius, hinge[1] + is_open[1] * radius]
+            if rotation not in QUARTER:
+                where = ",".join(json.dumps(v) for v in (int(c) if c == int(c) else c for c in at))
+                turned = int(rotation) if rotation == int(rotation) else rotation
+                out["problems"].append(f"door block at {where} is turned {turned}: not a quarter turn")
+            out["doors"].append({
+                "layer": layer, "block": e.dxf.name, "at": at, "rotation": rotation,
+                "scale": [e.dxf.get("xscale", 1), e.dxf.get("yscale", 1)],
+                "defined": block is not None, "swingRadius": radius, "hinge": hinge, "openTip": tip,
+                "wallGap": wall_gap(wall_lines, at, rotation),
+            })
         elif kind == "LWPOLYLINE":
             if e.has_arc:
-                raise ValueError("Curved room loop outside the straight-edge example")
+                out["problems"].append("a room loop has a curved edge: only straight loops are read")
+                continue
             ring = [[x, y] for x, y in e.get_points("xy")]
             key, label = "", ""
             if e.has_xdata("ARCHLANG"):
-                key, label = json.loads("".join(t.value for t in e.get_xdata("ARCHLANG") if t.code == 1000))
-            out["loops"].append([layer, key, label, bool(e.closed), ring, shoelace(ring) / 1e6])
+                found = loop_data(e)
+                if found is None:
+                    out["problems"].append("a room loop's ARCHLANG data is not the [id, label] it should be")
+                else:
+                    key, label = found
+            out["loops"].append({
+                "layer": layer, "id": key, "label": label, "closed": bool(e.closed),
+                "ring": ring, "area_m2": shoelace(ring) / 1e6,
+            })
         elif kind == "TEXT" and layer == "A-ANNO-TEXT":
             out["texts"].append([layer, decoded(e.dxf.text)])
     return out
@@ -111,7 +151,7 @@ def saved_edits(data):
 
 def probe(data):
     doc = read(data)
-    first = reading(doc)
+    first = reading(doc, data)
     stream = io.StringIO()
     doc.write(stream)
     saved = stream.getvalue()
@@ -121,11 +161,19 @@ def probe(data):
         # A save that keeps every fact read here can still change the bytes: two separate answers.
         "writeBack": {
             "bytes": "identical" if saved == data else "changed",
-            "reading": "preserved" if reading(read(saved)) == first else "changed",
+            "reading": "preserved" if reading(read(saved), saved) == first else "changed",
         },
     }
 
 
+def answer(data):
+    """One file's probe, or the reason ezdxf could not open it. A bad file is an answer, not a crash."""
+    try:
+        return probe(data)
+    except Exception as e:  # noqa: BLE001 - whatever ezdxf raises on a damaged file is the answer
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
 if __name__ == "__main__":
-    probes = {key: probe(data) for key, data in json.load(sys.stdin).items()}
+    probes = {key: answer(data) for key, data in json.load(sys.stdin).items()}
     print(json.dumps({"version": ezdxf.__version__, "probes": probes}))
