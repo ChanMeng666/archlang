@@ -46,7 +46,7 @@ const BASELINE: [string, string, string][] = [
     "examples/aquarium.arch",
     // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51) — DXF
     // RM9.536: no line across a doorway; extents and view (was d8653a51) — DXF
-    "f39d16a76fb5c4788906235397c8325e8126513e65943336e47921aec9c62750",
+    "136f783eee192b56992bbd36f7b665d879f675773c5752a3fc58bc5f025757e2",
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was 407c70af) — PDF
     "8de962ad3847dd2ce8203532b9f0050ee253fa90636808b795d580b35feaca39",
   ],
@@ -157,7 +157,7 @@ const BASELINE: [string, string, string][] = [
     // RM9.299: dishwasher, dryer, fridge redrawn (was 1e309ce0) — DXF
     // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9) — DXF
     // RM9.536: no line across a doorway; extents and view (was e738f4c9) — DXF
-    "d46dd8674fd9bb3b3398799cefdf88ab558e47e7b32370aaad18bafdb9decca0",
+    "3388ee7aaeaeea840f7b02eb6f0f7b90ad0ceff13501613b27d8bc401a5b22da",
     // RM9.299: dishwasher, dryer, fridge redrawn (was 78b27ced) — PDF
     // RM9.535: no box round a doorway, dashed line types, page at most 14,400 pt (was de2f9466) — PDF
     "db05432cd073e794e2acde3fc418daba87f948febefc0cfef83a9f901010d172",

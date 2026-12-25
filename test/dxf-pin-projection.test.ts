@@ -210,7 +210,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     expect([scene, { ...scene }, bay].map((s) => sha256(toDxf(s)))).toEqual([
       "9bc9c03d142820cb74d51aab7df91333005facfe3520b3277acc535f8a8704a5",
       "c7871e4eb0c89fe87d554d5caa48f72be0ca129bf128101a5c66e53add821525",
-      "59907e7afe388091cf09e2f01eb309f394c148d5617592441a5e424ecf8e0bf6",
+      "b9ec70922a587d0f5af8231987cf035c7033f1da6c2b5405f0bfc74120ac6f23", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 59907e7a)
     ]);
     expect(writeDxf(scene)).not.toBe(toDxf(scene));
   });
@@ -226,7 +226,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
       "fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4",
-      "ffc681755a9d2dbe7fad2a9123db54c36547a4be2f9b484a9770a912320619f8",
+      "3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
       "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",
     ]);

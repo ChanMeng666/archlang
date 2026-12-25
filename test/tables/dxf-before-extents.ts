@@ -5,7 +5,7 @@
  */
 export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: string]> = [
   ["examples/accessible.arch", "a4129468e4aef62a1a4661fcd6c35e2993a3aa5274ae51542538c2087a3ca10e"],
-  ["examples/aquarium.arch", "d8653a513b8197602503725d8a607b8eacc1bdf6860d3b19402b1b9bb3b52965"],
+  ["examples/aquarium.arch", "13c2b00514d66592e6abbc715d171b51aee4a3e1287105c75e49a68257df767f"], // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
   ["examples/attached.arch", "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324"],
   ["examples/bungalow.arch", "f79a98bcd55d29c332ec9e1479d5d80f9aa872d8b14d38e3019886d3275bbbee"],
   ["examples/classroom-block.arch", "3f4240d6aa027fd72d0f3b90037a0df214f1450d499f77b18cf6fdb7e58703cc"],
@@ -18,7 +18,7 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/garden-house.arch", "ad9ad0a71d36afbb369adaf0cc00faeab484498070614e6badfec3b8c675a183"],
   ["examples/garden-loft.arch", "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41"],
   ["examples/hexagon-pavilion.arch", "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e"],
-  ["examples/hillside-villa.arch", "e738f4c9b7030d95a835be1456dc29bfc1c6630fd77c67df6a5d76d022dcc737"],
+  ["examples/hillside-villa.arch", "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6"], // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
   ["examples/knob-flat.arch", "6e320719267586822f1f25c414dd4a6bc0a129703c918a688554deba990571f2"],
   ["examples/laneway-house.arch", "2b51d13399f270e7ba92c963c907f9fb72c4acb767d16f5e9d894e78bb45a4d6"],

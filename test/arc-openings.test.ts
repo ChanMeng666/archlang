@@ -88,7 +88,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
-  ["281519797a03883eb9059c15942b10f8ac9cad31f7cdd29778eb7a2d1998d730", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
+  ["c1cef25ff6dd5d3dc76f9081459c5d490acaa5dfa8e0d57bd09f527e3a434566", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
   ["ed57002be3c1f3d08d8a5156b26a21d447e3f38104d5b24ccce7aad8de6cb019", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)

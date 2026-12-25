@@ -1,6 +1,7 @@
 /**
  * The text plan of each arc-openings row as `main` drew it before card RM9.526 moved room names to where the
- * drawing writes them (recorded at 3b0cf19a). `test/dxf-pin-projection.test.ts` puts it back, so the older
+ * drawing writes them (recorded at 3b0cf19a; the slanted
+ * wall's recorded again with RM9.520, which moves its openings onto their lines, and without RM9.526). `test/dxf-pin-projection.test.ts` puts it back, so the older
  * digests there still show that nothing else moved them.
  */
 export const ASCII_BEFORE_RM9_526: Readonly<Record<string, string>> = {
@@ -43,8 +44,8 @@ export const ASCII_BEFORE_RM9_526: Readonly<Record<string, string>> = {
     "│ │    ──────────────────",
     "│ │            ───────── ─────",
     "│ │                     ─────=====",
-    "│ │                               =========",
-    "│ │                                        =====──────",
+    "│ │                               ==========",
+    "│ │                                         =====─────",
     "│ │                                            ─────  ──────────",
     "│ │                                                 ──────────  ──────────",
     "│ │                                                           ──────────  ─────┼",
