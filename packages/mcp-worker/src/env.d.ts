@@ -18,6 +18,8 @@ interface Env {
   RATE_MCP?: RateLimit;
   /** Per-address limit on `/svg/` cache misses. */
   RATE_SVG?: RateLimit;
+  /** Per-address limit on `/dxf/` cache misses. */
+  RATE_DXF?: RateLimit;
   /** Per-address limit on `POST /check`. */
   RATE_CHECK?: RateLimit;
   /** OpenAI's domain-verification token, served at `/.well-known/openai-apps-challenge`; empty: 404. */

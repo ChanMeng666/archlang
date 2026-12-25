@@ -64,6 +64,9 @@ const exhausted: RateLimit = { limit: async () => ({ success: false }) };
 
 const TINY = 'plan "Smoke" {\n  room at (0,0) size 4000x3000 label "Room"\n}\n';
 const BROKEN = 'plan "Bad" { room at (0,0) size 0x0 }';
+/** Two storeys, levels 1 and 2: what a path that names a level is asked for. */
+const STOREYS =
+  'plan "Two" {\n  level 1 { room at (0,0) size 4000x3000 label "Hall" }\n  level 2 { room at (0,0) size 4000x3000 label "Loft" }\n}\n';
 
 const HAS_DEFLATE_RAW = (() => {
   try {
@@ -170,7 +173,16 @@ describe("a change to a route, a cap, a rate or a refusal does not pass unregene
         '{ status: 400, body: { ok: false, error: "strict must be true or false" } }',
         '{ status: 422, body: { ok: false, error: "strict must be true or false" } }',
       ),
-      edit('{ allow: "GET, HEAD" }', '{ allow: "GET, HEAD, OPTIONS" }'),
+      // The image route's 405 and the DXF route's are the same words: each is edited where its handler starts.
+      edit(
+        '{ allow: "GET, HEAD" });\n  const head = req.method === "HEAD";\n  const bodyless = (res: Response) => (head ? new Response(null, res) : res);\n  const { payload, pinned } = path;',
+        '{ allow: "GET, HEAD, OPTIONS" });\n  const head = req.method === "HEAD";\n  const bodyless = (res: Response) => (head ? new Response(null, res) : res);\n  const { payload, pinned } = path;',
+      ),
+      edit(
+        '{ allow: "GET, HEAD" });\n  const head = req.method === "HEAD";\n  const bodyless = (res: Response) => (head ? new Response(null, res) : res);\n  const { payload, pinned, level } = path;',
+        '{ allow: "GET, HEAD, OPTIONS" });\n  const head = req.method === "HEAD";\n  const bodyless = (res: Response) => (head ? new Response(null, res) : res);\n  const { payload, pinned, level } = path;',
+      ),
+      edit('"content-type": DXF_CONTENT_TYPE,', '"content-type": "image/vnd.dxf",'),
       edit("{ status: 202, headers: CORS }", "{ status: 200, headers: CORS }"),
     ])
       expect(derived(over)).not.toBe(now);
@@ -478,10 +490,13 @@ function statedKeys(c: Doc): string[] {
 function cases(c: Doc): Case[] {
   const out: Case[] = [];
   const limits = c["x-archlang-limits"] as Doc;
-  const payload = encodePlanHash(TINY);
   for (const [path, item] of Object.entries(c.paths as Doc)) {
     const params = (item.parameters ?? []) as Doc[];
-    const fill = (values: Record<string, string>) => path.replace(/\{([^}]+)\}/g, (_, n: string) => values[n]!);
+    // A path that names a storey is asked for level 1 of a plan that has one.
+    const storey = params.some((x) => x.name === "level");
+    const payload = encodePlanHash(storey ? STOREYS : TINY);
+    const fill = (values: Record<string, string>) =>
+      path.replace(/\{([^}]+)\}/g, (_, n: string) => ({ level: "1", ...values })[n]!);
     const ok = fill({ payload, pinned: RV });
     const url = (p: string) => `${ORIGIN}${p}`;
     const other = item["x-archlang-other-methods"];
@@ -685,7 +700,7 @@ function cases(c: Doc): Case[] {
             req: new Request(url(fill({ payload: "A".repeat(bare!.maxLength + 1), pinned: RV })), { method: M }),
           });
           // The suffixed form the schema allows is one the Worker answers.
-          const withSuffix = `${payload}.svg`;
+          const withSuffix = `${payload}${path.includes("/dxf/") ? ".dxf" : ".svg"}`;
           expect(withSuffix).toMatch(new RegExp(suffixed!.pattern));
           expect(payload).toMatch(new RegExp(bare!.pattern));
           out.push({
@@ -703,6 +718,17 @@ function cases(c: Doc): Case[] {
         if (params.some((x) => x.name === "pinned")) {
           out.push({ key: k(302), req: new Request(url(fill({ payload, pinned: "0.0.0-other" })), { method: M }) });
           out.push({ key: k(404), req: new Request(url(fill({ payload, pinned: "%E0%A4%A" })), { method: M }) });
+        }
+        if (storey) {
+          // 404 twice over: a level that is no number, and one the plan does not have.
+          expect(params.find((x) => x.name === "level")!.schema.pattern).toBeDefined();
+          expect("x").not.toMatch(new RegExp(params.find((x) => x.name === "level")!.schema.pattern));
+          out.push({ key: k(404), req: new Request(url(fill({ payload, pinned: RV, level: "x" })), { method: M }) });
+          out.push({
+            key: k(404),
+            req: new Request(url(fill({ payload, pinned: RV, level: "7" })), { method: M }),
+            inflate: true,
+          });
         }
       }
       // 200: the request that succeeds (the contract's Worker variables set).

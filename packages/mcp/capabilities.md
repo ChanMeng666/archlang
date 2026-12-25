@@ -25,7 +25,7 @@ ArchLang compiles `.arch` text to floor-plan drawings and checks them. This page
 
 The hosted server (https://mcp.archlang.uk/mcp) adds:
 
-- `read_me`: How to use this server. Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image URLs, and what it keeps (nothing). Call it first when unsure.
+- `read_me`: How to use this server. Explain this hosted ArchLang server in one page: its version, how to create, change and check a plan with tools alone, the size cap, what is unavailable, image and DXF download URLs, and what it keeps (nothing). Call it first when unsure.
 
 ## The loop
 
@@ -49,7 +49,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## Export formats
 
 - `svg`: no dependency
-- `dxf`: CLI, library (`toDxf()`) or playground download, no dependency
+- `dxf`: CLI, library (`toDxf()`), playground download, or a hosted download URL (the hosted server's `link` returns it as `dxf.url`; the npm server's does not), no dependency
 - `txt`: no dependency
 - `json`: no dependency
 - `pdf`: vector PDF from the CLI or Node.js library (`toPdf()`) needs the optional `pdfkit`. The playground download embeds a raster image.
