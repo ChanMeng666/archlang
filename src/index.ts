@@ -384,6 +384,7 @@ export type {
   PointJson,
   EdgeJson,
   RoomType,
+  AmbiguousRoom,
   GraphCheck,
 } from "./plan-json.js";
 // Foreign plans in: `openPlan3dToArch` reads an OpenPlan3D web project (cm) or prepared

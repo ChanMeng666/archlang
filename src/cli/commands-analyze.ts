@@ -58,6 +58,7 @@ import { describeForLevel } from "../describe-full.js";
 import type { QuantityFacts } from "../index.js";
 import { diagnosticsSummary, plural, validateSummary } from "./summary.js";
 import { type KeepResult, keepValidateRow } from "../keep.js";
+import { ambiguousRoomLine } from "../next.js";
 import {
   AUTHORING_STAGES,
   type AuthoringStage,
@@ -1045,6 +1046,7 @@ function reportWithChecks(
       o.graph = {
         ok: graph.ok,
         missing_rooms: graph.missing_rooms,
+        ...(graph.ambiguous_rooms ? { ambiguous_rooms: graph.ambiguous_rooms } : {}),
         missing_connections: graph.missing_connections,
         extra_connections: graph.extra_connections,
       };
@@ -1079,6 +1081,7 @@ function reportWithChecks(
       if (active) io.stderr.write(`  (display filter: showing ${shown.length} of ${diags.length} diagnostics)\n`);
       if (graph) {
         for (const rm of graph.missing_rooms) io.stderr.write(`  graph: room "${rm}" not found in plan\n`);
+        for (const r of graph.ambiguous_rooms ?? []) io.stderr.write(`  ${ambiguousRoomLine(r)}\n`);
         for (const [a, b] of graph.missing_connections) io.stderr.write(`  graph: missing connection ${a} — ${b}\n`);
         for (const [a, b] of graph.extra_connections) io.stderr.write(`  graph: unexpected connection ${a} — ${b}\n`);
       }

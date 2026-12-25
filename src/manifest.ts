@@ -257,7 +257,7 @@ const GRAPH_FLAG: ManifestFlag = {
   flag: "--graph",
   arg: "<graph.json>",
   description:
-    "also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2",
+    "also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2",
 };
 const AT_FLAG: ManifestFlag = {
   flag: "--at",
@@ -737,7 +737,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang validate plan.arch --graph rooms.json --json",
-        note: "check interior-door adjacency against an intended room graph",
+        note: "check which rooms the plan joins against an intended room graph",
       },
       {
         cmd: "archlang validate plan.arch --json --taste generic",

@@ -51,7 +51,7 @@ import { feedbackForResult } from "./intent.js";
 import { LINT_CODE_LAYERS, LINT_CODE_STAGES, type LintLayer } from "./lint.js";
 import { LINT_RULES } from "./lint/rules/index.js";
 import { fmtPermyriad } from "./num-format.js";
-import type { GraphCheck } from "./plan-json.js";
+import type { AmbiguousRoom, GraphCheck } from "./plan-json.js";
 import type { TasteReport } from "./taste/report.js";
 import type { KeepResult } from "./keep.js";
 import { AUTHORING_STAGES } from "./stages.js";
@@ -251,18 +251,27 @@ function fromViolation(intent: IntentCheckResult, i: number): NextItem {
   return out;
 }
 
+/** What `validate --graph` says of an intended name that is an id on several storeys. */
+export function ambiguousRoomLine(r: AmbiguousRoom): string {
+  const last = r.write.length - 1;
+  return `graph: room id "${r.name}" is on ${r.write.length} storeys; write ${r.write.slice(0, last).join(", ")} or ${r.write[last]}`;
+}
+
 /** The first line `validate --graph` prints for a mismatch, in the same words; `null` if none. */
 function fromGraph(g: GraphCheck): NextItem | null {
   const room = g.missing_rooms[0];
+  const unclear = g.ambiguous_rooms?.[0];
   const missing = g.missing_connections[0];
   const extra = g.extra_connections[0];
   const message =
     room !== undefined
       ? `graph: room "${room}" not found in plan`
-      : missing !== undefined
-        ? `graph: missing connection ${missing[0]} — ${missing[1]}`
-        : extra !== undefined
-          ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
-          : null;
+      : unclear !== undefined
+        ? ambiguousRoomLine(unclear)
+        : missing !== undefined
+          ? `graph: missing connection ${missing[0]} — ${missing[1]}`
+          : extra !== undefined
+            ? `graph: unexpected connection ${extra[0]} — ${extra[1]}`
+            : null;
   return message === null ? null : { tier: "intent", code: null, message };
 }

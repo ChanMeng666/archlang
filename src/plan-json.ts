@@ -72,6 +72,6 @@ export { buildInputGraph } from "./plan-json/input-graph.js";
 export { resolvedToJson, UNPROJECTED_KINDS, planToJson } from "./plan-json/to-json.js";
 export { planJsonToArch, planFromJson } from "./plan-json/emit.js";
 export { astToJson } from "./plan-json/ast-json.js";
-export type { GraphCheck } from "./plan-json/check-graph.js";
+export type { AmbiguousRoom, GraphCheck } from "./plan-json/check-graph.js";
 export { checkGraph } from "./plan-json/check-graph.js";
 export { PLAN_JSON_SCHEMA } from "./plan-json/schema.js";

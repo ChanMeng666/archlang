@@ -796,7 +796,12 @@ stops short of a storey it passes, both carry it.
 
 **`validate --graph` across floors.** For a multi-storey plan the intended-graph check is
 the **whole building's**, not page 1's: storeys are scanned in ascending order and their
-rooms pooled in that order (a repeated room id resolves to the lower storey). Nodes stay
+rooms pooled in that order. A room id is unique in its storey only, so an id that several storeys use
+names no single room: written bare in the graph it fails the check and comes back in
+`graph.ambiguous_rooms` as `{ name, write }`, `write` listing the spellings to choose from. That spelling
+is `L<level>/<id>` (`L1/hall`, `L-1/store`), and the report's connections name such a room the same way; an
+id only one storey uses stays bare. A label or a room type is looked up on every storey, and the first room
+that has it, from the lowest storey up, is the one meant. Nodes stay
 rooms; a shaft contributes **one undirected edge per adjacent pair of its storeys**, between
 the rooms it lands in on each — a lift serving levels 1/2/3 links 1–2 and 2–3, never 1–3. A
 run that lands in no room on one of the two storeys contributes no edge there.

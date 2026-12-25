@@ -1213,6 +1213,23 @@ describe("validate tool", () => {
     });
   });
 
+  it("gives the spellings of a room id two storeys use, and reads them back (RM9.549)", async () => {
+    const client = await connect();
+    const room = "{ room id=a at (0,0) size 3000x3000 }";
+    const source = `plan "P" { level 0 ${room} level 1 ${room} }`;
+    const out = await call(client, "validate", { source, graph: { a: [] } });
+    expect(out.ok).toBe(false);
+    expect(out.graph).toEqual({
+      ok: false,
+      missing_rooms: [],
+      ambiguous_rooms: [{ name: "a", write: ["L0/a", "L1/a"] }],
+      missing_connections: [],
+      extra_connections: [],
+    });
+    const again = await call(client, "validate", { source, graph: { "L0/a": [], "L1/a": [] } });
+    expect(again.graph).toEqual({ ok: true, missing_rooms: [], missing_connections: [], extra_connections: [] });
+  });
+
   it("`graph` names rooms the plan does not have and fails the gate", async () => {
     const out = await call(await connect(), "validate", { source: TWO_ROOMS, graph: { a: ["b", "c"], z: [] } });
     expect(out.ok).toBe(false);

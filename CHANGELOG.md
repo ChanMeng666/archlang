@@ -24,6 +24,8 @@ Some plans get a new warning, so `--strict` can fail where it passed: `W_STOREY_
 
 ### Fixed
 
+- `validate --graph`, the MCP `validate` tool's `graph` and `checkGraph` tell rooms of different storeys apart when they share an id (card RM9.549). A room graph passed though the upper storey's door was missing, and a label on the upper storey was reported as not in the plan. A bare id that several storeys use now fails the check and comes back in `ambiguous_rooms` with the spellings to choose from (`L0/hall`, `L1/hall`). Where no id repeats, the result is unchanged. The docs also say that a stair or lift joins two rooms of the graph.
+- `edit` says why it refuses a room placed by relation, in a strip, round or polygonal (card RM9.548): the MCP reply and `archlang edit --json` carry the command line's sentence in `error`, beside the bare `unsupported-shape`.
 - The playground's editor and the source panes on the docs site no longer colour the name after `id=` as a keyword (`room id=section`, `id=slab`, `id=look`), as the VS Code grammar already did not (card RM6.1d).
 - Resolving one parsed plan under two registries no longer reuses the first registry's storey plans (card RM6.1d). No `compile()` call reached it, since each registry parses its own.
 - The MCP `fix` tool gives the result `archlang fix` gives (card RM9.137). It rolls back a pass that breaks a hard `keep`, turns a counted `while` into the `for` it proves draws the same plan, and lists a declined fix in `skipped` also when the pass was rolled back. The hosted server has one work budget a request for these proofs, so a large plan, or one with many loops, may keep its `while`; `skipped` and `unfixedWarnings` then say so.
