@@ -476,8 +476,8 @@ its position included. `impact()` gives the lock, the new findings and what it c
 `ok` says that the comparison ran, not that a lock held.
 
 **What a lock protects.** The one element it names, not what stands in it. The host holds a locked id
-to more than `impact()`'s lock does: every resolved field on every storey, so a new label or a deleted
-`clear` on a locked bed is refused as well.
+to more than `impact()`'s lock does: every resolved field on every storey, so a new label
+on a locked bed is refused as well.
 
 - With only the room `r_bed2` locked, and both sets granted, the shared edit passes: the room is as it
   was and its bed is wider. Lock the bed and the nightstands.

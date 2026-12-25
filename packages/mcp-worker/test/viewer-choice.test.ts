@@ -585,6 +585,24 @@ describe("a viewer reused across calls and chats (RM9.487)", () => {
     expect(help).toContain("without sending a message");
     expect(viewer.description).toContain("Use this version");
     expect(viewer.description).toContain("next edit only");
+    // Both tell a reader what the card offers: a control named in one and not the other is out of date (RM9.509).
+    const line = help.split("\n").find((l) => l.startsWith("- In MCP Apps, `compile` shows"))!;
+    const offers = ["pan", "zoom", "fit", "full screen", "diagnostics", "source_hash", "lint", "copy as code"];
+    for (const text of [line, viewer.description])
+      for (const offer of [...offers, "download .arch original", "use this version"])
+        expect(text.toLowerCase(), text).toContain(offer);
+    expect([/Download SVG/.test(line), /SVG download/.test(viewer.description)]).toEqual([true, true]);
+    // And every button either names is on the card, under that name.
+    const c = card();
+    for (const [id, name] of [
+      ["fit", "Fit"],
+      ["full", "Full screen"],
+      ["save-svg", "Download SVG"],
+      ["copy", "Copy as code"],
+      ["save-arch", "Download .arch original"],
+      ["use", "Use this version"],
+    ] as const)
+      expect(c.el(id).textContent, id).toBe(name);
   });
 });
 
