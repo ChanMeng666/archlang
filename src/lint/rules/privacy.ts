@@ -586,7 +586,10 @@ function viaPrivateHints(
     );
   }
   let outside = false;
-  if (!f.priv.has(d.id)) {
+  // Where a shaft arrives the storey has no door from the ground: a door through its exterior wall
+  // opens onto the air or a balcony, not a way in at depth 1 (RM1.3e).
+  const upstairs = f.arrivals.length > 0;
+  if (!f.priv.has(d.id) && !upstairs) {
     const run = exteriorRunMm(dBox, ctx.wallSegs, tol);
     outside = run >= FRONT_DOOR_MM + NIBS_MM;
     if (outside)
@@ -598,7 +601,7 @@ function viaPrivateHints(
   if (cands.length === 0 && !outside)
     hints.push(
       `No room reached without a bedroom, bathroom or WC shares a door-wide edge with ${hq(ctx, d)} (${d.id}), ` +
-        `${f.priv.has(d.id) ? "so no new door between rooms" : "and it has no exterior wall for a door, so no single new door"} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
+        `${f.priv.has(d.id) || upstairs ? "so no new door between rooms" : "and it has no exterior wall for a door, so no single new door"} can fix this: move partitions so a hall or corridor at least ${CORRIDOR_MM} mm clear runs ` +
         "to it, keeping every room at least the size its use needs (do not shrink or delete a room to silence this).",
     );
   hints.push(

@@ -485,7 +485,8 @@ export interface PlanJson {
   /** The `place`d instances, in source order; present exactly when `components` is. */
   instances?: InstanceJson[];
   title?: TitleJson;
-  /** Output-only: connector edges from the access graph. */
+  /** Output-only: connector edges from the access graph. A door that opens onto `water` with nothing
+   *  walkable drawn over it joins nothing there, so it has no edge. */
   edges?: EdgeJson[];
   /** Output-only: interior-door adjacency dict, keyed by room id. */
   input_graph?: Record<string, string[]>;

@@ -41,7 +41,7 @@ import {
 import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { openRunsOf } from "../analyze.js";
+import { openRunsOf, outdoorsOf } from "../analyze.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
 import { edgeStart } from "../geometry/band.js";
@@ -386,7 +386,15 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
   const roomTypes: RoomType[] = [];
   for (const rm of rooms) if (!roomTypes.includes(rm.room_type)) roomTypes.push(rm.room_type);
   const totalArea = outlineRoomTotal(rooms, (rm) => rm.area ?? 0, ir._roomUnions?.all);
-  const access = buildDoorAccessGraph(roomEls, doorEls, tol, undefined, openingEls, openRunsOf(ir, tol));
+  const access = buildDoorAccessGraph(
+    roomEls,
+    doorEls,
+    tol,
+    undefined,
+    openingEls,
+    openRunsOf(ir, tol),
+    outdoorsOf(ir),
+  );
 
   const out: PlanJson = {
     version: 1,
