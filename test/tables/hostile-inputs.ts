@@ -5,13 +5,15 @@
  * each row (`test/helpers/hostile-laws.ts` has the laws).
  *
  * Each row writes its plan through {@link At}, so the same plan can be printed moved by a whole
- * number of millimetres. Every coordinate is padded to one width: the moved source has the same
- * length, the same lines and the same byte spans, so the only thing a result may differ by is the
- * move itself.
+ * number of millimetres. Every coordinate prints with the same number of digits before and after
+ * the move: the moved source has the same length, the same lines and the same byte spans, so the
+ * only thing a result may differ by is the move itself.
  *
  * To add a row: write the plan, say in `why` what makes it awkward, and name the review finding
  * or source line it came from when there is one.
  */
+
+import type { SceneSummary } from "../../src/index.js";
 
 /** A whole-plan translation in millimetres. */
 export interface Offset {
@@ -25,18 +27,30 @@ export const ORIGIN: Offset = { x: 0, y: 0 };
 /**
  * The move the translation law applies. Both parts are multiples of every `grid` the table
  * writes, differ from each other, and are no coordinate, size or width any row writes, so a
- * number that moved by one of them moved because the plan did.
+ * number that changed by one of them changed because the plan moved.
  */
 export const MOVE: Offset = { x: 73_000, y: 41_000 };
 
-/** The width every written coordinate is padded to. */
-const PAD = 8;
+/**
+ * A second move, across a power of ten: with it a wall face 100 mm outside the plan's corner is
+ * written with five digits (99900) and one inside it with six. Coordinates the rows write keep
+ * six digits, so the source still has the same length. It is there because a reader that orders
+ * positions as text orders them differently on each side of that line.
+ */
+export const ACROSS: Offset = { x: -100_000, y: -100_000 };
+
+/**
+ * Where every plan's own (0, 0) stands. With it each written coordinate has six digits at
+ * {@link ORIGIN}, after {@link MOVE} and after {@link ACROSS} (a row stays under 700 m from its
+ * corner), which is what keeps a moved source the same length.
+ */
+const BASE = 200_000;
 
 /** Writes absolute plan positions for one {@link Offset}. */
 export interface At {
   /** `(x, y)` moved by the offset. */
   (x: number, y: number): string;
-  /** A moved x alone, for an expression (`${at.x(0)} + i * 3000`). */
+  /** A moved x alone, for an expression (`${p.x(0)} + i * 3000`). */
   x(v: number): string;
   /** A moved y alone. */
   y(v: number): string;
@@ -44,11 +58,27 @@ export interface At {
 
 /** The {@link At} for one offset. */
 export function at(o: Offset): At {
-  const pad = (v: number): string => String(v).padStart(PAD, " ");
-  const f = ((x: number, y: number) => `(${pad(x + o.x)},${pad(y + o.y)})`) as At;
-  f.x = (v) => pad(v + o.x);
-  f.y = (v) => pad(v + o.y);
+  const six = (v: number): string => {
+    const text = String(v + BASE);
+    if (text.length !== 6) throw new Error(`hostile-inputs: coordinate ${v} does not print as six digits`);
+    return text;
+  };
+  const f = ((x: number, y: number) => `(${six(x + o.x)},${six(y + o.y)})`) as At;
+  f.x = (v) => six(v + o.x);
+  f.y = (v) => six(v + o.y);
   return f;
+}
+
+/**
+ * Something a row's plan makes true whatever a reader thinks, stated against `describe()` with
+ * every opt-in fact. It is the part of a case no general law can say: the law knows a result
+ * names real ids, not that the door named `yard` leads nowhere.
+ */
+export interface RowClaim {
+  /** The claim, as a sentence; it names the claim in the known list. */
+  readonly name: string;
+  /** Why the claim does not hold for this summary, or nothing when it does. */
+  readonly broken: (s: SceneSummary, source: string) => string | undefined;
 }
 
 export interface HostileRow {
@@ -58,19 +88,27 @@ export interface HostileRow {
   readonly why: string;
   /** The plan, written at an offset. */
   readonly source: (p: At) => string;
-  /** The ids the plan writes or derives that a result must be able to name; checked against the parse. */
+  /** How many storeys the plan writes (default 1); the laws check they read every one. */
   readonly storeys?: number;
+  /** What must be true of this plan in particular. */
+  readonly claims?: readonly RowClaim[];
 }
 
 /** A plan grown by a count: the same shape at every size. */
 export interface ScaledRow {
   readonly name: string;
   readonly why: string;
+  /** What `n` counts: elements (the growth law) or thousands of characters of text (the echo law). */
+  readonly grows: "count" | "text";
   /** The plan with `n` repetitions. */
   readonly source: (n: number, p: At) => string;
-  /** The sizes the growth law compares, each double the one before. */
-  readonly sizes: readonly [number, number, number];
+  /** The sizes the growth law compares, each about double the one before. The last one is the size a reviewer asks about (60 thousand characters, 64 rooms). */
+  readonly sizes: readonly [number, number, number, number];
 }
+
+/** The rooms of every storey. */
+const everyRoom = (s: SceneSummary): SceneSummary["rooms"] => (s.levels ? s.levels.flatMap((l) => l.rooms) : s.rooms);
+const unless = (ok: boolean, why: string): string | undefined => (ok ? undefined : why);
 
 const plan = (title: string, body: string): string => `plan "${title}" {\n  units mm\n  grid 100\n${body}\n}\n`;
 
@@ -78,6 +116,16 @@ export const HOSTILE: readonly HostileRow[] = [
   {
     name: "empty-label",
     why: 'label "" is a written label with no characters, not a missing one: a reader that tests the label for truth reads the room as unnamed (review of 2026-12-25)',
+    claims: [
+      {
+        name: "the caption names every room, by its id when the label is empty",
+        broken: (d) => unless(d.caption.includes(": a (") && d.caption.includes(", B ("), `the caption is ${JSON.stringify(d.caption)}`),
+      },
+      {
+        name: "the empty label is still reported as written",
+        broken: (d) => unless(d.rooms[0]?.label === "", `rooms[0].label is ${JSON.stringify(d.rooms[0]?.label)}`),
+      },
+    ],
     source: (p) =>
       plan(
         "Empty label",
@@ -108,6 +156,13 @@ export const HOSTILE: readonly HostileRow[] = [
   {
     name: "same-label",
     why: "three rooms share one label: a reader that keys rooms by label merges them",
+    claims: [
+      {
+        name: "four rooms stay four, whatever they are called",
+        broken: (d) =>
+          unless(new Set(d.rooms.map((r) => r.id)).size === 4 && d.totals.rooms === 4, `${d.rooms.length} rooms, totals.rooms ${d.totals.rooms}`),
+      },
+    ],
     source: (p) =>
       plan(
         "Same label",
@@ -117,14 +172,26 @@ export const HOSTILE: readonly HostileRow[] = [
   room id=h at ${p(0, 3000)} size 9000x1500 label "Hall" uses hall
   walls from rooms exterior 200 partition 100
   door between b1 and h at 1500 from start width 800 swing into b1
-  door between b2 and h at 4500 from start width 800 swing into b2
-  door between b3 and h at 7500 from start width 800 swing into b3
+  door between b2 and h at 1500 from start width 800 swing into b2
+  door between b3 and h at 1500 from start width 800 swing into b3
   door on h.bottom at center width 900`,
       ),
   },
   {
     name: "component-twice-mirrored",
     why: "one component placed twice, once mirrored: every id exists twice under an instance prefix, and its wall is named `north`, an edge name (a component wall `id=north` was read as the room's edge; review of 2026-12-25)",
+    claims: [
+      {
+        name: "each instance's `north` wall touches its own room's top edge and nothing else",
+        broken: (d) => {
+          const contacts = (id: string) => JSON.stringify(d.depends?.elements.find((e) => e.id === id)?.contacts);
+          return unless(
+            contacts("c1.north") === '[{"room":"c1.main","edge":"top"}]' && contacts("c2.north") === '[{"room":"c2.main","edge":"top"}]',
+            `c1.north: ${contacts("c1.north")}, c2.north: ${contacts("c2.north")}`,
+          );
+        },
+      },
+    ],
     source: (p) =>
       plan(
         "Component twice",
@@ -147,6 +214,12 @@ export const HOSTILE: readonly HostileRow[] = [
   {
     name: "for-elements",
     why: "rooms, doors and furniture written inside a `for`: ids are generated per pass, and a reader that walks the written statements sees one room, not four",
+    claims: [
+      {
+        name: "four passes of the loop are four rooms, four desks and four doors",
+        broken: (d) => unless(d.rooms.length === 5 && d.furniture.length === 4 && d.doors.length === 5, `${d.rooms.length} rooms, ${d.furniture.length} pieces, ${d.doors.length} doors`),
+      },
+    ],
     source: (p) =>
       plan(
         "For elements",
@@ -157,7 +230,7 @@ export const HOSTILE: readonly HostileRow[] = [
   room id=spine at ${p(0, 3000)} size 12000x1500 label "Spine" uses circulation
   walls from rooms exterior 200 partition 100
   for i in 0..4 {
-    door on spine.top at 1500 + i * 3000 from start width 800
+    door at (${p.x(1500)} + i * 3000,${p.y(3000)}) width 800
   }
   door on spine.bottom at center width 1000`,
       ),
@@ -166,6 +239,16 @@ export const HOSTILE: readonly HostileRow[] = [
     name: "second-storey",
     why: "two storeys with the same ids on each and a shared stair: a reader of the top-level keys sees only the lowest storey",
     storeys: 2,
+    claims: [
+      {
+        name: "the stair joins storey 1 to storey 2, and both storeys keep their own rooms",
+        broken: (d) =>
+          unless(
+            JSON.stringify(d.vertical?.connections.map((c) => [c.id, c.levels])) === '[["st",[1,2]]]' && everyRoom(d).length === 4,
+            `connections ${JSON.stringify(d.vertical?.connections)}, ${everyRoom(d).length} rooms`,
+          ),
+      },
+    ],
     source: (p) =>
       plan(
         "Two storeys",
@@ -191,6 +274,12 @@ export const HOSTILE: readonly HostileRow[] = [
     name: "stair-on-one-storey",
     why: "a stair written on the lower storey only: it climbs to nothing, and a reader that pairs flights by id finds no partner",
     storeys: 2,
+    claims: [
+      {
+        name: "a stair written on one storey connects no storeys",
+        broken: (d) => unless((d.vertical?.connections ?? []).length === 0, `connections ${JSON.stringify(d.vertical?.connections)}`),
+      },
+    ],
     source: (p) =>
       plan(
         "Half a stair",
@@ -209,6 +298,16 @@ export const HOSTILE: readonly HostileRow[] = [
   {
     name: "enclosed-courtyard",
     why: "four rooms round a yard no room covers: the yard is outside every room and inside the building, so `exterior` means two things (an enclosed yard was read as outdoors; review of 2026-12-25)",
+    claims: [
+      {
+        name: "the door into the walled yard is not an entrance: nobody can reach the yard from outside",
+        broken: (d) => unless(!d.access.entrances.includes("yard"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
+      },
+      {
+        name: "the door in the outer wall is an entrance",
+        broken: (d) => unless(d.access.entrances.includes("front"), `access.entrances is ${JSON.stringify(d.access.entrances)}`),
+      },
+    ],
     source: (p) =>
       plan(
         "Courtyard",
@@ -216,19 +315,30 @@ export const HOSTILE: readonly HostileRow[] = [
   room id=w at ${p(0, 3000)} size 3000x3000 label "West" uses kitchen
   room id=e at ${p(6000, 3000)} size 3000x3000 label "East" uses bedroom
   room id=s at ${p(0, 6000)} size 9000x3000 label "South" uses hall
-  walls from rooms exterior 200 partition 100
-  door between n and w at 1500 from start width 800 swing into w
-  door between n and e at 7500 from start width 800 swing into e
-  door between w and s at 1500 from start width 800 swing into w
-  door id=yard on n.bottom at 4500 from start width 900
-  door id=front on s.bottom at center width 900
-  window on w.right width 1200
-  window on e.left width 1200`,
+  wall id=outer exterior thickness 200 { ${p(0, 0)} ${p(9000, 0)} ${p(9000, 9000)} ${p(0, 9000)} close }
+  wall id=inner exterior thickness 200 { ${p(3000, 3000)} ${p(6000, 3000)} ${p(6000, 6000)} ${p(3000, 6000)} close }
+  wall partition thickness 100 { ${p(0, 3000)} ${p(3000, 3000)} }
+  wall partition thickness 100 { ${p(6000, 3000)} ${p(9000, 3000)} }
+  wall partition thickness 100 { ${p(0, 6000)} ${p(3000, 6000)} }
+  wall partition thickness 100 { ${p(6000, 6000)} ${p(9000, 6000)} }
+  door at ${p(1500, 3000)} width 800
+  door at ${p(7500, 3000)} width 800
+  door at ${p(1500, 6000)} width 800
+  door id=yard at ${p(4500, 3000)} width 900
+  door id=front at ${p(4500, 9000)} width 900
+  window at ${p(3000, 4500)} width 1200
+  window at ${p(6000, 4500)} width 1200`,
       ),
   },
   {
     name: "polygon-extra-vertex",
     why: "a rectangle written as a polygon with one more vertex in the middle of an edge: five vertices, four sides, and an edge index that no longer matches a side",
+    claims: [
+      {
+        name: "the extra vertex changes neither the area nor the neighbour",
+        broken: (d) => unless(d.rooms[0]?.area_m2 === 12 && d.rooms[0]?.adjacent.join() === "b", `area ${d.rooms[0]?.area_m2}, adjacent ${d.rooms[0]?.adjacent}`),
+      },
+    ],
     source: (p) =>
       plan(
         "Extra vertex",
@@ -243,6 +353,15 @@ export const HOSTILE: readonly HostileRow[] = [
   {
     name: "ids-named-like-edges",
     why: "ids that are also edge, anchor and position words (`top`, `left`, `north`, `center`, `start`, `exterior`): `on top.left` and `between left and exterior` must read the id, not the word",
+    claims: [
+      {
+        name: "the door named `exterior` joins `center` to the outside, and the door `in` joins `top` and `left`",
+        broken: (d) => {
+          const between = (id: string) => d.doors.find((x) => x.id === id)?.between.join();
+          return unless(between("exterior") === "exterior,center" && between("in") === "top,left", `exterior: ${between("exterior")}, in: ${between("in")}`);
+        },
+      },
+    ],
     source: (p) =>
       plan(
         "Edge-named ids",
@@ -281,7 +400,8 @@ export const SCALED: readonly ScaledRow[] = [
   {
     name: "long-chain",
     why: "n rooms in a row, each reached only through the one before: a path fact that lists every route, or a chain that prints itself once per link, grows with n squared or worse (the exit fact printed about 370 MB by a review's estimate)",
-    sizes: [8, 16, 32],
+    grows: "count",
+    sizes: [8, 16, 32, 64],
     source: (n, p) =>
       plan(
         "Long chain",
@@ -297,31 +417,38 @@ export const SCALED: readonly ScaledRow[] = [
   },
   {
     name: "ring",
-    why: "n rooms round a yard, each joined to both neighbours: every pair of rooms has two routes, so a walk without a visited set never ends and one that lists routes doubles per room",
-    sizes: [8, 16, 32],
+    why: "4k+2 rooms (n = 4k) round a yard, each joined to both neighbours: every pair of rooms has two routes, so a walk without a visited set never ends and one that lists routes doubles per room",
+    grows: "count",
+    sizes: [8, 16, 32, 64],
     source: (n, p) => {
-      // n is a multiple of 4: n/4 rooms a side, the corners belonging to the top and bottom rows.
+      // n is a multiple of 4: the top and bottom rows hold k+1 rooms each, the two sides k each.
       const k = n / 4;
-      const side = (k + 1) * 3000;
+      const w = (k + 1) * 3000;
+      const h = (k + 2) * 3000;
       return plan(
         "Ring",
         `  for i in 0..${k + 1} {
     room at (${p.x(0)} + i * 3000,${p.y(0)}) size 3000x3000 label "T{i}" uses hall
-    room at (${p.x(0)} + i * 3000,${p.y(side)}) size 3000x3000 label "B{i}" uses hall
+    room at (${p.x(0)} + i * 3000,${p.y(h - 3000)}) size 3000x3000 label "B{i}" uses hall
   }
   for i in 1..${k + 1} {
     room at (${p.x(0)},${p.y(0)} + i * 3000) size 3000x3000 label "L{i}" uses hall
-    room at (${p.x(side - 3000)},${p.y(0)} + i * 3000) size 3000x3000 label "E{i}" uses hall
+    room at (${p.x(w - 3000)},${p.y(0)} + i * 3000) size 3000x3000 label "E{i}" uses hall
   }
-  walls from rooms exterior 200 partition 100
+  wall exterior thickness 200 { ${p(0, 0)} ${p(w, 0)} ${p(w, h)} ${p(0, h)} close }
+  wall exterior thickness 200 { ${p(3000, 3000)} ${p(w - 3000, 3000)} ${p(w - 3000, h - 3000)} ${p(3000, h - 3000)} close }
   for i in 1..${k + 1} {
+    wall partition thickness 100 { (${p.x(0)} + i * 3000,${p.y(0)}) (${p.x(0)} + i * 3000,${p.y(3000)}) }
+    wall partition thickness 100 { (${p.x(0)} + i * 3000,${p.y(h - 3000)}) (${p.x(0)} + i * 3000,${p.y(h)}) }
     door at (${p.x(0)} + i * 3000,${p.y(1500)}) width 800
-    door at (${p.x(0)} + i * 3000,${p.y(side + 1500)}) width 800
-    door at (${p.x(1500)},${p.y(0)} + i * 3000) width 800
-    door at (${p.x(side - 1500)},${p.y(0)} + i * 3000) width 800
+    door at (${p.x(0)} + i * 3000,${p.y(h - 1500)}) width 800
   }
-  door at (${p.x(1500)},${p.y(side + 3000)}) width 800
-  door at (${p.x(side - 1500)},${p.y(side + 3000)}) width 800
+  for i in 1..${k + 2} {
+    wall partition thickness 100 { (${p.x(0)},${p.y(0)} + i * 3000) (${p.x(3000)},${p.y(0)} + i * 3000) }
+    wall partition thickness 100 { (${p.x(w - 3000)},${p.y(0)} + i * 3000) (${p.x(w)},${p.y(0)} + i * 3000) }
+    door at (${p.x(1500)},${p.y(0)} + i * 3000) width 800
+    door at (${p.x(w - 1500)},${p.y(0)} + i * 3000) width 800
+  }
   door at ${p(1500, 0)} width 900`,
       );
     },
@@ -329,7 +456,8 @@ export const SCALED: readonly ScaledRow[] = [
   {
     name: "many-overlaps",
     why: "n rooms on one spot, each over all the others: every pair overlaps, so a warning or a fact per pair is n squared lines",
-    sizes: [8, 16, 32],
+    grows: "count",
+    sizes: [8, 16, 32, 64],
     source: (n, p) =>
       plan(
         "Many overlaps",
@@ -344,7 +472,8 @@ export const SCALED: readonly ScaledRow[] = [
   {
     name: "long-argument",
     why: "one label, one title and one dimension text of n thousand characters: text a result echoes once is linear, text echoed per finding or per element is not (an `acc_id_prefix` printed about 520 MB by a review's estimate)",
-    sizes: [15, 30, 60],
+    grows: "text",
+    sizes: [8, 15, 30, 60],
     source: (n, p) =>
       plan(
         longText(n * 100),

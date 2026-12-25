@@ -150,6 +150,8 @@ const SLACK_MM = 30;
 const MAX_SNAP_MM = 1200;
 /** Nesting depth the statement scan walks (matches resolve's component-depth cap). */
 const MAX_WALK_DEPTH = 64;
+/** How many pieces of a scripted run an unresolved note names before "and N more" (as a caption does its rooms). */
+const SCRIPTED_IDS_SHOWN = 8;
 
 export interface RepairChange {
   id: string;
@@ -2274,7 +2276,11 @@ function repairStorey(
       const f = site.f;
       if (instances.length > 1) {
         const where = site.enc ? `${site.enc.what} at line ${site.enc.line}` : `line ${f.line}`;
-        const ids = instances.map((i) => i.id).join(", ");
+        // The first few ids name the run; every piece of it gets this note, so the whole list in
+        // each would print the square of the run's length.
+        const more = instances.length - SCRIPTED_IDS_SHOWN;
+        const shown = instances.slice(0, SCRIPTED_IDS_SHOWN).map((i) => i.id);
+        const ids = more > 0 ? `${shown.join(", ")}, and ${more} more` : shown.join(", ");
         return `its placement is scripted — ${where} expands to ${instances.length} pieces (${ids}), so one statement cannot carry one piece's own position or rotation; edit the source`;
       }
       if (f.against)
