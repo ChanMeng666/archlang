@@ -269,6 +269,8 @@ interface Hider {
   wall?: WallRef;
   /** An open exterior wall has no hole ring. Its neighbours and storey outline bound the inside face. */
   exterior?: Pt[][];
+  /** The thickness of the wall whose top it is. */
+  thickness?: Um;
   /** One wall solid without holes or openings. */
   simpleTop?: boolean;
   /** Outer ring first; a wall top's holes after it. */
@@ -363,6 +365,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
           simpleTop: w.footprint.length === 1 && rings.length === 1 && w.cuts.length === 0,
           rings,
           exterior: w.category === "exterior" && rings.length === 1 ? level.footprint : undefined,
+          thickness: w.thickness,
           // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
           solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
           height: { gx: 0, gy: 0, c: level.elevation + w.height },
@@ -721,8 +724,8 @@ export function roofPlanLooks(scene: Scene3D, limit = MAX_VIEW_LOOKS): number {
 interface Along {
   span: Span;
   solid: 1 | -1;
-  /** The two lie on one line but for the rounding of their ends. */
-  rounded?: true;
+  /** The edge of the surface, where the two lie on one line only but for the rounding of their ends. */
+  rounded?: readonly [Pt, Pt];
 }
 
 /**
@@ -768,8 +771,8 @@ function against(a: Pt, b: Pt, h: Hider, seams?: boolean): { inside: Span[]; alo
       const same = (d[0] - c[0]) * dx + (d[1] - c[1]) * dy > 0;
       const solid = (same ? h.solid[on] : -(h.solid[on] as number)) as 1 | -1;
       const last = along[along.length - 1];
-      if (last && last.span[1] === t0 && last.solid === solid && !last.rounded === !edge) last.span[1] = t1;
-      else along.push({ span: [t0, t1], solid, ...(edge ? { rounded: true } : {}) });
+      if (last && last.span[1] === t0 && last.solid === solid && last.rounded?.[0] === (edge && c)) last.span[1] = t1;
+      else along.push({ span: [t0, t1], solid, ...(edge ? { rounded: [c, d] as const } : {}) });
     } else if (sides[0] === 1 && sides.slice(1).every((s) => s === -1)) {
       const last = inside[inside.length - 1];
       if (last && last[1] === t0) last[1] = t1;
@@ -835,10 +838,10 @@ const paramOf = (a: Pt, b: Pt, p: Pt): number => {
  * surface written first minus the other (`d`); the first keeps the line where `d ≥ 0`, the other where `d < 0`, so
  * the two answers are complements. Where `d` changes sign the stretch is split at the point it is 0, rounded to a
  * whole micrometre.
- * On a `rounded` stretch the two ask along lines a hair apart. A difference no greater than the slopes make over
- * that hair is none: the first keeps the line, whoever asks.
+ * Where the edges lie on one line only but for rounding, `rounded` is `other`'s edge ({@link roundedEdge}).
  */
-function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span, rounded?: boolean) {
+function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span, rounded?: readonly [Pt, Pt]) {
+  if (rounded) return roundedEdge(self, other, [a, b], rounded, [t0, t1]);
   const [p, q] = [pointAt(a, b, t0), pointAt(a, b, t1)];
   const flip = p[0] > q[0] || (p[0] === q[0] && p[1] > q[1]);
   const [u, v] = flip ? [q, p] : [p, q];
@@ -847,11 +850,7 @@ function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span, rou
   const [du, dv] = [d(u), d(v)];
   const [dp, dq] = flip ? [dv, du] : [du, dv];
   let firstKeeps: Span | undefined;
-  const { gx: g0, gy: g1 } = first.height;
-  // Two lines are at most √2 µm apart after rounding (`roundedSpan`), an axis at most 1.
-  const slack = HIDE_UM + Math.abs(g0 - second.height.gx) + Math.abs(g1 - second.height.gy);
-  const tied = rounded === true && Math.abs(dp) <= slack && Math.abs(dq) <= slack;
-  if (tied || (dp >= 0 && dq >= 0)) firstKeeps = [t0, t1];
+  if (dp >= 0 && dq >= 0) firstKeeps = [t0, t1];
   else if (dp < 0 && dq < 0) firstKeeps = undefined;
   else {
     // Intersect the supporting line with the equality line before rounding the split.
@@ -872,15 +871,48 @@ function sharedEdge(self: Hider, other: Hider, a: Pt, b: Pt, [t0, t1]: Span, rou
     const tx = Math.min(t1, Math.max(t0, paramOf(a, b, x)));
     firstKeeps = dp >= 0 ? [t0, tx] : [tx, t1];
   }
-  const level = tied || (Math.abs(dp) <= HIDE_UM && Math.abs(dq) <= HIDE_UM);
-  const otherKeeps: Span | undefined = !firstKeeps
-    ? [t0, t1]
-    : firstKeeps[0] > t0
-      ? [t0, firstKeeps[0]]
-      : firstKeeps[1] < t1
-        ? [firstKeeps[1], t1]
-        : undefined;
-  return { level, won: other === first ? firstKeeps : otherKeeps };
+  const level = Math.abs(dp) <= HIDE_UM && Math.abs(dq) <= HIDE_UM;
+  return { level, won: other === first ? firstKeeps : lostOf(firstKeeps, [t0, t1]) };
+}
+
+/** What is left of a stretch for the second surface once the first keeps `kept` of it, from one end or not at all. */
+const lostOf = (kept: Span | undefined, [t0, t1]: Span): Span | undefined =>
+  !kept ? [t0, t1] : kept[0] > t0 ? [t0, kept[0]] : kept[1] < t1 ? [kept[1], t1] : undefined;
+
+/**
+ * The most rounding alone puts between the heights of two planes on a line they share, µm: {@link HIDE_UM}, and what
+ * each slope makes of a corner that is off by half a micrometre an axis.
+ */
+const roundedGap = (g: Hider, h: Hider): number =>
+  HIDE_UM + (Math.abs(g.height.gx) + Math.abs(g.height.gy) + Math.abs(h.height.gx) + Math.abs(h.height.gy)) / 2;
+
+/**
+ * {@link sharedEdge} for two edges of one oblique line that rounding set a hair apart. Read off its own edge a steep
+ * plane is out by that hair times its slope, so each plane is read on its own edge, at the same two places: the ends
+ * of the overlap, taken along the edge of the surface written first. Whoever asks reads the same four heights. A
+ * difference no greater than rounding a corner can make on the two slopes is none, and the first keeps the line.
+ */
+function roundedEdge(self: Hider, other: Hider, own: readonly [Pt, Pt], its: readonly [Pt, Pt], [t0, t1]: Span) {
+  const [first, second] = self.order < other.order ? [self, other] : [other, self];
+  const [e, f] = first === self ? [own, its] : [its, own];
+  const [ta, tb] = [paramOf(...e, f[0]), paramOf(...e, f[1])];
+  const [from, to] = [Math.max(0, Math.min(ta, tb)), Math.min(1, Math.max(ta, tb))];
+  const on = ([a, b]: readonly [Pt, Pt], t: number): Pt => [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+  const d = (t: number): number =>
+    heightAt(first.height, ...on(e, t)) - heightAt(second.height, ...on(f, (t - ta) / (tb - ta)));
+  const [du, dv] = [d(from), d(to)];
+  const slack = roundedGap(first, second);
+  const level = Math.abs(du) <= slack && Math.abs(dv) <= slack;
+  let firstKeeps: Span | undefined;
+  if (level || (du >= 0 && dv >= 0)) firstKeeps = [t0, t1];
+  else if (du >= 0 || dv >= 0) {
+    const [x, y] = on(e, from + ((to - from) * du) / (du - dv));
+    const cut = Math.min(t1, Math.max(t0, paramOf(...own, [roundUm(x), roundUm(y)])));
+    // The first keeps the end where it is higher, which is the asker's far end when the two edges run opposite ways.
+    const along = first === self || tb > ta;
+    firstKeeps = du >= 0 === along ? [t0, cut] : [cut, t1];
+  }
+  return { level, won: other === first ? firstKeeps : lostOf(firstKeeps, [t0, t1]) };
 }
 
 const coplanar = new WeakMap<Hider, WeakMap<Hider, boolean>>();
@@ -953,7 +985,7 @@ function look(
     roofCover,
     equalEdges,
     joinedTo,
-  }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Set<Hider>; joinedTo?: ReadonlySet<number> } = {},
+  }: { skip?: Hider; roofCover?: Span[]; equalEdges?: Map<Hider, boolean>; joinedTo?: ReadonlySet<number> } = {},
 ): Looked {
   const r: Looked = { drawn: [], seen: [], hit: [], over: [], under: [] };
   for (const h of by) {
@@ -973,10 +1005,19 @@ function look(
     // or on a front tested against a third surface.
     const da = heightAt(h.height, ...a) - za;
     const db = heightAt(h.height, ...b) - zb;
+    // On an oblique line rounding alone can part a corner from the common eave it stands on by more than the margin:
+    // tied there too. One end is asked at most, and only of a piece inside, which needed no edge found.
+    const tie = (gap: number, [x, y]: Pt): boolean =>
+      Math.abs(gap) <= HIDE_UM ||
+      (inside.length > 0 &&
+        a[0] !== b[0] &&
+        a[1] !== b[1] &&
+        Math.abs(gap) <= roundedGap(self, h) &&
+        h.rings.some((ring) => nearRing(ring, x, y)));
     const fromTie =
       side !== 0 &&
       !self.wall &&
-      ((Math.abs(da) <= HIDE_UM && db > HIDE_UM) || (Math.abs(db) <= HIDE_UM && da > HIDE_UM)) &&
+      (Math.abs(da) < Math.abs(db) ? db > HIDE_UM && tie(da, a) : da > HIDE_UM && tie(db, b)) &&
       !sameSurface(self, h);
     const higher: Span | undefined = fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM);
     meet(inside, higher, covered);
@@ -992,7 +1033,7 @@ function look(
           // At a common eave the height on the line alone cannot say which surface is exposed.
           const rise =
             side * ((b[0] - a[0]) * (h.height.gy - self.height.gy) - (b[1] - a[1]) * (h.height.gx - self.height.gx));
-          equalEdges?.add(h);
+          equalEdges?.set(h, !!rounded || equalEdges.get(h) === true);
           if (rise > 0) {
             r.seen.push(span);
             isUnder = true;
@@ -1067,8 +1108,14 @@ interface Front {
  * height against the other candidates: the stretches of a candidate's edges strictly inside the plane where the
  * candidate stands higher (the plane is seen on its far side), and, strictly inside the candidate too, the line
  * along which the candidate passes up through the plane, {@link HIDE_UM} above it (seen on the side it is lower).
+ * `equalEdges` holds the candidates level with the plane along an edge they share, `true` where rounding parts it.
  */
-function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>, equalEdges: ReadonlySet<Hider>): Front[] {
+function frontsInside(
+  h: Hider,
+  by: readonly Hider[],
+  hits: Set<Hider>,
+  equalEdges: ReadonlyMap<Hider, boolean>,
+): Front[] {
   const ring = h.rings[0] as Pt[];
   const at = (p: Pt): number => heightAt(h.height, p[0], p[1]);
   const out: Front[] = [];
@@ -1082,7 +1129,7 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>, equalEdg
       r.forEach((p, e) => {
         const q = r[(e + 1) % r.length] as Pt;
         const pieces: Span[] = [];
-        if (!meet(insideSpans(p, q, ring), higherSpan(p, q, at(p), at(q), c.height, HIDE_UM), pieces)) return;
+        if (!meet(insideSpans(p, q, ring, []), higherSpan(p, q, at(p), at(q), c.height, HIDE_UM), pieces)) return;
         keep(p, q, -(c.solid[ri] as number) as 1 | -1, pieces, c);
       });
     });
@@ -1094,6 +1141,8 @@ function frontsInside(h: Hider, by: readonly Hider[], hits: Set<Hider>, equalEdg
     // c − h − margin = A·x + B·y + K, zero on the line; the plane is seen left of the direction (−B, A).
     const [A, B] = [c.height.gx - h.height.gx, c.height.gy - h.height.gy];
     if (A === 0 && B === 0) continue;
+    // Two planes meet in one line. Where that is an edge parted by rounding, a line worked out inside is its ghost.
+    if (equalEdges.get(c)) continue;
     // A crossing already on a shared boundary must not reappear just inside it.
     const K = c.height.c - h.height.c - (equalEdges.has(c) ? 0 : HIDE_UM);
     const n2 = A * A + B * B;
@@ -1272,7 +1321,7 @@ export function roofPlan(
       const { by, prior, box, strokes, cost } = counted.windows.get(w) as WindowWork;
       const ref = { id: w.id, roof: slot.ref, plane: w.plane };
       const inside = insideOf(w.footprint);
-      const equalEdges = new Set<Hider>();
+      const equalEdges = new Map<Hider, boolean>();
       let open = false;
       w.footprint.forEach((a, e) => {
         const b = w.footprint[(e + 1) % w.footprint.length] as Pt;
@@ -1322,7 +1371,7 @@ export function roofPlan(
           cost: segmentCost(w.footprint.length) + 2 + cost,
         });
     }
-    const equalEdges = new Set<Hider>();
+    const equalEdges = new Map<Hider, boolean>();
     let planeSeen = false;
     let eaves: { at: Pt; len: number } | undefined;
     const fronts: Front[] = [];
@@ -1389,7 +1438,7 @@ export function roofPlan(
     roofFaces.push(faceOf(h, slot.ref, eaves?.at ?? headOf(fronts, h), by));
   });
 
-  for (const i of withoutRoof(unmet)) enclosed.delete(i);
+  for (const i of withoutRoof(unmet, hiders)) enclosed.delete(i);
 
   const order = (x: Hider, y: Hider): number => x.order - y.order;
   const hidden = slots.flatMap((s, k) => {
@@ -1454,24 +1503,61 @@ export function roofPlan(
 }
 
 /**
- * Of the walls that meet no roof, those joined, through one another, to no wall outside the list. Separate walls that
- * do not close (three round a yard) have the building's outline on both faces, so nothing in their edges asks for a
- * roof, and nothing says they have one. A wall behind another, or beside one a roof reaches, is that wall's to answer.
+ * Of the walls that meet no roof, the groups joined, through one another, to no wall outside the list, where a group
+ * turns or two of its walls meet at an angle. Separate walls that do not close (three round a yard) have the
+ * building's outline on both faces, so nothing in their edges asks for a roof, and nothing says they have one. A wall
+ * behind another, or beside one a roof reaches, is that wall's to answer. A straight wall encloses nothing.
  */
-function withoutRoof(unmet: ReadonlyMap<number, ReadonlySet<number>>): number[] {
+function withoutRoof(unmet: ReadonlyMap<number, ReadonlySet<number>>, hiders: readonly Hider[]): number[] {
   // A joint may show from one side only.
   const joined = new Map([...unmet.keys()].map((i) => [i, new Set<number>()] as const));
-  const answered: number[] = [];
+  const answered = new Set<number>();
   for (const [i, walls] of unmet)
     for (const j of walls) {
       if (joined.has(j)) {
         joined.get(i)?.add(j);
         joined.get(j)?.add(i);
-      } else answered.push(i);
+      } else answered.add(i);
     }
-  const met = new Set(answered);
-  for (const i of met) for (const j of joined.get(i) ?? []) met.add(j);
-  return [...unmet.keys()].filter((i) => !met.has(i));
+  const out: number[] = [];
+  const done = new Set<number>();
+  for (const i of unmet.keys()) {
+    if (done.has(i)) continue;
+    const group = new Set([i]);
+    for (const j of group) {
+      done.add(j);
+      for (const k of joined.get(j) ?? []) group.add(k);
+    }
+    const walls = [...group];
+    if (!walls.some((j) => answered.has(j)) && turns(walls.map((j) => hiders[j] as Hider))) out.push(...walls);
+  }
+  return out;
+}
+
+/** Whether walls joined together turn: one is broader than it is thick, or two do not run the same way. */
+function turns(walls: readonly Hider[]): boolean {
+  const cross = (u: Pt, v: Pt): number => u[0] * v[1] - u[1] * v[0];
+  const size = (u: Pt): number => lengthOf([0, 0], u);
+  /** What rounding both ends of two lines can put between them, µm. */
+  const hair = 2 * Math.SQRT2;
+  let way: Pt | undefined;
+  for (const h of walls) {
+    const ring = h.rings[0] as Pt[];
+    let long: Pt = [0, 0];
+    ring.forEach(([x, y], e) => {
+      const [u, v] = ring[(e + 1) % ring.length] as Pt;
+      if (size([u - x, v - y]) > size(long)) long = [u - x, v - y];
+    });
+    const thick = h.thickness as number;
+    // A stub no longer than it is thick has no direction of its own.
+    if (size(long) <= thick + hair) continue;
+    const [ox, oy] = ring[0] as Pt;
+    const across = ring.map(([x, y]) => cross(long, [x - ox, y - oy]) / size(long));
+    if (Math.max(...across) - Math.min(...across) > thick + hair) return true;
+    if (!way) way = long;
+    else if (Math.abs(cross(way, long)) / Math.max(size(way), size(long)) > hair) return true;
+  }
+  return false;
 }
 
 /** The roofs each roof meets in a valley of its storey. A pair is found by one lookup per valley edge. */

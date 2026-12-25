@@ -157,13 +157,17 @@ export function cutsOf(a: Pt, b: Pt, ring: readonly Pt[], rounded?: Rounded[]): 
 /** A stretch of a segment, as parameters `[t0, t1]` along it. */
 export type Span = [number, number];
 
-/** The stretches of `a`→`b` strictly inside `ring` (on its edge is not inside). */
-export function insideSpans(a: Pt, b: Pt, ring: readonly Pt[]): Span[] {
-  const ts = cutsOf(a, b, ring);
+/**
+ * The stretches of `a`→`b` strictly inside `ring` (on its edge is not inside). With `rounded`, a stretch that would
+ * be on an edge but for rounding is on it.
+ */
+export function insideSpans(a: Pt, b: Pt, ring: readonly Pt[], rounded?: Rounded[]): Span[] {
+  const ts = cutsOf(a, b, ring, rounded);
   const out: Span[] = [];
   for (let k = 0; k + 1 < ts.length; k++) {
     const [t0, t1] = [ts[k] as number, ts[k + 1] as number];
     const m = (t0 + t1) / 2;
+    if (rounded?.some(({ span }) => span[0] <= t0 && t1 <= span[1])) continue;
     if (sideOf(ring, a[0] + m * (b[0] - a[0]), a[1] + m * (b[1] - a[1])) !== 1) continue;
     const last = out[out.length - 1];
     if (last && last[1] === t0) last[1] = t1;
