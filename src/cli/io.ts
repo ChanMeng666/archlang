@@ -133,6 +133,8 @@ export interface Args {
   ascii?: boolean;
   /** `--review`: (preview) render the review sheet: access graph, ringed warnings, legend, close-ups. */
   review?: boolean;
+  /** `--combine-levels`: (compile/preview) every storey side by side in one picture (`src/cli/combine-levels.ts`). */
+  combineLevels?: boolean;
   /** `--cols <n>`: target grid width for the `txt` / `--ascii` text renderer. */
   cols?: number;
   /** `--charset unicode|ascii`: glyph set for the text renderer (default unicode). */
@@ -287,6 +289,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--feedback": { key: "feedback", kind: "boolean" },
   "--ascii": { key: "ascii", kind: "boolean" },
   "--review": { key: "review", kind: "boolean" },
+  "--combine-levels": { key: "combineLevels", kind: "boolean" },
   "--install": { key: "install", kind: "boolean" },
   "--unsafe": { key: "unsafe", kind: "boolean" },
   "--dry-run": { key: "dryRun", kind: "boolean" },
@@ -844,6 +847,35 @@ export function refuseJsonDrawingFlags(io: CliIo, args: Args, format: Format, co
     io,
     command,
     `${given.join(", ")} cannot be combined with -f json — ${given.length === 1 ? "it changes" : "they change"} a drawing, and Plan JSON is the plan's model, not a drawing of it (drop ${given.length === 1 ? "it" : "them"})`,
+  );
+}
+
+/**
+ * `--combine-levels` with something it cannot mean: exit 3, for the reason {@link resolveView}
+ * gives. It joins the storeys' drawings into one SVG or PNG, so another format, one chosen storey,
+ * a `{level}` file name or a different picture (`--view`, `--review`, `--ascii`) contradicts it.
+ * Returns the exit code to stop with, or `undefined` to go on.
+ */
+export function refuseCombineLevels(io: CliIo, args: Args, format: Format, command: string): number | undefined {
+  if (!args.combineLevels) return undefined;
+  const clash = args.ascii
+    ? "--ascii"
+    : args.review
+      ? "--review"
+      : args.view !== undefined
+        ? "--view"
+        : args.level !== undefined
+          ? "--level"
+          : args.o?.includes(LEVEL_TOKEN)
+            ? `${LEVEL_TOKEN} in -o`
+            : format !== "svg" && format !== "png"
+              ? `-f ${format}`
+              : undefined;
+  if (clash === undefined) return undefined;
+  return usageErrorFor(
+    io,
+    command,
+    `--combine-levels cannot be combined with ${clash}: it draws every storey's plan in one SVG or PNG file`,
   );
 }
 

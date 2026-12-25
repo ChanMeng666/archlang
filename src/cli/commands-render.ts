@@ -49,6 +49,7 @@ import {
   parseFormat,
   readInput,
   writeOutput,
+  refuseCombineLevels,
   refuseJsonDrawingFlags,
   resolveView,
   resolveTheme,
@@ -65,6 +66,7 @@ import {
 import {
   type PageSelect,
   type PerFile,
+  type Rendered,
   aggregateExit,
   aggregateKind,
   renderFailure,
@@ -74,6 +76,7 @@ import {
   runPool,
   runWithInstall,
 } from "./serialize.js";
+import { COMBINE_MAX_LEVELS } from "./combine-levels.js";
 import { buildReviewSheet } from "./review.js";
 
 /** Byte length of a rendered artifact (string or binary). */
@@ -82,6 +85,33 @@ const byteLen = (b: string | Uint8Array): number => (typeof b === "string" ? Buf
 /** Which page(s) a render command should produce, from `--level`. */
 const pageSelect = (args: Args, whenAbsent: PageSelect): PageSelect =>
   args.level !== undefined ? { level: args.level } : whenAbsent;
+
+/** The exit-3 usage error for `--combine-levels` on a plan with more storeys than one picture holds. */
+const tooManyLevels = (io: CliIo, command: string, levels: readonly number[]): number =>
+  usageErrorFor(
+    io,
+    command,
+    `--combine-levels draws at most ${COMBINE_MAX_LEVELS} storeys in one picture, and this plan has ${levels.length}: use --level <n> for one of them, or \`compile\` without the flag for a file per level`,
+  );
+
+/** `combined` as `--json` reports it: the layout, without the captions the summary carries. */
+function combinedJson(r: Rendered): Record<string, unknown> {
+  if (!r.combined) return {};
+  const { captions: _, ...layout } = r.combined;
+  return { combined: layout };
+}
+
+/** Put each storey's drawn caption (`captions`, ascending) into a `describe()` summary. */
+function applyCaptions(
+  summary: { caption?: string; levels?: Array<{ caption?: string }> },
+  captions: ReadonlyArray<string | undefined>,
+): void {
+  for (const [i, caption] of captions.entries()) {
+    if (caption === undefined) continue;
+    if (i === 0) summary.caption = caption;
+    if (summary.levels) summary.levels[i]!.caption = caption;
+  }
+}
 
 /**
  * `compile --json` with no `-o` writes NOTHING.
@@ -129,6 +159,8 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
   const failureFields = { format, ...(args.strict ? { strict: true } : {}) };
   const jsonRefusal = refuseJsonDrawingFlags(io, args, format, "compile");
   if (jsonRefusal !== undefined) return jsonRefusal;
+  const combineRefusal = refuseCombineLevels(io, args, format, "compile");
+  if (combineRefusal !== undefined) return combineRefusal;
   const th = resolveTheme(io, args, format, "compile");
   if ("code" in th) return th.code;
   // Checked before any read: two writers for one stdout is a usage error, not a silent
@@ -174,7 +206,9 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
 
   // A multi-storey plan (`level` blocks) renders one artifact per storey unless `--level`
   // narrows it to one; a single-storey plan is unaffected by either.
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), pageSelect(args, "all"), rv.view, io);
+  const select: PageSelect = args.combineLevels ? { combine: true, width: args.width } : pageSelect(args, "all");
+  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io);
+  if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "compile", r.levels);
   if (r.badLevel) return unknownLevel(io, "compile", args.level!, r.levels);
   if (r.badTarget === "multiPageStdout") return stdoutMultiPage(io, "compile", r.levels);
   if (r.badTarget === "singlePageTemplate")
@@ -309,20 +343,24 @@ export async function cmdCompile(args: Args, io: CliIo): Promise<number> {
       if (selected) selected.caption = r.caption;
       if (selected === summary.levels?.[0]) summary.caption = r.caption;
     }
+    if (r.combined) applyCaptions(summary, r.combined.captions);
     emitJson(io, {
       ok: true,
       format,
       // `written: false` takes `output`'s slot when the invocation named no file.
       ...(noWrite ? { written: false } : { output: resolvePath(target) }),
       bytes: byteLen(bytes),
+      ...combinedJson(r),
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
       ...(r.dropped ? { dropped: r.dropped } : {}),
-      summary: { ...summary, scale_true: !!summary.sheet },
+      // The joined picture has no paper size of its own, whatever sheet its storeys are drawn on.
+      summary: { ...summary, scale_true: !!summary.sheet && !r.combined },
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
     const len = typeof bytes === "string" ? Buffer.byteLength(bytes) : bytes.length;
-    if (!args.quiet) io.stdout.write(`✓ ${input} → ${target} (${len} bytes, ${format.toUpperCase()})\n`);
+    const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
+    if (!args.quiet) io.stdout.write(`✓ ${input} → ${target} (${joined}${len} bytes, ${format.toUpperCase()})\n`);
   }
   return noted(EXIT.OK);
 }
@@ -377,11 +415,10 @@ function writePages(
   if (args.json) {
     const s = describe(source, { world: makeNodeWorld(baseDirOf(io, input)), captionAreaBasis: true });
     const { ok: _ok, diagnostics: _d, ...summary } = s;
-    for (const [i, page] of pages.entries()) {
-      if (page.caption === undefined) continue;
-      if (i === 0) summary.caption = page.caption;
-      if (summary.levels) summary.levels[i]!.caption = page.caption;
-    }
+    applyCaptions(
+      summary,
+      pages.map((p) => p.caption),
+    );
     emitJson(io, {
       ok: true,
       format,
@@ -581,6 +618,8 @@ async function cmdPreviewAscii(io: CliIo, args: Args, input: string): Promise<nu
 export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promise<number> {
   const input = args._[0];
   if (!input) return usageError(io, "preview needs an input file (use a path or `-` for stdin)");
+  const combineRefusal = refuseCombineLevels(io, args, "png", "preview");
+  if (combineRefusal !== undefined) return combineRefusal;
 
   if (args.review) {
     // The review sheet draws its own overlay and is a raster of the PLAN, so each of these
@@ -612,6 +651,8 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
   if ("code" in rv) return rv.code;
   const th = resolveTheme(io, args, format, "preview");
   if ("code" in th) return th.code;
+  // Read before the default below: the joined picture has a default width of its own.
+  const select: PageSelect = args.combineLevels ? { combine: true, width: args.width } : pageSelect(args, "first");
   // Target a sensible on-screen size by default: the native render is high-res
   // (thousands of px), so render the page at PNG_PREVIEW_WIDTH px wide unless the caller set
   // an explicit width/scale. That keeps the PNG legible *and* small enough for an
@@ -629,7 +670,8 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
 
   // Multi-storey: preview the storey `--level` names, else the lowest (page 1). With
   // `--view` there is one page — the whole building — so `--level` has nothing to narrow.
-  const r = await renderArtifact(source, format, args, baseDirOf(io, input), pageSelect(args, "first"), rv.view, io);
+  const r = await renderArtifact(source, format, args, baseDirOf(io, input), select, rv.view, io);
+  if (r.badTarget === "tooManyLevels") return tooManyLevels(io, "preview", r.levels);
   if (r.badLevel) return unknownLevel(io, "preview", args.level!, r.levels);
 
   if (r.error) {
@@ -708,16 +750,17 @@ export async function cmdPreview(args: Args, io: CliIo, preread?: string): Promi
       format,
       output: resolvePath(target),
       bytes,
-      width: args.width ?? null,
+      width: r.combined?.png_width ?? args.width ?? null,
       scale: args.scale,
+      ...combinedJson(r),
       diagnostics: warnings.map((d) => diagnosticToJson(source, d)),
     });
   } else {
     emitDiagnosticsHuman(io, source, warnings, args.quiet);
+    const px = r.combined?.png_width ?? args.width;
+    const joined = r.combined ? `levels ${r.levels.join(", ")} in one picture, ` : "";
     if (!args.quiet)
-      io.stdout.write(
-        `✓ ${input} → ${target} (${bytes} bytes, PNG${args.width ? ` ${args.width}px` : ""}@${args.scale}x)\n`,
-      );
+      io.stdout.write(`✓ ${input} → ${target} (${joined}${bytes} bytes, PNG${px ? ` ${px}px` : ""}@${args.scale}x)\n`);
   }
   return EXIT.OK;
 }
