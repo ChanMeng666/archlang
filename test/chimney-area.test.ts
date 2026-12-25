@@ -91,6 +91,30 @@ suite("a sealed wall ring inside a room", () => {
     } else expect(w.counted_m2).toBe(46.96);
   });
 
+  it("counts a stepped flue's footprint once where its outline passes through a corner", () => {
+    // Outside faces 300 × 100 and, past the step, 340 × 205: 30000 + 69700 = 99700 mm², under the 100000 limit.
+    // The 40 mm step is shorter than the wall is thick, so the outline laps over itself by 2500 mm² there.
+    // 5 mm deeper it is 99700 + 340 × 5 = 101400 mm².
+    const stepped = (deep: number, back = false) => {
+      const ring = [
+        [0, 0],
+        [200, 0],
+        [200, 100],
+        [240, 100],
+        [240, deep],
+        [0, deep],
+      ];
+      const pts = (back ? ring.reverse() : ring).map(([x, y]) => `(${4200 + x!},${4300 + y!})`);
+      return plan(`wall id=step partition thickness 100 height 3900 { ${pts.join(" ")} close }`);
+    };
+    for (const back of [false, true]) {
+      expect(floor(stepped(205, back))).toBeCloseTo(56_760_000 - 99_700, 5);
+      expect(read(stepped(205, back)).w).toMatchObject({ withheld: "deduction", withheld_by: ["step"] });
+      expect(floor(stepped(210, back))).toBeCloseTo(56_760_000 - 101_400, 5);
+      expect(read(stepped(210, back)).w.counted_m2).toBeGreaterThan(46);
+    }
+  });
+
   it.each(["opening", "window", "door"])("keeps the inside of a ring with a hosted %s", (kind) => {
     const { h, w } = read(plan(`${flue}\n  ${kind} id=access on ch at 300 width 200`));
     expect(h.floor_m2).toBe(56.5);
