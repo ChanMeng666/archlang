@@ -161,6 +161,108 @@ suite("W_LENGTH_IN_METRES (U.2)", () => {
     ]);
   });
 
+  const unitPlan = (u: string, size = "12x10.5", thickness = "0.5") =>
+    `plan "T" {\n  units ${u}\n  room id=a at (0,0) size ${size}\n  wall id=w exterior thickness ${thickness} { (0,0) (6000,0) }\n}\n`;
+  const hintsOf = (src: string, code: string) =>
+    compile(src, { noCache: true })
+      .diagnostics.filter((d) => d.code === code)
+      .map((d) => d.hints);
+  const TO_LITERALS =
+    "write `units mm` (or leave the line out) and give each length its unit: `12ft`, `6in` or `12ft6in` (feet before inches, decimals such as `0.5in` allowed; no `'` or `\"` marks and no fractions such as `1/2in`)";
+
+  it("after `units ft` or `units in` both hints lead to the suffixed literal, never to metres (RM9.33)", () => {
+    for (const u of ["ft", "feet", "foot", "imperial", "FT", "Feet"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([[TO_LITERALS]]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES"), u).toEqual([
+        ["If you meant feet, write `thickness 0.5ft`."],
+        ["If you meant feet, write `size 12ftx10.5ft`."],
+      ]);
+    }
+    for (const u of ["in", "inch", "inches", "Inches"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([[TO_LITERALS]]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES"), u).toEqual([
+        ["If you meant inches, write `thickness 0.5in`."],
+        ["If you meant inches, write `size 12inx10.5in`."],
+      ]);
+    }
+    // Any other word is no unit this reads: the metres hint, and none on the unit.
+    for (const u of ["m", "internal", "integer", "ftx"]) {
+      expect(hintsOf(unitPlan(u), "E_PARSE"), u).toEqual([undefined]);
+      expect(hintsOf(unitPlan(u), "W_LENGTH_IN_METRES")[1], u).toEqual([
+        "If you meant metres, write `size 12000x10500`.",
+      ]);
+    }
+    // On a storey, in a placed component and on `walls from rooms` too: the unit is the plan's.
+    const storey = `plan "T" {\n  units ft\n  component c() { room id=a at (0,0) size 12 x 10 }\n  level 1 "G" {\n    place c() as k at (0,0)\n    walls from rooms exterior 0.5 partition 4\n  }\n}\n`;
+    expect(hintsOf(storey, "W_LENGTH_IN_METRES").flat().sort()).toEqual([
+      "If you meant feet, write `exterior 0.5ft`.",
+      "If you meant feet, write `size 12ft x 10ft`.",
+      "If you meant inches, write `partition 4in`.",
+    ]);
+  });
+
+  it("doing only what the hints of a `units ft` plan print leaves nothing to report (RM9.33)", () => {
+    for (const [u, thickness] of [
+      ["ft", "0.5"],
+      ["ft", "6"],
+      ["in", "6"],
+    ] as const) {
+      let src = unitPlan(u, "12x10.5", thickness);
+      const quoted = (h: string) => h.slice(h.indexOf("`") + 1, h.indexOf("`", h.indexOf("`") + 1));
+      const unitHint = quoted(hintsOf(src, "E_PARSE")[0]![0]!);
+      const clauses = hintsOf(src, "W_LENGTH_IN_METRES").map((h) => quoted(h![0]!));
+      expect(clauses.map((c) => c.split(" ")[0])).toEqual(["thickness", "size"]);
+      src = src.replace(`units ${u}`, unitHint);
+      src = src.replace(`thickness ${thickness}`, clauses[0]!).replace("size 12x10.5", clauses[1]!);
+      expect(raised(src), src).toEqual([]);
+      expect(
+        compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error"),
+        src,
+      ).toEqual([]);
+      // The other way the hint names: no `units` line at all.
+      const without = compile(src.replace("  units mm\n", ""), { noCache: true });
+      expect(without.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    }
+  });
+
+  it("a thickness of 1 or more after `units ft` is read as inches, and the last `units` line counts (RM9.33)", () => {
+    const thick = (u: string, t: string) => hintsOf(unitPlan(u, "4000x3000", t), "W_LENGTH_IN_METRES");
+    expect(thick("ft", "0.99")).toEqual([["If you meant feet, write `thickness 0.99ft`."]]);
+    expect(thick("ft", "1")).toEqual([["If you meant inches, write `thickness 1in`."]]);
+    expect(thick("ft", "6")).toEqual([["If you meant inches, write `thickness 6in`."]]);
+    expect(hintsOf(unitPlan("ft\n  units m"), "E_PARSE")).toEqual([[TO_LITERALS], undefined]);
+    expect(hintsOf(unitPlan("ft\n  units in"), "W_LENGTH_IN_METRES")[0]).toEqual([
+      "If you meant inches, write `thickness 0.5in`.",
+    ]);
+    for (const last of ["m", "mm"])
+      expect(hintsOf(unitPlan(`ft\n  units ${last}`), "W_LENGTH_IN_METRES")[0], last).toEqual([
+        "If you meant metres, write `thickness 500`.",
+      ]);
+  });
+
+  it("no unit is suggested for a length that has one, a name, or a literal still too thin (RM9.33)", () => {
+    const thick = (u: string, t: string) => hintsOf(unitPlan(u, "4000x3000", t), "W_LENGTH_IN_METRES");
+    for (const [u, t] of [
+      ["in", "0.25in"],
+      ["ft", "0.25in"],
+      ["ft", "5mm"],
+      ["ft", "2+3"],
+      ["in", "0.25"], // `0.25in` is 6 mm, still under the threshold
+    ] as const)
+      expect(thick(u, t), `${u} ${t}`).toEqual([undefined]);
+    expect(hintsOf(unitPlan("ft", "2inx3in", "200"), "W_LENGTH_IN_METRES")).toEqual([undefined]);
+    // A name may be bound to a literal that has its unit.
+    expect(thick("ft\n  let T = 0.25in", "T")).toEqual([undefined]);
+    // An imported component's lengths are its own module's, in millimetres.
+    const world = { read: (p: string) => (p.endsWith("lib.arch") ? LIB : null) };
+    const LIB = `plan "L" {\n  units mm\n  component c() { room id=a at (0,0) size 12x10 }\n}\n`;
+    const src = `plan "T" {\n  units ft\n  import "lib.arch": c\n  place c() as k at (0,0)\n}\n`;
+    const got = compile(src, { noCache: true, world: world as never }).diagnostics;
+    expect(got.filter((d) => d.code === "W_LENGTH_IN_METRES").map((d) => d.hints)).toEqual([
+      ["If you meant metres, write `size 12000x10000`."],
+    ]);
+  });
+
   it("under a grid it is reported instead of the snap, and an error the size already raises stays", () => {
     const src = plan("  grid 100\n  room at (0,0) size 4x3");
     expect(raised(src)).toEqual(["W_LENGTH_IN_METRES"]);
