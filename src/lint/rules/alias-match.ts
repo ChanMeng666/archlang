@@ -41,6 +41,7 @@ export const aliasMatch: LintRule = {
   name: "alias-match",
   family: "classification",
   layer: "validity",
+  category: "pedantic",
   stage: "rooms",
   codes: ["W_ALIAS_MATCH"],
   check(ctx: LintContext): Diagnostic[] {

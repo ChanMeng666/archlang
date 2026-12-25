@@ -15,6 +15,7 @@ import {
   type CompileRequest,
   compileOptionsFor,
   createCompileClient,
+  loadDescribe,
   loadLint,
   runCompileJob,
   sceneFor,
@@ -25,6 +26,7 @@ import { libFilesFor, libFilesNow, mayImport } from "../src/libs.js";
 import { playgroundLibs as rowLibs } from "../scripts/example-rows.mjs";
 
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
+const DESCRIBE_URL = new URL("../src/describe-core.ts", import.meta.url).href;
 const lf = (s: string) => s.replace(/\r\n?/g, "\n");
 const read = (rel: string) => lf(readFileSync(new URL(`../../${rel}`, import.meta.url), "utf8"));
 const KIT = read("examples/showcase/kit-of-parts.arch");
@@ -102,6 +104,7 @@ suite("one World per library (the core's memos key on its identity)", () => {
 suite("kit-of-parts through the compile job", () => {
   beforeAll(async () => {
     await loadLint(LINT_URL);
+    await loadDescribe(DESCRIBE_URL);
   });
 
   it("with no World (the bug, SR7.41): every import is E_IMPORT_NOT_FOUND", () => {

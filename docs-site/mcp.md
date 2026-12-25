@@ -11,7 +11,10 @@ ASCII or Plan JSON. The local server can also return PNG with its optional rende
 <SimDemo which="chat" />
 
 The MCP `compile` tool does not return DXF or PDF. Open the plan with `link` and choose DXF or PDF
-from the [playground](https://playground.archlang.uk) download menu. The PDF embeds a raster image.
+from the [playground](https://playground.archlang.uk) download menu. The PDF is vector, made in your browser. A plan with Chinese, Japanese or Korean text is saved as a picture there; the CLI writes it as vector.
+The hosted server's `link` also returns `dxf.url`, a link that downloads the plan as a DXF file, one
+file a storey. That link carries the plan in its path, so opening it sends the plan to
+`mcp.archlang.uk` ([privacy](/privacy#the-hosted-mcp-endpoint)). The local server returns no such link.
 The [CLI](/cli) and [JavaScript library](/javascript) export DXF (`toDxf()`) and, with the optional
 `pdfkit` package in Node.js, vector PDF (`toPdf()`).
 
@@ -101,9 +104,9 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `complete` | Completion items at a position in the source. |
 | `explain` | What a diagnostic code means and how to fix it, with an example and the same example corrected. |
 | `reference` | One part of the language spec by topic (a section, or one statement's line such as `door`), instead of the whole page. |
-| `link` | A playground URL that opens the plan in a browser. |
+| `link` | A playground URL that opens the plan in a browser. On the hosted server, also a DXF download link. |
 | `impact` | What an edit changes before you keep it: what moved and why, what held, what broke, each changed room's area before and after, and whether locked ids stayed put. |
-| `edit` | Changes one rectangular room's width, between wall centrelines, by replacing one number, and returns the new text only if the plan is still the one you chose from, the edited plan compiles and every locked id stayed put. A broken `keep` or a new warning does not stop it: both are listed in the reply's `impact` report, under `keeps.broke` and `diagnostics.broke`. It writes nothing. |
+| `edit` | Changes the width of one rectangular room written with its own `at` and `size`, between wall centrelines, by replacing one number, and returns the new text only if the plan is still the one you chose from, the edited plan compiles and every locked id stayed put. A broken `keep` or a new warning does not stop it: both are listed in the reply's `impact` report, under `keeps.broke` and `diagnostics.broke`. It writes nothing. |
 | `reroll` | A `for` loop, proven to draw the same plan, for each run of three or more statements that differ by a constant step; `complete:false` when a large plan ran out the core's work budget before every run was tried. |
 | `fmt` | The plan in its one canonical layout, with whether anything changed; a plan that does not parse is refused and returned as it was. |
 | `ast` | The plan's syntax tree with every node's span, from parsing alone; scripting stays as written. |

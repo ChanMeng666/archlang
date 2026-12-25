@@ -862,9 +862,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "generic",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 6570f670)
+  // RM9.21 (was 6570f670); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 748fa2bc)
   [
-    "748fa2bc0d1ec54261bc323cd791b3e586b34f5f452c7ff8611ed7fde6d835b4",
+    "ecce4fa26920245355204e88ffe5d3d45de47eb4943e093d205325fcc9d62eda",
     "generic",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
@@ -2482,9 +2482,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "cn-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 24dfa761)
+  // RM9.21 (was 24dfa761); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 057324cc)
   [
-    "057324cc93bd60975911fcee41c10f2e223e65d82a021e93a179fad6bda1975f",
+    "f1b631a30db843a21901f4b7beeed5ddf19bffa56b1a256f13643fb75c4d8d86",
     "cn-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],
@@ -4102,9 +4102,9 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
     "us-residential-advisory",
     "test/defect-corpus/clearances/garage-too-shallow.clean.arch",
   ],
-  // RM9.21 (was 5b5d1d04)
+  // RM9.21 (was 5b5d1d04); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 79d63fc8)
   [
-    "79d63fc8b499454d00fb2253778d3fede1471964a9b4ee0c2dba92dd23944cd2",
+    "2c94f34db449985ef709adc3309e1db6b807c04d15927d6ce0c4201c8a5343a5",
     "us-residential-advisory",
     "test/defect-corpus/clearances/hob-against-fridge.arch",
   ],

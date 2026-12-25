@@ -13,6 +13,7 @@ import { countAnalysisSteps } from "../../../src/analysis-steps.js";
 import { compile, describe as describePlan, lint } from "../../../src/index.js";
 import { proveWhileFixes } from "../../../src/while-fix.js";
 import { runArch } from "../../../test/helpers/cli.js";
+import { settleWorkerRpc, yieldToEventLoop } from "../../../test/helpers/event-loop.js";
 import { WHILE_PROOF_WORK } from "../../mcp-worker/src/limits.js";
 import { call, CLEAN, connect, TWO_STOREY } from "./helpers.js";
 
@@ -78,6 +79,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     const file = join(dir, "plan.arch");
     writeFileSync(file, source);
     const cli = await runArch(["fix", file, "--dry-run", "--json", ...(unsafe ? ["--unsafe"] : [])]);
+    await yieldToEventLoop();
     const pick = (o: Record<string, unknown>) => ({
       ok: o.ok,
       passes: o.passes,
@@ -133,14 +135,35 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     expect(nest.applied).toHaveLength(4);
   }, 30000);
 
-  it("keeps an error that only lint raises, after one kept pass and after the fourth", async () => {
-    for (const [body, passes] of [
-      [OFF_WALL, 1],
-      [NEST4, 4],
-    ] as const) {
+  it.each([
+    ["after one kept pass", OFF_WALL, 1],
+    ["after the fourth", NEST4, 4],
+  ] as const)(
+    "keeps an error that only lint raises, %s",
+    async (_, body, passes) => {
+      await settleWorkerRpc();
       const { cli, mcp } = await both(plan(`${body}\n${LINT_ERROR}`), false);
       expect(mcp).toEqual(cli);
       expect(mcp).toMatchObject({ ok: false, passes });
+    },
+    120_000,
+  );
+
+  it("rolls back a pass that adds a compile error, also when lint already raises one (RM9.537)", async () => {
+    // The door's fix lands it on the second wall, where the plan no longer compiles. Counting lint's own
+    // error before the pass and not after it, both kept that pass: 1 before, 1 after.
+    const body = [
+      "  wall id=exterior exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }",
+      "  wall exterior thickness 200 { (8000,0) (12000,0) }",
+      '  room id=r1 at (0,0) size 5000x4000 label "Living" uses living',
+      "  door id=d1 at (2000,5200) width 900 hinge left swing in",
+    ].join("\n");
+    const reason = "pass 1 would raise the error count 0 → 1; rolled back";
+    for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
+      const { cli, mcp } = await both(src, false);
+      expect(mcp).toEqual(cli);
+      expect(mcp).toMatchObject({ passes: 0, applied: [] });
+      expect((mcp.unfixedWarnings as { reason: string }[]).map((w) => w.reason)).toContain(reason);
     }
   }, 60000);
 

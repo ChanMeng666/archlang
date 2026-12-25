@@ -8,6 +8,7 @@
  * touches: every storey's DXF and every storey's PDF, over every row.
  */
 
+import { inflateSync } from "node:zlib";
 import type { CompileResult, Scene } from "../../src/index.js";
 import type { World } from "../../src/world.js";
 import { sha256 } from "./byte-identity-digest.js";
@@ -36,4 +37,31 @@ export async function pdfDigest(api: ExportApi, src: string, world: World | unde
   const parts: string[] = [];
   for (const s of scenesOf(r)) parts.push(Buffer.from(await api.toPdf!(s)).toString("base64"));
   return sha256(parts.join("\n"));
+}
+
+/**
+ * A PDF's content without its compression: every stream inflated, and what follows from the compressed
+ * sizes left out (each `/Length`, the cross-reference table and the trailer after it). Two zlibs that
+ * write other bytes for one drawing give one text here (card RM9.384).
+ */
+export function pdfContent(pdf: Uint8Array): string {
+  const buf = Buffer.from(pdf);
+  const text = buf.toString("latin1");
+  const end = text.lastIndexOf("\nxref\n");
+  if (end < 0) throw new Error("no cross-reference table in the PDF");
+  const header = /\/Length (\d+)([^>]*>>\s*stream\r?\n)/g;
+  const out: string[] = [];
+  let from = 0;
+  for (let m = header.exec(text); m; m = header.exec(text)) {
+    const start = m.index + m[0].length;
+    const stop = start + Number(m[1]);
+    const stream = buf.subarray(start, stop);
+    const dict = text.slice(text.lastIndexOf(" obj", m.index), start);
+    out.push(text.slice(from, m.index), m[2]!);
+    out.push((dict.includes("/FlateDecode") ? inflateSync(stream) : stream).toString("latin1"));
+    from = stop;
+    header.lastIndex = stop;
+  }
+  out.push(text.slice(from, end));
+  return out.join("");
 }

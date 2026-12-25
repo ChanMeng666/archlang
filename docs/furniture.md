@@ -57,9 +57,14 @@ furniture wc in r_bath anchor bottom flush size 400x700
   - `segment <n>` selects which leg of a multi-point wall (0-based) to sit against.
   - `offset <mm>` puts the piece's centre that far along the segment from its start (the
     segment's midpoint when omitted).
-  - `side left|right` picks which face of the wall to sit on (relative to the
-    segment's direction); when you also give `in <room>`, the interior side is
-    inferred for you.
+  - `side left|right` picks which face of the wall to sit on, and is the reverse of what
+    the words suggest. On a wall drawn left to right on the page, `side left` puts the
+    piece **below** the wall and `side right` **above** it; on one drawn top to bottom,
+    `side left` is the page's left and `side right` its right. Facing along the wall
+    from its first point to its next, `side left` is on your right: the side a door's
+    `swing in` opens to and `retaining right` marks. On a closed wall whose points run
+    clockwise on the page, `side left` is inside. When you give `in <room>` and no
+    `side`, the room picks the face for you.
   - `size` may be **omitted** for any kind with a catalogued footprint (the "Footprint"
     column below) — it is read as `along × depth`, along the wall and into the room.
     A kind with no footprint and no `size` is [`E_FURN_SIZE`](error-codes.md), under
@@ -519,7 +524,8 @@ seating is arranged, not installed.
 **A `garden_gate` is a piece, not a door in a fence.** A `fence` takes no `door`, and the bare word
 `gate` is kept for a gate in a fence line, which the language defers by name. Write the fence as two
 runs with a gap between them, and stand the gate in the gap with `at` and `rotate`; its depth is the
-leaves' swing. Like every piece, it is not part of the access graph.
+leaves' swing. It is a way through on the ground: a fence drawn along its back edge is open where it
+stands, so a door onto the lawn behind is [still a way in](language-reference.md#it-is-not-a-room-and-it-obstructs-nothing).
 
 **A `pool` is an object with its coping, not a ground surface**: an `outdoor water` region is still
 the water surface it was. In the 3D preview the water is a slab at grade inside the coping, never

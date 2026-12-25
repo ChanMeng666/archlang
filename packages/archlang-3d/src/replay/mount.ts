@@ -77,6 +77,7 @@ import { paintStrip } from "./strip-dom.js";
 import { stateAt } from "./timeline.js";
 import { flatLines, seamShown, takesFlatLines } from "./floor-lines.js";
 import { faceParts, joinedGroups, slopedTop, steppedTop, wallFaces, wallOutline } from "./wall-lines.js";
+import { maxOf, pushAll } from "../many.js";
 
 export type { ReplayNode, ReplayPayload } from "./payload.js";
 
@@ -91,6 +92,12 @@ export interface ReplayHandle {
   ready: Promise<void>;
   /** Release the WebGL context and the GPU buffers. The handle draws nothing afterwards. */
   dispose: () => void;
+  /**
+   * Whether the WebGL context behind the frames is lost (card RM9.14): from `onContextLost` until
+   * `onContextRestored`. Meanwhile nothing is drawn and the canvas keeps its last frame, at the size
+   * it had: a `resize` is taken when the context is back.
+   */
+  readonly contextLost: boolean;
   /** The camera the user moves (card CR4); present when mounted with `interactive: true`. */
   view?: ViewControl;
   /**
@@ -98,7 +105,9 @@ export interface ReplayHandle {
    * PG1) and redraw the last frame at it. Everything the frame reads from the size (the drawing's
    * frame, the cameras' aspect, the stops' framing, the presets) is worked out again as a mount at
    * that size works it out, so after `resize(w, h)` the frame at `t` is the frame a fresh mount at
-   * `w`×`h` draws at `t`. Never called, nothing changes: the payload's size is the canvas's.
+   * `w`×`h` draws at `t`. Never called, nothing changes: the payload's size is the canvas's. While
+   * the WebGL context is lost (`contextLost`) the canvas keeps its size and its frame, and the last
+   * size asked for is taken when the context is back.
    */
   resize: (width: number, height: number) => void;
 }
@@ -192,6 +201,21 @@ export interface MountOptions {
    * held view): a host that is playing pauses, or its next `seek` hands the camera back.
    */
   onTake?: () => void;
+  /**
+   * The browser took the WebGL context away (card RM9.14: a GPU reset, too many contexts on the
+   * page, a tab set aside). The canvas keeps the frame it shows, at the size it has, and nothing is
+   * drawn until the context is back; `seek`, the view's calls and `resize` are remembered and taken
+   * then (a canvas cannot change size without losing its picture), so the host goes on as it was, or
+   * says that the preview is paused. A `dispose` is not a loss and calls nothing.
+   */
+  onContextLost?: () => void;
+  /**
+   * The context is back and the handle has drawn again what it was last asked for: the replay time,
+   * the camera, the storeys, the roof and the size it held when the context went, or whatever was
+   * asked of it meanwhile. Never called, the browser did not give the context back: mount again and carry the
+   * view over (`view.state`, `view.restore`).
+   */
+  onContextRestored?: () => void;
 }
 
 /** One arrow-key press turns the view this far (degrees); one + or − dollies by this factor. */
@@ -427,7 +451,7 @@ export function mountReplay(
       const body: number[] = [];
       for (let i = 0; i < n.indices.length; i += 3) {
         const tri = n.indices.slice(i, i + 3);
-        (tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body).push(...tri);
+        pushAll(tri.every(atTop) || slopes?.(tri) || step?.(tri) ? cap : body, tri);
       }
       add(body, theme.colors.wall ?? furniture, false, 1, outline === undefined);
       if (cap.length) add(cap, theme.cap, false, 1, false);
@@ -559,7 +583,7 @@ export function mountReplay(
       polygonOffsetFactor: GROUND_DEPTH.factor,
       polygonOffsetUnits: GROUND_DEPTH.units,
     });
-    if (stack.size > 0) stacked.push({ mat, base: GROUND_DEPTH, level: Math.max(...stack.values()) });
+    if (stack.size > 0) stacked.push({ mat, base: GROUND_DEPTH, level: maxOf([...stack.values()]) });
     owned.push(geo, mat);
     ground = new Mesh(geo, mat);
     groundMat = mat;
@@ -586,7 +610,7 @@ export function mountReplay(
   // `endRadius` adds the settle's (several storeys: the assembled building's fit, the last), so a
   // frame before the settle keeps the very clip range it had before the settle existed.
   const radiusOver = (cams: readonly { target: Vec3 }[]): number => {
-    const reach = Math.max(...cams.map((f) => mid.distanceTo(new Vector3(...f.target))));
+    const reach = maxOf(cams.map((f) => mid.distanceTo(new Vector3(...f.target))));
     return Math.max(size.length() * 0.75 + reach + Math.hypot(mid.x - (vx + vw / 2), mid.z - (vy + vh / 2)), 1000);
   };
   let radius = radiusOver(fits.slice(0, stopCount(p.events)));
@@ -601,11 +625,20 @@ export function mountReplay(
   img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(p.svg)))}`;
 
   let disposed = false;
+  /** The WebGL context is lost (`MountOptions.onContextLost`): nothing draws until it is back. */
+  let lost = false;
+  /** A `resize` asked for while the context was lost, taken on its return (`found`). */
+  let resizeLater: [number, number] | undefined;
+  /**
+   * No frame can be drawn: the context is lost. The browser says so at once and sends the event
+   * later, so both are asked: a frame asked for in between would blit an empty buffer.
+   */
+  const away = (): boolean => lost || renderer.getContext().isContextLost();
 
   let frameView = { cx, cz, oh, elevation: p.elevation };
   // Each node's storey, 0-based from the lowest (the combined view's events carry it; one storey: 0).
   const storeyOf = new Map(p.events.map((e) => [e.key, e.storey ?? 0] as const));
-  const storeys = Math.max(1, ...p.events.filter((e) => !e.hidden).map((e) => (e.storey ?? 0) + 1));
+  const storeys = Math.max(1, maxOf(p.events.filter((e) => !e.hidden).map((e) => (e.storey ?? 0) + 1)));
   /** Storeys 1…shown are drawn; all of them unless the viewer hid some (`view.showStoreys`). */
   let shown = storeys;
   /** Whether the roofs are shown: off, unless the payload starts with them on or the viewer does. */
@@ -756,6 +789,8 @@ export function mountReplay(
   }
 
   function paint(cam: OrthographicCamera | PerspectiveCamera): void {
+    // Without a context three.js renders nothing, and the blit below would be of an empty buffer.
+    if (away()) return;
     spread();
     if (samples === 1) {
       if (opts.renderScale) {
@@ -792,6 +827,12 @@ export function mountReplay(
 
   /** Draw replay time `t` from whoever holds the camera. */
   function draw(t: number): void {
+    if (away()) {
+      // Remembered, and drawn when the context is back (`found`).
+      tNow = typeof holder === "object" ? 1 : t;
+      drawn = true;
+      return;
+    }
     walkReady = typeof holder === "object";
     if (walkReady) t = 1;
     tNow = t;
@@ -1248,12 +1289,19 @@ export function mountReplay(
    * A new drawing size: every size-dependent value is worked out again exactly as the mount above
    * works it out, so a resized handle draws what a fresh mount at that size draws. A held view keeps
    * its camera (only its lens's aspect follows), the replay's and the presets' are re-framed.
+   * Returns whether it drew a frame. Without a context the size waits (`resizeLater`).
    */
-  function resize(width: number, height: number): void {
-    if (disposed) return;
+  function resize(width: number, height: number): boolean {
+    if (disposed) return false;
+    if (away()) {
+      // Setting a canvas's size clears it, and no frame can be drawn to fill it: the frame showing
+      // stays, at its size, and the last size asked for is taken when the context is back.
+      resizeLater = [width, height];
+      return false;
+    }
     const w = Math.max(1, Math.round(width));
     const h = Math.max(1, Math.round(height));
-    if (w === W && h === H) return;
+    if (w === W && h === H) return false;
     W = w;
     H = h;
     gl.width = W;
@@ -1279,12 +1327,46 @@ export function mountReplay(
     viewScene = { ...viewScene, fits, frame: frameView, aspect };
     presets.clear();
     if (drawn) draw(tNow);
+    return drawn;
   }
+
+  // The context's loss and return (card RM9.14). three.js hears both first (its listeners were added
+  // when the renderer was made): it keeps the loss from being final and, on the return, sets its own
+  // state up again and uploads every buffer anew at the next render. Here the frame is held, then
+  // drawn again.
+  const gone = (): void => {
+    if (disposed || lost) return;
+    lost = true;
+    halt();
+    // three.js keeps, on every geometry and material it has drawn, a listener that frees that
+    // context's buffers and programs. Fired now, while the lost context ignores the calls, they
+    // free nothing and take themselves off; left on, they would run at `dispose` against the new
+    // context, and the browser would log an error for each. The objects keep their data and are
+    // uploaded again when next drawn. (Those the presentation and the inspection own keep theirs.)
+    for (const o of owned) o.dispose();
+    opts.onContextLost?.();
+  };
+  const found = (): void => {
+    if (disposed || !lost) return;
+    lost = false;
+    // The shadow map went with the context.
+    studio?.invalidate();
+    walkReady = false;
+    const later = resizeLater;
+    resizeLater = undefined;
+    // A new size draws the frame itself; without one, or with the size the canvas has, draw it here.
+    if (!(later && resize(later[0], later[1])) && drawn) draw(tNow);
+    opts.onContextRestored?.();
+  };
+  gl.addEventListener("webglcontextlost", gone);
+  gl.addEventListener("webglcontextrestored", found);
 
   function dispose(): void {
     if (disposed) return;
     halt();
     disposed = true;
+    gl.removeEventListener("webglcontextlost", gone);
+    gl.removeEventListener("webglcontextrestored", found);
     unhook();
     for (const o of owned) o.dispose();
     studio?.dispose();
@@ -1298,7 +1380,12 @@ export function mountReplay(
     frameHash,
     ready,
     dispose,
-    resize,
+    resize: (width, height) => {
+      resize(width, height);
+    },
+    get contextLost() {
+      return lost;
+    },
     presentation: studio?.control,
     inspection: inspector?.control,
     ...(view ? { view } : {}),

@@ -8,6 +8,7 @@
  *  build of each fix free; the hinge-flipped text is never charged.
  */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DoorNode, Point } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
@@ -30,6 +31,7 @@ import {
   wallFaceProbes,
   onWallReach,
 } from "../geometry.js";
+import { settledPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge } from "../geometry/polygon.js";
 import type { DoorClauseName, DoorKind, DoorSwingDir } from "../grammar/tokens.js";
 import type { DoorSwingBuilding } from "../grammar/tokens.js";
@@ -340,8 +342,9 @@ function drawDoor(dr: RDoor, ctx: RenderCtx, curved: boolean): SceneNode[] {
   // background, so painting it over a real hole laid a white band across the floor
   // either side of the door.
   //
-  // The polygon is still EMITTED, at the wall's own half-extent, because the ASCII and
-  // DXF backends locate the doorway by it on this pass.
+  // The polygon is still EMITTED, at the wall's own half-extent, because the ASCII
+  // backend locates the doorway by it on this pass. The SVG writes it unpainted; the PDF
+  // and the DXF, whose jambs already end the walls, write nothing for it.
   const h = seg.thickness / 2;
   const hw = dr.width / 2;
   const cover: Point[] = [
@@ -492,7 +495,9 @@ export const door: ElementDef = {
           const s: typeof swing = {};
           if (ctx.isKeyword("into")) {
             ctx.next();
-            s.swingInto = ctx.eatIdent().value;
+            const into = ctx.eatIdent();
+            pendRefSpan("swingInto", into);
+            s.swingInto = into.value;
           } else {
             // One read and one message for every bare word, so the refusal names all four.
             const word = ctx.peek();
@@ -559,6 +564,8 @@ export const door: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RDoor {
     const n = node as DoorNode;
+    noteIdUse("wall", n.wall, n, "wall");
+    noteIdUse("room", n.swingInto, n, "swingInto");
     const id = ctx.id;
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Door "${id}"`, "a door's width", n.width, wv, n.span);
@@ -696,15 +703,17 @@ export const door: ElementDef = {
     const hinge = n.hinge ?? hingeNear ?? enumDefault(ctx.defaults, "hinge", DOOR_SET_WORDS.hinge) ?? "left";
     // A refused placement (`lead.host` null, always after an error) has no wall to read a side
     // of, and that error is the whole story. A door with no host by position still hears this.
+    // The side is read where the door will stand, on its wall's line (`settleOnLine`, `src/ir/groups.ts`).
+    const stands = (host && settledPoint(at, host, lead !== undefined && lead !== null)) ?? at;
     const intoSwing =
-      n.swingInto && lead?.host !== null ? swingInto(n.swingInto, at, host, ctx.rooms, ctx, id, n.span) : undefined;
+      n.swingInto && lead?.host !== null ? swingInto(n.swingInto, stands, host, ctx.rooms, ctx, id, n.span) : undefined;
     // `swing inward|outward` sits at the same derived tier as `swing into`: a measurement of where
     // the floor is, resolved to the wall-relative word it means. Not on a kind that takes no
     // `swing` (that is `E_DOOR_KIND_CLAUSE` above, and a second error would only repeat it), nor
     // on a refused placement, for the same reason `swing into` is not.
     const buildingSwing =
       n.swingBuilding && allowed.swing && lead?.host !== null
-        ? swingBuilding(n.swingBuilding, at, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
+        ? swingBuilding(n.swingBuilding, stands, host, ctx.rooms, ctx, id, n.swingBuildingSpan ?? n.span)
         : undefined;
     // A `garage` panel projects overhead into the BUILDING, so its face is derived from the
     // plan rather than written: the author has no `swing` clause for this kind (it would be a
@@ -713,7 +722,7 @@ export const door: ElementDef = {
     // `set door(swing …)` cannot override a measurement of where the floor is. When neither
     // side is a room — a garage door in a garden wall — the chain falls through as it always
     // did and the panel projects to the wall's `+normal` side.
-    const garageSide = named === "garage" ? roomSideOf(at, host, ctx.rooms) : undefined;
+    const garageSide = named === "garage" ? roomSideOf(stands, host, ctx.rooms) : undefined;
     const swing =
       n.swing ??
       intoSwing ??
@@ -837,6 +846,7 @@ export const door: ElementDef = {
               edge: t.side(el._foot.edge),
               width: el._foot.width,
               landing: t.point(el._foot.landing),
+              ...(el._foot.walled !== undefined ? { walled: el._foot.walled } : {}),
             },
           }
         : {}),

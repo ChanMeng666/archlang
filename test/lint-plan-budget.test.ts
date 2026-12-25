@@ -15,7 +15,8 @@ import type { Diagnostic } from "../src/diagnostics.js";
 import { lint, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { coverageLine, SKIP_WHY } from "../src/lint/coverage.js";
-import { MAX_LINT_PLAN_STEPS, meterStorey, storeyAllowance } from "../src/lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS, storeyAllowance } from "../src/lint/plan-steps.js";
+import { meterStorey } from "../src/lint/storey-steps.js";
 import { roofsAbove } from "../src/lint/roofs-above.js";
 import { faceWork } from "../src/lint/rules/enclosure.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
@@ -89,13 +90,15 @@ const flats10 = (): string =>
   }\n`,
   );
 
+interface Run {
+  spent: number;
+  stopped: string[];
+  found: Diagnostic[];
+}
+
 /** Every rule over every storey, the plan's total starting at `left`: what it spent, the rules it stopped, and
- *  what they reported. */
-function run(
-  src: string,
-  world: World = NULL_WORLD,
-  left = MAX_LINT_PLAN_STEPS,
-): { spent: number; stopped: string[]; found: Diagnostic[] } {
+ *  what they reported. It pauses after each storey, for a caller that lets the event loop turn there. */
+function* storeyByStorey(src: string, world: World = NULL_WORLD, left = MAX_LINT_PLAN_STEPS): Generator<void, Run> {
   const { ir, levels: storeys, plan } = resolvePlan(src, { world });
   const read = lintStoreys(ir!, storeys, DEFAULT_RULESET.tolMm, { plan, roofs: roofsAbove });
   const total = read[0]!.building?.planSteps;
@@ -112,8 +115,29 @@ function run(
       rule = r.name;
       found.push(...r.check(ctx));
     }
+    yield;
   }
   return { spent: left - total.left, stopped: [...stopped], found };
+}
+
+/** {@link storeyByStorey} in one go. */
+function run(...args: Parameters<typeof storeyByStorey>): Run {
+  const storeys = storeyByStorey(...args);
+  let step = storeys.next();
+  while (!step.done) step = storeys.next();
+  return step.value;
+}
+
+/** {@link storeyByStorey} with a turn of the event loop between storeys: for a plan that runs tens of seconds. */
+async function runYielding(...args: Parameters<typeof storeyByStorey>): Promise<Run> {
+  await settleWorkerRpc();
+  const storeys = storeyByStorey(...args);
+  let step = storeys.next();
+  while (!step.done) {
+    await yieldToEventLoop();
+    step = storeys.next();
+  }
+  return step.value;
 }
 
 describe("the plan's total of lint steps", () => {
@@ -125,8 +149,8 @@ describe("the plan's total of lint steps", () => {
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
   }, 60_000);
 
-  it("still finishes all 24 storeys with a bed, dining table and two chairs in each of the 4800 flats", () => {
-    const { spent, stopped, found } = run(
+  it("still finishes all 24 storeys with a bed, dining table and two chairs in each of the 4800 flats", async () => {
+    const { spent, stopped, found } = await runYielding(
       tower24(`
     furniture bed at (x+150, y+2400) size 1300x2000
     furniture dining_table at (x+2250, y+2500) size 1400x800
@@ -139,11 +163,16 @@ describe("the plan's total of lint steps", () => {
     expect(spent).toBeGreaterThan(6_260_016);
     expect(spent).toBeLessThan(MAX_LINT_PLAN_STEPS);
     expect(stopped).toEqual([]);
-  }, 30_000);
+  }, 120_000);
 
-  it("is far from every plan of the corpus", () => {
+  it("is far from every plan of the corpus", async () => {
+    await settleWorkerRpc();
     // `examples/showcase/library-pavilion.arch` spent 13,988 with the seat rules sharing room lookups.
-    const most = Math.max(...corpusFiles().map((f) => run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent));
+    let most = 0;
+    for (const f of corpusFiles()) {
+      most = Math.max(most, run(readFileSync(f, "utf8"), worldFor(dirname(f))).spent);
+      await yieldToEventLoop();
+    }
     expect(most).toBeGreaterThan(0);
     expect(most).toBeLessThan(MAX_LINT_PLAN_STEPS / 1000);
   }, 120_000);
@@ -203,11 +232,13 @@ describe("the card's plan: ten storeys of two rows of 300 rooms", () => {
 describe("a ten-storey apartment building", () => {
   it("has every diagnostic main gave it before the total, byte for byte", () => {
     const { diagnostics, coverage } = lintWithCoverage(flats10());
-    expect(diagnostics).toHaveLength(451);
-    // SHA-256 of the diagnostics, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
-    expect(sha256(JSON.stringify(diagnostics))).toBe(
-      "9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639",
-    );
+    // The stair is `dir up` on the tenth storey too, with none above: `W_STAIR_DIR_MISMATCH` since RM9.568.
+    const top = diagnostics.filter((d) => d.code === "W_STAIR_DIR_MISMATCH");
+    expect(top.map((d) => d.level)).toEqual([9]);
+    const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
+    expect(before).toHaveLength(451);
+    // SHA-256 of the others, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
+    expect(sha256(JSON.stringify(before))).toBe("9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });
@@ -253,6 +284,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
     }
     expect([...stopped].sort()).toEqual([
       "boundary-no-wall",
+      "doorway-blocked",
       "exterior-ring-open",
       "floor-unassigned",
       "furn-clear-declared",
@@ -260,6 +292,7 @@ describe("every rule that draws on the total says so when it is spent", () => {
       "furniture-wall-collision",
       "opening-head-slope",
       "outdoor-overlaps-room",
+      "path-too-narrow",
       "roof-conflict",
       "room-past-roof",
       "stair-no-transfer",

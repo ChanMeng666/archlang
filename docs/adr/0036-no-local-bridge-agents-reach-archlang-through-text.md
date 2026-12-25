@@ -321,3 +321,10 @@ happened to decision 4 afterwards.
   conditions above apply to them unchanged.
 - **Nothing is built by this addendum.** No code, tool, schema, manifest, site copy or behaviour changes
   with it.
+
+## Note (2026-12-25): the playground's PDF is vector
+
+A later change (backlog U.18) altered one fact this record states. The playground's Download PDF is no
+longer a raster made with jsPDF: it is the core's `toPdf` on pdfkit's browser build, drawn in the
+page. A plan with text the bundled font lacks is still saved as a picture. Decision 4's hosted side
+(HX.2, a `/pdf/` route) is as it was; the text above is left as written.

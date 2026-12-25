@@ -23,6 +23,7 @@
  * costs (`roomOf`).
  */
 
+import { noteIdUse } from "./id-spans.js";
 import type { Point, WallRelationNode, WallsPairRoom } from "./ast.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, closest } from "./expr.js";
@@ -102,6 +103,7 @@ export function resolveWallRelation(
  */
 function roomOf(room: WallsPairRoom, ctx: WallRelationCtx, what: string): TileRoom | undefined {
   chargeSteps(1);
+  noteIdUse("room", room.id, room.span);
   const table = ctx.datums?.table;
   const lines = table?.rooms.get(room.id);
   if (lines) return { id: room.id, rect: { x0: lines.left, y0: lines.top, x1: lines.right, y1: lines.bottom } };

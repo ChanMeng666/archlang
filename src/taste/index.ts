@@ -24,13 +24,15 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
-import { buildingGround, DEFAULT_TOL, resolvePlan } from "../analyze.js";
+import { DEFAULT_TOL, resolvePlan } from "../analyze.js";
+import { buildingGround } from "../analyze/storey-walk.js";
+import { buildingLight } from "../analyze/storey-light.js";
 import type { SceneSummary } from "../describe.js";
 import { describe } from "../describe-full.js";
 import type { ResolvedLevel, ResolvedPlan } from "../ir.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { lint, LINT_PROFILES, lintWithCoverage } from "../lint.js";
-import { fmtPermyriad } from "../num-format.js";
+import { fmtPermyriad } from "../num-format-exact.js";
 import type { World } from "../world.js";
 import { adviceOf } from "./advice.js";
 import { meanPermyriad, ONE } from "./arith.js";
@@ -64,7 +66,7 @@ export { TASTE_PROFILES, TASTE_PROFILE_NAMES } from "./profiles.js";
 /**
  * The counted budget of one `taste()` call, in work units: each criterion declares a cost that
  * bounds the loop steps its judge counts (R3 about rooms + P·B pairs, R7 about elements +
- * windows + rooms, R14 about V·(V + 2E) on the access graph, R9/R18 about Σ V log V over the
+ * windows + rooms + the glazed doors and roof windows that light one, R14 about V·(V + 2E) on the access graph, R9/R18 about Σ V log V over the
  * room rings, R15 about V + E + B², R16 about D·V, R17 about L log L, R20 about V + E per storey
  * and the wet-room pairs of neighbouring storeys, R38 about V + E per storey (+ X and the balcony
  * probes where its candidate path is asked), R39 about V + E + B on the storey of bedrooms and the
@@ -98,9 +100,9 @@ const num = (p: number): number => Number(fmtPermyriad(p));
  * resolve returns `ok: false` with nothing scored.
  *
  * **An unknown `profile` throws a `RangeError`** naming the available profiles
- * ({@link TASTE_PROFILE_NAMES}). This differs from `lint()`, which ignores an unknown profile
- * and runs the defaults: a taste report names its profile and its thresholds come from it, so a
- * silent fallback would report a score under a profile the caller did not ask for. The profile
+ * ({@link TASTE_PROFILE_NAMES}). `lint()` refuses one too, as the diagnostic
+ * `E_UNKNOWN_PROFILE`; a taste report has no place for an error that is not the plan's. The
+ * report names its profile and its thresholds come from it, so a silent fallback would report a score under a profile the caller did not ask for. The profile
  * is the caller's argument, never user source, and `arch score --taste` validates it first
  * (exit 3 with a did-you-mean). ADR 0032, Consequences.
  */
@@ -270,10 +272,11 @@ function advisoryOf(
  * On two storeys or more each carries the doors `buildingGround().notWayIn` rules out (a door onto the
  * roof of a storey below, where its storey has another arrival): the reading `describe()` makes once
  * for the same plan, made once here, outside every criterion's charge, as `describe()` and `lint()`
- * are.
+ * are. So is what lights each room (`buildingLight`), the daylight rules' answer.
  */
 function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly ResolvedLevel[]): TasteStorey[] {
-  if (!(levels.length > 0 && summary.levels)) return [{ summary, ir, upper: false }];
+  if (!(levels.length > 0 && summary.levels))
+    return [{ summary, ir, upper: false, light: buildingLight([ir], DEFAULT_TOL)[0]! }];
   const ground =
     levels.length > 1
       ? buildingGround(
@@ -281,11 +284,16 @@ function storeysOf(summary: SceneSummary, ir: ResolvedPlan, levels: readonly Res
           DEFAULT_TOL,
         )
       : undefined;
+  const light = buildingLight(
+    levels.map((l) => l.ir),
+    DEFAULT_TOL,
+  );
   return summary.levels.map((l, i) => ({
     level: l.level,
     summary: l,
     ir: levels[i]!.ir,
     upper: i > 0,
+    light: light[i]!,
     ...(ground ? { notWayIn: new Set(ground.notWayIn(levels[i]!.level).keys()) } : {}),
   }));
 }

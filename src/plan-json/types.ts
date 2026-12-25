@@ -18,6 +18,7 @@ import type {
   RailEdge,
   RailSide,
   UseKind,
+  VerticalDir,
 } from "../ast.js";
 import type { FloorMaterial } from "../hatches.js";
 import type {
@@ -31,6 +32,7 @@ import type {
   WindowKind,
 } from "../grammar/tokens.js";
 import type { PaperOrientation, PaperSize } from "../sheet.js";
+import type { VerticalKind } from "../vertical.js";
 import type { RoomType } from "./room-types.js";
 
 export interface PointJson {
@@ -194,14 +196,16 @@ export interface OpeningRelationJson {
 export interface OpeningJson extends InstanceMark {
   kind: "door" | "window" | "opening";
   id?: string;
+  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
   x?: number;
   y?: number;
   /** Wall-attached placement (alternative to `x`/`y`). */
   on?: OpeningOnJson;
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room
-   * edge (`r.top`), with the `at` position text when one is written. Emitted, beside the
-   * resolved `x`/`y`, only for a relational opening of the plan itself (one inside a `place`d
+   * edge (`r.top`), with the `at` position text when one is written (its offset as a number when
+   * it reads a name the document does not carry, such as a `let`). Emitted, beside the
+   * written `x`/`y`, only for a relational opening of the plan itself (one inside a `place`d
    * instance is exported by its coordinates, as every instance element is, and so is one
    * positioned `at axis <label>`, since Plan JSON carries no axes); on input it is
    * the placement `planJsonToArch` writes back, and `x`/`y` are then not needed.
@@ -375,6 +379,42 @@ export interface FenceJson extends InstanceMark {
 /** One optional string per `TITLE_FIELDS` word. */
 export type TitleJson = { [K in TitleField]?: string };
 
+/**
+ * One run of vertical circulation drawn on this storey (output-only, RM9.12): a `stair`, an
+ * `elevator` shaft or an `escalator`, under the id `describe().verticals[]` lists it by. The same
+ * id on another storey's document is the same shaft. No row carries {@link InstanceMark}: a
+ * component's body has no member for a run, so nothing would regenerate a marked one. Ignored on input: the statement itself is
+ * still reported in `dropped`, because the document cannot write it back.
+ */
+export interface VerticalJson {
+  kind: VerticalKind;
+  id: string;
+  /** `dir up|down` as declared on this storey; absent on an `elevator`. */
+  dir?: VerticalDir;
+  /**
+   * The floor the run stands on, as rings of plan coordinates (mm), each implicitly closed: one
+   * rectangle, or for a stair written as flights and landings one rectangle per piece in climbing
+   * order (a flight first, then landing and flight in turn; a stair that ends on winders ends on a
+   * landing). The pieces, never their bounding box, which on a turning stair holds floor that is
+   * no stair. A run inside a `place`d instance is listed under its dotted id, its rings already
+   * carried into plan coordinates.
+   */
+  footprint: PointJson[][];
+}
+
+/**
+ * One hole in this storey's floor plate (`void`), output-only (RM9.12), under the id
+ * `describe().voids[]` lists it by. Unlike a run's, the id joins nothing across storeys: each storey
+ * numbers its unnamed voids from `void_1`. Ignored on input, and still reported in `dropped`.
+ */
+export interface VoidJson {
+  id: string;
+  /** The hole as rings of plan coordinates (mm), each implicitly closed. Always one ring: the
+   *  rectangle's four corners, or the ring of the `polygon` spelling as written, never its
+   *  bounding box. An array of rings so it reads as {@link VerticalJson.footprint} does. */
+  footprint: PointJson[][];
+}
+
 /** One connector edge (output-only), from the modeled door/opening access graph. */
 export interface EdgeJson {
   from: string;
@@ -485,8 +525,17 @@ export interface PlanJson {
   /** The `place`d instances, in source order; present exactly when `components` is. */
   instances?: InstanceJson[];
   title?: TitleJson;
+  /** Output-only: the stairs, lift shafts and escalators drawn on this storey, in source order, each
+   *  with the floor it stands on. Emitted only when the storey draws one, so every other payload is
+   *  unchanged (RM9.12). */
+  verticals?: VerticalJson[];
+  /** Output-only: the holes in this storey's floor plate, in source order. Emitted only when the
+   *  storey declares one (RM9.12). */
+  voids?: VoidJson[];
   /** Output-only: connector edges from the access graph. A door that opens onto `water` with nothing
-   *  walkable drawn over it joins nothing there, so it has no edge. */
+   *  walkable drawn over it joins nothing there, so it has no edge. This key and `input_graph` are
+   *  absent on a storey whose demolished walls were too many to read (`describe().access`'s
+   *  `open_runs_omitted`): a graph without them would say that rooms are parted. */
   edges?: EdgeJson[];
   /** Output-only: interior-door adjacency dict, keyed by room id. */
   input_graph?: Record<string, string[]>;

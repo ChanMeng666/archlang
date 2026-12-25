@@ -31,7 +31,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PNG } from "pngjs";
-import { CANONICAL_FIXTURES } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";
 import { compile, renderPngFromSvg } from "../src/index.js";
 import { THEMES } from "../src/theme.js";

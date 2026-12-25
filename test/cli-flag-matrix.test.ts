@@ -23,7 +23,7 @@ const isAscii = (s: string): boolean => [...s].every((ch) => ch.charCodeAt(0) < 
 /** How close (characters) the flag must stand after the command name for a call to count. */
 const NEAR = 300;
 /** Today's TODO count. Lower this as rows close; never raise it. */
-const MAX_TODO = 72;
+const MAX_TODO = 67;
 /** Source without block comments and whole-line `//` comments: prose naming a flag is not a run of it. */
 const codeOnly = (text: string): string =>
   text

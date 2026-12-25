@@ -88,7 +88,8 @@ import { sortSteps } from "../room-tiling.js";
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "../ir.js";
-import { D4_ELEMENTS, type D4, det, toMatrix, toSpelling, backVectorOfDeg, SIDE_NORMAL } from "../algebra/d4.js";
+import { D4_ELEMENTS, type D4, toMatrix, toSpelling, backVectorOfDeg, SIDE_NORMAL } from "../algebra/d4.js";
+import { det } from "../algebra/d4-ops.js";
 import { fmt4 } from "../num-format.js";
 import { arcCutJambs, doorSwing, normal, segmentDirAt, segmentsOfWall } from "../geometry.js";
 import { pointInRoomBox, roomBox, roomUses } from "../analyze.js";
@@ -99,15 +100,8 @@ import { stepsBox } from "../elements/outdoor-steps.js";
 import type { RenderSizes } from "../scene.js";
 import { DEFAULT_THEME } from "../theme.js";
 import { treadCount } from "../elements/vertical-glyphs.js";
-import {
-  flightRun,
-  flightsOf,
-  isBlockStair,
-  type RVertical,
-  tailEdge,
-  travelVector,
-  verticalsOf,
-} from "../vertical.js";
+import { flightsOf, isBlockStair, type RVertical, tailEdge, travelVector, verticalsOf } from "../vertical.js";
+import { flightRun } from "../vertical-reach.js";
 import { hasColumnBox } from "../plugin-shape.js";
 
 // ---------------------------------------------------------------------------

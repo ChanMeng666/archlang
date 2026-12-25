@@ -45,12 +45,16 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
     expect(svg).toContain('<desc id="arch-desc">');
   });
 
-  it("the <desc> text is exactly the area-qualified describe() caption (xml-escaped for the SVG)", () => {
+  it("the <desc> text is the area-qualified describe() caption with its ways in said in words (xml-escaped for the SVG)", () => {
     const { svg } = compile(SRC, { accessible: true, noCache: true });
-    const caption = describe(SRC, { captionAreaBasis: true }).caption;
-    expect(caption).not.toBe("");
+    const s = describe(SRC, { captionAreaBasis: true });
+    const caption = s.caption;
+    expect(caption).toContain(`entrance via ${s.doors[0]!.id}.`);
+    // The <desc> is read aloud, so it names the door by its room, never by its id (backlog A.3;
+    // `test/spoken-caption.test.ts`). Everything else is the caption, figure for figure.
+    const spoken = caption.replace(`entrance via ${s.doors[0]!.id}.`, "entrance via the door to Room.");
     // The backend xml-escapes on emit; the <desc> content decodes back to the caption.
-    const escaped = caption.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const escaped = spoken.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
     expect(svg).toContain(`<desc id="arch-desc">${escaped}</desc>`);
   });
 
@@ -95,6 +99,24 @@ vitestDescribe("accessible (opt-in <title>/<desc>/aria)", () => {
     expect(svg).toContain('<title id="arch-title">A &amp; &lt;B&gt;</title>');
     expect(svg).toContain("R &amp; &lt;D&gt;");
     expect(svg).not.toContain("<B>");
+  });
+
+  it("keeps at most 64 characters of an id prefix, so a long one cannot multiply the drawing", () => {
+    // A hatched floor under a label is drawn through a knock-out mask, and each mask writes the
+    // prefix twice: its own id, and the `mask="url(#…)"` that reads it.
+    const src = `plan "M" {
+  units mm
+  for i in 0..20 { room at (i*4000,0) size 4000x3000 label "Room" floor timber }
+}`;
+    const at = "a".repeat(64);
+    const kept = compile(src, { noCache: true, accessible: { idPrefix: at } }).svg;
+    expect(kept.split(`mask="url(#${at}-`).length).toBeGreaterThan(20);
+    expect(kept).toContain(`aria-labelledby="${at}-title ${at}-desc"`);
+    const long = compile(src, { noCache: true, accessible: { idPrefix: "a".repeat(65_000) } }).svg;
+    expect(long).toBe(kept);
+    // Characters an id cannot hold are dropped before the count, not counted.
+    expect(compile(src, { noCache: true, accessible: { idPrefix: ` ${"é a".repeat(100)}` } }).svg).toBe(kept);
+    expect(compile(src, { noCache: true, accessible: { idPrefix: "a".repeat(63) } }).svg).not.toBe(kept);
   });
 
   it("renders studio.arch accessibly and deterministically (golden)", () => {

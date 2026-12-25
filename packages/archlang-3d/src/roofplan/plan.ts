@@ -44,6 +44,7 @@
  * Every length is whole micrometres on the Scene3D's axes; heights are on its z (above the lowest storey's floor;
  * ±0 is the drawing's). A position comes from the shape (an edge's stretch, a declared line), never from a box.
  */
+import { movedTops } from "../mesh/build.js";
 import { MAX_VIEW_LOOKS } from "../section/draw.js";
 import type { Level, Pt, Roof, RoofDatumSource, RoofEdge, RoofWindow, Scene3D, Um } from "../scene3d/types.js";
 import { roundUm } from "../units.js";
@@ -67,6 +68,7 @@ import {
   signedArea2,
   unionOf,
 } from "./geometry.js";
+import { pushAll } from "../many.js";
 
 /**
  * How much higher (µm) a surface must stand over a point strictly inside it to hide that point (§ 5): the margin
@@ -78,6 +80,8 @@ export const HIDE_UM = 1;
  * the edge of one runs up to that far inside the other, all along the seam. No deeper than this is no overlap, µm.
  */
 const SEAM_UM = 2;
+/** Of two planes a rounded corner sets apart at a common eave, the higher is over the other within this of it, µm. */
+const TIE_RUN_UM = 5;
 
 /** One last digit of a printed level, in µm. */
 const LEVEL_STEP_UM = 1000;
@@ -354,6 +358,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
       });
     });
   });
+  const moved = movedTops(scene);
   for (const level of scene.levels)
     for (const w of level.walls) {
       if (!w.heightAuthored) continue;
@@ -368,7 +373,7 @@ function hidersOf(scene: Scene3D, slots: readonly RoofSlot[]): Hider[] {
           thickness: w.thickness,
           // A hole's inside is the wall's outside: the wall lies on the other side of its edges.
           solid: rings.map((r, i) => (i === 0 ? insideOf(r) : (-insideOf(r) as 1 | -1))),
-          height: { gx: 0, gy: 0, c: level.elevation + w.height },
+          height: { gx: 0, gy: 0, c: level.elevation + (moved.get(w) ?? w.height) },
           box: boxOf(rings),
         });
       }
@@ -1013,7 +1018,7 @@ function look(
     // For an exterior parapet the building ends at the inside face. Reuse
     // the already charged ring cuts, independent of height and ink ownership.
     if (roofCover) {
-      roofCover.push(...inside);
+      pushAll(roofCover, inside);
       for (const edge of along) if (edge.solid === -side) roofCover.push(edge.span);
     }
     const covered: Span[] = [];
@@ -1024,13 +1029,16 @@ function look(
     const da = heightAt(h.height, ...a) - za;
     const db = heightAt(h.height, ...b) - zb;
     // On an oblique line rounding alone can part a corner from the common eave it stands on by more than the margin:
-    // tied there too. One end is asked at most, and only of a piece inside, which needed no edge found.
+    // tied there too. The edge it stands on is rounded as well, which makes up to twice as much; that is a tie only
+    // where the other plane is through this one just past the corner, not where two like slopes run on together: there
+    // this one is seen beside the eave. One end is asked at most, and only of a piece inside, which needed no edge found.
+    const soon = (Math.min(Math.abs(da), Math.abs(db)) / Math.abs(db - da)) * lengthOf(a, b) <= TIE_RUN_UM;
     const tie = (gap: number, [x, y]: Pt): boolean =>
       Math.abs(gap) <= HIDE_UM ||
       (inside.length > 0 &&
         a[0] !== b[0] &&
         a[1] !== b[1] &&
-        Math.abs(gap) <= roundedGap(self, h) &&
+        Math.abs(gap) <= (soon ? 2 : 1) * roundedGap(self, h) &&
         h.rings.some((ring) => nearRing(ring, x, y)));
     const fromTie =
       side !== 0 &&
@@ -1039,6 +1047,16 @@ function look(
       !sameSurface(self, h);
     const higher: Span | undefined = fromTie ? [0, 1] : positiveSpan(da - HIDE_UM, db - HIDE_UM);
     meet(inside, higher, covered);
+    // The tied corner and the edge it stands on are rounded apart, so the piece inside may begin a hair up the verge.
+    if (fromTie && soon && covered.length > 0 && lengthOf(a, b) > 0) {
+      const [end, hair] = [Math.abs(da) < Math.abs(db) ? 0 : 1, SEAM_UM / lengthOf(a, b)];
+      const first = covered.find((s) => s[end] !== end && Math.abs((s[end] as number) - end) <= hair);
+      const [x, y] = end === 0 ? a : b;
+      // Off by more than the margin, the tie has asked this already.
+      const asked = Math.min(Math.abs(da), Math.abs(db)) > HIDE_UM;
+      if (first && (asked || h.rings.some((ring) => nearRing(ring, x, y))))
+        covered.push(end === 0 ? [0, first[0]] : [first[1], 1]);
+    }
     // Whether `h` stands above this line, or under it, where both cover the plan: `h` is added once, here.
     let isUnder = meet(deep, higher, []);
     let isOver = meet(deep, lowerSpan(a, b, za, zb, h.height, HIDE_UM), []);
@@ -1071,8 +1089,8 @@ function look(
     }
     if (isUnder) r.under.push(h);
     if (isOver) r.over.push(h);
-    r.drawn.push(...covered);
-    r.seen.push(...covered);
+    pushAll(r.drawn, covered);
+    pushAll(r.seen, covered);
     if (isUnder) r.hit.push(h);
   }
   r.drawn = unionOf(r.drawn);
@@ -1295,14 +1313,14 @@ export function roofPlan(
                 const { inside, along } = against(a, b, other);
                 const joint = [...inside, ...along.filter((edge) => edge.solid === -side).map((edge) => edge.span)];
                 if (joint.length) walls.add(other.order);
-                cover.push(...joint);
+                pushAll(cover, joint);
               }
             }
             for (const outline of outlinesWithoutPlanes) {
               const spans = against(a, b, { ...h, rings: [outline.ring], solid: [outline.inside] });
               const under = [...spans.inside, ...spans.along.filter((x) => x.solid === -side).map((x) => x.span)];
               if (under.length) meetsRoof = true;
-              cover.push(...under);
+              pushAll(cover, under);
             }
             if (seenOf(a, b, unionOf(cover)).length) roofed = false;
           }
@@ -1441,7 +1459,7 @@ export function roofPlan(
     if (!planeSeen || !eaves) {
       const more = frontsInside(h, by, hits[k] as Set<Hider>, equalEdges);
       if (more.length > 0) planeSeen = true;
-      fronts.push(...more);
+      pushAll(fronts, more);
     }
     if (!planeSeen) return;
     seenAny[k] = true;
@@ -1548,7 +1566,7 @@ function withoutRoof(unmet: ReadonlyMap<number, ReadonlySet<number>>, hiders: re
       for (const k of joined.get(j) ?? []) group.add(k);
     }
     const walls = [...group];
-    if (!walls.some((j) => answered.has(j)) && turns(walls.map((j) => hiders[j] as Hider))) out.push(...walls);
+    if (!walls.some((j) => answered.has(j)) && turns(walls.map((j) => hiders[j] as Hider))) pushAll(out, walls);
   }
   return out;
 }

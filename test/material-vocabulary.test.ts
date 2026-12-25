@@ -8,7 +8,8 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { FIXTURE_FAMILY_MATERIALS, FIXTURE_MATERIALS } from "../src/elements/fixtures-glyphs.js";
+import { FIXTURE_FAMILY_MATERIALS } from "../src/elements/fixtures-glyphs.js";
+import { FIXTURE_MATERIALS } from "../src/elements/fixture-families.js";
 import { MATERIAL_SLOTS, PALETTE } from "../packages/archlang-3d/src/materials.js";
 
 describe("material vocabulary — core and archlang-3d agree", () => {

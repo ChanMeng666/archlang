@@ -137,31 +137,36 @@ suite("describe --facts stairs: real stairs", () => {
     ]);
   });
 
-  it("gerontec's house: every storey's winder stair, each riser on that storey's own height", () => {
+  it("gerontec's house: every storey's winder stair, each riser on that storey's own height but the top one's", () => {
     const s = stairsOf(hausSrc());
     expect(s.ok).toBe(true);
     // A 2700 mm and a 560 mm flight: 9.6 → 10 and 2.0 → 2 treads; `winders 4` on a 1000 mm stair.
     // 11 + 3 + 3 = 17 risers; the storeys are 2190 + 320 and 2340 + 320 mm floor to floor.
     // The first winder after the 11 risers of the long flight, from each storey's floor: storeys at
     // 0, 2510 and 5170.
-    const tr = (riser_mm: number, level_mm: number) => [
-      {
-        id: "tr",
-        dir: "up",
-        treads: 12,
-        risers: 17,
-        riser_mm,
-        flights: [
-          { treads: 10, risers: 11 },
-          { treads: 2, risers: 3 },
-        ],
-        landings: [{ winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 11, level_mm }],
-      },
-    ];
+    const counts = {
+      id: "tr",
+      dir: "up",
+      treads: 12,
+      risers: 17,
+      flights: [
+        { treads: 10, risers: 11 },
+        { treads: 2, risers: 3 },
+      ],
+    };
+    const landing = { winders: 4, risers: 3, walking_line_going_mm: 196.35, after_riser: 11 };
+    const tr = (riser_mm: number, level_mm: number) => [{ ...counts, riser_mm, landings: [{ ...landing, level_mm }] }];
     expect(s.levels!.map((l) => [l.level, l.heights?.storey_height, l.stairs])).toEqual([
       [-1, 2510, tr(147.647, 1624.118)],
       [0, 2660, tr(156.471, 4231.176)],
-      [1, 2660, tr(156.471, 6891.176)],
+      // One component draws the stair `dir up` on all three storeys, and nothing stands above the top one: no climb
+      // starts there, so it has no riser and its landing no level (RM9.568). It was read as climbing 2660 mm to a
+      // storey that is not drawn.
+      [
+        1,
+        2660,
+        [{ ...counts, riser_omitted: "no-stop-above", landings: [{ ...landing, level_omitted: "no-stop-above" }] }],
+      ],
     ]);
   });
 

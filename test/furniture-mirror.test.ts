@@ -14,7 +14,8 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint, planJsonToArch, planToJson, toDxf } from "../src/index.js";
-import { CANONICAL_FIXTURES, fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { mapSceneNode } from "../src/elements/glyph-lib.js";
 import { defaultFootprint, fixtureSpec } from "../src/fixtures-catalog.js";

@@ -14,9 +14,9 @@ import {
   pointInPolygon,
   polygonLabelPoint,
   polygonsOverlap,
-  polygonsOverlapCost,
   rectRing,
 } from "../../geometry/polygon.js";
+import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { stepsRing } from "../../elements/outdoor-steps.js";
 import type { LintContext, LintRule } from "../context.js";
 import { storeyAllowance } from "../plan-steps.js";
@@ -146,6 +146,7 @@ export const outdoorOverlapsRoom: LintRule = {
   name: "outdoor-overlaps-room",
   family: "outdoor",
   layer: "validity",
+  category: "suspicious",
   stage: "rooms",
   codes: ["W_OUTDOOR_OVERLAPS_ROOM"],
   check(ctx: LintContext): Diagnostic[] {
@@ -232,6 +233,7 @@ export const balconyNoDoor: LintRule = {
   name: "balcony-no-door",
   family: "outdoor",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_BALCONY_NO_DOOR"],
   check(ctx: LintContext): Diagnostic[] {

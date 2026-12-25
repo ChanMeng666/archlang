@@ -12,19 +12,21 @@
 
 import type { AstElement, DoorNode, FurnitureNode, OpeningNode, WindowNode } from "../ast.js";
 import type { Frame } from "../frame.js";
-import { composeFrame, nsId, type TransformRefusal } from "../frame.js";
+import { composeFrame, makeTransformCtx, nsId, type TransformRefusal } from "../frame.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { fmt3 } from "../num-format.js";
 import type { Registry } from "../registry.js";
 import type { WallSegment } from "../geometry.js";
+import type { Standing } from "../host-spot.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall } from "../geometry.js";
-import { ON_LINE_MM } from "../geometry/band.js";
+import { ON_LINE_MM, openingOnLine, settledPoint } from "../geometry/band.js";
 import type { RWall, RRoom, RDoor, RWindow, ROpening, ResolvedElement, ResolvedPlan } from "./types.js";
 import type { Entry, ElementBudget } from "./expand.js";
 import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
-import { thawed, yieldedWalls } from "./side-tables.js";
+import { isPluginElement, thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { idSpanOf, type IdDecl } from "../id-spans.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
 export interface ResolveGroup {
@@ -171,6 +173,50 @@ export function descendantView(
     for (const w of derived) walls.push(w);
   }
   return { walls, rooms, refusedWalls };
+}
+
+/**
+ * The doors, windows and cased openings an element is or derives, that stand in a wall. A plugin's own
+ * element is read as it stands and none of its hooks is called: this is read for advice alone.
+ */
+export function openingsOf(el: ResolvedElement, registry: Registry): Standing[] {
+  if (el.kind === "door" || el.kind === "window" || el.kind === "opening") return el.host ? [el] : [];
+  const def = isPluginElement(el) ? undefined : registry.byKind.get(el.kind);
+  return def?.yieldsWalls && def.yieldsElements ? def.yieldsElements(el).flatMap((x) => openingsOf(x, registry)) : [];
+}
+
+/**
+ * The openings of the instances `grp` can reach, in its own frame (plan coordinates for the root): read
+ * for a hint or a fix alone (RM9.564), so nothing here can refuse, report or charge. Where one stands is
+ * moved by the frame itself, never by the element's `transform`, which may be a plugin's.
+ */
+export function descendantOpenings(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  placed: ReadonlyMap<ResolveGroup, PlacedGroup>,
+  registry: Registry,
+): Standing[] {
+  const out: Standing[] = [];
+  for (const d of groups) {
+    const done = placed.get(d);
+    if (!d.frame || !done) continue;
+    const rel = grp.frame ? relativeFrame(grp.frame, d.frame) : d.frame;
+    if (!rel) continue;
+    const t = makeTransformCtx(rel, "");
+    for (const local of done.local) {
+      if (local === undefined) continue;
+      for (const o of openingsOf(local, registry))
+        out.push({
+          at: t.point(o.at),
+          width: o.width,
+          host: o.host && t.segment(o.host),
+          // A slide is read along the wall, whose direction the frame carries with it.
+          ...(o.doorKind ? { doorKind: o.doorKind } : {}),
+          ...(o.slide ? { slide: o.slide } : {}),
+        });
+    }
+  }
+  return out;
 }
 
 /**
@@ -435,16 +481,23 @@ export function afterDemolition(
     const target = hostWallOf(seg, standingWalls);
     if (!target) continue;
     const copy = copies.get(target) ?? { ...target, openings: [...target.openings] };
+    // On the new host's line, from the point it was written at, as `settleOnLine` puts it on the first.
+    const written = o._written ?? o.at;
+    const on = openingOnLine(written, seg);
+    const { _written: _, ...rest } = o;
+    const place = on ? { at: on, _written: written } : { at: written };
+    const stands = { ...rest, ...place, host: seg } as RDoor | RWindow | ROpening;
     copy.openings.push({
-      at: o.at,
+      at: place.at,
       width: o.width,
       kind: o.kind,
       ownerId: o.id,
       sill: o.kind === "opening" ? 0 : (o.sill ?? 0),
       head: o.head,
+      ...hostedSegment(stands, target),
     });
     copies.set(target, copy);
-    moved.set(el, { ...o, host: seg });
+    moved.set(el, stands);
   }
   const after = (e: ResolvedElement): ResolvedElement =>
     moved.get(e) ?? (e.kind === "wall" ? (copies.get(e as RWall) ?? e) : e);
@@ -487,6 +540,34 @@ export function hostWallOf(seg: WallSegment, walls: readonly RWall[]): RWall | u
   return (named.length > 1 ? named : walls).find(sameSegment);
 }
 
+/**
+ * Put each hosted door, window and opening ON its host's line, before anything reads where it stands
+ * (card RM9.520): the grid snap leaves a point placed along a slanted or curved wall beside the line,
+ * and `at (x,y)` can be written there. The hole was already cut on the line (card RM8.8d); the symbol,
+ * `describe()` and `lint()` now read that same point. The one written stays as `_written`.
+ *
+ * Not one that is off its wall: written at a point past {@link onWallReach}, which `W_DOOR_OFF_WALL`
+ * and its kin report. One its statement hosts (`on <wall> at …`, `between A and B`) goes to the line from
+ * any distance, as its cut does. A frozen plugin element is copied, and `copied` told.
+ */
+export function settleOnLine(
+  elements: ResolvedElement[],
+  copied: (from: ResolvedElement, to: ResolvedElement) => void,
+): void {
+  for (const [i, el] of elements.entries()) {
+    if ((el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") || !el.host) continue;
+    const named = el._placement !== undefined && el._placement !== "absolute";
+    const at = settledPoint(el.at, el.host, named);
+    if (!at) continue;
+    const own = thawed(el);
+    own._written = el.at;
+    own.at = at;
+    if (own === el) continue;
+    elements[i] = own;
+    copied(el, own);
+  }
+}
+
 export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): void {
   const wallOfSegment = (seg: WallSegment): RWall | undefined => hostWallOf(seg, walls);
   for (const el of elements) {
@@ -517,13 +598,13 @@ export function registerOpenings(elements: ResolvedElement[], walls: RWall[]): v
 }
 
 /**
- * The segment an opening hosted by its statement (`on <wall> at …`, `between A and B`) cuts, when its
- * point no longer says so: the grid snap can carry it off the line past {@link onWallReach}, where no
- * warning is raised because the author named the host (card RM8.8d).
+ * The segment an opening cuts, when its point no longer says so: hosted by its statement (`on <wall> at …`,
+ * `between A and B`), or put on the line from a point beside it ({@link settleOnLine}), it can stand past an
+ * end of its segment and nearer another one, or off them all (cards RM8.8d, RM9.520).
  */
 function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: number } | undefined {
   const host = el.host;
-  if (!host || !el._placement || el._placement === "absolute") return undefined;
+  if (!host || ((el._placement ?? "absolute") === "absolute" && !el._written)) return undefined;
   const d = distPointToWallSegment(el.at, host);
   if (d <= ON_LINE_MM) return undefined;
   const segs = segmentsOfWall(wall);
@@ -538,4 +619,35 @@ function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: numb
     return e < d || (e === d && i < seg);
   });
   return other ? { seg } : undefined;
+}
+
+/**
+ * Every id `grp` can look up, as it names it: its own entries' and, under their relative prefix
+ * (`west.main`), those of the instances below it (RM9.53). Built only for the language service's
+ * reference index (`openIdScope`, `src/id-spans.ts`); a compile never calls it.
+ */
+export function idDeclsOf(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  registry: Registry,
+): ReadonlyMap<string, IdDecl> {
+  const base = grp.frame?.prefix;
+  const under = base === undefined ? undefined : `${base}.`;
+  const out = new Map<string, IdDecl>();
+  for (const d of groups) {
+    const p = d.frame?.prefix;
+    let rel: string;
+    if (d === grp) rel = "";
+    else if (p !== undefined && (under === undefined || p.startsWith(under)))
+      rel = `${under === undefined ? p : p.slice(under.length)}.`;
+    else continue;
+    for (const e of d.entries) {
+      const file = e.file === undefined ? {} : { file: e.file };
+      const span = e.idAuthored === true ? idSpanOf(e.node) : undefined;
+      out.set(rel + e.id, { kind: e.node.kind, local: e.id, ...(span ? { span } : {}), ...file });
+      for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? [])
+        out.set(rel + c.id, { kind: "derived", local: c.id, span: c.span, ...file });
+    }
+  }
+  return out;
 }

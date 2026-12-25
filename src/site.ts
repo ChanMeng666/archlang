@@ -27,7 +27,7 @@
  * `windowFacingPage` probes the window's own wall.
  */
 
-import type { CompassWord, Hemisphere, SiteNode, SiteNodeWithoutStreet } from "./ast.js";
+import type { CompassWord, Hemisphere, SiteNode } from "./ast.js";
 import type { Point } from "./ast.js";
 import type { BBox, RoomBox } from "./analyze.js";
 import { pointInRoomBox } from "./analyze.js";
@@ -35,6 +35,7 @@ import { wallFaceProbes } from "./geometry.js";
 import type { RWindow } from "./ir.js";
 import { actOnLetter, D4_HALF_TURN, LETTERS_CW, toCompass as d4ToCompass } from "./algebra/d4.js";
 import { pure } from "./pure.js";
+import type { SYMBOLIC_FACINGS } from "./symbolic-facing.js";
 export { PROPERTY_LAYER, siteBoundaryNodes } from "./site-boundary.js";
 
 /** A TRUE compass facing, the spelling every machine surface uses. */
@@ -130,31 +131,7 @@ export interface SiteLotFacts {
   lot_bbox: { x: number; y: number; w: number; h: number };
 }
 
-/**
- * The equator side a `site` block gives the orientation rules, read inside the compiler only:
- * from its `street` block's `hemisphere` (defaulted to `north`), or from a `hemisphere` written
- * without a `street` (RM-D144). `undefined` for a block with neither, which has no orientation,
- * so {@link equatorSide} never meets an unset hemisphere (it reads anything but `north` as the
- * southern hemisphere).
- */
-export function siteOrientation(
-  site: SiteNode | SiteNodeWithoutStreet | undefined,
-): { equator_side: CompassLetter; hemisphere: Hemisphere } | undefined {
-  const hemisphere = site?.hemisphere;
-  if (hemisphere === undefined) return undefined;
-  return { equator_side: equatorSide(hemisphere), hemisphere };
-}
-
-/** The derived names an intent may assert INSTEAD of a bare letter, in schema order.
- *  Every one of them resolves through {@link SiteFacts}, so this list is exactly the
- *  {@link SiteFacts} keys that hold a letter. */
-export const SYMBOLIC_FACINGS = ["street", "back", "equator_side", "sunrise_side", "sunset_side"] as const;
 export type SymbolicFacing = (typeof SYMBOLIC_FACINGS)[number];
-
-/** Resolve a symbolic facing to the letter this plan's site gives it. */
-export function resolveSymbolicFacing(name: SymbolicFacing, facts: SiteFacts): CompassLetter {
-  return facts[name];
-}
 
 // ---------------------------------------------------------------------------
 // page → compass. ONE implementation, shared by describe() and the lint rules.
@@ -223,8 +200,9 @@ export function windowFacingPage(
       const ox = s * n.x;
       const oy = s * n.y;
       // A stated tie (|oy| == |ox|, i.e. a 45° wall) reads as N/S, matching the
-      // horizontal-first convention the host-room and fallback rules already use.
-      return Math.abs(oy) >= Math.abs(ox) ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
+      // horizontal-first convention the host-room and fallback rules already use. To a millionth:
+      // the window's point on a curve is worked out, so its rounding differs from place to place.
+      return Math.abs(oy) >= Math.abs(ox) - 1e-6 ? (oy < 0 ? "N" : "S") : ox < 0 ? "W" : "E";
     }
   }
   const horizontal = host

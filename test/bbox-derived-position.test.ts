@@ -106,8 +106,8 @@ describe("door `swing into <room>` asks the room's floor, not its bounding box",
 describe("`furniture … against wall <w> in <room>` probes the floor, not the bounding box", () => {
   // Both faces of the `notch` wall land inside the L's bounding box and outside its
   // floor. The bbox test made one of them read as "inside the room" and silently backed
-  // the counter onto a wall the room does not touch; the ring test reaches the existing
-  // "neither/both faces fall inside" refusal instead.
+  // the counter onto a wall the room does not touch; the ring test reaches the refusal
+  // that the centre lies outside the room on either side instead.
   const src = `plan "t" {
   wall id=shell exterior thickness 200 { ${L_SHELL} close }
   wall id=notch partition thickness 200 { (8000,0) (8000,6000) }

@@ -29,7 +29,8 @@ import { TITLE_FIELD_KEY } from "./ast.js";
 import { TITLE_FIELDS } from "./grammar/tokens.js";
 import { BOM, type Comment, lex, type Token } from "./lexer.js";
 import { parse } from "./parser.js";
-import { isNumericThemeKey, styleKeyFor, type Theme } from "./theme.js";
+import { isNumericThemeKey, type Theme } from "./theme.js";
+import { styleKeyFor } from "./theme-style-key.js";
 import { concat, type Doc, hardline, indent, join, printDoc } from "./doc.js";
 import type { Diagnostic } from "./diagnostics.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
@@ -39,8 +40,8 @@ import type { Diagnostic } from "./diagnostics.js";
 import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessLiterals } from "./expr-source.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
+import { ptStr } from "./statement-print-placed.js";
 import {
-  ptStr,
   stairHeadStr,
   stairPieceStr,
   statementText,

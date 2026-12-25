@@ -8,6 +8,8 @@
  * branch is based on) with that tree extracted by `git archive` and this suite's own digest body
  * (`test/helpers/byte-identity-digest.ts`) run against it: all 57 digests identical with the branch. The 58th,
  * `measured-living-room`, and the two inline plans were measured the same way at `c53a24b53`.
+ * RM9.276 re-pinned one inline plan, `refused: under two roofs, under none`: only the sentence of its
+ * `E_ROOF_WINDOW_HOST` changed, and the old sentence put back gives the old digest.
  * A digest here moving is a finding to explain before it is a diff to re-measure.
  */
 
@@ -90,7 +92,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "f934032f9bbe548604eb56b70e9471d09c91c0647207d3514c53d72d7c00fe9c"],
+  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
@@ -120,12 +122,12 @@ ${windows}
 const WINDOWS: [string, string, string][] = [
   [
     "hosted by point and by name",
-    "a56a6975c5935d18c081f307b3b2424f95d99b0e488550e72e9258155b171dd8",
+    "b1e5d5fe5fe3ce4cc71164b1820fac15128b1123a716df1810a5c8253ae5e724", // RM9.528: what lights a room, stair arrivals and slides that fit (was a56a6975).
     "  roof_window at (2000,1200) width 780 length 1180\n  roof_window at (10000,1200) width 680 length 980 roof roof_2",
   ],
   [
     "refused: under two roofs, under none",
-    "c56333a5c5fc1e5f523c5afb7c2ac45a1ad6369a2dc583093b516f612f0cdd33",
+    "e590a93a44715fd82f1395481e4c011bcce4773cb43686e291ce3cbafa344dea",
     "  roof_window at (7000,1200) width 680 length 980\n  roof_window at (2000,9000) width 680 length 980",
   ],
 ];

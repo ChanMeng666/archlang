@@ -106,6 +106,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     dropped: ["wall retaining"],
     note: "BW15.4: the wall travels; its annotation, which the document has no field for, does not",
   },
+  {
+    form: "wall … load_bearing",
+    status: "partial",
+    dropped: ["wall load_bearing"],
+    note: "RM9.63: the wall travels; its annotation, which the document has no field for, does not",
+  },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
   {
     form: "wall … between|around (a relational wall)",
@@ -192,11 +198,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     dropped: ["fence order"],
     note: "`fences[]` (RM3.1, PS0.21), after the furniture and columns: a fence written before one comes back after",
   },
-  { form: "stair", status: "dropped", dropped: ["stair"], note: "vertical circulation is not projected" },
-  { form: "elevator", status: "dropped", dropped: ["elevator"], note: "vertical circulation is not projected" },
-  { form: "escalator", status: "dropped", dropped: ["escalator"], note: "vertical circulation is not projected" },
+  { form: "stair", status: "dropped", dropped: ["stair"], note: "listed output-only (`verticals`, RM9.12)" },
+  { form: "elevator", status: "dropped", dropped: ["elevator"], note: "listed output-only (`verticals`, RM9.12)" },
+  { form: "escalator", status: "dropped", dropped: ["escalator"], note: "listed output-only (`verticals`, RM9.12)" },
   { form: "roof", status: "dropped", dropped: ["roof"], note: "drawing-only" },
-  { form: "void", status: "dropped", dropped: ["void"], note: "not projected" },
+  { form: "void", status: "dropped", dropped: ["void"], note: "listed output-only (`voids`, RM9.12)" },
   { form: "section", status: "dropped", dropped: ["section"], note: "a drawing mark (RM6.1)" },
   { form: "route", status: "dropped", dropped: ["route"], note: "not projected, nor `show route` (RM9.79)" },
   {

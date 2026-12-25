@@ -148,8 +148,16 @@ describe("the keyboard's place when the list is drawn again", () => {
   const draw = (el: HTMLElement, src: string) => renderDiagnostics(el, diagnosticsOf(src), src, { undo: true });
   const active = (el: HTMLElement) => el.ownerDocument.activeElement as HTMLElement;
 
-  it("stays on Apply fix, Details, Undo, Copy and the issue link", () => {
-    for (const control of [".diag-apply", "summary", ".diag-undo", ".diag-copy", ".diag-report"]) {
+  it("stays on the message, Apply fix, Details, its place, Undo, Copy and the issue link", () => {
+    for (const control of [
+      ".diag-msg",
+      ".diag-apply",
+      "summary",
+      ".diag-loc",
+      ".diag-undo",
+      ".diag-copy",
+      ".diag-report",
+    ]) {
       const el = panel();
       const rows = draw(el, NO_EQUALS);
       const old = el.querySelector<HTMLElement>(control)!;

@@ -70,8 +70,15 @@ describe("the assumed slab stays over walls keeping storey height", () => {
     ]);
   });
 
-  it("the same strip over a room keeps the two 200 mm wall bands", () => {
-    expect(areas(flat(storeyHouse(strip)))).toEqual([10200 * 6200 - 2000 * 5800]);
+  it("the same strip over a room keeps the wall bands only as far as its slopes stay in the slab", () => {
+    // The slopes come up through the slab's top 150 / tan 30° = 259.8 mm in from either eave. Past that a band of
+    // slab on the wall would stand in them (card RM9.574; before, the two 200 mm bands went right across, and the
+    // slab was one piece of 10200 × 6200 - 2000 × 5800).
+    const lips = 2 * 200 * (150 / Math.tan(Math.PI / 6));
+    const [left, right, ...more] = areas(flat(storeyHouse(strip)));
+    expect(more).toEqual([]);
+    expect(left).toBeCloseTo(3100 * 6200 + lips, -2);
+    expect(right).toBeCloseTo(5100 * 6200 + lips, -2);
   });
 
   it("two holes touching at a corner leave a closed slab", () => {
@@ -83,7 +90,13 @@ describe("the assumed slab stays over walls keeping storey height", () => {
   });
 
   it("ledgers the whole omitted footprint when the default roof cut fails", () => {
-    const fault = vi.spyOn(slab, "cutUnder").mockReturnValueOnce(null);
+    // The cut of the whole outline, by its area: other cuts are made before it (card RM9.574).
+    const cut = slab.cutUnder;
+    const fault = vi
+      .spyOn(slab, "cutUnder")
+      .mockImplementation((poly, region, mode) =>
+        mode === "roof" && slab.planArea([poly]) === 10200 * 6200 * 1e6 ? null : cut(poly, region, mode),
+      );
     try {
       const { mesh } = built(storeyHouse(inset));
       expect(mesh.nodes.some((n) => n.key === "L1/roof:roof")).toBe(false);
@@ -694,6 +707,118 @@ describe("rooms beside a roof over part of a storey (card RM9.471)", () => {
         expect(found, `${at},${y}`).toBe(1);
       }
     expect(mesh.assumptions.filter((a) => /^roof-default-(cut|sliver)/.test(a.rule))).toEqual([]);
+  });
+
+  it("says where the floor beside the room has no slab, once the room is further off than a wall is thick (RM9.523)", () => {
+    const open = (rest: string) =>
+      built(beside(rest))
+        .mesh.assumptions.filter((a) => a.rule.startsWith("roof-beside-gap"))
+        .map((a) => [a.id, a.rule, a.value]);
+    // The room's edge is `d` from the wall's centre line; the wall is 200 thick, so its face is 100 nearer.
+    for (const d of [100, 200, 250, 301]) expect(open(`${OUTER}\n${store(d)}`), String(d)).toEqual([]);
+    // From wall to room all round, less the 400 mm at the west that the main roof's overhang covers.
+    for (const [d, mm2] of [
+      [302, 2_059_592],
+      [500, 3_920_000],
+    ] as const) {
+      const gap = 3800 ** 2 - (4000 - 2 * d) ** 2;
+      expect(mm2).toBe(gap - (400 * 3800 - (500 - d) * (4000 - 2 * d)));
+      expect(open(`${OUTER}\n${store(d)}`)).toEqual([["L1", "roof-beside-gap-open", { areas: 1, mm2 }]]);
+      expect(over(built(beside(`${OUTER}\n${store(d)}`)).mesh, 11_800, 3000)).toBe(false);
+    }
+    // A shaft between two rooms is open too.
+    const rooms = "room id=a at (8250,1250) size 1650x3500 room id=b at (10002,1250) size 1748x3500";
+    expect(open(`${OUTER}\n${rooms}`)).toEqual([["L1", "roof-beside-gap-open", { areas: 1, mm2: 387_600 }]]);
+  });
+
+  it("a yard drawn as outdoor, and one that meets the room only at a corner, are not counted (RM9.523)", () => {
+    const gaps = (rest: string) =>
+      built(beside(`${OUTER}\n${rest}`)).mesh.assumptions.filter((a) => a.rule === "roof-beside-gap-open").length;
+    const half = "room id=store at (8100,1100) size 1800x3800";
+    expect(gaps(half)).toBe(1);
+    expect(gaps(`${half}\noutdoor paving id=yard at (9900,1100) size 2000x3800`)).toBe(0);
+    // Paving at two corners of the annexe; the fourth is not drawn and runs `x` - 10000 along the room.
+    const corner = (x: number) => `room id=store at (8100,1100) size ${x - 8100}x1900
+      outdoor paving id=n at (8100,3000) size 1900x1900
+      outdoor paving id=e at (${x},1100) size ${11_900 - x}x1900`;
+    expect(gaps(corner(10_000))).toBe(0);
+    expect(gaps(corner(10_000.5))).toBe(0);
+    expect(gaps(corner(10_100))).toBe(1);
+  });
+
+  it.each([
+    ["the default tolerance", undefined],
+    ["a coarse tolerance", 20],
+  ])("a room drawn to a curved wall leaves no gap for its other chords, at %s (RM9.523)", (_, curveTolMm) => {
+    const gaps = (d: number) => {
+      const r = adaptPlan(
+        `plan "R" { units mm
+          level 1 "G" height 2600 {
+            wall id=main exterior thickness 200 { (0,0) (8000,0) (8000,20000) (0,20000) close }
+            room id=hall at (0,0) size 8000x20000
+            wall id=annex exterior thickness 200 {
+              (8000,1000) (9000,1000) arc (9000,17000) radius 8000 cw (8000,17000) }
+            room id=store polygon (8100,${1000 + d}) (9000,${1000 + d})
+              arc (9000,${17_000 - d}) radius ${8000 - d} cw (8100,${17_000 - d})
+            roof overhang 400 wall main ridge y pitch 10 eaves 2600
+          }
+        }`,
+        curveTolMm === undefined ? {} : { curveTolMm },
+      );
+      if (!r.ok) throw new Error(r.refusal.message);
+      return buildMesh(r.scene).assumptions.filter((a) => a.rule.startsWith("roof-beside-gap")).length;
+    };
+    expect(gaps(100)).toBe(0);
+    expect(gaps(400)).toBe(1);
+  });
+
+  it("a narrow straight shaft is recorded at every tolerance, also on the top storey and beside a curve (RM9.523)", () => {
+    const rooms = "room id=a at (8100,1100) size 1800x3800 room id=b at (10002,1100) size 1898x3800";
+    const round = `wall id=annex exterior thickness 200 {
+      (8000,1000) (12000,1000) arc (12000,5000) radius 2000 cw (8000,5000) }`;
+    const src = beside(`${OUTER}\n${rooms}`);
+    const curved = beside(`${round}\n${rooms}`);
+    const upper = (s: string) =>
+      s.replace(
+        /height 2600 \{/,
+        'height 2600 { wall id=w0 exterior thickness 200 { (0,0) (16000,0) (16000,6000) (0,6000) close } room id=r0 at (0,0) size 16000x6000 }\n level 2 "Top" height 2600 {',
+      );
+    for (const [name, plan, areas] of [
+      ["straight", src, 1],
+      ["curved", curved, 2],
+      ["straight, upstairs", upper(src), 1],
+      ["curved, upstairs", upper(curved), 2],
+    ] as const)
+      for (const curveTolMm of [2, 100]) {
+        const r = adaptPlan(plan, { curveTolMm });
+        if (!r.ok) throw new Error(r.refusal.message);
+        const rows = buildMesh(r.scene).assumptions.filter((a) => a.rule.startsWith("roof-beside-gap"));
+        expect(
+          rows.map((a) => (a.value as { areas: number }).areas),
+          `${name} at ${curveTolMm}`,
+        ).toEqual([areas]);
+      }
+  });
+
+  it("says so where it could not tell how much is open (RM9.523)", () => {
+    const own = SlabCuts.prototype.cut;
+    const { scene } = built(beside(`${OUTER}\n${store(500)}`));
+    const rowsAt = (fail: number) => {
+      let n = 0;
+      const cut = vi.spyOn(SlabCuts.prototype, "cut").mockImplementation(function (this: SlabCuts, ...a) {
+        return ++n === fail ? null : own.apply(this, a);
+      });
+      try {
+        const found = buildMesh(scene).assumptions.filter((a) => a.rule.startsWith("roof-beside-gap"));
+        return { n, found: found.map((a) => [a.id, a.rule, a.value]) };
+      } finally {
+        cut.mockRestore();
+      }
+    };
+    const { n, found } = rowsAt(0);
+    expect(found).toHaveLength(1);
+    // The last cut of the plan is the one that takes the slab off the open floor.
+    expect(rowsAt(n).found).toEqual([["L1", "roof-beside-gap-unresolved", { reason: "could not be told" }]]);
   });
 
   it("lays nothing in an open shaft between two rooms (RM9.502)", () => {

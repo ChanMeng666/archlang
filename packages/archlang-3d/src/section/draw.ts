@@ -27,14 +27,24 @@ import { chooseSheet, type Sheet } from "../drawing/sheet.js";
 import { MARGIN, type PenName, POCHE } from "../drawing/style.js";
 import { type Box, type Layer, type Mark, type Quad, type Seg, writeSvg } from "../drawing/svg.js";
 import { BESIDE_PARTIAL_ROOF, BESIDE_ROOF } from "../mesh/roof-beside.js";
-import { type CollectedMesh, collectMesh, FRAME_RULE, OUTLINED_ROOF, PARTIAL_ROOF, roofsOver } from "../mesh/build.js";
+import {
+  type CollectedMesh,
+  collectMesh,
+  FRAME_RULE,
+  OPENED_ROOF,
+  OUTLINED_ROOF,
+  PARTIAL_ROOF,
+  roofsOver,
+  WHOLE_ROOF,
+} from "../mesh/build.js";
 import { coversRoom, ROOF_BUILDUP_MM, RoofCuts } from "../mesh/roof.js";
 import { houseStack } from "../mesh/stack.js";
 import { flightsInEarth } from "../mesh/steps-place.js";
 import { hanging, openUnder, ringsOf } from "../mesh/site-ground.js";
 import { cutUnder, inRing as insideRoof, planArea } from "../mesh/slab.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
 import { CHEEK, type Solid } from "../mesh/solids.js";
-import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES, GROUND_Z_TERRAIN_RULE } from "../scene3d/ground.js";
+import { GROUND_Z_DEFAULT_RULE, GROUND_Z_RULES } from "../scene3d/ground.js";
 import type { Assumption, Level, Polygon, Pt, Roof, Scene3D, Um } from "../scene3d/types.js";
 import type { Storey } from "../scene3d/build.js";
 import { drawRoofPlan } from "../roofplan/draw.js";
@@ -45,6 +55,7 @@ import { FAULT_ZH } from "./foot.js";
 import type { LineKind, SameArc, ViewLine } from "./lines.js";
 import { cutLining, type Lined } from "./lining.js";
 import { sectionView, standsOn, windowsIn, withDetails, withRoofs } from "./view.js";
+import { maxOf, pushAll } from "../many.js";
 
 export type SheetSide = "top" | "right" | "bottom" | "left";
 export type CompassSide = "north" | "east" | "south" | "west";
@@ -342,6 +353,8 @@ function unroofed(
   solids: readonly Solid[],
 ): Array<{ level: Level; rooms: string[] }> {
   const assumed = rows.find((a) => a.rule === "roof-default-footprint");
+  // One for all the rooms of the building: past it a room is said as before.
+  const cuts = new SlabCuts();
   return levels.flatMap((level, i) => {
     const roofs = roofsOver(level, levels);
     if (assumed && i === levels.length - 1) {
@@ -367,11 +380,15 @@ function unroofed(
       );
       const cuts = new RoofCuts();
       for (const w of level.walls)
-        if (through.has(w.id)) cover.push(...w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)));
+        if (through.has(w.id))
+          pushAll(
+            cover,
+            w.footprint.map((p) => (opened.has(w.id) ? { outer: p.outer } : p)),
+          );
         // One on a house wall has no such row, and its own brick does not go round what is inside it.
         else if (opened.has(w.id)) {
           const stack = houseStack(w, level, cuts);
-          cover.push(...(stack ? [stack.plan] : w.footprint));
+          pushAll(cover, stack ? [stack.plan] : w.footprint);
         }
       const rooms = level.floors
         .filter((f) => {
@@ -396,12 +413,21 @@ function unroofed(
       .slice(i + 1)
       .flatMap((l) => [...ringsOf(l), ...l.outdoor.map((o) => outdoorReach(o).outer), ...l.roofs.map((r) => r.ring)]);
     const open = openUnder([...roofs.map((r) => r.ring), ...above]);
+    // A room goes to the middle of its walls and a terrace over it to their faces: what lies between is the wall's own
+    // top (card RM9.558).
+    const terraced = !!levels[i + 1]?.outdoor.length;
+    const tops = level.walls.flatMap((w) => (w.height >= level.storeyHeight ? w.footprint : []));
+    const closed = (polygon: Polygon, local: typeof roofs): boolean => {
+      const cover = [...local.map((r) => r.ring), ...above].map((outer): Polygon => ({ outer: [...outer] }));
+      const split = terraced && tops.length > 0 && cuts.cut(polygon, [...cover, ...tops], "roof");
+      return !!split && planArea(split.clear) <= OPEN_MIN_UM2;
+    };
     const rooms = level.floors
       .filter(({ polygon }) => {
         const local = roofs.filter((r) => coversRoom(r, polygon));
-        return local.length === roofs.length
-          ? open(polygon)
-          : openUnder([...local.map((r) => r.ring), ...above])(polygon);
+        const bare =
+          local.length === roofs.length ? open(polygon) : openUnder([...local.map((r) => r.ring), ...above])(polygon);
+        return bare && !closed(polygon, local);
       })
       .map((f) => f.id);
     return rooms.length > 0 ? [{ level, rooms }] : [];
@@ -412,16 +438,16 @@ function unroofed(
  * Whether the opening a row of {@link OPENING_RULES} names loses anything: it is gone, or its head is under its
  * wall's height. One that goes to the top of its wall (a passage that writes no head) ends where the wall does.
  */
-function loses(a: Assumption, storeys: Scene3D["levels"]): boolean {
+function loses(a: Assumption, storeys: Scene3D["levels"], down: CollectedMesh["down"]): boolean {
   const whole = (a.value as { omitted?: unknown } | null)?.omitted;
   if (a.rule.startsWith("opening-omitted") || whole === "all of it") return true;
   const level = storeys.find((l) => a.field.endsWith(`(L${l.level})`));
   const opening = level?.openings.find((o) => o.id === a.id);
   // The view clips every part of a doorway, including the casing above the head.
-  // Its range is on the scene's z, while the head is measured up from this floor.
+  // Its range is on the scene's z, while the head is measured up from this floor, or from the ground it went to.
   if (a.rule === "section-omits-opening-under-slope" && level && opening) {
     const { from } = a.value as { from: number };
-    if (um(from) >= level.elevation + opening.head) return false;
+    if (um(from) >= level.elevation + opening.head + (down?.get(`${opening.id}(L${level.level})`) ?? 0)) return false;
   }
   // A landing door can extend beyond its own wall. Compare its written
   // head with the top allowed across storeys when the next slab lowers it.
@@ -492,7 +518,8 @@ function cutUnderRoofs(
     const here = out.get(l.level) ?? { floor: false, floorGone: false, walls: new Set() };
     out.set(l.level, here);
     const floor = atFloor.has(name(l.kind, l.id, `top_mm(L${l.level})`));
-    const gone = l.from === elevation.get(l.level);
+    // From its floor, or from the ground under that.
+    const gone = l.from !== undefined && l.from <= (elevation.get(l.level) ?? -Infinity);
     here.floor ||= floor;
     here.floorGone ||= floor && gone;
     if (gone && l.kind === "wall") here.walls.add(l.id);
@@ -546,6 +573,7 @@ function notesOf(
   storeys: Scene3D["levels"],
   rows: readonly Assumption[],
   looks: number,
+  terrain: boolean,
 ): Words[] | number {
   const of = (rule: string): Assumption[] => rows.filter((a) => a.rule === rule);
   const out: Words[] = [];
@@ -633,10 +661,10 @@ function notesOf(
   const untrimmed = new Set<string>();
   const missingWalls = new Map<string, boolean>();
   for (const a of rows) {
-    if (OPENING_RULES.has(a.rule) && loses(a, storeys))
+    if (OPENING_RULES.has(a.rule) && loses(a, storeys, c.down))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
     if (!gone.size || !a.id) continue;
-    if (a.rule === "opening-trim-omitted") untrimmed.add(a.id);
+    if (a.rule === "opening-end-bare") untrimmed.add(a.id);
     if (a.rule === "section-omits-top-under-slope" && a.kind === "wall")
       missingWalls.set(`${a.field} ${a.id}`, (a.value as { omitted: string }).omitted === "all of it");
   }
@@ -647,7 +675,7 @@ function notesOf(
     const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
     const here = cut.get(level);
     const atFloor = here ? roofsOver(lv, storeys).filter((r) => ids.has(r.id)) : [];
-    // A passage named after two rooms has no trim node to lose. It ends at the wall top
+    // An opening with none of its wall left at an end has no trim node to lose there. It ends at the wall top
     // unless the view omits its host all the way down to the floor, there or everywhere.
     if (untrimmed.size && missingWalls.size) {
       looks += lv.openings.length;
@@ -657,19 +685,20 @@ function notesOf(
         if (all === undefined) continue;
         // A full-width opening leaves only a lintel, so the wall loss begins above the floor.
         // On a mixed storey check the opening's own position, not the roof over another wing.
-        // A host that stands on under another roof is asked there too, once a piece of it is gone from the floor up.
+        // Its middle and its ends: it can run from under a roof that stops at the floor to one that does not.
         let lost = all && (!some || here?.walls.has(o.host));
-        if (!lost && (all || here?.walls.has(o.host))) {
+        for (const p of lost ? [] : [o.centre, ...o.jambs]) {
           looks += atFloor.length;
           if (looks > MAX_VIEW_LOOKS) return looks;
           for (const roof of atFloor) {
             looks += roof.ring.length;
             if (looks > MAX_VIEW_LOOKS) return looks;
-            if (insideRoof(o.centre, roof.ring)) {
+            if (insideRoof(p, roof.ring)) {
               lost = true;
               break;
             }
           }
+          if (lost) break;
         }
         if (lost) lostOpenings.add(`(L${level}) ${o.id}`);
       }
@@ -744,17 +773,26 @@ function notesOf(
       zh: "楼梯按假定的梯板厚画成实体；未画扶手、栏杆。",
       en: "Stairs are drawn solid on an assumed waist; handrails and balusters are not drawn.",
     });
+  const plinths = (of("section-stair-plinth-assumed")[0]?.value as number | undefined) ?? 0;
+  if (plinths > 0)
+    out.push({
+      zh: `楼梯脚高出室外地面，其下画有假定的基座，平面图没有写（${plinths} 部）。`,
+      en: `A stair whose foot is above the ground outside stands on an assumed plinth the plan does not write (stairs: ${plinths}).`,
+    });
   if (of("v0-omits-vertical-transport").length > 0)
     out.push({ zh: "未画电梯、自动扶梯。", en: "Not drawn: lifts and escalators." });
   if (of("section-omits-demolished").length > 0) out.push({ ...DEMOLISHED_WALLS });
   const demolished = hasDemolishedRoof(rows);
   if (demolished) out.push({ ...DEMOLISHED_ROOFS });
   if (hasDemolishedRoofWindow(rows)) out.push({ ...DEMOLISHED_ROOF_WINDOWS });
-  if (of(GROUND_Z_TERRAIN_RULE).length > 0)
+  // Whether or not the plan writes a `ground` too (card RM9.557): no sheet draws the triangles.
+  if (terrain) {
+    const at = levelFigure(ground - zero);
     out.push({
-      zh: "未画地形；室外地面按 ±0.000 画平。",
-      en: "Not drawn: the terrain. The ground is drawn level at ±0.000.",
+      zh: `未画地形；室外地面按 ${at} 画平。`,
+      en: `Not drawn: the terrain. The ground is drawn level at ${at}.`,
     });
+  }
   if (of(GROUND_Z_DEFAULT_RULE).length > 0)
     out.push({
       zh: "平面图没有写室外地面标高，按 ±0.000 画。",
@@ -767,7 +805,7 @@ function notesOf(
       en: `Not drawn: treads of outside steps at or below the ground line (flights: ${flights}).`,
     });
   const gaps = of("roof-flat-gap").map((a) => (a.value as { gap: number }).gap);
-  const most = Math.max(0, ...gaps);
+  const most = Math.max(0, maxOf(gaps));
   if (most > 0)
     out.push({
       zh: `写了高度的平屋面高出其下的墙或柱，最多空 ${Math.round(most)} mm（${gaps.length} 处）。`,
@@ -845,7 +883,10 @@ function curvedSeam(
     const rows = mesh.mesh.assumptions;
     if (!pay(rows.length)) return false;
     return rows.some(
-      (a) => a.rule === "roof-default-footprint" && a.id === `L${top?.level}` && a.value === "wall footprint",
+      (a) =>
+        a.rule === "roof-default-footprint" &&
+        a.id === `L${top?.level}` &&
+        (a.value === WHOLE_ROOF || a.value === OPENED_ROOF),
     );
   };
   return (raw, f, g) => {
@@ -967,6 +1008,8 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     );
   if (looks > MAX_VIEW_LOOKS) return tooLarge(looks);
   const zero = zeroOf(scene, storeys);
+  const site = storeys[0]?.ir.site ?? storeys[0]?.ir.siteWithoutStreet;
+  const terrain = (site?.terrain?.tris.length ?? 0) > 0;
   const ground = scene.meta.groundZ ?? 0;
   const groundRows = scene.meta.assumptions.filter((a) => GROUND_Z_RULES.has(a.rule));
   // Telling a curved wall's seams from its edges takes from what the view has left. It refuses no view: past the limit,
@@ -982,13 +1025,15 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
   let drawing = sectionView(shownOf, view, sameArc);
   let rows: Assumption[] = [...groundRows, ...drawing.assumptions];
   let notes: Words[] | number =
-    looks + seams > MAX_VIEW_LOOKS ? looks + seams : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams);
+    looks + seams > MAX_VIEW_LOOKS
+      ? looks + seams
+      : notesOf(shownOf, zero, ground, scene.levels, rows, looks + seams, terrain);
   // Drawn again without the seams, the view has spent nothing on them.
   const resorted = typeof notes === "number" && seams > 0;
   if (resorted) {
     drawing = sectionView(shownOf, view);
     rows = [...groundRows, ...drawing.assumptions];
-    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks);
+    notes = notesOf(shownOf, zero, ground, scene.levels, rows, looks, terrain);
     rows.push({
       kind: "view",
       field: "curved_wall_seams",
@@ -1161,7 +1206,7 @@ export function drawView(source: string, ask: ViewAsk, opts: DrawOptions = {}): 
     const feet = built.solids.flatMap((s) => (s.kind === "slab" && s.level === l.level ? [s.z0] : []));
     return feet.length > 0 ? feet.reduce((a, b) => Math.min(a, b)) : undefined;
   };
-  for (const { level, gap } of hanging(scene.levels, slabFoot, ground)) {
+  for (const { level, gap } of hanging(scene.levels, slabFoot, ground, built.mesh)) {
     assume(`below_slab_mm(L${level.level})`, { omitted: gap / MM }, "section-omits-below-slab");
     notes.push({
       zh: `未画楼板与室外地面之间的部分（${gap / MM} mm）。`,

@@ -82,8 +82,8 @@ import { pointInRoomBox } from "../../analyze.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
-import { standingRoof } from "../../elements/roof.js";
-import { inDormer } from "../../elements/roof-dormers.js";
+import { standingRoof } from "../../elements/standing-roof.js";
+import { inDormer } from "../../elements/roof-dormer-exterior.js";
 import { chargeSteps } from "../../expr.js";
 import {
   clippedArea,
@@ -97,7 +97,8 @@ import { distPointToWallSegment, hasClosingSegment, segmentsOfWall, type WallSeg
 import { roomRing } from "../../geometry/room-ring.js";
 import type { ResolvedElement, ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RRoom } from "../../ir.js";
 import type { LintContext, LintRule, RoofsAbove } from "../context.js";
-import { drawStorey, meterStorey } from "../plan-steps.js";
+import { drawStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import type { LintSkipReason } from "../coverage.js";
 import { type Hosted, openingName } from "../element-phrases.js";
 import { inLineRunOf } from "../in-line-run.js";
@@ -1392,6 +1393,7 @@ export const openingHeadSlope: LintRule = {
   name: "opening-head-slope",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_ABOVE_LINING", "W_OPENING_ABOVE_ROOF"],
   check: (ctx: LintContext): Diagnostic[] => openingHeadMetered(ctx, 0),

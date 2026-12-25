@@ -49,7 +49,8 @@ import { bandBBox, joinWalls, spanCell } from "../src/geometry/joinery.js";
 import { hatchesUsed, hatchKey, hatchOf } from "../src/hatches.js";
 import { compile } from "../src/index.js";
 import type { SceneWall } from "../src/scene.js";
-import { classifyWallSet, joinWallSet } from "../src/wall-lowering.js";
+import { joinWallSet } from "../src/wall-join.js";
+import { classifyWallSet } from "../src/wall-classify.js";
 import type { World } from "../src/world.js";
 import { type WallSpec, angledWalls, rectilinearWalls, renderWalls } from "./helpers/arbitrary-joinery.js";
 

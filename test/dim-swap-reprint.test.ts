@@ -6,13 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 /** How many times the leaf printer re-prints a `dim` statement, counted at the module boundary. */
 const calls = { dim: 0 };
-vi.mock("../src/statement-print.js", async (importOriginal) => {
-  const real = await importOriginal<typeof import("../src/statement-print.js")>();
+vi.mock("../src/statement-print-placed.js", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../src/statement-print-placed.js")>();
   return {
     ...real,
-    statementText: (...args: Parameters<typeof real.statementText>) => {
-      if (args[0].kind === "dim") calls.dim++;
-      return real.statementText(...args);
+    dimText: (...args: Parameters<typeof real.dimText>) => {
+      calls.dim++;
+      return real.dimText(...args);
     },
   };
 });

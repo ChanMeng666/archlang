@@ -10,7 +10,7 @@
 
 import { describe, expect, it } from "vitest";
 import { resolvePlan } from "../src/analyze.js";
-import { statementExprs } from "../src/cursor.js";
+import { statementExprs } from "../src/cursor-walk.js";
 import { exprSpan } from "../src/expr.js";
 import {
   compile,
@@ -36,19 +36,19 @@ import { resolveRuleset } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { NO_WALLS } from "../src/wall-band.js";
 import type { SceneNode } from "../src/scene.js";
 import {
   boardedFlight,
   entryEdges,
   flightsOf,
   piecesOf,
-  roomOfVertical,
   runAxis,
   tailEdge,
-  verticalObstacles,
   verticalRect,
   verticalsOf,
 } from "../src/vertical.js";
+import { roomOfVertical, verticalObstacles } from "../src/vertical-links.js";
 import {
   BLOCK_STAIRS,
   type BlockStair,
@@ -525,7 +525,7 @@ describe("no surface falls over on the form", () => {
     expect(facts.verticals?.length).toBe(1);
     expect(lintWithCoverage(src).diagnostics.length).toBeGreaterThanOrEqual(0);
     expect(taste(src).score).toBeDefined();
-    // Plan JSON has no stair, and says the statement is dropped.
+    // Plan JSON lists the stair to be read and cannot write it back, so the statement is dropped.
     expect(planToJson(src).dropped).toContainEqual({ clause: "stair", count: 1, ids: ["s"] });
     // `finish` keeps its furniture off every piece, through the same zones lint reads.
     const done = finish(src).source;
@@ -737,8 +737,11 @@ describe("every reader of the footprint reads the pieces, not the box", () => {
     const s = stairOf(src);
     const box = { x: s.at.x + s.size.w / 2, y: s.at.y + s.size.h / 2 };
     expect(box.x).toBeLessThan(3000 + 500);
-    expect(roomOfVertical(s, rooms)).toBe("b");
-    expect(roomOfVertical({ ...s, dir: "down", _tail: "left" }, rooms)).toBe("a");
+    expect(roomOfVertical(s, rooms, NO_WALLS)).toBe("b");
+    // Coming down, it is boarded at the head of the last flight, in the first room. Resolved from
+    // `dir down` as written (RM9.567): the room is read beyond the boarded flight's own tail, which a
+    // `dir` swapped on the resolved `dir up` stair would leave at the landing.
+    expect(roomOfVertical(stairOf(src.replace("dir up", "dir down")), rooms, NO_WALLS)).toBe("a");
   });
 
   it("furniture in the notch is on nothing, on a piece it is on the stair", () => {

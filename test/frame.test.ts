@@ -7,7 +7,6 @@ import {
   IDENTITY,
   composeFrame,
   det,
-  inverse,
   isIdentity,
   makeFrame,
   nsId,
@@ -17,6 +16,7 @@ import {
   transformRect,
   type Frame,
 } from "../src/frame.js";
+import { inverse } from "../src/frame-inverse.js";
 import { compile } from "../src/index.js";
 import { arcFromChord, arcPointAt } from "../src/geometry/arc.js";
 import type { Arc } from "../src/geometry/arc.js";

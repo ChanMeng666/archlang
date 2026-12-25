@@ -19,8 +19,8 @@ import { parse } from "./parser.js";
 import { drawnView, lineWeightOutOfRange, resolveAll } from "./ir.js";
 import type { PlanResolution, ResolvedPlan } from "./ir.js";
 import { drawScene, planTheme } from "./scene-build.js";
-import { levelCaptions } from "./describe/caption.js";
-import { buildingArrivals } from "./analyze/building-arrivals.js";
+import { levelCaptions, type Spoken } from "./describe/caption.js";
+import type { CirculationWalks } from "./overlays/circulation.js";
 import { DEFAULT_TOL } from "./analyze/rooms.js";
 import { type CompileWork, newCompileWork } from "./compile-work.js";
 import { offerScene } from "./scene-memo.js";
@@ -163,7 +163,8 @@ export type StoreyLayer = (
 /**
  * One compile, uncached, without the error card; `work`, when given, counts the drawing's work
  * (see {@link compileWork}); `layer`, when given, draws over every storey ({@link StoreyLayer}); `iso`, when
- * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447). `opts.onError` is not read here: a plan with an error has
+ * given, draws `opts.view`'s axonometric, and without it `opts.view` is ignored (RM9.447); `walks`, when given,
+ * draws the `circulation` overlay, and without it that overlay is not drawn; `spoken`, when given, is the words an accessible drawing is read aloud in, and without it the `<desc>` keeps `describe()`'s ids and no `dims auto` figure is named (card RM7.1, `src/describe/spoken.ts`). `opts.onError` is not read here: a plan with an error has
  * `svg === ""`, as it has when `onError` is unset. `compileUncached` (`compile-uncached.ts`) is
  * this result with `onError: "svg"`'s card drawn into `svg` (card 3.19: in a module of its own, so
  * a bundle which never asks for the card, the playground's compiler chunk, `src/compile-path.ts`,
@@ -175,6 +176,8 @@ export function compileUncachedWithoutErrorCard(
   work?: CompileWork,
   layer?: StoreyLayer,
   iso?: typeof toIso,
+  walks?: CirculationWalks,
+  spoken?: Spoken,
 ): CompileResult {
   // Per-call registry (built-ins + plugins) and runtime — fresh each compile, no
   // global mutation. Absent plugins/backend collapse to the built-in behavior.
@@ -261,24 +264,29 @@ export function compileUncachedWithoutErrorCard(
     } else if (resolved.levels.length > 0) {
       // The circulation overlay walks a storey a shaft reaches from the runs that arrive on it, as
       // `describe()` does (M.4): a building fact, read only when that overlay is asked for.
-      const arrivals = opts.overlays?.includes("circulation") ? buildingArrivals(resolved.levels, DEFAULT_TOL) : null;
+      const arrivals = opts.overlays?.includes("circulation")
+        ? walks?.arrivals(resolved.levels, DEFAULT_TOL)
+        : undefined;
       // An accessible page's `<desc>` states the building's figures (RM9.2), so it reads every
       // storey: one storey summary each, as each page's own caption ran. Such a Scene is not a
       // function of its storey alone, so it is never offered to the Scene memo.
       const captions =
         opts.accessible && resolved.ir.accDescr === undefined && resolved.levels.length > 1
-          ? levelCaptions(resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })))
+          ? levelCaptions(
+              resolved.levels.map((l) => ({ level: l.level, name: l.name, ir: l.ir })),
+              spoken,
+            )
           : undefined;
       pages = resolved.levels.map((l, i) => {
         drawStorey(l.level);
-        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level) ?? [], captions?.[i]);
+        const s = drawScene(l.ir, opts, runtime, work, arrivals?.get(l.level), captions?.[i], walks, spoken);
         if (!captions) offerScene(l.ir, opts, runtime, s);
         return { level: l.level, ...(l.name !== undefined ? { name: l.name } : {}), svg: renderPage(i, s), scene: s };
       });
       scene = pages[0]!.scene;
       svg = pages[0]!.svg;
     } else {
-      scene = drawScene(resolved.ir, opts, runtime, work);
+      scene = drawScene(resolved.ir, opts, runtime, work, undefined, undefined, walks, spoken);
       // `lint()` reads this storey's annotated Scene; it keeps a copy when it has asked for one.
       offerScene(resolved.ir, opts, runtime, scene);
       svg = renderPage(0, scene);
@@ -299,14 +307,14 @@ export function compileUncachedWithoutErrorCard(
     const cap = [MAX_JOINERY_WORK, MAX_TAG_TESTS, MAX_JOINERY_SPLIT_WORK][count];
     const total = [MAX_JOINERY_WORK_TOTAL, MAX_TAG_TESTS_TOTAL, MAX_JOINERY_SPLIT_WORK_TOTAL][count];
     const fix = [
-      "draw fewer walls over one another, or draw a long curved wall as an `arc` or with fewer points",
+      "draw fewer walls over one another or fewer openings tens of metres wide, or draw a long curved wall as an `arc` or with fewer points",
       "or draw fewer tagged openings over one another",
       "or draw fewer walls over or across one another",
     ][count];
     all.push({
       severity: "error",
       message: whole
-        ? `${what} takes the plan past ${total} ${unit}, the most one plan may take (the storeys before it took ${prior}); draw fewer storeys, or split this one or draw fewer ${tags ? "tagged openings" : "walls"} over one another in it`
+        ? `${what} takes the plan past ${total} ${unit}, the most one plan may take (the storeys before it took ${prior}); draw fewer storeys, or split this one or draw fewer ${tags ? "tagged openings" : "walls"} over one another${count === 0 ? " or fewer openings tens of metres wide" : ""} in it`
         : `${what} takes more than ${cap} ${unit}, the most one storey may take; split the storey, ${fix}`,
       code: "E_DRAWING_LIMIT",
       ...(plan?.headerSpan ? { span: plan.headerSpan } : {}),

@@ -12,7 +12,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
-import { fmtPermyriad } from "../src/num-format.js";
+import { fmtPermyriad } from "../src/num-format-exact.js";
 import { fmtRatio, meanPermyriad, ramp, roundHalfUp } from "../src/taste/arith.js";
 import { TASTE_CRITERIA } from "../src/taste/criteria.js";
 import {
@@ -303,6 +303,58 @@ describe("each criterion's acceptance line (design §3)", () => {
     expect(crit(good, "R14").score).toBe(1);
   });
 
+  /**
+   * A garden storey with a front door into the hall, a living room and a study behind it, and at the end a
+   * room `end` only the stair from the floor above reaches, or a door too with `joined` (the shape of
+   * `test/access-policy.test.ts`'s cellar).
+   */
+  const onlyByStair = (end: string, joined = ""): string => `plan "P" {
+  units mm
+  level -1 "Garden" height 2800 {
+    wall id=shell exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+    wall id=a partition thickness 100 { (3000,0) (3000,5000) }
+    wall id=b partition thickness 100 { (6000,0) (6000,5000) }
+    wall id=c partition thickness 100 { (9000,0) (9000,5000) }
+    room id=study at (0,0) size 3000x5000 uses office
+    room id=hall at (3000,0) size 3000x5000 uses hall
+    room id=liv at (6000,0) size 3000x5000 uses living
+    room id=end at (9000,0) size 3000x5000 uses ${end}
+    door id=front on hall.bottom at center width 1000
+    door id=d1 on a at 1500 width 900
+    door id=d2 on b at 1500 width 900
+    ${joined}
+    stair id=s at (10000,300) size 1000x3000 dir up
+  }
+  level 0 "Street" height 2800 {
+    wall id=shell0 exterior thickness 200 { (0,0) (12000,0) (12000,5000) (0,5000) close }
+    room id=shop at (0,0) size 12000x5000 uses office
+    door id=street on shop.bottom at 1000 from start width 900
+    void at (10000,300) size 1000x3000
+    stair id=s at (10000,300) size 1000x3000 dir down
+  }
+}`;
+  const endOf = (src: string) => describePlan(src).levels![0]!.access.rooms.find((r) => r.id === "end");
+
+  it("R3: a bedroom only a stair reaches is not nearer the entrance than the living room", () => {
+    const src = onlyByStair("bedroom");
+    // Counted from the stair it is at 1, and the living room, from the front door, at 2.
+    expect(endOf(src)).toMatchObject({ reachable: true, depthFromEntrance: 1, bottleneckClearWidth: null });
+    expect(crit(taste(src), "R3").reason).toBe("too-few-items");
+    // With a door of its own it is walked to, at 3, and compared.
+    const joined = onlyByStair("bedroom", "door id=d3 on c at 4500 width 900");
+    expect(endOf(joined)!.depthFromEntrance).toBe(3);
+    expect(crit(taste(joined), "R3").measured).toEqual({ num: 1, den: 1 });
+  });
+
+  it("R14: a store only a stair reaches is not of the rooms ranked, let alone the heart of them", () => {
+    const src = onlyByStair("storage");
+    expect(endOf(src)).toMatchObject({ reachable: true, depthFromEntrance: 1 });
+    // The hall, then the study and the living room level with each other.
+    expect(crit(taste(src), "R14").measured).toEqual({ num: 2, den: 3 });
+    const joined = onlyByStair("storage", "door id=d3 on c at 4500 width 900");
+    expect(crit(taste(joined), "R14").measured!.den).toBe(4);
+  });
+
   // ---- PS5.1b: the eight remaining criteria (design §3 acceptance lines) ----
 
   const corpus = (name: string): TasteReport => taste(read(`test/taste-corpus/${name}.arch`));
@@ -388,6 +440,47 @@ describe("each criterion's acceptance line (design §3)", () => {
     const south = one.replace("  grid 100\n", "  grid 100\n  site { street south hemisphere south }\n");
     expect(crit(taste(south), "R12").score).toBe(0.5);
     expect(crit(taste(read("examples/clinic.arch")), "R12").reason).toBe("non-dwelling");
+  });
+
+  it("R14, R15: a back garden shut off from the street joins no two rooms (RM1.3e)", () => {
+    // Three houses, each with a bedroom behind its living room and a door onto a garden of its own.
+    const row = (fenced: boolean) => {
+      const house = (i: number) => {
+        const [x, X] = [i * 6000, i * 6000 + 5000];
+        return `wall id=s${i} exterior thickness 200 { (${x},0) (${X},0) (${X},8000) (${x},8000) close }
+  wall id=p${i} partition thickness 100 { (${x},4000) (${X},4000) }
+  room id=liv${i} at (${x},0) size 5000x4000 uses living
+  room id=bed${i} at (${x},4000) size 5000x4000 uses bedroom
+  door id=f${i} on s${i} at 2500 width 1000
+  door id=m${i} on p${i} at 2500 width 900
+  door id=g${i} on s${i} at 15500 width 900
+  outdoor id=y${i} lawn at (${x},8100) size 5000x3900
+  ${fenced ? `fence { (${x},8000) (${x},12000) (${X},12000) (${X},8000) }` : ""}`;
+      };
+      return `plan "Row" {\n  units mm\n  outdoor paving at (0,-2000) size 17000x1900\n  ${[0, 1, 2].map(house).join("\n  ")}\n}`;
+    };
+    for (const fenced of [false, true]) expect(crit(taste(row(fenced)), "R15").reason).toBe("too-few-items");
+    // A studio walked to only across the closed garden is not of the building R14 ranks: three rooms, not four.
+    const studio = `plan "S" {
+  units mm
+  wall id=shell exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  wall id=a partition thickness 100 { (3000,0) (3000,4000) }
+  wall id=b partition thickness 100 { (6000,0) (6000,4000) }
+  room id=hall at (0,0) size 3000x4000 uses hall
+  room id=living at (3000,0) size 3000x4000 uses living
+  room id=bed at (6000,0) size 3000x4000 uses bedroom
+  door id=front on shell at 1500 width 1000
+  door id=d1 on a at 2000 width 900
+  door id=d2 on b at 2000 width 900
+  door id=back on shell at 17500 width 900
+  outdoor paving at (0,-2000) size 9000x1900
+  outdoor id=yard lawn at (0,4100) size 9000x7900
+  fence { (0,4000) (0,12000) (9000,12000) (9000,4000) }
+  wall id=st exterior thickness 200 { (1000,7000) (4000,7000) (4000,10000) (1000,10000) close }
+  room id=studio at (1000,7000) size 3000x3000 uses office
+  door id=ds on st at 1500 width 900
+}`;
+    expect(crit(taste(studio), "R14").measured).toEqual({ num: 1, den: 3 });
   });
 
   it("R15: bedroom-via-bedroom scores 0 on both twins; two bedrooms off one hall score 1; terrace-row pairs no two houses", () => {

@@ -11,7 +11,9 @@ file: fix what it lists.
 ## Steps, in dependency order
 
 1. **The rule** in `src/lint/rules/<module>.ts`: a `LintRule` with `name`, `family`, `layer`,
-   `codes`, `stage` (one stage, or one per code) and `check(ctx)`. Returns `Diagnostic`s with a byte
+   `category` (one, or one per code: `LINT_CATEGORIES` in `src/lint/context.ts`; `correctness` only
+   where the plan contradicts what it states itself, with no threshold), `codes`, `stage` (one
+   stage, or one per code) and `check(ctx)`. Returns `Diagnostic`s with a byte
    `span`, never throws. Guarded by `test/lint-layers.test.ts` (layer and codes) and the stage
    shape test in `test/stages.test.ts`.
 2. **The family**, only if new: `LintFamily` and `FAMILY_NOUN` in `src/lint/coverage.ts`. Red
@@ -30,6 +32,9 @@ file: fix what it lists.
 7. **Give each code its stage row** in `DECIDED` in `test/tables/stage-decisions.ts`, and bump the
    per-stage counts in `test/stages.test.ts`. Red without it: `test/lint-rule-order.test.ts`
    (stage rows), `test/stages.test.ts` (decided table and counts).
+7a. **Pin each code's category** in `CATEGORY` in `test/lint-categories.test.ts` (and in its
+   `correctness` list, for one filed there), with the reason in the PR body. Red without it: `tsc`
+   (no `category`), `test/lint-categories.test.ts` (the pinned table).
 8. **Tests for the rule itself**: a `test/lint-<name>.test.ts` with a firing case and a clean case.
    A defect-corpus case marked `done` for a new code needs its row in `test/check-set/check-set.json`
    (the public check set); `test/check-set.test.ts` names the row, or says why the code is left out.

@@ -36,6 +36,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
@@ -47,11 +48,19 @@ import {
   ownStatement,
   type PosEdit,
 } from "./fix-producers.js";
-import { chargeSteps } from "./expr.js";
+import { chargeSteps, tryChargeAdvice } from "./expr.js";
 import type { Expr } from "./expr.js";
-import { distPointToWallSegment, segmentsOfWall, type WallSegment } from "./geometry.js";
+import {
+  distPointToWallSegment,
+  segmentLength,
+  segmentPointAlong,
+  segmentsOfWall,
+  type WallSegment,
+} from "./geometry.js";
+import { alongHost, clearAt, keepOuts, nearestClear, OUTSIDE_UNREAD, panelOf, type Standing } from "./host-spot.js";
+import type { ResolveCtx } from "./registry.js";
 import type { OpeningRelation, RWall, WindowCorner } from "./ir.js";
-import { fmt3 as numStr } from "./num-format.js";
+import { fmt3 as numStr, fmtSource, plainDigits } from "./num-format.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -78,7 +87,7 @@ import {
   type SideWord,
   type TileRoom,
 } from "./room-tiling.js";
-import { attachPosStr } from "./statement-print.js";
+import { attachPosStr } from "./statement-print-placed.js";
 import { openBoundaryPhraseOf, wallPhraseOf } from "./wall-phrase.js";
 import { maxOf, minOf } from "./many.js";
 
@@ -117,6 +126,10 @@ export interface RelationCtx {
   datums?: DatumAccess;
   /** {@link import("./registry.js").ResolveCtx.imperial}; absent: no imperial literal. */
   imperial?: number;
+  /** {@link import("./registry.js").ResolveCtx.diagWithOpenings}; absent: no opening is known. */
+  diagWithOpenings?: ResolveCtx["diagWithOpenings"];
+  /** The opening's door kind and slide, as written; absent: hinged, or no door. */
+  leaf?: Pick<Standing, "doorKind" | "slide">;
 }
 
 type Cause = NonNullable<Diagnostic["cause"]>;
@@ -163,6 +176,56 @@ export function relationOf(src: { between: OpeningBetween } | { edge: OpeningAtt
     ...("edge" in src ? { edge: src.edge.wall } : {}),
     ...(at !== undefined ? { at } : {}),
   };
+}
+
+/** Per offset expression, whether its printed text stands alone (see {@link standsAlone}). */
+const ALONE = new WeakMap<Expr, boolean>();
+
+/**
+ * Does the printed text of an offset give the same number in a document that carries the rooms but
+ * no `let`, loop or component parameter (Plan JSON, RM9.563)? A room datum (`a.right`) does, as does
+ * arithmetic on literals the 3-decimal printer keeps whole. A call does not: a plan may define the
+ * function. Memoised by node, so a loop of openings walks each expression once, not once a pass.
+ */
+function standsAlone(e: Expr): boolean {
+  const known = ALONE.get(e);
+  if (known !== undefined) return known;
+  const read = (): boolean => {
+    switch (e.t) {
+      case "num":
+        return Number(fmtSource(e.value)) === e.value;
+      case "bool":
+        return true;
+      case "ref":
+        return splitDatum(e.name) !== undefined;
+      case "str":
+        return e.parts.every((p) => typeof p === "string" || standsAlone(p));
+      case "arr":
+        return e.items.every(standsAlone);
+      case "unary":
+        return standsAlone(e.e);
+      case "bin":
+        return standsAlone(e.l) && standsAlone(e.r);
+      case "range":
+        return standsAlone(e.lo) && standsAlone(e.hi);
+      case "index":
+        return standsAlone(e.base) && standsAlone(e.idx);
+      case "if":
+        return standsAlone(e.cond) && standsAlone(e.then) && standsAlone(e.else);
+      case "call":
+      case "fnlit":
+        return false;
+    }
+  };
+  const alone = read();
+  ALONE.set(e, alone);
+  return alone;
+}
+
+/** `relation` with the offset's value beside its text, when the text does not stand alone. */
+function withValue(relation: OpeningRelation, pos: AttachPos, v: number | undefined): OpeningRelation {
+  if (pos.kind !== "from" || v === undefined || standsAlone(pos.value)) return relation;
+  return { ...relation, _atValue: `${plainDigits(v)} from ${"word" in pos.from ? pos.from.word : pos.from.datum}` };
 }
 
 /** The relation as one phrase: `between a and b at 800 from end`, `on r.top`. */
@@ -444,6 +507,7 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  * refused adds none: the plan already says why, as it does in `walls from rooms`.
  */
 function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
+  noteIdUse("room", room.id, room.span);
   const ring = ctx.datums?.table.rings.get(room.id);
   if (ring === null) return undefined;
   if (ring !== undefined) return { ring };
@@ -515,12 +579,6 @@ const tileOf = (id: string, r: PairRoom): TileRoom =>
 /** A room of a pair as {@link runPicks} reads it: a rectangle's edges, or a polygon's sides. */
 const edgesOf = (id: string, r: PairRoom): TileRoom =>
   "ring" in r ? { id, shape: "polygon", ring: r.ring } : { id, rect: rectOf(r) };
-
-/** Does `p` lie on the run? Exactly: an opening's centre was put on its run's line. */
-export const standsOn = (p: Point, r: Run): boolean => {
-  const [c, t] = r.vertical ? [p.x, p.y] : [p.y, p.x];
-  return c === r.c && r.r0 <= t && t <= r.r1;
-};
 
 /**
  * Every run two rooms share, or `null` after a diagnostic. Two rectangles keep their line
@@ -1181,15 +1239,25 @@ function placeOnRun(
   if (host === undefined) {
     if (j.under) {
       const landing = { c, width, flushOk, kind, anchor: placed.anchor, where, runWord, run, move };
-      ctx.diag(refusalOnEdge(bodies, j.under, landing, what, span, ctx));
+      refuseOnEdge(bodies, j.under, landing, what, span, ctx);
     } else {
-      ctx.diag({
+      const walls = bodies.map((s) => wallOfSeg(ctx.walls, s));
+      const party = partyWalls(bodies, walls);
+      const carries = wallRuns(bodies, (s) => {
+        const w = walls[bodies.indexOf(s)];
+        return w && !party ? wallPhraseOf(w) : `wall "${s.wallId}"`;
+      });
+      const d: Diagnostic = {
         severity: "error",
-        message: `${what} cannot tell which wall to stand in: the ${runWord} \`${where}\` names carries ${wallRuns(bodies, phrase)}`,
+        message: `${what} cannot tell which wall to stand in: the ${runWord} \`${where}\` names carries ${carries}`,
         code: "E_OPENING_HOST_AMBIGUOUS",
         span,
-        hints: [ONE_WALL_HINT],
-      });
+      };
+      if (party)
+        reportParty(d, plainAdvice(party, run), [], ctx, (others) =>
+          partyAdvice(party, c, width, run, kind, where, ctx, others),
+        );
+      else ctx.diag({ ...d, hints: [ONE_WALL_HINT] });
     }
     return null;
   }
@@ -1271,7 +1339,7 @@ function placeOnRun(
     );
     return null;
   }
-  return { at, host, relation };
+  return { at, host, relation: withValue(relation, pos, placed.v) };
 }
 
 /**
@@ -1674,6 +1742,144 @@ const CORNER_HINT =
 const ONE_WALL_HINT =
   "Make it one wall on that line (remove the authored wall lying on the derived one, or join the pieces), or place the opening `on <wall> at …` on the wall you mean.";
 
+/** A wall name `on <wall>` reads back: a dotted identifier, never a derived `exterior~2`. */
+const WALL_NAME = /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+/** A piece of a run that stands, with the wall it is of. */
+interface PartyWall {
+  s: WallSegment;
+  w: RWall;
+}
+
+/**
+ * The walls of a run where a placed component and another, or the plan itself, each draw one on the line
+ * (two units side by side, RM9.564), or `undefined` where one of them drew every wall there. `walls` are
+ * the wall of each of `bodies`, which the refusal looks up to name them: no scan of its own.
+ */
+function partyWalls(bodies: readonly WallSegment[], walls: readonly (RWall | undefined)[]): PartyWall[] | undefined {
+  const standing = bodies.flatMap((s, i) => {
+    const w = walls[i];
+    return w && w.status !== "demolish" && !w._derived?.open ? [{ s, w }] : [];
+  });
+  return new Set(standing.map(({ w }) => w._instance)).size < 2 ? undefined : standing;
+}
+
+/** What is true of any {@link partyWalls} run, wherever the opening goes. */
+function drawnTwice(standing: readonly PartyWall[], run: Run): string {
+  const list = (xs: readonly string[]): string =>
+    xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`;
+  const names = [...new Set(standing.map(({ w }) => `"${w.id}"`))];
+  const owners = [...new Set(standing.map(({ w }) => (w._instance === undefined ? "the plan" : `"${w._instance}"`)))];
+  // Walls that only follow each other along the line share no opening.
+  const ext = standing.map(({ s }) => extent(s, run.vertical));
+  const lapped = maxOf(ext.map(([lo]) => lo)) < minOf(ext.map(([, hi]) => hi)) - JUNCTION_EPS;
+  return `${list(names)} stand on one line, drawn by ${list(owners)}${lapped ? ": where they lie on each other an opening in one is cut through them all, so none has to go" : ", so none has to go"}.`;
+}
+
+/** The advice with no position in it. */
+const plainAdvice = (standing: readonly PartyWall[], run: Run): string =>
+  `${drawnTwice(standing, run)} Place the opening \`on <wall> at …\` on the wall you mean, or \`at (x,y)\`.`;
+
+/**
+ * The advice for {@link partyWalls}: no wall is to be removed. The position quoted is the written one, or
+ * the nearest that keeps its nibs and clears the openings `others`, on the first such wall one name picks,
+ * and as a point. Read on the refusal path alone; past the advice allowance it quotes no position.
+ */
+function partyAdvice(
+  standing: readonly PartyWall[],
+  c: number,
+  width: number,
+  run: Run,
+  kind: Kind,
+  where: string,
+  ctx: RelationCtx,
+  others: readonly Standing[],
+): { hint: string; stands?: Standing } {
+  const drawn = drawnTwice(standing, run);
+  const plain = { hint: plainAdvice(standing, run) };
+  let points = 0;
+  for (const w of ctx.walls) points += w.points.length;
+  if (!tryChargeAdvice(standing.length * (7 * (ctx.walls.length + points) + others.length))) return plain;
+  const covers = ({ s }: PartyWall): boolean => {
+    const [lo, hi] = extent(s, run.vertical);
+    return lo <= c && c <= hi;
+  };
+  // One name must pick one wall: `on exterior` names every exterior wall.
+  const named = ({ w }: PartyWall): boolean =>
+    WALL_NAME.test(w.id) && ctx.walls.filter((x) => x.id === w.id || x.category === w.id).length === 1;
+  const { segs, voided } = meetingWalls(ctx);
+  const step = ctx.grid > 0 ? ctx.grid : 1;
+  // Which wall a point reads as standing in decides which way a pocket door slides: clear both ways.
+  const panel = panelOf({ ...ctx.leaf, width });
+  const reach = Math.max(panel.a, panel.b);
+  const own = standing.map(({ s }) => keepOuts(s, segs, voided, kind === "door", others, { a: reach, b: reach }));
+  let stretches = 0;
+  for (const k of own) stretches += k.length;
+  for (const p of [...standing].sort((x, y) => Number(covers(y)) - Number(covers(x)))) {
+    const { s, w } = p;
+    if (!tryChargeAdvice(8 * stretches)) return plain;
+    const len = segmentLength(s);
+    // What each of the other walls keeps clear on its own length counts too: a point may read as
+    // standing in any of them, and they may differ in thickness.
+    const outs = standing.flatMap((o, i) => {
+      if (o.s === s) return own[i]!;
+      const [a, b] = [alongHost(s, o.s.a)!, alongHost(s, o.s.b)!];
+      const on = (t: number): number => a + (b > a ? 1 : -1) * Math.min(Math.max(t, 0), Math.abs(b - a));
+      return own[i]!.map((k) => ({ lo: Math.min(on(k.lo), on(k.hi)), hi: Math.max(on(k.lo), on(k.hi)) }));
+    });
+    // The run may be shorter than the wall: stay on the edge the two rooms share.
+    const ends = [run.r0, run.r1].map((t) => alongHost(s, pointOn(run, t))!).sort((x, y) => x - y);
+    outs.push({ lo: -Infinity, hi: ends[0]! }, { lo: ends[1]!, hi: Infinity });
+    const want = Math.min(Math.max(alongHost(s, pointOn(run, c))!, 0), len);
+    let before = 0;
+    for (const x of segmentsOfWall(w)) {
+      if (x.index === s.index) break;
+      before += segmentLength(x);
+    }
+    const spots = clearAt(want, width / 2, outs)
+      ? [want]
+      : ([-1, 1] as const)
+          .flatMap((dir) => nearestClear(want, width / 2, outs, dir, step, -before) ?? [])
+          .sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
+    for (const t of spots) {
+      const at = ctx.snapPt(segmentPointAlong(s, t));
+      const lands = alongHost(s, at);
+      if (lands === undefined || !clearAt(lands, width / 2, outs)) continue;
+      const point = `\`at (${numStr(at.x)},${numStr(at.y)})\``;
+      const write = named(p) ? `\`on ${w.id} at ${numStr(before + lands)}\` or ${point}` : point;
+      return {
+        hint: `${drawn} In place of \`${where} at …\` write ${write}.`,
+        stands: { ...ctx.leaf, at, width, host: s },
+      };
+    }
+  }
+  return {
+    hint: `${drawn} No position on this edge fits a ${numStr(width)} mm opening clear of the walls that meet it and the openings there: narrow it.`,
+  };
+}
+
+/** Report `d`, its first hint the {@link partyAdvice} on the openings of the whole group, `rest` after it.
+ *  Until the group has resolved, and for good where the step budget stops it first, the hint is `plain`. */
+function reportParty(
+  d: Diagnostic,
+  plain: string,
+  rest: readonly string[],
+  ctx: RelationCtx,
+  advice: (others: readonly Standing[]) => ReturnType<typeof partyAdvice>,
+): void {
+  if (!ctx.diagWithOpenings) {
+    ctx.diag({ ...d, hints: [advice([]).hint, ...rest] });
+    return;
+  }
+  ctx.diagWithOpenings({ ...d, hints: [plain, ...rest] }, (others, inInstance) => {
+    const { hint, stands } = advice(others);
+    return {
+      hints: [stands && inInstance ? hint + OUTSIDE_UNREAD : hint, ...rest],
+      ...(stands ? { stands } : {}),
+    };
+  });
+}
+
 /** The advice for an opening whose only wall is coming down: no position there would resolve. */
 const DEMOLISHED_HINT =
   "That wall is marked `status demolish` and hosts nothing: host the opening on a wall that stays, or keep the wall.";
@@ -1723,14 +1929,14 @@ function landingText(
  * span has nothing built along it, and a `status demolish` wall is on the sheet but hosts nothing.
  * Reading each wall's status is charged before the scan, and only on this path.
  */
-function refusalOnEdge(
+function refuseOnEdge(
   bodies: readonly WallSegment[],
   under: readonly WallSegment[],
   landing: Landing,
   what: string,
   span: Span,
   ctx: RelationCtx,
-): Diagnostic {
+): void {
   chargeSteps(bodies.length * ctx.walls.length);
   const walls = meetingWalls(ctx);
   const phrase = (s: WallSegment): string => {
@@ -1740,32 +1946,51 @@ function refusalOnEdge(
     return walls.voided.has(w.id) ? openBoundaryPhraseOf(w) : wallPhraseOf(w);
   };
   const standing = bodies.filter((s) => s.category === "exterior" && wallOfSeg(ctx.walls, s)?.status !== "demolish");
-  const carries = wallRuns(bodies, phrase);
   const { where, runWord, kind } = landing;
   const one = under.length === 1 ? wallOfSeg(ctx.walls, under[0]!) : undefined;
   const fit = standing.length === 0 ? { hints: [], moves: [] } : edgeHints(bodies, standing, landing, walls, ctx);
+  // Two walls everywhere on the edge, from two placed components: no position on it picks one.
+  const party =
+    fit.hints[0] === ONE_WALL_HINT
+      ? partyWalls(
+          standing,
+          standing.map((s) => wallOfSeg(ctx.walls, s)),
+        )
+      : undefined;
+  const carries = wallRuns(bodies, party ? (s) => `wall "${s.wallId}"` : phrase);
   // `between` refuses an open pair whatever `width` left of the wall, and a demolished wall hosts nothing.
   const between =
     kind !== "window" && one !== undefined && one._derived?.open === undefined && one.status !== "demolish"
       ? ["Place it `between <room> and <room>` for an opening into the neighbouring room."]
       : [];
   if (standing.length === 0) {
-    return {
+    ctx.diag({
       severity: "error",
       message: `${what} needs an exterior wall on \`${where}\`, but none stands there: the ${runWord} carries ${carries}`,
       code: "E_OPENING_NO_SHARED_WALL",
       span,
       hints: [`Use an edge of the room that faces outside.`, ...between],
-    };
+    });
+    return;
   }
-  return {
+  const d: Diagnostic = {
     severity: "error",
     message: `${what} cannot tell which wall to stand in: the ${runWord} \`${where}\` names carries ${carries}, and ${landingText(under, landing, phrase)}`,
     code: "E_OPENING_HOST_AMBIGUOUS",
     span,
-    hints: [...fit.hints, ...between],
-    ...fixesFrom(openingMoveFix(fit.moves)),
   };
+  const { c, width, run } = landing;
+  if (party)
+    reportParty(d, plainAdvice(party, run), between, ctx, (others) =>
+      partyAdvice(party, c, width, run, kind, where, ctx, others),
+    );
+  else
+    ctx.diag({
+      ...d,
+      code: "E_OPENING_HOST_AMBIGUOUS",
+      hints: [...fit.hints, ...between],
+      ...fixesFrom(openingMoveFix(fit.moves)),
+    });
 }
 
 /**

@@ -7,11 +7,12 @@
  * derives a turn from, and the clear-zone measure `describe()` reports.
  */
 
-import { actOnQuarterTurn, inverse } from "../../algebra/d4.js";
-import { pointInRoomBox, rectInRoomBox, rectOf } from "../../analyze.js";
+import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
+import { pointInRoomBox, rectOf } from "../../analyze.js";
+import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixtures-glyphs.js";
-import { drawnSeatLanes } from "../../elements/furniture.js";
+import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
+import { drawnSeatLanes } from "../../elements/furniture-frame.js";
 import { sofaLRunDepth } from "../../elements/glyphs-living.js";
 import type { WallSegment } from "../../geometry.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
@@ -27,7 +28,9 @@ import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
 import { mm } from "../measure.js";
-import { PAIR_WARNING_STEPS, pairAllowance, pairReads, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { PAIR_WARNING_STEPS } from "../pair-steps.js";
+import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";
 import { filePairSkips } from "./furniture.js";
 import { onRun } from "./openings.js";
@@ -72,6 +75,7 @@ export const furnClearDeclared: LintRule = {
   name: "furn-clear-declared",
   family: "furniture",
   layer: "validity",
+  category: "correctness",
   stage: "fixtures",
   codes: ["W_FURN_CLEAR_FRONT", "W_FURN_CLEAR_SIDES"],
   check(ctx: LintContext): Diagnostic[] {
@@ -178,6 +182,7 @@ export const seatFacingAway: LintRule = {
   name: "seat-facing-away",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_SEAT_FACING_AWAY"],
   check(ctx: LintContext): Diagnostic[] {
@@ -287,6 +292,7 @@ export const seatDrawnTwice: LintRule = {
   name: "seat-drawn-twice",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_SEAT_DRAWN_TWICE"],
   readsFurniture: true,
@@ -595,6 +601,7 @@ export const seatFacingWall: LintRule = {
   name: "seat-facing-wall",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_SEAT_FACING_WALL"],
   check(ctx: LintContext): Diagnostic[] {

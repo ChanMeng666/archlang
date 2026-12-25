@@ -90,6 +90,8 @@ export const STAIR_RAIL_MATERIAL = "wood_dark" satisfies Exclude<MaterialSlot, "
 const DOOR_OAK = m("#c2a27e", 0.7);
 /** A window frame's dark bronze: its frame, and the reveal lining that continues it (card RM8.6). */
 const FRAME_BRONZE = m("#55534f", 0.5);
+/** Warm-grey concrete: the floor slabs, and the plinth assumed under a hanging stair (card RM9.502). */
+const CONCRETE = m("#bdb6ab", 0.9);
 /** Pale glass: a window's pane and a glazed door's panels (card SR0b). */
 const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
 
@@ -101,7 +103,7 @@ const GLASS = m("#bcd6e0", 0.05, 0, 0.4);
  * finish's colour (`FINISH_PALETTE`), never a kind colour.
  */
 export const KIND_PALETTE = {
-  slab: m("#bdb6ab", 0.9),
+  slab: CONCRETE,
   column: m("#e6e1d8", 0.85),
   wall: m("#fffdf8", 0.9),
   door: DOOR_OAK,
@@ -130,6 +132,7 @@ export const KIND_PALETTE = {
   // `stair-material-default`): that slot's own entry, never a second copy of its colour.
   stair: PALETTE[STAIR_MATERIAL],
   "stair:rail": PALETTE[STAIR_RAIL_MATERIAL],
+  "stair:plinth": CONCRETE,
 } as const satisfies Readonly<Record<string, SlotMaterial>>;
 
 export type KindMaterial = keyof typeof KIND_PALETTE;
@@ -203,6 +206,7 @@ export const THEMES = {
       "opening:lining": "#7aa6c9",
       "opening:casing": "#7aa6c9",
       "stair:rail": "#3b5b78",
+      "stair:plinth": "#20384f",
       "wall:demolish": "#e07a5f",
       furniture: "#3f6a8f",
       stair: "#5d86a8",

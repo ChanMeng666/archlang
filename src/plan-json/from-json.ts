@@ -21,7 +21,7 @@ import {
   USE_KINDS,
 } from "../ast.js";
 import { FLOOR_MATERIALS } from "../hatches.js";
-import { isLexWord } from "../lexer.js";
+import { isLexWord } from "../lex-word.js";
 import { isEdgeName } from "../attach.js";
 import { EDGE_WORDS } from "../room-datums.js";
 import { capDiagnostics, type Diagnostic, MAX_DIAGNOSTICS } from "../diagnostics.js";
@@ -38,10 +38,10 @@ import {
 } from "../grammar/tokens.js";
 import { parseUnmemoised } from "../parser.js";
 import { isDrawableHeight, isPlacedHeight, MAX_HEIGHT } from "../datum.js";
-import { SEGMENT_SELECT_RE } from "../segment-select.js";
+import { SEGMENT_SELECT_RE } from "./segment-select-text.js";
 import { type KindsWith, kindsWith } from "../elements/facets.js";
 import { PAPER_ORIENTATIONS, PAPER_SIZES } from "../sheet.js";
-import { ROOM_TYPES } from "./room-types.js";
+import { ROOM_TYPES } from "./room-type-uses.js";
 import type { PointJson, PlanJson } from "./types.js";
 import { pure } from "../pure.js";
 
@@ -49,14 +49,18 @@ import { pure } from "../pure.js";
  * Diagnostic collector that stamps JSON paths onto shape/kind problems. It keeps one past
  * {@link MAX_DIAGNOSTICS} and drops the rest, so 64 KiB of `{"rooms":[{},{},…]}` holds a bounded
  * list rather than one error per field; {@link capDiagnostics} then turns the overflow into the
- * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Every validation diagnostic is an error.
+ * `E_DIAGNOSTIC_LIMIT` marker (EH1.15). Every validation diagnostic is an error; the one warning,
+ * `W_JSON_UNKNOWN_KEY`, comes after them (`unknown-keys.ts`).
  */
 export class Validator {
   readonly diags: Diagnostic[] = [];
+  /** The paths refused so far, so that an unknown key is not named twice. As bounded as `diags`. */
+  readonly refused = new Set<string>();
   push(d: Diagnostic): void {
     if (this.diags.length <= MAX_DIAGNOSTICS) this.diags.push(d);
   }
   err(path: string, msg: string): void {
+    if (this.diags.length <= MAX_DIAGNOSTICS) this.refused.add(path);
     this.push({ severity: "error", message: `plan JSON ${path}: ${msg}`, code: "E_JSON_SCHEMA" });
   }
   kindErr(path: string, msg: string): void {

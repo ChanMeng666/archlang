@@ -185,7 +185,15 @@ export const CASES: Record<string, Case> = {
   new: {
     ok: () => ["new", "--json"],
     user: {
-      none: "writes a fixed starter; its only failure is an IO error (exit 1) on an existing --out, covered in test/cli-flag-matrix.test.ts",
+      argv: () => ["new", "--template", "remodle", "--json"],
+      exit: EXIT.USAGE,
+      note: "an unknown template name prints an envelope; the other refused names are in test/cli-new-template.test.ts",
+    },
+  },
+  doctor: {
+    ok: () => ["doctor", "--json"],
+    user: {
+      none: "reads no plan; a failing check is the machine's fault (exit 1), covered in test/cli-doctor.test.ts",
     },
   },
   explain: {

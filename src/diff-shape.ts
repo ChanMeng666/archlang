@@ -115,6 +115,9 @@ export function canonicalArcs(arcs: readonly (ArcLike & { center?: Pt })[]): str
     .sort();
 }
 
+/** The most curved edges one edge is compared with in {@link sameArcs}. A count. */
+const ARC_SCAN_MAX = 64;
+
 /**
  * Whether the curved edges of two rings are the same, each end within the edge noise floor, read from
  * either end. `b`'s are indexed by the cell of each end, and an edge of `a` reads the nine cells around
@@ -122,9 +125,6 @@ export function canonicalArcs(arcs: readonly (ArcLike & { center?: Pt })[]): str
  * that crowd a cell, so each edge of `a` reads at most {@link ARC_SCAN_MAX} of `b`'s; past that the
  * rings are called different (a row more, never a change missed).
  */
-/** The most curved edges one edge is compared with in {@link sameArcs}. A count. */
-const ARC_SCAN_MAX = 64;
-
 function sameArcs(as: readonly ArcLike[], bs: readonly ArcLike[]): boolean {
   const cell = (v: number): number => Math.floor(v / (2 * EDGE_EPS_MM));
   const near = (p: Pt, q: Pt): boolean => Math.abs(p.x - q.x) <= EDGE_EPS_MM && Math.abs(p.y - q.y) <= EDGE_EPS_MM;

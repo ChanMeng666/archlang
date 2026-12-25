@@ -12,23 +12,18 @@ import {
   type ClearWorld,
   clearStrips,
   clearWorldOf,
-  measureStripWithNext,
   type Obstacle,
   polygonStandoff,
   rectPoly,
   swingStandoff,
   wallBody,
 } from "../src/furniture-relation.js";
+import { measureStripWithNext } from "../src/furniture-strips.js";
 import { compile, lintWithCoverage } from "../src/index.js";
 import type { RDoor, RFurniture } from "../src/ir.js";
 import { buildLintContext, type LintRule } from "../src/lint/context.js";
-import {
-  FREE_PAIR_STEPS,
-  MAX_LINT_PLAN_STEPS,
-  PAIR_WARNING_STEPS,
-  pairAllowance,
-  storeyAllowance,
-} from "../src/lint/plan-steps.js";
+import { FREE_PAIR_STEPS, MAX_LINT_PLAN_STEPS, pairAllowance, storeyAllowance } from "../src/lint/plan-steps.js";
+import { PAIR_WARNING_STEPS } from "../src/lint/pair-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { lintStoreys } from "../src/lint/storeys.js";

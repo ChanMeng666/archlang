@@ -61,7 +61,7 @@ import {
   NEW_WORK_FILL,
 } from "./hatches.js";
 import type { ROutdoor, RFurniture, RRoom } from "./ir.js";
-import { WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
+import { LOAD_BEARING, WINDOW_KINDS, type WindowKind } from "./grammar/tokens.js";
 import { ROUTE_KINDS, type RouteKind } from "./ast.js";
 import { ROUTE_STYLES, routeSegmentNodes, swatchArrow } from "./elements/route.js";
 import { groundMaterialsUsed, groundTintUnder, outdoorAreaMm2 } from "./elements/outdoor.js";
@@ -79,7 +79,8 @@ import { memoRoomNetAreaMm2, storeyNetAreaBands } from "./analyze/net-area-memo.
 import { r2 } from "./describe/shared.js";
 import { openingCount, openingTypeRows, type OpeningRow } from "./opening-schedule.js";
 import { PLAIN_SHEET_TEXT, type SheetText } from "./sheet-text.js";
-import { inkWidth, textWidth } from "./text-metrics.js";
+import { CORE_RATIO } from "./elements/wall-core-band.js";
+import { cellCount, fitEnd, hasWide, inkWidth, JOINS, textWidth, WIDE } from "./text-metrics.js";
 import { rectRing } from "./geometry/polygon.js";
 import { pushAll } from "./many.js";
 
@@ -467,10 +468,11 @@ export interface LegendEntry {
   /** `material` draws the wall hatch pattern; `fixture` draws the fixture plan symbol;
    *  `demolished` draws a dashed wall outline (a `status demolish` wall, as the plan draws it);
    *  `new` a solid swatch in the wall pen (a `status new` wall, as the plan draws it);
+   *  `load_bearing` the core band of a wall annotated `load_bearing` (RM9.63), as the plan draws it;
    *  `opening` draws a window kind's or a `glazed_sliding` door's own symbol;
    *  `route` draws a shown route kind's line, as the plan draws it (RM9.79);
    *  `boards` draws a `floor boards` field's seams, as the plan lays them. */
-  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards" | "roof_window";
+  kind: "material" | "fixture" | "demolished" | "new" | "opening" | "route" | "boards" | "roof_window" | "load_bearing";
   /** Stable identity (the hatch pattern id, the fixture category, `demolish`, `new`, or the kind word). */
   key: string;
   /** The printed name. */
@@ -486,7 +488,7 @@ export interface LegendEntry {
   /** The route kind whose line fills the swatch (`route` entries only). */
   routeKind?: RouteKind;
   /**
-   * The pen a `demolished` or `new` swatch is drawn in, when the walls are drawn in a pen other than
+   * The pen a `demolished`, `new` or `load_bearing` swatch is drawn in, when the walls are drawn in a pen other than
    * the drawing's (`style wall { stroke }`), so the swatch is the wall as drawn. Absent, the
    * theme's `wallStroke`.
    */
@@ -536,7 +538,10 @@ function hatchName(h: HatchSpec, text: SheetText): string {
  *    draws a `status demolish` wall (`demolished`), then one `new` row when it draws a
  *    `status new` wall (`newWalls`, card SR7.32), and neither otherwise, so a plan that writes no
  *    status keeps its legend. `hatches` are then the hatched walls' alone: a demolished wall draws
- *    no poché, and a new wall draws the solid wall pen in place of its material's.
+ *    no poché, and a new wall draws the solid wall pen in place of its material's. Then one
+ *    `load_bearing` row when the storey draws a wall annotated `load_bearing` (`loadBearing`,
+ *    RM9.63), worded as an annotation (`load-bearing (annotation only)`): the row explains the
+ *    core band and claims nothing about the wall. A plan that writes no such wall has no such row.
  * 4. **Opening kinds** — one row per window kind present, in {@link WINDOW_KINDS} order, then one
  *    for a `glazed_sliding` door, each with its own symbol: those marks say nothing to a reader
  *    who has no row for them. A plan that writes none has no such row, and the older door kinds
@@ -567,6 +572,7 @@ export function legendEntries(
   newWalls = false,
   fixtures = true,
   boards: readonly BoardsLegendField[] = [],
+  loadBearing = false,
 ): LegendEntry[] {
   const out: LegendEntry[] = [];
   for (const h of hatches) {
@@ -584,6 +590,7 @@ export function legendEntries(
   }
   if (demolished) out.push({ kind: "demolished", key: "demolish", name: text.word("demolished") });
   if (newWalls) out.push({ kind: "new", key: "new", name: text.word("new") });
+  if (loadBearing) out.push({ kind: "load_bearing", key: LOAD_BEARING, name: text.word(LOAD_BEARING) });
   const present = new Set(fixtures ? furniture.map((f) => f.category) : []);
   for (const cat of FIXTURE_CATEGORIES) {
     if (present.has(cat) && hasFixtureGlyph(cat)) {
@@ -781,9 +788,9 @@ const NOTES_NO = 0.035;
 const NOTES_TEXT = 0.7;
 
 /**
- * How many characters fit a column `colFrac` of the reference dimension wide, at the table
+ * How many Latin characters fit a column `colFrac` of the reference dimension wide, at the table
  * font, leaving one font of padding — by the one shared width estimate (`textWidth` is
- * `characters × font × EM_PER_CHAR`). Both fractions scale with the sheet, so the answer is
+ * `characters × font × EM_PER_CHAR`; a CJK character takes more of that count, {@link fitEnd}). Both fractions scale with the sheet, so the answer is
  * the same at every paper, scale and theme: it is a fact of the text, which is what lets the
  * resolver's sheet fit and the drawing budget count wrapped NOTES lines with no drawing.
  */
@@ -809,7 +816,11 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
   // A board row's name is built from its numbers (bounded by the modelling range), so it widens too.
   const longest = entries.reduce(
     (n, e) =>
-      e.kind === "opening" || e.kind === "route" || e.kind === "boards" || e.kind === "roof_window"
+      e.kind === "opening" ||
+      e.kind === "route" ||
+      e.kind === "boards" ||
+      e.kind === "roof_window" ||
+      e.kind === "load_bearing"
         ? Math.max(n, e.name.length)
         : n,
     0,
@@ -821,9 +832,12 @@ function legendNameColumn(entries: readonly LegendEntry[]): number {
 const legendKey = (e: LegendEntry): string =>
   e.kind === "demolished" ? "demolished" : e.kind === "material" ? e.hatch!.material : e.key;
 
-/** Characters per NOTES line, and per ROOM(S) cell. */
+/** Latin characters per NOTES line, and per ROOM(S) cell. */
 export const NOTE_LINE_CHARS = charsIn(NOTES_TEXT);
 const ROOMS_CELL_CHARS = charsIn(COL_ROOMS);
+/** The same for a ROOM SCHEDULE's NAME cell, and for its zone heading, which spans the table. */
+const NAME_CHARS = charsIn(COL_NAME);
+const ZONE_HEADING_CHARS = charsIn(COL_NO + COL_NAME + COL_AREA + COL_NET);
 /** The OUTDOOR SCHEDULE's KIND column holds the longest `outdoor` kind word, so no kind is cut. */
 const COL_KIND = wordsColumn(OUTDOOR_KINDS.reduce((n, k) => Math.max(n, k.length), 0));
 /** Characters per OUTDOOR SCHEDULE name cell, and per zone heading (which spans the table). */
@@ -834,20 +848,16 @@ const OUT_HEADING_CHARS = charsIn(COL_OUT_NAME + COL_KIND + COL_OUT_AREA);
  * The most wrapped NOTES lines a sheet may carry — about one A0 sheet's height of table.
  * Past it the plan is refused with `E_DRAWING_LIMIT` (`draw-budget.ts`), never drawn: a
  * NOTES table is bounded in width by its column and in height by this, so every coordinate
- * it draws stays a bounded multiple of the drawing's reference dimension.
+ * it draws stays a bounded multiple of the drawing's reference dimension. The lines are counted by
+ * characters ({@link notesRefused}): notes in Chinese at the cap draw up to about twice as many.
  */
 export const MAX_NOTE_LINES = 200;
 
 /** A combining mark: it belongs to the letter before it. The common blocks — Combining
- *  Diacritical Marks and their Extended and Supplement blocks, those for symbols, half marks. */
-const isMark = (c: number): boolean =>
-  (c >= 0x0300 && c <= 0x036f) ||
-  (c >= 0x1ab0 && c <= 0x1aff) ||
-  (c >= 0x1dc0 && c <= 0x1dff) ||
-  (c >= 0x20d0 && c <= 0x20ff) ||
-  (c >= 0xfe20 && c <= 0xfe2f);
-const isHigh = (c: number): boolean => c >= 0xd800 && c <= 0xdbff;
-const isLow = (c: number): boolean => c >= 0xdc00 && c <= 0xdfff;
+ *  Diacritical Marks and their Extended and Supplement blocks, those for symbols, half marks, and
+ *  the parts of a decomposed Hangul syllable or kana ({@link JOINS}). */
+const isMark = (c: string): boolean =>
+  /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/.test(c) || JOINS.test(c);
 
 /** How far back from the width a cut may look for a better place: a few units, never more. */
 const CUT_LOOKBACK = 4;
@@ -864,34 +874,43 @@ const CUT_LOOKBACK = 4;
  */
 const cutAt = (s: string, i: number, from = 0): number => {
   if (i <= from || i >= s.length) return i;
-  const splitsPair = (c: number): boolean => isLow(s.charCodeAt(c)) && isHigh(s.charCodeAt(c - 1));
-  for (let c = i; c > from && c >= i - CUT_LOOKBACK; c--) if (!isMark(s.charCodeAt(c)) && !splitsPair(c)) return c;
+  const splitsPair = (c: number): boolean => /^[\ud800-\udbff][\udc00-\udfff]/.test(s.slice(c - 1, c + 1));
+  for (let c = i; c > from && c >= i - CUT_LOOKBACK; c--) if (!isMark(s[c]!) && !splitsPair(c)) return c;
   if (!splitsPair(i)) return i;
   return i - 1 > from ? i - 1 : i + 1;
 };
 
-/** `s` cut to `max` characters, the cut marked with `...` (ASCII, like every table cell). */
+/** `s` cut to the width of `max` Latin characters ({@link fitEnd}), the cut marked with `...` (ASCII,
+ *  like every table cell). */
 export const clip = (s: string, max: number): string =>
-  s.length <= max ? s : `${s.slice(0, cutAt(s, Math.max(0, max - 3)))}...`;
+  fitEnd(s, 0, max) >= s.length ? s : `${s.slice(0, cutAt(s, fitEnd(s, 0, max - 3)))}...`;
+
+/** {@link clip}, for the ROOM SCHEDULE, which has never cut a name: only one holding a wide character
+ *  is cut, so a sheet in Latin letters keeps its bytes. */
+const clipWide = <T extends { name: string }>(row: T, max: number): T =>
+  hasWide(row.name) ? { ...row, name: clip(row.name, max) } : row;
 
 /**
  * Walk a note's wrapped lines WITHOUT building them: `line(ranges)` is called once per drawn
  * line with the `[start, end)` ranges of its words in `note` (absent, nothing is collected),
  * and the walk stops as soon as `limit` lines have been counted. A `\n` always breaks; otherwise
  * lines break at spaces (U+0020), runs of spaces collapse, and a word longer than a whole line is
- * cut into line-length pieces ({@link cutAt}: never splitting a surrogate pair, a mark kept with
- * its letter when that costs a few units at most). Returns the count, so a note past the cap
- * costs the cap, not its length; it is the count of lines {@link wrapNote} returns.
+ * cut into pieces the width of `width` Latin characters ({@link fitEnd}, {@link cutAt}: never splitting
+ * a surrogate pair, a mark kept with its letter when that costs a few units at most). Returns the
+ * count, so a note past the cap costs the cap, not its length (bar the one search for a wide
+ * character); it is the count of lines {@link wrapNote} returns.
  */
 function scanNote(note: string, width: number, limit: number, line?: (ranges: [number, number][]) => void): number {
+  const wide = hasWide(note);
   let count = 0;
   let words: [number, number][] = [];
-  let len = 0;
+  // One less than nothing, so each word adds its width and the space before it, the first one free.
+  let len = -1;
   const flush = (): boolean => {
     count++;
     line?.(words);
     words = [];
-    len = 0;
+    len = -1;
     return count >= limit;
   };
   let p = 0;
@@ -909,26 +928,18 @@ function scanNote(note: string, width: number, limit: number, line?: (ranges: [n
       if (we < 0 || we > end) we = end;
       let ws = i;
       i = we;
-      while (we - ws > width) {
+      for (let fit = fitEnd(note, ws, width, wide); fit < we; fit = fitEnd(note, ws, width, wide)) {
         if (len > 0 && flush()) return count;
-        const cut = cutAt(note, ws + width, ws);
+        const cut = cutAt(note, Math.max(fit, ws + 1), ws);
         words = [[ws, cut]];
-        len = cut - ws;
         if (flush()) return count;
         ws = cut;
       }
       if (we === ws) continue;
-      if (len === 0) {
-        words = [[ws, we]];
-        len = we - ws;
-      } else if (len + 1 + (we - ws) <= width) {
-        words.push([ws, we]);
-        len += 1 + (we - ws);
-      } else {
-        if (flush()) return count;
-        words = [[ws, we]];
-        len = we - ws;
-      }
+      const word = 1 + cellCount(note.slice(ws, we), wide);
+      if (len > 0 && len + word > width && flush()) return count;
+      len += word;
+      words.push([ws, we]);
     }
     // Close the paragraph's open line — or draw it empty when it drew nothing at all (an empty
     // note, a blank line between two `\n`). A paragraph whose last word was cut exactly at the
@@ -973,9 +984,9 @@ export const outdoorRowCount = (s: OutdoorSchedule): number => 3 + s.rows.length
 /** The NOTES table's drawn lines, per note, as {@link wrapNote} wraps them. */
 const noteLines = (notes: readonly string[]): string[][] => notes.map((s) => wrapNote(s));
 /**
- * How many wrapped lines the NOTES draw — what {@link MAX_NOTE_LINES} bounds — counted
- * without building a line, and only up to `limit` (one past the cap by default): a note past
- * the cap costs the cap to count, not its length.
+ * How many wrapped lines the NOTES draw, counted without building a line, and only up to `limit` (one
+ * past {@link MAX_NOTE_LINES} by default): a note past the limit costs the limit to count, not its
+ * length (bar one search for a wide character).
  */
 export function noteLineCount(notes: readonly string[], limit = MAX_NOTE_LINES + 1): number {
   let n = 0;
@@ -985,8 +996,13 @@ export function noteLineCount(notes: readonly string[], limit = MAX_NOTE_LINES +
   }
   return n;
 }
-/** The NOTES table: caption plus one row per wrapped line (counted up to one past the cap). */
-export const notesRowCount = (notes: readonly string[]): number => 1 + noteLineCount(notes);
+/** Are the notes past {@link MAX_NOTE_LINES}? Counted by characters, wide ones as Latin: a plan that
+ *  drew before its Chinese lines were measured at their width is not refused for it. */
+export const notesRefused = (notes: readonly string[]): boolean =>
+  noteLineCount(notes.map((s) => s.replace(WIDE, "x"))) > MAX_NOTE_LINES;
+/** The NOTES table: caption plus one row per drawn line (counted to one past the cap when refused). */
+export const notesRowCount = (notes: readonly string[]): number =>
+  1 + noteLineCount(notes, notesRefused(notes) ? undefined : Number.POSITIVE_INFINITY);
 
 /**
  * How deep the table ROW is, for the tables a plan actually opted into: the tallest of
@@ -1020,7 +1036,7 @@ export function planTableRows(input: {
   legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
   zones?: readonly ZoneRef[] | undefined;
-  walls: readonly (BandWall & { material: string; hatchScale: number; hatchAngle: number; status?: string })[];
+  walls: readonly (BandWall & LegendWall)[];
   furniture: readonly RFurniture[];
   /**
    * The ground surfaces, whose materials add legend rows exactly as a wall's do.
@@ -1056,6 +1072,20 @@ export function planTableRows(input: {
   return tableBandRows(schedule, legend, Math.max(extra, outdoor));
 }
 
+/** What the legend reads of a wall: its hatch, its `status` and its `load_bearing` annotation. */
+type LegendWall = {
+  material: string;
+  hatchScale: number;
+  hatchAngle: number;
+  status?: string;
+  loadBearing?: true;
+  thickness?: number;
+};
+
+/** Does a storey draw a core band (a wall annotated `load_bearing`, RM9.63), so its legend has the row? */
+export const drawsLoadBearing = (walls: readonly { loadBearing?: true; thickness?: number }[]): boolean =>
+  walls.some((w) => w.loadBearing === true && (w.thickness ?? 1) > 0);
+
 /**
  * The LEGEND rows a resolved storey draws under `legend` (`legendAll`: `legend all`), from the IR
  * alone, or null when it draws no legend table ({@link drawnLegend}). {@link planTableRows} counts
@@ -1064,7 +1094,7 @@ export function planTableRows(input: {
 export function planLegend(input: {
   legendAll?: boolean | undefined;
   rooms: readonly RRoom[];
-  walls: readonly { material: string; hatchScale: number; hatchAngle: number; status?: string }[];
+  walls: readonly LegendWall[];
   furniture: readonly RFurniture[];
   outdoor?: readonly ROutdoor[];
   elements?: readonly { kind: string; windowKind?: string; doorKind?: string; routeKind?: string; _shown?: true }[];
@@ -1087,6 +1117,7 @@ export function planLegend(input: {
       hatched.length < standing.length,
       all,
       boardsLegendFields(input.rooms),
+      drawsLoadBearing(input.walls),
     ),
     all,
   );
@@ -1209,6 +1240,12 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
    */
   const holds = (w: number, keys: readonly string[]): number =>
     keys.reduce((n, k) => (text.has(k) ? Math.max(n, inkWidth(text.word(k), fs) + fs) : n), w);
+  /** The column headed `key`, `frac` of the reference dimension wide, holding its heading and `more`. */
+  const col = (key: string, frac: number, align: TableColumn["align"], more: readonly string[] = []): TableColumn => ({
+    heading: text.word(key),
+    w: holds(refDim * frac, [key, ...more]),
+    align,
+  });
   /** The last column, widened so a table's merged caption stays inside its frame (authored only). */
   const captionHeld = (cols: TableColumn[], key: string): void => {
     if (!text.has(key)) return;
@@ -1218,46 +1255,47 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   };
   let x = b.minX;
   let bottom = top;
+  /** The next table of the row, `rows` deep, with `gap` after it. */
+  const placed = (cols: readonly { w: number }[], rows: number, key: string, gap: number, pad?: number): TableBox => {
+    const w = cols.reduce((s, c) => s + c.w, 0);
+    const h = tableRowsHeight(refDim, rows);
+    const box = { x0: x, y0: top, w, h, rowH, fs, pad: pad ?? w * 0.02, caption: text.word(key) };
+    x += w + gap;
+    bottom = Math.max(bottom, top + h);
+    return box;
+  };
+  const gap = refDim * TABLE_GAP;
 
   let schedule: ScheduleTableBox | null = null;
   if (sched) {
     const cols: TableColumn[] = [
-      { heading: text.word("no"), w: holds(refDim * COL_NO, ["no"]), align: "middle" },
+      col("no", COL_NO, "middle"),
       // The merged SUBTOTAL, TOTAL and zone rows read over NO. and NAME, and clear AREA here.
-      {
-        heading: text.word("name"),
-        w: holds(refDim * COL_NAME, ["name", "subtotal", "total", "no_zone"]),
-        align: "start",
-      },
-      { heading: text.word("area"), w: holds(refDim * COL_AREA, ["area"]), align: "end" },
-      { heading: text.word("net_area"), w: holds(refDim * COL_NET, ["net_area"]), align: "end" },
+      col("name", COL_NAME, "start", ["subtotal", "total", "no_zone"]),
+      col("area", COL_AREA, "end"),
+      col("net_area", COL_NET, "end"),
     ];
     captionHeld(cols, "room_schedule");
-    const w = cols.reduce((s, c) => s + c.w, 0);
     // Rows: caption + column headings + one per room + the TOTAL that closes the table.
     // Each zone group adds two more: its heading and its subtotal (none when unzoned, so
     // the height — and therefore the whole sheet's layout — is unchanged). Counted by
     // `scheduleRowCount`, which the sheet fit rule reserves with.
-    const h = tableRowsHeight(refDim, scheduleRowCount(sched));
     schedule = {
-      x0: x,
-      y0: top,
-      w,
-      h,
-      rowH,
-      fs,
       // The padding the three-column table had (2% of NO. + NAME + the old AREA width), in
       // the same float order, so the NO. and NAME cells keep their place (see PAD_AREA_W).
-      pad: [refDim * COL_NO, refDim * COL_NAME, refDim * PAD_AREA_W].reduce((s, c) => s + c, 0) * 0.02,
-      caption: text.word("room_schedule"),
+      ...placed(
+        cols,
+        scheduleRowCount(sched),
+        "room_schedule",
+        gap,
+        (refDim * COL_NO + refDim * COL_NAME + refDim * PAD_AREA_W) * 0.02,
+      ),
       cols,
-      rows: sched.rows,
+      rows: sched.rows.map((r) => clipWide(r, NAME_CHARS)),
       total_m2: sched.total_m2,
       ...(sched.net_total_m2 !== undefined ? { net_total_m2: sched.net_total_m2 } : {}),
-      groups: sched.groups,
+      groups: sched.groups.map((g) => clipWide(g, ZONE_HEADING_CHARS)),
     };
-    x += w + refDim * TABLE_GAP;
-    bottom = Math.max(bottom, top + h);
   }
 
   // The DOOR & WINDOW SCHEDULE sits between the room schedule and the legend: the two
@@ -1268,7 +1306,7 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // gained on the English, so the room beside it keeps the characters it had, and the column holds
     // the cell. A row that reads no authored word keeps its clip and leaves the column alone.
     const outside = text.word("exterior");
-    const gained = Math.max(0, outside.length - PLAIN_SHEET_TEXT.word("exterior").length);
+    const gained = Math.max(0, Math.ceil(cellCount(outside)) - PLAIN_SHEET_TEXT.word("exterior").length);
     const cell = (rooms: string): string => clip(rooms, ROOMS_CELL_CHARS + gained * (rooms.split(outside).length - 1));
     const roomCells = openingData.map((r) => cell(r.rooms));
     const at = (n: number, c: string): number =>
@@ -1279,28 +1317,20 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
         ? roomsColumnBound(input.roomNames, outside, (n, raw) => at(n, cell(raw)), plain, fs)
         : roomCells.reduce(at, plain);
     const cols: TableColumn[] = [
-      { heading: text.word("tag"), w: holds(refDim * COL_TAG, ["tag"]), align: "middle" },
+      col("tag", COL_TAG, "middle"),
       { heading: text.word("rooms"), w: roomsW, align: "start" },
-      { heading: text.word("width"), w: holds(refDim * COL_WIDTH, ["width"]), align: "end" },
-      {
-        heading: text.word("type"),
-        w: holds(refDim * typeColumn(openingData), ["type", ...openingData.map((r) => r.type)]),
-        align: "start",
-      },
-      { heading: text.word("hand"), w: holds(refDim * COL_HAND, ["hand", "left", "right"]), align: "start" },
+      col("width", COL_WIDTH, "end"),
+      col(
+        "type",
+        typeColumn(openingData),
+        "start",
+        openingData.map((r) => r.type),
+      ),
+      col("hand", COL_HAND, "start", ["left", "right"]),
     ];
     captionHeld(cols, "opening_schedule");
-    const w = cols.reduce((s, c) => s + c.w, 0);
-    const h = tableRowsHeight(refDim, openingRowCount(openingData.length));
     openings = {
-      x0: x,
-      y0: top,
-      w,
-      h,
-      rowH,
-      fs,
-      pad: w * 0.02,
-      caption: text.word("opening_schedule"),
+      ...placed(cols, openingRowCount(openingData.length), "opening_schedule", gap),
       cols,
       rows: openingData.map((r, i) => ({
         ...r,
@@ -1310,8 +1340,6 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
         hand: text.word(r.hand),
       })),
     };
-    x += w + refDim * TABLE_GAP;
-    bottom = Math.max(bottom, top + h);
   }
 
   // The OUTDOOR SCHEDULE follows the other schedules, before the legend. Absent → `x` is untouched.
@@ -1320,21 +1348,16 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     const areaCell = cellOf(text);
     const cols: TableColumn[] = [
       // The merged SUBTOTAL, TOTAL and zone rows read over NAME and KIND, as over NO. and NAME.
-      {
-        heading: text.word("name"),
-        w: holds(refDim * COL_OUT_NAME, ["name", "subtotal", "total", "no_zone"]),
-        align: "start",
-      },
-      {
-        heading: text.word("kind"),
-        w: holds(refDim * COL_KIND, ["kind", ...outdoorData.rows.map((r) => r.kind)]),
-        align: "start",
-      },
-      { heading: text.word("outdoor_area"), w: holds(refDim * COL_OUT_AREA, ["outdoor_area"]), align: "end" },
+      col("name", COL_OUT_NAME, "start", ["subtotal", "total", "no_zone"]),
+      col(
+        "kind",
+        COL_KIND,
+        "start",
+        outdoorData.rows.map((r) => r.kind),
+      ),
+      col("outdoor_area", COL_OUT_AREA, "end"),
     ];
     captionHeld(cols, "outdoor_schedule");
-    const w = cols.reduce((s, c) => s + c.w, 0);
-    const h = tableRowsHeight(refDim, outdoorRowCount(outdoorData));
     const cells = (r: OutdoorScheduleRow): string[] => [
       clip(r.name, OUT_NAME_CHARS),
       text.word(r.kind),
@@ -1354,45 +1377,27 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
           })
         : [{ cells: outdoorData.rows.map(cells) }];
     outdoor = {
-      x0: x,
-      y0: top,
-      w,
-      h,
-      rowH,
-      fs,
-      pad: w * 0.02,
-      caption: text.word("outdoor_schedule"),
+      ...placed(cols, outdoorRowCount(outdoorData), "outdoor_schedule", gap),
       cols,
       blocks,
       total: areaCell(outdoorData.total_m2),
     };
-    x += w + refDim * TABLE_GAP;
-    bottom = Math.max(bottom, top + h);
   }
 
   let legend: LegendTableBox | null = null;
   if (legendRows) {
+    // A name with a wide character is held whatever key wrote it: a floor row's second word, `floor`,
+    // and a board row's are not the row's own key.
     const swatchW = refDim * LEGEND_SWATCH;
     const nameW = legendRows.reduce(
-      (n, e) => (text.has(legendKey(e)) ? Math.max(n, inkWidth(e.name, fs) + fs) : n),
+      (n, e) => (text.has(legendKey(e)) || hasWide(e.name) ? Math.max(n, inkWidth(e.name, fs) + fs) : n),
       holds(refDim * legendNameColumn(legendRows), ["legend"]),
     );
-    const w = swatchW + nameW;
-    const h = tableRowsHeight(refDim, legendRowCount(legendRows.length));
     legend = {
-      x0: x,
-      y0: top,
-      w,
-      h,
-      rowH,
-      fs,
-      pad: w * 0.02,
-      caption: text.word("legend"),
+      ...placed([{ w: swatchW }, { w: nameW }], legendRowCount(legendRows.length), "legend", 0),
       entries: [...legendRows],
       swatchW,
     };
-    x += w;
-    bottom = Math.max(bottom, top + h);
   }
 
   // NOTES close the row on the right, in a FIXED-width column: each note is word-wrapped to
@@ -1401,16 +1406,12 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
   let notes: NotesTableBox | undefined;
   if (notesData) {
     // The schedules leave a gap after themselves; the legend does not, so add one after it.
-    if (legend) x += refDim * TABLE_GAP;
+    if (legend) x += gap;
     const lines = noteLines(notesData).flatMap((parts, i) =>
       parts.map((text, k) => ({ no: k === 0 ? `${i + 1}.` : "", text })),
     );
     const noW = refDim * NOTES_NO;
-    const w = noW + refDim * NOTES_TEXT;
-    const h = tableRowsHeight(refDim, 1 + lines.length);
-    notes = { x0: x, y0: top, w, h, rowH, fs, pad: w * 0.02, caption: text.word("notes"), noW, lines };
-    x += w;
-    bottom = Math.max(bottom, top + h);
+    notes = { ...placed([{ w: noW }, { w: refDim * NOTES_TEXT }], 1 + lines.length, "notes", 0), noW, lines };
   }
 
   return {
@@ -1457,6 +1458,7 @@ export function anchorX(x0: number, w: number, pad: number, align: TableColumn["
 }
 
 /** Scene-node helpers bound to one table's paint, so both tables draw identically. */
+type Drawer = ReturnType<typeof drawer>;
 export function drawer(theme: Theme, sizes: RenderSizes, out: SceneNode[]) {
   const ink = theme.annotation;
   const muted = theme.annotationMuted;
@@ -1529,6 +1531,73 @@ export const cellOf =
 const colLeft = (t: ScheduleTableBox, i: number): number =>
   t.x0 + t.cols.slice(0, i + 1).reduce((s, c) => s + c.w, 0) - t.cols[i]!.w;
 
+type ColumnTable = TableBox & { cols: TableColumn[] };
+
+/** A rule across the table at `y`. */
+const across = ({ x0, w }: TableBox, d: Drawer, y: number, hairline = false): void =>
+  d.rule({ x: x0, y }, { x: x0 + w, y }, hairline);
+
+/** A table begun: its frame, its caption merged across the first row, and the rule under it. */
+function opened(t: TableBox, d: Drawer): Drawer {
+  const { x0, y0, w, h, rowH, fs, pad } = t;
+  d.frame(x0, y0, w, h);
+  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
+  across(t, d, y0 + rowH);
+  return d;
+}
+
+/** A schedule's column headings and the rule under them. With `end`, each column but the first has its
+ *  rule too, drawn after its heading, from the caption down to `end` of its index. */
+function headingNodes(t: ColumnTable, d: Drawer, end?: (i: number) => number): void {
+  const { x0, y0, rowH } = t;
+  let x = x0;
+  t.cols.forEach((c, i) => {
+    const at = { x: anchorX(x, c.w, t.pad, c.align), y: y0 + rowH * 1.5 };
+    d.text(at, c.heading, t.fs * 0.8, c.align, { weight: BOLD, muted: true });
+    if (end && i > 0) d.rule({ x, y: y0 + rowH }, { x, y: end(i) }, true);
+    x += c.w;
+  });
+  across(t, d, y0 + rowH * 2);
+}
+
+/** A data row's cells, one a column, on the centre line `y`. */
+function cellNodes(t: ColumnTable, d: Drawer, y: number, cells: readonly string[]): void {
+  let x = t.x0;
+  t.cols.forEach((c, i) => {
+    d.text({ x: anchorX(x, c.w, t.pad, c.align), y }, cells[i]!, t.fs, c.align);
+    x += c.w;
+  });
+}
+
+/** A room's cells, left to right. */
+const roomCells = (r: ScheduleRow, text: SheetText): string[] => [
+  r.no,
+  r.name,
+  cellOf(text)(r.area_m2),
+  cellOf(text)(r.net_area_m2),
+];
+
+/**
+ * A SUBTOTAL or TOTAL row on the centre line `y`: its word spans the NO. + NAME columns, the values
+ * sit under AREA and NET AREA.
+ */
+function totalNodes(
+  t: ScheduleTableBox,
+  d: Drawer,
+  text: SheetText,
+  key: string,
+  y: number,
+  values: readonly (number | undefined)[],
+  opts: { weight: number; muted?: boolean } = { weight: BOLD },
+): void {
+  d.text({ x: t.x0 + t.pad, y }, text.word(key), t.fs, "start", opts);
+  values.forEach((m2, k) => {
+    const col = t.cols[AREA_COL + k]!;
+    const x = anchorX(colLeft(t, AREA_COL + k), col.w, t.pad, col.align);
+    d.text({ x, y }, cellOf(text)(m2), t.fs, col.align, opts);
+  });
+}
+
 /**
  * The ROOM SCHEDULE table's primitives.
  *
@@ -1542,58 +1611,27 @@ function scheduleNodes(t: ScheduleTableBox, theme: Theme, sizes: RenderSizes, te
     groupedScheduleNodes(t, theme, sizes, text, out);
     return;
   }
-  const areaCell = cellOf(text);
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
+  const d = opened(t, drawer(theme, sizes, out));
+  const { y0, h, rowH } = t;
 
   // Row 0 caption (merged across all columns), row 1 the column headings.
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
 
   // The TOTAL row is the last one; the merged caption row is the first. Column rules run
   // between the two so neither merged cell is cut in half — except the rules bounding the
   // AREA and NET AREA columns, which carry the totals' values and so run to the frame.
   const totalTop = y0 + h - rowH;
-  let cx = x0;
-  t.cols.forEach((c, i) => {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    if (i > 0) d.rule({ x: cx, y: y0 + rowH }, { x: cx, y: i >= AREA_COL ? y0 + h : totalTop }, true);
-    cx += c.w;
-  });
-  d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
+  headingNodes(t, d, (i) => (i >= AREA_COL ? y0 + h : totalTop));
 
   t.rows.forEach((r, i) => {
-    const y = rowMid(2 + i);
-    const cells = [r.no, r.name, areaCell(r.area_m2), areaCell(r.net_area_m2)];
-    let x = x0;
-    t.cols.forEach((c, ci) => {
-      d.text({ x: anchorX(x, c.w, pad, c.align), y }, cells[ci]!, fs, c.align);
-      x += c.w;
-    });
-    if (i > 0) d.rule({ x: x0, y: y0 + rowH * (2 + i) }, { x: x0 + w, y: y0 + rowH * (2 + i) }, true);
+    cellNodes(t, d, rowMid(2 + i), roomCells(r, text));
+    if (i > 0) across(t, d, y0 + rowH * (2 + i), true);
   });
 
-  // TOTAL closes the table: the label spans the NO. + NAME columns, the values sit under
-  // AREA and NET AREA. The same numbers as `describe().totals.floor_area_m2` and
+  // TOTAL closes the table: the same numbers as `describe().totals.floor_area_m2` and
   // `.net_floor_area_m2`.
-  d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
-  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
-  const totals = [t.total_m2, t.net_total_m2];
-  totals.forEach((m2, k) => {
-    const col = t.cols[AREA_COL + k]!;
-    d.text(
-      { x: anchorX(colLeft(t, AREA_COL + k), col.w, pad, col.align), y: totalTop + rowH / 2 },
-      areaCell(m2),
-      fs,
-      col.align,
-      { weight: BOLD },
-    );
-  });
+  across(t, d, totalTop);
+  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
 }
 
 /**
@@ -1612,37 +1650,20 @@ function groupedScheduleNodes(
   text: SheetText,
   out: SceneNode[],
 ): void {
-  const d = drawer(theme, sizes, out);
-  const areaCell = cellOf(text);
-  const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, h, rowH, fs, pad } = t;
 
   const rowTop = (i: number): number => y0 + rowH * i;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
 
   // Rows 0/1: the merged caption and the column headings (identical to the flat table).
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: rowTop(1) }, { x: x0 + w, y: rowTop(1) });
-  let cx = x0;
-  for (const c of t.cols) {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    cx += c.w;
-  }
-  d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
-
-  const areaCol = t.cols[AREA_COL]!;
-  const areaX = anchorX(colLeft(t, AREA_COL), areaCol.w, pad, areaCol.align);
-  const netCol = t.cols[AREA_COL + 1]!;
-  const netX = anchorX(colLeft(t, AREA_COL + 1), netCol.w, pad, netCol.align);
+  headingNodes(t, d);
 
   // One block per group: heading, its rows, its subtotal.
   let row = 2;
   let firstRow = 0;
   for (const g of t.groups) {
-    if (row > 2) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) });
+    if (row > 2) across(t, d, rowTop(row));
     const heading = g.path === undefined ? text.word("no_zone") : g.name;
     d.text({ x: x0 + pad, y: rowMid(row) }, heading, fs, "start", { weight: BOLD, muted: true });
     row++;
@@ -1650,13 +1671,8 @@ function groupedScheduleNodes(
     const dataTop = rowTop(row);
     for (let i = 0; i < g.count; i++) {
       const r = t.rows[firstRow + i]!;
-      if (i > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) }, true);
-      const cells = [r.no, r.name, areaCell(r.area_m2), areaCell(r.net_area_m2)];
-      let x = x0;
-      t.cols.forEach((c, ci) => {
-        d.text({ x: anchorX(x, c.w, pad, c.align), y: rowMid(row) }, cells[ci]!, fs, c.align);
-        x += c.w;
-      });
+      if (i > 0) across(t, d, rowTop(row), true);
+      cellNodes(t, d, rowMid(row), roomCells(r, text));
       row++;
     }
     firstRow += g.count;
@@ -1670,20 +1686,17 @@ function groupedScheduleNodes(
       vx += c.w;
     });
 
-    d.rule({ x: x0, y: dataBottom }, { x: x0 + w, y: dataBottom }, true);
-    d.text({ x: x0 + pad, y: rowMid(row) }, text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
-    d.text({ x: areaX, y: rowMid(row) }, areaCell(g.subtotal_m2), fs, areaCol.align, { weight: BOLD, muted: true });
-    d.text({ x: netX, y: rowMid(row) }, areaCell(g.net_subtotal_m2), fs, netCol.align, { weight: BOLD, muted: true });
+    across(t, d, dataBottom, true);
+    const sums = [g.subtotal_m2, g.net_subtotal_m2];
+    totalNodes(t, d, text, "subtotal", rowMid(row), sums, { weight: BOLD, muted: true });
     row++;
   }
 
   // TOTAL closes the table — the same numbers as `describe().totals.floor_area_m2` and
   // `.net_floor_area_m2`, including floor shared between different groups.
   const totalTop = y0 + h - rowH;
-  d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
-  d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
-  d.text({ x: areaX, y: totalTop + rowH / 2 }, areaCell(t.total_m2), fs, areaCol.align, { weight: BOLD });
-  d.text({ x: netX, y: totalTop + rowH / 2 }, areaCell(t.net_total_m2), fs, netCol.align, { weight: BOLD });
+  across(t, d, totalTop);
+  totalNodes(t, d, text, "total", totalTop + rowH / 2, [t.total_m2, t.net_total_m2]);
 }
 
 /**
@@ -1729,15 +1742,18 @@ function legendNodes(
   out: SceneNode[],
   themes: SwatchThemes,
 ): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad, swatchW } = t;
-  d.frame(x0, y0, w, h);
-  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, rowH, fs, pad, swatchW } = t;
+  const retagged = (glyph: readonly SceneNode[]): void => {
+    pushAll(
+      out,
+      glyph.map((n) => ({ ...n, layer: "annotations" as const })),
+    );
+  };
 
   t.entries.forEach((e, i) => {
     const top = y0 + rowH * (1 + i);
-    if (i > 0) d.rule({ x: x0, y: top }, { x: x0 + w, y: top }, true);
+    if (i > 0) across(t, d, top, true);
     const box = legendSwatchBox(t, i);
     const loop: Point[] = rectRing(box);
     if (e.kind === "material" && e.hatch) {
@@ -1790,19 +1806,12 @@ function legendNodes(
       // The real plan symbol, drawn into the swatch box and re-tagged onto the annotation
       // pass — so the legend can never drift from what the drawing actually paints.
       const glyph = fixtureGlyph(e.category, box, theme, sizes);
-      if (glyph)
-        pushAll(
-          out,
-          glyph.map((n) => ({ ...n, layer: "annotations" as const })),
-        );
+      if (glyph) retagged(glyph);
       else d.frame(box.x, box.y, box.w, box.h);
     } else if (e.kind === "opening") {
       // As a fixture's: the drawing's own symbol, re-tagged onto the annotation pass.
       const glyph = e.windowKind ? windowSwatch(e.windowKind, box, theme, sizes) : doorSwatch(box, theme, sizes);
-      pushAll(
-        out,
-        glyph.map((n) => ({ ...n, layer: "annotations" as const })),
-      );
+      retagged(glyph);
     } else if (e.kind === "route" && e.routeKind) {
       // The route's own line across the swatch, as `route.render` draws a segment: the pen, the
       // dash, and for a kind that carries one an arrowhead, sized down to fit the swatch
@@ -1844,6 +1853,24 @@ function legendNodes(
         paint: { fill: "none", stroke: e.pen ?? theme.wallStroke, width: sizes.wallStroke },
         lineType: "dashed",
       });
+    } else if (e.kind === "load_bearing") {
+      // A wall as the plan draws an annotated one: its outline, and the core band along its middle.
+      const half = (box.h * CORE_RATIO) / 2;
+      const mid = box.y + box.h / 2;
+      d.frame(box.x, box.y, box.w, box.h);
+      out.push({
+        layer: "annotations",
+        prim: {
+          t: "polygon",
+          pts: [
+            { x: box.x, y: mid - half },
+            { x: box.x + box.w, y: mid - half },
+            { x: box.x + box.w, y: mid + half },
+            { x: box.x, y: mid + half },
+          ],
+        },
+        paint: { fill: e.pen ?? theme.wallStroke },
+      });
     } else if (e.kind === "new") {
       // A wall drawn as the plan draws a new one: filled solid in the wall pen, outlined in it
       // (`lowerWallSet`'s new-work fill); in a DXF, a SOLID HATCH on the annotation layer.
@@ -1864,30 +1891,13 @@ function legendNodes(
  * At most `13 + 6 × rows` primitives — the drawing budget's count.
  */
 function openingTableNodes(t: OpeningTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
+  const d = opened(t, drawer(theme, sizes, out));
+  const { y0, h, rowH } = t;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
-  let cx = x0;
-  t.cols.forEach((c, i) => {
-    d.text({ x: anchorX(cx, c.w, pad, c.align), y: rowMid(1) }, c.heading, fs * 0.8, c.align, {
-      weight: BOLD,
-      muted: true,
-    });
-    if (i > 0) d.rule({ x: cx, y: y0 + rowH }, { x: cx, y: y0 + h }, true);
-    cx += c.w;
-  });
-  d.rule({ x: x0, y: y0 + rowH * 2 }, { x: x0 + w, y: y0 + rowH * 2 });
+  headingNodes(t, d, () => y0 + h);
   t.rows.forEach((r, i) => {
-    const cells = [r.tag, r.rooms, r.width, r.type, r.hand];
-    let x = x0;
-    t.cols.forEach((c, ci) => {
-      d.text({ x: anchorX(x, c.w, pad, c.align), y: rowMid(2 + i) }, cells[ci]!, fs, c.align);
-      x += c.w;
-    });
-    if (i > 0) d.rule({ x: x0, y: y0 + rowH * (2 + i) }, { x: x0 + w, y: y0 + rowH * (2 + i) }, true);
+    cellNodes(t, d, rowMid(2 + i), [r.tag, r.rooms, r.width, r.type, r.hand]);
+    if (i > 0) across(t, d, y0 + rowH * (2 + i), true);
   });
 }
 
@@ -1904,13 +1914,10 @@ function outdoorTableNodes(
   text: SheetText,
   out: SceneNode[],
 ): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad } = t;
-  d.frame(x0, y0, w, h);
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, h, rowH, fs, pad } = t;
   const rowTop = (i: number): number => y0 + rowH * i;
   const rowMid = (i: number): number => y0 + rowH * (i + 0.5);
-  d.text({ x: x0 + pad, y: rowMid(0) }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: rowTop(1) }, { x: x0 + w, y: rowTop(1) });
   const lefts: number[] = [];
   let cx = x0;
   for (const c of t.cols) {
@@ -1922,24 +1929,22 @@ function outdoorTableNodes(
     cx += c.w;
   }
   for (let i = 1; i < lefts.length; i++) d.rule({ x: lefts[i]!, y: rowTop(1) }, { x: lefts[i]!, y: rowTop(2) }, true);
-  d.rule({ x: x0, y: rowTop(2) }, { x: x0 + w, y: rowTop(2) });
+  across(t, d, rowTop(2));
 
   const areaCol = t.cols.length - 1;
   const area = t.cols[areaCol]!;
   const areaX = anchorX(lefts[areaCol]!, area.w, pad, area.align);
   let row = 2;
   t.blocks.forEach((b, bi) => {
-    if (bi > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) });
+    if (bi > 0) across(t, d, rowTop(row));
     if (b.heading !== undefined) {
       d.text({ x: x0 + pad, y: rowMid(row) }, b.heading, fs, "start", { weight: BOLD, muted: true });
       row++;
     }
     const dataTop = rowTop(row);
     b.cells.forEach((cells, i) => {
-      if (i > 0) d.rule({ x: x0, y: rowTop(row) }, { x: x0 + w, y: rowTop(row) }, true);
-      t.cols.forEach((c, ci) => {
-        d.text({ x: anchorX(lefts[ci]!, c.w, pad, c.align), y: rowMid(row) }, cells[ci]!, fs, c.align);
-      });
+      if (i > 0) across(t, d, rowTop(row), true);
+      cellNodes(t, d, rowMid(row), cells);
       row++;
     });
     const dataBottom = rowTop(row);
@@ -1949,7 +1954,7 @@ function outdoorTableNodes(
       d.rule({ x: lefts[areaCol]!, y: dataTop }, { x: lefts[areaCol]!, y: areaBottom }, true);
     }
     if (b.subtotal !== undefined) {
-      d.rule({ x: x0, y: dataBottom }, { x: x0 + w, y: dataBottom }, true);
+      across(t, d, dataBottom, true);
       d.text({ x: x0 + pad, y: rowMid(row) }, text.word("subtotal"), fs, "start", { weight: BOLD, muted: true });
       d.text({ x: areaX, y: rowMid(row) }, b.subtotal, fs, area.align, { weight: BOLD, muted: true });
       row++;
@@ -1958,7 +1963,7 @@ function outdoorTableNodes(
 
   // TOTAL closes the table: the label over NAME and KIND, the sum under AREA.
   const totalTop = y0 + h - rowH;
-  d.rule({ x: x0, y: totalTop }, { x: x0 + w, y: totalTop });
+  across(t, d, totalTop);
   d.rule({ x: lefts[areaCol]!, y: totalTop }, { x: lefts[areaCol]!, y: y0 + h }, true);
   d.text({ x: x0 + pad, y: totalTop + rowH / 2 }, text.word("total"), fs, "start", { weight: BOLD });
   d.text({ x: areaX, y: totalTop + rowH / 2 }, t.total, fs, area.align, { weight: BOLD });
@@ -1967,11 +1972,8 @@ function outdoorTableNodes(
 /** The NOTES table's primitives: frame, caption, a rule, then each line's number and text.
  *  At most `3 + 2 × lines`. */
 function notesNodes(t: NotesTableBox, theme: Theme, sizes: RenderSizes, out: SceneNode[]): void {
-  const d = drawer(theme, sizes, out);
-  const { x0, y0, w, h, rowH, fs, pad, noW } = t;
-  d.frame(x0, y0, w, h);
-  d.text({ x: x0 + pad, y: y0 + rowH * 0.5 }, t.caption, fs, "start", { weight: BOLD });
-  d.rule({ x: x0, y: y0 + rowH }, { x: x0 + w, y: y0 + rowH });
+  const d = opened(t, drawer(theme, sizes, out));
+  const { x0, y0, rowH, fs, pad, noW } = t;
   t.lines.forEach((l, i) => {
     const y = y0 + rowH * (1.5 + i);
     if (l.no !== "") d.text({ x: x0 + noW - pad, y }, l.no, fs, "end");

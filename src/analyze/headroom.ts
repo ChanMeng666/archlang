@@ -56,7 +56,7 @@
 
 import type { Point } from "../ast.js";
 import { StepLimitSignal, withStepMeter } from "../expr.js";
-import { standingRoof } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToConvex, polygonsOverlap, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
@@ -86,7 +86,8 @@ import {
   settledOver,
   underOf,
 } from "./carried-roof.js";
-import { area, charge, edges } from "./charged-slabs.js";
+import { area, edges } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { dormerSeams, joinRoofs, type RoofMeeting } from "./roof-valleys.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { rectOf } from "./rooms.js";

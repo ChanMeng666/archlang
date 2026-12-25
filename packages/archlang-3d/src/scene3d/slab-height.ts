@@ -1,5 +1,6 @@
 /** Storey clearances shared by the mesh, the walker and the browser replay.
  * The browser opens leaves from Scene3D alone, without building a slab. */
+import type { Mesh3D } from "../mesh/types.js";
 import type { Level, Opening } from "./types.js";
 
 const MM = 1000;
@@ -36,3 +37,7 @@ export function clearLanding(o: Opening, lower: Level, upper: Level | undefined)
     !!o.on && !o.on.slab && !!upper && (o.on.top !== undefined || o.head <= slabBottom(upper, lower) - lower.elevation)
   );
 }
+
+/** The outline a storey's slab was laid by. `mesh`: what the scene was built into. */
+export const slabOutline = (l: Level, mesh?: Pick<Mesh3D, "wholeSlabs">): Level["footprint"] =>
+  mesh?.wholeSlabs?.includes(l.level) ? l.footprint : (l.house ?? l.footprint);

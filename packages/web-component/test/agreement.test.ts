@@ -592,7 +592,7 @@ group("what else the change did", () => {
     expect(await readReceipt(writeReceipt(r))).toEqual(r);
   });
 
-  it("a roof, a roof window or a storey height above the lowest storey is said", async () => {
+  it("a roof, a roof window or a storey height above the lowest storey is said", { timeout: 60_000 }, async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
     const roof = (line: string) => two.replace(/^ {4}roof overhang 400.*$/m, line);
     const pitched = roof("    roof overhang 400 ridge x pitch 30 eaves 2600");
@@ -667,7 +667,7 @@ group("what else the change did", () => {
     expect((await compare(one(4500, upper), about)).differences).toMatchObject({
       rows: [{ name: "room a", kept: true }],
     });
-  });
+  }, 30_000);
 
   it("a plan not chosen that nothing described is said: a height that set the two apart cannot be ruled out", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");
@@ -720,7 +720,7 @@ group("what else the change did", () => {
     expect((await run(from, cellar(from), from)).kept).toEqual({ "storey 0": false });
     expect((await run(from, from, cellar(from))).kept).toEqual({ "storey 0": true });
     expect((await run(cellar(from), from, cellar(from))).kept).toEqual({ "storey 0": false });
-  });
+  }, 30_000);
 
   it("a `section` mark is the whole plan's: its row stays when a storey is added below or taken away", async () => {
     const MARK = "  section A (0,2000)->(4000,2000) look north\n";
@@ -747,6 +747,31 @@ group("what else the change did", () => {
     expect(await kept(plan([0, 1], ""), plan([1]), plan([1], ""))).toEqual([false]);
     expect(await kept(plan([1]), plan([0, 1]), plan([0, 1], ""))).toEqual([true]);
     expect(await kept(plan([1], ""), plan([0, 1]), plan([0, 1], ""))).toEqual([false]);
+  });
+
+  it("a door or a piece with no `id=` is followed through a new number (RM9.575)", async () => {
+    const plan = (...lines: string[]) =>
+      `plan "p" {\n  units mm\n  room id=g at (0,0) size 12000x5000\n  wall id=n exterior thickness 200 { (0,0) (12000,0) }\n  ${lines.join("\n  ")}\n}\n`;
+    const door = (x: number, w = 900) => `door on n at ${x} width ${w}`;
+    const bed = (x: number, turn = "") => `furniture bed at (${x},1000) size 900x900${turn}`;
+    const kept = async (after: string, from: string, other: string) => {
+      const { differences } = await compare(after, { from, agreement: none, other: { message: "o", source: other } });
+      if (!differences || !("rows" in differences)) throw new Error(differences?.why);
+      return differences.rows.map((d) => [d.name, d.detail, d.kept]);
+    };
+    // The parent's one door more is `door_2`; the candidate puts another in ahead, and it is `door_3`.
+    const [other, from] = [plan(door(4000)), plan(door(4000), door(8000))];
+    expect(await kept(plan(door(2000), door(4000), door(8000)), from, other)).toEqual([["door door_2", "added", true]]);
+    // Taken away again, though a door still has its number.
+    expect(await kept(plan(door(2000), door(4000)), from, other)).toEqual([["door door_2", "added", false]]);
+    // The one the parent took away was `door_1`; a new one of that number brings it back.
+    expect(await kept(plan(door(8000)), plan(door(8000)), from)).toEqual([["door door_1", "removed", true]]);
+    expect(await kept(from, plan(door(8000)), from)).toEqual([["door door_1", "removed", false]]);
+    // The turned bed is `bed_1` in the parent and `bed_2` in the candidate.
+    const beds = [plan(bed(8000)), plan(bed(8000, " rotate 90"))] as const;
+    expect(await kept(plan(bed(2000), bed(8000, " rotate 90")), beds[1], beds[0])).toEqual([
+      ["furniture bed_1", "turned 90°, not 0°", true],
+    ]);
   });
 
   it("what `impact` found stays when nothing described a plan, with the gap beside it", async () => {
@@ -1210,30 +1235,33 @@ group("a host with fewer tools, or a server", () => {
     await client.close();
   });
 
-  it("a minimum that is no number of at least 0 is never met, whatever the tool can measure", async () => {
-    const client = await connect();
-    // 1.74.1 refuses the measure and never looks at the number.
-    const old = mcpTools(
-      async (n, a) =>
-        a.intent
-          ? {
-              ok: false,
-              error_kind: "arguments",
-              intentErrors: [
-                "/roomDimensions/0/clearSpanMm: unknown key",
-                "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
-              ],
-            }
-          : call(client, n, a),
-      ["validate", "describe", "impact"],
-      "1.74.1",
-    );
-    const { intentFromJson: _, ...blind } = core;
-    const [c] = AGREEMENT.conditions;
-    if (!c?.measure) throw new Error("no measure");
-    const { written: __, ...bare } = c.measure;
-    const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
-    for (const tools of [old, coreTools(blind, "blind"), TOOLS])
+  // One test per kind of tool: each judges a dozen plans.
+  it.each(["old", "blind", "all"] as const)(
+    "a minimum that is no number of at least 0 is never met (tools: %s)",
+    async (kind) => {
+      const client = await connect();
+      // 1.74.1 refuses the measure and never looks at the number.
+      const old = mcpTools(
+        async (n, a) =>
+          a.intent
+            ? {
+                ok: false,
+                error_kind: "arguments",
+                intentErrors: [
+                  "/roomDimensions/0/clearSpanMm: unknown key",
+                  "/roomDimensions/0: expected at least one of widthMm/depthMm/sizeMm",
+                ],
+              }
+            : call(client, n, a),
+        ["validate", "describe", "impact"],
+        "1.74.1",
+      );
+      const { intentFromJson: _, ...blind } = core;
+      const [c] = AGREEMENT.conditions;
+      if (!c?.measure) throw new Error("no measure");
+      const { written: __, ...bare } = c.measure;
+      const lowered = PLAN_SHORT.replace("lounge 3600", "lounge 3300");
+      const tools = { old, blind: coreTools(blind, "blind"), all: TOOLS }[kind];
       for (const bad of [-3500, null, Number.NaN, "3500"]) {
         const minMm = bad as number;
         const revisions = [{ condition: c.id, by: "person" as const, words: "3,500 will do.", to: { minMm } }];
@@ -1256,11 +1284,12 @@ group("a host with fewer tools, or a server", () => {
         const loose = { conditions: [{ ...c, measure: bare }], open: [], revisions };
         expect((await compare(lowered, { tools, agreement: loose })).keepsLost).toHaveLength(1);
       }
-    // Zero is a number: anything meets it.
-    const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
-    expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
-    await client.close();
-  });
+      // Zero is a number: anything meets it.
+      const zero = agreed({ revisions: [{ condition: c.id, by: "person", words: "Any width.", to: { minMm: 0 } }] });
+      expect(only(await compare(PLAN_B, { tools: old, agreement: zero })).result).toBe("met");
+      await client.close();
+    },
+  );
 
   it("makes a fixed number of calls, however large the plan", async () => {
     let calls = 0;

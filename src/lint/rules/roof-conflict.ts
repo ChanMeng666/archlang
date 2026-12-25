@@ -20,11 +20,11 @@ import {
   polygonSignedArea2,
   VERTEX_EPS,
 } from "../../geometry/polygon.js";
-import { exteriorPieces } from "../../elements/roof-dormers.js";
+import { exteriorPieces } from "../../elements/roof-dormer-exterior.js";
 import { planeOf, zAt } from "../../geometry/roof-plane.js";
 import type { RRoof } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 
 interface Cover {
   roof: RRoof;
@@ -234,6 +234,7 @@ export const roofConflict: LintRule = {
   name: "roof-conflict",
   family: "enclosure",
   layer: "validity",
+  category: "correctness",
   stage: "walls",
   codes: ["W_ROOF_CONFLICT"],
   check(ctx) {

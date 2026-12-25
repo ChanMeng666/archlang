@@ -6,7 +6,7 @@
  * (the worker and the page draw byte-identical plans; typing into a big plan is never a long task).
  */
 import { readFileSync } from "node:fs";
-import { compile, describe, lint, THEMES } from "archlang";
+import { compile, describe, lint, type Scene, THEMES } from "archlang";
 import { afterEach, beforeAll, describe as suite, expect, it } from "vitest";
 import {
   type CompileRequest,
@@ -14,7 +14,9 @@ import {
   compileOptionsFor,
   createCompileClient,
   jobReady,
+  loadDescribe,
   loadLint,
+  type PlanFacts,
   runCompileJob,
   sceneFor,
 } from "../src/compile-worker.js";
@@ -25,6 +27,8 @@ import { extractKnobs } from "../src/knobs.js";
  * it, and it publishes `lint` when it runs, which the first suite must see not yet done.
  */
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
+/** describe-core.ts's (its `DESCRIBE_URL`), likewise. */
+const DESCRIBE_URL = new URL("../src/describe-core.ts", import.meta.url).href;
 
 const example = (name: string) =>
   readFileSync(new URL(`../../examples/${name}.arch`, import.meta.url), "utf8").replace(/\r\n?/g, "\n");
@@ -83,8 +87,152 @@ suite("lint loads with the editor's first request (card 3.19b)", () => {
   });
 });
 
+// Next in the file: `describe()` has not loaded in the first of these.
+suite("the first drawing does not wait for describe()", () => {
+  const original = (globalThis as { Worker?: unknown }).Worker;
+  afterEach(() => {
+    (globalThis as { Worker?: unknown }).Worker = original;
+  });
+  const src = example("laneway-house");
+  const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+
+  it("draws with no describe loaded, then sends the facts once: describe()'s, and the Paths drawing", async () => {
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    const got: [number, PlanFacts | null][] = [];
+    const client = createCompileClient(undefined, { onFacts: (seq, facts) => got.push([seq, facts]) });
+    // The chunk never comes (nobody has said where it is): the drawing is there all the same.
+    const first = await client.run(req(src, { paths: true }));
+    expect(first?.svg).toBe(compile(src, compileOptionsFor(req(src))).svg);
+    expect(first?.errors).toEqual([]);
+    expect(first?.knobPlan).toBeDefined();
+    expect(first?.whole).toBeNull();
+    expect(first?.paths).toBeUndefined();
+    await tick();
+    expect(got).toEqual([]);
+
+    // One that does not load: said once, the drawing already handed over.
+    client.describeFrom("https://example.com/describe-core.js");
+    await tick();
+    expect(got).toEqual([[1, null]]);
+    // A module that publishes nothing is a failed load too, and is forgotten.
+    await expect(loadDescribe(new URL("../src/escape.ts", import.meta.url).href)).rejects.toThrow(
+      /published no describe/,
+    );
+
+    // The source changed before the facts came: only the newest drawing's do.
+    got.length = 0;
+    expect((await client.run(req(src, { seq: 2, paths: true })))?.whole).toBeNull();
+    client.describeFrom(DESCRIBE_URL);
+    const newer = `${src}\n# newer`;
+    const third = await client.run(req(newer, { seq: 3, paths: true }));
+    expect(third?.svg).not.toBe("");
+    client.describeFrom(DESCRIBE_URL);
+    await expect.poll(() => got.length + (third?.whole ? 1 : 0), { timeout: 10_000 }).toBeGreaterThan(0);
+    await tick();
+    expect(got.map(([seq]) => seq)).toEqual(third?.whole ? [] : [3]);
+    const facts = third?.whole ? third : got[0]![1]!;
+    expect(facts.whole).toEqual(describe(newer, { noCache: true } as never));
+    const walks = compile(newer, { ...compileOptionsFor(req(newer)), overlays: ["circulation"] });
+    expect(facts.paths?.svg).toBe(walks.svg);
+    expect(facts.paths?.svg).not.toBe(third?.svg);
+
+    // Loaded now: one answer, whole, and nothing follows it.
+    got.length = 0;
+    const fourth = await client.run(req(src, { seq: 4, describeUrl: DESCRIBE_URL }));
+    expect(fourth?.whole).toEqual(describe(src, { noCache: true } as never));
+    await tick();
+    expect(got).toEqual([]);
+  }, 60_000);
+
+  it("the editor's first request still draws when describe() does not load", async () => {
+    (globalThis as { Worker?: unknown }).Worker = undefined;
+    await loadLint(LINT_URL);
+    const got = await createCompileClient().run(
+      req(src, { lintProfile: "", lintUrl: LINT_URL, describeUrl: "https://example.com/describe-core.js" }),
+    );
+    expect(got?.svg).not.toBe("");
+    expect(got?.lint).toEqual(lint(src, { profile: "", noCache: true } as never));
+  });
+
+  /** A worker whose replies the test sends, to order them as a slow chunk would. */
+  class HandWorker extends EventTarget {
+    static last: HandWorker;
+    posted: Record<string, unknown>[] = [];
+    constructor() {
+      super();
+      HandWorker.last = this;
+    }
+    postMessage(m: Record<string, unknown>) {
+      this.posted.push(m);
+    }
+    reply(data: unknown) {
+      this.dispatchEvent(Object.assign(new Event("message"), { data }));
+    }
+    terminate() {}
+  }
+  const bare = { svg: "<svg/>", errors: [], diagnostics: [], whole: null, lint: null } as CompileResult;
+  const facts = { whole: { rooms: [] } } as unknown as PlanFacts;
+
+  it("from the worker: the facts of the drawing on screen arrive once, a stale drawing's never", async () => {
+    (globalThis as { Worker?: unknown }).Worker = HandWorker;
+    const got: [number, PlanFacts | null][] = [];
+    const client = createCompileClient(undefined, { onFacts: (seq, f) => got.push([seq, f]) });
+    const one = client.run(req(src, { seq: 1 }));
+    const worker = HandWorker.last;
+    worker.reply({ seq: 1, ok: true, result: bare });
+    expect((await one)?.whole).toBeNull();
+    client.describeFrom(DESCRIBE_URL);
+    expect(worker.posted.at(-1)).toEqual({ describeFrom: DESCRIBE_URL });
+    const two = client.run(req(`${src}\n# 2`, { seq: 2 }));
+    worker.reply({ seq: 1, facts }); // sent before the worker read request 2
+    worker.reply({ seq: 2, ok: true, result: bare });
+    expect((await two)?.svg).toBe("<svg/>");
+    expect(got).toEqual([]);
+    worker.reply({ seq: 2, facts });
+    worker.reply({ seq: 2, facts });
+    expect(got).toEqual([[2, facts]]);
+    const three = client.run(req(src, { seq: 3 }));
+    worker.reply({ seq: 3, ok: true, result: bare });
+    await three;
+    worker.reply({ seq: 3, factsFailed: "refused" });
+    expect(got.at(-1)).toEqual([3, null]);
+    expect(client.where()).toBe("worker");
+  });
+
+  it("a worker that fails with the facts still owed: the page works them out", async () => {
+    (globalThis as { Worker?: unknown }).Worker = HandWorker;
+    await loadDescribe(DESCRIBE_URL);
+    const got: [number, PlanFacts | null][] = [];
+    const client = createCompileClient(() => {}, { onFacts: (seq, f) => got.push([seq, f]) });
+    const one = client.run(req(src, { seq: 1 }));
+    HandWorker.last.reply({ seq: 1, ok: true, result: bare });
+    await one;
+    client.describeFrom(DESCRIBE_URL);
+    HandWorker.last.dispatchEvent(new Event("error"));
+    await expect.poll(() => got.length, { timeout: 10_000 }).toBe(1);
+    expect(got[0]![1]?.whole).toEqual(describe(src, { noCache: true } as never));
+  });
+});
+
+/**
+ * An SVG without the words the library's `compile()` is handed for reading aloud and the page's is not (card
+ * RM7.1, `src/describe/spoken.ts`): the `<desc>`'s sentence and a dimension's `aria-label`. The page's `<desc>`
+ * is held by `embed-caption.test.ts`, the library's by `test/spoken-caption.test.ts` and `test/spoken-dims.test.ts`.
+ */
+const unsaid = (svg: string) =>
+  svg
+    .replace(/<desc id="arch-desc">[^<]*<\/desc>/, '<desc id="arch-desc"/>')
+    .replace(/ role="img" aria-label="(?:Dimension|Radius|Diameter) [^"]*"/g, "");
+/** The same of a Scene, no download reading either: no `spoken` on a node, and the ways in cut from the caption. */
+const mute = ({ caption, ...scene }: Scene) => ({
+  ...scene,
+  caption: caption?.replace(/[;,] entrances? via [^).]*/, ""),
+  nodes: scene.nodes.map(({ spoken: _spoken, ...n }) => n),
+});
+
 suite("runCompileJob", () => {
   beforeAll(async () => {
+    await loadDescribe(DESCRIBE_URL);
     await loadLint(LINT_URL); // not returned: a function beforeAll resolves to is its teardown
   });
   for (const name of NAMES) {
@@ -97,18 +245,22 @@ suite("runCompileJob", () => {
       ]) {
         const got = runCompileJob(r);
         const c = compile(source, compileOptionsFor(r));
-        expect(got.svg).toBe(c.svg);
+        // Byte for byte, but for the words of an accessible drawing (see `unsaid`).
+        const drawn = r.accessible ? unsaid : (svg: string) => svg;
+        expect(drawn(got.svg)).toBe(drawn(c.svg));
         expect(got.errors).toEqual(c.errors);
         expect(got.diagnostics).toEqual(c.diagnostics);
-        expect(got.pages?.map((p) => [p.level, p.name, p.svg])).toEqual(c.pages?.map((p) => [p.level, p.name, p.svg]));
+        expect(got.pages?.map((p) => [p.level, p.name, drawn(p.svg)])).toEqual(
+          c.pages?.map((p) => [p.level, p.name, drawn(p.svg)]),
+        );
         expect(got.whole).toEqual(describe(source, { noCache: true } as never));
         expect(got.lint).toEqual(
           r.lintProfile === null ? null : lint(source, { profile: r.lintProfile, noCache: true } as never),
         );
         if (r.paths) {
           const o = compile(source, { ...compileOptionsFor(r), overlays: ["circulation"] });
-          expect(got.paths?.svg).toBe(o.svg);
-          expect(got.paths?.pages?.map((p) => p.svg)).toEqual(o.pages?.map((p) => p.svg));
+          expect(got.paths && drawn(got.paths.svg)).toBe(drawn(o.svg));
+          expect(got.paths?.pages?.map((p) => drawn(p.svg))).toEqual(o.pages?.map((p) => drawn(p.svg)));
         } else expect(got.paths).toBeUndefined();
         // The knobs read the same from the pruned plan as from the whole parse.
         expect(extractKnobs(source, got.knobPlan)).toEqual(extractKnobs(source, c.ast));
@@ -116,7 +268,9 @@ suite("runCompileJob", () => {
         expect(got.gutter).toEqual(r.lintProfile === null ? undefined : compile(source, { noCache: true }).diagnostics);
         // A DXF/TXT download's Scene, compiled on demand, is the render's.
         const level = c.pages?.[c.pages.length - 1]?.level ?? null;
-        expect(sceneFor(r, level)).toEqual(level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene);
+        expect(mute(sceneFor(r, level) as Scene)).toEqual(
+          mute((level === null ? c.scene : c.pages!.find((p) => p.level === level)!.scene) as Scene),
+        );
       }
     }, 120_000);
   }
@@ -173,6 +327,7 @@ class FakeWorker extends EventTarget {
 
 suite("createCompileClient", () => {
   beforeAll(async () => {
+    await loadDescribe(DESCRIBE_URL);
     await loadLint(LINT_URL); // not returned: a function beforeAll resolves to is its teardown
   });
   const original = (globalThis as { Worker?: unknown }).Worker;

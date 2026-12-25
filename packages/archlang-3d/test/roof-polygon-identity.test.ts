@@ -14,6 +14,31 @@
  * opening of the slab above instead of in the slab. Putting back the old railings, those of the voids beside them
  * and their `void-rail-trimmed-at-stair` rows gives the old values.
  *
+ * RM9.559 (coordinator's approval, 2026-12-25): only ferry-terminal moves (was 19705f7a). Its quay stair is a dog-leg,
+ * whose upper flight now has a balustrade on its inner side: 14 solids. The last post of the void's railing beside that
+ * flight's head newel stands 5.5 mm further back, with the lower rail and balusters up to it. Two ledger rows are new,
+ * one `stair-balustrade-over-flight` and one `void-rail-trimmed-at-stair`. Taking those four away gives the old value.
+ *
+ * RM9.547: shared-grid gains one ledger row, `roof-over-no-room`; without it the value is the old one. No node changes.
+ * RM8.6c (2026-12-25): riverside-house (was 8e0a727e) and ferry-terminal (was f8aa42e8) move.
+ * riverside-house builds what it built: only the ledger row of its passage between the living room and the kitchen
+ * differs, `opening-end-bare` in place of `opening-trim-omitted`. In ferry-terminal only the quay stair's railing
+ * differs, 65 solids in place of 64: the upper flight's inner handrail begins on a newel. Putting those back gives the old values.
+ * RM9.557 (approved in review, 2026-12-25): all old values reproduced on e5718fcbe. Four plans move, each with the same
+ * Scene3D: a lawn or planting is no longer laid into the house, so the strip of it past the wall's centreline is cut
+ * and it needs no 0.5 mm lift over the slab. Each row says which surfaces.
+ * ferry-terminal has both RM8.6c's change and this one: without RM9.557 it gives 0c7894f9. The two share no node and no
+ * row: `L1/stair:st_quay:rail` is as RM8.6c alone builds it, `g_east` and `g_west` with their rows as RM9.557 alone does.
+ *
+ * RM9.558 (coordinator's approval, 2026-12-25): two plans move; 192bbca6c, without the card, still gives the old values.
+ * In both the scene, every other node and every other ledger row are equal, and putting back what is named here gives
+ * the old value.
+ * - main-and-wing (was d8b7d101): the wing's cheek board goes on over the main wall, one solid for two, and the main
+ *   wall stops 25 mm short behind it, x 5340 to 5365, at the main roof's underside. `roof:roof_1:cheek` and `wall:main`.
+ * - door-onto-roof.clean (was ee3efef7): the roof terrace has a floor slab over the hall. `slab` of L2 gains one solid;
+ *   `wall:shell` of L1 stops at 2800 under it out to the middle of the wall, where it went to 3000. The ledger gains
+ *   `slab-under-outdoor`, and the wall's `part-stops-under-slab-above` row has the larger plan.
+ *
  * An edited plan: take its value again from the code before the change. An intended change of the mesh: first check
  * that the old code still gives these, name the plans that moved and why, then take them from the new code. A new plan
  * need not be added.
@@ -23,16 +48,19 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { sha256 } from "../../../test/helpers/digest.js";
 import { adaptPlan, buildMesh } from "../src/index.js";
+import type { Shell } from "../src/mesh/types.js";
 import { REPO, WORLD } from "./corpus.js";
 import { PIN_TOOL } from "./pins.js";
 
 const BEFORE: Readonly<Record<string, string>> = {
   "examples/garden-house.arch": "57cdd473c80e04812272541c12dce596b51b2b45f9fc2b307c8c4ece0aa8ba03",
-  "examples/hillside-villa.arch": "2e07bd4d14d0ae0c5158bdfefaa4c1922ca3ad850d5f206fe38e8996b29e9393",
-  "examples/showcase/ferry-terminal.arch": "19705f7a24ec4a86a91932d4f25c453dc60d3d60e7c990441ea625562dd6d751",
-  "examples/showcase/library-pavilion.arch": "faaa0b0cbcfb75423ce63c817ae77528047090dfb34222ba9c13db65bc0118ba",
-  "examples/showcase/riverside-house.arch": "8e0a727eedacf2f7fe83f9d73b90dd3d01f6584755928c106a2c2883a063e9d4",
-  "examples/showcase/row-houses.arch": "6f0ead33a7d2ce788d39419ee3820ca92b2e646531d992fccd496b9db263ecfd",
+  "examples/hillside-villa.arch": "fccedc95acbe9e64a522443cff0410ae200e76c2c09c0558274931c117432297", // RM9.520: window_10 moves 28.3 mm onto its arc (was 2e07bd4d)
+  "examples/showcase/ferry-terminal.arch": "2ef08b1299fa12746f19b202ba8d0a1fc32bb34ad0841ef63e977662f6d4ba5e",
+  // RM9.557: lawn_1, lawn_2, lawn_3 and planting_6 stop at the outer face of the walls (was faaa0b0c).
+  "examples/showcase/library-pavilion.arch": "ab6590b4d877227e6659c57761db1bc8ee76fef31bd611be58b98b4738e156e8",
+  "examples/showcase/riverside-house.arch": "b4dc6fa47a9b5f81806e4d91a2d63aa3aa8a230bb6da5a93de7585f319cb4188",
+  // RM9.557: each house's lawn_2, and lawn_5 of the two end houses, stop at the outer face of the walls (was 6f0ead33).
+  "examples/showcase/row-houses.arch": "33933e27dbfaafe453e896ca8bac35fd86c1fc677ee5c0315e93eab2f2a8dba9",
   "examples/townhouse.arch": "58f14737ecb4d91a3a24813cd28a13354ea87f49439c6f1041bcd0d073290f90",
   "examples/turning-stair.arch": "12414c13edf46870c23cb7f721647d34ff39f94b82cd48f7d313b2b69c8f9c62",
   "examples/two-storey.arch": "968adf6cbbfd69905b5e19f8eb25b1f2520f901a88ec03a80286c740537ae94b",
@@ -43,7 +71,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/defect-corpus/circulation-privacy/door-onto-roof.arch":
     "6e457c1272184e33373dd1d50021ce595c51744981271eb76ab6330b5b2e90f5",
   "test/defect-corpus/circulation-privacy/door-onto-roof.clean.arch":
-    "ee3efef717191b8524ed83cf5fd1820a73df1e395ac95bc9b0ff517e0b011931",
+    "05cc5424cb0456f7adde5eabba1d8329f849423aa3c6fa23fa3b39a490c1daca",
   "test/defect-corpus/stair-safety/head-against-wall.arch":
     "c5eb3785e5ee265c3fd112214554baf46dad7109778992626f228cb2eb6de1ac",
   "test/defect-corpus/stair-safety/head-against-wall.clean.arch":
@@ -75,7 +103,7 @@ const BEFORE: Readonly<Record<string, string>> = {
   "test/fixtures/roof-planes/measured-living-room.arch":
     "e67f3d64f629dcf637fc01e06849464faf49eb1afcad02be64fabf7f11a11aea",
   "test/fixtures/section/marks.arch": "ade5c21a8af16b87d09357159131638dadd567b1bc18526825e7d6179f9e5c10",
-  "test/fixtures/shared-grid/shared-grid.arch": "f9a86cf4f61102d5717a7c2a2ab267ac8b8a79ad12c9ee927b072f9f6a32f3aa",
+  "test/fixtures/shared-grid/shared-grid.arch": "af0642db735c3de6c07726841a6fa5563806ac6a88edda39fc6f9758fca65b63",
   "test/fixtures/slab-clear/levels.arch": "d9d6a53ff6c47275a670799ac80e88e37f15f6facdc137035d1594ffc96ce106",
   "test/fixtures/storeys-eaves-overflow.arch": "731dcaec6ac6477fe6b85d854cf6ae6412e4343d09864d6aadb26a515e2ea8f3",
   "test/keep-corpus/paper.arch": "4574c7249a0a4cebb52c244bf3623749adf7b224086cff6a9bafaa9a9e469e9f",
@@ -91,12 +119,13 @@ const BEFORE: Readonly<Record<string, string>> = {
     "c76cc3c11d453ce2f45cd61a5759a4d8c7246ae3370dbaff17a09da1e6e6ac39",
   // RM8.8d: a window 0.416 mm off its slanted wall's line now cuts it right through (was 65782720; with the cut back at the opening's own point it returns).
   "test/title-block/h15-215-west-gwinnett.arch": "d7d043c011a8cc083d7e840c75d4d78b41c60c7019c3a0c4adfc48ea0586a10c",
+  // RM9.557: the lawn `under` is left out over the house; pv and tri, lifted over it, lie 0.5 mm lower (was 098e83a7).
   "packages/archlang-3d/test/fixtures/outdoor/site-edges.arch":
-    "098e83a7127fc2d78b1971cf6b38f617bf634ce57b3bda497954aed6ccb016f9",
+    "1dab5fe664620844d3e47299e6c47d38043a001d2607a3c8f16521fae614f073",
   "packages/archlang-3d/test/fixtures/roofs/gable-attic.arch":
     "a7ef0b32b51e7773d291990d79bac6353194ff4e8908fa5abab1c1a27d7e8f40",
   "packages/archlang-3d/test/fixtures/roofs/main-and-wing.arch":
-    "d8b7d1013c3da8779315087bb05bb659d3cf71461a782cbe67bd8a1d17fe0f37",
+    "7d9201fdabc18b4948788fbe47c934d44454371385829e894f6fac81599e2689",
   "packages/archlang-3d/test/fixtures/roofs/set-back.arch":
     "f97652959a0953d3e3b5dd9019e955bae62e445efb29f3eac73df72f4a89bc86",
   "packages/archlang-3d/test/fixtures/roofs/veranda.arch":
@@ -122,12 +151,17 @@ function build(file: string) {
   return { scene, mesh, digest: sha256(JSON.stringify([scene, mesh])) };
 }
 
+/** RM9.558: the solids of main-and-wing's cheek board and main wall before the board went on over the wall. */
+const BEFORE_BOARDS: Readonly<Record<string, { at: number; now: number; shells: Shell[] }>> = JSON.parse(
+  readFileSync(join(REPO, "packages/archlang-3d/test/fixtures/roofs/main-and-wing.before-rm9558.json"), "utf8"),
+);
+
 describe("the storeys of every plan without such a polygon", () => {
   it("are built as they were", () => {
     expect(Object.fromEntries(Object.keys(BEFORE).map((f) => [f, build(f).digest]))).toEqual(BEFORE);
   }, 60_000);
 
-  // RM9.291 (#2344). Restore only the four casing tops and their single ledger row.
+  // RM9.291 (#2344). Restore only the four casing tops and their single ledger row, and RM9.558's three solids.
   // The original full scene + mesh digests also check every other solid, index and material.
   it.each([
     {
@@ -156,6 +190,9 @@ describe("the storeys of every plan without such a polygon", () => {
     for (const s of casing.shells) {
       s.positions = s.positions.map((v, i) => (i % 3 === 1 && v > floor ? floor + Math.round(old * 1000) : v));
     }
+    if (plan === "main-and-wing")
+      for (const [key, { at, now, shells }] of Object.entries(BEFORE_BOARDS))
+        mesh.nodes.find((n) => n.key === key)!.shells.splice(at, now, ...shells);
     const row = mesh.assumptions.find((a) => a.id === id && a.field === "casing_mm")!;
     row.value = { width, proud, head: false, legs: [old, old] };
     expect(sha256(JSON.stringify([scene, mesh]))).toBe(before);

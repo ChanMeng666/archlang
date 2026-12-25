@@ -4,14 +4,8 @@
  * that bound the reads.
  */
 
-import {
-  type ColumnPart,
-  columnParts,
-  doorwayBox,
-  type WalkSolids,
-  walkSolids,
-  wholeColumns,
-} from "../analyze/column-parts.js";
+import { type ColumnPart, columnParts, doorwayBox, type WalkSolids, walkSolids } from "../analyze/column-parts.js";
+import { wholeColumns } from "../analyze/column-inside.js";
 import { swingStandoff } from "../furniture-relation.js";
 import type { DoorSwing } from "../geometry.js";
 import { type BBox, rectsOverlap } from "../geometry/rect.js";
@@ -20,7 +14,8 @@ import type { RColumn, RDoor, ROpening } from "../ir.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import type { LintContext } from "./context.js";
 import { distPointToRect } from "./measure.js";
-import { pairAllowance, pairReads, type StepStop, type StoreyAllowance } from "./plan-steps.js";
+import { pairAllowance, type StepStop, type StoreyAllowance } from "./plan-steps.js";
+import { pairReads } from "./pair-steps.js";
 
 /** File why columns went unread: one with no size, or an allowance that ran short. */
 function fileSkips(ctx: LintContext, allowance: StoreyAllowance): void {
@@ -89,11 +84,19 @@ export interface LeafColumns {
    *  are cut at the openings' present places, so one inside the wall has no part there yet. False when the
    *  allowance is short. */
   offDoorway(moved: RDoor | ROpening): boolean;
+  /** Is the allowance short, so that a leaf {@link clears} refuses may be clear all the same? */
+  short(): boolean;
   /** File what went unread. Call it when the rule is done. */
   file(): void;
 }
 
-const NONE: LeafColumns = { hits: () => [], clears: () => () => true, offDoorway: () => true, file: () => {} };
+const NONE: LeafColumns = {
+  hits: () => [],
+  clears: () => () => true,
+  offDoorway: () => true,
+  short: () => false,
+  file: () => {},
+};
 
 const READ = new WeakMap<LintContext, LeafColumns>();
 
@@ -156,6 +159,7 @@ function readColumns(ctx: LintContext): LeafColumns {
         !whole.some(({ rect: r }) => r.x < d.x + d.w && r.x + r.w > d.x && r.y < d.y + d.h && r.y + r.h > d.y)
       );
     },
+    short: () => allowance.refused.size > 0,
     file: () => fileSkips(ctx, allowance),
   };
 }

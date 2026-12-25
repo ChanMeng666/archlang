@@ -22,7 +22,7 @@ import { type Arc, arcContainsRay } from "../geometry/arc.js";
 import { type BandFaces, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { standingRoof } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { STAIR_LAYER } from "../elements/vertical-glyphs.js";
 import { symbolExtent, textBox } from "../text-layout.js";
 import type { SceneNode } from "../scene.js";

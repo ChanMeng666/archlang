@@ -32,7 +32,8 @@
  *
  * **Known limits**, each measured and left as it is:
  *  - `W_OPENING_OVERLAP` reports per PAIR, so N openings stacked on one run raise O(N²)
- *    warnings (300 windows at one point: 44,850 warnings, under a second).
+ *    warnings (300 windows at one point: 44,850 warnings, under a second; each opening's moves
+ *    and name are worked out once, cards RM9.135 and RM9.521, and what is left is writing them).
  *  - A curved host is measured only at its two ends ({@link junctionsOn}).
  *  - A move hint for an opening drawn by a placed component gives world coordinates and no
  *    clause; the edit is in the component's own frame.
@@ -61,14 +62,14 @@ import { isDerivedWall, openingClauseOf, wallRef } from "../../wall-ref.js";
 import {
   type AccessGraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   connectorConnection,
   connectorFaces,
   EXTERIOR_NODE,
   type FaceReading,
-  faceLengthInRoom,
   JAMB_PROBE_INSET_MM,
 } from "../../analyze.js";
+import { faceLengthInRoom } from "../../analyze/connector-checks.js";
 import { edgeIds } from "../../analyze/door-pairs.js";
 import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -82,12 +83,13 @@ import {
   type WallSegment,
   onWallReach,
 } from "../../geometry.js";
-import { arcOpeningVoid } from "../../geometry/arc-band.js";
+import { arcOpeningVoid } from "../../geometry/arc-opening.js";
 import { isDoubleDoorPair } from "../../geometry/swing-overlap.js";
 import type { LintContext, LintRule } from "../context.js";
 import { mm } from "../measure.js";
 import { type Hosted, KIND_WORD, openBoundaryPhrase, openingName, wallPhrase } from "../element-phrases.js";
-import { isCorner, tightestCorner } from "../corner-nib.js";
+import { isCorner } from "../../corner-nib.js";
+import { tightestCorner } from "../door-nib.js";
 import {
   atFreeEnd,
   FLUSH_MM,
@@ -101,7 +103,8 @@ import {
 } from "../../opening-junctions.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
-import { pairAllowance, pairReads, type StoreyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance } from "../plan-steps.js";
+import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,
@@ -196,6 +199,7 @@ export const openingLongerThanWall: LintRule = {
   name: "opening-longer-than-wall",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_LONGER_THAN_WALL"],
   check(ctx) {
@@ -235,11 +239,11 @@ export const openingLongerThanWall: LintRule = {
 };
 
 /** The host end a meeting wall touches, when that end is a corner of the host's run. */
-function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[]): "a" | "b" | null {
+function cornerEnd(host: WallSegment, { wall: s, meets }: JunctionSpan, all: readonly WallSegment[]): "a" | "b" | null {
   const tol = Math.max(1, host.thickness / 2);
   for (const end of ["a", "b"] as const) {
     const p = host[end];
-    const touches = [s.a, s.b].some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
+    const touches = (meets ? [meets] : [s.a, s.b]).some((q) => Math.hypot(q.x - p.x, q.y - p.y) <= tol);
     if (touches && isCorner(host, end, all)) return end;
   }
   return null;
@@ -251,7 +255,7 @@ function cornerEnd(host: WallSegment, s: WallSegment, all: readonly WallSegment[
  * that end is a corner.
  */
 function junctionsOn(host: WallSegment, all: readonly WallSegment[], open: ReadonlySet<string>): Junction[] {
-  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j.wall, all) }));
+  return standingJunctionSpans(host, all, open).map((j) => ({ ...j, corner: cornerEnd(host, j, all) }));
 }
 
 const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
@@ -266,11 +270,12 @@ const NO_OPEN_BOUNDARIES: ReadonlySet<string> = new Set();
  * run follow, in the host segment's coordinates: those the opening's span, or a nib beyond it, can
  * reach past either end of the host. Each run's meeting walls are read once for the lint run, and
  * each opening's reach into them by a binary search, charged to `ctx.work.inLineRunTests`
- * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading, and one
+ * (`src/lint/in-line-run.ts`). A wall the host segment meets itself keeps its own reading (a
+ * curve that meets the run at both ends, each foot by itself), and one
  * meeting a corner of the run carries that corner.
  */
 export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
-  const cache = new Map<string, { own: Junction[]; walls: ReadonlySet<string> }>();
+  const cache = new Map<string, { own: Junction[]; read: ReadonlySet<string> }>();
   const open = openBoundaryIds(ctx.ir.walls);
   return (o) => {
     const { el, seg } = o;
@@ -279,7 +284,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
     let hit = cache.get(k);
     if (!hit) {
       const own = junctionsOn(seg, ctx.wallSegs, derived ? NO_OPEN_BOUNDARIES : open);
-      hit = { own, walls: new Set(own.map(junctionWallKey)) };
+      hit = { own, read: new Set(own.map(junctionWallKey)) };
       cache.set(k, hit);
     }
     const view = inLineRunOf(ctx, seg);
@@ -292,7 +297,7 @@ export function junctionLookup(ctx: LintContext): (o: OnRun) => Junction[] {
       derived,
       Math.min(0, o.lo) - reach,
       Math.max(len, o.hi) + reach,
-      hit.walls,
+      hit.read,
     );
     return more.length === 0 ? hit.own : [...hit.own, ...more];
   };
@@ -753,6 +758,7 @@ export const openingAtJunction: LintRule = {
   name: "opening-at-junction",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_AT_JUNCTION"],
   check(ctx: LintContext): Diagnostic[] {
@@ -918,6 +924,7 @@ export const openingPastWallEnd: LintRule = {
   name: "opening-past-wall-end",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_PAST_WALL_END"],
   check(ctx) {
@@ -1084,6 +1091,7 @@ export const openingOverlap: LintRule = {
   name: "opening-overlap",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_OPENING_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1092,6 +1100,67 @@ export const openingOverlap: LintRule = {
     const work = moveWork(ctx);
     const jsOf = junctionLookup(ctx);
     const min = ctx.rules.minMullionMm;
+    // An opening's moves are the same for every pair it is in, and openings stacked on one run are
+    // in a pair with each of the others: searched once for each wording, then handed back for what
+    // the search took, read by read in its order, so the allowance stands where a fresh search would
+    // leave it and a refusal part-way gives what that search would have given (card RM9.135).
+    const kept = new Map<OnRun, Map<string, { takes: number[]; hints: string[] }>>();
+    const movesOf = (o: OnRun, what: string): string[] => {
+      // The junctions are read for every pair, as they were: on a wall drawn as several runs in
+      // line that read is counted too (`runJunctionsWithin`), and it comes before the search's own.
+      const js = jsOf(o);
+      const hit = kept.get(o)?.get(what);
+      if (hit) {
+        for (let k = 0; k < hit.takes.length; k++) {
+          if (work.take(hit.takes[k]!)) continue;
+          // Refused at the search's read `k`: the search again, over an allowance that grants what
+          // was granted and refuses there, takes nothing more and stops where it would have.
+          let asked = 0;
+          let stopped = false;
+          return moveHints(
+            ctx,
+            {
+              refused: work.refused,
+              get stop() {
+                return stopped ? work.stop : undefined;
+              },
+              take() {
+                if (stopped || asked++ === k) stopped = true;
+                return !stopped;
+              },
+            },
+            o,
+            all,
+            js,
+            what,
+          );
+        }
+        return hit.hints;
+      }
+      const takes: number[] = [];
+      const hints = moveHints(
+        ctx,
+        {
+          refused: work.refused,
+          get stop() {
+            return work.stop;
+          },
+          take(reads) {
+            takes.push(reads);
+            return work.take(reads);
+          },
+        },
+        o,
+        all,
+        js,
+        what,
+      );
+      if (!work.stop) {
+        const mine = kept.get(o) ?? new Map<string, { takes: number[]; hints: string[] }>();
+        kept.set(o, mine.set(what, { takes, hints }));
+      }
+      return hints;
+    };
     // Naming an opening reads every room, and an opening of a crowd is in many pairs: once each (card RM9.521).
     const names = new Map<OnRun, string>();
     const nameOf = (o: OnRun): string => {
@@ -1127,8 +1196,8 @@ export const openingOverlap: LintRule = {
             ? "Two openings cannot share a length of wall: one cuts through the other's frame."
             : "A pier thinner than a mullion has no room for the two frames that meet on it.";
         const hints = [
-          ...(work.stop ? [] : moveHints(ctx, work, later, all, jsOf(later), `this ${kL}`)),
-          ...(work.stop ? [] : moveHints(ctx, work, earlier, all, jsOf(earlier), `the ${kE}`))
+          ...(work.stop ? [] : movesOf(later, `this ${kL}`)),
+          ...(work.stop ? [] : movesOf(earlier, `the ${kE}`))
             .filter((h) => h.startsWith("Move"))
             .map((h) => `Or m${h.slice(1)}`),
           ...(overlap > EPS
@@ -1208,6 +1277,7 @@ export const connectorAmbiguous: LintRule = {
   name: "connector-ambiguous",
   family: "openings",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_CONNECTOR_AMBIGUOUS"],
   check(ctx: LintContext): Diagnostic[] {
@@ -1301,7 +1371,7 @@ export const connectorAmbiguous: LintRule = {
             undefined,
             move(ctx.openings),
             ctx.openRuns,
-            outdoorsOf(ctx.ir),
+            storeyGroundOf(ctx.ir),
           ),
         );
         if (![...reachedNow].every((id) => after.has(id))) return null;

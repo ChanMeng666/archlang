@@ -50,7 +50,11 @@ export { MCP_PAYLOAD_CAP_CHARS } from "@chanmeng666/archlang/share";
 export const RATE_PERIOD_SECONDS = 60;
 /** Accepted `/mcp` JSON-RPC messages per address per period. */
 export const MCP_PER_PERIOD = 600;
-/** `/svg/` cache MISSES per address per period (a hit compiles nothing and is not counted). */
+/**
+ * `/svg/` and `/dxf/` cache MISSES per address per period, counted together (a hit compiles nothing
+ * and is not counted). A `/dxf/` miss is a `/svg/` miss plus the DXF serializer, so the two share
+ * one binding (`RATE_SVG`) and one bucket.
+ */
 export const SVG_PER_PERIOD = 3000;
 /**
  * `POST /check` requests per address per period: one lint each, the same work as a `/mcp` `lint`
@@ -66,5 +70,11 @@ export const CHECK_PER_PERIOD = 600;
  * and `fix` says how many it did not try. The npm server and the CLI try every loop. Set from the
  * costliest shapes measured (loops of thin walls): 1.1 to 1.6 s of a whole call, against 2.7 s at twice this.
  * `lint()`'s wall-collision and WC side-clearance checks note no steps, so the budget does not count them.
+ * Measured (card RM9.537): it does not need to. The drawing's length, at 32 steps a code unit, stops the
+ * proofs first: a long wall with 300 partitions, 40 pans against it and seven counted loops gets two proofs
+ * and a whole `fix` call of about 0.4 s, and the heaviest plan those two checks admit (1,500 pans, both
+ * checks at their step limit) gets no proof and takes about 1.1 s. Those times are of this Worker's
+ * handler run in Node on one development machine, not of the deployed Worker: its CPU time on these
+ * plans is still to be measured there.
  */
 export const WHILE_PROOF_WORK = 10_000_000;

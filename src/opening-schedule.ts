@@ -76,6 +76,7 @@ import { connectorConnection, EXTERIOR_NODE } from "./analyze/connectors.js";
 import { DEFAULT_TOL, pointInRoomBox, type RoomBox, roomBox } from "./analyze/rooms.js";
 import { textWidth } from "./text-metrics.js";
 import { primBBox } from "./label-placement.js";
+import { BARN_LAP } from "./elements/door-panels.js";
 import { ROOF_LAYER } from "./elements/roof.js";
 import { OUTDOOR_LAYERS } from "./elements/outdoor.js";
 import { SILL_PROJECTION } from "./elements/window.js";
@@ -367,12 +368,15 @@ function openingObstacle(o: RDoor | RWindow | ROpening, floorSide: 1 | -1 | 0, g
     else if (kind === "double") reach = h + o.width / 2;
     else if (kind === "barn") {
       reach = h + seg.thickness;
-      // A `slide both` pair parks a leaf of `width/2` past each jamb.
-      if (o.slide === "both") {
-        lo -= o.width / 2;
-        hi += o.width / 2;
-      } else if (o.slide === "right") hi += o.width;
-      else lo -= o.width;
+      // A `slide both` pair parks a leaf of `width/2` past each jamb. A panel is longer than its leaf, and ends
+      // `BARN_LAP` of the opening further out: one end's share of a whole leaf, or both ends' of half a one.
+      const past = (o.slide === "both" ? o.width / 2 : o.width) + BARN_LAP * o.width;
+      if (o.slide !== "right") lo -= past;
+      if (o.slide === "right" || o.slide === "both") hi += past;
+      // Shut, one leaf ends as far past the other jamb, until it has slid that far. A shut pair meets at the centre.
+      const back = o.slide === "both" ? 0 : Math.max(0, BARN_LAP - (o.open ?? 0.5)) * o.width;
+      if (o.slide === "right") lo -= back;
+      else hi += back;
     }
     if (reach > 0) {
       if (face === 1) plus = Math.max(plus, reach);

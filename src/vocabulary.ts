@@ -5,7 +5,7 @@
  * Two vocabularies share this matcher core:
  *   1. The **concept** vocabulary ({@link import("./intent-concepts.js").CONCEPTS}) —
  *      the intent channel's brief-level room ideas ("bathroom", "tea point"). It
- *      imports {@link normalizeLabel} / {@link synonymMatchesLabel} from here; the
+ *      imports {@link normalizeLabel} / `synonymMatchesLabel` from here; the
  *      table and its `SYNONYMS_VERSION` stay in `intent-concepts.ts`.
  *   2. The **use** vocabulary ({@link USE_VOCABULARY}, below) — the lint/describe
  *      layer's label → {@link UseKind} classifier, the data form of the label regexes
@@ -23,8 +23,8 @@
  * The **use** vocabulary also carries a small, closed set of Spanish and Portuguese room words
  * (backlog NR.16, product-roadmap RM-D68), and {@link classifyLabelUses} alone compares tokens
  * without accents ({@link foldAccents}: "Baño" and "Bano" are one word). Every other reader here —
- * {@link synonymMatchesLabel} (the concept matcher), {@link matchVocabulary}, {@link namesOpenAir},
- * {@link nonResidentialWord} — compares exactly, as before. A label word is a convenience: an
+ * `synonymMatchesLabel` (the concept matcher), `matchVocabulary`, `namesOpenAir`,
+ * `nonResidentialWord` — compares exactly, as before. A label word is a convenience: an
  * authored `uses` is the language-neutral channel and always wins over this table.
  */
 
@@ -36,7 +36,7 @@ export function normalizeLabel(s: string): string {
 }
 
 /** A string's tokens: its {@link normalizeLabel} form split on spaces, empties dropped. */
-const tokensOf = (s: string): string[] => normalizeLabel(s).split(" ").filter(Boolean);
+export const tokensOf = (s: string): string[] => normalizeLabel(s).split(" ").filter(Boolean);
 
 /** The combining diacritical marks, U+0300 to U+036F, that {@link foldAccents} drops. Built from
  *  code points so the source holds no combining character. */
@@ -70,7 +70,7 @@ interface SynToken {
 
 /** A synonym's tokens, each tagged once with {@link SynToken.suffixable}; accents folded when
  *  `fold` (the use classifier's tables), exact otherwise. */
-function synTokens(syn: string, fold = false): SynToken[] {
+export function synTokens(syn: string, fold = false): SynToken[] {
   return (fold ? foldedTokensOf(syn) : tokensOf(syn)).map((tok) => {
     let suffixable = true;
     for (let k = 0; k < tok.length; k++) {
@@ -101,7 +101,7 @@ function tokenEq(st: SynToken, labTok: string): boolean {
 
 /** The subsequence walk over already-split tokens: every synonym token appears, in
  *  order, as a whole label token. */
-function tokensMatch(synToks: readonly SynToken[], labToks: readonly string[]): boolean {
+export function tokensMatch(synToks: readonly SynToken[], labToks: readonly string[]): boolean {
   if (synToks.length === 0) return false;
   let i = 0;
   for (const lt of labToks) {
@@ -109,13 +109,6 @@ function tokensMatch(synToks: readonly SynToken[], labToks: readonly string[]): 
     if (st !== undefined && tokenEq(st, lt)) i++;
   }
   return i === synToks.length;
-}
-
-/** Whole-word (token-bounded) subsequence match: every synonym token appears, in
- *  order, as a whole label token — so "hall" matches "Entrance Hall" but NOT
- *  "Hallmark", and "Bedroom 2" still matches "bedroom". */
-export function synonymMatchesLabel(syn: string, label: string): boolean {
-  return tokensMatch(synTokens(syn), tokensOf(label));
 }
 
 /**
@@ -140,15 +133,6 @@ export interface VocabMatch {
   canonical: boolean;
 }
 
-/**
- * Match a label against one {@link VocabEntry}. Canonical words are tried first, so a
- * label carrying both a direct and an indirect term reports `canonical: true` (no
- * alias advisory). Returns `null` when no word matches.
- */
-export function matchVocabulary(label: string, vocab: VocabEntry): VocabMatch | null {
-  return matchPrepared(tokensOf(label), prepareEntry(vocab));
-}
-
 /** A {@link VocabEntry} with each word's tokens prepared, in the table's order. */
 interface PreparedEntry {
   readonly canonical: readonly (readonly [string, SynToken[]])[];
@@ -156,16 +140,16 @@ interface PreparedEntry {
 }
 
 /** `fold`: prepare the words with accents folded, for a label read by {@link foldedTokensOf}. */
-function prepareEntry(vocab: VocabEntry, fold = false): PreparedEntry {
+export function prepareEntry(vocab: VocabEntry, fold = false): PreparedEntry {
   return {
     canonical: vocab.canonical.map((w) => [w, synTokens(w, fold)] as const),
     aliases: vocab.aliases.map((w) => [w, synTokens(w, fold)] as const),
   };
 }
 
-/** {@link matchVocabulary} over a label already split into tokens: the same words tried
+/** `matchVocabulary` over a label already split into tokens: the same words tried
  *  in the same order, so the same first match. */
-function matchPrepared(labToks: readonly string[], vocab: PreparedEntry): VocabMatch | null {
+export function matchPrepared(labToks: readonly string[], vocab: PreparedEntry): VocabMatch | null {
   for (const [word, toks] of vocab.canonical) if (tokensMatch(toks, labToks)) return { word, canonical: true };
   for (const [word, toks] of vocab.aliases) if (tokensMatch(toks, labToks)) return { word, canonical: false };
   return null;
@@ -522,96 +506,4 @@ export function classifyLabelUses(text: string): LabelClassification {
 export function matchesLivingDining(text: string): boolean {
   const { uses } = classifyLabelUses(text);
   return uses.includes("living") || uses.includes("dining");
-}
-
-/**
- * Words that name a place outdoors with no enclosure of its own, so a wall round it has no gap to
- * leave. {@link FALLBACK_USE_VOCABULARY} leaves the balcony and the terrace out on purpose, so a room
- * labelled one has no use; this says what it is for the one reader that must tell it from a room with
- * no use at all: exterior walls round a terrace are a parapet, not a shell left open
- * (`src/analyze/open-shell.ts`). No {@link UseKind} comes of it.
- *
- * "Loggia" and "carport" are here: each is open on a side by design, so that side is no gap. "Porch"
- * is not: a porch is closed as often as open (a closed porch is the annex this reading exists for),
- * so it answers as a room does. English only, and compared exactly (no accent fold): only the use
- * classifier reads Spanish and Portuguese words (NR.16), and this reading looks for the head noun
- * where English puts it, last, while theirs comes first.
- */
-const PREPARED_OPEN_AIR = prepareEntry({
-  canonical: [
-    "terrace",
-    "balcony",
-    "patio",
-    "deck",
-    "veranda",
-    "verandah",
-    "courtyard",
-    "forecourt",
-    "yard",
-    "backyard",
-    "garden",
-    "lawn",
-    "pool",
-    "driveway",
-    "loggia",
-    "carport",
-  ],
-  aliases: [],
-});
-
-/**
- * Does this label name a place outdoors? Read off its last word, a spaced number apart ("Yard 2"): an
- * English head noun comes last, so "Roof terrace" is a terrace and "Garden shed" is a shed.
- * For headroom, a winter garden can have a roof. Keep this exception local to the overlay:
- * a label alone establishes neither an exterior wall nor a use for the WoFlV calculation.
- */
-export function namesOpenAir(text: string, context?: "headroom"): boolean {
-  const head = tokensOf(text).filter((t) => !/^[0-9]+$/.test(t));
-  const last = head[head.length - 1];
-  if (context === "headroom" && last === "garden" && head[head.length - 2] === "winter") return false;
-  return last !== undefined && matchPrepared([last], PREPARED_OPEN_AIR) !== null;
-}
-
-/**
- * Words that read a room's label as part of a building people do not live in (plan-soundness
- * PS2.18). Read by `dwellingReading` (`src/analyze/dwelling.ts`) alone, never by
- * {@link classifyLabelUses}: they give no {@link UseKind}, so no room's `uses` and nothing
- * `describe()` reports changes.
- *
- *  - `canonical` words read non-residential on any plan: a café, restaurant, shop floor
- *    (`retail`), clinic, school or staff room is not a home's room.
- *  - `aliases` are ambiguous and read non-residential only on a plan with no bedroom and no
- *    living room (and never on a room that itself reads as one: "Reception room" is a living room
- *    through the fallback vocabulary), since an "Entrance Lobby" is a flat's
- *    hall, a "Waiting area" a landing, a "Shop" a workshop and a "Meeting nook" a corner of a
- *    living room.
- *
- * Measured against every room label in the corpus (examples/, test/, eval/, docs/ and the doc
- * fences) before it shipped: no plan with a bedroom or living room is read by an ambiguous word
- * alone. A café or shop with a flat above still reads as non-residential throughout (a known
- * limit until PS2.14 declares dwellings); `residential-basic` judges such a plan as a dwelling.
- */
-export const NON_RESIDENTIAL_VOCABULARY: VocabEntry = Object.freeze({
-  canonical: Object.freeze([
-    "cafe",
-    "café",
-    "restaurant",
-    "retail",
-    "clinic",
-    "consulting",
-    "servery",
-    "staff room",
-    "classroom",
-  ]),
-  aliases: Object.freeze(["lobby", "reception", "waiting", "shop", "meeting"]),
-});
-
-/** {@link NON_RESIDENTIAL_VOCABULARY}, prepared once when this module loads. */
-const PREPARED_NON_RESIDENTIAL = prepareEntry(NON_RESIDENTIAL_VOCABULARY);
-
-/** The first {@link NON_RESIDENTIAL_VOCABULARY} word a label's text reads, token-bounded as
- *  every vocabulary word is, with whether it is one of the ambiguous ones; or `null`. */
-export function nonResidentialWord(text: string): { word: string; ambiguous: boolean } | null {
-  const m = matchPrepared(tokensOf(text), PREPARED_NON_RESIDENTIAL);
-  return m ? { word: m.word, ambiguous: !m.canonical } : null;
 }

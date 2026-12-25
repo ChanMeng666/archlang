@@ -59,7 +59,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
 import ts from "typescript";
-import { parseSvgPath } from "../src/app.js";
+import { parseDxfPath, parseSvgPath } from "../src/app.js";
 import { hostedDiagnostic } from "../src/hosted-fixes.js";
 import * as limitsModule from "../src/limits.js";
 
@@ -1182,6 +1182,9 @@ interface Route {
   branch: ts.Node;
 }
 
+/** The path parsers of `app.ts` this generator calls to name a template's parameters, by name. */
+const PATH_PARSERS: Readonly<Record<string, (pathname: string) => unknown>> = { parseSvgPath, parseDxfPath };
+
 /** `^…$` with literal characters and plain groups → a template with each group a `{}` slot. */
 function regexTemplate(src: Source, re: ts.RegularExpressionLiteral): string[] {
   const body = re.text.slice(1, re.text.lastIndexOf("/"));
@@ -1324,10 +1327,11 @@ function readRoutes(r: Reader): { routes: Route[]; unknown: Reply; fault: Reply[
     else if (c.via !== undefined && parsers.has(c.via)) {
       parser = parsers.get(c.via)!;
       const pname = [...src.fns].find(([, f]) => f === parser)![0];
-      // The one path parser this generator can call; another would have to be imported here.
-      if (!src.exported.has(pname) || pname !== "parseSvgPath")
-        src.fail(parser, `the path parser ${pname} is not the one this generator calls`);
-      templates = parserTemplates(src, parser, parseSvgPath);
+      // The path parsers this generator can call; another would have to be imported here.
+      const callable = PATH_PARSERS[pname];
+      if (!src.exported.has(pname) || callable === undefined)
+        src.fail(parser, `the path parser ${pname} is not one this generator calls`);
+      templates = parserTemplates(src, parser, callable);
     } else src.fail(st, "a route() branch that tests no path");
     const params = [...new Set(templates.flatMap((t) => t.params))];
     // The branch calls a handler of this file, or answers inline (its condition then names the methods).
@@ -1385,8 +1389,10 @@ function readRoutes(r: Reader): { routes: Route[]; unknown: Reply; fault: Reply[
       if (!ts.isIfStatement(st)) src.fail(st, "a statement after a fall-through this generator cannot read");
       const c = condition(r, st.expression);
       if (c.path !== undefined && c.path !== ft.path) continue;
-      if (c.path === undefined && c.via !== undefined && parsers.has(c.via) && parseSvgPath(ft.path) === undefined)
-        continue;
+      const viaParser = c.via !== undefined ? parsers.get(c.via) : undefined;
+      const viaName = viaParser && [...src.fns].find(([, f]) => f === viaParser)?.[0];
+      const viaCall = viaName !== undefined ? PATH_PARSERS[viaName] : undefined;
+      if (c.path === undefined && viaCall !== undefined && viaCall(ft.path) === undefined) continue;
       src.fail(st, `a fall-through from ${ft.path} into a branch this generator cannot rule out`);
     }
     if (!reached) src.fail(tryStmt, `the fall-through from ${ft.path} reaches no reply`);

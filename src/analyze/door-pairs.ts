@@ -21,12 +21,6 @@ import { maxOf } from "../many.js";
 /** The ids of the door, opening or leaves an edge stands for: both leaves of a pair, in source order. */
 export const edgeIds = (e: Pick<AccessEdge, "doorId" | "leaves">): readonly string[] => e.leaves ?? [e.doorId];
 
-/** {@link edgeIds} as a hint names them, each written by `quote` (bare by default). */
-export const edgeNames = (
-  e: Pick<AccessEdge, "doorId" | "leaves">,
-  quote: (id: string) => string = (id) => id,
-): string => edgeIds(e).map(quote).join(" and ");
-
 /**
  * The connector an edge is measured at: the element itself, or, for a pair of leaves, its first leaf
  * standing on the pair's whole span (its centre and both widths). `undefined` when `byId` has none.
@@ -212,6 +206,7 @@ export function pairLeaves(
       !a.straddles &&
       !b.straddles &&
       a.onto === b.onto &&
+      a.closedGround === b.closedGround &&
       a.between.every((n) => b.between.includes(n)) &&
       b.between.every((n) => a.between.includes(n)) &&
       (!a.exterior || balconyOf(doors[i]!) === balconyOf(doors[j]!))

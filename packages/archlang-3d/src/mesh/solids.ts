@@ -30,6 +30,7 @@ import { cutUnder, planArea } from "./slab.js";
 import { type DrawnAs, type PlanePiece, planePieces, type Slope, type TopPiece } from "./sloped-pieces.js";
 import type { StairPart } from "./stair.js";
 import type { MeshNode, NodeKind, Shell } from "./types.js";
+import { pushAll } from "../many.js";
 
 /**
  * A foot that slopes: below it a {@link Solid} is not, so its underside is a soffit (card DS15;
@@ -164,6 +165,8 @@ const lowest = (at: readonly number[], roofs: readonly number[]): number | undef
 export class SolidSink {
   readonly solids: Solid[] = [];
   readonly leftOut: LeftOut[] = [];
+  /** How far an opening went to the ground with its wall, µm, by its id and storey as a ledger row names them. */
+  readonly down = new Map<string, Um>();
   readonly roofStops: RoofStop[] = [];
   /** Everything as the mesh has it (card RM9.452); the roofs join it last (`withRoofs`). */
   readonly standing: Standing = { solids: [], leftOut: [] };
@@ -203,6 +206,12 @@ export class SolidSink {
     this.made.set(shell, { poly, z0, z1 });
   }
 
+  /** `to` is `shell` moved up by `dz` (card RM9.557). */
+  moved(shell: Shell, to: Shell, dz: Um): void {
+    const m = this.made.get(shell);
+    if (m) this.made.set(to, m === "with-the-first" ? m : { ...m, z0: m.z0 + dz, z1: m.z1 + dz });
+  }
+
   /**
    * `shells` together are the solid over `poly` from `z0` up to a roof's underside, its tops from `low` to
    * `high`, and to `outside` where no roof is over it (a post has no such part).
@@ -229,11 +238,21 @@ export class SolidSink {
 
   /**
    * The stair whose node is `key` is drawn as `parts` (`stairParts`, card DS15), not as its shells: open treads,
-   * stringers and a balustrade no section draws. Told before its nodes, none of whose shells is then left out.
+   * stringers and a balustrade no section draws; `plinth`: what is assumed under its foot (`stair-plinth.ts`), a solid
+   * without a foot of its own. Told before its nodes, none of whose shells is then left out.
    */
-  stair(key: string, level: number, id: string, parts: readonly StairPart[]): void {
-    for (const p of parts) {
-      const s: Solid = { key, level, kind: "stair", id, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot };
+  stair(
+    key: string,
+    level: number,
+    id: string,
+    parts: readonly StairPart[],
+    plinth: ReadonlyArray<{ rings: Pt[][]; z0: Um; z1: Um }>,
+  ): void {
+    const shared = { key, level, kind: "stair" as const, id };
+    for (const s of [
+      ...parts.map((p): Solid => ({ ...shared, rings: [p.ring], z0: p.z0, z1: p.z1, foot: p.foot })),
+      ...plinth.map((p): Solid => ({ ...shared, ...p })),
+    ]) {
       this.solids.push(s);
       this.standing.solids.push(s);
     }
@@ -405,9 +424,9 @@ export class SolidSink {
         continue;
       }
       // What fills an opening stops where the wall round it does, its casing past the cut too.
-      const over =
-        this.lintels.get(o.id)?.flatMap((parts) => parts.flatMap(owned).flatMap((p) => p.roofs)) ??
-        split({ outer: o.cut }, regions).flatMap((p) => p.roofs);
+      // A cut whose lintel told no cell (`[[]]`) is asked like one with no lintel at all (card RM9.345).
+      const cells = this.lintels.get(o.id)?.flat() ?? [];
+      const over = (cells.length > 0 ? cells.flatMap(owned) : split({ outer: o.cut }, regions)).flatMap((p) => p.roofs);
       const at = lowest(host, over);
       this.keep(n, (m) => [{ poly: m.poly, at }]);
     }
@@ -554,7 +573,10 @@ export function split(poly: Polygon, regions: ReadonlyArray<readonly Polygon[]>,
         out.push({ poly: p, roofs: over });
         return [];
       }
-      out.push(...parts.under.map((q) => ({ poly: q, roofs: [roof] })));
+      pushAll(
+        out,
+        parts.under.map((q) => ({ poly: q, roofs: [roof] })),
+      );
       return parts.clear;
     });
   });

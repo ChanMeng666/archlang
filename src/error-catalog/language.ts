@@ -1,6 +1,7 @@
 /**
  * Error catalogue: the language family. The language itself: lexing, parsing, names, components,
- * the evaluator and plan-level metadata.
+ * the evaluator and plan-level metadata, and the options a caller passes beside the source (a
+ * plugin, a lint profile).
  *
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
@@ -75,7 +76,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Duplicate `place … as <name>` instance name.",
     "Two `place` statements claim the same instance name. The name is the id NAMESPACE for everything inside the instance, so reusing it would silently merge two instances' ids.",
     "Give each instance its own name (`as west` / `as east`).",
-    'place wing() as west at (0,0)\nplace wing() as west at (9000,0)   # error: instance "west" already used',
+    'component wing() { room id=r at (0,0) size 3000x3000 }\nplace wing() as west at (0,0)\nplace wing() as west at (9000,0)   # error: instance "west" already used',
+    "component wing() { room id=r at (0,0) size 3000x3000 }\nplace wing() as west at (0,0)\nplace wing() as east at (9000,0)   # fixed: each instance has its own name",
   ),
   E_DOTTED_DECL: e(
     "A dotted name cannot be declared.",
@@ -157,6 +159,12 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "let x = frobnicate(2)   # error",
     "let frobnicate(n) = n * 2\nlet x = frobnicate(2)   # fixed: defined with let",
   ),
+  E_UNKNOWN_PROFILE: e(
+    "The lint profile asked for does not exist.",
+    "`lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.",
+    "Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.",
+    'lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; did you mean "uk-residential-advisory"?',
+  ),
   E_UNKNOWN_REF: e(
     "Unknown reference.",
     "An expression references a name that is not bound in scope, or a room-edge datum (`hall.top`) or an opening's `between` names a room the plan (or, inside a `place`d component, the component) does not have, or `axis.3` names a positioning axis the plan does not declare. A placed component reads no axis: its coordinates are its own frame's.",
@@ -207,11 +215,18 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "room at (0,0) size 4000x3000   # fixed: in millimetres",
   ),
   W_AREA_AS_LENGTH: w(
-    "A length is a name times itself: an area, if the name is a length.",
-    "A room `size` side, a wall point or thickness (`walls from rooms` too), or a door, window or opening `width` is written as a name times itself (`W*W`), or as a name bound to one (`let A = W*W`, then `size A x 3000`). If the name is a length, its square is an area in square millimetres, and the plan draws it as a length: `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. No size threshold is read: the square is the whole signal, so it fires however small the value. A square drawn as 0 is not reported: for a room size, a thickness or a width that is the element's own error, and at a wall point it has no size to mislead. Any further arithmetic ends it (`A / W` is a length again, `sqrt(W*W + D*D)` a diagonal). A square whose name reads another value where the length is read is not reported, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` or `let S = sq(W)`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). Inside an imported component, a square its body binds from a name of the component's module (`let A = W*W`, `W` the module's) is not reported either, while `size W*W` written there is. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.",
-    "Write the length itself, or, for a room of that area, a `size` whose two sides are that length; the hint names the element and the binding.",
+    "A length is an area: a name times itself, or two lengths multiplied.",
+    "A room `size` side or circle radius, a wall point or thickness (`walls from rooms` too), a door, window or opening `width`, or a point an element is placed by (its `at`, a polygon's or a wall's points) is an area or a higher power, and the plan draws it as a length. Two signals, neither reading a size threshold. (1) A name times itself (`W*W`), or a name bound to one (`let A = W*W`, then `size A x 3000`): an area if the name is a length, said wherever a size, a thickness, a width or a wall's point reads it, of a bare number too, and never of a name proven to be no length (a ratio); a point an element is placed by reads signal (2) only, so `at (t*600, t*t)` of a bare or counting `t` is quiet; `let W = 4m` makes `W*W` 16000000 mm, a room 16 km long. A product whose name reads another value where the length is read is not named, so the warning never names the wrong binding: a function's parameter (`let sq(x) = x*x`, then `size sq(W)` of a bare `W`), a component's parameter, a root `let` or a nested `let` of the same name shadowing it, or a reassignment of the name after the square (`W = 3m`). (2) A value PROVEN to be an area or more: a product of lengths, where a length is a literal written with a unit (`4m`, `300mm`, `12ft`), a room-edge datum (`hall.right`), or arithmetic that keeps one (`W + 200`, `-W`, `min(W, D)`). The proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing (`3000` may be a length, a count or an area), so `W * 3000` and `W / 2` are never reported; neither is anything in a plan that writes no unit and reads no datum, beyond signal (1). What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so `i * W` is never reported and `i * W * D` is. A value drawn as 0 is not reported. A length again is quiet: `A / W`, `sqrt(W*W + D*D)`. A name multiplied three times or more is reported by signal (2) only. A quoted name over 40 characters is cut, and the message says so. Not read: a `strip`'s rooms, `place … at`, `axes` positions, the site boundary, an arc's radius, a stair's rise and a furniture `size`. `archlang fmt` prints `4m` as `4000`, so a formatted plan loses the proof a unit gave. Units are never converted. The plan draws the value as written. Like every warning, it fails `validate --strict`.",
+    "Write the length itself; for a product of two lengths, divide by one of them or take `sqrt(…)`; for a room of that area, a `size` whose two sides are the length. The hint names the element.",
     "let W = 4m\nlet A = W*W\nroom at (0,0) size A x 3000   # warning: `A` is `W` times itself, read as 16000000 mm",
     "let W = 4m\nroom at (0,0) size W x W   # fixed: a 4 m square room",
+  ),
+  W_DIMENSION_MISMATCH: w(
+    "A value proven to have one dimension is read as another.",
+    "A slot reads a value that is PROVEN not to be what the slot takes. A length slot (a room `size` side or circle radius, a wall point or thickness, a door, window or opening `width`, a point an element is placed by) reads a ratio (`W / D` of two lengths), a number per length, or a sum or difference of two dimensions (`W + W*D`). An angle slot (a furniture `rotate`, a roof `pitch`) reads a length or an area. What is proven: a literal written with a unit (`4m`, `12ft`) and a room-edge datum are lengths; products, quotients and `sqrt` follow from those; the proof follows the value through `let`, a function, a component's parameter, a loop and an import. A bare number proves nothing, so a plan that writes no unit and reads no datum is never reported. What counts (a `for` range's item, `len(…)`) may be a plain number or that many millimetres, so it is never held against a length (`at (i, 0)`, `W + i`, `i / 2`), and a range over a length (`0..W`) is not reported. A sum is read two values at a time, left to right, so a bare number between two dimensions hides the first (`W / D + 100 + W` is quiet, `W / D + W + 100` is reported); `min` and `max` join their proven arguments first, whatever the order. An area read as a length is `W_AREA_AS_LENGTH`. A value drawn as 0 is not reported. Not read: a `strip`'s rooms, `place … at`, `axes` positions, the site boundary, an arc's radius, a stair's rise and a furniture `size`. `archlang fmt` prints `4m` as `4000`, so a formatted plan loses the proof a unit gave. Units are never converted, and the plan draws the value as written. Like every warning, it fails `validate --strict`.",
+    "Write a value of the dimension the slot reads: multiply a ratio by the length it scales, add only values of one dimension. The hint names the element.",
+    "let W = 4m\nlet D = 3m\nroom at (0,0) size W / D x 3000   # warning: `W / D` is a ratio, read as 1.333 mm",
+    "let W = 4m\nlet D = 3m\nroom at (0,0) size W x D   # fixed: two lengths",
   ),
   W_GRID_SNAPPED: w(
     "`grid` moved a written size or door position.",
@@ -221,10 +236,10 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "grid 100\nroom at (0,0) size 2800x3000   # fixed: on the grid",
   ),
   W_SET_VALUE_WORD: w(
-    "A bare word in `set <kind>(…)` was taken as text and does nothing.",
-    'A bare word in a `set` rule is read as text, never as the value of a name, so `set door(width: W)` sets the text "W" and does nothing; so does a word the key does not read (`set door(swing: inward)`). `set door(…)` reads a word only for `hinge` and `swing`. An error at 2.0.',
+    "A key or a bare word in `set <kind>(…)` is not read and does nothing.",
+    "`set` reads two keys, `hinge` (`left`, `right`) and `swing` (`in`, `out`), on `door` only; any other key does nothing, whatever its value (`set furniture(rotate: 90)`, `set door(head: 2400)`). A bare word is text, never the value of a name, so a word the key does not read does nothing either, bare or quoted (`set door(swing: inward)`), nor does a number (`hinge: 1`). A bare word is an error at 2.0. A plugin's own kind is judged on bare words only.",
     "Write the value on the element, or a word the key reads.",
-    'let W = 900\nset door(width: W)   # warning: takes `W` as the text "W"; the rule does nothing',
+    "let W = 900\nset door(width: W)   # warning: `set door` does not read `width`",
     "let W = 900\nwall id=w1 interior thickness 100 { (0,0) (4000,0) }\nset door(swing: out)   # fixed: a word the key reads\ndoor on w1 at 50% width W   # fixed: the value written on the element",
   ),
   W_ROOF_WORD_PLACED: w(

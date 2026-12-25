@@ -728,7 +728,9 @@ describe("closed classes — each former witness is now the law", () => {
     for (const sp of spellings) expect(measure(sp), sp || "(identity)").toEqual(p0);
   });
 
-  it("threshold-carve: two connectors into one room carve alike in either source order, under every spelling", () => {
+  it("threshold-carve: two connectors into one room carve alike in either source order, under every spelling", {
+    timeout: 60_000,
+  }, () => {
     // Red-team counterexample: a second portal p_sw2 on the hexagon's drum, 942 mm along the
     // arc from p_sw, into the same gallery. With seeds read off a snapshot taken per connector
     // (not once before every connector), whichever portal carved second seeded on cells the

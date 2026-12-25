@@ -18,7 +18,7 @@ import { rectsOverlap } from "../../geometry/rect.js";
 import type { RStair } from "../../ir.js";
 import { isBlockStair, tailEdge, type RVertical } from "../../vertical.js";
 import type { LintContext, LintRule } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import { beyond, rectOf, type StairFacts, storeyStairs } from "../stair-facts.js";
 import { hasWalkGrid } from "./circulation-facts.js";
 import { lowParts, STAIR_HEADROOM_MM } from "./stairs.js";
@@ -159,7 +159,10 @@ function separated(ctx: LintContext, from: StairFacts, to: StairFacts): boolean 
 }
 
 function transfer(ctx: LintContext, from: RStair, to: RStair): Diagnostic[] {
-  const { shaftNeighbours, reachableLevels, arrivalRooms } = ctx.building;
+  const { shaftNeighbours, reachableLevels } = ctx.building;
+  // Where the shafts stand, the room a person only comes back down to included: the stair on up
+  // lands back in its own room from the floor above, which is no arrival (`roomsArrivedIn`).
+  const arrivalRooms = ctx.building.shaftRooms ?? ctx.building.arrivalRooms;
   const start = shaftNeighbours?.get(from.id),
     end = shaftNeighbours?.get(to.id);
   const below = start?.below,
@@ -216,6 +219,7 @@ export const stairNoTransfer: LintRule = {
   name: "stair-no-transfer",
   family: "stairs",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_STAIR_NO_TRANSFER"],
   check(ctx) {

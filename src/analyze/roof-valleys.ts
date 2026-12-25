@@ -43,8 +43,9 @@
  */
 
 import type { Point } from "../ast.js";
-import { faceOrder, standingRoof } from "../elements/roof.js";
-import { dormered, wayIn } from "../elements/roof-dormers.js";
+import { faceOrder } from "../elements/roof.js";
+import { standingRoof } from "../elements/standing-roof.js";
+import { dormered, wayIn } from "../elements/roof-dormer-exterior.js";
 import { withStepMeter } from "../expr.js";
 import {
   clipHalfPlane,
@@ -58,7 +59,7 @@ import {
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { atDblDig } from "../num-format.js";
 import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../ir.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
 import { type CutEnd, dormersAtWings } from "./dormer-at-wing.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 

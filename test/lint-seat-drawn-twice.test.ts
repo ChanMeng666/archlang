@@ -10,8 +10,10 @@ import { resolve } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { applyFixes, type Diagnostic, ERROR_CATALOG, lint } from "../src/index.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
-import { canonicalFixture, familySeats, fixtureGlyph, seatDrawingFamilies } from "../src/elements/fixtures-glyphs.js";
-import { type ChairSpot, chairSeat, drawChairs, glyphCtx } from "../src/elements/glyph-lib.js";
+import { fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture, familySeats, seatDrawingFamilies } from "../src/elements/fixture-families.js";
+import { type ChairSpot, drawChairs, glyphCtx } from "../src/elements/glyph-lib.js";
+import { chairSeat } from "../src/elements/chair-seat.js";
 import { barStools, drawBarCounter } from "../src/elements/glyphs-kitchen.js";
 import { diningChairs, drawDiningTable } from "../src/elements/glyphs-living.js";
 import {

@@ -47,8 +47,8 @@
  *   at their ends, in the window's pane ink, `GLAZING_GAP` of the wall apart.
  *
  * Every dashed node draws with {@link dashedPattern} and sets `lineType: "dashed"` AND the
- * matching `paint.dash`, because the SVG serializer follows the name, the PDF serializer the
- * number and the DXF one the line type — a raw dash with no name read as a solid line in CAD.
+ * matching `paint.dash`: all three serializers follow the name (a raw dash with no name read as a
+ * solid line in CAD), and the number is the same pattern for a reader of `paint` alone.
  */
 
 import type { Point } from "../ast.js";
@@ -110,12 +110,17 @@ export function doorSwatch(
 }
 
 /**
+ * How far a `barn` panel is longer than its leaf at each end, as a share of the leaf: fully open, a panel
+ * ends this much past its track. A `slide both` leaf has both ends' overlap at its jamb (`lap`).
+ */
+export const BARN_LAP = 0.05;
+
+/**
  * Draw the panel(s), track(s) and cavity of one non-hinged door.
  *
  * Returns the nodes that go AFTER the opening cover polygon (which `door.render`
- * always emits first, for every kind — the ASCII and DXF backends locate the doorway
- * by it, so dropping it for any kind would break `-f txt` and the CAD export with no
- * diagnostic). Returns `[]` for a hinged door: that path stays exactly where it was.
+ * always emits first, for every kind — the ASCII backend locates the doorway by it, so
+ * dropping it for any kind would break `-f txt` with no diagnostic). Returns `[]` for a hinged door: that path stays exactly where it was.
  *
  * `lap`: how far a `barn` panel is shifted toward its parking side, set only for a `slide both` pair.
  */
@@ -142,7 +147,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
       renderDoorPanels(
         { ...dr, at: add(dr.at, mul(d, (s * w) / 4)), width: hw, slide: s < 0 ? "left" : "right" },
         ctx,
-        0.05 * hw,
+        BARN_LAP * hw,
       ),
     );
   // Which face a hung/folded panel sits on. `swing in` is the wall's +normal side,
@@ -170,7 +175,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     lineWeight: "extraThin",
   });
   // Above the cut plane or hidden inside the wall: dashed, NAMED, and handed the matching
-  // pattern — SVG follows the name, PDF the number, DXF the line type.
+  // pattern — every serializer follows the name.
   const unseen = (a: Point, b: Point): SceneNode => ({
     layer: "doors",
     prim: { t: "line", a, b },

@@ -45,7 +45,8 @@
  * and walls in source order.
  */
 
-import { edgeWallCover, isOpenAir, type RoomBox, roomRing } from "../analyze.js";
+import { edgeWallCover, type RoomBox, roomRing } from "../analyze.js";
+import { isOpenAir } from "./room-kinds.js";
 import type { Point } from "../ast.js";
 import { DOOR_HEAD } from "../datum.js";
 import {
@@ -56,14 +57,19 @@ import {
   type WallSegment,
 } from "../geometry.js";
 import type { RRoom, RWall } from "../ir.js";
-import { DEFAULT_RULESET } from "../lint/ruleset.js";
 import { junctionSpans } from "../opening-junctions.js";
 import { exteriorRuns, MAX_GROSS_AREA_TESTS } from "./gross-area.js";
 import { edgeStart, PointInterner, wallBand } from "../geometry/band.js";
 import { pointInPolygon } from "../geometry/polygon.js";
 import { wallEndsOf } from "../ir/side-tables.js";
-import { roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
+import { type FaceRoom, roomOutside, wallFaces, type WallFacesRefused } from "./wall-faces.js";
 import { pushAll } from "../many.js";
+
+/**
+ * `W_ROOM_OUTSIDE_SHELL`'s default `minOutsideShellM2` (m²): the lint ruleset reads it from here, so
+ * `describe()` does not load the ruleset for one number.
+ */
+export const MIN_OUTSIDE_SHELL_M2 = 0.1;
 
 /** Float dust on whole-millimetre geometry. */
 const EPS = 1e-6;
@@ -283,6 +289,14 @@ export interface StoreyShellInput {
 /** Refused before the work: by the exterior joinery's caps, by this count, or by the walled faces'. */
 export type OpenShellsRefused = { refused: "too-much-work" | "point-tests" | WallFacesRefused["refused"] };
 
+/** What {@link roomsOutside} reads. */
+export interface LeftOut {
+  /** The rooms not open to the sky that no ring encloses, in source order. */
+  rooms: readonly RRoom[];
+  /** Whether a ring encloses any of the ground asked about. */
+  groundInside: boolean;
+}
+
 const NONE: OpenShells = { runs: [], ends: [], rooms: [] };
 
 /**
@@ -291,33 +305,34 @@ const NONE: OpenShells = { runs: [], ends: [], rooms: [] };
  * little past a ring's wall does not count. Measured from the shapes (see the module header), and
  * only on a storey with a ring: with none, every room is outside.
  */
-function roomsLeftOut(
+export function roomsLeftOut(
   walls: readonly RWall[],
   rooms: readonly RRoom[],
   rings: boolean,
-): readonly RRoom[] | OpenShellsRefused {
+  ground: readonly FaceRoom[] = [],
+): LeftOut | OpenShellsRefused {
   const indoor = rooms.filter((r) => !isOpenAir(r));
-  if (!rings) return indoor;
+  if (!rings) return { rooms: indoor, groundInside: false };
   const faces = wallFaces(
     walls.filter((w) => w.category === "exterior" && w.thickness > 0),
     [],
-    indoor,
+    [...indoor, ...ground],
   );
-  if (faces === null) return indoor;
+  if (faces === null) return { rooms: indoor, groundInside: false };
   if ("refused" in faces) return { refused: faces.refused };
   const out: RRoom[] = [];
   for (const r of indoor) {
     const o = roomOutside(faces, r);
     if (o === null) return { refused: "too-many-room-curves" };
-    if (o.area / 1_000_000 >= DEFAULT_RULESET.minOutsideShellM2 - EPS) out.push(r);
+    if (o.area / 1_000_000 >= MIN_OUTSIDE_SHELL_M2 - EPS) out.push(r);
   }
-  return out;
-}
-
-/** The rooms the exterior walls among `walls` leave outside, as {@link openShells} reads them and under its caps. */
-export function roomsOutside(walls: readonly RWall[], rooms: readonly RRoom[]): readonly RRoom[] | OpenShellsRefused {
-  const read = exteriorRuns(walls);
-  return read === "too-much-work" ? { refused: read } : roomsLeftOut(walls, rooms, read.rings);
+  let groundInside = false;
+  for (const g of ground) {
+    const o = roomOutside(faces, g);
+    if (o === null) return { refused: "too-many-room-curves" };
+    if (o.inFaces > 1) groundInside = true;
+  }
+  return { rooms: out, groundInside };
 }
 
 /** The storey's open shells (see the module header), or the count that refused them. */
@@ -342,7 +357,7 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
 
   const left = roomsLeftOut(walls, rooms, read.rings);
   if ("refused" in left) return left;
-  const leftRings = left.map((r) => roomRing(rects.get(r.id)!));
+  const leftRings = left.rooms.map((r) => roomRing(rects.get(r.id)!));
 
   const drawn = drawnEnds(walls);
   const runs: RWall[][] = [];
@@ -365,5 +380,5 @@ export function openShells(input: StoreyShellInput): OpenShells | OpenShellsRefu
     pushAll(ends, found);
   }
   if (runs.length === 0 || isStraightRun(runs.flat())) return NONE;
-  return { runs, ends, rooms: [...left] };
+  return { runs, ends, rooms: [...left.rooms] };
 }

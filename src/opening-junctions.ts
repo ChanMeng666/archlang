@@ -7,7 +7,8 @@
 
 import type { Point } from "./ast.js";
 import { segmentLength, type WallSegment } from "./geometry.js";
-import { arcTangentAt } from "./geometry/arc.js";
+import { type Arc, arcTangentAt } from "./geometry/arc.js";
+import { maxOf, minOf, pushAll } from "./many.js";
 
 /** Below this turn two runs are parallel (the same 5 degrees `W_DOOR_NEAR_CORNER` uses). */
 export const PARALLEL_SIN = Math.sin((5 * Math.PI) / 180);
@@ -30,6 +31,14 @@ export const JUNCTION_NIB_DEFAULTS = Object.freeze({ minJunctionNibMm: 100, junc
 export const requiredOpeningNib = (thickness: number): number =>
   Math.max(JUNCTION_NIB_DEFAULTS.minJunctionNibMm, thickness * JUNCTION_NIB_DEFAULTS.junctionNibThicknessRatio);
 
+/** The end clearance a pocket panel needs beyond its own width: `clearanceMm`, or `ratio` of the leaf where
+ *  that is more (`W_POCKET_RUN`; the ruleset reads the length from here). */
+export const POCKET_RUN_DEFAULTS = Object.freeze({ clearanceMm: 50, ratio: 0.05 });
+
+/** The clear wall a pocket leaf `leaf` wide needs past its jamb. */
+export const pocketRunNeed = (leaf: number, clearanceMm: number = POCKET_RUN_DEFAULTS.clearanceMm): number =>
+  leaf + Math.max(clearanceMm, leaf * POCKET_RUN_DEFAULTS.ratio);
+
 /** A meeting wall's footprint on a host run, in the host's along-run coordinates. */
 export interface JunctionSpan {
   lo: number;
@@ -39,6 +48,9 @@ export interface JunctionSpan {
    *  so a diagnostic names it as a boundary, not a wall. `freeEnd` when no wall stands at that
    *  end of the host either: the host just stops there. */
   boundary?: { freeEnd: boolean };
+  /** On one of the two footprints of a curved wall that meets the host at both ends: the end of the
+   *  curve this one stands at, so a reader asking which host corner it meets asks about this end only. */
+  meets?: Point;
 }
 
 const dot = (a: Point, b: Point): number => a.x * b.x + a.y * b.y;
@@ -72,6 +84,34 @@ function straightOf(s: WallSegment, host: WallSegment, n: Point): Array<{ a: Poi
 }
 
 /**
+ * Where a curve that meets the host at both ends stands clear of it in between: the along-run gap
+ * between its two feet, or null when it never leaves the host's body there (a bow too shallow). It
+ * leaves across the face it bows towards, and its inner side is the circle `r - thickness / 2`, so
+ * the gap is that circle's chord on the face. A curve of up to half a turn bows away from its centre,
+ * a longer one to the centre's own side.
+ */
+function clearBetween(
+  s: WallSegment & { arc: Arc },
+  halfHost: number,
+  f: (p: Point) => number,
+  along: (p: Point) => number,
+): { lo: number; hi: number } | null {
+  const { a, b, center, r, sweep } = s.arc;
+  const fc = f(center);
+  // With its ends level with the centre (half a turn), it bows the way it leaves `a`.
+  const t = arcTangentAt(s.arc, a);
+  const off = (f(a) + f(b)) / 2 - fc;
+  const bow =
+    Math.abs(off) > MEET_TOL_MM ? (Math.abs(sweep) > Math.PI ? -off : off) : f({ x: a.x + t.x, y: a.y + t.y }) - f(a);
+  const d = (bow > 0 ? halfHost : -halfHost) - fc;
+  const inner = r - s.thickness / 2;
+  // The curve's inner side must pass the face, not only its line reach it.
+  if (bow > 0 ? inner <= d : inner <= -d) return null;
+  const half = Math.sqrt(Math.max(0, inner * inner - d * d));
+  return { lo: along(center) - half, hi: along(center) + half };
+}
+
+/**
  * Every other wall segment's footprint on `host`'s run: where its body meets the host's face
  * lines, as an along-run interval.
  *
@@ -79,7 +119,9 @@ function straightOf(s: WallSegment, host: WallSegment, n: Point): Array<{ a: Poi
  * ending on the host's centreline reaches the near face only; a crossing wall reaches both;
  * the host's own next run at a corner reaches the inner face). Its footprint on that face runs
  * between the crossings of its two face lines, so an angled wall's footprint is exact at the
- * face. Per wall, the hull over the faces it meets.
+ * face. Per wall, the hull over the faces it meets. A curved wall that meets the host at BOTH ends
+ * has two such footprints, one at each end: between them it is away from the host, and an opening
+ * there passes no wall. Only a bow so shallow that it never leaves the host's body keeps one hull.
  *
  * Curved host: only the two ENDS are measured — a wall meeting the curve's end leaves its
  * centreline at the run's end and its face `t / (2 sin θ)` short of it, at the centreline
@@ -118,12 +160,13 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
   const along = (p: Point): number => dot(sub(p, host.a), u);
   for (const s of all) {
     if (sameSeg(s, host)) continue;
-    let lo = Infinity;
-    let hi = -Infinity;
+    const feet: Array<{ lo: number; hi: number; meets: Point }> = [];
     for (const line of straightOf(s, host, n)) {
       const sin = cross(u, line.d); // = n · d
       if (Math.abs(sin) < PARALLEL_SIN) continue;
       const m = { x: -line.d.y, y: line.d.x };
+      let lo = Infinity;
+      let hi = -Infinity;
       for (const c of [-th / 2, th / 2]) {
         const t = (c - f(line.a)) / sin;
         if (t < -MEET_TOL_MM || t > line.len + MEET_TOL_MM) continue; // does not reach this face
@@ -135,11 +178,24 @@ export function junctionSpans(host: WallSegment, all: readonly WallSegment[]): J
           hi = Math.max(hi, x);
         }
       }
+      if (hi >= lo) feet.push({ lo, hi, meets: line.a });
     }
-    if (!(hi >= lo)) continue;
-    // It must touch the host's own body, ends included.
-    if (lo > len + th / 2 + MEET_TOL_MM || hi < -th / 2 - MEET_TOL_MM) continue;
-    out.push({ lo, hi, wall: s });
+    if (feet.length === 0) continue;
+    let spans: JunctionSpan[] = [{ lo: minOf(feet.map((x) => x.lo)), hi: maxOf(feet.map((x) => x.hi)), wall: s }];
+    const [p, q] = feet.sort((x, y) => x.lo - y.lo);
+    const gap = p && q && s.arc ? clearBetween({ ...s, arc: s.arc }, th / 2, f, along) : null;
+    if (p && q && gap) {
+      // The curve bends in over the host past its tangents, so each foot runs on to the gap itself.
+      const [hi, lo] = [Math.max(p.hi, gap.lo), Math.min(q.lo, gap.hi)];
+      if (hi < lo)
+        spans = [
+          { ...p, hi, wall: s },
+          { ...q, lo, wall: s },
+        ];
+    }
+    // Each must touch the host's own body, ends included.
+    const onHost = (j: JunctionSpan): boolean => j.lo <= len + th / 2 + MEET_TOL_MM && j.hi >= -th / 2 - MEET_TOL_MM;
+    pushAll(out, spans.filter(onHost));
   }
   return out;
 }

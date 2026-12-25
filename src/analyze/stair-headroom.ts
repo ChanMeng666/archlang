@@ -1,5 +1,6 @@
 /**
- * A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey
+ * A stair that arrives under the roof of a storey below (card RM9.298) or of its own storey (card RM9.533, read as one
+ * carried up by nothing: `withOwnRoofs`): the clear height over it on the storey
  * where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are
  * that fact's. `W_ROOM_PAST_ROOF` reads them too, a wing's roof that runs into it included. `describe --facts stairs` prints it and the stair rule
  * `stair-under-roof` (`src/lint/rules/stair-under-roof.ts`) judges it; both call {@link readStairUnderRoof}.
@@ -22,7 +23,9 @@
  * figure is then an upper limit, and the clear height is lower by the roof's build-up. Where a wing's roof runs into the
  * carried one, the surface is the higher of the two (`joinedOf`), as the clear-height facts read it.
  *
- * **What is not.** A run another roof's storey settles (its own roof over it) has no reading. Where that roof is
+ * **What is not.** The nearest storey with a roof over the run settles it, its own first. A roof that names no wall
+ * ring, or has hips, is not in that record: `./stair-plain-roof.ts` reads it by its faces (RM9.572), or says why not. On
+ * the lowest storey only a stair drawn `dir down` that no storey above draws arrives. Where that roof is
  * an outline (no planes: an eaves line) and a roof below would be over the run without it, the run is named
  * `roof-outline`, the reason `describe --facts headroom` gives a room there (`settledOver`). One two carried
  * roofs stand over (`overlapping-ceilings`), and one some of which no single carried surface covers, outside the
@@ -41,6 +44,7 @@
 
 import type { Point } from "../ast.js";
 import type { BBox } from "../geometry/rect.js";
+import { standingRoof } from "../elements/standing-roof.js";
 import { ceilingOf, type ResolvedPlan, type RStair, type RVoid } from "../ir.js";
 import { beyond } from "../lint/stair-facts.js";
 import { analysisMeter } from "../describe/analysis-meter.js";
@@ -49,7 +53,7 @@ import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { clipToBox, ringArea2 } from "../geometry/slab-area.js";
 import { atMicron } from "../datum.js";
 import type { StairRoofReading } from "../lint/stair-step-facts.js";
-import { flightEnd, isBlockStair, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
+import { flightEnd, isBlockStair, isVertical, piecesOf, type RVertical, verticalsOf } from "../vertical.js";
 import {
   type CarriedRoof,
   carrier,
@@ -57,14 +61,17 @@ import {
   type FloorLine,
   joinedOf,
   type JoinedRoof,
+  layersDown,
   type PlanBox,
   type RoofLayers,
   roofedOver,
   runsPast,
   settledOver,
   SLIVER,
+  withOwnRoofs,
 } from "./carried-roof.js";
-import { charge } from "./charged-slabs.js";
+import { charge } from "./ring-charge.js";
+import { type PlainRoofOmitted, plainRoofs, type StairUnderPlainRoof } from "./stair-plain-roof.js";
 import { maxOf, minOf } from "../many.js";
 
 /** A stair that arrives on a storey. */
@@ -140,8 +147,11 @@ export interface StairUnderRoof {
   pastBy?: "stair" | "void" | "both";
 }
 
-/** Why a stair under a carried roof is not measured. */
-export type StairUnderRoofOmitted = "roof-outline" | "overlapping-ceilings" | "partly-uncovered";
+/** Why a stair under a roof is not measured. */
+export type StairUnderRoofOmitted = PlainRoofOmitted;
+
+/** What is read over a stair that arrives: under a carried roof, under one read by its faces, or why neither. */
+export type StairRoofRead = StairUnderRoof | StairUnderPlainRoof | { omitted: StairUnderRoofOmitted };
 
 /** Whether stair `v` arrives, given `below`, the first run of its id on the nearest storey below that has one. */
 function arrivesOn(v: RStair, below: RVertical | undefined): RStair | undefined {
@@ -169,13 +179,24 @@ export function arrivalsOn(
 /**
  * The stairs that arrive on each of `storeys` (lowest first), each storey's in source order. One pass, upward,
  * over each storey's verticals once: the first run of each id is kept as the nearest storey below that has it,
- * as `src/lint/storeys.ts` builds the shaft's stops. Uncharged, as that table is.
+ * as `src/lint/storeys.ts` builds the shaft's stops. On the lowest a stair arrives, from a storey not drawn, when no
+ * storey above draws it: `dir down` on both is a climb drawn the wrong way round. Uncharged, as that table is.
  */
-export function stairArrivalsByStorey(storeys: readonly ResolvedPlan[], onlyIndex?: number): StairArrival[][] {
+export const stairArrivalsByStorey = (storeys: readonly ResolvedPlan[], onlyIndex?: number): StairArrival[][] =>
+  arrivalTable(storeys, onlyIndex).arriving;
+
+/** {@link stairArrivalsByStorey}, and `planed`: whether each storey has a standing roof with planes, off the same pass. */
+function arrivalTable(
+  storeys: readonly ResolvedPlan[],
+  onlyIndex?: number,
+): { arriving: StairArrival[][]; planed: boolean[] } {
+  const planed: boolean[] = [];
   const below = new Map<string, RVertical>();
-  return storeys.map((ir, i) => {
+  const arriving = storeys.map((ir, i) => {
     if (onlyIndex !== undefined && i > onlyIndex) return [];
-    const own = verticalsOf(ir);
+    const { elements } = ir;
+    planed.push(elements.some(hasPlanes));
+    const own = elements.filter(isVertical);
     const arrivals = onlyIndex === undefined || i === onlyIndex ? arrivalsOn(own, (id) => below.get(id)) : [];
     const first = new Set<string>();
     for (const v of own) {
@@ -183,8 +204,11 @@ export function stairArrivalsByStorey(storeys: readonly ResolvedPlan[], onlyInde
       first.add(v.id);
       below.set(v.id, v);
     }
-    return arrivals;
+    if (i > 0 || arrivals.length === 0) return arrivals;
+    const above = new Set(storeys.slice(1).flatMap((s) => verticalsOf(s).map((v) => v.id)));
+    return arrivals.filter((a) => !above.has(a.v.id));
   });
+  return { arriving, planed };
 }
 
 /** This storey's clear height, the cap the clear-height facts put on a carried surface (`carriedStorey`). */
@@ -381,6 +405,24 @@ function covered(layers: RoofLayers, c: CarriedRoof, box: PlanBox): boolean {
   return !roofedOver(layers, c, box);
 }
 
+/** The boxes of the run that climbs to `a`, and of the voids over it. */
+function regionOf(a: StairArrival, voids: readonly RVoid[]): { pieces: readonly BBox[]; holes: BBox[] } {
+  const pieces = piecesOf(a.run);
+  charge(voids.reduce((n, v) => n + (v.parts?.length ?? 1), pieces.length));
+  const holes = voids
+    .flatMap((v) => v.parts ?? [v])
+    .map((p): BBox => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h }));
+  charge(pieces.length * holes.length);
+  return { pieces, holes: holes.filter((h) => pieces.some((p) => shares(boxOf(p), boxOf(h)))) };
+}
+
+/** The last flight of a climb, the edge it ends on and that edge as a segment, across the flight's width. */
+function headOf(run: RStair) {
+  const { flight, edge } = flightEnd(run, true);
+  const { at, size } = flight;
+  return { flight, edge, head: boxOf(beyond({ x: at.x, y: at.y, w: size.w, h: size.h }, edge, 0, run.width)) };
+}
+
 /**
  * The clear height over arrival `a` on a storey of roof layers `layers` (`carrier`) whose `voids` are those of
  * that storey and whose clear height is `cap`: undefined when no carried roof stands over the run or its void,
@@ -392,13 +434,8 @@ export function readStairUnderRoof(
   voids: readonly RVoid[],
   cap: number,
 ): StairUnderRoof | { omitted: StairUnderRoofOmitted } | undefined {
-  const pieces = piecesOf(a.run);
-  charge(voids.reduce((n, v) => n + (v.parts?.length ?? 1), pieces.length));
-  const holes = voids
-    .flatMap((v) => v.parts ?? [v])
-    .map((p): BBox => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h }));
-  charge(pieces.length * holes.length);
-  const region = [...pieces, ...holes.filter((h) => pieces.some((p) => shares(boxOf(p), boxOf(h))))];
+  const { pieces, holes: holesUsed } = regionOf(a, voids);
+  const region = [...pieces, ...holesUsed];
   let c: CarriedRoof | undefined;
   let outlined = false;
   for (const r of region) {
@@ -411,7 +448,6 @@ export function readStairUnderRoof(
   }
   if (!c) return outlined ? { omitted: "roof-outline" } : undefined;
   if (!region.every((r) => covered(layers, c, boxOf(r)))) return { omitted: "partly-uncovered" };
-  const holesUsed = region.slice(pieces.length);
   const joined = joinedOf(c);
   const leastOver = (q: PlanBox): number => (joined ? leastJoined(joined, q) : least(c, q));
   charge(4 * (c.surfaces.length + (joined?.faces.length ?? 0)));
@@ -424,10 +460,7 @@ export function readStairUnderRoof(
   const [byStair, byVoid] = [pastOf(pieces), pastOf(holesUsed)];
   const past = lines.filter((l) => [...byStair, ...byVoid].some((p) => p.line === l));
   // The head edge, across the flight's width, centred as the flight is drawn.
-  const { flight, edge } = flightEnd(a.run, true);
-  const head = boxOf(
-    beyond({ x: flight.at.x, y: flight.at.y, w: flight.size.w, h: flight.size.h }, edge, 0, a.run.width),
-  );
+  const { flight, edge, head } = headOf(a.run);
   const headUnderRoof = leastOver(head);
   // A wing run in may stand higher than a mono-pitch main roof does inside its wall centrelines.
   const highest = [...c.surfaces, ...(joined?.faces.map((f) => f.face) ?? [])].reduce(
@@ -549,34 +582,52 @@ export function readStairUnderRoof(
 
 /**
  * The `arrivals` of storey `ir` (its stairs that arrive, as {@link arrivalsOn} reads them) read under the roofs
- * carried onto it (`layers`, from `carrier`): from the stop drawn there to its reading, in source order. Charged
- * to the caller's meter, and nothing when no stair arrives.
+ * carried onto it and its own (`layers`, from `carrier` and `withOwnRoofs`): from the stop drawn there to its reading, in source order. Charged
+ * to the caller's meter, and nothing when no stair arrives. `storeys`, that one last, when one of them has a roof with
+ * planes ({@link lowestPlaned}): a stair the carried roofs give nothing for is then read under those that are not carried.
  */
 export function stairsUnderRoof(
   ir: ResolvedPlan,
-  layers: RoofLayers,
+  layers: RoofLayers | undefined,
   arrivals: readonly StairArrival[],
-): Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }> {
-  const out = new Map<RStair, StairUnderRoof | { omitted: StairUnderRoofOmitted }>();
+  storeys?: readonly ResolvedPlan[],
+): Map<RStair, StairRoofRead> {
+  const out = new Map<RStair, StairRoofRead>();
   if (arrivals.length === 0) return out;
   charge(ir.elements.length);
   const voids = ir.elements.filter((e): e is RVoid => e.kind === "void");
+  let plain: ReturnType<typeof plainRoofs> | undefined;
   for (const a of arrivals) {
-    const r = readStairUnderRoof(layers, a, voids, capOf(ir));
+    let r: StairRoofRead | undefined = layers && readStairUnderRoof(layers, a, voids, capOf(ir));
+    if (!r && storeys) {
+      plain ??= plainRoofs(layersDown(storeys, layers), storeys);
+      const { pieces, holes } = regionOf(a, voids);
+      const { head } = headOf(a.run);
+      r = plain(pieces.map(boxOf), holes.map(boxOf), head, capOf(ir));
+    }
     if (r) out.set(a.v, r);
   }
   return out;
 }
 
+const hasPlanes = (e: ResolvedPlan["elements"][number]): boolean => standingRoof(e) && e.surfaces !== undefined;
+
+/** The index of the lowest of `storeys` with a standing roof that declares planes; -1 for none. */
+export const lowestPlaned = (storeys: readonly ResolvedPlan[]): number =>
+  storeys.findIndex((ir) => ir.elements.some(hasPlanes));
+
 /** A reading as `describe --facts stairs` prints it ({@link StairRoofReading}). */
-function factOf(
-  r: StairUnderRoof | { omitted: StairUnderRoofOmitted },
-  levelOf: (c: CarriedRoof) => number,
-): StairRoofReading {
+function factOf(r: StairRoofRead, levelOf: (c: { from: number }) => number): StairRoofReading {
   if ("omitted" in r)
-    return r.omitted === "roof-outline" ? { under_roof_omitted: r.omitted } : { under_roof: { omitted: r.omitted } };
-  const past =
-    r.past.length > 0
+    return r.omitted === "roof-outline" || r.omitted === "roof-not-carried"
+      ? { under_roof_omitted: r.omitted }
+      : { under_roof: { omitted: r.omitted } };
+  // Under a roof read by its faces there is no one line to measure from.
+  const past = !("past" in r)
+    ? r.below
+      ? { past_line: true as const }
+      : {}
+    : r.past.length > 0
       ? { past_line: true as const, past_mm: atMicron(maxOf([...r.byStair, ...r.byVoid].map((p) => p.mm))) }
       : {};
   const [roof_level, head, flight] = [levelOf(r.roof), atMicron(r.head), atMicron(r.flight)];
@@ -589,7 +640,7 @@ function factOf(
 
 /**
  * `describe --facts stairs`' reader ({@link import("../describe.js").FactReaders.stairs}): by storey,
- * lowest first, each stair that arrives under a carried roof and its fact. A storey no stair arrives on is not
+ * lowest first, each stair that arrives under a carried roof or its storey's own and its fact. A storey no stair arrives on is not
  * read. The plan shares one step meter. Past it, each remaining arrival reads `budget`,
  * since whether a roof reaches it is unknown. A selected storey still needs the stops
  * and roofs below it, but no other storey's headroom measurements.
@@ -603,16 +654,19 @@ export function stairUnderRoofFacts(
 ): Map<RStair, StairRoofReading>[] {
   const measure = analysisMeter(used);
   const onto = carrier(storeys);
-  const arriving = stairArrivalsByStorey(storeys, onlyIndex);
+  const { arriving, planed } = arrivalTable(storeys, onlyIndex);
+  const lowest = planed.indexOf(true);
   return storeys.map((ir, i) => {
     const out = new Map<RStair, StairRoofReading>();
-    const arrivals = i === 0 ? [] : arriving[i]!;
+    const arrivals = arriving[i]!;
     if (arrivals.length === 0) return out;
-    const levelOf = (c: CarriedRoof): number => storeys[c.from]!.level ?? c.from;
+    const levelOf = (c: { from: number }): number => storeys[c.from]!.level ?? c.from;
     const run = measure(() => {
-      const layers = onto(i);
-      if (!layers) return;
-      for (const [v, r] of stairsUnderRoof(ir, layers, arrivals)) out.set(v, factOf(r, levelOf));
+      const below = onto(i);
+      const layers = planed[i] ? withOwnRoofs(below, ir, i) : below;
+      const down = lowest >= 0 && lowest <= i ? storeys.slice(0, i + 1) : undefined;
+      if (!layers && !down) return;
+      for (const [v, r] of stairsUnderRoof(ir, layers, arrivals, down)) out.set(v, factOf(r, levelOf));
     });
     if ("omitted" in run)
       for (const { v } of arrivals) if (!out.has(v)) out.set(v, { under_roof: { omitted: "budget" } });

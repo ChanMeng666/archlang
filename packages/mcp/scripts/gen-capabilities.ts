@@ -33,14 +33,29 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { type Applicability, buildManifest, ERROR_CATALOG, EXPORT_FORMATS } from "@chanmeng666/archlang";
+import {
+  type Applicability,
+  buildManifest,
+  ERROR_CATALOG,
+  EXPORT_FORMATS,
+  LINT_CATEGORIES,
+  LINT_CATEGORY_MEANINGS,
+  LINT_CODE_CATEGORIES,
+} from "@chanmeng666/archlang";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { MCP_PER_PERIOD, RATE_PERIOD_SECONDS, SOURCE_CAP_BYTES } from "../../mcp-worker/src/limits.js";
 import { createHostedServer, PNG_HOSTED } from "../../mcp-worker/src/server.js";
 import { type FixStage, fixableCodes } from "../../../src/fixable-codes.js";
-import { INSTRUCTIONS, RESOURCE_DEFS, type ResourceName, registerTools, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
+import {
+  INSTRUCTIONS,
+  LINK_DXF_SENTENCE,
+  RESOURCE_DEFS,
+  type ResourceName,
+  registerTools,
+  STDIO_SOURCE_CAP_BYTES,
+} from "../src/tools.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = resolve(HERE, "..", "..", "..");
@@ -186,6 +201,12 @@ export async function renderCapabilities(): Promise<string> {
   const missing = tools.filter((t) => !hosted.some((h) => h.name === t.name));
   if (missing.length > 0) throw new Error(`the hosted server lacks ${missing.map((t) => t.name).join(", ")}`);
 
+  // Where a DXF download comes from over MCP: read from the two `link` definitions, never assumed.
+  const describesDxf = (list: typeof tools) =>
+    list.find((t) => t.name === "link")?.description?.includes(LINK_DXF_SENTENCE) === true;
+  if (!describesDxf(hosted) || describesDxf(tools))
+    throw new Error("only the hosted `link` is expected to describe a DXF download: reword the dxf line");
+
   const compile = tools.find((t) => t.name === "compile");
   const viaCompile = (compile?.inputSchema.properties?.format?.enum ?? []).map(String);
   if (viaCompile.length === 0) throw new Error("compile declares no format enum");
@@ -261,14 +282,24 @@ export async function renderCapabilities(): Promise<string> {
     "",
     ...fixes,
     "",
+    "## Lint confidence categories",
+    "",
+    "Each `lint` warning code has one, declared by its rule; `explain` returns it as `category`. A diagnostic does not carry it.",
+    "",
+    ...LINT_CATEGORIES.map((k) => {
+      const n = Object.values(LINT_CODE_CATEGORIES).filter((v) => v === k).length;
+      return `- \`${k}\` (${n} codes): ${LINT_CATEGORY_MEANINGS[k]}`;
+    }),
+    "",
     "## Export formats",
     "",
     ...EXPORT_FORMATS.map((f) => {
       const dependency = f.zeroDep ? "no dependency" : `needs the optional \`${f.optionalDep}\``;
       if (viaCompile.includes(f.id)) return `- \`${f.id}\`: ${dependency}`;
-      if (f.id === "dxf") return `- \`${f.id}\`: CLI, library (\`toDxf()\`) or playground download, ${dependency}`;
+      if (f.id === "dxf")
+        return `- \`${f.id}\`: CLI, library (\`toDxf()\`), playground download, or a hosted download URL (the hosted server's \`link\` returns it as \`dxf.url\`; the npm server's does not), ${dependency}`;
       if (f.id === "pdf")
-        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download embeds a raster image.`;
+        return `- \`${f.id}\`: vector PDF from the CLI or Node.js library (\`toPdf()\`) ${dependency}. The playground download is the same vector PDF, made in the browser; a plan with text its one font lacks (CJK) is saved there as a picture.`;
       throw new Error(`Describe the export paths for ${f.id} outside MCP`);
     }),
     "",

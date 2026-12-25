@@ -38,6 +38,7 @@ import { um, umPoint } from "../units.js";
 import { inRing, measureJoints, type MixedHeightJoint, type Point, wallOwnership } from "../walls/ownership.js";
 import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
+import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
 import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
@@ -71,6 +72,7 @@ import type {
   Um,
   Wall,
 } from "./types.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** The package's own version, stamped into `meta.tool`. */
 export const ARCHLANG_3D_VERSION = version;
@@ -640,7 +642,7 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
     const p = e.t === "arc" ? e.arc.a : e.a;
     return (p.x - at.x) * nx + (p.y - at.y) * ny;
   });
-  const v = (Math.min(...across) + Math.max(...across)) / 2;
+  const v = (minOf(across) + maxOf(across)) / 2;
   // Half the core's fusing distance, as the core itself reads "on the line" (`ON_LINE_MM`).
   return Math.abs(v) <= 0.0075 ? at : { x: at.x + nx * v, y: at.y + ny * v };
 }
@@ -689,6 +691,7 @@ function levelOf(
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
   hasAbove: boolean,
+  roofed: boolean,
 ): Level {
   const { ir, level } = s;
   const els = ir.elements;
@@ -703,7 +706,7 @@ function levelOf(
   const samples: Pt[] = [];
   const seen = new Set<string>();
   const sample =
-    (hasAbove || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
+    (hasAbove || roofed || of("outdoor").length > 0) && tol !== DEFAULT_CURVE_TOL_MM
       ? (p: Point) => {
           const q = umPoint(p);
           const key = q.join(",");
@@ -905,10 +908,16 @@ export function assembleScene(
       allowance?.surfaces,
       opts.steps?.[i],
       i + 1 < storeys.length,
+      standing.some((roofs) => roofs.length > 0),
     ),
   );
   // The roof allowances must see the additional wall pieces and upper slots too.
-  openLandingDoors(levels, storeys, ledger);
+  const carriedOnto = (at: number): Polygon[] =>
+    (opts.carried ?? [])
+      .filter((c) => c.onto === at)
+      .flatMap((c) => levels[c.from]?.roofs[standing[c.from]?.indexOf(c.roof) ?? -1]?.planes ?? [])
+      .map((p) => ({ outer: p.ring }));
+  openLandingDoors(levels, storeys, ledger, carriedOnto);
   let headroom = opts.headroom;
   const carriedOf = new Map<CarriedRoof, CarriedRoofFact>();
   // The core settles rooms before it rounds heights for print. Use that verdict, never
@@ -990,12 +999,12 @@ export function assembleScene(
       const roof = lv.roofs[k] as Roof;
       if (!r.dormers || !roof.planes) return;
       const over = levels.filter((l) => l.carried?.some((c) => c.level === lv.level && c.roof === k));
-      const top = lv.elevation + Math.max(...roof.planes.flatMap((p) => p.z));
+      const top = lv.elevation + maxOf(roof.planes.flatMap((p) => p.z));
       const past = levels.filter((l) => l.elevation > lv.elevation && l.elevation < top && !over.includes(l));
       const reason = allowance ? allowance.refusal(r, roof, lv, over, past) : NO_PLANES;
       if (reason === undefined) {
         withDormers.add(r);
-        ledger.push(...allowance!.rows(r));
+        pushAll(ledger, allowance!.rows(r));
         return;
       }
       ledger.push(dormersOmitted(r, reason));
@@ -1033,8 +1042,21 @@ export function assembleScene(
   });
   const groundZ = groundZOf(first.ir, levels, opts.datumLevel, ledger);
   const groundLevels = groundLevelsOf(first.ir, levels, opts.datumLevel, groundZ);
+  const written = (first.ir.site ?? first.ir.siteWithoutStreet)?.terrain !== undefined;
+  const apart = new SlabCuts(tol);
+  const offFloor = (lv: Level): boolean => !!groundLevels?.includes(lv.level) && groundZ !== lv.elevation;
+  levels.forEach((lv, i) => {
+    if (!written && !offFloor(lv)) return;
+    const free = freeWalls(lv, apart);
+    // A storey's walls are in the plan's order, one for one.
+    if (free.size === 0) return;
+    const kept = (storeys[i] as Storey).ir.walls.filter((_, k) => !free.has(lv.walls[k] as Wall));
+    lv.house = wallOwnership(kept, (loops) => tessellateLoops(loops, tol)).outline.map(ring);
+  });
   const heights = { zero: zeroOf(levels, opts.datumLevel), ground: groundZ, written: groundLevels !== undefined };
   const terrain = terrainOf(first.ir.site ?? first.ir.siteWithoutStreet, levels, opts.datumLevel, heights, ledger);
+  // The terrain decides which storeys it is at, or is too large. The slab of any other goes by its whole footprint.
+  for (const lv of levels) if (!offFloor(lv) && !terrain?.levels.includes(lv.level)) delete lv.house;
   return {
     version: 1,
     kind: "scene3d",

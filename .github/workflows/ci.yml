@@ -304,7 +304,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -350,7 +353,10 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -431,7 +437,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -483,7 +492,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -630,7 +642,11 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI != 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI != 'true'
@@ -744,7 +760,11 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI == 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -866,7 +886,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -895,7 +918,10 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -971,7 +997,9 @@ jobs:
           # the Node major only changes the engine's speed; one runtime across the job is simplest).
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
       - run: npm ci
       - name: Check out the base next to the head
         run: git worktree add --detach ../bench-base HEAD^1
@@ -1041,8 +1069,8 @@ jobs:
             specs: e2e/cli-link.spec.ts e2e/copy-prompt.spec.ts e2e/preview3d.spec.ts e2e/takeoff.spec.ts
           - shard: 2
             specs: >-
-              e2e/editing.spec.ts e2e/embed.spec.ts e2e/front-door.spec.ts e2e/gallery.spec.ts
-              e2e/knobs.spec.ts e2e/layout.spec.ts e2e/levels.spec.ts e2e/shared-notice.spec.ts
+              e2e/describe-later.spec.ts e2e/editing.spec.ts e2e/embed.spec.ts e2e/front-door.spec.ts
+              e2e/gallery.spec.ts e2e/knobs.spec.ts e2e/layout.spec.ts e2e/levels.spec.ts e2e/shared-notice.spec.ts
           - shard: 3
             specs: >-
               e2e/actions.spec.ts e2e/boot.spec.ts e2e/checks.spec.ts e2e/examples-static.spec.ts
@@ -1077,7 +1105,11 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI == 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1243,7 +1275,11 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI == 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1401,7 +1437,11 @@ jobs:
         with:
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI == 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'
@@ -1465,6 +1505,17 @@ jobs:
         if: env.FULL_CI == 'true'
         # `npm run check:3d` is this script without arguments; npm would eat a bare `--pass=` flag.
         run: npm -w packages/archlang-3d run e2e -- --pass=${{ matrix.pass }}
+
+      # The two frames and their difference, when the replay's comparison failed (e2e/replay.e2e.ts).
+      - name: Upload the differing replay frames
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-3d-frames-${{ matrix.pass }}
+          path: packages/archlang-3d/test-results
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true
 
   # The required `3D package (check:3d)` check, over both passes, as `Playground E2E
   # (Playwright)` is over its jobs: both keep FULL_CI step guards, so this always requires
@@ -1553,7 +1604,11 @@ jobs:
           # `DecompressionStream("deflate-raw")`, which Node only gained in 21.2.
           node-version: 22
           check-latest: true
-          cache: npm
+          cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        if: env.FULL_CI == 'true'
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         if: env.FULL_CI == 'true'

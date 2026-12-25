@@ -149,8 +149,8 @@ describe("a large plan can tell a narrow route from a wide one", () => {
     // only because every furniture-derived width came back 600 mm short: a 1.0 m gap is
     // wider than the rule asks for, and flagging it was a false positive, not a catch.
     const impassable = TWO_CORRIDORS(600, 2400);
-    const codes = (profile: string) =>
-      lint(impassable, { profile })
+    const codes = (profile?: string) =>
+      lint(impassable, profile === undefined ? {} : { profile })
         .filter((d) => d.code === "W_PATH_TOO_NARROW")
         .map((d) => d.message);
     // Under the accessibility-advisory profile's 900 mm continuous clear width.
@@ -158,7 +158,7 @@ describe("a large plan can tell a narrow route from a wide one", () => {
     expect(advisory.some((m) => m.includes("Narrow Wing"))).toBe(true);
     expect(advisory.some((m) => m.includes("Wide Wing"))).toBe(false);
     // …and at the default profile too: a sealed room is not a threshold question.
-    expect(codes("default").some((m) => m.includes("Narrow Wing"))).toBe(true);
+    expect(codes().some((m) => m.includes("Narrow Wing"))).toBe(true);
   });
 
   it("is deterministic at budget resolution (two runs deep-equal)", () => {

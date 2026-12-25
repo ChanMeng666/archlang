@@ -29,6 +29,11 @@ import { extractKnobs, type Knob, knobReadout, rewriteKnob } from "./knobs.js";
 export interface KnobsPanel {
   /** The plan just compiled cleanly: show its knobs. */
   sync(source: string, plan: PlanNode | undefined, whole?: SceneSummary): void;
+  /**
+   * `describe()` of `source`, when it came after `sync` (or undefined: it will not come): the area
+   * readout only. Nothing is rebuilt and no slider moves.
+   */
+  facts(source: string, whole: SceneSummary | undefined): void;
   /** After any compile: enable the sliders only while the document is the one they were read from. */
   refresh(): void;
   /**
@@ -102,9 +107,13 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
   const rows = new Map<string, { input: HTMLInputElement; out: HTMLOutputElement }>();
   /** The exact-value input and area readout (knob-extras.ts), loaded when the knob rows are built. */
   let ext: Extras | undefined;
-  /** `describe()` of `base`, and of the version a gesture started from. */
+  /** `describe()` of `base`, and of `start`, the version a gesture began on (undefined: not known). */
   let whole: SceneSummary | undefined;
   let ref: SceneSummary | undefined;
+  let start = "";
+  /** `describe()` of `base` is still owed; and a gesture ended meanwhile, whose readout waits for it. */
+  let owed = false;
+  let unsettled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   /** Counts moves: only the newest one's verdict is acted on. */
   let ticket = 0;
@@ -184,9 +193,14 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
 
   /** A gesture ended on `source`: the readout says what it changed since the version it began on. */
   function settle(source: string) {
+    if (owed && base === source) {
+      unsettled = true;
+      return;
+    }
     const now = base === source ? whole : undefined;
     ext?.settle(ref, now);
     ref = now;
+    start = source;
   }
 
   /** Put `value` on knob `name`'s slider and readout. */
@@ -289,6 +303,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         // No readout for a value that did not compile; what is kept is the drawing `whole`
         // describes, so the next gesture compares against it.
         ref = whole;
+        start = before;
       }
       flash(`${name} = ${knobReadout(k, value)} does not compile; back to ${knobReadout(k, k.value)}`);
     });
@@ -304,7 +319,14 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
     el: panel,
     sync(source, plan, summary) {
       const next = extractKnobs(source, plan);
+      if (unsettled) {
+        // The gesture that ended on `base` never had its facts: the next one begins there.
+        start = base;
+        ref = source === base ? summary : undefined;
+      }
       whole = summary;
+      owed = summary === undefined;
+      unsettled = false;
       // A source the panel wrote comes back more than once (its own compile, then the editor's
       // or a theme switch's), and is the panel's every time; any other source is not.
       const mine = source === own;
@@ -314,6 +336,7 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
         docAtBase = source;
         arrival = source;
         ref = summary;
+        start = source;
         ext?.clear();
       }
       const same = mine && next.length === knobs.length && next.every((k, i) => k.name === knobs[i]!.name);
@@ -326,6 +349,15 @@ export function mountKnobsPanel({ viewport, getSource, tryRender, commit, flash 
       knobs = next;
       panel.hidden = knobs.length === 0;
       build();
+    },
+    facts(source, summary) {
+      if (!owed || source !== base) return;
+      owed = false;
+      whole = summary;
+      if (unsettled) settle(source);
+      // Of a version passed on the way, they are not what the gesture began on: that one's areas never came.
+      else if (source === start) ref ??= summary;
+      unsettled = false;
     },
     refresh,
   };

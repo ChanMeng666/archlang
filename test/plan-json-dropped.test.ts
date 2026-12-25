@@ -36,6 +36,8 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["poche hatch", "wall id=h exterior thickness 200 material poche scale 2 { (0,4000) (4000,4000) }"],
   // BW15.4: an annotation the document has no field for.
   ["wall retaining", "wall id=k garden thickness 250 retaining left { (0,4000) (4000,4000) }"],
+  // RM9.63: the same, for the `load_bearing` annotation.
+  ["wall load_bearing", "wall id=k garden thickness 250 load_bearing { (0,4000) (4000,4000) }"],
   // RM3.1c: two walls of one category pass the point; the document's `wall garden` finds the first.
   [
     "opening host",
@@ -121,11 +123,27 @@ describe("every clause is reported on the plan that has it, and alone", () => {
     const rendered = await renderArtifact(source, "json", ARGS, ".", "all");
     expect(rendered.notes).toHaveLength(1);
     // `auto id` has words of its own: the document carries the ids, not that they were unwritten.
-    expect(rendered.notes?.[0]).toMatch(
-      clause === "auto id"
-        ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
-        : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
-    );
+    // So have the four kinds the document lists and cannot write back (RM9.12).
+    // Each under the key that lists it, by name.
+    const listedUnder: Record<string, string> = {
+      stair: "verticals",
+      elevator: "verticals",
+      escalator: "verticals",
+      void: "voids",
+    };
+    const key = listedUnder[clause];
+    if (key !== undefined)
+      expect(rendered.notes?.[0]).toMatch(
+        new RegExp(
+          `^note: Plan JSON lists ${clause}s for reading only \\(\`${key}\`\\); a plan made from this export leaves out 1 ${clause}: .+ \\(the \\.arch source still holds it\\)$`,
+        ),
+      );
+    else
+      expect(rendered.notes?.[0]).toMatch(
+        clause === "auto id"
+          ? /^note: Plan JSON writes every id, so ids the plan did not write come back as written ids; this export writes 1 auto id: .+ \(the \.arch source still leaves it unwritten\)$/
+          : /^note: Plan JSON carries no .+; this export .+ \(the \.arch source still holds (it|them)\)$/,
+      );
   });
 
   it("an `opening` with no `id=` is an auto id, a written one is not (card RM9.450)", () => {
@@ -289,7 +307,9 @@ describe("a multi-storey plan answers for the export in hand", () => {
   it("--level reports that storey and the plan-wide rows, never another storey's", async () => {
     const r = await renderArtifact(TWO_STOREYS, "json", ARGS, ".", { level: 2 });
     expect(clauses(r.dropped)).toEqual(["level", "stair", "legend"]);
-    expect(r.notes?.join("\n")).not.toContain("carries no voids");
+    // The note's words for a void (RM9.12: the document lists it, and cannot write it back).
+    expect(r.notes?.join("\n")).toContain("lists stairs for reading only (`verticals`)");
+    expect(r.notes?.join("\n")).not.toContain("voids");
   });
 
   it("and the other storey the other way round", async () => {

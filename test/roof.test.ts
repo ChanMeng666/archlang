@@ -11,8 +11,8 @@
  *     a ring with a redundant collinear vertex (which must not survive as a corner).
  *  2. **Every refusal is a refusal.** All seven catalogued codes, each reproduced.
  *  3. **The node carries BOTH halves of the dash convention** (`lineType` and `paint.dash`),
- *     which is the cross-backend divergence `glyph-lib.ts` documents: the SVG serializer
- *     follows the name, the PDF serializer follows the number.
+ *     as `glyph-lib.ts` documents: the backends follow the name, and the number says the same
+ *     to a reader of `paint` alone.
  *  4. **`fmt` round-trips both spellings.** A formatter that drops a
  *     clause has changed the drawing, not the layout.
  */

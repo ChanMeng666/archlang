@@ -7,6 +7,7 @@ import {
   embedHash,
   expectPlanNamed,
   openGallery,
+  openMore,
   planCard,
   shareHash,
   waitForPlan,
@@ -66,20 +67,22 @@ test.describe("embed page", () => {
   });
 
   // Card PG5a: the embed imports the compiler statically, and the compiler once imported the
-  // jsPDF chunk with it. The embed has no PDF export, so it fetches no jsPDF or html2canvas at all
-  // (the startup-chunks gate in preview3d.spec.ts reads the same from the build).
-  test("fetches no jsPDF or html2canvas chunk", async ({ page }) => {
+  // PDF library's chunk with it. The embed has no PDF export, so it fetches no pdfkit, no exporter
+  // and no font for one (the startup-chunks gate in preview3d.spec.ts reads the same from the build).
+  test("fetches no PDF chunk", async ({ page }) => {
     const fetched: string[] = [];
     page.on("request", (r) => {
-      if (/\/assets\/(?:jspdf|html2canvas)[-.][^/]*\.js$/.test(r.url())) fetched.push(r.url());
+      if (/\/assets\/(?:pdfkit|pdf-export|Roboto-Regular)[-.][^/]*$/.test(r.url())) fetched.push(r.url());
     });
     await page.goto(`/embed.html${await embedHash(SIMPLE_PLAN)}`, { waitUntil: "networkidle" });
     await waitForPlan(page);
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
-    expect(fetched, "no jsPDF or html2canvas chunk is fetched by the embed").toEqual([]);
+    expect(fetched, "no PDF chunk or font is fetched by the embed").toEqual([]);
   });
 
-  test("refusing only describe leaves the embed working and the full page able to retry", async ({ page }) => {
+  test("refusing only describe leaves the embed working and the full page drawn, its facts asked for again", async ({
+    page,
+  }) => {
     const describeChunk = /\/assets\/describe-[\w-]+\.js(?:\?.*)?$/;
     const refused: string[] = [];
     await page.route(describeChunk, (route) => {
@@ -95,15 +98,20 @@ test.describe("embed page", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
-    await expect(page.locator("html[data-boot-failed]")).toHaveCount(1, { timeout: 15_000 });
-    expect(refused.length).toBeGreaterThan(0);
-    await expect(page.locator("#statusLive")).toContainText("Couldn't load the compiler");
-    await page.unroute(describeChunk);
-    await page.locator("#share > summary").click();
     await waitForPlan(page);
-    await expect(page.locator("#copyLink")).toBeEnabled();
+    await expect(page.locator('html[data-facts="failed"]')).toHaveCount(1, { timeout: 15_000 });
+    expect(refused.length).toBeGreaterThan(0);
+    // The boot is a success all the same: the drawing is up, and only the facts line says what is missing.
     await expect(page.locator("html[data-boot-failed]")).toHaveCount(0);
     await expect(page.locator(".pz-stage svg")).toContainText("Main");
+    await expect(page.locator("#facts")).toContainText("the plan facts did not load");
+    await expect(page.locator("#copyLink")).toBeEnabled();
+    // The next render asks again (in place: Chromium forgets a refused module).
+    await page.unroute(describeChunk);
+    await openMore(page);
+    await page.locator("#accessible").check();
+    await expect(page.locator("#facts")).toContainText("1 room ·", { timeout: 15_000 });
+    await expect(page.locator("html[data-facts]")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

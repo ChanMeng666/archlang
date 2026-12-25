@@ -161,6 +161,8 @@ suite("impact says which storeys it compared", () => {
       ["roof.demolished", `${roof(3000)} status demolish`, `${roof(3500)} status demolish`],
       ["roof.demolished", window(1500), window(2500)],
       ["roof.edges", poly("edges eave verge eave verge pitch 30"), poly("edges eave wall eave verge pitch 30")],
+      // The same outline from the wall it follows, and written out.
+      ["roof.overhang", "roof overhang 500", "roof polygon (-600,-600) (4600,-600) (4600,3600) (-600,3600)"],
       ["roof.within_tolerance", poly("ridge x pitch 30 eaves 2500"), poly("ridge x pitch 30 eaves 2505")],
     ] as const) {
       const up = impact(storeys([1, room("b")], [2, ...tie(x)]), storeys([1, room("b")], [2, ...tie(y)]));
@@ -185,6 +187,7 @@ suite("impact says which storeys it compared", () => {
       ["wall.material", {}, { tail: "material brick" }],
       ["wall.category", {}, { kind: "exterior" }],
       ["wall.retaining", {}, { tail: "retaining left" }],
+      ["wall.load_bearing", {}, { tail: "load_bearing" }],
       ["wall.within_tolerance", {}, { x: 1005 }],
       ["wall.demolished", { tail: "status demolish" }, { tail: "status demolish", x: 2000 }],
     ] as const) {

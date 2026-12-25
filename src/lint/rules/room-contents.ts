@@ -7,16 +7,8 @@
  * an unclassified room shows, not a guess in these rules). None reads `site` or any other storey.
  */
 
-import {
-  arcWindowRoom,
-  isBedroom,
-  pointInRoomBox,
-  pointOnRoomEdge,
-  rectOf,
-  roomRing,
-  roomUses,
-  roomsAtPoint,
-} from "../../analyze.js";
+import { isBedroom, pointInRoomBox, pointOnRoomEdge, rectOf, roomRing, roomUses, roomsAtPoint } from "../../analyze.js";
+import { arcWindowRoom } from "../../analyze/connector-facts.js";
 import type { UseKind } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec } from "../../fixtures-catalog.js";
@@ -37,7 +29,7 @@ import {
   withClearances,
 } from "../defining.js";
 import { capFirst } from "../../naming.js";
-import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../../elements/fixture-families.js";
 import { SEATS } from "./furniture-relations.js";
 import { areaM2, lacksZoneFixture, noFixturePaste, pasteFailureWhy, roomHasWindow } from "./per-room.js";
 
@@ -134,6 +126,7 @@ export const habitableNoWindow: LintRule = {
   name: "habitable-no-window",
   family: "daylight",
   layer: "validity",
+  category: "suspicious",
   stage: "openings",
   codes: ["W_HABITABLE_NO_WINDOW"],
   check(ctx: LintContext): Diagnostic[] {
@@ -200,6 +193,8 @@ function holdsOf(held: readonly RFurniture[]): (i: FurnishItem) => boolean {
  *  (Approved Document G: a basin in a space giving direct access to the WC, not one used to
  *  prepare food)? */
 function basinNextDoor(ctx: LintContext, r: RRoom, item: FurnishItem): boolean {
+  // Past the budget any room could be the next one (`openRunsStop`), so none is said to lack it.
+  if (ctx.openRunsStop) return true;
   for (const e of ctx.access().edges) {
     if (!e.between.includes(r.id)) continue;
     const other = ctx.rooms.find((x) => x.id === (e.between[0] === r.id ? e.between[1] : e.between[0]));
@@ -262,6 +257,7 @@ export const roomMissingDefining: LintRule = {
   name: "room-missing-defining",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_ROOM_MISSING_DEFINING"],
   check(ctx: LintContext): Diagnostic[] {
@@ -546,6 +542,7 @@ export const labelPieceMissing: LintRule = {
   name: "label-piece-missing",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_LABEL_PIECE_MISSING"],
   check(ctx: LintContext): Diagnostic[] {
@@ -734,6 +731,7 @@ export const tableNoSeat: LintRule = {
   name: "table-no-seat",
   family: "contents",
   layer: "validity",
+  category: "pedantic",
   stage: "fixtures",
   codes: ["W_TABLE_NO_SEAT"],
   check(ctx: LintContext): Diagnostic[] {

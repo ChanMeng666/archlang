@@ -27,7 +27,8 @@ import { describe, expect, it } from "vitest";
 import fc from "fast-check";
 import ts from "typescript";
 import { parse } from "../src/parser.js";
-import { eachExpr, eachStatement, hasStatementRow, statementExprs } from "../src/cursor.js";
+import { hasStatementRow } from "../src/cursor.js";
+import { eachExpr, eachStatement, statementExprs } from "../src/cursor-walk.js";
 import { describe as describePlan } from "../src/describe-full.js";
 import { impact } from "../src/impact.js";
 import { rename } from "../src/lsp.js";
@@ -410,6 +411,41 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "3000",
     "3500",
     "room id=a polygon (0,0) (4000,0) arc (4000,4000) radius p cw (0,4000)",
+  ],
+  [
+    "a room's clear width",
+    "a",
+    "3000",
+    "3500",
+    "room id=a at (0,0) clear p x 3000\n  walls from rooms exterior 200 partition 100",
+  ],
+  [
+    "a room's clear depth",
+    "a",
+    "3000",
+    "3500",
+    "room id=a at (0,0) clear 3000 x p\n  walls from rooms exterior 200 partition 100",
+  ],
+  [
+    "the exterior thickness a clear size is measured to",
+    "a",
+    "200",
+    "300",
+    "room id=a at (0,0) clear 3000x3000\n  walls from rooms exterior p partition 100",
+  ],
+  [
+    "the partition thickness a clear size is measured to",
+    "a",
+    "100",
+    "150",
+    "room id=a at (0,0) clear 3000x3000\n  room id=b right-of a clear 3000x3000\n  walls from rooms exterior 200 partition p",
+  ],
+  [
+    "the pair thickness a clear size is measured to",
+    "b",
+    "150",
+    "250",
+    "room id=a at (0,0) size 3175x3200\n  room id=b right-of a clear 3000x3000\n  walls from rooms exterior 200 partition 100 { between a and b thickness p }",
   ],
   ["a board's width", "a", "200", "250", "room id=a at (0,0) size 4000x3000 floor boards p x 2000"],
   ["a board's length", "a", "2000", "2500", "room id=a at (0,0) size 4000x3000 floor boards 200 x p"],

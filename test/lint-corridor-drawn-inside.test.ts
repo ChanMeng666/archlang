@@ -348,19 +348,22 @@ suite("W_CORRIDOR_DRAWN_INSIDE", () => {
     }
   }, 30_000);
 
-  it("reports nothing over the shipped examples, under the default ruleset and every profile", async () => {
-    await settleWorkerRpc();
-    expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThan(40);
-    for (const profile of [undefined, ...LINT_PROFILE_NAMES]) {
-      const hits = Object.entries(EXAMPLE_FILES).flatMap(([name, src]) =>
-        lint(src, { world: EXAMPLES_WORLD, ...(profile === undefined ? {} : { profile }) })
-          .filter((d) => d.code === CODE)
-          .map(() => name),
-      );
+  // A test a profile: in one, they took 116 s under the nightly's coverage.
+  it.each([undefined, ...LINT_PROFILE_NAMES].map((profile) => [profile ?? "the default ruleset", profile] as const))(
+    "reports nothing over the shipped examples, under %s",
+    async (_, profile) => {
+      await settleWorkerRpc();
+      expect(Object.keys(EXAMPLE_FILES).length).toBeGreaterThan(40);
+      const hits: string[] = [];
+      for (const [name, src] of Object.entries(EXAMPLE_FILES)) {
+        for (const d of lint(src, { world: EXAMPLES_WORLD, ...(profile === undefined ? {} : { profile }) }))
+          if (d.code === CODE) hits.push(name);
+        await yieldToEventLoop();
+      }
       expect(hits, profile ?? "default").toEqual([]);
-      await yieldToEventLoop();
-    }
-  }, 120_000);
+    },
+    120_000,
+  );
 
   it("has a catalogue entry whose example reports it and whose fixed form does not", () => {
     const e = ERROR_CATALOG[CODE]!;

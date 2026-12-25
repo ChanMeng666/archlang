@@ -55,7 +55,8 @@ import { AUTHORING_STAGES } from "./stages.js";
 import { FIXTURE_CATEGORIES } from "./elements/fixtures-glyphs.js";
 import { DESCRIBE_FACTS, MAX_WASTE_PCT } from "./describe.js";
 import { FINISH_STAGE_ORDER, FINISH_STAGES, FINISH_STAGES_AVAILABLE } from "./finish.js";
-import { CASED_OPENING_HEAD, DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
+import { CASED_OPENING_HEAD } from "./datum-heads.js";
 
 export interface ManifestFlag {
   flag: string;
@@ -241,13 +242,23 @@ const ERROR_SVG_FLAG_COMPILE: ManifestFlag = {
 const ACCESSIBLE_FLAG: ManifestFlag = {
   flag: "--accessible",
   description:
-    "emit <title>/<desc>/role/aria accessibility metadata (the describe() caption) into the SVG; default output is unchanged",
+    'emit <title>/<desc>/role/aria accessibility metadata into the SVG (the <desc> is the describe() caption with each element id said in words, such as "the door to Hall"); default output is unchanged',
 };
 const ACC_ID_PREFIX_FLAG: ManifestFlag = {
   flag: "--acc-id-prefix",
   arg: "<prefix>",
   description:
-    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; ignored without --accessible",
+    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible",
+};
+/**
+ * `CompileOptions.annotate` on the CLI (backlog A.7). The text renderer already compiles with it
+ * (`renderArtifact`), so for `-f txt` the flag reaches an option that is on anyway and the output
+ * cannot move.
+ */
+const ANNOTATE_FLAG: ManifestFlag = {
+  flag: "--annotate",
+  description:
+    'stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way',
 };
 const FROM_JSON_FLAG: ManifestFlag = {
   flag: "--from-json",
@@ -257,7 +268,7 @@ const GRAPH_FLAG: ManifestFlag = {
   flag: "--graph",
   arg: "<graph.json>",
   description:
-    "also check the plan's interior-door adjacency against an intended graph (bare dict or {input_graph:{…}}); mismatch → exit 2",
+    "also check which rooms the plan joins, by a door or a cased opening or, between storeys, a stair or lift, against an intended graph (bare dict or {input_graph:{…}}); a room id used on two storeys is written L1/hall; mismatch → exit 2",
 };
 const AT_FLAG: ManifestFlag = {
   flag: "--at",
@@ -298,6 +309,16 @@ const LEVEL_FLAG: ManifestFlag = {
     "render only this storey of a multi-storey plan (level blocks) to the plain -o target, instead of one <stem>.L<level>.<ext> file per level; {level} in -o names each storey's file (no `level` blocks: exit 3)",
 };
 
+/**
+ * `--combine-levels` (RM9.346), on `compile` and `preview`: the two commands that draw a plan to look
+ * at. `output` is what the command writes: `preview` draws a PNG only. `refused` ends the sentence that names what it is refused with (`refuseCombineLevels`,
+ * `src/cli/io.ts`); 24 is `COMBINE_MAX_LEVELS` (`src/cli/combine-levels.ts`), held by its test.
+ */
+const combineLevelsFlag = (output: string, refused: string): ManifestFlag => ({
+  flag: "--combine-levels",
+  description: `draw every storey of a multi-storey plan in ${output}, each under its title at one scale (at most 24 storeys): a preview, not a sheet. A plan with no \`level\` blocks is drawn as without the flag; not with ${refused}`,
+});
+
 const INSTALL_FLAG: ManifestFlag = {
   flag: "--install",
   description: "auto-install the optional dep for the chosen format if missing (PNG/PDF)",
@@ -335,7 +356,7 @@ const FACTS_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
   flag: "--facts",
   arg: `<${DESCRIBE_FACTS.join("|")}[,…]>`,
   description:
-    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known); absent by default",
+    "also compute these opt-in facts: `symmetry` (the plan's symmetry group per layer — shell, rooms, full — and its repeated rooms), `syntax` (space-syntax depth, mean depth, RA, integration and control on the access graph), `depends` (per element, the ids it derives from and the `let`/parameter names it reads) and `clearances` (what each clearance rule measured, per storey under the default ruleset: a WC's sides, a tall unit's and a hob's cover of a window, a hob's nearest tall unit, a doorway's clear width and approach, a stair's run and landings; and the front clearance the catalogue lists for each piece of furniture) and `quantities` (per storey, geometry only: wall length per category on the centreline and on the faces, room perimeters on the centreline and net, the net floor area, door and window counts by kind and width, wall face areas when the plan authors heights) and `stairs` (per storey, each stair's drawn treads and risers per flight, the risers across each landing and a winder's going on the walking line, and the riser on the storey height when the plan authors heights) and `headroom` (per storey, each room's floor between finished faces under a declared roof lining by clear height — from 2 m, 1–2 m, under 1 m — the lines between those bands and any floor no lining covers, or why the room is not measured) and `woflv` (per storey, the same bands per room and the area WoFlV §4 counts of them — from 2 m in full, 1–2 m half — with column totals, withheld with the reason where the room's use, a deduction or its coverage is not known) and `walls` (per storey, every wall as drawn, one row a wall in the order of `heights.walls[]`: its centreline points, thickness, category and status, and on a piece `walls from rooms` derived, the `derived_walls[]` name it is a piece of and its ring or its two rooms; a run `open between` voids over its whole clear span is a row too, marked `open.whole`, though no wall is built there; an empty list on a storey with no wall) and `provenance` (per storey and element, how its position was written: at written numbers, computed from names or room edges, relative to another element, or derived; the loop, component and placed instance around it; and each room written at numbers that stands exactly where a relation would put it, with the clause to write) and `egress` (for the whole building, per room: the rooms, doors and stair flights on every route to the outside, whether a second route shares no door with the first, and the routes; a balcony, a roof deck or an enclosed courtyard is not the outside, a lift is not walked, nothing inside a room is read, and nothing is measured against a code); absent by default",
 }));
 /** `--waste <pct>`: a parameter the author passes, never a default (preview-and-remodel D9). */
 const WASTE_FLAG: ManifestFlag = /* @__PURE__ */ pure(() => ({
@@ -427,6 +448,7 @@ const COMPILE_FLAGS: ManifestFlag[] = [
   ERROR_SVG_FLAG_COMPILE,
   ACCESSIBLE_FLAG,
   ACC_ID_PREFIX_FLAG,
+  ANNOTATE_FLAG,
   FROM_JSON_FLAG,
   INSTALL_FLAG,
   IMPORT_ROOT_FLAG,
@@ -440,7 +462,15 @@ const STRICT_FLAG: ManifestFlag = {
   description: "advisory warnings fail too (exit 2)",
 };
 const COMPILE_ONLY_FLAGS: ManifestFlag[] = /* @__PURE__ */ pure(() => [
-  ...COMPILE_FLAGS,
+  ...COMPILE_FLAGS.map((f) =>
+    f === JSON_FLAG
+      ? {
+          ...f,
+          description: `${f.description}; --json=brief (with the equals sign) leaves out \`summary\`, the plan's facts`,
+        }
+      : f,
+  ),
+  combineLevelsFlag("one SVG or PNG", "--level, --view or another format"),
   VIEW_FLAG,
   {
     ...STRICT_FLAG,
@@ -467,6 +497,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile plan.arch -o plan.svg --json",
         note: "render to the named file; structured result on stdout",
+      },
+      {
+        cmd: "archlang compile plan.arch -o plan.svg --json=brief",
+        note: "the same without `summary`: did it compile, what was written, the diagnostics",
       },
       {
         cmd: "archlang compile plan.arch --json",
@@ -497,6 +531,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang compile house.arch --level 2 -o upper.svg",
         note: "render just the upper storey of a multi-storey plan to one file",
+      },
+      {
+        cmd: "archlang compile house.arch --combine-levels -o house.svg",
+        note: "every storey in one SVG, side by side at one scale, instead of a file per level",
       },
       {
         cmd: "archlang compile plan.arch --theme rendered -o plan.svg",
@@ -530,6 +568,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       ERROR_SVG_FLAG,
       ACCESSIBLE_FLAG,
       ACC_ID_PREFIX_FLAG,
+      ANNOTATE_FLAG,
       INSTALL_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -577,6 +616,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       ERROR_SVG_FLAG,
       ACCESSIBLE_FLAG,
       ACC_ID_PREFIX_FLAG,
+      ANNOTATE_FLAG,
       INSTALL_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -628,6 +668,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         ...LEVEL_FLAG,
         description: "preview this storey of a multi-storey plan (default: the lowest level, i.e. page 1)",
       },
+      combineLevelsFlag("one PNG", "--level, --view, --review or --ascii"),
       COLS_FLAG,
       CHARSET_FLAG,
       OVERLAY_FLAG,
@@ -653,6 +694,10 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang preview house.arch --level 2 -o upper.png --json",
         note: "look at one storey of a multi-storey plan",
+      },
+      {
+        cmd: "archlang preview house.arch --combine-levels -o house.png --json",
+        note: "look at every storey at once: one PNG, and `combined` says where each storey stands in it",
       },
       {
         cmd: "archlang preview plan.arch --review -o review.png --json",
@@ -737,7 +782,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang validate plan.arch --graph rooms.json --json",
-        note: "check interior-door adjacency against an intended room graph",
+        note: "check which rooms the plan joins against an intended room graph",
       },
       {
         cmd: "archlang validate plan.arch --json --taste generic",
@@ -809,7 +854,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       },
       {
         cmd: "archlang describe house.arch --facts stairs --json --select stairs",
-        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a lower storey's roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides that roof",
+        note: "each stair's drawn treads and risers per flight, a winder's going on the walking line, and the riser when the plan authors heights; a stair arriving under a roof also carries `under_roof`, or `under_roof_omitted` when a roof outline with no planes hides it or a storey between writes no height",
       },
       {
         cmd: "archlang describe attic.arch --facts headroom --json --select headroom",
@@ -977,6 +1022,12 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         description: "before rewriting a file in place, save the original bytes to <file>.bak",
       },
       { flag: "--force", description: "keep a pass even if it raises the error count" },
+      {
+        flag: "--refactor",
+        arg: "<name>",
+        description:
+          "instead of the fixes, apply one named refactoring that keeps the plan the same: `inline-let:<name>`, or `extract-let:<name>=<number>[@<line>[:<col>],…|@all]`. Refused (exit 2) unless every page's SVG, describe() and lint() come out identical",
+      },
       EXPECTED_HASH_FLAG,
       IMPORT_ROOT_FLAG,
       JSON_FLAG,
@@ -984,7 +1035,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
     input: "<file.arch|->",
     output:
-      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json)",
+      "fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, written_hash?, output_hash }, and a refusal has ok false with reason, message, refactor, wrote (false), source_hash and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply",
     examples: [
       {
         cmd: "archlang fix plan.arch --dry-run",
@@ -993,6 +1044,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       {
         cmd: "archlang fix plan.arch --dry-run --json",
         note: "the same preview as data: which fixes would be applied, plus the `diff` they produce",
+      },
+      {
+        cmd: "archlang fix plan.arch --refactor extract-let:WALL=200@all --dry-run",
+        note: "preview naming every 200 as `let WALL = 200`; refused unless the drawing, describe() and lint() stay identical",
+      },
+      {
+        cmd: "archlang fix plan.arch --refactor inline-let:WALL --json",
+        note: "write the value of `let WALL` at each read and remove the `let`, under the same proof",
       },
       {
         cmd: "archlang fix plan.arch --backup --json",
@@ -1226,6 +1285,24 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "doctor",
+    summary: "report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills",
+    flags: [
+      {
+        flag: "--check-updates",
+        description: "also look up the latest published version online; without it nothing goes online",
+      },
+      JSON_FLAG,
+    ],
+    input: "none",
+    output:
+      "{ ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing",
+    examples: [
+      { cmd: "archlang doctor", note: "why PNG or PDF output does not work here, and the command that fixes it" },
+      { cmd: "archlang doctor --check-updates --json", note: "the same as data, with the latest published version" },
+    ],
+  },
+  {
     name: "spec",
     summary: "print the one-prompt language spec (spec.llm.md)",
     flags: [JSON_FLAG],
@@ -1259,8 +1336,14 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "new",
     aliases: ["init"],
-    summary: "scaffold a starter .arch",
+    summary: "scaffold a starter .arch, or copy a shipped example",
     flags: [
+      {
+        flag: "--template",
+        arg: "<name>",
+        description: "write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names)",
+      },
+      { flag: "--list", description: "print the template names, each with its plan's name; writes nothing" },
       {
         flag: "--out",
         alias: "-o",
@@ -1272,10 +1355,15 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
       QUIET_FLAG,
     ],
     input: "none",
-    output: "starter source",
+    output:
+      "the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list",
     examples: [
       { cmd: "archlang new --json", note: "get the starter plan as a `template` string, writing nothing" },
       { cmd: "archlang new -o plan.arch", note: "scaffold a starter file to edit" },
+      {
+        cmd: "archlang new --template remodel -o plan.arch",
+        note: "start a remodel: walls that come out are dashed, new ones solid",
+      },
     ],
   },
   {
@@ -1323,7 +1411,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang explain E_ROOM_SIZE --json",
-        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed",
+        note: "the catalog entry for a diagnostic code: cause, fix, example and the example fixed; a lint warning also gets `category` (correctness, suspicious, style or pedantic)",
       },
     ],
   },

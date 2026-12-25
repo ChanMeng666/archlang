@@ -65,7 +65,7 @@ and to that loop's order.
 ## Tools
 
 Every tool takes ArchLang `source` (a `plan "…" { … }` string) and returns
-structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape).
+structured JSON. `compile` also accepts `plan_json` (the Plan-JSON / RPLAN shape) in place of `source`; a call with both is refused. A key Plan JSON does not have is ignored and named by a `W_JSON_UNKNOWN_KEY` warning.
 A plan argument over 4 MiB (UTF-8 bytes; `plan_json` as compact JSON) is refused with
 `E_INPUT_TOO_LARGE` before it is parsed. The CLI has no such limit. A whole JSON-RPC message over
 16 MiB closes the connection without an answer.
@@ -92,10 +92,10 @@ returns, what an empty answer means, and gives an example call.
 
 | Tool | What it does |
 |------|--------------|
-| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible`, `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
+| `compile` | Render source (or `plan_json`) to SVG, or to zero-dep ASCII (`format:"txt"`), Plan JSON as an object (`format:"json"`, the shape `plan_json` takes) or a PNG image (`format:"png"`, at `archlang preview`'s width unless `width` overrides it, within a clamped range; needs the optional `@resvg/resvg-js`, which the `.mcpb` bundle leaves out). `accessible` (with `annotate` an operable drawing, see [below](#what-compiles-accessible-and-annotate-do-here)), `overlay:"circulation"`, `overlay:"headroom"` (clear-height lines under a roof lining) and `overlay:"woflv"` (the WoFlV AREAS table) opt-ins. Returns output + diagnostics. With `strict:true`, a compile, lint or PNG warning returns `ok:false`, `error_kind:"source"` and diagnostics without a drawing. A multi-storey plan returns every storey in `pages[]`; `level` renders one. |
 | `describe` | Semantic facts (rooms, areas, adjacency, doors, circulation, zones, storeys, the exact `floor_polygon`/`floor_circle` shape, and a `freedom` report of which positions are hand-authored vs resolver-derived) — verify intent without an image. `room` (ids, with commas), `level` and `select` (field names) narrow as the CLI's `describe --room`, `--level` and `--select` do; see [One room of a plan](#one-room-of-a-plan). |
 | `lint` | Advisory `W_*` soundness warnings (may include the fix-carrying `W_ALIAS_MATCH` for a room use inferred from an indirect label alias); `profile` selects a ruleset. |
-| `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks interior-door adjacency against an intended room graph; `intent` gates on a brief's contract (per `archlang://intent-schema`) and returns `intent.measures`, each bound size's figure in `measured`, its signed `residual` and `pass`, with what it reads in `intent.scope.bases` under the same `path`; `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |
+| `validate` | Parse + resolve + lint, the ship gate. `strict` fails on warnings; `graph` checks which rooms the plan joins (by a door or a cased opening or, between storeys, a stair or lift) against an intended room graph, where a room id used on two storeys is written `L1/hall`; `intent` gates on a brief's contract (per `archlang://intent-schema`) and returns `intent.measures`, each bound size's figure in `measured`, its signed `residual` and `pass`, with what it reads in `intent.scope.bases` under the same `path`; `profile` and `taste` add a lint ruleset and a taste score; `next` names the one item to fix first. |
 | `score` | The continuous intent METER: how much of a brief a plan satisfies (`satisfied`/`total`/`score`/`subscores`). Measures, never gates. |
 | `repair` | Explicit corrector: furniture out of walls/doorways/swings → new `.arch` source + change log. Never adds doors/windows. |
 | `finish` | Complete the drawing: furnish the rooms that hold no furniture, then add the missing `paper`, `scale`, `dims auto`, `title`, `schedule rooms` and `legend` → new `.arch` source + change log. Fills only what is missing; `only` runs one stage (`furnish` or `sheet`); `reissue` may replace `paper`/`scale`. |
@@ -104,9 +104,9 @@ returns, what an empty answer means, and gives an example call.
 | `complete` | LSP completion items in scope at a source offset, counted in UTF-16 units (a JavaScript string index), not bytes. |
 | `explain` | A diagnostic code's catalogue entry: message, cause, fix, an example that raises it and, for most codes, `fixed`, the example corrected (the CLI's `explain --json`). |
 | `reference` | Part of the language spec by topic instead of the whole page: a section (`rules`, `start`, …) or one statement's grammar line by its keyword (`door`, `furniture`, …), at most 8 a call; the CLI's `context --for`. A door, window, opening, furniture, stair, void or level topic also has `signature`: its clauses, its codes and one error corrected. Each topic is also the `archlang://reference/{topic}` resource. An empty, unknown or too long list is `ok:false` with every topic and the nearest spelling. |
-| `link` | Two URLs that show the plan in a browser with nothing to install: `playground` (the hosted editor, rendered) and `embed` (the plan alone, for an iframe), plus `bytes`, the compressed plan's size, and `ok` (with an `errors` count when the plan does not compile; it still links and the page shows the diagnostics). The plan rides in the URL fragment. Needs a core that exports `./link`; an older one gets `ok:false` and the version it needs. |
+| `link` | Two URLs that show the plan in a browser with nothing to install: `playground` (the hosted editor, rendered) and `embed` (the plan alone, for an iframe), plus `bytes`, the compressed plan's size, and `ok` (with an `errors` count when the plan does not compile; it still links and the page shows the diagnostics). The plan rides in the URL fragment. Needs a core that exports `./link`; an older one gets `ok:false` and the version it needs. The hosted server adds `dxf` for a plan that compiles: `url` downloads the plan as a DXF file, `storeys` counts its storeys and `levels` lists them; that URL carries the plan in its path, so opening it sends the plan to the hosted server. This npm server returns no DXF link. |
 | `impact` | What an edit changes, before it is kept: `against` (the plan before) or `set` (`NAME=value`, one top-level `let` changed) against `source`; returns the CLI's `impact --json` report: changed `let`s, what moved and why, what held, diagnostics broken or healed, each changed room's `area_m2` (and `net_area_m2` where computable) { before, after, delta } and, when both sides resolve, the lowest storey's totals, with `other_storeys` for each other storey with a changed, held or unknown row; `lock` (ids) adds a `lock` verdict naming each locked element that changed or id that names none. A side that does not resolve is listed in `unresolved` with its errors; nothing reads files, so `import` does not resolve. |
-| `edit` | Change one rectangular room's centreline width by replacing one number: `expected_hash` (the `source_hash` of the text the change was chosen from), `room` (its written `id=`), `set` (`size.w=3200`), `old` (the number written now), `via` when the width reads a top-level `let`, `lock` (ids that must not change). Returns the new `source` and its `output_hash`, the replaced `span` in UTF-8 bytes, `reads` (each place that reads the `let`), the `impact` report and `locks`: the locked ids sorted into `unchanged`, `changed` and `unchecked`. It is refused, with a `reason` and no new text, for example when the text or the old number is not the one named, when a locked id changes or cannot be checked, when the plan has `import` or `level`, when the plan does not compile before or after the edit (`compile-error`), or does not because of the named room itself (`room-id`, `not-root` or `duplicate-clause`), and when the reply would be over 4 MiB. These are examples, not the full list: read the `reason`. The hosted server also refuses a new plan over its 64 KiB limit on an argument (`source-too-large`), since the next call there could not send it back. A `keep` the edit breaks, or a new warning, does not refuse it: read `impact.keeps.broke` and `impact.diagnostics.broke`. Writes nothing. |
+| `edit` | Change one rectangular room's centreline width by replacing one number: `expected_hash` (the `source_hash` of the text the change was chosen from), `room` (its written `id=`), `set` (`size.w=3200`), `old` (the number written now), `via` when the width reads a top-level `let`, `lock` (ids that must not change). Returns the new `source` and its `output_hash`, the replaced `span` in UTF-8 bytes, `reads` (each place that reads the `let`), the `impact` report and `locks`: the locked ids sorted into `unchanged`, `changed` and `unchecked`. It is refused, with a `reason` and no new text, for example when the text or the old number is not the one named, when a locked id changes or cannot be checked, when the plan has `import` or `level`, when the plan does not compile before or after the edit (`compile-error`), or does not because of the named room itself (`room-id`, `not-root` or `duplicate-clause`), and when the reply would be over 4 MiB. A room that is not a rectangle with its own `at` and `size`, such as one placed `right-of` another, is `unsupported-shape`, and `error` says what can be edited. These are examples, not the full list: read the `reason`. The hosted server also refuses a new plan over its 64 KiB limit on an argument (`source-too-large`), since the next call there could not send it back. A `keep` the edit breaks, or a new warning, does not refuse it: read `impact.keeps.broke` and `impact.diagnostics.broke`. Writes nothing. |
 | `reroll` | For each run of three or more consecutive statements that differ by a constant step, a `for` loop proven to draw the same plan (the CLI's `reroll --json`): `{ span, replacement, count, loopVar, tokensBefore, tokensAfter }`, never applied, and `complete`: `false` when the step budget ran out before every candidate was tried (the loops returned still stand); a plan with errors is `ok:false` with `error_kind` "source" and its errors. |
 | `fmt` | The canonical layout of `source` (the CLI's `fmt --json`): `formatted`, `changed`, `output_hash`. A source with a parse error is refused (`ok:false`, `parsed:false`, the errors in `diagnostics`) and comes back unchanged. Writes nothing. |
 | `ast` | The syntax tree of `source` as JSON, every node with its `span`, in UTF-16 units (the CLI's `ast --json`: `ast`, `diagnostics`); parsing only, scripting unexpanded. The parser recovers, so `ast` is present on a source with errors too. A tree over 4 MiB of JSON is refused, a limit the CLI does not have. |
@@ -130,23 +130,30 @@ An id the storey does not have, a `level` the plan lacks, an unknown field and a
 with `error_kind:"arguments"`. The error gives the names that exist and, when the room is on another storey, says which.
 The CLI's extra facts (`--facts`) are not offered here.
 
-### What `compile`'s `accessible` does here — and what it does not
+### What `compile`'s `accessible` and `annotate` do here
 
-`accessible: true` gives the SVG its `<title>`/`<desc>` pair and `role="img"` on the root, which
-is the whole of the option as this shim exposes it. **The v1.36 element controls are not reachable
-through MCP.** They need `annotate` alongside `accessible`, and this tool passes `annotate` only
-for `format:"txt"`; it also takes `accessible` as a boolean, so the `{ idPrefix }` form that keeps
-several plans on one HTML page from sharing `arch-title`/`arch-desc` cannot be requested either.
+`accessible: true` gives the SVG its `<title>`/`<desc>` pair and `role="img"` on the root.
+`annotate: true` stamps each element with its source span and identity (`data-span`, `data-arch-id`,
+`data-arch-kind`, `data-arch-label`, and `data-arch-primary` on the one shape that stands for it).
+Together each primary shape carries `role="button"`, `tabindex="-1"` and an `aria-label`. That is
+markup a host can build on, not a drawing that works by itself: `tabindex="-1"` takes no Tab stop,
+the root is still `role="img"`, which a screen reader reads as one picture, and no script comes with
+the SVG. The host inlines it, moves focus between the controls, handles the keys and, if the controls
+are to be reached, changes the root's role.
 
-A host that needs a keyboard- and screen-reader-operable drawing — `data-arch-primary`,
-`role="button"`, `aria-label` on each element — has to call the **library**. The CLI cannot
-produce it either: `annotate` has no flag, so `archlang compile --accessible` stops at the
-`<title>`/`<desc>` pair too.
+`acc_id_prefix` names the `<title>`/`<desc>` ids (`<prefix>-title`, `<prefix>-desc`) and the hatch
+knock-out mask ids, so several plans on one HTML page do not share `arch-title` and `arch-desc`.
+Layer and hatch pattern ids take no prefix: plans on one page still share those. The prefix is ASCII
+letters, digits, `_` and `-` only, at most 64 characters. Every page of a multi-storey plan carries the same ids, so two of
+its `pages[]` on one HTML page share them: compile each with `level` and its own prefix.
 
-```ts
-import { compile } from "@chanmeng666/archlang";
-compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } });
-```
+An argument that would do nothing is refused with `error_kind:"arguments"`, as `width` is off png:
+`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with any other
+character (the core drops those, so `平面图-1` and `立面图-1` would both be `-1`). `format:"txt"` always compiled
+with `annotate`, so the argument is accepted there and changes nothing.
+
+These are the core's `compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } })` and the
+CLI's `archlang compile --accessible --annotate --acc-id-prefix plan-7`.
 
 The output contract, what an embedder still owns, and the known screen-reader limitations are in
 the [language reference](https://archlang.uk/reference#keyboard-and-screen-reader-operability-annotate-accessible).

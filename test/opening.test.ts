@@ -7,6 +7,7 @@ import { aiaLayer } from "../src/scene.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { renderAscii } from "../src/backends/ascii.js";
 import { toDxf } from "../src/export/dxf.js";
+import { dxfEntities } from "./helpers/dxf.js";
 import { outlineSegments } from "./helpers/path-prim.js";
 
 /**
@@ -98,7 +99,7 @@ describe("opening element", () => {
  * in every theme, and the cover polygon over-reaches a whole `wallStroke` past each
  * wall face — which laid a white band across the floor either side of every cased
  * opening and every interior doorway. The cover survives, unpainted, only because the
- * ASCII/DXF backends locate the passage by that polygon.
+ * ASCII backend locates the passage by that polygon; the DXF writes nothing for it.
  */
 
 /** Living | Kitchen split by ONE orthogonal partition with a single cased opening —
@@ -150,14 +151,26 @@ describe("cased opening rendering — never repaint the void the wall union open
   it("puts its primitives on the `openings` pass, which is CAD layer A-DOOR (not A-GLAZ)", () => {
     expect(aiaLayer("openings")).toBe("A-DOOR");
     const s = sceneOf(orthoOpening);
-    // ONE node: the unpainted cover the ASCII/DXF backends locate the passage by. It was
+    // ONE node: the unpainted cover the ASCII backend locates the passage by. It was
     // once three — cover plus two dashed lintel lines, which are gone.
     expect(on(s, "openings")).toHaveLength(1);
     expect(on(s, "windows")).toHaveLength(0); // a leaf-less passage is not glazing
     // The LAYER table declares every AIA layer, so assert on the ENTITIES section:
-    // the opening's linework must reference A-DOOR and nothing must sit on A-GLAZ.
+    // the cover is not written, and the doorway is the partition's two jambs (y 1100 and 2900).
     const entities = toDxf(s).slice(toDxf(s).indexOf("\nENTITIES\n"));
-    expect(entities).toContain("A-DOOR");
+    // Nothing but the opening's block reference (card RM4.2), whose block is empty.
+    expect(
+      dxfEntities(toDxf(s))
+        .filter((e) => e.layer === "A-DOOR")
+        .map((e) => e.type),
+    ).toEqual(["INSERT"]);
+    const jambs = dxfEntities(toDxf(s))
+      .filter((e) => e.type === "LINE" && e.layer === "A-WALL-INTR")
+      .map((e) => [10, 20, 11, 21].map((c) => Number(e.body.find(([k]) => k === c)?.[1])))
+      .filter(([x0, y0, x1, y1]) => y0 === y1 && Math.min(x0!, x1!) === 3950 && Math.max(x0!, x1!) === 4050)
+      .map(([, y]) => -y!)
+      .sort((a, b) => a - b);
+    expect(jambs).toEqual([1100, 2900]);
     expect(entities).not.toContain("A-GLAZ"); // this plan has no window at all
   });
 

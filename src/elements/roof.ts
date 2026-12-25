@@ -76,17 +76,19 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
 import type { ExprPoint, Point, RoofDormer, RoofEdges, RoofNode, RoofSide, RoofSlope } from "../ast.js";
 import type { Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
+import { noteDimension } from "../ir/silent-accepts.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { RenderSizes, SceneNode } from "../scene.js";
 import { weightWidth } from "../scene.js";
 import type { Theme } from "../theme.js";
-import type { ResolvedElement, RRoof, RRoofSurface, RWall } from "../ir.js";
+import type { RRoof, RRoofSurface, RWall } from "../ir.js";
 import { MAX_HEIGHT, heightRangeDiagnostic, isDrawableHeight } from "../datum.js";
 import { chargeSteps, type Expr } from "../expr.js";
 import { axisRectangle } from "../geometry/roof-plane.js";
@@ -102,7 +104,7 @@ import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
 import { ROOF_CLAUSE_WORDS, ROOF_EDGE_WORDS, type RoofEdgeWord } from "../grammar/tokens.js";
 import { resolveDormers, transformDormer } from "./roof-dormers.js";
-import { canonicalHips, deriveEdgeFaces, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
+import { canonicalHips, deriveEdgeFaces, ringTurns, wallCorners, type EdgeFace, type WallRuns } from "./roof-edges.js";
 import { parseWallStatus } from "./wall.js";
 import { maxOf, minOf, pushAll } from "../many.js";
 
@@ -117,12 +119,6 @@ import { maxOf, minOf, pushAll } from "../many.js";
  */
 export const ROOF_LAYER = "A-ROOF";
 
-/** Only these roofs can stand overhead, even as outlines. Keep every roof in the resolved
- * plan for drawing and for the windows that come out with it. */
-export function standingRoof(e: ResolvedElement): e is RRoof {
-  return e.kind === "roof" && e.status !== "demolish";
-}
-
 /**
  * One dashed line of a roof: its outline, a hip, or the ridge `src/overlays/headroom.ts` draws. The fields
  * keep the order the outline's always had (the Scene is hashed as JSON).
@@ -131,9 +127,8 @@ export const roofLine = (prim: SceneNode["prim"], theme: Theme, sizes: RenderSiz
   layer: "annotations",
   layerName: ROOF_LAYER,
   prim,
-  // The long-dash convention `glyph-lib.ts` documents: name the line type AND hand
-  // the same pattern as a raw `dash`, because the SVG backend follows the name and
-  // the PDF backend follows the number.
+  // The long-dash convention `glyph-lib.ts` documents: name the line type, which the
+  // backends follow, AND hand the same pattern as a raw `dash`.
   lineType: "dashed",
   lineWeight: "thin",
   paint: {
@@ -229,6 +224,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
 function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   if (n.wall !== undefined) {
+    noteIdUse("wall", n.wall, n, "wall");
     const named = ctx.walls.find((w) => w.id === n.wall);
     if (!named) {
       ctx.diag({
@@ -324,6 +320,7 @@ function planesOf(
     return undefined;
   };
   const pitch = evaluateIn(ctx, sl.pitch);
+  noteDimension(ctx, `Roof "${id}"`, "a roof's `pitch`", sl.pitch, pitch, n.span, true);
   const eaves = sl.eaves ? evaluateIn(ctx, sl.eaves) : ctx.storeyHeight;
   // A polygon with edges refuses the ceiling clause itself, without evaluating it.
   const heights = n.edges && !wall ? undefined : sl;
@@ -380,13 +377,23 @@ function planesOf(
       const corners = wallCorners(wall.points, words);
       if ("refused" in corners) return refuse(corners.refused);
       runs = corners;
-      if (corners.points.length !== wall.points.length) {
+      const joined = corners.points.length !== wall.points.length;
+      if (joined) {
         wall = { ...wall, points: corners.points };
         words = corners.words;
-        v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
       }
+      // One step a corner for each ring offset here, before it is made: the support ring's, and the outline's
+      // again when points in the middle of a straight wall went (card RM9.322).
+      chargeSteps((joined ? 2 : 1) * wall.points.length);
+      if (joined) v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
     }
-    const result = deriveEdgeFaces(v, words, wall && offsetRingOutward(wall.points, wall.thickness / 2, true), runs);
+    const result = deriveEdgeFaces(
+      v,
+      words,
+      wall && offsetRingOutward(wall.points, wall.thickness / 2, true),
+      runs,
+      wall ? undefined : ringTurns(v),
+    );
     if ("refused" in result) return refuse(result.refused);
     hips = result.hips;
     const ridge = result.faces.length === 2 && result.faces[0]!.ridge;
@@ -761,7 +768,7 @@ function sidedLining(
 
 /** A notch bounded by verges can leave a concave face. Peel ears only until the rest is convex,
  * charging the candidate triangles and their point tests before each search. */
-function convexParts(points: Point[]): Point[][] {
+export function convexParts(points: readonly Point[]): Point[][] {
   const parts: Point[][] = [];
   let r = effectiveVertices(points);
   while (r.length > 3) {
@@ -1214,7 +1221,9 @@ export const roof: ElementDef = {
     }
     if (wallClauseAt(ctx)) {
       ctx.next();
-      node.wall = ctx.eatIdent().value;
+      const ref = ctx.eatIdent();
+      pendRefSpan("wall", ref);
+      node.wall = ref.value;
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
     if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);

@@ -2,8 +2,51 @@
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-25
+
+### Added
+
+- `mountReplay` tells its host when the browser takes the WebGL context away and when it is back
+  (`onContextLost`, `onContextRestored`, and `handle.contextLost`; card RM9.14). Until now a lost context left the
+  preview blank or stale with no word to the host. The canvas keeps the frame it shows, calls made meanwhile are
+  remembered, and on the context's return the handle draws again what it was last asked for: the replay time, the
+  camera, the storeys, the roof, the settled scene's shadows and the size (a `resize` asked for meanwhile waits, since
+  a canvas cannot change size and keep its picture). A picture asked of the presentation meanwhile fails with
+  "its WebGL context is lost", no longer with "Picture too large.". A host that passes neither option draws what it drew
+  before. The README's "In a page" shows the calls a host has for the storeys shown, a camera it names and that
+  frame as a picture; they were already there (`view.showStoreys`, `view.restore`, `view.state`, the canvas's own
+  `toDataURL`).
+- `build --json` counts each storey's ground surfaces (`outdoor`, not the bare ground of a `site { terrain }`) and fences
+  (`fence`, a balcony's or a void's railing among them) beside its walls and rooms (card RM8.3b).
+- Where two pitched roofs of one storey lie one over the other, a wall or a column follows the one written first (of
+  two `roof polygon`s that share a wall, the higher). Where its top goes up through the other one, the list of
+  assumptions now says so (`top-through-lower-roof`, card RM9.280). It does not for a flat `roof polygon`, nor in every
+  case where a pitched `roof polygon` that covers whole rooms lies there too.
+
 ### Changed
 
+- Beside a roof written over a part of the building, the flat roof the preview assumes no longer goes through the
+  slopes or over a garden (card RM9.574). For a plan that writes no roof, see the entries under Fixed on a courtyard or
+  garden (RM9.547) and on a `void` over a courtyard (RM9.578); of the list below only the ring of walls touches it, or a
+  plan whose roofs cover every room of its top storey whole.
+  - Where pitched roofs cover less than half of the outline of the top storey's walls, a band of flat roof no longer
+    runs on along the walls under them, through the slopes. A wall that keeps the storey's height keeps the band as far
+    as the written roof stays under the flat roof's top: under a canopy against it, and along the lowest part of the
+    eaves. Past the preview's allowance the bands stay as they were (`roof-default-bands-unresolved`).
+  - A walled garden, a courtyard or a roof terrace no longer gets the flat roof where the plan writes a roof
+    elsewhere: a canopy, a porch, a roof on a storey below, or the house's own roof where the garden is larger than
+    the house. `roof-open-to-sky` says what is open, and `roof-over-no-room` what is roofed with no `room` drawn
+    there, as in a plan that writes no roof. The house keeps the flat roof it had: where the garden alone made the
+    roofs' share of the outline less than half, each room they do not cover whole has it outside them.
+  - A closed ring of walls inside the house no longer gets a second slab inside the first, with or without a roof
+    written.
+  - Where pitched roofs cover half of the outline or more, a room they cover half of or more gets no flat roof over
+    the rest of it, as before. `assumptions` now says so: a `roof-room-part-open` row for each such room, with the
+    area left open (`mm2`). A `roof-default-rooms` row lists the rooms that get the flat roof (`laid`), those under
+    the written roofs whole (`under_roof`) and those partly open (`part_open`), where not every room gets it.
+  - There the flat roof lies on the walls of the house, as it does under half: it lay on a garden's walls where those
+    were the higher.
+  The floor slab under a walled garden stays: an `outdoor` surface lies on it.
 - The Scene3D JSON Schema (`archlang3d schema scene3d`) names itself `https://archlang.uk/schemas/scene3d/v0.schema.json`
   in place of a placeholder on `example.invalid` (card RM0.10). `v0` marks a draft and is
   not the scene's own `version` field, which stays 1; a `$comment` in the schema says so. Nothing is served at that
@@ -11,6 +54,54 @@
 
 ### Fixed
 
+- A passage named after its two rooms (`open between a and b` with no `id`) has its lining and casing, as one with an
+  `id` always had (card RM8.6c). A `:`, `/` or space in an id is written as `%3A`, `%2F` or `%20` in the name of its
+  node in the GLB (`opening:a|b%3Aopen:lining`); `extras.archlang.id` keeps the id as it is. No other name changes.
+  The exception: an `opening` as high as its wall, where none of that wall is left at one end or another wall crosses
+  it there, so that the opening runs to the side of another wall or to nothing, has no lining or casing at that end. Opening a shared wall over its whole
+  length therefore leaves the walls beside it plain. An opening with an `id` of its own follows the same rule, and
+  loses the lining it had there. The list of assumptions names each such end and what it stops at (`opening-end-bare`).
+- The list of assumptions gives `null` in place of a height for a doorway's casing leg that is not built (`legs` of
+  `door-casing-default`, card RM8.6c). It gave the height the leg would have had.
+- An elevation that draws no pitched roofs counts an opening that takes its wall's whole length and runs from under a
+  roof that comes down to the floor to under a higher one, among those cut short or left out (card RM8.6c). It could
+  miss one.
+- Two doorways of one wall whose casings would meet on the pier between them share one leg as wide as the pier, where
+  it is at least one casing wide (card RM8.6c). Both legs were left out there. Each doorway builds the half on its own
+  side, and the list of assumptions says so, with the half's width (`door-casing-shared`).
+- A window centred on the line between two rooms, or one wall thickness from the edge of a room, has its sill and its
+  board, on the side where the drawing puts the sill (card RM8.6c). It had neither.
+- A stair's handrail that stops part of the way along a flight, where a wall or the stair's other flight takes over or
+  where the upper flight of a dog-leg begins its inner one, ends on a newel (card RM8.6c).
+  Where a stretch has room for one newel alone, no rail runs past it.
+- A flat roof outline of many points beside a pitched roof no longer slows the build: the whole mesh of a house under
+  an outline of 800 points took 6 s and now takes 0.1 s (card RM9.280). Where so many edges cannot be read, the list of
+  assumptions says so (`roof-cover-unresolved`), and no flat roof is assumed for the house as a whole.
+- The flat roof assumed over a top storey with no written roof is open over a `void` of the top storey that ends on a courtyard
+  of a storey below (card RM9.578). Only the top storey was read, so a court drawn on the ground floor with a `void`
+  over it on the upper one was roofed over. Each void is now followed down. Over a stair that climbs from a storey, a
+  room, or what that storey's roof would cover (a hall two storeys high) it ends and the roof stays; through a `void`
+  of that storey it goes on. The roof is open only over a courtyard the same rules open on that storey, or over an
+  `outdoor` surface drawn outside that storey's walls (a terrace, the ground beside a narrower storey), over that part
+  of the void alone, from 400 mm across, and never over the top storey's own walls that carry it. The
+  `roof-open-to-sky` row names the `voids` and their area (`under_voids_mm2`), and `roof-over-no-room` no longer counts
+  an area opened this way. A void that ends on nothing the plan draws keeps its roof, and a new row says which
+  (`roof-over-void-not-told-open`). A plan with a written roof over its top storey, a void over a room, and a court that no
+  `outdoor` surface marks on its own storey are unchanged.
+- A room under a terrace of the storey above has a floor slab over it (card RM9.558). The slab ended at the upper
+  rooms, so under an `outdoor` surface there was only its 50 mm and the section drew the room open to the sky. What of
+  the surface lies over a room of the storey below now lies on its own storey's slab, as thick as that
+  (`slab-under-outdoor`; `slab-under-outdoor-unresolved` where it could not be cut). Over the ground, a courtyard, a
+  void or a roof the plan writes for that lower storey nothing changes. A chimney or a wall of the storey below whose
+  written height takes it past the terrace stands on as before, and the slab ends at its faces. Only the storey right
+  below is read.
+- A section no longer says that the plan writes no roof over a room whose terrace ends at the faces of the walls round
+  it (card RM9.558).
+- The board that closes a wing's eaves over a lower main roof goes on over the main wall, which stops behind it (card
+  RM9.558). The end of that wall stood level with the face of the board and showed as a patch in it. Where the wing's
+  own side wall stands in the board, or a door or window crosses it, it stays as it was. In a section or an elevation
+  the main wall under the wing's roof is 25 mm shorter for it, and the board before it is not drawn, as no such board
+  is. `roof-cheek-walls-unresolved` names a roof whose walls were past the limit on the work.
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
   two share, so the chimney was not taken for one and the roof went on through it. The hole follows the chimney's whole
   outside, over the house wall too. It can stand in an inner corner or half on either side of the wall, and is at most
@@ -19,6 +110,71 @@
   (`roof-chimney-closed`).
 - The flat roof assumed over a storey whose walls are all written lower than the storey lies on the tallest of them. A
   chimney no longer lifts it to the storey height (card RM9.326).
+- The handrail round a `winders` landing is one run. It steps up with the treads as before, and at each step, along the
+  landing's edge or at its corner, a post now joins the lower rail to the higher one, where a gap was left (card
+  RM9.559).
+- The upper flight of a dog-leg stair carries a balustrade on its inner side too, along the treads where the flight
+  beside it is three risers or more lower, up to its head (card RM9.559). It had none, with a drop of more than 2 m near
+  the top. A wall on the line between the two flights still takes its place, except along a doorway in it, and a `rail`
+  clause that does not name the side leaves it out. The ledger gives the stretch (`stair-balustrade-over-flight`).
+  The railing of a void above stands clear of the new newel, as of any other. Other stairs do not change.
+- An outside stair whose foot hangs over a lower ground (`site { ground … }` or a `terrain`) stands on a plain plinth,
+  from the ground to the floor it climbs from (card RM9.502). It is as wide as the stair and as deep as its first tread,
+  or its first few where the risers are low. On a slope it goes down to the lowest ground round it; what of the foot
+  lies over the building, a deck or a balcony gets none. The plan does not say what stands there, so the ledger has a
+  `stair-plinth-assumed` row (`stair-plinth-unresolved` where the preview could not tell what stands there), and a
+  section or an elevation that shows the plinth has a note (`section-stair-plinth-assumed`). Those show it only where
+  the plan writes `ground`, for they draw no `terrain`. The stair itself does not change.
+- A room drawn further from its walls than the thickest wall of the storey is thick, or short of a curved wall, got its
+  assumed flat roof with a gap beside it, and nothing said so (card RM9.523). The gap stays, for an open shaft looks the same. A
+  `roof-beside-gap-open` row now gives its area, and `roof-beside-gap-unresolved` says where that could not be told.
+  For this, Scene3D's `wallArcPoints` is also written for a plan with a roof at a chord tolerance of your own choice.
+- `archlang3d roof-plan` lists a roof as hidden where a steeper one covers it and the two share an oblique eave, also
+  when rounding left a strip of one or two micrometres of its verge open at the eave (card RM9.523). In a random
+  run of 36,000 covered roofs 83 were missing from the list, and 10 still are.
+- No list of the plan is passed as call arguments any more, which an engine refuses past its own limit with a
+  `RangeError` (card RM9.523).
+- In a plan that writes no roof, the flat roof the preview assumes no longer covers a courtyard, a walled garden or a
+  roof terrace, nor the walls round one, nor a low wing wall (card RM9.547). An area between the walls is open where
+  an `outdoor` surface other than a `balcony` lies there and no `room` does, and where a wall lower than the house
+  that goes round no room closes it off. A surface that runs on past the walls, as a driveway into a garage does,
+  opens nothing; a garage with no `room` whose walls are lower than the house does open: write a `room` in it. The
+  surfaces read are those drawn on the top storey: a courtyard through two storeys that is drawn on the lower one alone
+  is open where the upper storey writes a `void` over it (RM9.578, above), and keeps its roof without one.
+  `assumptions` lists what is open (`roof-open-to-sky`), and what is roofed though the plan names no room there
+  (`roof-over-no-room`). For a plan that writes a roof, see card RM9.574, above; a roof with `status demolish` does not
+  count as one.
+- A `roof overhang … edges` whose wall runs straight on from a `wall` part into a `verge` part is cut where the
+  word changes (card RM9.322). The core joins the two parts into one edge of the face, and the preview gave the
+  whole edge the word over its middle: a verge board also along the part against the house, or none along the free
+  part. A point in the middle of a wall where the word stays the same still adds no corner.
+- A garden wall, a retaining wall and any other wall that runs round no room stand on the ground where the plan writes
+  `site { ground }` or a `terrain` (card RM9.557). They stood at the floor of the house, on a strip of its slab, over a
+  strip of lawn. The written `height` of such a wall counts from the ground, as a post's does, and its gate and what
+  hangs on it go with it. A wall keeps its top and reaches down where it carries something: a flat roof the plan
+  writes over any part of it, a pitched roof it is built up to, pitched roofs and the storey above over more than half
+  of it together, or a deck under at least a quarter of it. Its gate, and a window with `sill 0`, are then on the
+  ground, and its other windows as written. Where the ground is higher than the floor, a wall ends at the slab above
+  as any wall does, and one written to end under a roof or a balcony stays at the floor. What of a garden wall is in
+  the house's own wall is built as a part of that wall. The flat roof the preview assumes lies on the house alone. On
+  a slope a wall has one level foot, on the lowest ground under it. In a courtyard or wholly on a deck it stays at the
+  floor, and so does a wall along a room no more than 200 mm off it, one written in the same line as an outside wall,
+  and a chimney on the house's wall. With the ground at the floor nothing changes. A Scene3D level names the outline
+  without these walls (`house`), and the ledger row is `wall-on-ground`.
+- **A garage, shed or other outbuilding drawn with walls and no `room`**, on a storey that has rooms elsewhere, is read
+  as such walls: where the ground is not at the floor it loses its floor slab and the flat roof over it, and stands on
+  the ground. Give it a `room` to keep them. On a storey with no `room` at all nothing changes (card RM9.557).
+- A `lawn`, `planting`, `soil`, `gravel`, `sand` or `water` drawn over the house stops at the walls (card RM9.557). It
+  showed as grass on every outside doorstep, and with a lower ground as a green line round the house. One wholly inside
+  the rooms, such as an indoor pool or a planter, is still drawn, and so is a lawn over floor
+  with no `room`; paving, patios, driveways, decks and balconies are as before. The ledger row is `outdoor-not-over-rooms`.
+- `archlang3d section` and `elevation` say that a terrain is not drawn whenever the plan writes one, also beside a
+  `ground`, and give the level the ground is drawn at (card RM9.557).
+
+### Documentation
+
+- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above, and which ledger
+  row says so (card RM9.322).
 
 ## [0.15.0] - 2026-12-25
 

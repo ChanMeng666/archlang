@@ -2042,7 +2042,7 @@ type Marked = Window & { __preview3d?: Handle & { __old?: boolean } };
  *
  * "Startup chunks" are the files index.html names AND everything they import statically, walked
  * through the built files (card PG5a): no lazy heavyweight (three.js, CodeMirror, glTF-Transform,
- * jsPDF and html2canvas, the takeoff panel) is reachable from them, from the `import()`s a visit
+ * pdfkit and the PDF exporter, the takeoff panel) is reachable from them, from the `import()`s a visit
  * makes on its first use (compiler, describe, compile worker, examples, samples and header actions),
  * from the files embed.html names, nor, but for the editor itself, from the editor's chunk.
  *
@@ -2108,9 +2108,9 @@ test.describe("startup chunks", () => {
     // Download GLB's writer (card X5): its own chunk, so glTF-Transform grows neither the startup
     // chunks nor the 3D chunk.
     const glb = one(/^glb-export-[\w-]+\.js$/, "one GLB-writer chunk");
-    // Download PDF's jsPDF and the html2canvas it loads (card PG5a): only on the first PDF.
-    const jspdf = one(/^jspdf[-.][\w.-]+\.js$/, "one jsPDF chunk");
-    const html2canvas = one(/^html2canvas-[\w-]+\.js$/, "one html2canvas chunk");
+    // Download PDF's pdfkit and the core's exporter (card PG5a, backlog U.18): only on the first PDF.
+    const pdfkit = one(/^pdfkit[-.][\w.-]+\.js$/, "one pdfkit chunk");
+    const pdfExport = one(/^pdf-export-[\w-]+\.js$/, "one PDF-exporter chunk");
     const takeoff = one(/^takeoff-panel-[\w-]+\.js$/, "one takeoff chunk");
     expect(readFileSync(join(DIST, lazy3d), "utf8"), "the 3D chunk carries no GLB writer").not.toContain(
       "glTF-Transform",
@@ -2140,10 +2140,12 @@ test.describe("startup chunks", () => {
     expect(paths.compiler, "the shared walk's compiler is the compiler chunk").toBe(compiler);
     expect(paths.startup, "the shared walk's startup set is this one").toEqual(startup);
     const { compilerPath } = paths;
-    // Card RM9.285: `describe()`'s chunk loads with the compiler on every render, so the walk counts it.
+    // Card RM9.285: `describe()`'s chunk loads after the first drawing, so the walk names it and
+    // counts it on neither path.
     const describes = one(/^describe-[\w-]{8}\.js$/, "one describe chunk");
     expect(paths.describe, "the shared walk's describe() is the describe chunk").toBe(describes);
-    expect(compilerPath, "the compiler path counts describe()'s chunk").toContain(describes);
+    expect(compilerPath, "describe() is not on the compiler path").not.toContain(describes);
+    expect(paths.firstUsePath, "describe() is not on the first use's path").not.toContain(describes);
     expect(reach([compiler]), "the compiler does not import describe()").not.toContain(describes);
 
     // The `import()`s a visit makes on its first use, or when idle (main.ts `up`): the compiler
@@ -2164,12 +2166,19 @@ test.describe("startup chunks", () => {
       return found[0] as string;
     });
     expect(boot, "the boot import of ./compiler.js is the compiler chunk").toContain(compiler);
-    // The worker imports the compiler and describe statically. It cannot run the view path,
-    // which needs a document. It imports lint by URL for the editor (card 3.19b, below).
+    // The worker imports the compiler statically. It cannot run the view path, which needs a
+    // document. It imports describe by URL once the page has it, and lint for the editor (card
+    // 3.19b), both below.
     const workerChunk = boot[boot.length - 1] as string;
     const inWorker = reach([workerChunk]);
     expect(inWorker, "the compile worker imports the compiler").toContain(compiler);
-    expect(inWorker, "the compile worker imports describe").toContain(describes);
+    expect(inWorker, "the compile worker does not import describe statically").not.toContain(describes);
+    expect(imports(workerChunk, DYNAMIC), "nor by name").not.toContain(describes);
+    const describeReach = reach([describes]);
+    for (const file of viewPath)
+      expect(describeReach, `the describe chunk (the worker runs it) imports the view path's ${file}`).not.toContain(
+        file,
+      );
     for (const file of viewPath)
       expect(inWorker, `the compile worker does not import the view path's ${file}`).not.toContain(file);
     const booted = reach([...compilerPath, ...boot]);
@@ -2257,7 +2266,11 @@ test.describe("startup chunks", () => {
     const KEY = "__archlangLint";
     expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads lint under the door's key").toContain(KEY);
     const published = globalThis as Record<string, unknown>;
+    // The lint chunk imports the describe chunk statically, so this one import runs both, and a
+    // module runs once: both keys are cleared here, before it, and neither again below.
+    const FACTS_KEY = "__archlangDescribe";
     delete published[KEY];
+    delete published[FACTS_KEY];
     await import(pathToFileURL(join(DIST, lintChunk)).href);
     const builtLint = published[KEY] as ((src: string, opts: object) => unknown[]) | undefined;
     expect(typeof builtLint, "the built lint chunk publishes a lint function").toBe("function");
@@ -2269,6 +2282,17 @@ test.describe("startup chunks", () => {
     expect(got.length, "the built lint reports on a doorless, windowless bedroom").toBeGreaterThan(0);
     expect(JSON.stringify(got), "the built lint is the core's").toBe(
       JSON.stringify(core.lint(BEDROOM, { profile: "", noCache: true })),
+    );
+    // The built describe chunk, run the same way (describe-core.ts `DESCRIBE_KEY`): the core's facts.
+    expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads describe under its key").toContain(
+      FACTS_KEY,
+    );
+    await import(pathToFileURL(join(DIST, describes)).href);
+    type Facts = (src: string, opts: object) => unknown;
+    const built = published[FACTS_KEY] as { describe?: Facts; compileWithWalks?: unknown } | undefined;
+    expect(typeof built?.compileWithWalks, "the built describe chunk publishes the Paths compile").toBe("function");
+    expect(JSON.stringify(built!.describe!(BEDROOM, { noCache: true })), "the built describe is the core's").toBe(
+      JSON.stringify((core as unknown as { describe: Facts }).describe(BEDROOM, { noCache: true })),
     );
     // Card NR.10: the compile path neither raises nor carries an intent violation's code; their
     // fixes are a table off it (src/error-catalog-fixes-intent.ts, test/compile-path-intent.test.ts).
@@ -2295,8 +2319,13 @@ test.describe("startup chunks", () => {
     const firstUseAndEmbed = [...firstUseOrBooted, ...embedPath];
     // Check each string on the path that uses it too, so removing or renaming a marker fails.
     const sentinels: [string, string, readonly string[], readonly string[]][] = [
-      ["src/describe.ts", "this build has no reader of", reach([workerChunk]), embedPath],
-      ["src/analyze/gross-area.ts", "exterior-ring-subdivided", reach([workerChunk]), embedPath],
+      ["src/describe.ts", "this build has no reader of", describeReach, [...embedPath, ...firstUsePath, ...inWorker]],
+      [
+        "src/analyze/gross-area.ts",
+        "exterior-ring-subdivided",
+        describeReach,
+        [...embedPath, ...firstUsePath, ...inWorker],
+      ],
       ["src/backends/error-svg.ts", "could not render", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", cardReach, firstUseAndEmbed],
       ["src/error-catalog-fixes.ts", "alongside `units`/`north`", reach([fixText]), firstUseAndEmbed],
@@ -2325,8 +2354,8 @@ test.describe("startup chunks", () => {
       [lazy3d, "the 3D chunk (three.js)"],
       [editor, "the editor's chunk (CodeMirror)"],
       [glb, "the GLB writer (glTF-Transform)"],
-      [jspdf, "jsPDF"],
-      [html2canvas, "html2canvas"],
+      [pdfkit, "pdfkit"],
+      [pdfExport, "the PDF exporter"],
       [takeoff, "the takeoff panel"],
     ];
     for (const [chunk, what] of lazy) {
@@ -2342,7 +2371,8 @@ test.describe("startup chunks", () => {
       ...["WebGLRenderer", "PerspectiveCamera", LABEL].map((m): [string, string] => [m, lazy3d]),
       ...["cm-content", "cm-gutters"].map((m): [string, string] => [m, editor]),
       ["glTF-Transform", glb],
-      ["AcroForm", jspdf],
+      ["PDFKit", pdfkit],
+      ["PDF export: unhandled scene primitive", pdfExport],
     ];
     for (const [m, chunk] of markers) {
       expect(readFileSync(join(DIST, chunk), "utf8"), `the marker "${m}" is in ${chunk}`).toContain(m);
@@ -2461,6 +2491,93 @@ test.describe("3D inspection", () => {
     await tool("Close inspection").click();
     await expect(page.locator(".cut-handle")).toBeHidden();
     await expect(page.locator(".walk-toggle")).toBeVisible();
+  });
+  // Card RM9.214: "Plan" on a part of another storey fits that storey's sheet, once it has landed. Fitted at
+  // once, it was the sheet being replaced that was fitted, and the new one was then laid under that view:
+  // riverside-house's first floor came up about 2.5 % of its height off the top of the stage.
+  test("Plan on a part of another storey shows that storey's whole sheet, centred", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/showcase/riverside-house.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await expect(page.locator("#preview3d")).toHaveAttribute("data-view", "all");
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByRole("button", { name: "Select", exact: true }).click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    // From above, the first floor's landing (plan point 5000, 2000) is what the pointer meets.
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([5000, 3000, 2000])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("code").first()).toHaveText(/^L2 \/ /);
+    await dock.getByRole("button", { name: "Plan", exact: true }).click();
+    await expect(page.locator('#storeys [data-level="2"]')).toHaveAttribute("aria-pressed", "true");
+    const sheet = page.locator(".pz-stage svg");
+    await expect(sheet).toHaveAttribute("viewBox", "-7762.5 -12850 29700 42000");
+    /** The sheet's margins inside the stage, px: top, bottom, left, right. */
+    const margins = () =>
+      sheet.evaluate((el) => {
+        const s = el.getBoundingClientRect();
+        const v = el.closest(".pz-viewport")!.getBoundingClientRect();
+        return [s.top - v.top, v.bottom - s.bottom, s.left - v.left, v.right - s.right];
+      });
+    await expect.poll(async () => Math.min(...(await margins()))).toBeGreaterThan(0);
+    const [top, bottom, left, right] = (await margins()) as [number, number, number, number];
+    expect(Math.abs(top - bottom), "centred top to bottom").toBeLessThan(1);
+    expect(Math.abs(left - right), "centred left to right").toBeLessThan(1);
+  });
+  // "Plan" waits for its storey to land before it fits. A storey the visitor picks first means that one never
+  // lands from "Plan": the wait is let go, so going to it later keeps the view, as any storey switch does.
+  test("a storey picked before Plan's has landed lets Plan's fit go", async ({ page }) => {
+    const src = readFileSync(new URL("../../examples/townhouse.arch", import.meta.url), "utf8");
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`/${await shareHash(src)}&3d`);
+    await waitFor3d(page);
+    await page.locator(".inspect-launch").click();
+    const dock = page.locator(".inspect-dock");
+    await dock.getByRole("button", { name: "Select", exact: true }).click();
+    await page.evaluate(() => window.__preview3d!.view!.preset("top"));
+    // From above, a part of an upper storey (the stair, as it is drawn now): "Plan" asks for its storey.
+    const point = await page.evaluate(() => {
+      const [u, v] = window.__preview3d!.view!.project([4200, 9000, 3500])!;
+      const box = document.querySelector(".p3d-canvas")!.getBoundingClientRect();
+      return [box.x + box.width * u, box.y + box.height * v];
+    });
+    await page.mouse.click(point[0]!, point[1]!);
+    await expect(dock.locator("code").first()).toHaveText(/^L[23] \/ /);
+    const asked = Number((await dock.locator("code").first().textContent())![1]);
+    const other = asked === 2 ? 3 : 2;
+    // In one task, so that nothing lands between the two: "Plan" asks for a storey, and the visitor picks the other.
+    await page.evaluate((level) => {
+      const plan = [...document.querySelectorAll<HTMLElement>(".inspect-dock button")].find(
+        (b) => b.textContent === "Plan",
+      )!;
+      plan.click();
+      document.querySelector<HTMLElement>(`#storeys [data-level="${level}"]`)!.click();
+    }, other);
+    const sheet = page.locator(".pz-stage svg");
+    await expect(page.locator(`#storeys [data-level="${other}"]`)).toHaveAttribute("aria-pressed", "true");
+    await waitForPlan(page);
+    await expect(sheet).toBeVisible();
+    // A view of the visitor's own, then the storey "Plan" had asked for.
+    const box = (await page.locator(".pz-viewport").boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, -700);
+    const where = () =>
+      sheet.evaluate((el) => {
+        const p = new DOMPoint(1000, 1000).matrixTransform((el as SVGSVGElement).getScreenCTM()!);
+        return [p.x, p.y, el.getAttribute("viewBox")] as [number, number, string];
+      });
+    const before = await where();
+    await page.locator(`#storeys [data-level="${asked}"]`).click();
+    await expect(page.locator(`#storeys [data-level="${asked}"]`)).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => (await where())[2]).not.toBe(before[2]);
+    await waitForPlan(page);
+    const after = await where();
+    expect(Math.hypot(after[0] - before[0], after[1] - before[1]), "the plan point stays put").toBeLessThanOrEqual(1);
   });
   test("places mixed-height warnings in the scene", async ({ page }) => {
     await page.goto(`/${await shareHash(JOINT_PLAN)}&3d`);

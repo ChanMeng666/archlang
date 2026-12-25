@@ -23,8 +23,9 @@
  * above the cut plane, skipped by the label placer. It has no hand. Its sill and head are the
  * plane's height at its lower and upper edge, `z(at) ∓ (length / 2) · sin(pitch)`, reported by
  * `describe().roof_windows[]` behind the heights gate a door's `head` uses. It moves no clear
- * height: the window lies in the exterior plane and the lining is read as before. No lint rule
- * reads it yet, and no `schedule openings` row (later cards).
+ * height: the window lies in the exterior plane and the lining is read as before. The daylight rules
+ * count it as a window of the room under it (`src/analyze/daylight.ts`); it has no
+ * `schedule openings` row.
  *
  * `at` and `width` snap to the plan's `grid`, as a window's do; `length` is measured up the slope, not in
  * plan, so it stays as written.
@@ -44,6 +45,7 @@ import { chargeSteps } from "../expr.js";
 import { RING_READS_PER_STEP, pointInPolygon, polygonsOverlap } from "../geometry/polygon.js";
 import { atDblDig, fmtMessage } from "../num-format.js";
 import { dashedPattern } from "./glyph-lib.js";
+import { KEYWORDS, STATEMENT_STARTS } from "../grammar/tokens.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { isClause } from "../clause-order.js";
 import { ROOF_LAYER } from "./roof.js";
@@ -51,6 +53,19 @@ import { parseWallStatus } from "./wall.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
 const PASSES = 5;
+
+/**
+ * How near the floor, mm, a sill worked out from a plane is the floor: {@link insideFace}'s tolerance. A window
+ * whose lower edge meets the floor comes out a few 1e-13 mm either side of 0, and a sill below 0 is refused.
+ */
+const FLOOR_EPS = 1e-6;
+
+/** The words a statement starts with, or a `roof` statement goes on with: none is a roof's id. */
+const STATEMENT_WORDS: ReadonlySet<string> = new Set([...KEYWORDS.element, ...STATEMENT_STARTS, "overhang", "polygon"]);
+
+/** What a `roof` clause that reads one of {@link STATEMENT_WORDS} as its id most likely was: the next statement. */
+const CLAUSE_HINT =
+  "`roof` after a window's sizes takes the id of the roof it sits in (`roof roof_1`), on the next line too: give the id or delete the word, and start a `roof` statement on a line of its own";
 
 /** The declared exterior faces of a roof: its `roof` surfaces (a lining's `ceiling` patches are not). */
 const facesOf = (r: RRoof): RRoofSurface[] => (r.surfaces ?? []).filter((s) => s.kind === "roof");
@@ -124,8 +139,14 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
   // The two codes as `{ code }` literals, so the catalog's source check finds them raised.
   const FACE = { code: "E_ROOF_WINDOW_FACE" } as const;
   const HOST = { code: "E_ROOF_WINDOW_HOST" } as const;
-  const fail = ({ code }: typeof FACE | typeof HOST, why: string, span = n.span): RRoofWindow => {
-    ctx.diag({ severity: "error", code, message: `Roof window "${id}" ${why}`, ...(span ? { span } : {}) });
+  const fail = ({ code }: typeof FACE | typeof HOST, why: string, span = n.span, hint?: string): RRoofWindow => {
+    ctx.diag({
+      severity: "error",
+      code,
+      message: `Roof window "${id}" ${why}`,
+      ...(span ? { span } : {}),
+      ...(hint ? { hints: [hint] } : {}),
+    });
     return refused;
   };
   const roofs = (ctx.group?.() ?? []).filter((e): e is RRoof => e.kind === "roof");
@@ -147,7 +168,15 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
   let host: RRoof | undefined;
   if (n.roof !== undefined) {
     host = roofs.find((r) => r.id === n.roof);
-    if (!host) return fail(HOST, `names roof "${n.roof}", which is not a roof of this storey`, n.roofSpan);
+    // Only its own group's roofs (`ResolveCtx.group`): each `place`d copy is a group of its own, and a file called
+    // without `place` belongs to the plan.
+    if (!host)
+      return fail(
+        HOST,
+        `names roof "${n.roof}", which is not a roof of the plan or placed file it belongs to, on this storey`,
+        n.roofSpan,
+        STATEMENT_WORDS.has(n.roof) ? CLAUSE_HINT : undefined,
+      );
     if (barred(host)) return fail(HOST, `names roof "${n.roof}", ${WHY}`, n.roofSpan);
     if (facesOf(host).length === 0) return fail(HOST, `names roof "${n.roof}", ${NO_PLANES}`, n.roofSpan);
   } else {
@@ -172,7 +201,7 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
         HOST,
         near
           ? `stands under roof "${near.id}", ${hosts[0] ? NO_PLANES : WHY}`
-          : "stands under no roof of this storey with declared planes",
+          : "stands under no roof with declared planes of the plan or placed file it belongs to, on this storey",
       );
     }
   }
@@ -206,7 +235,8 @@ function resolveRoofWindow(n: RoofWindowNode, ctx: ResolveCtx): RRoofWindow {
       `stands where a \`dormer\` of roof "${host.id}" is: the face ends at the dormer, whose own roof takes no window yet`,
     );
   const z = zAt(plane, at);
-  const sill = atDblDig(z - (length / 2) * sin);
+  const low = atDblDig(z - (length / 2) * sin);
+  const sill = Math.abs(low) < FLOOR_EPS ? 0 : low;
   const head = atDblDig(z + (length / 2) * sin);
   for (const [w, h, ok] of [
     ["sill", sill, isPlacedHeight(sill)],

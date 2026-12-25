@@ -293,7 +293,7 @@ function partLabel(i: number, partCount: number, kind: Kind): string {
   const tail =
     kind === "core"
       ? ["describe", "lint", "diagnostics"]
-      : ["describe", "lint", "diagnostics", "describe --facts symmetry,syntax"];
+      : ["describe", "lint", "diagnostics", "describe --facts symmetry,syntax,walls"];
   const pages = partCount - tail.length;
   if (i < pages) return `page ${i + 1} SVG`;
   return tail[i - pages] ?? PART_NAMES(partCount)[i] ?? `part ${i}`;

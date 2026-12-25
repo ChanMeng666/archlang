@@ -32,7 +32,8 @@ import {
   SLIVER,
   stripUpTo as beyond,
 } from "../../analyze/carried-roof.js";
-import { area, charge, edges } from "../../analyze/charged-slabs.js";
+import { area, edges } from "../../analyze/charged-slabs.js";
+import { charge } from "../../analyze/ring-charge.js";
 import type { ExprPoint, InstanceNode, Point, RoomNode, Statement } from "../../ast.js";
 import type { Diagnostic, FixEdit, FixSuggestion, Span } from "../../diagnostics.js";
 import { chargeSteps, type Expr, MAX_EVAL_STEPS } from "../../expr.js";
@@ -54,7 +55,7 @@ import { fmt2, fmt3 } from "../../num-format.js";
 import { pluginDefOf } from "../../registry.js";
 import { piecesOf } from "../../vertical.js";
 import type { FloorUnderRoofs, LintContext, LintRule, RoofsAbove } from "../context.js";
-import { meterStorey } from "../plan-steps.js";
+import { meterStorey } from "../storey-steps.js";
 import { landingDepth } from "../stair-facts.js";
 import { cutsLeavingUnassigned } from "./enclosure.js";
 import { roomAreaFloor } from "./per-room.js";
@@ -682,6 +683,7 @@ export const roomPastRoof: LintRule = {
   name: "room-past-roof",
   family: "enclosure",
   layer: "validity",
+  category: "suspicious",
   stage: "walls",
   codes: ["W_ROOM_PAST_ROOF"],
   check: (ctx: LintContext): Diagnostic[] => roomPastRoofMetered(ctx, 0),

@@ -29,7 +29,7 @@ describe("Plan JSON export stays off the compiler path", () => {
 
 describe("The opt-in fact readers stay off the compiler path", () => {
   // `describe()`'s opt-in `headroom` and `woflv` facts, and the slab geometry only they and the two
-  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285) and `depends` (card RM9.506). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
+  // overlays read, the net floor rings, and the `symmetry`, `clearances` and `stairs` facts (card RM9.285) and `depends` (card RM9.506) and `egress` (card RM1.2b). The describe path serves `describeWithoutClearHeights`, whose file imports none of them.
   const READERS = [
     "src/analyze/headroom.ts",
     "src/analyze/woflv.ts",
@@ -37,13 +37,20 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     "src/analyze/carried-roof.ts",
     "src/analyze/charged-slabs.ts",
     "src/describe/net-floor.ts",
+    "src/describe/opt-in-facts.ts",
+    "src/describe/analysis-meter.ts",
     "src/analyze/symmetry.ts",
+    "src/analyze/syntax.ts",
+    "src/analyze/quantities.ts",
     "src/analyze/depends.ts",
+    "src/analyze/egress.ts",
     "src/analyze/contacts.ts",
     "src/analyze/keep-facts.ts",
     "src/lint/clearance-facts.ts",
     "src/lint/clearance-measure.ts",
     "src/lint/stair-step-facts.ts",
+    // The `walls` fact (card RM7.2): no default summary runs it.
+    "src/describe/walls.ts",
   ];
 
   it("the public describe() reaches them (the walk is live)", () => {
@@ -67,11 +74,8 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
   const DESCRIBE_ONLY = [
     "src/describe.ts",
     "src/describe/adjacency.ts",
-    "src/describe/analysis-meter.ts",
-    "src/describe/fabric.ts",
     "src/describe/rooms.ts",
     "src/analyze/gross-area.ts",
-    "src/analyze/quantities.ts",
   ];
 
   it("neither the compile path nor compile() itself reaches them; the describe path reaches each (the walk is live)", () => {
@@ -80,6 +84,10 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
     for (const entry of ["src/compile-path.ts", "src/compile.ts"]) {
       const files = reach(entry);
       expect(files, "the accessible drawing's <desc> is written here").toContain("src/describe/caption.ts");
+      // Card RM7.1: the words a drawing is read aloud in (`the door to Hall`, `Dimension 3400
+      // millimetres`) are handed to compile() from outside the path, so the embed page, which never
+      // compiles with `accessible`, does not load them. `compile()` reaches them; the path may not.
+      expect(files.includes("src/describe/spoken.ts"), entry).toBe(entry === "src/compile.ts");
       expect(
         files.filter((f) => DESCRIBE_ONLY.includes(f)),
         entry,

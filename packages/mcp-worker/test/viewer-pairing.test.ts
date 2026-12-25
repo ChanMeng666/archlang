@@ -63,6 +63,12 @@ const edited = (r: ToolResultLike, f: (p: Record<string, unknown>) => void): Too
   return { content: [{ type: "text", text: JSON.stringify(p, null, 2) }] };
 };
 
+/** What a server from before RM9.548 answered a call with both inputs: the JSON drawn, both hashes in the reply. */
+const drewTheJson = async (source: string, plan_json: unknown): Promise<ToolResultLike> => {
+  const { source_hash } = payloadOf(await compileCall({ source }));
+  return edited(await compileCall({ plan_json }), (p) => Object.assign(p, { source_hash }));
+};
+
 // A synthetic two-storey brief: comments, a `keep`, a trailing comment. Level 0 draws "Living",
 // level 1 draws "Study", so the drawing on show names its storey.
 const SRC = [
@@ -401,10 +407,20 @@ describe("pairing a result with its call", () => {
       expect(c.canvasText(), String(note)).toContain("Workshop");
       expect(c.el("note").textContent).toMatch(note);
     }
-    // Both inputs at once: the tool draws the JSON, so the source is not the drawing's, and neither is offered.
+    // Both inputs at once: `compile` refuses the call (RM9.548), and neither is offered.
+    const refused = await compileCall({ source: OTHER, plan_json: workshop });
+    expect(payloadOf(refused)).toMatchObject({ ok: false, error_kind: "arguments" });
+    const r2 = rig();
+    r2.page.input({ source: OTHER, plan_json: workshop });
+    await r2.page.result(refused);
+    await nothingOffered(r2, "both inputs, refused");
+    expect(r2.canvasText()).not.toContain("Workshop");
+    expect(r2.el("status").textContent).toBe("pass `source` or `plan_json`, not both");
+    expect(r2.el("note").textContent).toMatch(/both source and plan_json and nothing was drawn/);
+    // A server from before that drew the JSON, so the source is not the drawing's either.
     const r3 = rig();
     r3.page.input({ source: OTHER, plan_json: workshop });
-    await r3.page.result(await compileCall({ source: OTHER, plan_json: workshop }));
+    await r3.page.result(await drewTheJson(OTHER, workshop));
     await nothingOffered(r3, "both inputs");
     expect(r3.el("note").textContent).toMatch(/both source and plan_json/);
   });
@@ -412,7 +428,7 @@ describe("pairing a result with its call", () => {
   it("a late result of a call with both inputs never offers the source the next call sent, though its hash matches", async () => {
     // One source in both calls; the first also passed a Plan JSON, which is what it drew.
     const mended = payloadOf(await compileCall({ source: FIXED, format: "json" })).output as Record<string, unknown>;
-    const both = await compileCall({ source: OTHER, plan_json: mended });
+    const both = await drewTheJson(OTHER, mended);
     const own = await compileCall({ source: OTHER });
     expect(payloadOf(both).source_hash).toBe(payloadOf(own).source_hash);
     const r = rig();

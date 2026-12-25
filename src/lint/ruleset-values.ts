@@ -1,6 +1,8 @@
 /**
- * Whether a resolved lint ruleset holds only values the rules can measure with
- * ({@link validateRuleset}, `E_RULESET_VALUE`). `lint()` runs it before any rule (`../lint.ts`).
+ * Whether what a caller asks lint to run with can be run: a resolved ruleset holds only values the
+ * rules can measure with ({@link validateRuleset}, `E_RULESET_VALUE`), and a named profile is a
+ * built-in one ({@link validateProfile}, `E_UNKNOWN_PROFILE`). `lint()` runs both before any rule
+ * (`../lint.ts`).
  *
  * Kept apart from `./ruleset.ts`: `describe()` reaches the defaults there
  * (`./clearance-facts.ts`), so that file is on the compile path, and a bundle of the compile path
@@ -8,9 +10,11 @@
  */
 
 import type { UseKind } from "../ast.js";
-import { type Diagnostic, diag } from "../diagnostics.js";
+import type { Diagnostic } from "../diagnostics.js";
+import { diag } from "../diag.js";
+import { closest } from "../expr.js";
 import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
-import { DEFAULT_RULESET, type LintRuleset, type TableKey } from "./ruleset.js";
+import { DEFAULT_RULESET, LINT_PROFILE_NAMES, type LintRuleset, type TableKey } from "./ruleset.js";
 
 /** The ruleset keys typed `number | null`: `null` turns their rule off. */
 type NullableKey = { [K in keyof LintRuleset]: null extends LintRuleset[K] ? K : never }[keyof LintRuleset];
@@ -140,4 +144,46 @@ export function validateRuleset(rules: LintRuleset): Diagnostic[] {
         { start: 0, end: 0 },
       ),
     );
+}
+
+/** The longest profile name a message echoes whole and a did-you-mean is searched for: the name is
+ *  the caller's text, of any length, and an edit distance costs its length times each candidate's. */
+const PROFILE_ECHO_CHARS = 64;
+
+/**
+ * The `E_UNKNOWN_PROFILE` error of a `profile` option that names no built-in profile
+ * ({@link LINT_PROFILE_NAMES}), at byte 0, since the fault is the caller's option and not the
+ * source; empty for a built-in name, and for no profile (`undefined`, `null` or `""`, the
+ * playground's "Default"). Asked of the list of names, never of the profile object's keys, so
+ * `"constructor"` is unknown too. A value that is not a string is named by its type, and a plain
+ * object (thresholds passed in the wrong option) gets a hint that names `ruleset`; an array, more
+ * likely names than numbers, gets none. Pure.
+ */
+export function validateProfile(profile: unknown): Diagnostic[] {
+  if (profile === undefined || profile === null || profile === "") return [];
+  if (typeof profile === "string" && LINT_PROFILE_NAMES.includes(profile)) return [];
+  const named =
+    typeof profile !== "string"
+      ? `(${typeof profile === "number" ? "a number" : whatItIs(profile)}, not a name)`
+      : profile.length > PROFILE_ECHO_CHARS
+        ? `${JSON.stringify(profile.slice(0, PROFILE_ECHO_CHARS))}…`
+        : JSON.stringify(profile);
+  const near =
+    typeof profile === "string" && profile.length <= PROFILE_ECHO_CHARS
+      ? closest(profile, [...LINT_PROFILE_NAMES])
+      : null;
+  const hint =
+    near !== null
+      ? `Did you mean "${near}"?`
+      : typeof profile === "object" && !Array.isArray(profile)
+        ? "Pass numbers of your own as `ruleset`; `profile` takes a built-in name."
+        : null;
+  return [
+    diag(
+      "E_UNKNOWN_PROFILE",
+      `Unknown lint profile ${named}, so no rule ran (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+      { start: 0, end: 0 },
+      hint === null ? {} : { hints: [hint] },
+    ),
+  ];
 }

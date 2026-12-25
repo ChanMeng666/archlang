@@ -110,6 +110,8 @@ export async function waitForPlan(page: Page): Promise<void> {
   // The render compiles in a worker (card MP6): `data-rendering` is there until the plan asked
   // for is the one on screen, its storeys, facts and panels with it.
   await expect(page.locator("html[data-rendering]")).toHaveCount(0, { timeout: 30_000 });
+  // The first drawing's facts follow it, once describe()'s chunk is in.
+  await expect(page.locator('html[data-facts="pending"]')).toHaveCount(0, { timeout: 15_000 });
 }
 
 /**

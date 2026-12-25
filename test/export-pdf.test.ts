@@ -72,7 +72,7 @@ import { historicalNorth, layoutChrome } from "../src/chrome-layout.js";
 import { compile } from "../src/index.js";
 import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/to-scene.js";
 import { toPdf } from "../src/export/pdf.js";
 import { EXTRA_THIN_RATIO, RENDER_PASSES, type Scene, type SceneNode } from "../src/scene.js";
 import { OUTDOOR_KINDS } from "../src/ast.js";
@@ -80,7 +80,8 @@ import { FLOOR_MATERIALS, FLOOR_PATTERNS, GROUND_MATERIALS, isFloorPattern, KNOW
 import { knockoutMasks } from "../src/backends/svg.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { FLOOR_TINT_MATERIAL, roomFloorFill } from "../src/elements/room.js";
-import { groundMaterial, groundTintUnder, isGroundSurfacePattern } from "../src/elements/outdoor.js";
+import { groundMaterial, groundTintUnder } from "../src/elements/outdoor.js";
+import { isGroundSurfacePattern } from "../src/export/ground-pattern.js";
 import { tintUnderPattern } from "../src/sheet-tables.js";
 import { DEFAULT_THEME, mergeTheme, THEMES, type Theme } from "../src/theme.js";
 import { examples } from "./helpers/corpus.js";
@@ -495,6 +496,123 @@ describe("PDF export", () => {
       // A stronger statement than re-rendering one Scene object: the whole
       // parse → resolve → toScene → toPdf pipeline is reproducible, bytes included.
       expect(pdfBytes(await toPdf(sceneOf(RICH)))).toBe(pdfBytes(await toPdf(sceneOf(RICH))));
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // The page is the SVG's drawing (card RM9.535).
+
+  describe("line types, unpainted shapes and the page limit (card RM9.535)", () => {
+    const REMODEL = `plan "P1" {
+  units mm
+  legend
+  axes {
+    x at 0, 8000
+  }
+  room id=a at (0,0) size 4000x3000 label "A"
+  room id=b at (4000,0) size 4000x3000 label "B"
+  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,3000) (0,3000) close }
+  wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+  wall id=old partition thickness 100 status demolish { (2000,0) (2000,3000) }
+  opening id=o on p at 1500 width 1200
+  door id=d on w at 1000 width 900 hinge left swing in
+}`;
+
+    type Path = { pts: number[][]; paint: string; dash: number[] };
+    /** Every path the page draws: its points, the operator that ends it and the dash it is drawn with. */
+    const drawnPaths = (ops: string): Path[] => {
+      const out: Path[] = [];
+      let dash: number[] = [];
+      let pts: number[][] = [];
+      for (const line of ops.split("\n")) {
+        const words = line.split(" ");
+        const op = words.at(-1)!;
+        if (op === "d") dash = line.slice(1, line.indexOf("]")).split(" ").filter(Boolean).map(Number);
+        else if (op === "m" || op === "l") pts.push(words.slice(0, 2).map(Number));
+        else if (["S", "s", "f", "f*", "B", "B*", "b", "b*", "n"].includes(op)) {
+          out.push({ pts, paint: op, dash });
+          pts = [];
+        }
+      }
+      return out;
+    };
+    const near = (a: readonly number[], b: readonly number[]): boolean =>
+      a.length === b.length && a.every((v, i) => Math.abs(v - b[i]!) < 0.006);
+    const xy = (p: { x: number; y: number }): number[] => [p.x, p.y];
+    const isRing = (path: Path, ring: readonly { x: number; y: number }[]): boolean =>
+      near(path.pts.flat(), ring.flatMap(xy));
+
+    it("draws every line type with the dash the SVG gives it: a demolished wall, its swatch, an axis", async () => {
+      const { svg, errors, scene: s } = compile(REMODEL, { noCache: true });
+      expect(errors).toEqual([]);
+      const paths = drawnPaths(pageOps(await toPdf(s!)));
+      const inSvg = [...svg.matchAll(/stroke-dasharray="([^"]*)"/g)].map((m) => m[1]!.split(" ").map(Number));
+      const typed = s!.nodes.filter((n) => n.lineType && n.lineType !== "continuous");
+      for (const layer of ["wallFill", "annotations", "axes"]) expect(typed.map((n) => n.layer)).toContain(layer);
+      expect(inSvg).toHaveLength(typed.length);
+      const dashed = paths.filter((q) => q.dash.length > 0 && q.paint === "S");
+      expect(dashed).toHaveLength(typed.length);
+      // As many paths of each dash on the page as in the SVG.
+      const sorted = (d: number[][]) => d.map((v) => v.map((x) => x.toFixed(1)).join(" ")).sort();
+      expect(sorted(dashed.map((q) => q.dash))).toEqual(sorted(inSvg));
+      // The demolished wall itself, by its own outline.
+      const wall = typed.find((n) => n.layer === "wallFill")!.prim as { loops: { x: number; y: number }[][] };
+      expect(dashed.some((q) => near(q.pts[0]!, xy(wall.loops[0]![0]!)))).toBe(true);
+    });
+
+    it("draws a dash of no length solid, as the SVG does, where pdfkit would refuse it", async () => {
+      for (const [body, dashes] of [
+        ["theme { lineWeight 0 }\n  axes { x at 0, 4000 }", 0],
+        ["axes { x at 0, 4000 }", 2],
+      ] as const) {
+        const src = `plan "Z" {\n  ${body}\n  wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n}`;
+        const { scene: s, errors } = compile(src, { noCache: true });
+        expect(errors).toEqual([]);
+        const paths = drawnPaths(pageOps(await toPdf(s!)));
+        expect(paths.length).toBeGreaterThan(2);
+        expect(paths.filter((q) => q.dash.length > 0)).toHaveLength(dashes);
+      }
+    });
+
+    it.each([
+      ["a door, a cased opening and straight walls", REMODEL],
+      ["a pocket door and a curved wall", RICH],
+    ])("draws nothing for a shape neither filled nor stroked: no box across a doorway (%s)", async (_, src) => {
+      const s = compile(src, { noCache: true }).scene!;
+      const rings = (painted: boolean) =>
+        s.nodes.flatMap((n) =>
+          (n.layer === "doors" || n.layer === "openings") &&
+          n.prim.t === "polygon" &&
+          (n.paint.stroke !== undefined || n.paint.fill !== "none") === painted
+            ? [n.prim.pts]
+            : [],
+        );
+      expect(rings(false).length).toBeGreaterThan(1);
+      expect(rings(true).length).toBeGreaterThan(0);
+      const paths = drawnPaths(pageOps(await toPdf(s)));
+      const stroked = paths.filter((q) => q.paint !== "n");
+      for (const ring of rings(false)) expect(stroked.filter((q) => isRing(q, ring))).toEqual([]);
+      // A leaf, which is painted, is still there.
+      for (const ring of rings(true)) expect(stroked.some((q) => isRing(q, ring))).toBe(true);
+    });
+
+    it("shrinks a page past 14,400 pt whole, and leaves one at the limit as it was", async () => {
+      const big = compile(`plan "Big" { room id=r at (0,0) size 30000x12000 label "Hall" }`, { noCache: true }).scene!;
+      expect(big.width).toBeGreaterThan(14_400);
+      const pdf = await toPdf(big);
+      const [w, h] = mediaBox(pdf);
+      expect(Math.max(w, h)).toBeCloseTo(14_400, 3);
+      expect(w / h).toBeCloseTo(big.width / big.height, 6);
+      // The drawing shrinks with its page: one scale under everything.
+      const scales = [...pageOps(pdf).matchAll(/^(\S+) 0 0 (\S+) 0 0 cm$/gm)].map((m) => Number(m[1]));
+      expect(scales).toContainEqual(expect.closeTo(14_400 / big.width, 5));
+
+      // One point under, at and over the limit, on the same drawing.
+      const s = sceneOf(ROOM);
+      const sized = async (width: number) => mediaBox(await toPdf({ ...s, width }));
+      expect(await sized(14_399)).toEqual([14_399, s.height]);
+      expect(await sized(14_400)).toEqual([14_400, s.height]);
+      expect((await sized(14_401))[0]).toBeCloseTo(14_400, 3);
     });
   });
 
@@ -1302,5 +1420,78 @@ describe("PDF export — contract", () => {
   it("the backend is an async function consuming a Scene (not part of compile)", () => {
     expect(typeof toPdf).toBe("function");
     expect(toPdf.constructor.name).toBe("AsyncFunction");
+  });
+});
+
+// Backlog U.18: a caller with no Node (the playground) hands `toPdf` pdfkit's browser build and the
+// bundled face's bytes. Skipped by name where pdfkit is absent; the suite above fails CI for that.
+describe.skipIf(!HAS_PDFKIT)("toPdf with a host: pdfkit's browser build and the face's bytes", () => {
+  const hostOf = async () => {
+    const { createRequire } = await import("node:module");
+    const { readFileSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const { pathToFileURL } = await import("node:url");
+    // The build a browser bundler takes for `pdfkit` (its `default` export condition), by its file.
+    const root = dirname(dirname(createRequire(import.meta.url).resolve("pdfkit")));
+    const PDFDocument = (await import(pathToFileURL(join(root, "js", "pdfkit.browser.mjs")).href)).default;
+    return { PDFDocument, font: new Uint8Array(readFileSync(join("assets", "fonts", "Roboto-Regular.ttf"))) };
+  };
+  const SHEET = `plan "Host" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  legend
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000 label "Żółć Living" floor tile
+  outdoor lawn at (0,4200) size 6000x2000 label "Lawn"
+  door id=d at (3000,0) width 900
+  dims auto all
+}`;
+
+  it("draws the page the Node path draws: the same operators, but for the face's resource name", async () => {
+    const host = await hostOf();
+    for (const src of [SHEET, THEMED]) {
+      const scene = planOf(src);
+      const node = pageOps(await toPdf(scene));
+      const browser = pageOps(await toPdf(scene, { host }));
+      // The Node build starts on Helvetica (`F1`), so the bundled face is its `F2`; the browser
+      // build carries no standard face, and the bundled one is its first.
+      expect(node).toContain("/F2 ");
+      expect(browser.replaceAll("/F1 ", "/F2 ")).toBe(node);
+    }
+  }, 30_000);
+
+  it("is a pure function of the Scene, at the paper's size, with the face embedded", async () => {
+    const host = await hostOf();
+    const scene = planOf(SHEET);
+    const a = await toPdf(scene, { host });
+    const b = await toPdf(scene, { host });
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+    const text = Buffer.from(a).toString("latin1");
+    const box = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(text);
+    expect(Number(box?.[1])).toBeCloseTo((420 / 25.4) * 72, 1);
+    expect(Number(box?.[2])).toBeCloseTo((297 / 25.4) * 72, 1);
+    expect(text).toContain("/FontFile2");
+    expect(text).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(text).not.toContain("Helvetica");
+  }, 30_000);
+
+  it("reports a character the bundled face lacks, and never looks for a font on disk", async () => {
+    const host = await hostOf();
+    const codes: string[] = [];
+    const scene = planOf(`plan "CJK" {\n  units mm\n  room id=a at (0,0) size 6000x4000 label "厨房"\n}`);
+    const pdf = await toPdf(scene, { host, onDiagnostic: (d) => codes.push(d.code ?? "") });
+    expect(Buffer.from(pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(codes.length).toBeGreaterThan(0);
+    expect(codes.every((c) => c === "W_CJK_FONT_MISSING" || c === "W_GLYPH_UNSUPPORTED")).toBe(true);
+    // A plan Roboto covers reports nothing.
+    const quiet: string[] = [];
+    await toPdf(planOf(THEMED), { host, onDiagnostic: (d) => quiet.push(d.code ?? "") });
+    expect(quiet).toEqual([]);
+  }, 30_000);
+
+  it("refuses a font that is not one, rather than drawing with none", async () => {
+    const host = await hostOf();
+    await expect(toPdf(planOf(THEMED), { host: { ...host, font: new Uint8Array(8) } })).rejects.toThrow(/font/);
   });
 });

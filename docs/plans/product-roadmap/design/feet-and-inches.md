@@ -278,6 +278,11 @@ counterexample.
 
 The review cap of two rounds is reached. These items are known and not yet designed:
 
+Items 1 and 5 are answered in [`feet-and-inches-seams.md`](feet-and-inches-seams.md), and item 2 for
+`orient2d`. For the swing test it pins one case (two leaves on one wall line) and a counterexample to
+exactness elsewhere, so that half stays open. Item 4 holds for values on the 1/1024 lattice only;
+halves and quotients stay open.
+
 1. **The static gate's reach.** Inline numeric literals on geometry paths number in the hundreds.
    Before any syntax lands, someone has to decide which of them are lengths and which are counts
    or ratios.
@@ -288,3 +293,64 @@ The review cap of two rounds is reached. These items are known and not yet desig
 4. **Plan JSON round trip** for compiler-derived values on the `planLen` lattice.
 5. **Budgets.** Show, site by site, that seam calls in resolve, render, `describe` and lint sit
    inside existing budgets.
+
+## 10. The notation, built ahead of the setting (RM9.8b, first part)
+
+Measured on `main` `8fc0d42c` (2026-12-25). This part was built ahead of the card by the
+coordinator's dispatch of 2026-12-25; RM9.8b itself stays `parked`, and its trigger and dependencies
+are unchanged. The owner has seen the conversion step's cost and lifted the cost stop line the same
+day, so that step may be dispatched. `units imperial` is still refused and no output of any
+plan moves. What is built is the part of §4 that needs no syntax:
+
+- `src/feet-inches.ts`, with no caller in the compiler: `fmtFeetInches` and `readFeetInches` (the
+  §4 dimension text and its reading, for `W_DIM_TEXT_MISMATCH`), `squareFeet` and `squareFeetTotal`
+  (D3), `fmtArchScale` and `readArchScale` (D5), `imperialToSixteenths` and `fmtImperialLiteral`
+  (§2.3's exact reading of a literal, and what a source emitter writes).
+- `test/feet-inches.test.ts`: the round-trip, single-rounding, carry and sign laws, against `BigInt`
+  and the lexer.
+- The ADR, as [`docs/adr/0037-feet-and-inches-as-a-plan-unit.md`](../../../adr/0037-feet-and-inches-as-a-plan-unit.md).
+
+**Choices this part made, for the syntax step to keep or overrule:**
+
+- A negative length prints one leading minus (`-12'-6"`); nothing prints `0"`; whole feet print
+  `12'-0"`.
+- The reader takes looser spellings than the printer writes (§4's "parses the feet-and-inches
+  notation"), and returns the precision a text was written to, so the mismatch rule can compare at
+  that precision as it does for `3.5 m`. It reads no decimal (`6.5"`) and no typographic prime: such
+  a text is no claim, which can only make the rule quieter.
+- `fmtArchScale` writes every scale where a foot is a whole number of sixteenths on paper (the 14
+  divisors of 192), not only D5's three. 1:128 (3/32 in) is not one of them and prints `1:128`.
+- `fmtImperialLiteral` writes whole sixteenths only. A computed value on the 1/1024 lattice has up
+  to 14 decimals of an inch, which `String` does not always print in full; the emitters of such
+  values need their own rule.
+- `fmtSquareFeet` returns digits only. The unit word on the label (`sq ft`) is the display step's.
+
+**Package size.** The module is not imported by `src/index.ts` or by anything the compile path
+reaches, so no bundle holds it: `npm run size:embed` is 318,423 bytes before and after (budget
+320,000), and every chunk on the three measured paths keeps its name. It edits no other file of
+`src/`: adding `export` to the two digit-string helpers of `src/num-format.ts` renamed three chunks
+and moved their gzip sizes by a byte or two each way, so the module carries its own copy of the pair
+until the step that wires it in.
+When the setting lands and the scene builder calls the module, it will enter the compile path; with
+1,577 bytes of headroom that step measures first and stops if the budget would need raising.
+
+**Spec bytes.** The rendered `spec.llm.md` is 29,627 UTF-16 units against a cap of 29,999
+(`SPEC_CAP_CHARS - 1`; the 150-unit reserve §7 mentions has since been spent and lifted). That
+leaves 372. The setting costs 90:
+
+| Addition | Units |
+|---|---:|
+| Rule 1 gains `` `units imperial`: lengths exact in 1/16in, need ft/in; shown ft-in, areas sq ft.`` with its leading space | 81 |
+| The Structure block's `units mm` becomes `units mm\|imperial` | 9 |
+
+It fits today with 282 to spare. If other forms land first and it no longer fits, these sentences
+can go, each stating nothing the reference does not (measured with their leading space):
+
+| Sentence in the spec | Units | The fact stays in |
+|---|---:|---|
+| ``Big plan? `paper A1` + `dims auto all` is the professional default.`` | 68 | Advice, no fact; the reference's "Paper and scale" section describes both settings. |
+| `` `describe --json` reports the result as `sheet`.`` | 49 | The reference, "What paper mode changes in the output" ("`describe()` gains a `sheet` block"). |
+| `(your scale is never silently overridden)` | 42 | The reference ("An authored `scale` is never silently overridden") and `W_SCALE_OVERFLOW`'s catalogue text. |
+| `(25.4 rounded half away from 0)` | 32 | The reference's § Imperial input, with its table. |
+
+Together 191, more than twice the 90. None is cut here: a cut is its own trim card (RM-D124).

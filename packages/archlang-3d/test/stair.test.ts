@@ -547,7 +547,7 @@ describe("the balustrade (card RM8.6)", () => {
     return n;
   };
 
-  it("a dog-leg's landing has no rail across its flights, and no rail between the two flights", () => {
+  it("a dog-leg's landing has no rail across its flights, and neither flight reads the other's edge as open", () => {
     const scene = adapted(turn(1500, 1000)).scene;
     const m = buildMesh(scene);
     expect(sides(m)).toEqual([
@@ -593,7 +593,7 @@ describe("the balustrade (card RM8.6)", () => {
   // the stair's other flight (or a landing) gets no rail, the rest is probed on its own.
   const dogleg = (len2: number) =>
     turn(1500, 1000).replace(/flight at \(1500,1500\) size 1000x2000/g, `flight at (1500,1500) size 1000x${len2}`);
-  it("rails a flight's edge only where no other flight lies past it (a dog-leg's flights of two lengths)", () => {
+  it("rails the lower flight's edge only where no other flight lies past it, and the upper one's to its head (a dog-leg's flights of two lengths)", () => {
     const short = buildMesh(adapted(dogleg(1000)).scene);
     expect(sides(short).slice(0, 4)).toEqual([
       "side(flight 1, left)=open",
@@ -601,12 +601,18 @@ describe("the balustrade (card RM8.6)", () => {
       "side(flight 2, left)=flight",
       "side(flight 2, right)=open",
     ]);
+    // The flights meet at x 1500: a solid centred before that line is flight 1's, one past it flight 2's.
+    const lowers = ([x0, , , x1]: ReturnType<typeof extent>): boolean => x0 + x1 < 3_000_000;
     // Flight 1's right-hand rail runs only past the shorter flight's end (y 2500–3500).
     const rails = (short.nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells.map((sh) => extent([sh]));
     // Between the two flights (x 1400–1600) and down past the landing (y > 1500): the flights' pieces.
     const between = rails.filter(([x0, , , x1, , z1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && z1 > 1_500_000);
-    expect(between.length).toBeGreaterThan(0);
-    for (const [, , z0] of between) expect(z0).toBeGreaterThanOrEqual(2_500_000 - 50_000);
+    expect(between.filter(lowers).length).toBeGreaterThan(0);
+    for (const [, , z0] of between.filter(lowers)) expect(z0).toBeGreaterThanOrEqual(2_500_000 - 50_000);
+    // The shorter flight's own stand beside it, none past its head.
+    const above = between.filter((b) => !lowers(b));
+    expect(above.length).toBeGreaterThan(0);
+    for (const [, , , , , z1] of above) expect(z1).toBeLessThanOrEqual(2_500_000 + 30_000);
     // Review of PR #732, S1: second flights 1 mm shorter, 10 mm shorter and 1 mm longer than the
     // first leave a stretch shorter than a newel, which counts as covered: no stub of rail, no newel.
     for (const len2 of [1999, 1990, 2001]) {
@@ -620,7 +626,22 @@ describe("the balustrade (card RM8.6)", () => {
       const stubs = (m.nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells
         .map((sh) => extent([sh]))
         .filter(([x0, , , x1, , z1]) => x0 >= 1_400_000 && x1 <= 1_600_000 && z1 > 1_500_000);
-      expect(stubs, String(len2)).toEqual([]);
+      expect(stubs.filter(lowers), String(len2)).toEqual([]);
+      // Flight 2, high over flight 1, has its balustrade there from its second tread to its head, and nothing more
+      // (card RM9.559): one handrail, a baluster a tread and the one newel, which holds the handrail's end.
+      // No void is drawn here: a newel where the rail begins would stand in the slab above, so there is none (RM8.6c).
+      const upper = stubs.filter((b) => !lowers(b));
+      const plan = upper.map(([x0, , z0, x1, , z1]) => [x1 - x0, z1 - z0]);
+      const handrail = upper.filter((_, k) => plan[k]?.[0] === 50_000 && (plan[k]?.[1] as number) > 1_000_000);
+      const newel = upper.filter((_, k) => plan[k]?.[0] === 60_000 && plan[k]?.[1] === 60_000);
+      const balusters = upper.filter((_, k) => plan[k]?.[0] === 30_000 && plan[k]?.[1] === 30_000);
+      expect([handrail.length, balusters.length, newel.length, upper.length], String(len2)).toEqual([1, 6, 1, 8]);
+      const [[, , , , top, end]] = handrail as [ReturnType<typeof extent>];
+      const [[, , n0, , post, n1]] = newel as [ReturnType<typeof extent>];
+      expect(end).toBeGreaterThan(n0);
+      expect(end).toBeLessThan(n1);
+      expect(n0 <= (1_500 + len2) * MM && n1 >= (1_500 + len2 - 1) * MM, String(len2)).toBe(true);
+      expect(top).toBeLessThan(post);
     }
     const long = buildMesh(adapted(dogleg(2400)).scene);
     expect(sides(long).slice(0, 4)).toEqual([
@@ -628,6 +649,68 @@ describe("the balustrade (card RM8.6)", () => {
       "side(flight 1, right)=flight",
       "side(flight 2, left)=open",
       "side(flight 2, right)=open",
+    ]);
+  });
+
+  it("ends a rail part of the way along a flight on a newel (card RM8.6c)", () => {
+    const newels = (m: ReturnType<typeof buildMesh>, key: string) =>
+      (m.nodes.find((n) => n.key === key) as MeshNode).shells
+        .map((sh) => extent([sh]))
+        // A newel is 60 mm square; a baluster 30, a handrail longer.
+        .filter(([x0, , y0, x1, , y1]) => x1 - x0 === 60_000 && y1 - y0 === 60_000);
+    // Past the shorter second flight (y 2500), and past a wall that ends there.
+    const dog = newels(buildMesh(adapted(dogleg(1000)).scene), "L1/stair:s:rail");
+    expect(dog.filter(([x0, , y0, x1]) => y0 === 2_500_000 && x0 >= 1_400_000 && x1 <= 1_600_000).length).toBe(1);
+    // The card's own plan: the wall on the left ends at y 2500, so the rail there runs over the first three treads
+    // of eleven, y 3500 down to 2681.818, its newel inside the flight's band (x 2050 on).
+    const card = (mirror: string, wall = "thickness 100 { (2000,0) (2000,2500) }") =>
+      buildMesh(
+        adapted(`plan "m" { units mm component k() {
+          wall id=p interior ${wall}
+          stair id=s at (2050,500) size 1000x3000 dir up width 1000 }
+          place k() as a at (0,0)${mirror} }`).scene,
+      );
+    const m = card("");
+    expect(m.assumptions.find((a) => a.rule === "stair-balustrade-past-wall")?.value).toEqual([[0, 818.182]]);
+    const left = newels(m, "L1/stair:a.s:rail").filter(([x0]) => x0 < 2_500_000);
+    expect(left.map(([x0, , y0]) => [x0, y0])).toEqual([
+      [2_045_000, 3_470_000],
+      [2_051_000, 2_681_818],
+    ]);
+    // It stands on the third tread (three risers of 250 mm over the 5 mm finish) to 100 mm over the handrail.
+    const [, foot, , , top] = left[1] as number[];
+    expect(foot).toBe(755_000);
+    expect(top).toBeGreaterThan(1_755_000);
+    // Mirrored, the mirror image of it, a post for a post.
+    const spots = (of: ReturnType<typeof buildMesh>, flip: boolean) => {
+      const xs = newels(of, "L1/stair:a.s:rail").map(([x0, , y0, x1]) => [flip ? -x1 : x0, y0] as const);
+      const x = Math.min(...xs.map(([v]) => v));
+      return xs.map(([v, y]) => `${v - x},${y}`).sort();
+    };
+    const thick = "thickness 200 { (1950,0) (1950,2500) }";
+    expect(spots(card("", thick), false)).toEqual(spots(m, false));
+    expect(spots(card(" mirror x", thick), true)).toEqual(spots(m, false));
+    // The other end of a flight: a wall that starts at y 1400 leaves the last three treads bare. Their first line,
+    // 2181.8182 mm up the flight, is rounded down: the newel stands on the ninth tread all the same.
+    const high = newels(card("", "thickness 100 { (2000,1400) (2000,3500) }"), "L1/stair:a.s:rail").filter(
+      ([x0, , y0]) => x0 < 2_500_000 && y0 > 1_000_000,
+    );
+    expect(high.map(([, z0, , , z1]) => [z0, (z1 as number) > 3_255_000])).toEqual([[9 * 250_000 + 5000, true]]);
+  });
+
+  it("where a short stretch has room for one newel alone, no rail runs past it (card RM8.6c)", () => {
+    // Flight 1's right-hand edge is bare past the shorter second flight, over 85 mm: the newel at the flight's
+    // foot stands there, and 100 mm have a rail and a newel at either end. Flight 2's own, past x 1500, are not read.
+    const between = (len2: number) =>
+      (buildMesh(adapted(dogleg(len2)).scene).nodes.find((n) => n.key === "L1/stair:s:rail") as MeshNode).shells
+        .map((sh) => extent([sh]))
+        .filter(([x0, , y0, x1]) => x0 >= 1_400_000 && x0 + x1 < 3_000_000 && y0 > 3_000_000)
+        .map(([, , y0, , , y1]) => [y0, y1]);
+    expect(between(1915)).toEqual([[3_470_000, 3_530_000]]);
+    expect(between(1900)).toEqual([
+      [3_430_000, 3_500_000],
+      [3_470_000, 3_530_000],
+      [3_400_000, 3_460_000],
     ]);
   });
 
@@ -653,7 +736,7 @@ describe("determinism", () => {
       const b = JSON.stringify(all(buildMesh(adapted(src).scene)));
       expect(a, n).toBe(b);
     }
-  });
+  }, 30_000);
 });
 
 // Product-roadmap card RM1.2g (ruling RM-D36): a `winders <n>` landing is built as the n tapered

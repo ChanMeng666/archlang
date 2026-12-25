@@ -27,6 +27,7 @@ import {
   pocketRun,
   swingObstructed,
 } from "./doors.js";
+import { doorOntoVoid } from "./door-onto-void.js";
 import { doorwayBlocked } from "./doorway.js";
 import { bedUndersized, footprintTransposed } from "./footprint.js";
 import { exteriorDoorOntoRoof, noEntrance } from "./entrance.js";
@@ -66,7 +67,7 @@ import { stairNoTransfer } from "./stair-transfer.js";
 import { habitableNoWindow, labelPieceMissing, roomMissingDefining, tableNoSeat } from "./room-contents.js";
 import { balconyNoDoor, outdoorOverlapsRoom } from "./outdoor.js";
 import { roomNotEquatorFacing } from "./site.js";
-import { shaftFootprintMismatch, stairUnmatched } from "./vertical.js";
+import { shaftFootprintMismatch, stairDirMismatch, stairUnmatched } from "./vertical.js";
 import {
   furnitureOnStair,
   stairHeadVoid,
@@ -270,6 +271,12 @@ export const LINT_RULES: readonly LintRule[] = [
   stairUnderRoof,
   roofConflict,
   stairNoTransfer,
+  // A stair drawn `dir down` on the storey it climbs from (RM9.533). Appended LAST, so no existing diagnostic moves
+  // within the array.
+  stairDirMismatch,
+  // A door or cased opening with a void right in front of it (RM9.534). Appended LAST, so no existing diagnostic moves
+  // within the array.
+  doorOntoVoid,
 ];
 
 export type { LintContext, LintRule } from "../context.js";

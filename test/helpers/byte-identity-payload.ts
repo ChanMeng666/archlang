@@ -85,7 +85,8 @@ export function allStoreysDiagnosticsParts(api: CompilerApi, src: string, opts: 
 
 /**
  * The cross-engine probe payload: {@link allStoreysDiagnosticsParts}'s four parts plus the
- * opt-in `--facts` describe (`symmetry` runs sin/cos/atan2, `syntax` runs log2) — the surface
+ * opt-in `--facts` describe (`symmetry` runs sin/cos/atan2, `syntax` runs log2, `walls` prints the
+ * resolved wall coordinates and each arc's radius) — the surface
  * the digests above never read, because they pin the DEFAULT `describe()`.
  */
 export function engineProbeParts(api: CompilerApi, src: string, opts: DigestOptions = {}): string[] {
@@ -96,6 +97,6 @@ export function engineProbeParts(api: CompilerApi, src: string, opts: DigestOpti
     JSON.stringify(api.describe(src, opts)),
     JSON.stringify(api.lint(src, opts)),
     JSON.stringify(out.diagnostics),
-    JSON.stringify(api.describe(src, { ...opts, facts: ["symmetry", "syntax"] })),
+    JSON.stringify(api.describe(src, { ...opts, facts: ["symmetry", "syntax", "walls"] })),
   ];
 }

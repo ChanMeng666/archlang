@@ -7,7 +7,7 @@
  * `0.5` and `1`, asserted by coordinate; (2) the word on `sliding`, `glazed_sliding` or `bifold` is
  * `E_DOOR_KIND_CLAUSE` with its span on `both`; (3) `W_POCKET_RUN` once per short side, naming it;
  * (4) `describe()` has `slide: "both"` and one doorway of the whole width, which the clearance rule
- * reads; (5) a mirrored `place` draws the same pair (and `mirror y` moves only a barn pair's face);
+ * reads; (5) a mirrored `place` draws the same marks, in either order (and `mirror y` moves only a barn pair's face);
  * (6) the formatter and Plan JSON round-trip it. The byte-identity law is
  * `slide-both-byte-identity.test.ts`.
  */
@@ -221,6 +221,8 @@ suite("5. a mirrored `place` draws the same pair", () => {
       `  place c() as k ${clause}`,
       "}",
     ].join("\n");
+  // As a set: the leaves come in the wall's order and a polygon's corners in its frame's, which the mirror
+  // reverses. Nothing overlaps at the centre line (above), so that order shows nothing.
   const marks = (src: string): string[] => {
     const out = compile(src, { noCache: true });
     expect(out.errors).toEqual([]);
@@ -237,16 +239,13 @@ suite("5. a mirrored `place` draws the same pair", () => {
       .sort();
   };
 
-  it.each(["barn", "pocket"])(
-    "`%s` pair: `mirror x` about the door's centre line draws byte-identical marks",
-    (kind) => {
-      const door = `door ${kind} at (4000,0) width 2000 wall w slide both swing in open 0.3`.replace(
-        kind === "pocket" ? " swing in" : "\u0000",
-        "",
-      );
-      expect(marks(placed(door, "at (8000,0) mirror x"))).toEqual(marks(placed(door, "at (0,0)")));
-    },
-  );
+  it.each(["barn", "pocket"])("`%s` pair: `mirror x` about the door's centre line draws the same marks", (kind) => {
+    const door = `door ${kind} at (4000,0) width 2000 wall w slide both swing in open 0.3`.replace(
+      kind === "pocket" ? " swing in" : "\u0000",
+      "",
+    );
+    expect(marks(placed(door, "at (8000,0) mirror x"))).toEqual(marks(placed(door, "at (0,0)")));
+  });
 
   it("`mirror y` moves only a barn pair's face", () => {
     const barn = "door barn at (4000,0) width 2000 wall w slide both swing in open 0.3";

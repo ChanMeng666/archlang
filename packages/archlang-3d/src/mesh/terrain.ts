@@ -19,9 +19,11 @@ import { prism } from "./extrude.js";
 import { FENCE_PROFILES, type FenceProfile, fenceRuns, fenceUprights } from "./outdoor.js";
 import { chained, planArea, polygonsOf, type SlabSplit } from "./slab.js";
 import { SlabCuts } from "./slab-cuts.js";
+import type { OffRooms } from "./over-rooms.js";
 import { edgesOn, type GroundPart, plateOf, type StoreyGround, stairPlans, storeyGround } from "./site-ground.js";
 import { flightsBelow, solidSteps } from "./steps.js";
 import type { MeshNode, Shell } from "./types.js";
+import { pushAll } from "../many.js";
 
 /** How thick the bare ground is built, µm: as an outdoor surface, so the two show one edge. */
 export const TERRAIN_UM = 50_000;
@@ -50,7 +52,7 @@ export interface Sloped {
   tri: number;
 }
 
-const perimeter = (p: Polygon): number =>
+export const perimeter = (p: Polygon): number =>
   [p.outer, ...(p.holes ?? [])].reduce(
     (s, r) =>
       s +
@@ -156,6 +158,11 @@ export class TerrainField {
   deepestIn([x0, y0, x1, y1]: Box, off: Um): number {
     const near = this.cellsOf([x0 - off, y0 - off, x1 + off, y1 + off]);
     return near.reduce((m, c) => Math.max(m, (this.cells[c] as number[]).length), 1);
+  }
+
+  /** What {@link along} reads for the run `a`→`b`, known without reading a triangle. */
+  readsAlong(a: Pt, b: Pt): number {
+    return this.cellsOf(boxOf([a, b])).reduce((n, c) => n + 1 + (this.cells[c] as number[]).length, 0);
   }
 
   /** The triangles the run `a`→`b` may cross or lie along, and what finding them reads. */
@@ -490,6 +497,7 @@ export function layTerrain(
   footOf: (i: number) => Um,
   flatAt: (i: number) => Um | undefined,
   cuts = new SlabCuts(),
+  off: ReadonlyArray<OffRooms | undefined> = [],
 ): LaidTerrain | { ledger: Assumption[] } {
   const ledger: Assumption[] = [];
   const refused = { ledger: [notCut("not built: the cuts take more than the allowance")] };
@@ -531,7 +539,10 @@ export function layTerrain(
     for (const [tri, plan] of field.plans.entries()) {
       const cut = along({ outer: plan }, polys);
       if (!cut) return undefined;
-      out.push(...cut.under.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
+      pushAll(
+        out,
+        cut.under.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })),
+      );
     }
     return out;
   };
@@ -539,7 +550,7 @@ export function layTerrain(
   const grounds = levels.map((lv, i): StoreyGround | undefined => {
     const flat = flatAt(i);
     const here = terrain.levels.includes(lv.level);
-    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined, cuts.curveTolMm);
+    const ground = storeyGround(lv, levels.slice(0, i), flat, here ? field : undefined, cuts.curveTolMm, off[i]);
     if (!ground || !here) return ground;
     for (const [n, { id }] of lv.outdoor.entries()) {
       const whole = ground.parts.get(id);
@@ -635,7 +646,11 @@ export function layTerrain(
   for (const [tri, plan] of field.plans.entries()) {
     const region = open[tri];
     const cut = region && along({ outer: plan }, [...covered, ...region.flatMap((d) => d.polys)]);
-    if (cut) bare.push(...cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })));
+    if (cut)
+      pushAll(
+        bare,
+        cut.clear.filter((p) => !isNothing(p)).map((poly) => ({ poly, tri })),
+      );
     else missing++;
   }
   // A surface is open there too: for a stair, and for a deck written after it. On one written before it, it lies.

@@ -23,7 +23,8 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compose, fromSpelling, inverse } from "../src/algebra/d4.js";
+import { compose, fromSpelling } from "../src/algebra/d4.js";
+import { inverse } from "../src/algebra/d4-ops.js";
 import { tp } from "../src/frame.js";
 import { describe, type LayerSymmetry, type SceneSummary, type SymmetryFacts } from "../src/index.js";
 import {

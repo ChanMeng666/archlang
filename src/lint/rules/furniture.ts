@@ -9,23 +9,19 @@
  */
 
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
-import {
-  backCandidateEdges,
-  backedEdgeList,
-  backEdgeForRotate,
-  frontClearanceRect,
-  isAgainstWall,
-  rectInRoomBox,
-  rectOf,
-  rotateForBackEdge,
-  type RectEdge,
-  wallBackedEdges,
-} from "../../analyze.js";
-import { actOnQuarterTurn, type D4, inverse } from "../../algebra/d4.js";
+import { backCandidateEdges, backEdgeForRotate, rectOf, rotateForBackEdge, type RectEdge } from "../../analyze.js";
+import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
+import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
+import type { D4 } from "../../algebra/d4.js";
+import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { type ColumnPart, intoColumn } from "../../analyze/column-parts.js";
+import type { ColumnPart } from "../../analyze/column-parts.js";
+import { intoColumn } from "../../analyze/column-inside.js";
 import { chargeSteps, elementSite } from "../../expr.js";
-import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
+import { costedOverlapIndex, type GridBox } from "../../geometry/grid-index.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
+import { doorLandingRect } from "../../geometry/door-rects.js";
 import { wallIntrusionDepth } from "../../geometry/wall-intrusion.js";
 import { doorLeaves } from "../../geometry.js";
 import type { WallSegment } from "../../geometry.js";
@@ -33,18 +29,16 @@ import type { RColumn, RFurniture } from "../../ir.js";
 import { hasColumnBox } from "../../plugin-shape.js";
 import { pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { fmt2 } from "../../num-format.js";
-import { fixesFrom, fixtureRotateFix } from "../../fix-producers.js";
+import { fixesFrom } from "../../fix-producers.js";
+import { fixtureRotateFix } from "../../lint-fix-producers.js";
+import { CATALOG_CATEGORIES, defaultFootprint, isUnderlay, orientationMatters } from "../../fixtures-catalog.js";
 import {
-  CATALOG_CATEGORIES,
   collidesInPlan,
-  defaultFootprint,
   drawsAlready,
   backsOntoWall,
   frontClearanceMm,
-  isUnderlay,
-  orientationMatters,
   requiresWall,
-} from "../../fixtures-catalog.js";
+} from "../../fixtures-catalog-facts.js";
 import type { LintContext, LintRule } from "../context.js";
 import { aboveAt, isWc, roomOf } from "../clearance-measure.js";
 import {
@@ -62,14 +56,9 @@ import {
 } from "../fixture-paste.js";
 import { deficitMm, frontGapMm, mm } from "../measure.js";
 import { floorColumns } from "../standing-columns.js";
-import {
-  drawStorey,
-  PAIR_WARNING_STEPS,
-  pairAllowance,
-  pairReads,
-  type StoreyAllowance,
-  storeyAllowance,
-} from "../plan-steps.js";
+import { drawStorey, pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { PAIR_WARNING_STEPS } from "../pair-steps.js";
+import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
@@ -108,6 +97,7 @@ export const furnitureOverlap: LintRule = {
   name: "furniture-overlap",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_OVERLAP"],
   check(ctx: LintContext): Diagnostic[] {
@@ -270,6 +260,7 @@ export const furnClearance: LintRule = {
   name: "furn-clearance",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURN_CLEARANCE"],
   check(ctx: LintContext): Diagnostic[] {
@@ -370,6 +361,10 @@ export const furnClearance: LintRule = {
 
 /** The reads of {@link wallBackedEdges}: every wall segment, once an edge. */
 const backingReads = (segments: number): number => 4 * segments;
+/** The reads of {@link isAgainstWall}: those, and each curved segment for the two corners and the middle of the back. The
+ *  curves found there are compared with each other, which it asks for itself (`pay`): how many shows only then. */
+const againstReads = (segs: LintContext["wallSegs"]): number =>
+  backingReads(segs.length) + 3 * segs.filter((s) => s.arc).length;
 
 /** A wall-requiring fixture (WC, basin, sink, counter, stove, fridge…) placed with
  *  no wall behind any edge — it floats in the room. */
@@ -377,15 +372,18 @@ export const fixtureFloating: LintRule = {
   name: "fixture-floating",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_FLOATING"],
   check({ furniture, ir, rules, wallSegs, at, building, skip }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     const pairs = pairAllowance(building.planSteps);
+    const reads = pairReads(againstReads(wallSegs));
+    const pay = (n: number): boolean => pairs.take(pairReads(n));
     for (const f of furniture) {
       if (!requiresWall(f.category)) continue;
-      if (!pairs.take(pairReads(backingReads(wallSegs.length)))) break;
-      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs)) {
+      if (!pairs.take(reads)) break;
+      if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0, pay)) {
         const name = f.label ?? f.category;
         out.push({
           severity: "warning",
@@ -460,6 +458,7 @@ export const fixtureBackToRoom: LintRule = {
   name: "fixture-back-to-room",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_BACK_TO_ROOM"],
   readsFurniture: true,
@@ -542,6 +541,7 @@ export const fixtureWrongRoom: LintRule = {
   name: "fixture-wrong-room",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FIXTURE_WRONG_ROOM"],
   check({ furniture, roomRects, rooms, nameOf, at, building, skip }: LintContext): Diagnostic[] {
@@ -579,6 +579,7 @@ export const furnitureWallCollision: LintRule = {
   name: "furniture-wall-collision",
   family: "furniture",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_FURNITURE_WALL_COLLISION"],
   check: meteredFixtureCheck("wall collisions", (ctx, offer) => {
@@ -628,12 +629,29 @@ export const furnitureWallCollision: LintRule = {
  *  use the active profile instead. A hob drawn into a piece lies inside its footprint. */
 const MAX_FRONT = maxOf(CATALOG_CATEGORIES.map(frontClearanceMm));
 
-/** Build the index once, only for a storey with an offset search. */
-function offsetSearch(ctx: LintContext) {
+/** The placement checks of one rule's hints on a storey, each paid from the step meter: the slides of
+ *  `./clearances.ts` too. Build the index once, only for a storey with a search. */
+export function offsetSearch(ctx: LintContext) {
   let index: ReturnType<typeof nearbyFurniture> | undefined;
   const nearby: ReturnType<typeof nearbyFurniture> = (box) => {
     index ??= nearbyFurniture(ctx.furniture);
     return index(box);
+  };
+  // The windows a moved piece could stand against: each read as its span and the band about its wall,
+  // turned any way. Without them each check would clip the piece to every window of the storey.
+  let glass: ((box: GridBox) => number[]) | undefined;
+  const windowsBy = ({ x, y, w, h }: BBox): LintContext["windows"] => {
+    if (glass === undefined) {
+      chargeSteps(ctx.windows.length);
+      glass = costedOverlapIndex(
+        ctx.windows.map((o) => {
+          const r = Math.hypot(o.width / 2, ctx.rules.fixtureWallTolMm) + VERTEX_EPS;
+          return { minX: o.at.x - r, minY: o.at.y - r, maxX: o.at.x + r, maxY: o.at.y + r };
+        }),
+        chargeFixtureReads,
+      );
+    }
+    return glass({ minX: x, minY: y, maxX: x + w, maxY: y + h }).map((i) => ctx.windows[i]!);
   };
   const wc = ctx.rules.wcSideClearanceMm ?? 0;
   const pad = Math.max(MAX_FRONT, wc, ctx.rules.hobLandingMm ?? 0) + VERTEX_EPS;
@@ -657,7 +675,8 @@ function offsetSearch(ctx: LintContext) {
       box.maxY = Math.max(box.maxY, r.y + r.h + reach + VERTEX_EPS);
     }
     const furniture = nearby(box);
-    return placementClear({ ...ctx, furniture, payPlacement: chargeSteps }, moved, f.category, f.rotate ?? 0, f);
+    const near = { ...ctx, furniture, windows: windowsBy(moved), payPlacement: chargeSteps };
+    return placementClear(near, moved, f.category, f.rotate ?? 0, f);
   };
   return { nearby, clear, last: undefined as { host: WallSegment; piece: RFurniture; hint: string } | undefined };
 }

@@ -6,12 +6,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { describe as describeSource } from "../src/index.js";
-import {
-  CANONICAL_FIXTURES,
-  FIXTURE_CATEGORIES,
-  canonicalFixture,
-  fixtureGlyph,
-} from "../src/elements/fixtures-glyphs.js";
+import { FIXTURE_CATEGORIES, fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES } from "../src/elements/fixture-families.js";
+import { canonicalFixture } from "../src/elements/fixture-families.js";
 import * as outdoorModule from "../src/elements/glyphs-outdoor.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { defaultFootprint } from "../src/fixtures-catalog.js";

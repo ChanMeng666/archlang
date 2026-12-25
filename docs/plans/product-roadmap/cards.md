@@ -51,7 +51,7 @@
 
 <a id="rm1-6c"></a>
 
-### RM1.6c · `W_LEAF_TOO_WIDE` 的 explain 文字仍写 "2018 and earlier"（2026-11-12 加，出自 #713） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM1.6c · `W_LEAF_TOO_WIDE` 的 explain 文字仍写 "2018 and earlier"（2026-11-12 加，出自 #713） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 #713 的出处表把 IBC 1219 mm 门扇的版本记为 "2018 and earlier"（iDigHardware 转引，2021 版删了这句；growth 的勘误 (1)），但 `W_LEAF_TOO_WIDE` 的 `arch explain` 文字仍沿用旧说法。内容：让文字与出处表一致（先读表，不重抄）。证明：`arch explain W_LEAF_TOO_WIDE` 与表一致的测试。不许：在 `message` 里引条文号；把 `S-secondary` 写成 `S-full`。
 
@@ -120,7 +120,7 @@
 
 <a id="rm5-1b"></a>
 
-### RM5.1b · MCP 能力页的文字小项（出自 #703 的第二轮评审，报告没有保留） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM5.1b · MCP 能力页的文字小项（出自 #703 的第二轮评审，报告没有保留） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 - `archlang manifest` 的摘要 "this document: the whole CLI API"（在 `src/manifest.ts`）读起来像是能力页本身，改成只指 CLI 清单。
 - 生成器里手写了 `npx -y @chanmeng666/archlang`，应当从真源派生，不重抄。
@@ -152,7 +152,7 @@
 
 <a id="rm7-4"></a>
 
-### RM7.4 · `examples/clinic.svg` 没有生成器，已与编译器输出不一致 — `todo` · 未估 · sonnet · 依赖无（2026-11-11 加，出自 #695 的评审 L）
+### RM7.4 · `examples/clinic.svg` 没有生成器，已与编译器输出不一致 — `done`（#2415） · 未估 · sonnet · 依赖无（2026-11-11 加，出自 #695 的评审 L）
 
 评审 L 发现 `compile examples/clinic.arch -o -` 与已提交的 `examples/clinic.svg` 字节不同。2026-11-11 复核：用 1.58.0 的 `dist/cli.js` 编译，第 20 行起不同；`scripts/gen-example-svgs.ts` 的 `README_SVGS` 列了 20 个示例，不含 `clinic`，`examples/` 下却有 21 个 `.svg`；`git grep "clinic.svg"` 没有任何引用。所以这张图没有生成器、`check:drift` 不守它，旧了也没人知道（那个生成器头注释写的正是这类"rot"）。
 
@@ -320,7 +320,7 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 <a id="rm1-2d"></a>
 
-### RM1.2d · `arch fmt` 总是打印 `north up`（2026-11-14 加，出自 #738） — `todo` · 未估 · opus · 依赖无（线下）
+### RM1.2d · `arch fmt` 总是打印 `north up`（2026-11-14 加，出自 #738） — `done`（#2405） · 未估 · opus · 依赖无（线下）
 
 现象：`src/format.ts:309` 无条件输出 `north up`，悄悄回答了 drafting 的指北针提示。内容：只在源里写了 `north` 时才打印（格式输出变更）。证明：全语料字节同一性（写了 `north` 的图不变，没写的图的 `fmt` 输出变化逐个列出）。不许：改 `north` 的绘制。
 
@@ -328,13 +328,13 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 <a id="rm1-2e"></a>
 
-### RM1.2e · 指北针提示压过 `W_GRID_SNAPPED` 的测试与文档（2026-11-14 加，出自 #738） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM1.2e · 指北针提示压过 `W_GRID_SNAPPED` 的测试与文档（2026-11-14 加，出自 #738） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 内容：补测试，复现 `grid 100`、房间 4050x3000、无 `north`、`--stage drafting`；核对 `docs/analysis.md` 表中的行序与"gates"的措辞。证明：测试先红后绿或确认现状。不许：改排序。
 
 <a id="rm1-2f"></a>
 
-### RM1.2f · 级高提示的余项（2026-11-14 加，出自 #736） — `todo` · 未估 · opus · 依赖无（线下）
+### RM1.2f · 级高提示的余项（2026-11-14 加，出自 #736） — `done`（#2415） · 未估 · opus · 依赖无（线下）
 
 1. 270° 四梯段楼梯上，级高提示让第 1 与第 7 块重叠（`E_STAIR_PIECES`）：提示的增长若与别的块重叠就拒绝并回退（opus）。
 2. 提示引用的是取整后的解算数，源为小数或表达式时不能原样粘贴。
@@ -359,7 +359,7 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 <a id="rm1-3e"></a>
 
-### RM1.3e · RM1.3d 的余项：走法与裁定（2026-11-15 加，出自 #771 与它的评审） — `todo`（#2388 合了一部分） · 未估 · opus · 依赖无（线下；(b)(c) 先要裁定）
+### RM1.3e · RM1.3d 的余项：走法与裁定（2026-11-15 加，出自 #771 与它的评审） — `todo`（#2388 合了一部分） · 未估 · opus · 依赖无（线下；(b)(c) 已做）
 
 1. 原第 2 项"花园小径算可走"拆成三件：(a) 室外走法图：每个相接的可走地面组一张，按步数计量；(b) 围栏当屏障、`garden_gate` 当开口（**先要一次裁定：夹具家族能不能带通行属性**）；(c) **先要一次裁定：** 通向没有连到街道的草坪的门，算不算"进来的路"。
 2. Plan JSON 的 `edges` / `input_graph` 可达性忽略 `outdoor`（通向水面的门在那里算入口，在 `describe` 里不算）：并入 RM3.1 后半，或自成一卡。
@@ -369,11 +369,13 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 **已定（2026-12-25，[RM-D438](rulings.md#rm-d438)）：** (b) 夹具家族可以带通行属性：`garden_gate` 可通行，围栏是屏障，在目录里声明，不写分支。(c) 图里画了街道或小径、而那块草坪走不到它时，才不算“进来的路”；没画街道的图照旧算。
 
-**余下（#2388）。** (1)，以及“已定”的 (b)、(c)。
+**实现时的定义（2026-12-25，总指挥认可）。** 街道或小径 = `paving`、`driveway`、`gravel`；画了任何一块就算画了街道，院子里只有 `paving` 露台的图也算。封闭地面上有室外楼梯、扶梯或电梯时，按通着外面算。
+
+**余下（#2388）。** (1) 的 (a) 室外走法图。(1) 的 (b)、(c) 已做：围栏当屏障、`garden_gate` 当开口、走不到街道的草坪不算“进来的路”。
 
 <a id="rm1-3f"></a>
 
-### RM1.3f · RM1.3d 的余项：计量与漂移（2026-11-15 加，出自 #771 评审） — `todo`（#2388 合了一部分） · 未估 · sonnet · 依赖无（线下）
+### RM1.3f · RM1.3d 的余项：计量与漂移（2026-11-15 加，出自 #771 评审） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 1. `separateBalconies` 的两两检查在每个竖井到达层上跑 3 遍（每条私密规则一遍），不计量：按层记忆化。
 2. `quantities.ts:179` 先提供两两工作、后检查探针上限，超大层报 plan-budget 而不是 too-much-work：调换顺序。
@@ -447,7 +449,7 @@ CR11 的其余一半：语言规范独立版本 `lang-1.0`。RM3.2：SBOM（Cycl
 
 <a id="rm1-2i"></a>
 
-### RM1.2i · RM1.2c 的已知误报（2026-11-15 加，出自 #763） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM1.2i · RM1.2c 的已知误报（2026-11-15 加，出自 #763） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 "标签点名了房间没有的家具"规则对这四个标签会误报："Painting Studio"、"Spa Suite"、"Table Tennis Room"、"Buffet Area"。内容：为每一个找出读法上的缺口（名词中心语 / 修饰语）并修，或写进豁免并说明。证明：每个标签一对夹具（报与不报）。不许：因此放松 RM-D35a 的读法。
 
@@ -462,7 +464,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 ### CR10b · CR10 的余项（2026-11-15 加，出自 #768 评审） — `todo` · 未估 · sonnet · 依赖无（线下）
 
 1. `test/lint-report.test.ts` 部分同义反复（`cmdLint` 与 `lintReport` 共用 `lintFindings`）：加一条对 CR10 之前输出的字节恒等测试。
-2. `lintReport({profile: 拼错})` 静默回落到默认（`src/lint.ts:136` 的 `?? {}`）：库的调用者需要一个 `Diagnostic`。
+2. ~~`lintReport({profile: 拼错})` 静默回落到默认（`src/lint.ts:136` 的 `?? {}`）：库的调用者需要一个 `Diagnostic`。~~ 已做：返回 `E_UNKNOWN_PROFILE`，不跑任何规则（ADR 0032，2026-12-25 修订）；`test/lint-unknown-profile.test.ts` 钉住。
 3. `../checker-reach/README.md:135` 的种子只写了一部分（3 个种子里 2 个，5 条 AECBench 检查）。
 4. `joint` 标记只证明必要性与无引文：还要求另一把键使其沉默，或一份联合持有的代码清单。
 5. ~~README 的"落下"清单（3 个代码）没有测试钉住。~~ 已做：`test/check-set.test.ts` 把清单与推导出的代码逐个比对。
@@ -472,7 +474,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 
 <a id="rm3-1c"></a>
 
-### RM3.1c · RM3.1 前半的余项（2026-11-15 加，出自 #769 评审） — `todo` · 未估 · opus · 依赖无（线下；与 RM3.1 后半一起做更省）
+### RM3.1c · RM3.1 前半的余项（2026-11-15 加，出自 #769 评审） — `done`（#2403） · 未估 · opus · 依赖无（线下；与 RM3.1 后半一起做更省）
 
 1. 往返缺口示例（`CANNOT_ROUND_TRIP`）：把每处不一致对到所报的被丢子句。
 2. 先核 `dim diameter` 能否往返（要一个圆形房间的夹具）再按结果列入范围表。
@@ -483,7 +485,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 
 <a id="rm0-10"></a>
 
-### RM0.10 · 小件：工具与 schema 的余项（2026-11-15 加，出自 #750、#758、#753 的报告） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM0.10 · 小件：工具与 schema 的余项（2026-11-15 加，出自 #750、#758、#753 的报告） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 1. `OpenPlan3D` 的 id 映射。
 2. ~~`scripts/backlog-archive.mjs` 改写了 10 个标题（缺陷；与 RM0.6 同源，先读那张卡）。~~ 已由 #1055 随 RM0.6 修好（已规范的 `note`/`decision` 标题原样保留）。
@@ -493,7 +495,7 @@ RM1.1a 只跑了第 1 臂（冻结提示，六份 brief）。内容：第二臂�
 
 <a id="rm0-11"></a>
 
-### RM0.11 · 发布链的三处小毛病（2026-11-15 加，出自 1.62.0 的发布与 #766、#776、#777、#778） — `todo` · 未估 · sonnet · 依赖无（线下）
+### RM0.11 · 发布链的三处小毛病（2026-11-15 加，出自 1.62.0 的发布与 #766、#776、#777、#778） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 1. 夜间的 `npm audit signatures` 在版本号提交上报 ETARGET（根包的版本还没上 npm），每次发布都开一张 ci-red（#766、#776）：根版本不在 npm 时把这一项记为"预期"，不算红。
 2. ~~`check:quick` 在只改 `package-lock.json` 时 biome 报错（它只收到一个被忽略的文件）：没有可检查的文件时跳过 biome。~~ 由 backlog SR.8 做完（#1154，`--no-errors-on-unmatched`）。
@@ -666,7 +668,7 @@ U.9（净尺寸：房间面对面尺寸作为 `dims auto rooms` 的可选项）�
 
 <a id="rm5-2"></a>
 
-### RM5.2 · CLI 日常 — `todo` · 3 日 · sonnet · 依赖 RM5.1
+### RM5.2 · CLI 日常 — `done`（#2417） · 3 日 · sonnet · 依赖 RM5.1
 
 U.15 `arch doctor`（Node 版本、可选依赖、字体、`arch` 别名 bin 的 U.19）、U.16 第二套起手模板（`arch new --template remodel`，与 CRF11 的起手同源）、U.8 `compile --json=brief` 可选瘦身（**不改默认**：`compile --json` 的形状是代理契约，ADR 0015）。VA.4 `--theme` 已于 2026-11-11 移到 RM8.4（第 8 轨，阶段 D），本卡不再做。同 PR 在 `docs/cli-reference.md` 顶部加一段"动词边界"（`validate` 对 `lint`、`describe` 对 `takeoff`），把 28 个动词按阶段分组列出；不设动词数上限。MCP 工具分组在阶段 F。
 
@@ -777,7 +779,7 @@ bobsch-io 在 #362–#370、#405 里明说未做的项（排序依据就是这�
 
 <a id="rm6-1d"></a>
 
-### RM6.1d · RM6.1 的评审余项（2026-11-12 加，出自 #721） — `todo` · 未估 · opus · 依赖无（线下）
+### RM6.1d · RM6.1 的评审余项（2026-11-12 加，出自 #721） — `done`（#2403） · 未估 · opus · 依赖无（线下）
 
 六件小事，可拆：
 1. `clear` 大于层高、`slab` 不小于层高，现在都不报诊断。内容：设计一条 W，并量编译器路径字节（#721 后为 393,692 B / 401,000 B）。不许：不量字节就加。
@@ -868,7 +870,7 @@ A.6/A.7（CLI `--accessible --annotate` 与 MCP 对应参数）、A.1（`dims au
 
 <a id="tr4"></a>
 
-### TR4 · 守卫（2026-11-15 加） — `todo` · 未估 · sonnet · 依赖无（线下）
+### TR4 · 守卫（2026-11-15 加） — `done`（#2407） · 未估 · sonnet · 依赖无（线下）
 
 (a) 钩子漏掉 `npm --prefix … run e2e`、`npm run -w <ws> e2e`、`npm -ws run e2e`、`npx tsx …/scripts/e2e.ts`；(b) `test/e2e-shards.test.ts` 抓不到参数写错：每个 job 加一次 `--list` 计数检查，与不分片的 `--list` 对账；(c) 它的子串检查应把过滤器当正则。
 
@@ -984,7 +986,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr29"></a>
 
-### TR29 · 受托裁定那个 PR 的余项（2026-12-10 加，出自 #1335） — `todo` · 未估 · sonnet · 依赖无（线下）
+### TR29 · 受托裁定那个 PR 的余项（2026-12-10 加，出自 #1335） — `done`（#2415） · 未估 · sonnet · 依赖无（线下）
 
 `iron-laws.md` 的 Dependabot 政策仍要求合并前 `@dependabot rebase`，而现在变基已关、列车在成员上车时同步：让两处一致；`REVIEW.md` 的预算那一句超出折行宽度。
 
@@ -1042,7 +1044,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr39"></a>
 
-### TR39 · 密钥扫描形状例外（RM-D176）的后续（2026-12-10 加，出自 #1356 的第二次评审） — `todo` · 小 · sonnet · 依赖无（线下）
+### TR39 · 密钥扫描形状例外（RM-D176）的后续（2026-12-10 加，出自 #1356 的第二次评审） — `done`（#2407） · 小 · sonnet · 依赖无（线下）
 
 (a) `test/opaque-literal-guard.test.ts` 在键类被放宽（如 `access[\w.-]*`、`access[^"]*`、`acc[a-z0-9-]*`）、缩进或行尾变松时不会红，而第 213 行附近的注释说会红：补让这些变红的探针（在二进制上第一种还会藏住 `access_token` 行），并改正注释。
 (b) `.gitleaks.toml` 第 21–22 行附近的注释说错了 gitleaks 的“行”从哪里开始：没有结尾换行的文件末行从字节 0 开始，会被报出（偏向报出）：改注释；`.gitleaksignore` 头部（第 8–9 行附近）的残余同样说轻了，改成与 RM-D176 一行相同的测得残余；下次改这个头时，也写明该例外已由所有者批准（RM-D178）（现在写的是在受托下采纳）。
@@ -1379,7 +1381,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="af40"></a>
 
-### AF40 · 可复用内容与反例贡献试点 — `todo` · 1.5 日 · opus · 依赖AF35、AF38
+### AF40 · 可复用内容与反例贡献试点 — `done`（#2415） · 1.5 日 · opus · 依赖AF35、AF38
 
 **本轮边界**　先交付一套不依赖执行社区代码的标准源和期望结果。把换配置、删除可选内容、撤回署名或停止维护的处理写入离线说明。不得把审核表变成强制人工参与每次运行的步骤。
 
@@ -1875,7 +1877,7 @@ AF64 比两端解释，本卡查一个长期运行的宿主内前次调用的影
 
 <a id="rm9-12"></a>
 
-### RM9.12 · Plan JSON 带每层的楼梯、洞口、井道占地（N3、N5；下游请求 2） — `todo`（RM-D64 的 blocked 已由 RM-D65 解除） · 2 日 · opus · 依赖 RM3.1 后半
+### RM9.12 · Plan JSON 带每层的楼梯、洞口、井道占地（N3、N5；下游请求 2） — `done`（#2417） · 2 日 · opus · 依赖 RM3.1 后半
 
 只新增字段；schema 照 `design/schema-policy.md` 处理。不许：改已有字段。
 
@@ -2493,7 +2495,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-98"></a>
 
-### RM9.98 · Codex 路径：没装 CLI 的机器上第一次离线使用（RM9.25 后续） — `done`（2026-12-25，没有 Codex 客户端的部分未测） · 0.5 日 · opus · 依赖无
+### RM9.98 · Codex 路径：没装 CLI 的机器上第一次离线使用（RM9.25 后续） — `done`（#2415；没有 Codex 客户端的部分未测） · 0.5 日 · opus · 依赖无
 
 **出自 RM9.25（#1418）。** 两种沙箱设置都用了预装的全局 ArchLang 1.72.1，没有走 `npx`，所以“没装 CLI 的机器第一次离线使用”仍未验证。在干净的环境（无全局安装、无 npm 缓存）各跑一次断网与联网，记录失败点与恢复办法，补进 [codex-path.md](design/codex-path.md)。
 
@@ -2852,7 +2854,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 (1) 接合分类的开洞索引（`cutIndex`）插入仍不计步；以开洞为盒，上界是开洞数 × `MAX_CELLS_PER_BOX`；按格子计且不设下限会让 `offWall300` 越过 10 倍余量，先量再定权重。(2) 拆分阶段一个查询与同一条目共享几个格子就访问几次，只计一次：600 面相同的 1000 mm 墙计 3,034,650（上限内），约 3.6 s。(3) `W_OPENING_OVERLAP` 的 lint 在 300 扇叠放的窗上约 5.2 s。(4) 上限处的内存高于 ADR 0022 写的 512 MB（拆分约 0.6–0.8 GB，分类约 3.3 GB）：下调上限按常设规则，抬归所有者。
 
 <a id="rm9-136"></a>
-### RM9.136 · 屋面子句的余项（RM9.131、RM9.132 评审） — `todo`（#2383 合了一部分） · 0.5 日 · sonnet · 依赖无
+### RM9.136 · 屋面子句的余项（RM9.131、RM9.132 评审） — `done`（#2415） · 0.5 日 · sonnet · 依赖无
 
 (1) 单行块里的屋面（`level 1 "G" { roof … ceilng 800 }`）拿不到屋面词的提示：按语句起点判断是不是屋面行。(2) `eaves`/`ceiling`/`flat` 后跟括号表达式、作用域内恰有同名组件时被悄悄放置：要加语言形式还是警告，归所有者。
 
@@ -2861,12 +2863,12 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 **余下（#2383）。** (2)：做法见“已定”。
 
 <a id="rm9-137"></a>
-### RM9.137 · 地形与 MCP `fix` 的余项（RM9.126 评审） — `todo` · 0.5 日 · opus · 依赖无
+### RM9.137 · 地形与 MCP `fix` 的余项（RM9.126 评审） — `done`（#2415） · 0.5 日 · opus · 依赖无
 
 (1) MCP `fix` 与 CLI 仍不对齐的三处：硬保留规则的回滚、`while` 循环的证明、`skipped` 字段。(2) `src/terrain.ts` 的 `ALONGSIDE_SIN` 与 `src/opening-junctions.ts` 的 `PARALLEL_SIN` 重复：改为引用，证明逐字节不变。
 
 <a id="rm9-138"></a>
-### RM9.138 · 阳台栏杆与 3D 栏杆的余项（RM9.133、RM9.134 评审） — `todo`（#2378 合了一部分） · 0.5 日 · opus · 依赖无
+### RM9.138 · 阳台栏杆与 3D 栏杆的余项（RM9.133、RM9.134 评审） — `done`（#2415） · 0.5 日 · opus · 依赖无
 
 (1) 选项 B：`deriveRail` 的贴墙判定加 `max(1, grid/2)` 的余量，让 `grid` 取整推离墙带的阳台仍识别贴墙边；这是核心默认规则的改动（`describe()` 会变），先问所有者。初次接触的平面会撞上这个取整陷阱。(2) `docs/language-reference.md` § Balconies 说外墙面两种约定都认，墙厚一半不在网格上时不成立：写明。(3) #1594 的小项：kit-of-parts 注释差 1 mm，CHANGELOG 的"中点"措辞。(4) 不带 `--only` 的 `gen:3d-assets` 会让无关的六个平面的 MP4 重新编码出不同字节：查清是否确定性。(5) 3D 洞口栏杆每条边都与所有楼梯求交，`buildMesh` 在 row-houses 上 61→75 ms：先按层过滤。
 
@@ -2945,7 +2947,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 - RM9.158 · #1624 的余项：N1、N3 → done （#1709，列车 #1715；N3 取 0.005 m²、按物件各片求和；余项 RM9.196）
 
 <a id="rm9-159"></a>
-### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `todo`（#1664 已合并，只做了一半：stdio 的 `ast` 遍历时计数，超 4 MiB 即停；余下 11 MB 输入的解析阶段仍要约 5.7 s、1.5 GB，界限要么核心 parser 的节点或步数预算，要么 stdio 源码上限，后者是新上限，归所有者） · 0.5 日 · opus · 依赖无
+### RM9.159 · stdio 的 `ast` 先建完整棵树再查 4 MiB 上限 — `done`（#2415） · 0.5 日 · opus · 依赖无
 
 车道：本地核心（`packages/mcp`，可能要动 `src/plan-json/`；RM-D258）。类别：MCP。观察：11 MB 的源码要 1.6 GB、10 s；超过 V8 字符串上限时答 `internal`。要做：遍历时计数，超限即停并答明确的超限错误。证明：该输入快速返回、内存有界。
 
@@ -3049,7 +3051,7 @@ archcanvas-growth 的 `strategy/viability.md` 给 ArchLang 定了五条判据（
 车道：本地核心。类别：核心计量。观察（#1669 评审）：300 道互相重叠的弧墙，`compile()` 约 5.8 s 后以错误返回；未查原因。要做：先定位哪一段不计步，再按先计后做补。证明：同一输入快速返回；语料摘要不动。
 
 <a id="rm9-183"></a>
-### RM9.183 · 格子索引与榫接的计量余项（RM9.147 评审） — `todo`（#2222 合了一部分） · 0.5 日 · opus · 依赖RM9.147
+### RM9.183 · 格子索引与榫接的计量余项（RM9.147 评审） — `done`（#2415） · 0.5 日 · opus · 依赖RM9.147
 
 车道：本地核心。类别：核心计量。观察：单轴反向的查询会走未付费的列（现不可达）；`joinery.ts:403` 的 `rangeCells` 每格只计一次；建索引对长而一行的盒子少计（每桶 261–880 ns，假定 160）。要做：三处按实测计，先计后做。证明：构造输入在界内返回；索引相关摘要不动。
 
@@ -3074,7 +3076,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 车道：本地核心。类别：MCP。观察：托管工作流仍写 CLI 才有的步骤（`validate --stage/--intent`、`score`、`preview --review`、`impact`、`describe --select/--room`、`context --section`、`compile plan.json`、`manifest --json`）；托管 `explain` 对 `E_PNG_DEPENDENCY`、`W_CJK_FONT_MISSING`、`E_IMPORT_OUTSIDE_ROOT` 仍回只有 shell 才能用的修复；`playground/worker/app.ts` 仍发 npx 修复；托管措辞可以点名包。要做：逐处改成托管能用的说法，CLI 字节不动。证明：托管面无只有 CLI 的步骤与 npx；CLI 输出逐字节不变。
 
 <a id="rm9-186"></a>
-### RM9.186 · 文档把 span 叫"字节偏移"，实际是 UTF-16 单位（RM9.168 余项） — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.186 · 文档把 span 叫"字节偏移"，实际是 UTF-16 单位（RM9.168 余项） — `done`（#2415） · 0.5 日 · sonnet · 依赖无
 
 **第三方实测**　补核 `scripts/templates/extend.md` 两处 span 和生成页。分别确认提议与诊断的偏移契约，用中文与代理对字符对照 UTF-16、UTF-8 和行列。切片必须指回原语句，不能套用一种单位到全部接口。若需改铁律措辞先提裁定。
 
@@ -3106,7 +3108,7 @@ RM9.150 的计步顺序测试另查到四处计在工作之后：`src/label-plac
 - RM9.193 · `describe()` 给每件家具目录里的前方净空（RM9.191 缺口） → done (lab)
 
 <a id="rm9-194"></a>
-### RM9.194 · AF43 的余项 — `todo` · 1 日 · opus · 依赖AF43
+### RM9.194 · AF43 的余项 — `done`（#2415） · 1 日 · opus · 依赖AF43
 
 车道：本地核心；(2)(3) 动 `packages/mcp*/`，归云 M 或与之协调。观察：(1) AF43 证明里按 AF22 离线口径的成本对照没做；(2) 资源模板 `archlang://reference/{topic}` 的主题含字面 `/` 时要 `{+topic}`；(3) stdio 垫片的主题表与更新的核心不一致时怎么答；(4) `context --for --json` 的拒绝写到 stdout 还是 stderr，与 `usageErrorFor` 是否一致；(5) 措辞：CHANGELOG 的 "too long"、`withoutSeeKeys` 注释的 "wherever it stands"、`too_many` 原因文档缺 "distinct"。设计稿第 4 步（技能第 1 步那句）不在此卡，等插件审核结束（RM-D280）。证明：(1) 只报数，不宣称模型收益；其余各带一条会红的测试。
 
@@ -3382,7 +3384,7 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 第二项（`docs-site/page-pictures.mjs` 判断“一间房同时是两者”只看最低一层）已由 #1882 做完，有测试。
 
 <a id="rm9-271"></a>
-### RM9.271 · `impact` 未命名家具配对的评审余项（RM9.56） — `todo` · 1 日 · opus · 依赖 RM9.56
+### RM9.271 · `impact` 未命名家具配对的评审余项（RM9.56） — `done`（#2417） · 1 日 · opus · 依赖 RM9.56
 
 核心。观察（#1813 评审）：(1) 一个循环拆成“单件 + 余下循环”时，未改动的重叠仍会报一条修好、一条新增：发现只记语句，不记是哪一件。`table` 在 (0,0)，`for i in 0..4 { furniture chair at (i*1000,0) … }` 的第一把拆成独立语句即可复现，`main` 旧版计为未变。可试的改法：按键配对之后，让剩下的旧发现匹配其语句各件所去的任一语句上的剩余新发现。(2) 删掉标签 A 的一件、把 B 移到它的位置时，按位置配成 A 与 B。(3) 没有测试的分支：新自动编号与旧手写 id 同名时的换键、位置与外观互不争议的一对、标签不同时不配最后一对、放置的组件实例。证明：每条先红后绿；`test/keep-byte-identity.test.ts` 的 K1 不动。不许：按自动编号猜配对。
 
@@ -3423,7 +3425,7 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 `tools/editor-host`。观察（#1830 评审）：(1) 进程测试在本机有 `dist/` 且钩子失效时仍会通过，应断言实际加载的是 `src/index.ts`；(2) 它不证明包的 `exports` 能解析，注释别这样说；(3) README 说 `impact()` 对门自己的 `head` 没有行，实际并入 `resized`；(4) 组件里的门或没写 id 的门一律拒绝，README 没写；(5) 只有一个 `level` 的方案的措辞、伪造候选的 `stale`、BOM 与文末换行没有测试。
 
 <a id="rm9-278"></a>
-### RM9.278 · 部署后冒烟与夜间门选择的零星余项 — `todo` · 0.5 日 · sonnet · 依赖无
+### RM9.278 · 部署后冒烟与夜间门选择的零星余项 — `done`（#2415） · 0.5 日 · sonnet · 依赖无
 
 **本轮边界**　已核对 RM0.8、RM9.164、RM9.239。保留现有 302、耗尽与错误缓存头测试。只补未覆盖的拒绝与版本对照，不再为旧的竞态开第二套重试。
 
@@ -3647,14 +3649,14 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 - RM9.320 · 厨卫家具细部的评审余项（RM8.13，#1936） → done (lab)
 
 <a id="rm9-321"></a>
-### RM9.321 · 烟囱穿屋面的评审余项（RM9.312，#1947、#1949） — `todo`（#2361 做了 2 至 4、6；余 1、5） · 1–1.5 日 · opus · 依赖 RM9.312
+### RM9.321 · 烟囱穿屋面的评审余项（RM9.312，#1947、#1949） — `done`（#2402） · 1–1.5 日 · opus · 依赖 RM9.312
 
 一、先定：贴着山墙的烟囱要不要让屋面开洞。今天共用的那一边归房子的墙，烟囱没有内圈，屋面照旧连着，只记 `wall-through-roof`；例：山墙上的 (7400,1200)–(7900,1800)。贴山墙是常见做法。二、三个烟道并排时，第三个没有说明为什么没开洞；两个烟道夹着一个房间时误报 `roof-chimney-closed`，`build.ts` 的面积判断还会取到内圈（700×600 的双烟道）。三、`slab.ts` 的相交次数上限没有测试，删掉也不红。四、写在一层、穿过洞口再穿出二层自己屋面的烟道不开洞。五、带盖的烟囱（`roof … wall ch`）把内部算进面积又不说明（报 56.50/46.80，应为 56.31/46.61）；两个重合的矮墙环互相遮住。六、“烟囱”在核心和 3D 预览里条件不同：核心不要求写明高度、也认 `exterior`，3D 预览只给写了高度且高出屋面的开洞。在 `docs/analysis.md` 用一句话说清。
 
 **已定（2026-12-25，[RM-D438](rulings.md#rm-d438)）：** 第 1 条：贴着山墙的烟囱也开洞，按烟囱的外轮廓切屋面，与外墙共用的那一边不例外；`wall-through-roof` 只留给真正没开成洞的情形。
 
 <a id="rm9-322"></a>
-### RM9.322 · 四坡屋面的评审余项（RM9.313，#1957、#1960） — `todo` · 1–1.5 日 · opus · 依赖 RM9.313
+### RM9.322 · 四坡屋面的评审余项（RM9.313，#1957、#1960） — `done`（#2417） · 1–1.5 日 · opus · 依赖 RM9.313
 
 一、`roof overhang … edges` 的一条直边上先写 `wall` 再写 `verge` 时，核心把它们并成一条（`roof-edges.ts`），3D 取正中间那个词用于全长：墙环 (0,0)(2000,0)(6000,0)(6000,2000)(0,2000)、`edges wall verge verge eave verge` 的后边 7000 mm 全读成 `verge`，靠房子的 2500 mm 上多出一块封檐板。在词变的地方断开。二、四坡屋面不带到上一层（台账说 `roof-not-carried`）；墙在直线中间多一点时，用 `edges` 写的单坡也不带上去（`carried-roof.ts` 只认四个点）。3D 文档没说四坡屋面上的阁楼没有带上来的屋面。三、斜墙上算出的坐标（10000/3 的小数）仍可能被当成天沟拒绝，今天只写明规则。四、支承环的内缩没记进计步器（`roof.ts`，线性，量小）。五、缺测试：一个四坡屋面下两个房间；烟囱压在折角边上；四个坡面各一个屋面窗；直线中间的点落在 `verge`、`high` 边上；带点与不带点的屋顶平面图相等。
 
@@ -3672,7 +3674,7 @@ Playground 前端；第 (7) 项要动核心。#1777（[RM9.232](cards.md#rm9-232
 - RM9.325 · 卧室与厨房符号的评审余项（RM9.299，#1934、#1950） → done (lab)
 
 <a id="rm9-326"></a>
-### RM9.326 · 阁楼平屋面与烟囱交接的评审余项（#1731，#1964） — `todo`（#2361 做了 1 至 5、7 至 9；余 6） · 1 日 · opus · 依赖 #1964
+### RM9.326 · 阁楼平屋面与烟囱交接的评审余项（#1731，#1964） — `done`（#2402） · 1 日 · opus · 依赖 #1964
 
 只在 `packages/archlang-3d`。一、一层里有一处屋面切割失败时，这层所有交接都退回旧样，台账只点一道墙：墙 `s` 画成半径 100000 的弧时，烟囱只剩 168,101 mm²（应为 187,200）。只退回失败的那一处，并补“释放失败”的测试（`roof-joints.ts`）。二、交接处还立着一部分、又有第三道墙时，警告把第三道墙的面积也算进去（报 43,200，至多 24,000 mm²；评审手算，未核实）。三、被切的墙剩下不足 1 cm² 的碎块按整层高立着（半径 1000000 时 179.2 mm²）。四、宽度下限只认单独的直条：连在主板上的 0.5 mm L 形窄边和 0.5 mm 的环会留下（评审手算）。五、`followsRoof` 没有写坏值的 schema 测试。六、默认平屋面放在本层最高的声明高度上，有烟囱时就浮在翼部墙顶之上 600 mm：定它该放多高。七、写了 `height` 的隔墙挨着跟随屋面的山墙时，轮廓会长进交接处，屋顶平面图的墙顶与计数随之变，没有测试钉住（列车 #1969 的通读）。八、`roofJoints` 在图纸的步数上限之前跑，它的工作量没有计入任何预算。九、3D 包文档三处不准：CHANGELOG 里 RM9.77 那条仍写“不到一半的墙”，DS23 那条写“每片一个箭头”，README 写“在方案的右花括号之前”。
 
@@ -3786,7 +3788,7 @@ RM9.325 第一项：一、`bandSagitta` 上限里 |cx| 那一半只在草稿的 
 第 23 趟列车（#2017）合并读出的两处旧注释：`test/lint-furniture-on-void.test.ts` 第 249 行的注释漏了 `roof-conflict`；`src/lint/rules/index.ts` 里 `stairUnderRoof` 上方仍写“Appended LAST”，后面已有 `roofConflict`、`stairNoTransfer`，给这两条各加一行注释。
 
 <a id="rm9-346"></a>
-### RM9.346 · 多楼层合并预览图可选参数（出自竞品调研第 8 轮；PlanDL 对比评测） — `todo` · 1 日 · opus · 依赖无
+### RM9.346 · 多楼层合并预览图可选参数（出自竞品调研第 8 轮；PlanDL 对比评测） — `done`（#2417） · 1 日 · opus · 依赖无
 
 **归档说明（2026-12-21）：** 以下 RM9.346–RM9.351 经所有者于 2026-12-21 裁定采纳（未改动 `v3.md` §3 排期）。起草时暂用 RM9.338–RM9.343，后避让 `origin/main` `baad873e8`（RM9.338–RM9.343）与开放 PR `#2018`（RM9.344–RM9.345）定号为 RM9.346–RM9.351；编号对照与 `origin/main` `62f4eb5f1` 源码复核见 [competitor-cycle8-2026-12-21.md](design/competitor-cycle8-2026-12-21.md)。
 
@@ -5179,7 +5181,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-502"></a>
 
-### RM9.502 · 3D 与剖面的评审余项（#2320 至 #2356） — `todo`（#2387 合了一部分） · P3 · 1.5 日 · opus · 依赖无
+### RM9.502 · 3D 与剖面的评审余项（#2320 至 #2356） — `done`（#2417） · P3 · 1.5 日 · opus · 依赖无
 
 **先做会画错的：**
 - 贴着外墙内侧的通高衬墙，会把楼板从外墙上移开（`roof-beside.ts:151-159`）；近侧被挡住、自己的房间又退后半个墙厚以上的墙，得不到楼板，也没有记录。
@@ -5247,7 +5249,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-509"></a>
 
-### RM9.509 · `impact`、锁、收据与 MCP 说明的评审余项 — `todo`（#2380 合了一部分） · P2 · 1 日 · opus · 依赖 RM9.504
+### RM9.509 · `impact`、锁、收据与 MCP 说明的评审余项 — `done`（#2415） · P2 · 1 日 · opus · 依赖 RM9.504
 
 - **锁：** `impact --lock` 不保护写明的 `clear front|sides`（`id-deltas.ts:52`）；只改标签应不应通过，要在文档写明（今天通过，`lock.ts:131-161`）。
 - **配对：** 没有编号的门窗改为按墙上的位置配对，与 `id_deltas` 一致（今天按次序，标 `by_number`；两边次序相同时不标）。会动 `test/id-deltas.test.ts` 的锁定值，先列出来。
@@ -5271,7 +5273,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-511"></a>
 
-### RM9.511 · DXF 读回与导出说法的余项（#2362） — `todo` · P3 · 0.25 日 · sonnet · 依赖 RM9.507
+### RM9.511 · DXF 读回与导出说法的余项（#2362） — `done`（#2417） · P3 · 0.25 日 · sonnet · 依赖 RM9.507
 
 接近半圆、不在 0.001 mm 格点上的弧可能被误拒（`dxf_readback.py:375`）；“describe 里多出的弧”没有改坏的样本；两页文档没说 DXF 也能由库导出（`docs-site/floor-plan-with-a-coding-agent.md:154`、`text-to-dxf-floor-plan.md:122`）。
 
@@ -5311,7 +5313,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-515"></a>
 
-### RM9.515 · 少排队、少重跑：旧提交的检查及时停，便宜的检查更早报 — `todo` · **P1** · 0.5 日 · opus · 依赖 RM9.512
+### RM9.515 · 少排队、少重跑：旧提交的检查及时停，便宜的检查更早报 — `done`（#2400） · **P1** · 0.5 日 · opus · 依赖 RM9.512
 
 2026-12-25 的 13 个 PR 里，`Friction:` 行和运行记录重复指出的几件事。只让同样的检查更早失败、更少重跑，不放宽、不删检查。
 
@@ -5337,7 +5339,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-517"></a>
 
-### RM9.517 · 合并列车：构建和有写权限的步骤分在两台机器上 — `todo` · P2 · 0.5–1 日 · opus · 依赖 TR1
+### RM9.517 · 合并列车：构建和有写权限的步骤分在两台机器上 — `done`（#2407） · P2 · 0.5–1 日 · opus · 依赖 TR1
 
 [RM9.472](#rm9-472) 留下的安全建议，由 [RM-D438](rulings.md#rm-d438) 定为要做。成员的 `gen:all` 现在与 `TRAIN_TOKEN` 在同一台机器上运行。拆成两个作业：第一个没有令牌，合并并生成，交出一个 git bundle；第二个持令牌，不运行成员的代码，只核对树与父提交后推送、开 PR。
 
@@ -5345,7 +5347,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-518"></a>
 
-### RM9.518 · 只在列车上才红的测试，提前在自己的 PR 上报 — `todo` · **P1** · 0.5 日 · opus · 依赖无
+### RM9.518 · 只在列车上才红的测试，提前在自己的 PR 上报 — `done`（#2400、#2417） · **P1** · 0.5 日 · opus · 依赖无
 
 2026-12-25 四班列车各因一个测试退回，每次多花一轮。那些 PR 自己的 CI 都是绿的：一次是工作流测试没见过同车另一个 PR 加的步骤（#2390）；一次是测试同步跑了 62.7 秒，超过 vitest 工作进程 60 秒的通信时限（#2391）；一次是只在 Windows 上成立的进程行为（#2393）；一次是刚合并的 #2374 带来一条扫描源码的守卫，另有五个开着的 PR 用了它拒绝的写法（#2394）。
 
@@ -5358,7 +5360,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-519"></a>
 
-### RM9.519 · 一扇门有多宽：双扇门只探一扇宽，不等宽的一对只读宽的一扇 — `todo` · P2 · 0.5 日 · opus · 依赖 RM1.3c
+### RM9.519 · 一扇门有多宽：双扇门只探一扇宽，不等宽的一对只读宽的一扇 — `done`（#2399） · P2 · 0.5 日 · opus · 依赖 RM1.3c
 
 #2388 修了两扇 `door` 组成的一对，留下的同类问题。(1) `door double` 的门口只在正中探一扇宽，家具挡住那里就算封死，哪怕有一扇是通的。(2) 不等宽的一对，家具只留下窄扇可走时，仍报宽扇的净宽。(3) backlog 6.11 仍是 `todo`，它的措辞按“净宽是一扇的净宽”改。
 
@@ -5366,7 +5368,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-520"></a>
 
-### RM9.520 · 门窗的符号、`describe()` 与检查都读墙线上的同一点 — `todo` · P2 · 1 日 · opus · 依赖 RM8.8d
+### RM9.520 · 门窗的符号、`describe()` 与检查都读墙线上的同一点 — `done`（#2417） · P2 · 1 日 · opus · 依赖 RM8.8d
 
 #2385 让墙上的洞落在墙线上，但符号、`describe()` 与 `lint()` 仍读取整后的点：有名字的洞口超出容差时，墙上切了洞，通行图却当它不在墙上；`on <wall> at …` 在斜墙上最多偏半格；弧墙上的切洞没有距离上限，报为“不在墙上”的洞照样切墙。先写设计，列出语料里会变的图与事实，再动手。
 
@@ -5374,7 +5376,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-521"></a>
 
-### RM9.521 · 一面墙上门窗极多时，两条检查太慢 — `todo` · P3 · 0.5 日 · opus · 依赖 RM9.153
+### RM9.521 · 一面墙上门窗极多时，两条检查太慢 — `done`（#2415） · P3 · 0.5 日 · opus · 依赖 RM9.153
 
 1,980 个房间、一面墙上叠 300 扇门：`opening-overlap` 要 12 到 16 秒（44,850 条，每条都读遍所有房间来称呼洞口），`leaf-across-doorway` 要 1.2 秒（#2382）。称呼只算一次，按洞口存下。
 
@@ -5382,7 +5384,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-522"></a>
 
-### RM9.522 · Playground 与查看器的评审余项（#2370、#2375） — `todo` · P3 · 0.5 日 · sonnet · 依赖无
+### RM9.522 · Playground 与查看器的评审余项（#2370、#2375） — `done`（#2417） · P3 · 0.5 日 · sonnet · 依赖无
 
 - Playground：诊断行跳到源码靠点 `div`，键盘到不了；提示里的 Markdown 反引号原样显示；`compileFailed` 没有页面测试；320×568 竖屏时 3D 警告仍盖住顶部按钮组。
 - 查看器：下载的十分钟时限没有测试；调用编号丢失时的情形（`page.ts:340`）。
@@ -5391,7 +5393,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-523"></a>
 
-### RM9.523 · 3D 与屋顶平面的评审余项（#2374、#2377、#2387） — `todo` · P3 · 0.5–1 日 · opus · 依赖 RM9.502
+### RM9.523 · 3D 与屋顶平面的评审余项（#2374、#2377、#2387） — `done`（#2417） · P3 · 0.5–1 日 · opus · 依赖 RM9.502
 
 - `packages/archlang-3d/src` 约 179 行还用会在大房间上抛错的展开写法；核心已清（RM9.508），把守卫也用到这里。
 - `cutOff` 分轮处理时会放弃本可保留的墙角（`band.ts:574-593`）。
@@ -5400,9 +5402,11 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每条先有改前失败的例子；没有这些情形的模型逐字节不变。
 
+**完成记录（2026-12-25，读数）。** `storeyTrim` 暂不设上限：元素数已封顶。4 核云端机器上，4,900 扇门、每墙 50 扇时 `buildMesh` 1.3 秒，其中 `storeyTrim` 0.9 秒；2,498 扇同在一面墙上 1.1 秒和 0.7 秒，4,996 扇 5.3 秒和 4.6 秒；4,995 道花园墙 1.0 秒和 8 毫秒。`splitTJunctions` 随单个房间的角点数平方增长：5,000 角点 0.78 秒里占 0.68 秒，10,000 角点 2.4 秒里占 2.1 秒。后续由 RM9.570 做。
+
 <a id="rm9-524"></a>
 
-### RM9.524 · `fix` 把循环或组件里的每扇门窗叠到同一处 — `todo` · **P1** · 0.5 日 · opus · 依赖无
+### RM9.524 · `fix` 把循环或组件里的每扇门窗叠到同一处 — `done`（#2405） · **P1** · 0.5 日 · opus · 依赖无
 
 一条语句代表多扇门窗时（在 `for` 里，或在放了多次的组件里），`offWallFix`（`src/fix-producers.ts:218-240`）仍给出一个固定位置，`arch fix` 照改并报告成功，几扇窗就叠在一处。回滚只看错误，不看新增的 `W_OPENING_OVERLAP`。
 
@@ -5412,7 +5416,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-525"></a>
 
-### RM9.525 · `fmt` 和 `repair` 会重复或删掉注释 — `todo` · **P1** · 0.5–1 日 · opus · 依赖无
+### RM9.525 · `fmt` 和 `repair` 会重复或删掉注释 — `done`（#2405） · **P1** · 0.5–1 日 · opus · 依赖无
 
 (1) `if … else` 里的注释每跑一次 `fmt` 就翻倍，还抄进另一支（`src/format.ts:131-133`，两支用了整条语句的跨度）。(2) `title { }`、`axes { }` 里的注释被删掉（`src/format.ts:404,406`）。(3) `strip`、`site`、`theme` 和墙的点列里的注释会移出原来的块：修起来不大就一起修。
 
@@ -5420,7 +5424,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-526"></a>
 
-### RM9.526 · TXT 输出把 L 形房间写成邻居的名字 — `todo` · P2 · 0.5 日 · opus · 依赖无
+### RM9.526 · TXT 输出把 L 形房间写成邻居的名字 — `done`（#2417） · P2 · 0.5 日 · opus · 依赖无
 
 `src/backends/ascii.ts:395` 取外接框里的第一个标签，L 形房间就可能得到缺口里那间的名字；`:382` 跳过 `path`，带弧边的房间没有名字。`examples/courtyard-family.arch`、`examples/aquarium.arch` 都有。按 `elementId` 配对，写在标签自己的位置。
 
@@ -5428,7 +5432,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-527"></a>
 
-### RM9.527 · DXF 文字没有转义 CAD 控制码 — `todo` · P3 · 0.5 日 · opus · 依赖无
+### RM9.527 · DXF 文字没有转义 CAD 控制码 — `done`（#2417） · P3 · 0.5 日 · opus · 依赖无
 
 `src/export/dxf.ts:317,354`：文字里的 `%%d` 会被读成度数符号，尺寸文字里的 `<>` 会被换成量得的数。先在 CI 的 ezdxf 里确认哪种写法读回原文，再改。
 
@@ -5438,7 +5442,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 ### RM9.528 · 五条检查对单间公寓、玻璃门、天窗和阁楼误报 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.519、RM9.521
 
-(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。(4) 斜屋面窗 `roof_window` 不算采光，提示还说图上画不了天窗：中心落在房间上、又不是 `demolish` 的算一扇窗，提示去掉“天窗”。(5) `W_ROOM_NOT_EQUATOR_FACING`（`src/lint/rules/site.ts`）同样漏读玻璃门。
+(1) `uses living bedroom` 的单间，卫生间被说成“只能穿过卧室到达”（`isBedroomId`，`src/lint/rules/reachability.ts`；`src/suggest.ts:674`）。与 `privacy.ts:18-22` 共用一个判断：有公共用途的不算卧室。`docs/from-an-image.md:90-93` 说这条警告是对的，一并改。(2) 通向室外的 `glazed_sliding` 门不算采光（`roomHasWindow`，`per-room.ts:106`），同一块玻璃写成窗就算。(3) 只有楼梯通到的阁楼或地下室被说成进不去（`hasWayIn`）；`describe()` 说能到。楼梯和电梯停靠也算入口。(4) 斜屋面窗 `roof_window` 不算采光，提示还说图上画不了天窗：中心落在房间上、又不是 `demolish` 的算一扇窗，归屋面下最高的那一层；提示保留“天窗”，因为平屋顶上的仍画不了，坡屋面用 `roof_window` 写进参考文档。(5) `W_ROOM_NOT_EQUATOR_FACING`（`src/lint/rules/site.ts`）同样漏读玻璃门。
 
 **验收。** 每条先有改前误报的例子，也各有一个仍须报告的反例；语料报告的变化逐条列出。
 
@@ -5465,6 +5469,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 - 长测试提示的测试从文件收集时就开始记录输出，Windows 很慢时会把真的提示也算进去：那条测试开头先清空（`test/early-tests.test.ts:570-587`）。
 - 有文件与 `main` 冲突时，守卫读的是 `main` 的版本，评论却可能改成“现在通过”（`scripts/new-guards.mjs:212-216`）：有冲突就不改评论。
 - 只差大小写的两个文件，报告只查第一个路径的作者，可能把成员的问题算到 `main` 头上（`scripts/early-tests.mjs:299-304`）：两个路径都查。
+
+另两处（#2410 评审）：`test/ci-push-range.test.ts:334-420` 在 bash 里跑的用例仍用默认 5 秒；`test/dist-fresh.test.ts:23-30` 的 `beforeEach` 跑 `git init`，不受 `describe` 的时限管。
 
 **验收。** 每条先有改前失败的测试。
 
@@ -5494,7 +5500,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-535"></a>
 
-### RM9.535 · PDF 把要拆的墙画成实线，还在每个门口画一个框 — `todo` · **P1** · 0.5 日 · opus · 依赖无
+### RM9.535 · PDF 把要拆的墙画成实线，还在每个门口画一个框 — `done`（#2417） · **P1** · 0.5 日 · opus · 依赖无
 
 1.77.0 的 PDF 与 SVG、PNG 不一致，也没有提示。(1) `status demolish` 的墙和它的图例应是虚线，PDF 画成实线；轴线、用地边界的线型也丢了。原因：`applyPaint`（`src/export/pdf.ts:127`）只读 `paint.dash`，SVG 以 `node.lineType` 为准（`effDash`，`src/backends/svg.ts:106`）。两处共用一个函数。(2) 门和门洞的遮盖形状没有填充也没有描边，PDF 仍照上一支笔描了出来（`pdf.ts:141` 的最后一个 `else`），门口像被墙封住。结束路径而不画。(3) 没写 `paper` 时 1 mm 当作 1 pt，大于 14.4 m 的图超过 PDF 单边 14,400 pt 的上限：超过才缩小，其余图逐字节不变。
 
@@ -5502,7 +5508,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-536"></a>
 
-### RM9.536 · DXF 在门口画封闭的框，打开时只看到图的一角 — `todo` · P2 · 0.5 日 · opus · 依赖 RM9.527
+### RM9.536 · DXF 在门口画封闭的框，打开时只看到图的一角 — `done`（#2417） · P2 · 0.5 日 · opus · 依赖 RM9.527
 
 (1) 同一个看不见的遮盖形状在 `A-DOOR` 上成了四条线，没有门扇的洞口像被封住（`src/export/dxf.ts:1528`、`:1541` 不看 `paint`）。`doors`、`openings` 里没有填充也没有描边的形状不输出；`A-FLOR` 的房间轮廓照旧。`src/elements/opening.ts:46`、`door.ts:343` 的注释说 DXF 靠它找门口，一并改正：两侧的墙头已经标出位置。(2) 当前视图固定在 (0,0)、高 1,000 mm，也不写 `$EXTMIN`、`$EXTMAX`（`:1129-1146`、`:1060`）：按图的范围写。
 
@@ -5520,7 +5526,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-538"></a>
 
-### RM9.538 · 检查规则给出的修复也会改坏循环里的其他元素 — `todo` · **P1** · 0.5–1 日 · opus · 依赖 RM9.524、RM9.528
+### RM9.538 · 检查规则给出的修复也会改坏循环里的其他元素 — `done`（#2417） · **P1** · 0.5–1 日 · opus · 依赖 RM9.524、RM9.528
 
 与 RM9.524 同一个毛病，出在 `lint()` 的修复上，而且 `arch fix` 不加 `--unsafe` 就会用。已重现：`W_FIXTURE_BACK_TO_ROOM`（循环里两面对墙的坐便器在 180 与 0 之间来回翻，直到轮数用完，最后总有一个是错的）、`W_POCKET_RUN`、`W_DIM_INSIDE`。只读过代码的：`W_SWING_OBSTRUCTED`、`W_DIM_OVERLAP`、`W_DIM_TEXT_MISMATCH`、`W_ALIAS_MATCH`、`W_ROOM_PAST_ROOF`，以及 `doorway-move.ts`、`furniture-relations.ts`、`footprint.ts` 里的移动。
 
@@ -5540,7 +5546,7 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 <a id="rm9-540"></a>
 
-### RM9.540 · 给下游读取方的说明：从公开输出推出墙、洞口与坐标 — `todo` · P3 · 0.5 日 · sonnet · 依赖 RM9.414
+### RM9.540 · 给下游读取方的说明：从公开输出推出墙、洞口与坐标 — `done`（#2415） · P3 · 0.5 日 · sonnet · 依赖 RM9.414
 
 只动文档。语言参考“Plan JSON 是出口”一节补上：坐标怎样换成公制、Z 轴向上；用 `describe --facts depends` 的 `hostWallId` 找宿主墙；推导墙的方向规则；交接怎样归类；自动 id 会重排，不要保存。同一节说推导墙可从 `derived_walls` 读到，而那里没有几何，一并改正。依据与核对过的脚本见[核对稿](design/blender-reader-facts.md)。
 
@@ -5553,6 +5559,566 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 `src/analyze/occupancy.ts:321-329` 为每个入口扫两遍房间网格，双扇门现在扫三次，已经慢的图最多慢三倍。只看够得着的那几格（341 mm 内）。同时把 `W_PATH_TOO_NARROW` 的提示在只剩窄扇时也指出是哪扇门（`src/lint/rules/circulation-facts.ts:636`、`:692-694`）。
 
 **验收。** 结果逐字节不变，只有第二条的提示变；大房间多门的方案给出前后时间。
+
+<a id="rm9-542"></a>
+
+### RM9.542 · 文档里九处与 1.77.0 实际不符的说法 — `done`（#2417） · P2 · 0.5 日 · opus · 依赖无
+
+2026-12-25 用发布版跑遍 174 个完整示例、320 个诊断条目和约 130 条命令找到，每条都重现过：
+
+1. `compile -f txt` 会写出 `plan.txt`，不会把文字平面图打到标准输出（`docs-site/guide.md:60`、`docs-site/agents.md:106-107`）：改成 `-f txt -o -` 或 `preview --ascii`；多层图还要 `--level <n>`。`skills/` 与 `plugins/` 里的同一句等 Claude 目录申诉结束后再改，记在这里。
+2. `docs/language-reference.md:1939-1941` 说 `room polygon` 的弧边不支持，其实支持（同文件 1802 行起）：删掉那句。
+3. 从北或西进入的楼梯：`:2787-2789` 教人对调尺寸，结果是 `E_VERT_SIZE`；改成放进组件再 `mirror y`（横跑用 `mirror x`），与 `spec.llm.md:83` 一致。
+4. `docs-site/examples.md:719-720` 说教室示例通过无障碍检查，实际有 `W_WC_SIDE_CLEARANCE`（425，需 450 mm）：把 `examples/classroom-block.arch:101` 的坐便器移 25 mm，锁定值先列出。
+5. `docs/analysis.md:65`、`:345`、`:348`、`:353` 的 studio 数字过时：窗朝 W，浴室 4200 mm / 2.04，卧室到浴室 4600 mm / 1.3。
+6. `docs-site/examples.md:593-594` 图书馆：公共区 10 间 973.06 m²，员工区 2 间 197.5 m²。
+7. 花园住宅的地面：15 块，11 种里的 9 种（`docs/language-reference.md:3709`、`docs-site/examples.md:208-209`）。
+8. `docs/analysis.md:1208` 应为 25 of 27；`docs-site/examples.md:357` 应为 41 件家具。
+9. `docs-site/agents.md:139-140` 与 `llms.txt:123-124` 缺退出码 4（源码已变，重读再改）。`skills/`、`plugins/`、`llms-full.txt` 与 `scripts/gen-llms-full.ts:128` 也漏了它，等 Claude 目录申诉结束后一起改，记在这里。
+
+**验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
+
+<a id="rm9-543"></a>
+
+### RM9.543 · 改造方案：拆掉的墙留下的通道算错 — `todo` · P1 · 1 日 · opus · 依赖无
+
+用 1.77.0 重现（2026-12-25）。都出自 `src/analyze.ts:583-630` 的 `openRunsOf`：
+
+- **新墙补在原位，仍算 4 米宽的通道。** 拆旧隔墙、在同一条线上砌新墙、没有门：卧室其实封死了，`describe()` 却说能到，`validate --strict` 通过。每段要减去同一条线上还立着的墙。
+- **净宽从中线量到中线。** 900 mm 宽的走道两侧墙厚 300，实际只剩 600，报 900，`W_PATH_TOO_NARROW` 不出。量到仍立着的墙面。
+- **拆掉的弧墙仍把两间房隔开**（`:591` 跳过弧）：报 `W_ROOM_DISCONNECTED`。弧墙也给一条连接。
+
+**验收。** 每条先有改前失败的例子；没有 `status demolish` 的方案逐字节不变；语料里变动的行先列出。
+
+<a id="rm9-544"></a>
+
+### RM9.544 · `dims auto` 量到了拆掉的墙 — `todo` · P1 · 0.5 日 · opus · 依赖无
+
+400 mm 的旧外墙换成 200 mm：总尺寸标 8300，应为 8200（同一张图上的 `dim faces` 与 `bbox_outer` 都是 8200），门窗链也跟着错；`dims auto walls` 会在拆掉的隔墙处断开。语言参考写的是“图纸量的是拆除之后的方案”。`src/scene-build.ts:1334` 的 `drawnView(plan)` 传给了 `synthDims`（`:1611`），应传只含现存与新墙的方案；拆掉的墙的墙厚标注单独判断并写明。
+
+**验收。** 总尺寸与 `bbox_outer`、`dim faces` 相等的测试；没有拆除的方案逐字节不变。
+
+<a id="rm9-545"></a>
+
+### RM9.545 · 弧墙旁的两处误报：门的墙垛、靠墙的洁具 — `done`（#2417） · P2 · 1 日 · opus · 依赖无
+
+- 弧墙两端碰到一面墙，中间离它很远，两端之间的门却被拒（`E_OPENING_NIB`，没有图），用墙编号写的门得到假的 `W_OPENING_AT_JUNCTION`。`src/opening-junctions.ts:119-141` 把弧的两端合成一段，应每端各一段。
+- 圆形卫生间里没有一个位置能让洁具算“靠墙”：`isAgainstWall`（`src/analyze.ts:1277`）用了跳过弧的查找（`src/fixture-orientation.ts:218`）。后面两角都在弧墙面的容差内就算靠墙；推导朝向的规则不变。先查 backlog 5.6 与 3.15。
+
+**验收。** 真的站在门洞里的弧端仍报；直墙方案逐字节不变。
+
+<a id="rm9-546"></a>
+
+### RM9.546 · `impact` 对镜像和 `clear` 的改动说“没有变化” — `done`（#2417） · P2 · 0.25 日 · opus · 依赖 RM9.509
+
+家具加上 `mirror` 或改 `clear front`，`impact` 报 `Changed (0): none`，带 `--lock` 时同一份报告却说锁定的家具变了。`src/id-deltas.ts:59` 的 `keyOf` 去掉了所有带下划线的字段，这两项正好存成 `_mirror`、`_clear`。把它们加进家具的指纹，再查一遍别的元素有没有同类字段被漏掉。
+
+**验收。** 每个作者能写的子句改一次，`impact` 都有一行，或在 `coverage.not_read` 里写明。
+
+<a id="rm9-547"></a>
+
+### RM9.547 · 3D 给敞开的庭院和围墙花园盖上了屋顶 — `done`（#2417） · P1 · 1 日 · opus · 依赖 RM9.326
+
+用发布版 `archlang-3d` 0.15.0 重现（2026-12-25），方案没有写 `roof` 时：
+
+- `examples/courtyard-family.arch` 的 `outdoor id=court patio` 上方有一整片屋面（3000 至 3150 mm），`section` 也画成封闭的房间。
+- 房子后面 1800 mm 高的花园围墙，被算进屋面范围：整块草坪在 2800 mm 处被盖住；一道直的花园墙上方悬着 200 mm 宽的屋面。没有任何警告，账本只写 `roof-default-footprint`。
+
+`packages/archlang-3d/src/walls/ownership.ts:129-130` 只留外圈、丢掉洞；`mesh/build.ts:533` 在每圈上铺假定的屋面。
+
+**要做。** 假定的屋面避开 `outdoor`；写明的高度低于层高、又不围着任何房间的墙不算屋面范围；墙圈里没有房间也没有 `outdoor` 的洞照旧盖住，但在账本里写明。阳台、门廊这类有顶的 `outdoor` 按现有规则，先查清哪几种该露天。
+
+**验收。** 写明 `roof` 的方案网格逐字节不变；会变的 GLB 锁定值先列出；剖面与 3D 一致。
+
+<a id="rm9-548"></a>
+
+### RM9.548 · Plan JSON 与 MCP 的参数：不认识的键、两种输入同时给、说不清的拒绝 — `done`（#2417） · P1 · 1 日 · opus · 依赖 RM9.137、RM3.1c
+
+- **不认识的键被无声丢掉。** `plan_json` 里写 `doors`、`windows` 或房间的 `name`，回复 `ok:true`、没有诊断、图上没有门窗。schema 写着 `additionalProperties:false`，`src/plan-json/from-json.ts:186-243` 却不查。**已定（协调者）：** 给警告，不改成错误，免得存着多余键的旧文件打不开；每个键一行，写明被忽略和最像的正确键（`doors` → `openings`）；只在输出里有的键不报。
+- **`source` 与 `plan_json` 同时给时，`source` 被无声丢掉**（`packages/mcp/src/tools.ts:643-653`、`:978`），回复还带着它的 `source_hash`。按说明“二选一”，两个都有就以 `arguments` 拒绝。
+- **`edit` 对相对定位的房间只回一个 `unsupported-shape`。** 命令行有完整的一句话（`src/cli/commands-edit.ts:41`），MCP 也给出，并写进工具说明。
+
+**验收。** 每条先有改前失败的测试；不涉及的输入回复逐字节不变；警告有总数上限。
+
+<a id="rm9-549"></a>
+
+### RM9.549 · `validate` 的房间关系图在两层有同名房间时判错 — `done`（#2417） · P1 · 0.5 日 · opus · 依赖无
+
+房间编号只要求在一层里唯一。两层都有 `hall` 和 `bath`、楼上的卫生间没有门时，`{"hall":["bath"]}` 仍通过；按标签写时又说楼上的房间不存在。`src/plan-json/check-graph.ts:64-70` 跳过了见过的编号，边也只按编号记。改成按楼层加编号；标签在全部房间里找；编号有歧义时说明并给出写法。楼梯也算一条连接，`docs-site/cli.md` 与工具说明却写“室内门的相邻关系”：写清楚。
+
+**验收。** 编号不重复的方案结果逐字节不变。
+
+<a id="rm9-550"></a>
+
+### RM9.550 · Markdown 插件只画最底一层，不说还有别的层 — `done`（#2415） · P2 · 0.5 日 · opus · 依赖无
+
+`arch` 代码块里写两层的方案，只出一张图，没有提示（`packages/markdown/src/render.ts` 的 `renderArchFence` 用 `result.svg`，不看 `pages`；`remark.ts` 同样）。
+
+**要做。** 代码块的信息行可以写 `level=2`，做法与 `<arch-plan>` 的 `level` 一致；没写时照旧画最底层（已有页面不变），并在 README 与插件说明里写明；写了不存在的层，给出已有的错误样式。
+
+**验收。** 单层与没写 `level` 的输出逐字节不变；三个入口都有测试。
+
+<a id="rm9-551"></a>
+
+### RM9.551 · 照提示改会改坏：补墙的那行让方案画不出来，窗台的修复删掉作者的数字 — `todo` · P1 · 0.75 日 · opus · 依赖 RM9.524
+
+用 1.77.0 逐字照提示做过（2026-12-25）：
+
+- `W_BOUNDARY_NO_WALL` 给出一行新的 `wall`，但那条线上已有半道墙：照贴后 `E_OPENING_HOST_AMBIGUOUS`，没有图（`src/lint/rules/enclosure.ts:724`、`:730`）。缺口接着一道墙的末端时，提示改成把那道墙延长到某点；整条线上没有墙时才给新的一行。
+- `E_SILL_ABOVE_HEAD` 的安全修复删掉 `sill`：上下写反时（`sill 2100 head 900`）错误还在，2100 却没了；高窗（`sill 2200`）悄悄变成 900 的普通窗（`src/datum.ts:296-306`）。两个数都写了、对调后成立，就提议对调；默认窗台不低于窗头时不给修复；其余降为 `maybe-incorrect`。
+
+**验收。** 每条把提示贴回去再检查一遍，原来的发现消失，也没有新的。
+
+<a id="rm9-552"></a>
+
+### RM9.552 · 门扇的提示来回打架，或推荐放不下的门 — `todo` · P1 · 1 日 · opus · 依赖 RM9.521
+
+- `W_SWING_OBSTRUCTED` 说换铰链一侧就好，修复照做后出现 `W_LEAF_ACROSS_DOORWAY`，它又让人换回去（`src/lint/rules/doors.ts:204`、`:737`）。
+- 明知换铰链没用，仍把它排在第一条（`:228`）；另一个开向从不试（`:229`）；推荐的推拉入墙门放不下（`:242`），贴的那行还丢了编号。随机方案里，换铰链的提示约十次有九次没解决，入墙门约一半带来新的发现。
+
+**要做。** 两条规则共用一个“换过之后是否干净”的判断，查家具、柱、全部门扇和全部门洞的通行区；只说查过成立的办法；入墙放得下才说 `pocket`，否则 `sliding`；保留编号。都不成立就如实说，不给修复。
+
+**验收。** 随机方案里照第一条提示做，不出现新的门扇发现；写出改前改后的比例。计算量记账，不抬上限。
+
+<a id="rm9-553"></a>
+
+### RM9.553 · 四条照做没用或做不到的提示 — `todo` · P1 · 1 日 · opus · 依赖 RM9.519
+
+- `W_STAIR_RISER_TOO_HIGH`：加长总往一头加，正好占掉落地前的空位，出现 `W_STAIR_NO_LANDING`（`src/lint/rules/stairs.ts` 的 `freeEdge`、`redrawFor`）。试另一头，并提到楼上的 `void`；两头都不行就说明。`W_STAIR_TOO_STEEP` 用同一处。
+- `W_DOORWAY_BLOCKED`、`W_FURN_CLEARANCE`：让人把 300 深的柜子缩 300（`doorway.ts:77`、`:116`，`furniture.ts:358`）。剩下的尺寸不合理，或是有目录尺寸的洁具，就不提缩小。
+- `W_LEAF_TOO_WIDE`：1220 到 1399 宽的门改成双扇，每扇又不到 700（`doors.ts:942`）。取 `max(宽, 2 × 最小门宽)`。
+- `W_PATH_TOO_NARROW`：窄处是家具，提示却说把门加宽（`circulation-facts.ts:324-328`）；路上的门都够宽时去掉这句，先说是哪几件家具。
+
+**验收。** 每条把提示照做一遍，原来的发现消失，也没有新的；做不到就不写。
+
+<a id="rm9-554"></a>
+
+### RM9.554 · `repair` 把组件里的家具移到错的地方，还说成功 — `done`（#2417） · P1 · 0.75 日 · opus · 依赖无
+
+用 1.77.0 重现（2026-12-25）。组件放在 (1000,500)，里面的床离墙 50 mm：`repair` 把平面坐标 (1150,1500) 写进组件的局部位置，床移开约 1.2 m，检查却干净。转 90° 的组件里，浴缸的朝向也写错。`src/repair.ts:2829`（`applyWrite`）和约 2253 行从没用过组件的逆变换；朝向那一半是 backlog SR.29 第 1 条。
+
+**要做。** 位置和朝向都先换回组件坐标再写，做法与 `src/lint/rules/furniture.ts:511` 一致。一条语句画几件（组件放了几次、循环）时，不写只对其中一件成立的位置，按 RM9.524 的办法如实说没有解决。
+
+**验收。** 八种转向与镜像各一条：修复后图上的家具与直接写在平面里的方案修复后位置相同；平面里没有组件的结果逐字节不变。
+
+<a id="rm9-555"></a>
+
+### RM9.555 · `set` 被无声忽略：导入时丢掉，写不认识的键没有提示 — `todo` · P1 · 1 日 · opus · 依赖无
+
+- 文件里写了 `set door(swing: out)`，单独编译门朝外开，被别的方案 `import` 后朝里开，没有诊断（`src/ir/expand.ts:502`、`:545`，`src/import.ts` 的 `bindingsOf` 只带 `let`）。参考写着“画了一翼的文件就是那个组件”，所以这是错：组件用它自己文件顶层的 `set`。
+- 反过来，主方案的 `set` 也影响导入文件里没写的门：改不改属于语言规则，**归所有者**；这张卡只在参考里写明现状。
+- `set furniture(rotate: 90)`、`set dim(offset: 900)`、`set door(head: 2400)` 都没有作用，也不说（`src/parser.ts:2961` 的警告只管裸词）。任何元素不读的键都给同一个警告，写明能用的是哪两个；`spec` 那一行也写明。
+- `against wall … side right` 站到了画面上墙的左边（`src/elements/furniture.ts:782-788`），与 `retaining right`、`swing in` 相反。不改行为，在 `docs/furniture.md`、参考与 `spec` 里写明哪一边是哪一边。
+
+**验收。** 没有 `set` 的导入逐字节不变；语料里变动的行先列出。
+
+<a id="rm9-556"></a>
+
+### RM9.556 · 中文和日文盖住表格里的数字、伸出标题栏，没有警告 — `todo` · P1 · 0.75 日 · opus · 依赖无
+
+门窗表里门宽 900 被房间名盖住看不清，十九个字的房间名压到面积数字，十八个字的项目名伸出标题栏左边，检查一条不报。`src/text-metrics.ts:133` 的 `textWidth` 每个字都按 0.62 em 算，中文实际约 1 em；`src/sheet-tables.ts:790`、`src/chrome-layout.ts:65`、`src/lint/rules/annotations.ts:1189` 都用它。同文件的 `inkWidth` 已经区分。
+
+**要做。** 这三处用区分中日韩字宽的算法；表格按现有办法截断或换行，标题栏放不下时出 `W_TITLE_OVERFLOW`。先查 backlog N.6（只管 NOTES 表），能一起做就一起做。
+
+**验收。** 只有拉丁字母的图逐字节不变；中文、日文、混排、全角标点各一条；渲染成图看过。
+
+<a id="rm9-557"></a>
+
+### RM9.557 · 3D：花园墙悬空、门槛上长草、剖面不再说漏画了地形 — `todo` · P1 · 1 日 · opus · 依赖 RM9.547
+
+用发布版 `archlang-3d` 0.15.0 重现并看过成图（2026-12-25）：
+
+- 室外地面低于室内时，花园墙和挡土墙仍立在室内地面的高度：`ground -600` 时墙脚悬空 400 mm，墙下还留着一条悬空的草；有地形时挡土墙下空 1400 mm。`mesh/site-ground.ts:33`（`plateOf`）、`:187` 把每道墙都当成房子的一部分。
+- 草坪画满整块地时，草露在每扇外门的门槛上；地面更低时，房子四周还有一圈与楼板同面的绿线（`mesh/build.ts:3464` 的 `down.under`）。
+- `ground` 和 `terrain` 都写了，剖面和立面不再说“没有画地形”（`scene3d/ground.ts:81-91`、`section/draw.ts:746`）。
+
+**已定（受托，2026-12-25）。** 不围着任何房间的墙不算房子的底板，墙脚落到所在的地面；写明的高度从那里量，与花园里的柱子一致。草坪、种植、土、碎石、沙和水面压在封闭楼板上的部分不画；露台与平台照旧。漏画地形的说明只看有没有 `terrain`。
+
+**验收。** 没有室外地面差、草坪不压房子的方案，GLB 逐字节不变；会变的锁定值先列出；`3d.md` 写明墙也随地面。
+
+<a id="rm9-558"></a>
+
+### RM9.558 · 3D：楼上露台下面的房间没有楼板 — `todo` · P1 · 0.75 日 · opus · 依赖 RM9.547
+
+楼下客厅上方是楼上的露台（`outdoor deck`）时，200 mm 的楼板到房间边就停了，露台下只有 50 mm 的面层，剖面里客厅像是露天的；去掉露台反而会提示“没有写屋面”（`mesh/slab.ts:210`、`section/draw.ts:390`）。加一圈矮墙，楼板就正常。
+
+**已定（受托，2026-12-25）。** 楼上的 `outdoor` 面，下面一层是房间的那部分，铺该层的楼板，并在账本里写一行；下面没有房间的部分照旧。
+
+另：主屋山墙旁有单坡侧翼时，山墙端头与挡板外面同平面，板上透出一块墙（`cheekBoards`）；墙收在板后面。
+
+**验收。** 楼上没有 `outdoor` 的方案逐字节不变；剖面、3D 和账本一致；会变的锁定值先列出。
+
+<a id="rm9-559"></a>
+
+### RM9.559 · 3D 楼梯：扇形踏步的扶手断成几截，折返梯的高处没有栏杆 — `done`（#2417） · P2 · 0.75 日 · opus · 依赖 RM8.6c
+
+- 扇形踏步外侧的扶手每级一段，中间空 125 mm，像是断的（`mesh/stair.ts:844-858`、约 `:905`）。分级是有意的（RM1.2g）；在每次变高处加一根立柱，从低的一段接到高的一段。
+- 折返梯上面一跑的内侧没有栏杆，近顶处落差约 2.4 m；`3d.md` 却写每个没有墙的侧边都有栏杆（`mesh/stair.ts:698-703`，`test/stair.test.ts:550` 锁着）。先查那条断言出自哪张卡、哪条裁定：没有裁定要求不画，就在邻跑低出三级以上的那段加栏杆；有裁定就只把 `3d.md` 的话改准。
+
+**验收。** 没有扇形踏步和折返的楼梯逐字节不变；两跑之间不留穿插的构件；左右镜像各一条。
+
+<a id="rm9-560"></a>
+
+### RM9.560 · 编辑器里的“重命名”会改坏文件 — `done`（#2417） · **P1** · 1 日 · opus · 依赖无
+
+用 1.77.0 重现（2026-12-25），其中三种没有任何报错：
+
+- 字符串里调用的函数不改名，文件里后面同名的房间或家具反而被改（`src/lsp.ts:223` 的 `findNameSpan`，`:119`；字符串是一个整词，查找越过它往后找）。`examples/parametric.arch` 里给 `aream2` 改名就会坏。
+- 不同块里的同名变量当成一个：`if` 与 `else`、两层的分区、内层遮住外层（`:160`、`:202-203`：算出最内层却返回第一个）。
+- 函数自己的参数当成外面的同名变量（`:139` 不记参数）。
+- 内层名字出现之前读到的是外层，却算到内层：`let n = n + i`、`for i in 0..i`（`:153`、`:190`）。
+- 新名字不检查：`if`、`my width` 也给出改动（`:776`）。
+
+跳转、悬停用同一套绑定，一起错。另：光标在 `room id=bath` 上改名会改到 `let bath`；悬停在名为 `constructor` 的 id 上显示 JavaScript 内部内容。改成已在用的名字有测试允许，不动。
+
+**要做。** 绑定按编译器的规则算（最内层、先后次序、参数、各块各自的作用域）；字符串里 `{…}` 中的调用按它自己的位置找。不能是名字的新名字拒绝并说原因。
+
+**验收。** 全部示例里每个可改的名字改一遍：编译结果除名字外逐字节相同。上面每条一条测试，先红。12 万字节的文件单次不比现在慢。
+
+<a id="rm9-561"></a>
+
+### RM9.561 · 编辑器小错：补全写重名字、注释里也弹补全、关掉文件后问题还在 — `done`（#2417） · P2 · 0.5 日 · opus · 依赖 RM9.560
+
+- `on s1.l` 接受唯一的建议得到 `on s1.s1.landing`：建议是整个 `s1.landing`，编辑器只替换点后面的词（`src/lsp.ts` 的 `referenceItems`、`playground/src/arch-completion.ts`、VS Code 没有替换范围）。
+- 注释和普通标签里也给 49 条建议，空格还会触发；`{…}` 里才该给（`:721`）。
+- VS Code 的服务端没有 `onDidClose`：关掉文件后问题列表不清（`editors/vscode/src/server.ts`）。
+- 参数提示把数组里的逗号也算上（`:920`）。
+
+**验收。** 每条一条测试；VS Code 与 Playground 都测；体积预算不抬。
+
+<a id="rm9-562"></a>
+
+### RM9.562 · 有 `grid` 时 `strip` 的房间之间留缝或重叠 — `done`（#2417） · **P1** · 1 日 · fable · 依赖无
+
+用 1.77.0 重现（2026-12-25）：`grid 100`、`strip right … gap 0`、三间 `size 1840`，得到 `E_ROOMS_NOT_TILING`，不出图，也不提网格；1860 时重叠；`strip left` 的第一间越过自己的原点 100 mm。随机 300 条里 132 条有缝或重叠。同样的房间用 `right-of` 写就对。参考写着“首尾相接”。
+
+`src/ir/expand.ts:859` 的 `stripRooms` 先把没取整的尺寸加起来，每间房之后才各自取整。
+
+**要做。** 每间房从前一间取整后的边开始，与 `right-of` 用同一套算法，不另写一套。四个方向、`gap`、嵌套在组件里、转向与镜像都一致。
+
+**验收。** 随机方案里 `strip` 与逐间写 `right-of` 的结果相同；尺寸都落在网格上的方案逐字节不变；会变的语料行先列出。
+
+<a id="rm9-563"></a>
+
+### RM9.563 · `fmt` 去掉必要的括号，Plan JSON 导出读不回来的位置 — `done`（#2417） · **P1** · 0.75 日 · opus · 依赖 RM9.525
+
+- `door … at (17000 % bay)`：`fmt --write` 写成 `at 17000 % bay`，方案从此 `E_PARSE`，命令却返回 0。`(k%2) * 1500 from start`、`1500 + (k%2)`、`((k%2)*30)%` 同样（`src/statement-print.ts:111` 的 `attachPosStr`）。
+- Plan JSON 把 `at (p - 4000) from start` 原样写成 `"p - 4000 from start"`，文档里没有 `p`：读回来 `E_UNKNOWN_REF`，也不说丢了什么；组件参数同样（`src/opening-relation.ts:145` 起的 `posText`、`relationOf`）。导出算好的值；`describe` 的 `relation` 照旧写原文。
+
+**验收。** 位置表达式随机生成：`fmt` 前后编译结果逐字节相同；Plan JSON 往返后图相同。加进 `fmt` 的语料律。
+
+<a id="rm9-564"></a>
+
+### RM9.564 · 摆放报错说错原因，照做放错地方 — `todo` · P2 · 1 日 · opus · 依赖 RM9.551
+
+- 两个 `place` 的单元之间开门：`E_OPENING_HOST_AMBIGUOUS` 说墙断成几段、叫人删掉没写过的墙。点名两个实例，给出能用的写法 `on p.exterior at …` 或 `at (x,y)`（`src/opening-relation.ts:1660`、`:1669`）。
+- `E_FURN_AGAINST` 让人写 `side left|right`，照做马桶进了卧室或到了屋外。默认中点不在这间房旁边时，直说并建议 `offset`（`src/elements/furniture.ts:814`）。
+- `E_ATTACH_POS_RANGE` 的安全修复把门移到墙的端点，门穿过外墙（`src/attach.ts` 的 `attachClampFix`，约 50 行，有金样锁着）。移到门放得下的最近位置；放不下就不给修复。会动的金样先列出。
+- `w[1.9]` 当成 `w[1]`、`w[-0.9]` 当成 `w[0]`，没有提示（`src/expr.ts:1096`）。改行为会让能编译的方案报错，**归所有者**；这张卡只在参考里写明现状。
+
+**验收。** 每条把提示照做一遍，原来的错误消失，也没有新的。
+
+<a id="rm9-565"></a>
+
+### RM9.565 · 合并列车、冒烟与报警的评审余项（#2407、TR26、RM9.278） — `todo` · P3 · 0.5–1 日 · opus · 依赖 RM9.517
+
+都不比现在的 `main` 差：
+
+1. 漂移检查会运行重新生成的 `src/*.ts`（`src/manifest.ts:17`、`:20` 引入的两份），所以“漂移会判断内容”对它们不成立：在审查重点和 PR 正文里也点名，并改 `train.yml:54-56`。
+2. 收窄的允许清单只在第二个任务里查：构建任务里也查一遍，试运行才看得出。
+3. 本地门的钩子：`npx -w … tsx`、`cmd /c npx tsx`、`pnpm tsx` 等漏过；路径里带 `node` 的 `--prefix` 被误拒（`local-gate.mjs:116`）；`npm run check -- --prefix ../other` 仍漏过。修，或写成已知限制。
+4. 损坏的 bundle 以 1 退出而不是 2；`test/local-gate-hook.test.ts:35`、`:332` 仍用 5 秒时限。
+5. 旧的代码运行重跑变绿，会关掉更新一次红的 issue（`main-red.yml`）；排队慢的旧运行晚于新的红结束时也会。两次报警同时跑时，新写的“仍然红”会被另一次关掉；读接口偶尔 502 时不开 issue。
+6. MCP 冒烟只认得核心版本：部署后 Worker 自己的改动分辨不出，要一个整个 Worker 的构建编号。
+
+<a id="rm9-566"></a>
+
+### RM9.566 · 第二波里顺带发现的小事 — `todo` · P3 · 0.5 日 · opus · 依赖无
+
+- `archlang md` 和文档站的 `<ArchLive>` 对多层方案只画最底层，不读 `level=`（RM9.550 只改了两个插件）。
+- `open between` 的洞也给待拆的墙让位：300 厚的待拆墙让洞从 2900 变 2750，拆完留一小段墙垛。
+- PDF 缺 `pdfkit` 时 `fix` 却叫人装 `@resvg/resvg-js`（`src/error-catalog-fixes.ts:115`）。
+- 两处代码注释仍说墙在 `derived_walls` 里（`src/plan-json/types.ts:466`、`tools/plan-to-geojson/plan_to_geojson.mjs:148`）。
+- `W_DIM_OVERLAP` 的修复只避开一条别的尺寸线（`dims.ts:541`）。
+- `W_FIXTURE_FLOATING` 在离墙 100 mm 时不报；`keep` 点不到组件里的家具。先查是不是有意的。
+- 封闭地面的计算超过上限时退回旧读法却不说（RM1.3e）：`access` 里写原因，`lint` 给一条覆盖说明。
+
+<a id="rm9-567"></a>
+
+### RM9.567 · 楼梯上来到哪间房算错，整层就被说成走不到 — `todo` · **P1** · 1–1.5 日 · fable · 依赖 RM9.532、RM9.533
+
+用 1.77.0 重现（2026-12-25）：
+
+- 二楼卧室盖在楼梯低的那一头，楼梯口在过道：算成从卧室上来，过道被误报“只能穿过卧室到达”，两间房的走动都量不出来。隔墙移 200 mm 就全对。楼梯下的封闭储物间会让整个二楼变成走不到。`src/vertical.ts:337` 的 `roomOfVertical` 取占地的中心；折返梯已经按下梯的那条边读（`steps_off`）。文档 `docs/analysis.md:717` 写着中心，约 811、872 行又写从下梯的边走。
+- 同一位置上下两跑用两个 id（参考允许）时，中间那层的走动检查全部关掉，也不说；同样的方案用一个 id 就会报 500 mm 的窄处（`src/analyze/nav-grid.ts:528` 的 `withArrivalEdges` 只给到达的那部梯让出 300 mm）。
+- `W_NO_ENTRANCE` 点错楼层：断开的是第二层，提示却叫人给第一层开门（`src/lint/rules/entrance.ts:97` 的 `stopElsewhere`）。
+
+预览与改造的卡 H9 记着第一条的原因，但只说了反方向的一种后果。
+
+**要做。** 起步和下梯各取那条边外面的房间，直跑、转角、折返、旋梯、放置过的组件一致；`describe`、走动、隐私深度与提示读同一处。先列出语料里会变的事实。
+
+**验收。** 随机两层方案在八种转向镜像下一致；起步与下梯在同一间房的方案逐字节不变。
+
+<a id="rm9-568"></a>
+
+### RM9.568 · 楼梯事实的五处小错 — `todo` · P2 · 1 日 · opus · 依赖 RM9.533
+
+- 上下两层对“哪头是上”说法相反（组件一层镜像、一层没有），没有警告（`src/lint/rules/vertical.ts` 的 `shaftFootprintMismatch` 只比轴向与重叠）。
+- 顶层写 `dir up`：画出通向空处的 `UP`，还按不存在的一跑报太陡、叫人加长好楼梯（`stairTooSteep`）。直说上面没有楼层，问是不是 `dir down`。
+- 绕方井一直左转的楼梯写成 `turn: "right"`（`src/vertical.ts:275` 只比首尾两跑）。
+- 跳过一层的楼梯，踏步高只有真实的一半（`src/lint/stair-step-facts.ts`）：用整段爬升，或写省略原因。
+- 井道里的电梯四周 0.88 m² 空隙被报 `W_FLOOR_UNASSIGNED`，叫人画已经画了的电梯。
+
+**验收。** 每条照提示改一遍，原来的发现消失，也没有新的。语料里新增或变动的报告先列出。
+
+<a id="rm9-569"></a>
+
+### RM9.569 · 采光的两处读法不一致 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.528
+
+RM9.528 之后，检查把通往室外的玻璃推拉门和房间上方的屋顶窗算作采光，别处还没有：
+
+- `E_INTENT_NO_WINDOW` 与 taste 的采光评分仍只看普通窗。
+- `status demolish` 的窗和玻璃门仍算采光。
+
+**要做。** 这几处都读 `src/analyze/daylight.ts` 同一个答案。taste 若有锁定的分数，先列旧新值，不自己改。
+
+**验收。** 同一方案在 lint、intent、taste、describe 里对“有没有窗”说法一致；只有普通窗的方案逐字节不变。
+
+<a id="rm9-570"></a>
+
+### RM9.570 · 3D 在大图上的两处平方级工作 — `todo` · P2 · 1–1.5 日 · fable · 依赖 RM9.523
+
+实测（RM9.523，2026-12-25）：`splitTJunctions` 在一个 10,000 角点的房间上占 2.4 秒里的 2.1 秒，没有计数上限，130,000 角点 100 秒没跑完；`adaptPlan` 在 2,400 个独立附属房上要 13 秒；4,996 扇门在同一面墙上时 `storeyTrim` 占 4.6 秒。
+
+**要做。** 先量出各自慢在哪一步，再用已有的索引或排序降到近线性；剩下的先计数再做，超出就记账、不静默丢。不抬上限，不按时间计。
+
+**验收。** 672 份语料的场景、网格、剖面、立面逐字节不变；三种大图各给改前改后的时间；随机小图上新旧结果一致。
+
+<a id="rm9-571"></a>
+
+### RM9.571 · 待拆的墙还影响图纸大小和开口 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.544
+
+- 选图纸比例的外轮廓（`src/ir.ts` 的 `outerExtent`）把待拆的墙也算进去。它们仍要画出来，所以**先查清**：虚线墙必须留在图面内，不许因此画出界；只有不影响画全时才改，否则写明原因、关掉这一条。
+- `open between` 的洞给待拆的墙让位：300 厚的待拆墙让洞从 2900 变 2750，拆完留一小段墙垛。改成按留下的墙算。
+
+**验收。** 没有待拆墙的方案逐字节不变；图纸判定以外的 `describe()`、`lint()` 不变。
+
+<a id="rm9-572"></a>
+
+### RM9.572 · 楼梯净高、入口和灶台提示的余项 — `todo` · P2 · 1 日 · opus · 依赖 RM9.532、RM9.533
+
+- 四坡屋面或 `roof polygon` 下的楼梯没有净高读数，覆盖报告也不说；只有阁楼一层、楼梯写 `dir down` 时同样。能读就读，读不了要写原因。
+- 楼层自己有落地的门时，走动仍会从屋顶露台的门开始算。
+- `W_HOB_FRIDGE_GAP` 会盖住 `W_HOB_NO_LANDING`，挪走冰箱后才出现第二条。两条都报。
+- 两个组件里同名的家具在 `repair` 的改动记录里并成一条，起点和终点来自不同的家具（源文件是对的）。
+
+**验收。** 每条有例子和反例；语料里新增的报告先列出。
+
+<a id="rm9-573"></a>
+
+### RM9.573 · 会话检查工具漏选和多等 — `todo` · P2 · 1 日 · opus · 依赖无
+
+2026-12-25 的会话反复遇到：
+
+- `check:quick` 在第一组失败后停下，锁定值一动，后面真正相关的测试就没有跑，要再跑一遍才看到。改成各组跑完再一起报，退出码照旧是红。
+- 改 `src/repair.ts` 时不选 `test/repair*.test.ts`，`--max 150` 也不选。查选取规则，列出还有哪些源文件选不到同名测试。
+- `digest:preview` 要 7 到 12 分钟，只改注释或文档字样时也一样。能证明结果不会动时跳过并说明；证明不了就照跑。
+
+- 改动会让手写的旧期望变红，会话里却看不到，到审查或 CI 才发现：#2405、#2399 和 RM7.1（`accessible-svg` 的快照、`acc-metadata`、`playground/test/embed-caption`）。`digest:preview` 不含手写期望、快照和 `playground/`。让 `check:quick` 按改动的源文件选到这些测试；选不到的在末尾列出名字。
+- 新测试「修复前会红」没法在会话里证明（#2403、#2405）。加 `check:quick -- --only <测试文件>`：只跑点名的文件，同样串行、同样受锁；它不算通过门禁，输出里要写明。
+- 会起进程或调用 git 的新测试没写时限，在 Linux 上不到一秒，在 Windows 上超过默认 5 秒而让 `main` 变红（#2410）。加一条守卫：这类测试必须写明时限，列出现有的例外。
+- `.gitignore` 的 `node_modules/` 不匹配符号链接，`git add -A` 会把链接提交进去（#2408）。
+
+**已定。** 只许多选、多报，不许少跑或放宽。
+
+<a id="rm9-574"></a>
+
+### RM9.574 · 屋面写了一部分时，平板不该穿过坡屋面，也不该盖住花园 — `todo` · P2 · 1–1.5 日 · fable · 依赖 RM9.547、RM9.280
+
+三处都在“该不该给整层补平屋面”的同一个判断里（`packages/archlang-3d/src/mesh/build.ts`、`open-air.ts`、`roof-beside.ts`）：
+
+- 坡屋面盖住四成房子时，整层的平板仍从它中间穿过（RM9.280 第 5 条，未做）。
+- 写了坡屋面、又有大花园时，花园上会出现平板：占比把花园也算进去了。
+- 室内一圈封闭的墙，在没有露天区域时会得到第二块重合的平板。
+- 围墙花园里仍有楼板。先查清它是不是有意的地面，再决定。
+
+**要做。** 先写清一条规则：平板只补“有房间、又没有写屋面”的部分。照它改，账本写明补了哪里、哪里没补。
+
+**验收。** 每条的例子改前错、改后对；写满屋面和一点没写屋面的方案逐字节不变；变动的锁定值先列出。
+
+<a id="rm9-575"></a>
+
+### RM9.575 · `impact` 与 `diff` 在上层和按编号处仍会认错门 — `todo` · P2 · 1 日 · opus · 依赖 RM9.509
+
+- 最低层以外的检查结果仍按名字对应，家具和门窗都是。
+- `diffPlans`（`arch diff`）仍按编号对应没写编号的门窗：前面插一扇门，后面的都算移动。
+- Streamdown 示例把行名当成上一版的编号（`packages/web-component/examples/streamdown/src/agreement.ts:634` 的 `was: name`）。
+
+**要做。** 用 RM9.509 的按位置对应。`arch diff` 的输出形状不变；标 `by_number` 的写法与 `impact` 一致。
+
+**验收。** 前面插门、删门、换次序三种改动，两层的方案里 `impact` 与 `diff` 说法一致；写了编号的方案输出逐字节不变。
+
+<a id="rm9-576"></a>
+
+### RM9.576 · 跨层楼梯在平面、检查与 3D 里要按同一段爬升读 — `todo` · P1 · 1 日 · opus · 依赖 RM9.568
+
+RM9.568 让 lint 与 `describe()` 把跳过一层的楼梯读成一整段爬升，另外两处还按一层算：`src/elements/door-landing.ts` 判断平台上的门用一层层高（2800 加 2800、中间平台，门槛画在 1400，lint 说平台在 2800）；`packages/archlang-3d` 的 `mesh/build.ts` 把它建成两段各一层。
+
+**验收。** 三处从同一份事实读爬升，平台标高逐一相等；跳一层、跳两层、负楼层、转向与镜像、中间层画了与没画各有例子。没有跳层楼梯的语料图面、`describe()`、`lint()` 与网格逐字节不变，会动的先列出。
+
+<a id="rm9-577"></a>
+
+### RM9.577 · 3D：三跑并排时中间一跑的外侧没有栏杆 — `todo` · P2 · 0.5 日 · opus · 依赖 RM9.559、RM8.6c
+
+RM9.559 给折返楼梯上跑的内侧补了栏杆。三跑并排时，中间一跑挨着的另一跑可能高过它，也可能低过它，现在有一侧漏掉。逐个踏步按旁边那一跑的高差判断，两侧各自成立。
+
+**验收。** 三跑、四跑并排，左右起步、转向与镜像、中间有墙与墙上开洞；落差不到三级的不加；端柱不插进墙和别的梯段；已有折返楼梯的网格不变。
+
+<a id="rm9-578"></a>
+
+### RM9.578 · 3D：两层高的天井上方是空洞，屋面仍盖住它 — `todo` · P2 · 0.75 日 · opus · 依赖 RM9.547
+
+一层是露天天井，二层在同一处画了 `void`，没写屋面时默认平屋面仍把它盖住。RM9.547 只看同一层的院子。空洞下面最终落在露天面上的，屋面应在那里敞开；落在室内两层高空间上的仍要盖住。
+
+**验收。** 两层、三层、空洞只盖住天井一部分、旁边另有室内挑空、中间层有露台各一例；屋面、剖面与账本一致；写了屋面的方案不变。
+
+<a id="rm9-579"></a>
+
+### RM9.579 · 语料的锁定摘要只写一份，各条规律引用它 — `todo` · P1 · 1–1.5 日 · opus · 依赖无
+
+2026-12-25 在 `main` 上数过：`test/` 里写了 6,621 个 64 位摘要，不同的只有 3,157 个，3,464 个是重复抄写，最多的一个写了 59 处。许多 `*-byte-identity` 测试用同一个摘要函数（如 `allStoreysDigestWithDiagnostics`）对同一批图，各抄一份。于是一处已同意的改动要在 14 到 16 个文件里改同一个值（#2399、RM1.3e），两条分支只要各动一张图就互相冲突，重取锁定值也成了合并最慢的一步。
+
+**做法。** 先写半页说明：哪些测试用的摘要函数、载荷和图完全相同。只有完全相同的才合成一份共用表（按摘要函数加图名），各测试引用自己的那些行；载荷不同的不动。`digest:preview` 和重取工具跟着读共用表。
+
+**验收。** 改前改后各列一次「测试、图、摘要函数、期望值」的全集，两份逐行相同，一行不少。故意弄坏一张图的输出，原来会红的每条规律仍然红，并报出图名。同一处改动现在只改一行。每行旁边的历史原因保留在共用表里。两条各动一张不同图的分支能合并而不冲突，实测一次。
+
+**边界。** 不改任何摘要的值，不删、不合并任何一条规律，不把几张图并成一个总摘要。做不到「一行不少」就停下，写明是哪一类。
+
+<a id="rm9-580"></a>
+
+### RM9.580 · 一张「难缠输入」表，让每个公开函数、事实和选项都跑一遍 — `todo` · P1 · 1.5–2 日 · fable · 依赖无
+
+已有随机测试（`test/fuzz.test.ts`）和旋转镜像测试（`test/equivariance-*.test.ts`），但按需开启的 `describe --facts` 不在里面，新选项和 MCP 参数也不在。2026-12-25 的审查里，同一类毛病反复靠人读出来：出口事实按审查估算会印出约 370 MB，`acc_id_prefix` 约 520 MB，`label ""` 读成空名字，组件里 `id=north` 的墙被当成房间的边，四面围住的院子被当成室外。
+
+**做法。** 在 `test/tables/` 放一张难缠输入表，每行一张小图和它为什么难缠：空标签、中文名、同名、同一组件放两次并一次镜像、`for` 里的元素、第二层、只有一层出现的楼梯、围住的院子、边上多一个顶点的多边形、与边名同名的 id、墙端没接上；再加几张按数量生成的：长链、一圈、许多重叠、超长的参数。
+
+再写一条通用规律，对象从源头取，不手抄：`src/index.ts` 的公开函数、`describe` 的每个 fact、CLI 清单里的旗标、MCP 工具的参数。新增一个就自动进来；不适用的必须写进例外表并说明原因。每个都断言：不抛异常；同样的输入两次结果相同；结果里的每个 id 都在解析后的方案里；印出的字节数随图的大小有上限；整图平移后只差平移。
+
+**验收。** 在 `main` 上先跑，把发现的真毛病逐条列出：小的在本卡修，大的写进「卡外发现」，暂时登记为已知，修好一条就必须删一条。把上面提到的毛病各种回去一次，证明会红（分支还没合并的，用等价的小改动代替）。写明整套多跑多少秒；超过 60 秒就分到几个文件并行。
+
+**边界。** 不改预算和上限，不为通过而放宽断言，不改输出格式。
+
+<a id="rm9-581"></a>
+
+### RM9.581 · 检查与报告的小错：`taste` 的配置名、`demolished-runs`、两扇门的修法相撞 — `todo` · P2 · 0.75 日 · opus · 依赖 RM9.543、RM9.552
+
+- `taste(src, { profile: "constructor" })` 能绕过配置名检查（`src/taste/index.ts`，查的是对象的继承属性）。改成按名单查，与 `lint()` 一致。
+- 两扇门各自的开门修法单独都成立，一起照做会相撞（RM9.552 评审第 4 条）。一次只给能同时成立的一组，或写明只能改一扇。
+- `src/analyze/demolished-runs.ts` 的 `joined()` 与别处的接头判断各写了一份：合成一份，或说明为什么不同。
+- `pasteLandingCounters` 没有计费，2,400 个灶台要约 12 秒（评审推算，先实测）。
+- 循环画的一排窗被 `grid` 挪动时没有 `W_GRID_SNAPPED`；被拒绝的屋面让窗户报「没有屋面」。
+
+**验收。** 每条先复现，复现不了写明并划掉；各有例子与反例；默认语料的提示不变，变了先列出。
+
+<a id="rm9-582"></a>
+
+### RM9.582 · 命令行小错：静默丢弃的警告、文件名与退出码 — `todo` · P2 · 0.5 日 · sonnet · 依赖 RM5.2
+
+- `compile -o -` 不打印普通警告。
+- `validate --graph` 静默丢掉不是字符串的邻居：改成报错或警告。
+- `new -o newdir/` 写出一个名叫 `newdir` 的文件：结尾是斜线时当目录。
+- 自带模板跑 `validate --strict` 会因 `W_SCALE_WITHOUT_PAPER` 失败：改模板。
+- `export` 的说明把三座楼梯写成「3 stairs: st」。
+- CLI 与 MCP 的 `lock` 顶层 `ok` 含义不同：定为两边都能解析且 `lock.ok`（CRF12 选项 A，要随 MCP 版本发）。
+
+**验收。** 每条有命令行测试；`--json` 的键不减；退出码的改动写进 CHANGELOG。
+
+<a id="rm9-583"></a>
+
+### RM9.583 · 编辑器补全的两处小错 — `todo` · P3 · 0.25 日 · sonnet · 依赖 RM9.561
+
+- 补全会给出写在后面的 `let`（声明之前不能用）。
+- 演练场里减号后的补全把前后两个词当成一个。
+
+**验收。** VS Code 与演练场各有测试；`compilerPath` 上限不抬。
+
+<a id="rm9-584"></a>
+
+### RM9.584 · 3D 与剖面的余项（RM9.557、RM9.558、RM9.568、RM9.305、RM9.280 评审） — `todo` · P3 · 1.5 日 · opus · 依赖 RM9.557、RM9.558
+
+- 穿过一层的楼梯只建到下一层，那一层的平台门标高不对（RM9.568）。
+- 老虎窗侧墙的墙端、翼屋檐口 25 mm 以内的补片、漫游走不上露台（RM9.558）。
+- RM9.305 第 3–5 条，RM9.280 第 5 条。
+- 大花园的坡屋面方案可能被配上平屋面；横向图的 3D 台面太短。
+- 房间边与两片屋面夹角小于 0.3° 时，两种判断不一致。
+
+**验收。** 逐条先复现并放新旧图片；写了屋面的方案逐字节不变，变的列出原因。
+
+<a id="rm9-585"></a>
+
+### RM9.585 · 导出与坐标轴的余项 — `todo` · P3 · 0.75 日 · opus · 依赖 RM4.2
+
+- 净尺寸标注 `dims auto <mode> clear`（U.9）：先出一页设计稿，写清量到哪一面、与面积口径的关系，再决定做不做。
+- 中文房名在 TXT 平面里把墙推开一格。
+- `barn` 门的 `measures()` 漏了推开的门扇，超出模型范围时不报。
+- `route` 没有 GBNF 规则；删掉 `roof` 从句的歧义要改语法，与净尺寸一起评估。
+- 两层共用一个标签时只取最低一层（RM9.549 评审）。
+
+**验收。** 净尺寸只交设计稿，不改语法；其余各有测试。
+
+<a id="rm9-586"></a>
+
+### RM9.586 · 英制书写的换算步骤 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.8b
+
+所有者 2026-12-25 取消了 RM-D196 的十五天停止线。做 RM9.8 剩下的一步：把一张公制源文件整体换成英制写法（或反过来），图面、`describe()` 与 `lint()` 逐字节不变，换不准的数保留原单位并列出。
+
+**验收。** 语料全部往返一次；体积、规格字数与模型范围三条停止线仍有效。
+
+<a id="rm9-587"></a>
+
+### RM9.587 · 流程：MCP 垫片冒烟、列车预演、锁定值与 `ci.yml` 的对照表 — `todo` · P3 · 0.5–1 日 · sonnet · 依赖 RM9.573、RM9.579
+
+来自会话的 Friction 行：stdio 垫片没有冒烟测试；列车失败前没有办法先在本地预演；改 `ci.yml` 时不知道哪条测试钉着哪一段。先查 RM9.573 与 RM9.579 做完后还缺哪条，只做缺的。列车日志把只读守卫的名字也写出来，不只写数量。
+
+**验收。** 每条用一次真实失败验收；不新增必跑的检查，不放宽现有的。
+
+<a id="rm9-588"></a>
+
+### RM9.588 · 净高线在房名处断开时，标签不站在断口上 — `todo` · P2 · 0.5 日 · opus · 依赖无
+
+来自 #1370（SunboX，2026-12-25，附例子和建议的改法）。`--overlay headroom` 的线在房名处断开，标签却按整条线找位置，会正好站在断口上，看着像房名的一部分。标签旁边至少有半个标签长的画出来的线才算可用的位置，否则换位置；都不行照旧用引线或报 `W_HEADROOM_NOT_DRAWN`。
+
+**验收。** #1370 的例子成为测试；线没有断口的方案逐字节不变；`examples/` 里标签移动的列出并看图；新的扫描计费；提交写明建议来自 SunboX。
+
+<a id="rm9-589"></a>
+
+### RM9.589 · 导出 DXF 时墙体只连接一次 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.39
+
+`toDxf` 按图层归档时把墙体连接再做一遍（`src/export/dxf.ts` 的 `wallRefiling`），绘图额度只管 `compile()` 与 `lint()`，第二遍不计。RM9.39 在本地 workerd 量到：206 字节的源文件，`/svg/` 719 ms，`/dxf/` 1,777 ms；最贵的约 2.1 秒（`docs/plans/hosted-export.md` §3.1），托管上限是 5 秒，平台上的 CPU 还没量。
+
+先试：让 `compile()` 把已经连接好的结果留给导出用，不再做第二遍。做不到再把第二遍计入同一份额度，并写明哪些现在能导出的方案会被拒绝；那一步要所有者决定，这里只写方案。
+
+**验收。** 语料每层的 DXF 逐字节不变；§3.1 的五个极端方案在同一台机器上重量，`/dxf/` 接近 `/svg/`；内嵌页体积不超上限；不抬任何上限。
+
+<a id="rm9-590"></a>
+
+### RM9.590 · 恶意输入表找出的四处产品毛病 — `todo` · P3 · 1–2 日 · opus · 依赖 RM9.580
+
+RM9.580 的测试把它们记成已知；修好一处，就删掉 `test/tables/hostile-known.ts` 里那一行。每处先复现。
+
+1. 墙面坐标的位数一变（99900 对 100100），墙体轮廓就换起点和走向：`chainLoops`（`src/geometry/joinery.ts`）按文字给顶点排序。形状不变，字节变。改了会动全部 SVG 锁定值，所以先写方案和要动的行，再定做不做。
+2. `accessibility-advisory` 的路线警告在正文、提示和修法里各引一遍房间全名：6 万字符的名字带来 77 kB 输出。MCP 会截短（`echoName`），`lint()` 不会。
+3. 开向围墙院子的门被 `describe().access` 算成入口，`lint()` 却说那块院子不属于任何房间。`exterior` 指什么是设计问题：先看 RM1.2b 怎样认围住的院子，再写建议。
+4. 空标签 `""` 有的地方当成没有标签，有的用 `??` 原样读：`labelOf`（`src/lint/context.ts`）、`sheet-tables.ts`、`diff.ts`、`suggest.ts`。统一成一种读法。
+
+<a id="rm9-591"></a>
+
+### RM9.591 · 夜间检查：覆盖率分片超时，摘要行被当成密钥 — `todo` · P2 · 0.5–1 日 · opus · 依赖无
+
+运行 51765424164（2026-12-25）红了两处。
+
+1. 覆盖率三个分片都红，12-21 起几乎每晚如此。原因是带覆盖率时测试更慢，超过各自写死的时限：`test/lint-plan-budget.test.ts`（24 层，30 秒）、`packages/mcp/test/fix-cli-parity.test.ts`（60 秒）、`test/impact-reply-size.test.ts`（30 秒）。先量每条带与不带覆盖率的秒数；能减重复工作就减，减不了再只为覆盖率运行放宽时限。平常 CI 的时限不动，用例不删。
+2. 密钥扫描把 `test/tables/dxf-before-extents.ts` 里 `examples/accessible.arch` 的 SHA-256 当成密钥（名字里有 access）。这一行已按惯例写进 `.gitleaksignore`。另一处是一条未合并分支上的草稿清单，备份后已删；全部分支重扫 0 条（2026-12-25）。余下的是第 1 条和下面的提前报出。还要让人在推送前就看到：`check:quick` 对新增的、`.gitleaks.toml` 不放行的这类行报出文件和行号，并提示怎样写。不放宽扫描规则。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无

@@ -33,3 +33,17 @@ export async function downloadGlb(mesh: Mesh3D): Promise<void> {
   a.click();
   URL.revokeObjectURL(a.href);
 }
+
+/**
+ * Build the GLB of `source`'s whole plan with the 3D preview's own path (`plan3d.ts`, handed in so
+ * this chunk carries no copy of it) and download it. Throws the reason for a plan the 3D package refuses.
+ */
+export async function downloadPlanGlb(
+  plan3d: typeof import("./plan3d.js"),
+  source: string,
+  world: Parameters<typeof plan3d.adapt3d>[1],
+): Promise<void> {
+  const adapted = plan3d.adapt3d(source, world);
+  if (!adapted.ok) throw new Error(`no 3D preview: ${adapted.refusal.message}`);
+  await downloadGlb(plan3d.mesh3d(adapted.scene));
+}

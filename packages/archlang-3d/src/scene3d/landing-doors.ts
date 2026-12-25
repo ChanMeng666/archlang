@@ -1,11 +1,14 @@
 /** A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). */
 import type { RWall } from "@chanmeng666/archlang";
 import { RoofCuts, roofField, roofsOver, wallFollows } from "../mesh/roof.js";
-import { boxOf, planArea, type Rect, rectPolygon, slabPlan } from "../mesh/slab.js";
+import { boxOf, planArea, type Rect, rectPolygon } from "../mesh/slab.js";
+import { SlabCuts } from "../mesh/slab-cuts.js";
+import { storeySlab } from "../mesh/slab-outdoor.js";
 import { slabBottom } from "./slab-height.js";
 import { roundUm, um } from "../units.js";
 import type { Storey } from "./build.js";
 import type { Assumption, Level, Opening, Polygon, Pt, Ring3, StairLanding, Wall } from "./types.js";
+import { pushAll } from "../many.js";
 
 /** A cut without a second set of trim, leaf or floor-level passage. */
 export const fromBelow = (o: Opening): boolean => o.kind === "opening" && o.source.kind === "door";
@@ -103,7 +106,7 @@ function cutWall(upper: Level, wall: Wall, o: Opening, cuts: DoorCuts): string |
   for (const part of wall.body) {
     const split = cuts.divide(part, [slot]);
     if (!split) return cuts.refused ? LIMIT : MISSING;
-    body.push(...split.clear);
+    pushAll(body, split.clear);
     removed += planArea(split.under);
   }
   if (!removed || removed !== planArea([slot])) return MISSING;
@@ -138,14 +141,21 @@ function covered(area: Polygon, pieces: Polygon[], cuts: DoorCuts): boolean | un
   return false;
 }
 
-/** Pay for one slab read per level even if two storeys' doors reach it. */
-function laidSlabs(cuts: DoorCuts) {
+/**
+ * Pay for one slab read per level even if two storeys' doors reach it. `carriedOnto`: the planes the core carries onto a
+ * storey, whose own list (`Level.carried`) is not written yet. A `roof polygon` that this package carries itself is not
+ * among them, and neither is the inside of a chimney, where no landing fits.
+ */
+function laidSlabs(levels: readonly Level[], cuts: DoorCuts, carriedOnto: (at: number) => Polygon[]) {
+  const outdoors = new SlabCuts();
   const slabs = new Map<Level, Polygon[] | null>();
   return (lv: Level) => {
     const cached = slabs.get(lv);
     if (cached !== undefined) return cached;
     if (!cuts.charge(lv.voids.length + lv.footprint.length + lv.floors.length)) return null;
-    const pieces = slabPlan(lv, [], (n) => cuts.charge(n))?.pieces ?? null;
+    const at = levels.indexOf(lv);
+    const options = { pay: (n: number) => cuts.charge(n), carried: at > 0 ? carriedOnto(at - 1) : [] };
+    const pieces = storeySlab(levels, at, [], outdoors, options)?.pieces ?? null;
     slabs.set(lv, pieces);
     return pieces;
   };
@@ -200,9 +210,14 @@ function continuation(
 
 /** One geometry allowance for all the building's landing doors, including the scans,
  * intersections and local splits. Only the freshly assembled levels change here. */
-export function openLandingDoors(levels: Level[], storeys: readonly Storey[], ledger: Assumption[]): void {
+export function openLandingDoors(
+  levels: Level[],
+  storeys: readonly Storey[],
+  ledger: Assumption[],
+  carriedOnto: (at: number) => Polygon[] = () => [],
+): void {
   const cuts = new DoorCuts();
-  const laid = laidSlabs(cuts);
+  const laid = laidSlabs(levels, cuts, carriedOnto);
   for (const [i, lv] of levels.entries()) {
     if (!lv.openings.some((o) => o.on)) continue;
     const upper = levels[i + 1];

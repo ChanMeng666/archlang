@@ -458,7 +458,13 @@ export interface Level {
   slab?: Um;
   /** The outer rings of the storey's joined wall solid: the building's wall footprint. */
   footprint: Ring3[];
-  /** Interior samples of wall arcs, for cuts at a non-default chord tolerance under another storey or of a surface outdoors. */
+  /**
+   * The same outline without the walls that run round no room (`freeWalls`, card RM9.557): what the storey's slab is
+   * laid by where its outdoor ground is not its floor. Only on a storey that has such a wall and is at a
+   * ground off that floor or at the terrain.
+   */
+  house?: Ring3[];
+  /** Interior samples of wall arcs, for cuts at a non-default chord tolerance under another storey, of a surface outdoors or beside a roof. */
   wallArcPoints?: Pt[];
   floors: Floor[];
   walls: Wall[];

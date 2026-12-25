@@ -36,6 +36,8 @@ export interface CliRunOptions {
   input?: string;
   /** The working directory the run resolves relative paths against. Absent: the current one. */
   cwd?: string;
+  /** `"throw"`: an exception the CLI does not catch is thrown to the caller, not turned into status 1. */
+  uncaught?: "throw";
 }
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
@@ -67,7 +69,8 @@ afterEach(restoreCwd);
  * stand in for it: the commands hand relative paths (`-o out.svg`, the input) to Node's file
  * system, which resolves them against the process directory (vitest's default `forks` pool allows
  * `process.chdir`). A throw the CLI does not catch becomes what the process would show: the error
- * on stderr and status 1. The environment is the test process's own.
+ * on stderr and status 1; with `uncaught: "throw"` it is thrown to the caller instead, for a test
+ * that must tell a crash from a refusal. The environment is the test process's own.
  */
 export async function runArch(args: readonly string[], opts: CliRunOptions = {}): Promise<CliRun> {
   const out: Buffer[] = [];
@@ -90,6 +93,7 @@ export async function runArch(args: readonly string[], opts: CliRunOptions = {})
   try {
     result = await runCli(args, io);
   } catch (e) {
+    if (opts.uncaught === "throw") throw e;
     err.push(Buffer.from(`${e instanceof Error ? (e.stack ?? e.message) : String(e)}\n`, "utf8"));
     result = 1;
   } finally {

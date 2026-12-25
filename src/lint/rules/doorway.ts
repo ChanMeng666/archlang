@@ -8,13 +8,14 @@ import { rectOf } from "../../analyze.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/rect.js";
+import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "../../geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import { type ApproachBlock, blockedApproach, isServiceCounter } from "../clearance-measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorwayMoveFix, doorwayMoves } from "../doorway-move.js";
 import { openingName } from "../element-phrases.js";
 import { mm, shortfall } from "../measure.js";
+import { fileClosets, storedBehind } from "../reach-in-closet.js";
 import { cite } from "../rule-ref.js";
 import { approachColumns } from "../standing-columns.js";
 
@@ -44,6 +45,8 @@ import { approachColumns } from "../standing-columns.js";
  * first-contact house's 2400 mm door and its "Car"), as `W_LEAF_TOO_WIDE` leaves out the kinds
  * with no swinging leaf.
  *
+ * What stands in a reach-in closet ({@link storedBehind}) does not block the doorway it is reached through (RM9.35).
+ *
  * A column is read as a piece is (RM9.491), by the part of it clear of the walls, and at a door on a stair
  * landing too, since it goes on up past the landing; the furniture on the floor is below that door.
  */
@@ -51,6 +54,7 @@ export const doorwayBlocked: LintRule = {
   name: "doorway-blocked",
   family: "doors",
   layer: "validity",
+  category: "suspicious",
   stage: "fixtures",
   codes: ["W_DOORWAY_BLOCKED"],
   check(ctx: LintContext): Diagnostic[] {
@@ -129,6 +133,7 @@ export const doorwayBlocked: LintRule = {
       );
     }
     approachColumns(ctx).file();
+    if (ctx.connectors.length > 0) fileClosets(ctx);
     return out;
   },
 };
@@ -175,7 +180,7 @@ function columnBlocks(
  */
 function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
   const depth = ctx.rules.doorwayLandingMm;
-  const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category));
+  const pieces = ctx.furniture.filter((f) => !isServiceCounter(f.category) && !storedBehind(ctx, o, rectOf(f)));
   const landing = doorLandingRect(o, depth);
   if (landing === null) {
     if (o.host) ctx.skip("unsupported-host-geometry");

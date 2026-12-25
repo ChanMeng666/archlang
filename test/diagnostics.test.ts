@@ -3,7 +3,8 @@
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { lex } from "../src/lexer.js";
-import { formatDiagnostic, offsetToLineCol } from "../src/diagnostics.js";
+import { offsetToLineCol } from "../src/diagnostics.js";
+import { formatDiagnostic } from "../src/diagnostics-format.js";
 import type { Diagnostic } from "../src/diagnostics.js";
 
 describe("lexer — byte-offset spans", () => {
