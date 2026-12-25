@@ -1421,3 +1421,76 @@ describe("PDF export — contract", () => {
     expect(toPdf.constructor.name).toBe("AsyncFunction");
   });
 });
+
+// Backlog U.18: a caller with no Node (the playground) hands `toPdf` pdfkit's browser build and the
+// bundled face's bytes. Skipped by name where pdfkit is absent; the suite above fails CI for that.
+describe.skipIf(!HAS_PDFKIT)("toPdf with a host: pdfkit's browser build and the face's bytes", () => {
+  const hostOf = async () => {
+    const { createRequire } = await import("node:module");
+    const { readFileSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const { pathToFileURL } = await import("node:url");
+    // The build a browser bundler takes for `pdfkit` (its `default` export condition), by its file.
+    const root = dirname(dirname(createRequire(import.meta.url).resolve("pdfkit")));
+    const PDFDocument = (await import(pathToFileURL(join(root, "js", "pdfkit.browser.mjs")).href)).default;
+    return { PDFDocument, font: new Uint8Array(readFileSync(join("assets", "fonts", "Roboto-Regular.ttf"))) };
+  };
+  const SHEET = `plan "Host" {
+  units mm
+  paper A3 landscape
+  scale 1:100
+  legend
+  wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000 label "Żółć Living" floor tile
+  outdoor lawn at (0,4200) size 6000x2000 label "Lawn"
+  door id=d at (3000,0) width 900
+  dims auto all
+}`;
+
+  it("draws the page the Node path draws: the same operators, but for the face's resource name", async () => {
+    const host = await hostOf();
+    for (const src of [SHEET, THEMED]) {
+      const scene = planOf(src);
+      const node = pageOps(await toPdf(scene));
+      const browser = pageOps(await toPdf(scene, { host }));
+      // The Node build starts on Helvetica (`F1`), so the bundled face is its `F2`; the browser
+      // build carries no standard face, and the bundled one is its first.
+      expect(node).toContain("/F2 ");
+      expect(browser.replaceAll("/F1 ", "/F2 ")).toBe(node);
+    }
+  }, 30_000);
+
+  it("is a pure function of the Scene, at the paper's size, with the face embedded", async () => {
+    const host = await hostOf();
+    const scene = planOf(SHEET);
+    const a = await toPdf(scene, { host });
+    const b = await toPdf(scene, { host });
+    expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
+    const text = Buffer.from(a).toString("latin1");
+    const box = /MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/.exec(text);
+    expect(Number(box?.[1])).toBeCloseTo((420 / 25.4) * 72, 1);
+    expect(Number(box?.[2])).toBeCloseTo((297 / 25.4) * 72, 1);
+    expect(text).toContain("/FontFile2");
+    expect(text).not.toMatch(/\/Subtype\s*\/Image/);
+    expect(text).not.toContain("Helvetica");
+  }, 30_000);
+
+  it("reports a character the bundled face lacks, and never looks for a font on disk", async () => {
+    const host = await hostOf();
+    const codes: string[] = [];
+    const scene = planOf(`plan "CJK" {\n  units mm\n  room id=a at (0,0) size 6000x4000 label "厨房"\n}`);
+    const pdf = await toPdf(scene, { host, onDiagnostic: (d) => codes.push(d.code) });
+    expect(Buffer.from(pdf).subarray(0, 5).toString("latin1")).toBe("%PDF-");
+    expect(codes.length).toBeGreaterThan(0);
+    expect(codes.every((c) => c === "W_CJK_FONT_MISSING" || c === "W_GLYPH_UNSUPPORTED")).toBe(true);
+    // A plan Roboto covers reports nothing.
+    const quiet: string[] = [];
+    await toPdf(planOf(THEMED), { host, onDiagnostic: (d) => quiet.push(d.code) });
+    expect(quiet).toEqual([]);
+  }, 30_000);
+
+  it("refuses a font that is not one, rather than drawing with none", async () => {
+    const host = await hostOf();
+    await expect(toPdf(planOf(THEMED), { host: { ...host, font: new Uint8Array(8) } })).rejects.toThrow(/font/);
+  });
+});
