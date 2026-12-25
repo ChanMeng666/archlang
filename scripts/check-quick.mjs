@@ -7,7 +7,8 @@
  * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
  * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  * It also measures each changed page that has a size cap (`scripts/byte-caps.mjs`): one over it is refused, the
- * others are printed with what is left. A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
+ * others are printed with what is left. An added line the nightly secret scan will take for a key is named, with how to write
+ * it, and fails nothing (`scripts/digest-rows.mjs`). A `dist/` built from another `src/` is named before the typechecks that read it, and again when one fails.
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
  * plus uncommitted and untracked files), the cheap checks first:
@@ -59,6 +60,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { biomeSteps } from "./biome-steps.mjs";
 import { capLine, capsOf } from "./byte-caps.mjs";
+import { branchDigestRows, digestRowReport } from "./digest-rows.mjs";
 import { distNote, distState } from "./dist-fresh.mjs";
 import { holdDist } from "./dist-lock.mjs";
 import { existsSync, writeSync } from "node:fs";
@@ -140,6 +142,9 @@ try {
   console.error(`check:quick: cannot find a merge base with ${BASE}; pass --base <ref>.`);
   process.exit(2);
 }
+// The added lines the nightly secret scan will take for a key: said first, and again as the last thing before the end.
+const digestReport = digestRowReport(branchDigestRows(ROOT, mergeBase));
+if (digestReport !== undefined) console.error(`${digestReport}\n`);
 const changed = [
   ...new Set([
     ...lines(git("diff", "--name-only", "--diff-filter=d", mergeBase)),
@@ -433,3 +438,4 @@ console.log(
   `\n✓ check:quick passed in ${((Date.now() - started) / 1000).toFixed(1)}s.` +
     `${cutNote ? ` Note: ${cutNote}.` : ""} Push; GitHub CI is the full gate.`,
 );
+if (digestReport !== undefined) console.error(`\n! ${digestReport}`);
