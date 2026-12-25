@@ -4,6 +4,14 @@
  * the rest (not at the middle of the side), until a box holds few. `plan-index.ts` files by a square grid over
  * everything, which reads a whole row when the things stand in one (thousands of doors along a wall, the corners of
  * one long outline); a tree divides where the things are. What is found is what a plain scan finds, in its order.
+ *
+ * Nothing here is counted against an allowance. Filing `n` things reads each about log2(n) times, and a question
+ * reads the boxes it overlaps and the things in them; `BoxTree` files again at every doubling, twice `n` in all.
+ * Its readers are bounded by what they file: the points of one polygon's rings (`holesApart`, itself not counted,
+ * before and after the card), a storey's openings and trim pieces (`openings.ts`) and a storey's floors
+ * (`floorOverlaps`), each of which the core's limits on elements and points bound. What they then do with what
+ * is found (`ringReader`, `overlapArea`) is as uncounted as it was. Only `edge-points.ts` counts its reads, against
+ * `MAX_CAP_SPLIT_WORK`, because a question there can read every vertex.
  */
 
 /** `x0 y0 x1 y1`, as `Rect` in `slab.ts`. */

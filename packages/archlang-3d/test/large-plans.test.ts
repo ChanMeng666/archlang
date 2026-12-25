@@ -73,8 +73,9 @@ function points(r: () => number, n: number, kind: number): number[] {
   for (let i = 0; i < n; i++) {
     const [u, v] = [int(r, 13), int(r, 13)];
     if (kind === 0) flat.push(u, v);
-    // Products of these pass 2^53, where the scan's zero test is no longer exact; the index must round as it does.
-    else if (kind === 1) flat.push(3e9 + u * 7_000_001, -2e9 + v * 5_000_003);
+    // A step of about 1e9: the differences reach 1.2e10 and their products 1.4e20, far past 2^53 (9.0e15), where
+    // the scan's zero test is no longer exact; the index must round as it does.
+    else if (kind === 1) flat.push(3e9 + u * 1_000_000_007, -2e9 + v * 999_999_937);
     else flat.push(u / 7 + 0.1, v / 3 - 0.7);
   }
   return flat;
@@ -319,6 +320,45 @@ describe("holes apart from each other and from the outline, through the index (c
     }
     expect(apart).toBeGreaterThan(20);
     expect(rounds - apart).toBeGreaterThan(20);
+  });
+  it("tells a touching pair among many holes in a large outline, where the points are read through the tree", () => {
+    const r = random(2417);
+    let touching = 0;
+    let rounds = 0;
+    for (; rounds < 60; rounds++) {
+      // A rectangle with a corner every half step along its sides: 28 corners or more, so the tree is built.
+      const [cols, rows] = [5 + int(r, 4), 2 + int(r, 3)];
+      const outer: Pt[] = [];
+      for (let i = 0; i < 2 * cols; i++) outer.push([i * 5, 0]);
+      for (let j = 0; j < 2 * rows; j++) outer.push([cols * 10, j * 5]);
+      for (let i = 2 * cols; i > 0; i--) outer.push([i * 5, rows * 10]);
+      for (let j = 2 * rows; j > 0; j--) outer.push([0, j * 5]);
+      expect(outer.length).toBeGreaterThanOrEqual(24);
+      // One hole a cell, in rows and columns, all apart: 10 to 40 of them.
+      const holes: Pt[][] = [];
+      for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) holes.push(box(i * 10 + 3, j * 10 + 3, 4, 4));
+      expect(holes.length).toBeGreaterThanOrEqual(10);
+      expect(holes.length).toBeLessThanOrEqual(40);
+      // In half the rounds one of them is made to meet its neighbour: at a corner, along a side, or over it.
+      const meet = rounds % 2 === 1;
+      if (meet) {
+        const [i, j] = [int(r, cols - 1), int(r, rows - 1)];
+        const how = int(r, 3);
+        // The hole at (i, j) is `holes[i * rows + j]`; its neighbours are a column on (+rows) and a row up (+1).
+        if (how === 0) holes[i * rows + j] = box(i * 10 + 3, j * 10 + 3, 10, 10);
+        else if (how === 1) holes[i * rows + j] = box(i * 10 + 3, j * 10 + 3, 10, 4);
+        else holes[i * rows + j] = box(i * 10 + 3, j * 10 + 3, 12, 2);
+      }
+      const want = plainApart(
+        outer,
+        holes.map((h) => [...h].reverse()),
+      );
+      // Every hole is strictly inside the outline, so the answer is the holes' own, pair by pair.
+      expect(want, `round ${rounds}`).toBe(!meet);
+      expect(tidyRings({ outer, holes }) !== null, `round ${rounds}`).toBe(want);
+      if (!want) touching++;
+    }
+    expect(touching).toBe(rounds / 2);
   });
 });
 

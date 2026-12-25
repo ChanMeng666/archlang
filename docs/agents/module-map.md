@@ -73,7 +73,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `box-tree.ts` | Boxes filed in a tree of boxes, for plans with very many of one thing (card RM9.570): each box of the tree is divided in two at the middle of its longer side until it holds few. `plan-index.ts` files by a square grid over everything… | none |
+| `box-tree.ts` | Boxes filed in a tree of boxes, for plans with very many of one thing (card RM9.570): the things of each box of the tree are put in order across its longer side and divided in two halves by count, the first half of them and the rest (not… | none |
 | `build.ts` | Scene3D → Mesh3D (archlang-3d M1a, card A2). Every solid is a closed prism over a Scene3D polygon (`extrude.ts`); no boolean is computed here, because the core's joinery already gave each wall its owned pieces with the openings removed… | none |
 | `c16.ts` | The 16-gon's exact table, used by the T0 generators (`t0.ts`: round sections). Pure, browser-safe, no import. | none |
 | `caps.ts` | A plan polygon in triangles, also where its rings touch: a hole that meets another, or the outer ring, in one point (card RM9.428). `prism` refuses such a polygon, since the upright edge at that point would be four faces'; `drape` gives… | none |

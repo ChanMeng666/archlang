@@ -55,6 +55,8 @@ export const degenerateHoles = (poly: Polygon): number => (poly.holes ?? []).fil
  *
  * A point outside a ring's box is outside the ring, so only the points in a hole's box are read against it, found
  * through `box-tree.ts`, and each ring is read through `ringReader` (card RM9.570): the answer is the plain scan's.
+ * These reads are not counted, as the scan's were not: holes whose boxes lie over one another (rings one inside
+ * the next) still read every point for every hole.
  */
 function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
   if (holes.length === 0) return true;

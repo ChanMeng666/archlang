@@ -349,6 +349,8 @@ export interface TrimInput {
 export interface TrimResult {
   parts: TrimPart[];
   ledger: Assumption[];
+  /** How many of the parts' `null` shells were refused for the size of their caps, not as degenerate (card RM9.570). */
+  tooLarge?: number;
 }
 
 const END = ["start", "end"] as const;
@@ -439,23 +441,43 @@ interface WindowPlan {
  *    board, or on the sill block when the board is left out.
  *
  * Every omission is ledgered with what it met, end by end.
+ *
+ * The parts are all built here, before any is given a node. `refused`, when given, is how many shells `prism` has
+ * refused so far for the size of their caps: each opening's result carries its own count of them (`tooLarge`), so
+ * that the reason stays with the opening whose part it was.
  */
 export function storeyTrim(
   level: Level,
   inputs: readonly TrimInput[],
   e: number,
-  prism: Prism,
+  build: Prism,
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
+  refused?: () => number,
 ): Map<string, TrimResult> {
   const site = fixedObstacles(level, furnitureZ);
   const out = new Map<string, TrimResult>();
+  /** The opening whose part is being built. */
+  let owner = "";
+  const prism: Prism = (poly, z0, z1) => {
+    const before = refused?.() ?? 0;
+    const shell = build(poly, z0, z1);
+    const result = out.get(owner);
+    if (refused && result && refused() > before) result.tooLarge = (result.tooLarge ?? 0) + refused() - before;
+    return shell;
+  };
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
   const cuts = new BoxTree<Cut>();
   for (const { id, cut } of level.openings) cuts.add({ id, poly: { outer: cut }, box: boxOf({ outer: cut }) });
   for (const input of inputs) {
-    const plan = input.o.kind === "window" ? planWindow(input, level, cuts, e, prism) : planDoor(input, cuts, e, prism);
-    out.set(input.o.id, plan.result);
+    // The result is made before its first part: a part built while planning is counted against it too.
+    const result: TrimResult = { parts: [], ledger: [] };
+    out.set(input.o.id, result);
+    owner = input.o.id;
+    const plan =
+      input.o.kind === "window"
+        ? planWindow(input, level, cuts, e, prism, result)
+        : planDoor(input, cuts, e, prism, result);
     if (plan.kind === "door") doors.push(plan);
     else if (plan.kind === "window") windows.push(plan);
   }
@@ -501,7 +523,10 @@ export function storeyTrim(
     }
   }
   const casings = new Obstacles();
-  for (const d of doors) finishDoor(d, casings, e, prism);
+  for (const d of doors) {
+    owner = d.input.o.id;
+    finishDoor(d, casings, e, prism);
+  }
   // 3. Sills and boards: a casing beats a horn; two windows' horns or spans that meet are both cut.
   const plannedSlabs = new Obstacles();
   const plannedCores = new Obstacles();
@@ -539,7 +564,10 @@ export function storeyTrim(
       }
     }
   }
-  for (const w of windows) w.finish();
+  for (const w of windows) {
+    owner = w.input.o.id;
+    w.finish();
+  }
   return out;
 }
 
@@ -549,9 +577,9 @@ function planDoor(
   cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
+  result: TrimResult,
 ): DoorPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
-  const result: TrimResult = { parts: [], ledger: [] };
   const { parts, ledger } = result;
   const f = jambFrame(o);
   if (!f) return { kind: "none", result };
@@ -727,9 +755,9 @@ function planWindow(
   cuts: BoxTree<Cut>,
   e: number,
   prism: Prism,
+  result: TrimResult,
 ): WindowPlan | { kind: "none"; result: TrimResult } {
   const { o, t, head, top } = input;
-  const result: TrimResult = { parts: [], ledger: [] };
   const { parts, ledger } = result;
   const f = jambFrame(o);
   if (!f) return { kind: "none", result };

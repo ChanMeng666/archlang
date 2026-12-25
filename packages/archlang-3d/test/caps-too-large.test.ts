@@ -148,4 +148,25 @@ describe("a cap past its allowance (card RM9.570)", () => {
     // Not known: the caller ledgers the slab as not cut to the roof, and builds it whole.
     expect(split(4)).toBeNull();
   });
+
+  it("keeps the reason with the opening whose trim it was, though a storey's trim is all built before any node", () => {
+    // The two windows in the aquarium's curved wall have a reveal, a sill and a board that follow the arc: more
+    // than eight corners each, where the trim of an opening in a straight wall has four.
+    const source = EXAMPLE_FILES["aquarium.arch"] as string;
+    const of = (mesh: Mesh, rule: string): Record<string, number> => {
+      const sums: Record<string, number> = {};
+      for (const a of mesh.assumptions)
+        if (a.rule === rule && (a.kind === "window" || a.kind === "door"))
+          sums[`${a.id}`] = (sums[`${a.id}`] ?? 0) + (a.value as number);
+      return sums;
+    };
+    const whole = meshOf(source, Number.POSITIVE_INFINITY);
+    const less = meshOf(source, 8);
+    const large = of(less, "shell-caps-too-large");
+    expect(Object.keys(large).sort()).toEqual(["w_arc1", "w_arc2"]);
+    expect(large.w_arc1).toBe(large.w_arc2);
+    expect(large.w_arc1).toBeGreaterThanOrEqual(3);
+    // None of them is said to be degenerate instead, on these windows or on another opening.
+    expect(of(less, "shell-degenerate-or-touching-hole")).toEqual(of(whole, "shell-degenerate-or-touching-hole"));
+  });
 });

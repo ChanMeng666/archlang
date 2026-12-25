@@ -2787,7 +2787,10 @@ function levelNodes(
       }
       return [floor + (T0_MOUNT_MM[family] ?? 0) * MM, floor + h];
     },
+    () => capsTooLarge,
   );
+  // Each opening's result carries its own count of them, to its own nodes below.
+  capsTooLarge = 0;
   lv.openings.forEach((o, i) => {
     if (closed.has(o.id) || fromBelow(o)) return;
     const [j0, j1] = o.jambs;
@@ -2809,6 +2812,7 @@ function levelNodes(
       });
     } else if (trim) {
       pushAll(ledger, trim.ledger);
+      let large = trim.tooLarge ?? 0;
       for (const t of trim.parts) {
         // The colour each part is built in, once per Mesh3D (card RM8.6, review m1): a drafting
         // default like every other, ledgered.
@@ -2823,6 +2827,10 @@ function levelNodes(
             rule: "trim-material-default",
           });
         }
+        // A part refused for the size of its cap is ledgered so on this opening, and on no other.
+        const refused = Math.min(large, t.shells.filter((sh) => !sh).length);
+        capsTooLarge = refused;
+        large -= refused;
         node(o.kind, o.id, i, t.shells, { host: o.host }, t.part);
       }
     }
