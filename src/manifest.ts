@@ -261,8 +261,8 @@ const GRAPH_FLAG: ManifestFlag = {
 };
 const AT_FLAG: ManifestFlag = {
   flag: "--at",
-  arg: "<byteOffset>",
-  description: "source byte offset to list completions at (required)",
+  arg: "<offset>",
+  description: "source offset to list completions at, in UTF-16 units, not bytes (required)",
 };
 const INTENT_FLAG: ManifestFlag = {
   flag: "--intent",
@@ -910,19 +910,19 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     examples: [
       {
         cmd: "archlang ast plan.arch --json",
-        note: "span-bearing parse tree with no resolve or render — locate a statement by byte offset",
+        note: "span-bearing parse tree with no resolve or render — locate a statement by offset, in UTF-16 units",
       },
     ],
   },
   {
     name: "complete",
-    summary: "completion items in scope at a source byte offset (the LSP completion() core)",
+    summary: "completion items in scope at a source offset (the LSP completion() core)",
     flags: [AT_FLAG, JSON_FLAG, QUIET_FLAG],
     input: "<file.arch|->",
     output:
       "{ items: [...] } completion items; exits 0 on a plan that does not parse (items are still offered; run `archlang validate --json` for the diagnostics)",
     examples: [
-      { cmd: "archlang complete plan.arch --at 120 --json", note: "what may legally be written at byte offset 120" },
+      { cmd: "archlang complete plan.arch --at 120 --json", note: "what may legally be written at offset 120" },
       { cmd: "archlang complete - --at 0 --json < plan.arch", note: "completions for source on stdin" },
     ],
   },
@@ -1217,7 +1217,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "manifest",
     aliases: ["capabilities"],
-    summary: "this document: the whole CLI API as structured data",
+    summary: "the CLI manifest, the whole CLI API as structured data",
     flags: [JSON_FLAG],
     input: "none",
     output: "the manifest (JSON or a summary)",

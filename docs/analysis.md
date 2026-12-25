@@ -96,7 +96,7 @@ matter — run it yourself for the full object):
 | `windows[].kind` | the window's kind word (`fixed`, `casement`, `tilt`, `tilt_turn`, `sliding`), only when the source wrote one. The hinge side is not here, as a door's is not. |
 | `windows[].facing` | the **true compass** direction the window's wall faces (`N`/`S`/`E`/`W`), read against the plan's [`north`](language-reference.md#plan-level-settings) setting. Under the default `north up` the top of the drawing is north, so a top-edge window faces `N`; under `north right` compass north points at the page's right edge, so a right-edge window faces `N` and a top-edge one faces `W`. A `north <deg>` bearing snaps to the nearest cardinal (an exact 45° tie rounds clockwise) |
 | `windows[].facingPage` | the same direction **before** `north` is applied — `N` = toward the top of the drawing. **Present only when the declared `north` actually turns the answer**, so a plan on the default `north up` is unchanged |
-| `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 15,547,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
+| `furniture[].clear` | the `clear front` and `clear sides` depths the piece declares: `{ front?, sides? }`, each `{ declared, measured }` in mm, where `measured` is the depth found free of furniture, walls, door swings and columns, at most `declared` (for `sides`, the narrower side). **Present only on a piece that declares one.** `columns_omitted` is present only when the columns were not read: `"budget"` means that would exceed the storey's 5,000,000 steps, `"plan-budget"` the 16,041,000 shared across all storeys, lowest first. `measured` is then the depth to everything else, and a column may stand nearer. If the furniture, wall or swing checks stop, the affected zone has `front_omitted` or `sides_omitted` in place of its depth. Each keeps `{ declared, reason }` with the same two budget reasons. A partial search gives no measured depth |
 | `voids` | the holes in this storey's floor plate — one `{ id, at, size, room }` per [`void`](language-reference.md#void--a-hole-in-the-floor-v1-29). **Present only when the storey declares one.** `room` is the room whose FLOOR contains the opening's centre (`null` when none does — a void in the notch of a U-shaped room belongs to no room, even though it is inside that room's `bbox`). The room's `area_m2` is **not** reduced by it: subtract `size.w × size.h` yourself if you need the net. A `polygon` void adds its ring as `polygon` and its exact `area_m2` (its `at`/`size` are then the ring's bounding box), and its `room` is read at the centre of its largest rectangle. A void with a `rail` clause reports `rail`: the railed sides of a rectangle, or a ring's railed edge numbers (`[]` for `rail none`) |
 | `outdoor` | the [ground surfaces](language-reference.md#outdoor--ground-outside-the-building-v1-31) outside the building — one `{ id, kind, label?, area_m2, bbox, rail?, steps? }` per `outdoor`. **Present only when the storey declares one.** `area_m2` is the exact **shoelace** area for the `polygon` spelling, never the `bbox`. `rail` is present on a `balcony` and absent on every other kind — an empty array there means "no railing", which is a different fact from the key being missing. `steps` is present only when the surface writes the clause: `{ dir, side, risers, treads, going, bbox }`, with the steps' own footprint, which is outside the surface's `bbox` and not in its area; then, where their height is known, `drop`, `drop_from`, `riser`, `foot_level` and `foot_above_ground` (else `drop_omitted`), as [Entrance steps](language-reference.md#entrance-steps) says. **None of this is floor area:** a ground surface appears in no other part of the summary, and its area is totalled separately (below) |
 | `fences` | the [fence runs](language-reference.md#fence--a-boundary-line-on-the-ground-v1-31) — one `{ id, style, length_mm, closed }` each. **Present only when the storey declares one.** A fence is not a wall: it is absent from `walls`, from `access` and from `input_graph`, and it hosts no opening |
@@ -2067,7 +2067,7 @@ warnings already found stand and the pairs left are not judged: the coverage rep
 `enclosure-budget` with the cap `room-pairs` when the count ran out comparing the pairs, and
 `wall-index` when it ran out building the index of the walls, openings and furniture those
 comparisons read, or when building and querying that index had spent more than half of the count. A plan
-of two storeys or more has a total as well, 15,547,000 steps for one `lint()` run, which every
+of two storeys or more has a total as well, 16,041,000 steps for one `lint()` run, which every
 rule counted in these steps draws on, the lowest storey first. Past it a rule keeps what it has
 found and the coverage report records `plan-budget`, with the rule's `codes` and the storeys it did
 not finish. A 24-storey tower of 200 flats a floor spends a tenth of it. `W_WALL_END_SHORT` and
@@ -2765,9 +2765,9 @@ emission order wins:
 | `drafting` | a default `lint()` warning from a drafting-layer rule (the annotation family) | always |
 | `intent` | a failing gating assertion, then a `--graph` mismatch, then an advisory assertion | `--intent`, `--graph` |
 | `profile` | a warning only the named lint profile raises | `--profile <name>` |
+| `info` | the north hint: the plan writes no `north` (code `null`, see Stages below); it ranks after `profile`, above `taste` and the `info` warning below | `--stage drafting` |
 | `taste` | the lowest-scoring assessable taste criterion below 1 | `--taste <profile>` |
 | `info` | an informational compile-channel warning (`W_GRID_SNAPPED`: the drawing already is what it draws) | always |
-| `info` | the north hint: the plan writes no `north` (code `null`, see Stages below); it ranks after `profile`, above `taste` and the warning above | `--stage drafting` |
 
 One exception holds inside the `validity` tier: a door-swing shortfall that comes first yields to the first stair-safety warning or to a finding of an earlier authoring stage (`validate --stage`), so a WC door 85 mm short is not named before a stair with no landing.
 
@@ -2843,8 +2843,8 @@ At `drafting`, a plan that writes no `north` statement still draws a north arrow
 page, so `next` says what the sheet assumes: an `info` item with code `null`, "The plan writes no
 `north`, so the sheet's north arrow assumes the top of the page is north." Its hint is to write
 `north <dir>` (or a bearing) or `north hidden`. It is no diagnostic: `compile()`, `lint()`, plain
-`validate`, `ok`, the exit code and the summary never see it. It ranks after every tier that gates
-(`error` to `profile`) and above `taste` and the `info` warnings, so `next` names it for as long
+`validate`, `ok`, the exit code and the summary never see it. It ranks after the tiers from
+`error` to `profile` (some of whose items gate only under `--strict`, or never) and above `taste` and the `info` warnings, so `next` names it for as long
 as it is outstanding, and the stage is not clean until it is answered. On this last stage the
 stderr stage line calls it informational rather than asking to fix it before advancing. Any
 written `north`, `north hidden` included, answers it. `archlang fmt` prints `north` only when the
@@ -2861,7 +2861,7 @@ The two feedback channels an agent relies on are both public, structured API:
 
 - **`diagnosticToJson(source, d)`** (exported; type `DiagnosticJson`) is the canonical
   projection the CLI's `--json` output already uses for every diagnostic. It resolves the
-  byte `span` to 1-based `line`/`col` (via `offsetToLineCol`) and attaches the catalogued
+  `span` to 1-based `line`/`col` (via `offsetToLineCol`) and attaches the catalogued
   `fix` for the code, so a self-correcting agent has the location and the remedy without a
   docs lookup:
 

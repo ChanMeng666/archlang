@@ -123,6 +123,10 @@ describe("BoxSums charges the room-label relocation's reads before it makes them
         entries.findIndex((e) => "fence" in e),
       ),
     ).toEqual(red(kinds));
+    // The last query takes the fallback, priced (card RM9.183): 20 column keys at 3 reads, their sort
+    // (20·5 comparisons at 3), then a column (120 and its row key) and its row (40), and so on.
+    const last = entries.slice(entries.map((e) => "fence" in e).lastIndexOf(true));
+    expect(last.flatMap((e) => ("pay" in e ? [e.pay] : [])).slice(0, 4)).toEqual([60, 300, 123, 40]);
   });
 });
 

@@ -126,6 +126,9 @@ describe("every case passes", () => {
   });
 });
 
+/** The words before the README's list of codes no case could be picked for. */
+const LEFT_OUT = "number is left out, for now";
+
 describe("the default and opt-in columns are derived from the defect corpus", () => {
   /** Every number of the default ruleset that only a paraphrase or a magazine gives, turned off. */
   const weakKeys = Object.entries(RULE_PROVENANCE.defaults)
@@ -185,11 +188,15 @@ describe("the default and opt-in columns are derived from the defect corpus", ()
       CORPUS_ROWS.map((r) => ({ id: r.id, column: r.column, expect: r.expect, rule: r.rule, plan: r.plan })),
       "test/check-set/check-set.json's default and opt-in rows, in code order: add, drop, move or re-column the row this names",
     ).toEqual(derived);
-    // The codes left out, each because every case of it rests on a weak number (printed for the PR).
-    const optIn = derived.filter((r) => r.column === "opt-in").length;
-    console.log(
-      `check set: ${derived.length - optIn} default and ${optIn} opt-in cases; left out (weak numbers only): ${[...left].join(", ")}`,
-    );
+    // The codes left out, each because every case of it rests on a weak number: the README names them.
+    const readme = read(join(HERE, "check-set", "README.md"));
+    const from = readme.indexOf(LEFT_OUT);
+    expect(from, `test/check-set/README.md says "${LEFT_OUT}"`).toBeGreaterThan(0);
+    const listed = readme.slice(from + LEFT_OUT.length, readme.indexOf(".", from));
+    expect(
+      [...listed.matchAll(/`([EW]_[A-Z_]+)`/g)].map((m) => m[1]),
+      "the codes test/check-set/README.md lists as left out: add or drop the one this names",
+    ).toEqual([...left].sort());
   }, 60_000);
 });
 
