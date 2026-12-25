@@ -194,6 +194,7 @@ export interface OpeningRelationJson {
 export interface OpeningJson extends InstanceMark {
   kind: "door" | "window" | "opening";
   id?: string;
+  /** The point its statement gives, on the plan's grid; the opening itself stands on its wall's line. */
   x?: number;
   y?: number;
   /** Wall-attached placement (alternative to `x`/`y`). */
@@ -201,7 +202,7 @@ export interface OpeningJson extends InstanceMark {
   /**
    * A relational placement as written (ADR 0028 §5): `between` two rooms or `edge`, a room
    * edge (`r.top`), with the `at` position text when one is written. Emitted, beside the
-   * resolved `x`/`y`, only for a relational opening of the plan itself (one inside a `place`d
+   * written `x`/`y`, only for a relational opening of the plan itself (one inside a `place`d
    * instance is exported by its coordinates, as every instance element is, and so is one
    * positioned `at axis <label>`, since Plan JSON carries no axes); on input it is
    * the placement `planJsonToArch` writes back, and `x`/`y` are then not needed.

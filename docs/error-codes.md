@@ -5394,7 +5394,7 @@ roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 
 *warning* — Room has no door — it can't be entered.
 
-**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one whose point lies farther than the tolerance (200 mm) from the room, as at the far face of a thick wall: a hint names it and says where it would join the two rooms.
+**Cause.** No door or opening leads into the room, so there is no way into it: none stands on its walls, or the only one there is a door on a stair landing above it, which leads to the stair, or one in a thick wall while the room is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.
 
 **Fix.** Add a `door` on one of the room's walls.
 
@@ -5619,7 +5619,7 @@ room at (0,0) size 2000x2000 label "Nook"     # fixed: 4 m²
 
 *warning* — Room cannot be reached from the entrance.
 
-**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. Nor does one whose point lies farther than the tolerance (200 mm) from one of the two rooms, as at the face of a thick wall: a hint names it and says where it would join them.
+**Cause.** The building has an entrance, but this room has no door/opening path back to the exterior — it is sealed off from the circulation. A door or opening of the room in a wall that is not `exterior`, with no floor behind it, joins nothing (a wall to the outside written as a partition, such as a store opening onto a balcony): a hint names each such door or opening and its wall. Nor does one in a thick wall while one of the two rooms is drawn farther than the tolerance (200 mm) from that wall's centreline: a hint names it and says to draw both rooms nearer.
 
 **Fix.** Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.
 

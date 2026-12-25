@@ -62,6 +62,7 @@
 import type { Point } from "../ast.js";
 import { rectRing } from "../geometry/polygon.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieces, spanArc } from "../geometry/arc.js";
+import { offCurve } from "../geometry.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
 import type { LineWeight, PathEdge, PathLoop, RenderSizes, SceneNode, ScenePrim } from "../scene.js";
 import { weightWidth } from "../scene.js";
@@ -716,7 +717,7 @@ export function spanSectorLoop(span: ArcOpeningSpan, r0: number, r1: number): Pa
 export function openingCover(seg: { arc?: Arc; thickness: number }, at: Point, width: number): ScenePrim | null {
   const arc = seg.arc;
   const h = seg.thickness / 2;
-  if (!arc || !(arc.r > h)) return null;
+  if (!arc || !(arc.r > h) || offCurve(seg, at)) return null;
   return { t: "path", loops: [spanSectorLoop(arcOpeningSpan(arc, at, width), arc.r + h, arc.r - h)] };
 }
 

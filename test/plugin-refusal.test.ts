@@ -806,6 +806,35 @@ suite("an element the plugin froze is carried like any other", () => {
     }
   });
 
+  it("a frozen door beside its wall's line stands on it as a copy, and the plugin's object is untouched (RM9.520)", () => {
+    const src = plan("  wall id=w exterior thickness 200 { (0,0) (4000,0) }\n  door id=n at (2000,90) width 900");
+    for (const kind of ["door", "window", "opening"]) {
+      const own: any[] = [];
+      const plugin = altered(kind, (d) => {
+        own.push(d);
+        return Object.freeze(d);
+      });
+      const text = src.replace("door id", `${kind} id`);
+      expect(errors(text, [plugin]), kind).toEqual([]);
+      const ir = resolvePlan(text, { plugins: [plugin] }).ir!;
+      const el = ir.elements.find((e) => e.id === "n") as any;
+      expect([el.at, el._written], kind).toEqual([
+        { x: 2000, y: 0 },
+        { x: 2000, y: 90 },
+      ]);
+      expect(isPluginElement(el), kind).toBe(true);
+      expect(
+        ir.walls[0]!.openings.map((o) => o.at),
+        kind,
+      ).toEqual([{ x: 2000, y: 0 }]);
+      expect(
+        own.map((d) => [d.at, "_written" in d]),
+        kind,
+      ).toEqual(own.map(() => [{ x: 2000, y: 90 }, false]));
+      expect(compile(text, { plugins: [plugin], noCache: true }).svg).toBe(compile(text, { noCache: true }).svg);
+    }
+  });
+
   /** `kind` frozen by a plugin that finds its own object again, in a `WeakMap`, when it measures and draws. */
   const remembering = (kind: string): ElementDef => {
     const mine = new WeakMap<object, true>();

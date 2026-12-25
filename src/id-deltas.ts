@@ -21,6 +21,7 @@ const CORE_STAMPS: ReadonlySet<string> = new Set([
   "_instance",
   "_component",
   "_placement",
+  "_written",
   "_idAuthored",
   "_unplaced",
   "_errorValue",

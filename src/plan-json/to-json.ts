@@ -147,7 +147,7 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
  * wall), the nearest, first in the resolver's order, takes it. Asked with the resolver's own lookup
  * over the walls it would hold, one index per frame: the plan's own openings against the storey's
  * walls as drawn, which stand in that order already, and those of a CARRIED instance against its
- * body's. An instance the document flattens is left to the `place` row.
+ * body's. The point asked is the one the row writes, not the one on the wall's line (`settleOnLine`). An instance the document flattens is left to the `place` row.
  */
 function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
   const { elements, walls } = drawnView(storey);
@@ -165,7 +165,7 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
       const stands = after.get(id) ?? e.host.category;
       const says = prefix ? e.host.category : stands;
       grid ??= new WallGrid(among);
-      const back = grid.hostInfo(e.at, says).host;
+      const back = grid.hostInfo(e._written ?? e.at, says).host;
       if (says !== stands || back?.wallId !== e.host.wallId || back?.index !== e.host.index) out.push(id);
     }
   };
@@ -291,7 +291,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
         e.kind === "door" || e.kind === "window" || (e.kind === "opening" && e._derived === undefined),
     )
     .map((e) => {
-      const base: OpeningJson = { kind: e.kind, id: e.id, x: e.at.x, y: e.at.y, width: e.width };
+      const base: OpeningJson = { kind: e.kind, id: e.id, ...(e._written ?? e.at), width: e.width };
       if (relationTravels(e)) base.relation = { ...e._relation! };
       else if (e.host?.category !== undefined) base.wall = e.host.category;
       if (e.kind === "door") {
