@@ -4,6 +4,7 @@
  */
 import { describe as suite, expect, it } from "vitest";
 import { diffPlans, impact } from "../src/index.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
 
 const plan = (...lines: string[]) => `plan "R" {\n  units mm\n  ${lines.join("\n  ")}\n}\n`;
 const ground = "room id=g at (0,0) size 12000x5000";
@@ -318,7 +319,55 @@ suite("doors, windows and cased openings with no `id=` (RM9.509)", () => {
   });
   it("a new number of another element's old id leaves the group paired by number", () => {
     const a = src(cut(4000), cut(8000, { id: "door_2", kind: "window" }));
-    expect(rows(a, src(cut(2000), cut(4000))).every((r) => r[3])).toBe(true);
+    expect(rows(a, src(cut(2000), cut(4000))).map((r) => [r[0], r[1], r[3]])).toEqual([
+      ["door_1", "moved", true],
+      ["door_2", "moved", true],
+    ]);
+  });
+  it("a written id that names another kind now is a change of it, for a lock too, not a loss", () => {
+    const a = src(cut(2000, { id: "x", width: 300 }), cut(6000));
+    const b = src(cut(2000, { id: "x", width: 300, kind: "window" }), cut(6000));
+    for (const [p, q] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const r = impact(p, q, { lock: ["x"] });
+      expect(r.changed.map((c) => [c.id, c.change])).toEqual([["x", "changed"]]);
+      expect(r.lock!.violations.map((v) => [v.id, v.change])).toEqual([["x", "changed"]]);
+    }
+  });
+  it("doors a `for` makes from a list with one more value pair in the order written, and say so", () => {
+    const loop = (xs: string) => src(`for x in [${xs}] { door on n at x width 900 }`);
+    expect(rows(loop("4000, 8000"), loop("2000, 4000, 8000")).map((r) => [r[0], r[1], r[3]])).toEqual([
+      ["door_1", "moved", true],
+      ["door_2", "moved", true],
+      ["door_3", "added", true],
+    ]);
+  });
+  it("doors of a part placed elsewhere pair in the order written, and say so", () => {
+    const part = (x: number) =>
+      plan(`component c() { ${[...hosts, cut(4000), cut(8000)].join("\n")} }`, `place c() as u at (${x},20000)`);
+    expect(
+      rows(part(20000), part(20500))
+        .filter((r) => String(r[0]).startsWith("u.door"))
+        .map((r) => [r[0], r[1], r[3]]),
+    ).toEqual([
+      ["u.door_1", "moved", true],
+      ["u.door_2", "moved", true],
+    ]);
+  });
+  it.each(["door", "window", "opening"])("a %s a plugin replaced pairs by number, and says so", (kind) => {
+    const core = BUILTIN_REGISTRY.byKind.get(kind)!;
+    const plugins = [{ ...core, resolve: ((n, c) => core.resolve(n, c)) as typeof core.resolve }];
+    const at = (...xs: number[]) => src(...xs.map((x) => cut(x, { kind })));
+    const marks = (a: string, b: string) =>
+      impact(a, b, { plugins }).changed.map((c) => [c.id, c.change, c.by_number ?? false]);
+    expect(marks(at(4000, 8000), at(2000, 4000, 8000))).toEqual([
+      [`${kind}_1`, "moved", true],
+      [`${kind}_2`, "moved", true],
+      [`${kind}_3`, "added", true],
+    ]);
+    expect(marks(at(4000), at(4000, 8000))).toEqual([[`${kind}_2`, "added", false]]);
   });
   it("a finding follows its door", () => {
     const narrow = cut(4000, { width: 300 });

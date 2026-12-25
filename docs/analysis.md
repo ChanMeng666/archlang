@@ -1880,8 +1880,8 @@ gives the old number, which another door can have now. Those `id_deltas` leaves 
 pair in the order they are written, by number where it matched no other of that kind. Such a
 row has `by_number: true`, because it may compare two different doors, and the text says so
 after `Changed`. The same holds when `id_deltas` ran out of steps, when the lowest storeys
-have different numbers, and when a door's new number is the old id of another kind of element.
-In the first two cases only the kinds whose numbers differ between the versions are marked.
+have different numbers, for a kind whose definition a plugin replaced, and when a door's new
+number is the old id of another kind of element. In the first three cases only the kinds whose numbers differ between the versions are marked.
 Locks still require written ids.
 
 Check for `{"status":"undecided","reason":"budget"}` first. It refuses **every**
