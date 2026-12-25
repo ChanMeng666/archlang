@@ -31,7 +31,7 @@ import { polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { fmt2, plainDigits } from "./num-format.js";
+import { fmt2, plainDigits, roundAway } from "./num-format.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./keep.js";
 import { pure } from "./pure.js";
@@ -1180,7 +1180,7 @@ const UNMEASURED_TEXT: Record<IntentUnmeasuredReason, string> = {
 const bandResidual = (v: number, lo: number, hi: number): number => (v < lo ? v - lo : v > hi ? v - hi : 0);
 
 /** Round to 2 decimals, as every printed figure is (`fmt2`), so a measure row and its message agree. */
-const r2 = (n: number): number => Math.round(n * 100) / 100;
+const r2 = (n: number): number => roundAway(n * 100) / 100;
 
 /** A residual as a signed number: `+200`, `−100`, `0`. */
 const signedText = (n: number): string => (n > 0 ? `+${fmt2(n)}` : n < 0 ? `−${fmt2(-n)}` : "0");

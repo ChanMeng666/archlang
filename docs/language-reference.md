@@ -50,7 +50,7 @@ plan "My Home" {
 | Statement | Meaning | Default |
 |-----------|---------|---------|
 | `units mm` | Measurement unit (only `mm` in v0.1). | `mm` |
-| `grid <n>` | Snap module in mm. All *built* coordinates round to the nearest multiple, a coordinate halfway between two going away from zero (`25` and `-25` on `grid 50` are `50` and `-50`), so a plan and its mirror image snap alike (a `dim`'s endpoints do not snap: a dimension measures, it is not built). `0` disables: nothing snaps, and only the float noise of a computed value is taken off (`12000 * 0.55` is `6600`, not `6600.000000000001`). | `0` |
+| `grid <n>` | Snap module in mm. All *built* coordinates round to the nearest multiple, a coordinate halfway between two going away from zero (`25` and `-25` on `grid 50` are `50` and `-50`), so a written coordinate and its mirror image snap to mirror images. That holds for one coordinate, not for a whole shape: a room snaps its written corner and its size, each on its own, so a room that crosses `x = 0` or two rooms that meet on a half step on either side of it can part (on `grid 100`, `a at (-1050,0) size 2100x3000` ends at `1000` and `b at (1050,0)` starts at `1100`). Write such coordinates on the grid. The `round()` function is not the snap: `round(-2.5)` is `-2`, a half toward +∞. (A `dim`'s endpoints do not snap: a dimension measures, it is not built.) `0` disables: nothing snaps, and only the float noise of a written value is taken off (`12000 * 0.55` is `6600`, not `6600.000000000001`). | `0` |
 | `paper A4\|A3\|A2\|A1\|A0 [landscape\|portrait]` | The sheet the drawing is issued on. Declaring it makes `scale` **operative** — every annotation size becomes a fixed number of millimetres on that sheet (see [Paper and scale](#paper-and-scale-the-sheet)). Orientation defaults to `landscape`. | none |
 | `scale 1:50 [hidden]` | Drawing scale. On its own, the title block reads `NOT TO SCALE`. **With `paper`, it is the operative scale** every size derives from; omit it and the sheet auto-fits one. `hidden` draws no scale bar: see [Hiding the sheet marks](#hiding-the-sheet-marks). | none |
 | `north up\|down\|left\|right\|<deg> [hidden]` | North direction — where compass north points on the page. Draws the north arrow, and orients the **compass facing** [`describe()` reports for every window](analysis.md#describe--the-semantic-summary) (and therefore what an intent `windows.facing` assertion means): with `north right`, a window on the page's right edge faces `N`. A `<deg>` bearing (clockwise from the top of the page) snaps to the nearest cardinal for that facing — an exact 45° tie rounds clockwise — while the arrow is drawn at the exact bearing. `hidden` draws no arrow and keeps the bearing: see [Hiding the sheet marks](#hiding-the-sheet-marks). | `up` |
@@ -981,7 +981,7 @@ shadows one):
 | `min(a, b, …)` / `max(a, b, …)` | smallest / largest number |
 | `abs(x)` | absolute value |
 | `sqrt(x)` | square root (negative input is an error) |
-| `floor(x)` / `ceil(x)` / `round(x)` | rounding |
+| `floor(x)` / `ceil(x)` / `round(x)` | rounding; `round` sends a half toward +∞ (`round(2.5)` is `3`, `round(-2.5)` is `-2`), unlike the `grid` snap and printed numbers, which send it away from zero |
 | `len(x)` | length of an array or string |
 | `str(x)` | value rendered as a string |
 

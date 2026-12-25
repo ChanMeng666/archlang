@@ -1199,9 +1199,11 @@ function resolveBody(
   diagnostics: Diagnostic[],
 ): { ir: ResolvedPlan; diagnostics: Diagnostic[] } {
   const g = ast.grid;
-  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps, and
-  // only the float noise of a computed value is taken off (E.11).
-  const snap = (v: number) => (g > 0 ? snapToGrid(v, g) : denoise(v));
+  // On the plan's grid, a half step going away from zero (M.9). With no grid nothing snaps: a
+  // position derived from another element's edge must stay the sum it is, or two rooms that
+  // meet there stop meeting. The float noise of a written value comes off where it is read
+  // (`evalNum`, E.11).
+  const snap = (v: number) => snapToGrid(v, g);
   const snapPt = (p: Point): Point => ({ x: snap(p.x), y: snap(p.y) });
 
   // 0. Expand body (lets, assignments, instances, control flow) into a flat
@@ -1355,7 +1357,10 @@ function resolveBody(
     const v = evalExpr(e, activeEnv, evalDiag);
     // error value: E_TYPE, E_NON_FINITE, passed on
     if (isBad(v) || v.t !== "num" || !Number.isFinite(v.v)) countPoison(before, rootCauses.size > causes);
-    return asNum(v, evalDiag, exprSpan(e));
+    const n = asNum(v, evalDiag, exprSpan(e));
+    // With no grid, a number as written loses its float noise (backlog E.11): `12000 * 0.55` is
+    // 6600. Only what the source says is touched; nothing derived from it is rounded again.
+    return g > 0 ? n : denoise(n);
   });
   const evalStr = (e: Expr): string => {
     const before = refusalHits;

@@ -66,6 +66,7 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { snapToGrid } from "../src/num-format.js";
 import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -208,7 +209,7 @@ const asTwin = (surfaceText: string): string => surfaceText.replaceAll('\\" cata
 const SIZED = FIXTURE_CATEGORIES.filter((c) => defaultFootprint(c) !== null);
 
 /** `grid g` snapping, as the resolver does it (`ctx.snap`). */
-const snapped = (v: number, g: number | undefined): number => (g ? Math.round(v / g) * g : v);
+const snapped = (v: number, g: number | undefined): number => snapToGrid(v, g ?? 0);
 
 interface Form {
   /** The placement and any turn, written after the category. */

@@ -8,11 +8,11 @@ import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { ResolvedElement, RFurniture, RRoom, RWall } from "./ir.js";
 import { keepHalfOf, mmNumber } from "./keep.js";
 import type { LockViolation } from "./lock.js";
-import { fmt3, fmtHalfLattice, fmtMessage } from "./num-format.js";
+import { fmt3, fmtHalfLattice, fmtMessage, roundAway } from "./num-format.js";
 import { isVertical, type RVertical, tailEdge } from "./vertical.js";
 import { jambs } from "./analyze/symmetry.js";
 
-export const mm = (v: number): string => `${Math.round(v)} mm`;
+export const mm = (v: number): string => `${roundAway(v)} mm`;
 
 export function offsetPhrase(o: { dx: number; dy: number }): string {
   const parts: string[] = [];

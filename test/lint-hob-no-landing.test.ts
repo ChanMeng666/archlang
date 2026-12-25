@@ -7,6 +7,7 @@
  * Each finding is shown beside the same plan with its cause removed, so a test cannot pass because
  * the rule never ran; the hint's quoted counters are pasted and must clear the hob and raise nothing.
  */
+import { snapToGrid } from "../src/num-format.js";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
@@ -217,7 +218,7 @@ function* kitchens(seed0: number, n: number): Generator<string> {
   const pick = <T>(a: readonly T[]): T => a[Math.floor(rnd() * a.length)]!;
   for (let k = 0; k < n; k++) {
     const grid = pick([50, 100]);
-    const g = (v: number) => grid * Math.round(v / grid);
+    const g = (v: number) => snapToGrid(v, grid);
     const W = g(3000 + rnd() * 3000);
     const H = g(2400 + rnd() * 1600);
     let x = g(rnd() * 600);

@@ -122,7 +122,7 @@ plan "Hillside Villa" {
     # wide as the garage out to the street.
     door id=d_garage        garage at (-2700,0) width 4800 wall w_wing_n
     door id=d_garage_int    at (0,7600) width 900 wall shell swing into r_utility
-    door id=d_garage_util   bifold on w_util at 2750 width 1500 swing in
+    door id=d_garage_util   bifold on w_util at 2800 width 1500 swing in
     door id=d_utility_ext   at (-2700,10200) width 900 wall w_wing_s hinge right swing out
     door id=d_powder        pocket on w_frontsvc_s at 1000 width 800 slide right
     door id=d_pantry        barn on w_frontsvc_s at 3900 width 900 swing in

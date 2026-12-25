@@ -19,6 +19,7 @@
  * actually surfaced (and heal to a clean plan); a candidate that does not is rejected.
  */
 
+import { snapToGrid } from "../src/num-format.js";
 import type { Family, FurnitureModel, OpeningModel, PlanModel, Pt, WallModel } from "./templates.js";
 
 /** How far (mm, grid-multiple) to nudge an opening off its wall — past the ~300 mm
@@ -63,7 +64,7 @@ export const FAULT_FAMILIES: Record<FaultClass, Family[]> = {
 // ---------------------------------------------------------------------------
 
 const clonePlan = (p: PlanModel): PlanModel => structuredClone(p);
-const snap = (v: number, grid: number): number => Math.round(v / grid) * grid;
+const snap = snapToGrid;
 
 /** The bounding-box centre of the exterior wall loop (the plan's "inside"). */
 function planCenter(plan: PlanModel): Pt {

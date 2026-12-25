@@ -20,6 +20,7 @@
  * consumes `PlanDiff` verbatim.
  */
 
+import { roundAway } from "./num-format.js";
 import {
   autoRoomIdsOf,
   describeWithAutoIds,
@@ -887,7 +888,7 @@ export function diffSides(
   if (areas) areas.roofs = roofs;
 
   const name = (id: string, label?: string) => label ?? id;
-  const mm = (v: number) => `${Math.round(v)} mm`;
+  const mm = (v: number) => `${roundAway(v)} mm`;
   const m2 = (v: number) => `${v.toFixed(1)} m²`;
 
   // A room's circulation is compared against its MATCHED room (the pairing above), not

@@ -68,7 +68,6 @@ import type { Diagnostic } from "./diagnostics.js";
 import {
   resolvePlan,
   rectOf,
-  pointInRoomBox,
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
@@ -78,6 +77,7 @@ import {
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
+  roomHoldingMost,
 } from "./analyze.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
@@ -747,37 +747,13 @@ function summarizeStorey(
   // votes its area for the room whose floor holds the cell's centre, and the largest total wins.
   // The cells are a set the frame carries onto itself, so the answer is the same however the void
   // is placed, which a single probe point chosen in page order (`polygonLabelPoint`'s scan, or
-  // "the largest piece") is not. Nothing in the count reads an order (CRF2): a cell whose centre
-  // lies on two floors votes for both, a room's votes are added smallest first, so the total is
-  // the same whichever cell a frame lists first, and of two rooms with equal totals the one whose
-  // id sorts first wins, wherever each is written.
-  const ownerOfRing = (v: RVoid): RRoom | undefined => {
-    const votes = new Map<string, number[]>();
-    for (const p of voidPieces(v)) {
-      const c = { x: p.at.x + p.size.w / 2, y: p.at.y + p.size.h / 2 };
-      // A centre on a party line is on both floors: the cell votes for each room that holds it,
-      // never for the one written first.
-      for (const r of roomEls) {
-        if (!pointInRoomBox(c, roomRects.get(r.id)!)) continue;
-        const cast = votes.get(r.id);
-        if (cast) cast.push(p.size.w * p.size.h);
-        else votes.set(r.id, [p.size.w * p.size.h]);
-      }
-    }
-    let best: RRoom | undefined;
-    let bestTotal = 0;
-    for (const r of roomEls) {
-      const cast = votes.get(r.id);
-      if (!cast) continue;
-      let total = 0;
-      for (const a of cast.sort((x, y) => x - y)) total += a;
-      if (total > bestTotal || (total === bestTotal && best !== undefined && r.id < best.id)) {
-        best = r;
-        bestTotal = total;
-      }
-    }
-    return best;
-  };
+  // "the largest piece") is not. Nothing in the count reads an order (`roomHoldingMost`, CRF2).
+  const ownerOfRing = (v: RVoid): RRoom | undefined =>
+    roomHoldingMost(
+      voidPieces(v).map((p) => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h })),
+      roomEls,
+      (r) => roomRects.get(r.id),
+    );
   const voids: VoidSummary[] = voidEls.map((v) => {
     // A rectangle is its own one piece, so its centre casts the one vote.
     const owner = ownerOfRing(v);

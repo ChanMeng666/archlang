@@ -6,7 +6,7 @@
  */
 
 import { describe, expect, it } from "vitest";
-import { describe as describePlan } from "../src/index.js";
+import { compile, describe as describePlan } from "../src/index.js";
 import { denoise, MODEL_QUANTUM_MM } from "../src/num-format.js";
 import { rng } from "./helpers/order-shuffle.js";
 
@@ -59,5 +59,52 @@ describe("with no grid, a computed value loses its float noise and nothing else 
   it("a computed position an ulp off its value resolves to the value, and a third stays a third", () => {
     const src = `plan "w" {\n  units mm\n  room id=r at (12000 * 0.55, 1000 / 3) size 2000x4000 label "R"\n}\n`;
     expect(describePlan(src).rooms[0]!.bbox).toEqual({ x: 6600, y: 1000 / 3, w: 2000, h: 4000 });
+  });
+});
+
+describe("noise comes off what is written, never off a position derived from it", () => {
+  const strip = (sizes: readonly number[], dir: "right-of" | "below"): string => {
+    const size = (v: number) => (dir === "right-of" ? `${v}x3000` : `3000x${v}`);
+    const rooms = sizes.map((v, i) =>
+      i === 0 ? `  room id=r0 at (0,0) size ${size(v)}` : `  room id=r${i} ${dir} r${i - 1} size ${size(v)}`,
+    );
+    return `plan "t" {\n  units mm\n${rooms.join("\n")}\n  walls from rooms exterior 200 partition 100\n}\n`;
+  };
+  const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
+
+  it("the witness: four rooms whose shared edge is the sum 8191.999999999999 still tile", () => {
+    // 5734.4 + 1638.4 + 819.2 is 8191.999999999999 in doubles, within noise of 8192. While the
+    // snap itself took noise off, the fourth room's corner became 8192 and no longer met the
+    // third room's edge, which is the unrounded sum: E_ROOMS_NOT_TILING on a plan that tiled.
+    const src = strip([5734.4, 1638.4, 819.2, 2000], "right-of");
+    expect(errors(src)).toEqual([]);
+    const xs = describePlan(src).rooms.map((r) => r.bbox.x);
+    expect(xs).toEqual([0, 5734.4, 5734.4 + 1638.4, 5734.4 + 1638.4 + 819.2]);
+    expect(xs[3]).not.toBe(8192);
+  });
+
+  it("2 to 8 rooms of decimal sizes, one against the next, tile: each starts where the last ends", () => {
+    const rand = rng(31);
+    let noisy = 0;
+    for (let i = 0; i < 120; i++) {
+      const n = 2 + Math.floor(rand() * 7);
+      // Tenths of a millimetre, and multiples of 0.2 × 2^k, whose sums land a few ulps off a whole.
+      const sizes = Array.from({ length: n }, () =>
+        rand() < 0.5 ? Math.round((600 + rand() * 5000) * 10) / 10 : 409.6 * (1 + Math.floor(rand() * 14)),
+      );
+      const dir = i % 2 === 0 ? "right-of" : "below";
+      const src = strip(sizes, dir);
+      expect(errors(src), src).toEqual([]);
+      const rooms = describePlan(src).rooms;
+      let edge = 0;
+      rooms.forEach((r, k) => {
+        const at = dir === "right-of" ? r.bbox.x : r.bbox.y;
+        expect(at, `${src} room ${k}`).toBe(edge);
+        edge = at + sizes[k]!;
+        if (denoise(edge) !== edge) noisy++;
+      });
+    }
+    // The law bites: some of those shared edges are sums the noise bound would have moved.
+    expect(noisy).toBeGreaterThan(5);
   });
 });

@@ -6,7 +6,12 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { r2 as navR2 } from "../src/analyze/nav-grid.js";
+import { r2, r3 } from "../src/describe/shared.js";
+import { mm as impactMm } from "../src/impact-geometry.js";
 import { describe as describePlan } from "../src/index.js";
+import { mm } from "../src/lint/measure.js";
+import { num as drawingNum } from "../packages/archlang-3d/src/drawing/svg.js";
 import { fmt0, fmt2, fmt3, roundAway, snapToGrid } from "../src/num-format.js";
 import { rng } from "./helpers/order-shuffle.js";
 
@@ -84,5 +89,60 @@ describe("the grid snap is odd", () => {
       });
     }
     expect(halves).toBeGreaterThan(10);
+  });
+});
+
+describe("the rule is for one coordinate, not for a shape", () => {
+  const bboxes = (src: string) => describePlan(src).rooms.map((r) => [r.bbox.x, r.bbox.x + r.bbox.w]);
+
+  it("two rooms that meet on a half step on both sides of zero part, as RM-D135 rules", () => {
+    // `a` snaps its written corner −1050 away from zero to −1100 and keeps its width, so it ends
+    // at 1000; `b`'s corner 1050 snaps to 1100. Before, −1050 went toward +∞ to −1000 and the two
+    // met at 1100. The behaviour is the ruling's; the CHANGELOG and the `grid` row say so.
+    const src = `plan "z" {\n  units mm\n  grid 100\n  room id=a at (-1050,0) size 2100x3000\n  room id=b at (1050,0) size 2000x3000\n}\n`;
+    expect(bboxes(src)).toEqual([
+      [-1100, 1000],
+      [1100, 3100],
+    ]);
+    // Written on the grid, they meet.
+    expect(bboxes(src.replace("-1050", "-1100").replace("2100x", "2200x").replace("(1050", "(1100"))).toEqual([
+      [-1100, 1100],
+      [1100, 3100],
+    ]);
+  });
+
+  it("a room and the room written at its mirror image need not be mirror images", () => {
+    const room = (x: number) => `plan "z" {\n  units mm\n  grid 100\n  room id=r at (${x},0) size 2750x3000\n}\n`;
+    // Written from 50 to 2800: the corner snaps to 100 and the width to 2800, so [100, 2900].
+    expect(bboxes(room(50))).toEqual([[100, 2900]]);
+    // Its image is written from −2800 to −50: the corner is on the grid, so [−2800, 0], which is
+    // not the image of [100, 2900]. A corner and a size snap each on their own.
+    expect(bboxes(room(-2800))).toEqual([[-2800, 0]]);
+  });
+});
+
+describe("every printed coordinate and length rounds a half away from zero", () => {
+  it("a message's millimetres, describe()'s figures and the 3D drawing's numbers are odd", () => {
+    expect([mm(2.5), mm(-2.5), mm(-0.4)]).toEqual(["3", "-3", "0"]);
+    expect([impactMm(2.5), impactMm(-2.5), impactMm(-0.4)]).toEqual(["3 mm", "-3 mm", "0 mm"]);
+    expect([r2(0.125), r2(-0.125), r3(0.0625), r3(-0.0625)]).toEqual([0.13, -0.13, 0.063, -0.063]);
+    expect([navR2(0.125), navR2(-0.125)]).toEqual([0.13, -0.13]);
+    expect([drawingNum(0.0625), drawingNum(-0.0625), drawingNum(-0.0001)]).toEqual(["0.063", "-0.063", "0"]);
+    const rand = rng(17);
+    for (let i = 0; i < 500; i++) {
+      const v = Math.round((rand() - 0.5) * 4000) / 8; // eighths: halves at every scale used here
+      const neg = (s: string) => (s === "0" ? "0" : s.startsWith("-") ? s.slice(1) : `-${s}`);
+      expect(mm(-v), String(v)).toBe(neg(mm(v)));
+      expect(r2(-v) || 0, String(v)).toBe(-r2(v) || 0);
+      expect(r3(-v) || 0, String(v)).toBe(-r3(v) || 0);
+      expect(drawingNum(-v / 64), String(v)).toBe(neg(drawingNum(v / 64)));
+    }
+  });
+
+  it("the language's round() is not the snap: it still sends a half toward +∞", () => {
+    const value = (expr: string) =>
+      describePlan(`plan "r" {\n  units mm\n  room id=r at (${expr}, 0) size 1000x1000\n}\n`).rooms[0]!.bbox.x;
+    expect(value("round(2.5)")).toBe(3);
+    expect(value("round(-2.5)")).toBe(-2);
   });
 });

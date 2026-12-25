@@ -55,7 +55,7 @@ import { canonicalFixture } from "../../elements/fixtures-glyphs.js";
 import type { WallSegment } from "../../geometry.js";
 import { collinearOverlapLength, distPointToSegment, polygonEdges, rectRing } from "../../geometry/polygon.js";
 import type { RDoor, RRoom } from "../../ir.js";
-import { fmt0, fmt2 } from "../../num-format.js";
+import { fmt0, fmt2, roundAway } from "../../num-format.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { openingClauseById } from "../../wall-ref.js";
 import { roomOfVertical } from "../../vertical.js";
@@ -104,7 +104,7 @@ const CORRIDOR_MM = 900;
 /** The clear width of an entrance lobby an option proposes (GB 50096-2011 5.7.1: 1200 mm). */
 const ENTRY_LOBBY_MM = 1200;
 
-const mm = (n: number): string => fmt2(Math.round(n));
+const mm = (n: number): string => fmt2(roundAway(n));
 
 /** The room's private kind, or `null` when it has no such use or a public use beside it. */
 function privateKind(uses: ReadonlySet<UseKind>): PrivateKind | null {

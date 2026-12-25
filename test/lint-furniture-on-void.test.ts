@@ -7,7 +7,7 @@
  * the rule never ran.
  */
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, finish, lint } from "../src/index.js";
+import { type Diagnostic, describe as describePlan, finish, lint } from "../src/index.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
 const CODE = "W_FURNITURE_ON_VOID";
@@ -55,6 +55,35 @@ suite("W_FURNITURE_ON_VOID", () => {
       [-50, -50],
     ] as const)
       expect(said(at(dx, dy)), `moved by (${dx}, ${dy})`).toEqual(said(at(0, 0)));
+  });
+
+  it("names the room describe() gives the void to, and never quotes a negative span", () => {
+    // An L-shaped void: a small arm in West (800 × 1000) and most of it in East (4000 × 1000).
+    // The rug stands on the arm in West. The room was the one around the piece under the rug;
+    // it is the one that holds most of the void, the room `describe()` reports.
+    const rooms = [
+      `  room id=west at (0,0) size 3000x5000 label "West"`,
+      `  room id=east at (3000,0) size 6000x5000 label "East"`,
+    ];
+    const arm = plan(
+      ...rooms,
+      "  void id=well polygon (2000,1000) (2800,1000) (2800,2000) (6000,2000) (6000,3000) (2000,3000)",
+      "  furniture rug at (2100,1100) size 300x600",
+    );
+    expect((describePlan(arm).voids ?? []).map((v) => v.room)).toEqual(["east"]);
+    const [d] = of(arm);
+    expect(d!.message).toContain('stands on a void in "East"');
+    // The piece under the rug lies outside East's extent: the sheet is what it is measured from.
+    expect(d!.hints![0]).toContain("(x 2000–2800, y 1000–2000)");
+    // A piece that starts 500 mm left of its room is quoted from the room's edge, not from −500.
+    const across = plan(
+      ...rooms,
+      "  void id=well polygon (2500,1000) (3500,1000) (3500,2000) (5500,2000) (5500,3000) (2500,3000)",
+      "  furniture rug at (2600,1100) size 300x600",
+    );
+    const hint = of(across)[0]!.hints![0]!;
+    expect(hint).toContain('(0–500 mm from the left of "East", 1000–2000 mm from its top)');
+    expect(hint).not.toMatch(/-\d/);
   });
 
   it("a gap no room holds has only the sheet to be measured from", () => {

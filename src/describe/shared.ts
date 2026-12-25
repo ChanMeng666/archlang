@@ -5,11 +5,13 @@
  * Pure; imports nothing at runtime.
  */
 
+import { roundAway } from "../num-format.js";
+
 /** Round to 2 decimals, deterministically (avoids float drift in output). */
-export const r2 = (n: number): number => Math.round(n * 100) / 100;
+export const r2 = (n: number): number => roundAway(n * 100) / 100;
 
 /** Round a height to 0.001 mm, never to a negative zero. */
-export const r3 = (n: number): number => Math.round(n * 1000) / 1000 + 0;
+export const r3 = (n: number): number => roundAway(n * 1000) / 1000 + 0;
 
 export function instanceOf(e: { _instance?: string; _component?: string }): {
   instance?: string;
