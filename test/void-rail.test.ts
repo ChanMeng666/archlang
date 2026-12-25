@@ -281,8 +281,10 @@ suite("void polygon under the frame", () => {
   it("the answers it holds are the right ones, and the comparison can fail", () => {
     // Most of the L (6.5 of 11 m²) stands in `a`, though its largest page-axis slab lies in `b`.
     expect(describe(placed(RINGS["L over two rooms"]!, 0)).voids![0]!.room).toBe("w.a");
-    // A quarter of the 200 mm steps, the narrowest cell, whichever way the ring is turned.
-    expect(depthOf(compile(placed(RINGS["stepped ring"]!, 90), { noCache: true }).svg)).toBe(50);
+    // Six pens (108 mm at 1:100), whichever way the ring is turned: the least clear span behind a
+    // railed edge is 2000 mm, so the cap decides. It was 50, a quarter of the 200 mm steps, while the
+    // depth was read off the narrowest grid cell (CRF1; `test/void-rail-depth.test.ts`).
+    expect(depthOf(compile(placed(RINGS["stepped ring"]!, 90), { noCache: true }).svg)).toBe(108);
     // r270 observed against r90's prediction is caught.
     const e = placed(RINGS["L over two rooms"]!, 0);
     const r90 = D4_ELEMENTS.find((g) => g.name === "r90")!;

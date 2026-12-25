@@ -3639,7 +3639,11 @@ like a wall's `segment <n>` (the last edge closes the ring). Numbers, not side w
 L has two edges facing the same way. Leave out the edge a stair arrives across and the edges
 that stand on a wall. Each railed edge draws the balcony's railing symbol (two thin lines with
 posts) on the hole's side of the slab edge, on the `A-FLOR-HRAL` CAD layer, and `describe --json`
-reports `rail`. A side word on a ring, a number on a rectangle, or a number that is not one of
+reports `rail`. The inner line stands six pen widths into the hole, or less where the hole is
+narrow: on a ring, never more than a quarter of the way from a railed edge to the outline facing
+it; on a rectangle, a quarter of its shorter side. A small step in a ring's outline does not
+thin the railing, though the ring is still crossed once per cell of its corner grid, so a ring
+with a step shows more crosses than one without. A side word on a ring, a number on a rectangle, or a number that is not one of
 the ring's edges is [`E_VOID_RAIL`](error-codes.md#e_void_rail). As on a balcony, a `none` among
 the words wins, then an `all`. The railing draws a plan symbol
 only: it has no height, makes no structural or guarding claim, and does not change the walk (a
