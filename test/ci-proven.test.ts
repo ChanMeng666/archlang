@@ -9,6 +9,7 @@ import * as ciProven from "../scripts/ci-proven.mjs";
 
 const {
   checkRun,
+  COVERED_JOBS,
   FULL_RUN_JOBS,
   fullRun,
   INFORMATIONAL_JOBS,
@@ -81,6 +82,7 @@ const job = (name: string, over: Json = {}): Json => ({
 const jobsOf = (jobs: Json[]): Json => ({ total_count: jobs.length, jobs });
 const fullJobs = (): Json[] => [
   ...(FULL_RUN_JOBS as string[]).map((n) => job(n)),
+  job("Windows early tests", { conclusion: "skipped", steps: [] }),
   job("Benchmark (informational)", { conclusion: "failure" }),
 ];
 
@@ -305,6 +307,21 @@ describe("scripts/ci-proven.mjs prove()", () => {
       const jobs = fullJobs().map((j) => (j.name === "Benchmark (informational)" ? { ...j, conclusion } : j));
       expect((await decide({ [jobsPath]: jobsOf(jobs) })).proven, String(conclusion)).toBe(true);
     }
+  });
+
+  it("accepts a skipped `Windows early tests`, whose files the shards ran, and no other conclusion or skipped job", async () => {
+    expect(COVERED_JOBS).toEqual(["Windows early tests"]);
+    const early = (over: Json) =>
+      jobsOf(fullJobs().map((j) => (j.name === "Windows early tests" ? { ...j, ...over } : j)));
+    expect((await decide({ [jobsPath]: early({}) })).proven).toBe(true);
+    for (const over of [
+      { conclusion: "failure" },
+      { conclusion: "cancelled" },
+      { status: "in_progress", conclusion: null },
+    ])
+      expect((await decide({ [jobsPath]: early(over) })).proven, JSON.stringify(over)).toBe(false);
+    const shard = fullJobs().map((j) => (j.name === "Windows tests 3/7" ? { ...j, conclusion: "skipped" } : j));
+    expect((await decide({ [jobsPath]: jobsOf(shard) })).proven).toBe(false);
   });
 
   it("refuses jobs from an older attempt and a jobs list that is not on one page", async () => {
@@ -540,6 +557,8 @@ const labelOf = (j: Job, s: Step) => `${j.id}: ${s.name ?? s.uses?.split("@")[0]
  */
 const STEP_IFS: Record<string, string> = (() => {
   const push = "github.event_name == 'push' && github.ref == 'refs/heads/main'";
+  const earlyPick =
+    "github.event_name == 'pull_request' && steps.filter.outputs.tests == 'true' && steps.verdict.outputs.full_leg != 'true'";
   const recordsPush = "needs.changes.outputs.records_push == 'true'";
   const docsLeg = "env.FULL_CI != 'true'"; // node-22 only: a full run covers these in other jobs
   const lastShard = "matrix.shard == 7"; // once per run; test/sequencer.test.ts pins 7 as the last shard
@@ -562,6 +581,9 @@ const STEP_IFS: Record<string, string> = (() => {
     "changes: Can the push's changed paths be classified?": push,
     "changes: Classify the changed paths":
       "github.event_name == 'pull_request' || (steps.range.outcome == 'success' && steps.range.outputs.range == 'true')",
+    // An ordinary PR's changed tests, for `windows-early`; a full run's Windows shards run every file.
+    "changes: Check out the changed tests": earlyPick,
+    "changes: Which changed tests behave differently on Windows?": `${earlyPick} && steps.early-tree.outcome == 'success'`,
     ...oldNode("node-18-tests"),
     ...oldNode("node-20-tests"),
     [`build: Every Node ${gh("matrix.node")} shard gave the expected result`]: "always()",
@@ -618,10 +640,25 @@ describe("ci.yml and the proof agree", () => {
   const jobs = ciJobs();
   const markerJobs = [...jobs.values()].filter((j) => j.steps.some((s) => s.name === NOTHING_TO_RUN_STEPS[0]));
 
-  it("FULL_RUN_JOBS is every job ci.yml defines, but the benchmark", () => {
+  it("FULL_RUN_JOBS is every job ci.yml defines, but the benchmark and the early Windows tests", () => {
     const all = [...jobs.values()].flatMap(checkNames);
     expect(jobs.get("bench") && checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
-    expect([...(FULL_RUN_JOBS as string[])].sort()).toEqual(all.filter((n) => !INFORMATIONAL_JOBS.includes(n)).sort());
+    expect([...(FULL_RUN_JOBS as string[])].sort()).toEqual(
+      all.filter((n) => ![...INFORMATIONAL_JOBS, ...COVERED_JOBS].includes(n)).sort(),
+    );
+  });
+
+  it("the early Windows tests run only for a PR without the shards, and the required Windows check reads them", () => {
+    const early = jobs.get("windows-early") as Job;
+    expect(checkNames(early)).toEqual(COVERED_JOBS);
+    expect(inner(early.jobIf)).toBe(
+      "!cancelled() && needs.changes.result == 'success' && needs.changes.outputs.windows_tests != ''",
+    );
+    // The files are named only when no shard runs, so a run that skips this job and has shards ran them all.
+    const pick = jobs.get("changes")?.steps.find((s) => s.name?.startsWith("Which changed tests"));
+    expect(pick?.if).toContain("steps.verdict.outputs.full_leg != 'true'");
+    expect(pick?.if).toContain("steps.early-tree.outcome == 'success'");
+    expect(jobs.get("windows")?.keys.get("needs")).toBe("[changes, windows-tests, windows-early]");
   });
 
   it("FULL_RUN_JOBS holds every required check the release guard reads", () => {
@@ -697,13 +734,14 @@ describe("ci.yml and the proof agree", () => {
     expect(checkNames(jobs.get("bench") as Job)).toEqual(INFORMATIONAL_JOBS);
   });
 
-  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof and push range, the bench comment and the durations upload", () => {
+  it("no gating step is lenient: the only `continue-on-error` steps are the fail-open proof, push range and early Windows pick, the bench comment and the durations upload", () => {
     const lenientSteps = [...jobs.values()].flatMap((j) =>
       j.steps.filter((s) => s["continue-on-error"] !== undefined).map((s) => `${j.id}: ${s.name ?? s.uses}`),
     );
     expect(lenientSteps.sort()).toEqual([
       "bench: Post benchmark comment",
       "changes: Can the push's changed paths be classified?",
+      "changes: Check out the changed tests",
       "changes: Check out the push scripts",
       "changes: Classify the changed paths",
       "changes: Did a train PR's full run already prove this commit?",
