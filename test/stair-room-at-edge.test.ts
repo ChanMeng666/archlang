@@ -784,6 +784,119 @@ suite("the walls of a storey are asked once, and by count", () => {
       expect(rooms(foot, "opening id=o at (1000,4500) width 1200 wall mid"), `${foot}`).toBe("corr");
   });
 
+  /** The cupboard under the stair, with a corridor across the hall from the foot: a wall `thick` wide on y 4700,
+   *  and the flight's foot at `foot`. The flight's centre is over the cupboard, which nobody boards it from. */
+  const cupboardAnd = (foot: number, thick = 100, wall = "(0,4700) (8000,4700)"): Building => {
+    const st = (dir: string) => `stair id=s at (100,${foot - 3400}) size 1000x3400 dir ${dir}`;
+    return {
+      name: "Cupboard and corridor",
+      storeys: [
+        `
+    ${SHELL(8000, 8000)}
+    wall id=c interior thickness 100 { (0,3100) (1150,3100) (1150,0) }
+    wall id=m partition thickness ${thick} { ${wall} }
+    room id=cup at (0,0) size 1150x3100 label "Under-stair void" uses storage
+    room id=liv polygon (1150,0) (8000,0) (8000,4700) (0,4700) (0,3100) (1150,3100) label "Living" uses living
+    room id=corr at (0,4700) size 8000x3300 label "Corridor" uses circulation
+    door id=dm on m at 5000 width 900
+    door id=front on shell at 11000 width 1000
+    ${st("up")}`,
+        `
+    ${SHELL(8000, 8000)}
+    room id=stu at (0,0) size 8000x8000 label "Studio" uses office
+    ${st("down")}`,
+      ],
+    };
+  };
+
+  it("a flight run into a wall is in the room hard by the wall, not the one over its centre, in every frame", () => {
+    // Hard against the near face, in the band, on the centre line, on the far face, and out past it.
+    for (const foot of [4650, 4660, 4700, 4750, 4800, 4920])
+      for (const frame of FRAMES) {
+        const d = read(placed(cupboardAnd(foot), frame));
+        expect(d.levels![0]!.verticals![0]!.room, `${foot}${frame}`).toBe("g.liv");
+      }
+    // A wall thicker than a step, whose near face is further in than the last step reaches.
+    for (const frame of FRAMES)
+      expect(read(placed(cupboardAnd(4850, 400), frame)).levels![0]!.verticals![0]!.room, frame).toBe("g.liv");
+    // Across at a slant, or curved: the floor hard by its face along the middle of the flight.
+    for (const wall of [
+      "(0,4600) (8000,5400)",
+      "(0,4700) arc (8000,4700) radius 40000 cw",
+      "(0,4600) arc (8000,4600) radius 40000 ccw",
+    ])
+      for (const frame of FRAMES)
+        expect(
+          read(placed(cupboardAnd(4760, 100, wall), frame)).levels![0]!.verticals![0]!.room,
+          `${wall}${frame}`,
+        ).toBe("g.liv");
+    // The cupboard stays shut, and the house keeps its way up: neither warning is raised for it.
+    const src = placed(cupboardAnd(4700), "");
+    expect(of(src, "W_NO_ENTRANCE")).toEqual([]);
+    expect(of(src, "W_ROOM_UNREACHABLE").filter((x) => !x.message.includes("Under-stair void"))).toEqual([]);
+  });
+
+  /** A landing at the head and a bedroom behind it on the upper storey, the head `past` mm out beyond the wall
+   *  between them (negative: short of it), a cupboard over the middle of the flight. */
+  const headPast = (past: number): Building => {
+    const head = 2950 - past;
+    const st = (dir: string) => `stair id=s at (100,${head}) size 1000x3400 dir ${dir}`;
+    return {
+      name: "Head past a wall",
+      storeys: [
+        `
+    ${SHELL(8000, 8000)}
+    room id=liv at (0,0) size 8000x8000 label "Living" uses living
+    door id=front on shell at 17500 width 1000
+    ${st("up")}`,
+        `
+    ${SHELL(8000, 8000)}
+    wall id=p partition thickness 100 { (0,3000) (8000,3000) }
+    wall id=c partition thickness 100 { (0,3800) (1150,3800) (1150,6000) (0,6000) }
+    room id=bed at (0,0) size 8000x3000 label "Bedroom" uses bedroom
+    room id=cup at (0,3800) size 1150x2200 label "Cupboard" uses storage
+    room id=land polygon (0,3000) (8000,3000) (8000,8000) (0,8000) (0,6000) (1150,6000) (1150,3800) (0,3800) label "Landing" uses circulation
+    door id=d on p at 5000 width 800 swing into bed
+    ${st("down")}`,
+      ],
+    };
+  };
+
+  it("the head of a flight is read the same way", () => {
+    for (const past of [-100, -50, 0, 60, 150])
+      for (const frame of FRAMES) {
+        const d = read(placed(headPast(past), frame));
+        expect(d.levels![1]!.verticals![0]!.room, `${past}${frame}`).toBe("g.land");
+        expect(
+          d.vertical!.connections[0]!.stops.map((s) => s.room),
+          `${past}${frame}`,
+        ).toEqual(["g.liv", "g.land"]);
+      }
+  });
+
+  it("known limit: a head hard against a wall, or out past it, is stepped off by the access graph and not by the walk", () => {
+    const upper = (past: number) => {
+      const s = read(placed(headPast(past), "")).levels![1]!;
+      return {
+        reached: s.access.rooms.filter((r) => r.reachable).map((r) => r.id),
+        walked: s.circulation?.rooms.map((r) => r.roomId),
+        unmeasured: s.circulation?.unmeasured?.filter((u) => u.roomId !== "g.cup"),
+      };
+    };
+    // Floor in front of the head: both agree.
+    expect(upper(-300)).toEqual({ reached: ["g.bed", "g.land"], walked: ["g.bed", "g.land"], unmeasured: [] });
+    // None: nobody steps forward off it, so the walk has no start and says of each room that it is not measured.
+    for (const past of [0, 60, 150])
+      expect(upper(past), `${past}`).toEqual({
+        reached: ["g.bed", "g.land"],
+        walked: [],
+        unmeasured: [
+          { roomId: "g.bed", reason: "unreachable" },
+          { roomId: "g.land", reason: "unreachable" },
+        ],
+      });
+  });
+
   it("charges every wall segment once a stair edge, and nothing for an edge asked again", () => {
     for (const n of [1, 4, 9]) {
       const { inputs, ir } = upper(n);

@@ -258,7 +258,8 @@ export const END_STEP_MM = 280;
  * the edge ({@link EDGE_ROOM_PROBE_MM}), where a person stands before stepping on or after stepping
  * off; `inside`, the same distance in from the edge, on the flight's own side of whatever stands
  * there; and `centre`, the flight's. `step` is the far end of the last step at that edge
- * ({@link END_STEP_MM}, at most half the flight), for asking what stands across it. Carried by a turn or a mirror onto the points of the image.
+ * ({@link END_STEP_MM}, at most half the flight), for asking what stands across it. Carried by a turn or a
+ * mirror onto the points of the image.
  */
 export function edgeRoomProbes(
   f: Pick<RVertical, "at" | "size">,
@@ -280,11 +281,21 @@ export function edgeRoomProbes(
 }
 
 /** Those points in the order the room is looked for at, given the solid wall that stops the edge, if any
- *  (`wallAtEdge`, `src/wall-band.ts`): never past the wall, nor under it. */
-export const edgeRoomPoints = (
+ *  (`wallAtEdge`, `src/wall-band.ts`): never past the wall, nor under it, but first on the flight's own side
+ *  of it, hard by its face, and only then at the centre, which can lie over another room. A wall whose near
+ *  face is past the centre leaves the centre alone. */
+export function edgeRoomPoints(
   { beyond, inside, centre }: ReturnType<typeof edgeRoomProbes>,
   wall: EdgeWall | null | undefined,
-): Point[] => (wall === "over" ? [centre] : wall === "across" ? [inside, centre] : [beyond, inside, centre]);
+): Point[] {
+  if (wall === null || wall === undefined) return [beyond, inside, centre];
+  // `beyond` and `inside` are one probe either side of the edge, on the line to the centre.
+  const edge = { x: (beyond.x + inside.x) / 2, y: (beyond.y + inside.y) / 2 };
+  const n = { x: (inside.x - beyond.x) / 2, y: (inside.y - beyond.y) / 2 };
+  const own = { x: edge.x + n.x * wall, y: edge.y + n.y * wall };
+  const half = Math.abs(centre.x - edge.x) + Math.abs(centre.y - edge.y);
+  return wall * EDGE_ROOM_PROBE_MM < half ? [own, centre] : [centre];
+}
 
 /** The side of `landing` that the rectangle `r` stands against, or null. */
 function sideAgainst(landing: BBox, r: BBox): Side | null {

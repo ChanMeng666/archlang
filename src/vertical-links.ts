@@ -132,7 +132,7 @@ function roomAtPoint(p: Point, rooms: readonly RRoom[]): string | null {
  * ({@link wallAtEdge}), nobody stands on the far side: the room is the one on the flight's own
  * side of the edge, as it is where there is no room beyond at all, and then the one over the centre.
  * Where the wall stands across the last step, the edge has run into it or out through it, onto less than a
- * tread of the next room's floor: the centre alone is asked.
+ * tread of the next room's floor: the room is the one hard by the wall's near face ({@link edgeRoomPoints}).
  */
 export function roomAtEdge(
   f: Pick<RVertical, "at" | "size">,

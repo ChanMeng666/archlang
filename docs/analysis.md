@@ -719,7 +719,7 @@ Two fields carry it, and they sit at deliberately different levels:
   storey), so a flight that runs under or over another room is not said to be in it. Not through a
   wall: where that point lies in a wall with no door or opening cut there, the stair is on its own
   side of it. So it is where such a wall stands across the last 280 mm of the flight (one tread), as when
-  a stair drawn against a partition pokes out past it; the room is then the one over the centre (a `status demolish` wall is no wall; past 4,000,000 wall segments read for one
+  a stair drawn against a partition pokes out past it; the room is then the one hard by the wall's near face (a `status demolish` wall is no wall; past 4,000,000 wall segments read for one
   storey's stair edges, counted before the first is read, that storey asks no wall). Then, and where there is no room beyond the edge, it is the room 1 mm inside the
   flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
@@ -810,6 +810,11 @@ the intent check's `reachable` read it: it is at `depthFromEntrance: 1`, counted
 a room beyond it through doors is one more for each door. The depth is then the steps from where a
 person first sets foot on this storey, not from the street. `bottleneckClearWidth` is `null` for
 these rooms, because the storey's widths are measured from its own doors.
+
+A stair whose head is hard against a solid wall, or out past it by less than a tread, is still an
+arrival: `access.rooms[]` counts from the room on the flight's own side of the wall. The walk needs
+floor in front of the head and finds none, so where no other way in reaches that storey its
+`circulation` measures nothing and lists each room as `unmeasured`, `unreachable`.
 The cross-storey answer is `vertical.reachable_levels`.
 
 **`W_STAIR_UNMATCHED`** is the other side of the identity rule: a run whose id appears on

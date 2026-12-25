@@ -2766,7 +2766,7 @@ function resolveBody(
   for (const el of ir.elements) {
     if (el.kind !== "door" || !el._foot) continue;
     const wall = wallAtEdge(edgeRoomProbes(el._foot, el._foot.edge), barriersOf(ir));
-    if (wall) el._foot.walled = wall;
+    if (wall !== null) el._foot.walled = wall;
   }
   if (components && !extras.probe) {
     const union = measureRoomUnions(ir.elements, ir.zones, ir.walls, extras.storeyCount ?? 1, () => components);
