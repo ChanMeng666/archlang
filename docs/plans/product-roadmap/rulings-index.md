@@ -447,3 +447,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D436 | 下一阶段用哪个平台 | 所有者决定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d436) |
 | RM-D437 | 所有者不在时怎样推进 | 所有者决定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d437) |
 | RM-D438 | 台账里归所有者的几件小事怎么定 | 所有者交给协调者定（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d438) |
+| RM-D439 | 再发一版，带上 Markdown 插件 | 所有者同意（2026-12-25）： | §6.166 |  |  | [↗](rulings.md#rm-d439) |
