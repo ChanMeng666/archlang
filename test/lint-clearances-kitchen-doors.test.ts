@@ -9,12 +9,13 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, describe as describePlan, lint, repair, type World } from "../src/index.js";
+import { type Diagnostic, describe as describePlan, ERROR_CATALOG, lint, repair, type World } from "../src/index.js";
 import { type AccessEdge, rectOf, resolvePlan } from "../src/analyze.js";
 import { doorLandingRect, openingBlock } from "../src/geometry/rect.js";
 import type { RFurniture, ROpening } from "../src/ir.js";
 import { clearancesClear, windowBands, windowCover } from "../src/lint/clearance-measure.js";
 import { buildLintContext } from "../src/lint/context.js";
+import { RULE_PROVENANCE } from "../src/lint/provenance.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 
@@ -312,6 +313,20 @@ suite("W_LEAF_TOO_WIDE (PS2.11e)", () => {
   it("a door with no swinging leaf is never judged", () => {
     for (const k of ["sliding", "pocket", "bifold", "barn"])
       expect(of(hall(`door ${k} on r_hall.bottom at center width 3000`), LW), k).toEqual([]);
+  });
+
+  it("the catalogue's cause dates the figure as the provenance table does (RM1.6c)", () => {
+    const row = RULE_PROVENANCE.defaults.maxHingedLeafMm!;
+    if (row.verification === "convention") throw new Error("the figure has a source");
+    const { cause } = ERROR_CATALOG[LW]!;
+    expect(cause).toContain(`${row.document}'s 48 in`);
+    expect(cause).toContain(`in its ${row.edition} edition`);
+    // Read second-hand, one edition only: the cause says so, and claims no range of editions.
+    expect(row.verification).toBe("S-secondary");
+    expect(cause).toContain("as a door-hardware reference quotes it");
+    expect(row.note).toContain("the 2021 edition dropped the sentence; other editions not read");
+    expect(cause).toContain("the 2021 edition dropped the sentence, and other editions were not read");
+    expect(cause).not.toMatch(/earlier|later|1010/);
   });
 
   it("`maxHingedLeafMm: null` turns it off", () => {

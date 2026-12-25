@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**192 errors** · **129 warnings**
+**192 errors** · **132 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -259,6 +259,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_HOB_UNDER_WINDOW`](#w_hob_under_window) | warning | A hob stands under a window. |
 | [`W_IMPORT_DROPPED`](#w_import_dropped) | warning | Part of an imported plan has no ArchLang form and was left out. |
 | [`W_IMPORT_EMPTY_FILE`](#w_import_empty_file) | warning | Whole-file import binds an empty component. |
+| [`W_IMPORT_SECTION`](#w_import_section) | warning | A module imported whole has a section mark that is left out. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
 | [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
@@ -279,6 +280,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
 | [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
+| [`W_ROOF_WORD_PLACED`](#w_roof_word_placed) | warning | A roof's clause word with its value in parentheses placed a component of that name. |
 | [`W_ROOM_DISCONNECTED`](#w_room_disconnected) | warning | Room has no door — it can't be entered. |
 | [`W_ROOM_LABEL_OUTSIDE`](#w_room_label_outside) | warning | A room's explicit label anchor falls outside the room. |
 | [`W_ROOM_MISSING_DEFINING`](#w_room_missing_defining) | warning | A furnished room is missing the piece that defines it. |
@@ -313,6 +315,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_STAIR_SIDE_ENTRY`](#w_stair_side_entry) | warning | A doorway opens onto the side of a flight. |
 | [`W_STAIR_TOO_STEEP`](#w_stair_too_steep) | warning | A stair is too short to climb its storey. |
 | [`W_STAIR_UNMATCHED`](#w_stair_unmatched) | warning | A run of vertical circulation appears on only one storey. |
+| [`W_STOREY_TOO_LOW`](#w_storey_too_low) | warning | A storey's written height is too low for its clear height or for the slab above. |
 | [`W_SWING_OBSTRUCTED`](#w_swing_obstructed) | warning | A door swing is obstructed or lacks clearance. |
 | [`W_SWING_OVER_STAIR`](#w_swing_over_stair) | warning | A door's swing sweeps a stair or the landing at its end. |
 | [`W_SWING_ROOM_NOT_ADJACENT`](#w_swing_room_not_adjacent) | warning | `swing into <room>` names a room the door does not border. |
@@ -356,7 +359,7 @@ accDescr "x"   # fixed: at plan level, beside units
 
 **Cause.** An `arc (x,y) radius R` edge asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the endpoints closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 wall exterior thickness 200 { (0,0) arc (10000,0) radius 3000 }   # error: needs R >= 5000
@@ -751,7 +754,7 @@ door on n at 1000 width 900 on st1.landing   # fixed: the whole doorway is again
 
 **Cause.** `open <f>` is the fraction of its travel a sliding-family panel is DRAWN at — 0 is closed, 1 fully open — so a value outside `[0,1]` names a position the panel cannot reach. It is a drawing fact only: nothing measured (`lint`, `describe`, the intent channel) reads it, so a half-open door can never silence a clearance warning.
 
-**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you. Omit it entirely for the default 0.5.
+**Fix.** Give `open` a fraction in `[0,1]`; `archlang fix` clamps it to the nearer end for you, unless the statement draws several doors from a computed `open`. Omit it entirely for the default 0.5.
 
 ```arch static
 door sliding on w1 at 50% width 1200 open 1.5   # error: outside [0,1]
@@ -1193,7 +1196,7 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 **Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
+**Fix.** Write the height in millimetres, or drop the clause (the fix does exactly that, unless the statement draws several elements from a computed height): a `height`, `sill` or `head` then inherits its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill — and a storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix: lower the clause value, or the `pitch` or `overhang` that derives the height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height
@@ -1379,12 +1382,12 @@ let x = a[min(5, len(a) - 1)]   # fixed: clamped against len(a)
 
 *error* — The source is larger than this host accepts.
 
-**Cause.** A host with a per-request CPU ceiling (the hosted MCP server) refuses a source above its byte cap before compiling it. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.
+**Cause.** An MCP server refuses a source above its byte cap before parsing it: the hosted one because each request has a CPU ceiling, the stdio one (4 MiB) because the syntax tree of a much larger text takes over a gigabyte of memory. `compile()` itself has no size cap: its budgets are counts, and every input it is given returns a diagnostic.
 
-**Fix.** Compile it locally, where there is no cap: `npx -y @chanmeng666/archlang compile plan.arch`, or the stdio MCP server `npx -y @chanmeng666/archlang-mcp`. Or send a smaller plan.
+**Fix.** Compile it with the command line, which has no cap: `npx -y @chanmeng666/archlang compile plan.arch`. The stdio MCP server `npx -y @chanmeng666/archlang-mcp` takes up to 4 MiB. Or send a smaller plan.
 
 ```arch static
-tools/call compile { source: <more bytes than the host's cap> }   # error on the hosted MCP server, before any compile work
+tools/call compile { source: <more bytes than the host's cap> }   # error on an MCP server, before any compile work
 ```
 
 ## E_INSTANCE_NO_TRANSFORM
@@ -1960,7 +1963,7 @@ let x = k * 2   # fixed: stays finite
 
 **Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
 
-**Fix.** Lower the `head` to the wall's height (the fix does exactly that), or raise the wall with `wall … height`.
+**Fix.** Lower the `head` to the wall's height (the fix does exactly that where the statement draws one opening), or raise the wall with `wall … height`.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -2222,9 +2225,9 @@ stair id=s at (0,0) size 1000x3000 dir up   # fixed: a 3 m flight
 
 *error* — The source could not be read: its SHAPE is wrong.
 
-**Cause.** The lexer or the parser could not make a statement out of the bytes at this span — a missing or misspelled keyword, a value where a keyword belongs, an unterminated string, an unbalanced brace, a clause written before the placement it follows, or blocks and expressions nested past the parser's limit (256 levels — far beyond any real plan; the deeper block is skipped, not read). It is the one code that says nothing about what the plan MEANS: resolution never ran here, so no measurement, no geometry and no soundness rule had a chance to speak.
+**Cause.** The lexer or the parser could not make a statement out of the text at this span — a missing or misspelled keyword, a value where a keyword belongs, an unterminated string, an unbalanced brace, a clause written before the placement it follows, or blocks and expressions nested past the parser's limit (256 levels — far beyond any real plan; the deeper block is skipped, not read). It is the one code that says nothing about what the plan MEANS: resolution never ran here, so no measurement, no geometry and no soundness rule had a chance to speak.
 
-**Fix.** Read the message: it names what was expected and what was found, at a byte span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.
+**Fix.** Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.
 
 ```arch static
 door on w1 at 40% width 900 wall w1   # error: `wall` pairs with the `at (x,y)` form only
@@ -2775,7 +2778,7 @@ room id=b right-of a align bottom size 3000x3000   # fixed: a vertical edge for 
 
 **Cause.** An `arc (x,y) radius R` edge in a `room polygon` ring asks for a circle of radius R through the previous vertex and this one, but R is less than half the straight-line distance between them (or is not positive) — no such circle exists. The edge is kept straight, so the room still has a floor.
 
-**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you.
+**Fix.** Raise the radius to at least half the chord (the message states the minimum), or move the vertices closer together. `archlang fix` applies the minimum for you, unless the statement draws several arcs from computed values.
 
 ```arch static
 room polygon (0,0) (4000,0) arc (4000,4000) radius 1000 cw (0,4000)   # error: needs R >= 2000
@@ -3043,7 +3046,7 @@ room id=a at (0,0) size W x 3000   # archlang impact plan.arch --set D=4500: err
 
 **Cause.** A `window`'s `sill` is the bottom of the glazing and its `head` is the top, both measured from this storey's floor. When the sill is not below the head there is no opening between them — the statement describes a window with no glass in it. Refused rather than silently swapped: which of the two numbers is wrong is not something the compiler can know.
 
-**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix) restores the 900 mm default.
+**Fix.** Lower the `sill` below the `head`, or raise the `head`. Dropping the `sill` clause (the fix, unless the statement draws several openings from computed heights) restores the 900 mm default.
 
 ```arch static
 window id=w on wall1 at 50% width 1200 sill 2400 head 2100   # error: sill above head
@@ -4975,6 +4978,25 @@ archlang import --from openplan3d plan.json   # warning: 3 textAnnotations not i
 import "lib.arch" as lib   # warning when lib.arch only declares components
 ```
 
+## W_IMPORT_SECTION
+
+*warning* — A module imported whole has a section mark that is left out.
+
+**Cause.** `import "<file>" as <name>` makes a component of the module's drawable statements, and a `section` mark is not one of them: it cuts the whole building, so it belongs to the plan that is compiled and would otherwise be drawn once per copy. The message names the first mark the module writes and this plan does not. Only this plan's own imports are read.
+
+**Fix.** Write a `section` of the same name in this plan, at this plan's coordinates (the module can keep its own), or import a named component with `import "<file>": <name>`.
+
+```arch static
+import "wing.arch" as wing   # warning when wing.arch writes section A
+```
+
+**Fixed.**
+
+```arch static
+import "wing.arch" as wing
+section A (3000,-1200)->(3000,7200) look east   # fixed: this plan writes its own section A
+```
+
 ## W_KEEP_VIOLATED
 
 *warning* — A hard keep does not hold.
@@ -5018,7 +5040,7 @@ room at (0, -200000) size 40000x40000 label "Store"   # … with 0..40 by 0..50,
 
 *warning* — A room's label names a piece the room does not hold.
 
-**Cause.** The label contains the name of a catalogued piece (a family name or an alias, such as "desk" in "Desk Nook" or "piano" in "Piano Room"), and no piece in the room stands for it: one of that family, one that does its job (a `reception_desk` does a desk's), or a more specific piece named after it (a `tv_unit` for a TV, a `bike_rack` for a bike, a `dining_table` for a table). Words match whole, never inside another word ("Bedroom" names no bed), in any case, a word of several words ("coffee table") only as consecutive words, and a regular plural counts ("Lockers Area"). Three kinds of word name the room itself, not a piece in it, and are never read. One is a word the use vocabulary reads as the room's own name: `wc`, `toilet`, `bath`, `shower`, `bed`, `wardrobe`, `closet`, `plant`, `car`, `boiler`, `pantry` and `larder` ("Bed 2" is a bedroom, "Plant Room" a plant room). Another is a word of a family the catalogue marks a place, the planting, the ground and the garden's buildings ("Palm Court", "Rock Garden", "Pool House", "Pavilion"). The third is the label's head noun, its last word, numbers aside: "Desk Nook" is a nook that holds a desk, but "Desk 2" and "Serving Counter" name the room as the thing it is. Each name a `/` separates has its own head ("Counter / servery"), unless the last name has words before its head, which the others then share ("Washer / Dryer Closet" reads both). The words after `with` and inside parentheses are pieces, each noun phrase naming the piece its last word ends ("Lounge with Piano", "Utility (Washer)"; "Room with Swing Door" names a door, not a swing). A piece the label negates is not read: after `no`, `without`, `ex` or `future`, or before `free` or `removed` ("Bedroom (no TV)", "Store (ex-Piano Room)", "Bedroom (TV-free)"). A piece counts when its footprint centre is on the room's floor, on the room's own storey. A room with no label is not read. A piece `W_ROOM_MISSING_DEFINING` reports (none of its words held: a shower stands for a bath, not for a "Tub Bath"'s tub) is left to it, and so is one `W_ROOM_NO_FIXTURE`'s hint already places in the room it reports.
+**Cause.** The label contains the name of a catalogued piece (a family name or an alias, such as "desk" in "Desk Nook" or "piano" in "Piano Room"), and no piece in the room stands for it: one of that family, one that does its job (a `reception_desk` does a desk's), or a more specific piece named after it (a `tv_unit` for a TV, a `bike_rack` for a bike, a `dining_table` for a table). Words match whole, never inside another word ("Bedroom" names no bed), in any case, a word of several words ("coffee table") only as consecutive words, and a regular plural counts ("Lockers Area"). Three kinds of word name the room itself, not a piece in it, and are never read. One is a word the use vocabulary reads as the room's own name: `wc`, `toilet`, `bath`, `shower`, `bed`, `wardrobe`, `closet`, `plant`, `car`, `boiler`, `pantry` and `larder` ("Bed 2" is a bedroom, "Plant Room" a plant room). Another is a word of a family the catalogue marks a place, the planting, the ground and the garden's buildings ("Palm Court", "Rock Garden", "Pool House", "Pavilion"). The third is the label's head noun, its last word, numbers aside: "Desk Nook" is a nook that holds a desk, but "Desk 2" and "Serving Counter" name the room as the thing it is. Each name a `/` separates has its own head ("Counter / servery"), unless the last name has words before its head, which the others then share ("Washer / Dryer Closet" reads both). The words after `with` and inside parentheses are pieces, each noun phrase naming the piece its last word ends ("Lounge with Piano", "Utility (Washer)"; "Room with Swing Door" names a door, not a swing). A piece the label negates is not read: after `no`, `without`, `ex` or `future`, or before `free` or `removed` ("Bedroom (no TV)", "Store (ex-Piano Room)", "Bedroom (TV-free)"). Nor is a word with a second sense: a "Painting Studio" or "Painting Room", a "Spa Suite" and a "Buffet Area" say what the room is for, though "Painting Corner", "Spa Deck" and "Buffet Nook" name the piece, and `table tennis` is a game, not a table. A piece counts when its footprint centre is on the room's floor, on the room's own storey. A room with no label is not read. A piece `W_ROOM_MISSING_DEFINING` reports (none of its words held: a shower stands for a bath, not for a "Tub Bath"'s tub) is left to it, and so is one `W_ROOM_NO_FIXTURE`'s hint already places in the room it reports.
 
 **Fix.** Add the piece; the hint quotes statements checked together, clear of the room's walls, doors and furniture, when they fit. If the room is not meant to hold it, change the label. There is no machine fix: where the piece goes is a design decision.
 
@@ -5065,7 +5087,7 @@ door id=bed_door at (3000,3000) width 800 wall mid swing into bed   # fixed: cle
 
 *warning* — A swinging door leaf is wider than a door is made.
 
-**Cause.** A hinged `door` (no kind, or `hinged`) is one leaf its full `width` wide, and a `double` door two, each half the width. A leaf wider than `maxHingedLeafMm` (1219 mm by default: the International Building Code's 48 in nominal maximum for a swinging leaf, in its 2018 and earlier editions) is heavier and wider than a door is hung and swung. A 2400 mm opening written as one hinged leaf is the usual case: it draws a 2.4 m quarter-circle across the room. A `sliding`, `glazed_sliding`, `barn`, `bifold`, `pocket` or `garage` door has no swinging leaf and is never judged. Set `maxHingedLeafMm: null` to turn it off.
+**Cause.** A hinged `door` (no kind, or `hinged`) is one leaf its full `width` wide, and a `double` door two, each half the width. A leaf wider than `maxHingedLeafMm` (1219 mm by default: the International Building Code's 48 in nominal maximum for a swinging leaf, in its 2018 edition as a door-hardware reference quotes it; the 2021 edition dropped the sentence, and other editions were not read) is heavier and wider than a door is hung and swung. A 2400 mm opening written as one hinged leaf is the usual case: it draws a 2.4 m quarter-circle across the room. A `sliding`, `glazed_sliding`, `barn`, `bifold`, `pocket` or `garage` door has no swinging leaf and is never judged. Set `maxHingedLeafMm: null` to turn it off.
 
 **Fix.** Make it a pair of leaves, `door double … width <mm>` (each leaf half the width; narrow a double door wider than twice the figure too), or narrow it, or make it a `sliding` or `bifold` door, or a cased `opening` if it needs no door. There is no machine-applicable fix: which the doorway becomes is a design decision.
 
@@ -5366,6 +5388,28 @@ roof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
 ```arch static
 wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
 roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
+```
+
+## W_ROOF_WORD_PLACED
+
+*warning* — A roof's clause word with its value in parentheses placed a component of that name.
+
+**Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.
+
+**Fix.** Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, on a `ridge x|y` roof only; the others right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.
+
+```arch static
+component eaves(h) { column at (0,0) size 300x300 }
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the component
+```
+
+**Fixed.**
+
+```arch static
+component eaves(h) { column at (0,0) size 300x300 }
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 ```
 
 ## W_ROOM_DISCONNECTED
@@ -6039,9 +6083,9 @@ level 2 "Attic" {
 
 *warning* — A stair's drawn treads climb its storey on risers that are too high.
 
-**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the 3D preview climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing (`winders n` draws n − 1, splitting it into n steps, which the 3D preview builds as n tapered steps, one riser each). So the drawing states a riser, the storey's floor-to-floor `height` over those risers, and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
+**Cause.** The plan draws each flight with one tread per 280 mm of its run (rounded, at least two), whatever the storey height, or one fewer than the `risers` it writes, and the 3D preview climbs the storey on those treads: one riser per tread, one at the head of each flight, and one per line drawn across a winder landing. `winders n` draws n − 1 lines, which split the landing into n tapered steps: the riser at the head of the flight before it climbs onto the first, and each line onto the next, so the landing adds n − 1 risers, and one more, onto the floor above, where the stair ends on it. The 3D preview builds the same steps. So the drawing states a riser, the storey's floor-to-floor `height` over those risers, and here it is higher than `stairDrawnMaxRiseMm` (default 220 mm, Approved Document K (2013) Table 1.1, a private stair; no profile sets another, because the profiles' own riser figures were read second-hand). `W_STAIR_TOO_STEEP` judges the run against the shortest run that climbs the storey and never counts the treads drawn, so a flight it passes can still draw too few: a 2900 mm flight draws 10 treads, 11 risers of about 245 mm up a 2700 mm storey. On a flight that writes `risers` the hint gives the count to write. A stair `W_STAIR_TOO_STEEP` reports is not reported again here: its hint then quotes one redrawing that answers both, so pasting it never raises this one. Judged only where the plan authors a height (`describe().heights`); otherwise the coverage report says the stair checks skipped it. Judged on the storey the flight climbs from. The `steps` of an `outdoor` surface are held to the same limit where their height is known (a written `drop`, or a site `ground` below the floor): that height over their `risers`, with no storey height needed. The hint names the `risers` to write or, where the height came from the `ground`, offers `drop` (over a basement `datum level` first).
 
-**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot). Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
+**Fix.** Paste the hint: it quotes each flight statement to redraw, as it is and as it becomes, on every storey the shaft is drawn (a straight stair's `size`; a block stair's flight lengthened away from its landing, its `at` moved where it grows toward its foot). The numbers are the resolved ones: where the source writes an expression, or a value the `grid` moved, find the statement by its value and write the new one whole. A stair inside a `place` is written in its component's own frame, so the hint gives each flight's run (and its `risers`, where written) before and after: change them in the component, away from the landing, moving the flight's `at` where it grows up or left. No flight is lengthened onto another piece of its stair, or into the landing at its foot or head: another flight takes the treads, and where none has the room the hint quotes no statement. Every 280 mm of a flight's run draws one more tread, so one more riser. Or correct the storey `height` if it is wrong. There is no machine-applicable fix: a longer flight moves the rooms around it.
 
 ```arch static
 height 2700
@@ -6115,6 +6159,26 @@ level 2 "1" { }   # warning: "s" is on level 1 only
 ```arch static
 level 1 "G" { stair id=s at (0,0) size 900x2600 dir up }
 level 2 "1" { stair id=s at (0,0) size 900x2600 dir down }   # fixed: "s" on both levels
+```
+
+## W_STOREY_TOO_LOW
+
+*warning* — A storey's written height is too low for its clear height or for the slab above.
+
+**Cause.** A storey's `height` runs from its floor to the floor above, so it holds both the clear height and the `slab` the storey above writes. It is reported when that `slab` is as deep as the `height` or deeper, or when the storey's own `clear` is more than its `height` and no slab above gives a value to compare (`W_CLEAR_HEIGHT_MISMATCH` does that). A storey that writes no `height` is not judged. Nothing is changed: `describe()` reports what was written.
+
+**Fix.** Raise the `height`, or lower the `slab` of the storey above or the `clear`, whichever number is wrong.
+
+```arch static
+level 1 height 300 { }
+  level 2 slab 320 { }   # warning: the slab above is deeper than the storey
+```
+
+**Fixed.**
+
+```arch static
+level 1 height 3000 { }
+  level 2 slab 320 { }   # fixed: 2680 clear
 ```
 
 ## W_SWING_OBSTRUCTED

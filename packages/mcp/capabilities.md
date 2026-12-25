@@ -30,7 +30,7 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 ## The loop
 
 1. Write the plan as `.arch` source.
-2. `compile` it. Errors are diagnostics, usually with a byte span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
+2. `compile` it. Errors are diagnostics, usually with a span, often a fix; `fix` applies the machine-applicable ones, edit the rest by hand.
 3. `describe` it; check rooms, areas and doors against the brief.
 4. `validate` with strict:true (parse, resolve, `lint`); fix its next item first, then every warning, then back to 2.
 5. `finish` once lint is clean, before export: it adds what the plan lacks and deletes nothing.
@@ -40,10 +40,10 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
 
 ## What `fix` resolves
 
-`fix` resolves the codes below; any other code is edited by hand (the `explain` tool says how). The `fix` tool reads `compile`'s and `lint`'s diagnostics, as `archlang fix` does; only `archlang fix` proves a `while` rewrite, so it alone resolves the codes marked CLI. A code in two groups says when its edit takes each.
+`fix` resolves the codes below; any other code is edited by hand (the `explain` tool says how). The `fix` tool reads `compile`'s and `lint`'s diagnostics, as `archlang fix` does, and proves the same `while` rewrites. A code in two groups says when its edit takes each.
 
-- `machine-applicable`, applied by default: `E_ARC_RADIUS`, `E_ATTACH_POS_RANGE`, `E_DOOR_KIND_CLAUSE`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_OPENING_ABOVE_WALL`, `E_PARSE` (either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=`), `E_ROOM_ALIGN`, `E_ROOM_ALIGN_AXIS`, `E_ROOM_ARC_RADIUS`, `E_SILL_ABOVE_HEAD`, `E_WINDOW_KIND_CLAUSE`, `W_ALIAS_MATCH`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DOOR_OFF_WALL` (one wall is nearest), `W_FIXTURE_BACK_TO_ROOM`, `W_OPENING_OFF_WALL` (one wall is nearest), `W_POCKET_RUN`, `W_ROOM_PAST_ROOF`, `W_SWING_OBSTRUCTED`, `W_WHILE_DEPRECATED` (CLI; outside any component), `W_WINDOW_OFF_WALL` (one wall is nearest)
-- `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH`, `W_DOORWAY_BLOCKED`, `W_DOOR_OFF_WALL` (two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED`, `W_OPENING_OFF_WALL` (two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE`, `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (CLI; inside a component), `W_WINDOW_OFF_WALL` (two or more walls tie for nearest)
+- `machine-applicable`, applied by default: `E_ARC_RADIUS`, `E_ATTACH_POS_RANGE`, `E_DOOR_KIND_CLAUSE`, `E_DOOR_OPEN_RANGE`, `E_HEIGHT_RANGE`, `E_OPENING_ABOVE_WALL`, `E_PARSE` (either the word is none the language or the plan knows and one word of a closed list alone is within the distance limit or a room's `id` is followed by its name with no `=`), `E_ROOM_ALIGN`, `E_ROOM_ALIGN_AXIS`, `E_ROOM_ARC_RADIUS`, `E_SILL_ABOVE_HEAD`, `E_WINDOW_KIND_CLAUSE`, `W_ALIAS_MATCH`, `W_DIM_INSIDE`, `W_DIM_OVERLAP`, `W_DOOR_OFF_WALL` (the statement draws one opening at a literal point and one wall is nearest), `W_FIXTURE_BACK_TO_ROOM`, `W_OPENING_OFF_WALL` (the statement draws one opening at a literal point and one wall is nearest), `W_POCKET_RUN`, `W_ROOM_PAST_ROOF`, `W_SWING_OBSTRUCTED`, `W_WHILE_DEPRECATED` (outside any component), `W_WINDOW_OFF_WALL` (the statement draws one opening at a literal point and one wall is nearest)
+- `maybe-incorrect`, applied only with `unsafe:true` (`archlang fix --unsafe`): `E_LAYOUT_REF`, `E_OPENING_DATUM` (a parallel datum edge is swapped for an edge that meets the run at an end), `E_OPENING_HOST_AMBIGUOUS`, `E_OPENING_NIB`, `E_OPENING_NO_SHARED_WALL` (a door moves between the two rooms or a window to the room's one exterior edge), `E_PARSE` (the position expected one word or the word is one the language or the plan knows or another candidate is within the limit or the word is a closed-list word glued to the number after it), `W_DIM_TEXT_MISMATCH`, `W_DOORWAY_BLOCKED`, `W_DOOR_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_FOOTPRINT_TRANSPOSED`, `W_OPENING_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest), `W_SEAT_DRAWN_TWICE`, `W_UNKNOWN_FURNITURE`, `W_WHILE_DEPRECATED` (inside a component), `W_WINDOW_OFF_WALL` (the statement draws one opening at a literal point and two or more walls tie for nearest)
 - `has-placeholders`, never applied (the edit holds a `<…>` to fill in): `E_DOOR_WIDTH`, `E_OPENING_DATUM` (the position names no datum or there is no position), `E_OPENING_NO_SHARED_WALL` (a window on a room with two or more exterior edges), `E_OPENING_WIDTH`, `E_WINDOW_WIDTH`
 
 ## Export formats
@@ -80,7 +80,8 @@ The hosted server (https://mcp.archlang.uk/mcp) adds:
   - `E_WHILE_LIMIT`: `while` exceeded its iteration cap.
   - `W_DIAGNOSTIC_LIMIT`: More than 500 diagnostics, all warnings; further diagnostics were not collected.
   - `W_LABEL_LIMIT`: Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
-- The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server and the CLI have neither cap.
+- The hosted server refuses any one tool argument over 64 KB with `E_INPUT_TOO_LARGE` before compiling anything, and an address that sends more than 600 requests in 60 s gets `E_RATE_LIMITED`. The npm server refuses a plan argument over 4 MiB the same way, before parsing it, and has no request cap. The CLI has neither.
+- The platform the hosted server runs on limits a request to about 5 s of CPU time and can end one that goes over with an error of its own, not a catalogued code. The npm server and the CLI have no such limit.
 
 ## CLI commands no tool serves
 
@@ -91,7 +92,7 @@ The command-line tool `archlang` (the npm package `@chanmeng666/archlang`, insta
 - `archlang preview`: render a PNG you can look at (zero-install where the optional binary is present)
 - `archlang watch`: recompile on save (interactive)
 - `archlang takeoff`: quantities as csv or md
-- `archlang manifest`: this document: the whole CLI API as structured data
+- `archlang manifest`: the CLI manifest, the whole CLI API as structured data
 - `archlang spec`: print the one-prompt language spec (spec.llm.md)
 - `archlang context`: print the full bundled agent context (spec + workflow + CLI + errors)
 - `archlang new`: scaffold a starter .arch

@@ -40,7 +40,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node .claude/hooks/local-gate.mjs"
+            "command": "node",
+            "args": [
+              "-e",
+              "const{existsSync:e}=require('fs'),{dirname:d,join:j}=require('path');(()=>{for(const s of[process.env.CLAUDE_PROJECT_DIR,process.cwd()])for(let p=s,q;p&&p!==q;q=p,p=d(p)){const f=j(p,'.claude/hooks/local-gate.mjs');if(e(f)){process.argv[1]=f;return import(require('url').pathToFileURL(f))}}console.error('.claude/hooks/local-gate.mjs was not found: this call is NOT checked');process.exit(1)})()"
+            ]
           }
         ]
       }

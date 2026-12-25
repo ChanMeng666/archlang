@@ -3,7 +3,7 @@
  * the calls that need something newer say so as data.
  *
  * The mock is the real core minus what this shim's release added to it: no `PNG_PREVIEW_WIDTH`,
- * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `edit` (AF13), no `describeRooms` or `describeKeys` (AF33), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `intentScope` (AF31), a `planToJson` without
+ * no `isOptionalDepError`, no `diagnosticRule`, no reference by topic (`lookupReference`, `withSee`, AF43), no `edit` (AF13), no `describeRooms` or `describeKeys` (AF33), no `diagnosticOverprint`, no `strictDiagnostics`, no `explainUnfixed`, no `proveWhileFixes`, no `intentScope` (AF31), a `planToJson` without
  * per-storey `pages`, and an `ERROR_CATALOG` whose entries have no `fixed`. The removed exports are present as `undefined`, which is what an ESM namespace
  * yields for an export a module lacks (vitest would otherwise throw on reading a key its mock
  * factory did not return).
@@ -71,6 +71,7 @@ vi.mock("@chanmeng666/archlang", async (importOriginal) => {
     diagnosticOverprint: undefined,
     strictDiagnostics: undefined,
     explainUnfixed: undefined,
+    proveWhileFixes: undefined,
     intentScope: undefined,
     // A core before card AF5: no catalogue entry has `fixed`. Widened, not destructured by type:
     // typed against a core older than AF5 (a worktree's), `CatalogEntry` has no such key.
@@ -119,6 +120,12 @@ describe("the shim on a core older than its release", () => {
     expect([scored.ok, scored.score, "scope" in scored]).toEqual([true, 1, false]);
     const checked = await call(client, "validate", { source: TWO_ROOMS, intent: {} });
     expect("scope" in (checked.intent as Record<string, unknown>)).toBe(false);
+  });
+
+  it("fix still answers, and leaves a `while` the older core cannot prove (RM9.137)", async () => {
+    const source =
+      'plan "P" {\n  let i = 0\n  while i < 3 {\n    column at (i * 600, 0) size 300x300\n    i = i + 1\n  }\n}\n';
+    expect(await call(await connect(), "fix", { source })).toMatchObject({ ok: true, passes: 0, applied: [], source });
   });
 
   it("png says it needs a newer core, as data, and names no version", async () => {

@@ -120,8 +120,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   E_PARSE: e(
     "The source could not be read: its SHAPE is wrong.",
-    "The lexer or the parser could not make a statement out of the bytes at this span — a missing or misspelled keyword, a value where a keyword belongs, an unterminated string, an unbalanced brace, a clause written before the placement it follows, or blocks and expressions nested past the parser's limit (256 levels — far beyond any real plan; the deeper block is skipped, not read). It is the one code that says nothing about what the plan MEANS: resolution never ran here, so no measurement, no geometry and no soundness rule had a chance to speak.",
-    "Read the message: it names what was expected and what was found, at a byte span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
+    "The lexer or the parser could not make a statement out of the text at this span — a missing or misspelled keyword, a value where a keyword belongs, an unterminated string, an unbalanced brace, a clause written before the placement it follows, or blocks and expressions nested past the parser's limit (256 levels — far beyond any real plan; the deeper block is skipped, not read). It is the one code that says nothing about what the plan MEANS: resolution never ran here, so no measurement, no geometry and no soundness rule had a chance to speak.",
+    "Read the message: it names what was expected and what was found, at a span. Compare the statement against `archlang spec`'s one line for that keyword: the placement comes first, and the clauses after it in any order. A word one slip from the word that belongs there (`dor`, `betwen`, `bedrom`) gets a did-you-mean hint and a fix that rewrites that word alone, machine-applicable only when the word is none the language or the plan already knows and no other word of that position's closed list is as near.",
     "door on w1 at 40% width 900 wall w1   # error: `wall` pairs with the `at (x,y)` form only",
     "wall id=w1 exterior thickness 200 { (0,0) (4000,0) }\ndoor on w1 at 40% width 900   # fixed: the on form names its wall once",
   ),
@@ -234,5 +234,12 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Write the value on the element, or a word the key reads.",
     'let W = 900\nset door(width: W)   # warning: takes `W` as the text "W"; the rule does nothing',
     "let W = 900\nwall id=w1 interior thickness 100 { (0,0) (4000,0) }\nset door(swing: out)   # fixed: a word the key reads\ndoor on w1 at 50% width W   # fixed: the value written on the element",
+  ),
+  W_ROOF_WORD_PLACED: w(
+    "A roof's clause word with its value in parentheses placed a component of that name.",
+    "On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.",
+    "Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, on a `ridge x|y` roof only; the others right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.",
+    "component eaves(h) { column at (0,0) size 300x300 }\nwall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the component",
+    "component eaves(h) { column at (0,0) size 300x300 }\nwall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height",
   ),
 });

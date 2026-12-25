@@ -41,7 +41,7 @@
  */
 
 import { describe as suite, expect, it } from "vitest";
-import { compile, ERROR_CATALOG, ERROR_CODES, lint } from "../src/index.js";
+import { compile, ERROR_CATALOG, ERROR_CODES, lint, makeVirtualWorld } from "../src/index.js";
 
 /**
  * The reasons an example legitimately cannot reproduce its own code.
@@ -180,6 +180,15 @@ const NOT_REPRODUCED: ReadonlyMap<string, string> = new Map([
 /** The smallest legal plan an example fragment can be dropped into. */
 const wrap = (body: string): string => `plan "E" {\n  units mm\n${body}\n}\n`;
 
+/**
+ * The module an example's comment describes ("wing.arch writes section A"), served so that example and
+ * its correction run. The other import examples name files that are not here, and stay excused.
+ */
+const WORLD = makeVirtualWorld({
+  "wing.arch":
+    'plan "Wing" {\n  units mm\n  section A (500,-900)->(500,1900) look east\n  room id=r at (0,0) size 1000x1000\n}\n',
+});
+
 /** Every code an example raises through both channels a `.arch` source has, through `lint()`
  *  under the profile its comment names (`# lint --profile <name>: …`), when it names one, and through
  *  `compile()` with the opt-in headroom overlay when its comment asks for it
@@ -190,8 +199,8 @@ function codesRaisedBy(example: string): string[] {
   const headroom = /# compile --overlay headroom\b/.test(example);
   try {
     return [
-      ...compile(src, { noCache: true }).diagnostics.map((d) => d.code ?? "<uncoded>"),
-      ...lint(src).map((d) => d.code ?? "<uncoded>"),
+      ...compile(src, { noCache: true, world: WORLD }).diagnostics.map((d) => d.code ?? "<uncoded>"),
+      ...lint(src, { world: WORLD }).map((d) => d.code ?? "<uncoded>"),
       ...(profile ? lint(src, { profile }).map((d) => d.code ?? "<uncoded>") : []),
       ...(headroom
         ? compile(src, { noCache: true, overlays: ["headroom"] }).diagnostics.map((d) => d.code ?? "<uncoded>")
@@ -366,7 +375,7 @@ const maxChangedLines = (exampleStatements: number): number => Math.max(4, examp
 /** The error-severity diagnostics `compile()` returns for a snippet wrapped as {@link codesRaisedBy} wraps it. */
 function errorsRaisedBy(snippet: string): string[] {
   const src = /^\s*plan\b/.test(snippet) ? snippet : wrap(snippet);
-  return compile(src, { noCache: true })
+  return compile(src, { noCache: true, world: WORLD })
     .diagnostics.filter((d) => d.severity === "error")
     .map((d) => `${d.code ?? "<uncoded>"}: ${d.message}`);
 }
