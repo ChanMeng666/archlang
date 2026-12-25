@@ -477,6 +477,8 @@ function itemOf(draft, d) {
   return {
     draft,
     object: d.element ?? null,
+    // One statement made several objects and the diagnostic says none of them: all it could be about.
+    ...(d.among ? { among: d.among, among_count: d.among_count } : {}),
     code: d.code,
     severity: d.severity,
     level: d.level ?? null,
@@ -597,7 +599,10 @@ export function diagnosticList(original, candidate, opts = {}) {
 
 /** How the list names one entry: its code, the object, and the storey on a multi-storey plan. */
 function where(i) {
-  return `${i.code}${i.object === null ? " (no object)" : ` at ${i.object}`}${i.level === null ? "" : ` on level ${i.level}`}`;
+  const more = i.among && i.among_count > i.among.length ? ` and ${i.among_count - i.among.length} more` : "";
+  const at =
+    i.object !== null ? ` at ${i.object}` : i.among ? ` at one of ${i.among.join(", ")}${more}` : " (no object)";
+  return `${i.code}${at}${i.level === null ? "" : ` on level ${i.level}`}`;
 }
 
 /** The list as lines for the editor, in English: the entries, the count, what is unchecked, and the notes. */

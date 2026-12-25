@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
 import { buildReviewSheet } from "../src/cli/review.js";
 import { AMONG_MAX } from "../src/impact.js";
-import { applyLetOverride, impact } from "../src/index.js";
+import { applyLetOverride, impact, lint, makeVirtualWorld } from "../src/index.js";
 
 const set = (source: string, name: string, value: string): string => {
   const o = applyLetOverride(source, name, value);
@@ -101,12 +101,12 @@ suite("a `for` body (PS4.6)", () => {
       else expect(d.among_count).toBe(3);
     }
   });
-  it("matches the two sides as before: an unchanged plan has nothing broke or healed", () => {
+  it("findings that say no piece still pair on their statement when something else is edited", () => {
     const tight = set(ROW, "D", "500");
-    const r = impact(tight, tight);
-    expect(r.diagnostics.broke).toEqual([]);
-    expect(r.diagnostics.healed).toEqual([]);
-    expect(r.diagnostics.unchanged_count).toBeGreaterThan(0);
+    const count = impact(tight, tight).diagnostics.unchanged_count;
+    const r = impact(tight, tight.replace('label "Hall"', 'label "Room"'));
+    expect(r.changed.map((c) => c.name)).toEqual(["hall"]);
+    expect(r.diagnostics).toEqual({ broke: [], healed: [], unchanged_count: count });
   });
 });
 
@@ -119,21 +119,21 @@ suite("two storeys with the same room (PS4.6)", () => {
     room id=r at (0,0) size w x 3000 label "Bedroom"
   }
   level 1 "Ground" {
-    place unit(A) as u at (0,0)
+    place unit(A) as g at (0,0)
   }
   level 2 "First" {
-    place unit(B) as u at (0,0)
+    place unit(B) as f at (0,0)
   }
 }
 `;
   it("only the storey that changed has the diagnostic, on its own element", () => {
     const up = impact(HOUSE, set(HOUSE, "B", "1000"));
     expect(found(up.diagnostics.broke.filter((d) => d.code === "W_ROOM_TOO_SMALL"))).toEqual([
-      ["W_ROOM_TOO_SMALL", "u.r", undefined, undefined, 2],
+      ["W_ROOM_TOO_SMALL", "f.r", undefined, undefined, 2],
     ]);
     const down = impact(HOUSE, set(HOUSE, "A", "1000"));
     expect(found(down.diagnostics.broke.filter((d) => d.code === "W_ROOM_TOO_SMALL"))).toEqual([
-      ["W_ROOM_TOO_SMALL", "u.r", undefined, undefined, 1],
+      ["W_ROOM_TOO_SMALL", "g.r", undefined, undefined, 1],
     ]);
   });
 });
@@ -151,5 +151,152 @@ suite("an element that was taken away (PS4.6)", () => {
     // What is left of the statement is one element, so a diagnostic on it names it again.
     const small = impact(after, set(after, "A", "1505"));
     expect(found(small.diagnostics.broke)).toEqual([["W_GRID_SNAPPED", "p.d", undefined, undefined, undefined]]);
+  });
+});
+
+const short = (r: ReturnType<typeof impact>) => ({
+  broke: r.diagnostics.broke.map((d) => `${d.code} ${d.element ?? d.among?.join("|")}`),
+  healed: r.diagnostics.healed.map((d) => `${d.code} ${d.element ?? d.among?.join("|")}`),
+});
+
+suite("pairing the two sides: a new finding is never taken for an old one", () => {
+  const ROOM = (desks: string) => `plan "P" {
+  units mm
+  room id=c at (0,0) size 9000x4000
+  for i in 0..3 { furniture chair at (i*3000 + 1000, 1700) size 500x500 }
+${desks}}
+`;
+  const far = "  furniture desk at (6500,800) size 1600x800\n";
+  const near = "  furniture desk at (500,800) size 1600x800\n";
+  const facing = (r: ReturnType<typeof impact>) => {
+    const of = (xs: typeof r.diagnostics.broke) =>
+      xs.filter((d) => d.code === "W_SEAT_FACING_AWAY").map((d) => d.element);
+    return { broke: of(r.diagnostics.broke), healed: of(r.diagnostics.healed) };
+  };
+  it("one copy had it and another gets it: the new one is on the other copy", () => {
+    expect(facing(impact(ROOM(far), ROOM(far + near)))).toEqual({ broke: ["chair_1"], healed: [] });
+    expect(facing(impact(ROOM(far + near), ROOM(far)))).toEqual({ broke: [], healed: ["chair_1"] });
+  });
+  it("it leaves one copy for another: one healed and one broke, not nothing", () => {
+    expect(facing(impact(ROOM(far), ROOM(near)))).toEqual({ broke: ["chair_1"], healed: ["chair_3"] });
+  });
+
+  it("the first of two copies is taken away: what the other had is unchanged", () => {
+    const both = set(TWICE.replace("place unit(A, 3000)", "place unit(A, W)"), "W", "1000");
+    const after = both.replace("  place unit(A, W) as p at (0,0)\n", "");
+    expect(after).not.toBe(both);
+    const r = impact(both, after);
+    expect(r.diagnostics.broke).toEqual([]);
+    // Each lint finding of the two rooms said neither: one of each is gone, and which is not recorded.
+    expect(found(r.diagnostics.healed.filter((d) => d.code === "W_ROOM_TOO_SMALL"))).toEqual([
+      ["W_ROOM_TOO_SMALL", undefined, ["p.r", "q.r"], 2, undefined],
+    ]);
+    expect(r.diagnostics.unchanged_count).toBe(impact(after, after).diagnostics.unchanged_count);
+  });
+
+  it("a blocked clearance that stays blocked by something else is one finding", () => {
+    const plan = (px: string, desk: string) => `plan "S" {
+  units mm
+  room id=hall at (0,0) size 12000x6000
+  component c() {
+    furniture id=s sofa at (0,0) size 2000x800 clear front 900
+  }
+  place c() as p at ${px}
+  place c() as q at (0,0)
+${desk}}
+`;
+    const before = plan("(6000,0)", "  furniture desk at (500,1300) size 1600x800\n");
+    const after = plan("(0,1300)", "");
+    const blocked = (src: string) => lint(src).filter((d) => d.code === "W_FURN_CLEAR_FRONT").length;
+    expect([blocked(before), blocked(after)]).toEqual([1, 1]);
+    const r = impact(before, after);
+    expect(short(r)).toEqual({ broke: [], healed: [] });
+  });
+
+  it("a label spelled like another copy's id does not place a lint finding", () => {
+    const rooms = `plan "L" {
+  units mm
+  let S = 0
+  for i in 0..3 { room at (i*4000,0) size (3000 - i*S) x 1500 label "room_{i}" }
+}
+`;
+    const r = impact(rooms, set(rooms, "S", "1000"));
+    const small = r.diagnostics.broke.filter((d) => d.code === "W_ROOM_TOO_SMALL");
+    // The rooms labelled room_1 and room_2 are room_2 and room_3: the message quotes the label.
+    expect(small.map((d) => d.message.split('"')[1])).toEqual(["room_1", "room_2"]);
+    for (const d of small) expect([d.element, d.among]).toEqual([undefined, ["room_1", "room_2", "room_3"]]);
+    const sheet = buildReviewSheet(set(rooms, "S", "1000"), {});
+    if ("kind" in sheet) throw new Error(`no sheet: ${sheet.kind}`);
+    for (const m of sheet.marks.filter((x) => x.code === "W_ROOM_TOO_SMALL"))
+      expect(m.unringed).toEqual({ reason: "repeated", copies: 3 });
+  });
+});
+
+suite("an imported component, and one inside another (PS4.6)", () => {
+  const UNIT = `component unit(o) {
+    wall id=w exterior thickness 200 { (0,0) (3000,0) (3000,3000) (0,3000) close }
+    room id=r at (0,0) size 3000 x 3000 label "Bedroom"
+    door id=d at (o,0) width 800 wall exterior
+  }`;
+  const world = makeVirtualWorld({ "lib/unit.arch": `plan "lib" {\n  ${UNIT}\n}\n` });
+  const imported = (a: number, b: number) => `plan "I" {
+  units mm
+  grid 50
+  import "lib/unit.arch": unit
+  place unit(${a}) as p at (0,0)
+  place unit(${b}) as q at (6000,0)
+}
+`;
+  const nested = (a: number, b: number) => `plan "N" {
+  units mm
+  grid 50
+  ${UNIT}
+  component outer(o) { place unit(o) as i at (0,0) }
+  place outer(${a}) as p at (0,0)
+  place outer(${b}) as q at (6000,0)
+}
+`;
+  it("the two values exchanged: healed on one instance, broke on the other", () => {
+    expect(short(impact(imported(1505, 1500), imported(1500, 1505), { world }))).toEqual({
+      broke: ["W_GRID_SNAPPED q.d"],
+      healed: ["W_GRID_SNAPPED p.d"],
+    });
+    expect(short(impact(nested(1505, 1500), nested(1500, 1505)))).toEqual({
+      broke: ["W_GRID_SNAPPED q.i.d"],
+      healed: ["W_GRID_SNAPPED p.i.d"],
+    });
+  });
+  it("one copy had it and the other gets it too: only the new one is reported", () => {
+    expect(short(impact(imported(1505, 1500), imported(1505, 1505), { world }))).toEqual({
+      broke: ["W_GRID_SNAPPED q.d"],
+      healed: [],
+    });
+    expect(short(impact(nested(1505, 1500), nested(1505, 1505)))).toEqual({
+      broke: ["W_GRID_SNAPPED q.i.d"],
+      healed: [],
+    });
+  });
+  it("preview --review rings the imported instance", () => {
+    const sheet = buildReviewSheet(imported(1500, 1505), { world });
+    if ("kind" in sheet) throw new Error(`no sheet: ${sheet.kind}`);
+    expect(sheet.marks.find((m) => m.code === "W_GRID_SNAPPED")!.ringed.map((x) => x.id)).toEqual(["q.d"]);
+  });
+});
+
+suite("a door with no id that got another number", () => {
+  const plan = (first: string) => `plan "D" {
+  units mm
+  grid 50
+  wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,4000) (0,4000) close }
+  room id=r at (0,0) size 9000x4000
+${first}  door at (6005,0) width 800 wall exterior
+}
+`;
+  it("keeps its finding", () => {
+    const before = plan("");
+    const r = impact(before, plan("  door at (2000,0) width 800 wall exterior\n"));
+    expect(lint(before).some((d) => d.code === "W_GRID_SNAPPED") || r.diagnostics.unchanged_count > 0).toBe(true);
+    const snapped = (xs: typeof r.diagnostics.broke) => xs.filter((d) => d.code === "W_GRID_SNAPPED");
+    expect([snapped(r.diagnostics.broke), snapped(r.diagnostics.healed)]).toEqual([[], []]);
   });
 });
