@@ -26,6 +26,7 @@ import type {
   ResolvedElement,
 } from "../ir.js";
 import { drawnView, instanceBodiesOf, keepResultsOf } from "../ir.js";
+import { yieldedWalls } from "../ir/side-tables.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "../registry.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { DOOR_KIND_CLAUSES, TITLE_FIELDS } from "../grammar/tokens.js";
@@ -143,20 +144,43 @@ function relationTravels(e: RDoor | RWindow | ROpening): boolean {
 /**
  * The openings the way back would stand in another wall. The document writes an opening's point and
  * its wall's CATEGORY, so where two walls of one category pass the point (a drum touching a straight
- * wall), the nearest, first written, takes it. Asked with the resolver's own lookup, one index per
- * storey. A `place`d opening is left to the `place` row.
+ * wall), the nearest, first in the resolver's order, takes it. Asked with the resolver's own lookup
+ * over the walls it would hold, one index per frame: the plan's own openings against the storey's
+ * walls as drawn, which stand in that order already, and those of a CARRIED instance against its
+ * body's. An instance the document flattens is left to the `place` row.
  */
-function rehosted(elements: readonly ResolvedElement[], walls: readonly RWall[]): string[] {
-  let grid: WallGrid | undefined;
-  return elements.flatMap((e) => {
-    if (e.kind !== "door" && e.kind !== "window" && e.kind !== "opening") return [];
-    if (!e.host || e._instance !== undefined || relationTravels(e) || (e.kind === "opening" && e._derived)) return [];
-    // The document's order: the written walls, then the ones its `walls from rooms` derives.
-    grid ??= new WallGrid([...walls.filter((w) => !w._derived), ...walls.filter((w) => w._derived)]);
-    const back = grid.hostInfo(e.at, e.host.category).host;
-    return back && back.wallId === e.host.wallId && back.index === e.host.index ? [] : [e.id];
-  });
+function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): string[] {
+  const { elements, walls } = drawnView(storey);
+  // The category of each opening's wall after a demolition: a root row writes it, while the sheet
+  // cuts the wall that was there, and a body's row writes the wall that was there.
+  const after = new Map<string, string | undefined>();
+  if (storey.drawn) for (const e of storey.elements) if (isOpening(e)) after.set(e.id, e.host?.category);
+  const out: string[] = [];
+  const check = (list: readonly ResolvedElement[], among: RWall[], prefix = ""): void => {
+    let grid: WallGrid | undefined;
+    for (const e of list) {
+      if (!isOpening(e) || !e.host || e._instance !== undefined || relationTravels(e)) continue;
+      if (e.kind === "opening" && e._derived) continue;
+      const id = prefix + e.id;
+      const stands = after.get(id) ?? e.host.category;
+      const says = prefix ? e.host.category : stands;
+      grid ??= new WallGrid(among);
+      const back = grid.hostInfo(e.at, says).host;
+      if (says !== stands || back?.wallId !== e.host.wallId || back?.index !== e.host.index) out.push(id);
+    }
+  };
+  if (carried)
+    for (const [name, { local }] of instanceBodiesOf(storey)) {
+      const written = local.filter((e): e is RWall => e.kind === "wall" && e.points.length > 0);
+      const derived = local.flatMap((e) => yieldedWalls(registry.byKind.get(e.kind), e));
+      check(local, [...written, ...derived], `${name}.`);
+    }
+  check(elements, [...walls]);
+  return out;
 }
+
+const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
+  e.kind === "door" || e.kind === "window" || e.kind === "opening";
 
 /**
  * Project a resolved plan to {@link PlanJson}. Exposed so `describe()`-style callers
@@ -579,14 +603,14 @@ function droppedFromStorey(
   // A door `on <stair>.landing`: the document has no stair, so the door comes back on the floor.
   const raised = elements.filter((e) => e.kind === "door" && e.on !== undefined).map((e) => e.id);
   add("door landing", raised.length, raised);
-  const moved = rehosted(elements, walls);
+  const moved = rehosted(storey, carried, registry);
   add("opening host", moved.length, moved);
   // `dims auto` draws one leader for an arc a `dim radius` already measures. The document writes the
   // call-out as two points and a text, with no arc to match, so both leaders come back. A `dim
   // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`.
   if (storey.autoDims && storey.autoDims !== "walls") {
     const auto: RDim[] = [];
-    synthCurveDims(storey, auto, true);
+    synthCurveDims({ ...storey, walls, elements }, auto, true);
     const shared = auto.flatMap((d) => (d._curve?.segment !== undefined ? [d._curve.target] : []));
     add("dim radius", shared.length, shared);
   }
