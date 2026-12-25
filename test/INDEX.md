@@ -580,6 +580,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B). Imports `src/cli/io.ts`, `src/index.ts`.
 - `test/plan-json.test.ts` — plan-json — round-trip byte-identity (SVG); plan-json — derived furniture positions; plan-json — planToJson projection & enrichments; plan-json — `dims auto` is… Imports `src/ast.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/tables/plan-json-gaps.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/plan-schema-drift.test.ts` — plan.schema.json drift.
+- `test/plan-units.test.ts` — The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never against a second float computation. Imports `src/geometry.ts`, `src/geometry/polygon.ts`, `src/geometry/swing-overlap.ts`, `src/num-format.ts`, `src/plan-units.ts`.
 - `test/playground-example-image.test.ts` — The playground's Embed → Markdown snippet points an unedited example at the docs gallery's drawing: `https://archlang.uk/examples/<name>.svg`, or one storey's `<name>.L<n>.svg`. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playground-examples-rows.test.ts` — The playground's example table — welded to `examples/` in BOTH directions. Imports `src/index.ts`, `test/helpers/corpus.ts`.
 - `test/playwright-flaky.test.ts` — findFlaky; main.
@@ -782,6 +783,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/transform-seam.test.ts` — ElementDef.transform — the seam. Imports `src/elements/defs.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/unified-diff.test.ts` — unifiedDiff. Imports `src/index.ts`.
 - `test/union.test.ts` — rectUnionOutline; wall rendering — clean joins; wall materials; hatch as data (T3.5); wall joinery — no geometry engine is consulted; wall joinery — a registere… Imports `src/geometry/union.ts`, `src/index.ts`.
+- `test/unit-seam-inventory.test.ts` — The inventory's sort (`scripts/unit-seam-inventory.ts`): one literal per rule, read back by its text, so a rule that stops matching, or starts matching its neighbour, fails by name.
 - `test/unit-suffix.test.ts` — Optional metric unit suffixes on numeric literals (Tranche 6 Track B): `3m`→3000, `3.5m`→3500, `3cm`→30, `3mm`→3 (a no-op), folded at lex time into millimetres by exact decimal-point shifting (never float multiply). Imports `src/index.ts`, `src/lexer.ts`.
 - `test/unreachable-dead-end-door.test.ts` — W_ROOM_UNREACHABLE names a door that joins its room to nothing: a door in a wall that is not `exterior`, with no floor behind it. Imports `src/index.ts`.
 - `test/v129-cross.test.ts` — The roof/void CROSS-FEATURE gate — the two tracks that shipped together, exercised TOGETHER rather than each against its own fixtures. Imports `src/elements/roof.ts`, `src/elements/void.ts`, `src/export/pdf.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/scene-build.ts`.
