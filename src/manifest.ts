@@ -1243,7 +1243,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   },
   {
     name: "diff",
-    summary: "two plans: what changed and how much did not, grouped by rooms, openings, furniture and walls",
+    summary: "two plans: what changed and how much did not, grouped by kind of element",
     flags: [IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],
     input: "<a.arch> <b.arch> (a before, b after; one may be -)",
     output:

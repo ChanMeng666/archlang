@@ -51,7 +51,12 @@ suite("two anonymous partitions written in the other order (PS0.23)", () => {
       ["partition_2", "moved", { dx: 50, dy: 0 }],
     ]);
     expect(diffPlans(studio, moved).openings).toEqual([]);
-    expect(lines(diffReport(studio, moved))).toEqual(["wall partition_2 moved 50 mm right"]);
+    // The cased opening hosted on that partition is resolved onto it, so it rides along (as `impact` reports
+    // an opening's resolved position since RM9.575); no other wall and no door has a row.
+    expect(lines(diffReport(studio, moved))).toEqual([
+      "opening o_living moved 50 mm right",
+      "wall partition_2 moved 50 mm right",
+    ]);
     // The other direction pairs the same walls.
     expect(diffPlans(moved, studio).walls.map((w) => [w.id, w.change, w.offset])).toEqual([
       ["partition_2", "moved", { dx: -50, dy: 0 }],
