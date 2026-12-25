@@ -27,8 +27,10 @@ import { fmtTenthsOf2dp } from "../src/num-format.js";
 import { SHEET_WORDS } from "../src/sheet-text.js";
 import { type ArcOpeningsLawApi, arcOpeningsLawDigest } from "./helpers/arc-openings-law.js";
 import { sha256 } from "./helpers/digest.js";
+import { type DxfRecord, dxfPairs, dxfRecords } from "./helpers/dxf.js";
 import {
   beforeCoversAndExtents,
+  withoutOpeningBlocks,
   UNDO_RESERVED_BLOCKS_ON_LAYER_0,
   undoDxf,
   withoutAreaBasis,
@@ -257,6 +259,73 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
       return dxfDigest({ compile, toDxf }, src, dir ? makeNodeWorld(dir) : undefined) !== digest;
     });
     expect(moved).toEqual([]);
+  }, 60_000);
+
+  it("RM4.2 (J18): with the opening blocks left in, the rows that miss their digest are the rows that hold a cased opening", () => {
+    const rows = new Map(woflvLawRows(ROOT).map((r) => [r.name, r]));
+    const missed: string[] = [];
+    const holding: string[] = [];
+    for (const [name, digest] of DXF_BEFORE_RM9_536) {
+      const { src, dir } = rows.get(name)!;
+      let openings = 0;
+      const kept = (scene: Scene): string => {
+        openings += withoutOpeningBlocks(scene, { ...scene });
+        return beforeCoversAndExtents(scene, writeDxf, { openingBlocks: true });
+      };
+      if (dxfDigest({ compile, toDxf: kept }, src, dir ? makeNodeWorld(dir) : undefined) !== digest) missed.push(name);
+      if (openings > 0) holding.push(name);
+    }
+    // Without that one step of the undo the law above is red, on these rows and no other.
+    expect(missed).toEqual(holding);
+    expect(missed).toHaveLength(25);
+  }, 60_000);
+
+  it("RM4.2 (J18): today's file is the file without the blocks plus each opening's BLOCK, ENDBLK, BLOCK_RECORD and INSERT", () => {
+    // Read from the text, not from the writer: take those records out of today's file and what is
+    // left is the undone file record for record, but for the handles (which run on past the
+    // records taken out) and the count the BLOCK_RECORD table states.
+    const HANDLES = new Set([5, 105, 330, 340, 350, 360]);
+    const isOpening = (r: DxfRecord) => (r.pairs.find(([c]) => c === 2)?.[1] ?? "").startsWith("OPENING-");
+    const lines = (dxf: string, take: boolean) => {
+      const out: string[] = [];
+      const taken: string[] = [];
+      let inBlock = false;
+      for (const r of dxfRecords(dxfPairs(dxf))) {
+        const starts = r.type === "BLOCK" && isOpening(r);
+        if (take && (starts || inBlock || ((r.type === "INSERT" || r.type === "BLOCK_RECORD") && isOpening(r)))) {
+          inBlock = starts || (inBlock && r.type !== "ENDBLK");
+          taken.push(r.type);
+          continue;
+        }
+        const isCount = r.type === "TABLE" && r.pairs.some(([c, v]) => c === 2 && v === "BLOCK_RECORD");
+        const pairs = r.pairs.filter(([c]) => !HANDLES.has(c) && !(isCount && c === 70));
+        out.push(JSON.stringify([r.type, pairs]));
+      }
+      return { out, taken };
+    };
+    let files = 0;
+    for (const { name, src, dir } of woflvLawRows(ROOT)) {
+      const check = (scene: Scene): string => {
+        const copy: Scene = Object.create(Object.getPrototypeOf(scene), Object.getOwnPropertyDescriptors(scene));
+        const openings = withoutOpeningBlocks(scene, copy);
+        if (openings === 0) {
+          expect(writeDxf(scene), name).toBe(writeDxf(copy));
+          return "";
+        }
+        files++;
+        const today = lines(writeDxf(scene), true);
+        expect(today.out, name).toEqual(lines(writeDxf(copy), false).out);
+        // Each opening is one INSERT; the openings of one width share a BLOCK, ENDBLK and BLOCK_RECORD,
+        // and the block holds nothing.
+        const count = (type: string) => today.taken.filter((t) => t === type).length;
+        expect(count("INSERT"), name).toBe(openings);
+        expect([count("BLOCK"), count("ENDBLK")], name).toEqual([count("BLOCK_RECORD"), count("BLOCK_RECORD")]);
+        expect(today.taken.length, name).toBe(openings + 3 * count("BLOCK_RECORD"));
+        return "";
+      };
+      dxfDigest({ compile, toDxf: check }, src, dir ? makeNodeWorld(dir) : undefined);
+    }
+    expect(files).toBeGreaterThan(0);
   }, 60_000);
 
   it("examples/remodel.arch: its DXF, with blocks and without, is the pinned file with the layer undone", () => {
