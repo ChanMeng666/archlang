@@ -200,7 +200,7 @@ const PINNED: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
+  ["test/fixtures/off-path-bypass.arch", "87237fb8fe363b1467e96bb3e2b038f60449b2631fb885718b9a1e0f0600e0da"], // RM9.551: lint hints name a change that was tried (was 204118fc). RM9.552: door hints offer only what fits (was f934032f).
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
   [
@@ -245,7 +245,7 @@ const PINNED: [string, string][] = [
   ["test/recovery-corpus/materials.arch", "ab47e6b06764b66476b422fb2220c317e21e677df9917bfacfae8274c6f59b39"], // RM9.424: the corner of two walls is mitred (was a87f36ff); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 7faad0c0)
   ["test/recovery-corpus/parametric.arch", "d79c84a2c4f12e11aa44d7a8be88a11329d9d5f17bb1175b8eb05b98f874baaf"],
   // RM9.299: fridge redrawn (was f33d2325)
-  ["test/recovery-corpus/studio.arch", "28b186d2978bc25161ddc0e8b09ee3ea526b2cc42b242a5eaed6b7e0086e01a4"], // RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
+  ["test/recovery-corpus/studio.arch", "5e572408630ff6ae2211ebb78f164d8f5aada472a62db50c67490558412e5547"], // RM9.551: lint hints name a change that was tried (was 28b186d2). RM9.438: lint gains W_FURN_CLEARANCE (was 1c832c85); RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was cf29579b)
   // RM9.299: fridge redrawn (was e675c101)
   ["test/recovery-corpus/terrace-row.arch", "02ae53077a7ee271dbd22c7de26bac5bf8155527670563a9ab9385f35a34912f"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was 2ba32fb8)
   ["test/recovery-corpus/themed.arch", "15fd06ad46fbc80f52c3ecfccbffa784e1cb7862180bb1e4dbc2a59b04d1cd81"],
@@ -256,11 +256,11 @@ const PINNED: [string, string][] = [
   ["eval/goldens/anchor-furniture.arch", "d0cdcc6424ae2919c8b662dbe1e8331ec6326aa218f126df7dffde2d2e51085f"],
   ["eval/goldens/attach-openings.arch", "617ce2770236f6bb3cb5f7c17985c8fa7e7491266392a2f407fddd466f7d3864"],
   ["eval/goldens/bungalow.arch", "2dd3b1c94834fe56f913b8d569de45d9c535352989f0be2b1d2ec5c0c7542916"],
-  ["eval/goldens/compact-studio.arch", "a7ccfca0f1d7b647a3504844afa39ad7eef477cbc234da93405395640563ac29"],
-  ["eval/goldens/core-and-shell.arch", "c8a9da404d055a30e123def89980244de52c81aea6a8b2dfc44626414788a13b"],
-  ["eval/goldens/dims-auto-cottage.arch", "fc95c51a41b795eb80ac4c0bf40825b7d0da14b3cace9c95b73fcfe95bed02c2"],
+  ["eval/goldens/compact-studio.arch", "5d7e60b1763fd345f349cd2686414b4c6caa3ae553932d066735e48a6e642767"], // RM9.551: lint hints name a change that was tried (was a7ccfca0)
+  ["eval/goldens/core-and-shell.arch", "1d99d6d026eaeb2d2397681bde0f781eb450267ab0793411268b5db6f63855f7"], // RM9.551: lint hints name a change that was tried (was c8a9da40)
+  ["eval/goldens/dims-auto-cottage.arch", "aa24306ab0568a7cc4f90ea56556c6b7daaad4ebefd96bca00d9f25fd7334847"], // RM9.551: lint hints name a change that was tried (was fc95c51a)
   // RM9.299: fridge redrawn (was 312847c1)
-  ["eval/goldens/galley-kitchen.arch", "dd437cf1323e197bef04b07bdcf468b6f9cce0856919675bb555b6b569449275"],
+  ["eval/goldens/galley-kitchen.arch", "7a9bb352745980a0a51740e05028102dc6719cd9fa38f684702b4df73e35b558"], // RM9.551: lint hints name a change that was tried (was dd437cf1)
   ["eval/goldens/l-shaped-flat.arch", "a7b3ecdc3e464a43f00a52bd3e0247e0ed6889e121f3a20e98ce18225daca46e"],
   ["eval/goldens/office.arch", "f394aabe8b4a39dc550664503f87cb696134bb27f429996408675bfbdb922a70"],
   ["eval/goldens/open-plan-loft.arch", "0f64c0a0516dd18e74f7444d7001d963219213b7d53414b56bf7ffa8d6764fa6"],
@@ -280,8 +280,8 @@ const PINNED: [string, string][] = [
   ["eval/goldens/three-bed-2bath.arch", "0c979d3ca82b763c47b76ac9e3a989127daf13b7bd281d4c951dd5b5dd7e5829"], // RM9.572: a hob next to a fridge has no landing, so lint gains W_HOB_NO_LANDING and W_HOB_FRIDGE_GAP's hint names the move that clears both (was ab24c116)
   ["eval/goldens/two-bath-flat.arch", "931439dd0c739e954ba79a5723c552119047042b4dcdd794d6a2a1e945147b91"],
   ["eval/goldens/two-bed-hall.arch", "cd4d436c3d42988f559f77668bb9d5d8062d569c30433d4af9352d1e6de4ea53"],
-  ["eval/faults/blocked-doorway.arch", "b76de27200bb0436593eed69d52d0264144534bbc2de8f1a80b29dadf2b62abf"], // RM9.552: door hints offer only what fits (was 9b28603c).
-  ["eval/faults/combined.arch", "1ac07baa4138776c26854ad018c84fa79badec3591183dc74aa73204475ab79c"], // RM9.552: door hints offer only what fits (was f6a73b0a).
+  ["eval/faults/blocked-doorway.arch", "a7e55e7886860c7dc5fd7138fe0cb19152346c64c9584ac895f73d330ff62e56"], // RM9.551: lint hints name a change that was tried (was b76de272). RM9.552: door hints offer only what fits (was 9b28603c).
+  ["eval/faults/combined.arch", "54cdadde679bd4170fc5aef568ab00c204ce4e5990573dbd1df8c7d95d55b6cb"], // RM9.551: lint hints name a change that was tried (was 1ac07baa). RM9.552: door hints offer only what fits (was f6a73b0a).
   ["eval/faults/furniture-through-wall.arch", "967b43f06cf645f2573a64da0c070f139a3e22b034fc9db8d0317c0c3475b572"],
   ["eval/faults/off-wall-door.arch", "e2f0339fd667c0fb4f48ff0ef6106a9ed7f4093d46d2385645f690777cbcafce"],
   ["eval/faults/off-wall-opening.arch", "f9bacff6744869c593495aeaf70bbad14fd83120ea1f6ac68b707689c0a93377"],

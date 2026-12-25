@@ -89,7 +89,7 @@ const BASELINE: [string, string][] = [
   ["940d925248ccef0a291245bbcf07d6befe1734848cc8b968dcfc5898ca37e41c", "inline:written-heads-bare-overhang"],
   ["5aa6ab767fa8004207893c01ea0777dd4849c2b2df71a6a354f6739490f03820", "inline:written-heads-bare-polygon"],
   ["06ef00f4393d61ab545f2442e0a204718261ba7ce72c53f20f6906eb2244b4e6", "inline:head-above-wall"],
-  ["2119572bfd9397ea2411ee9c2c005b08cd86d40b32be7afddc57c41497ec52b0", "inline:head-refused"],
+  ["2b0a9ad1217aaec3717a79fa92195bff7e9c2c881d2a0ec07a6cf26da34347c9", "inline:head-refused"], // RM9.551: lint hints name a change that was tried (was 2119572b)
   ["9363caa1fe6d727fddfc2d8e1b97883f393b5fb5c842225a26a566337be98fe2", "inline:head-on-placed-instance"],
   ["6bcfce22d3f69a1e72337db4590aa6cf8b5349a198a7444e9d0724f82ca62b4b", "inline:heads-on-two-storeys"],
 ];

@@ -110,7 +110,7 @@ const BASELINE: [string, string][] = [
   ["d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc", "examples/showcase/studio-office.arch"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   ["472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816", "test/stair-facts-fixtures/haus_winders.arch"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["4f6a20821e86f3e3bedacbe9b9fbe7f39558b65eefb0261cda02686d6053bcc0", "quarter-turn dir up, no height"],
-  ["1f5f72afda9a329ef169721c9e88379733918555818ce98a58cbf5f541819b11", "quarter-turn dir up, height 2750"],
+  ["7804bbd0645fc480c058ae3d70400508bf5e41ec6042d4a18f559c35900dd478", "quarter-turn dir up, height 2750"], // RM9.551: lint hints name a change that was tried (was 1f5f72af)
   ["1cba089c386a9153e429564de8c95f77f02a1698f2336c639b4c658a651e0a0a", "quarter-turn dir down, no height"],
   ["aa04d00a9fd0eaa80fc08cb31d13411573d3ceb5a6b507ce0b6020cd30637951", "quarter-turn dir down, height 2750"],
   ["b3de75e7f82a528fd8195a5cd336ecf07a51924948178a0de111cc003eb79fb8", "half-turn dir up, no height"],
@@ -137,7 +137,7 @@ const BASELINE: [string, string][] = [
   ["f2920fa9a1193fba271d89eee69ea40a715e3324e9bd6584157674cdfde69544", "quarter-turn winders 6 dir up"],
   ["ecb242c80ffc97da55ab106a2857a27a66eec7e92562192920b82e32d46339f4", "quarter-turn winders 8 dir up"],
   ["2f441c96715e78143e10e085c5e8e8bfb14ea5dd512a2b32d30eeab39d0699d7", "quarter-turn winders 4 dir down"],
-  ["a929757c3ea70013bd680ab2211eedd571bc1100c0274a1c76a79302a7892cf3", "quarter-turn winders 4 dir up, height 3300"],
+  ["0e51e33fe218fb360630a8ca55a23cf44ebdfd17e60957e5dde723bf5872a665", "quarter-turn winders 4 dir up, height 3300"], // RM9.551: lint hints name a change that was tried (was a929757c)
   ["443dc344faf34f68a9601a5de81343df73303d419c8c953f11a8097590d35b8d", "three flights winders 3 and 3 dir up"],
   ["4eec6654891040bbdf07ec56b03d6f69455ae0959cd962f0bb3075099e4a3e8a", "three flights winders 3 and 3 dir down"],
   ["65db04675dc9b96fddb99ae98c5bc14caa7e03962ac686062e57fcf5a30e522d", "three flights winders 3 then level dir up"],

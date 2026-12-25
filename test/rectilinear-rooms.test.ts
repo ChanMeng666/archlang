@@ -941,7 +941,7 @@ const DIGESTS: [string, string][] = [
   ["2d9267520b700e62da1ffa63c00a852ac940023f643fe711ad42ff552abf54a4", "doors-both-runs"], // net room stamps and basis note (was 0f051e46); `centreline_at`, see ./byte-identity-baseline.ts
   ["6b47e52878435a1a25fadf9f6b5f9ac57f65feca6d9d1abc2d1fa756dc9cd351", "door-u"], // net room stamps and basis note (was 4fcb697a); `centreline_at`, see ./byte-identity-baseline.ts
   ["019ccebb2d4684de2ddaeede8579428d6fc1d644a0d5c6ed2297b06424db1cdc", "door-one-run"], // net room stamps and basis note (was 7f8fd6e2); `centreline_at`, see ./byte-identity-baseline.ts
-  ["5fd35cfc83882b2ffd16eefdc7bf001826f2c2059acee393c818de82d4a691f8", "sides"], // net room stamps and basis note (was 39215ac1)
+  ["fe4e9bf7f409b9f59e6102d73397258c5220682df813ad745692c269324879c8", "sides"], // RM9.551: lint hints name a change that was tried (was 5fd35cfc). net room stamps and basis note (was 39215ac1)
   ["a11a43b6519fd0688b40f1b6aa4b2ce3ba292c77e35ae341811a24e8e706154c", "issue-whole"], // net room stamps and basis note (was 8b299f20); RM9.6 CV08 (was 816e177d): lint() gains W_SEAT_FACING_WALL (its sofa, `anchor bottom-left flush` at rotate 0)
   ["25f8cf57005e99c18df0bf56cb7c448cdeeb47cb29976c3ec539e39770a3ca46", "doors-placed"], // net room stamps and basis note (was 46f0683f); `centreline_at`, see ./byte-identity-baseline.ts
 ];

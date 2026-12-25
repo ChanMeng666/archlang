@@ -239,7 +239,7 @@ describe("a ten-storey apartment building", () => {
     const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
     expect(before).toHaveLength(451);
     // SHA-256 of the others, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
-    expect(sha256(JSON.stringify(before))).toBe("9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639");
+    expect(sha256(JSON.stringify(before))).toBe("83661b696fe9ce7960176d05b567b6ee04a08653f3e710b1a60ce442a6f15714");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

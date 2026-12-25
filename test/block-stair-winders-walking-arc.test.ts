@@ -268,8 +268,8 @@ const LAW: [string, string, string][] = [
     "quarter-turn winders 4 dir down",
   ],
   [
-    "6acdd19842cfba717431d5054cd4713f406d09d4298d6d84d0e7cb2c69a6fef8",
-    "a929757c3ea70013bd680ab2211eedd571bc1100c0274a1c76a79302a7892cf3", // net room stamps and basis note (was 74feebbd)
+    "441d7ff9057e334e10ed58aca53be7b54d4cdbaa2fc7a011f5526131b12307d1", // RM9.551: lint hints name a change that was tried (was 6acdd198)
+    "0e51e33fe218fb360630a8ca55a23cf44ebdfd17e60957e5dde723bf5872a665", // RM9.551: lint hints name a change that was tried (was a929757c). net room stamps and basis note (was 74feebbd)
     "quarter-turn winders 4 dir up, height 3300",
   ],
   [

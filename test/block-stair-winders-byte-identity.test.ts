@@ -38,7 +38,7 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
 const BASELINE: [string, string][] = [
   ["96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af", "examples/turning-stair.arch"], // net room stamps and basis note (was 547f1250); SR7.38 (was 4278a96b; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
   ["4f6a20821e86f3e3bedacbe9b9fbe7f39558b65eefb0261cda02686d6053bcc0", "quarter-turn dir up, no height"], // net room stamps and basis note (was 575e7d3d)
-  ["1f5f72afda9a329ef169721c9e88379733918555818ce98a58cbf5f541819b11", "quarter-turn dir up, height 2750"], // net room stamps and basis note (was f03bc7c4); RM1.2a review, see ./byte-identity-baseline.ts
+  ["7804bbd0645fc480c058ae3d70400508bf5e41ec6042d4a18f559c35900dd478", "quarter-turn dir up, height 2750"], // RM9.551: lint hints name a change that was tried (was 1f5f72af). net room stamps and basis note (was f03bc7c4); RM1.2a review, see ./byte-identity-baseline.ts
   ["1cba089c386a9153e429564de8c95f77f02a1698f2336c639b4c658a651e0a0a", "quarter-turn dir down, no height"], // net room stamps and basis note (was 2955a883)
   ["aa04d00a9fd0eaa80fc08cb31d13411573d3ceb5a6b507ce0b6020cd30637951", "quarter-turn dir down, height 2750"], // net room stamps and basis note (was 10682e3d)
   ["b3de75e7f82a528fd8195a5cd336ecf07a51924948178a0de111cc003eb79fb8", "half-turn dir up, no height"], // net room stamps and basis note (was 78b29bb5)

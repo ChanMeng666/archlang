@@ -199,7 +199,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
+  ["test/fixtures/off-path-bypass.arch", "87237fb8fe363b1467e96bb3e2b038f60449b2631fb885718b9a1e0f0600e0da"], // RM9.551: lint hints name a change that was tried (was 204118fc). RM9.552: door hints offer only what fits (was f934032f).
   // RM9.72's acceptance fixtures (declared roof planes), new files: measured by this digest body on the
   // card's branch, since no earlier `src/` parses their plane clauses. No existing row moved.
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
@@ -579,7 +579,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[15][1]",
-    "5fd35cfc83882b2ffd16eefdc7bf001826f2c2059acee393c818de82d4a691f8",
+    "fe4e9bf7f409b9f59e6102d73397258c5220682df813ad745692c269324879c8", // RM9.551: lint hints name a change that was tried (was 5fd35cfc)
   ],
   [
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[16][1]",

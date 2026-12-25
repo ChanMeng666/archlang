@@ -91,7 +91,7 @@ const BASELINE: [string, string][] = [
   ["test/keep-corpus/min-clear.arch", "ef5800a86596f5284fa8e41b4d1997ee088cfafa5fc75febcb6c6c519aaf4d39"],
   ["test/keep-corpus/offset-fixed.arch", "480441f13c7dbed1096464406beae79a81f8eee8a5e38ddeb3f809072db78097"],
   ["test/keep-corpus/on-axis.arch", "a454fa870efa8822ac96e9b7ccfe95f4c43a12e5fefc849a125e23f4e876ee0f"],
-  ["test/keep-corpus/paper.arch", "8dead2d815b4b68f183c763ea24f1675b9d9d0cf2e87f30884ab36d8046af2e8"],
+  ["test/keep-corpus/paper.arch", "dbf7435925f5c48cd16f99eaf2055cc2115a6d79ef011c40a6af310df0b9a934"], // RM9.528: a stair brings people to a room; RM9.9 pinned the row before it (was 8dead2d8)
   ["test/keep-corpus/refused-limit.arch", "aa9205b540a3532d3f86b03a0a86e0ef96cc87e6f91c66ec88594d938c7bd900"],
   ["test/keep-corpus/refused-placement.arch", "6a340e6f365b8a59d740e6198fe0140eaf3d11b0f55eb82fca29e8c678086652"],
   ["test/keep-corpus/refused.arch", "5092101cc42915e4a5f5eca98dfafdad47c72dc9ee8836d1afa58838a40397ad"],

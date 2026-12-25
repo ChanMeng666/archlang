@@ -158,7 +158,7 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "55031a19ab4c592dfb28373b0300fcb9a100919d2bf3c571e9f278a1227e7ce2"],
   ["test/fixtures/lock-partition-moved.arch", "ed173c20e478f67ad9d1c1b55dc1de062f597e69d15f226057635946104b8454"],
   ["test/fixtures/lock-window-moved.arch", "291db6c1564f41c396a3ee72f19303a73ca27faabbb522104e8b93b326a34d44"],
-  ["test/fixtures/off-path-bypass.arch", "ef03db222f9dd69594bf1a601ed16a529badd0da458eb2c82c0470414374a634"], // RM9.552: door hints offer only what fits (was 64ab5071).
+  ["test/fixtures/off-path-bypass.arch", "930784f8135094f528e1cbdbba6ba4754639d42b86cfe2c5ee456e3a94e0dc95"], // RM9.551: lint hints name a change that was tried (was ef03db22). RM9.552: door hints offer only what fits (was 64ab5071).
   ["test/fixtures/roof-planes/entry-canopy.arch", "31dbeadf1842bbaf1b9eb82388f941967d23e05cb46eadf0adc31d2fa2cd89ee"],
   ["test/fixtures/roof-planes/gable-room.arch", "63c33f2bbbead519b338b3ad4c5f10e7fe3d4546988765ccc2d2961ff90ef7db"],
   [
@@ -200,7 +200,7 @@ const BASELINE: [string, string][] = [
   ["test/stair-facts-fixtures/haus_winders.arch", "71eaf509041df634d8beef7b126e5d7014e3c422750025ebc9476cc86d85d625"],
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
   ["inline:load-bearing-other-head-clauses", "c067d0b853afece69519e479e6c26dd15bdca3fa1a0e00d87fd0144c516c0983"],
-  ["inline:load-bearing-remodel-legend-all", "b613c9662b70b1727f4c0ee9f7a72b47e20563a9bd4d9c247814b611dcaf031f"],
+  ["inline:load-bearing-remodel-legend-all", "a5c432a4bee4fe82d8aeb8c20173f6aef991ad075152ac5901a06737de2afd79"], // RM9.551: lint hints name a change that was tried (was b613c966)
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
   ["inline:load-bearing-mirrored-component-levels", "5233b1270934c1cc631079bd17c3a2c39bb8deec66bfb3acaf94109a1ac543ae"],
 ];
