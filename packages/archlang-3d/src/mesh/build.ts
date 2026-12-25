@@ -599,7 +599,7 @@ function defaultRoof(
     : [];
   for (const p of footprint) {
     const clear = clearOfPlanes(p, planes, standing);
-    if (!laid.length && clear?.[0] === p) pieces.push(...(out ? checked(p) : [p]));
+    if (!laid.length && clear?.[0] === p) pushAll(pieces, out ? checked(p) : [p]);
     else {
       partial = true;
       if (!clear) omit(p);

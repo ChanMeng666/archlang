@@ -16,6 +16,7 @@
  * the walls along the rooms carry the roof, never than the storey alone: a house may be written lower than its storey as
  * a whole. A `garden` wall counts as low at any height; with no room drawn at all no other wall does.
  */
+import { pushAll } from "../many.js";
 import type { Level, Polygon, Pt, Um, Wall } from "../scene3d/types.js";
 import { areasBeside, type Contact, contact, type Edged, edged } from "../scene3d/undrawn.js";
 import { assumedHeight, type ChimneyKind } from "./flat-roof.js";
@@ -287,7 +288,7 @@ function bandsOf(
         }
       }
       if (own.length) of.set(w, own);
-      found.push(...own.map((band) => ({ w, band })));
+      for (const band of own) found.push({ w, band });
     }
     return found;
   };
@@ -321,7 +322,7 @@ function bandsOf(
     if (!others.length) continue;
     const met = cuts.cut(a.past, others, "roof");
     if (!met) return;
-    corners.push(...met.under);
+    pushAll(corners, met.under);
   }
   return { of, corners };
 }
@@ -466,7 +467,10 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
         continue;
       }
       // Beside a stretch that is roofed, less than the wall is thick is a joint's offcut and no wall in the open.
-      open.push(...split.clear.filter((q) => planArea([q]) > (beside ? w.thickness ** 2 : OVERLAP_MIN_UM2)));
+      pushAll(
+        open,
+        split.clear.filter((q) => planArea([q]) > (beside ? w.thickness ** 2 : OVERLAP_MIN_UM2)),
+      );
     }
     // One that only meets the house may own the corner of it, which is roofed, but has no say in how high.
     const carries = bands.of.get(w)?.some((b) => runs(w, b.span)) ?? false;
@@ -478,7 +482,7 @@ export function openAir(lv: Level, chimney: (w: Wall) => ChimneyKind | undefined
     const split = cuts.cut({ outer }, open, "roof");
     if (!split) return;
     const parts = split.clear.filter((p) => planArea([p]) > OVERLAP_MIN_UM2 && !thinStrip(p));
-    left.push(...(split.under.length ? parts : [{ outer }]));
+    pushAll(left, split.under.length ? parts : [{ outer }]);
   }
   return { roofed: left, out, part, area: planArea(yards), unmarked };
 }
