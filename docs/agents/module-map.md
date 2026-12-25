@@ -430,6 +430,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `layout.ts` | Relational placement (T6.2) — the optional layout seam. | charges the step meter |
 | `level-mix-fix.ts` | `E_LEVEL_MIX`'s catalogued remedy, written once (card 3.19): the catalogue entry's `fix` (`src/error-catalog/vertical.ts`) and the parser's message, which quotes it, both read it here. The parser once quoted it from the generated… | none |
 | `lexer.ts` | Hand-written lexer for ArchLang. Zero dependencies; tracks line/col. | none |
+| `lift-sides.ts` | Which side of a lift car a person steps out on (product roadmap RM9.532). | none |
 | `lint-path.ts` | A build entry, not a package export (card 3.19b), the fourth of the playground's four (after `src/compile-path.ts`, `src/first-use-path.ts` and `src/actions-path.ts`): `lint`, which no view-mode render runs (`playground/src/lint-core.ts`… | none |
 | `lint.ts` | `lint(source)` — architectural soundness rules, as diagnostics. | none |
 | `lock.ts` | The lock check (preview-and-remodel card B1, decision D6): `impact(before, after, { lock })` and `arch impact --against old.arch --lock <id,…>`. A lock names elements that must not change between two versions of a plan; it is checked… | charges the step meter |
@@ -536,7 +537,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-union.ts` | Measure the floor covered by room outlines once, with an optional deduction for standing walls. A horizontal sweep integrates straight and circular edges. The step meter charges boundaries, intersections and strip sorts before the work. | none |
 | `rooms.ts` | Room geometry leaves of the analysis layer: a room's box and ring, its area, the point-in-room and edge-touch tests, and the room-use predicates. | none |
 | `shaft-walk.ts` | Where a storey a shaft reaches is walked from: the access graph with the arriving runs, and not its balcony doors, as the way in. Apart from `circulation.ts` (card RM9.500), whose facts no drawing reads: the circulation overlay, which… | none |
-| `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298): the clear height over it on the storey where it arrives, read off the carried roof `describe --facts headroom` reads (`./carried-roof.ts`), so its lines are that… | charges the step meter |
+| `stair-headroom.ts` | A stair that arrives under the roof of a storey below (card RM9.298) or of its own storey (card RM9.533, read as one carried up by nothing: `withOwnRoofs`): the clear height over it on the storey where it arrives, read off the carried… | charges the step meter |
 | `stamp-areas.ts` | A drawing without a room schedule measures its stamps under one building-wide count. Storey readers share the remaining count and save their answers for sheet fit and drawing. | none |
 | `statement-reads.ts` | What one statement's resolution reads: names, ids and axis labels. The resolver's AF3 sweep ({@link statementReadIds}) and `describe --facts depends` (`depends.ts`, whose header says what each id is) read it here. Apart from the fact… | none |
 | `symmetry.ts` | The plan's SYMMETRY GROUP and its REPETITION, as facts — `describe(src, { facts: ["symmetry"] })`. Opt-in: nothing here runs unless a caller asks for it. | charges the step meter |
@@ -773,6 +774,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `circulation.ts` | Circulation: a room whose doorways can't reach a usable patch of clear floor — technically reachable (it has a door) but so packed that you can't step in. A grid flood-fill fact (see analyze/occupancy.ts); only fires when there *is*… | none |
 | `clearances.ts` | The clearance family of plan-soundness PS2.11, beyond the seat check: a WC whose centreline stands too near a side obstacle (PS2.11a) and a tall unit standing in front of a window (PS2.11b). Both measure the drawn shapes — a fixture's… | charges the step meter |
 | `dims.ts` | Annotation-quality advisories over the plan's HAND-WRITTEN dimensions: `W_DIM_INSIDE` (a dimension line landing inside the building) and `W_DIM_OVERLAP` (two dimensions drawn on top of each other). Both are advisory with a… | none |
+| `door-onto-void.ts` | `W_DOOR_ONTO_VOID` (product roadmap RM9.534): a door or a cased opening with a hole in the floor right in front of it. | none |
 | `doors.ts` | Door rules: obstructed swing arcs, blocked walk-through landings, sub-passable widths, a pocket panel with nowhere to go, and a jamb that leaves too little wall at a corner — in that (pinned) order via `rules/index.ts`. | none |
 | `doorway.ts` | The walk-through landing rule (`W_DOORWAY_BLOCKED`) and its move fix. The move search must stay off the compiler chunk. On the describe() path, clearance-facts.ts must not import doorway.ts; both modules read the shared blockedApproach… | none |
 | `enclosure.ts` | Space-enclosure rules (plan-soundness PS2.4): floor the walls and the rooms disagree about. | charges the step meter |
@@ -793,7 +795,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-past-roof.ts` | `W_ROOM_PAST_ROOF`: a room's floor runs past the line where the roof of a storey below meets this storey's finished floor (the design `docs/plans/product-roadmap/design/roof-across-storeys.md`, § "The warning and its fix"). Past that line… | charges the step meter |
 | `site.ts` | `W_ROOM_NOT_EQUATOR_FACING` — the site layer's one advisory rule. | none |
 | `stair-transfer.ts` | A room may straddle a solid partition. The building graph can then relay an arrival to the next flight even though the two landings are on separate pieces of floor. Only judge an unambiguous change of stairs. Neither a missing circulation… | charges the step meter |
-| `stair-under-roof.ts` | A stair that arrives under the roof of a storey below (product roadmap RM9.298): one finding per stair, read on the storey where it arrives. | none |
+| `stair-under-roof.ts` | A stair that arrives under the roof of a storey below (product roadmap RM9.298) or under its own storey's (RM9.533): one finding per stair, read on the storey where it arrives. | none |
 | `stairs.ts` | Stair safety (plan-soundness PS2.11e, the stair bullets, and PS2.34): a door swinging over a flight or its landing, a flight with no landing at its foot or head, a doorway onto a flight's side, a void where a flight arrives, a flight too… | none |
 | `vertical.ts` | `W_STAIR_UNMATCHED` — a run of vertical circulation that connects nothing. | none |
 

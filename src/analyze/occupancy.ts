@@ -16,9 +16,11 @@
  * that is too little. It never moves anything — see ADR 0006.
  */
 
+import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
 import { rectOf, roomBox, pointOnRoomEdge } from "../analyze.js";
 import { solidFurniture } from "../fixtures-catalog.js";
+import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { piecesOf, type RVertical } from "../vertical.js";
@@ -156,6 +158,20 @@ export interface WalkedStairs {
   short: () => void;
 }
 
+/** The middles of a `door … double`'s two leaves, along its wall; none for any other door. */
+function leafCentres(d: RDoor): Point[] {
+  if (d.doorKind !== "double" || !d.host) return [];
+  const { a, b, arc } = d.host;
+  const off = d.width / 4;
+  if (arc) {
+    const t = Math.atan2(d.at.y - arc.center.y, d.at.x - arc.center.x);
+    return [-off, off].map((o) => polarPoint(arc.center, t + o / arc.r, arc.r));
+  }
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0)) return [];
+  return [-off, off].map((o) => ({ x: d.at.x + ((b.x - a.x) / len) * o, y: d.at.y + ((b.y - a.y) / len) * o }));
+}
+
 /**
  * Compute, per room, how much clear floor its doorways can reach. Deterministic and
  * allocation-light: one boolean grid per room, 4-connected BFS from the doorway cells.
@@ -176,8 +192,8 @@ export function computeRoomClearances(
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
   const furnRects = solidFurniture(furniture).map((f) => rectOf(f));
-  const connectors: Array<{ at: { x: number; y: number } }> = [
-    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at })),
+  const connectors: Array<{ at: Point; leaves?: readonly Point[] }> = [
+    ...doors.filter((d) => !d._foot).map((d) => ({ at: d.at, leaves: leafCentres(d) })),
     ...openings.map((o) => ({ at: o.at })),
   ];
   const rects = new Map(rooms.map((r) => [r.id, roomBox(r)]));
@@ -288,7 +304,8 @@ export function computeRoomClearances(
         }
       };
       for (const k of feet) if (free[k]) seed(k);
-      for (const c of onPerim) {
+      // A `double` door is entered by its middle or by either leaf, as the walk reads it (RM9.519).
+      for (const c of onPerim.flatMap((o) => [o, ...(o.leaves ?? []).map((at) => ({ at }))])) {
         // Every cell whose CLOSED span holds the connector, per axis: one, or the two either
         // side of a cell line the connector sits on. Flooring alone put a doorway on a line on
         // its +x/+y side, so a mirrored plan seeded the other side — a different column, which

@@ -82,7 +82,7 @@ import {
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
 import { type WalkSolids, walkSolids } from "./analyze/column-parts.js";
-import { arrivalAccess, entranceInputs, walkAccessGraph, withMainEntrance } from "./analyze/entrance.js";
+import { arrivalAccess, entranceInputs, withMainEntrance } from "./analyze/entrance.js";
 import type { symmetryFacts } from "./analyze/symmetry.js";
 import { syntaxFacts } from "./analyze/syntax.js";
 import type {
@@ -881,7 +881,11 @@ function summarizeStorey(
           seeds,
         ).rooms
       : notWayIn.size > 0
-        ? walkAccessGraph(arrivalGraph, new Set(arrivalGraph.entrances.filter((id) => !notWayIn.has(id)))).rooms
+        ? accessGraphOf(
+            roomEls.map((r) => r.id),
+            // A door over a storey below is no start, and a roof deck is walked across (RM9.532).
+            [...storeyWalkEdges(arrivalGraph.edges, ir, true, notWayIn)],
+          ).rooms
         : arrivalGraph.rooms;
   const access = withMainEntrance(counted === doorGraph.rooms ? doorGraph : { ...doorGraph, rooms: counted }, inputs);
   // The columns stand in the way of a walk as furniture does (RM9.469), read once per storey.
