@@ -2266,7 +2266,11 @@ test.describe("startup chunks", () => {
     const KEY = "__archlangLint";
     expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads lint under the door's key").toContain(KEY);
     const published = globalThis as Record<string, unknown>;
+    // The lint chunk imports the describe chunk statically, so this one import runs both, and a
+    // module runs once: both keys are cleared here, before it, and neither again below.
+    const FACTS_KEY = "__archlangDescribe";
     delete published[KEY];
+    delete published[FACTS_KEY];
     await import(pathToFileURL(join(DIST, lintChunk)).href);
     const builtLint = published[KEY] as ((src: string, opts: object) => unknown[]) | undefined;
     expect(typeof builtLint, "the built lint chunk publishes a lint function").toBe("function");
@@ -2280,11 +2284,9 @@ test.describe("startup chunks", () => {
       JSON.stringify(core.lint(BEDROOM, { profile: "", noCache: true })),
     );
     // The built describe chunk, run the same way (describe-core.ts `DESCRIBE_KEY`): the core's facts.
-    const FACTS_KEY = "__archlangDescribe";
     expect(readFileSync(join(DIST, workerChunk), "utf8"), "the worker reads describe under its key").toContain(
       FACTS_KEY,
     );
-    delete published[FACTS_KEY];
     await import(pathToFileURL(join(DIST, describes)).href);
     type Facts = (src: string, opts: object) => unknown;
     const built = published[FACTS_KEY] as { describe?: Facts; compileWithWalks?: unknown } | undefined;
