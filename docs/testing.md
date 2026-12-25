@@ -286,6 +286,10 @@ table literal. Record the measured tree and the patch in the baseline's header.
 - `test/roof.test.ts`'s PDF export (a dynamic `import("pdfkit")`) can time out under heavy parallel
   load. Do not raise the global `testTimeout` (`docs/backlog.md` 4.10). `npm run test:coverage` alone
   passes 30 s on its command line, because instrumentation slows every test (RM-D308).
+- A test that walks all of `examples/` or the corpus in one `it` takes its own limit (`}, 30_000)`, as in
+  `test/plan-json-malformed.test.ts`), however fast it is on Linux: a Windows runner is several times slower, and the
+  default 5 s was passed there first on `main`. Read each plan once when several laws walk them. No guard checks this,
+  since a walk that only reads names is fast and would be named too.
 - `npx vitest run --maxWorkers=N` alone errors before any test runs; add `--minWorkers=1`. Under
   heavy load visual/sheet/roof tests can time out: rerun the file alone first.
 - `playground/e2e/knobs.spec.ts`'s long-task case (Hillside Villa at 4× CPU, no task over 100 ms) goes red

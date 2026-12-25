@@ -13,7 +13,26 @@ import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, keyFrames, replayFacts, storeysOf, timeline } from "../src/index.js";
 import { renderReplay, replayHtml } from "../src/node.js";
 import { main } from "../src/cli/run.js";
+import { renderKeyFrames } from "../src/replay/video.js";
 import { EXAMPLES_LIST, REPO, WORLD } from "../test/corpus.js";
+import { keepDiffering } from "../test/frame-diff.js";
+
+/** Where a failed comparison leaves its frames; CI's `check-3d-pass` uploads it (card TR49). */
+const FRAMES = join(REPO, "packages", "archlang-3d", "test-results", "replay-frames");
+
+/** `renderReplay`, and the PNG of each key frame as it was hashed. */
+async function renderKept(o: Parameters<typeof renderReplay>[0]) {
+  const pngs = new Map<string, Uint8Array>();
+  const report = await renderKeyFrames(o, (label, png) => pngs.set(label, png));
+  return { report, pngs };
+}
+type Kept = Awaited<ReturnType<typeof renderKept>>;
+
+/** Leave the frames whose hashes differ on disk; the assertion after it still decides. */
+function keep(name: string, a: Kept, b: Kept): void {
+  const side = (k: Kept) => ({ keyFrames: k.report.keyFrames, pngs: k.pngs });
+  for (const line of keepDiffering(join(FRAMES, name), side(a), side(b))) process.stderr.write(`${line}\n`);
+}
 
 async function replayOf(name: string, width: number, height: number) {
   const src = EXAMPLES_LIST.find(([n]) => n === name)?.[1] ?? "";
@@ -36,8 +55,10 @@ const hasFfmpeg = (() => {
 describe("replay in a browser", () => {
   it("laneway-house: two browsers, one set of key-frame hashes; __seek round-trips", async () => {
     const { html, events } = await replayOf("laneway-house.arch", 640, 360);
-    const a = await renderReplay({ html, events, width: 640, height: 360 });
-    const b = await renderReplay({ html, events, width: 640, height: 360 });
+    const keptA = await renderKept({ html, events, width: 640, height: 360 });
+    const keptB = await renderKept({ html, events, width: 640, height: 360 });
+    keep("two-browsers", keptA, keptB);
+    const [a, b] = [keptA.report, keptB.report];
     expect(a.seekRoundTrip).toBe(true);
     expect(a.keyFrames.map((k) => k.label)).toEqual(keyFrames(events).map((k) => k.label));
     expect(b.keyFrames).toEqual(a.keyFrames);
@@ -56,12 +77,14 @@ describe("replay in a browser", () => {
     expect(facts).toBeDefined();
     const size = { width: 640, height: 360 };
     const events = timeline(mesh);
-    const bare = await renderReplay({ html: await replayHtml(mesh, { title: name, svg, ...size }), events, ...size });
-    const strip = await renderReplay({
+    const keptBare = await renderKept({ html: await replayHtml(mesh, { title: name, svg, ...size }), events, ...size });
+    const keptStrip = await renderKept({
       html: await replayHtml(mesh, { title: name, svg, ...size, ...(facts ? { facts } : {}) }),
       events,
       ...size,
     });
+    keep("metrics-strip", keptBare, keptStrip);
+    const [bare, strip] = [keptBare.report, keptStrip.report];
     expect(strip.keyFrames).toEqual(bare.keyFrames);
     expect(bare.strips).toBeUndefined();
     const text = new Map((strip.strips ?? []).map((s) => [s.label, s.text] as const));

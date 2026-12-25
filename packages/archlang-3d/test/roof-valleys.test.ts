@@ -358,7 +358,7 @@ describe("the first review's cases", () => {
     };
     // At most three passes, each reading the ring at most twice for each of its edges' two ends.
     for (const n of [3, 30, 200]) expect(comb(n), String(n)).toBeLessThan(3 * 5);
-  });
+  }, 30_000);
 
   it("over a low main wall it is closed at the house's own corner too, and up to the valley", () => {
     // Card RM9.440. The house starts between the wing's eaves line and the wing's wall, or its valley ends in the wall.
