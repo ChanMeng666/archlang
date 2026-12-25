@@ -204,7 +204,7 @@ describe("a component two storeys call", () => {
     const blocked = `U()\n${cabinet(2600, 300, "800x500")}`;
     const one = plan(c, blocked);
     const [d] = raised(one, "W_DOORWAY_BLOCKED");
-    expect(texts([d!])).toEqual([["at 2150"]]);
+    expect(texts([d!])).toEqual([["at 2150", "at 3850"]]);
     expect(raised(fixed(one, [d!]), "W_DOORWAY_BLOCKED")).toEqual([]);
     const ds = raised(storeys(c, blocked, "U()"), "W_DOORWAY_BLOCKED");
     expect(ds).toHaveLength(1);
