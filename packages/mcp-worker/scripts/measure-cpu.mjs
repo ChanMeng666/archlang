@@ -33,7 +33,12 @@ const opt = (name, dflt) => {
 };
 const BASE = (opt("--base", "http://127.0.0.1:8917") ?? "").replace(/\/+$/, "");
 const REPS = Number(opt("--reps", "7"));
-const list = (name) => opt(name)?.split(",").filter(Boolean);
+const list = (name) => {
+  if (!args.includes(name)) return undefined;
+  const xs = (opt(name) ?? "").split(",").filter(Boolean);
+  if (!xs.length) throw new Error(`${name} needs at least one name`);
+  return xs;
+};
 const ONLY = list("--tools");
 const PLANS = list("--plans");
 
@@ -57,7 +62,7 @@ function synthetic(kb) {
     text += line;
     i++;
   }
-  return { name: `synthetic-${kb}kb (${i} rooms)`, source: `${text}}\n` };
+  return { kind: "synthetic", name: `synthetic-${kb}kb (${i} rooms)`, source: `${text}}\n` };
 }
 const SYNTH = PLANS ? [] : [8, 16, 32, 60].map(synthetic);
 
@@ -70,7 +75,11 @@ function flood(name, unit, kb = 64) {
   const head = 'plan "Flood" {\n';
   const tail = "\n}\n";
   const room = kb * 1024 - head.length - tail.length;
-  return { name: `flood: ${name}`, source: head + unit.repeat(Math.ceil(room / unit.length)).slice(0, room) + tail };
+  return {
+    kind: "flood",
+    name: `flood: ${name}`,
+    source: head + unit.repeat(Math.ceil(room / unit.length)).slice(0, room) + tail,
+  };
 }
 const ALL_FLOODS = [
   flood("@ (one per byte)", "@"),
@@ -101,7 +110,8 @@ async function timed(url, init) {
     res = await fetch(url, init);
     body = await res.text();
     if (res.status !== 429 || attempt === 3) break;
-    await new Promise((done) => setTimeout(done, 1000 * (Number(res.headers.get("retry-after")) || 60)));
+    const seconds = Math.min(Number(res.headers.get("retry-after")) || 60, 120);
+    await new Promise((done) => setTimeout(done, 1000 * seconds));
   }
   const wall = performance.now() - t0;
   const handler = Number(res.headers.get("x-archlang-handler-ms") ?? Number.NaN);
@@ -145,14 +155,15 @@ for (const t of ONLY ?? [])
   if (!(t in TOOLS)) throw new Error(`--tools: no ${t}; one of ${Object.keys(TOOLS).join(", ")}`);
 const RUN = Object.entries(TOOLS).filter(([t]) => !ONLY || ONLY.includes(t));
 
-const samples = {}; // key -> [{ms, source}]
+const samples = {}; // key -> [{ms, label, kind}], kind unset for a corpus plan
 let clock = "handler";
-const record = (key, r, label) => {
+const NO_PLAN = { name: "-" };
+const record = (key, r, { name: label, kind }) => {
   // 422 is /svg/'s answer for a plan that does not compile (imports.arch needs a World): measured too.
   if (r.status !== 200 && r.status !== 422) throw new Error(`${key} on ${label}: HTTP ${r.status}`);
   const ms = Number.isFinite(r.handler) && r.handler > 0 ? r.handler : r.wall;
   if (!(Number.isFinite(r.handler) && r.handler > 0)) clock = "wall";
-  samples[key] = [...(samples[key] ?? []), { ms, label }];
+  samples[key] = [...(samples[key] ?? []), { ms, label, kind }];
 };
 
 const pct = (xs, p) => {
@@ -175,30 +186,29 @@ async function main() {
         capabilities: {},
         clientInfo: { name: "m", version: "0" },
       }),
-      "-",
+      NO_PLAN,
     );
-    record("tools/list", await rpc("tools/list", {}), "-");
+    record("tools/list", await rpc("tools/list", {}), NO_PLAN);
   }
   for (const ex of [...examples, ...SYNTH]) {
-    const reps = ex.name.startsWith("synthetic") ? Math.min(3, REPS) : REPS;
+    const reps = ex.kind === "synthetic" ? Math.min(3, REPS) : REPS;
     for (const [tool, run] of RUN) {
-      for (let r = 0; r < reps; r++) record(tool, await run(ex.source), ex.name);
+      for (let r = 0; r < reps; r++) record(tool, await run(ex.source), ex);
     }
     // /svg/: each repetition a distinct payload (a trailing comment), so every one is a cache miss.
     for (let r = 0; r < (ONLY ? 0 : reps); r++) {
       const src = `${ex.source}\n# measure ${r} ${Date.now()}\n`;
-      record("GET /svg/ (miss)", await timed(`${BASE}/svg/${encodePlanHash(src)}`), ex.name);
+      record("GET /svg/ (miss)", await timed(`${BASE}/svg/${encodePlanHash(src)}`), ex);
     }
   }
 
   for (const fl of FLOODS) {
     for (const tool of FLOOD_TOOLS) {
-      for (let r = 0; r < Math.min(3, REPS); r++) record(tool, await TOOLS[tool](fl.source), fl.name);
+      for (let r = 0; r < Math.min(3, REPS); r++) record(tool, await TOOLS[tool](fl.source), fl);
     }
   }
 
-  const corpusOnly = (key) =>
-    samples[key].filter((s) => !s.label.startsWith("synthetic") && !s.label.startsWith("flood"));
+  const corpusOnly = (key) => samples[key].filter((s) => !s.kind);
   const rows = Object.keys(samples).map((key) => {
     const all = corpusOnly(key).map((s) => s.ms);
     const worst = corpusOnly(key).reduce((a, b) => (b.ms > a.ms ? b : a), { ms: -1, label: "" });
