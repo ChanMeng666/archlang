@@ -9,6 +9,8 @@
  *   - the same reading goes red on a label moved onto a door, and the count on one taken away;
  *   - the order: beside the line, a straight leader, a bent one, a neighbour moved; two labels after one place;
  *   - each way to have no label apart: `invalid`, `no-space`, `budget`, `strokes`, `recheck`, and its warning;
+ *   - a line broken at a text (RM9.588): at least half of a label beside it has drawn line next to it, a leader starts on
+ *     a drawn piece, and a place that a slow walk along the line finds is found; a line drawn whole keeps its places;
  *   - every read charged: under any allowance the reads stay within it, and what is placed still stands clear.
  */
 
@@ -611,6 +613,238 @@ suite("the order of the places", () => {
         if (!("prim" in got)) throw new Error(JSON.stringify(got));
         expect(Math.sign(got.prim.at.y)).toBe(up);
       }
+  });
+});
+
+/** The length of the overlap of `p` and `q`. */
+const common = (p: readonly number[], q: readonly number[]): number =>
+  Math.max(0, Math.min(p[1]!, q[1]!) - Math.max(p[0]!, q[0]!));
+
+suite("a line broken at a text (RM9.588, reported by SunboX on #1370)", () => {
+  const guest = (body = "") => `plan "Label over the gap" {
+  units mm
+  north up
+  level 1 "Attic room" height 2750 clear 2400 {
+    wall id=ring exterior thickness 400 { (0,0) (5000,0) (5000,2900) (0,2900) close }
+    room id=guest at (0,0) size 5000x2900 label "Guest room" uses bedroom
+    window id=w at (0,1400) width 1000
+    door id=d at (4100,0) width 900
+${body}    roof overhang 400 wall ring rise up pitch 37 eaves 1250 ceiling 1000 flat 2400
+  }
+}
+`;
+  const ENDS = `    furniture bed at (300,1200) size 1400x1500 in guest
+    furniture desk at (3300,1200) size 1400x1200 in guest
+`;
+  const HIP = `plan "Hip" {
+  units mm
+  wall id=ring exterior thickness 400 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  room id=guest at (0,0) size 6000x5000 label "Guest room" at (1400,2500) uses bedroom
+  roof overhang 400 wall ring edges eave eave eave eave pitch 37 eaves 1000 ceiling 900
+}
+`;
+  /** Points along each label beside its line, each looked for on a drawn stroke; and where each leader starts. */
+  function standing(scene: Scene): { beside: number[]; led: number[] } {
+    const drawn = strokes(scene, "extraThin");
+    const off = (p: P): number =>
+      Math.min(
+        ...drawn.map(({ a, b }) => {
+          const d = { x: b.x - a.x, y: b.y - a.y };
+          const t = ((p.x - a.x) * d.x + (p.y - a.y) * d.y) / (d.x * d.x + d.y * d.y);
+          const k = Math.min(1, Math.max(0, t));
+          return Math.hypot(p.x - a.x - d.x * k, p.y - a.y - d.y * k);
+        }),
+      );
+    const dots = own(scene).flatMap((n) => (n.prim.t === "circle" ? [n.prim.center] : []));
+    const nodes = own(scene);
+    const beside = nodes.flatMap(({ prim: t }, i) => {
+      if (t.t !== "text" || nodes[i + 1]?.lineWeight === "thin") return [];
+      const [p, q, r, s] = inkRect(t);
+      const [from, to] = [mid(p!, s!), mid(q!, r!)];
+      const at = (k: number): P => ({ x: from.x + (to.x - from.x) * k, y: from.y + (to.y - from.y) * k });
+      return [
+        Array.from({ length: 200 }, (_, k) => off(at((k + 0.5) / 200))).filter((d) => d < 1.25 * t.size).length / 200,
+      ];
+    });
+    return { beside, led: dots.map(off) };
+  }
+  const mid = (p: P, q: P): P => ({ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+
+  it("the reporter's room: the label stands at the end of the line, not over its room's name", () => {
+    const [only] = pagesOf(guest());
+    const pieces = strokes(only!.scene, "extraThin");
+    expect(pieces).toHaveLength(2);
+    const [label, ...more] = labels(only!.scene);
+    expect(more).toEqual([]);
+    expect(standing(only!.scene)).toEqual({ beside: [1], led: [] });
+    expect(label!.at.x).toBeLessThan(pieces[0]!.b.x);
+    expect(collisions(only!)).toEqual([]);
+    expect(bare(guest())).toEqual([]);
+  });
+
+  it("furniture at both ends: a leader, from a drawn piece", () => {
+    const [only] = pagesOf(guest(ENDS));
+    const { beside, led } = standing(only!.scene);
+    expect(beside).toEqual([]);
+    expect(led).toHaveLength(1);
+    expect(led[0]).toBeLessThan(0.01);
+    expect(collisions(only!)).toEqual([]);
+  });
+
+  it("turned and mirrored, under one plane and under a hip: half of every label has its line", () => {
+    let broken = 0;
+    for (const src of [guest(), guest(ENDS), HIP]) {
+      const body = src.includes("  level 1")
+        ? src.slice(src.indexOf("    wall id=ring"), src.lastIndexOf("  }\n}"))
+        : src.slice(src.indexOf("  wall id=ring"), src.lastIndexOf("}"));
+      const world = { world: makeVirtualWorld({ "m.arch": `plan "M" {\n  units mm\n${body}}\n` }) };
+      for (const rotate of ["", " rotate 90", " rotate 180", " rotate 270"])
+        for (const mirror of ["", " mirror x"]) {
+          const placed = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300,-700)${rotate}${mirror}\n}\n`;
+          const [only] = pagesOf(placed, {}, world);
+          const lines = facts(placed, world)[0]!;
+          const { beside, led } = standing(only!.scene);
+          expect(beside.length + led.length, rotate + mirror).toBe(lines.length);
+          if (strokes(only!.scene, "extraThin").length > lines.length) broken++;
+          for (const part of beside) expect(part, rotate + mirror).toBeGreaterThanOrEqual(0.49);
+          for (const d of led) expect(d, rotate + mirror).toBeLessThan(0.01);
+          expect(collisions(only!), rotate + mirror).toEqual([]);
+        }
+    }
+    expect(broken).toBeGreaterThanOrEqual(20);
+  }, 30_000);
+
+  it("a line drawn whole keeps its places, to the coordinate", () => {
+    // Read off the drawing of the version before this rule.
+    const gable = readFileSync(join(ROOT, "test/fixtures/roof-planes/gable-room.arch"), "utf8");
+    expect(labels(pagesOf(gable)[0]!.scene).map((l) => [l.value, l.at.x, l.at.y])).toEqual([
+      ["1.00 m", 677.6, 2000],
+      ["1.00 m", 5677.6, 2000],
+      ["2.00 m", 1677.6, 2000],
+      ["2.00 m", 4677.6, 2000],
+    ]);
+  });
+
+  // ---- the placer alone, on pieces of a line at any angle
+  const RUN = 40 * T;
+  const CLEAR = 0.5 * T;
+  /** A line `RUN` long at `deg` degrees, drawn in `pieces` alone, with symbols on one side or both. */
+  function slanted(deg: number, pieces: [number, number][], taken: [number, number, -1 | 0 | 1][], reads = PLENTY) {
+    const [c, s] = [Math.cos((deg * Math.PI) / 180), Math.sin((deg * Math.PI) / 180)];
+    const at = (u: number, v: number): P => ({ x: u * c - v * s, y: u * s + v * c });
+    const quad = (u0: number, u1: number, v0: number, v1: number): P[] => [
+      at(u0, v0),
+      at(u1, v0),
+      at(u1, v1),
+      at(u0, v1),
+    ];
+    const drawn = pieces.map(([u, v]): [P, P] => [at(u, 0), at(v, 0)]);
+    const l: LabelledLine = { a: at(0, 0), b: at(RUN, 0), value: "2.00 m", room: 0, drawn };
+    const boxes: LabelPage["boxes"] = taken.map(([u, v, side]) => {
+      const ring = quad(u, v, side > 0 ? 0.1 * T : -3 * T, side < 0 ? -0.1 * T : 3 * T);
+      return { box: extent(ring), kind: "symbol", ...(deg % 90 ? { ring } : {}) };
+    });
+    const run = placeHeadroomLabels([l], page([quad(-T, RUN + T, -12 * T, 12 * T)], boxes), reads);
+    const back = (p: P): [number, number] => [p.x * c + p.y * s, p.y * c - p.x * s];
+    return { answer: run.answers[0]!, spent: run.spent, back };
+  }
+
+  it("against a slow walk along the line, at any angle: never over a gap, and no place missed", () => {
+    let seed = 588;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return (seed / 2147483648) * n;
+    };
+    const seen = { beside: 0, led: 0, half: 0 };
+    for (let n = 0; n < 400; n++) {
+      const cuts = Array.from({ length: 2 * (1 + Math.floor(next(4))) }, () => next(RUN)).sort((p, q) => p - q);
+      const pieces = cuts.flatMap((p, k): [number, number][] => (k % 2 ? [] : [[p, cuts[k + 1]!]]));
+      const taken = Array.from({ length: Math.floor(next(5)) }, (): [number, number, -1 | 0 | 1] => {
+        const from = next(RUN);
+        return [from, from + next(14 * T), n % 3 ? 0 : next(2) < 1 ? -1 : 1];
+      });
+      const deg = [0, 90, 180, 270, 33, 125, -71][n % 7]!;
+      const { answer, back } = slanted(deg, pieces, taken);
+      if (!("prim" in answer)) throw new Error(`${n} ${JSON.stringify(answer)}`);
+      const drawn = (u: number): number => pieces.reduce((sum, p) => sum + common(p, [u - INK / 2, u + INK / 2]), 0);
+      const free = (u: number, side: 1 | -1): boolean =>
+        taken.every(([p, q, s]) => s === -side || u + INK / 2 + CLEAR < p || u - INK / 2 - CLEAR > q);
+      if (answer.leader) {
+        seen.led++;
+        const [u, v] = back(answer.leader[0]!);
+        expect(Math.abs(v)).toBeLessThan(1e-6);
+        expect(
+          pieces.some(([p, q]) => u >= p - 1e-6 && u <= q + 1e-6),
+          `${n} at ${u}`,
+        ).toBe(true);
+        for (let u = CLEAR + INK / 2; u <= RUN - CLEAR - INK / 2; u += T / 20)
+          for (const side of [1, -1] as const)
+            expect(drawn(u) > INK / 2 + 0.01 && free(u, side), `${n}: free at ${u}`).toBe(false);
+      } else {
+        seen.beside++;
+        const part = drawn(back(answer.prim.at)[0]);
+        if (part < 0.51 * INK) seen.half++;
+        expect(part, `${n}`).toBeGreaterThanOrEqual(INK / 2 - 0.01);
+      }
+    }
+    // Both kinds, and labels that stand at the very limit.
+    expect(seen.beside).toBeGreaterThan(150);
+    expect(seen.led).toBeGreaterThan(20);
+    expect(seen.half).toBeGreaterThan(10);
+  });
+
+  it("drawn only between the points a leader may start from: it starts at the middle of the longest piece", () => {
+    const step = (0.95 * RUN) / 12;
+    const from = RUN / 2 + 0.3 * step;
+    const pieces: [number, number][] = [
+      [from, from + 0.2 * step],
+      [from + step, from + 1.4 * step],
+    ];
+    const { answer, back } = slanted(33, pieces, []);
+    if (!("prim" in answer) || !answer.leader) throw new Error(JSON.stringify(answer));
+    expect(back(answer.leader[0]!)[0]).toBeCloseTo(from + 1.2 * step, 6);
+  });
+
+  it("one piece that is all of the line answers as the line without pieces does", () => {
+    for (const taken of [[], [[10 * T, 30 * T, 0]], [[0, RUN, 0]]] as [number, number, 0][][]) {
+      const { answer } = slanted(0, [[0, RUN]], taken);
+      const boxes: LabelPage["boxes"] = taken.map(([u, v]) => ({ box: box(u, -3 * T, v - u, 6 * T), kind: "symbol" }));
+      const whole = placeHeadroomLabels([line(0, RUN)], page([rect(-T, -12 * T, RUN + 2 * T, 24 * T)], boxes), PLENTY)
+        .answers[0]!;
+      if (!("prim" in answer && "prim" in whole)) throw new Error("no place");
+      expect(answer.prim).toEqual(whole.prim);
+      expect(answer.leader).toEqual(whole.leader);
+    }
+  });
+
+  it("nowhere to stand: the reason is given as for any line", () => {
+    const boxes: LabelPage["boxes"] = [{ box: box(0, -10 * T, RUN, 20 * T), kind: "text" }];
+    const l = {
+      ...line(0, RUN),
+      drawn: [
+        [
+          { x: 0, y: 0 },
+          { x: T, y: 0 },
+        ],
+      ] as [P, P][],
+    };
+    const got = placeHeadroomLabels([l], page([rect(0, -10 * T, RUN, 20 * T)], boxes), PLENTY).answers[0];
+    expect(got).toEqual({ miss: "no-space" });
+  });
+
+  it("the pieces are paid for before they are read", () => {
+    const many = Array.from({ length: 20_000 }, (_, k): [number, number] => [
+      (k * RUN) / 20_000,
+      ((k + 0.25) * RUN) / 20_000,
+    ]);
+    // Read without paying, so few reads would place it.
+    expect(slanted(0, many, [], 20_000).answer).toEqual({ miss: "budget" });
+    for (const reads of [100, 10_000, 100_000, PLENTY]) {
+      const { spent, answer } = slanted(0, many, [], reads);
+      expect(spent).toBeLessThanOrEqual(reads);
+      expect(answer).toHaveProperty(reads === PLENTY ? "leader" : "miss");
+    }
+    expect(slanted(0, many, [], PLENTY).spent).toBeGreaterThan(many.length * 4);
   });
 });
 

@@ -6,9 +6,11 @@
  * leaf with its swing, text, headroom line, ridge, and every other label and leader of the overlay. The places are a
  * finite list, tried in this order:
  *  1. beside its own line: centred, at the line's start, at its end, then the nearest free gaps to the middle
- *     ({@link MAX_GAPS}), worked out from what stands along the line;
+ *     ({@link MAX_GAPS}), worked out from what stands along the line. Where the line is broken at a text, at least half
+ *     of the label's length has drawn line beside it, so that it never reads as a part of that text (RM9.588);
  *  2. off the line on a short leader square to it, from one of {@link STATIONS} points of the line, up to
- *     {@link REACH} text heights out;
+ *     {@link REACH} text heights out; on a broken line only from points that are drawn, the middle of its longest
+ *     piece among them;
  *  3. the same with one bend, the text beside the leader's end;
  *  4. beside its own line, where one label placed before it stands in the way and has another place beside its own.
  * Every label is tried beside its line before any leader is drawn. Labels with fewer free places go first, then the
@@ -58,6 +60,8 @@ export interface LabelledLine {
   /** Its room, an index into {@link LabelPage.rings}. */
   room: number;
   up?: 1 | -1;
+  /** Where the line is broken: the pieces of it that are drawn, in order from `a` to `b`. Absent: drawn whole. */
+  drawn?: readonly (readonly [Point, Point])[];
 }
 
 /** `wall` and `symbol` may be crossed by a leader when nothing else is free; `door` and `text` never. */
@@ -98,6 +102,33 @@ interface Stroke {
 }
 /** Thrown when the reads run out: every search ends there. */
 const SPENT = Symbol("spent");
+type Span = [number, number];
+
+/** The slides of a label `ink` long at which less than half of it stands beside the `pieces` of its line. The length
+ *  beside one piece grows, holds and falls again as the label slides past it, so its rate turns four times a piece. */
+function unseen(pieces: readonly Span[], ink: number): Span[] {
+  const half = ink / 2;
+  const turns = pieces.flatMap(([lo, hi]): Span[] => [
+    [lo - half, 1],
+    [hi - half, -1],
+    [lo + half, -1],
+    [hi + half, 1],
+  ]);
+  turns.sort((p, q) => p[0] - q[0]);
+  const out: Span[] = [];
+  let from: number | undefined = -Infinity;
+  let [at, length, slope] = [0, 0, 0];
+  for (const [s, turn] of turns) {
+    const next: number = slope === 0 ? length : length + slope * (s - at);
+    if (from !== undefined && next >= half) {
+      out.push([from, at + (half - length) / slope]);
+      from = undefined;
+    } else if (from === undefined && next < half) from = at + (half - length) / slope;
+    [at, length, slope] = [s, next, slope + turn];
+  }
+  if (from !== undefined) out.push([from, Infinity]);
+  return out;
+}
 
 const boxOf = (pts: readonly Point[]): Box => {
   const box = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
@@ -184,6 +215,22 @@ export function placeHeadroomLabels(
   };
   const runOf = (l: LabelledLine): number => Math.hypot(l.b.x - l.a.x, l.b.y - l.a.y);
   const unitOf = (l: LabelledLine): Point => ({ x: (l.b.x - l.a.x) / runOf(l), y: (l.b.y - l.a.y) / runOf(l) });
+  const middleOf = (l: LabelledLine): Point => ({ x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 });
+  const pieces = new Map<number, Span[]>();
+  /** The drawn pieces of a broken line, as distances from its middle towards `b`; none of a line drawn whole. */
+  const piecesOf = (i: number): Span[] | undefined => {
+    const l = lines[i]!;
+    if (!l.drawn) return undefined;
+    let held = pieces.get(i);
+    if (!held) {
+      pay(l.drawn.length);
+      const [mid, u] = [middleOf(l), unitOf(l)];
+      const on = (p: Point): number => (p.x - mid.x) * u.x + (p.y - mid.y) * u.y;
+      held = l.drawn.map(([a, b]): Span => [on(a), on(b)]);
+      pieces.set(i, held);
+    }
+    return held;
+  };
   const fits = (l: LabelledLine): boolean => runOf(l) >= inkOf(l.value) + 2 * clear;
   /** The sides a label may stand on: above the line as it reads, then below. */
   const sidesOf = (l: LabelledLine): { side: number; mid: TextPrim; out: Point; off: number }[] =>
@@ -241,13 +288,26 @@ export function placeHeadroomLabels(
     const ring = rings[l.room]!;
     const ink = inkOf(l.value);
     const sides = sidesOf(l);
-    const inside = (p: TextPrim): boolean => holdsLabel(ring, textBox(p, ink).rect);
+    const u = unitOf(l);
+    const drawn = piecesOf(i);
+    const middle = middleOf(l);
+    /** At least half of the label beside drawn line, to a rounding. */
+    const seen = ({ at }: TextPrim): boolean => {
+      if (!drawn) return true;
+      pay(drawn.length);
+      const s = (at.x - middle.x) * u.x + (at.y - middle.y) * u.y;
+      const beside = drawn.reduce(
+        (sum, [lo, hi]) => sum + Math.max(0, Math.min(hi, s + ink / 2) - Math.max(lo, s - ink / 2)),
+        0,
+      );
+      return beside >= (ink / 2) * (1 - 1e-6);
+    };
+    const inside = (p: TextPrim): boolean => seen(p) && holdsLabel(ring, textBox(p, ink).rect);
     for (const { side } of sides)
       for (const end of [0, -1, 1]) {
         const p = labelPrim(l.value, l.a, l.b, sizes, side, end);
         if (inside(p)) yield p;
       }
-    const u = unitOf(l);
     const most = (runOf(l) - ink) / 2 - clear;
     const gaps = sides.flatMap(({ side, mid }) => gapsOf(i, mid, u, most, ring, past).map((s) => ({ side, mid, s })));
     gaps.sort((p, q) => Math.abs(p.s) - Math.abs(q.s) || q.side - p.side || p.s - q.s);
@@ -301,6 +361,12 @@ export function placeHeadroomLabels(
     ring.forEach((p, k) => {
       stroke(p, ring[(k + 1) % ring.length]!);
     });
+    const drawn = piecesOf(i);
+    if (drawn) {
+      pay(4 * drawn.length * (1 + Math.ceil(Math.log2(4 * drawn.length + 1))));
+      // These need no clearance: taken off here, it is added again below.
+      for (const [lo, hi] of unseen(drawn, ink)) shut.push([lo + clear, hi - clear]);
+    }
     pay(shut.length * (1 + Math.ceil(Math.log2(shut.length + 1))));
     shut.sort((p, q) => p[0] - q[0]);
     const out: number[] = [];
@@ -376,15 +442,25 @@ export function placeHeadroomLabels(
   const led = (i: number): (LabelPlace & { away: boolean }) | undefined => {
     const l = lines[i]!;
     const [run, u, ink, sides] = [runOf(l), unitOf(l), inkOf(l.value), sidesOf(l)];
-    const middle = { x: (l.a.x + l.b.x) / 2, y: (l.a.y + l.b.y) / 2 };
-    const spots = Array.from({ length: STATIONS }, (_, k) => (k % 2 ? 1 : -1) * Math.ceil(k / 2));
+    const middle = middleOf(l);
+    let spots = Array.from(
+      { length: STATIONS },
+      (_, k) => (((k % 2 ? 1 : -1) * Math.ceil(k / 2)) / (STATIONS - 1)) * 0.95 * run,
+    );
+    const drawn = piecesOf(i);
+    if (drawn) {
+      pay((STATIONS + 1) * drawn.length);
+      const [lo, hi] = drawn.reduce((p, q) => (q[1] - q[0] > p[1] - p[0] ? q : p));
+      spots = spots.filter((s) => drawn.some(([from, to]) => s >= from && s <= to));
+      spots.push((lo + hi) / 2);
+    }
     const next: (LabelPlace | undefined)[] = [];
     for (const bends of [0, 1])
       for (let j = 1; j <= REACH; j++)
-        for (const k of spots)
+        for (const s of spots)
           for (const { mid, out, off } of sides)
             for (const turn of bends ? [1, -1] : [0]) {
-              const from = along(middle, u, (k / (STATIONS - 1)) * 0.95 * run);
+              const from = along(middle, u, s);
               const elbow = along(from, out, off + j * size);
               const prim = { ...mid, at: along(elbow, u, turn * (ink / 2 + clear + size)) };
               const host = hostOf(i, textBox(prim, ink).rect);

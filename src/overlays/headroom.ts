@@ -29,8 +29,8 @@
  * (`hidden`). Every line is broken at a text it would run through, as a ridge is. A label reads along its line,
  * beside it as a shown route's label does (`labelPrim`, `src/elements/route.ts`), or stands off it on a leader, clear of
  * every wall band, text, furniture and fixture symbol, door leaf and swing, headroom line, ridge and other label:
- * `src/overlays/headroom-labels.ts` finds the places (RM9.201). A line without a label is never silent: one more
- * `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
+ * `src/overlays/headroom-labels.ts` finds the places (RM9.201), beside the pieces that are drawn
+ * (RM9.588). A line without a label is never silent: one more `W_HEADROOM_NOT_DRAWN` names its room and why, or the storey where the reads ran out.
  *
  * One `W_HEADROOM_NOT_DRAWN` names each room left out and each room under a carried roof's outer
  * surface, where only the 0.00 m line can be drawn (RM-D242). A room with no lining is named beside
@@ -333,7 +333,12 @@ export const headroomLayer: StoreyLayer = (storeys, span) => {
         const boxes = spend(wallPieces(ir) + scene.nodes.length) ? obstaclesOf(ir, scene.nodes) : undefined;
         const { answers } = boxes
           ? placeHeadroomLabels(
-              lines,
+              lines.map((l, n) => {
+                const drawn = strokesOf[n]!;
+                // A line cut short at one end alone is one piece, and broken too.
+                const whole = drawn.length === 1 && drawn[0]![0] === l.a && drawn[0]![1] === l.b;
+                return whole ? l : { ...l, drawn };
+              }),
               { sizes, rings: rooms.map((r) => roomRing(r)), boxes, lines: ridges[i]! },
               Math.max(0, left),
               extra,
