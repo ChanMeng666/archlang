@@ -542,6 +542,7 @@ function loadSource(src: string, refit = true) {
   // concerned — its level numbers may mean nothing here. Back to the lowest storey.
   selectedLevel = null;
   lastPicked = null;
+  fitOnLanding = undefined;
   pendingLinkLevel = null;
   // Keep the switcher with the last good drawing until the replacement compiles.
   lastPages = undefined;
@@ -844,6 +845,7 @@ function selectStorey(level: number | "all", follow = false) {
     }
     return;
   }
+  fitOnLanding = undefined; // the visitor's own pick: a "Plan" still waiting for its storey is let go
   const next = level === "all" ? null : level;
   if (selectedLevel === next) return;
   selectedLevel = next;
@@ -974,7 +976,8 @@ function gutterReady(source: string, diags: readonly Diagnostic[]) {
   }
 }
 
-/** The storey the 3D inspector's "Plan" picked is still to land: its sheet is fitted when it does. */
+/** The storey the 3D inspector's "Plan" picked is still to land: its sheet is fitted when it does,
+ *  unless the visitor picks a storey or another plan is opened first. */
 let fitOnLanding: number | undefined;
 
 /** The plan on `paper` last opened, whose drawing's box the worker is measuring (card SR4c). */
