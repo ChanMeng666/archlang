@@ -1128,8 +1128,8 @@
         }
       ],
       "glb": {
-        "sha256": "c87e1b57393c71de23755c63b24cd14ce0147e4c01f107775af41b5cebaa9186",
-        "contentSha256": "be8e9cebf5954f32c06300071d19211fa498e6b928cc3fa12a2f5ddd417d88c5",
+        "sha256": "e33d7ac3a0b11d5e97d2ca297c3994dc2e7e2a0819720c01b9ea5885a2345cea",
+        "contentSha256": "cc788e460d467f7e5b271e8321b2c541c44f032273589f549b03b099ebd9095f",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1160,9 +1160,9 @@
         },
         {
           "path": "courtyard-home.glb",
-          "bytes": 1759236,
-          "archlang": "1.75.0",
-          "archlang3d": "0.13.0"
+          "bytes": 1760832,
+          "archlang": "1.77.0",
+          "archlang3d": "0.15.0"
         },
         {
           "path": "courtyard-home.plan.png",
