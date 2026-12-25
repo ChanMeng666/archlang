@@ -2023,6 +2023,21 @@ function levelNodes(
             ]
           : [],
       ),
+      // Where a flight's side lies high over another of the stair's flights (card RM9.559), read as the row above is.
+      ...solid.sides.flatMap((x) =>
+        x.overFlight
+          ? [
+              {
+                kind: "stair",
+                id: s.id,
+                field: `balustrade_over_flight_mm(${x.of}, ${x.side})`,
+                value: x.overFlight.map((q) => q.map((v) => v / MM)),
+                provenance: "derived" as const,
+                rule: "stair-balustrade-over-flight",
+              },
+            ]
+          : [],
+      ),
       ...beside.values(),
       // The stair builds no guard of its own round the void of the storey above; a railing the plan
       // draws round that void is the void's (`void-rail-*`, card RM9.134), built with the storey above.

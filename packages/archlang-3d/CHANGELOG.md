@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- The handrail round a `winders` landing is one run. It steps up with the treads as before, and at each step, along the
+  landing's edge or at its corner, a post now joins the lower rail to the higher one, where a gap was left (card
+  RM9.559).
+- The upper flight of a dog-leg stair carries a balustrade on its inner side too, along the treads where the flight
+  beside it is three risers or more lower, up to its head (card RM9.559). It had none, with a drop of more than 2 m near
+  the top. A wall on the line between the two flights still takes its place, and so does a `rail` clause that does not
+  name the side. The ledger gives the stretch (`stair-balustrade-over-flight`). Other stairs do not change.
+
 ## [0.15.0] - 2026-12-25
 
 ### Added
