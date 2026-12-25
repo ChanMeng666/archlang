@@ -34,35 +34,30 @@ import {
   backCandidateEdges,
   backingWallForRoomEdge,
   FIXTURE_WALL_TOL_MM,
-  frontClearanceRect,
   innerFaceOfRoomEdge,
   type RectEdge,
-  rectInRoomBox,
   rectOf,
   rotateForBackEdge,
-  wallBackedEdges,
 } from "../analyze.js";
+import { rectInRoomBox } from "../analyze/room-kind-checks.js";
+import { wallBackedEdges } from "../fixture-backing.js";
+import { frontClearanceRect } from "../analyze/fixture-clearance.js";
 import { diag, type Diagnostic } from "../diagnostics.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
-import { canonicalFixture } from "../elements/fixtures-glyphs.js";
-import {
-  cutPlaneLayer,
-  isUnderlay,
-  defaultFootprint,
-  frontClearanceMm,
-  orientationMatters,
-  requiresWall,
-} from "../fixtures-catalog.js";
+import { canonicalFixture } from "../elements/fixture-families.js";
+import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { type Arc, arcLength, arcSteps } from "../geometry/arc.js";
 import { arcOpeningVoid } from "../geometry/arc-band.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
-import { intoColumn } from "../analyze/column-parts.js";
+import { intoColumn } from "../analyze/column-inside.js";
 import { pointInPolygon, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
-import { type BBox, doorLandingRect, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
+import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
+import { doorLandingRect } from "../geometry/door-rects.js";
 import { wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RFurniture, RRoom } from "../ir.js";
 import { fmt2 } from "../num-format.js";

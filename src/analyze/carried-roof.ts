@@ -54,7 +54,7 @@
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
 import { offsetRingOutward, standingRoof } from "../elements/roof.js";
-import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormers.js";
+import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";
 import { clipHalfPlane, RING_READS_PER_STEP } from "../geometry/polygon.js";
 import { clipToBox, ringArea2, sideCover } from "../geometry/slab-area.js";

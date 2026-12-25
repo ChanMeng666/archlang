@@ -6,7 +6,7 @@
  * openings. It charges nothing to the step meter.
  */
 
-import { keepHalfOf } from "../keep.js";
+import { keepHalfOf } from "../keep-summary.js";
 import { wallPhraseOf } from "../wall-ref.js";
 import type { RDoor, RWindow, ROpening, RWall as RWallFact } from "../ir.js";
 import type { Point } from "../ast.js";

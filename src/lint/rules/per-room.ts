@@ -13,8 +13,6 @@
 import {
   EXTERIOR_NODE,
   isBedroom,
-  isCirculation,
-  isGarage,
   isKitchen,
   isWetRoom,
   largestPerimeterGapEdges,
@@ -23,8 +21,9 @@ import {
   rectOf,
   roomAreaMm2,
   roomUses,
-  windowServesRoom,
 } from "../../analyze.js";
+import { isCirculation, isGarage } from "../../analyze/room-kind-checks.js";
+import { windowServesRoom } from "../../analyze/connector-checks.js";
 import {
   largestPerimeterGap,
   largestPerimeterGapCircle,
@@ -32,7 +31,7 @@ import {
 } from "../../analyze/perimeter-gap.js";
 import type { WallSegment } from "../../geometry.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { zoneFixtureCategories } from "../../fixtures-catalog.js";
+import { zoneFixtureCategories } from "../../fixtures-catalog-facts.js";
 import { fmt2 } from "../../num-format.js";
 import { deficitMm, mm, shortfall } from "../measure.js";
 import { missedDoorHints } from "../missed-doors.js";

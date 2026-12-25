@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { USE_KINDS, type UseKind } from "../src/ast.js";
-import { CATALOG_CATEGORIES, defaultFootprint, zoneFixtureCategories } from "../src/fixtures-catalog.js";
+import { CATALOG_CATEGORIES, defaultFootprint } from "../src/fixtures-catalog.js";
+import { zoneFixtureCategories } from "../src/fixtures-catalog-facts.js";
 import {
   furnishCheckBound,
   furnishStage,
