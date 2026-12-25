@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+### Added
+
+- `archlang3d section` draws the finished lining a pitched roof declares (`ceiling`) as one thin line where the plane
+  cuts it (card RM9.315). A roof window opens it: the sides of that opening run square to the slope, an assumption the
+  sheet states, from the frame to the lining. A void in the floor above opens it with plumb sides, and a chimney goes
+  up through it. A window a floor or a wall cuts off from the lining opens nothing (`section-roof-window-reveal-barred`),
+  and a view with too many parts is drawn without the lining and says so (`section-roof-lining-over-limit`). The
+  preview and the elevations still show no lining. A section of a plan without a declared lining does not change.
+
+### Fixed
+
+These came from the review of earlier work (card RM9.502).
+
+- A full-height lining wall along the inside of an outer wall no longer moves the assumed flat roof off that outer
+  wall. An outer wall whose room stops more than half its thickness short of it is covered too.
+- An elevation no longer draws a full-height line on a curved wall that is not there, where the wall curves inwards as
+  well as outwards, and where one storey of a curved wall meets the next. Past the view's limit those lines stay and
+  the ledger says so (`section-curved-seams-over-limit`); before, a view just under the limit was refused for them.
+- The ledger says why a chimney leaves a roof above it closed in four more cases: a second one in the same opening, one
+  with an exterior ring, one the opening in the floor misses by a millimetre, and one that starts more than a storey
+  below that roof.
+- A sheet that leaves out a pitched roof counts, among the openings cut short under it, an unnamed passage in a wall that
+  stands on under another roof.
+- At a chord tolerance of your own choice, slivers of a curved wall no longer stand up beside the storey above, and
+  paving drawn to a curved wall leaves none beside it. Meshes at the default tolerance do not change.
+- The level rail of a stair landing reaches its corner newels where the slab above moves them in. It stopped 1 mm short.
+- `roof-polygon-gap` also covers one `roof polygon` that ends up to 20 mm short of a room.
+- Plans with thousands of doors under one slab, or thousands of garden walls against a house, build several times
+  faster.
+
 ## [0.14.0] - 2026-12-25
 
 The core peer range rises to `^1.76.0` (`MIN_CORE`): the valleys and the wall dormers below are read from the core's
