@@ -22,6 +22,28 @@ that name, so this page never uses it.
 
 A flag that takes a value takes it either way: `--level 2` or `--level=2`.
 
+## Which command
+
+| Stage | Commands |
+| --- | --- |
+| Set up and look up | [`doctor`](#archlang-doctor), [`spec`](#archlang-spec), [`context`](#archlang-context), [`explain`](#archlang-explain), [`manifest`](#archlang-manifest-alias-capabilities) |
+| Start and write a plan | [`new`](#archlang-new-alias-init), [`import`](#archlang-import), [`complete`](#archlang-complete), [`fmt`](#archlang-fmt) |
+| Check it | [`validate`](#archlang-validate), [`lint`](#archlang-lint), [`score`](#archlang-score) |
+| Read what it says | [`describe`](#archlang-describe), [`takeoff`](#archlang-takeoff), [`ast`](#archlang-ast) |
+| Change it | [`fix`](#archlang-fix), [`repair`](#archlang-repair), [`suggest`](#archlang-suggest), [`edit`](#archlang-edit), [`impact`](#archlang-impact), [`reroll`](#archlang-reroll) |
+| Draw it and hand it over | [`finish`](#archlang-finish), [`compile`](#archlang-compile), [`preview`](#archlang-preview), [`watch`](#archlang-watch), [`batch`](#archlang-batch), [`md`](#archlang-md-alias-markdown), [`link`](#archlang-link) |
+
+Two pairs overlap:
+
+- **`validate` or `lint`.** `validate` is the one to run after an edit. It reports the errors and the
+  `lint` warnings together, names the one to fix first (`next`), and can check the plan against a brief
+  (`--intent`) or an adjacency graph (`--graph`). `lint` runs only the soundness rules, on a plan that
+  compiles, and says which rule families it skipped (`coverage`); `lint --rules` prints the numbers the
+  rules use and their sources.
+- **`describe` or `takeoff`.** `describe` answers questions about the plan: rooms, areas, what each door
+  connects. `takeoff` gives quantities as a CSV or Markdown table: wall lengths, floor areas, door and
+  window counts. The same figures are in `describe --facts quantities --json`.
+
 ## Exit codes
 
 | Code | Meaning |
