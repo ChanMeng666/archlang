@@ -74,6 +74,8 @@ export const dimInside: LintRule = {
 
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
+    const swapClears = (dm: RDim): boolean => dimReadsInside(dm, box) && !dimReadsInside(dimSwapped(dm), box);
+    const drawnBy = byStatement(dims);
     for (const dm of dims) {
       if (!dm.span || dm.offset === 0) continue;
       // One warning per SOURCE statement: a dim inside a `for` loop resolves many
@@ -94,6 +96,9 @@ export const dimInside: LintRule = {
       // geometry, is what `dimSwapFix` withholds the edit on, and it is what the hint
       // must agree with: advising a swap that cannot help would be false either way.
       const swapHelps = !dimReadsInside(dimSwapped(dm), box);
+      // The edit swaps every dimension the statement draws, so each must need it (RM9.538).
+      const drawn = drawnBy.get(key)!;
+      const fix = drawn.length === 1 || drawn.every(swapClears) ? dimSwapFix(dm, box) : null;
       out.push({
         severity: "warning",
         code: "W_DIM_INSIDE",
@@ -104,8 +109,9 @@ export const dimInside: LintRule = {
           swapHelps
             ? "Swap the two endpoints (or negate the offset) so the dimension reads outside the building."
             : "This dimension runs THROUGH the building, so neither endpoint order puts its line outside — swapping or negating the offset only mirrors it to the other interior side. Measure along a facade instead, or raise the `offset` until the line clears the plan; leave the warning if the interior dimension is deliberate.",
+          ...(swapHelps && drawn.length > 1 && !drawn.every(swapClears) ? [notForAll(drawn.length)] : []),
         ],
-        ...fixesFrom(dimSwapFix(dm, box)),
+        ...fixesFrom(fix),
       });
     }
     return out;
@@ -167,6 +173,11 @@ export const dimOverlap: LintRule = {
     const bands = dims.filter(hasDrawnBand).map((dm) => band(dm, dimFont));
     const out: Diagnostic[] = [];
     const seen = new Set<string>();
+    const drawnBy = byStatement(dims);
+    /** The first dimension each one is drawn over, for a statement that draws several (RM9.538). */
+    const over = new Map<RDim, Band>();
+    /** The reports whose fix would bump several dimensions, held until every pair is read. */
+    const shared: { at: number; later: Band; offset: number }[] = [];
     for (let i = 0; i < bands.length; i++) {
       for (let j = i + 1; j < bands.length; j++) {
         const a = bands[i]!;
@@ -176,6 +187,8 @@ export const dimOverlap: LintRule = {
         // dimension keeps the inner tier, which is the order an author reads them in.
         const later = b.at >= a.at ? b : a;
         const other = later === b ? a : b;
+        const several = drawnBy.get(later.report)!.length > 1;
+        if (several && !over.has(later.dm)) over.set(later.dm, other);
         if (seen.has(later.report)) continue;
         seen.add(later.report);
         // Every offset below is quoted or written in its statement's OWN source. A frame
@@ -185,6 +198,7 @@ export const dimOverlap: LintRule = {
         const sLater = offsetSign(ctx, later.dm);
         const sOther = offsetSign(ctx, other.dm);
         const newOffset = sLater === null ? null : retier(later, other, { back, fore, step }, sLater);
+        if (several && newOffset !== null) shared.push({ at: out.length, later, offset: newOffset });
         out.push({
           severity: "warning",
           code: "W_DIM_OVERLAP",
@@ -203,6 +217,22 @@ export const dimOverlap: LintRule = {
           ...(newOffset === null ? {} : fixesFrom(dimBumpFix(later.dm, newOffset))),
         });
       }
+    }
+    // One `offset` bumps every dimension the statement draws: kept only where each of them needs
+    // that same offset and stands clear of every other statement's dimension at it.
+    for (const { at, later, offset } of shared) {
+      const drawn = drawnBy.get(later.report)!;
+      const fits = (dm: RDim): boolean => {
+        const other = over.get(dm);
+        const sign = offsetSign(ctx, dm);
+        if (!other || sign === null || retier(band(dm, dimFont), other, { back, fore, step }, sign) !== offset)
+          return false;
+        const moved = band({ ...dm, offset: sign * offset }, dimFont);
+        return bands.every((b) => b.key === moved.key || !parallel(moved, b) || !collide(moved, b, back, fore));
+      };
+      if (drawn.every(fits)) continue;
+      const { fixes: _dropped, ...d } = out[at]!;
+      out[at] = { ...d, hints: [...(d.hints ?? []), notForAll(drawn.length)] };
     }
     return out;
   },
@@ -480,7 +510,8 @@ function band(dm: RDim, dimFont: number): Band {
 /**
  * The codes these rules raise at most ONCE per statement per placement, not once per
  * resolved element: the unit `reconcileSharedFixes` (`src/lint.ts`) counts a shared
- * statement's raisers in.
+ * statement's raisers in. Where one placement draws several (a loop, a component called twice),
+ * the rule itself asks that they all need the edit.
  */
 export const ONCE_PER_PLACEMENT_CODES: ReadonlySet<string> = new Set(["W_DIM_INSIDE", "W_DIM_OVERLAP"]);
 
@@ -496,6 +527,22 @@ function reportKey(dm: RDim): string {
   const stmt = `${dm._file ?? ""}:${dm.span!.start}:${dm.span!.end}`;
   return dm._instance === undefined ? stmt : `${stmt}@${dm._instance}`;
 }
+
+/** The dims each {@link reportKey} draws. */
+function byStatement(dims: readonly RDim[]): Map<string, RDim[]> {
+  const out = new Map<string, RDim[]>();
+  for (const dm of dims) {
+    if (!dm.span) continue;
+    const g = out.get(reportKey(dm));
+    if (g) g.push(dm);
+    else out.set(reportKey(dm), [dm]);
+  }
+  return out;
+}
+
+/** Why a rule that reports a statement once offers no fix for the `n` dimensions it draws. */
+const notForAll = (n: number): string =>
+  `This statement draws ${n} dimensions, and they do not all need the same edit, so no fix is offered: edit it by hand, or give them their own statements.`;
 
 /** Are the two measured segments parallel (either direction)? Both vectors are unit, so
  *  the cross product is the sine of the angle between them. */

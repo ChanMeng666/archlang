@@ -246,27 +246,31 @@ export interface LintedStorey {
 const statementKey = (file: string | undefined, span: Span): string => `${file ?? ""}:${span.start}:${span.end}`;
 
 /**
- * Reconcile the fixes on diagnostics whose statement is SHARED by several `place`d
- * instances — one component placed twice is one source span behind two resolved elements,
- * and a fix edits that one span for all of them.
+ * Reconcile the fixes on diagnostics whose statement draws SEVERAL elements: a loop's body, a
+ * component `place`d or called twice, one two storeys use. One source span is then behind all of
+ * them, and a fix edits that one span for all of them.
  *
  * Each rule mints its fix per element, pulled back into the element's own frame
- * ({@link import("./lint/context.js").LintContext.frameOf}). For a statement drawn by
- * elements of two or more placements (a `place`d instance on a given storey), a fix
+ * ({@link import("./lint/context.js").LintContext.frameOf}). A fix on such a statement
  * survives only when EVERY raiser the statement has raised the same code and every one of
  * them carries the same edits. A raiser is an element for a rule that reports per element,
- * and a placement for one that reports once per statement per placement
- * ({@link ONCE_PER_PLACEMENT_CODES}). When they agree ONE copy is kept, on the first diagnostic, so
- * `arch fix` applies and reports it once. Otherwise the fixes are stripped from the whole
- * group — the diagnostics stay, each with a hint naming how many instances share the
+ * and a placement (a `place`d instance on a given storey) for one that reports once per
+ * statement per placement ({@link ONCE_PER_PLACEMENT_CODES}); such a rule answers itself for the
+ * several elements of one placement. Otherwise the fixes are stripped from the whole
+ * group — the diagnostics stay, each with a hint naming how many elements share the
  * statement — because no single rewrite of the shared source is right for all of them,
- * and a wrong one would silently move a placement nobody asked to move (ADR 0005: decline,
+ * and a wrong one would silently change an element nobody asked to change (ADR 0005: decline,
  * never guess; `repair.ts` refuses a multi-resolved statement for the same reason).
  *
- * Deliberately NOT reconciled: a statement no `place`d instance draws (a root `for`, a
- * root statement shared into every storey) or drawn by one placement only — those keep
- * the behaviour they had. So a plan with no shared placed statement comes out of here
- * unchanged, element for element, in the same order.
+ * When they agree, a statement two or more placements draw keeps ONE copy, on the first
+ * diagnostic, so `arch fix` applies and reports it once. Any other keeps the fix on each of its
+ * diagnostics, as its rule emitted it (`applyFixes` writes the same edit once).
+ *
+ * The agreement is about the edit, not about the elements after it: a rule whose proof reads the
+ * OTHER elements where they stand must read this statement's as the edit leaves them
+ * (`W_SWING_OBSTRUCTED`).
+ *
+ * A statement that draws one element comes out of here unchanged, and so does its order.
  */
 export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly LintedStorey[]): Diagnostic[] {
   interface Drawn {
@@ -294,7 +298,7 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     // Its additional pair warning stays in the output without a second vote on the shared edit.
     if (!d.span || d.code === undefined || additionalSwingFindings.has(d)) return;
     const s = drawn.get(statementKey(d.file, d.span));
-    if (!s?.placed || s.placements.size < 2) return;
+    if (!s || s.ids.length < 2) return;
     const k = `${d.code}|${statementKey(d.file, d.span)}`;
     const g = groups.get(k);
     if (g) g.push(i);
@@ -308,28 +312,37 @@ export function reconcileSharedFixes(diags: Diagnostic[], storeys: readonly Lint
     const s = drawn.get(statementKey(first.file, first.span!))!;
     const editsOf = (d: Diagnostic): string =>
       JSON.stringify((d.fixes ?? []).map((f) => [f.applicability, f.fixId ?? null, f.file ?? null, f.edits]));
+    const placed = s.placed && s.placements.size > 1;
     // One primary report per raiser, so equal counts mean every raiser raised the code.
     const perPlacement = ONCE_PER_PLACEMENT_CODES.has(first.code!);
     const raisers = perPlacement ? s.placements.size : s.ids.length;
     const allRaise = idx.length === raisers;
     const withFix = idx.filter((i) => diags[i]!.fixes?.length).length;
-    const agree = withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === editsOf(first));
-    if (allRaise && agree) {
-      for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
+    const edits = editsOf(first);
+    if (allRaise && withFix === idx.length && idx.every((i) => editsOf(diags[i]!) === edits)) {
+      if (placed) for (const i of idx.slice(1)) out[i] = carry(diags[i]!, withoutFixes(diags[i]!));
       continue;
     }
     const why = !allRaise
-      ? `only ${idx.length} of the ${raisers} ${perPlacement ? "placed instances" : "elements it draws"} raise ${first.code}`
+      ? `only ${idx.length} of the ${raisers} ${placed ? (perPlacement ? "placed instances" : "elements it draws") : perPlacement ? "storeys it is drawn on" : "elements"} raise ${first.code}`
       : withFix < idx.length
         ? `a fix could be derived for only ${withFix} of them`
         : "they need different edits";
-    const hint = `This statement is shared by ${s.placements.size} placed instances (${s.ids.join(", ")}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`;
+    const hint = placed
+      ? `This statement is shared by ${s.placements.size} placed instances (${s.ids.join(", ")}), and ${why}, so no fix is offered: one edit to the shared source cannot be right for all of them. Edit it by hand, or give the instances their own statements.`
+      : `This statement draws ${s.ids.length} elements (${someOf(s.ids)}), and ${why}, so no fix is offered: one edit to it cannot be right for all of them. Edit it by hand, or give the elements their own statements.`;
     for (const i of idx) {
       const d = withoutFixes(diags[i]!);
       out[i] = carry(diags[i]!, { ...d, hints: [...(d.hints ?? []), hint] });
     }
   }
   return out;
+}
+
+/** The distinct `ids`, the first four by name: a loop can draw thousands. */
+function someOf(ids: readonly string[]): string {
+  const all = [...new Set(ids)];
+  return all.length > 5 ? `${all.slice(0, 4).join(", ")} and ${all.length - 4} more` : all.join(", ");
 }
 
 /** A copy of `d` without its `fixes` key (the key is left out, never set `undefined`). */

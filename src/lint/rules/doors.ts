@@ -49,6 +49,13 @@ import { pairAllowance } from "../plan-steps.js";
  *  the diagnostic so it survives lint's copies without changing the public JSON. */
 export const additionalSwingFindings = new WeakSet<Diagnostic>();
 
+/** Are two doors drawn by one source statement (a loop, a component used twice)? */
+const sameStatement = (a: RDoor, b: RDoor): boolean =>
+  a.span !== undefined && a.span.start === b.span?.start && a.span.end === b.span.end && a._file === b._file;
+
+/** The swing of `d` hung on its other jamb. */
+const otherJamb = (d: RDoor): DoorSwing | null => doorSwing({ ...d, hinge: d.hinge === "left" ? "right" : "left" });
+
 /**
  * A door whose swing arc is blocked by furniture, a column or another door's swing.
  *
@@ -189,19 +196,24 @@ export const swingObstructed: LintRule = {
        *  (the hinge flip, the narrowed width) is held to. A narrowed leaf is read as an
        *  independent door ({@link swingsCollideAsIndependent}): it has left any latch it
        *  shared, and a double door it would form with a third door at one exact width is a
-       *  coincidence the bisection must not land on. */
+       *  coincidence the bisection must not land on. A flip rewrites the statement, so another door
+       *  the same statement draws is read as flipped too (`together`, RM9.538). */
       const offColumns = standing.clears(d.at, 2 * d.width, 2 + Math.ceil(Math.log2(Math.max(2, d.width))));
       const clearOf =
-        (collide: typeof swingsCollide) =>
+        (collide: typeof swingsCollide, together = false) =>
         (sw: DoorSwing | null): boolean =>
           sw !== null &&
           !near.some((f) => sectorIntersectsRect(sw, rectOf(f), clr)) &&
           offColumns(sw) &&
-          swings.every((o) => o.d === d || !sameStanding(d, o.d) || !collide(sw, o.s, clr));
+          swings.every((o) => {
+            if (o.d === d || !sameStanding(d, o.d)) return true;
+            const s = together && sameStatement(o.d, d) ? otherJamb(o.d) : o.s;
+            return s === null || !collide(sw, s, clr);
+          });
       // A `double` door has a leaf on each jamb, so it has no other jamb to hang one on, and its
       // narrowing is not the single leaf's bisection: both remedies are a hinged door's alone.
       const flipped = d.hinge === "left" ? "right" : "left";
-      const flipClears = !double && clearOf(swingsCollide)(doorSwing({ ...d, hinge: flipped }));
+      const flipClears = !double && clearOf(swingsCollide, true)(otherJamb(d));
       const narrowTo = double ? null : widestClearingWidth(d, ir.grid, clearOf(swingsCollideAsIndependent));
       // The swing as WRITTEN: `door.transform` flips `swing` under a reflecting frame, so a
       // mirrored instance's plan-space swing is the opposite of its source clause.
