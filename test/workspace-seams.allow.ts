@@ -177,6 +177,11 @@ export const ALLOW: readonly Seam[] = [
     why: "the hosted server serves the stdio server's tool set, so it registers the same tools from source (mcp is not published as a library)",
   },
   {
+    file: "packages/mcp-worker/src/viewer/pairing.ts",
+    specifier: "../../../mcp/src/canonical-json.js",
+    why: "the viewer checks compile's plan_json_hash, so it must hash the same canonical text; one dependency-free file for both, never a copy",
+  },
+  {
     file: "packages/mcp-worker/tsconfig.json",
     specifier: "paths @chanmeng666/archlang",
     why: "types come from the same built core that scripts/build.mjs bundles",

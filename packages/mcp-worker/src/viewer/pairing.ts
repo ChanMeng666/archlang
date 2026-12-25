@@ -1,5 +1,5 @@
 /**
- * Which call a `compile` result belongs to, and whether the viewer may offer that call's source.
+ * Which call a `compile` result belongs to, and whether the viewer may offer that call's input.
  *
  * MCP Apps sends the call's arguments (`ui/notifications/tool-input`) and its result
  * (`ui/notifications/tool-result`) as two notifications that carry no call id, so the viewer pairs
@@ -7,14 +7,16 @@
  * cancellation or a new call id replaces or drops it, and nothing of the previous operation stays
  * reachable. A result pairs with that operation only when the result proves it:
  *
- *  - Only a `source` input can pair. The result's `source_hash` must equal SHA-256 of the input's
- *    UTF-8 bytes, lowercase hex. The tool appends that field to every result of a call that passed
- *    `source` (`withHashFields`, `packages/mcp/src/tools.ts`), from the INPUT `source` as given,
- *    before any clipboard or newline conversion: a BOM and CRLF are hashed as sent. No hash, no
- *    pairing; no Web Crypto in the page, no pairing either.
- *  - A `plan_json` input never pairs. The tool hashes only `source`, so a Plan JSON call's result
- *    carries nothing to check, and order is no proof: with two calls in one view, the first result
- *    to arrive may be the earlier call's. Its results are shown, its input is never offered.
+ *  - A `source` input: the result's `source_hash` must equal SHA-256 of the input's UTF-8 bytes,
+ *    lowercase hex. The tool appends that field to every result of a call that passed `source`
+ *    (`withHashFields`, `packages/mcp/src/tools.ts`), from the INPUT `source` as given, before any
+ *    clipboard or newline conversion: a BOM and CRLF are hashed as sent. No hash, no pairing; no
+ *    SHA-256 in the page, no pairing either.
+ *  - A `plan_json` input (card RM9.163): the same, by the result's `plan_json_hash`. An object has no
+ *    bytes of its own and a host may reorder its keys, so both sides hash one canonical text of it
+ *    (`canonical-json.ts`, one file for both). That text is what the viewer keeps, shows and copies.
+ *    Order alone is no proof: with two calls in one view, the first result to arrive may be the
+ *    earlier call's.
  *  - A result that names a `level` or a `format` must name the call's own (the `level` argument
  *    and `format`, default "svg"). One source drawn at two storeys has one hash, so the hash alone
  *    cannot say which storey a result shows. A successful result echoes `level` exactly when the
@@ -30,10 +32,14 @@
  * back from the drawing).
  */
 
-/** A complete `source` call input, as the viewer keeps it. */
+import { canonicalJson } from "../../../mcp/src/canonical-json.js";
+
+/** A complete call input, as the viewer keeps it. */
 export interface CallInput {
-  /** `source` exactly as sent. */
+  /** `source` exactly as sent, or `plan_json`'s canonical text. */
   text: string;
+  /** The call passed `plan_json`: `text` is JSON, not a source to lint, save as `.arch` or edit from. */
+  planJson?: true;
   /** The `level` argument, when the call passed one. */
   level?: number;
   /** The `format` argument, "svg" when absent. */
@@ -45,17 +51,16 @@ export interface CallInput {
 /** Why a result did not pair with the current operation. */
 export type Unpaired =
   | "no-input" // no complete input is current (none arrived, or it was cleared)
-  | "plan-json" // the call passed `plan_json`: its result carries no hash, so it can never be confirmed
   | "two-inputs" // the call passed both `source` and `plan_json`: the tool draws the JSON and hashes the source
-  | "no-hash" // a `source` call's result without `source_hash`
-  | "wrong-hash" // a `source_hash` that is not this input's
-  | "no-digest" // this page cannot compute SHA-256 (no Web Crypto)
+  | "no-hash" // a result without the hash of this kind of input
+  | "wrong-hash" // a hash that is not this input's
+  | "no-digest" // this page cannot compute SHA-256
   | "wrong-level"
   | "wrong-format"
   | "answered"; // the operation already has its result
 
 /** An input the viewer keeps but can never confirm a result for. */
-export type Unconfirmable = "plan-json" | "two-inputs";
+export type Unconfirmable = "two-inputs";
 
 export type Pairing = { ok: true; input: CallInput } | { ok: false; why: Unpaired };
 
@@ -65,6 +70,7 @@ export interface ResultFields {
   format?: unknown;
   level?: unknown;
   source_hash?: unknown;
+  plan_json_hash?: unknown;
 }
 
 /** SHA-256 of some bytes; Web Crypto's `subtle.digest("SHA-256", …)` in a browser. */
@@ -74,22 +80,28 @@ export type Digest = (bytes: Uint8Array<ArrayBuffer>) => Promise<ArrayBuffer>;
 export const OVERLAY_ORDER: readonly string[] = ["circulation", "headroom", "woflv"];
 
 /**
- * The `source` call input in `args`; "plan-json" for a Plan JSON call, "two-inputs" when it passed
- * both (the tool then draws `plan_json`, `resolveSource` reading it first, while `source_hash`
+ * The `source` or `plan_json` call input in `args`; "two-inputs" when it passed both (the tool then draws `plan_json`, `resolveSource` reading it first, while `source_hash`
  * hashes `source`, so neither text is provably the drawing's), undefined when it passed neither.
  */
 export function readInput(args: Record<string, unknown> | undefined): CallInput | Unconfirmable | undefined {
   if (!args) return undefined;
   const pj = args.plan_json;
   if (pj !== undefined && typeof args.source === "string") return "two-inputs";
-  if (typeof args.source === "string") {
+  const json = pj !== null && typeof pj === "object" && !Array.isArray(pj);
+  const text = typeof args.source === "string" ? args.source : json ? canonicalJson(pj) : undefined;
+  if (text !== undefined) {
     const format = typeof args.format === "string" ? args.format : "svg";
     const level = typeof args.level === "number" && Number.isInteger(args.level) ? { level: args.level } : {};
     const asked = Array.isArray(args.overlays) ? args.overlays : [args.overlay];
     const overlays = OVERLAY_ORDER.filter((o) => asked.includes(o));
-    return { text: args.source, format, ...level, ...(overlays.length > 0 ? { overlays } : {}) };
+    return {
+      text,
+      ...(json ? { planJson: true as const } : {}),
+      format,
+      ...level,
+      ...(overlays.length > 0 ? { overlays } : {}),
+    };
   }
-  if (pj !== null && typeof pj === "object" && !Array.isArray(pj)) return "plan-json";
   return undefined;
 }
 
@@ -109,9 +121,10 @@ export async function sha256Hex(text: string, digest: Digest | undefined): Promi
 /** Whether `result` is the result of `input`; `hash` is the input's SHA-256 (undefined when it could not be computed). */
 export function pairWith(input: CallInput | undefined, hash: string | undefined, result: ResultFields): Pairing {
   if (!input) return { ok: false, why: "no-input" };
-  if (typeof result.source_hash !== "string") return { ok: false, why: "no-hash" };
+  const claimed = input.planJson ? result.plan_json_hash : result.source_hash;
+  if (typeof claimed !== "string") return { ok: false, why: "no-hash" };
   if (hash === undefined) return { ok: false, why: "no-digest" };
-  if (result.source_hash !== hash) return { ok: false, why: "wrong-hash" };
+  if (claimed !== hash) return { ok: false, why: "wrong-hash" };
   if (typeof result.format === "string" && result.format !== input.format) return { ok: false, why: "wrong-format" };
   // A refused `level` comes back with `levels` and no `level`, so only a present one is compared on a failure.
   if (result.ok === true ? result.level !== input.level : result.level !== undefined && result.level !== input.level)
@@ -129,8 +142,9 @@ export interface Session {
    * Check a result against the current operation. `current` is false when the operation changed
    * while the hash was being computed: the result then belongs to nothing the viewer still holds.
    * The first result that pairs marks the operation answered; every later one is "answered".
+   * `planJson` says the operation is a Plan JSON call's, for the words of a refusal.
    */
-  pair(result: ResultFields): Promise<Pairing & { current: boolean }>;
+  pair(result: ResultFields): Promise<Pairing & { current: boolean; planJson: boolean }>;
   /** Whether `input` is the current operation's. */
   isCurrent(input: CallInput): boolean;
 }
@@ -154,14 +168,15 @@ export function createSession(digest: Digest | undefined): Session {
     },
     async pair(result) {
       const at = op;
-      if (!at) return { ok: false, why: unconfirmable ?? "no-input", current: true };
+      if (!at) return { ok: false, why: unconfirmable ?? "no-input", current: true, planJson: false };
+      const planJson = at.input.planJson === true;
       const hash = await at.hash;
       const pairing = pairWith(at.input, hash, result);
-      if (op !== at) return { ...pairing, current: false };
-      if (!pairing.ok) return { ...pairing, current: true };
-      if (at.answered) return { ok: false, why: "answered", current: true };
+      if (op !== at) return { ...pairing, current: false, planJson };
+      if (!pairing.ok) return { ...pairing, current: true, planJson };
+      if (at.answered) return { ok: false, why: "answered", current: true, planJson };
       at.answered = true;
-      return { ...pairing, current: true };
+      return { ...pairing, current: true, planJson };
     },
     isCurrent(input) {
       return op?.input === input;
