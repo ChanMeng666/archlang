@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
+- Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
+
 ### Fixed
 
 - The PDF draws what the SVG draws in three places where it did not (card RM9.535). A wall marked `status demolish`, its legend swatch and the positioning axes are dashed as in the SVG; they came out solid. A door or cased opening no longer has a box stroked round its doorway, as if the wall ran across it. A plan without `paper` whose page would pass 14,400 pt, the longest side a PDF reader opens, is shrunk whole to that limit; any smaller page keeps 1 mm to 1 pt.

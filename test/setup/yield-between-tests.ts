@@ -7,8 +7,27 @@
  * file's synchronous run passed 60 s, Vitest 3's reply timeout fired before the reply was read
  * (`test/helpers/event-loop.ts`). With this hook only one test longer than 60 s can still hit the
  * limit, and such a test yields inside (`yieldToEventLoop`).
+ *
+ * That failure names no test, and first showed on a train's Windows shard, so the hooks also measure the
+ * longest stretch each test held the event loop and print a hint, with the test and its seconds, past half
+ * the limit (`stretchHint`); on GitHub it is a warning on the run's page too. It never fails a test. A slow
+ * `tick` sees the turns a test takes by awaiting I/O; it is unref'd, so it keeps no worker alive.
  */
-import { afterEach } from "vitest";
-import { yieldToEventLoop } from "../helpers/event-loop.js";
+import { afterEach, beforeEach } from "vitest";
+import { longestStretch, noteTurn, startStretch, stretchHint, yieldToEventLoop } from "../helpers/event-loop.js";
 
-afterEach(() => yieldToEventLoop());
+setInterval(() => noteTurn(), 250).unref();
+
+beforeEach(() => startStretch());
+
+// A setup file's `afterEach` runs after the test file's own, so a slow cleanup counts.
+afterEach(async (ctx) => {
+  const ms = longestStretch();
+  const file = ctx?.task?.file?.name ?? "this file";
+  const hint = stretchHint(file, ctx?.task?.name ?? "a test", ms);
+  if (hint !== undefined) {
+    console.warn(hint);
+    if (process.env.GITHUB_ACTIONS) console.log(`::warning file=${file},title=Long synchronous test::${hint}`);
+  }
+  await yieldToEventLoop();
+});
