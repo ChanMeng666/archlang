@@ -59,6 +59,9 @@ import type {
   ResolvedPlan,
 } from "./types.js";
 
+/** What both overflow reports say of the page. */
+const NOT_CLIPPED = "Nothing is clipped: where the drawing needs the room, the page grows past the paper. ";
+
 const sizeOf = (b: Bounds): { w: number; h: number } =>
   Number.isFinite(b.minX) ? { w: b.maxX - b.minX, h: b.maxY - b.minY } : { w: 0, h: 0 };
 
@@ -437,20 +440,19 @@ export function scaleOverflowDiagnostic(
   const { extent } = fit;
   const usable = usablePlanMm(sheet.widthMm, sheet.heightMm, sheet.denom, fit);
   const paper = `The drawing does not fit ${sheet.size} ${sheet.orientation} at 1:${fmtDenom(sheet.denom)} — `;
-  const clipped = `Nothing is clipped: where the drawing needs the room, the page grows past the paper. `;
   const row = rowQuote(sheet, fit, drawnAt);
   return {
     severity: "warning",
     code: "W_SCALE_OVERFLOW",
     message:
       extent.w <= usable.w && extent.h <= usable.h
-        ? `${paper}${row}${clipped}Use a larger sheet or one fewer margin table.`
+        ? `${paper}${row}${NOT_CLIPPED}Use a larger sheet or one fewer margin table.`
         : paper +
           `the building measures ${Math.round(extent.w)}×${Math.round(extent.h)} mm on its outer faces, ` +
           `against ${Math.round(usable.w)}×${Math.round(usable.h)} mm of drawing area once the margins, ` +
           `dimension bands, title block and margin tables are taken out. ` +
           row +
-          clipped +
+          NOT_CLIPPED +
           `Use a larger sheet, a coarser scale, or one fewer margin table.`,
     span: ast.scaleSpan ?? ast.paperSpan,
   };
@@ -516,16 +518,15 @@ export function drawingOverflowDiagnostic(
   return {
     severity: "warning",
     code: "W_DRAWING_OVERFLOW",
-    message: noBuilding
-      ? `The plan has no room and no wall that stays, and the DRAWING does not fit ${paper} — ${measured}` +
-        `The fit test measures only a building's outer faces, and here it has nothing to measure, so \`sheet.fits\` is still true. ` +
-        `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
-        `Use a larger sheet, a coarser scale, or draw less.`
-      : `The BUILDING fits ${paper}, but the whole DRAWING does not — ${measured}` +
-        `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
-        `not measure, so \`sheet.fits\` is still true. ` +
-        `Nothing is clipped: where the drawing needs the room, the page grows past the paper. ` +
-        `Use a larger sheet, a coarser scale, or draw less beyond the building.`,
+    message:
+      (noBuilding
+        ? `The plan has no room and no wall that stays, and the DRAWING does not fit ${paper} — ${measured}` +
+          `The fit test measures only a building's outer faces, and here it has nothing to measure`
+        : `The BUILDING fits ${paper}, but the whole DRAWING does not — ${measured}` +
+          `The overrun comes from what is drawn beyond the building's outer faces, which the fit test does ` +
+          `not measure`) +
+      `, so \`sheet.fits\` is still true. ${NOT_CLIPPED}` +
+      `Use a larger sheet, a coarser scale, or draw less${noBuilding ? "" : " beyond the building"}.`,
     span: ast.paperSpan ?? ast.scaleSpan,
   };
 }

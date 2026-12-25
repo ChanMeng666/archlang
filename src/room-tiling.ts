@@ -1202,6 +1202,27 @@ function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdo
   return kinds === 1 ? "outdoor" : "void";
 }
 
+/** One side `a`–`b` of a derived path: which way it runs, its stretch along its line, and the authored
+ *  segments on that line, charged one step each. */
+function sideOf(
+  a: Point,
+  b: Point,
+  index: ReadonlyMap<string, Array<{ s: number; e: number; by: string }>>,
+): {
+  vertical: boolean;
+  list: Array<{ s: number; e: number; by: string }>;
+  t0: number;
+  t1: number;
+  lo: number;
+  hi: number;
+} {
+  const vertical = a.x === b.x;
+  const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
+  chargeSteps(list.length + 1);
+  const [t0, t1] = vertical ? [a.y, b.y] : [a.x, b.x];
+  return { vertical, list, t0, t1, lo: Math.min(t0, t1), hi: Math.max(t0, t1) };
+}
+
 /** The authored walls lying on a derived path with positive overlap, by id (first seen first). */
 function overlapping(
   path: readonly Point[],
@@ -1211,11 +1232,7 @@ function overlapping(
   for (let k = 0; k + 1 < path.length; k++) {
     const a = path[k]!;
     const b = path[k + 1]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const lo = vertical ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
-    const hi = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+    const { list, lo, hi } = sideOf(a, b, index);
     for (const w of list) if (Math.min(hi, w.e) > Math.max(lo, w.s) && !by.includes(w.by)) by.push(w.by);
   }
   return by;
@@ -1287,11 +1304,7 @@ function pieceBound(
   for (let k = 0; k < sides; k++) {
     const a = path[k]!;
     const b = path[(k + 1) % path.length]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const lo = vertical ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
-    const hi = vertical ? Math.max(a.y, b.y) : Math.max(a.x, b.x);
+    const { list, lo, hi } = sideOf(a, b, index);
     for (const w of list) if (Math.min(hi, w.e) > Math.max(lo, w.s)) n++;
   }
   return n;
@@ -1323,13 +1336,7 @@ function coexist(
   for (let k = 0; k < sides; k++) {
     const a = path[k]!;
     const b = path[(k + 1) % path.length]!;
-    const vertical = a.x === b.x;
-    const list = index.get(vertical ? `v:${a.x}` : `h:${a.y}`) ?? [];
-    chargeSteps(list.length + 1);
-    const t0 = vertical ? a.y : a.x;
-    const t1 = vertical ? b.y : b.x;
-    const lo = Math.min(t0, t1);
-    const hi = Math.max(t0, t1);
+    const { vertical, list, t0, t1, lo, hi } = sideOf(a, b, index);
     const at = (t: number): Point => (vertical ? { x: a.x, y: t } : { x: t, y: a.y });
     const cuts: Array<[number, number]> = [];
     for (const w of list) {

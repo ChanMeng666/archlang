@@ -573,14 +573,14 @@ export function resolveSheetScale(
 ): Omit<ResolvedSheet, "drawingFits"> {
   const { w: widthMm, h: heightMm } = paperMm(paper.size, paper.orientation);
   const declared = scaleDenominator(scale);
-  let { denom, fits } =
-    declared !== null
-      ? { denom: declared, fits: fitsOnSheet(widthMm, heightMm, declared, input) }
-      : chooseScaleDenominator(widthMm, heightMm, input);
-  if (declared === null)
+  const auto = declared === null;
+  let { denom, fits } = auto
+    ? chooseScaleDenominator(widthMm, heightMm, input)
+    : { denom: declared, fits: fitsOnSheet(widthMm, heightMm, declared, input) };
+  if (auto)
     for (const d of AUTO_SCALE_DENOMINATORS)
       if (d > denom && drawingOverrun(widthMm, heightMm, denom, input, leaving)) denom = d;
-  return { ...paper, widthMm, heightMm, denom, auto: declared === null, fits };
+  return { ...paper, widthMm, heightMm, denom, auto, fits };
 }
 
 /** Measure each storey's drawn reach at the chosen scale, giving back the auto-dimension
