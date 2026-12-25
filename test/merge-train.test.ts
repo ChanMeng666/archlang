@@ -1564,7 +1564,12 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
   });
 
-  it("retries a read's 5xx, bounded, never a write; waits quietly; lists an import of a file main deleted", () => {
+  /**
+   * PR #1 imports `src/gone.ts`, which `main` has deleted since. `go` runs `main` against it and empties
+   * `out`, `err` and `sleeps` first. Each `go` runs synchronously, up to hundreds of git processes, so the
+   * tests below are separate and yield between calls (`test/helpers/event-loop.ts`).
+   */
+  const flakyTrain = () => {
     const r = setup();
     r.commit(r.origin, { "src/gone.ts": "export const g = 1;\n" }, "a file to delete");
     r.git(r.work, "fetch", "-q", "origin", "main");
@@ -1573,14 +1578,14 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     r.git(r.origin, "rm", "-q", "src/gone.ts");
     r.git(r.origin, "commit", "-q", "-m", "main deletes it");
 
-    let err: string[] = [];
-    let sleeps: number[] = [];
-    let out: string[] = [];
+    const err: string[] = [];
+    const sleeps: number[] = [];
+    const out: string[] = [];
     /** `main` over a fake `gh` whose calls matching `flaky` fail their first `times` tries with a 502. */
     const go = (argv: string[], fake: ReturnType<typeof fakeGh>, flaky = /$^/, times = 0, extra = {}) => {
-      err = [];
-      sleeps = [];
-      out = [];
+      err.length = 0;
+      sleeps.length = 0;
+      out.length = 0;
       let left = times;
       const gh = (a: string[]) => {
         if (flaky.test(a.join(" ")) && left-- > 0) {
@@ -1600,27 +1605,53 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
         ...extra,
       });
     };
+    return { r, go, err, sleeps, out };
+  };
+  /** {@link flakyTrain} with the train #99 built and its head approved. */
+  const builtTrain = async () => {
+    const f = flakyTrain();
+    expect(f.go(["1"], fakeGh(f.r)), f.err.join("\n")).toBe(0);
+    (f.r.prs[99] as Pr).comments = [owner(`reviewed ${f.r.prs[99]?.headRefOid}`)];
+    await yieldToEventLoop();
+    return f;
+  };
+
+  it("retries a read's 5xx at a build; lists an import of a file main deleted", async () => {
+    await settleWorkerRpc();
+    const { r, go, err, sleeps, out } = flakyTrain();
     expect(go(["1"], fakeGh(r), /^pr view 1 /, 2), err.join("\n")).toBe(0);
     expect(sleeps).toEqual([2_000, 4_000]);
     expect(err.filter((l) => l.includes("read again in"))).toHaveLength(2);
     expect(out.join("\n")).toContain("src/gone.ts [deleted] (imported by src/a.ts)");
-    (r.prs[99] as Pr).comments = [owner(`reviewed ${r.prs[99]?.headRefOid}`)];
+  });
 
+  it("bounds the retries of a read, and does not retry a 404", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
     // Bounded: a read that never recovers stops the landing after four tries. A 404 is not tried again.
     const down = fakeGh(r);
     expect(go(["--land", "99"], down, /^pr view 99 /, 99)).toBe(1);
     expect(down.calls.filter((c) => c[0] === "pr")).toHaveLength(4);
     expect(err.join("\n")).toContain("HTTP 502");
+    await yieldToEventLoop();
     const missing = fakeGh(r);
     expect(go(["--land", "98"], missing)).toBe(1);
     expect(missing.calls.filter((c) => c[0] === "pr")).toHaveLength(1);
+  });
 
+  it("sends the merge, a write, once", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
     // The merge is a write: a 502 on it is not sent again, and nothing is cleaned up.
     const write = fakeGh(r);
     expect(go(["--land", "99"], write, /^pr merge /, 1)).toBe(1);
     expect(write.calls.filter((c) => c[1] === "merge")).toHaveLength(1);
     expect(err.join("\n")).toContain("nothing was cleaned up");
+  });
 
+  it("a pin withdrawn just before the merge stops it", async () => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
     // A pin withdrawn after the last full read (here by the time the proof is read) still stops the merge.
     for (const n of [1, 99]) {
       const pr = r.prs[n] as Pr;
@@ -1634,8 +1665,13 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       expect(err.join("\n")).toContain("was withdrawn");
       expect(late.calls.filter((c) => c[1] === "merge")).toEqual([]);
       pr.comments = before;
+      await yieldToEventLoop();
     }
+  });
 
+  it("waits quietly", async ({ annotate }) => {
+    await settleWorkerRpc();
+    const { r, go, err } = await builtTrain();
     // 25 polls on the same pending item: a line at the first, then every tenth; the last word lists it whole.
     let t = 0;
     const clock = {
@@ -1645,12 +1681,18 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       },
       wait: { intervalMs: 30_000, timeoutMs: 750_000 },
     };
+    // One synchronous call that reads git at every poll and cannot yield: flush the task updates right before it.
+    await annotate("25 polls in one synchronous call");
     expect(go(["--land", "99", "--wait"], fakeGh(r, { noChecks: true }), /$^/, 0, clock)).toBe(2);
     expect(t).toBe(750_000);
     expect(WAIT_REPORT_POLLS).toBe(10);
     expect(err.filter((l) => l.includes("waiting (read every 30 s)"))).toHaveLength(3);
     expect(err.join("\n")).toContain("pending: no check-runs on the train head yet");
+  });
 
+  it("posts the landing comment once the merge SHA is read, and only once", async () => {
+    await settleWorkerRpc();
+    const { r, go, err, out } = await builtTrain();
     // Merged, but the merge SHA reads empty: no landing comment. The resume, which reads it, posts the one.
     const head = r.prs[99]?.headRefOid as string;
     const merged = fakeGh(r, {
@@ -1664,10 +1706,14 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(go(["--land", "99"], merged)).toBe(1);
     expect(merged.calls.filter((c) => c[1] === "comment")).toEqual([]);
     expect(out.join("\n")).toContain("no comment: the merge SHA is unread");
+    await yieldToEventLoop();
     const mergeSha = r.git(r.origin, "rev-parse", "main");
     (r.prs[99] as Pr).mergeCommit = { oid: mergeSha };
     const resumed = [fakeGh(r), fakeGh(r)];
-    for (const f of resumed) expect(go(["--land", "99"], f), err.join("\n")).toBe(0);
+    for (const f of resumed) {
+      expect(go(["--land", "99"], f), err.join("\n")).toBe(0);
+      await yieldToEventLoop();
+    }
     expect(resumed.map((f) => f.calls.filter((c) => c[1] === "comment").map((c) => c[4]))).toEqual([
       [`landed by train #99 (${mergeSha})`],
       [],
