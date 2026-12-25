@@ -1,0 +1,1282 @@
+/**
+ * Swiss Dwellings geometry table → ArchLang source (RM9.29).
+ *
+ * Reads the vector table the Swiss Dwellings family of datasets ships (one row per entity: an
+ * `entity_type`, an `entity_subtype`, and a WKT polygon in metres, y up) and writes one `.arch`
+ * plan per floor: `room … polygon` on wall centrelines, one `wall` per centreline run, and each
+ * door or window hosted `at (x,y) … wall <id>`. It is a CONVERSION, not a survey: every step
+ * that changes the source (a hole dropped, an opening moved, an entity left out) is counted in
+ * the result's `issues` and `left_out`, never applied silently.
+ *
+ * How a room becomes a centreline polygon: the source draws each room as its clear floor, so two
+ * rooms either side of a wall are a wall's thickness apart. Each edge is pushed out to the middle
+ * of what it faces (half the gap to the room across, else half the wall drawn on it), the
+ * corners are re-cut from the moved edge lines, and near-equal coordinates are snapped together
+ * so both rooms share the centreline. Walls are then read back off the finished rings.
+ *
+ * Pure: no I/O, no clock, no randomness; the same rows give the same text. Imports nothing but
+ * its own geometry helpers, so the core gains no dependency.
+ */
+
+import {
+  type Pt,
+  type Ring,
+  add,
+  area2,
+  circumcentre,
+  cleanRing,
+  cross,
+  dist,
+  distPointSeg,
+  dot,
+  isSimple,
+  lerp,
+  lineHitsSeg,
+  lineInsideRing,
+  lineLine,
+  median,
+  mergeIntervals,
+  mul,
+  orient,
+  outward,
+  pointInRing,
+  ringArea,
+  ringDistance,
+  sub,
+  unit,
+} from "./geom.js";
+
+/** Bumped whenever the emitted text can change for the same rows. */
+export const CONVERTER_VERSION = "msd-arch/1";
+
+// ---------------------------------------------------------------------------
+// Tolerances, all in millimetres. Counts and lengths only: never time.
+// ---------------------------------------------------------------------------
+
+/** Two room faces nearer than this are one edge: no wall between them. */
+const TOUCH_MM = 5;
+/** The widest gap between two room faces still read as one wall. */
+const MAX_WALL_MM = 1000;
+/** A gap with no wall drawn in it is closed up only when it is at most this wide. */
+const MAX_BARE_GAP_MM = 100;
+/** Coordinates nearer than this on one axis become the same coordinate. */
+const SNAP_MM = 3;
+/** A wall thinner than this after measuring is treated as no wall. */
+const MIN_WALL_MM = 30;
+/** A room smaller than this is a sliver of bad data. */
+const MIN_ROOM_M2 = 0.05;
+/** An opening narrower than this is dropped. */
+const MIN_OPENING_MM = 300;
+/** How far past a wall face an opening's centre may sit and still belong to that wall. */
+const OPENING_REACH_MM = 100;
+/** The areas' top-left corner sits this far in from the origin, so wall faces stay positive. */
+const ORIGIN_MARGIN_MM = 1000;
+/** The largest plan extent accepted (2 km): beyond it the units are not metres. */
+const MAX_EXTENT_MM = 2_000_000;
+/** The most vertices one room ring may carry (the simple-ring check is quadratic in it). */
+export const MAX_RING_VERTICES = 2_000;
+/** The most entities one plan may carry (edge-to-edge work is quadratic in it). */
+export const MAX_PLAN_ENTITIES = 5_000;
+/** Fractions along an edge where its wall is measured. */
+const SAMPLES = [0.1, 0.3, 0.5, 0.7, 0.9];
+/** An arc is recovered from at least this many consecutive chords. */
+const ARC_MIN_CHORDS = 4;
+/** The largest turn between two chords of one arc, in radians (35°). */
+const ARC_MAX_TURN = (35 * Math.PI) / 180;
+/** The smallest turn that still counts as curving (0.5°). */
+const ARC_MIN_TURN = (0.5 * Math.PI) / 180;
+/** Chords of one arc differ in length by at most this factor. */
+const ARC_CHORD_RATIO = 3;
+/** One emitted arc sweeps at most this much, so `major` is never needed (170°). */
+const ARC_MAX_SWEEP = (170 * Math.PI) / 180;
+
+// ---------------------------------------------------------------------------
+// CSV
+// ---------------------------------------------------------------------------
+
+/**
+ * Incremental RFC 4180 reader: feed it text in any chunking, it calls back once per record.
+ * Quoted fields may hold commas, quotes (doubled) and line breaks.
+ */
+export class CsvReader {
+  private field = "";
+  private row: string[] = [];
+  private quoted = false;
+  private quotePending = false;
+  private started = false;
+  constructor(private readonly onRow: (row: string[]) => void) {}
+
+  push(chunk: string): void {
+    for (let i = 0; i < chunk.length; i++) {
+      const c = chunk[i];
+      if (this.quoted) {
+        if (this.quotePending) {
+          this.quotePending = false;
+          if (c === '"') {
+            this.field += '"';
+            continue;
+          }
+          this.quoted = false; // the quote closed the field; `c` is handled below
+        } else if (c === '"') {
+          this.quotePending = true;
+          continue;
+        } else {
+          this.field += c;
+          continue;
+        }
+      }
+      if (c === '"' && this.field === "") {
+        this.quoted = true;
+        this.started = true;
+      } else if (c === ",") {
+        this.row.push(this.field);
+        this.field = "";
+        this.started = true;
+      } else if (c === "\n") {
+        this.endRow();
+      } else if (c !== "\r") {
+        this.field += c;
+        this.started = true;
+      }
+    }
+  }
+
+  end(): void {
+    this.quoted = false;
+    this.quotePending = false;
+    this.endRow();
+  }
+
+  private endRow(): void {
+    if (!this.started && this.field === "" && this.row.length === 0) return; // blank line
+    this.row.push(this.field);
+    this.onRow(this.row);
+    this.row = [];
+    this.field = "";
+    this.started = false;
+  }
+}
+
+/** One entity row, reduced to what the converter reads. */
+export interface SourceRow {
+  type: string;
+  subtype: string;
+  wkt: string;
+}
+
+/** Column positions resolved from a header row. `error` names what is missing. */
+export interface Columns {
+  plan: number;
+  type: number;
+  subtype: number;
+  roomtype: number;
+  geom: number;
+  error?: string;
+}
+
+/**
+ * Find the columns by name. The geometry column is `geom` in Modified Swiss Dwellings and
+ * `geometry` in Swiss Dwellings; a floor is `floor_id`, else `plan_id`.
+ */
+export function resolveColumns(header: readonly string[], groupBy?: string): Columns {
+  const names = header.map((h) => h.trim().toLowerCase());
+  const find = (...want: string[]): number => {
+    for (const w of want) {
+      const i = names.indexOf(w);
+      if (i >= 0) return i;
+    }
+    return -1;
+  };
+  const cols: Columns = {
+    plan: groupBy ? find(groupBy.toLowerCase()) : find("floor_id", "plan_id"),
+    type: find("entity_type"),
+    subtype: find("entity_subtype"),
+    roomtype: find("roomtype"),
+    geom: find("geom", "geometry"),
+  };
+  const missing = [
+    cols.plan < 0 ? (groupBy ?? "floor_id|plan_id") : "",
+    cols.type < 0 ? "entity_type" : "",
+    cols.subtype < 0 && cols.roomtype < 0 ? "entity_subtype|roomtype" : "",
+    cols.geom < 0 ? "geom|geometry" : "",
+  ].filter(Boolean);
+  if (missing.length > 0) cols.error = `missing column: ${missing.join(", ")}`;
+  return cols;
+}
+
+/**
+ * Group a whole table held in memory by floor. For a file too large to hold as one string, feed
+ * {@link CsvReader} in chunks and call {@link resolveColumns} on its first record (the CLI does).
+ */
+export function groupRows(text: string, groupBy?: string): { plans: Map<string, SourceRow[]>; error?: string } {
+  const plans = new Map<string, SourceRow[]>();
+  let cols: Columns | null = null;
+  const reader = new CsvReader((row) => {
+    if (cols === null) {
+      cols = resolveColumns(row, groupBy);
+      return;
+    }
+    if (cols.error) return;
+    addRow(plans, cols, row);
+  });
+  reader.push(text);
+  reader.end();
+  const resolved = cols as Columns | null;
+  if (resolved === null) return { plans, error: "empty table" };
+  return resolved.error ? { plans, error: resolved.error } : { plans };
+}
+
+/** File one record under its floor. A record with no floor id is filed under `""`. */
+export function addRow(plans: Map<string, SourceRow[]>, cols: Columns, row: readonly string[]): void {
+  const id = (row[cols.plan] ?? "").trim();
+  const sub = (row[cols.subtype] ?? "").trim() || (cols.roomtype >= 0 ? (row[cols.roomtype] ?? "").trim() : "");
+  const list = plans.get(id);
+  const entry: SourceRow = {
+    type: (row[cols.type] ?? "").trim().toLowerCase(),
+    subtype: sub.toUpperCase().replaceAll(" ", "_"),
+    wkt: row[cols.geom] ?? "",
+  };
+  if (list) list.push(entry);
+  else plans.set(id, [entry]);
+}
+
+// ---------------------------------------------------------------------------
+// WKT
+// ---------------------------------------------------------------------------
+
+/**
+ * Parse `POLYGON` / `MULTIPOLYGON` text into polygons, each a list of rings (outer first) in
+ * source units. Returns null for anything else: empty geometry, another type, an unbalanced
+ * bracket, a non-finite number.
+ */
+export function parseWkt(text: string): Pt[][][] | null {
+  const m = /^\s*(MULTI)?POLYGON\s*(?:ZM|Z|M)?\s*(\(.*\))\s*$/is.exec(text);
+  if (!m) return null;
+  const multi = Boolean(m[1]);
+  const body = m[2]!;
+  let i = 0;
+  const ws = (): void => {
+    while (i < body.length && /\s/.test(body[i]!)) i++;
+  };
+  const ring = (): Pt[] | null => {
+    ws();
+    if (body[i] !== "(") return null;
+    i++;
+    const pts: Pt[] = [];
+    for (;;) {
+      const end = body.indexOf(")", i);
+      const comma = body.indexOf(",", i);
+      const stop = comma >= 0 && comma < end ? comma : end;
+      if (stop < 0) return null;
+      const nums = body.slice(i, stop).trim().split(/\s+/).map(Number);
+      if (nums.length < 2 || !Number.isFinite(nums[0]) || !Number.isFinite(nums[1])) return null;
+      pts.push({ x: nums[0]!, y: nums[1]! });
+      i = stop + 1;
+      if (stop === end) return pts;
+    }
+  };
+  const list = <T>(item: () => T | null): T[] | null => {
+    ws();
+    if (body[i] !== "(") return null;
+    i++;
+    const out: T[] = [];
+    for (;;) {
+      const v = item();
+      if (v === null) return null;
+      out.push(v);
+      ws();
+      if (body[i] === ",") {
+        i++;
+        continue;
+      }
+      if (body[i] === ")") {
+        i++;
+        return out;
+      }
+      return null;
+    }
+  };
+  const polys = multi ? list(() => list(ring)) : [list(ring)];
+  if (polys === null || polys.some((p) => p === null)) return null;
+  ws();
+  return i === body.length ? (polys as Pt[][][]) : null;
+}
+
+// ---------------------------------------------------------------------------
+// Subtype mapping
+// ---------------------------------------------------------------------------
+
+type AreaKind = "room" | "outdoor" | "structure";
+interface AreaMap {
+  kind: AreaKind;
+  label: string;
+  uses?: string;
+  /** The `outdoor` surface kind. */
+  surface?: string;
+}
+
+/**
+ * What each source area becomes. A subtype missing from this table is still a room, labelled
+ * with its own name and carrying no `uses` (counted as `unmapped_subtype`), so an unfamiliar
+ * table loses no floor area. `structure` areas (shafts, voids) shape the walls around them and
+ * are otherwise left out: they are not rooms.
+ */
+export const AREA_MAP: Readonly<Record<string, AreaMap>> = Object.freeze({
+  ROOM: { kind: "room", label: "Room" },
+  BEDROOM: { kind: "room", label: "Bedroom", uses: "bedroom" },
+  LIVING_ROOM: { kind: "room", label: "Living room", uses: "living" },
+  LIVINGROOM: { kind: "room", label: "Living room", uses: "living" },
+  LIVING_DINING: { kind: "room", label: "Living and dining", uses: "living dining" },
+  KITCHEN: { kind: "room", label: "Kitchen", uses: "kitchen" },
+  KITCHEN_DINING: { kind: "room", label: "Kitchen and dining", uses: "kitchen dining" },
+  DINING: { kind: "room", label: "Dining", uses: "dining" },
+  BATHROOM: { kind: "room", label: "Bathroom", uses: "bath" },
+  CORRIDOR: { kind: "room", label: "Corridor", uses: "hall" },
+  CORRIDORS_AND_HALLS: { kind: "room", label: "Corridor", uses: "hall" },
+  STOREROOM: { kind: "room", label: "Storeroom", uses: "storage" },
+  STAIRCASE: { kind: "room", label: "Staircase", uses: "circulation" },
+  STAIRS: { kind: "room", label: "Staircase", uses: "circulation" },
+  WINTERGARTEN: { kind: "room", label: "Winter garden" },
+  BALCONY: { kind: "outdoor", label: "Balcony", surface: "balcony" },
+  LOGGIA: { kind: "outdoor", label: "Loggia", surface: "balcony" },
+  TERRACE: { kind: "outdoor", label: "Terrace", surface: "balcony" },
+  PATIO: { kind: "outdoor", label: "Patio", surface: "patio" },
+  GARDEN: { kind: "outdoor", label: "Garden", surface: "lawn" },
+  SHAFT: { kind: "structure", label: "Shaft" },
+  TRANSPORT_SHAFT: { kind: "structure", label: "Shaft" },
+  ELEVATOR: { kind: "structure", label: "Elevator" },
+  VOID: { kind: "structure", label: "Void" },
+  OUTDOOR_VOID: { kind: "structure", label: "Void" },
+  LIGHTWELL: { kind: "structure", label: "Lightwell" },
+  AIR: { kind: "structure", label: "Air" },
+  STRUCTURE: { kind: "structure", label: "Structure" },
+});
+
+const DOOR_SUBTYPES = new Set(["DOOR", "ENTRANCE_DOOR"]);
+const WALL_SUBTYPES = new Set(["WALL"]);
+
+// ---------------------------------------------------------------------------
+// Result
+// ---------------------------------------------------------------------------
+
+/** Facts read from the SOURCE geometry alone, by code that shares nothing with the conversion. */
+export interface SourceFacts {
+  rooms: { id: string; subtype: string; area_m2: number }[];
+  /** Sorted `a|b` pairs of rooms a door joins; `exterior` stands for no room. */
+  door_pairs: string[];
+  /** Sorted `a|b` pairs of rooms that face each other across at most one wall. */
+  wall_pairs: string[];
+  windows: number;
+}
+
+export interface Conversion {
+  id: string;
+  /** The plan, or null when the floor was skipped. */
+  arch: string | null;
+  /** Why the floor was skipped. */
+  skipped?: string;
+  /** Every change the conversion made to the source, by name → count. */
+  issues: Record<string, number>;
+  /** Source entities that have no counterpart in the output, by name → count. */
+  left_out: Record<string, number>;
+  source: SourceFacts;
+}
+
+interface Area {
+  id: string;
+  subtype: string;
+  map: AreaMap;
+  /** The clear-floor ring as the source drew it, in page millimetres. */
+  net: Ring;
+  /** The centreline ring. */
+  ring: Ring;
+}
+
+interface Run {
+  a: Pt;
+  b: Pt;
+  thickness: number;
+  category: "exterior" | "partition";
+  /**
+   * Vertices a straight run passes through between `a` and `b`: corners of the rooms along it
+   * that whole millimetres leave a hair off the line (an oblique wall).
+   */
+  mid?: Pt[];
+  /** A curve: one circle from `a` to `b`, written as arcs through `via` (each under a half turn). */
+  arc?: { radius: number; cw: boolean; centre: Pt; via: Pt[] };
+}
+
+// ---------------------------------------------------------------------------
+// Conversion
+// ---------------------------------------------------------------------------
+
+/** Convert one floor. Never throws on bad rows: it reports them. */
+export function convertPlan(id: string, rows: readonly SourceRow[]): Conversion {
+  const issues: Record<string, number> = {};
+  const leftOut: Record<string, number> = {};
+  const note = (bag: Record<string, number>, key: string, n = 1): void => {
+    bag[key] = (bag[key] ?? 0) + n;
+  };
+  const empty: SourceFacts = { rooms: [], door_pairs: [], wall_pairs: [], windows: 0 };
+  const skip = (reason: string): Conversion => ({
+    id,
+    arch: null,
+    skipped: reason,
+    issues,
+    left_out: leftOut,
+    source: empty,
+  });
+  if (rows.length > MAX_PLAN_ENTITIES) return skip("too_many_entities");
+
+  // 1. Parse every polygon, in source units.
+  interface Raw {
+    row: SourceRow;
+    polys: Pt[][][];
+  }
+  const raw: Raw[] = [];
+  for (const row of rows) {
+    const polys = parseWkt(row.wkt);
+    if (polys === null) {
+      note(issues, "bad_geometry");
+      continue;
+    }
+    raw.push({ row, polys });
+  }
+  const areaRaw = raw.filter((r) => r.row.type === "area");
+  if (areaRaw.length === 0) return skip("no_areas");
+
+  // 2. Metres, y up → whole millimetres, y down, origin at the areas' top-left corner.
+  let minX = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const r of areaRaw) {
+    for (const poly of r.polys) {
+      for (const p of poly[0]!) {
+        minX = Math.min(minX, p.x);
+        maxX = Math.max(maxX, p.x);
+        minY = Math.min(minY, p.y);
+        maxY = Math.max(maxY, p.y);
+      }
+    }
+  }
+  const extent = Math.max(maxX - minX, maxY - minY) * 1000;
+  if (!(extent > 0)) return skip("no_extent");
+  if (extent > MAX_EXTENT_MM) return skip("out_of_range");
+  const toPage = (p: Pt): Pt => ({
+    x: Math.round((p.x - minX) * 1000) + ORIGIN_MARGIN_MM,
+    y: Math.round((maxY - p.y) * 1000) + ORIGIN_MARGIN_MM,
+  });
+  const pageRing = (pts: Pt[]): Ring => orient(cleanRing(pts.map(toPage)));
+  const inReach = (ring: Ring): boolean =>
+    ring.every((p) => Math.abs(p.x) <= MAX_EXTENT_MM * 2 && Math.abs(p.y) <= MAX_EXTENT_MM * 2);
+
+  // 3. Areas.
+  const areas: Area[] = [];
+  const holes: Ring[] = [];
+  const sourceRooms: SourceFacts["rooms"] = [];
+  let roomN = 0;
+  let outdoorN = 0;
+  let structN = 0;
+  for (const r of areaRaw) {
+    if (r.polys.length > 1) note(issues, "multipolygon_split", r.polys.length - 1);
+    const known = AREA_MAP[r.row.subtype];
+    if (!known) note(issues, "unmapped_subtype");
+    const map: AreaMap = known ?? { kind: "room", label: titleCase(r.row.subtype) };
+    for (const poly of r.polys) {
+      if (poly[0]!.length > MAX_RING_VERTICES) {
+        note(issues, "ring_too_long");
+        continue;
+      }
+      const net = pageRing(poly[0]!);
+      if (net.length >= 4 && !isSimple(net)) {
+        note(issues, "self_intersecting_area");
+        continue;
+      }
+      if (net.length < 3 || ringArea(net) / 1e6 < MIN_ROOM_M2) {
+        note(issues, "sliver_area");
+        continue;
+      }
+      let area = ringArea(net);
+      for (const h of poly.slice(1)) {
+        const hole = pageRing(h);
+        if (hole.length < 3 || hole.length > MAX_RING_VERTICES) continue;
+        // The language's room ring has no hole: the outline is kept and the loss is counted.
+        note(issues, "hole_dropped");
+        note(issues, "hole_dropped_mm2", Math.round(ringArea(hole)));
+        area -= ringArea(hole);
+        holes.push(hole);
+      }
+      const aid = map.kind === "room" ? `r${++roomN}` : map.kind === "outdoor" ? `o${++outdoorN}` : `s${++structN}`;
+      areas.push({ id: aid, subtype: r.row.subtype, map, net, ring: net });
+      if (map.kind === "room")
+        sourceRooms.push({ id: aid, subtype: r.row.subtype, area_m2: Math.round(area / 1e4) / 100 });
+      else if (map.kind === "structure") note(leftOut, `area_${map.label.toLowerCase()}`);
+    }
+  }
+  const rooms = areas.filter((a) => a.map.kind === "room");
+  if (rooms.length === 0) return skip("no_rooms");
+
+  // 4. Separators and openings.
+  const wallRings: Ring[] = [];
+  const columns: Ring[] = [];
+  interface OpeningSrc {
+    door: boolean;
+    ring: Ring;
+  }
+  const openings: OpeningSrc[] = [];
+  for (const r of raw) {
+    if (r.row.type === "area") continue;
+    for (const poly of r.polys) {
+      if (poly[0]!.length > MAX_RING_VERTICES) {
+        note(issues, "ring_too_long");
+        continue;
+      }
+      const ring = pageRing(poly[0]!);
+      if (ring.length < 3 || !inReach(ring)) {
+        note(issues, "sliver_entity");
+        continue;
+      }
+      if (r.row.type === "separator" && WALL_SUBTYPES.has(r.row.subtype)) wallRings.push(ring);
+      else if (r.row.type === "separator" && r.row.subtype === "COLUMN") columns.push(ring);
+      else if (r.row.type === "opening" && (DOOR_SUBTYPES.has(r.row.subtype) || r.row.subtype === "WINDOW"))
+        openings.push({ door: r.row.subtype !== "WINDOW", ring });
+      else note(leftOut, `${r.row.type || "untyped"}_${r.row.subtype.toLowerCase() || "unnamed"}`);
+    }
+  }
+  // A wall cut at its openings and a wall drawn through them both read as solid here.
+  const solid: Ring[] = [...wallRings, ...openings.map((o) => o.ring)];
+  const solidBoxes = solid.map(bbox);
+
+  /** The solid stretch of the line `o + s·n` that holds `s = at`, or null. */
+  const solidAt = (o: Pt, n: Pt, at: number): [number, number] | null => {
+    const iv: [number, number][] = [];
+    for (let k = 0; k < solid.length; k++) {
+      const b = solidBoxes[k]!;
+      // The line stays within MAX_WALL_MM of `o` for every stretch that can matter.
+      if (o.x < b.minX - MAX_WALL_MM * 2 || o.x > b.maxX + MAX_WALL_MM * 2) continue;
+      if (o.y < b.minY - MAX_WALL_MM * 2 || o.y > b.maxY + MAX_WALL_MM * 2) continue;
+      for (const s of lineInsideRing(o, n, solid[k]!)) iv.push(s);
+    }
+    for (const s of mergeIntervals(iv, 2)) {
+      if (s[0] <= at + TOUCH_MM && s[1] >= at - TOUCH_MM) return s;
+    }
+    return null;
+  };
+
+  // 5. Push each edge out to the middle of what it faces.
+  const areaBoxes = areas.map((a) => bbox(a.net));
+  for (let ai = 0; ai < areas.length; ai++) {
+    const a = areas[ai]!;
+    const n = a.net.length;
+    const offsets: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = a.net[i]!;
+      const q = a.net[(i + 1) % n]!;
+      const out = outward(unit(sub(q, p)));
+      const measured: number[] = [];
+      for (const f of SAMPLES) {
+        const o = lerp(p, q, f);
+        // Nearest face of another area straight ahead.
+        let ahead = Number.POSITIVE_INFINITY;
+        for (let bi = 0; bi < areas.length; bi++) {
+          if (bi === ai) continue;
+          const bb = areaBoxes[bi]!;
+          if (o.x < bb.minX - MAX_WALL_MM || o.x > bb.maxX + MAX_WALL_MM) continue;
+          if (o.y < bb.minY - MAX_WALL_MM || o.y > bb.maxY + MAX_WALL_MM) continue;
+          const ring = areas[bi]!.net;
+          for (let j = 0; j < ring.length; j++) {
+            const s = lineHitsSeg(o, out, ring[j]!, ring[(j + 1) % ring.length]!);
+            if (s !== null && s > -TOUCH_MM && s < ahead) ahead = Math.max(0, s);
+          }
+        }
+        const wall = solidAt(o, out, 0);
+        const wallEnd = wall ? wall[1] : 0;
+        if (ahead <= TOUCH_MM) measured.push(0);
+        else if (ahead <= MAX_WALL_MM && wallEnd >= ahead - TOUCH_MM) measured.push(ahead / 2);
+        else if (wallEnd > 0 && wallEnd <= MAX_WALL_MM) measured.push(wallEnd / 2);
+        else if (ahead <= MAX_BARE_GAP_MM) measured.push(ahead / 2);
+        else measured.push(0);
+      }
+      offsets.push(median(measured));
+    }
+    const grown: Ring = [];
+    for (let i = 0; i < n; i++) {
+      const prev = (i - 1 + n) % n;
+      const v = a.net[i]!;
+      const d0 = unit(sub(v, a.net[prev]!));
+      const d1 = unit(sub(a.net[(i + 1) % n]!, v));
+      const p0 = add(a.net[prev]!, mul(outward(d0), offsets[prev]!));
+      const p1 = add(v, mul(outward(d1), offsets[i]!));
+      const hit = lineLine(p0, d0, p1, d1);
+      const limit = 3 * Math.max(offsets[prev]!, offsets[i]!) + 1;
+      // A needle-sharp corner would throw the mitre far away: move the vertex by both offsets instead.
+      grown.push(
+        hit && dist(hit, v) <= limit
+          ? hit
+          : add(v, add(mul(outward(d0), offsets[prev]!), mul(outward(d1), offsets[i]!))),
+      );
+    }
+    a.ring = grown.map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) }));
+  }
+
+  // 6. Snap near-equal coordinates together, so both rooms at a wall share its centreline.
+  const snapX = snapper(areas.flatMap((a) => a.ring.map((p) => p.x)));
+  const snapY = snapper(areas.flatMap((a) => a.ring.map((p) => p.y)));
+  for (const a of areas) {
+    const ring = orient(cleanRing(a.ring.map((p) => ({ x: snapX(p.x), y: snapY(p.y) }))));
+    if (ring.length >= 3 && isSimple(ring)) a.ring = ring;
+    else {
+      note(issues, "centreline_failed");
+      a.ring = a.net;
+    }
+  }
+
+  // A corner that lands on another ring's edge becomes a vertex of that edge too. On an oblique
+  // wall whole millimetres cannot put it exactly on the line, and two rooms that disagree by a
+  // millimetre overlap; sharing the vertex makes the two edges the same edge.
+  const corners = areas.map((a) => a.ring);
+  const cornerBoxes = corners.map(bbox);
+  for (let ai = 0; ai < areas.length; ai++) {
+    const ring = corners[ai]!;
+    const out: Ring = [];
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i]!;
+      const q = ring[(i + 1) % ring.length]!;
+      const l = dist(p, q);
+      const u = unit(sub(q, p));
+      const on: { s: number; v: Pt }[] = [];
+      for (let bi = 0; bi < areas.length; bi++) {
+        if (bi === ai) continue;
+        const bb = cornerBoxes[bi]!;
+        if (Math.max(p.x, q.x) < bb.minX - SNAP_MM || Math.min(p.x, q.x) > bb.maxX + SNAP_MM) continue;
+        if (Math.max(p.y, q.y) < bb.minY - SNAP_MM || Math.min(p.y, q.y) > bb.maxY + SNAP_MM) continue;
+        for (const v of corners[bi]!) {
+          const s = dot(sub(v, p), u);
+          if (s > SNAP_MM && s < l - SNAP_MM && Math.abs(cross(u, sub(v, p))) <= SNAP_MM) on.push({ s, v });
+        }
+      }
+      on.sort((a, b) => a.s - b.s);
+      out.push(p);
+      for (const o of on) {
+        if (dist(out[out.length - 1]!, o.v) > 0) out.push(o.v);
+      }
+    }
+    if (out.length !== ring.length && isSimple(out)) areas[ai]!.ring = out;
+  }
+
+  // 7. Read the walls back off the finished rings.
+  const insideRoom = (p: Pt): boolean => rooms.some((r) => pointInRing(p, r.ring));
+  const measureEdge = (p: Pt, q: Pt): { thickness: number; category: Run["category"] } => {
+    const out = outward(unit(sub(q, p)));
+    const widths: number[] = [];
+    for (const f of SAMPLES) {
+      const s = solidAt(lerp(p, q, f), out, 0);
+      const w = s ? s[1] - s[0] : 0;
+      widths.push(w > MAX_WALL_MM * 1.5 ? 0 : w);
+    }
+    const w = median(widths);
+    const thickness = w < MIN_WALL_MM ? 0 : Math.max(50, Math.round(w / 10) * 10);
+    const mid = lerp(p, q, 0.5);
+    const reach = thickness / 2 + 40;
+    const both = insideRoom(add(mid, mul(out, reach))) && insideRoom(add(mid, mul(out, -reach)));
+    return { thickness, category: both ? "partition" : "exterior" };
+  };
+
+  const straight: Run[] = [];
+  const curved: Run[] = [];
+  const roomText: string[] = [];
+  const outdoorText: string[] = [];
+  for (const a of areas) {
+    const pieces = findArcs(a.ring);
+    const n = a.ring.length;
+    // Start the listing where no arc is under way, so only the last clause can close the ring.
+    const first = pieces.find((pc) => pc.arc === undefined)?.from ?? pieces[0]!.from;
+    const order = [...pieces.filter((pc) => pc.from >= first), ...pieces.filter((pc) => pc.from < first)];
+    const words: string[] = [pt(a.ring[first]!)];
+    let lastCurve = -1;
+    for (const pc of order) {
+      const from = a.ring[pc.from]!;
+      const to = a.ring[pc.to % n]!;
+      const closing = pc.to % n === first;
+      if (pc.arc) {
+        words.push(`arc ${pt(to)} radius ${pc.arc.radius} ${pc.arc.cw ? "cw" : "ccw"}`);
+        const widths: number[] = [];
+        for (let k = pc.from; k < pc.to; k++) widths.push(measureEdge(a.ring[k % n]!, a.ring[(k + 1) % n]!).thickness);
+        const thickness = median(widths);
+        const midK = Math.floor((pc.from + pc.to) / 2);
+        const { category } = measureEdge(a.ring[midK % n]!, a.ring[(midK + 1) % n]!);
+        // The parts of one curve (cut so none needs `major`) are one wall, so an opening may sit on a cut.
+        const last = curved[curved.length - 1]!;
+        if (thickness === 0) continue;
+        if (last?.arc && lastCurve === pc.arc.curve && last.b === from && last.thickness === thickness) {
+          last.arc.via.push(from);
+          last.b = to;
+        } else {
+          curved.push({ a: from, b: to, thickness, category, arc: { ...pc.arc, via: [] } });
+        }
+        lastCurve = pc.arc.curve;
+      } else {
+        if (!closing) words.push(pt(to));
+        const m = measureEdge(from, to);
+        if (m.thickness > 0) straight.push({ a: from, b: to, ...m });
+      }
+    }
+    if (a.map.kind === "room") {
+      const uses = a.map.uses ? ` uses ${a.map.uses}` : "";
+      roomText.push(`  room id=${a.id} polygon ${words.join(" ")} label "${a.map.label}"${uses}`);
+    } else if (a.map.kind === "outdoor") {
+      // `outdoor … polygon` takes no arc clause, so a curved edge stays as its chords.
+      if (pieces.some((pc) => pc.arc)) note(issues, "outdoor_arc_as_chords");
+      const b = bbox(a.ring);
+      const isRect = Math.abs(ringArea(a.ring) - (b.maxX - b.minX) * (b.maxY - b.minY)) < 1;
+      let surface = a.map.surface ?? "paving";
+      if (isRect) {
+        outdoorText.push(
+          `  outdoor id=${a.id} ${surface} at (${b.minX},${b.minY}) size ${b.maxX - b.minX}x${b.maxY - b.minY} label "${a.map.label}"`,
+        );
+      } else {
+        if (surface === "balcony") {
+          // A balcony is rectangle-only in the language: keep the outline, as paving.
+          note(issues, "balcony_polygon_as_paving");
+          surface = "paving";
+        }
+        outdoorText.push(`  outdoor id=${a.id} ${surface} polygon ${a.ring.map(pt).join(" ")} label "${a.map.label}"`);
+      }
+    }
+  }
+
+  const walls: (Run & { id: string; taken: [number, number][] })[] = [
+    ...mergeCollinear(straight),
+    ...dedupeArcs(curved),
+  ].map((w, i) => ({ ...w, id: `w${i + 1}`, taken: [] }));
+  // Source wall polygons no finished edge runs along (free-standing or outside every room).
+  let orphanWalls = 0;
+  for (const ring of wallRings) {
+    const c = centroid(ring);
+    const near = walls.some((w) => distToRun(c, w) <= Math.max(w.thickness, 300) + maxRadius(ring, c));
+    if (!near) orphanWalls++;
+  }
+  if (orphanWalls > 0) note(leftOut, "wall_away_from_rooms", orphanWalls);
+
+  // 8. Host each opening on the wall it sits in.
+  const openingText: string[] = [];
+  for (const o of openings) {
+    const c = centroid(o.ring);
+    let best: { wall: (typeof walls)[number]; d: number } | null = null;
+    for (const w of walls) {
+      const d = distToRun(c, w);
+      if (d <= w.thickness / 2 + OPENING_REACH_MM && (best === null || d < best.d)) best = { wall: w, d };
+    }
+    const what = o.door ? "door" : "window";
+    if (best === null) {
+      note(issues, `${what}_off_wall`);
+      continue;
+    }
+    const w = best.wall;
+    let at: Pt;
+    let width: number;
+    let from: number;
+    let runLength: number;
+    if (w.arc) {
+      const r = unit(sub(c, w.arc.centre));
+      at = add(w.arc.centre, mul(r, w.arc.radius));
+      const tangent = { x: -r.y, y: r.x };
+      width = spanAlong(o.ring, tangent);
+      const a0 = Math.atan2(w.a.y - w.arc.centre.y, w.a.x - w.arc.centre.x);
+      const a1 = Math.atan2(at.y - w.arc.centre.y, at.x - w.arc.centre.x);
+      const a2 = Math.atan2(w.b.y - w.arc.centre.y, w.b.x - w.arc.centre.x);
+      const turn = (x: number): number => ((w.arc?.cw ? x : -x) + Math.PI * 4) % (Math.PI * 2);
+      from = turn(a1 - a0) * w.arc.radius;
+      runLength = (dist(w.a, w.b) < 1 ? Math.PI * 2 : turn(a2 - a0)) * w.arc.radius;
+    } else {
+      const u = unit(sub(w.b, w.a));
+      width = spanAlong(o.ring, u);
+      from = dot(sub(c, w.a), u);
+      runLength = dist(w.a, w.b);
+      at = alongRun(w, from);
+    }
+    width = Math.round(width / 10) * 10;
+    if (width < MIN_OPENING_MM) {
+      note(issues, `${what}_too_narrow`);
+      continue;
+    }
+    if (width > runLength) {
+      note(issues, `${what}_wider_than_wall`);
+      continue;
+    }
+    const clamped = Math.min(Math.max(from, width / 2), runLength - width / 2);
+    if (Math.abs(clamped - from) > 1) {
+      note(issues, `${what}_moved_onto_wall`);
+      if (w.arc) {
+        note(issues, `${what}_off_wall`);
+        continue;
+      }
+      at = alongRun(w, clamped);
+      from = clamped;
+    }
+    if (w.taken.some(([s, e]) => from - width / 2 < e - 1 && from + width / 2 > s + 1)) {
+      note(issues, `${what}_overlaps_another`);
+      continue;
+    }
+    w.taken.push([from - width / 2, from + width / 2]);
+    openingText.push(`  ${what} at ${pt({ x: Math.round(at.x), y: Math.round(at.y) })} width ${width} wall ${w.id}`);
+  }
+
+  // 9. Columns: the language draws an axis-aligned rectangle and nothing else.
+  const columnText: string[] = [];
+  for (const ring of columns) {
+    const b = bbox(ring);
+    const rect = ring.length === 4 && Math.abs(ringArea(ring) - (b.maxX - b.minX) * (b.maxY - b.minY)) < 1;
+    if (rect) columnText.push(`  column at (${b.minX},${b.minY}) size ${b.maxX - b.minX}x${b.maxY - b.minY}`);
+    else note(leftOut, "column_not_a_rectangle");
+  }
+
+  const wallText = walls.map((w) => {
+    const dir = w.arc?.cw ? "cw" : "ccw";
+    const body = w.arc
+      ? `${pt(w.a)} ${[...w.arc.via, w.b].map((v) => `arc ${pt(v)} radius ${w.arc?.radius} ${dir}`).join(" ")}`
+      : [w.a, ...(w.mid ?? []), w.b].map(pt).join(" ");
+    return `  wall id=${w.id} ${w.category} thickness ${w.thickness} { ${body} }`;
+  });
+
+  const arch = [
+    `# Converted from open floor-plan data by ${CONVERTER_VERSION}. A conversion, not a survey:`,
+    "# rooms run to wall centrelines; entities the language has no form for were left out.",
+    `plan "Floor ${safeName(id)}" {`,
+    "  units mm",
+    ...roomText,
+    ...outdoorText,
+    ...wallText,
+    ...openingText,
+    ...columnText,
+    "}",
+    "",
+  ].join("\n");
+
+  return {
+    id,
+    arch,
+    issues,
+    left_out: leftOut,
+    source: sourceFacts(areas, sourceRooms, openings),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Facts from the source alone (shares no step with the conversion above)
+// ---------------------------------------------------------------------------
+
+/** A door within this distance of a room's clear floor opens onto it. */
+const DOOR_TOUCH_MM = 250;
+/** Two facing edges must overlap by this much to count as sharing a wall. */
+const FACING_OVERLAP_MM = 300;
+
+function sourceFacts(
+  areas: readonly Area[],
+  rooms: SourceFacts["rooms"],
+  openings: readonly { door: boolean; ring: Ring }[],
+): SourceFacts {
+  const rs = areas.filter((a) => a.map.kind === "room");
+  const doorPairs = new Set<string>();
+  for (const o of openings) {
+    if (!o.door) continue;
+    const near = rs
+      .map((r) => ({ id: r.id, d: ringDistance(o.ring, r.net) }))
+      .filter((x) => x.d <= DOOR_TOUCH_MM)
+      .sort((p, q) => p.d - q.d || (p.id < q.id ? -1 : 1));
+    if (near.length === 0) continue;
+    doorPairs.add(pairKey(near[0]!.id, near.length > 1 ? near[1]!.id : "exterior"));
+  }
+  const wallPairs = new Set<string>();
+  for (let i = 0; i < rs.length; i++) {
+    for (let j = i + 1; j < rs.length; j++) {
+      if (facing(rs[i]!.net, rs[j]!.net)) wallPairs.add(pairKey(rs[i]!.id, rs[j]!.id));
+    }
+  }
+  return {
+    rooms,
+    door_pairs: [...doorPairs].sort(),
+    wall_pairs: [...wallPairs].sort(),
+    windows: openings.filter((o) => !o.door).length,
+  };
+}
+
+/** Two rings have a pair of opposed parallel edges within a wall's width that overlap. */
+function facing(r1: Ring, r2: Ring): boolean {
+  for (let i = 0; i < r1.length; i++) {
+    const a = r1[i]!;
+    const b = r1[(i + 1) % r1.length]!;
+    const u = unit(sub(b, a));
+    const l = dist(a, b);
+    for (let j = 0; j < r2.length; j++) {
+      const c = r2[j]!;
+      const d = r2[(j + 1) % r2.length]!;
+      const v = unit(sub(d, c));
+      if (dot(u, v) > -0.996) continue; // opposed within 5°
+      const off = Math.abs(cross(u, sub(c, a)));
+      if (off > MAX_WALL_MM) continue;
+      const s0 = dot(sub(c, a), u);
+      const s1 = dot(sub(d, a), u);
+      const overlap = Math.min(l, Math.max(s0, s1)) - Math.max(0, Math.min(s0, s1));
+      if (overlap >= FACING_OVERLAP_MM) return true;
+    }
+  }
+  return false;
+}
+
+export const pairKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const pt = (p: Pt): string => `(${p.x},${p.y})`;
+
+function titleCase(subtype: string): string {
+  const words = subtype
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  return words === "" ? "Room" : words[0]!.toUpperCase() + words.slice(1);
+}
+
+/** A floor id reduced to what a plan title may carry. */
+function safeName(id: string): string {
+  return id.replace(/[^A-Za-z0-9._-]+/g, "_").slice(0, 64) || "unnamed";
+}
+
+interface Box {
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+}
+function bbox(ring: Ring): Box {
+  const b: Box = {
+    minX: Number.POSITIVE_INFINITY,
+    maxX: Number.NEGATIVE_INFINITY,
+    minY: Number.POSITIVE_INFINITY,
+    maxY: Number.NEGATIVE_INFINITY,
+  };
+  for (const p of ring) {
+    b.minX = Math.min(b.minX, p.x);
+    b.maxX = Math.max(b.maxX, p.x);
+    b.minY = Math.min(b.minY, p.y);
+    b.maxY = Math.max(b.maxY, p.y);
+  }
+  return b;
+}
+
+/** Area centroid of a ring (its vertex mean when the ring has no area). */
+function centroid(ring: Ring): Pt {
+  const a = area2(ring);
+  if (Math.abs(a) < 1e-9) {
+    const s = ring.reduce((acc, p) => add(acc, p), { x: 0, y: 0 });
+    return mul(s, 1 / ring.length);
+  }
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i]!;
+    const q = ring[(i + 1) % ring.length]!;
+    const k = p.x * q.y - q.x * p.y;
+    x += (p.x + q.x) * k;
+    y += (p.y + q.y) * k;
+  }
+  return { x: x / (3 * a), y: y / (3 * a) };
+}
+
+const maxRadius = (ring: Ring, c: Pt): number => Math.max(...ring.map((p) => dist(p, c)));
+
+/** Extent of a ring measured along a unit direction. */
+function spanAlong(ring: Ring, u: Pt): number {
+  let lo = Number.POSITIVE_INFINITY;
+  let hi = Number.NEGATIVE_INFINITY;
+  for (const p of ring) {
+    const s = dot(p, u);
+    lo = Math.min(lo, s);
+    hi = Math.max(hi, s);
+  }
+  return hi - lo;
+}
+
+/** The point `s` millimetres along a straight run, measured on a→b and placed on the run's own path. */
+function alongRun(w: Run, s: number): Pt {
+  const u = unit(sub(w.b, w.a));
+  const path = [w.a, ...(w.mid ?? []), w.b];
+  for (let i = 0; i + 1 < path.length; i++) {
+    const s0 = dot(sub(path[i]!, w.a), u);
+    const s1 = dot(sub(path[i + 1]!, w.a), u);
+    if (s <= s1 || i + 2 === path.length) return lerp(path[i]!, path[i + 1]!, s1 === s0 ? 0 : (s - s0) / (s1 - s0));
+  }
+  return w.b;
+}
+
+/** Distance from a point to a wall run's centreline (straight or arc). */
+function distToRun(p: Pt, w: Run): number {
+  if (!w.arc) {
+    const path = [w.a, ...(w.mid ?? []), w.b];
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i + 1 < path.length; i++) best = Math.min(best, distPointSeg(p, path[i]!, path[i + 1]!));
+    return best;
+  }
+  const c = w.arc.centre;
+  const ang = (q: Pt): number => Math.atan2(q.y - c.y, q.x - c.x);
+  const turn = (x: number): number => ((w.arc?.cw ? x : -x) + Math.PI * 4) % (Math.PI * 2);
+  const within = dist(w.a, w.b) < 1 || turn(ang(p) - ang(w.a)) <= turn(ang(w.b) - ang(w.a));
+  return within ? Math.abs(dist(p, c) - w.arc.radius) : Math.min(dist(p, w.a), dist(p, w.b));
+}
+
+/**
+ * Map each value to its cluster's most common member: values are sorted and a cluster takes
+ * every value within {@link SNAP_MM} of its first, so a chain of near values cannot drift.
+ */
+function snapper(values: number[]): (v: number) => number {
+  const count = new Map<number, number>();
+  for (const v of values) count.set(v, (count.get(v) ?? 0) + 1);
+  const sorted = [...count.keys()].sort((p, q) => p - q);
+  const to = new Map<number, number>();
+  for (let i = 0; i < sorted.length; ) {
+    let j = i;
+    let best = sorted[i]!;
+    while (j < sorted.length && sorted[j]! - sorted[i]! <= SNAP_MM) {
+      if ((count.get(sorted[j]!) ?? 0) > (count.get(best) ?? 0)) best = sorted[j]!;
+      j++;
+    }
+    for (let k = i; k < j; k++) to.set(sorted[k]!, best);
+    i = j;
+  }
+  return (v) => to.get(v) ?? v;
+}
+
+interface Piece {
+  /** Index of the first vertex; `to` may exceed the ring length (wraps). */
+  from: number;
+  to: number;
+  /** `curve` numbers the circle the arc was cut from: parts of one curve share it. */
+  arc?: { radius: number; cw: boolean; centre: Pt; curve: number };
+}
+
+/**
+ * Split a ring into straight edges and recovered arcs. The source has no arcs: a curved wall is
+ * a run of short chords. A run of at least {@link ARC_MIN_CHORDS} chords that turn the same way,
+ * by similar amounts, with every vertex on one circle, is written as an arc (cut so no arc
+ * sweeps more than {@link ARC_MAX_SWEEP}).
+ */
+export function findArcs(ring: Ring): Piece[] {
+  const n = ring.length;
+  const turnAt = (i: number): number => {
+    const a = ring[(i - 1 + n) % n]!;
+    const b = ring[i % n]!;
+    const c = ring[(i + 1) % n]!;
+    const d0 = sub(b, a);
+    const d1 = sub(c, b);
+    return Math.atan2(cross(d0, d1), dot(d0, d1));
+  };
+  const chordAt = (i: number): number => dist(ring[i % n]!, ring[(i + 1) % n]!);
+  const curving = (i: number, sign: number): boolean => {
+    const t = turnAt(i);
+    return Math.sign(t) === sign && Math.abs(t) >= ARC_MIN_TURN && Math.abs(t) <= ARC_MAX_TURN;
+  };
+  // Begin at a corner (a vertex no arc could pass through), so no run straddles index 0.
+  let start = 0;
+  for (let i = 0; i < n; i++) {
+    const t = Math.abs(turnAt(i));
+    if (t > ARC_MAX_TURN || t < ARC_MIN_TURN) {
+      start = i;
+      break;
+    }
+  }
+  const pieces: Piece[] = [];
+  let i = start;
+  const end = start + n;
+  while (i < end) {
+    // Try to grow a run of chords i→i+1→…→j whose inner vertices all curve one way.
+    let j = i + 1;
+    const sign = Math.sign(turnAt(i + 1));
+    let lo = chordAt(i);
+    let hi = lo;
+    while (j < end && sign !== 0 && curving(j, sign)) {
+      // A chord far longer or shorter than the run's others is a straight wall meeting the curve.
+      const c = chordAt(j);
+      if (Math.max(hi, c) > Math.min(lo, c) * ARC_CHORD_RATIO) break;
+      lo = Math.min(lo, c);
+      hi = Math.max(hi, c);
+      j++;
+    }
+    let made = false;
+    // One retry a chord shorter: the last chord may be a straight edge of a similar length.
+    for (let tries = 0; tries < 2 && !made && j - i >= ARC_MIN_CHORDS; tries++, j--) {
+      const fit = fitCircle(ring, i, j);
+      if (fit) {
+        const total = fit.sweep;
+        const parts = Math.max(1, Math.ceil(total / ARC_MAX_SWEEP));
+        const chords = j - i;
+        if (chords >= parts) {
+          for (let k = 0; k < parts; k++) {
+            const a = i + Math.round((chords * k) / parts);
+            const b = i + Math.round((chords * (k + 1)) / parts);
+            const chord = dist(ring[a % n]!, ring[b % n]!);
+            pieces.push({
+              from: a % n,
+              to: (a % n) + (b - a),
+              arc: {
+                radius: Math.max(Math.round(fit.radius), Math.ceil(chord / 2)),
+                cw: sign > 0,
+                centre: fit.centre,
+                curve: pieces.length - k,
+              },
+            });
+          }
+          made = true;
+          break;
+        }
+      }
+    }
+    if (made) i = j;
+    else {
+      pieces.push({ from: i % n, to: (i % n) + 1 });
+      i++;
+    }
+  }
+  return pieces;
+}
+
+/** The circle through a run's ends and middle, when every vertex of the run lies on it. */
+function fitCircle(ring: Ring, i: number, j: number): { centre: Pt; radius: number; sweep: number } | null {
+  const n = ring.length;
+  const at = (k: number): Pt => ring[k % n]!;
+  const centre = circumcentre(at(i), at(Math.floor((i + j) / 2)), at(j));
+  if (!centre) return null;
+  const radius = dist(centre, at(i));
+  const tol = 3 + radius * 0.002;
+  let longest = 0;
+  let shortest = Number.POSITIVE_INFINITY;
+  let sweep = 0;
+  for (let k = i; k <= j; k++) {
+    if (Math.abs(dist(centre, at(k)) - radius) > tol) return null;
+    if (k < j) {
+      const c = dist(at(k), at(k + 1));
+      longest = Math.max(longest, c);
+      shortest = Math.min(shortest, c);
+      sweep += 2 * Math.asin(Math.min(1, c / (2 * radius)));
+    }
+  }
+  // Chords of very different lengths are a polygon that happens to be cyclic, not a curve.
+  return longest <= shortest * ARC_CHORD_RATIO ? { centre, radius, sweep } : null;
+}
+
+/** Join wall runs that lie on one line and overlap, or touch with the same thickness and category. */
+function mergeCollinear(runs: Run[]): Run[] {
+  interface Line {
+    o: Pt;
+    u: Pt;
+    items: { s0: number; s1: number; a: Pt; b: Pt; run: Run }[];
+  }
+  interface Open {
+    s0: number;
+    s1: number;
+    a: Pt;
+    b: Pt;
+    thickness: number;
+    category: Run["category"];
+    longest: number;
+    joints: { s: number; v: Pt }[];
+  }
+  const close = (c: Open): Run => {
+    // Every joint strictly inside the run, in order, minus those exactly on the line of their neighbours.
+    const pts = c.joints
+      .filter((j) => j.s > c.s0 + 1 && j.s < c.s1 - 1)
+      .sort((p, q) => p.s - q.s)
+      .map((j) => j.v)
+      .filter((v, i, all) => i === 0 || dist(v, all[i - 1]!) > 0);
+    const path = [c.a, ...pts, c.b];
+    for (let i = 1; i < path.length - 1; ) {
+      if (cross(sub(path[i]!, path[i - 1]!), sub(path[i + 1]!, path[i - 1]!)) === 0) path.splice(i, 1);
+      else i++;
+    }
+    const mid = path.slice(1, -1);
+    return { a: c.a, b: c.b, thickness: c.thickness, category: c.category, ...(mid.length > 0 ? { mid } : {}) };
+  };
+  const lines: Line[] = [];
+  // Longest first, so each line is the one its longest run defines.
+  const byLength = runs
+    .map((run, i) => ({ run, i, l: dist(run.a, run.b) }))
+    .sort((p, q) => q.l - p.l || p.i - q.i)
+    .map((x) => x.run);
+  for (const run of byLength) {
+    let u = unit(sub(run.b, run.a));
+    if (u.x < -1e-9 || (Math.abs(u.x) <= 1e-9 && u.y < 0)) u = mul(u, -1);
+    let line = lines.find(
+      (l) =>
+        Math.abs(cross(l.u, u)) < 0.05 &&
+        Math.abs(cross(l.u, sub(run.a, l.o))) <= 2 &&
+        Math.abs(cross(l.u, sub(run.b, l.o))) <= 2,
+    );
+    if (!line) {
+      line = { o: run.a, u, items: [] };
+      lines.push(line);
+    }
+    const sa = dot(sub(run.a, line.o), line.u);
+    const sb = dot(sub(run.b, line.o), line.u);
+    line.items.push(
+      sa <= sb ? { s0: sa, s1: sb, a: run.a, b: run.b, run } : { s0: sb, s1: sa, a: run.b, b: run.a, run },
+    );
+  }
+  const out: Run[] = [];
+  for (const line of lines) {
+    line.items.sort((p, q) => p.s0 - q.s0 || p.s1 - q.s1);
+    let cur: Open | null = null;
+    for (const it of line.items) {
+      const overlaps = cur !== null && it.s0 < cur.s1 - 1;
+      const touches =
+        cur !== null &&
+        Math.abs(it.s0 - cur.s1) <= 1 &&
+        it.run.thickness === cur.thickness &&
+        it.run.category === cur.category;
+      if (cur !== null && (overlaps || touches)) {
+        cur.joints.push({ s: it.s0, v: it.a }, { s: it.s1, v: it.b });
+        if (it.s1 > cur.s1) {
+          cur.s1 = it.s1;
+          cur.b = it.b;
+        }
+        cur.thickness = Math.max(cur.thickness, it.run.thickness);
+        if (it.s1 - it.s0 > cur.longest) {
+          cur.longest = it.s1 - it.s0;
+          cur.category = it.run.category;
+        }
+      } else {
+        if (cur) out.push(close(cur));
+        cur = {
+          s0: it.s0,
+          s1: it.s1,
+          a: it.a,
+          b: it.b,
+          thickness: it.run.thickness,
+          category: it.run.category,
+          longest: it.s1 - it.s0,
+          joints: [],
+        };
+      }
+    }
+    if (cur) out.push(close(cur));
+  }
+  return out;
+}
+
+/** Two rooms either side of a curved wall both report it: keep one. */
+function dedupeArcs(runs: Run[]): Run[] {
+  const out: Run[] = [];
+  for (const r of runs) {
+    const same = out.find(
+      (o) =>
+        o.arc &&
+        r.arc &&
+        Math.abs(o.arc.radius - r.arc.radius) <= 5 &&
+        ((dist(o.a, r.a) <= 5 && dist(o.b, r.b) <= 5) || (dist(o.a, r.b) <= 5 && dist(o.b, r.a) <= 5)),
+    );
+    if (!same) out.push(r);
+  }
+  return out;
+}
