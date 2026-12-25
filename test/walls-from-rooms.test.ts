@@ -552,6 +552,17 @@ suite("the statement", () => {
     expect(b.rail!.length).toBe(3);
   });
 
+  it("the re-read rail takes the grid's slack too (RM9.138)", () => {
+    // The 250 mm ring's outer face is at 4125; a 50 grid draws the balcony at 4150.
+    const ir = irOf(
+      plan(
+        `  grid 50\n  room id=a at (0,0) size 6000x4000\n  walls from rooms exterior 250 partition 100\n  outdoor balcony at (1000,4125) size 4000x1500`,
+      ),
+    );
+    const b = ir.elements.find((e) => e.kind === "outdoor") as { rail?: string[] };
+    expect(b.rail).toEqual(["bottom", "left", "right"]);
+  });
+
   it("`roof overhang` follows the outer ring only, not a courtyard ring", () => {
     const r = compile(
       plan(

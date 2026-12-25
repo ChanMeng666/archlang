@@ -119,7 +119,7 @@ function run(
 describe("the plan's total of lint steps", () => {
   it("is ten times the bare reference tower, rounded up to thousands, and at least a storey's meter", () => {
     const { spent } = run(tower24());
-    // 1,554,648 when measured.
+    // 1,604,016 when measured (1,554,648 before the index's columns were charged, card RM9.183).
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(10 * spent);
     expect(MAX_LINT_PLAN_STEPS).toBeLessThan(10 * spent + 1000);
     expect(MAX_LINT_PLAN_STEPS).toBeGreaterThanOrEqual(MAX_EVAL_STEPS);
@@ -165,7 +165,7 @@ describe("the card's plan: ten storeys of two rows of 300 rooms", () => {
   it("returns within the total, keeps what it found, and says what it did not read", () => {
     const { value, steps } = countAnalysisSteps(() => lintWithCoverage(levels(10, () => rows(300))));
     const open = value.diagnostics.filter((d) => d.code === "W_BOUNDARY_NO_WALL");
-    // Three storeys each stop at their own meter, as they did; the fourth stops on what is left (547,000 steps).
+    // Three storeys each stop at their own meter, as they did; the fourth stops on what is left (1,041,000 steps).
     const at = (k: number): number => open.filter((d) => d.level === k).length;
     expect(at(0)).toBeGreaterThan(30_000);
     expect([at(1), at(2)]).toEqual([at(0), at(0)]);

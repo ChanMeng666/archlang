@@ -29,8 +29,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, RStair } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { relationText } from "../opening-relation.js";
-import { rectOfPiece } from "../stair-rise.js";
-import { sameStanding } from "../vertical.js";
+import { sameStanding, verticalRect } from "../vertical.js";
 import { relationalClause } from "./relational-clause.js";
 import type { LintContext } from "./context.js";
 import { mm } from "./measure.js";
@@ -102,10 +101,10 @@ export function doorwayMoves(
     const stair = ctx.verticals.find((v): v is RStair => v.kind === "stair" && v.id === on.stair);
     const landing = stair?.landings?.[on.landing - 1];
     if (!landing) return [];
-    const edge = spanOf(rectOfPiece(landing));
+    const edge = spanOf(verticalRect(landing));
     ks.push({ lo: -Infinity, hi: edge.lo }, { lo: edge.hi, hi: Infinity });
     flights = (stair?.flights ?? []).slice(on.landing - 1, on.landing + 1).map((f) => {
-      const r = rectOfPiece(f);
+      const r = verticalRect(f);
       return { x: r.x + 1, y: r.y + 1, w: r.w - 2, h: r.h - 2 };
     });
   }

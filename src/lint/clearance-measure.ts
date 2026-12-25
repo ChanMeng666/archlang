@@ -34,8 +34,7 @@ import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { type BBox, doorLandingRect, rectsOverlap } from "../geometry/rect.js";
 import { pointInRoomBox, rectOf } from "../analyze.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } from "../ir.js";
-import { rectOfPiece } from "../stair-rise.js";
-import type { RVertical } from "../vertical.js";
+import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import { approachGapMm, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./plan-steps.js";
@@ -109,7 +108,7 @@ export function aboveAt(d: RDoor | ROpening, r: BBox, verticals: readonly RVerti
   const v = verticals.find((x): x is RStair => x.kind === "stair" && x.id === stair);
   const piece = v?.landings?.[landing - 1];
   if (!piece) return false;
-  const l = rectOfPiece(piece);
+  const l = verticalRect(piece);
   const horiz = d.host.a.y === d.host.b.y;
   const span = (b: BBox): [number, number] =>
     horiz ? [b.y - d.at.y, b.y + b.h - d.at.y] : [b.x - d.at.x, b.x + b.w - d.at.x];

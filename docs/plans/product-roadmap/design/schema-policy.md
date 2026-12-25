@@ -42,7 +42,7 @@
 - 新 schema 的格式：`https://archlang.uk/schemas/<name>/v<major>.schema.json`。保留 `.schema.json` 后缀，编辑器按这个后缀认 schema；`schemas/` 一层与仓库目录同名，站点根不再加平铺文件。**这个命名空间需要所有者裁定**（§3）：一旦发布，按 ADR 0019 它就是不能再搬的公开 URL。
 - 规则集 schema（RM1.6a 的 `lint --rules --json`）：`https://archlang.uk/schemas/lint-rules/v0.schema.json`。`v0` 表示草案，形状还可以变；RM1.6b 落地后定为 `v1`。在命名空间裁定之内，取哪个名字是协调者的决定（新 URL，不动任何已有 URL）。
 - Plan JSON 与 Intent：**今天的 `$id` 不改。** 建议把 `https://archlang.uk/plan.schema.json` 记为"Plan JSON 主版本 1 的 `$id`"，同一个文件另放一份在 `https://archlang.uk/schemas/plan/v1.schema.json`（字节相同，`$id` 仍是旧值），这样新旧两条路都能取到，`$id` 一个字节都不动。Intent 同理（`v1`）。**是否把这两个 `$id` 改成带版本的值：需要所有者裁定。** 理由：ADR 0019 把这两个 URL 写成浏览器校验器取用的规范地址，`$id` 又出现在 MCP 的响应里（`packages/mcp/src/tools.ts:462`，改它会动 MCP 输出并要一次 `packages/mcp` bump）；改值等于改 ADR 0019 记下的对外承诺。本稿的建议是不改，所以默认不需要这条裁定，只有想改时才提。
-- Scene3D：`https://archlang.uk/schemas/scene3d/v0.schema.json` 换掉 `example.invalid` 占位。它在另一个包里、0.x 发布、没有对外承诺过 URL，换掉占位是**协调者的决定**，新值的形状随上面命名空间的所有者裁定；要不要真的把文件放上 docs 站，另由 `packages/archlang-3d` 的维护定，在放上站点之前 `$id` 也可以先改（`$id` 是标识，不要求可取）。
+- Scene3D：`https://archlang.uk/schemas/scene3d/v0.schema.json` 换掉 `example.invalid` 占位（`v0` 表示草案，与场景文件里的 `version: 1` 字段不是一回事）。它在另一个包里、0.x 发布、没有对外承诺过 URL，换掉占位是**协调者的决定**，新值的形状随上面命名空间的所有者裁定；要不要真的把文件放上 docs 站，另由 `packages/archlang-3d` 的维护定，在放上站点之前 `$id` 也可以先改（`$id` 是标识，不要求可取）。
 - MCP 工具 schema：不加 `$id`。它们由 MCP 协议在 `tools/list` 里内联传递，没有被别处 `$ref`，`mcp-schemas` 一面已经守住只增。
 
 ### 2.3 变更政策（写进 `GOVERNANCE.md`，CR11a 交付）

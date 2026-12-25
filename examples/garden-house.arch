@@ -225,8 +225,8 @@ plan "Garden House" {
     door id=d_bed1 on w_h2 at 6800 width 800 swing into r_bed1
 
     # THE BALCONY, and the door that keeps it legal. An `outdoor balcony` with no `rail`
-    # rails every edge whose midpoint is farther than half a wall thickness (+ 1 mm) from a
-    # wall's centreline, and `W_BALCONY_NO_DOOR` fires on a balcony with no opening within a
+    # rails every edge with no wall along it (a wall half a grid step away is still along
+    # it, after rounding), and `W_BALCONY_NO_DOOR` fires on a balcony with no opening within a
     # wall thickness of it. This sliding leaf is that opening. It also sits over the ground
     # floor's `deck`, which is what a balcony usually is.
     door id=d_balcony sliding on shell at 23500 width 1800 slide right
