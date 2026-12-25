@@ -5553,6 +5553,8 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每个接口一行结论：已有（指出字段）、下游可推出（写出推法）、缺失（写明缺的事实与一个最小例子）、不在范围内（写明裁定）。同一讨论里的柱、梁、板、材料明细表按 [RM-D245](rulings.md#rm-d245) 与 RM-D300 留在下游；冷桥没有对应裁定，稿里写明。都只记一行。只出核对稿：不新增语法、不承诺 IFC（[RM9.350](#rm9-350) 按触发）、不改 Plan JSON。要不要加字段、加在哪里，稿成后交所有者定。
 
+**核对稿：** [design/blender-reader-facts.md](design/blender-reader-facts.md)，等所有者定 §4 的四问。
+
 ## 3D 包独立维护的工程准备
 
 [三层生态架构](design/extension-scope.md#ecosystem-layers) · [取卡顺序](v3.md#3d-package-work) · [RM-D381](rulings.md#rm-d381)。以下各卡服务 N4（同图的 3D 预览和衍生图纸）与 N5（下游交付）。目标是让使用者和维护者都能离开主仓库工作，同时保留主仓库的联调与回归检查。每一步都能单独合入、单独撤回。不得放宽现有门禁、上调预算、重取金标或改变标准图语义。
