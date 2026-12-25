@@ -3589,6 +3589,13 @@ midpoint: an edge is against a wall when it lies within half that wall's thickne
 wall's centreline, which accepts both authoring conventions (drawing the balcony to the
 centreline, or to the outer face).
 
+The outer-face convention holds only where that face stands on the `grid`, because the balcony's
+corners snap before the question is asked. A 250 mm wall centred on `y = 4000` has its outer face at
+4125: under `grid 50`, a balcony written there is drawn at 4150, 25 mm clear of the wall, and the
+edge against the wall is railed too. Rounding can also go the other way, into the wall, and then
+nothing changes. If half the wall's thickness is not a multiple of the `grid`, write the railed edges
+yourself (`rail bottom left right`), or draw the balcony to a centreline that is on the `grid`.
+
 `rail <edges>` overrides the derivation outright. The words are `top`, `bottom`, `left`,
 `right` — repeatable, or comma-separated — plus `all` and `none`, the two whole-rectangle
 answers. `rail none` is a real instruction (a Juliet slab drawn without its balustrade),
