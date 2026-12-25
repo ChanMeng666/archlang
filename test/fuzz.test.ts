@@ -25,6 +25,7 @@ import {
   planSpec,
   renderPlan,
   siteClause,
+  withInstance,
   withSite,
   withZone,
   zoneId,
@@ -618,4 +619,55 @@ describe("applyFixes — convergence", () => {
     expect(lint(once!).map((x) => x.code)).not.toContain("W_DIM_INSIDE");
     expect(fixPass(once!), "one pass, then a fixpoint").toBeNull();
   });
+});
+
+describe("repair — inside a placed component", () => {
+  // The same plan drawn as one placed component (RM9.554): repair works on the drawn plan and writes
+  // in the component's own coordinates.
+  const frame = fc.record({
+    rotate: fc.constantFrom<0 | 90 | 180 | 270>(0, 90, 180, 270),
+    mirror: fc.option(fc.constantFrom<"x" | "y">("x", "y"), { nil: undefined }),
+    at: fc.record({ x: fc.integer({ min: -90, max: 90 }), y: fc.integer({ min: -90, max: 90 }) }),
+  });
+  const at100 = (at: { x: number; y: number }) => ({ x: at.x * 100, y: at.y * 100 });
+
+  it("is idempotent, compiles, and every change is where it says", async () => {
+    await fc.assert(
+      fc.asyncProperty(planSpec, frame, async (spec, f) => {
+        await yieldToEventLoop();
+        const src = withInstance(spec, { ...f, at: at100(f.at) });
+        const r = repair(src);
+        expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
+        expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
+        const pieces = new Map(
+          resolvePlan(r.source).ir!.elements.flatMap((e) => (e.kind === "furniture" ? [[e.id, e as RFurniture]] : [])),
+        );
+        for (const c of r.changes) {
+          const piece = pieces.get(c.id)!;
+          // A turn's position is not read, as at the root (above): a later round may move the piece on.
+          if (c.kind === "moved")
+            expect({ x: piece.at.x, y: piece.at.y }, `"${c.id}" is elsewhere:\n\n${src}`).toEqual(c.to);
+          else expect(piece.rotate ?? 0).toBe(c.toRotate);
+        }
+      }),
+      { numRuns: runs(100) },
+    );
+  }, 120_000);
+
+  it("writes, when the component is only moved, what it writes at the root", async () => {
+    const lines = (s: string): string[] =>
+      s
+        .split("\n")
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith("furniture"));
+    await fc.assert(
+      fc.asyncProperty(planSpec, frame, async (spec, f) => {
+        await yieldToEventLoop();
+        const src = withInstance(spec, { rotate: 0, at: at100(f.at) });
+        const root = repair(format(renderPlan(spec))).source;
+        expect(lines(repair(format(src)).source), src).toEqual(lines(root));
+      }),
+      { numRuns: runs(60) },
+    );
+  }, 120_000);
 });

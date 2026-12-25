@@ -54,10 +54,11 @@
  *     runs along the anchored axis, else the whole placement becomes an absolute `at`
  *     (carrying the rotation the anchor had derived, so nothing is silently dropped);
  *   * a statement with **more than one** resolved instance (a `for` body, a component
- *     instantiated twice, a component two storeys call), expression coordinates, or an
- *     `against wall` anchor → left exactly as written and **reported** in `unresolved`,
- *     naming the construct and the instances, so a scripted overlap can never look like a
- *     clean run.
+ *     instantiated twice), expression coordinates, or an `against wall` anchor → left
+ *     exactly as written and **reported** in `unresolved`, naming the construct and the
+ *     instances, so a scripted overlap can never look like a clean run;
+ *   * a statement drawn once on each of **several storeys** → rewritten when every one of
+ *     them asks for the same text ({@link agreeStoreys}), else left as written and reported.
  *
  * Moves are worked out on the drawn plan. A statement inside a `place`d component is written in
  * that component's own frame, so every number is pulled back through it first ({@link ownFramesOf}).
@@ -157,6 +158,7 @@ const MAX_SNAP_MM = 1200;
 const MAX_WALK_DEPTH = 64;
 
 export interface RepairChange {
+  /** The statement's id; for a piece inside a `place`d component its resolved one (`west.bed`). */
   id: string;
   category: string;
   /**
@@ -1258,7 +1260,8 @@ interface Occupant {
   ord: number;
   /**
    * How a report names this piece: the *statement* id for a movable piece (what the
-   * change log has always used), the **resolved** id for one repair may not rewrite —
+   * change log has always used), the **resolved** id for one inside a `place`d component
+   * (`u.b`) and for one repair may not rewrite —
    * a scripted statement draws several pieces, and only the resolved id (the one `lint`
    * and `describe` print) says which of them is meant.
    */
@@ -1957,7 +1960,8 @@ function repairPass(
   book: SpanBook,
   record: boolean,
   pins: Pins,
-  /** Filled with the pieces whose move off a stair did not stand ({@link checkedRun} pins them). */
+  /** Filled with the pieces whose move did not stand: off a stair, or one that not every storey
+   *  drawing the statement wanted ({@link checkedRun} pins them). */
   stairFails: Pins = new Map(),
 ): RepairResult {
   const unresolved: RepairNote[] = [];
@@ -2017,12 +2021,12 @@ function repairPass(
   // stair reads none.
   const floors = stairFloorsOf(ir, levels);
   const drawnBy = drawnByStatement(storeys);
-  const edits: FurnitureEdit[] = [];
+  const asked: FurnitureEdit[] = [];
   for (const st of storeys) {
     const stairs = floors.get(st.level) ?? [];
     const seenIds = new Set<string>();
     pushAll(
-      edits,
+      asked,
       repairStorey(
         st.ir,
         plan,
@@ -2040,6 +2044,7 @@ function repairPass(
     );
   }
 
+  const edits = agreeStoreys(asked, drawnBy, note, stairFails);
   if (!edits.length) return { source, changes: [], unresolved, changed: false };
   let checks = 0;
   function check(candidate: string) {
@@ -2070,20 +2075,22 @@ function repairPass(
   const trialNoteCount = unresolved.length;
   const refused = new Set<string>();
   function refuse(edit: FurnitureEdit, errors: Diagnostic[], budget = false): void {
-    const { id, span, level } = edit.changes[0]!;
-    refused.add(`${level ?? ""}|${id}`);
     for (const c of edit.changes)
-      note(id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, span, level);
-    if (budget) {
-      note(
-        id,
-        `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
-        span,
-        level,
-      );
-    } else {
-      for (const d of errors)
-        note(id, `left in place: moving ${id} would produce ${d.code} — ${d.message}`, span, level);
+      note(c.id, `proposed ${c.kind === "moved" ? "move" : "turn"}: ${c.reason}`, c.span, c.level);
+    // One piece, or one on each storey the statement is drawn on.
+    const pieces = edit.changes.filter((c, i) => i === 0 || c.level !== edit.changes[i - 1]!.level);
+    for (const { id, span, level } of pieces) {
+      refused.add(`${level ?? ""}|${id}`);
+      if (budget)
+        note(
+          id,
+          `left in place: the batch produced ${errors[0]!.code} and reached the ${MAX_REPAIR_CHECKS_PER_PASS}-check limit`,
+          span,
+          level,
+        );
+      else
+        for (const d of errors)
+          note(id, `left in place: moving ${id} would produce ${d.code} — ${d.message}`, span, level);
     }
   }
 
@@ -2148,24 +2155,96 @@ function repairPass(
   return { source: accepted, changes, unresolved, changed: accepted !== source };
 }
 
-/** How many pieces each furniture statement draws, over every storey, keyed by {@link instKey}. */
-type DrawnBy = ReadonlyMap<string, number>;
+/** What one furniture statement draws on the whole plan. */
+interface Drawn {
+  pieces: number;
+  /** The storeys that draw it. */
+  levels: (number | undefined)[];
+  /** Does one storey draw it more than once? One position cannot serve both pieces. */
+  repeated: boolean;
+}
 
-/**
- * Count what each statement draws on the whole plan, as the resolver counts it for a fix
- * (`sharedStatement`, `src/registry.ts`): a component two storeys place once each is one statement
- * and two pieces. Counted on the pieces drawn, so a call in an untaken `if` does not count.
- */
-function drawnByStatement(storeys: readonly { ir: ResolvedPlan }[]): DrawnBy {
-  const drawn = new Map<string, number>();
-  for (const { ir } of storeys)
+/** What each furniture statement draws, over every storey, keyed by {@link instKey}. Counted on the
+ *  pieces drawn, so a call in an untaken `if` does not count. */
+type DrawnBy = ReadonlyMap<string, Drawn>;
+
+function drawnByStatement(storeys: readonly { level?: number; ir: ResolvedPlan }[]): DrawnBy {
+  const out = new Map<string, Drawn>();
+  for (const { ir, level } of storeys)
     for (const e of ir.elements) {
       if (e.kind !== "furniture") continue;
       const f = e as RFurniture;
       const k = instKey(f.span, f.category);
-      drawn.set(k, (drawn.get(k) ?? 0) + 1);
+      const drawn = out.get(k);
+      if (!drawn) out.set(k, { pieces: 1, levels: [level], repeated: false });
+      else {
+        drawn.pieces++;
+        if (drawn.levels[drawn.levels.length - 1] === level) drawn.repeated = true;
+        else drawn.levels.push(level);
+      }
     }
-  return drawn;
+  return out;
+}
+
+/** An edit's new clauses as the source will carry them, for a note: `at (150, 1000)`, `rotate 90`. */
+function editWords(e: FurnitureEdit): string {
+  const words: string[] = [];
+  const { at, place, rotate } = e.after;
+  if (at && at !== e.before.at) words.push(`\`at (${numStr(litNum(at.x)!)}, ${numStr(litNum(at.y)!)})\``);
+  if (place && place !== e.before.place && place.mode === "anchor")
+    words.push(`\`inset ${numStr(litNum(place.inset)!)}\``);
+  if (rotate && rotate !== e.before.rotate) words.push(`\`rotate ${numStr(litNum(rotate)!)}\``);
+  return words.join(" and ");
+}
+
+/** How many storeys a note on a refused shared edit spells out. */
+const STOREYS_NAMED = 4;
+
+/**
+ * Settle the statements several storeys draw. Each storey worked out its own edit from the text as
+ * written; the one text serves them all, so it is changed only when every storey that draws it asks
+ * for the same clauses, as ONE edit carrying every storey's changes. Otherwise it stays as written:
+ * each storey that wanted an edit is told what the others want, and a piece it had moved goes to
+ * `held`, so {@link checkedRun} runs again with that piece in place and its neighbours are not
+ * arranged around a move that never happened.
+ */
+function agreeStoreys(
+  edits: readonly FurnitureEdit[],
+  drawnBy: DrawnBy,
+  note: (id: string, reason: string, span?: Span, level?: number) => void,
+  held: Pins,
+): FurnitureEdit[] {
+  const byNode = new Map<FurnitureNode, FurnitureEdit[]>();
+  for (const e of edits) {
+    const list = byNode.get(e.node);
+    if (list) list.push(e);
+    else byNode.set(e.node, [e]);
+  }
+  const out: FurnitureEdit[] = [];
+  for (const [node, asked] of byNode) {
+    const levels = drawnBy.get(instKey(node.span, node.category))?.levels ?? [];
+    const first = asked[0]!;
+    if (levels.length < 2) {
+      out.push(first);
+      continue;
+    }
+    const text = JSON.stringify(first.after);
+    if (asked.length === levels.length && asked.every((e) => JSON.stringify(e.after) === text)) {
+      Object.assign(node, first.after);
+      out.push({ ...first, changes: asked.flatMap((e) => e.changes) });
+      continue;
+    }
+    const wants = new Map(asked.map((e) => [e.changes[0]!.level, editWords(e)]));
+    const named = levels.slice(0, STOREYS_NAMED).map((l) => `level ${l}: ${wants.get(l) ?? "no edit"}`);
+    if (levels.length > STOREYS_NAMED) named.push(`and ${levels.length - STOREYS_NAMED} more`);
+    const why = `one statement draws it on ${levels.length} storeys, which need different edits (${named.join(", ")}) — left as written; give each storey its own statement, or edit it by hand`;
+    for (const e of asked) {
+      const { id, span, level } = e.changes[0]!;
+      note(id, why, span, level);
+      if (e.changes.some((c) => c.kind === "moved")) held.set(`${level ?? ""}|${e.ref}`, why);
+    }
+  }
+  return out;
 }
 
 /** The four fields a repair can rewrite. An absent original must also be restored. */
@@ -2175,6 +2254,8 @@ function placementOf(f: FurnitureNode) {
 
 interface FurnitureEdit {
   node: FurnitureNode;
+  /** The resolved id of the piece the edit was worked out for. */
+  ref: string;
   before: ReturnType<typeof placementOf>;
   after: ReturnType<typeof placementOf>;
   changes: RepairChange[];
@@ -2187,7 +2268,7 @@ function editAttribution(plan: PlanNode, storeys: { level?: number; ir: Resolved
   const sites = collectSites(plan);
   const key = (level: number | undefined, span: Span | undefined, instance = "") =>
     `${level ?? ""}|${spanKey(span)}|${instance}`;
-  const edited = new Map(edits.map((e) => [key(e.changes[0]!.level, e.node.span), e]));
+  const edited = new Map(edits.flatMap((e) => e.changes.map((c) => [key(c.level, e.node.span), e] as const)));
   type Binding = { own?: FurnitureEdit; target?: FurnitureEdit };
   const bindings = new Map<string, Binding | null>();
   for (const { ir, level } of storeys) {
@@ -2323,7 +2404,7 @@ function repairStorey(
   }
   const frames = ownFramesOf(ir);
   let ownWalls: Map<string, RWall[]> | undefined;
-  /** Built when the first room-anchored piece of a component asks. */
+  /** Built when the first `flush` piece of a component asks: nothing else reads the walls. */
   const wallsSeenBy = (own: OwnFrame): RWall[] => {
     ownWalls ??= ownWallsOf(walls, frames);
     return ownWalls.get(own.path) ?? [];
@@ -2342,8 +2423,11 @@ function repairStorey(
   irFurniture.forEach((rf, ord) => {
     const k = instKey(rf.span, rf.category);
     const site = siteOfKey.get(k);
+    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
+    // Two components may each name a piece `b`: only the resolved id tells them apart.
+    const pieceId = own ? rf.id : site?.id;
     const instances = byStatement.get(k) ?? [];
-    const elsewhere = (drawnBy.get(k) ?? 0) - instances.length;
+    const drawn = drawnBy.get(k);
     const room = rf.room ? roomRects.get(rf.room) : undefined;
     const base: Occupant = {
       ord,
@@ -2359,7 +2443,7 @@ function repairStorey(
     // resolved id (a piece repair may not rewrite) and the statement id (one it can).
     if (record && rf.span) {
       book.set(spanKeyFor(rf.id), rf.span);
-      if (site) book.set(spanKeyFor(site.id), rf.span);
+      if (pieceId !== undefined) book.set(spanKeyFor(pieceId), rf.span);
     }
     const blocked = ((): Blocked => {
       if (rf.room !== undefined && polyRoomIds.has(rf.room))
@@ -2367,12 +2451,13 @@ function repairStorey(
       if (!site || ambiguousKeys.has(k))
         return "repair could not tie it back to a single statement in this file (an imported or duplicated statement) — adjust the source it comes from";
       const f = site.f;
-      if (instances.length + elsewhere > 1) {
+      if (drawn?.repeated) {
         const where = site.enc ? `${site.enc.what} at line ${site.enc.line}` : `line ${f.line}`;
         const ids = instances.map((i) => i.id).join(", ");
         // The other storeys' pieces are counted, not named: each is named in its own storey's note.
+        const elsewhere = drawn.pieces - instances.length;
         const more = elsewhere > 0 ? `, and ${elsewhere} on other storeys` : "";
-        return `its placement is scripted — ${where} expands to ${instances.length + elsewhere} pieces (${ids}${more}), so one statement cannot carry one piece's own position or rotation; edit the source`;
+        return `its placement is scripted — ${where} expands to ${drawn.pieces} pieces (${ids}${more}), so one statement cannot carry one piece's own position or rotation; edit the source`;
       }
       if (f.against)
         return `it is anchored with \`against wall ${f.against.wall}\`, so the wall decides where it sits — change the \`offset\`/\`side\`, or move what it conflicts with`;
@@ -2388,12 +2473,11 @@ function repairStorey(
         return "its coordinates are expressions, so rewriting them would discard that arithmetic — adjust the source";
       return null;
     })();
-    if (blocked !== null || !site) {
+    if (blocked !== null || !site || pieceId === undefined) {
       occupants.push({ ...base, blocked: blocked ?? "it is not a statement repair can rewrite" });
       return;
     }
     const f = site.f;
-    const own = rf._instance !== undefined ? frames.get(rf._instance) : undefined;
     /** A box of the plan in the frame the statement is written in. */
     const written = (b: BBox): BBox => {
       if (!own) return b;
@@ -2404,7 +2488,7 @@ function repairStorey(
     const p: Piece = {
       site,
       f,
-      id: site.id,
+      id: pieceId,
       ord,
       orig: { x: rf.at.x, y: rf.at.y },
       cur: { x: rf.at.x, y: rf.at.y },
@@ -2425,7 +2509,7 @@ function repairStorey(
               ownRect.w,
               ownRect.h,
               (f.place.mode === "anchor" ? litNum(f.place.inset) : 0) ?? 0,
-              own ? wallsSeenBy(own) : walls,
+              f.place.flush ? (own ? wallsSeenBy(own) : walls) : [],
             ),
           }
         : {}),
@@ -2441,7 +2525,7 @@ function repairStorey(
       note(p.id, pin, spanOf(p.id, f.span));
     }
     pieces.push(p);
-    occupants.push({ ...base, id: site.id, piece: p });
+    occupants.push({ ...base, id: p.id, piece: p });
   });
 
   // ---- circulation guard (ADR 0006/0008) ----
@@ -2777,7 +2861,10 @@ function repairStorey(
       });
       changedIds.add(p.id);
     }
-    edits.push({ node: p.f, before, after: placementOf(p.f), changes });
+    const after = placementOf(p.f);
+    // Every storey reads a shared statement as written; `agreeStoreys` applies what they agree on.
+    if ((drawnBy.get(instKey(p.f.span, p.f.category))?.levels.length ?? 0) > 1) Object.assign(p.f, before);
+    edits.push({ node: p.f, ref: irFurniture[p.ord]!.id, before, after, changes });
   }
 
   // ---- the postcondition: nothing flagged is left silent ----------------------
