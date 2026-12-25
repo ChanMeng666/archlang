@@ -51,7 +51,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
      stale one). The plugin's MCP server is the hosted one (no shim pin: Anthropic's directory
      refuses a local server from an unverified publisher).
    - Same range pin for `editors/vscode` (`editors/vscode/test/lockstep.test.ts`).
-   - Did `packages/web-component` change? (`git diff <lasttag>..main -- packages/web-component`):
+   - Did `packages/web-component` change (`git diff <lasttag>..main -- packages/web-component`)?
      `@chanmeng666/arch-plan` (`publish-arch-plan`) publishes only a new version: bump it.
    - `publish-archlang-markdown` publishes only a new version of `@chanmeng666/archlang-markdown`.
      Its first bump needs the trusted publisher registered **before the tag** ("A new npm package",
@@ -88,7 +88,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    and `typecheck:all` are the release PR's CI gates on GitHub (never the full suite locally). A green PR says nothing about
    Node 18, Node 20 or Windows unless its branch starts `train/` or `release/`: name the release branch
    `release/<version>`, so its PR runs every leg and the merge is proven (tag about a minute later).
-   Before merging it, read both, for the commit it branches from:
+   Before merging the release PR, read both, for the commit it branches from:
 
    ```bash
    gh run list --workflow ci.yml --branch main --event push --limit 3
@@ -110,9 +110,9 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    green required checks, and one whose own push run was not full (every job, Node 18, Node 20 and
    Windows shards included, concluded `success` with no "nothing to run" step) or proven by a train or
    release PR's full run (`scripts/release-ci-run.mjs`). A records-only push run is
-   neither, and the bump commit's never is one (it changes `package.json`).
+   neither; the bump commit's never is one (it changes `package.json`).
 
-   The version-bump PR lands directly, never through the train, merged by the session that holds the
+   The version-bump PR lands directly (up to date, green), never through the train, merged by the session that holds the
    owner's yes; tag the resulting `main` commit when its push run is full or proven, and green.
 
 6. **Built artifacts** (CI's `builds` job; run them if it has not run), in a fresh checkout of the
@@ -129,11 +129,11 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
    ```
 
    Then compare the commit's own tarballs (the old side) with its source. A finding would redden
-   every PR once this version is on npm: fix it, never waive it.
+   every PR after the publish: fix it, never waive it.
 
    ```bash
    d=$(mktemp -d); npm pack . ./packages/mcp --ignore-scripts --pack-destination "$d"
-   node scripts/compat-check.mjs --against "$d"/*archlang-[0-9]*.tgz --against-mcp "$d"/*archlang-mcp-*.tgz
+   node scripts/compat-check.mjs --against "$d"/*archlang-[0-9]*.tgz --against-mcp "$d"/*mcp-*.tgz
    ```
 
    When `packages/archlang-3d`'s version is new, also (the job runs the same; `--dir` is a new,
@@ -182,7 +182,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   on, what to do when it stops, and the three steps it leaves: the published `.vsix`'s contents, the live
   embed page and the OpenAI portal.
 - **Tag the moment the bump commit's CI is green, then prove the embed URL.** The guard reads `ci.yml`
-  only, not CodeQL or the deploy. An earlier tag fails "Guard the release" and publishes nothing:
+  only, not CodeQL or the deploy. A tag pushed before that fails "Guard the release" and publishes nothing:
   wait for the CI run, then
   `gh run rerun <id> --failed` for `release.yml`'s run and `publish-openvsx.yml`'s. `deploy.yml` pins `https://archlang.uk/arch-plan.js` and the `/embed`
   recipe to package.json's version on jsDelivr, so it holds the docs deploy while npm lacks that core
@@ -230,7 +230,7 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
 - **VS Code Marketplace and Open VSX: one workflow, tokenless.** `publish-openvsx.yml` publishes
   `ChanMeng.archlang` to both stores through trusted publishing (OIDC). Each store skips a version
   it already has, so the run is safe to repeat. The tag's push starts it beside `release.yml`:
-  1. It does not wait for `release.yml`: if the core's publish failed, get that rerun
+  1. Watch the run. It does not wait for `release.yml`: if the core's publish failed, get that rerun
      green at once: the stores already show an extension that carries this core. Retry on the tag, never `main` (it builds the ref it runs on):
      `gh workflow run publish-openvsx.yml --ref v<core version>`.
   2. Verify inside the published package

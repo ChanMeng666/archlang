@@ -35,9 +35,14 @@ const etarget = (spec: string): Reply => ({
     "npm error notarget a package version that doesn't exist.\n",
 });
 const VERSIONS: Reply = { status: 0, stdout: '["1.60.0", "1.61.0"]' };
+const dates = (...versions: string[]): Reply => ({
+  status: 0,
+  stdout: JSON.stringify(Object.fromEntries(["created", "modified", ...versions].map((v) => [v, "2026-11-14"]))),
+});
+const TIME = dates("1.60.0", "1.61.0");
 
-/** Run the audit against stubbed replies: `audits` in order, `view` for the version list. */
-function night(audits: Reply[], view: Reply = VERSIONS) {
+/** Run the audit against stubbed replies: `audits` in order, then the version list and the publish dates. */
+function night(audits: Reply[], versions: Reply = VERSIONS, time: Reply = TIME) {
   writeFileSync(file, TEXT);
   const roots: string[] = [];
   const log: string[] = [];
@@ -47,8 +52,8 @@ function night(audits: Reply[], view: Reply = VERSIONS) {
     run: (args) => {
       if (args[0] === "view") {
         views++;
-        expect(args).toEqual(["view", NAME, "versions", "--json"]);
-        return view;
+        expect(args).toEqual(["view", NAME, views === 1 ? "versions" : "time", "--json"]);
+        return views === 1 ? versions : time;
       }
       expect(args).toEqual(["audit", "signatures"]);
       roots.push(JSON.parse(readFileSync(file, "utf8")).version);
@@ -67,7 +72,7 @@ describe("the nightly signature audit", () => {
     const r = night([etarget(`${NAME}@1.62.0`), CLEAN]);
     expect(r.exit).toBe(0);
     expect(r.roots).toEqual(["1.62.0", "1.61.0"]);
-    expect(r.log).toContain(`EXPECTED: ${NAME}@1.62.0 is this repository's own version and is not on npm yet`);
+    expect(r.log).toContain(`EXPECTED: ${NAME}@1.62.0 is this repository's own version and was never on npm`);
     expect(r.log).toContain("audited 579 packages");
   });
 
@@ -79,7 +84,10 @@ describe("the nightly signature audit", () => {
     const invalid: Reply = { status: 1, stdout: "1 package has an invalid registry signature:\n\nleft-pad@1.3.0\n" };
     const r = night([etarget(`${NAME}@1.62.0`), invalid]);
     expect(r.exit).toBe(1);
-    expect(r.log).toContain("left-pad@1.3.0");
+    // The issue quotes the first 2,000 bytes: the finding comes before the expected error.
+    expect(r.log.indexOf("left-pad@1.3.0")).toBeGreaterThan(-1);
+    expect(r.log.indexOf("left-pad@1.3.0")).toBeLessThan(r.log.indexOf("EXPECTED"));
+    expect(r.log.indexOf("EXPECTED")).toBeLessThan(r.log.indexOf("npm error code ETARGET"));
     expect(night([etarget(`${NAME}@1.62.0`), etarget("left-pad@9.9.9")]).exit).toBe(1);
     // A second run that was killed has no exit code; that is no pass.
     expect(night([etarget(`${NAME}@1.62.0`), { status: null }]).exit).toBe(1);
@@ -113,6 +121,21 @@ describe("the nightly signature audit", () => {
     expect(night([own], { status: 1, stderr: "npm error code E500\n" }).exit).toBe(1);
     expect(night([own], { status: 0, stdout: "<html>" }).exit).toBe(1);
     expect(night([own], { status: 0, stdout: "[]" }).exit).toBe(1);
+  });
+
+  it("stays red when the version was published and then taken down, or the dates cannot be read", () => {
+    const own = etarget(`${NAME}@1.62.0`);
+    const r = night([own], VERSIONS, dates("1.60.0", "1.61.0", "1.62.0"));
+    expect(r).toMatchObject({ exit: 1, roots: ["1.62.0"], views: 2 });
+    expect(r.log).toContain("was published and then taken down");
+    expect(r.log).not.toContain("EXPECTED");
+    const unreadable = [
+      { status: 1 },
+      { status: 0, stdout: "" },
+      { status: 0, stdout: "{}" },
+      { status: 0, stdout: "null" },
+    ];
+    for (const time of unreadable) expect(night([own], VERSIONS, time)).toMatchObject({ exit: 1, roots: ["1.62.0"] });
   });
 
   it("puts package.json back when the second run throws", () => {
