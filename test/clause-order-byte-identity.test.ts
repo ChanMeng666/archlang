@@ -951,6 +951,55 @@ suite("clause order: a word that begins a statement stays one", () => {
     expect((parse(src).plan!.body.find((s) => s.kind === "door") as { wall?: string }).wall).toBeUndefined();
   });
 
+  it("a plugin whose keyword is `thickness` begins a statement, but never after `wall <name>` (RM9.189)", () => {
+    const def = (contextual: boolean) =>
+      registerElement({
+        kind: "gauge",
+        keyword: "thickness",
+        ...(contextual ? { contextual: (ctx: ParseCtx) => ctx.peek(1).type === "number" } : {}),
+        parse(ctx: ParseCtx) {
+          const kw = ctx.eatKeyword("thickness");
+          ctx.parseExpr();
+          return { kind: "gauge", id: "", line: kw.line } as never;
+        },
+        idPrefix: () => "gauge",
+        // Never reached: the test only parses.
+        resolve: () => ({}) as never,
+        bounds: () => [],
+        render: () => [],
+      });
+    for (const contextual of [false, true]) {
+      const registry = createRegistry([def(contextual)]);
+      const read = (body: string) => {
+        const { plan: ast, diagnostics } = parse(plan(body), registry);
+        const door = ast!.body.find((s) => s.kind === "door") as { wall?: string };
+        return { kinds: ast!.body.map((s) => s.kind), wall: door.wall, errors: diagnostics.map((d) => d.message) };
+      };
+      const door = "door at (2000,0) width 900";
+      // On its own line, or behind a clause that has a word between, it is the plugin's statement.
+      for (const [body, wall] of [
+        [`${door}\n  thickness 5`, undefined],
+        [`${door}\n    wall exterior\n  id = 1\n  thickness 5`, "exterior"],
+        [`${door}\n    wall exterior hinge left\n  thickness 5`, "exterior"],
+      ] as const) {
+        const got = read(body);
+        expect(got.kinds.slice(-1), body).toEqual(["gauge"]);
+        expect(got.wall, body).toBe(wall);
+      }
+      // `wall <name> thickness <expr>` is the wall statement's own shape, plugin or not.
+      const stmt = `${door}\n    wall exterior thickness 100 { (0,2000) (4000,2000) }`;
+      const got = read(stmt);
+      expect(got.errors).toEqual([]);
+      expect(got.kinds.slice(-2)).toEqual(["door", "wall"]);
+      expect(got.wall).toBeUndefined();
+      // Cut short, it is that wall's own error, never the plugin's element.
+      const cut = read(`${door}\n    wall exterior thickness 5`);
+      expect(cut.kinds).not.toContain("gauge");
+      expect(cut.wall).toBeUndefined();
+      expect(cut.errors).toHaveLength(1);
+    }
+  });
+
   it("every word an opening or a roof reads after its `wall <id>` keeps a wrapped clause the clause", () => {
     // Every clause word in `src/` (the sweep below runs the same, here past comment lines), the kind
     // words, and a roof's. `kind` labels the kind clause, whose words are the kinds themselves.
