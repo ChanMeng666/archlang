@@ -2,14 +2,14 @@
  * What `check:quick` (`scripts/check-quick.mjs`) selects, as pure functions of the changed paths and
  * the tracked files: the always-run guards, the directory-scanning guards, the source-tree scanners, the tests named after a
  * changed module, the text guards, the tests a rule wakes (`WAKE_RULES`) and the corpus pins, and `planTests`,
- * which orders them under their caps; and `driftWanted`, `missingBuild` and `unseenFiles` for the
+ * which orders them under their caps; and `driftWanted`, `missingBuild`, `unseenFiles` and `wrongTools` for the
  * checks before any test. No npm dependencies. Besides the files it is
- * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), and the generated-artifact JSON
+ * handed it reads `test/.durations.json`, the root `package.json` (`missingBuild`), the lockfile (`wrongTools`) and the generated-artifact JSON
  * through `.claude/hooks/local-gate.mjs` (`generatedArtifacts`: the table is TypeScript, which plain Node cannot
  * import). `test/gate-select.test.ts` pins it.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join, posix } from "node:path";
+import { dirname, join, posix } from "node:path";
 import { generatedArtifacts as hookArtifacts } from "../.claude/hooks/local-gate.mjs";
 import { CODE, isTest, QUOTED, resolveSpec, SPEC, TEST_DIRS } from "./nearest-tests.mjs";
 
@@ -875,3 +875,35 @@ export const unseenFiles = (untracked, artifacts = new Set()) =>
   untracked.filter(
     (f) => !f.startsWith(".claude/worktrees/") && !/(?:^|\/)node_modules$/.test(f) && driftWanted([f], artifacts),
   );
+
+/** The tools the gate runs through `npx`. */
+export const GATE_TOOLS = ["@biomejs/biome", "typescript", "tsx", "vitest"];
+
+/**
+ * The gate's tools whose installed version is not the one `package-lock.json` pins, as
+ * `{ name, locked, installed, at }` (`installed` null when absent): found as Node finds them, so a worktree
+ * that borrows another checkout's `node_modules` is judged by what it really runs (RM9.343). Empty when there
+ * is no lockfile to compare with; a tool the lockfile does not list is skipped.
+ */
+export function wrongTools(ROOT, names = GATE_TOOLS) {
+  let locked;
+  try {
+    locked = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8")).packages ?? {};
+  } catch {
+    return [];
+  }
+  const out = [];
+  for (const name of names) {
+    const want = locked[`node_modules/${name}`]?.version;
+    if (want === undefined) continue;
+    let at = null;
+    for (let dir = ROOT; ; dir = dirname(dir)) {
+      const p = join(dir, "node_modules", name, "package.json");
+      if (existsSync(p)) at = p;
+      if (at !== null || dirname(dir) === dir) break;
+    }
+    const installed = at === null ? null : JSON.parse(readFileSync(at, "utf8")).version;
+    if (installed !== want) out.push({ name, locked: want, installed, at: at === null ? null : dirname(at) });
+  }
+  return out;
+}

@@ -4,7 +4,8 @@
  * every platform, e2e, 3D); this script only catches the cheap mistakes before a CI round trip,
  * and it must stay cheap: it never grows into the full suite.
  *
- * It first refuses, in under a second and before anything runs, what used to cost a whole run: a new file `git add` has not seen while the drift step
+ * It first refuses, in under a second and before anything runs, what used to cost a whole run: a tool that is
+ * not the version `package-lock.json` pins (`wrongTools`), a new file `git add` has not seen while the drift step
  * is due (`unseenFiles`), and a `docs:build` already using `dist/` (`scripts/dist-lock.mjs`).
  *
  * What it runs, all on the files this branch changed (against the merge base with origin/main,
@@ -70,6 +71,7 @@ import {
   PIN_SECS as DEFAULT_PIN_SECS,
   planTests,
   unseenFiles,
+  wrongTools,
 } from "./gate-select.mjs";
 import { CODE, nearestTests as nearestTestsOf } from "./nearest-tests.mjs";
 import { checkQuickWorkspaces } from "./workspaces.mjs";
@@ -349,6 +351,15 @@ if (LIST) {
 
 // ---- 4. run ----------------------------------------------------------------------------------
 // What would fail minutes from now, or pass for the wrong reason, is refused before the first step.
+const wrong = wrongTools(ROOT);
+if (wrong.length > 0) {
+  console.error(
+    `\n✗ check:quick: ${wrong.map((t) => `${t.name} is ${t.installed ?? "not installed"}, package-lock.json pins ${t.locked}`).join("; ")}, ` +
+      `so this run and CI would judge by different tools${wrong[0].at ? ` (read from ${wrong[0].at})` : ""}. ` +
+      "Run `npm ci` in this checkout (under a minute), then the gate again.",
+  );
+  process.exit(2);
+}
 const unseen = driftDue ? unseenFiles(lines(git("ls-files", "--others", "--exclude-standard")), artifacts) : [];
 if (unseen.length > 0) {
   console.error(

@@ -58,6 +58,7 @@ import {
   unseenFiles,
   WAKE_RULES,
   wokenTests,
+  wrongTools,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/gate-select.mjs";
 import { EXTS as SURFACE_EXTS } from "../scripts/gen-surface.js";
@@ -313,7 +314,7 @@ describe("check-quick.mjs ends every run with `check:quick EXIT=<code>`", () => 
   }, 30_000);
 });
 
-describe("check-quick.mjs refuses in a second what used to fail after minutes (RM9.512)", () => {
+describe("check-quick.mjs refuses in a second what used to fail after minutes (RM9.512, RM9.343)", () => {
   /** A repository with the gate in it, one commit on `main` and a branch `mine`; `run` takes the first `--base`. */
   const repo = () => {
     const dir = mkdtempSync(join(tmpdir(), "check-quick-early-"));
@@ -358,6 +359,31 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
       ]),
     ).toEqual([]);
     expect(unseenFiles(["test/a.test.ts", "docs/a.md"])).toEqual(["test/a.test.ts", "docs/a.md"]);
+  }, 30_000);
+
+  it("a tool that is not the lockfile's version, found where Node finds it (a borrowed node_modules too)", () => {
+    const { dir, git, write, run } = repo();
+    try {
+      const lock = (v: string) => JSON.stringify({ packages: { "node_modules/vitest": { version: v } } });
+      write("package-lock.json", lock("3.2.7"));
+      write("node_modules/vitest/package.json", `{ "version": "2.1.9" }`);
+      write(".gitignore", "node_modules\n");
+      git("add", "-A");
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("vitest is 2.1.9, package-lock.json pins 3.2.7");
+      expect(r.stderr).toContain("npm ci");
+      write("tree/package-lock.json", lock("3.2.7"));
+      expect(wrongTools(join(dir, "tree"))).toMatchObject([
+        { installed: "2.1.9", at: join(dir, "node_modules/vitest") },
+      ]);
+      write("tree/package-lock.json", lock("2.1.9"));
+      expect(wrongTools(join(dir, "tree"))).toEqual([]);
+      expect(wrongTools(join(dir, "scripts")), "no lockfile: nothing to hold it to").toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    expect(wrongTools(ROOT), "this checkout runs the locked tools").toEqual([]);
   }, 30_000);
 
   it("a docs build that holds dist/: stops and names it", () => {
