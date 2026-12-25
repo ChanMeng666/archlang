@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **135 warnings**
+**192 errors** · **135 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -182,6 +182,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`E_TYPE`](#e_type) | error | Type mismatch. |
 | [`E_UNKNOWN_COMPONENT`](#e_unknown_component) | error | Unknown component. |
 | [`E_UNKNOWN_FN`](#e_unknown_fn) | error | Unknown function. |
+| [`E_UNKNOWN_PROFILE`](#e_unknown_profile) | error | The lint profile asked for does not exist. |
 | [`E_UNKNOWN_REF`](#e_unknown_ref) | error | Unknown reference. |
 | [`E_VERT_SIZE`](#e_vert_size) | error | Vertical circulation must have a positive size. |
 | [`E_VOID_POLY`](#e_void_poly) | error | A `void … polygon` ring must run only horizontally and vertically, without crossing itself. |
@@ -864,8 +865,17 @@ room id=b at (1,0) size 1x1   # fixed: each id once
 **Fix.** Give each instance its own name (`as west` / `as east`).
 
 ```arch static
+component wing() { room id=r at (0,0) size 3000x3000 }
 place wing() as west at (0,0)
 place wing() as west at (9000,0)   # error: instance "west" already used
+```
+
+**Fixed.**
+
+```arch static
+component wing() { room id=r at (0,0) size 3000x3000 }
+place wing() as west at (0,0)
+place wing() as east at (9000,0)   # fixed: each instance has its own name
 ```
 
 ## E_ELEMENT_LIMIT
@@ -3435,6 +3445,18 @@ let x = frobnicate(2)   # error
 ```arch static
 let frobnicate(n) = n * 2
 let x = frobnicate(2)   # fixed: defined with let
+```
+
+## E_UNKNOWN_PROFILE
+
+*error* — The lint profile asked for does not exist.
+
+**Cause.** `lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.
+
+**Fix.** Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.
+
+```arch static
+lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; did you mean "uk-residential-advisory"?
 ```
 
 ## E_UNKNOWN_REF

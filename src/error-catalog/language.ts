@@ -1,6 +1,7 @@
 /**
  * Error catalogue: the language family. The language itself: lexing, parsing, names, components,
- * the evaluator and plan-level metadata.
+ * the evaluator and plan-level metadata, and the options a caller passes beside the source (a
+ * plugin, a lint profile).
  *
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
@@ -75,7 +76,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Duplicate `place … as <name>` instance name.",
     "Two `place` statements claim the same instance name. The name is the id NAMESPACE for everything inside the instance, so reusing it would silently merge two instances' ids.",
     "Give each instance its own name (`as west` / `as east`).",
-    'place wing() as west at (0,0)\nplace wing() as west at (9000,0)   # error: instance "west" already used',
+    'component wing() { room id=r at (0,0) size 3000x3000 }\nplace wing() as west at (0,0)\nplace wing() as west at (9000,0)   # error: instance "west" already used',
+    "component wing() { room id=r at (0,0) size 3000x3000 }\nplace wing() as west at (0,0)\nplace wing() as east at (9000,0)   # fixed: each instance has its own name",
   ),
   E_DOTTED_DECL: e(
     "A dotted name cannot be declared.",
@@ -156,6 +158,12 @@ export const LANGUAGE_ENTRIES = defineEntries({
     "Define it with `let f(…) = …`, or fix the name.",
     "let x = frobnicate(2)   # error",
     "let frobnicate(n) = n * 2\nlet x = frobnicate(2)   # fixed: defined with let",
+  ),
+  E_UNKNOWN_PROFILE: e(
+    "The lint profile asked for does not exist.",
+    "`lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. In the library, no profile or the empty string is the default ruleset and is no error. A bad `ruleset` number is reported beside it (`E_RULESET_VALUE`). The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, the empty string among them, so only a library caller sees this code.",
+    "Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.",
+    'lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; did you mean "uk-residential-advisory"?',
   ),
   E_UNKNOWN_REF: e(
     "Unknown reference.",
