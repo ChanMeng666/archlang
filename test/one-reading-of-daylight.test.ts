@@ -51,7 +51,7 @@ const all = (v: boolean) => ({
 const SHELL = `wall id=shell exterior thickness 300 { (0,0) (5000,0) (5000,4000) (0,4000) close }
 room id=bed at (0,0) size 5000x4000 label "Bedroom" uses bedroom
 door on bed.left at 3000 from start width 900 swing into bed`;
-const ROOF = "roof id=rf overhang 500 ridge x pitch 35 eaves 2700 ceiling 2500";
+const ROOF = "roof overhang 500 ridge x pitch 35 eaves 2700 ceiling 2500";
 const roofWindow = (x: number, tail = ""): string => `roof_window at (${x},1000) width 1140 length 1180${tail}`;
 const glazed = (edge: string, tail = ""): string => `door glazed_sliding on bed.${edge} at center width 2000${tail}`;
 
@@ -65,7 +65,7 @@ describe("every reader gives one answer", () => {
     ["a roof window that comes out", `${ROOF}\n${roofWindow(2000, " status demolish")}`, false],
     [
       "a roof window in a roof that comes out",
-      `${ROOF.replace("roof ", "roof ")} status demolish\n${roofWindow(2000, " status demolish")}`,
+      `${ROOF} status demolish\n${roofWindow(2000, " status demolish")}`,
       false,
     ],
   ])("%s", (_name, body, lit) => {
@@ -87,7 +87,7 @@ door glazed_sliding between bed and o at center width 1800`);
   it("describe() lists the glass the others count", () => {
     const d = describePlan(plan(`${SHELL}\n${glazed("top")}\n${ROOF}\n${roofWindow(2000)}`));
     expect(d.windows).toEqual([]);
-    expect(d.doors.filter((x) => x.kind === "glazed_sliding").map((x) => x.between)).toEqual([["bed", "exterior"]]);
+    expect(d.doors.filter((x) => x.kind === "glazed_sliding").map((x) => x.between)).toEqual([["exterior", "bed"]]);
     expect(d.roof_windows).toHaveLength(1);
   });
 
@@ -150,7 +150,7 @@ ${loft}
     const src = house("room id=r at (0,0) size 9000x7000 uses bedroom");
     expect(windowDetail(src, { min: 1 })[0]).toBe(true);
     expect(windowDetail(src, { min: 1 }, "living-room")[0]).toBe(false);
-    const r7 = criterion(src, "R7").evidence.map((e) => e.note);
+    const r7 = criterion(src, "R7").evidence.map((e) => e.fact);
     expect(r7[0]).toContain("glazing 0 m²");
     expect(r7[1]).toContain("glazing 1.35 m²");
   });
@@ -158,7 +158,7 @@ ${loft}
 
 describe("the taste criteria", () => {
   it("R7 adds a glazed door's opening and a roof window's pane, each at its own size", () => {
-    const note = (body: string): string => criterion(plan(`${SHELL}\n${body}`), "R7").evidence[0]!.note;
+    const note = (body: string): string => criterion(plan(`${SHELL}\n${body}`), "R7").evidence[0]!.fact;
     expect(note(glazed("top"))).toContain("glazing 4.2 m²"); // 2000 × 2100
     expect(note(glazed("top"))).toContain("heights default");
     expect(note(glazed("top", " head 2400"))).toContain("glazing 4.8 m²");
@@ -167,8 +167,8 @@ describe("the taste criteria", () => {
   });
   it("R12 takes a glazed door's side as an aspect, and says so when the only windows are in the roof", () => {
     const r12 = (body: string) => criterion(plan(`${SHELL}\n${body}`), "R12");
-    expect(r12("window on bed.right width 1200").measured).toBe(1);
-    expect(r12(`window on bed.right width 1200\n${glazed("top")}`).measured).toBe(2);
+    expect(r12("window on bed.right width 1200").measured?.num).toBe(1);
+    expect(r12(`window on bed.right width 1200\n${glazed("top")}`).measured?.num).toBe(2);
     const roof = r12(`${ROOF}\n${roofWindow(2000)}`);
     expect(roof.score).toBe(0);
     expect(roof.message).toBe("The habitable rooms have windows in the roof only: the dwelling has no aspect.");
