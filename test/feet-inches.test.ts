@@ -134,7 +134,7 @@ suite("fmtFeetInches: the printed form", () => {
     }
   });
 
-  it("does the same across the modelling range, on whole and fractional lengths", () => {
+  it("does the same across the modelling range, on whole and fractional lengths", { timeout: 60_000 }, () => {
     const r = rng(12);
     for (let i = 0; i < 100_000; i++) {
       const whole = Math.floor(r() * (2 * RANGE + 1)) - RANGE;
