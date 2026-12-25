@@ -157,7 +157,7 @@ suite("doors — the four kind-independent invariants", () => {
     expect(JSON.stringify(describePlan(pocket).access)).toBe(JSON.stringify(describePlan(hinged).access));
   });
 
-  it("the opening cover polygon is still emitted — the ASCII/DXF backends locate the doorway by it", () => {
+  it("the opening cover polygon is still emitted — the ASCII backend locates the doorway by it", () => {
     // Every kind emits the cover FIRST, and it is the door's ONE unstroked polygon: a
     // leaf slab, a panel and a projection are all polygons too, but drawn ink, stroked.
     // (Pinned per door, by its annotate id, so the plan's front door cannot stand in.)

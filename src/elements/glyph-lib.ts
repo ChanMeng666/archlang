@@ -28,10 +28,9 @@
  *
  * A dashed factory sets `lineType: "dashed"` **and** a `paint.dash` equal to the pattern
  * that named type resolves to — {@link dashedPattern}, which `door-panels.ts` draws its hidden
- * and overhead lines with too. Naming a type and handing a *different* raw pattern would make
- * the SVG (which follows the name) and the PDF (which follows the number) draw two different
- * dashes from one node — the precise cross-backend divergence this project keeps finding. One
- * pattern, both fields.
+ * and overhead lines with too. The SVG, the PDF and the DXF follow the name; naming a type and
+ * handing a *different* raw pattern would make a reader of `paint` alone draw another dash from the
+ * same node. One pattern, both fields.
  *
  * ## Tone follows weight (the symbol ink)
  *
@@ -934,10 +933,8 @@ export function chairSeat(s: ChairSpot): SeatMark {
  *
  * {@link GlyphCtx} has a dashed `seg` but no dashed `poly`, and an overhead piece — a wall
  * cabinet above the cut plane — is dashed all the way round by convention. Sets `lineType` AND
- * `paint.dash` to the same pattern for the reason this module's header gives: the SVG backend
- * follows the name and the PDF backend follows the number, so a node that disagrees with itself
- * draws two different dashes from one primitive. Its stroke colour follows its weight like
- * every factory's ({@link GlyphCtx.tone}).
+ * `paint.dash` to the same pattern for the reason this module's header gives. Its stroke colour
+ * follows its weight like every factory's ({@link GlyphCtx.tone}).
  */
 export function dashedPoly(g: GlyphCtx, pts: Point[], fill: string, weight: GlyphWeight = "thin"): void {
   g.nodes.push({
