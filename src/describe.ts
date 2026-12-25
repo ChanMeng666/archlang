@@ -74,7 +74,7 @@ import {
   buildDoorAccessGraph,
   buildingGround,
   storeyWalkEdges,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   type AnalyzeOptions,
   type RoomBox,
@@ -868,7 +868,7 @@ function summarizeStorey(
     undefined,
     openingEls,
     openRunsOf(ir, tol),
-    outdoorsOf(ir),
+    storeyGroundOf(ir),
   );
   const arrivalGraph = arrivalAccess(doorGraph, inputs);
   const seeds = shaftArrivalSeeds(arrivalRooms, arrivals, roomEls);

@@ -30,7 +30,7 @@ import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
   isBedroom,
@@ -435,7 +435,7 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
   // Wall count per category — a bare `on <category>` stable ref is valid iff unique.
   const categoryCount = new Map<string, number>();
   for (const w of walls) categoryCount.set(w.category, (categoryCount.get(w.category) ?? 0) + 1);
-  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), outdoorsOf(ir));
+  const access = buildDoorAccessGraph(rooms, doors, tol, undefined, openings, openRunsOf(ir, tol), storeyGroundOf(ir));
   // Walked from the rooms shafts land in, a storey's doors to the outside are ways through, never
   // starts, one node per balcony (`storeyWalkDigraph`, as `lint`'s reachability walks it).
   const fromArrivals = view.from === "arrivals";
@@ -526,10 +526,12 @@ function suggestStorey(ir: ResolvedPlan, view: StoreyView): Suggestion[] {
     if (raw.length > 0) {
       const sorted = sortRaw(raw);
       suggestions.push({
-        // Doors that open onto water exist and lead nowhere (backlog 4.5): say so rather than deny them.
-        problem: access.edges.some((e) => e.onto !== undefined)
-          ? "The building has no entrance — its only doors to the outside open onto water."
-          : "The building has no entrance — no exterior door or opening lets anyone in.",
+        // Doors that open onto water or closed ground exist and lead nowhere (backlog 4.5, RM1.3e): say so rather than deny them.
+        problem: access.edges.some((e) => e.closedGround !== undefined)
+          ? "The building has no entrance — its doors to the outside open onto ground shut off from the street."
+          : access.edges.some((e) => e.onto !== undefined)
+            ? "The building has no entrance — its only doors to the outside open onto water."
+            : "The building has no entrance — no exterior door or opening lets anyone in.",
         code: "W_NO_ENTRANCE",
         roomId: sorted[0]!.roomId,
         candidates: toCandidates(sorted),

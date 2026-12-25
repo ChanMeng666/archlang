@@ -29,6 +29,7 @@ import {
 } from "../../analyze.js";
 import { opensOntoNoFloor } from "../../analyze/connectors.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
+import { MIN_GAP_MM } from "../../analyze/ground-walk.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -81,6 +82,15 @@ export const reachability: LintRule = {
             `(onto a balcony, a deck or the ground), make that wall \`exterior\`; otherwise draw the room it opens into.`
           );
         });
+    // A door of the room onto ground shut off from the street (RM1.3e): the way in it would be.
+    const closedHints = (id: string): string[] =>
+      access()
+        .edges.filter((e) => e.closedGround !== undefined && e.between.includes(id))
+        .map(
+          (e) =>
+            `Its ${e.kind === "opening" ? "opening" : "door"} ${edgeNames(e, (n) => `"${n}"`)} opens onto "${e.closedGround}", which walls, fences or water shut off from the street or path the plan draws: ` +
+            `leave a gap of at least ${MIN_GAP_MM} mm in the fence, or stand a \`garden_gate\` in it.`,
+        );
     const isBedroomId = (id: string): boolean => {
       const r = rooms.find((x) => x.id === id);
       return r ? isBedroom(r) : false;
@@ -135,6 +145,7 @@ export const reachability: LintRule = {
             hints: [
               ...missedDoorHints(ctx, r.id),
               ...deadEndHints(r.id),
+              ...closedHints(r.id),
               "Add a door or cased `opening` linking it (directly or through a hall) to a space that reaches the entrance.",
             ],
           });

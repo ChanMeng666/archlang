@@ -41,7 +41,7 @@ import {
 import { atMicron, hostWallHeight } from "../datum.js";
 import { SHEET_DECIMAL_KEY } from "../sheet-text.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
-import { openRunsOf, outdoorsOf } from "../analyze.js";
+import { openRunsOf, storeyGroundOf } from "../analyze.js";
 import { facetsOf, type KindsWith, kindsWith } from "../elements/facets.js";
 import type { Arc } from "../geometry/arc.js";
 import { edgeStart } from "../geometry/band.js";
@@ -393,7 +393,7 @@ export function resolvedToJson(ir: ResolvedPlan, tol: number = DEFAULT_TOL, carr
     undefined,
     openingEls,
     openRunsOf(ir, tol),
-    outdoorsOf(ir),
+    storeyGroundOf(ir),
   );
 
   const out: PlanJson = {

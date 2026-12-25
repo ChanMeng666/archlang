@@ -78,7 +78,7 @@ import {
   backedEdgeList,
   backEdgeForRotate,
   buildDoorAccessGraph,
-  outdoorsOf,
+  storeyGroundOf,
   type AnalyzeOptions,
   DEFAULT_TOL,
   FIXTURE_WALL_TOL_MM,
@@ -2357,7 +2357,7 @@ function repairStorey(
       undefined,
       openingEls,
       openRunsOf(ir, DEFAULT_TOL),
-      outdoorsOf(ir),
+      storeyGroundOf(ir),
     ),
     entranceInputs(ir, new Map(roomEls.map((r) => [r.id, roomBox(r)]))),
   );

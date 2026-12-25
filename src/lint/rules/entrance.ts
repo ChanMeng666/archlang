@@ -25,6 +25,7 @@
 
 import { type AccessEdge, EXTERIOR_NODE } from "../../analyze.js";
 import { edgeNames } from "../../analyze/door-pairs.js";
+import { MIN_GAP_MM } from "../../analyze/ground-walk.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import {
@@ -163,6 +164,25 @@ function waterGap(water: readonly AccessEdge[], level: number | undefined): Gap 
   };
 }
 
+/**
+ * A plan (or storey `level`) whose doors to the outside open onto ground barriers close off from the
+ * street or path it draws (`AccessEdge.closedGround`, RM1.3e), and onto water if onto anything else.
+ */
+function closedGap(closed: readonly AccessEdge[], others: number, level: number | undefined): Gap {
+  const where = level === undefined ? "The plan" : `Level ${level}`;
+  const doors =
+    closed.length + others === 1
+      ? "only door to the outside opens"
+      : `${closed.length + others} doors to the outside ${others > 0 ? "" : "all "}open`;
+  const list = closed.map(
+    (e) => `${edgeNames(e, (id) => `\`${id}\``)} ${e.leaves ? "open" : "opens"} onto \`${e.closedGround}\``,
+  );
+  return {
+    message: `${where}'s ${doors} onto ground ${others > 0 ? "that is water or " : ""}shut off from the street or path the plan draws, so there is no way into the building${level === undefined ? "" : " on this storey"}.`,
+    hint: `${list.join("; ")}, which walls, fences or water shut in on every side: leave a gap of at least ${MIN_GAP_MM} mm in the fence, or stand a \`garden_gate\` in it, or draw the path up to the door. Or: ${ADD_DOOR}`,
+  };
+}
+
 export const noEntrance: LintRule = {
   name: "no-entrance",
   family: "reachability",
@@ -174,15 +194,18 @@ export const noEntrance: LintRule = {
     const reachedByShaft = building.arrivalRooms.length > 0;
     if (rooms.length > 0 && !access().hasEntrance && !reachedByShaft) {
       const named = (building.storeyCount ?? 1) > 1 && ir.level !== undefined;
-      // A door to the outside that opens onto water exists, and leads nowhere (backlog 4.5): say so
+      // A door that opens onto water, or onto ground shut off from the street, exists (backlog 4.5, RM1.3e): say so
       // rather than deny the door. A storey with no such door reads exactly as before.
       const water = access().edges.filter((e) => e.onto !== undefined);
+      const closed = access().edges.filter((e) => e.closedGround !== undefined);
       const gap =
-        water.length > 0
-          ? waterGap(water, named ? ir.level : undefined)
-          : named
-            ? storeyGap(ctx, ir.level!)
-            : NO_WAY_IN;
+        closed.length > 0
+          ? closedGap(closed, water.length, named ? ir.level : undefined)
+          : water.length > 0
+            ? waterGap(water, named ? ir.level : undefined)
+            : named
+              ? storeyGap(ctx, ir.level!)
+              : NO_WAY_IN;
       return [{ severity: "warning", code: "W_NO_ENTRANCE", message: gap.message, hints: [gap.hint] }];
     }
     return [];

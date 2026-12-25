@@ -35,6 +35,7 @@ import {
   connectorFacePath,
   connectorFaces,
   EXTERIOR_NODE,
+  isOutsideNode,
   isBedroom,
   pointInRoomBox,
   reachFrom,
@@ -191,7 +192,8 @@ function connectorBetween(edges: readonly AccessEdge[], a: string, b: string): s
  * Door hops from the given sources (`[room, hops]`), never entering a node `avoid` names and
  * never walking THROUGH {@link EXTERIOR_NODE}: the ways in are the sources themselves (a room
  * with a door to the ground is 1, so is a room a shaft lands in), and the one exterior node
- * every door to the outside shares, balcony doors included, must not join two rooms. A balcony's
+ * every door to the outside shares, balcony doors included, must not join two rooms, nor must
+ * ground closed off from the street ({@link isOutsideNode}). A balcony's
  * own node (`storeyWalkDigraph`, a storey a shaft arrives on) is not that node: it is walked across.
  */
 function hops(
@@ -202,7 +204,7 @@ function hops(
   const dist = new Map<string, number>();
   const queue: string[] = [];
   for (const [id, d] of [...sources].sort((x, y) => x[1] - y[1])) {
-    if (id === EXTERIOR_NODE || avoid?.(id) || dist.has(id)) continue;
+    if (isOutsideNode(id) || avoid?.(id) || dist.has(id)) continue;
     dist.set(id, d);
     queue.push(id);
   }
@@ -210,7 +212,7 @@ function hops(
     const n = queue[i]!;
     const d = dist.get(n)!;
     for (const { to } of g.out(n)) {
-      if (to === EXTERIOR_NODE || dist.has(to) || avoid?.(to)) continue;
+      if (isOutsideNode(to) || dist.has(to) || avoid?.(to)) continue;
       dist.set(to, d + 1);
       queue.push(to);
     }
@@ -421,8 +423,7 @@ function privateDominators(ctx: LintContext, f: Facts): Map<string, string[]> {
   const ps = ctx.rooms
     .filter((r) => f.priv.has(r.id) && f.depth.has(r.id))
     .filter((r) => {
-      const inside = new Set(f.g.out(r.id).map((x) => x.to));
-      inside.delete(EXTERIOR_NODE);
+      const inside = new Set(f.g.out(r.id).flatMap((x) => (isOutsideNode(x.to) ? [] : [x.to])));
       const ground = f.ground.some((w) => w.room === r.id) ? 1 : 0;
       return inside.size + ground + (f.arrivals.includes(r.id) ? 1 : 0) >= 2;
     })

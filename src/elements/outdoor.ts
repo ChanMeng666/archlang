@@ -24,7 +24,9 @@
  *    the ground can be walked on (`groundWalkable`, every kind but `water`), and a door whose
  *    outside lies on water with no walkable surface drawn over it (a `deck` bridge, paving
  *    stepping stones) is no way in or out, so its access edge joins nothing
- *    (`unwalkableGroundAt`, `src/analyze.ts`). The garden itself is not walked: the nav grid
+ *    (`unwalkableGroundAt`, `src/analyze.ts`); and ground that walls, fences or water shut off from
+ *    the street or path the storey draws ({@link groundRoute}) is no way in through a door onto it
+ *    (`src/analyze/ground-walk.ts`, card RM1.3e). The garden itself is not walked: the nav grid
  *    models the inside of the building only.
  *  - **It IS part of the drawing.** It joins {@link ElementDef.bounds}, so a plan's page
  *    grows to contain the ground. On a `paper` plan the auto-fit scale is still chosen on
@@ -153,6 +155,11 @@ interface GroundSpec {
   layer: string;
   walkable: boolean;
   /**
+   * It is what a street, a drive or a path is drawn with, so ground no route reaches may be closed
+   * off from the street ({@link groundRoute}, card RM1.3e). A `patio` or a `deck` is a place to sit.
+   */
+  route: boolean;
+  /**
    * The legend swatch shows the tint under its pattern: the swatch's frame takes it as its fill
    * ({@link groundTintUnder}, card RM8.7b). Only the two kinds card RM8.7 added: an older kind's
    * swatch has no tint under its pattern. The PDF draws every kind's pattern, on the plan over its
@@ -162,23 +169,23 @@ interface GroundSpec {
 }
 
 const GROUND: Readonly<Record<OutdoorKind, GroundSpec>> = {
-  lawn: { material: "grass", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
-  planting: { material: "planting", tint: "lawn", layer: PLANTING_LAYER, walkable: true },
-  paving: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true },
-  deck: { material: "deck", tint: "paving", layer: SITE_LAYER, walkable: true },
-  gravel: { material: "gravel", tint: "paving", layer: SITE_LAYER, walkable: true },
-  water: { material: "water", tint: "water", layer: SITE_LAYER, walkable: false },
-  driveway: { material: "tarmac", tint: "paving", layer: SITE_LAYER, walkable: true },
+  lawn: { material: "grass", tint: "lawn", layer: PLANTING_LAYER, walkable: true, route: false },
+  planting: { material: "planting", tint: "lawn", layer: PLANTING_LAYER, walkable: true, route: false },
+  paving: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
+  deck: { material: "deck", tint: "paving", layer: SITE_LAYER, walkable: true, route: false },
+  gravel: { material: "gravel", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
+  water: { material: "water", tint: "water", layer: SITE_LAYER, walkable: false, route: false },
+  driveway: { material: "tarmac", tint: "paving", layer: SITE_LAYER, walkable: true, route: true },
   // A patio IS paved — same surface, a different word for where it sits — so it shares
   // the pattern rather than getting a near-duplicate of it. One legend row covers both,
   // which is correct: the legend names materials, not places.
-  patio: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true },
-  balcony: { material: null, tint: "paving", layer: BALCONY_LAYER, walkable: true },
+  patio: { material: "paving", tint: "paving", layer: SITE_LAYER, walkable: true, route: false },
+  balcony: { material: null, tint: "paving", layer: BALCONY_LAYER, walkable: true, route: false },
   // Card RM8.7. Sand is a hard-landscape surface (a beach, a play area), so it sits on the site
   // layer; bare soil is a bed not yet planted, so it sits with the planting. Both take the warm
   // grey `paving` tint: bare earth is not the green of `lawn`. Both are walked on.
-  sand: { material: "sand", tint: "paving", layer: SITE_LAYER, walkable: true, keepsTint: true },
-  soil: { material: "soil", tint: "paving", layer: PLANTING_LAYER, walkable: true, keepsTint: true },
+  sand: { material: "sand", tint: "paving", layer: SITE_LAYER, walkable: true, route: false, keepsTint: true },
+  soil: { material: "soil", tint: "paving", layer: PLANTING_LAYER, walkable: true, route: false, keepsTint: true },
 };
 
 /** The hatch material a kind fills with, or null when it takes none. */
@@ -225,6 +232,12 @@ export function isGroundSurfacePattern(node: SceneNode): boolean {
 /** Can a person walk on this kind of ground? Only `water` says no (backlog 4.5). */
 export function groundWalkable(kind: OutdoorKind): boolean {
   return GROUND[kind].walkable;
+}
+
+/** Is this kind what a street, a drive or a path is drawn with: `paving`, `driveway` or `gravel`
+ *  (card RM1.3e, ruling RM-D438)? No kind is named a street, so the material says it. */
+export function groundRoute(kind: OutdoorKind): boolean {
+  return GROUND[kind].route;
 }
 
 /**
