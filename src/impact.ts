@@ -1392,9 +1392,18 @@ function alignOpenings(
       groups.set(series, g);
       g[side].push(e);
     }
-  // A written id that names another kind of element now is still that id: it pairs by it, as a lock does.
+  // A written id that names another kind of element now, or an `open between`, is still that id: it pairs by it,
+  // as a lock does.
+  const kindAfter = new Map(after.map((e) => [e.id, e.kind]));
   const otherKind = (e: PlainOpening): boolean =>
-    idWritten(e, A.index) && B.kind.has(e.id) && B.kind.get(e.id) !== e.kind;
+    idWritten(e, A.index) && B.kind.has(e.id) && kindAfter.get(e.id) !== e.kind;
+  // A finding on such an id is compared by it on both sides, and so is one on an id that named such an element
+  // before. Read here, while the before side has its own ids.
+  const ids = new Set(before.map((e) => e.id));
+  const byName = new Set([
+    ...before.filter(otherKind).map((e) => e.id),
+    ...after.filter((e) => A.kind.has(e.id) && !ids.has(e.id)).map((e) => e.id),
+  ]);
   const partner = new Map<PlainOpening, PlainOpening>();
   const guessed = new Map<string, string>();
   const moves = new Map<string, string | null>();
@@ -1435,7 +1444,12 @@ function alignOpenings(
       const numbered = left.filter((e) => !idWritten(e, A.index));
       for (let i = 0; i < Math.min(numbered.length, next.length); i++) guess(numbered[i]!, next[i]!);
     }
-    for (const e of left) if (!partner.has(e)) guessed.set(rowKey(e.id, true), series);
+    // Where nothing is re-keyed, a number that is a written id of another kind now has one row for both.
+    for (const e of left)
+      if (!partner.has(e)) {
+        const shared = !follow && B.kind.has(e.id) && !idWritten(e, A.index);
+        guessed.set(rowKey(e.id, !shared), series);
+      }
     if (open)
       for (const e of free.values()) if (!was(e) || !idWritten(e, B.index)) guessed.set(rowKey(e.id, false), series);
     if (follow)
@@ -1458,13 +1472,8 @@ function alignOpenings(
       A.fp.set(y.id, keyOf({ ...rest, id: y.id }));
     }
   }
-  // A finding on an id that names another kind now is compared by that id, on both sides.
-  const key = () =>
-    siteKeys(
-      partner,
-      before.filter((e) => !otherKind(e)),
-      after.filter((e) => (A.kind.get(e.id) ?? e.kind) === e.kind),
-    );
+  const placed = (es: PlainOpening[]) => es.filter((e) => !byName.has(e.id));
+  const key = () => siteKeys(partner, placed(before), placed(after));
   return { moves, guessed, key };
 }
 

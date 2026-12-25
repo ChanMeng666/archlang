@@ -336,6 +336,54 @@ suite("doors, windows and cased openings with no `id=` (RM9.509)", () => {
       expect(r.lock!.violations.map((v) => [v.id, v.change])).toEqual([["x", "changed"]]);
     }
   });
+  it("a written id that becomes an `open between`, or stops being one, is still that id", () => {
+    const two = (inner: string, ...lines: string[]) =>
+      plan(
+        "room id=a at (0,0) size 4000x3000",
+        "room id=b at (4000,0) size 3000x3000",
+        `walls from rooms exterior 200 partition 100${inner && ` { ${inner} }`}`,
+        ...lines,
+      );
+    // With `x` gone from the numbered ones, the second is `opening_1` where it was `opening_2`.
+    const apart = (width: number) =>
+      two("", `opening id=x between a and b at center width ${width}`, "opening on a.top at 2000 from start width 900");
+    const between = (width: number) =>
+      two(`open id=x between a and b width ${width}`, "opening on a.top at 2000 from start width 900");
+    for (const [p, q] of [
+      [apart(900), between(900)],
+      [between(900), apart(900)],
+      [apart(900), between(1000)],
+    ] as const) {
+      const r = impact(p, q, { lock: ["x"] });
+      expect(r.changed.filter((c) => c.change === "added" || c.change === "removed")).toEqual([]);
+      expect(r.lock!.violations.map((v) => v.change)).not.toContain("vanished");
+    }
+    expect(impact(apart(900), between(1000), { lock: ["x"] }).lock!.violations).toMatchObject([
+      { id: "x", change: "resized" },
+    ]);
+    // Its finding stays its own, whichever way it is written, while the numbered one beside it gets another number.
+    const ahead = "opening on a.top at 1000 from start width 300";
+    const rest = [
+      "wall id=t partition thickness 100 { (500,1500) (4000,1500) }",
+      "opening on a.top at 2500 from start width 900",
+    ];
+    const open = two("open id=x between a and b width 900", ahead, ...rest);
+    const typed = two("", ...rest, "opening id=x at (4000,1500) width 900 wall partition");
+    for (const [p, q] of [
+      [open, typed],
+      [typed, open],
+    ] as const) {
+      const r = impact(p, q);
+      expect(r.id_deltas).toContainEqual(expect.objectContaining({ kind: "opening", status: "matched" }));
+      expect(r.diagnostics.unchanged_count).toBe(1);
+      const both = [...r.diagnostics.broke, ...r.diagnostics.healed].map((d) => d.code);
+      expect(both).not.toContain("W_OPENING_AT_JUNCTION");
+    }
+  });
+  it("a deleted door whose number is written on a window now has one row, marked", () => {
+    const r = impact(src(cut(4000)), src(cut(8000, { kind: "window", id: "door_1" })));
+    expect(r.changed.map((c) => [c.id, c.kind, c.change, c.by_number])).toEqual([["door_1", "window", "moved", true]]);
+  });
   it("doors a `for` makes from a list with one more value pair in the order written, and say so", () => {
     const loop = (xs: string) => src(`for x in [${xs}] { door on n at x width 900 }`);
     expect(rows(loop("4000, 8000"), loop("2000, 4000, 8000")).map((r) => [r[0], r[1], r[3]])).toEqual([
