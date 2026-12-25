@@ -534,6 +534,7 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.586 | 英制书写的换算步骤 | `todo` | 依赖 RM9.8b | RM-D196 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-586) |
 | RM9.587 | 流程：MCP 垫片冒烟、列车预演、锁定值与 `ci.yml` 的对照表 | `todo` | 依赖 RM9.573、RM9.579 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-587) |
 | RM9.588 | 净高线在房名处断开时，标签不站在断口上 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-588) |
+| RM9.589 | 导出 DXF 时墙体只连接一次 | `todo` | 依赖 RM9.39 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-589) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `done` | 依赖无 | RM-D245 RM-D300 RM-D437 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
