@@ -278,6 +278,9 @@ counterexample.
 
 The review cap of two rounds is reached. These items are known and not yet designed:
 
+Items 1, 2 and 5 are answered in [`feet-and-inches-seams.md`](feet-and-inches-seams.md), which also
+settles item 4 for values on the lattice.
+
 1. **The static gate's reach.** Inline numeric literals on geometry paths number in the hundreds.
    Before any syntax lands, someone has to decide which of them are lengths and which are counts
    or ratios.

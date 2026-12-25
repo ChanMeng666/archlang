@@ -1,3 +1,9 @@
+/**
+ * The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never
+ * against a second float computation. They are the feet-and-inches design's exactness check: what
+ * the 1/1024 lattice keeps exact, and the measured edge of what it does not.
+ */
+
 import { describe as suite, expect, it } from "vitest";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import {
@@ -11,12 +17,6 @@ import {
   SIXTEENTH_INCH,
   SIXTEENTH_LATTICE,
 } from "../src/plan-units.js";
-
-/**
- * The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never
- * against a second float computation. They are the feet-and-inches design's exactness check: what
- * the 1/1024 lattice keeps exact, and the measured edge of what it does not.
- */
 
 /** A deterministic generator (mulberry32), so a failure reproduces. */
 function rng(seed: number): () => number {
@@ -55,7 +55,20 @@ const orientExact = (p: readonly number[]): bigint => {
 
 suite("plan units: a millimetre plan converts nothing", () => {
   it("planLen, mmOf and mm2Of return the very double they were given", () => {
-    for (const v of [0, -0, 1, 0.35, 199.99999999999997, 0.1 + 0.2, -3657.6000000000004, MODEL_RANGE_MM, 1e300, Infinity, -Infinity, NaN]) {
+    for (const v of [
+      0,
+      -0,
+      1,
+      0.35,
+      199.99999999999997,
+      0.1 + 0.2,
+      -3657.6000000000004,
+      MODEL_RANGE_MM,
+      1e300,
+      Infinity,
+      -Infinity,
+      NaN,
+    ]) {
       expect(Object.is(planLen(v, MILLIMETRE), v)).toBe(true);
       expect(Object.is(mmOf(v, MILLIMETRE), v)).toBe(true);
       expect(Object.is(mm2Of(v, MILLIMETRE), v)).toBe(true);
@@ -86,7 +99,7 @@ suite("plan units: a millimetre constant in sixteenths of an inch", () => {
 
   it("moves a constant by at most half a lattice step, under 0.0008 mm", () => {
     const r = rng(2);
-    const half = (U.den / U.num / SIXTEENTH_LATTICE) / 2;
+    const half = U.den / U.num / SIXTEENTH_LATTICE / 2;
     expect(half).toBeLessThan(0.0008);
     let worst = 0;
     for (let i = 0; i < 50_000; i++) {
@@ -126,7 +139,14 @@ suite("plan units: a millimetre constant in sixteenths of an inch", () => {
 suite("plan units: out to millimetres and back", () => {
   it("planLen(mmOf(v)) is v for sampled lattice values across the range, and for its last one", () => {
     const r = rng(4);
-    for (const steps of [RANGE_STEPS, RANGE_STEPS - 1, 1, 1023, 1025, ...Array.from({ length: 100_000 }, () => int(r, RANGE_STEPS))]) {
+    for (const steps of [
+      RANGE_STEPS,
+      RANGE_STEPS - 1,
+      1,
+      1023,
+      1025,
+      ...Array.from({ length: 100_000 }, () => int(r, RANGE_STEPS)),
+    ]) {
       const v = steps / SIXTEENTH_LATTICE;
       expect(planLen(mmOf(v, U), U), String(steps)).toBe(v);
       expect(planLen(mmOf(-v, U), U)).toBe(-v);

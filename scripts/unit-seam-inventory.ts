@@ -78,7 +78,16 @@ export interface LiteralSite {
 }
 
 /** The classes a unit conversion never touches. */
-export const UNIT_FREE: readonly LiteralClass[] = ["type", "index", "bits", "zero", "named-other", "ratio", "angle", "count"];
+export const UNIT_FREE: readonly LiteralClass[] = [
+  "type",
+  "index",
+  "bits",
+  "zero",
+  "named-other",
+  "ratio",
+  "angle",
+  "count",
+];
 
 /** A name that says millimetres: `WALL_MM`, `tolMm`, `GAP_MM_MIN`, and `mm` alone. */
 export const LENGTH_NAME = /(?:_MM(?:_|$)|[a-z0-9]Mm(?:[A-Z]|$)|^mm$|^Mm)/;
@@ -137,7 +146,9 @@ export function outsideReason(file: string): string | undefined {
 
 const ANGLES: ReadonlySet<number> = new Set([45, 90, 180, 270, 360]);
 /** Factors between millimetres, centimetres, metres, inches and feet, and their squares. */
-const CONVERSIONS: ReadonlySet<number> = new Set([1000, 1e6, 0.001, 1e-6, 25.4, 304.8, 100, 1e4, 0.01, 10, 0.1, 12, 144]);
+const CONVERSIONS: ReadonlySet<number> = new Set([
+  1000, 1e6, 0.001, 1e-6, 25.4, 304.8, 100, 1e4, 0.01, 10, 0.1, 12, 144,
+]);
 
 const MULTIPLICATIVE: ReadonlySet<ts.SyntaxKind> = new Set([
   ts.SyntaxKind.AsteriskToken,
@@ -226,10 +237,18 @@ function calleeName(call: ts.CallExpression): string | undefined {
 
 function classify(n: ts.NumericLiteral): Pick<LiteralSite, "cls" | "context" | "name" | "value" | "text"> {
   const { top, parent } = user(n);
-  const text = top.getText().replaceAll(/[()\s]/g, "").replace(/(as|satisfies).*$/, "");
+  const text = top
+    .getText()
+    .replaceAll(/[()\s]/g, "")
+    .replace(/(as|satisfies).*$/, "");
   const magnitude = Number(n.text);
   const value = /^-/.test(text) ? -magnitude : magnitude;
-  const done = (cls: LiteralClass, extra: { context?: CandidateContext; name?: string } = {}) => ({ cls, value, text, ...extra });
+  const done = (cls: LiteralClass, extra: { context?: CandidateContext; name?: string } = {}) => ({
+    cls,
+    value,
+    text,
+    ...extra,
+  });
 
   if (ts.isLiteralTypeNode(parent) || ts.isEnumMember(parent)) return done("type");
   if (ts.isElementAccessExpression(parent) && parent.argumentExpression === top) return done("index");
@@ -261,7 +280,10 @@ function classify(n: ts.NumericLiteral): Pick<LiteralSite, "cls" | "context" | "
       ? "comparison"
       : ts.isCallExpression(parent) || ts.isNewExpression(parent)
         ? "argument"
-        : ts.isVariableDeclaration(parent) || ts.isParameter(parent) || ts.isPropertyDeclaration(parent) || ts.isBindingElement(parent)
+        : ts.isVariableDeclaration(parent) ||
+            ts.isParameter(parent) ||
+            ts.isPropertyDeclaration(parent) ||
+            ts.isBindingElement(parent)
           ? "initializer"
           : ts.isArrayLiteralExpression(parent)
             ? "array"
@@ -328,7 +350,9 @@ function report(all: readonly LiteralSite[], files: number, perFile: boolean): s
   const t = tally(sites);
   const lines: string[] = [];
   const outsideFiles = new Set(all.filter((s) => outsideReason(s.file) !== undefined).map((s) => s.file)).size;
-  lines.push(`${all.length} numeric literals in ${files} files; ${all.length - sites.length} of them in ${outsideFiles} files outside the plan's unit.`);
+  lines.push(
+    `${all.length} numeric literals in ${files} files; ${all.length - sites.length} of them in ${outsideFiles} files outside the plan's unit.`,
+  );
   const unitFree = UNIT_FREE.reduce((n, c) => n + (t[c] ?? 0), 0);
   lines.push(`Of the other ${sites.length}: ${unitFree} unit-free, ${sites.length - unitFree} to read.`, "");
   lines.push("| Class | Literals | Files |", "|---|---:|---:|");
@@ -336,24 +360,44 @@ function report(all: readonly LiteralSite[], files: number, perFile: boolean): s
     const of = sites.filter((s) => s.cls === cls);
     lines.push(`| \`${cls}\` | ${of.length} | ${new Set(of.map((s) => s.file)).size} |`);
     if (cls !== "candidate") continue;
-    for (const context of ["additive", "comparison", "argument", "initializer", "array", "property", "other"] as const) {
+    for (const context of [
+      "additive",
+      "comparison",
+      "argument",
+      "initializer",
+      "array",
+      "property",
+      "other",
+    ] as const) {
       const sub = of.filter((s) => s.context === context);
       lines.push(`| \`candidate\`, ${context} | ${sub.length} | ${new Set(sub.map((s) => s.file)).size} |`);
     }
   }
   if (perFile) {
-    lines.push("", "| File | To read | Named | Conversions | Epsilons | Candidates |", "|---|---:|---:|---:|---:|---:|");
+    lines.push(
+      "",
+      "| File | To read | Named | Conversions | Epsilons | Candidates |",
+      "|---|---:|---:|---:|---:|---:|",
+    );
     const byFile = new Map<string, LiteralSite[]>();
     for (const s of sites) byFile.set(s.file, [...(byFile.get(s.file) ?? []), s]);
     const rows = [...byFile].map(([file, of]) => {
       const n = (...cls: LiteralClass[]) => of.filter((s) => cls.includes(s.cls)).length;
-      return { file, named: n("named-length", "named-area"), conv: n("conversion"), eps: n("epsilon"), cand: n("candidate") };
+      return {
+        file,
+        named: n("named-length", "named-area"),
+        conv: n("conversion"),
+        eps: n("epsilon"),
+        cand: n("candidate"),
+      };
     });
     for (const r of rows
       .map((r) => ({ ...r, total: r.named + r.conv + r.eps + r.cand }))
       .filter((r) => r.total > 0)
       .sort((a, b) => b.total - a.total || (a.file < b.file ? -1 : 1)))
-      lines.push(`| \`${r.file.replaceAll("\\", "/")}\` | ${r.total} | ${r.named} | ${r.conv} | ${r.eps} | ${r.cand} |`);
+      lines.push(
+        `| \`${r.file.replaceAll("\\", "/")}\` | ${r.total} | ${r.named} | ${r.conv} | ${r.eps} | ${r.cand} |`,
+      );
   }
   return lines.join("\n");
 }
