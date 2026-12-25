@@ -484,6 +484,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `repair-check.ts` | Check repair trials through resolve and the drawing estimate before accepting a furniture edit. | none |
 | `repair.ts` | `repair(source)` — an explicit, opt-in source-to-source corrector. | none |
 | `reroll.ts` | `reroll(source)` — detect a run of ≥3 CONSECUTIVE statements in arithmetic progression and offer a proven-equivalent `for` loop (Szalinski, PLDI 2020, `uwplse/szalinski` `src/solve.rs`, minus the e-graph — fit an AP over sorted… | none |
+| `room-clear.ts` | A room written by its clear size (`clear <W>x<D>`, ADR 0039): what the room resolver assumed about each edge's wall when it turned the tape reading into the centreline rectangle, kept beside the resolved room so `walls from rooms` can… | none |
 | `room-datums.ts` | The datum table (ADR 0028 §1): what one resolution group's rooms and grid axes expose as lines, frozen after every room is placed and before any wall resolves. | charges the step meter |
 | `room-stamp.ts` | Printed room areas and the basis-note decision, shared by sheet fit and drawing. | none |
 | `room-tiling.ts` | The derivation behind `walls from rooms` (ADR 0028 §3, plan decision D5): one group's rectangular and rectilinear rooms in, its exterior ring(s) and its partitions out, or a refusal naming the rooms at fault. Pure: no diagnostics, no ids… | charges the step meter |
@@ -708,7 +709,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `void.ts` | `void [id=] (at (x,y) size WxH \| polygon (x,y) …) [rail <edges>]` — a hole in this storey's floor plate. | charges the step meter |
 | `wall-soil-band.ts` | The soil band of `wall … retaining left\|right` (BW15.5; design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.4): on the written side only, a band one wall thickness wide along that face, from half a thickness to 1.5… | charges the step meter |
 | `wall.ts` | `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. | none |
-| `walls-from-rooms.ts` | `walls from rooms exterior <t_ext> partition <t_int> [{ except <room> … }]` — derive the whole wall set of a group from its rooms (ADR 0028 §3, plan decision D5). | none |
+| `walls-from-rooms.ts` | `walls from rooms exterior <t_ext> partition <t_int> [{ except <room> … }]` — derive the whole wall set of a group from its rooms (ADR 0028 §3, plan decision D5). | charges the step meter |
 | `window.ts` | `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>]` — opening + double glazing + exterior sill, plus the kind's mark (see {@link kindMarks}). | charges the step meter |
 
 ## `src/error-catalog/`

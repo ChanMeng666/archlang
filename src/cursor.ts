@@ -102,6 +102,7 @@ const STATEMENT_EXPRS: { [K in Statement["kind"]]: (s: Extract<Statement, { kind
     // the grammar prints before `size` — so it comes first here too.
     if (s.rel?.gap !== undefined) out.push(s.rel.gap);
     if (s.size) out.push(s.size.w, s.size.h);
+    if (s.clear) out.push(s.clear.w, s.clear.h);
     if (s.label) out.push(s.label);
     pt(out, s.labelAt);
     floor(out, s.floor);

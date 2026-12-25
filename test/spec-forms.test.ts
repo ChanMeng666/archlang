@@ -195,6 +195,14 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "room",
+    note: "by its clear size: both edge classes named, the placement's edge left to the default",
+    src: plan(
+      `  room id=a at (0,0) clear 3000x3000 faces bottom exterior\n` +
+        `  room id=b right-of a clear 2000x3000 faces left partition\n  walls from rooms exterior 200 partition 100`,
+    ),
+  },
+  {
+    keyword: "room",
     note: "relational: the other three directions and the other four alignments",
     src: plan(
       `  room id=a at (4000,4000) size 3000x3000\n  room id=b left-of a align bottom size 2000x2000\n` +
@@ -1028,6 +1036,20 @@ const NEGATIVE: Negative[] = [
     channel: "compile",
     note: "an all-collinear ring",
     src: plan(`  room id=p polygon (0,0) (2000,0) (4000,0)`),
+  },
+  {
+    code: "E_ROOM_CLEAR",
+    channel: "compile",
+    note: "a clear size needs the thicknesses of a `walls from rooms` beside the room",
+    src: plan(`  room id=a at (0,0) clear 3000x3000`),
+  },
+  {
+    code: "E_ROOM_CLEAR_EDGE",
+    channel: "compile",
+    note: "an edge taken as a partition that carries the exterior wall",
+    src: plan(
+      `  room id=a at (0,0) clear 3000x3000 faces top partition\n  walls from rooms exterior 200 partition 100`,
+    ),
   },
   {
     code: "E_ROOM_ALIGN",

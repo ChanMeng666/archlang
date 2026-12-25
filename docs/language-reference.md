@@ -1756,6 +1756,66 @@ A positioning axis reads as a datum too, `axis.3`, and is known earlier: see
   a room that could not be placed, or has no positive size, `E_DATUM_UNPLACED`; an unknown room
   `E_UNKNOWN_REF` with the closest room id as a hint.
 
+#### By its clear size: `clear <W>x<D>`
+
+```
+room [id=<id>] (at (x,y) | <right-of|left-of|below|above> <ref> …) clear <w>x<d> [faces <edge> partition|exterior]… …
+```
+
+A room is a rectangle on the wall centrelines, so `size` is half a wall larger on every side than
+what a tape reads between the wall faces. A rectangular room may give the tape's reading instead:
+`clear <W>x<D>`, the clear width and depth, in place of `size`
+([ADR 0039](adr/0039-clear-size-is-input-over-the-centreline-room.md)).
+
+```arch
+plan "Measured" {
+  units mm
+  room id=l at (0,0) clear 4150x3800 label "Living" uses living
+  room id=r right-of l align top clear 3550x3800 label "Bedroom" uses bedroom
+  walls from rooms exterior 200 partition 100
+  keep fixed r.right at 8000
+}
+```
+
+The compiler adds half of the wall each edge carries: `l` is 4150 + 100 + 50 = 4300 wide on the
+centrelines and `r` is 3550 + 50 + 100 = 3700, both 3800 + 100 + 100 = 4000 deep. From there each
+is the room `size 4300x4000` and `size 3700x4000` would have written: the same drawing, the same
+`describe()` and `lint()`. `at` is still the centreline corner, `area_m2` the centreline area and
+`net_area_m2` the taped one (15.77 and 13.49 m²).
+
+- **It needs `walls from rooms`** beside the rooms, whose `exterior` and `partition` thicknesses
+  it reads. A plan that writes its walls by hand, a `polygon` or `circle` room, a room that also
+  writes `size` and a room the statement leaves out with `except` report `E_ROOM_CLEAR`. A `strip`'s
+  rooms take `size` only.
+- **Which wall an edge carries** is read off the statements, before anything is placed. An edge a
+  relational placement names carries a partition: `room r right-of l` names `r`'s left edge and
+  `l`'s right edge. A `between l and r thickness <mm>` clause gives that pair's own thickness
+  (where two rooms are placed against one edge, the thickness both pairs agree on).
+  Every other edge carries the exterior wall.
+- **`faces <edge> partition|exterior`** says otherwise, once per edge (`left`, `right`, `top`,
+  `bottom`). Both clauses go on the room's own line. In a 2 × 2 grid placed `b right-of a`, `c below a`, `d right-of c`,
+  no placement names the edge `b` and `d` share, so `b` writes `faces bottom partition` and `d`
+  writes `faces top partition`.
+- **Each edge is checked** once the walls are derived. An edge that carries a wall of another
+  thickness, walls of two thicknesses, or none along part of it reports `E_ROOM_CLEAR_EDGE`: it
+  names the edge, the wall that was assumed and the thicknesses that stand there (the clear size
+  is off by half the difference). Where the whole edge carries the other class's wall at that
+  class's own thickness, the hint quotes the `faces` clause to write and the amount; otherwise it
+  says to write the room's `size`. Only the thickness is compared, so a class guessed wrong where
+  both walls are equally thick is no error. Nothing is moved to make it fit. Where the wrong
+  class makes the rooms overlap or leave a gap first, that error gains a hint that says so.
+- **A demolished wall set.** Where every wall of the statement is `status demolish`, the clear
+  size is still worked from the thicknesses written, but `net_area_m2` is measured to walls that
+  stand, so it is not the taped area.
+- **What it depends on.** `describe --facts depends` and `impact` list, for a room written
+  `clear`, the names its walls' thicknesses read: change `exterior` and the room changes size.
+- **Measurements that disagree.** Write the overall measurement as a
+  [`keep fixed`](#keep--declared-invariants-checked-and-never-solved). The rooms stand where their
+  clear sizes put them and `W_KEEP_VIOLATED` reports the difference in millimetres. The compiler
+  does not choose which reading is wrong.
+- **`grid`** still snaps the centreline size; a thickness whose half is off the grid moves it, and
+  `W_GRID_SNAPPED` names both numbers.
+
 ### Polygonal rooms (v1.23)
 
 ```

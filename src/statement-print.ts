@@ -324,9 +324,11 @@ export function statementText(s: LeafStatement): Doc {
             .join(" ")}`
         : s.circle
           ? `circle at ${ptStr(s.circle.c)} radius ${exprStr(s.circle.r)}`
-          : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)} size ${sizeStr(s.size!)}`;
+          : `${s.at ? `at ${ptStr(s.at)}` : relStr(s.rel!)}${s.size ? ` size ${sizeStr(s.size)}` : ""}`;
+      // `clear` (ADR 0039) stands where `size` does, its `faces` clauses after it.
+      const clear = `${s.clear ? ` clear ${sizeStr(s.clear)}` : ""}${(s.faces ?? []).map((f) => ` faces ${f.edge} ${f.as}`).join("")}`;
       const label = s.label ? ` label ${exprStr(s.label)}${s.labelAt ? ` at ${ptStr(s.labelAt)}` : ""}` : "";
-      return `room ${id}${shape}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
+      return `room ${id}${shape}${clear}${label}${s.uses?.length ? ` uses ${s.uses.join(" ")}` : ""}${floorStr(s.floor)}`;
     }
     case "door": {
       // The KIND word leads the placement (`door id=d pocket on w1 …`) and the

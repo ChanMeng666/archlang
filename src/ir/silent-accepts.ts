@@ -38,7 +38,8 @@ export const METRE_WALL_THICKNESS_MM = 10;
 function imperialHint(m: { unit: "ft" | "in"; src: string }, what: string, values: readonly number[], span?: Span) {
   const text = span ? m.src.slice(span.start, span.end) : "";
   if (!/^[\d.]+(\s*x\s*[\d.]+)?$/.test(text)) return [];
-  const size = what === "size";
+  // A room's `size` or `clear`: two sides, each in feet after `units ft`.
+  const size = what === "size" || what === "clear";
   const feet = m.unit === "ft" && (size || values[0]! < 1);
   const mm = values.map((v) => v * (feet ? 304.8 : 25.4));
   if (size ? roomSizeLooksMetric(mm[0]!, mm[1]!) : thicknessLooksMetric(mm[0]!)) return [];
