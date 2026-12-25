@@ -100,6 +100,9 @@ jobs:
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
+
       - run: npm ci
       - run: npm run build
       - name: Prove the tarball beside the peer floor and the newest core
@@ -134,6 +137,9 @@ jobs:
           node-version: 22
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       # NOT swallowed — a lockfile that no longer installs is a real, actionable break.
       - name: Install dependencies
@@ -253,6 +259,9 @@ jobs:
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
+
       - run: npm ci
 
       - run: npm test
@@ -300,6 +309,9 @@ jobs:
           node-version: 22
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
@@ -358,6 +370,9 @@ jobs:
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
+
       - run: npm ci
 
       - name: Test (+ coverage, report-only)
@@ -391,6 +406,9 @@ jobs:
           node-version: 22
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 
@@ -486,6 +504,9 @@ jobs:
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
 
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
+
       - run: npm ci
 
       # Writes its table to $GITHUB_STEP_SUMMARY itself and rewrites it, with the JSON report (the
@@ -544,6 +565,9 @@ jobs:
           node-version: 22
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - name: Install dependencies
         run: npm ci
@@ -656,6 +680,9 @@ jobs:
           node-version: 22
           check-latest: true
           cache: ${{ github.ref == 'refs/heads/main' && 'npm' || '' }}
+
+      - name: Restore main's npm cache
+        uses: ./.github/actions/npm-cache
 
       - run: npm ci
 

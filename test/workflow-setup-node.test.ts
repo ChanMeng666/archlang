@@ -106,29 +106,37 @@ describe("no setup-node step saves an npm cache off main (card TR14)", () => {
   });
 
   it("where a workflow runs off main, the step after it restores main's cache, under the same condition", () => {
-    const offMain = files.filter((f) => /^ {2}pull_request:|^ {4}tags:/m.test(readFileSync(f, "utf8")));
     let seen = 0;
-    for (const f of offMain) {
-      const steps = readFileSync(f, "utf8").split(/^ {6}- /m);
-      steps.forEach((step, i) => {
-        if (!step.includes(MAIN_ONLY)) return;
-        const guard = (s: string) => /^ {8}if: (.*)$/m.exec(s)?.[1];
-        const next = steps[i + 1] ?? "";
-        expect(next, `${basename(f)}: the step after setup-node`).toMatch(
-          /^ {8}uses: \.\/\.github\/actions\/npm-cache$/m,
-        );
-        expect(guard(next), basename(f)).toBe(guard(step));
-        seen++;
-      });
+    for (const f of files) {
+      const text = readFileSync(f, "utf8");
+      // `workflow_dispatch` can name any branch, unless the job itself asks for `main`.
+      if (!/^ {2}(?:pull_request|workflow_dispatch):|^ {4}tags:/m.test(text)) continue;
+      for (const job of text.split(/^ {2}(?=[\w-]+:$)/m)) {
+        if (/^ {4}if: \$\{\{ github\.ref == 'refs\/heads\/main' && [^|]*\}\}$/m.test(job)) continue;
+        const steps = job.split(/^ {6}- /m);
+        steps.forEach((step, i) => {
+          if (!step.includes(MAIN_ONLY)) return;
+          const guard = (s: string) => /^ {8}if: (.*)$/m.exec(s)?.[1];
+          const next = steps[i + 1] ?? "";
+          expect(next, `${basename(f)}: the step after setup-node`).toMatch(
+            /^ {8}uses: \.\/\.github\/actions\/npm-cache$/m,
+          );
+          expect(guard(next), basename(f)).toBe(guard(step));
+          seen++;
+        });
+      }
     }
-    expect(seen).toBeGreaterThan(10);
+    expect(seen).toBeGreaterThan(30);
   });
 
-  it("the restore action never saves, and never runs on main", () => {
+  it("the restore action never saves, never runs on main, and warns when it finds nothing", () => {
     const yml = readFileSync(join(ROOT, ".github/actions/npm-cache/action.yml"), "utf8");
     expect([...yml.matchAll(/^ +uses: ([^@\s]+)@/gm)].map((m) => m[1])).toEqual(["actions/cache/restore"]);
-    expect(yml.match(/^ {4}- name:/gm)).toHaveLength(2);
-    expect(yml.match(/^ {6}if: github\.ref != 'refs\/heads\/main'$/gm)).toHaveLength(2);
+    expect(yml.match(/^ {4}- name:/gm)).toHaveLength(3);
+    expect(yml.match(/^ {6}if: github\.ref != 'refs\/heads\/main'$/gm)).toHaveLength(3);
+    expect(yml).toMatch(/^ {6}id: restore$/m);
+    expect(yml).toContain("MATCHED: $" + "{{ steps.restore.outputs.cache-matched-key }}");
+    expect(yml).toContain("::warning::No npm cache");
   });
 
   it("package.json names no package manager, which would turn setup-node's automatic npm cache on", () => {
