@@ -32,7 +32,7 @@
  * Pass 2 carves an opening from its one unstroked cover polygon only.
  */
 
-import { CORE_BAND_LAYER } from "../elements/wall-core-band.js";
+import { isCoreBand } from "../elements/wall-core-band.js";
 import type { Point } from "../ast.js";
 import type { PathLoop, Scene, SceneNode, ScenePrim } from "../scene.js";
 import { arcFromPrimitive, arcPointAt, arcTessellate } from "../geometry/arc.js";
@@ -355,7 +355,7 @@ export function renderAscii(scene: Scene, opts: AsciiOptions = {}): string {
     if (node.layer !== "wallFill" && node.layer !== "wallFace") continue;
     // A `load_bearing` wall's core band (RM9.63) is fills, not wall linework: a text plan has no
     // way to show the annotation, so the wall reads as it does without it.
-    if (node.layerName === CORE_BAND_LAYER) continue;
+    if (isCoreBand(node)) continue;
     for (const pl of polylinesOf(node.prim)) strokeWall(pl.pts, pl.closed);
   }
 

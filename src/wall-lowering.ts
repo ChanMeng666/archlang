@@ -509,13 +509,20 @@ function retracedRing(walls: readonly JoinableWall[]): boolean {
   return false;
 }
 
-/** `joinWallSet`, counting the joinery's work into `work` when given (`src/compile-work.ts`). */
+/**
+ * `joinWallSet`, counting the joinery's work into `work` when given (`src/compile-work.ts`).
+ *
+ * `band`, when given, draws a narrower band in place of each wall's own (RM9.63's core band): the
+ * walls it gives a width above 0, joined to each other at that width, cut by every cut of the whole
+ * set exactly as the walls themselves are. The result is then one group, `""`.
+ */
 export function joinCounted<W extends JoinableWall>(
   walls: readonly W[],
   groupKeys: readonly string[],
   split: { faceOf: (w: W) => string; faces: readonly string[] } | undefined,
   work: CompileWork | undefined,
   groupOf: (w: W) => string,
+  band?: (w: W) => number,
 ): JoinedWallSet | null {
   if (walls.length === 0) return null;
   const intern = new PointInterner();
@@ -572,7 +579,24 @@ export function joinCounted<W extends JoinableWall>(
   for (const loop of freeCrossingCuts(walls, jwalls, intern)) {
     cuts.push({ index: cuts.length, loop, bbox: loopBBox(loop) });
   }
-  const retraced = turns && straight.length > 1 && retracedRing(straight);
+  let retraced = turns && straight.length > 1 && retracedRing(straight);
+  if (band) {
+    // The cuts stay the walls' own. The bands are laid again at their narrower width, with corners
+    // of their own: the side table's are the full walls' faces.
+    const thin = walls.flatMap((w) => {
+      const thickness = band(w);
+      return thickness > 0 ? [{ ...w, thickness }] : [];
+    });
+    const ends = wallCorners(thin);
+    jwalls.length = 0;
+    thin.forEach((w, index) => {
+      const loops = wallBand(w, intern, undefined, ends?.[index] ?? null);
+      if (loops.length > 0)
+        jwalls.push({ index, id: "", thickness: w.thickness, group: "", loops, bbox: bandBBox(loops) });
+    });
+    if (jwalls.length === 0) return null;
+    retraced = thin.length > 1 && retracedRing(thin.filter((w) => !w.arcs && w.points.length >= 2));
+  }
   return { result: joinWalls(jwalls, cuts, groupKeys, split?.faces, work, retraced), cuts: joined };
 }
 

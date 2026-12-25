@@ -1155,23 +1155,25 @@ wall id=terrace garden thickness 300 retaining right { (0,0) (8000,0) }   # eart
 ```
 
 **Load-bearing** (an annotation): the bare word `load_bearing` marks a wall the author considers
-load-bearing. It may stand anywhere among the head clauses (`material`, `height`, `status`,
-`retaining`), once; a second one is `E_DUP_CLAUSE`, and `loadbearing` or `load-bearing` is a parse
-error that names the spelling. It is an annotation, not a structural check, and it does not say the
-wall really carries load: the compiler infers nothing from it, `describe` does not list it, and no
-lint rule or `keep` reads it. A marked wall draws a core band along its centreline, where the wall
-stands between its openings: a clear casing 0.6 of the thickness wide with a core 0.28 wide in the
-wall pen, over the wall's own hatch, over a `status new` wall's solid fill, or inside a
-`status demolish` wall's dashed outline, so both things said of the wall can be read. With a
-`legend`, the table gains one row, `load-bearing (annotation only)`; `sheet text { load_bearing "…" }`
+load-bearing. It may stand between the head clauses (`material`, `height`, `status`, `retaining`),
+before the first or after the last, once; a second one is `E_DUP_CLAUSE`, and `loadbearing` or
+`load-bearing` is a parse error that names the spelling. It is an annotation, not a structural
+check, and it does not say the wall really carries load: the compiler infers nothing from it,
+`describe` does not list it, and no lint rule or `keep` reads it. A marked wall draws a core band
+along its centreline: a clear casing 0.6 of the thickness wide with a core 0.28 wide in the wall
+pen, over the wall's own hatch or a `status new` wall's solid fill. The band is the wall's own
+shape, narrower: it turns the wall's corners, follows an arc as an arc, ends as the wall ends and
+is cut by every opening that cuts the wall, one carried by another wall on the same line included.
+A `status demolish` wall draws the core alone, inside its dashed outline and under every wall that
+stands, so a wall built on the same line does not look annotated. With a `legend`, the table gains
+one row, `load-bearing (annotation only)`, when a band is drawn; `sheet text { load_bearing "…" }`
 rewords it. SVG and PDF draw the band. A DXF does not, and by default files the wall on the layer it
 always had; `toDxf(scene, { loadBearingLayer: true })` files each marked wall on `A-WALL-LOAD`
-(`A-WALL-LOAD-NEWW` or `A-WALL-LOAD-DEMO` beside a `status`), declared only when used. The layer
-records the annotation too, nothing more. `walls from rooms` takes no such word: write the wall you
-mean as a `wall` (by its points, `between` or `around`). Plan JSON has no field for it and lists it
-under `dropped` as `wall load_bearing`. Each piece of the band counts toward the drawing budget
-(`E_DRAWING_LIMIT`), and so does the work of finding each opening's edge (one unit per 16 pairs of an
-edge and an opening of the marked wall).
+(`A-WALL-LOAD-NEWW` or `A-WALL-LOAD-DEMO` beside a `status`), declared only when used. That layer
+records the author's annotation; it is no structural finding. `walls from rooms` takes no such
+word: write the wall you mean as a `wall` (by its points, `between` or `around`). Plan JSON has no
+field for it and lists it under `dropped` as `wall load_bearing`. The band is joined as the walls
+are, and that work counts toward the drawing budget (`E_DRAWING_LIMIT`).
 
 ```arch static
 wall id=spine partition thickness 200 load_bearing { (4500,0) (4500,6000) }   # the author's note; nothing is checked

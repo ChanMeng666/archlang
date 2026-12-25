@@ -70,7 +70,7 @@ import { sizesAtScale } from "../sheet.js";
 import { VIEW_LAYER_NAMES } from "../view/paint.js";
 import { VOID_RAIL_LAYER } from "../elements/void.js";
 import { ROUTE_STYLES } from "../elements/route.js";
-import { CORE_BAND_LAYER } from "../elements/wall-core-band.js";
+import { isCoreBand } from "../elements/wall-core-band.js";
 import { HEADROOM_LAYER } from "../overlays/headroom.js";
 import { WOFLV_TABLE_LAYER } from "../overlays/woflv-table.js";
 import { ROUTE_KINDS, type RouteKind } from "../ast.js";
@@ -1607,7 +1607,7 @@ function refileSplit(
 function isUnpaintedCover({ layer, layerName, prim, paint }: SceneNode): boolean {
   // A `load_bearing` wall's core band (RM9.63) is the drawing's way to show an annotation, in paper
   // and pen fills: a file shows it by layer, and only on request ({@link toDxf}'s `loadBearingLayer`).
-  if (layerName === CORE_BAND_LAYER) return true;
+  if (isCoreBand({ layerName })) return true;
   if (layer !== "doors" && layer !== "openings") return false;
   if (prim.t === "text" || prim.t === "hatch") return false;
   return (paint.fill ?? "none") === "none" && (paint.stroke ?? "none") === "none";

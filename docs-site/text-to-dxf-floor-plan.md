@@ -67,7 +67,9 @@ As the [language reference](/reference) states it:
   on `A-WALL-INTR`, so you can freeze the partitions and keep the envelope. A remodel's demolished
   and new walls go on `A-WALL-DEMO` and `A-WALL-NEWW`. From the library,
   `toDxf(scene, { loadBearingLayer: true })` also files each wall the author annotated `load_bearing`
-  on `A-WALL-LOAD`; the layer records that annotation and is no structural statement.
+  on `A-WALL-LOAD` (`A-WALL-LOAD-NEWW` or `A-WALL-LOAD-DEMO` for a new or a demolished wall). The
+  layer records what the author wrote on the wall. It is an annotation, not a structural finding:
+  ArchLang checks nothing about what a wall carries.
 - **Blocks.** Each door, window and catalogued fixture is a `BLOCK` with one `INSERT`, named by what
   it is, such as `DOOR-HINGED-900` or `WINDOW-FIXED-1500`. One door shape used four times is one
   block with four inserts.

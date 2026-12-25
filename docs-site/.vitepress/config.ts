@@ -508,8 +508,8 @@ const PAGE_META = [
     "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
   ],
   [
-    "/adr/0037-load-bearing-is-an-annotation",
-    "ADR 37 — load_bearing is an annotation",
+    "/adr/0040-load-bearing-is-an-annotation",
+    "ADR 40 — load_bearing is an annotation",
     "A wall's load_bearing word is the author's note, drawn as a core band with a legend row and an opt-in DXF layer; nothing is checked or inferred from it.",
   ],
 ] as const;

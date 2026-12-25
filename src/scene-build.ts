@@ -109,7 +109,6 @@ import type { BBox } from "./geometry/rect.js";
 import {
   drawnLegend,
   legendEntries,
-  drawsLoadBearing,
   measureRoomAreas,
   outdoorSchedule,
   roomScheduleFromAreas,
@@ -1585,6 +1584,12 @@ export function drawScene(
   const hatches = hatchesUsed(hatched, ground, floors, wallInk);
   // `floor boards` fields: their patterns are laid in plan mm, apart from `hatches`.
   const boardFields = boardsFieldsUsed(ir.elements.filter((e): e is RRoom => e.kind === "room"));
+  // A demolished `load_bearing` wall's band (RM9.63) is its core alone, drawn before every wall: under
+  // the standing walls' fills, so it never reads as a mark on a wall that stands on the same line.
+  // Ahead of the dashed outline and on a layer of its own because the SVG groups a pass by layer in
+  // order of first appearance: after the outline it would be one group painted over all the walls.
+  const demolishedBand = coreBandNodes(demolished, ctxFor("wall"), work, true);
+  for (const pushed of demolishedBand) nodes.push(pushed);
   for (const pushed of lowerWallSet(demolished, [], ctxFor("wall"), "dashed", work)) {
     nodes.push({ ...pushed, layer: "wallFill" });
   }
@@ -1594,11 +1599,11 @@ export function drawScene(
   // in the legend's: the band has no legend row (RM-D205).
   const retaining = ir.walls.filter((w) => w.retaining !== undefined && w.status !== "demolish");
   for (const w of retaining) for (const pushed of soilBandNodes(w, ctxFor("wall"), work)) nodes.push(pushed);
-  // A `load_bearing` wall's core band (RM9.63), every annotated wall in source order, over every
-  // wall fill: an annotation's mark, which no measurement reads. A plan with none pushes nothing.
-  // Every casing before any core, so one wall's casing never breaks another's core where they meet.
-  const bands = ir.walls.flatMap((w) => (w.loadBearing ? [coreBandNodes(w, ctxFor("wall"))] : []));
-  for (const pick of [0, 1]) for (const band of bands) if (band[pick]) nodes.push(band[pick]);
+  // The `load_bearing` walls' core band (RM9.63) over every standing wall's fill and face: an
+  // annotation's mark, which no measurement reads. The same walls and cuts as the faces above. A
+  // plan with none pushes nothing.
+  const coreBands = [...demolishedBand, ...coreBandNodes(standing, ctxFor("wall"), work)];
+  for (const pushed of coreBands.slice(demolishedBand.length)) nodes.push(pushed);
   const sceneHatches = retaining.length > 0 ? hatchesUsed(hatched, [...ground, "soil"], floors, wallInk) : hatches;
 
   // `dims auto …` — synthesize dimension strings (presentation only; never touches
@@ -1759,7 +1764,7 @@ export function drawScene(
             fresh,
             legendAll,
             boardsLegendFields(ir.elements.filter((e): e is RRoom => e.kind === "room")),
-            drawsLoadBearing(ir.walls),
+            coreBands.length > 0,
           ).map((e) =>
             (e.kind === "demolished" || e.kind === "new" || e.kind === "load_bearing") &&
             wallPen !== undefined &&

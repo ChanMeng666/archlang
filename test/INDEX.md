@@ -512,7 +512,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/llm-spec-drift.test.ts` — Drift guard for `spec.llm.md` (the one-prompt agent spec). Imports `src/ast.ts`, `src/error-catalog.ts`, `src/grammar/tokens.ts`, `src/manifest.ts`.
 - `test/llms-full-drift.test.ts` — Drift guard for `llms-full.txt` (the bundled full agent context). Imports `src/error-catalog.ts`, `src/manifest.ts`.
 - `test/load-bearing-byte-identity.test.ts` — `wall … load_bearing` (RM9.63, RM-D163): the byte-identity law. Imports `src/index.ts`, `src/parser.ts`, `src/registry.ts`, `test/helpers/load-bearing-law.ts`, `test/tables/load-bearing-plans.ts`.
-- `test/load-bearing.test.ts` — `wall … load_bearing` (RM9.63, RM-D163): an annotation the author writes on a wall, never a structural check. Imports `src/elements/wall-core-band.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/registry.ts`, `src/sheet-text.ts`.
+- `test/load-bearing.test.ts` — `wall … load_bearing` (RM9.63, RM-D163): an annotation the author writes on a wall, never a structural check. Imports `src/elements/wall-core-band.ts`, `src/index.ts`, `src/ir.ts`, `src/ir/sheet.ts`, `src/parser.ts`, `src/registry.ts`, `src/sheet-text.ts`, `test/helpers/prim-inside.ts`.
 - `test/local-gate-hook.test.ts` — .claude/hooks/local-gate.mjs; .claude/hooks/local-gate.mjs RULES.
 - `test/lock-relabel.test.ts` — RM9.455: a new label neither breaks a lock nor hides another change from it. Imports `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/lock-wall-words.test.ts` — What a lock reads of a wall besides its place, and which rows of a comparison pair openings by a number that says nothing (card RM9.491). Imports `src/index.ts`.
@@ -916,6 +916,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/outdoor-schedule-work.ts` — imports `src/ir.ts`, `src/parser.ts`, `src/sheet-tables.ts`.
 - `test/helpers/partition-areas.ts` — imports `src/index.ts`.
 - `test/helpers/path-prim.ts` — imports `src/ast.ts`, `src/scene.ts`.
+- `test/helpers/prim-inside.ts` — imports `src/index.ts`.
 - `test/helpers/recovery-metric.ts` — imports `src/ast.ts`, `src/lexer.ts`, `src/parser.ts`.
 - `test/helpers/rectilinear-rooms-law.ts` — imports `test/helpers/law-digest.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/helpers/rendered-theme-law.ts` — imports `src/theme.ts`, `src/world.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/digest.ts`.

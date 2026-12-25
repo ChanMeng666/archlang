@@ -21,7 +21,6 @@ import { noteSquare, noteThickness } from "../ir/silent-accepts.js";
 import { exprSpan } from "../expr.js";
 import { resolveWallRelation } from "../wall-relation.js";
 import { holdsSoil, soilBandNodes, soilBands } from "./wall-soil-band.js";
-import { coreBandCost, coreBandNodes } from "./wall-core-band.js";
 import {
   enumList,
   RETAINING_SIDES,
@@ -49,7 +48,7 @@ export const wall: ElementDef = {
     const thicknessStart = ctx.peek().start;
     const thickness = ctx.parseExpr();
     const thicknessSpan = ctx.spanFrom(thicknessStart);
-    // `load_bearing` (RM9.63): a bare annotation word, once, anywhere among the head clauses.
+    // `load_bearing` (RM9.63): a bare annotation word, once, between the head clauses.
     const mark = loadBearingReader(ctx);
     mark.read();
     let material: string | undefined;
@@ -356,15 +355,13 @@ export const wall: ElementDef = {
    *  a `retaining` wall adds each soil band it draws, two and a unit per point of its fill ring (BW15.5),
    *  a demolished one none; a `load_bearing` wall adds its core band's bound (RM9.63, `coreBandCost`). */
   drawCost: (resolved) =>
-    2 + soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0) + coreBandCost(resolved as RWall),
+    2 +
+    soilBands(resolved as RWall).reduce((n, b) => n + 2 + b.ring.length, 0) +
+    ((resolved as RWall).loadBearing ? 2 : 0),
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
     const w = resolved as RWall;
-    return [
-      ...lowerWallSet([w], hatchesUsed(hatchedWalls([w])), ctx),
-      ...soilBandNodes(w, ctx),
-      ...coreBandNodes(w, ctx),
-    ];
+    return [...lowerWallSet([w], hatchesUsed(hatchedWalls([w])), ctx), ...soilBandNodes(w, ctx)];
   },
   /** The frame's action on a wall (`frame.ts`'s `transformElement` calls this). */
   transform(resolved, t: TransformCtx): RWall {
@@ -564,9 +561,9 @@ function loadBearingReader(ctx: ParseCtx): { read(): void; written(): true | und
           ctx.diag({
             severity: "error",
             code: "E_DUP_CLAUSE",
-            message: `\`${LOAD_BEARING}\` is written twice on this wall: each clause is written once`,
+            message: `\`${LOAD_BEARING}\` is written twice on this wall`,
             span,
-            relatedSpans: [{ span: first, message: `\`${LOAD_BEARING}\` first written here` }],
+            relatedSpans: [{ span: first, message: "first written here" }],
             hints: ["delete one of the two"],
           });
       }
@@ -589,10 +586,7 @@ function misspeltLoadBearing(ctx: ParseCtx): void {
     const dash = ctx.peek(1).type === "minus";
     const b = ctx.peek(dash ? 2 : 1);
     if (b.type === "ident" && b.value.toLowerCase() === "bearing") {
-      ctx.failAt(
-        `A wall's annotation is spelt \`${LOAD_BEARING}\`, with an underscore, not \`${dash ? "load-bearing" : "load bearing"}\``,
-        { start: t.start, end: b.end },
-      );
+      ctx.failAt(`Write \`${LOAD_BEARING}\`, with an underscore`, { start: t.start, end: b.end });
     }
   }
   failExpected(ctx, `Expected lcurly but found ${describe(ctx)}`, [TOKEN_TEXT.lcurly], { t, near: [LOAD_BEARING] });

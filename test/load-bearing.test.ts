@@ -20,13 +20,9 @@ import {
 } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import {
-  CASING_RATIO,
-  CORE_BAND_LAYER,
-  CORE_RATIO,
-  PAIRS_PER_UNIT,
-  coreBandCost,
-} from "../src/elements/wall-core-band.js";
+import { CASING_RATIO, CORE_BAND_LAYER, CORE_RATIO, isCoreBand } from "../src/elements/wall-core-band.js";
+import { loopsOfPrim, paints, windingAt } from "./helpers/prim-inside.js";
+import { drawnView } from "../src/ir/sheet.js";
 import { PLAIN_SHEET_TEXT } from "../src/sheet-text.js";
 import type { RWall } from "../src/ir.js";
 
@@ -39,8 +35,12 @@ const pair = (...lines: string[]): [string, string] => [
 ];
 const out = (src: string) => compile(src, { noCache: true });
 const errors = (src: string) => out(src).diagnostics.filter((d) => d.severity === "error");
-const bandNodes = (scene: Scene): SceneNode[] => scene.nodes.filter((n) => n.layerName === CORE_BAND_LAYER);
-const loopsOf = (n: SceneNode) => (n.prim.t === "region" ? n.prim.loops : []);
+const bandNodes = (scene: Scene): SceneNode[] => scene.nodes.filter(isCoreBand);
+/** Is the point painted by the casing, and by the core? Each over all the band's nodes of that ink. */
+const inBand = (scene: Scene, p: { x: number; y: number }): [boolean, boolean] => {
+  const by = (fill: string) => bandNodes(scene).some((n) => n.paint.fill === fill && paints(n.prim, p));
+  return [by(scene.theme.bg), by(scene.theme.wallStroke)];
+};
 /** A ring's box, to a thousandth of a millimetre (the band's half widths are products). */
 const box = (pts: { x: number; y: number }[]) => {
   const r = (n: number): number => Math.round(n * 1000) / 1000;
@@ -99,7 +99,7 @@ suite("load_bearing: the spelling (acceptance 1)", () => {
     const src = plan("wall id=w exterior thickness 200 load_bearing material brick load_bearing { (0,0) (4000,0) }");
     const ds = errors(src);
     expect(ds.map((d) => d.code)).toEqual(["E_DUP_CLAUSE"]);
-    expect(ds[0]!.message).toBe("`load_bearing` is written twice on this wall: each clause is written once");
+    expect(ds[0]!.message).toBe("`load_bearing` is written twice on this wall");
     expect(src.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe("load_bearing");
     expect(ds[0]!.span!.start).toBe(src.lastIndexOf("load_bearing"));
     expect(ds[0]!.relatedSpans![0]!.span.start).toBe(src.indexOf("load_bearing"));
@@ -126,7 +126,7 @@ suite("load_bearing: the spelling (acceptance 1)", () => {
     const src = plan(`wall id=w exterior thickness 200 ${word} { (0,0) (4000,0) }`);
     const [d] = errors(src);
     expect(d!.code).toBe("E_PARSE");
-    expect(d!.message).toBe(`A wall's annotation is spelt \`load_bearing\`, with an underscore, not \`${word}\``);
+    expect(d!.message).toBe("Write `load_bearing`, with an underscore");
     expect(src.slice(d!.span!.start, d!.span!.end)).toBe(word);
     expect(errors(src.replace(word, "load_bearing"))).toEqual([]);
   });
@@ -165,19 +165,21 @@ suite("load_bearing: the core band (acceptance 2)", () => {
     expect([casing!.layer, core!.layer]).toEqual(["wallFace", "wallFace"]);
     expect(casing!.paint.fill).toBe(scene!.theme.bg);
     expect(core!.paint.fill).toBe(scene!.theme.wallStroke);
-    // A free end is cut square on the wall's end: nothing is carried past it.
-    expect(box(loopsOf(core!)[0]!)).toEqual({
-      minX: 1000,
-      maxX: 7000,
-      minY: 2000 - 150 * CORE_RATIO,
-      maxY: 2000 + 150 * CORE_RATIO,
-    });
-    expect(box(loopsOf(casing!)[0]!)).toEqual({
-      minX: 1000,
-      maxX: 7000,
-      minY: 2000 - 150 * CASING_RATIO,
-      maxY: 2000 + 150 * CASING_RATIO,
-    });
+    // The wall's own band, narrower: a free end is capped square half the band's width past the
+    // point, as the wall's is half its thickness past it.
+    const face = scene!.nodes.find((n) => n.layer === "wallFace" && n.layerName === undefined)!;
+    expect(box(loopsOfPrim(face.prim)[0]!)).toEqual({ minX: 850, maxX: 7150, minY: 1850, maxY: 2150 });
+    for (const [node, ratio] of [
+      [core!, CORE_RATIO],
+      [casing!, CASING_RATIO],
+    ] as const) {
+      const half = 150 * ratio;
+      const b = box(loopsOfPrim(node.prim)[0]!);
+      expect(b.minX).toBeCloseTo(1000 - half, 6);
+      expect(b.maxX).toBeCloseTo(7000 + half, 6);
+      expect(b.minY).toBeCloseTo(2000 - half, 6);
+      expect(b.maxY).toBeCloseTo(2000 + half, 6);
+    }
   });
 
   it("is drawn over every wall fill and face, and an unmarked wall draws none", () => {
@@ -191,7 +193,8 @@ suite("load_bearing: the core band (acceptance 2)", () => {
     const fabric = scene!.nodes.filter((n) => n.layerName === undefined && /^wall/.test(n.layer));
     expect(fabric.length).toBeGreaterThan(0);
     for (const n of bandNodes(scene!)) expect(at(n)).toBeGreaterThan(Math.max(...fabric.map(at)));
-    for (const loop of bandNodes(scene!).flatMap(loopsOf)) expect(box(loop).maxY).toBeLessThan(150);
+    expect(inBand(scene!, { x: 3000, y: 0 })).toEqual([true, true]);
+    expect(inBand(scene!, { x: 3000, y: 3000 })).toEqual([false, false]);
   });
 
   it("stops at each opening's jambs, on a door and on a window", () => {
@@ -202,23 +205,29 @@ suite("load_bearing: the core band (acceptance 2)", () => {
         "window id=g at (6000,0) width 1200 wall w",
       ),
     );
-    const core = bandNodes(scene!)[1]!;
-    expect(loopsOf(core).map((l) => [box(l).minX, box(l).maxX])).toEqual([
-      [0, 1500],
-      [2500, 5400],
-      [6600, 8000],
-    ]);
+    const on = (x: number) => inBand(scene!, { x, y: 0 });
+    for (const x of [100, 1490, 2510, 5390, 6610, 7900]) expect(on(x), `${x}`).toEqual([true, true]);
+    for (const x of [1510, 2000, 2490, 5410, 6000, 6590]) expect(on(x), `${x}`).toEqual([false, false]);
   });
 
-  it("fills a corner of its own polyline and closes a ring", () => {
+  it("turns a corner of its own polyline and closes a ring, as the wall does", () => {
     const { scene } = out(plan(`wall id=w exterior thickness 300 load_bearing ${RING}`));
-    const half = 42;
-    expect(150 * CORE_RATIO).toBeCloseTo(half, 9);
-    const loops = loopsOf(bandNodes(scene!)[1]!);
-    expect(loops).toHaveLength(4);
-    // Each side reaches half a band past both corners, so the four meet in filled squares.
-    expect(box(loops[0]!)).toEqual({ minX: -half, maxX: 9000 + half, minY: -half, maxY: half });
-    expect(box(loops[3]!)).toEqual({ minX: -half, maxX: half, minY: -half, maxY: 6000 + half });
+    const half = 150 * CORE_RATIO;
+    // The four corners are filled out to the band's own mitre, and the room inside is clear.
+    for (const [x, y] of [
+      [0, 0],
+      [9000, 0],
+      [9000, 6000],
+      [0, 6000],
+    ] as const) {
+      expect(inBand(scene!, { x, y })).toEqual([true, true]);
+      expect(inBand(scene!, { x: x === 0 ? -half + 1 : x + half - 1, y: y === 0 ? -half + 1 : y + half - 1 })).toEqual([
+        true,
+        true,
+      ]);
+    }
+    expect(inBand(scene!, { x: 4500, y: 3000 })).toEqual([false, false]);
+    expect(inBand(scene!, { x: 4500, y: half + 1 })).toEqual([true, false]);
   });
 
   it("a lock on the wall names the word written or taken away (the wall's own words, RM9.491)", () => {
@@ -235,44 +244,257 @@ suite("load_bearing: the core band (acceptance 2)", () => {
     }
   });
 
-  it("follows an arc edge, inside the wall's band", () => {
-    const { scene } = out(plan("wall id=w exterior thickness 300 load_bearing { (0,0) arc (4000,0) radius 2000 cw }"));
-    const loops = loopsOf(bandNodes(scene!)[1]!);
-    expect(loops).toHaveLength(1);
-    const half = (300 * CORE_RATIO) / 2;
-    for (const p of loops[0]!) {
-      const r = Math.hypot(p.x - 2000, p.y);
-      expect(Math.abs(r - 2000)).toBeLessThanOrEqual(half + 1e-6);
+  // Review 1 (must fix 1): where a straight run meets an arc the two pieces overlapped with
+  // opposite turns, and the nonzero rule left the overlap unpainted.
+  it.each([
+    [
+      "cw",
+      "wall id=w exterior thickness 300 load_bearing { (0,0) (6000,0) arc (8000,2000) radius 2000 cw (8000,6000) }",
+      1,
+    ],
+    [
+      "ccw",
+      "wall id=w exterior thickness 300 load_bearing { (0,0) (6000,0) arc (8000,-2000) radius 2000 ccw (8000,-6000) }",
+      -1,
+    ],
+  ])("is painted through the joint of a straight run and a %s arc, and the next one", (_turn, wall, sign) => {
+    const { scene, diagnostics } = out(plan(wall));
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    for (const p of [
+      { x: 6000, y: 0 },
+      { x: 5990, y: 30 },
+      { x: 5990, y: -30 },
+      { x: 6010, y: 30 },
+      { x: 6010, y: -30 },
+      { x: 8000, y: sign * 2000 },
+      { x: 7990, y: sign * 2010 },
+      { x: 8030, y: sign * 1990 },
+    ]) {
+      expect(inBand(scene!, p), JSON.stringify(p)).toEqual([true, true]);
+    }
+    // One turn everywhere: no point is wound twice or against the rest.
+    for (const node of bandNodes(scene!)) {
+      for (const p of [
+        { x: 3000, y: 0 },
+        { x: 6000, y: 0 },
+        { x: 8000, y: sign * 4000 },
+      ]) {
+        expect(Math.abs(windingAt(node.prim, p))).toBe(1);
+      }
     }
   });
 
-  it("every casing is drawn before any core, so one wall's casing never breaks another's core", () => {
+  it("is painted through that joint in a mirrored component too", () => {
+    const src = plan(
+      "component bay() {",
+      "  wall id=k exterior thickness 300 load_bearing { (0,0) (6000,0) arc (8000,2000) radius 2000 cw (8000,6000) }",
+      "}",
+      "place bay() as b at (20000,0) mirror x",
+    );
+    const { scene, diagnostics } = out(src);
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    // Wherever the mirror puts it: the joint is the middle point of the wall's three, on the face's
+    // own loop, and the band is painted there and all around it.
+    const face = scene!.nodes.find((n) => n.layer === "wallFace" && n.layerName === undefined)!;
+    const b = box(loopsOfPrim(face.prim)[0]!);
+    const joints = [14000, 26000].map((x) => ({ x, y: 0 })).filter((p) => p.x > b.minX && p.x < b.maxX);
+    expect(joints).toHaveLength(1);
+    const j = joints[0]!;
+    for (const [dx, dy] of [
+      [0, 0],
+      [10, 30],
+      [10, -30],
+      [-10, 30],
+      [-10, -30],
+    ] as const) {
+      expect(inBand(scene!, { x: j.x + dx, y: j.y + dy }), `${dx},${dy}`).toEqual([true, true]);
+    }
+  });
+
+  // Review 1 (must fix 2): a door across a vertex of the polyline cut only one edge.
+  it("is cut by a door that spans a vertex of the wall's polyline, on both edges", () => {
+    const { scene, diagnostics } = out(
+      plan(
+        "wall id=w partition thickness 200 load_bearing { (0,0) (4000,0) (8000,0) }",
+        "door id=d at (4200,0) width 900 wall w",
+      ),
+    );
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const on = (x: number) => inBand(scene!, { x, y: 0 });
+    for (const x of [3760, 3900, 4000, 4030, 4200, 4640]) expect(on(x), `${x}`).toEqual([false, false]);
+    for (const x of [3740, 4660]) expect(on(x), `${x}`).toEqual([true, true]);
+  });
+
+  // Review 1 (must fix 3): the band read each wall's own written openings, the face reads the
+  // plan's walls and every wall's cuts.
+  it("is cut by a door that another wall on the same line carries", () => {
+    const { scene, diagnostics } = out(
+      plan(
+        "wall id=a partition thickness 200 { (0,0) (8000,0) }",
+        "wall id=b partition thickness 200 load_bearing { (0,0) (8000,0) }",
+        "door id=d at (4000,0) width 900 wall a",
+      ),
+    );
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(inBand(scene!, { x: 4000, y: 0 })).toEqual([false, false]);
+    expect(inBand(scene!, { x: 3540, y: 0 })).toEqual([true, true]);
+    expect(inBand(scene!, { x: 4460, y: 0 })).toEqual([true, true]);
+  });
+
+  it("is cut by a door written where a new wall replaces a demolished one on its line", () => {
+    const { scene, diagnostics } = out(
+      plan(
+        "wall id=o partition thickness 200 status demolish { (0,0) (8000,0) }",
+        "wall id=n partition thickness 200 status new load_bearing { (0,0) (8000,0) }",
+        "door id=d at (4000,0) width 900",
+      ),
+    );
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    // The face is open there, so the band is too.
+    const fill = scene!.nodes.find((n) => n.layer === "wallFill" && n.prim.t === "hatch")!;
+    expect(paints({ t: "region", loops: fill.prim.t === "hatch" ? fill.prim.region : [] }, { x: 4000, y: 0 })).toBe(
+      false,
+    );
+    expect(inBand(scene!, { x: 4000, y: 0 })).toEqual([false, false]);
+    expect(inBand(scene!, { x: 3000, y: 0 })).toEqual([true, true]);
+  });
+
+  // Review 1 (must fix 4): a demolished wall's band lay over the walls that stand, so an
+  // unannotated new wall on its line looked annotated.
+  it("a demolished wall's band is its core alone, painted before every wall in the SVG and the PDF", () => {
+    const src = plan(
+      "wall id=o partition thickness 200 status demolish load_bearing { (0,0) (8000,0) }",
+      "wall id=n partition thickness 200 status new { (2000,0) (6000,0) }",
+    );
+    const { scene, diagnostics, svg: drawn } = out(src);
+    const svgOf = (_: Scene) => drawn!;
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const band = bandNodes(scene!);
+    expect(band).toHaveLength(1);
+    expect(band[0]!.layer).toBe("wallFill");
+    expect(band[0]!.paint.fill).toBe(scene!.theme.wallStroke);
+    // First of every wall node (the PDF paints in this order), on a layer of its own that the SVG
+    // therefore writes as a group ahead of the walls' group.
+    const at = (n: SceneNode) => scene!.nodes.indexOf(n);
+    const walls = scene!.nodes.filter((n) => /^wall/.test(n.layer) && n !== band[0]);
+    expect(walls.length).toBeGreaterThanOrEqual(3);
+    for (const n of walls) expect(at(n)).toBeGreaterThan(at(band[0]!));
+    expect(band[0]!.layerName).not.toBe(CORE_BAND_LAYER);
+    const svg = svgOf(scene!);
+    const group = (id: string) => svg.indexOf(`<g id="${id}"`);
+    expect(group(band[0]!.layerName!)).toBeGreaterThan(-1);
+    expect(group(band[0]!.layerName!)).toBeLessThan(group("A-WALL"));
+    expect(svg.indexOf("</g>", group(band[0]!.layerName!))).toBeLessThan(group("A-WALL"));
+    // The new wall's solid fill covers the band where it stands, and no band is drawn over it.
+    const fill = walls.find((n) => n.prim.t === "hatch")!;
+    expect(paints({ t: "region", loops: fill.prim.t === "hatch" ? fill.prim.region : [] }, { x: 4000, y: 0 })).toBe(
+      true,
+    );
+    expect(svg).not.toContain(`<g id="${CORE_BAND_LAYER}"`);
+  });
+
+  it("an annotated wall that stands keeps casing and core over the faces, beside a demolished annotated one", () => {
+    const { scene } = out(
+      plan(
+        "wall id=o partition thickness 200 status demolish load_bearing { (0,0) (8000,0) }",
+        "wall id=n partition thickness 200 load_bearing { (0,3000) (8000,3000) }",
+      ),
+    );
+    expect(bandNodes(scene!).map((n) => [n.layer, n.paint.fill])).toEqual([
+      ["wallFill", scene!.theme.wallStroke],
+      ["wallFace", scene!.theme.bg],
+      ["wallFace", scene!.theme.wallStroke],
+    ]);
+  });
+
+  // Review 1 (must fix 5): the band followed a 7.5° polyline, which on a large radius leaves the wall.
+  it("follows an arc as an arc: on a large radius no chord of it leaves the wall", () => {
+    const { scene, diagnostics } = out(
+      plan("wall id=w exterior thickness 200 load_bearing { (0,0) arc (40000,0) radius 40000 cw }"),
+    );
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const face = scene!.nodes.find((n) => n.layer === "wallFace" && n.layerName === undefined)!;
+    expect(face.prim.t).toBe("path");
+    const arc = face.prim.t === "path" ? face.prim.loops[0]!.edges.find((e) => e.t === "arc") : undefined;
+    const centre = arc && arc.t === "arc" ? arc.center : { x: 0, y: 0 };
+    for (const [node, ratio] of [
+      [bandNodes(scene!)[0]!, CASING_RATIO],
+      [bandNodes(scene!)[1]!, CORE_RATIO],
+    ] as const) {
+      expect(node.prim.t).toBe("path");
+      const loop = loopsOfPrim(node.prim)[0]!;
+      let worst = 0;
+      loop.forEach((p, i) => {
+        const q = loop[(i + 1) % loop.length]!;
+        // The middle of each drawn chord, and each vertex: how far off the centreline's circle.
+        for (const m of [p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }]) {
+          const off = Math.abs(Math.hypot(m.x - centre.x, m.y - centre.y) - 40000);
+          // The end caps run past the arc's ends, along its tangent: read the arc's own span.
+          if (m.x > 100 && m.x < 39900) worst = Math.max(worst, off);
+        }
+      });
+      expect(worst).toBeLessThanOrEqual(100 * ratio + 0.5);
+      expect(worst).toBeGreaterThan(100 * ratio - 0.5);
+    }
+    // The middle of the centreline's own arc is painted; the middle of its chord is far outside.
+    const top = { x: 20000, y: centre.y - Math.sign(centre.y) * 40000 };
+    expect(inBand(scene!, top)).toEqual([true, true]);
+    expect(inBand(scene!, { x: 20000, y: 0 })).toEqual([false, false]);
+  });
+
+  it("a sharp corner stays inside the wall: the band is the wall's own shape, narrower", () => {
+    const { scene } = out(plan("wall id=w partition thickness 300 load_bearing { (0,0) (6000,0) (0,600) }"));
+    const fill = scene!.nodes.find((n) => n.layer === "wallFill" && n.prim.t === "hatch")!;
+    const solid = { t: "region" as const, loops: fill.prim.t === "hatch" ? fill.prim.region : [] };
+    for (const node of bandNodes(scene!)) {
+      for (const p of loopsOfPrim(node.prim).flat()) {
+        // Pulled a hair toward the band's own inside, off the shared boundary.
+        expect(paints(solid, { x: p.x - Math.sign(p.x - 3000) * 0.5, y: p.y })).toBe(true);
+      }
+    }
+  });
+
+  it("a tight arc draws casing and core together, as soon as the wall itself is drawn", () => {
+    const { scene, diagnostics } = out(
+      plan("wall id=w exterior thickness 300 load_bearing { (0,0) arc (320,0) radius 160 cw }"),
+    );
+    expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect(bandNodes(scene!).map((n) => n.paint.fill)).toEqual([scene!.theme.bg, scene!.theme.wallStroke]);
+  });
+
+  it("one casing and one core for all the standing walls, so one wall's casing never breaks another's core", () => {
     const { scene } = out(
       plan(
         "wall id=a exterior thickness 300 load_bearing { (0,0) (6000,0) }",
         "wall id=b partition thickness 200 load_bearing { (3000,0) (3000,4000) }",
       ),
     );
-    expect(bandNodes(scene!).map((n) => n.paint.fill)).toEqual([
-      scene!.theme.bg,
-      scene!.theme.bg,
-      scene!.theme.wallStroke,
-      scene!.theme.wallStroke,
-    ]);
+    expect(bandNodes(scene!).map((n) => n.paint.fill)).toEqual([scene!.theme.bg, scene!.theme.wallStroke]);
+    expect(inBand(scene!, { x: 3000, y: 20 })).toEqual([true, true]);
   });
 
-  it("reads beside `status new` and `status demolish`: the wall keeps its own drawing and gains the band", () => {
-    for (const status of ["new", "demolish"]) {
-      const [marked, bare] = pair(
-        `wall id=e exterior thickness 300 ${RING}`,
-        `wall id=w partition thickness 100 status ${status} @ { (4500,0) (4500,6000) }`,
-      );
-      const a = out(marked).scene!;
-      const b = out(bare).scene!;
-      expect(bandNodes(a)).toHaveLength(2);
-      // Everything the unmarked plan draws is still drawn, node for node.
-      expect(a.nodes.filter((n) => n.layerName !== CORE_BAND_LAYER)).toEqual(b.nodes);
-    }
+  it("reads beside `status new`: the wall keeps its own drawing and gains the band", () => {
+    const [marked, bare] = pair(
+      `wall id=e exterior thickness 300 ${RING}`,
+      "wall id=w partition thickness 100 status new @ { (4500,0) (4500,6000) }",
+    );
+    const a = out(marked).scene!;
+    const b = out(bare).scene!;
+    expect(bandNodes(a)).toHaveLength(2);
+    // Everything the unmarked plan draws is still drawn, node for node.
+    expect(a.nodes.filter((n) => !isCoreBand(n))).toEqual(b.nodes);
+  });
+
+  it("reads beside `status demolish`: the dashed outline is kept, with the core inside it", () => {
+    const [marked, bare] = pair(
+      `wall id=e exterior thickness 300 ${RING}`,
+      "wall id=w partition thickness 100 status demolish @ { (4500,0) (4500,6000) }",
+    );
+    const a = out(marked).scene!;
+    const b = out(bare).scene!;
+    expect(bandNodes(a)).toHaveLength(1);
+    expect(a.nodes.filter((n) => !isCoreBand(n))).toEqual(b.nodes);
+    expect(paints(bandNodes(a)[0]!.prim, { x: 4500, y: 3000 })).toBe(true);
   });
 
   it("takes the walls' styled pen", () => {
@@ -291,15 +513,15 @@ suite("load_bearing: the core band (acceptance 2)", () => {
         "}",
         `place bay() as b at (10000,10000) ${how}`,
       );
-    const xs = (how: string) => {
+    const pieces = (how: string) => {
       const o = out(src(how));
       expect(o.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-      return bandNodes(o.scene!).map((n) => loopsOf(n).length);
+      return bandNodes(o.scene!).map((n) => loopsOfPrim(n.prim).length);
     };
-    // Three stretches each way: the edge with the door is cut in two.
-    expect(xs("")).toEqual([3, 3]);
-    expect(xs("rotate 90")).toEqual([3, 3]);
-    expect(xs("mirror x")).toEqual([3, 3]);
+    // Two pieces each way: the door cuts the band in two.
+    expect(pieces("")).toEqual([2, 2]);
+    expect(pieces("rotate 90")).toEqual([2, 2]);
+    expect(pieces("mirror x")).toEqual([2, 2]);
   });
 
   it("is in the SVG, and never in a DXF", () => {
@@ -317,36 +539,44 @@ suite("load_bearing: the core band (acceptance 2)", () => {
       `wall id=e exterior thickness 300 @ ${RING}`,
       "wall id=s partition thickness 200 @ { (4500,0) (4500,6000) }",
       "door id=d at (4500,1500) width 900 wall s",
+      "wall id=x partition thickness 100 status demolish @ { (2000,0) (2000,6000) }",
     );
     expect(renderAscii(out(marked).scene!)).toBe(renderAscii(out(bare).scene!));
   });
 
-  it("the search for each opening's edge is bounded by the drawing budget, as a count", () => {
-    // 2,000 edges with a door on each: 4,000,000 (edge, opening) pairs, 250,000 units at 16 a unit,
-    // which with the rest of the drawing is over MAX_DRAW_UNITS. Refused before any pair is read.
+  it("its work is the joinery's, counted by the drawing meter: a plan too large is refused, as a count", () => {
     const big = (edges: number, mark: string): string =>
       plan(
         `wall id=w exterior thickness 200 ${mark} { ${Array.from({ length: edges + 1 }, (_, i) => `(${i * 2000},0)`).join(" ")} }`,
         `for i in 0..${edges} { door at (i * 2000 + 1000, 0) width 900 wall w }`,
       );
-    expect(PAIRS_PER_UNIT).toBe(16);
-    expect(errors(big(2000, "load_bearing")).map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
-    // A tenth of that is drawn: each of the 200 edges in two stretches, one each side of its door.
+    expect(errors(big(1900, "")).map((d) => d.code)).toEqual([]);
+    expect(errors(big(1900, "load_bearing")).map((d) => d.code)).toEqual(["E_DRAWING_LIMIT"]);
+    // A tenth of that is drawn: a piece each side of every door.
     const small = out(big(200, "load_bearing"));
     expect(small.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    expect(loopsOf(bandNodes(small.scene!)[1]!)).toHaveLength(400);
-  }, 30_000);
+    expect(loopsOfPrim(bandNodes(small.scene!)[1]!.prim)).toHaveLength(201);
+  }, 60_000);
 
-  it("its drawing cost bounds what it draws, and an unmarked wall's is unchanged", () => {
+  it("its drawing cost bounds the nodes it draws, and an unmarked wall's is unchanged", () => {
     const src = plan(
       "wall id=w exterior thickness 300 load_bearing { (0,0) (6000,0) arc (8000,2000) radius 2000 cw (8000,6000) }",
-      "door id=d at (2000,0) width 1000 wall w",
+      "wall id=x partition thickness 100 status demolish load_bearing { (0,5000) (6000,5000) }",
       "wall id=p partition thickness 100 { (0,3000) (6000,3000) }",
     );
-    const [w, p] = wallsOf(src);
-    const drawn = bandNodes(out(src).scene!).reduce((n, node) => n + 1 + loopsOf(node).flat().length, 0);
-    expect(coreBandCost(w!)).toBeGreaterThanOrEqual(drawn);
-    expect(coreBandCost(p!)).toBe(0);
+    const cost = (w: RWall) => BUILTIN_REGISTRY.byKind.get("wall")!.drawCost!(w);
+    const bare = (w: RWall): RWall => {
+      const { loadBearing: _mark, ...rest } = w;
+      return rest;
+    };
+    // The storey as drawn, which is what the budget charges: the demolished wall is in it.
+    const ast = parse(src, BUILTIN_REGISTRY);
+    const drawn = drawnView(resolve(ast.plan!).ir).walls;
+    const [w, x, p] = ["w", "x", "p"].map((id) => drawn.find((d) => d.id === id)!);
+    expect(cost(w!) - cost(bare(w!))).toBe(2);
+    expect(cost(x!) - cost(bare(x!))).toBe(2);
+    expect(cost(p!)).toBe(cost(bare(p!)));
+    expect(bandNodes(out(src).scene!).length).toBeLessThanOrEqual(4);
   });
 });
 
@@ -360,6 +590,29 @@ suite("load_bearing: the legend row (acceptance 3, 5)", () => {
     expect(texts(out(marked).scene!).filter((t) => t === row)).toHaveLength(1);
     expect(texts(out(bare).scene!)).not.toContain(row);
     expect(texts(out(marked).scene!).filter((t) => t !== row)).toEqual(texts(out(bare).scene!));
+  });
+
+  it("the row is there when a band is drawn: an opening as wide as its wall leaves the end caps, a demolished wall its core", () => {
+    const row = "load-bearing (annotation only)";
+    for (const lines of [
+      ["wall id=w partition thickness 200 load_bearing { (0,0) (2000,0) }", "opening at (1000,0) width 2000 wall w"],
+      ["wall id=w partition thickness 200 status demolish load_bearing { (0,0) (2000,0) }"],
+    ]) {
+      const { scene, diagnostics } = out(plan(...lines, "legend"));
+      expect(diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+      // What the legend says follows what is drawn, one for one.
+      expect(bandNodes(scene!).length).toBeGreaterThan(0);
+      expect(texts(scene!)).toContain(row);
+    }
+    // The caps are the wall's own, narrower: the face draws them too, and nothing between them.
+    const { scene } = out(
+      plan(
+        "wall id=w partition thickness 200 load_bearing { (0,0) (2000,0) }",
+        "opening at (1000,0) width 2000 wall w",
+      ),
+    );
+    expect(inBand(scene!, { x: 1000, y: 0 })).toEqual([false, false]);
+    expect(inBand(scene!, { x: -10, y: 0 })).toEqual([true, true]);
   });
 
   it("no `legend`, no row; and the row follows `demolished` and `new`", () => {
@@ -513,8 +766,9 @@ suite("load_bearing: what a marked plan differs in, and nothing inferred (accept
     const [marked, bare] = pair(...HOUSE);
     const a = out(marked).scene!;
     const b = out(bare).scene!;
-    expect(a.nodes.filter((n) => n.layerName !== CORE_BAND_LAYER)).toEqual(b.nodes);
-    expect(bandNodes(a)).toHaveLength(6);
+    expect(a.nodes.filter((n) => !isCoreBand(n))).toEqual(b.nodes);
+    // The demolished wall's core, then one casing and one core for the two walls that stand.
+    expect(bandNodes(a).map((n) => n.layer)).toEqual(["wallFill", "wallFace", "wallFace"]);
     expect(JSON.stringify(a.walls!.map(({ loadBearing: _mark, ...w }) => w))).toBe(JSON.stringify(b.walls));
     expect(JSON.stringify({ ...a, nodes: [], walls: [] })).toBe(JSON.stringify({ ...b, nodes: [], walls: [] }));
   });
@@ -530,18 +784,19 @@ suite("load_bearing: what a marked plan differs in, and nothing inferred (accept
       else added.push(line);
     }
     expect(k).toBe(b.length);
-    // The band's own layer group: its opening tag, three casings, three cores, its closing tag.
+    // Two layer groups of the band's own: the demolished wall's core ahead of the walls, and the
+    // standing walls' casing and core after them.
     expect(added.map((l) => l.trimStart().slice(0, 5))).toEqual([
       "<g id",
       "<path",
-      "<path",
-      "<path",
-      "<path",
+      "</g>",
+      "<g id",
       "<path",
       "<path",
       "</g>",
     ]);
-    expect(added[0]).toContain(`id="${CORE_BAND_LAYER}"`);
+    expect(added[0]).toContain(`id="${CORE_BAND_LAYER}-DEMO"`);
+    expect(added[3]).toContain(`id="${CORE_BAND_LAYER}"`);
   });
 
   it("demolishing a marked wall, or stacking one over nothing, reports nothing", () => {
