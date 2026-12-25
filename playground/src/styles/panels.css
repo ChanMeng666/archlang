@@ -2069,6 +2069,16 @@
 .p3d-notice[data-scroll] {
   pointer-events: auto;
 }
+/* A phone on its side (card RM8.10b): no room between the top row and the foot, so it stands between
+   the page's controls and the top group (both measured, preview3d.ts), never over the stage's top. */
+@container (min-width: 600px) and (max-height: 260px) {
+  .p3d-notice {
+    left: calc(var(--p3d-left-w, 0px) + 10px);
+    right: calc(var(--p3d-top-w, 0px) + 20px);
+    max-width: none;
+    max-height: min(40cqh, calc(100% - var(--p3d-foot) - var(--p3d-foot-h, 28px) - 34px));
+  }
+}
 .p3d-notice p {
   margin: 0;
   padding: 6px 10px;
@@ -2192,6 +2202,13 @@ html:not([data-mode="edit"]) .p3d-stage > .knobs {
   html[data-mode="edit"] .pane:has(#storeys:not([hidden])) .p3d-top {
     top: 70px;
     max-width: calc(100% - 20px);
+  }
+}
+/* On its side a phone holds the chip and the tools in one row; under it they would cover the foot. */
+@media (621px <= width <= 900px) and (max-height: 480px) {
+  html[data-mode="edit"] .pane:has(#storeys:not([hidden])) .p3d-top {
+    top: 10px;
+    max-width: calc(100% - 215px);
   }
 }
 

@@ -397,9 +397,16 @@ export function mountPreview3d(
   // The notice rides above the foot's real height (it wraps on a phone and its buttons are 44 px on
   // a coarse pointer, so no fixed offset is right) and stays under 40% of the stage (CSS). It lets
   // drags through to the canvas (pointer-events: none) unless its text overflows: then it scrolls,
-  // so it takes pointer events and a tab stop (`data-scroll`).
+  // so it takes pointer events and a tab stop (`data-scroll`). On a stage too short to hold it under
+  // the top row (a phone on its side) it stands in that row, between the page's own controls on the
+  // left (Plan | 3D, the storeys) and the top group: their real edges, which the CSS reads there.
+  const pageControls = [...document.querySelectorAll<HTMLElement>(".stage-switch, #storeys")];
   const fitNotice = (): void => {
     stage.style.setProperty("--p3d-foot-h", `${foot.offsetHeight}px`);
+    stage.style.setProperty("--p3d-top-w", `${top.offsetWidth}px`);
+    const from = stage.getBoundingClientRect().left;
+    const left = Math.max(0, ...pageControls.map((el) => el.getBoundingClientRect().right - from));
+    stage.style.setProperty("--p3d-left-w", `${Math.ceil(left)}px`);
     const over = !notices.hidden && notices.scrollHeight > notices.clientHeight + 1;
     notices.toggleAttribute("data-scroll", over);
     if (over) notices.tabIndex = 0;
@@ -410,6 +417,8 @@ export function mountPreview3d(
     watch.observe(stage);
     watch.observe(foot);
     watch.observe(notices);
+    watch.observe(top);
+    for (const el of pageControls) watch.observe(el);
   }
 
   let handle: ReplayHandle | undefined;
@@ -729,15 +738,18 @@ export function mountPreview3d(
       const shown = warnings.filter((w) => combined || w.level === level);
       // The combined view of several storeys says which storey each warning is about.
       const withLevel = combined && levels.length > 1;
-      notices.replaceChildren(
-        ...shown.map((w) => {
-          const p = document.createElement("p");
-          const code = document.createElement("code");
-          code.textContent = w.code;
-          p.append(...(withLevel ? [`${noticeLevelLabel(w.level)} `] : []), code, ` ${w.message}`);
-          return p;
-        }),
-      );
+      const lines = shown.map((w) => {
+        const p = document.createElement("p");
+        const code = document.createElement("code");
+        code.textContent = w.code;
+        p.append(...(withLevel ? [`${noticeLevelLabel(w.level)} `] : []), code, ` ${w.message}`);
+        return p;
+      });
+      // A live region: the same warnings after a redraw are left alone, or a screen reader would
+      // read them out again on every edit (card RM8.10b).
+      const said = [...notices.children];
+      if (lines.length !== said.length || lines.some((p, i) => p.textContent !== said[i]?.textContent))
+        notices.replaceChildren(...lines);
       notices.hidden = shown.length === 0;
       fitNotice();
       const svg = combined ? drawn.svg : drawn.pages?.find((pg) => pg.level === level)?.svg;
