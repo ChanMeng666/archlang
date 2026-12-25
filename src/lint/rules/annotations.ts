@@ -148,8 +148,7 @@
  *
  * The walls, swings and floors have a count of their own, the same size, so that measuring them can
  * never cost a plan a symbol report: one unit per (label, swing) pair and per label, plus one per
- * vertex clipped, plus one per room of the storey for each door a warning is to name (its words read
- * every room). Only a label within a wall's reach (a grid over the poché's edges and the wall
+ * vertex clipped. Only a label within a wall's reach (a grid over the poché's edges and the wall
  * bands) clips the poché, whose one loop can run round the whole building. Worst case `labels × (swings + 1)` units plus `labels × poché vertices`, for a storey
  * whose every label touches a wall; past the count those three tests are dropped for the storey
  * with an `annotation-budget` note, and the symbol and `dims auto` reports stand.
@@ -161,6 +160,10 @@
  * one to cut the stroke where it meets the shape, one for each piece read), charged before the pass.
  * Past the count the lines' reports are dropped for the storey with a `chain-line-budget` note, and
  * every other report stands.
+ *
+ * The words of a finding cost no more than what found it: a door is named once, reading every room, and
+ * doors × rooms is within the (label, swing) pairs. The room a figure stands in is looked up on a count of
+ * its own ({@link roomFinder}); past it the figure is reported without that room.
  *
  * The title check is closed form: one comparison per title row.
  */
@@ -211,7 +214,7 @@ import {
 import { EM_PER_CHAR, textWidth } from "../../text-metrics.js";
 import { PLAIN_SHEET_TEXT, sheetText } from "../../sheet-text.js";
 import { pointInRoomBox, roomBox } from "../../analyze.js";
-import { GridIndex, overlapIndex } from "../../geometry/grid-index.js";
+import { GridIndex } from "../../geometry/grid-index.js";
 import { clippedArea, clippedSigned, distPointToSegment, pointInPolygon, VERTEX_EPS } from "../../geometry/polygon.js";
 import { distPointToArc } from "../../geometry/arc.js";
 import { loopWinding } from "../../geometry/band.js";
@@ -371,6 +374,49 @@ function drawnStorey(ctx: LintContext): DrawnStorey | null {
   }
   drawnByRun.set(ctx, out);
   return out;
+}
+
+/** Each room's label as an overprint names it: the first name drawn for it, else its first text.
+ *
+ *  @internal Exported for the test that holds it against a scan of the labels. */
+export function labelTexts(
+  labels: readonly { room: RRoom; prim: { value: string }; isName: boolean }[],
+): Map<RRoom, string> {
+  const out = new Map<RRoom, string>();
+  for (const l of labels) if (l.isName && !out.has(l.room)) out.set(l.room, l.prim.value);
+  for (const l of labels) if (!out.has(l.room)) out.set(l.room, l.prim.value);
+  return out;
+}
+
+/**
+ * The first of `rooms` whose floor holds a point, or `undefined`. Counted: one unit per room a lookup may
+ * read, and one per vertex of a floor whose box holds the point, each before it is read. A lookup that would
+ * pass `cap`, over all the lookups made, answers `undefined`.
+ *
+ * @internal Exported for the test that holds it against a scan of the rooms.
+ */
+export function roomFinder(rooms: readonly RRoom[], cap = MAX_ANNOTATION_WORK): (p: Point) => RRoom | undefined {
+  let boxes: Box[] | undefined;
+  let work = 0;
+  return (p) => {
+    work += rooms.length;
+    if (work > cap) return undefined;
+    boxes ??= rooms.map((r) => {
+      const box = emptyBox();
+      for (const v of roomRing(r)) grow(box, v);
+      return box;
+    });
+    for (let i = 0; i < rooms.length; i++) {
+      const box = boxes[i]!;
+      // A box only narrows the floors read, so it stands clear of the floor test's own slack.
+      if (p.x < box.minX - 1 || p.x > box.maxX + 1 || p.y < box.minY - 1 || p.y > box.maxY + 1) continue;
+      const room = rooms[i]!;
+      work += room.poly?.length ?? 4;
+      if (work > cap) return undefined;
+      if (pointInRoomBox(p, roomBox(room))) return room;
+    }
+    return undefined;
+  };
 }
 
 export const annotationOverlap: LintRule = {
@@ -668,17 +714,11 @@ export const annotationOverlap: LintRule = {
       e.parts.set(under, found);
     };
     /** A room's label as an overprint names it: its name as drawn, or its area figure when it has none. */
-    const labelText = (room: RRoom): string => {
-      if (!textOf) {
-        textOf = new Map();
-        // The first name of each room, else its first text.
-        for (const l of labels) if (l.isName && !textOf.has(l.room)) textOf.set(l.room, l.prim.value);
-        for (const l of labels) if (!textOf.has(l.room)) textOf.set(l.room, l.prim.value);
-      }
-      return textOf.get(room)!;
-    };
-    let textOf: Map<RRoom, string> | undefined;
-    /** A door's words, once a door however many labels stand in its swing: they read every room of the storey. */
+    const textOf = labelTexts(labels);
+    const labelText = (room: RRoom): string => textOf.get(room)!;
+    /** A door's words, once a door however many labels stand in its swing: they read every room of the storey.
+     *  Paid for already: every room prints a figure and every door has a swing, so doors × rooms is within the
+     *  (label, swing) pairs counted first. */
     const doorWords = new Map<RDoor, string>();
     const doorName = (d: RDoor): string => {
       let words = doorWords.get(d);
@@ -721,8 +761,6 @@ export const annotationOverlap: LintRule = {
       const outside = leaves(l.ink, floorOf(l.room));
       if (doors.length > 0 || wall || outside) fabric.push({ l, doors, wall, outside });
     }
-    // Naming a door reads every room of the storey: charged once for each door to be named.
-    charge(new Set(fabric.flatMap((f) => f.doors)).size * rooms.length);
     if (fabricWork > MAX_ANNOTATION_WORK) ctx.skip("annotation-budget");
     else
       for (const f of fabric) {
@@ -888,22 +926,7 @@ export const annotationOverlap: LintRule = {
     }
 
     const setting = `\`dims auto ${ir.autoDims ?? "all"}\``;
-    let roomsAt: ReturnType<typeof overlapIndex> | undefined;
-    /** The first room of the storey whose floor holds `p`: a box only narrows the rooms tested. */
-    const roomAt = (p: Point): RRoom | undefined => {
-      roomsAt ??= overlapIndex(
-        rooms.map((r) => {
-          const box = emptyBox();
-          for (const v of roomRing(r)) grow(box, { x: v.x - 1, y: v.y - 1 });
-          for (const v of roomRing(r)) grow(box, { x: v.x + 1, y: v.y + 1 });
-          return box;
-        }),
-      );
-      const i = roomsAt({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }).find((k) =>
-        pointInRoomBox(p, roomBox(rooms[k]!)),
-      );
-      return i === undefined ? undefined : rooms[i];
-    };
+    const roomAt = roomFinder(rooms);
     for (const nb of perNumber) {
       const kind = callOutKind(nb.dm);
       const floor = roomAt(nb.at);
