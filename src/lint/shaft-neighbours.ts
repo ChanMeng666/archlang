@@ -29,6 +29,9 @@ export interface ShaftStopAbove extends ShaftStop {
 export interface ShaftNeighbours {
   below?: ShaftStop;
   above?: ShaftStopAbove;
+  /** One statement (a component's, called on each) draws this stop and another of the shaft, so an edit to it
+   *  changes both. */
+  shared?: true;
 }
 
 /** What {@link shaftNeighbours} reads of one storey. */
@@ -45,6 +48,8 @@ export interface NeighbourStorey {
 export function shaftNeighbours(levels: readonly NeighbourStorey[]): Array<Map<string, ShaftNeighbours>> {
   const out = levels.map(() => new Map<string, ShaftNeighbours>());
   const last = new Map<string, { i: number; run: RVertical }>();
+  // The first storey each statement draws a run on.
+  const written = new Map<string, number>();
   const of = (i: number, id: string): ShaftNeighbours => {
     const n = out[i]!.get(id) ?? {};
     out[i]!.set(id, n);
@@ -55,6 +60,12 @@ export function shaftNeighbours(levels: readonly NeighbourStorey[]): Array<Map<s
       const from = last.get(run.id);
       if (from?.i === i) continue;
       last.set(run.id, { i, run });
+      const at = run.span && `${run.span.start}-${run.span.end} ${run._file ?? ""} ${run.id}`;
+      const first = at ? written.get(at) : undefined;
+      if (first !== undefined) {
+        of(first, run.id).shared = true;
+        of(i, run.id).shared = true;
+      } else if (at) written.set(at, i);
       if (!from) continue;
       const low = levels[from.i]!;
       of(i, run.id).below = { level: low.level, run: from.run };

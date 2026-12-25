@@ -986,7 +986,7 @@ function emptyFloor(
 function shaftHint(c: FaceCover, cover: readonly FaceRoom[]): string {
   const lift = c.bordering.map((k) => cover[k]!).find((r) => r.lift);
   const shaft = lift
-    ? `if it is the shaft of the lift \`${lift.id}\`, make the lift fill it (its \`at\` and \`size\`)`
+    ? `if it is the shaft of the lift \`${lift.id}\`, make the lift fill it (its \`at\` and \`size\`), on every storey that draws the lift`
     : "if it is a shaft, draw its stair or lift";
   return `If it is open ground (a courtyard, a light well), draw it as an \`outdoor\` surface; ${shaft}.`;
 }

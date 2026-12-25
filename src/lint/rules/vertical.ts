@@ -27,7 +27,7 @@ import {
   verticalRect as rect,
 } from "../../vertical.js";
 import { blockDiffers } from "../block-stair-match.js";
-import { endsHere } from "../shaft-neighbours.js";
+import { endsHere, type ShaftNeighbours } from "../shaft-neighbours.js";
 import { mm } from "../measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";
@@ -66,6 +66,14 @@ export const stairUnmatched: LintRule = {
     return out;
   },
 };
+
+/** The hint of a stop whose statement also draws another stop: its `dir` cannot be changed on one storey alone. */
+const sharedHint = (near: ShaftNeighbours | undefined): string[] =>
+  near?.shared
+    ? [
+        "One statement draws this stair on several storeys, so an edit to it changes them all: take the stair out of the `component` they share and write it on each `level`, with one id and that storey's own `dir`.",
+      ]
+    : [];
 
 /**
  * `W_STAIR_DIR_MISMATCH` (product roadmap RM9.533): a stair whose next stop up stands on a storey above, and which this
@@ -108,9 +116,10 @@ export const stairDirMismatch: LintRule = {
           message: `${capFirst(stairName(v, ctx))} is drawn \`dir up\`, but ${top ? "there is no storey above" : "no storey above draws it"}: it comes up from level ${near!.below!.level}, and its \`UP\` arrow leads nowhere.`,
           hints: [
             `Is it \`dir down\` here? Write \`dir down\` on \`${v.id}\` on level ${ctx.ir.level} if the stair ends on this storey.`,
+            ...sharedHint(near),
             top
-              ? `If it climbs on, to a roof terrace say, draw that as a \`level\` above, with a stop of the same id \`${v.id}\`.`
-              : `If it climbs on, draw its next stop, with the same id \`${v.id}\`, on the storey above.`,
+              ? `If it climbs on, to a roof terrace say, draw that as a \`level\` above, with a stop of the same id \`${v.id}\`, \`dir down\` there if it ends there.`
+              : `If it climbs on, draw its next stop, with the same id \`${v.id}\`, on the storey above, \`dir down\` there if it ends there.`,
           ],
         });
         continue;
@@ -126,6 +135,7 @@ export const stairDirMismatch: LintRule = {
         message: `${capFirst(stairName(v, ctx))} is drawn \`dir down\`, but its next stop is above it, on level ${above.level}: no storey draws the climb between the two, so nothing checks how steep it is or that the floor above opens over it.`,
         hints: [
           `Write \`dir up\` on \`${v.id}\` on level ${ctx.ir.level}, the storey this climb starts from; the top storey of a stair is the one that writes \`dir down\`.`,
+          ...sharedHint(near),
         ],
       });
     }

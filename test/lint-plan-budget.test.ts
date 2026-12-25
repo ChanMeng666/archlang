@@ -203,11 +203,13 @@ describe("the card's plan: ten storeys of two rows of 300 rooms", () => {
 describe("a ten-storey apartment building", () => {
   it("has every diagnostic main gave it before the total, byte for byte", () => {
     const { diagnostics, coverage } = lintWithCoverage(flats10());
-    expect(diagnostics).toHaveLength(451);
-    // SHA-256 of the diagnostics, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
-    expect(sha256(JSON.stringify(diagnostics))).toBe(
-      "9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639",
-    );
+    // The stair is `dir up` on the tenth storey too, with none above: `W_STAIR_DIR_MISMATCH` since RM9.568.
+    const top = diagnostics.filter((d) => d.code === "W_STAIR_DIR_MISMATCH");
+    expect(top.map((d) => d.level)).toEqual([9]);
+    const before = diagnostics.filter((d) => d.code !== "W_STAIR_DIR_MISMATCH");
+    expect(before).toHaveLength(451);
+    // SHA-256 of the others, taken with `main`'s `src/` at b6e28c3 (unpacked with `git archive`).
+    expect(sha256(JSON.stringify(before))).toBe("9fac44e7bd31cec2ac841f313824b3693d1b7f66a9b9b7db141415f5b78c1639");
     expect(JSON.stringify(coverage)).not.toContain("plan-budget");
   }, 30_000);
 });

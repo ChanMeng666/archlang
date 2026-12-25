@@ -314,9 +314,10 @@ const landingHit = (s: DoorSwing, v: RStair, n: number): SwingHit | null =>
 /**
  * `W_SWING_OVER_STAIR`: a hinged leaf's quarter-disc over the flight, the head landing, or the foot's
  * 400 mm strip (a dwelling) or whole foot landing (elsewhere). On a storey the flight RISES from, only
- * the part of it lower than the door is tall counts ({@link lowParts}), read against `ir.storeyHeight`,
- * which is 3000 mm (`STOREY_HEIGHT`) when the plan authors no height: a default used only to decide
- * which treads a leaf passes under, so it can only make this rule quieter, never louder.
+ * the part of it lower than the door is tall counts ({@link lowParts}), read against the height the stair
+ * climbs to its next stop ({@link riseOf}). A storey is 3000 mm (`STOREY_HEIGHT`) when the plan authors no
+ * height: a default used only to decide which treads a leaf passes under, so it can only make this rule
+ * quieter, never louder.
  *
  * A door on a landing of a stair stands that high above the floor, so it is read against the two flights
  * that meet its landing ({@link landingHit}) and no other part of the storey's stairs; another stair is a
@@ -491,8 +492,8 @@ export const stairNoLanding: LintRule = {
  * `W_STAIR_SIDE_ENTRY`: a doorway beside the part of a flight a person cannot pass under, with less
  * than a doorway's width of it past either end, nearer than `minPathClearWidthMm`. On a storey the
  * flight rises from, that part is the run up to 2 m of rise ({@link STAIR_HEADROOM_MM}), read
- * against `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors no height: a default
- * that only narrows what is judged, never widens it. A door on a stair landing is entered from the
+ * against the height the stair climbs ({@link riseOf}), a storey being 3000 mm (`STOREY_HEIGHT`) when the
+ * plan authors no height: a default that only narrows what is judged, never widens it. A door on a stair landing is entered from the
  * landing, so it is not judged; another stair on the storey is a `landing-door` skip.
  */
 export const stairSideEntry: LintRule = {
@@ -1373,8 +1374,8 @@ export function zoneReads(z: StairZone, category: string): boolean {
  *
  * On a storey the flight rises from, only the part with less than {@link STAIR_HEADROOM_MM} over
  * the floor is read. On a rising block, {@link lowParts} counts drawn risers. The
- * storey height is `ir.storeyHeight`, 3000 mm (`STOREY_HEIGHT`) when the plan authors none, a default that
- * can only narrow what is judged. A stairwell (a flight coming down, or arriving from below) is a
+ * height is the one the stair climbs ({@link riseOf}), a storey being 3000 mm (`STOREY_HEIGHT`) when the plan
+ * authors none, a default that can only narrow what is judged. A stairwell (a flight coming down, or arriving from below) is a
  * hole, so all of its footprint is read. Any landing, between the flights or at either end, reads
  * only a piece at the cut plane's body layer: a rug on it is walked on, a wall cabinet beside it
  * hangs above it. A stairwell has no landing to walk on. One warning per piece and

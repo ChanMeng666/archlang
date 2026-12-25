@@ -135,6 +135,81 @@ suite("a stair drawn `dir up` on its last stop", () => {
     expect(of(src, DIR).map((d) => [d.level, d.message.includes("no storey above draws it")])).toEqual([[2, true]]);
   });
 
+  it("says that a component shared by the storeys cannot be edited for one of them", () => {
+    const shared = (dir: string): string =>
+      house(
+        [
+          [2800, "st()"],
+          [2800, `st()\n    ${VOID}`],
+          [2800, `st()\n    ${VOID}`],
+        ],
+        `  component st() { stair id=a ${AT} dir ${dir} }`,
+      );
+    const [d, ...more] = of(shared("up"), DIR);
+    expect(more).toEqual([]);
+    expect(d!.level).toBe(3);
+    expect(d!.hints!.join()).toContain("One statement draws this stair on several storeys");
+    // Editing that statement moves the report to the storeys below, which say the same.
+    const flipped = of(shared("down"), DIR);
+    expect(flipped.map((x) => x.level)).toEqual([1, 2]);
+    for (const x of flipped) expect(x.hints!.join()).toContain("One statement draws");
+    // Written on each storey, as the hint says.
+    const apart = house([
+      [2800, up],
+      [2800, `${up}\n    ${VOID}`],
+      [2800, down],
+    ]);
+    expect(lint(apart).filter((x) => /STAIR|SHAFT/.test(x.code!))).toEqual([]);
+    // The two lower storeys share a component and the top one has a statement of its own: nothing to take out.
+    const own = house(
+      [
+        [2800, "st()"],
+        [2800, `st()\n    ${VOID}`],
+        [2800, `${up}\n    ${VOID}`],
+      ],
+      `  component st() { stair id=a ${AT} dir up }`,
+    );
+    expect(of(own, DIR).map((x) => [x.level, x.hints!.join().includes("One statement")])).toEqual([[3, false]]);
+    // The storey between has its own: the top one still shares its statement with the lowest.
+    const outer = house(
+      [
+        [2800, "st()"],
+        [2800, `${up}\n    ${VOID}`],
+        [2800, `st()\n    ${VOID}`],
+      ],
+      `  component st() { stair id=a ${AT} dir up }`,
+    );
+    expect(of(outer, DIR).map((x) => [x.level, x.hints!.join().includes("One statement")])).toEqual([[3, true]]);
+  });
+
+  it("reads storeys below the ground the same way", () => {
+    const src = house(
+      [
+        [2800, up],
+        [2800, `${up}\n    ${VOID}`],
+      ],
+      "",
+      -1,
+    );
+    const [d, ...more] = of(src, DIR);
+    expect(more).toEqual([]);
+    expect([d!.level, d!.message.includes("it comes up from level -1")]).toEqual([0, true]);
+    // A single run past level 0.
+    const skip = house(
+      [
+        [2800, up],
+        [2800, ""],
+        [2800, down],
+      ],
+      "",
+      -1,
+    );
+    const [s] = of(skip, STEEP);
+    expect(s!.level).toBe(-1);
+    expect(s!.message).toContain("the 5600 mm from level -1 to level 1");
+    expect(s!.hints![0]).toContain("is not drawn on level 0.");
+  });
+
   it("still judges a stair with one stop, and one on a one-storey plan", () => {
     const lone = house([
       [2800, ""],
@@ -290,5 +365,35 @@ suite("the gap round a lift car in its shaft", () => {
     expect(d!.hints!.join()).toContain("make the lift fill it");
     expect(d!.hints!.join()).not.toContain("draw its stair or lift");
     expect(of(wide("3300x2300"), FLOOR)).toEqual([]);
+  });
+
+  it("asks for the lift to be drawn as wide on every storey, and following that raises nothing", () => {
+    // A shaft wider than the car on level 1; on level 2 the same car stands in the open hall.
+    const lifts = (one: string, two: string): string => {
+      const at = (size: string): string => `elevator id=lift at (100,100) size ${size}`;
+      const shell = "wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }";
+      return sound(`plan "L" {
+  units mm
+  level 1 {
+    ${shell}
+    wall id=core interior thickness 200 { (3500,0) (3500,2500) (0,2500) }
+    room id=hall polygon (3500,0) (8000,0) (8000,6000) (0,6000) (0,2500) (3500,2500) label "Hall" uses hall
+    door id=front on shell at 16000 width 1000
+    door id=ld sliding on core at 3500 width 900
+    ${at(one)}
+  }
+  level 2 {
+    ${shell}
+    room id=up at (0,0) size 8000x6000 label "Hall" uses hall
+    ${at(two)}
+  }
+}`);
+    };
+    const [d] = of(lifts("1600x1700", "1600x1700"), FLOOR);
+    expect(d!.hints!.join()).toContain("on every storey that draws the lift");
+    // On level 1 alone the shaft is no longer plumb.
+    expect(of(lifts("3300x2300", "1600x1700"), SHAFT)).toHaveLength(1);
+    const both = lifts("3300x2300", "3300x2300");
+    expect([...of(both, SHAFT), ...of(both, FLOOR)]).toEqual([]);
   });
 });
