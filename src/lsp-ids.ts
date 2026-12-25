@@ -44,8 +44,8 @@ export interface IdSymbol {
   uses: Span[];
   /** Why a rename of this id is refused, when one of its uses cannot be edited. */
   blocked?: string;
-  /** The ids declared beside it, in each group that declares it. */
-  siblings: Set<string>;
+  /** The ids declared beside it: one set per group that declares it, shared by that group's symbols. */
+  siblings: ReadonlySet<string>[];
 }
 
 interface IdIndex {
@@ -113,18 +113,18 @@ export function symbolsOf(source: string, scopes: readonly IdScope[]): IdSymbol[
     s.blocked ??= why;
   };
   for (const scope of scopes) {
-    const own = [...scope.decls.keys()].filter((k) => !k.includes("."));
+    const own = new Set([...scope.decls.keys()].filter((k) => !k.includes(".")));
     for (const [name, d] of scope.decls) {
       if (!d.span || !RENAMED_KINDS.includes(d.kind)) continue;
       let s = symbols.get(key(d.span));
       if (!s) {
-        s = { name: d.local, kind: d.kind, decl: d.span, uses: [], siblings: new Set() };
+        s = { name: d.local, kind: d.kind, decl: d.span, uses: [], siblings: [] };
         symbols.set(key(d.span), s);
         if (d.file !== undefined) block(s, `"${d.local}" is declared in the imported file "${d.file}"`);
         else if (source.slice(d.span.start, d.span.end) !== d.local)
           block(s, `the declaration of "${d.local}" is not written as that name`);
       }
-      if (name === d.local) for (const k of own) s.siblings.add(k);
+      if (name === d.local) s.siblings.push(own);
     }
     for (const u of scope.uses) {
       const d = scope.decls.get(u.ref);
@@ -245,7 +245,8 @@ export function renameId(
       refused: `the plan has an error, so a reference to "${old}" may not have resolved: ${errors[0]!.message}`,
     };
   if (target.blocked !== undefined) return { refused: target.blocked };
-  if (target.siblings.has(newName)) return { refused: `"${newName}" is already declared in the same scope` };
+  if (target.siblings.some((own) => own.has(newName)))
+    return { refused: `"${newName}" is already declared in the same scope` };
   // A wall is also named by its category (`on exterior`): a wall id that is a category, before or
   // after, would change which walls such a reference names without any error.
   if (target.kind === "wall" && (index.categories.has(old) || index.categories.has(newName)))
@@ -265,10 +266,17 @@ export function renameId(
   renamed += source.slice(at);
   const delta = newName.length - old.length;
   const edited = new Set(spans.map(key));
+  const starts = spans.map((e) => e.start);
+  /** Where `s` stands in the renamed text: moved by one `delta` per edit before it (a binary search). */
   const move = (s: Span): Span => {
-    let n = 0;
-    for (const e of spans) if (e.start < s.start) n++;
-    const start = s.start + n * delta;
+    let lo = 0;
+    let hi = starts.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid]! < s.start) lo = mid + 1;
+      else hi = mid;
+    }
+    const start = s.start + lo * delta;
     return { start, end: start + (s.end - s.start) + (edited.has(key(s)) ? delta : 0) };
   };
   const after = buildIndex(renamed, registry);
