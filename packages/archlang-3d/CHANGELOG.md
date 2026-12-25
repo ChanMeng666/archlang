@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- A `roof overhang … edges` whose wall runs straight on from a `wall` part into a `verge` part is cut where the
+  word changes (card RM9.322). The core joins the two parts into one edge of the face, and the preview gave the
+  whole edge the word over its middle: a verge board also along the part against the house, or none along the free
+  part. A point in the middle of a wall where the word stays the same still adds no corner.
+
+### Documentation
+
+- The README says that a four-slope `roof overhang … edges` is not carried onto the storey above (card RM9.322).
+
 ## [0.15.0] - 2026-12-25
 
 ### Added

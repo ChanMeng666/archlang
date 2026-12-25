@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `roof … edges`: a point in the middle of a slanted wall or outline edge that is computed, such as `(10000/3, 5000/3)`, is read as on that edge (card RM9.322). No such point is exactly in line as a number, so the roof was refused with `E_ROOF_EDGES` as a valley, an eave behind another, or an eave with no face, depending on which way the last digit fell. A point with a fractional coordinate now counts as in line when it is within 8 units in the last place of the largest coordinate of the line through its neighbours; whole-millimetre points are compared exactly, as before. An eave that runs straight on into a `verge` or `wall` at such a point is now refused like any other, where the rounding used to let some through.
+- `roof overhang … edges` charges the step meter for the support ring's offset, and for the outline's second offset when points in the middle of a straight wall are dropped (card RM9.322). Both are one step a wall corner.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

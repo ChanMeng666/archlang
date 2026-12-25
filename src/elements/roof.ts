@@ -380,15 +380,16 @@ function planesOf(
       const corners = wallCorners(wall.points, words);
       if ("refused" in corners) return refuse(corners.refused);
       runs = corners;
-      if (corners.points.length !== wall.points.length) {
+      const joined = corners.points.length !== wall.points.length;
+      if (joined) {
         wall = { ...wall, points: corners.points };
         words = corners.words;
-        chargeSteps(wall.points.length);
-        v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
       }
+      // One step a corner for each ring offset here, before it is made: the support ring's, and the outline's
+      // again when points in the middle of a straight wall went (card RM9.322).
+      chargeSteps((joined ? 2 : 1) * wall.points.length);
+      if (joined) v = offsetRingOutward(wall.points, wall.thickness / 2 + overhang, true);
     }
-    // The support ring is one more pass over the wall's points, charged like the outline's own offset.
-    if (wall) chargeSteps(wall.points.length);
     const result = deriveEdgeFaces(
       v,
       words,
