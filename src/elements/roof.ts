@@ -76,6 +76,7 @@
  * pitch and no height. A roof without `edges` draws byte for byte as before.
  */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import { wallClauseAt } from "../attach.js";
 import { isClause } from "../clause-order.js";
@@ -229,6 +230,7 @@ export function offsetRingOutward(pts: readonly Point[], d: number, keepSegments
 /** Pick the wall ring the `overhang` sugar follows, or report why it cannot. */
 function selectRing(n: RoofNode, id: string, ctx: ResolveCtx): RWall | null {
   if (n.wall !== undefined) {
+    noteIdUse(n.wall, n, "wall");
     const named = ctx.walls.find((w) => w.id === n.wall);
     if (!named) {
       ctx.diag({
@@ -1214,7 +1216,9 @@ export const roof: ElementDef = {
     }
     if (wallClauseAt(ctx)) {
       ctx.next();
-      node.wall = ctx.eatIdent().value;
+      const ref = ctx.eatIdent();
+      pendRefSpan("wall", ref);
+      node.wall = ref.value;
     }
     // Contextual lookahead keeps the expected list of unrelated bad overhang tails stable.
     if (ctx.peek().value === "edges" && edgesOf(ctx, node)) return statusOf(ctx, node);

@@ -3,7 +3,7 @@
 import type { LexResult, Token } from "./lexer.js";
 import { IMPERIAL_FORMS, lex, lexUnmemoised } from "./lexer.js";
 import type { Diagnostic, Span } from "./diagnostics.js";
-import { recordIdSpan } from "./id-spans.js";
+import { commitRefSpans, recordIdSpan, takeRefSpans } from "./id-spans.js";
 import { LEVEL_MIX_FIX } from "./level-mix-fix.js";
 import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
 import type {
@@ -2736,7 +2736,9 @@ class Parser {
       if (def && !this.elementOpens(def, scope)) return this.refuseElement(def, start, t);
       if (def) {
         this.lastIdSpan = undefined;
+        const outerRefs = takeRefSpans();
         node = def.parse(this.ctx);
+        commitRefSpans(node, outerRefs);
         if (this.lastIdSpan && (node as { id?: string }).id) recordIdSpan(node, this.lastIdSpan);
       }
       // An ident immediately followed by "=" is an assignment.

@@ -85,7 +85,7 @@ import { chargeOutdoorSchedule, measureRoomUnions, planTableRows, planTableWidth
 import { sheetText } from "./sheet-text.js";
 import { effectiveVertices, polygonSelfIntersects } from "./geometry/polygon.js";
 import { BUILTIN_NAMES, registerBuiltins } from "./builtins.js";
-import { idSpanOf } from "./id-spans.js";
+import { closeIdScope, idSpanOf, openIdScope } from "./id-spans.js";
 import { evaluateKeeps, evaluateStacked, expandKeep, type KeepSink, type StackedStorey, violationOf } from "./keep.js";
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print.js";
@@ -156,6 +156,7 @@ import {
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import {
   deepestFirst,
+  idDeclsOf,
   descendantView,
   groupEntries,
   chargeDerivedElements,
@@ -1657,6 +1658,11 @@ function resolveBody(
     /** Collects the stand-ins of this group's rooms whose plugin result was refused. */
     refusedRooms: RRoom[],
   ): DatumTable => {
+    // The language service's reference index (RM9.53): a no-op in every compile.
+    openIdScope(
+      () => idDeclsOf(grp, groups, registry),
+      () => activeEntry?.file,
+    );
     ctx.walls = grpWalls;
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
@@ -2776,5 +2782,6 @@ function resolveBody(
     keepState.results = results;
   }
   if (keepSink.count > 0 || keepState.authored || keepState.stacked) keepStateOfIr.set(ir, keepState);
+  closeIdScope();
   return { ir, diagnostics };
 }

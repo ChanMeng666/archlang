@@ -20,6 +20,7 @@
  * the drop is reported in `describe().derived_walls[]`.
  */
 
+import { noteIdUse } from "../id-spans.js";
 import type { Point, WallsFromRoomsNode, WallsPairClause, WallsPairRoom } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
@@ -179,6 +180,7 @@ export const wallsFromRooms: ElementDef = {
     // the group's rooms list holds. Empty on a plan that holds no such room.
     const gone = ctx.rooms.flatMap((r) => (r._errorValue && r._instance === undefined ? [r.id] : []));
     for (const x of n.except) {
+      noteIdUse(x.id, x.span);
       if (roomIds.has(x.id) || gone.includes(x.id)) continue;
       ctx.diag({
         severity: "error",
@@ -515,6 +517,7 @@ function resolvePairs(
     let ok = true;
     const word = c.kind === "open" ? "open between" : "between";
     for (const x of [c.a, c.b]) {
+      noteIdUse(x.id, x.span);
       // Refused already, on the room: the clause cannot act, and has nothing to add.
       if (broken.has(x.id)) {
         ok = false;

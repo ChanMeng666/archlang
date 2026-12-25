@@ -7,6 +7,7 @@
  *  plus the lengths of its target ID, instance path and text, before key construction.
  *  Fitting a `paper` sheet runs under the meter; the drawing passes make the same keys outside it. */
 
+import { noteIdUse, pendRefSpan } from "../id-spans.js";
 import type { DimNode, DimRef, ExprPoint, Point, SegmentSelect, SheetTextNode } from "../ast.js";
 import { DIM_REFS } from "../ast.js";
 import type { Expr } from "../expr.js";
@@ -251,7 +252,9 @@ export const dim: ElementDef = {
     if (!ref && (ctx.isKeyword("radius") || ctx.isKeyword("diameter"))) {
       const whatTok = ctx.next();
       const what = whatTok.value as "radius" | "diameter";
-      const target = ctx.eatIdent().value;
+      const targetTok = ctx.eatIdent();
+      pendRefSpan("curve", targetTok);
+      const target = targetTok.value;
       let segment: Expr | undefined;
       let segmentSelect: SegmentSelect | undefined;
       if (what === "radius" && ctx.isKeyword("segment")) {
@@ -438,6 +441,7 @@ export const dim: ElementDef = {
  */
 function measureCurve(n: DimNode, ctx: ResolveCtx): RDim | null {
   const c = n.curve!;
+  noteIdUse(c.ref, n, "curve");
   const err = (message: string): null => {
     ctx.diag({
       severity: "error",

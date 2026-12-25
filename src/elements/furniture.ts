@@ -28,7 +28,7 @@ import { pointInPolygon } from "../geometry/polygon.js";
 import { familyHobPlate, familySeats, FIXTURE_CATEGORIES, fixtureGlyph } from "./fixtures-glyphs.js";
 import { noteSnap } from "../ir/silent-accepts.js";
 import { fixesFrom, furnitureCategoryFix } from "../fix-producers.js";
-import { wordSpanOf, recordWordSpan } from "../id-spans.js";
+import { noteIdUse, pendRefSpan, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { CATALOG_CATEGORIES, defaultFootprint, fixtureSpec, orientationMatters } from "../fixtures-catalog.js";
@@ -114,6 +114,7 @@ export const furniture: ElementDef = {
       // through the group's datum reader at resolve, which refuses anything else.
       const agTok = ctx.next();
       const t = ctx.eatIdent();
+      pendRefSpan("againstEdge", t);
       againstEdge = { edge: t.value, span: { start: agTok.start, end: t.end } };
       if (ctx.isKeyword("offset")) {
         ctx.next();
@@ -151,6 +152,7 @@ export const furniture: ElementDef = {
       const inTok = ctx.next();
       const roomTok = ctx.eatIdent();
       room = roomTok.value;
+      pendRefSpan("room", roomTok);
       roomSpan = { start: inTok.start, end: roomTok.end };
       if (ctx.isKeyword("centered")) {
         ctx.next();
@@ -260,7 +262,9 @@ export const furniture: ElementDef = {
         read(keep) {
           const kw = ctx.next();
           const t = ctx.eatIdent();
-          if (keep) turn.facing = { target: t.value, span: { start: kw.start, end: t.end } };
+          if (!keep) return;
+          pendRefSpan("facing", t);
+          turn.facing = { target: t.value, span: { start: kw.start, end: t.end } };
         },
       },
       {
@@ -296,8 +300,10 @@ export const furniture: ElementDef = {
         ...(roomSpan ? { given: roomSpan } : {}),
         read(keep) {
           ctx.next();
-          const r = ctx.eatIdent().value;
-          if (keep) trailingRoom = r;
+          const r = ctx.eatIdent();
+          if (!keep) return;
+          trailingRoom = r.value;
+          if (room === undefined) pendRefSpan("room", r);
         },
       },
     ]);
@@ -335,6 +341,9 @@ export const furniture: ElementDef = {
 
   resolve(node, ctx: ResolveCtx): RFurniture {
     const n = node as FurnitureNode;
+    noteIdUse(n.room, n, "room");
+    noteIdUse(n.against?.wall, n.against?.wallSpan);
+    noteIdUse(n.facing?.target, n, "facing");
     const id = ctx.id;
     // Authored dims: plan w×h for `at`/`in`, wall-relative along×depth for `against`. When
     // `size` is omitted, a fixture with a catalogued footprint takes it under every placement

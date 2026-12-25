@@ -33,6 +33,8 @@ import { defaultFootprint, fixtureSpec } from "./fixtures-catalog.js";
 // on a large plan (library.arch, museum.arch).
 import { rerollInRange, type RerollOptions } from "./reroll.js";
 import { SCHEDULE_MODIFIERS, TITLE_FIELDS } from "./grammar/tokens.js";
+import { idDefinition, renameId, type RenameOutcome } from "./lsp-ids.js";
+import { idSpanOf } from "./id-spans.js";
 
 // ---- keyword catalog (one place; T5.4 will source this from grammar/tokens) ----
 
@@ -768,8 +770,25 @@ export function definition(source: string, offset: number, registry: Registry = 
   if (!a) return null;
   const tok = identAt(a.tokens, offset);
   if (!tok) return null;
+  // A room's or a wall's id, on its declaration or a reference that resolved to it (RM9.53).
+  const id = mayNameId(a.plan, tok) ? idDefinition(source, offset, registry) : undefined;
+  if (id) return id;
   const b = resolveBinding(a.bindings, tok.value, offset);
   return b ? b.nameSpan : null;
+}
+
+/**
+ * Could `tok` hold an authored element id: is one of its dotted segments (`west.main.left`) a
+ * name some statement declares with `id=`? Only then is the plan resolved for the reference
+ * index, so a request on any other word costs what it did.
+ */
+function mayNameId(plan: PlanNode, tok: Token): boolean {
+  const parts = new Set(tok.value.split("."));
+  let found = false;
+  eachStatement(plan, (s) => {
+    if (!found && idSpanOf(s) && parts.has((s as { id?: string }).id ?? "")) found = true;
+  });
+  return found;
 }
 
 /** All edit sites to rename the symbol at `offset` to `newName`, or null. */
@@ -779,10 +798,46 @@ export function rename(
   newName: string,
   registry: Registry = BUILTIN_REGISTRY,
 ): TextEdit[] | null {
+  const out = renameOutcome(source, offset, newName, registry);
+  return out && "edits" in out ? out.edits : null;
+}
+
+export type { RenameOutcome };
+
+/**
+ * {@link rename} with its reason: the edits, why a rename of the name at `offset` is refused, or
+ * null where `offset` is on nothing that can be renamed. A room's or a wall's id (RM9.53) is
+ * renamed through the resolver's reference index (`src/lsp-ids.ts`) and refused rather than
+ * guessed; a `let`, parameter, loop variable or component is renamed lexically, as before.
+ */
+export function renameOutcome(
+  source: string,
+  offset: number,
+  newName: string,
+  registry: Registry = BUILTIN_REGISTRY,
+): RenameOutcome | null {
   const a = analyze(source, registry);
   if (!a) return null;
   const tok = identAt(a.tokens, offset);
   if (!tok) return null;
+  if (mayNameId(a.plan, tok)) {
+    const id = renameId(source, offset, newName, registry);
+    if (id && "edits" in id) {
+      // The old or the new name written in a plugin statement whose expressions are unknown may
+      // be a reference nobody can see (AF27): refuse, as for a binding below.
+      const old = source.slice(id.edits[0]!.span.start, id.edits[0]!.span.end);
+      const written = (name: string): boolean =>
+        a.opaque.some((sp) => new RegExp(`\\b${name}\\b`).test(source.slice(sp.start, sp.end)));
+      if (written(old) || written(newName))
+        return { refused: `"${old}" or "${newName}" is written in a plugin statement whose references are unknown` };
+    }
+    if (id) return id;
+  }
+  const edits = renameBinding(a, source, offset, tok, newName);
+  return edits ? { edits } : null;
+}
+
+function renameBinding(a: Analysis, source: string, offset: number, tok: Token, newName: string): TextEdit[] | null {
   const target = resolveBinding(a.bindings, tok.value, offset);
   if (!target) return null;
   // The name written anywhere in a plugin statement whose expressions are unknown (a string's

@@ -25,6 +25,7 @@ import { MAX_ELEMENTS, stampProvenance } from "./expand.js";
 import { thawed, yieldedWalls } from "./side-tables.js";
 import { elementFrames } from "../expr.js";
 import { pushAll } from "../many.js";
+import { idSpanOf, type IdDecl } from "../id-spans.js";
 
 /** One resolution group: the entries of a single coordinate frame. */
 export interface ResolveGroup {
@@ -538,4 +539,34 @@ function hostedSegment(el: RDoor | RWindow | ROpening, wall: RWall): { seg: numb
     return e < d || (e === d && i < seg);
   });
   return other ? { seg } : undefined;
+}
+
+/**
+ * Every id `grp` can look up, as it names it: its own entries' and, under their relative prefix
+ * (`west.main`), those of the instances below it (RM9.53). Built only for the language service's
+ * reference index (`openIdScope`, `src/id-spans.ts`); a compile never calls it.
+ */
+export function idDeclsOf(
+  grp: ResolveGroup,
+  groups: readonly ResolveGroup[],
+  registry: Registry,
+): ReadonlyMap<string, IdDecl> {
+  const base = grp.frame?.prefix;
+  const out = new Map<string, IdDecl>();
+  for (const d of groups) {
+    const p = d.frame?.prefix;
+    let rel: string;
+    if (d === grp) rel = "";
+    else if (p !== undefined && (base === undefined || p.startsWith(`${base}.`)))
+      rel = `${base === undefined ? p : p.slice(base.length + 1)}.`;
+    else continue;
+    for (const e of d.entries) {
+      const file = e.file === undefined ? {} : { file: e.file };
+      const span = e.idAuthored === true ? idSpanOf(e.node) : undefined;
+      out.set(rel + e.id, { kind: e.node.kind, local: e.id, ...(span ? { span } : {}), ...file });
+      for (const c of registry.byKind.get(e.node.kind)?.authoredChildIds?.(e.node) ?? [])
+        out.set(rel + c.id, { kind: "derived", local: c.id, span: c.span, ...file });
+    }
+  }
+  return out;
 }

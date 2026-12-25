@@ -40,7 +40,7 @@ import type { SceneNode } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
 import { fixesFrom, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
-import { recordWordSpan, wordSpanOf } from "../id-spans.js";
+import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import {
   ARC_STEP_DEG,
   type Arc,
@@ -575,6 +575,7 @@ function boardsAngleThrough(angle: number, t: TransformCtx): number {
 function relConstraint(rel: NonNullable<RoomNode["rel"]>, gap: number, span: Span | undefined): RelConstraint {
   const out: RelConstraint = { dir: rel.dir, ref: rel.ref, align: rel.align, gap, span };
   const refSpan = wordSpanOf(rel);
+  noteIdUse(rel.ref, refSpan);
   if (refSpan) recordWordSpan(out, refSpan);
   return out;
 }

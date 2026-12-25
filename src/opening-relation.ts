@@ -36,6 +36,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
 import { exprChildren } from "./cursor.js";
@@ -435,6 +436,7 @@ type PairRoom = RoomDatums | { ring: readonly Point[] };
  * refused adds none: the plan already says why, as it does in `walls from rooms`.
  */
 function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom | undefined {
+  noteIdUse(room.id, room.span);
   const ring = ctx.datums?.table.rings.get(room.id);
   if (ring === null) return undefined;
   if (ring !== undefined) return { ring };

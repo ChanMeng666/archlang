@@ -1,0 +1,266 @@
+/**
+ * Go to definition and rename for room and wall ids (RM9.53, design
+ * `docs/plans/product-roadmap/design/rm9.53-id-navigation.md`).
+ *
+ * Built from resolved lookups, never from tokens: the plan is resolved once with the resolver's
+ * reference sink open (`collectIdScopes`, `src/id-spans.ts`), and each lookup that found an
+ * element by id is tied to that element's `id=<name>` span. A declaration is its span, so a
+ * `level`'s `hall` and another level's `hall` are two symbols, and `west.main` in the importing
+ * plan is a use of the component body's `main`.
+ *
+ * A rename is refused, with a reason, rather than guessed: when the plan has an error (a
+ * reference may not have resolved, an `import` included, which the editor does not read), when a
+ * use has no recorded position, and when the renamed plan does not resolve to the same index
+ * (the new name is taken, or captures another reference). `label`, `title` and `notes` strings
+ * and comments are never references, so they are never edited (RM-D200).
+ *
+ * Step meter: not on the `compile()` path. A request resolves the plan (twice for a rename, once
+ * per text for a definition), each under the resolver's own budget; the index itself is linear in
+ * the lookups the resolution made.
+ */
+
+import type { PlanNode, Statement } from "./ast.js";
+import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
+import type { Registry } from "./registry.js";
+import { BUILTIN_REGISTRY } from "./element-docs.js";
+import { parse } from "./parser.js";
+import { isLexWord } from "./lexer.js";
+import { eachStatement } from "./cursor.js";
+import { resolveParsed } from "./analyze.js";
+import { resolveAllUnmemoised } from "./ir.js";
+import { NULL_WORLD } from "./world.js";
+import { collectIdScopes, idSpanOf } from "./id-spans.js";
+
+/** The kinds whose ids this card renames; every other element's id is refused. */
+const RENAMED_KINDS: readonly string[] = ["room", "wall"];
+
+/** One declared room or wall id, with every place that names it. */
+export interface IdSymbol {
+  name: string;
+  kind: string;
+  /** The `id=<name>` name's span. */
+  decl: Span;
+  /** The id's bytes in each reference, in source order, without the declaration. */
+  uses: Span[];
+  /** Why a rename of this id is refused, when one of its uses cannot be edited. */
+  blocked?: string;
+  /** The ids declared beside it, in each group that declares it. */
+  siblings: Set<string>;
+}
+
+interface IdIndex {
+  plan: PlanNode;
+  symbols: IdSymbol[];
+  diagnostics: Diagnostic[];
+}
+
+const key = (s: Span): string => `${s.start}:${s.end}`;
+const WORD = /[\p{L}\p{N}_]/u;
+
+/**
+ * Where `ref` is written in `[span.start, span.end)` as a whole dotted name: `hall` in `hall.top`
+ * and in `facing hall`, never in `hallway` or `west.hall`.
+ */
+function locate(source: string, span: Span, ref: string): number[] {
+  const text = source.slice(span.start, span.end);
+  const found: number[] = [];
+  for (let i = text.indexOf(ref); i >= 0; i = text.indexOf(ref, i + 1)) {
+    const before = span.start + i === 0 ? "" : source[span.start + i - 1]!;
+    const after = source[span.start + i + ref.length] ?? "";
+    if (before !== "." && !WORD.test(before) && !WORD.test(after)) found.push(span.start + i);
+  }
+  return found;
+}
+
+let last: { source: string; registry: Registry; index: IdIndex | undefined } | undefined;
+
+/** The reference index of `source`: resolved unmemoised, and kept for the next request on the same text. */
+function idIndex(source: string, registry: Registry): IdIndex | undefined {
+  if (last && last.source === source && last.registry === registry) return last.index;
+  const index = buildIndex(source, registry);
+  last = { source, registry, index };
+  return index;
+}
+
+function buildIndex(source: string, registry: Registry): IdIndex | undefined {
+  const parsed = registry === BUILTIN_REGISTRY ? parse(source) : parse(source, registry);
+  const plan = parsed.plan;
+  if (!plan) return undefined;
+  const { value, scopes } = collectIdScopes(() =>
+    resolveParsed(source, parsed, registry, NULL_WORLD, resolveAllUnmemoised),
+  );
+  const symbols = new Map<string, IdSymbol>();
+  /** Which declaration each use span names: one, or the rename of both is refused. */
+  const owner = new Map<string, IdSymbol>();
+  const unsure: { s: IdSymbol; spans: Span[] }[] = [];
+  const block = (s: IdSymbol, why: string): void => {
+    s.blocked ??= why;
+  };
+  for (const scope of scopes) {
+    const own = [...scope.decls.keys()].filter((k) => !k.includes("."));
+    for (const [name, d] of scope.decls) {
+      if (!d.span || !RENAMED_KINDS.includes(d.kind)) continue;
+      let s = symbols.get(key(d.span));
+      if (!s) {
+        s = { name: d.local, kind: d.kind, decl: d.span, uses: [], siblings: new Set() };
+        symbols.set(key(d.span), s);
+        if (d.file !== undefined) block(s, `"${d.local}" is declared in the imported file "${d.file}"`);
+        else if (source.slice(d.span.start, d.span.end) !== d.local)
+          block(s, `the declaration of "${d.local}" is not written as that name`);
+      }
+      if (name === d.local) for (const k of own) s.siblings.add(k);
+    }
+    for (const u of scope.uses) {
+      const d = scope.decls.get(u.ref);
+      if (!d?.span || !RENAMED_KINDS.includes(d.kind)) continue;
+      const s = symbols.get(key(d.span))!;
+      if (u.file !== undefined) {
+        block(s, `"${d.local}" is referenced from the imported file "${u.file}"`);
+        continue;
+      }
+      const at = u.span ? locate(source, u.span, u.ref) : [];
+      const spans = at.map((p) => ({ start: p + u.ref.length - d.local.length, end: p + u.ref.length }));
+      if (spans.length !== 1) {
+        // No place, or a clause that writes the name more than once (`on r.top at 900 from r.left`,
+        // read through one span): editable only if each place is itself a noted reference.
+        if (spans.length === 0) block(s, `a reference to "${d.local}" has no position that can be edited`);
+        else unsure.push({ s, spans });
+        continue;
+      }
+      const span = spans[0]!;
+      const k = key(span);
+      const held = owner.get(k);
+      if (held === s) continue;
+      if (held) {
+        const why = `one reference names "${d.local}" of two different declarations`;
+        block(held, why);
+        block(s, why);
+        continue;
+      }
+      owner.set(k, s);
+      s.uses.push(span);
+    }
+  }
+  for (const { s, spans } of unsure) {
+    if (spans.some((sp) => owner.get(key(sp)) !== s))
+      block(s, `a reference to "${s.name}" has no position that can be edited`);
+  }
+  const list = [...symbols.values()].sort((a, b) => a.decl.start - b.decl.start);
+  for (const s of list) s.uses.sort((a, b) => a.start - b.start);
+  return { plan, symbols: list, diagnostics: value.diagnostics };
+}
+
+const inside = (s: Span, off: number): boolean => off >= s.start && off <= s.end;
+
+function symbolAt(index: IdIndex, offset: number): IdSymbol | undefined {
+  return index.symbols.find((s) => inside(s.decl, offset) || s.uses.some((u) => inside(u, offset)));
+}
+
+/** Every authored room and wall id of `source` with its references, in source order (RM9.53). */
+export function idSymbols(source: string, registry: Registry = BUILTIN_REGISTRY): IdSymbol[] {
+  return idIndex(source, registry)?.symbols ?? [];
+}
+
+/** The `id=<name>` span of the room or wall id at `offset` (on a reference or on the declaration). */
+export function idDefinition(source: string, offset: number, registry: Registry): Span | undefined {
+  const index = idIndex(source, registry);
+  return index ? symbolAt(index, offset)?.decl : undefined;
+}
+
+/** A rename's edits, or why it was refused. */
+export type RenameOutcome = { edits: FixEdit[] } | { refused: string };
+
+/** The statement whose own `id=` name holds `offset`, when its kind is not renamed here. */
+function otherIdAt(plan: PlanNode, offset: number): Statement | undefined {
+  let hit: Statement | undefined;
+  eachStatement(plan, (s) => {
+    const sp = idSpanOf(s);
+    if (sp && inside(sp, offset) && !RENAMED_KINDS.includes(s.kind)) hit = s;
+  });
+  return hit;
+}
+
+const errorsOf = (ds: readonly Diagnostic[]): Diagnostic[] => ds.filter((d) => d.severity === "error");
+const codesOf = (ds: readonly Diagnostic[]): string => ds.map((d) => `${d.severity}:${d.code ?? ""}`).sort().join(" ");
+
+/** The index as one string, each position moved by `move`, so two texts' indexes can be compared. */
+function shape(symbols: readonly IdSymbol[], move: (s: Span) => Span, rename?: (s: IdSymbol) => string): string {
+  return symbols
+    .map((s) => {
+      const d = move(s.decl);
+      const uses = s.uses.map((u) => key(move(u))).join(",");
+      return `${rename?.(s) ?? s.name}@${key(d)}[${uses}]${s.blocked === undefined ? "" : "!"}`;
+    })
+    .join(";");
+}
+
+/**
+ * Rename the room or wall id at `offset` to `newName`: the edits, or the reason none is offered.
+ * `undefined` when `offset` is on no element id, so the caller may try another kind of name.
+ */
+export function renameId(
+  source: string,
+  offset: number,
+  newName: string,
+  registry: Registry,
+): RenameOutcome | undefined {
+  const index = idIndex(source, registry);
+  if (!index) return undefined;
+  const target = symbolAt(index, offset);
+  if (!target) {
+    const other = otherIdAt(index.plan, offset);
+    return other
+      ? { refused: `only a room's or a wall's id can be renamed, and this is the id of a \`${other.kind}\`` }
+      : undefined;
+  }
+  const old = target.name;
+  if (newName === old) return { refused: `"${old}" is already its name` };
+  if (!isLexWord(newName) || newName.includes("."))
+    return { refused: `"${newName}" is not a name an \`id=\` can declare` };
+  if (index.plan.imports.length > 0)
+    return { refused: "the plan has an `import`, which the editor does not read, so a reference may be out of sight" };
+  const errors = errorsOf(index.diagnostics);
+  if (errors.length > 0)
+    return {
+      refused: `the plan has an error, so a reference to "${old}" may not have resolved: ${errors[0]!.message}`,
+    };
+  if (target.blocked !== undefined) return { refused: target.blocked };
+  if (target.siblings.has(newName)) return { refused: `"${newName}" is already declared in the same scope` };
+  // A wall is also named by its category (`on exterior`): an id that is a category, before or
+  // after, would change which walls such a reference names without any error.
+  let category = false;
+  eachStatement(index.plan, (s) => {
+    const c = s.kind === "wall" ? s.category : undefined;
+    if (c === old || c === newName) category = true;
+  });
+  if (category) return { refused: `"${old}" or "${newName}" is also a wall category here, which a reference may mean` };
+
+  const spans = [target.decl, ...target.uses].sort((a, b) => a.start - b.start);
+  const edits: FixEdit[] = spans.map((span) => ({ span, newText: newName }));
+  // Proof, not trust: the renamed text must resolve to the same index, with the same diagnostics.
+  let renamed = "";
+  let at = 0;
+  for (const s of spans) {
+    renamed += source.slice(at, s.start) + newName;
+    at = s.end;
+  }
+  renamed += source.slice(at);
+  const delta = newName.length - old.length;
+  const edited = new Set(spans.map(key));
+  const move = (s: Span): Span => {
+    let n = 0;
+    for (const e of spans) if (e.start < s.start) n++;
+    const start = s.start + n * delta;
+    return { start, end: start + (s.end - s.start) + (edited.has(key(s)) ? delta : 0) };
+  };
+  const after = buildIndex(renamed, registry);
+  if (!after) return { refused: `the plan would no longer parse with "${newName}"` };
+  const fresh = errorsOf(after.diagnostics);
+  if (fresh.length > 0) return { refused: `"${newName}" cannot be used here: ${fresh[0]!.message}` };
+  if (
+    codesOf(after.diagnostics) !== codesOf(index.diagnostics) ||
+    shape(after.symbols, (s) => s) !== shape(index.symbols, move, (s) => (s === target ? newName : s.name))
+  )
+    return { refused: `"${newName}" would change what another reference in the plan means` };
+  return { edits };
+}
