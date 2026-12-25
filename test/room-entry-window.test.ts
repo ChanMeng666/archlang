@@ -10,6 +10,7 @@ import { resolve } from "../src/resolve-full.js";
 import type { RDoor, RFurniture, ROpening, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { sha256 } from "./helpers/digest.js";
+import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
 /** Polygon rooms entered by doors, double doors and openings on every side, with pieces by the doorways. */
 function family(): string[] {
@@ -73,11 +74,14 @@ const parts = (src: string) => {
 };
 
 describe("the entrances of a polygon room", () => {
-  it("give byte for byte what a scan of the whole grid gave", () => {
+  it("give byte for byte what a scan of the whole grid gave", async () => {
+    await settleWorkerRpc();
+    const plans = family();
     const out: unknown[] = [];
     let sealed = 0;
     let partial = 0;
-    for (const src of family()) {
+    for (const src of plans) {
+      await yieldToEventLoop();
       const p = parts(src);
       const rc = computeRoomClearances(p.rooms, p.furniture, p.doors, p.openings, p.walls, 1);
       const warned = lint(src).filter((d) => d.code === "W_ROOM_NO_CLEAR_PATH");
@@ -86,11 +90,12 @@ describe("the entrances of a polygon room", () => {
       else if (rc[0]!.reachableClearAreaM2 < rc[0]!.totalClearAreaM2) partial++;
     }
     // The family holds the cases the seeds decide: rooms shut at every entrance and rooms part reached.
-    expect(family()).toHaveLength(96);
+    expect(plans).toHaveLength(96);
     expect([sealed > 0, partial > 0]).toEqual([true, true]);
     // Taken with this digest on the tree before the change, where every entrance read every cell twice.
     expect(sha256(JSON.stringify(out))).toBe("315e56adb6dd95cc1361a1c974ead5035e8120b49bfe0c7e7a07f351d75d371f");
-  }, 30000);
+    // 36 s under coverage on the nightly runner (2026-12-25); the reads themselves are the subject.
+  }, 120_000);
 
   it("read a number of cells that does not grow with the room", () => {
     // A double door asks of each cell it reads whether that lies between its jambs, by its width:
