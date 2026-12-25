@@ -307,7 +307,11 @@ describe("RM9.53: a rename that cannot be proved is refused with its reason", ()
   level 1 { room id=core at (0,0) size 3000x3000 label "Core" }
 }`;
     expect(errorsOf(stacked)).toEqual([]);
-    expect(refusal(stacked, "core at", "shaft")).toMatch(/^"shaft" (cannot be used here|would change)/);
+    expect(refusal(stacked, "core at", "shaft")).toMatch(
+      // The keep stands outside every `level`, where expansion runs no statement: its `core` is
+      // a name nothing looked up, which refuses the rename before the proof is asked.
+      /^"core" is written on line 3, in a statement the plan does not run as it stands/,
+    );
   });
 
   // ---- what no statement of the built-in language produces: a plugin, or the index fed by hand ----
@@ -490,7 +494,7 @@ describe("RM9.53: a name written where the plan does not run is never passed ove
 
   it("the same expressions, evaluated, are renamed", () => {
     const src = plan(
-      "  let t = if !show { a.left } else { 0 }\n  let u = show || a.top > 0\n  let v = !show && a.right > 0",
+      "  furniture sofa at (if !show { a.left + 500 } else { 0 }, 500) size 1800x800\n  furniture bed at (500, if show || a.top >= 0 { 1500 } else { 0 }) size 900x900\n  furniture desk at (if !show && a.right > 0 { 2500 } else { 0 }, 500) size 900x600",
     );
     expect(errorsOf(src)).toEqual([]);
     expect(renamed(src, "a at", "hall")).toBe(

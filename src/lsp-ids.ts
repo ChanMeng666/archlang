@@ -204,7 +204,10 @@ export function idSymbols(source: string, registry: Registry = BUILTIN_REGISTRY)
 export function idDefinition(source: string, offset: number, registry: Registry): Span | undefined {
   const index = idIndex(source, registry);
   if (!index) return undefined;
-  return symbolAt(index, offset)?.decl ?? idNameAt(index.plan, offset)?.span;
+  const sym = symbolAt(index, offset);
+  if (sym) return sym.decl;
+  const named = idNameAt(index.plan, offset);
+  return named && RENAMED_KINDS.includes(named.kind) ? named.span : undefined;
 }
 
 /** A rename's edits, or why it was refused. */
