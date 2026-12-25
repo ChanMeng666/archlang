@@ -12,7 +12,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { assertNoStrayFence, renderLlmSpec, SPEC_CLI_ROWS, SPEC_EXAMPLES } from "../scripts/gen-llm-spec.js";
-import { FURNITURE_ANCHORS } from "../src/ast.js";
+import { FURNITURE_ANCHORS, SCHEDULE_SUBJECTS } from "../src/ast.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";
 import { buildManifest } from "../src/manifest.js";
 import { ERROR_CATALOG, ERROR_CODES } from "../src/error-catalog.js";
@@ -74,6 +74,14 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // statement keywords here too, so the gap cannot reopen from the test side either.
     const spec = renderLlmSpec(exampleSources());
     expect(spec).toMatch(/^strip </m);
+  });
+
+  it("says what each `schedule` table holds, not only its word (RM9.104)", () => {
+    const line = renderLlmSpec(exampleSources())
+      .split("\n")
+      .find((l) => l.startsWith("schedule "))!;
+    const prose = line.slice(line.indexOf("  # "));
+    for (const subject of SCHEDULE_SUBJECTS) expect(prose).toMatch(new RegExp(`\`${subject}( \\[[a-z]+\\])?\`: `));
   });
 
   it("embeds each worked example whole but for the file's opening comment (RM9.447)", () => {

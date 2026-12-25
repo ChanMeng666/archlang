@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A room with a very large outline no longer makes `describe` throw (card RM9.508). A room of 299,997 points raised a `RangeError` in Node, because its corners were passed to `Math.min` as separate arguments; it now describes, lints and exports. No other list in the compiler is passed that way any more, and a test keeps it so. No output changes.
 - Four corner cases of tight walls (card RM9.514). A stepped chimney whose wall writes one point several times has its footprint counted once, so `describe --facts woflv` withholds the room's area where the footprint is under 0.1 m². A small stepped ring is held to the 0.005 m² floor threshold by its footprint, where the overlap of its own outline was taken off twice. Up to 32 corners on one side of a wall where very short straights turn back on themselves keep their solid, where a small hole was drawn. Two near-full circles in a row are drawn the same from either end. No example's drawing changes.
+- The help for `--overlay headroom` says it also draws the ridge of a gable roof, on `A-ROOF` and with or without a lining (card RM9.274). It named only the clear-height lines. `docs/analysis.md` no longer reads as if the ridge had a label.
+- `spec.llm.md` says what `schedule outdoor` tabulates, instead of only listing the word (card RM9.104): the name, kind and area of each surface with an `id=` or a label, by zone, and `schedule_outdoor[]`. It also describes a balcony's derived railing as the compiler decides it: every edge with no wall along it.
+- The language reference says when a balcony drawn to a wall's outer face gets a railing against that wall (card RM9.138): when the face is off the `grid` and rounding the balcony's position or its size moves the edge clear of the wall. It gives the two ways round it.
 
 ## [1.76.0] - 2026-12-25
 
