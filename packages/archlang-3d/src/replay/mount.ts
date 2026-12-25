@@ -91,6 +91,11 @@ export interface ReplayHandle {
   ready: Promise<void>;
   /** Release the WebGL context and the GPU buffers. The handle draws nothing afterwards. */
   dispose: () => void;
+  /**
+   * Whether the WebGL context behind the frames is lost (card RM9.14): from `onContextLost` until
+   * `onContextRestored`. Meanwhile nothing is drawn and the canvas keeps its last frame.
+   */
+  readonly contextLost: boolean;
   /** The camera the user moves (card CR4); present when mounted with `interactive: true`. */
   view?: ViewControl;
   /**
@@ -192,6 +197,20 @@ export interface MountOptions {
    * held view): a host that is playing pauses, or its next `seek` hands the camera back.
    */
   onTake?: () => void;
+  /**
+   * The browser took the WebGL context away (card RM9.14: a GPU reset, too many contexts on the
+   * page, a tab set aside). The canvas keeps the frame it shows and nothing is drawn until the
+   * context is back; `seek`, the view's calls and `resize` are still taken, so the host goes on as
+   * it was, or says that the preview is paused. A `dispose` is not a loss and calls nothing.
+   */
+  onContextLost?: () => void;
+  /**
+   * The context is back and the handle has drawn again what it was last asked for: the replay time,
+   * the camera, the storeys and the roof it held when the context went, or whatever was asked of it
+   * meanwhile. Never called, the browser did not give the context back: mount again and carry the
+   * view over (`view.state`, `view.restore`).
+   */
+  onContextRestored?: () => void;
 }
 
 /** One arrow-key press turns the view this far (degrees); one + or − dollies by this factor. */
@@ -601,6 +620,8 @@ export function mountReplay(
   img.src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(p.svg)))}`;
 
   let disposed = false;
+  /** The WebGL context is lost (`MountOptions.onContextLost`): nothing draws until it is back. */
+  let lost = false;
 
   let frameView = { cx, cz, oh, elevation: p.elevation };
   // Each node's storey, 0-based from the lowest (the combined view's events carry it; one storey: 0).
@@ -756,6 +777,8 @@ export function mountReplay(
   }
 
   function paint(cam: OrthographicCamera | PerspectiveCamera): void {
+    // Without a context three.js renders nothing, and the blit below would be of an empty buffer.
+    if (lost) return;
     spread();
     if (samples === 1) {
       if (opts.renderScale) {
@@ -792,6 +815,12 @@ export function mountReplay(
 
   /** Draw replay time `t` from whoever holds the camera. */
   function draw(t: number): void {
+    if (lost) {
+      // Remembered, and drawn when the context is back (`found`).
+      tNow = typeof holder === "object" ? 1 : t;
+      drawn = true;
+      return;
+    }
     walkReady = typeof holder === "object";
     if (walkReady) t = 1;
     tNow = t;
@@ -1281,10 +1310,34 @@ export function mountReplay(
     if (drawn) draw(tNow);
   }
 
+  // The context's loss and return (card RM9.14). three.js hears both first (its listeners were added
+  // when the renderer was made): it keeps the loss from being final and, on the return, sets its own
+  // state up again and uploads every buffer anew at the next render. Here the frame is held, then
+  // drawn again.
+  const gone = (): void => {
+    if (disposed || lost) return;
+    lost = true;
+    halt();
+    opts.onContextLost?.();
+  };
+  const found = (): void => {
+    if (disposed || !lost) return;
+    lost = false;
+    // The shadow map went with the context.
+    studio?.invalidate();
+    walkReady = false;
+    if (drawn) draw(tNow);
+    opts.onContextRestored?.();
+  };
+  gl.addEventListener("webglcontextlost", gone);
+  gl.addEventListener("webglcontextrestored", found);
+
   function dispose(): void {
     if (disposed) return;
     halt();
     disposed = true;
+    gl.removeEventListener("webglcontextlost", gone);
+    gl.removeEventListener("webglcontextrestored", found);
     unhook();
     for (const o of owned) o.dispose();
     studio?.dispose();
@@ -1299,6 +1352,9 @@ export function mountReplay(
     ready,
     dispose,
     resize,
+    get contextLost() {
+      return lost;
+    },
     presentation: studio?.control,
     inspection: inspector?.control,
     ...(view ? { view } : {}),

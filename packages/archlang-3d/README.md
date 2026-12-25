@@ -300,6 +300,53 @@ The checks `build` runs (glTF-Validator among them) need Node and stay in `./nod
 bundler configuration: glTF-Transform, which writes the GLB, is built into the package with its
 unused Node reader removed, so the entry imports no Node module and no other package.
 
+### In a page
+
+A page that shows the preview mounts it on its own canvas. Everything below comes from the package's
+entries:
+
+```js
+import { compile } from "@chanmeng666/archlang";
+import { adaptPlan, buildMesh } from "@chanmeng666/archlang-3d";
+import { mountReplay, replayPayload } from "@chanmeng666/archlang-3d/browser";
+
+const result = adaptPlan(source);
+if (!result.ok) throw new Error(result.refusal.code);
+const payload = replayPayload(buildMesh(result.scene), {
+  title: "Plan",
+  svg: compile(source).svg,
+  width: 960,
+  height: 540,
+});
+const handle = mountReplay(canvas, payload, undefined, {
+  interactive: true,
+  // The browser took the WebGL context away: the canvas keeps its frame until it is back.
+  onContextLost: () => (status.textContent = "3D preview paused"),
+  // The handle has drawn again what it was last asked for.
+  onContextRestored: () => (status.textContent = ""),
+});
+await handle.ready;
+handle.seek(1); // the settled end frame
+
+// Storeys 1…n, and a camera by position, target (mm, Y up) and lens (degrees).
+handle.view.restore({
+  camera: "free",
+  position: [21000, 9000, 16000],
+  target: [5000, 1500, 4000],
+  fov: 35,
+  storeys: 1,
+});
+handle.view.at(1); // draw it
+const png = canvas.toDataURL("image/png"); // that frame as a picture
+const kept = handle.view.state(); // carry the view over to the next mount: view.restore(kept)
+```
+
+`handle.view.showStoreys(n)` shows storeys 1 to `n` and hides those above; from the Top preset that is
+storey `n`'s floor on its own. The canvas is an ordinary 2D canvas, so `toDataURL` and `toBlob` work at
+any time. If the browser never gives the context back (`onContextRestored` is not called), call
+`handle.dispose()`, mount again and restore the kept view. `mountReplay` throws where the browser has
+no WebGL; nothing about the plan, the mesh or the GLB depends on it.
+
 | Entry | For | Holds |
 |---|---|---|
 | `@chanmeng666/archlang-3d` | Node and browsers | `adaptPlan`, Scene3D, `buildMesh`, `drawView` (the SVG of a section, an elevation or the roof plan), the replay's timeline |

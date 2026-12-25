@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Added
+
+- `mountReplay` tells its host when the browser takes the WebGL context away and when it is back
+  (`onContextLost`, `onContextRestored`, and `handle.contextLost`; card RM9.14). Until now a lost context left the
+  preview blank or stale with no word to the host. The canvas keeps the frame it shows, calls made meanwhile are
+  remembered, and on the context's return the handle draws again what it was last asked for: the replay time, the
+  camera, the storeys, the roof and the settled scene's shadows. A host that passes neither option draws what it drew
+  before. The README's "In a page" shows the calls a host has for the storeys shown, a camera it names and that
+  frame as a picture; they were already there (`view.showStoreys`, `view.restore`, `view.state`, the canvas's own
+  `toDataURL`).
+
 ### Fixed
 
 - A chimney built on an exterior wall, such as a gable, opens the roof (card RM9.321). The house wall owns the side the
