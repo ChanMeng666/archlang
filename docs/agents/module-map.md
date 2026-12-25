@@ -153,7 +153,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `build.ts` | Resolved storeys → Scene3D v1. A mapping of the core's resolved facts into micrometres and plan-aligned records: no geometry is built here beyond the core's own (wall ownership through `joinWallSet`; arcs tessellated to a chord tolerance… | none |
 | `dormers.ts` | Whether the wall dormers of a roof (card RM9.430) are built, and the ledger's rows for them. | none |
-| `free-walls.ts` | Which walls of a storey run round no room (card RM9.557): a garden wall, a retaining wall, a screen. One small test for every reader that asks what is the house and what stands in its garden: the slab and the ground… | none |
+| `free-walls.ts` | Which walls of a storey run round no room (card RM9.557): a garden wall, a retaining wall, a screen. One small test for every reader that asks what is the house and what stands in its garden: the outline of the slab (`Level.house`), the… | none |
 | `ground.ts` | The Scene3D's outdoor ground level (card DS12), kept in a leaf with no core value import so the mesh stage can name its ledger rule without reaching the core. | none |
 | `landing-doors.ts` | A door belongs to the storey it is written on. Only its cut continues upstairs (RM9.481). | none |
 | `overlap.ts` | V-GEO-05 (archlang-3d plan §4.2, §8.1; card A2b): rooms whose floors overlap by more than 1 cm² would draw two coplanar floor finishes that fight in depth. Each such pair is reported (`W3D_FLOOR_OVERLAP`; the core warns `W_ROOM_OVERLAP`… | none |

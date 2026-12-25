@@ -170,7 +170,9 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
   const eyeHeight = Math.min(height, Math.max(level.storeyHeight / MM - 300, 0), (level.storeyHeight / MM) * 0.88);
   const eye = level.elevation / MM + eyeHeight;
   const { barriers, solidCount, overheadLandings, lintels } = barriersOf(level, eyeHeight, extra, rise);
-  const support = [...level.footprint, ...level.floors.map((f) => f.polygon.outer)];
+  // A garden wall on a lower ground has no slab under it, nor has a yard it closes (card RM9.557).
+  const slab = level.house ?? level.footprint;
+  const support = [...slab, ...level.floors.map((f) => f.polygon.outer)];
   const { left, top, right, bottom } = bounds(support.flat());
   const extent = { x: left / MM, z: top / MM, width: (right - left) / MM, depth: (bottom - top) / MM };
   const furniture = level.furniture
@@ -184,7 +186,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
   const voids = barriers.slice(solidCount, solidCount + level.voids.length);
   const voidAt = (p: Pt) => voids.some((poly) => inside(p, poly));
   const supported = (p: Pt) =>
-    level.floors.some((f) => inside(p, f.polygon)) || level.footprint.some((r) => where(p, r) !== false);
+    level.floors.some((f) => inside(p, f.polygon)) || slab.some((r) => where(p, r) !== false);
 
   // Box rejection is only a broad phase. The disk must clear the actual solid, including
   // the inside of a closed wall loop (a hole in the wall polygon).
@@ -310,7 +312,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: number) {
 
   const stops = level.floors.flatMap((f) => stopIn(f.polygon, f.id) ?? []);
   if (!stops.length) {
-    for (const outer of level.footprint) {
+    for (const outer of slab) {
       const fallback = stopIn({ outer }, null);
       if (fallback) {
         stops.push(fallback);

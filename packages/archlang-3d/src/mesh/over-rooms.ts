@@ -4,13 +4,13 @@
  * and none of it shows on a doorstep. A paved surface, a deck and a balcony are built on a slab and stay whole.
  *
  * Only the storey's own rooms and walls count, not the slab in between: a lawn in a courtyard, and one on a roof over
- * the rooms of the storey below, are drawn. So is one that lies in the rooms whole: a plan that writes an indoor pool
- * or a planter means it.
+ * the rooms of the storey below, are drawn, and so is one on floor that no `room` is written on. So is one that lies in
+ * the rooms whole: a plan that writes an indoor pool or a planter means it.
  */
 import type { Assumption, Level, Outdoor, Polygon, Wall } from "../scene3d/types.js";
 import { boxOf, meet } from "../scene3d/terrain.js";
 import { prism } from "./extrude.js";
-import { cutUnder, planArea } from "./slab.js";
+import { planArea } from "./slab.js";
 import type { SlabCuts } from "./slab-cuts.js";
 import { isNothing, perimeter } from "./terrain.js";
 
@@ -38,19 +38,17 @@ export function offRooms(
     ...lv.walls.filter((w) => !free.has(w)).flatMap((w) => w.footprint),
     ...lv.floors.map((f) => f.polygon),
   ].map((polygon) => ({ polygon, box: boxOf(polygon.outer) }));
-  const arcs = lv.wallArcPoints && new Set(lv.wallArcPoints.map((p) => `${p[0]},${p[1]}`));
-  const corners = (p: Polygon): number => p.outer.length + (p.holes ?? []).reduce((n, h) => n + h.length, 0);
   const cut = (p: Polygon): { under: Polygon[]; clear: Polygon[] } | null => {
     if (!cuts.charge(house.length)) return null;
     const box = boxOf(p.outer);
     const near = house.filter((h) => meet(box, h.box)).map((h) => h.polygon);
-    if (near.length === 0) return { under: [], clear: [p] };
-    if (!cuts.charge(near.reduce((n, q) => n + corners(q), corners(p)) ** 2)) return null;
-    return cutUnder(p, near, "slab", cuts.curveTolMm, arcs, "region");
+    return near.length === 0 ? { under: [], clear: [p] } : cuts.cut(p, near, "slab", lv.wallArcPoints, "region");
   };
   // Along a curved wall a lawn drawn to the arc shows past the chords by up to their tolerance: it is not on the house.
   const wide = (p: Polygon): boolean => 2 * planArea([p]) > cuts.curveTolMm * 1000 * perimeter(p);
   const left = new Map<string, Polygon[]>();
+  /** The row of each surface that loses a part: what one of its pieces keeps after all is said there. */
+  const said = new Map<string, Assumption>();
   const row = (o: Outdoor, value: string, provenance: Assumption["provenance"]): Assumption => ({
     kind: "outdoor",
     id: o.id,
@@ -69,10 +67,20 @@ export function offRooms(
       continue;
     }
     left.set(o.id, clear);
-    ledger.push(row(o, "not drawn", "derived"));
+    const told = row(o, "this part is not drawn", "derived");
+    said.set(o.id, told);
+    ledger.push(told);
   }
   if (left.size === 0) return undefined;
   const less = (id: string, polys: Polygon[]): Polygon[] =>
-    left.has(id) ? polys.flatMap((p) => cut(p)?.clear.filter((q) => !isNothing(q)) ?? [p]) : polys;
+    left.has(id)
+      ? polys.flatMap((p) => {
+          const clear = cut(p)?.clear.filter((q) => !isNothing(q));
+          if (clear?.every((q) => prism(q, 0, 1))) return clear;
+          const told = said.get(id);
+          if (told) [told.value, told.provenance] = ["drawn in part: a piece could not be cut at the walls", "default"];
+          return [p];
+        })
+      : polys;
   return { left, less };
 }

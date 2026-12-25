@@ -212,10 +212,22 @@ class Obstacles {
   /** One index a class, so a query reads what stands beside its piece alone. Nothing here is refused. */
   private readonly near = new Map<ObstacleClass, BoxIndex<Obstacle>>();
 
+  /** `down`: how far (µm) the wall an opening is in goes to the ground with its trim (card RM9.557). */
+  constructor(private readonly down: (opening: string) => number) {}
+
   add(cls: ObstacleClass, name: string, piece: Piece, owner?: string): void {
     const index = this.near.get(cls) ?? new BoxIndex<Obstacle>(() => true);
     this.near.set(cls, index);
-    index.add({ ...piece, cls, name, ...(owner !== undefined ? { owner } : {}), box: boxOf(piece.poly) });
+    const by = owner === undefined ? 0 : this.down(owner);
+    index.add({
+      ...piece,
+      z0: piece.z0 + by,
+      z1: piece.z1 + by,
+      cls,
+      name,
+      ...(owner !== undefined ? { owner } : {}),
+      box: boxOf(piece.poly),
+    });
   }
 
   /**
@@ -225,11 +237,12 @@ class Obstacles {
    */
   clash(owner: string, piece: Piece, classes: readonly ObstacleClass[]): string | null {
     const box = boxOf(piece.poly);
+    const by = this.down(owner);
     let first: string | null = null;
     for (const cls of classes)
       for (const o of this.near.get(cls)?.near(box) ?? []) {
         if (o.owner === owner) continue;
-        if (o.z1 <= piece.z0 || o.z0 >= piece.z1) continue;
+        if (o.z1 <= piece.z0 + by || o.z0 >= piece.z1 + by) continue;
         if (first !== null && o.name >= first) continue;
         if (overlapArea(o.poly, piece.poly) > CLASH_UM2) first = o.name;
       }
@@ -249,14 +262,18 @@ const TRIM: readonly ObstacleClass[] = ["trim"];
  * mat, is passed through), and each opening's doorway, its cut and a casing's depth off each face,
  * from its sill to its head.
  */
-function fixedObstacles(level: Level, furnitureZ: (f: Level["furniture"][number]) => [number, number]): Obstacles {
-  const site = new Obstacles();
+function fixedObstacles(
+  level: Level,
+  furnitureZ: (f: Level["furniture"][number]) => [number, number],
+  down: (opening: string) => number,
+): Obstacles {
+  const site = new Obstacles(down);
   const UP = Number.POSITIVE_INFINITY;
-  for (const w of level.walls) for (const b of w.body) site.add("wall", "wall", { poly: b, z0: 0, z1: UP });
+  for (const w of level.walls) for (const b of w.body) site.add("wall", "wall", { poly: b, z0: -UP, z1: UP });
   for (const c of level.columns)
     site.add("column", "column", {
       poly: boxPoly(c.at[0], c.at[1], c.at[0] + c.size.w, c.at[1] + c.size.h),
-      z0: 0,
+      z0: -UP,
       z1: UP,
     });
   for (const f of level.furniture) {
@@ -281,8 +298,8 @@ function fixedObstacles(level: Level, furnitureZ: (f: Level["furniture"][number]
     if (!fb) continue;
     const band = fb.quad(0, fb.w, -hb, hb);
     site.add("opening", `opening ${b.id}`, { poly: band, z0: b.sill, z1: b.head }, b.id);
-    site.add("doorway", `opening ${b.id}`, { poly: band, z0: 0, z1: UP }, b.id);
-    site.add("jamb", `opening ${b.id}`, { poly: fb.quad(-MM, fb.w + MM, -hb, hb), z0: 0, z1: UP }, b.id);
+    site.add("doorway", `opening ${b.id}`, { poly: band, z0: -UP, z1: UP }, b.id);
+    site.add("jamb", `opening ${b.id}`, { poly: fb.quad(-MM, fb.w + MM, -hb, hb), z0: -UP, z1: UP }, b.id);
   }
   return site;
 }
@@ -445,8 +462,9 @@ export function storeyTrim(
   e: number,
   prism: Prism,
   furnitureZ: (f: Level["furniture"][number]) => [number, number],
+  down: (opening: string) => number = () => 0,
 ): Map<string, TrimResult> {
-  const site = fixedObstacles(level, furnitureZ);
+  const site = fixedObstacles(level, furnitureZ, down);
   const out = new Map<string, TrimResult>();
   const doors: DoorPlan[] = [];
   const windows: WindowPlan[] = [];
@@ -459,7 +477,7 @@ export function storeyTrim(
     else if (plan.kind === "window") windows.push(plan);
   }
   // 1. Legs: against the fixed obstacles and every other doorway's legs as planned.
-  const plannedLegs = new Obstacles();
+  const plannedLegs = new Obstacles(down);
   for (const d of doors)
     for (const face of d.faces)
       for (const leg of face.legs) plannedLegs.add("trim", `casing ${d.input.o.id}`, leg, d.input.o.id);
@@ -499,11 +517,11 @@ export function storeyTrim(
       } else d.omitted.push(...heads);
     }
   }
-  const casings = new Obstacles();
+  const casings = new Obstacles(down);
   for (const d of doors) finishDoor(d, casings, e, prism);
   // 3. Sills and boards: a casing beats a horn; two windows' horns or spans that meet are both cut.
-  const plannedSlabs = new Obstacles();
-  const plannedCores = new Obstacles();
+  const plannedSlabs = new Obstacles(down);
+  const plannedCores = new Obstacles(down);
   for (const w of windows)
     for (const sl of w.slabs) {
       plannedCores.add("trim", `${sl.part} ${w.input.o.id}`, sl.core, w.input.o.id);

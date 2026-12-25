@@ -43,6 +43,11 @@ describe("site surfaces drawn apart in depth", () => {
     });
   });
 
+  it("counts paving drawn over the house, which is not cut there", () => {
+    const paved = LARGE_SITE.replace("outdoor lawn", "outdoor paving");
+    expect(levelsOf(paved)).toMatchObject({ "L1/slab:slab": 3, "L1/outdoor:lawn": 2 });
+  });
+
   it("counts a patio over the slab, and nothing on a plan without site surfaces", () => {
     expect(levelsOf(EXAMPLE_FILES["courtyard-house.arch"] as string)).toEqual({ "L1/slab:slab": 1 });
     expect(levelsOf(EXAMPLE_FILES["two-storey.arch"] as string)).toEqual({});
