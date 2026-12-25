@@ -172,7 +172,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_TYPE: "Convert or supply the expected type.",
   E_UNKNOWN_COMPONENT: "Define the component, import it, or fix the name (see the suggestion hint).",
   E_UNKNOWN_FN: "Define it with `let f(…) = …`, or fix the name.",
-  E_UNKNOWN_PROFILE: "Pass one of the names the message lists, or leave `profile` out for the default ruleset.",
+  E_UNKNOWN_PROFILE: "Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.",
   E_UNKNOWN_REF: "Declare it with `let`, pass it as a parameter, or fix the typo (for a datum, the room id before the last dot; for an axis, the label the plan's `axes` give it).",
   E_VERT_SIZE: "Give it a positive `size W x H` — the footprint the run occupies on this storey.",
   E_VOID_POLY: "Write the ring with horizontal and vertical edges only (an L, a U, a notch), each corner once, or split a slanted hole into rectangle `void`s.",

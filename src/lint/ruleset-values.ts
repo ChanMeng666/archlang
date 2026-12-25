@@ -154,7 +154,8 @@ const PROFILE_ECHO_CHARS = 64;
  * ({@link LINT_PROFILE_NAMES}), at byte 0, since the fault is the caller's option and not the
  * source; empty for a built-in name, and for no profile (`undefined`, `null` or `""`, the
  * playground's "Default"). Asked of the list of names, never of the profile object's keys, so
- * `"constructor"` is unknown too. A value that is not a string is named by its type. Pure.
+ * `"constructor"` is unknown too. A value that is not a string is named by its type, and an object
+ * (thresholds passed in the wrong option) gets a hint that names `ruleset`. Pure.
  */
 export function validateProfile(profile: unknown): Diagnostic[] {
   if (profile === undefined || profile === null || profile === "") return [];
@@ -169,12 +170,18 @@ export function validateProfile(profile: unknown): Diagnostic[] {
     typeof profile === "string" && profile.length <= PROFILE_ECHO_CHARS
       ? closest(profile, [...LINT_PROFILE_NAMES])
       : null;
+  const hint =
+    near !== null
+      ? `Did you mean "${near}"?`
+      : typeof profile === "object"
+        ? "Pass numbers of your own as `ruleset`; `profile` takes a built-in name."
+        : null;
   return [
     diag(
       "E_UNKNOWN_PROFILE",
       `Unknown lint profile ${named}, so no rule ran (available: ${LINT_PROFILE_NAMES.join(", ")})`,
       { start: 0, end: 0 },
-      near === null ? {} : { hints: [`Did you mean "${near}"?`] },
+      hint === null ? {} : { hints: [hint] },
     ),
   ];
 }

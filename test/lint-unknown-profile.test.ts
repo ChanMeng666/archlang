@@ -9,7 +9,7 @@
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { ERROR_CATALOG, LINT_PROFILE_NAMES, lint, lintReport, lintWithCoverage } from "../src/index.js";
+import { ERROR_CATALOG, LINT_PROFILE_NAMES, lint, lintCoverage, lintReport, lintWithCoverage } from "../src/index.js";
 
 const SRC = readFileSync("examples/studio.arch", "utf8");
 const TYPO = "uk-residental-advisory";
@@ -64,6 +64,29 @@ describe("E_UNKNOWN_PROFILE: a lint profile that does not exist", () => {
     const said = (v: unknown) => lint(SRC, { profile: loose(v) }).map((d) => d.message.split(",")[0]);
     expect(said(3)).toEqual(["Unknown lint profile (a number"]);
     expect(said(["residential-basic"])).toEqual(["Unknown lint profile (an object"]);
+  });
+
+  it("an object is told where numbers go; a number gets no hint", () => {
+    const hints = (v: unknown) => lint(SRC, { profile: loose(v) })[0]!.hints;
+    expect(hints({ minDoorWidthMm: 800 })).toEqual([
+      "Pass numbers of your own as `ruleset`; `profile` takes a built-in name.",
+    ]);
+    expect(hints(3)).toBeUndefined();
+  });
+
+  it("a name of the caller's own stops the run even with a ruleset; the ruleset alone runs", () => {
+    const ruleset = { minRoomAreaM2: 1000 };
+    for (const profile of ["house-rules", "default"])
+      expect(
+        lint(SRC, { profile, ruleset }).map((d) => d.code),
+        profile,
+      ).toEqual(["E_UNKNOWN_PROFILE"]);
+    expect(lint(SRC, { ruleset }).some((d) => d.severity === "error")).toBe(false);
+  });
+
+  it("lintCoverage() is null, as for a plan that does not resolve", () => {
+    expect(lintCoverage(SRC, { profile: TYPO })).toBeNull();
+    expect(lintCoverage(SRC)).not.toBeNull();
   });
 
   it("a long name is cut to 64 characters and gets no did-you-mean", () => {

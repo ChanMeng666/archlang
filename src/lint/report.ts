@@ -86,7 +86,8 @@ export interface LintReport {
   /** Each diagnostic as `diagnosticToJson` writes it, with its ruleset number (`rule`, RM1.6b)
    *  and, on a `W_ANNOTATION_OVERLAP` warning, what overprints what (`overprint`, AL6). */
   diagnostics: DiagnosticJson[];
-  /** Which rule families ran or skipped, and why; absent when the plan did not resolve. */
+  /** Which rule families ran or skipped, and why; absent when no rule ran: the plan did not
+   *  resolve, or the `profile` is unknown. */
   coverage?: LintCoverage;
   /** The same refusal as the CLI, also served by POST /check; `"arguments"` when the fault is the
    *  `profile` option (`E_UNKNOWN_PROFILE`), which neither of them passes on. */

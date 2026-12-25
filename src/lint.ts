@@ -113,7 +113,8 @@ export function lint(source: string, opts: LintOptions = {}): Diagnostic[] {
  * families ran, which skipped and why, and the rooms with no classified use. One run of the
  * rules produces both. `diagnostics` is exactly what `lint()` returns, element for element;
  * the report sits beside it and never inside it, so nothing that reads diagnostics can see a
- * difference. `coverage` is `null` when the plan does not resolve (nothing ran). `layers` is
+ * difference. `coverage` is `null` when nothing ran: the plan does not resolve, or the
+ * `profile` or `ruleset` is refused ({@link lint}). `layers` is
  * {@link LINT_CODE_LAYERS}, each code's soundness layer (ADR 0032), beside the diagnostics and
  * never inside them: `taste()` reads it to cap on validity warnings only. Pure.
  */
@@ -226,7 +227,8 @@ function lintResolved(
   };
 }
 
-/** {@link lintWithCoverage}'s report alone; `null` when the plan does not resolve. */
+/** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or
+ *  the `profile` or `ruleset` is refused, which {@link lintWithCoverage}'s diagnostics say. */
 export function lintCoverage(source: string, opts: LintOptions = {}): LintCoverage | null {
   return lintWithCoverage(source, opts).coverage;
 }

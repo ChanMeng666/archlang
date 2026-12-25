@@ -161,8 +161,8 @@ export const LANGUAGE_ENTRIES = defineEntries({
   ),
   E_UNKNOWN_PROFILE: e(
     "The lint profile asked for does not exist.",
-    "`lint(source, { profile })` (and `lintWithCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. No profile, or the empty string, is the default ruleset and is no error. The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, so only a library caller sees this code.",
-    "Pass one of the names the message lists, or leave `profile` out for the default ruleset.",
+    "`lint(source, { profile })` (and `lintWithCoverage`, `lintCoverage`, `lintReport`) was given a name that is no built-in profile (`LINT_PROFILE_NAMES` lists them), usually a misspelt one. Running the default ruleset instead would report a plan clean under a profile it was never held to, so no rule runs and the coverage report is `null`. The message echoes at most 64 characters of the name and lists the profiles; a near one is a did-you-mean hint. It is reported at byte 0, since the fault is the option and not the source, before the plan is read. No profile, or the empty string, is the default ruleset and is no error. The CLI (exit 3) and the hosted servers refuse an unknown profile themselves, so only a library caller sees this code.",
+    "Pass one of the names the message lists, or leave `profile` out for the default ruleset (it has no name; `default` is refused too). Numbers of your own go in `ruleset`, with or without a profile.",
     'lint(source, { profile: "uk-residental-advisory" })   # error: no such profile; did you mean "uk-residential-advisory"?',
   ),
   E_UNKNOWN_REF: e(

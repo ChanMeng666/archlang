@@ -5151,7 +5151,7 @@ machine-readable, image-free output:
 
   Profiles are **advisory soundness checks, never a building-code guarantee.** The
   programmatic form is `lint(src, { profile })`; the names come from
-  `LINT_PROFILES` (see `src/lint.ts`).
+  `LINT_PROFILES` (see `src/lint.ts`), and any other name returns `E_UNKNOWN_PROFILE` with no rule run.
 
 These are deliberately **facts and advice, not an auto-arranger** — ArchLang never
 moves your geometry behind your back (see

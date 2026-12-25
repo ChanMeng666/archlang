@@ -7,12 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-
-- `E_UNKNOWN_PROFILE`: `lint()`, `lintWithCoverage()` and `lintReport()` refuse a `profile` that is no built-in one (card CR10b). They used to run the default ruleset without a word, so a misspelt `uk-residental-advisory` looked clean under a profile the plan was never held to. Now that one error comes back, with the names and a did-you-mean, and no rule runs; `lintReport()` says `error_kind: "arguments"`. No profile, or `""`, still means the default ruleset. The CLI, the MCP servers and `POST /check` already refused an unknown profile and answer as before.
-
 ### Changed
 
+- `lint()`, `lintWithCoverage()`, `lintCoverage()` and `lintReport()` refuse a `profile` that is no built-in one, with the new error `E_UNKNOWN_PROFILE` (card CR10b). They used to run the default ruleset without a word, so a misspelt `uk-residental-advisory` looked clean under a profile the plan was never held to. Now that one error comes back, with the names and a did-you-mean, and no rule runs; `lintCoverage()` returns `null`, and `lintReport()` says `error_kind: "arguments"`. **A call that passed a name of its own beside a `ruleset` used to work and now stops:** leave `profile` out and keep the `ruleset`. `"default"` is refused too, since the default ruleset has no name; no profile, or `""`, still means it. The CLI, the MCP servers and `POST /check` already refused an unknown profile and answer as before.
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.
 - Tooling: superseded and slow checks cost less (card RM9.515). A new push to a PR cancels its old CodeQL, plugin and self-test runs. `check:quick` first prints how much room the changed size-capped pages have left, and refuses one that is over. `digest:preview` prints each file as it finishes. A `dist/` built from another `src/` is named before a typecheck reads it. `npm run size:estimate` estimates one playground entry's size without a build. A new generated file with no line in `.ignore` stops `gen:all` with the line to add.
 
