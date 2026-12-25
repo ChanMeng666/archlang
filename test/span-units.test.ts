@@ -38,7 +38,9 @@ describe("spans count UTF-16 code units", () => {
     expect(src.slice(d.expectedAt!, d.expectedAt! + 5)).toBe("sizee");
     const edit = d.fixes![0]!.edits[0]!;
     expect(text(src, edit.span)).toBe("sizee");
-    expect(applyFixes(src, d.fixes!, { maxApplicability: "maybe-incorrect" }).output).toBe(src.replace("sizee", "size"));
+    expect(applyFixes(src, d.fixes!, { maxApplicability: "maybe-incorrect" }).output).toBe(
+      src.replace("sizee", "size"),
+    );
     const json = diagnosticToJson(src, d);
     expect(json.span).toEqual([d.span!.start, d.span!.end]);
     // The emoji is two columns.
@@ -82,7 +84,8 @@ describe("spans count UTF-16 code units", () => {
 });
 
 describe("the pages say so", () => {
-  const read = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+  const read = (p: string): string =>
+    readFileSync(new URL(`../${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
   it("the reference's result, Diagnostics and offsetToLineCol, and both proposals and diagnostics on the extension page", () => {
     const reference = read("docs/language-reference.md");
