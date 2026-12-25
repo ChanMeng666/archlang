@@ -23,7 +23,7 @@ import {
   rectRing,
 } from "../src/geometry/polygon.js";
 import { compile, diagnosticOverprint, lint } from "../src/index.js";
-import { compileWork } from "../src/pipeline.js";
+import { compileWork } from "./helpers/compile-work.js";
 import type { ResolvedPlan, RRoom } from "../src/ir.js";
 import { roomLabelAnchor } from "../src/elements/room.js";
 import { isSymbolElement, LEADER_LABEL_WORK, MAX_LEADER_WORK, shapesOf } from "../src/label-fit.js";

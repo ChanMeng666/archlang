@@ -20,13 +20,8 @@ import { dwellingReading } from "../src/analyze/dwelling.js";
 import type { RoomSummary } from "../src/describe.js";
 import { SYNONYMS_VERSION, roomsMatchingConcept } from "../src/intent-concepts.js";
 import { roomTypeForUses } from "../src/plan-json/room-types.js";
-import {
-  FALLBACK_USE_VOCABULARY,
-  USE_VOCABULARY,
-  classifyLabelUses,
-  matchesLivingDining,
-  normalizeLabel,
-} from "../src/vocabulary.js";
+import { FALLBACK_USE_VOCABULARY, USE_VOCABULARY, classifyLabelUses, normalizeLabel } from "../src/vocabulary.js";
+import { matchesLivingDining } from "../src/analyze/room-uses.js";
 import { namesOpenAir } from "../src/vocabulary-match.js";
 import { nonResidentialWord, synonymMatchesLabel } from "../src/vocabulary-words.js";
 

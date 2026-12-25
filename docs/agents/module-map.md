@@ -384,6 +384,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `catalog-fix.ts` | The catalogued remediation for a diagnostic code: one row of the catalogue's fix column (`CATALOG_FIXES`, generated from `ERROR_CATALOG`). The error card `compile()` draws (`backends/error-svg.ts`) reads it here. It has a module of its… | none |
 | `chrome-layout.ts` | Shared page-chrome layout — the deterministic geometry of the **scale bar** and **title block** in the bottom page margin, and how far the bottom margin must grow to contain them. Both the SVG and PDF backends build their chrome from this… | none |
 | `chrome-rows.ts` | What the WoFlV table asks of the page chrome `chrome-layout.ts` lays out; what lint and `finish()` ask of a title row is `title-fit.ts`. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and… | none |
+| `clause-order-lists.ts` | The statements whose clauses, and whose `id=`, come in any order: what the spec's text and the grammar are made from. Apart because the playground takes whole files (`src/compile-path.ts`), and the parser reads the types alone. | none |
 | `clause-order.ts` | Order-free trailing clauses. A statement's optional keyword-led clauses (`size`, `label`, `rotate`, `clear`, … after a `furniture`'s placement) may come in any order, each once. | none |
 | `clear-spans.ts` | The clear spans of a storey's rooms, as an intent asserts them. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `cli.ts` | ArchLang CLI — agent-native. | none |
@@ -489,6 +490,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `naming.ts` | How a lint, taste or resolver MESSAGE names a room that has no label (plan-soundness PS2.22, PS2.29), and where a thing stands on the storey. | none |
 | `next.ts` | `nextDiagnostic(input)` — the ONE thing to fix first (plan-soundness PS5.3), chosen by a fixed precedence over everything `arch validate` knows about a plan: | none |
 | `num-format-exact.ts` | The number printer no drawing or summary reads. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `num-format-literal.ts` | A number literal printed losslessly: `arch fmt` and the DXF's coordinates. Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format-ratio.ts` | How a ratio is printed (`keep site coverage`, `keep site far`, ADR 0038). Apart from `./num-format.ts` because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing prints one. | none |
 | `num-format.ts` | The one deterministic number → string formatter (round to N decimals, strip the `-0`). Previously copy-pasted in scene-build, the SVG/DXF backends, the expression evaluator and the source formatter — same shape, three precisions. Output… | none |
 | `opening-junctions.ts` | Where other walls meet a host wall's run: the measure `W_OPENING_AT_JUNCTION` reports with (`src/lint/rules/openings.ts`) and a relational opening is refused by (`E_OPENING_NIB`, ADR 0028 §5), so the warning and the refusal can never… | none |
@@ -582,6 +584,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `d4.ts` | The dihedral group D4 — the eight symmetries of a square: four quarter-turns and four axis reflections — with ONE encoding and ONE normal form. | none |
 | `lexicographic.ts` | The lexicographic product of two ordered semirings, which `bestPaths` is proved over in the tests. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile solves over a product. | none |
 | `paths.ts` | One best-path engine over any selective semiring. | none |
+| `semiring-boolean.ts` | The semiring of plain reachability (`./semiring.ts` lists the three). Apart because the playground takes whole files (`src/compile-path.ts`), and no drawing reads this. | none |
 | `semiring.ts` | Semirings for path problems. | none |
 
 ## `src/analyze/`

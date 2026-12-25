@@ -58,7 +58,7 @@ import { BALANCED, genPlan, OPENING_HEAVY, ROOM_HEAVY } from "../../bench/gen.js
 import { drawUnits, storeyPassUnits } from "../../src/draw-budget.js";
 import { link } from "../../src/import.js";
 import { lintWork } from "../../src/lint.js";
-import { compileWork } from "../../src/pipeline.js";
+import { compileWork } from "./compile-work.js";
 import { evaluationSteps } from "../../src/ir/side-table-reads.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";

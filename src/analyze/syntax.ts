@@ -49,7 +49,8 @@
 
 import { accessDigraph, EXTERIOR_NODE, type AccessGraph } from "../analyze.js";
 import { bestPaths } from "../algebra/paths.js";
-import { BOOLEAN, MIN_PLUS } from "../algebra/semiring.js";
+import { MIN_PLUS } from "../algebra/semiring.js";
+import { BOOLEAN } from "../algebra/semiring-boolean.js";
 import { chargeSteps } from "../expr.js";
 import { fmt4 } from "../num-format.js";
 

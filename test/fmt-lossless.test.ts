@@ -13,7 +13,8 @@
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, format, lint, repair } from "../src/index.js";
 import { lex } from "../src/lexer.js";
-import { fmtLiteral, fmtSource, plainDigits } from "../src/num-format.js";
+import { fmtSource, plainDigits } from "../src/num-format.js";
+import { fmtLiteral } from "../src/num-format-literal.js";
 
 /** The number a source literal lexes to (one token, as the formatter writes it). */
 const lexed = (s: string): number => {

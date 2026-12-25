@@ -425,7 +425,7 @@ export function resolveWith(
 }
 
 /** The extras of a single-storey plan's one resolution: the site keeps' reader, when there is one. */
-const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | undefined =>
+export const siteExtras = (site: SiteKeepReader | undefined): ResolveExtras | undefined =>
   site ? { siteReader: site } : undefined;
 
 /**
@@ -465,18 +465,6 @@ export function resolveAllWith(
   return memoisedBySiteKeeps(levelsCache, RESOLVE_CACHE_MAX, key, site, () =>
     resolveLevelsImpl(site, ast, blocks, registry, world),
   );
-}
-
-/** Resolve a throwaway parsed plan without inserting it or its storeys into any stage memo. */
-export function resolveAllUnmemoisedWith(
-  site: SiteKeepReader | undefined,
-  ast: PlanNode,
-  registry: Registry,
-  world: World,
-): PlanResolution {
-  const blocks = levelBlocks(ast);
-  if (blocks.length) return resolveLevelsImpl(site, ast, blocks, registry, world, resolveImpl, makeLevelPlan);
-  return { ...resolveImpl(ast, registry, world, siteExtras(site)), levels: [] };
 }
 
 /**
@@ -519,7 +507,7 @@ function levelPlanFor(ast: PlanNode, block: LevelNode, dropPaper: boolean, regis
   return plan;
 }
 
-function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, registry: Registry): PlanNode {
+export function makeLevelPlan(ast: PlanNode, block: LevelNode, dropPaper: boolean, registry: Registry): PlanNode {
   // A root `keep` is the plan's, never copied into every storey (R12): `resolveLevelsImpl` reads it.
   // A plan-level-only statement (`ElementDef.planLevelOnly`, the `section` mark) is the lowest
   // storey's alone: that is the page it draws on.
@@ -593,7 +581,7 @@ function outerExtent(
  * `W_SCALE_OVERFLOW` that goes with it is raised ONCE, for the building, rather than once
  * per page — hence it carries no `level`.
  */
-function resolveLevelsImpl(
+export function resolveLevelsImpl(
   site: SiteKeepReader | undefined,
   ast: PlanNode,
   blocks: LevelNode[],
@@ -1166,7 +1154,7 @@ function resolveCached(
  * statement that crossed it, and the plan resolves to no elements (an error draws nothing,
  * and `describe()`/`lint()` stop at it), so nothing downstream works on a half-evaluated body.
  */
-function resolveImpl(
+export function resolveImpl(
   ast: PlanNode,
   registry: Registry = BUILTIN_REGISTRY,
   world: World = NULL_WORLD,

@@ -27,7 +27,8 @@
  */
 
 import type { PlanNode, Statement } from "./ast.js";
-import { classifyLabelUses, matchesLivingDining } from "./vocabulary.js";
+import { classifyLabelUses } from "./vocabulary.js";
+import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";
 import { nonResidentialWord } from "./vocabulary-words.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";

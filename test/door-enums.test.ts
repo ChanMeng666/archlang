@@ -38,7 +38,7 @@ import {
   enumList,
 } from "../src/grammar/tokens.js";
 import { assertClauseShapes, assertDoorVocab, renderGbnf } from "../scripts/gen-gbnf.js";
-import { ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
+import { ORDER_FREE_STATEMENTS } from "../src/clause-order-lists.js";
 import { assertDoorEnumsRendered, doorKindClauses, ELEMENT_GRAMMAR } from "../scripts/gen-llm-spec.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));

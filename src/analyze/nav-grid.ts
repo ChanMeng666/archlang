@@ -50,7 +50,7 @@ import {
   polygonEdges,
   polygonLabelPoint,
 } from "../geometry/polygon.js";
-import { matchesLivingDining } from "../vocabulary.js";
+import { matchesLivingDining } from "./room-uses.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { neighbours4 } from "./grid.js";
 import { maxOf, minOf } from "../many.js";

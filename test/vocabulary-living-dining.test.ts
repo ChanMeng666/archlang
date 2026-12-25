@@ -17,7 +17,8 @@ import { describe, expect, it } from "vitest";
 import { describe as describePlan, extractArchBlocks, lint } from "../src/index.js";
 import type { World } from "../src/index.js";
 import { CONCEPTS } from "../src/intent-concepts.js";
-import { USE_VOCABULARY, classifyLabelUses, matchesLivingDining } from "../src/vocabulary.js";
+import { USE_VOCABULARY, classifyLabelUses } from "../src/vocabulary.js";
+import { matchesLivingDining } from "../src/analyze/room-uses.js";
 
 const ROOT = resolve(__dirname, "..");
 

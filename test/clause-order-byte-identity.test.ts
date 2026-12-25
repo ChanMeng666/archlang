@@ -55,12 +55,8 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
-import {
-  clauseWordCallHint,
-  EXPRESSION_CLAUSE_EXAMPLES,
-  ID_AFTER_KIND_STATEMENTS,
-  ORDER_FREE_STATEMENTS,
-} from "../src/clause-order.js";
+import { clauseWordCallHint, EXPRESSION_CLAUSE_EXAMPLES } from "../src/clause-order.js";
+import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order-lists.js";
 import {
   compile,
   createRegistry,

@@ -3,7 +3,7 @@
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no drawing reads this.
  */
 import { bestPaths, type Digraph } from "../algebra/paths.js";
-import { BOOLEAN } from "../algebra/semiring.js";
+import { BOOLEAN } from "../algebra/semiring-boolean.js";
 import { EXTERIOR_NODE } from "./connectors.js";
 
 /**

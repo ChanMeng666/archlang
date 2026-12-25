@@ -14,12 +14,16 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
+  levelBlocks,
+  makeLevelPlan,
   type PlanResolution,
   type ResolvedLevel,
   type ResolvedPlan,
-  resolveAllUnmemoisedWith,
   resolveAllWith,
+  resolveImpl,
+  resolveLevelsImpl,
   resolveWith,
+  siteExtras,
 } from "./ir.js";
 import { siteKeepReader } from "./keep-site.js";
 import { BUILTIN_REGISTRY, type Registry } from "./registry.js";
@@ -43,9 +47,11 @@ export function resolveAll(
   return resolveAllWith(siteKeepReader, ast, registry, world);
 }
 
-/** {@link resolveAllUnmemoisedWith} with the site keeps' reader. */
+/** Resolve a throwaway parsed plan, with the site keeps' reader, without inserting it or its storeys into any stage memo. */
 export function resolveAllUnmemoised(ast: PlanNode, registry: Registry, world: World): PlanResolution {
-  return resolveAllUnmemoisedWith(siteKeepReader, ast, registry, world);
+  const blocks = levelBlocks(ast);
+  if (blocks.length) return resolveLevelsImpl(siteKeepReader, ast, blocks, registry, world, resolveImpl, makeLevelPlan);
+  return { ...resolveImpl(ast, registry, world, siteExtras(siteKeepReader)), levels: [] };
 }
 
 /**

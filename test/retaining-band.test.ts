@@ -22,7 +22,7 @@ import { soilBands } from "../src/elements/wall-soil-band.js";
 import { parse } from "../src/parser.js";
 import { toScene } from "../src/scene-build.js";
 import { drawUnits } from "../src/draw-budget.js";
-import { compileWork } from "../src/pipeline.js";
+import { compileWork } from "./helpers/compile-work.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
 import { arcContainsRay, arcOffset, arcSteps, arcTessellate, distPointToArc } from "../src/geometry/arc.js";

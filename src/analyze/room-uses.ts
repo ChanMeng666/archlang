@@ -51,3 +51,12 @@ export const isWetRoom = (room: { label?: string; id: string; uses?: UseKind[] }
 /** Does the room read as a kitchen? */
 export const isKitchen = (room: { label?: string; id: string; uses?: UseKind[] }): boolean =>
   roomUses(room).has("kitchen");
+
+/** Whether a label's text reads as a living or dining space: {@link classifyLabelUses}
+ *  emits `living` or `dining` for it. Not a second classifier — the same answer, as a
+ *  boolean, for a caller that reads the label even when the room authored its `uses`
+ *  (circulation). */
+export function matchesLivingDining(text: string): boolean {
+  const { uses } = classifyLabelUses(text);
+  return uses.includes("living") || uses.includes("dining");
+}

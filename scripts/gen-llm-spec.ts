@@ -69,7 +69,7 @@ import { AUTO_SCALE_DENOMINATORS, PAPER_ORIENTATIONS, PAPER_SIZES } from "../src
 // retyped into a document that describes the language is exactly the drift `check:drift`
 // cannot see (v1.26's finding, and the reason this file interpolates every closed set).
 import { DOOR_HEAD, MAX_HEIGHT, STOREY_HEIGHT, WINDOW_HEAD, WINDOW_SILL } from "../src/datum.js";
-import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order.js";
+import { ID_AFTER_KIND_STATEMENTS, ORDER_FREE_STATEMENTS } from "../src/clause-order-lists.js";
 import { COMPASS_DATUM_ALIASES, DATUM_WORDS } from "../src/room-datums.js";
 import { ERROR_CATALOG } from "../src/error-catalog.js";
 import { type SpecTopicTable, joinSpecTopics, splitSpecTopics, topicNames } from "../src/spec-slice.js";
