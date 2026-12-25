@@ -172,7 +172,8 @@ table fewer.
   plan with no `paper`.
 
 Without `paper`, the SVG takes its displayed size from its container and the PDF uses the
-padded drawing extent. Add `paper` to give either export a physical scale.
+padded drawing extent, 1 mm to 1 pt, shrunk whole where a side would pass 14,400 pt (the longest
+page a PDF reader opens). Add `paper` to give either export a physical scale.
 
 ### Site and orientation
 

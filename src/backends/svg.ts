@@ -82,8 +82,8 @@ function a11yName(node: SceneNode): string {
 /** First letter upper-cased, the rest left exactly as it came. */
 const cap = (s: string): string => (s === "" ? "" : s.charAt(0).toUpperCase() + s.slice(1));
 
-/** Named line type → dash pattern in mm (undefined = solid); the PDF's headroom lines follow it too. */
-export function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
+/** Named line type → dash pattern in mm (undefined = solid). */
+function dashPattern(t: LineType, sizes: RenderSizes): number[] | undefined {
   const u = sizes.thin;
   switch (t) {
     case "continuous":
@@ -102,8 +102,8 @@ function effWidth(node: SceneNode, sizes: RenderSizes): number {
   return node.lineWeight ? weightWidth(node.lineWeight, sizes) : (node.paint.width ?? 0);
 }
 
-/** Effective dash array: from the named line type if set, else the raw paint dash. */
-function effDash(node: SceneNode, sizes: RenderSizes): number[] | undefined {
+/** Effective dash array: from the named line type if set, else the raw paint dash. The PDF dashes by it too. */
+export function effDash(node: SceneNode, sizes: RenderSizes): number[] | undefined {
   if (node.lineType && node.lineType !== "continuous") return dashPattern(node.lineType, sizes);
   return node.paint.dash;
 }

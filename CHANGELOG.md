@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The PDF draws what the SVG draws in three places where it did not (card RM9.535). A wall marked `status demolish`, its legend swatch and the positioning axes are dashed as in the SVG; they came out solid. A door or cased opening no longer has a box stroked round its doorway, as if the wall ran across it. A plan without `paper` whose page would pass 14,400 pt, the longest side a PDF reader opens, is shrunk whole to that limit; any smaller page keeps 1 mm to 1 pt.
+
 ## [1.77.0] - 2026-12-25
 
 **Highlights**
