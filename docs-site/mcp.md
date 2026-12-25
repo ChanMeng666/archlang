@@ -26,7 +26,7 @@ compile it, describe it, lint it and fix it. There are two ways to connect, the 
 
 | Server | How it runs |
 | --- | --- |
-| [`@chanmeng666/archlang-mcp`](https://www.npmjs.com/package/@chanmeng666/archlang-mcp) | A local stdio server, run with `npx`. Listed on the official MCP registry as `io.github.ChanMeng666/archlang-mcp`. |
+| [`@chanmeng666/archlang-mcp`](https://www.npmjs.com/package/@chanmeng666/archlang-mcp) | A local stdio server, run with `npx`. Plan sources up to 4 MiB. Listed on the official MCP registry as `io.github.ChanMeng666/archlang-mcp`. |
 | `https://mcp.archlang.uk/mcp` | A hosted Streamable HTTP server. No sign-in and no install; plan sources up to a size cap, rate-limited per address, no PNG output. |
 
 Glama lists the hosted server as a connector, with its quality score:
@@ -94,7 +94,7 @@ connector, with no authentication. In claude.ai, and other hosts that support MC
 | `lint` | Advisory warnings: a windowless bedroom, a bathroom reached through a bedroom, a narrow door. |
 | `validate` | The ship gate: parse, resolve and lint, optionally strict or against a brief, with the one item to fix first. |
 | `score` | How much of a written brief a plan satisfies, as a number. |
-| `fix` | Applies the machine-applicable fixes the diagnostics carry. |
+| `fix` | Applies the machine-applicable fixes the diagnostics carry, as `archlang fix` does. |
 | `repair` | Moves furniture out of walls, doorways and door swings. |
 | `finish` | Furnishes empty rooms and adds paper, scale, dimensions, title, schedule and legend. |
 | `suggest` | Door and window statements that would fix an unreachable room or a windowless bedroom. |
