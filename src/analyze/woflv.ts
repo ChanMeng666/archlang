@@ -69,6 +69,7 @@ import { type HeadroomMeasure, isFloorMm2 } from "./headroom.js";
 import { storeyNetAreaBands } from "./net-area-memo.js";
 import { isOpenAir, rectOf, roomUses } from "./rooms.js";
 import { hasColumnBox } from "../plugin-shape.js";
+import { maxOf, minOf } from "../many.js";
 
 /** The uses WoFlV counts as an ordinary room of the dwelling (§2(1), §4 Nr. 1–2). */
 export const WOFLV_ORDINARY_USES: ReadonlySet<UseKind> = new Set<UseKind>([
@@ -203,8 +204,10 @@ const meets = (a: BBox, b: BBox): boolean =>
 /**
  * The floor of `ring` under `piece` that the headroom bands hold, mm²: floor no wall band, no void and no strip
  * past a carried roof's line takes out. Exact (slab areas), charged before each step. A candidate stands on
- * floor when its pieces' sum is floor by {@link isFloorMm2}. For a ring, measure inside the outer
- * face, restoring its own footprint only if it was sealed.
+ * floor when its pieces' sum is floor by {@link isFloorMm2}. For a ring (`wall`, `piece` its box), measure
+ * inside the outer face, restoring its own footprint only if it was sealed. The face is then the subject and
+ * what lies outside the floor a cutter: a face that laps over itself (`overrun` in `src/geometry/band.ts`) winds
+ * twice there, which a subject counts once.
  */
 function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutters"], wall?: Cutter): number {
   const [x0, y0, x1, y1] = [piece.x, piece.y, piece.x + piece.w, piece.y + piece.h];
@@ -215,11 +218,13 @@ function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutter
   if (!whole) return 0;
   charge(cutters.length);
   const cut: Point[][][] = [];
+  let subject: readonly Point[] = floor;
   if (wall) {
-    // Cut away the part of the box outside the actual mitred footprint. wallBand
-    // winds the outside positively, so it cancels the reversed box inside it.
     charge(4 + wall.rings[0]!.length);
-    cut.push([rectRing(piece).reverse(), wall.rings[0]!]);
+    subject = wall.rings[0]!;
+    // The box wound against the floor inside it: the two cancel there, and what is left covers the rest of the box.
+    const box = rectRing(piece);
+    cut.push([ringArea2(box) > 0 === ringArea2(floor) > 0 ? box.reverse() : box, floor]);
   }
   for (const c of cutters) {
     // Test the floor before this sealed ring took it. For a split ring leave
@@ -236,8 +241,8 @@ function floorUnder(ring: readonly Point[], piece: BBox, cutters: Storey["cutter
     if (rings.length > 0) cut.push(rings);
   }
   if (cut.length === 0) return whole;
-  charge(floor.length + cut.reduce((n, c) => n + c.reduce((m, k) => m + k.length, 0), 0));
-  const edges = edgesOf(floor, cut, false);
+  charge(subject.length + cut.reduce((n, c) => n + c.reduce((m, k) => m + k.length, 0), 0));
+  const edges = edgesOf(subject, cut, false);
   charge(pairReads(edges.length));
   const xs = slabBreaks(edges, x0, x1, []);
   charge(slabReads(xs.length, edges.length));
@@ -265,8 +270,8 @@ function withheldOf(room: RRoom, m: HeadroomMeasure, st: Storey): Pick<WoflvRoom
   charge(past.reduce((n, r) => n + r.length, 0) - 4 * past.length);
   const strips = past.map((r) => {
     const [xs, ys] = [r.map((p) => p.x), r.map((p) => p.y)];
-    const [x, y] = [Math.min(...xs), Math.min(...ys)];
-    return { rings: [r], box: { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y } };
+    const [x, y] = [minOf(xs), minOf(ys)];
+    return { rings: [r], box: { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y } };
   });
   const cutters = past.length > 0 ? [...st.cutters, ...strips] : st.cutters;
   const by = st.candidates

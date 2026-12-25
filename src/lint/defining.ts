@@ -28,6 +28,7 @@ import {
 import { floorColumns } from "./standing-columns.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { distPointToRect } from "./measure.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /**
  * Which pieces define a room of each use, as a reading of {@link FURNISH_TABLE}, so the lint
@@ -221,8 +222,8 @@ function pasteSetOf(
   let slid = false;
   for (const item of items) {
     if (run && item === run.hob) {
-      stmts.push(...run.stmts);
-      rects.push(...run.rects);
+      pushAll(stmts, run.stmts);
+      pushAll(rects, run.rects);
       words.push(run.pieces[1]!.category);
       continue;
     }
@@ -491,7 +492,7 @@ function mayPinch(ctx: LintContext, room: RRoom, quoted: readonly RFurniture[], 
   const cell = navExtent(ctx.rooms)?.cell ?? navCellSizeMm(0);
   const min = ctx.rules.minPathClearWidthMm + 2 * Math.max(0, cell - navCellSizeMm(0));
   const tight = min + cell;
-  const half = Math.max(0, ...ctx.wallSegs.map((s) => s.thickness / 2));
+  const half = Math.max(0, maxOf(ctx.wallSegs.map((s) => s.thickness / 2)));
   const x0 = room.at.x;
   const y0 = room.at.y;
   const x1 = x0 + room.size.w;
@@ -602,9 +603,9 @@ function interiorObstacles(ctx: LintContext, room: RRoom, half: number): ((p: BB
 function boxOf(pts: readonly { x: number; y: number }[]): BBox {
   const xs = pts.map((q) => q.x);
   const ys = pts.map((q) => q.y);
-  const x = Math.min(...xs);
-  const y = Math.min(...ys);
-  return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y };
+  const x = minOf(xs);
+  const y = minOf(ys);
+  return { x, y, w: maxOf(xs) - x, h: maxOf(ys) - y };
 }
 
 /** The gap between two closed rectangles (0 when they meet). */
@@ -648,7 +649,7 @@ function segRectGap(a: { x: number; y: number }, b: { x: number; y: number }, r:
     { x: r.x, y: r.y + r.h },
     { x: r.x + r.w, y: r.y + r.h },
   ];
-  return Math.min(distPointToRect(a, r), distPointToRect(b, r), ...corners.map((c) => distPointToSegment(c, a, b)));
+  return Math.min(distPointToRect(a, r), distPointToRect(b, r), minOf(corners.map((c) => distPointToSegment(c, a, b))));
 }
 
 /** The verifications one lint run has spent: keyed by the run's shared attribution budget

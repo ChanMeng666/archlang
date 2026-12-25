@@ -502,6 +502,25 @@ describe("a curve with a corner at both its ends", () => {
       for (const spec of [w, fromOtherEnd(w)]) expect(outerTurn(spec), `${t1} ${t2}`).toBeCloseTo(turned, 1);
     }
   });
+
+  it("draws two near-full curves in a row the same written from either end", () => {
+    for (const [r, s1, s2, t0, t1, t2] of [
+      [300, 320, 345, -80, -60, -30],
+      [300, 320, 355, -80, -60, -80],
+      [500, 345, 345, 30, 60, 80],
+      [500, 355, 320, -30, 120, 30],
+    ] as const) {
+      for (const dir of [1, -1]) {
+        const w = walked(200, 0.4, [
+          { len: 900 },
+          { turn: dir * t0 * RAD, r, sweep: dir * s1 * RAD },
+          { turn: dir * t1 * RAD, r: r + 60, sweep: dir * s2 * RAD },
+          { turn: dir * t2 * RAD, len: 900 },
+        ]);
+        expect(corners(fromOtherEnd(w)), `${r} ${s1} ${s2} ${t0} ${t1} ${t2} ${dir}`).toEqual(corners(w));
+      }
+    }
+  });
 });
 
 describe("a curve tighter than half its wall is thick", () => {
@@ -658,9 +677,10 @@ describe("a curve tighter than half its wall is thick", () => {
   it("and a triangle or polygon ring narrower than its wall, either way round and mirrored; a wider one keeps its hole", () => {
     const rings: Array<[number, number][]> = [
       [
+        // Legs longer than the wall is thick, an inner circle (radius 117) smaller than half of it.
         [0, 0],
-        [260, 40],
-        [90, 240],
+        [400, 0],
+        [0, 400],
       ],
       [
         [180, 0],
@@ -753,6 +773,28 @@ describe("a curve tighter than half its wall is thick", () => {
           }
         }
       }
+    }
+  });
+
+  it("keeps the solid where a few very short straights turn back on themselves", () => {
+    for (const pts of [
+      [P(-1000, 0), P(0, 0), P(0, 100), P(14, 62), P(-24, 49), P(1000, 49)],
+      [P(-1000, 0), P(0, 0), P(60, 10), P(5, 25), P(70, 40), P(70, 1500)],
+    ]) {
+      for (const k of [1, -1]) {
+        const spec = { thickness: 300, points: pts.map((p) => P(p.x, k * p.y)) };
+        for (const w of [spec, fromOtherEnd(spec)]) expect(firstHole(w, join([w]).outline), `${k}`).toBeUndefined();
+      }
+    }
+  });
+
+  it("leaves a long saw edge mitred: past a few teeth no more edges than its faces and the bevels at its points", () => {
+    for (const teeth of [40, 400]) {
+      const points = [P(0, 0), P(2000, 0)];
+      for (let i = 0; i < teeth; i++) points.push(P(2003 + 17 * i, 20), P(2017 + 17 * i, 0));
+      points.push(P(4000 + 17 * teeth, 0));
+      const [loop] = wallBand({ thickness: 300, points, closed: false }, new PointInterner());
+      expect(loop, `${teeth}`).toHaveLength(4 * teeth + 10);
     }
   });
 

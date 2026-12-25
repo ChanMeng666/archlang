@@ -62,6 +62,7 @@ import type { ResolvedPlan, RRoof, RRoofDormer, RRoofSurface, RWall } from "../i
 import { atDblDig } from "../num-format.js";
 import { area, charge, edges } from "./charged-slabs.js";
 import { type Found, joinCarried, type RoofSeam, wingEnds, withDormers } from "./roof-valleys.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 
 /** A box in plan, mm: `x0, y0, x1, y1`. */
 export type PlanBox = [number, number, number, number];
@@ -171,7 +172,7 @@ const LEVEL = 1e-6;
 const boxOf = (ps: readonly Point[]): PlanBox => {
   const xs = ps.map((p) => p.x);
   const ys = ps.map((p) => p.y);
-  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  return [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
 };
 
 /** `to` with `v` after it, begun where there is none yet. */
@@ -257,7 +258,7 @@ function valleys(
     const last = m[m.length - 1];
     if (last && s[0] <= last[1]) {
       last[1] = Math.max(last[1], s[1]);
-      last[2].push(...s[2]);
+      pushAll(last[2], s[2]);
     } else m.push(s);
     return m;
   }, []);
@@ -443,7 +444,7 @@ function carry(
           line = { axis: k ? "y" : "x", at, up, runs: [], ...(dormer ? { dormer } : {}) };
           out.lines.push(line);
         }
-        line.runs.push(...runs);
+        pushAll(line.runs, runs);
       }
     }
     if (line && line.runs.length > 1) line.runs.sort((s, t) => s[0] - t[0]);
@@ -839,7 +840,7 @@ function wingedOf(c: CarriedRoof, { faces, open, lines }: JoinedRoof): CarriedRo
         const u = cuts[i]!;
         if (v - u <= LEVEL) continue;
         const over = facing.filter((e) => e.run[0] < v - LEVEL && e.run[1] > u + LEVEL).map((e) => e.at);
-        const far = over.length === 0 ? undefined : up > 0 ? Math.max(...over) : Math.min(...over);
+        const far = over.length === 0 ? undefined : up > 0 ? maxOf(over) : minOf(over);
         let line = by.get(far);
         if (!line) {
           line = {
@@ -1144,7 +1145,11 @@ export function surfacesOver(c: CarriedRoof): { surfaces: SurfaceOver[]; open: P
       by.set(of, to);
       to.patches.push({ ring: face.ring, z: face.z });
     }
-  else own.patches.push(...c.surfaces.map(({ ring, z }) => ({ ring, z })));
+  else
+    pushAll(
+      own.patches,
+      c.surfaces.map(({ ring, z }) => ({ ring, z })),
+    );
   for (const ring of [...underOf(c, joined), ...open]) own.patches.push({ ring, z: ring.map(() => 0) });
   if (c.unlined) {
     const { roof } = c;

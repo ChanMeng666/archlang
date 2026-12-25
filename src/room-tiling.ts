@@ -73,6 +73,7 @@ import type { Point } from "./ast.js";
 import { chargeSteps } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
+import { maxOf, minOf, pushAll } from "./many.js";
 
 /** An axis-aligned rectangle `[x0, x1] × [y0, y1]`. */
 export interface TileRect {
@@ -698,8 +699,8 @@ export function linkRings(
     if (list.length < 2) continue;
     chargeSteps(pieces.length + 1);
     pinches.push(`(${k.replace(",", ", ")})`);
-    for (const i of list) tilingRooms.push(...pieces[i]!.owners);
-    for (const p of pieces) if (key(p.b) === k) tilingRooms.push(...p.owners);
+    for (const i of list) pushAll(tilingRooms, pieces[i]!.owners);
+    for (const p of pieces) if (key(p.b) === k) pushAll(tilingRooms, p.owners);
   }
   if (pinches.length > 0) {
     notTiling.push(
@@ -721,7 +722,7 @@ export function linkRings(
       seen[i] = 1;
       const p = pieces[i]!;
       pts.push(p.a);
-      owners.push(...p.owners);
+      pushAll(owners, p.owners);
       const next = out.get(key(p.b));
       if (!next) break;
       i = next[0]!;
@@ -738,8 +739,8 @@ export function linkRings(
   }
   const outers = rings.filter((r) => r.outer);
   if (outers.length > 1) {
-    const one = outers.map((r) => Math.min(...r.owners));
-    tilingRooms.push(...one);
+    const one = outers.map((r) => minOf(r.owners));
+    pushAll(tilingRooms, one);
     notTiling.push(
       `the rooms form ${outers.length} separate parts (one room from each: ${one.map((i) => `"${ids[i]}"`).join(", ")}); rooms touching only at a corner are not connected`,
     );
@@ -752,10 +753,10 @@ export function linkRings(
     const verdict = covers === null ? "one ring" : holeCover(h.pts, covers);
     if (verdict === "outdoor") courtyards.push(h.pts);
     else if (verdict !== "void") {
-      tilingRooms.push(...h.owners);
+      pushAll(tilingRooms, h.owners);
       const xs = h.pts.map((p) => p.x);
       const ys = h.pts.map((p) => p.y);
-      const box = `x ${fmtMessage(Math.min(...xs))}–${fmtMessage(Math.max(...xs))}, y ${fmtMessage(Math.min(...ys))}–${fmtMessage(Math.max(...ys))}`;
+      const box = `x ${fmtMessage(minOf(xs))}–${fmtMessage(maxOf(xs))}, y ${fmtMessage(minOf(ys))}–${fmtMessage(maxOf(ys))}`;
       const by = named(h.owners)
         .map((x) => `"${x}"`)
         .join(", ");
@@ -1110,7 +1111,7 @@ function boxOf(c: TileCover): TileRect {
   if (c.rect) return c.rect;
   const xs = c.poly!.map((p) => p.x);
   const ys = c.poly!.map((p) => p.y);
-  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  return { x0: minOf(xs), x1: maxOf(xs), y0: minOf(ys), y1: maxOf(ys) };
 }
 
 function lowerIndex(xs: readonly number[], v: number): number {
@@ -1133,7 +1134,7 @@ function lowerIndex(xs: readonly number[], v: number): number {
 function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdoor" | "void" | string {
   const hx = ring.map((p) => p.x);
   const hy = ring.map((p) => p.y);
-  const hb = { x0: Math.min(...hx), x1: Math.max(...hx), y0: Math.min(...hy), y1: Math.max(...hy) };
+  const hb = { x0: minOf(hx), x1: maxOf(hx), y0: minOf(hy), y1: maxOf(hy) };
   // `rectilinear()`, `boxOf()` and the grid below read every vertex of a polygon cover up to
   // four times, for every hole: charged first.
   chargeSteps(covers.reduce((t, c) => t + 1 + 4 * (c.poly?.length ?? 0), 1));

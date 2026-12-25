@@ -28,6 +28,7 @@ import {
   WALL_STATUSES,
   type WallStatus,
 } from "../grammar/tokens.js";
+import { pushAll } from "../many.js";
 
 export const wall: ElementDef = {
   kind: "wall",
@@ -302,11 +303,11 @@ export const wall: ElementDef = {
     for (const loop of loops) {
       for (const e of loop) {
         if (e.t === "line") pts.push(e.a, e.b);
-        else pts.push(...arcExtremes(e.arc));
+        else pushAll(pts, arcExtremes(e.arc));
       }
     }
     // A `retaining` wall's soil band (BW15.5), out to 1.5 thicknesses off the centreline.
-    for (const b of soilBands(w)) pts.push(...b.extent);
+    for (const b of soilBands(w)) pushAll(pts, b.extent);
     return pts;
   },
 

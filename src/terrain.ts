@@ -49,6 +49,7 @@ import { lineCircleParams } from "./geometry/intersect.js";
 import { cross3, pointInPolygon, RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { type RoomShape, roomRing } from "./geometry/room-ring.js";
 import { fmt0, MODEL_RANGE_MM } from "./num-format.js";
+import { maxOf, minOf } from "./many.js";
 
 /** The steps charged before any work: one per triangle, and T·⌈log₂T⌉ for the sort. */
 export function terrainUpfrontSteps(n: number): number {
@@ -94,7 +95,7 @@ export function checkTerrain(terrain: SiteTerrain, report: (d: Diagnostic) => vo
   for (const i of live) {
     const xs = tris[i]!.pts.map((p) => p.x);
     const ys = tris[i]!.pts.map((p) => p.y);
-    box.set([Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)], 4 * i);
+    box.set([minOf(xs), maxOf(xs), minOf(ys), maxOf(ys)], 4 * i);
   }
   const order = live.sort((i, j) => box[4 * i]! - box[4 * j]! || i - j);
   const active: number[] = [];

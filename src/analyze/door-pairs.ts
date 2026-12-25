@@ -15,6 +15,7 @@ import type { Point } from "../ast.js";
 import type { AccessEdge } from "../analyze.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor } from "../ir.js";
+import { maxOf } from "../many.js";
 
 /** The ids of the door, opening or leaves an edge stands for: both leaves of a pair, in source order. */
 export const edgeIds = (e: Pick<AccessEdge, "doorId" | "leaves">): readonly string[] => e.leaves ?? [e.doorId];
@@ -54,7 +55,7 @@ export function pairSpan(
   byId: { get(id: string): { width: number } | undefined },
 ): number | undefined {
   if (!e.leaves) return undefined;
-  const wider = Math.max(...e.leaves.map((id) => byId.get(id)?.width ?? 0));
+  const wider = maxOf(e.leaves.map((id) => byId.get(id)?.width ?? 0));
   return e.nominalWidth - (wider - e.estimatedClearWidth);
 }
 

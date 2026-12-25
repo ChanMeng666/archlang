@@ -86,15 +86,24 @@ describe("the command", () => {
     mkdirSync(join(dir, p, ".."), { recursive: true });
     writeFileSync(join(dir, p), JSON.stringify(v));
   };
+  const shard = (r: string, n: number) => `${r}/test-durations-${n}/test-durations-${n}.json`;
+  /** `args` is refused with a message matching `why`, and the table is left as it was. */
+  const refused = (why: RegExp, ...args: string[]) => {
+    write("t.json", { "test/c.test.ts": 1 });
+    const r = run("-o", "t.json", ...args);
+    expect(r, args.join(" ")).toMatchObject({ code: 2, out: expect.stringMatching(why) });
+    expect(table()).toEqual({ "test/c.test.ts": 1 });
+  };
   const table = () => JSON.parse(readFileSync(join(dir, "t.json"), "utf8")) as Table;
 
   beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), "gen-test-durations-"));
     for (const f of ["a", "b", "c"]) write(`test/${f}.test.ts`, "");
-    // Two runs of two shards each, as `gh run download -D <dir>` lays them out.
-    write("r1/test-durations-1/test-durations-1.json", { "test/a.test.ts": 10 });
-    write("r1/test-durations-2/test-durations-2.json", { "test/b.test.ts": 4 });
-    write("r2/test-durations-1/test-durations-1.json", { "test/a.test.ts": 20, "test/b.test.ts": 6 });
+    // Two runs of seven shards each, as `gh run download -D <dir>` lays them out.
+    for (const r of ["r1", "r2"]) for (let n = 1; n <= 7; n++) write(shard(r, n), {});
+    write(shard("r1", 1), { "test/a.test.ts": 10 });
+    write(shard("r1", 2), { "test/b.test.ts": 4 });
+    write(shard("r2", 1), { "test/a.test.ts": 20, "test/b.test.ts": 6 });
     write("r3.json", { "test/a.test.ts": 90 });
     write("report.json", { testResults: [] });
   });
@@ -124,6 +133,47 @@ describe("the command", () => {
     expect(r.out).toMatch(/JSON report/);
     expect(run("-o", "t.json", "r3.json", "--drop").code).toBe(2);
     expect(table()).toEqual({ "test/c.test.ts": 1 });
+  });
+
+  it("--median refuses a single run, and one run named twice", () => {
+    refused(/two or more different runs/, "--median", "r1");
+    refused(/two or more different runs/, "--median", "r1", "./r1/");
+    refused(/two or more different runs/, "--median", "r1", "r2", "r1");
+    refused(/usage/, "--median");
+  });
+
+  it("refuses the parent directory of several runs, which would read as one run", () => {
+    for (const r of ["x", "y"])
+      for (let n = 1; n <= 7; n++) write(shard(`runs/${r}`, n), { [`test/s${n}.test.ts`]: 1 });
+    refused(/both time test\/s1\.test\.ts; name one directory per run/, "runs");
+    refused(/both time/, "--median", "runs", "r1");
+    // One run below a parent is still one run.
+    write("t.json", {});
+    write("one/deep/test-durations.json", { "test/a.test.ts": 3 });
+    expect(run("-o", "t.json", "one").code).toBe(0);
+    expect(table()).toEqual({ "test/a.test.ts": 3 });
+  });
+
+  it("refuses a run directory that lacks a shard, the last one included; its map files by name still merge", () => {
+    for (const gone of [1, 4, 7]) {
+      for (let n = 1; n <= 7; n++) if (n !== gone) write(shard(`short${gone}`, n), { [`test/s${n}.test.ts`]: 1 });
+      refused(new RegExp(`shard map ${gone} of 7 is missing`), `short${gone}`);
+    }
+    write("t.json", { "test/c.test.ts": 1 });
+    expect(run("-o", "t.json", shard("r1", 1)).code).toBe(0);
+    expect(table()).toEqual({ "test/a.test.ts": 10, "test/c.test.ts": 1 });
+  });
+
+  it("refuses a run directory that holds the output", () => {
+    write("t.json", { "test/c.test.ts": 1 });
+    const r = run("-o", "t.json", ".");
+    expect(r).toMatchObject({ code: 2, out: expect.stringMatching(/holds the output t\.json/) });
+    expect(table()).toEqual({ "test/c.test.ts": 1 });
+  });
+
+  it("refuses a --drop that names no row, saying how to write a backslash path", () => {
+    refused(/no such row; write the path with \/ separators/, "--drop", "test\\a.test.ts", "r3.json");
+    refused(/no such row\n/, "--drop", "test/typo.test.ts", "r3.json");
   });
 
   it("--drop forgets a row the runs and the table hold", () => {

@@ -175,6 +175,7 @@ import {
   textBox,
 } from "./text-layout.js";
 import { isVertical } from "./vertical.js";
+import { pushAll } from "./many.js";
 
 type TextPrim = Extract<ScenePrim, { t: "text" }>;
 
@@ -433,7 +434,7 @@ function marksOf(
     if (!isSymbolElement(el)) continue;
     measured.fill(1, from, to);
     const shapes: Point[][] = [];
-    for (let i = from; i < to; i++) shapes.push(...shapesOf(nodes[i]!.prim));
+    for (let i = from; i < to; i++) pushAll(shapes, shapesOf(nodes[i]!.prim));
     if (shapes.length > 0) marks.push(mark("symbol", extentOf(shapes), shapes));
   }
   for (let i = 0; i < nodes.length; i++) {

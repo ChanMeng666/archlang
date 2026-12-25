@@ -17,6 +17,7 @@ import type { StepStop, StoreyAllowance } from "./lint/plan-steps.js";
 import type { RectEdge } from "./fixture-orientation.js";
 import { hasColumnBox } from "./plugin-shape.js";
 import type { Axis } from "./furniture-facing.js";
+import { maxOf, minOf } from "./many.js";
 export {
   TURNS,
   type Turn,
@@ -294,7 +295,7 @@ function wallBoxes(segments: readonly WallSegment[]): WallBox[] {
       const xs = body.map((p) => p.x);
       const ys = body.map((p) => p.y);
       const square = seg.a.x === seg.b.x || seg.a.y === seg.b.y;
-      const [x0, y0, x1, y1] = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+      const [x0, y0, x1, y1] = [minOf(xs), minOf(ys), maxOf(xs), maxOf(ys)];
       boxes.push({ seg, body, x0, y0, x1, y1, square });
     }
     WALL_BOXES.set(segments, boxes);

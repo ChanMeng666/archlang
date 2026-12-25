@@ -44,6 +44,7 @@ import {
   type TasteSkip,
   type TasteSubscore,
 } from "./report.js";
+import { pushAll } from "../many.js";
 
 export type {
   TasteAdvisory,
@@ -165,7 +166,7 @@ export function tasteWithBudget(source: string, opts: TasteOptions, budget: numb
       left -= cost;
       result = def.judge(storeys, profile, { n: 0 });
     }
-    skipped.push(...result.skips);
+    pushAll(skipped, result.skips);
     if (result.reason) skipped.push({ criterion: def.id, reason: result.reason });
     const assessable = result.p !== null;
     if (assessable) {

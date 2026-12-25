@@ -31,6 +31,7 @@ import { fmt2 } from "../num-format.js";
 import { textWidth } from "../text-metrics.js";
 import { xmlText } from "../text-safe.js";
 import { kindsWith } from "../elements/facets.js";
+import { maxOf } from "../many.js";
 
 /** The sheet's own coordinate width; the root `width` scales it to the requested pixels. */
 export const REVIEW_SHEET_UNITS = 1600;
@@ -334,7 +335,7 @@ function ringSvg(ring: Ring, k: number): string {
 function tagSize(marks: readonly ReviewMark[], k: number): { w: number; h: number } {
   const r = 11 / k;
   const font = 12 / k;
-  const text = Math.max(...marks.map((m) => textWidth(m.code.replace(/^W_/, ""), font)));
+  const text = maxOf(marks.map((m) => textWidth(m.code.replace(/^W_/, ""), font)));
   return { w: 2 * r + r * 0.35 + text + 4 / k, h: marks.length * 2.3 * r };
 }
 
