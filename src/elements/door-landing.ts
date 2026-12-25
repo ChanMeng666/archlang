@@ -23,8 +23,8 @@ import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { RDoor, RStair, RStairPiece } from "../ir.js";
 import { fmt3, fmtMessage } from "../num-format.js";
 import type { ElementDef, ParseCtx, ResolveCtx } from "../registry.js";
-import { drawnRisers, landingRise, rectOfPiece, risersBelow } from "../stair-rise.js";
-import { flightEnd, isBlockStair } from "../vertical.js";
+import { drawnRisers, landingRise, risersBelow } from "../stair-rise.js";
+import { flightEnd, isBlockStair, verticalRect } from "../vertical.js";
 
 type OnLanding = NonNullable<DoorNode["landing"]>;
 
@@ -61,7 +61,7 @@ export function landingClause(ctx: ParseCtx, rank: number, keep: (on: OnLanding)
 function against(d: RDoor, l: RStairPiece, slack: number): boolean {
   const s = d.host;
   if (!s || s.arc) return false;
-  const r = rectOfPiece(l);
+  const r = verticalRect(l);
   const [c, deep, u, wide] = s.a.y === s.b.y ? (["y", "h", "x", "w"] as const) : (["x", "w", "y", "h"] as const);
   const t = s.thickness / 2;
   const gap = Math.min(Math.abs(s.a[c] + t - r[c]), Math.abs(s.a[c] - t - r[c] - r[deep]));
@@ -149,7 +149,7 @@ export const settleLanding: NonNullable<ElementDef["settle"]> = (el, own, diag) 
   const { flight, edge } = flightEnd(v, false);
   const { at, size } = flight;
   const across = edge === "top" || edge === "bottom" ? size.w : size.h;
-  const l = rectOfPiece(level);
+  const l = verticalRect(level);
   d.on = { stair: id, landing: n };
   d._foot = {
     at,

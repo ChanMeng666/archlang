@@ -291,8 +291,9 @@ for (const storey of storeys) {
 }
 ```
 
-An engine hands its proposal back as text, never as a hidden change: a byte span and the
-replacement text, as `reroll()` returns its own, or one `.arch` file per alternative, compiled and
+An engine hands its proposal back as text, never as a hidden change: a span and the
+replacement text, as `reroll()` returns its own (`span.start` and `span.end` count UTF-16 code units,
+so `source.slice(span.start, span.end)` is the text to replace), or one `.arch` file per alternative, compiled and
 compared side by side.
 
 **A drawing element.** An element is an `ElementDef`: it parses its statement, resolves it, gives
@@ -308,7 +309,7 @@ const { svg, diagnostics } = compile(source, { plugins: [marker] });
 ```
 
 A plan with a mistake, in ArchLang or in the plugin's own statement, comes back as diagnostics
-with a code and a byte span, as long as the plugin reports its own through `ctx.diag`. The
+with a code and a span (UTF-16 code units again), as long as the plugin reports its own through `ctx.diag`. The
 compiler holds every coordinate `bounds` and `measures` report to its modelling range, and charges
 the `drawCost` you declare (72 when omitted) to the drawing budget before anything is drawn. It
 checks none of them against what `render` draws: report every coordinate, and never declare a cost
