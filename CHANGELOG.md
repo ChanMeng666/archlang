@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `lint()` is faster on storeys crowded with walls, openings or rooms, with the same findings (card RM9.153). `W_WALL_END_SHORT` now tests only the walls in front of each wall end: 2,500 separate walls take about 20 ms where they took 0.7 s. `W_FLOOR_UNASSIGNED` reads each opening once and only the rooms and surfaces near each walled region: 361 walled regions beside 4,000 surfaces take about 0.2 s where they took about 4 s. `W_ANNOTATION_OVERLAP` words a door once, however many labels stand in its swing. The first two count this work. Where thousands of walls stand a few millimetres apart (4,900 walls 2 mm apart took 12 s), the wall-end check now stops at the storey's step budget, keeps the slits it found and files `enclosure-budget` (`point-tests`) in the coverage report, or `plan-budget` past the plan's total; `W_EXTERIOR_RING_OPEN` then reports nothing on that storey if a free end of its exterior walls was not reached, since the gap could be a slit.
+
 ### Fixed
 
 - `lint` finds more of what stands in the way of columns, doors and stairs, and reports less that does not (card RM9.503). A leaf in a slanted wall meets a piece it crosses with none of its corners inside. `W_STAIR_TOO_STEEP` judges a flight of a turning stair too short for the two treads it draws, and one with written `risers` against the profile's pitch limit too. A loft window with no roof of its own over it is still compared with the roof of the storey below when another window on the storey has one. `W_ROOM_NO_CLEAR_PATH` no longer counts a slit at a stair's foot as floor to step onto, nor one behind a sofa as floor that is shut off. `W_WC_SIDE_CLEARANCE` leaves out a column the WC is drawn into, which `W_FURNITURE_OVERLAP` reports. `W_STAIR_SIDE_ENTRY` and `W_SWING_OVER_STAIR` count the risers a turning stair draws, as `W_FURNITURE_ON_STAIR` does. A double door names the column one leaf meets beside the door the other meets.
