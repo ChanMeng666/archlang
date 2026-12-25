@@ -473,6 +473,8 @@
     {"id":"RM9.532","title":"从楼下来的人：屋顶露台的门和靠墙的电梯都读错了入口","status":"todo","depends":"依赖 RM9.519","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-532"},
     {"id":"RM9.533","title":"楼梯检查会被写反的 `dir` 和阁楼自己的屋面关掉","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-533"},
     {"id":"RM9.534","title":"门一开就是楼板上的洞，没有警告","status":"todo","depends":"依赖 RM9.533","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-534"},
+    {"id":"RM9.535","title":"PDF 把要拆的墙画成实线，还在每个门口画一个框","status":"todo","depends":"依赖无","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-535"},
+    {"id":"RM9.536","title":"DXF 在门口画封闭的框，打开时只看到图的一角","status":"todo","depends":"依赖 RM9.527","rulings":[],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-536"},
     {"id":"RM9.414","title":"设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii）","status":"todo","depends":"依赖无","rulings":["RM-D245","RM-D300"],"topic":"厨卫净空与外部反馈的后续工作","anchor":"rm9-414"},
     {"id":"RM9.386","title":"核对五个官方扩展与主仓库互用的文件并防止新增越界","status":"parked","depends":"依赖无","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-386"},
     {"id":"RM9.387","title":"Playground 经公开入口导出 GLB","status":"parked","depends":"依赖 RM9.386","rulings":["RM-D389"],"topic":"3D 包独立维护的工程准备","anchor":"rm9-387"},

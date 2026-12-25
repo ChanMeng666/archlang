@@ -480,6 +480,8 @@ Depends is the heading's `依赖` text; Rulings are the RM-D ids the card cites 
 | RM9.532 | 从楼下来的人：屋顶露台的门和靠墙的电梯都读错了入口 | `todo` | 依赖 RM9.519 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-532) |
 | RM9.533 | 楼梯检查会被写反的 `dir` 和阁楼自己的屋面关掉 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-533) |
 | RM9.534 | 门一开就是楼板上的洞，没有警告 | `todo` | 依赖 RM9.533 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-534) |
+| RM9.535 | PDF 把要拆的墙画成实线，还在每个门口画一个框 | `todo` | 依赖无 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-535) |
+| RM9.536 | DXF 在门口画封闭的框，打开时只看到图的一角 | `todo` | 依赖 RM9.527 |  | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-536) |
 | RM9.414 | 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） | `todo` | 依赖无 | RM-D245 RM-D300 | 厨卫净空与外部反馈的后续工作 | [↗](cards.md#rm9-414) |
 | RM9.386 | 核对五个官方扩展与主仓库互用的文件并防止新增越界 | `parked` | 依赖无 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-386) |
 | RM9.387 | Playground 经公开入口导出 GLB | `parked` | 依赖 RM9.386 | RM-D389 | 3D 包独立维护的工程准备 | [↗](cards.md#rm9-387) |
