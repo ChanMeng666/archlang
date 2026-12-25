@@ -1975,6 +1975,9 @@ A door or cased opening to the outside is a way out, with these exceptions:
   deck drawn there;
 - one onto ground no one walks on (`outdoor water`) leads nowhere.
 
+Ground that a fence closes off from the street is the outside here: a door onto a garden with no
+gate is a way out, though `access.entrances` does not name it as a way in.
+
 **A house on a bank.** Where the lowest storey walks out at the back and the street door is one
 storey up, that street door is on an upper storey by the rule above. It is a way out here only
 when its storey draws the ground it opens onto (`outdoor paving`, `lawn`, `driveway`); otherwise

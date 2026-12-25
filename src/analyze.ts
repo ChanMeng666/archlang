@@ -967,6 +967,12 @@ export function egressWalk(
   ir: ResolvedPlan,
   o: { tol: number; notWayIn?: IdSet; fromBelow?: boolean; faces: EnclosureReader | null },
 ): EgressWalk {
+  // Ground a fence closes off from the street ({@link AccessEdge.closedGround}, RM1.3e) is the outside here.
+  edges = edges.map((e) => {
+    if (e.closedGround === undefined) return e;
+    const [a, b] = e.between;
+    return { ...e, exterior: true, between: a === "" ? [EXTERIOR_NODE, b] : [a, EXTERIOR_NODE] };
+  });
   const walked = storeyWalkEdges(edges, ir, true, o.notWayIn ?? NO_IDS);
   const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
   const roomIds = new Set(rooms.map((r) => r.id));
