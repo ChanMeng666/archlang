@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The hosted MCP viewer has "Copy Plan JSON" under a drawing compiled from `plan_json` (card RM9.163). In both MCP servers, a `compile` result for a call that passed `plan_json` now ends with `plan_json_hash`, the SHA-256 of that object's canonical text (RFC 8785: keys sorted, no whitespace). The viewer offers the copy only when that hash matches the call's own input, and the text it copies has that hash.
 
+### Changed
+
+- `lint()` is faster on storeys crowded with walls, openings or rooms, with the same findings (card RM9.153). `W_WALL_END_SHORT` now tests only the walls in front of each wall end: 2,500 separate walls take about 20 ms where they took 0.7 s. `W_FLOOR_UNASSIGNED` reads each opening once and only the rooms and surfaces near each walled region: 361 walled regions beside 4,000 surfaces take about 0.2 s where they took about 4 s. `W_ANNOTATION_OVERLAP` words a door once, however many labels stand in its swing. The first two count this work. Where thousands of walls stand a few millimetres apart (4,900 walls 2 mm apart took 12 s), the wall-end check now stops at the storey's step budget, keeps the slits it found and files `enclosure-budget` (`point-tests`) in the coverage report, or `plan-budget` past the plan's total; `W_EXTERIOR_RING_OPEN` then reports nothing on that storey if a free end of its exterior walls was not reached, since the gap could be a slit.
+
 ## [1.76.0] - 2026-12-25
 
 **Highlights**
