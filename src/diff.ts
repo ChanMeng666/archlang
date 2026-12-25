@@ -29,6 +29,7 @@ import {
   type RoomSummary,
   type SceneSummary,
 } from "./describe.js";
+import { indexStatements } from "./analyze/depends.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { type DiffFabric, diffFabricOf } from "./describe/fabric.js";
 import { r2 } from "./describe/shared.js";
@@ -44,6 +45,7 @@ import {
 import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, translationOf } from "./diff-shape.js";
 import { keepHalfOf } from "./keep.js";
 import { pushAll } from "./many.js";
+import { numberedNote, placedOpenings } from "./pair-openings.js";
 
 /** A room's area may drift by this much (m²) before it counts as resized. */
 const AREA_EPS_M2 = 0.05;
@@ -84,6 +86,9 @@ export interface OpeningChange {
   relationAfter?: string;
   /** Present when the spaces it joins changed: {@link between} before the edit. */
   betweenBefore?: string[];
+  /** Appended (RM9.575), as on a row of `impact`: no `id=` is written and nothing else tells it apart, so only
+   *  the order written pairs it, and the row may compare two different openings. */
+  by_number?: true;
 }
 /**
  * One wall's change (appended section). Authored walls carry their `id`; a wall `walls from
@@ -871,8 +876,17 @@ export function diffSides(
   };
   if (!base.ok) return base;
 
-  const { pairs, changedRooms } = diffStorey(base, sideA, sideB, areas);
+  const own: DiffAreas = areas ?? emptyAreas();
+  const { pairs, changedRooms } = diffStorey(base, sideA, sideB, own);
   if (areas) areas.storey = storeyDiffs(sideA, sideB);
+  else {
+    // `impact` pairs these itself, beside the elements it re-keys.
+    const placed = placedOpenings(sideA.resolved, sideB.resolved, (side) =>
+      side.plan ? indexStatements(side.plan, (side === sideA.resolved ? optsA : optsB).plugins) : undefined,
+    );
+    if (placed?.moves.size) base.openings = own.openings!(placed.moves);
+    placed?.mark(base.openings);
+  }
 
   const afterFurn = new Map(after.furniture.map((f) => [f.id, f]));
   for (const f of before.furniture) {
@@ -971,6 +985,8 @@ export function diffSides(
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between ?? [])}`);
     }
   }
+  const numbered = numberedNote(base.openings);
+  if (numbered) base.summary.push(numbered);
   for (const f of base.furniture)
     base.summary.push(`${f.change === "added" ? "Added" : "Removed"} ${f.category} ${f.id}`);
   // The wall section's sentences, appended after every existing block and before the
