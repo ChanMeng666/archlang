@@ -16,8 +16,8 @@
  *   (two doorways round a corner: both legs) is left out, its head piece then stopping at that jamb. Two doorways of
  *   one wall with a pier between them at least one casing wide and narrower than two share the leg on it (card
  *   RM8.6c): each has the half of the pier's width on its own side, its head piece as far. A cased opening as high as
- *   its wall has neither lining nor legs at an end where none of its wall is left (`bareEnds`). A slab or sloping
- *   roof can shorten a leg. Each face has its own level head piece and two leg heights;
+ *   its wall has neither lining nor legs at an end where none of its wall is left or another wall crosses it
+ *   (`bareEnds`). A slab or sloping roof can shorten a leg. Each face has its own level head piece and two leg heights;
  * - a window: on the interior half of the cut, a reveal lining 0.075 t in [10, 20] on the jambs and
  *   the head, in the frame's colour; on its sill, an exterior sill 0.15 t in [20, 40] thick, proud
  *   of the outside face by 0.2 t and past each jamb by 0.2 t (the core's `SILL_PROJECTION` and
@@ -376,44 +376,113 @@ function wallBodies(level: Level): () => BoxIndex<Body> {
 const FACE_UM = 10 * MM;
 
 /**
- * The ends of an opening as high as its wall where none of that wall is left (card RM8.6c), each as the ledger says it,
- * `null` where a piece is left: the opening then ends on the side of another wall, or on nothing, and a lining would
- * stand alone on a plain face. Read from the shape of the walls that reach the head, not from whose they are: a millimetre
- * past the jamb,
+ * A wall met past one face of this one leads on from the opening when its line turns off by less than this (cosine):
+ * at 75° and more its side is close to flush with the opening's end, and is what the opening ends on.
+ */
+const LEADS_ON = Math.cos((75 * Math.PI) / 180);
+
+/**
+ * The ends of an opening as high as its wall that have nothing of this wall to line (card RM8.6c), each as the ledger
+ * says it, `null` where a piece is left: none of the wall is left there, or another wall crosses it there. The opening
+ * then ends on the side of another wall, or on nothing, and a lining would stand alone on a plain face. Read from the
+ * shape of the walls that reach the head, not from whose they are. A millimetre past the jamb, or a little more where the
+ * other wall's side is up to 15° off square, and with no more than a millimetre of this wall left before it,
  * - nothing is wall: `no wall`;
  * - another wall runs on past both faces of this one: its side is the end;
- * - it does past one face alone: it is a wall across the end of this one (a corner), unless this one goes on behind it.
+ * - one does past one face alone. Where it turns off by less than 75° (`LEADS_ON`) it is this wall's next stretch, and a
+ *   piece is left. Otherwise it is a wall across the end of this one (a corner), unless this one goes on behind it: as
+ *   far on as it is thick, measured on the slant, there is wall on this line and none beside it (a thicker wall in
+ *   line, flush on one face, has wall beside it there).
  *
- * `t` is the wall's thickness, `head` the opening's (µm over the floor). Six points an end at most.
+ * Not told apart: a wall in line that stands out by 10 mm or less past a face (`FACE_UM`) reads as this one going on;
+ * and a second wall close behind the one across, at the very point looked at, reads as a thicker wall in line does.
+ *
+ * `t` is the wall's thickness, `head` the opening's (µm over the floor). Seven points an end at most.
  */
 function bareEnds(o: Opening, t: number, head: number, walls: BoxIndex<Body>): [string | null, string | null] {
   const f = jambFrame(o);
   if (!f) return [null, null];
   const sector = cutSector(o.cut, o.jambs, o.centre);
-  /** The walls at the point `d` past jamb `k` and `v` off the centreline. */
-  const at = (k: 0 | 1, d: number, v: number): Body[] => {
-    let p = f.at(k === 0 ? -d : f.w + d, v);
+  const [j0, j1] = o.jambs;
+  /** At jamb `k`: the way out of the opening along the wall, and the `+v` side across it. */
+  const axes = (k: 0 | 1): { out: Pt; side: Pt } => {
+    const away = k === 0 ? -1 : 1;
+    let [ux, uy] = [(j1[0] - j0[0]) / f.w, (j1[1] - j0[1]) / f.w];
     if (sector) {
-      // Square to the arc at its jamb, not to the chord between the two.
+      // Square to the arc at its jamb. The chord between the two points the other way past half a turn.
+      const turn = Math.sign(sector.sweep);
       const j = o.jambs[k];
-      const [nx, ny] = [(j[0] - sector.c[0]) / sector.r, (j[1] - sector.c[1]) / sector.r];
-      const m = o.jambs[1 - k] as Pt;
-      const out = (j[0] - m[0]) * -ny + (j[1] - m[1]) * nx > 0 ? 1 : -1;
-      p = [Math.round(j[0] - out * ny * d + nx * v), Math.round(j[1] + out * nx * d + ny * v)];
+      const r = Math.hypot(j[0] - sector.c[0], j[1] - sector.c[1]) || 1;
+      [ux, uy] = [(-turn * (j[1] - sector.c[1])) / r, (turn * (j[0] - sector.c[0])) / r];
+    }
+    return { out: [ux * away, uy * away], side: [-uy, ux] };
+  };
+  /** The walls at the point `d` past jamb `k` along the wall, round its arc if it has one, and `v` off the centreline. */
+  const at = (k: 0 | 1, d: number, v: number): Body[] => {
+    const j = o.jambs[k];
+    const { out, side } = axes(k);
+    let p: Pt = [Math.round(j[0] + out[0] * d + side[0] * v), Math.round(j[1] + out[1] * d + side[1] * v)];
+    if (sector) {
+      const [x, y] = [j[0] + side[0] * v - sector.c[0], j[1] + side[1] * v - sector.c[1]];
+      const a = ((k === 0 ? -1 : 1) * Math.sign(sector.sweep) * d) / sector.r;
+      const [cos, sin] = [Math.cos(a), Math.sin(a)];
+      p = [Math.round(sector.c[0] + x * cos - y * sin), Math.round(sector.c[1] + x * sin + y * cos)];
     }
     return (walls.near([p[0], p[1], p[0], p[1]]) ?? []).filter(
       (b) =>
         b.height >= head && where(p, b.poly.outer) !== false && !(b.poly.holes ?? []).some((h) => where(p, h) === true),
     );
   };
+  /**
+   * How the side of `b` that faces the opening runs, `v` off the centreline and at most `within` past the jamb: the sine
+   * and cosine of the angle it turns off this wall's line by, going away from that line, and how much of this wall it
+   * leaves between the jamb and itself on that line. Square across at the jamb where no such side is found.
+   */
+  const slant = (b: Body, k: 0 | 1, v: number, within: number): { sin: number; cos: number; left: number } => {
+    const j = o.jambs[k];
+    const { out, side } = axes(k);
+    const local = (p: Pt): Pt => {
+      const [x, y] = [p[0] - j[0], p[1] - j[1]];
+      return [x * out[0] + y * out[1], (x * side[0] + y * side[1]) * Math.sign(v)];
+    };
+    const h = Math.abs(v);
+    let near = Number.NEGATIVE_INFINITY;
+    let found = { sin: 1, cos: 0, left: 0 };
+    // A closed wall's inner side is its hole's ring.
+    for (const r of [b.poly.outer, ...(b.poly.holes ?? [])]) {
+      const ring = r.map(local);
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length] as Pt;
+        const [lo, hi] = p[1] < q[1] ? [p, q] : [q, p];
+        if (lo[1] > h || hi[1] <= h) return;
+        const [du, dv] = [hi[0] - lo[0], hi[1] - lo[1]];
+        const u = lo[0] + (du * (h - lo[1])) / dv;
+        if (u > within + MM || u <= near) return;
+        near = u;
+        const len = Math.hypot(du, dv);
+        found = { sin: dv / len, cos: du / len, left: u - (du * h) / dv };
+      });
+    }
+    return found;
+  };
   const end = (k: 0 | 1): string | null => {
     if (at(k, MM, 0).length === 0) return "no wall";
-    const sides = [1, -1].map((s) => at(k, MM, s * (t / 2 + FACE_UM)));
-    const met = sides.flat();
+    const reach = t / 2 + FACE_UM;
+    // A side a little off square starts a little further on there than at the jamb.
+    const within = reach * LEADS_ON + MM;
+    const beside = (v: number) =>
+      [...new Set([...at(k, MM, v), ...at(k, within, v)])]
+        .map((b) => ({ b, v, ...slant(b, k, v, within) }))
+        .filter((m) => m.left <= MM);
+    const [plus, minus] = [beside(reach), beside(-reach)];
+    const met = [...plus, ...minus];
     if (met.length === 0) return null;
-    const across = Math.max(...met.map((b) => b.thickness));
-    if (sides.some((x) => x.length === 0) && at(k, across + FACE_UM, 0).length > 0) return null;
-    return `wall ${met.map((b) => b.id).sort()[0]}`;
+    if (plus.length === 0 || minus.length === 0) {
+      if (met.some((m) => m.cos > LEADS_ON)) return null;
+      const past = Math.max(...met.map((m) => (m.b.thickness + reach * Math.max(0, m.cos)) / m.sin)) + FACE_UM;
+      if (at(k, past, 0).length > 0 && at(k, past, (met[0] as { v: number }).v).length === 0) return null;
+    }
+    return `wall ${met.map((m) => m.b.id).sort()[0]}`;
   };
   return [end(0), end(1)];
 }
@@ -534,7 +603,8 @@ interface WindowPlan {
  * The trim of every opening of a storey (product-roadmap RM8.6, RM8.6b), decided all at once so it
  * never depends on the order the plan writes its openings in (review of PR #729, S1):
  *
- * 0. A cased opening as high as its wall plans nothing at an end where none of its wall is left (`bareEnds`).
+ * 0. A cased opening as high as its wall plans nothing at an end where none of its wall is left or another wall
+ *    crosses it (`bareEnds`).
  * 1. Each doorway's casing legs are tested against the storey's fixed obstacles (`fixedObstacles`)
  *    and every OTHER doorway's casing legs as planned. A leg that meets one is left out, never
  *    shortened; two legs that meet each other are both left out, so neither doorway wins by coming
@@ -874,9 +944,12 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
   const { parts, ledger } = d.result;
   if (shells.length) {
     const [first, other] = d.faces;
-    const legs = (first?.legs ?? []).map((l) => l.z1 / MM);
+    /** The heights of a face's legs, `null` for one that is not built. */
+    const heights = (face: Face) => face.legs.map((l, k) => (face.keep[k] ? l.z1 / MM : null));
+    /** Those lower than the head. A leg left out has its own row, and does not alone set the two faces apart. */
+    const low = (face: Face) => heights(face).map((z) => (z !== null && z < head / MM ? z : null));
     const different =
-      other && (Boolean(first?.mid) !== Boolean(other.mid) || other.legs.some((l, i) => l.z1 !== first?.legs[i]?.z1));
+      other && (Boolean(first?.mid) !== Boolean(other.mid) || low(other).some((z, k) => first && z !== low(first)[k]));
     parts.push({ part: "casing", shells });
     ledger.push({
       kind: o.kind,
@@ -890,12 +963,12 @@ function finishDoor(d: DoorPlan, casings: Obstacles, e: number, prism: Prism): v
           ? {
               faces: d.faces.map((face) => ({
                 face: face.name,
-                legs: face.legs.map((leg) => leg.z1 / MM),
+                legs: heights(face),
                 head: face.mid !== null,
               })),
             }
-          : legs.some((z) => z < head / MM)
-            ? { legs }
+          : first && low(first).some((z) => z !== null)
+            ? { legs: heights(first) }
             : {}),
       },
       provenance: "default",

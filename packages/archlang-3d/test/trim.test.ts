@@ -267,14 +267,118 @@ describe("a doorway's lining and casing (§2.1)", () => {
       expect(bareRow(m, "a.o")).toBeUndefined();
     });
 
+    /** What an opening `o` of a plan has: its bare ends, and how many shells of each trim part. */
+    const trimOf = (body: string) => {
+      const m = mesh(plan(body));
+      const n = (part: string) => node(m, `L1/opening:o:${part}`)?.shells.length ?? 0;
+      return [bareRow(m, "o"), n("lining"), n("casing")];
+    };
+
     it("on a curved wall reads each end square to the arc", () => {
-      const drum = (more: string) =>
-        mesh(
-          plan(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw } ${more}
-            opening id=o on w at 50% width 2000`),
-        );
-      expect(bareRow(drum(""), "o")).toBeUndefined();
-      expect(node(drum(""), "L1/opening:o:lining")?.shells).toHaveLength(2);
+      const drum = (width: number, more = "") =>
+        trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw } ${more}
+          opening id=o on w at 50% width ${width}`);
+      expect(drum(2000)).toEqual([undefined, 2, 0]);
+      // To the side of a wall across the arc, which a millimetre along the chord would miss: both ways round.
+      const spoke = (deg: number) => {
+        const at = (r: number) =>
+          [3000 - r * Math.cos((deg * Math.PI) / 180), 3000 - r * Math.sin((deg * Math.PI) / 180)].map(Math.round);
+        return `wall id=c exterior thickness 200 { (${at(2000)}) (${at(4000)}) }`;
+      };
+      // 3000 mm of a 3000 mm radius is one radian: its ends are 28.65 degrees either side of 45, and the spoke's side
+      // is 100 mm off its line.
+      const off = 28.648 + (Math.asin(100 / 3000) * 180) / Math.PI;
+      expect(drum(3000, spoke(45 + off))).toEqual([["end:wall c"], 1, 0]);
+      expect(drum(3000, spoke(45 - off))).toEqual([["start:wall c"], 1, 0]);
+    });
+
+    it("on a curved wall sees the arc's free end", () => {
+      const free = (at: string, dir: string) =>
+        trimOf(`wall id=w exterior thickness 200 { (0,3000) arc (3000,0) radius 3000 cw }
+          opening id=o on w at ${at} width 2000 ${dir}`);
+      const long = (Math.PI / 2) * 3000;
+      expect(free(`${Math.round(long - 900)}`, "")).toEqual([["end:no wall"], 1, 0]);
+      expect(free("900", "")).toEqual([["start:no wall"], 1, 0]);
+    });
+
+    it.each(["cw", "ccw"])("on a curved wall opened past half a turn still finds its pieces: %s", (way) => {
+      const [a, b] = way === "cw" ? ["(0,1000)", "(1000,0)"] : ["(1000,0)", "(0,1000)"];
+      expect(
+        trimOf(`wall id=w exterior thickness 200 { ${a} arc ${b} radius 1000 ${way} major }
+          opening id=o on w at 50% width 3500`),
+      ).toEqual([undefined, 2, 0]);
+    });
+
+    // The bend is at (4000,0); each opening is 1000 wide and its end is short of the bend by so much.
+    const bend = (deg: number, short: number, half = 100) => {
+      const [x, y] = [4000 + 3000 * Math.cos((deg * Math.PI) / 180), 3000 * Math.sin((deg * Math.PI) / 180)];
+      return [
+        `{ (0,0) (4000,0) (${Math.round(x)},${Math.round(y)}) }`,
+        `opening id=o at (${3500 - short},0) width 1000`,
+        half,
+      ] as const;
+    };
+    it.each([30, 45, 60, -30, -45, -60])("a bend of %d degrees leads on from the opening: a piece is left", (deg) => {
+      // From where the bend's inner corner is, to the bend itself.
+      for (const short of [0, 10, 20, 26, 30, 41, 57, 80]) {
+        const [line, opening] = bend(deg, short);
+        const [bare, lining, casing] = trimOf(`wall id=q exterior thickness 200 ${line} ${opening} wall q`);
+        expect([bare, lining], `${short}`).toEqual([undefined, 2]);
+        expect(casing, `${short}`).toBeGreaterThanOrEqual(3);
+      }
+    });
+    it("written from the other end, the bend is at the opening's start, and it leads on as well", () => {
+      for (const y of [2000, -2000])
+        expect(
+          trimOf(
+            `wall id=q exterior thickness 200 { (6000,${y}) (4000,0) (0,0) } opening id=o at (3470,0) width 1000 wall q`,
+          )[0],
+        ).toBeUndefined();
+    });
+
+    it("a sharp corner's other leg is the end, measured on its slant", () => {
+      // The leg back at 45 degrees crosses this wall's line 141 mm short of the corner.
+      for (const deg of [135, -135]) {
+        const at = (short: number) => {
+          const [line, opening] = bend(deg, short);
+          return trimOf(`wall id=q exterior thickness 200 ${line} ${opening} wall q`)[0];
+        };
+        expect([at(100), at(141)]).toEqual([["end:wall q"], ["end:wall q"]]);
+        expect(at(145)).toBeUndefined();
+        // Some of this wall is left before it.
+        expect(at(200)).toBeUndefined();
+      }
+    });
+
+    it("a thicker wall in line, flush on one face, is no piece of this one", () => {
+      for (const y of [100, -100])
+        expect(
+          trimOf(`wall id=q exterior thickness 100 { (0,0) (4000,0) }
+            wall id=r exterior thickness 300 { (4000,${y}) (7000,${y}) } opening id=o at (3350,0) width 1000 wall q`),
+        ).toEqual([["end:wall r"], 1, 2]);
+    });
+
+    it("gives no height for a leg that is not built", () => {
+      // A roof that slopes across the wall shortens the leg on one face; one end is on the outer wall.
+      const at = (y: number) =>
+        mesh(`plan "t" { units mm level 0 "Top" height 2600 {
+          room id=a at (0,0) size 1000x6000 room id=b at (1000,0) size 7000x6000
+          walls from rooms exterior 200 partition 100 { }
+          roof polygon (-100,-100) (8100,-100) (8100,6100) (-100,6100) edges verge eave verge eave pitch 50 eaves 150
+          wall id=p partition thickness 100 { (1000,0) (1000,6000) } opening id=o at (1000,${y}) width 5400 wall p } }`);
+      const legs = (m: Mesh3D) => {
+        const row = m.assumptions.find((a) => a.id === "o" && a.field === "casing_mm");
+        return (row as { value: { faces: Array<{ legs: unknown }> } }).value.faces.map((f) => f.legs);
+      };
+      const some = expect.any(Number);
+      expect(legs(at(2800))).toEqual([
+        [null, some],
+        [null, some],
+      ]);
+      expect(legs(at(3200))).toEqual([
+        [some, null],
+        [some, null],
+      ]);
     });
 
     it("a passage named after its rooms follows the same rule", () => {

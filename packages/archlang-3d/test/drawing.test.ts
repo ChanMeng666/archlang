@@ -517,7 +517,7 @@ describe("what the sheet says", () => {
   it("a passage without a trim node is lost where its own roof takes the wall, though another roof keeps the rest", () => {
     withoutRoofs();
     // One wall between the two rooms, under two roofs that meet at y 4500. The passage's centre is at y 3000.
-    const plan = (over: number, beside: number, clause: string) => `plan "Passage" { units mm
+    const plan = (over: number, beside: number, clause: string, more = "") => `plan "Passage" { units mm
       level 0 "Ground" height 2700 {
         wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
         room id=r at (0,0) size 8000x6000
@@ -526,14 +526,16 @@ describe("what the sheet says", () => {
         room id=a at (0,0) size 4000x6000
         room id=b at (4000,0) size 4000x6000
         walls from rooms exterior 200 partition 100 { ${clause} }
+        ${more}
         roof polygon (-100,-100) (8100,-100) (8100,4500) (-100,4500) edges eave verge eave verge pitch 50 eaves ${over}
         roof polygon (-100,4500) (8100,4500) (8100,6100) (-100,6100) edges eave verge eave verge pitch 50 eaves ${beside}
       }
     }`;
-    const count = (over: number, beside: number, clause: string) =>
-      english(draw(plan(over, beside, clause), elevation("west")))
+    const lostOf = (src: string) =>
+      english(draw(src, elevation("west")))
         .map((n) => /^Doors, windows and openings .*: (\d+)\.$/.exec(n)?.[1])
         .find((n) => n !== undefined);
+    const count = (over: number, beside: number, clause: string) => lostOf(plan(over, beside, clause));
     // Named or not, 900 mm wide or the whole wall, which has no trim, a passage counts the same: gone with the wall at
     // 150, whole at the wall's own end at 151.
     for (const id of ["", "id=p "])
@@ -544,6 +546,24 @@ describe("what the sheet says", () => {
         // The other roof is over the whole wall's end, not over the narrow passage.
         expect(count(1500, 1500, clause), clause).toBeUndefined();
         expect(count(1500, 150, clause), clause).toBe(width ? undefined : "1");
+      }
+    // One end on the outer wall's side, with no trim to lose, or both. The two roofs meet at an eave, or at a verge,
+    // where the wall under each stands and the opening runs from under one to under the other.
+    const by = (over: number, beside: number, from: number, to: number, x: number) => {
+      const wall = `wall id=p partition thickness 100 { (${x},0) (${x},6000) }`;
+      const opening = `opening id=o at (${x},${(from + to) / 2}) width ${to - from} wall p`;
+      const src = plan(over, beside, "", `${wall} ${opening}`);
+      return lostOf(x === 4000 ? src : src.replaceAll("eave verge eave verge", "verge eave verge eave"));
+    };
+    for (const x of [4000, 1000])
+      for (const [from, to] of [
+        [100, 5500],
+        [500, 5900],
+        [100, 5900],
+      ] as const) {
+        expect(by(150, 1500, from, to, x), `${x}: ${from}`).toBe("1");
+        expect(by(1500, 150, from, to, x), `${x}: ${from}`).toBe("1");
+        expect(by(1500, 1500, from, to, x), `${x}: ${from}`).toBeUndefined();
       }
   });
 

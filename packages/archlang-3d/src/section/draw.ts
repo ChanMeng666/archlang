@@ -636,7 +636,7 @@ function notesOf(
     if (OPENING_RULES.has(a.rule) && loses(a, storeys))
       lostOpenings.add(`${/\(L-?\d+\)$/.exec(a.field)?.[0] ?? ""} ${a.id ?? ""}`);
     if (!gone.size || !a.id) continue;
-    if (a.rule === "opening-end-bare" && (a.value as string[]).length === 2) untrimmed.add(a.id);
+    if (a.rule === "opening-end-bare") untrimmed.add(a.id);
     if (a.rule === "section-omits-top-under-slope" && a.kind === "wall")
       missingWalls.set(`${a.field} ${a.id}`, (a.value as { omitted: string }).omitted === "all of it");
   }
@@ -647,7 +647,7 @@ function notesOf(
     const ids = new Set(bare.filter((r) => r.level === level).map((r) => r.roof));
     const here = cut.get(level);
     const atFloor = here ? roofsOver(lv, storeys).filter((r) => ids.has(r.id)) : [];
-    // An opening with none of its wall left at either end has no trim node to lose. It ends at the wall top
+    // An opening with none of its wall left at an end has no trim node to lose there. It ends at the wall top
     // unless the view omits its host all the way down to the floor, there or everywhere.
     if (untrimmed.size && missingWalls.size) {
       looks += lv.openings.length;
@@ -657,19 +657,20 @@ function notesOf(
         if (all === undefined) continue;
         // A full-width opening leaves only a lintel, so the wall loss begins above the floor.
         // On a mixed storey check the opening's own position, not the roof over another wing.
-        // A host that stands on under another roof is asked there too, once a piece of it is gone from the floor up.
+        // Its middle and its ends: it can run from under a roof that stops at the floor to one that does not.
         let lost = all && (!some || here?.walls.has(o.host));
-        if (!lost && (all || here?.walls.has(o.host))) {
+        for (const p of lost ? [] : [o.centre, ...o.jambs]) {
           looks += atFloor.length;
           if (looks > MAX_VIEW_LOOKS) return looks;
           for (const roof of atFloor) {
             looks += roof.ring.length;
             if (looks > MAX_VIEW_LOOKS) return looks;
-            if (insideRoof(o.centre, roof.ring)) {
+            if (insideRoof(p, roof.ring)) {
               lost = true;
               break;
             }
           }
+          if (lost) break;
         }
         if (lost) lostOpenings.add(`(L${level}) ${o.id}`);
       }
