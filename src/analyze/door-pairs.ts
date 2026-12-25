@@ -3,7 +3,8 @@
  * on one straight run of wall, each hinged on its outer jamb, whose leaves close onto one shared
  * latch jamb. A person passes through it as through a `door … double`, so the access graph gives it
  * ONE edge ({@link pairLeaves}) and every reader of that edge measures the pair's own span
- * ({@link edgeConnector}). The two `door`s stay two elements everywhere else: what is drawn, and
+ * ({@link edgeConnector}). Unlike a `double` door's, its threshold is walked across its whole width
+ * ({@link pairSpan}): either leaf is a way through when furniture stands before the other. The two `door`s stay two elements everywhere else: what is drawn, and
  * the rules about one leaf (its swing, its width), do not read this module.
  *
  * The pair is the one `isDoubleDoorPair` (`src/geometry/swing-overlap.ts`) names, read here off the
@@ -42,71 +43,112 @@ export function edgeConnector<C extends { at: Point; width: number }>(
   return { ...a, at: { x: a.at.x + (b.at.x - a.at.x) * k, y: a.at.y + (b.at.y - a.at.y) * k }, width };
 }
 
-/** A hinged leaf on a straight run: where its latch jamb is along the run, and which side of it it is. */
+/**
+ * How much of a pair's doorway is open with both leaves open: the doorway less the one allowance its
+ * clear width gives up. It is what the walk probes across ({@link AccessEdge.estimatedClearWidth}
+ * stays one leaf's): a fixture before one leaf leaves the other to walk through. `undefined` for an
+ * edge that is no pair.
+ */
+export function pairSpan(
+  e: Pick<AccessEdge, "doorId" | "leaves" | "nominalWidth" | "estimatedClearWidth">,
+  byId: { get(id: string): { width: number } | undefined },
+): number | undefined {
+  if (!e.leaves) return undefined;
+  const wider = Math.max(...e.leaves.map((id) => byId.get(id)?.width ?? 0));
+  return e.nominalWidth - (wider - e.estimatedClearWidth);
+}
+
+/** A hinged leaf on a straight run: its latch jamb, and the way from there to its hinge. */
 interface Leaf {
   i: number;
-  latch: number;
-  before: boolean;
+  latch: Point;
+  toHinge: Point;
 }
+
+/** Unpaired leaves kept at one latch jamb. A doorway has two; more are doors drawn over one another,
+ *  and the count keeps a stack of them from being compared pair by pair. */
+const MAX_LEAVES_AT_A_JAMB = 16;
+
+/** The whole millimetres a coordinate rounds to, both of them within {@link VERTEX_EPS} of a half. */
+const nearMm = (v: number): number[] => [...new Set([Math.round(v - VERTEX_EPS), Math.round(v + VERTEX_EPS)])];
+
+/** Do two leaves close onto one point from opposite ways along one line (`isDoubleDoorPair`)? */
+const closeOntoOne = (p: Leaf, q: Leaf): boolean =>
+  Math.hypot(p.latch.x - q.latch.x, p.latch.y - q.latch.y) <= VERTEX_EPS &&
+  p.toHinge.x * q.toHinge.x + p.toHinge.y * q.toHinge.y < 0 &&
+  Math.abs(p.toHinge.x * q.toHinge.y - p.toHinge.y * q.toHinge.x) / Math.hypot(p.toHinge.x, p.toHinge.y) <= VERTEX_EPS;
 
 /**
  * `edges` with the two leaves of each pair joined into one edge, at the first leaf's place and with
  * its id: `leaves` names both, `nominalWidth` is the whole doorway, and `estimatedClearWidth` is the
  * wider leaf's (one active leaf, as a `double` door is read). `edges[i]` is `doors[i]`'s edge for
- * every door, whatever follows. A pair is joined only where its leaves join the same two spaces, and
- * neither is ambiguous, straddles two rooms or stands on a stair landing.
+ * every door, whatever follows. A pair is joined only where its leaves hang in one wall along one
+ * straight line (a point of the wall where it does not turn may lie between them), join the same two
+ * spaces, open onto the same balcony or none (`balconyOf`), and neither is ambiguous, straddles two
+ * rooms or stands on a stair landing.
  *
- * Doors are grouped by run and each group sorted along it, so a storey of D doors costs D log D and
- * never compares every pair. The same array when there is no pair.
+ * A leaf is looked up by its wall and the millimetre its latch jamb stands in, so each door meets
+ * only the unpaired leaves closing there. The same array when there is no pair.
  */
-export function pairLeaves(edges: AccessEdge[], doors: readonly RDoor[]): AccessEdge[] {
-  const runs = new Map<string, Leaf[]>();
+export function pairLeaves(
+  edges: AccessEdge[],
+  doors: readonly RDoor[],
+  balconyOf: (d: RDoor) => unknown = () => undefined,
+): AccessEdge[] {
+  const waiting = new Map<string, Leaf[]>();
+  const joined = new Map<number, AccessEdge>();
+  const dropped = new Set<number>();
   doors.forEach((d, i) => {
     const h = d.host;
     if (!h || h.arc || d.on || (d.doorKind !== undefined && d.doorKind !== "hinged")) return;
     const len = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y);
     if (!(len > 0)) return;
-    const t = ((d.at.x - h.a.x) * (h.b.x - h.a.x) + (d.at.y - h.a.y) * (h.b.y - h.a.y)) / len;
-    // Hinged on the jamb nearer the run's start, the leaf ends at its far one, and the reverse.
-    const before = d.hinge === "left";
-    const key = `${h.wallId}|${h.a.x},${h.a.y}|${h.b.x},${h.b.y}`;
-    const leaf = { i, latch: before ? t + d.width / 2 : t - d.width / 2, before };
-    const run = runs.get(key);
-    if (run) run.push(leaf);
-    else runs.set(key, [leaf]);
+    // Hinged `left`, the leaf hangs on the jamb nearer the run's start and closes onto the far one.
+    const k = ((d.hinge === "left" ? 1 : -1) * d.width) / (2 * len);
+    const half = { x: (h.b.x - h.a.x) * k, y: (h.b.y - h.a.y) * k };
+    const leaf: Leaf = {
+      i,
+      latch: { x: d.at.x + half.x, y: d.at.y + half.y },
+      toHinge: { x: -2 * half.x, y: -2 * half.y },
+    };
+    const keyAt = (x: number, y: number): string => `${h.wallId}|${x},${y}`;
+    for (const x of nearMm(leaf.latch.x))
+      for (const y of nearMm(leaf.latch.y)) {
+        const there = waiting.get(keyAt(x, y));
+        const at = there?.findIndex((p) => closeOntoOne(p, leaf) && sameWay(p.i, i)) ?? -1;
+        if (at < 0) continue;
+        const first = there!.splice(at, 1)[0]!.i;
+        const a = edges[first]!;
+        const b = edges[i]!;
+        joined.set(first, {
+          ...a,
+          leaves: [a.doorId, b.doorId],
+          nominalWidth: a.nominalWidth + b.nominalWidth,
+          estimatedClearWidth: Math.max(a.estimatedClearWidth, b.estimatedClearWidth),
+        });
+        dropped.add(i);
+        return;
+      }
+    const key = keyAt(Math.round(leaf.latch.x), Math.round(leaf.latch.y));
+    const list = waiting.get(key);
+    if (!list) waiting.set(key, [leaf]);
+    else if (list.length < MAX_LEAVES_AT_A_JAMB) list.push(leaf);
   });
-  const joined = new Map<number, AccessEdge>();
-  const dropped = new Set<number>();
-  for (const run of runs.values()) {
-    if (run.length < 2) continue;
-    run.sort((p, q) => p.latch - q.latch || p.i - q.i);
-    for (let k = 0; k + 1 < run.length; k++) {
-      const p = run[k]!;
-      const q = run[k + 1]!;
-      if (p.before === q.before || Math.abs(p.latch - q.latch) > VERTEX_EPS) continue;
-      const [i, j] = p.i < q.i ? [p.i, q.i] : [q.i, p.i];
-      const a = edges[i]!;
-      const b = edges[j]!;
-      if (!sameWay(a, b)) continue;
-      joined.set(i, {
-        ...a,
-        leaves: [a.doorId, b.doorId],
-        nominalWidth: a.nominalWidth + b.nominalWidth,
-        estimatedClearWidth: Math.max(a.estimatedClearWidth, b.estimatedClearWidth),
-      });
-      dropped.add(j);
-      k++;
-    }
-  }
   return joined.size === 0 ? edges : edges.map((e, i) => joined.get(i) ?? e).filter((_, i) => !dropped.has(i));
-}
 
-/** Do two leaves join the same two spaces, with nothing about either left open? */
-const sameWay = (a: AccessEdge, b: AccessEdge): boolean =>
-  !a.ambiguous &&
-  !b.ambiguous &&
-  !a.straddles &&
-  !b.straddles &&
-  a.onto === b.onto &&
-  a.between.every((n) => b.between.includes(n)) &&
-  b.between.every((n) => a.between.includes(n));
+  /** Do two leaves join the same two spaces, with nothing about either left open? */
+  function sameWay(i: number, j: number): boolean {
+    const a = edges[i]!;
+    const b = edges[j]!;
+    return (
+      !a.ambiguous &&
+      !b.ambiguous &&
+      !a.straddles &&
+      !b.straddles &&
+      a.onto === b.onto &&
+      a.between.every((n) => b.between.includes(n)) &&
+      b.between.every((n) => a.between.includes(n)) &&
+      (!a.exterior || balconyOf(doors[i]!) === balconyOf(doors[j]!))
+    );
+  }
+}

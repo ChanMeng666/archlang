@@ -100,7 +100,7 @@ import {
   arcWindowRoom,
 } from "./analyze/connectors.js";
 import type { AccessConnector, AmbiguityPolicy, FaceReading } from "./analyze/connectors.js";
-import { edgeConnector, pairLeaves } from "./analyze/door-pairs.js";
+import { edgeConnector, edgeIds, pairLeaves } from "./analyze/door-pairs.js";
 export {
   DEFAULT_TOL,
   rectOf,
@@ -559,6 +559,7 @@ export function buildDoorAccessGraph(
   const edges = pairLeaves(
     connectorEdges(roomRects, [...doors, ...openings, ...openRuns], tol, clearAllowanceMm, "probe", outdoors),
     doors,
+    balconyReader(rooms, outdoors),
   );
   return accessGraphOf(
     rooms.map((r) => r.id),
@@ -729,6 +730,12 @@ export function balconyOfDoor(
   const p = pointOutside(d, rooms);
   return p === null ? undefined : balconies.find((b) => pointInPolygon(p.x, p.y, outdoorRing(b)));
 }
+
+/** {@link balconyOfDoor} over a storey's surfaces, for {@link pairLeaves}. */
+const balconyReader = (rooms: readonly RRoom[], outdoors: readonly ROutdoor[]) => {
+  const balconies = outdoors.filter((o) => o.surface === "balcony");
+  return (d: RDoor): ROutdoor | undefined => balconyOfDoor(d, rooms, balconies);
+};
 
 /** The node one `outdoor balcony` stands for in a graph that walks THROUGH the outside
  *  ({@link separateBalconies}). `#` is no identifier character, so it never names a room. */
@@ -1025,9 +1032,10 @@ export function buildingGround(
       );
       const ids = new Map<string, number>();
       for (const e of graph.edges) {
-        const c = e.exterior ? edgeConnector(e, ways) : undefined;
-        const roof = c && !ids.has(c.id) ? roofUnder(level, c) : null;
-        if (c && roof !== null) ids.set(c.id, roof);
+        if (!e.exterior || ids.has(e.doorId)) continue;
+        // A pair of leaves opens over a roof only where both do: past either other leaf is a way in.
+        const roofs = edgeIds(e).map((id) => (ways.has(id) ? roofUnder(level, ways.get(id)!) : null));
+        if (roofs.every((r) => r !== null)) ids.set(e.doorId, roofs[0]!);
       }
       if (ids.size > 0) s = ids;
     }
@@ -1096,6 +1104,7 @@ export function storeyRoomReach(
   const edges = pairLeaves(
     connectorEdges(roomRects, [...doors, ...openings], tol, DEFAULT_CLEAR_ALLOWANCE_MM, "probe", outdoorsOf(ir)),
     doors,
+    balconyReader(rooms, outdoorsOf(ir)),
   );
   const ids = rooms.map((r) => r.id);
   const g = storeyWalkDigraph(ids, edges, ir, true, notWayIn);

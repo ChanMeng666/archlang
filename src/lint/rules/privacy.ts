@@ -47,6 +47,7 @@ import {
   wetRoomsOnlyViaBedroom,
 } from "../../analyze.js";
 import { edgeConnector, edgeNames } from "../../analyze/door-pairs.js";
+import { connectorsById } from "./circulation-facts.js";
 import { type EntranceWay, entranceInputs, entranceWays, hinged } from "../../analyze/entrance.js";
 import type { Digraph } from "../../algebra/paths.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -326,7 +327,7 @@ function kitchenNearDoor(ctx: LintContext, e: AccessEdge, to: RRoom): { mm: numb
     return pointInRoomBox({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, box);
   });
   if (pieces.length === 0) return null;
-  const c = edgeConnector(e, new Map(ctx.connectors.map((x) => [x.id, x])));
+  const c = edgeConnector(e, connectorsById(ctx));
   if (!c) return null;
   let path: Point[] = [c.at];
   if (c.host) {

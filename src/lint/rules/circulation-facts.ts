@@ -50,7 +50,9 @@ import { edgeConnector, edgeIds, edgeNames } from "../../analyze/door-pairs.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2 } from "../../num-format.js";
-import type { RDoor, RStair } from "../../ir.js";
+import type { Point } from "../../ast.js";
+import type { RDoor, ROpening, RStair } from "../../ir.js";
+import { MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { openingName } from "../element-phrases.js";
@@ -68,6 +70,18 @@ const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
 /** The one nav grid both models of a storey share: they differ only in their seeds. */
 const gridCache = new WeakMap<LintContext, NavCache>();
+
+const byIdCache = new WeakMap<LintContext, ReadonlyMap<string, RDoor | ROpening>>();
+
+/** The storey's doors and openings by id, built once per context. */
+export function connectorsById(ctx: LintContext): ReadonlyMap<string, RDoor | ROpening> {
+  let m = byIdCache.get(ctx);
+  if (!m) {
+    m = new Map(ctx.connectors.map((c) => [c.id, c]));
+    byIdCache.set(ctx, m);
+  }
+  return m;
+}
 
 /** The transfer check runs after the walk. Only grid availability matters, never its eroded cells. */
 export const hasWalkGrid = (ctx: LintContext): boolean => !!gridCache.get(ctx)?.grid;
@@ -209,7 +223,14 @@ const narrowHints = (
 ): string[] => [...narrowRemedies(min, doors, ctx), ...mainEntranceHint(ctx, view, unreached)];
 
 /** The door or opening an edge stands for. */
-const doorOf = (e: AccessEdge, ctx: LintContext): RDoor | undefined => ctx.doors.find((d) => d.id === e.doorId);
+const doorOf = (e: AccessEdge, ctx: LintContext): RDoor | undefined => {
+  const c = connectorsById(ctx).get(e.doorId);
+  return c?.kind === "door" ? c : undefined;
+};
+
+/** A door from outside as a hint names it: both leaves of a pair. */
+const wayName = (id: string, ctx: LintContext): string =>
+  edgeNames(ctx.access().edges.find((e) => edgeIds(e).includes(id)) ?? { doorId: id }, (x) => `\`${x}\``);
 
 /** `min` on the plan's `grid`: the width a flight is widened to. */
 const flightWidth = (min: number, ctx: LintContext): number =>
@@ -260,8 +281,7 @@ function mainEntranceHint(ctx: LintContext, view: View, unreached: ReadonlySet<s
   const bal = dropped.filter((id) => onBalcony.has(id));
   const lost = dropped.filter((id) => !onBalcony.has(id) && unreached.has(roomOf(id) ?? ""));
   const kept = dropped.filter((id) => !onBalcony.has(id) && !lost.includes(id));
-  /** A door from outside as the hint names it: both leaves of a pair. */
-  const named = (id: string): string => edgeNames(edgeOf.get(id) ?? { doorId: id }, (x) => `\`${x}\``);
+  const named = (id: string): string => wayName(id, ctx);
   const list = (ids: readonly string[]) => ids.map(named).join(", ");
   const parts = [`Measured from the main entrance ${named(fact.door)} (${why}).`];
   if (kept.length > 0)
@@ -327,7 +347,7 @@ function narrowRemedies(min: number, doors: readonly AccessEdge[] | null, ctx: L
  * re-measured.
  */
 function widerPairHint(e: AccessEdge, leaves: readonly [string, string], ctx: LintContext, clears: string): string {
-  const [a, b] = leaves.map((id) => ctx.doors.find((d) => d.id === id));
+  const [a, b] = leaves.map((id) => connectorsById(ctx).get(id));
   const at = pairDoor(e, ctx, clearingWidth(e, ctx))!.at;
   return (
     `Write the double door \`${leaves[0]}\` and \`${leaves[1]}\` make as one \`door ... double\` with ` +
@@ -336,10 +356,28 @@ function widerPairHint(e: AccessEdge, leaves: readonly [string, string], ctx: Li
   );
 }
 
-/** A pair of leaves as the one `double` door `width` wide at the pair's centre that would replace it. */
+/**
+ * A pair of leaves as the one `double` door `width` wide that would replace it, at the pair's centre
+ * as the resolver would read it written: on the plan's `grid`. Where that point leaves a slanted
+ * wall it stands at a leaf's own centre on the grid, or, with none there either, at the centre.
+ */
 function pairDoor(e: AccessEdge, ctx: LintContext, width: number): RDoor | undefined {
-  const d = edgeConnector(e, new Map(ctx.doors.map((x) => [x.id, x])));
-  return d && { ...d, width, doorKind: "double" };
+  const byId = connectorsById(ctx);
+  const d = edgeConnector(e, byId);
+  if (d?.kind !== "door") return undefined;
+  const g = ctx.ir.grid;
+  const h = d.host;
+  let at = d.at;
+  if (g > 0 && h) {
+    const len = Math.hypot(h.b.x - h.a.x, h.b.y - h.a.y);
+    const onWall = (p: Point): boolean =>
+      Math.abs((h.b.x - h.a.x) * (p.y - h.a.y) - (h.b.y - h.a.y) * (p.x - h.a.x)) <= MEET_TOL_MM * len;
+    at =
+      [d.at, ...edgeIds(e).map((id) => byId.get(id)!.at)]
+        .map((p) => ({ x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g }))
+        .find(onWall) ?? d.at;
+  }
+  return { ...d, at, width, doorKind: "double" };
 }
 
 /** One run a storey walked from its shafts is reached by, narrower than the minimum. */
@@ -1048,7 +1086,7 @@ export const pathTooNarrow: LintRule = {
         sealed > 0
           ? `From the main entrance the walk to ${nameOf(r)} squeezes to ${mm(sealed)} mm and stops there (${mm(shortfall(min, sealed))} mm below the ${mm(min)} mm minimum); ${tail}.`
           : `From the main entrance the walk to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum); ${tail}.`;
-      const ids = (own.get(r.id) ?? []).map((id) => `\`${id}\``).join(", ");
+      const ids = [...new Set((own.get(r.id) ?? []).map((id) => wayName(id, ctx)))].join(", ");
       return {
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
@@ -1056,7 +1094,7 @@ export const pathTooNarrow: LintRule = {
         message,
         hints: [
           ...narrowRemedies(min, null, ctx),
-          `Measured from the main entrance \`${ctx.mainEntrance()?.door ?? ""}\`. The room's own door from outside, ${ids}, is a way into it, but not the way the plan is entered.`,
+          `Measured from the main entrance ${wayName(ctx.mainEntrance()?.door ?? "", ctx)}. The room's own door from outside, ${ids}, is a way into it, but not the way the plan is entered.`,
         ],
       };
     };
