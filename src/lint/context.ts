@@ -374,8 +374,8 @@ export type LintCategory = (typeof LINT_CATEGORIES)[number];
 
 /** One sentence per {@link LintCategory}, for `explain`, the capabilities resource and the docs. */
 export const LINT_CATEGORY_MEANINGS: Readonly<Record<LintCategory, string>> = /* @__PURE__ */ Object.freeze({
-  correctness: "the plan contradicts what it states itself; no judgement threshold is read and no design intends it",
-  suspicious: "very likely a mistake, though a deliberate design can look like this",
+  correctness: "the plan contradicts what it states itself; no judgement threshold is read and nobody intends it",
+  suspicious: "very likely a mistake, though a deliberate plan can look like this",
   style: "a drafting convention that sound plans also break",
   pedantic: "a strict or heuristic reading that is often not a defect",
 });

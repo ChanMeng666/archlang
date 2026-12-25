@@ -10,8 +10,8 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
-- **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and no design intends it.
-- **suspicious** (74): very likely a mistake, though a deliberate design can look like this.
+- **correctness** (4): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
+- **suspicious** (74): very likely a mistake, though a deliberate plan can look like this.
 - **style** (7): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
