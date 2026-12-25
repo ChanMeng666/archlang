@@ -39,7 +39,7 @@ import { PLAIN_SHEET_TEXT } from "../sheet-text.js";
 import type { SceneNode } from "../scene.js";
 import type { RBoards, RelConstraint, RRoom } from "../ir.js";
 import { chargeSteps, closest } from "../expr.js";
-import { fixesFrom, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
+import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import {
   ARC_STEP_DEG,
@@ -1134,7 +1134,7 @@ function resolveRingArcs(
     const a = ring[k]!;
     const b = ring[(k + 1) % m]!;
     const spec = specs[k];
-    const solved = spec ? solveRingArc(spec, a, b, id, n, ctx) : null;
+    const solved = spec ? solveRingArc(spec, a, b, [n.polygon![k]!, n.polygon![(k + 1) % m]!], id, n, ctx) : null;
     const arc = solved && spec && sagWithin(solved, spec, id, n, ctx) ? solved : null;
     if (arc) any = true;
     edges.push(arc ? { t: "arc", arc } : { t: "line", a, b });
@@ -1190,9 +1190,18 @@ function sagWithin(arc: Arc, spec: WallArcNode, id: string, n: RoomNode, ctx: Re
  * One ring `arc` clause solved through `arcFromChord` (as a wall's, `resolveArcs` in `./wall.ts`),
  * or `null` after `E_ROOM_ARC_RADIUS`: no circle of the radius passes through both vertices. The
  * fix writes the smallest radius that passes the same predicate once printed, re-parsed and
- * snapped, for the end point as printed, so applying it always clears the error.
+ * snapped, for the end point as printed, so applying it always clears the error; `chord` is the two
+ * vertices as written.
  */
-function solveRingArc(spec: WallArcNode, a: Point, b: Point, id: string, n: RoomNode, ctx: ResolveCtx): Arc | null {
+function solveRingArc(
+  spec: WallArcNode,
+  a: Point,
+  b: Point,
+  chord: readonly [ExprPoint, ExprPoint],
+  id: string,
+  n: RoomNode,
+  ctx: ResolveCtx,
+): Arc | null {
   const rv = evaluateIn(ctx, spec.radius);
   const r = ctx.snap(rv) || rv;
   const arc = arcFromChord(a, b, r, spec.dir ?? "ccw", spec.major === true);
@@ -1213,7 +1222,7 @@ function solveRingArc(spec: WallArcNode, a: Point, b: Point, id: string, n: Room
     code: "E_ROOM_ARC_RADIUS",
     span: spec.span ?? n.span,
     hints: [`The radius must be at least half the chord: ${fmt3(min)}.`],
-    ...(spec.span && min > 0
+    ...(spec.span && min > 0 && ownStatement(ctx, [spec.radius, ...chord.flatMap((p) => [p.x, p.y])])
       ? {
           fixes: [
             {

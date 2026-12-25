@@ -20,7 +20,9 @@
 #     plan does: `accessible`, `accessible-bath`, `access-exit-approach`, …), optionally under
 #     `examples/` or `eval/goldens/`, optionally ending `.arch`. gitleaks 8.24.3's "line" is the matched line
 #     without its patch `+`, starting at the previous line's newline and keeping a CRLF's `\r`,
-#     hence the `\n?` and `\r?`.
+#     hence the `\n?` and `\r?`. The exception is a file's last line with no newline after it: its
+#     "line" starts at byte 0 of the file, so a row there is reported unless it is the whole file
+#     (measured; it errs towards reporting).
 # Anything else on the line (a trailing comment included), another value or key shape, and the same
 # row in any other file are still reported. `test/opaque-literal-guard.test.ts` probes this by
 # behaviour, and the nightly runs `scripts/gitleaks-selftest.sh` before the scan.

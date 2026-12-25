@@ -27,6 +27,7 @@ import { failExpected } from "./clause-order.js";
 import type { WallLike, WallSegment } from "./geometry.js";
 import { segmentLength, segmentPointAlong, segmentsOfWall } from "./geometry.js";
 import type { OpeningRelation, WindowCorner } from "./ir.js";
+import { ownStatement } from "./fix-producers.js";
 import { enumList } from "./grammar/tokens.js";
 import { axisRead, EDGE_WORDS } from "./room-datums.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
@@ -521,7 +522,7 @@ export function resolveAttachment(
     const pct = raw;
     if (pct < 0 || pct > 100) {
       const clamped = Math.min(Math.max(pct, 0), 100);
-      const fixes = attachClampFix(attach, `${numStr(clamped)}%`);
+      const fixes = ownStatement(rel ?? {}, [value]) ? attachClampFix(attach, `${numStr(clamped)}%`) : undefined;
       diag({
         severity: "error",
         message: `${what} attachment position ${fmtMessage(pct)}% is outside 0–100%`,
@@ -536,7 +537,8 @@ export function resolveAttachment(
     const mm = raw;
     if (mm < 0 || mm > total) {
       const clamped = Math.min(Math.max(mm, 0), total);
-      const fixes = attachClampFix(attach, numStr(clamped));
+      // The wall's length is this element's own: never one clamp for a statement that draws several.
+      const fixes = ownStatement(rel ?? {}) ? attachClampFix(attach, numStr(clamped)) : undefined;
       diag({
         severity: "error",
         message: `${what} attachment position ${fmtMessage(mm)} mm is outside the wall run (0…${fmtMessage(total)})`,
@@ -608,6 +610,7 @@ export function resolveOpeningLead(
     diag: ctx.diag,
     ...(ctx.rootDiag ? { rootDiag: ctx.rootDiag } : {}),
     sameFile: ctx.sameFile,
+    ...(ctx.sharedStatement ? { sharedStatement: ctx.sharedStatement } : {}),
     ...(ctx.refusedDerivation ? { refusedDerivation: ctx.refusedDerivation } : {}),
     evaluate: (e) => evaluateIn(ctx, e),
     ...(ctx.datums ? { datums: ctx.datums } : {}),
