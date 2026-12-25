@@ -306,6 +306,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pan-zoom.ts` | Pan / zoom / fit for the SVG preview — a tiny zero-dependency controller. | none |
 | `panel-motion.ts` | Appear / disappear for lazy 3D panels (Present, Inspect, Walk options / map). Enter: opacity + translate at --dur-base on --ease-out. Exit: --dur-base-out on --ease-in, then `hidden` (CSS `.is-closing`). Under reduced motion every… | none |
 | `pdf-export.ts` | Download PDF's door (backlog U.18): the vector PDF the CLI writes, drawn here in the browser. actions.ts reaches this module through one dynamic import on the first PDF download, so nothing in it is on a visit's path: pdfkit's browser… | none |
+| `picture-pdf.ts` | What Download PDF needs to save a picture instead of the vector page: the page's size and the note that says so. Pure, and apart from raster-export.ts, which the first use's path carries, and from pdf-export.ts, which loads pdfkit: only… | none |
 | `plan3d.ts` | The 3D preview's one way from a plan's source to its Mesh3D (card X5), apart from the DOM so a Node test runs it exactly as the page does (`playground/test/glb-export.test.ts`): what the 3D preview shows and what Download GLB writes both… | none |
 | `present3d.ts` | On-demand presentation tools shared by orbit and walk. | none |
 | `press-core.ts` | The core functions the header actions run only when a button is pressed (card 3.18): Format, Finish, Repair furniture and the DXF and TXT downloads. actions.ts reaches them through one dynamic import of this door (`loadActionsCore`), so a… | none |
@@ -560,6 +561,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | --- | --- | --- |
 | `d4-ops.ts` | The operations of the square's symmetry group that only lint and the symmetry fact use. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `d4.ts` | The dihedral group D4 — the eight symmetries of a square: four quarter-turns and four axis reflections — with ONE encoding and ONE normal form. | none |
+| `lexicographic.ts` | The lexicographic product of two ordered semirings, which `bestPaths` is proved over in the tests. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile solves over a product. | none |
 | `paths.ts` | One best-path engine over any selective semiring. | none |
 | `semiring.ts` | Semirings for path problems. | none |
 
@@ -704,6 +706,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `furniture.ts` | `furniture [id=] <category> [id=] at (x,y) size WxH [label "…"]` — outlined fill + label; the clauses after the placement come in any order (`src/clause-order.ts`). | charges the step meter |
 | `glyph-chirality.ts` | The handedness of a drawn fixture symbol, and what a mirrored `place` does to it. | none |
 | `glyph-lib.ts` | The drawing vocabulary every fixture glyph is built from. | none |
+| `glyph-poly.ts` | The faceted shape helpers of the fixture glyphs: closed polygons that approximate an ellipse and eased corners. The symbols draw true arcs now (`glyph-lib.ts`), and no glyph calls these; `test/glyph-lib.test.ts` holds the first. Apart… | none |
 | `glyphs-bath.ts` | Bathroom plan symbols: the WC, the basin, the shower tray, the tub, the bidet, the urinal and the mirror. | none |
 | `glyphs-bedroom.ts` | Bedroom plan symbols — the bed and what stands beside it. | none |
 | `glyphs-kitchen.ts` | Kitchen and utility plan symbols: the sink run, the worktop, the hob, the fridge, the built-in appliances and the overhead cabinet. | none |
@@ -799,6 +802,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `lexical-rules.ts` | The lexical fragments the generated grammars are written from (`scripts/gen-grammars.ts`, `scripts/gen-gbnf.ts`). Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and the lexer reads none of them. | none |
 | `tokens.ts` | The single source of truth for ArchLang's lexical grammar. | none |
 
 ## `src/import/`
