@@ -27,6 +27,7 @@ import { droppedNotes } from "../src/cli/serialize.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { EXAMPLE_FILES, EXAMPLES_WORLD } from "./helpers/d4-oracle.js";
 import { sha256 } from "./helpers/digest.js";
+import { flattened } from "./helpers/plan-json-flat.js";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Ring = PointJson[];
@@ -129,8 +130,10 @@ const EXAMPLES = exampleNames().map((n) => ({ name: n, src: EXAMPLE_FILES[n]! })
 /** One example's documents (`json`, then each of `pages`) with `verticals` and `voids` taken out:
  *  how many there are, and their SHA-256. */
 function stripped(src: string): [docs: number, sha: string] {
+  // Also less what a `place` adds (RM3.1, coordinator decision B): `components`, `instances` and the
+  // `instance` mark on a flattened row. The digests below were taken before those keys.
   const strip = (d: PlanJson): PlanJson => {
-    const { verticals: _v, voids: _o, ...rest } = d;
+    const { verticals: _v, voids: _o, ...rest } = flattened(d);
     return rest as PlanJson;
   };
   const r = exampleJson(src);

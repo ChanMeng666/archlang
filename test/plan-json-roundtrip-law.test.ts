@@ -608,7 +608,7 @@ describe("what does not come back is reported, never silent", () => {
     }
   });
 
-  it("a flattened `place` reports `place` until it round-trips (RM3.1 second half)", () => {
+  it("a `place` is carried and reports nothing; one the record cannot hold reports `place`", () => {
     const placed = `plan "p" {
   units mm
   component bay() { room id=r at (0,0) size 2000x2000 label "Bay" }
@@ -616,15 +616,19 @@ describe("what does not come back is reported, never silent", () => {
   place bay() as b at (3000,0)
 }
 `;
-    expect(planToJson(placed).dropped).toEqual([{ clause: "place", count: 2, ids: ["a", "b"] }]);
+    const out = planToJson(placed);
+    expect(out.dropped).toBeUndefined();
+    const conv = sourceFromJson(JSON.stringify(out.json));
+    if ("error" in conv) throw new Error("refused");
+    const run = (text: string): Run => ({ svg: compile(text).svg ?? "", facts: describePlan(text), lint: lint(text) });
+    expect(differs(run(placed), run(conv.source))).toEqual([]);
     for (const name of EXAMPLES.filter((n) => /^\s*place\b/m.test(readFileSync(`examples/${n}`, "utf8")))) {
       const r = planToJson(readFileSync(`examples/${name}`, "utf8"), { world: makeNodeWorld("examples") });
       const carried = [r.json, ...(r.pages ?? []).map((p) => p.json)].some((d) => d?.instances !== undefined);
-      if (!carried)
-        expect(
-          r.dropped?.map((d) => d.clause),
-          name,
-        ).toContain("place");
+      expect(
+        (r.dropped ?? []).some((d) => d.clause === "place"),
+        name,
+      ).toBe(!carried);
     }
   });
 
@@ -671,9 +675,9 @@ describe("the scope table and the code agree", () => {
     expect(new Set(PLAN_JSON_SCOPE.map((r) => r.form)).size).toBe(PLAN_JSON_SCOPE.length);
   });
 
-  it("`place` stays dropped, and the ground and `floor` are in scope", () => {
+  it("`place` travels in part, and the ground and `floor` are in scope", () => {
     const status = (form: string): string | undefined => PLAN_JSON_SCOPE.find((r) => r.form === form)?.status;
-    expect(status("component + place")).toBe("dropped");
+    expect(status("component + place")).toBe("partial");
     expect(status("room … floor <pattern>")).toBe("round-trips");
     expect(status("outdoor")).toBe("partial");
     expect(status("fence")).toBe("partial");

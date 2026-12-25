@@ -153,6 +153,11 @@ const PAGE_META = [
     "ArchLang does not read images. Your own AI assistant reads one and writes .arch; anchor the scale on a known length, confirm a few lengths, then lint and describe.",
   ],
   [
+    "/recognition-to-plan-json",
+    "Write recognition output as Plan JSON",
+    "For the author of a recogniser: write rooms, walls_from_rooms and openings as Plan JSON, compile it with --from-json, then lint the plan. ArchLang reads no image.",
+  ],
+  [
     "/edit-one-room",
     "Change one room without moving the others",
     "Use archlang impact with --lock to exit 2 if a locked room, door or window moves. Check edits with keep and convert clear widths to centrelines.",
@@ -957,6 +962,7 @@ export default defineConfig({
               { text: "Use it from an agent", link: "/agents" },
               { text: "MCP server", link: "/mcp" },
               { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
+              { text: "Write recognition output as Plan JSON", link: "/recognition-to-plan-json" },
               { text: "Import from a mask (experimental)", link: "/import" },
             ],
           },
@@ -1028,6 +1034,7 @@ export default defineConfig({
           { text: "Floor plans with a coding agent", link: "/floor-plan-with-a-coding-agent" },
           { text: "Floor-plan tools for AI agents", link: "/floor-plan-tools-for-ai-agents" },
           { text: "Draw a plan from an image or PDF", link: "/from-an-image" },
+          { text: "Write recognition output as Plan JSON", link: "/recognition-to-plan-json" },
           { text: "Import from a mask (experimental)", link: "/import" },
         ],
       },

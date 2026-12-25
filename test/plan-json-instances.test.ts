@@ -1,18 +1,16 @@
 /**
- * PS3.9 — Plan JSON for a component that derives its walls.
+ * PS3.9 and RM3.1 — Plan JSON for a placed component.
  *
- * A storey on which a `place`d instance derives its walls (`walls from rooms`) carries
- * `components` (each body as one instance resolved it, in LOCAL names and coordinates) and
- * `instances` (the `place` frames), and marks every flattened instance row with `instance`.
- * `planJsonToArch` prints a `component` per body and a `place` per instance, and skips the
- * marked rows. Every other payload is unchanged (the gate), so a placed plan without the
- * statement still projects flattened and still does not round-trip (a pathed `E_JSON_SCHEMA`, pinned in
- * test/plan-json.test.ts).
+ * A storey that places an instance carries `components` (each body as one instance resolved it, in
+ * LOCAL names and coordinates) and `instances` (the `place` frames), and marks every flattened
+ * instance row with `instance`. `planJsonToArch` prints a `component` per body and a `place` per
+ * instance, where its marked rows stand among the root rows, and skips the marked rows. PS3.9 built
+ * the record for a component that derives its walls; RM3.1 carries every placed storey and prints
+ * each `place` in its position. A payload with no `place` is unchanged.
  *
- * The law: for a plan whose `place`s follow its root statements, JSON → arch compiles to the
- * same SVG and `describe()`, the same `lint()` but for the spans the printed source moved, and
- * JSON → arch → JSON is stable. A plan that places first round-trips to the grouped order: the
- * limit is pinned below, not hidden.
+ * The law: JSON → arch compiles to the same SVG and `describe()`, the same `lint()` but for the
+ * spans the printed source moved, and JSON → arch → JSON is stable, wherever the `place`s stand
+ * among grouped root statements. The exhaustive form of it is `test/plan-json-place.test.ts`.
  */
 import { sha256 as sha } from "./helpers/digest.js";
 import { describe as suite, expect, it } from "vitest";
@@ -28,6 +26,7 @@ import {
 import { resolvePlan } from "../src/analyze.js";
 import { NULL_WORLD } from "../src/world.js";
 import { planJsonArtifact } from "../src/cli/serialize.js";
+import { flattened } from "./helpers/plan-json-flat.js";
 
 const UNIT = `  component unit() {
     room id=liv at (0,0) size 5000x4000 label "Living" uses living
@@ -171,16 +170,25 @@ suite("PS3.9 — a placed component that derives its walls round-trips through P
     expect(facts(source)).toEqual(facts(src));
   });
 
-  it("LIMIT: a plan that places before its root statements comes back in the grouped order", () => {
+  it("a plan that places before its root statements comes back in that order (RM3.1, PS3.13)", () => {
+    // This was the LIMIT pin: every `place` printed after the root rows, so this plan came back in
+    // the grouped order, its rooms drawn in another order within their layer.
     const early = plan(UNIT + PLACES + ROOT);
     const source = arch(json(early));
-    // the round trip is the grouped form, byte for byte …
-    expect(source).toBe(arch(json(TWINS)));
-    expect(facts(source)).toEqual(facts(TWINS));
-    // … which draws the rooms in another within-layer order than the plan that placed first
+    expect(source).toContain("  place unit() as east at (20000,0) rotate 90 mirror x\n  room id=lobby ");
+    expect(facts(source)).toEqual(facts(early));
+    expect(json(source)).toEqual(json(early));
+    // The two orders are two drawings, and each comes back as itself.
     expect(facts(early).svg).not.toBe(facts(TWINS).svg);
     expect(json(early).rooms.map((r) => r.id)[0]).toBe("west.liv");
-    expect(json(source).rooms.map((r) => r.id)[0]).toBe("lobby");
+    expect(json(source).rooms.map((r) => r.id)[0]).toBe("west.liv");
+    // A `place` between two root statements stays between them.
+    const [west, east] = PLACES.split("\n") as [string, string];
+    const between = plan(`${UNIT}${west}\n${ROOT}${east}\n`);
+    const back = arch(json(between));
+    expect(back.indexOf("place unit() as west")).toBeLessThan(back.indexOf("room id=lobby"));
+    expect(back.indexOf("room id=lobby")).toBeLessThan(back.indexOf("place unit() as east"));
+    expect(facts(back)).toEqual(facts(between));
   });
 });
 
@@ -202,25 +210,89 @@ suite("PS3.9 — the schema declares every key the payload writes", () => {
   });
 });
 
-suite("PS3.9 — the gate: every other payload is unchanged", () => {
-  it("a placed plan whose components draw their walls carries no components, instances or markers", () => {
+suite("RM3.1 — every placed storey carries its components; a payload with no `place` is unchanged", () => {
+  it("a placed plan whose components draw their walls carries them, and its flattened rows are the ungated ones", () => {
     const src = plan(
       '  component c() {\n    wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n    room id=r at (0,0) size 4000x3000 label "Room"\n  }\n  place c() as a at (4000,0)\n',
     );
     const j = json(src);
-    expect(j).toEqual(resolvedToJson(resolvePlan(src).ir!));
-    expect("components" in j || "instances" in j).toBe(false);
-    expect(j.rooms.every((r) => !("instance" in r))).toBe(true);
+    expect(j.instances).toEqual([{ name: "a", component: "c", at: { x: 4000, y: 0 } }]);
+    expect(j.components?.map((c) => [c.name, c.body.walls.map((w) => w.id), c.body.rooms.map((r) => r.id)])).toEqual([
+      ["c", ["w"], ["r"]],
+    ]);
+    expect(j.walls.map((w) => [w.id, w.instance])).toEqual([["a.w", "a"]]);
+    expect(flattened(j)).toEqual(resolvedToJson(resolvePlan(src).ir!));
+    expect(planToJson(src).dropped).toBeUndefined();
+    expect(facts(arch(j))).toEqual(facts(src));
   });
 
-  it("a root `walls from rooms` carries no components either", () => {
+  it("a plan with no `place` carries no components, a root `walls from rooms` or not", () => {
     const j = json(plan("  room id=a at (0,0) size 4000x3000\n  walls from rooms exterior 200 partition 100\n"));
-    expect("components" in j).toBe(false);
+    expect("components" in j || "instances" in j).toBe(false);
     expect(j.walls_from_rooms).toEqual({ exterior: 200, partition: 100 });
+    // A component that is declared and never placed draws nothing, and is not carried.
+    const unplaced = plan(
+      "  component c() {\n    room id=r at (0,0) size 4000x3000\n  }\n  room id=a at (0,0) size 4000x3000\n",
+    );
+    expect(json(unplaced)).toEqual(resolvedToJson(resolvePlan(unplaced).ir!));
+    expect("components" in json(unplaced)).toBe(false);
   });
 });
 
-suite("PS3.9 — E_JSON_DERIVED_IN_INSTANCE, narrowed to what the record cannot carry", () => {
+suite("RM3.1 — a component placed with different arguments is carried as `variants`", () => {
+  const BOX =
+    "  component box(w) {\n    room id=a at (0,0) size w x 3000\n    walls from rooms exterior 200 partition 100\n  }\n";
+  const src = plan(
+    `${ROOT}${BOX}  place box(4000) as p at (0,0)\n  place box(5000) as q at (10000,0)\n  place box(4000) as r at (20000,0)\n`,
+  );
+
+  it("one record per component, each instance naming the body it resolved to", () => {
+    const { components, instances } = json(src);
+    expect(components?.map((c) => [c.name, c.body.rooms[0]!.width, c.variants?.map((b) => b.rooms[0]!.width)])).toEqual(
+      [["box", 4000, [5000]]],
+    );
+    expect(instances?.map((p) => [p.name, p.component, p.variant])).toEqual([
+      ["p", "box", undefined],
+      ["q", "box", 1],
+      ["r", "box", undefined],
+    ]);
+  });
+
+  it("comes back as one component that selects a body, the same drawing and facts, and says so", () => {
+    expect(compile(src).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const source = arch(json(src));
+    expect(source).toContain("  component box(variant) {\n    if variant < 1 {\n");
+    expect(source).toContain(
+      "    if variant >= 1 {\n      walls from rooms exterior 200 partition 100\n      room id=a at (0,0) size 5000x3000\n    }\n",
+    );
+    expect(source).toContain(
+      "  place box(0) as p at (0,0)\n  place box(1) as q at (10000,0)\n  place box(0) as r at (20000,0)\n",
+    );
+    expect(facts(source)).toEqual(facts(src));
+    expect(json(source)).toEqual(json(src));
+    // Every instance keeps the component's name, which `describe().instances` reports.
+    expect((describe(source).instances ?? []).map((p) => p.component)).toEqual(["box", "box", "box"]);
+    // Reported: the parameters do not come back, and a rule that reads whether two elements are
+    // ONE statement's reads two bodies' statements.
+    expect(planToJson(src).dropped).toEqual([{ clause: "component arguments", count: 3, ids: ["p", "q", "r"] }]);
+    expect(planToJson(source).dropped).toEqual(planToJson(src).dropped);
+  });
+
+  it("what the report is for: two bodies' `dim`s are two statements to `W_DIM_OVERLAP`", () => {
+    // Two instances of one `dim` statement are never held against each other; printed as two
+    // bodies they are two statements, and the rule reads them.
+    const dims = plan(
+      "  component c(w) {\n    wall id=k exterior thickness 200 { (0,0) (w,0) (w,3000) (0,3000) close }\n    dim (0,3400)->(w,3400) offset 300\n  }\n  place c(4000) as a at (6000,0)\n  place c(5000) as b at (12000,0) mirror x\n",
+    );
+    const overlap = (s: string): number => lint(s).filter((d) => d.code === "W_DIM_OVERLAP").length;
+    expect(overlap(dims)).toBe(0);
+    expect(overlap(arch(json(dims)))).toBe(1);
+    expect(compile(arch(json(dims))).svg).toBe(compile(dims).svg);
+    expect(planToJson(dims).dropped?.map((d) => d.clause)).toContain("component arguments");
+  });
+});
+
+suite("PS3.9 — E_JSON_DERIVED_IN_INSTANCE, for the two shapes the record cannot carry", () => {
   const refused = (src: string, world = NULL_WORLD) => {
     expect(compile(src, { world }).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const r = planToJson(src, { world });
@@ -245,16 +317,7 @@ suite("PS3.9 — E_JSON_DERIVED_IN_INSTANCE, narrowed to what the record cannot 
     expect(art.diagnostics.map((x) => x.code)).toEqual(["E_JSON_DERIVED_IN_INSTANCE"]);
   });
 
-  it("(b) two instances of one component that resolve to different bodies", () => {
-    const src = plan(
-      "  component box(w) {\n    room id=a at (0,0) size w x 3000\n    walls from rooms exterior 200 partition 100\n  }\n  place box(4000) as p at (0,0)\n  place box(5000) as q at (10000,0)\n",
-    );
-    expect(refused(src).message).toContain(
-      'instances "p" and "q" of component "box" resolve to different bodies (different arguments), and Plan JSON carries one body per component',
-    );
-  });
-
-  it("(c) a component that comes in through an import", () => {
+  it("(b) a component that comes in through an import", () => {
     const world = makeVirtualWorld({
       "lib.arch": `plan "lib" {\n  units mm\n  component unit() {\n${DERIVES}  }\n}\n`,
     });
@@ -262,6 +325,37 @@ suite("PS3.9 — E_JSON_DERIVED_IN_INSTANCE, narrowed to what the record cannot 
     const d = refused(src, world);
     expect(d.message).toContain('component "unit" comes in through an `import`');
     expect(d.file).toBe("lib.arch");
+  });
+});
+
+suite("RM3.1 — the same two shapes without derived walls stay flattened, and `dropped` says `place`", () => {
+  const DRAWN =
+    "    wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }\n    room id=a at (0,0) size 4000x3000\n";
+  const flat = (src: string, world = NULL_WORLD, ids: string[]): void => {
+    const r = planToJson(src, { world });
+    expect(r.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    expect("components" in r.json! || "instances" in r.json!).toBe(false);
+    expect(r.json!.rooms.every((x) => !("instance" in x))).toBe(true);
+    expect(r.dropped).toEqual([{ clause: "place", count: ids.length, ids }]);
+    // The flattened rows hold the whole drawing; the way back refuses their dotted ids by path.
+    const back = planFromJson(r.json);
+    expect(back.source).toBeUndefined();
+    expect(back.diagnostics.every((d) => d.code === "E_JSON_SCHEMA" && /\/id: /.test(d.message))).toBe(true);
+  };
+
+  it("a nested place", () => {
+    flat(
+      plan(
+        `  component inner() {\n${DRAWN}  }\n  component outer() {\n    place inner() as i at (0,0)\n  }\n  place outer() as o at (0,0)\n`,
+      ),
+      NULL_WORLD,
+      ["o.i"],
+    );
+  });
+
+  it("an imported component", () => {
+    const world = makeVirtualWorld({ "lib.arch": `plan "lib" {\n  units mm\n  component unit() {\n${DRAWN}  }\n}\n` });
+    flat(`plan "p" {\n  units mm\n  import "lib.arch": unit\n  place unit() as west at (0,0)\n}\n`, world, ["west"]);
   });
 });
 
@@ -319,6 +413,25 @@ suite("PS3.9 — validating `components` and `instances` on input", () => {
     const p12 = payload();
     (p12.components as Array<Record<string, unknown>>)[0]!.name = "my-unit";
     expect(codesAt(p12)).toContain("E_JSON_SCHEMA /components/0/name");
+    // `variant` counts the component's `variants` from 1; a body there is held to the body's shape
+    const p13 = payload();
+    (p13.instances as Array<Record<string, unknown>>)[0]!.variant = 1;
+    expect(codesAt(p13)).toContain("E_JSON_SCHEMA /instances/0/variant");
+    const p14 = payload();
+    const unit = (p14.components as Array<Record<string, unknown>>)[0]!;
+    unit.variants = [unit.body, {}];
+    (p14.instances as Array<Record<string, unknown>>)[0]!.variant = 0;
+    (p14.instances as Array<Record<string, unknown>>)[1]!.variant = 3;
+    expect(codesAt(p14)).toEqual(
+      expect.arrayContaining([
+        "E_JSON_SCHEMA /components/0/variants/1/rooms",
+        "E_JSON_SCHEMA /instances/0/variant",
+        "E_JSON_SCHEMA /instances/1/variant",
+      ]),
+    );
+    const p15 = payload();
+    (p15.components as Array<Record<string, unknown>>)[0]!.variants = {};
+    expect(codesAt(p15)).toContain("E_JSON_SCHEMA /components/0/variants");
   });
 
   it("refuses a root row marked by mistake: its id is not in the instance (S1)", () => {

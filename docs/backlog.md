@@ -802,6 +802,13 @@ the payload carries `components`/`instances` and marks the flattened rows `insta
 back prints `component` + `place`, so the frame carries the reflection. Widening the record to every
 placed plan (which moves their Plan JSON) is plan-soundness card PS3.12.
 
+**Landed: every placed storey carries its `place`s (RM3.1, PS3.12 and PS3.13).** The record is on
+every storey with a `place`, the way back prints each `place` where its rows stood, and the
+tripwire is now a law (`test/plan-json-place.test.ts`, `test/plan-json.test.ts`). The reflection
+question is answered by the frame: the `place` states it. Still flattened, and reported as `place`:
+a nested `place` and a component from an `import`. A position the arrays cannot hold is reported
+as `place order`, and instances with different arguments as `component arguments`.
+
 **Note (PR #232's red team): `door on <authored wall>` comes back absolute.** A door, window or
 opening written `on <wall> at <pos>` is exported by its `x`/`y` and host category, never the `on`
 clause, so after a round trip `describe().freedom` reports it absolute instead of attached (the
@@ -1837,6 +1844,11 @@ explains it, or the entry says why not. **Size:** S.
 ### U.7 · Two bedrooms are both typed `MasterRoom` in Plan JSON — `todo`
 
 **Decided 2026-11-06 (RM-D6, owner-approved):** a deterministic rename with a numeric suffix (`MasterRoom`, `MasterRoom_2`) and one warning that lists the renames, in the family of `W_IMPORT_DROPPED`. Carded in RM3.1 (`docs/plans/product-roadmap/cards.md`). The text below is the original question.
+
+**Landed (RM3.1): the rename, on the way in.** A document in which two rows declare one id (a
+recogniser that names each room by its type) is read with the later rows renamed and one
+`W_JSON_RENAMED_ID` listing them (`src/plan-json/import-notes.ts`,
+`test/plan-json-import-notes.test.ts`). The export's many-to-one `room_type` below is unchanged.
 
 **Observed (audit finding 16).** Both bedrooms of the audit plan come out of the Plan JSON
 export typed `MasterRoom`.

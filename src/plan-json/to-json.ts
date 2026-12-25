@@ -80,6 +80,7 @@ import { verticalsJson, voidsJson } from "./footprints.js";
 import { siteBlock } from "../site-block.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { synthCurveDims } from "../elements/dim.js";
+import { placeOrder } from "./place-order.js";
 
 /** The pair clauses of a `walls from rooms` statement, as Plan JSON (absent when none). */
 function pairsJson(stmt: RWallsFromRooms): Pick<WallsFromRoomsJson, "open" | "between"> {
@@ -540,11 +541,14 @@ export type PlanJsonDroppedClause =
   | "outdoor"
   | "fence"
   | "column order"
+  | "opening order"
   | "outdoor order"
   | "fence order"
   | "auto id"
   | (typeof UNPROJECTED_KINDS)[number]
   | "place"
+  | "place order"
+  | "component arguments"
   | "zone"
   | "level"
   | "axes"
@@ -589,9 +593,11 @@ export interface PlanJsonDropped {
 function droppedFromStorey(
   storey: ResolvedPlan,
   level: number | undefined,
-  carried: boolean,
+  record: CarriedInstances | undefined,
   registry: Registry,
+  ordered = true,
 ): PlanJsonDropped[] {
+  const carried = record !== undefined;
   const rows: PlanJsonDropped[] = [];
   const on = level !== undefined ? { level } : {};
   const add = (clause: PlanJsonDroppedClause, count: number, ids: string[], text?: string): void => {
@@ -635,9 +641,43 @@ function droppedFromStorey(
   add("label at", anchored.length, anchored);
   // The document holds furniture and columns in two arrays, furniture first, and they draw on one
   // pass, so a column written before a piece comes back after it: the same shapes, in another order.
-  const lastPiece = elements.map((e) => e.kind).lastIndexOf("furniture");
-  const early = elements.filter((e, i) => e.kind === "column" && i < lastPiece).map((e) => e.id);
-  add("column order", early.length, early);
+  // Each frame is printed in that order on its own: the root's rows, and the body of each instance
+  // the document carries (`components`). So an order is lost within a frame, and what a `place`
+  // stands between is the `place order` row's to say. A flattened storey is one frame.
+  const frames = new Map<string, ResolvedElement[]>();
+  for (const e of elements) {
+    const frame = carried ? (e._instance ?? "") : "";
+    const list = frames.get(frame);
+    if (list) list.push(e);
+    else frames.set(frame, [e]);
+  }
+  const early = new Set<ResolvedElement>();
+  const earlyGround = new Set<ResolvedElement>();
+  const earlyFences = new Set<ResolvedElement>();
+  const earlyOpenings = new Set<ResolvedElement>();
+  const derivedOpening = (e: ResolvedElement): boolean =>
+    e.kind === "opening" && "_derived" in e && e._derived !== undefined;
+  for (const list of frames.values()) {
+    const kinds = list.map((e) => e.kind);
+    // The way back writes a frame's `walls from rooms` before its openings, and the opening an
+    // `open between` clause derives stands where the statement does. So a door, a window or an
+    // opening written before a statement that derives one comes back after the derived one.
+    const statement = list.some(derivedOpening) ? kinds.indexOf("walls") : -1;
+    for (const [i, e] of list.entries())
+      if (i < statement && (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !derivedOpening(e))))
+        earlyOpenings.add(e);
+    const lastPiece = kinds.lastIndexOf("furniture");
+    const lastRoom = kinds.lastIndexOf("room");
+    const lastFixed = Math.max(lastPiece, kinds.lastIndexOf("column"));
+    for (const [i, e] of list.entries()) {
+      if (e.kind === "column" && i < lastPiece) early.add(e);
+      if (e.kind === "outdoor" && i < lastRoom) earlyGround.add(e);
+      if (e.kind === "fence" && i < lastFixed) earlyFences.add(e);
+    }
+  }
+  const idsOf = (set: ReadonlySet<ResolvedElement>): string[] => elements.filter((e) => set.has(e)).map((e) => e.id);
+  add("column order", early.size, idsOf(early));
+  add("opening order", earlyOpenings.size, idsOf(earlyOpenings));
   // The same for the ground (RM3.1). The document writes the rooms, then `outdoor`, then the
   // furniture, the columns and the fences, and the scene keeps source order within a pass. An
   // `outdoor` shares the `floor` and `labels` passes with the rooms, so one written before a room
@@ -646,13 +686,8 @@ function droppedFromStorey(
   // but in its own CAD layer (`A-FLOR-BALC`), whose group the SVG opens at the balcony's tint on
   // the `floor` pass, before any piece's: its order against a piece or a fence moves no byte
   // (pinned by `test/plan-json-roundtrip-law.test.ts`), so it is not reported.
-  const kinds = elements.map((e) => e.kind);
-  const lastRoom = kinds.lastIndexOf("room");
-  const earlyGround = elements.filter((e, i) => e.kind === "outdoor" && i < lastRoom).map((e) => e.id);
-  add("outdoor order", earlyGround.length, earlyGround);
-  const lastFixed = Math.max(kinds.lastIndexOf("furniture"), kinds.lastIndexOf("column"));
-  const earlyFences = elements.filter((e, i) => e.kind === "fence" && i < lastFixed).map((e) => e.id);
-  add("fence order", earlyFences.length, earlyFences);
+  add("outdoor order", earlyGround.size, idsOf(earlyGround));
+  add("fence order", earlyFences.size, idsOf(earlyFences));
   // Every row's `id` is written as `id=…`, so an element whose id the resolver made up comes back
   // with an authored one (`_idAuthored`, which a lint hint reads to name an element by its id).
   // An opening's `on <wall> at <pos>` form is not reported beside it, though a hint quotes that form
@@ -690,13 +725,38 @@ function droppedFromStorey(
   // A column a plugin resolved to a shape of its own (a round one) has no rectangle to write (RM9.311).
   const boxless = elements.filter((e) => e.kind === "column" && !hasColumnBox(e)).map((e) => e.id);
   add("extension", boxless.length, boxless, registry.byKind.get("column")?.keyword);
-  // A `place` the document does not carry as `components`/`instances` (PS3.9) is exported
-  // flattened, its rows under dotted ids that no source can declare, so the composition does not
-  // come back (RM3.1: dropped until `place` round-trips).
-  if (!carried) {
-    const placed = (storey.instances ?? []).map((p) => p.name);
-    add("place", placed.length, placed);
-  }
+  // A `place` the document does not carry as `components`/`instances` (a nested one, an imported
+  // component) is exported flattened, its rows under dotted ids that no source can declare, so the
+  // composition does not come back.
+  const placed = (storey.instances ?? []).map((p) => p.name);
+  // A `place` whose component drew nothing (an empty body, an `if` that was false) leaves no
+  // instance and no row, only its implicit zone, so the document cannot say it was written.
+  // An instance's name is its zone's path less the author's own `zone` blocks round it; an outer
+  // instance that holds only a nested one drew through that one.
+  const drew = new Set(placed.flatMap((name) => name.split(".").map((_, i, segs) => segs.slice(0, i + 1).join("."))));
+  const zoned = new Map((storey.zones ?? []).map((z) => [z.path, z]));
+  const nameOf = (path: string): string =>
+    path
+      .split(".")
+      .filter((_, i, segs) => zoned.get(segs.slice(0, i + 1).join("."))?.instance)
+      .join(".");
+  const empty = (storey.zones ?? [])
+    .filter((z) => z.instance)
+    .map((z) => nameOf(z.path))
+    .filter((name) => !drew.has(name));
+  const gone = carried ? empty : [...placed, ...empty];
+  add("place", gone.length, gone);
+  // Carried, but no one position among the root statements restates the order of its rows
+  // (`place-order.ts`): the root is written in another order than the document prints it, round a
+  // `place`. The same shapes, in another order within a pass, as `column order` is.
+  if (carried && !ordered) add("place order", placed.length, placed);
+  // A component placed with different arguments is carried as the bodies they made (`variants`),
+  // and comes back as one component that selects a body, not as the parameters it was written
+  // with. The drawing and the facts are those bodies'; a rule that reads whether two elements come
+  // from ONE statement (a `dim` that two instances repeat) now reads two.
+  const varied = new Set((record?.components ?? []).filter((c) => c.variants).map((c) => c.name));
+  const split = (record?.instances ?? []).filter((p) => varied.has(p.component)).map((p) => p.name);
+  add("component arguments", split.length, split);
   const zones = (storey.zones ?? []).filter((z) => !z.instance).map((z) => z.path);
   add("zone", zones.length, zones);
   return rows;
@@ -797,8 +857,9 @@ export interface PlanJsonPage {
  * dropped: a loop is exported as what it made, a relational position by its result. A stair, a
  * lift, an escalator and a `void` are reported though the document lists them (`verticals`, `voids`):
  * it lists them to be read and cannot write them back. A `place`d
- * element is exported by its plan coordinates under its dotted id, and the `place` itself is
- * reported (`place`), unless the storey carries it as `components`/`instances`.
+ * element is exported by its plan coordinates under its dotted id, and the storey carries its
+ * `place` as `components`/`instances`; one it cannot carry (a nested `place`, an imported component)
+ * is reported (`place`), and so is an order of `place`s the way back cannot restate (`place order`).
  */
 export function planToJson(
   source: string,
@@ -815,9 +876,11 @@ export function planToJson(
   // The registry `resolvePlan` resolved with (the built-ins, or the built-ins and `opts.plugins`),
   // so a plugin's elements are named and reported by their own defs (AF28).
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  // A storey whose `place`d component derives its walls carries its components and instances
-  // (PS3.9): the statement sits in the component's body, never the walls it derives (ADR 0028
-  // §3). What that record cannot carry is refused, naming the instance, never dropped.
+  // A storey that places an instance carries its components and instances (PS3.9, RM3.1). A
+  // `walls from rooms` of a component sits in the component's body, never the walls it derives
+  // (ADR 0028 §3). What the record cannot carry (a nested `place`, an imported component) is
+  // exported flattened and reported; where such an instance derives walls, which no flattened
+  // row holds, the export is refused, naming the instance.
   const carriedOf = new Map<ResolvedPlan, CarriedInstances | undefined>();
   for (const s of levels.length > 0 ? [ir, ...levels.map((l) => l.ir)] : [ir]) {
     if (carriedOf.has(s)) continue;
@@ -825,6 +888,69 @@ export function planToJson(
     if (c && "refusal" in c) return { diagnostics: [...diagnostics, c.refusal] };
     carriedOf.set(s, c);
   }
+  // Each storey's document, built once: the report reads where its `place`s print.
+  const docOf = new Map<ResolvedPlan, PlanJson>();
+  const project = (s: ResolvedPlan): PlanJson => {
+    let doc = docOf.get(s);
+    if (!doc) {
+      doc = resolvedToJson(s, DEFAULT_TOL, carriedOf.get(s));
+      docOf.set(s, doc);
+    }
+    return doc;
+  };
+  const ordered = (s: ResolvedPlan): boolean => {
+    const doc = project(s);
+    if (!doc.instances) return true;
+    // Where each row stood among the storey's elements: the order of two kinds that share a pass,
+    // which the document's arrays do not hold.
+    const at = new Map(s.elements.map((e, i) => [e.id, i]));
+    const position = (row: object): number => at.get((row as { id?: string }).id ?? "") ?? 0;
+    // The opening an instance's own `open between` derives is drawn where its `place` stands, and
+    // the document has no row for it (the clause is in the body). So the order is read with it:
+    // every door, window and opening of the storey in source order, an instance's derived ones
+    // as its entries. The way back sees only the rows, so its position has to be the same one.
+    const openings = s.elements.flatMap((e) =>
+      e.kind === "door" || e.kind === "window" || e.kind === "opening"
+        ? e._instance !== undefined
+          ? [{ id: e.id, instance: e._instance }]
+          : "_derived" in e && e._derived !== undefined
+            ? []
+            : [{ id: e.id }]
+        : [],
+    );
+    const written = placeOrder(doc, doc.instances);
+    const held = placeOrder({ ...doc, openings: openings as unknown as PlanJson["openings"] }, doc.instances, position);
+    if (!held.exact || held.slots.some((slot, i) => slot !== written.slots[i])) return false;
+    // The way back writes the root's `walls from rooms` before every `place`. What the statement
+    // derives stands where it is written: its walls in `describe().derived_walls`, among those an
+    // instance derives, and the opening of an `open` clause among the plan's openings. So a
+    // `place` written before it, with a statement of its own or an opening, is not restated.
+    const statement = s.elements.findIndex((e) => e.kind === "walls" && e._instance === undefined);
+    if (statement >= 0) {
+      const opens = s.elements.some(
+        (e) => e.kind === "opening" && e._derived !== undefined && e._instance === undefined,
+      );
+      for (let i = 0; i < statement; i++) {
+        const e = s.elements[i]!;
+        if (e._instance === undefined) continue;
+        if (e.kind === "walls") return false;
+        if (opens && (e.kind === "door" || e.kind === "window" || e.kind === "opening")) return false;
+      }
+    }
+    // The way back writes the components first, in the document's order, and the root's
+    // dimensions after them. A rule that names one of two dimensions by which statement stands
+    // first in the source (`W_DIM_OVERLAP`) reads that order, so it has to be the source's: each
+    // component's dimensions before the next one's, and the root's last.
+    const owner = new Map((doc.components ?? []).map((c, i) => [c.name, i]));
+    const dims = s.elements
+      .filter((e) => e.kind === "dim" && e.span !== undefined)
+      .map((e) => ({
+        start: e.span!.start,
+        owner: e._component === undefined ? Infinity : (owner.get(e._component) ?? 0),
+      }))
+      .sort((a, b) => a.start - b.start);
+    return dims.every((d, i) => i === 0 || dims[i - 1]!.owner <= d.owner);
+  };
   const keeps = keepResultsOf(ir, levels);
   const rows: PlanJsonDropped[] = [
     ...(keeps ? [{ clause: "keep" as const, count: keeps.length }] : []),
@@ -836,9 +962,9 @@ export function planToJson(
             text: `level ${num(l.level)}${l.name !== undefined ? ` ${q(l.name)}` : ""}${ceilingText(l.ir._ceiling)}`,
             level: l.level,
           },
-          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir) !== undefined, registry),
+          ...droppedFromStorey(l.ir, l.level, carriedOf.get(l.ir), registry, ordered(l.ir)),
         ])
-      : droppedFromStorey(ir, undefined, carriedOf.get(ir) !== undefined, registry)),
+      : droppedFromStorey(ir, undefined, carriedOf.get(ir), registry, ordered(ir))),
     // A single-storey plan's `height … clear <mm>` (RM-D17): no field carries it yet (RM3.1).
     ...(levels.length === 0 && ir._ceiling?.source === "authored"
       ? [{ clause: "clear height" as const, count: 1, text: `clear ${num(ir._ceiling.clearHeight!)}` }]
@@ -855,7 +981,6 @@ export function planToJson(
     ...droppedFromPlan(ir),
   ];
   const dropped = { ...(keeps ? { droppedKeeps: keeps.length } : {}), ...(rows.length > 0 ? { dropped: rows } : {}) };
-  const project = (s: ResolvedPlan): PlanJson => resolvedToJson(s, DEFAULT_TOL, carriedOf.get(s));
   if (levels.length === 0) return { json: project(ir), diagnostics, ...dropped };
   const pages = levels.map((l) => ({
     level: l.level,
@@ -872,38 +997,47 @@ export interface CarriedInstances {
 }
 
 /**
- * The components and instances of a storey on which a `place`d instance derives its walls
- * (the gate: nothing for any other storey, so its payload is unchanged), or the refusal of
- * what the record cannot carry. Each body is the instance's own resolution in its LOCAL frame
- * ({@link instanceBodiesOf}), projected by the very code that projects the root.
+ * The components and instances of a storey that places any (RM3.1; nothing for a storey with no
+ * `place`, so its payload is unchanged). What the record cannot carry (a nested `place`, an
+ * imported component) leaves the storey flattened, its `place`s reported in `dropped`; where an
+ * instance derives its walls, which no flattened row holds, it is the refusal instead (PS3.9).
+ * Each body is the instance's own resolution in its LOCAL frame ({@link instanceBodiesOf}),
+ * projected by the very code that projects the root.
  */
 function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnostic } | undefined {
+  const placed = ir.instances ?? [];
+  if (placed.length === 0) return undefined;
   const statements = ir.elements.filter((e) => e.kind === "walls" && e._instance !== undefined);
-  if (statements.length === 0) return undefined;
   const deriving = [...new Set(statements.map((e) => e._instance!))];
   // Spanned on the first deriving statement itself (inside the component body, and in the
   // file that body was written in), the line the author would have to change.
-  const first = statements[0]!;
-  const refuse = (why: string): { refusal: Diagnostic } => ({
-    refusal: {
-      severity: "error",
-      message: `Plan JSON cannot carry the walls \`walls from rooms\` derives inside the placed instance${
-        deriving.length > 1 ? "s" : ""
-      } ${deriving.map((i) => `"${i}"`).join(", ")}: ${why}, so the projection is refused rather than drop them`,
-      code: "E_JSON_DERIVED_IN_INSTANCE",
-      ...(first.span ? { span: first.span } : {}),
-      ...(first._file !== undefined ? { file: first._file } : {}),
-    },
-  });
-  const placed = ir.instances ?? [];
+  const first = statements[0];
+  // Where no instance derives its walls, the flattened rows hold the whole drawing, so what the
+  // record cannot carry is exported flattened and reported (`dropped`: `place`), not refused.
+  const refuse = (why: string): { refusal: Diagnostic } | undefined =>
+    first && {
+      refusal: {
+        severity: "error",
+        message: `Plan JSON cannot carry the walls \`walls from rooms\` derives inside the placed instance${
+          deriving.length > 1 ? "s" : ""
+        } ${deriving.map((i) => `"${i}"`).join(", ")}: ${why}, so the projection is refused rather than drop them`,
+        code: "E_JSON_DERIVED_IN_INSTANCE",
+        ...(first.span ? { span: first.span } : {}),
+        ...(first._file !== undefined ? { file: first._file } : {}),
+      },
+    };
   const nested = placed.find((p) => p.name.includes("."));
   if (nested)
     return refuse(
       `the plan nests a \`place\` ("${nested.name}"), and Plan JSON's component record holds one level of instances`,
     );
   const bodies = instanceBodiesOf(ir);
+  // One record per component, in the order first placed. Instances that resolve to other bodies
+  // (other arguments) are its `variants`, in the order first placed, and each such instance says
+  // which (`variant`, counted from 1); the first body needs no number.
   const components: ComponentJson[] = [];
-  const firstOf = new Map<string, { instance: string; key: string }>();
+  const keysOf = new Map<string, { record: ComponentJson; keys: Map<string, number> }>();
+  const instances: InstanceJson[] = [];
   for (const p of placed) {
     const own = bodies.get(p.name);
     if (!own) return refuse(`instance "${p.name}" was not resolved`);
@@ -913,22 +1047,28 @@ function carryInstances(ir: ResolvedPlan): CarriedInstances | { refusal: Diagnos
       );
     const body = bodyJson(ir, own.local);
     const key = placedKey(body);
-    const seen = firstOf.get(p.component);
+    let seen = keysOf.get(p.component);
     if (seen === undefined) {
-      firstOf.set(p.component, { instance: p.name, key });
-      components.push({ name: p.component, body });
-    } else if (seen.key !== key)
-      return refuse(
-        `instances "${seen.instance}" and "${p.name}" of component "${p.component}" resolve to different bodies (different arguments), and Plan JSON carries one body per component`,
-      );
+      seen = { record: { name: p.component, body }, keys: new Map([[key, 0]]) };
+      keysOf.set(p.component, seen);
+      components.push(seen.record);
+    }
+    let variant = seen.keys.get(key);
+    if (variant === undefined) {
+      variant = seen.keys.size;
+      seen.keys.set(key, variant);
+      seen.record.variants ??= [];
+      seen.record.variants.push(body);
+    }
+    instances.push({
+      name: p.name,
+      component: p.component,
+      ...(variant > 0 ? { variant } : {}),
+      at: { x: p.at.x, y: p.at.y },
+      ...(p.rotate !== 0 ? { rotate: p.rotate } : {}),
+      ...(p.mirror ? { mirror: p.mirror } : {}),
+    });
   }
-  const instances: InstanceJson[] = placed.map((p) => ({
-    name: p.name,
-    component: p.component,
-    at: { x: p.at.x, y: p.at.y },
-    ...(p.rotate !== 0 ? { rotate: p.rotate } : {}),
-    ...(p.mirror ? { mirror: p.mirror } : {}),
-  }));
   return { components, instances };
 }
 
