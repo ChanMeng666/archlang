@@ -15,6 +15,7 @@ import {
 } from "../src/index.js";
 import { type Args, makeNodeWorld, sourceFromJson } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
+import { flattened } from "./helpers/plan-json-flat.js";
 
 /**
  * Issue #366's second half: a wall's `arc` and the plan's `paper` travel through Plan JSON, so the
@@ -55,10 +56,13 @@ function roundTrip(source: string): { doc: PlanJson; back: string } {
 
 /**
  * The drawing of a flattened `place` row, re-solved from the document. A dotted id does not parse,
- * so the row goes back under a plain one: the arc is what is under test.
+ * so the row goes back under a plain one, without its `instance` record: the arc is what is under test.
+ * The document as exported, which carries the `place` (RM3.1), draws the same.
  */
 function rowDraws(source: string): string {
-  const doc = planToJson(source).json!;
+  const exported = planToJson(source).json!;
+  expect(compile(planJsonToArch(exported).source!, { noCache: true }).svg).toBe(compile(source, { noCache: true }).svg);
+  const doc = flattened(exported);
   const walls = doc.walls.map((w) => ({ ...w, id: "row" }));
   return compile(planJsonToArch({ ...doc, walls }).source!, { noCache: true }).svg;
 }

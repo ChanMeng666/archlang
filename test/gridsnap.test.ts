@@ -1,14 +1,15 @@
 /** grid-snap rounding. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 
 /**
- * Grid snapping (src/ir.ts): snap(v) = grid > 0 ? Math.round(v / grid) * grid : v.
- * JS `Math.round` rounds halves toward +∞ (NOT away from zero), so .5 boundaries
- * are direction-sensitive — these tests pin that behavior down, plus the
- * grid-0 passthrough.
+ * Grid snapping (`snapToGrid`, `src/num-format.ts`): a coordinate goes to the nearest multiple of
+ * `grid`, and one halfway between two goes away from zero, so `-150` on `grid 100` is `-200` as
+ * `150` is `200`. Until card RM1.5b it was `Math.round(v / grid) * grid`, which sends a half
+ * toward +∞ and gave `-100` (backlog M.9, ruled by RM-D135; the owner re-took the two negative
+ * values below under RM-D400). These tests pin the half both ways, plus the grid-0 passthrough.
  */
 function roomAt(src: string): { x: number; y: number } {
   const { plan } = parse(src);
@@ -22,7 +23,7 @@ const at = (grid: number, x: number, y: number) =>
   `plan "G" { grid ${grid} room id=r at (${x},${y}) size 1000x1000 label "R" }`;
 
 describe("grid-snap rounding", () => {
-  it("rounds a positive half up (toward +∞)", () => {
+  it("rounds a positive half up (away from zero)", () => {
     expect(roomAt(at(100, 50, 150))).toEqual({ x: 100, y: 200 }); // 0.5→1, 1.5→2
     expect(roomAt(at(100, 250, 350))).toEqual({ x: 300, y: 400 }); // 2.5→3, 3.5→4
   });
@@ -31,9 +32,9 @@ describe("grid-snap rounding", () => {
     expect(roomAt(at(100, 149, 101))).toEqual({ x: 100, y: 100 });
   });
 
-  it("rounds a negative half toward +∞ (Math.round semantics)", () => {
-    // -1.5 → -1 → -100 ; -2.5 → -2 → -200
-    expect(roomAt(at(100, -150, -250))).toEqual({ x: -100, y: -200 });
+  it("rounds a negative half away from zero, as the positive half goes", () => {
+    // -1.5 → -2 → -200 ; -2.5 → -3 → -300 (was -100 and -200: a half toward +∞)
+    expect(roomAt(at(100, -150, -250))).toEqual({ x: -200, y: -300 });
   });
 
   it("snaps exact multiples to themselves", () => {

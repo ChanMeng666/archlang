@@ -15,6 +15,7 @@
  * card AL3b charged each named room whose label is not pinned a leader's line and dot; owner-approved
  * on 2026-11-19).
  */
+import { resolveAll } from "../src/resolve-full.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readFileSync } from "node:fs";
@@ -22,7 +23,6 @@ import { dirname, join, resolve as resolvePath } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, ERROR_CATALOG, lint } from "../src/index.js";
 import { DEFAULT_DRAW_COST, drawUnits, MAX_DRAW_UNITS, storeyPassUnits } from "../src/draw-budget.js";
-import { resolveAll } from "../src/ir.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

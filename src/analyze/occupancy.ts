@@ -18,8 +18,9 @@
 
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
-import { rectOf, roomBox, pointOnRoomEdge } from "../analyze.js";
-import { solidFurniture } from "../fixtures-catalog.js";
+import { roomBox, pointOnRoomEdge } from "../analyze.js";
+import { rectOf } from "./size-rect.js";
+import { solidFurniture } from "../fixture-layers.js";
 import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
 import { pointInPolygon, RING_READS_PER_STEP } from "../geometry/polygon.js";

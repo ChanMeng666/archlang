@@ -51,6 +51,11 @@ export const ALLOW: readonly Seam[] = [
   },
   {
     file: "playground/tsconfig.json",
+    specifier: "paths archlang/site-keeps-path",
+    why: "types for the site keeps' build entry come from src/: the build emits no declaration for dist/site-keeps-path.js (ADR 0038)",
+  },
+  {
+    file: "playground/tsconfig.json",
     specifier: "paths archlang/describe-path",
     why: "types for the describe door's build entry come from src/: the build emits no declaration for dist/describe-path.js (card RM9.285)",
   },
@@ -93,6 +98,11 @@ export const ALLOW: readonly Seam[] = [
     file: "playground/vite.config.js",
     specifier: "alias archlang/compile-path",
     why: "the compiler door reads compileWithoutErrorCard from its build entry (dist/compile-path.js), which dist/index.js does not export, so the compiler chunk carries no error card (card 3.19); listed before the bare name (prefix match)",
+  },
+  {
+    file: "playground/vite.config.js",
+    specifier: "alias archlang/site-keeps-path",
+    why: "the site keeps' door reads siteKeepReader from its build entry (dist/site-keeps-path.js), which dist/index.js does not export, so no compile or describe chunk carries the lot's geometry (ADR 0038); listed before the bare name (prefix match)",
   },
   {
     file: "playground/vite.config.js",
@@ -325,6 +335,11 @@ export const ALLOW: readonly Seam[] = [
     file: "vitest.config.ts",
     specifier: "alias archlang/compile-path",
     why: "the playground's compiler door imports its build entry by name; to src/compile-path.ts, listed before the bare name (prefix match)",
+  },
+  {
+    file: "vitest.config.ts",
+    specifier: "alias archlang/site-keeps-path",
+    why: "the playground's site keeps door imports its build entry by name; to src/site-keeps-path.ts, listed before the bare name (prefix match)",
   },
   {
     file: "vitest.config.ts",

@@ -57,7 +57,7 @@ const BASELINE: [string, string][] = [
   ["examples/attached.arch", "d337c30863b6fa49153709bd8040af20ae9c909454d99f27a3466440d57c505d"],
   // RM9.299: fridge redrawn (was 53c2ffed)
   ["examples/bungalow.arch", "c83dd3aea8038ce0123b32b3c8636ca5d793b426e7d944375b810524881d0643"],
-  ["examples/classroom-block.arch", "99d88f74540cba67bbc81b2a83c1583ea776eddfc8fdf94ef695ffbe836d536c"],
+  ["examples/classroom-block.arch", "178dfe46f5ccd9d790f07dab549e1a2c9fabd0dd4347117b882d11f6aef2d5ec"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 99d88f74)
   ["examples/clinic.arch", "f1544fcb815d57b85c8f9d3152404b636cf60bc0787e703d5b4eb1b2f724496e"],
   // RM9.299: fridge redrawn (was d740f0f9)
   ["examples/corner-cafe.arch", "c13be8a595eb01189d90b109d6886256e77087972108b02c8de367f5fe0139ae"],
@@ -79,7 +79,7 @@ const BASELINE: [string, string][] = [
   ["examples/imports.arch", "bd045b4503d79af0349bec0876a4daba760c16995ae7cb24008f4381079c3fa9"],
   ["examples/knob-flat.arch", "78121ce7f68f9a8fff844f0c369160855971c9e9dec82f60d8195f6ccac71658"],
   // RM9.299: fridge redrawn (was 559e9ffd)
-  ["examples/laneway-house.arch", "280a574d745a0740d87b2510e3238504aea87d8ecc750981ceed3d44eca70b44"],
+  ["examples/laneway-house.arch", "afbaa2dcc60856e46ea56cb52b7bb12ed113c1ddf7ada559322bf9c4141c9c67"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 280a574d)
   ["examples/lib/doors.arch", "f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804"],
   ["examples/lib/fixtures.arch", "57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310"],
   ["examples/lib/furniture.arch", "adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b"],
@@ -99,96 +99,96 @@ const BASELINE: [string, string][] = [
   ["examples/remodel.arch", "c040566daf93de50857536ae225c364cf39db157fca1bb2e719474967349f2d7"],
   ["examples/sheet-notes.arch", "4b57206ddc28314545753b20e4a1b560f48de9d4d613d29a90de924b66b34f7f"],
   // RM9.299: dishwasher, fridge redrawn (was fa34161f)
-  ["examples/showcase/cafe-bakery.arch", "86c46b0f9a0f6a659dac7e18c7c0e874cedb527107fcfe364f1431d8f7a48c60"], // RM9.438: example source edited (was 15eb6948)
+  ["examples/showcase/cafe-bakery.arch", "f3deb3986fbdd561c38aaf6cd5f3ba6e8f0002f95523eef01dbf4e1182d4e7c8"], // RM9.516: a default sill is marked `sill_default` (was 86c46b0f). RM9.438: example source edited (was 15eb6948)
   // RM9.299: the bidet redrawn (was ce3110e0)
-  ["examples/showcase/city-apartment.arch", "cb47d9a5cb192da53a53b91ee1ac72691bcf3efcf215ab47ed7c1f90929fb67d"], // RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464)
+  ["examples/showcase/city-apartment.arch", "d4033d00f3cee54ebe63b34bae8cb3b6b59a11df66799a055ff562ea00cef0de"], // RM9.516: a default sill is marked `sill_default` (was cb47d9a5). RM9.438: example source edited (was 34ea0345). RM9.299: condenser, dishwasher, fridge redrawn (was 4eed0e3d). RM9.299: vanity redrawn (was 3cb8c464)
   // RM9.299: the bicycle redrawn (was 310ea148)
-  ["examples/showcase/courtyard-home.arch", "c5ad0b549415000c4389233c3f8cfcc105dc9a34ffb4f3f7a2311e77475d4a4c"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
+  ["examples/showcase/courtyard-home.arch", "7e95cdd5044f924e1d532bf8495f3ff3967c29ecd445508fcf9cea9152c509df"], // RM9.516: a default sill is marked `sill_default` (was c5ad0b54). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 8c0e12f9). RM9.519: a double door is walked by its free leaf, five `circulation` values; its start door changes, and the kitchen route's extra 100 mm is the room's representative cell moving one along (was 95042c99). RM9.438: example source edited (was 330b8458). RM9.299: dishwasher, fridge redrawn (was 008ddfd0). RM9.299: bunk_bed and crib redrawn (was bb73aa8a)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 91c3a002)
-  ["examples/showcase/drafting-sheets.arch", "b30109efca34fac918ac34df42c611f005c8ebb42093fc46f2c004d83b57631a"],
+  ["examples/showcase/drafting-sheets.arch", "e219ae57f5687c0d42adfdc42bf476a0f7f78d1c57bd7403b3a0c8bbfc6c0e07"], // RM9.516: a default sill is marked `sill_default` (was b30109ef)
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was cd4f5362)
-    "7f28799e13cc9570adc2571f9d7e87d39bca30ea73140c5dce2b20217cd3c1e7",
+    "c5c7c2b40e264b888cf8608c903bedcdb38b8f4383fbf0281ab15950c3a10436", // RM9.516: a default sill is marked `sill_default` (was 7f28799e)
   ],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was fce3b93f)
-  ["examples/showcase/drafting-sheets.dark.arch", "a29729b72c07ddef7ea42b5e0693d9549d9be28d26064dd947a3d3ec2c647cca"],
+  ["examples/showcase/drafting-sheets.dark.arch", "5801545b5751999d6e6293ef71b1c962b38bcc13c61e9560148f80505114081a"], // RM9.516: a default sill is marked `sill_default` (was a29729b7)
   [
     "examples/showcase/drafting-sheets.materials.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6fa2e562)
-    "54e75c6eb25fc21c04fac104259fada903899f72ee1cfa899cf1969a270d8d07",
+    "b421ac93eafcd5daa5b860fb927d263fc3bb9cb0f3cf49cbc849b172c4e3b90d", // RM9.516: a default sill is marked `sill_default` (was 54e75c6e)
   ],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 4678d85d)
-  ["examples/showcase/drafting-sheets.mono.arch", "ca8eedb9eb9a3f1553fdd4f7d15eab8129c2700423e00a27e91b2387193dab06"],
+  ["examples/showcase/drafting-sheets.mono.arch", "514bb1f4741fc4a6b4dadec4e934278cf867499220b4610498106bae5ed1c3b9"], // RM9.516: a default sill is marked `sill_default` (was ca8eedb9)
   [
     "examples/showcase/drafting-sheets.presentation.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 16efdcc4)
-    "df0907892934263d67ec32a2760ee6ffd41df8074a20debdeb7a8c7e0fabce46",
+    "58c3bc7af9daf9eafd39bd8ce686e0cd57b8198e587cbf34b2331910a1959a86", // RM9.516: a default sill is marked `sill_default` (was df090789)
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 6aba76a8)
-    "6be1348e6ff1349d9c4c6bdf8a524bc5afac44e7178011b36f0a4e45311996ed",
+    "886a0e63d0ca70d06748403fb1c5255e004a0effe190fc3e5c49330e6cbc3d27", // RM9.516: a default sill is marked `sill_default` (was 6be1348e)
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was a749d4c0)
-    "7c4437e99b3b30e951c60a5022381cb32eaf8c41c9148a50e2441a94cf1e98c5",
+    "fab7ce4ae50bb124c0fdbaf100b0d54324af2c1be533859f02b2f614eb3db920", // RM9.516: a default sill is marked `sill_default` (was 7c4437e9)
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
     // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was b24128d3)
-    "b87003b5cc23bdadb573cfc9ab9e8b3352d2b719e157c153d1011ac2bdd98429",
+    "9de93ceba458aadad6f99f12364095817f88ffb3acc3ead69510800849df5f8c", // RM9.516: a default sill is marked `sill_default` (was b87003b5)
   ],
   // RM9.299: fridge redrawn (was ae036a3e)
-  ["examples/showcase/ferry-terminal.arch", "7d6609852a31ab5814328cdfdc8dab1af162d50e6e0dd4396695ae6f1c8bb756"],
+  ["examples/showcase/ferry-terminal.arch", "f78b325e4dbb6a96c5955b086686be42d7dd92accd7799c4623b4b69c937555b"], // RM9.516: a default sill is marked `sill_default` (was 7d660985)
   ["examples/showcase/first-room.arch", "bbf1c984ff87b61236077b584152d045d54400aed0187bc237b2159056811613"],
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 835da8c9)
-  ["examples/showcase/garden-cottage.arch", "f071aba65e71973564159434603d87275d9631706a4eaab6a6e906e3e0c42571"],
+  ["examples/showcase/garden-cottage.arch", "6daa41ed864cfde5f0cf7beb9f89d534c43f5f5749b75625d53db6534bbdd134"], // RM9.516: a default sill is marked `sill_default` (was f071aba6)
   // RM9.299: fridge redrawn (was 8a2d4f86)
   ["examples/showcase/garden-courtyard.arch", "5845f0d3682e756f0c48a8d9cfb283dbee2e38d79e1c9e9be35c3728323e1b82"],
   // RM9.299: fridge redrawn (was a334e747)
-  ["examples/showcase/health-centre.arch", "5bcb330a39d05ab62bba24ea05cc6e02bac9e9d7bd3ace97b87ae796e8c4bcd7"],
+  ["examples/showcase/health-centre.arch", "067cdd63786ca4f7a3cd0696f88e3237a11c9612dcb71e426d3c213f8d8db547"], // RM9.516: a default sill is marked `sill_default` (was 5bcb330a)
   ["examples/showcase/kit-of-parts.arch", "fa24218d2719a00f5c887083c2813f625b31a4e15363201547ad3ef1488fb785"],
   // RM9.133: balcony rail written out on its three free sides, none along the door (was a84c5015)
   // RM9.299: dishwasher, fridge redrawn (was d3cf8af6)
-  ["examples/showcase/kit-of-parts.inline.arch", "4c4b7093f6ec6d185dec080d2f8f57cde2ef054697814f4cd9f635f09fc87736"],
+  ["examples/showcase/kit-of-parts.inline.arch", "50de1864dd0a5dbf282c359c2d6ea54ed2a49a55afd6faf4d4a28fd7ffd79eb0"], // RM9.516: a default sill is marked `sill_default` (was 4c4b7093)
   ["examples/showcase/lib/bathrooms.arch", "3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab"],
   ["examples/showcase/lib/furniture-sets.arch", "55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6"],
   ["examples/showcase/lib/kitchens.arch", "5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165"],
   // RM9.299: fridge redrawn (was ab9bf8a5)
-  ["examples/showcase/library-pavilion.arch", "fea2963c3ded2b7ab068626ecc150591d444a7eec93fd1f2e1b651baf04fcad7"],
+  ["examples/showcase/library-pavilion.arch", "5b1d2ad0761ec492ebc628eadb62dfac9034ddd9f8f681d298e78495ca1ae207"], // RM9.516: a default sill is marked `sill_default` (was fea2963c)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9)
-  ["examples/showcase/renovation.arch", "848a7c7dd640740fda8d7ae029e2ccb2a199f2650e6c4f439c3288100c05a102"], // RM9.438: example source edited (was bb22ad57)
+  ["examples/showcase/renovation.arch", "2e17a312a93ac1ae0b3dfd33d1859664a5ad4c2689a15a7e46209dc4dee1faa0"], // RM9.516: a default sill is marked `sill_default` (was 848a7c7d). RM9.438: example source edited (was bb22ad57)
   // RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 27899b44)
-  ["examples/showcase/riverside-house.arch", "662f32808d4200ddbb586ef41000f848ac6f3cb9bd060b765cd10ba4d70757cd"],
+  ["examples/showcase/riverside-house.arch", "8568f6eb92a2517dcc15900586d4189195a14fe66f61935a6136ec1b8cfd2417"], // RM9.516: a default sill is marked `sill_default` (was 662f3280)
   // RM9.299: fridge redrawn (was 6294fee6)
   // RM9.299: the bicycle redrawn (was 70350e50)
-  ["examples/showcase/row-houses.arch", "6d6e8c88416ff75f146421f2038a756892bc39b0ce6e06ebb8a511a144b6d94e"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
+  ["examples/showcase/row-houses.arch", "5f2ba23ba3c94daf23d7062d6b08f67cf69a3439059980654d6d9dd60d48b192"], // RM9.516: a default sill is marked `sill_default` (was 6d6e8c88). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 16d6229c).
   // RM9.299: dishwasher, fridge redrawn (was fc7069f8)
-  ["examples/showcase/studio-office.arch", "d1c4d7eb39e30517a6ece17ccc95ee7e1e3b81f117448cd0a29fbd52e20181fc"], // RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
+  ["examples/showcase/studio-office.arch", "39cb26beb93a2f3cef14e81fd83243c9771885604072a627d066dfd599daf2d6"], // RM9.516: a default sill is marked `sill_default` (was d1c4d7eb). RM9.469: rack, two pods, one WC moved off columns (was 2254dad0)
   // RM9.299: fridge redrawn (was 596c87df)
   ["examples/studio.arch", "a9b58bb664be21438d87ceebcd84aef9ff13ff1cee874ce0353ee6184ee8dfef"],
   // RM9.299: fridge redrawn (was 84613296)
-  ["examples/terrace-row.arch", "590c3bbdad5bf25c5960f6dd8b17b0bcaa491666b25b0b45c6f9f45a4336777d"],
-  ["examples/themed.arch", "b560bb35c21655923abdad5a3425836533c0341919ed3a1939bc538f9ebb60d1"],
+  ["examples/terrace-row.arch", "bef0c426d1b071eef76833e7e63264383009bd5a018ceeb9e5391ecc5fb9790d"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 590c3bbd)
+  ["examples/themed.arch", "37de6948c98db6033c6ab4186d046c7250cbf5d84114f452f95faa4e05fb5ad4"], // RM1.5b: a printed negative half rounds away from zero (was b560bb35)
   // RM9.299: fridge redrawn (was e3b75eb1)
   ["examples/tiny-house.arch", "cf0acbf812c70f2f540f822a962968d2aeca4aaac4aab3a4ff7c6e98f73f495b"], // RM9.438: example source edited (was 2007cec1)
   // RM9.299: fridge redrawn (was a8048bf0)
   ["examples/townhouse.arch", "ce645eaa1baafe8d6b58d8e8c50ac5d2b6ea372462316deb40a731056ab4f453"],
   ["examples/transit-hall.arch", "c806b489447742f5b23c275f574cb3517bf03f9e19a81cedd53f554e50c786de"],
-  ["examples/turning-stair.arch", "96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af"],
+  ["examples/turning-stair.arch", "00bd01aeb6e80a8503aa6a592cbda9ea530b044b7b9fd49a05d444e8a7dff80c"], // RM9.516: a default sill is marked `sill_default` (was 96bc8c1a)
   // RM9.299: fridge redrawn (was faa904f4)
   ["examples/two-bed.arch", "ba94c20998ccb7d7ffc2218b8b1f718b72aa5651a0a4649c17038feb9bf7d473"],
   // RM9.299: fridge redrawn (was b021c696)
-  ["examples/two-storey.arch", "e40b0696d564fc6aa1fc48b53487922cd635cabcebdb1fd1e40b6c59edf50644"], // RM9.438: example source edited (was 626ffd42)
+  ["examples/two-storey.arch", "02be4d1f4d1ac70eaca541abdeaedf2d5320d1fd085e7fa73e48f9706810898a"], // RM9.516: a default sill is marked `sill_default` (was e40b0696). RM9.438: example source edited (was 626ffd42)
   ["test/fixtures/axes-grid.arch", "a5707603286515132e9d1bdc2fd68d8e371a79cc3886324c4eb08fbb107bd0d3"],
   ["test/fixtures/chain30.arch", "1fcb35a67ad17035f6b2f02b2fe4508af217fde6dcc08bc04a9d5bfd69bc94f5"],
   [
     "test/fixtures/corner-window/corner-window.arch",
-    "134a5edba3bb9b7091a4fcedd9be36279f8d1320cd9ec2a772a15f6ea204a20d",
+    "8c3c7fa9edf09e09cad0782d369e48640a74129fe90a848785c0a45bc2b12cfb", // RM9.516: a default sill is marked `sill_default` (was 134a5edb)
   ],
-  ["test/fixtures/dense-bays.arch", "a4a7b007c232ef42667a781ebf313e013320275a4757a757b45c1bc520afa173"],
+  ["test/fixtures/dense-bays.arch", "a480ceb01c4bbc11e70294fb23aee21882985e8c1b669c0fae1d814c7f7eae94"], // RM1.5b: a printed negative half rounds away from zero (was a4a7b007)
   // RM9.299: fridge redrawn (was 25edd3ce)
   ["test/fixtures/dense-office.arch", "e13a79fe567db37046aeb1459bf6a10d463573e0e4e5e9a903c857c1480765a4"],
   ["test/fixtures/diff-a.arch", "4fe9279ce5da8a45169e71793bfb6c14068dafca84e41bed7d95321cb2f6f702"],
@@ -199,25 +199,25 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f"],
   ["test/fixtures/lock-partition-moved.arch", "6470c8ca56441c5fe55f7b0bc4fdce4ce2da48d8cffe23ed66b38dc0b2f44930"],
   ["test/fixtures/lock-window-moved.arch", "4a3b7f0a004e6ab484ee669708f2a64c3f6e07a8bd4928ef472243987684b9a8"],
-  ["test/fixtures/off-path-bypass.arch", "204118fcc797222fefd31695a5aee83a269c5796f43a255704e5b076668b1df1"], // RM9.552: door hints offer only what fits (was f934032f).
+  ["test/fixtures/off-path-bypass.arch", "87237fb8fe363b1467e96bb3e2b038f60449b2631fb885718b9a1e0f0600e0da"], // RM9.551: lint hints name a change that was tried (was 204118fc). RM9.552: door hints offer only what fits (was f934032f).
   // RM9.72's acceptance fixtures (declared roof planes), new files: measured by this digest body on the
   // card's branch, since no earlier `src/` parses their plane clauses. No existing row moved.
   ["test/fixtures/roof-planes/entry-canopy.arch", "7e02a0b4300c5317c2d5c71cc98f2517190ede7692dba9d206997e8b6504f810"],
   ["test/fixtures/roof-planes/gable-room.arch", "4bc73e0e392d3bf36fb76d4455a40d9db85197c9af46c30cba60948d29315675"],
   [
     "test/fixtures/roof-planes/measured-living-room.arch",
-    "5fda283e4179dae1a69a3d5322bf2f66d73368cb44d3ad70e4386d4476471b9b",
+    "f4b33de36ea8de4365b0f539911e24aefb43d8e735828a632251e4c239dc0a96", // RM9.516: a default sill is marked `sill_default` (was 5fda283e)
   ], // RM9.210, taken on the card's branch; no existing row moved
   ["test/fixtures/schedule-sheet.arch", "821338154783c54020a76c14e5379bf272ea9083ae1c4bdb461421879595a899"],
-  ["test/fixtures/section/marks.arch", "2d8efdce98892518cd26625dc6c68d984d296d126374fe1cf93a3d11b12cfc9f"],
+  ["test/fixtures/section/marks.arch", "41c9abd32fe47810e156cbb8d921ee9d1681095643e8b9feb3f56f2fbf8f4b1f"], // RM9.516: a default sill is marked `sill_default` (was 2d8efdce)
   ["test/fixtures/shared-grid/shared-grid.arch", "26c58f07943d2a8c94f9bd245d7d6663d7dbd1f419ceeab4830a2c0fac6fc53c"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "31fdd59ab04ca85d828cca8c71577ac843d08fd4696ee55486890d7b75eb9134"],
-  ["test/fixtures/slab-clear/levels.arch", "86961eef77df1f470d139fd310208c676224176e96e25ebda65231677a24a2f8"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "f62dd4525ab22f1bfd83d854b8ff8de590509c6ea03df85466269091e29fe07e"], // RM1.5b: a printed negative half rounds away from zero (was 31fdd59a)
+  ["test/fixtures/slab-clear/levels.arch", "301bede0c0e5a782c2e66b59ec2681d580cf28a638106470b6b2befe860f715a"], // RM1.5b: a printed negative half rounds away from zero (was 86961eef)
   ["test/fixtures/slab-clear/single.arch", "065fe3fdf04851b6813c11db93514a2f56c323f96fb8aa9d28487897c69e9ee5"],
   ["test/fixtures/star30.arch", "e7e9ea55219ba15cfdf493c37e53ad1020ca1cfb24e390be276d7b4b18c39447"],
   // RM9.299: fridge redrawn (was 770d2088)
-  ["test/fixtures/storeys-eaves-overflow.arch", "3302ed7123b0bd6d87fbc8b4bafe2c75f84bc0a0483dbd7bb9514141fa6d5cac"], // RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
-  ["test/fixtures/wall-closure/annex-garage.arch", "5654674bdec5df43b945cb89c0bfdd99b6dc6e64ee235ad976927d53c0ee9a5e"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "69b622b36dbb5221eaa58ddf67a7cdd39fb96916c75720aa4fcb4ed281bc68c2"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was 3302ed71). RM9.438: lint gains W_FURN_CLEARANCE (was 9cf9db2b)
+  ["test/fixtures/wall-closure/annex-garage.arch", "a33e369c4a64942c6b9de8069ae6290b2f4c56dff99ffe53331ea747c9ab1492"], // RM1.5b: a printed negative half rounds away from zero (was 5654674b)
   ["test/fixtures/wall-closure/annex-porch.arch", "667548115b384b2a44b4e1358f175cadb0d34068c90e63de22f5e5bea9add30d"],
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
@@ -232,18 +232,18 @@ const BASELINE: [string, string][] = [
     "test/fixtures/wall-closure/not-garden-wall.arch",
     "ca3f8787dce1efca5f6ace3fdaec1b5f39e3194bf7b7d2bbc75b9c9a423436f3",
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "09a267a128412824d927d6bb7ed4da4077a5bdfc83e4780314754f08dede1b6e"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "6ffdfe76d8f3b348764a6aa6ec44528a54e030f4f7ba1f29e42421c9240ab49a"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 09a267a1)
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "1e494d56415368ae52a4ee6a5620d6d29671a79484803feafe692f35450047de",
+    "8aee8021dc7a51d673ec2d4a187fab097502300f512bc631709856c7ba8f98b3", // RM1.5b: a printed negative half rounds away from zero (was 1e494d56)
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "374e2a82ba103c693877d8a07105888032a228901993004b01709efa65764785"],
-  ["test/fixtures/window-kinds/window-kinds.arch", "3aed9e3916d60de103a6f4f9ff67640683ae4538d674b5ee05e84545ab6c8547"],
+  ["test/fixtures/window-kinds/window-kinds.arch", "c94fbf76343d73984f5e64c9719791e59e2fb5d0c09967e4d677569cf9d54e74"], // RM9.516: a default sill is marked `sill_default` (was 3aed9e39)
   ["test/fixtures/zones-levels.arch", "21c4b504af358718519aea5578a13c3a441ea218c01732f688c8cafff5059d1c"],
   ["test/fixtures/zones-wings.arch", "765e742eb1654f83f553e480944b676eca5a4ca9e758d683bdeb68deb125a2ed"],
-  ["test/stair-facts-fixtures/haus_winders.arch", "472f0effb30f589c2efaabf951ceecdedaec3ed734cd3abf67e9ab3216eea816"], // RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
+  ["test/stair-facts-fixtures/haus_winders.arch", "28ef220e806cd3f2f040892fbcbc14136b2059c56c59c84d4676cf8491ef60a4"], // RM9.516: a default sill is marked `sill_default` (was 472f0eff). RM9.568: a stair drawn `up` on its last stop is reported, so lint gains W_STAIR_DIR_MISMATCH (was c3d281ef)
   ["inline:retaining-words-as-names", "6932234f59c0307335266330d1ea907517ed4e576637793c16393b0bf283f77c"],
-  ["inline:retaining-other-head-clauses", "f75455e2e91674a16b11f41051f3e8d98c3bcb8e00c2296c8c10ae99f52491c6"],
+  ["inline:retaining-other-head-clauses", "73a7f5352b2b6d6eabc5cb633a8d02577b42fa0c4c89db229b3cd0874a0b0f90"], // RM1.5b: a printed negative half rounds away from zero (was f75455e2)
   ["inline:retaining-pairwise-walls", "743490bde0ac12c2683b5e691e8628f3d6ec4d3df5b019ab8ba6214edbf3fe1c"],
   ["inline:retaining-mirrored-component", "d51ca0acf3bdda76d06bf1f9d638ba1a3ad75bb89b227cabb3197e2d304788fe"],
   [
@@ -277,7 +277,7 @@ const BASELINE: [string, string][] = [
   ["table:arc-openings-plans#BAY", "de5ce4aec8964ac8e0b33ff7707e7a064c6761811ab56d82fbb10b2b861df455"],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:every-window-kind-straight]",
-    "137492fcc11aba9ff25744d683689c07770ab45c430c4d3c035f6b49c97e8ab7",
+    "40e0587f7a18a72335138062404a6a06683e470582f0f25f4b791ba64f8f6611", // RM1.5b: a printed negative half rounds away from zero (was 137492fc)
   ],
   [
     "table:arc-openings-plans#STRAIGHT_ROWS[inline:oblique-wall]",
@@ -296,7 +296,7 @@ const BASELINE: [string, string][] = [
   ["table:corner-window-plans#CORNER", "9bb9b3c1cb2c6e0f93678a623a6315dba2474dd3be6eaf6ab02b328ddc2d89f6"],
   [
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:windows-on-edges]",
-    "23b036ade852751fb34f09f73e043ec083031d21a5db90e7bfccb9bf5bebbee0",
+    "63fecb73cab2da232f62f9fafc7af1d79a3e8a48d5859be9f00d4e55b889a2ab", // RM9.516: a default sill is marked `sill_default` (was 23b036ad)
   ],
   [
     "table:corner-window-plans#CORNER_INLINE_ROWS[inline:windows-at-the-junction]",
@@ -320,11 +320,11 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:datum-ground-words-as-names]",
-    "d205d0499ea6a8354e1bde82e5f3842c160024a06c8ce0dbfda3f6225f40e8ac",
+    "61fa01b7ed0b34ea69f69cf8e6721d6db04d0ae2cfff6e57ab78022e7e827eca", // RM1.5b: a printed negative half rounds away from zero (was d205d049)
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:datum-words-in-storeys]",
-    "6bb5f5cf51abad8251ceeefb94174e96161741034da69b6cb0f1ebe8cef317d8",
+    "228066bbc3822382b9a5cb3449650faa0ebc87507d75fae8c943a69cb61afdee", // RM1.5b: a printed negative half rounds away from zero (was 6bb5f5cf)
   ],
   [
     "table:datum-ground-plans#DATUM_GROUND_INLINE_ROWS[inline:site-and-heights-without-the-forms]",
@@ -332,7 +332,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-words-as-names]",
-    "a325f8f5f352ae83d09a3d12eab2784d118a44204625230928d56aaec08dd8a7",
+    "b1b72b0e380b4deca30d7a8d186398f65e3ba4b4dd821d0fc99a6790ac5686ab", // RM1.5b: a printed negative half rounds away from zero (was a325f8f5)
   ],
   [
     "table:floor-materials-plans#FLOOR_MATERIALS_INLINE_ROWS[inline:floor-old-words-rendered]",
@@ -360,7 +360,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-word-as-names]",
-    "7cebac34ffea8e8b664c07aaaf2236fe8b62835cfad21842c76859d2218ab045",
+    "981f4e24f7f425181859de1f43d2adfc3fa149f7f790170ef4b615e8d32df1d3", // RM1.5b: a printed negative half rounds away from zero (was 7cebac34)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-on-the-next-line]",
@@ -396,7 +396,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-word-as-names]",
-    "f4ec341222a35ef788a8d4d8187f4bad9c6cc9e9229c12d224423412a2c72f6f",
+    "3578e860cd8b74ca6fce0ee0908985aeb2dd6d2a13d567335f2f86f1d9a103b7", // RM1.5b: a printed negative half rounds away from zero (was f4ec3412)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-on-the-next-line]",
@@ -404,7 +404,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-macro]",
-    "4148c1d6cfb7d9393bfd980f5c0f4b7f8cd64a1059547163c437fa843c149b1d",
+    "d94f91a6ef8209e50f9aa8fab4153539716472caaad48e60a1112da26febf8cc", // RM1.5b: a printed negative half rounds away from zero (was 4148c1d6)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-place]",
@@ -412,7 +412,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-word-as-names]",
-    "41a561930cc003f2e70984d71246eaff037136a89b547359beebbe11f4666001",
+    "8375e3bd882db0586cc0545927c3ebcd65c39e227f195cf6eeb4df8d4dcc8a02", // RM1.5b: a printed negative half rounds away from zero (was 41a56193)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-builtin]",
@@ -420,7 +420,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-on-the-next-line]",
-    "34066543a6040d3ed2f234abe339606a414c7536f8ec38bc9675f47824a0044c",
+    "6ab2ec5b3d4d4f1c8d86e0e318526fdd1eb07b68dee0447aab54a72b253fcaab", // RM1.5b: a printed negative half rounds away from zero (was 34066543)
   ],
   [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:floor-macro]",
@@ -438,32 +438,32 @@ const BASELINE: [string, string][] = [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:overlap-no-grid]",
     "0cac1acc5e24b45201264f82c7832209bc281e2640e94f93d2dbd228f29785d8",
   ],
-  ["table:open-crossing-plans#FLUSH[0][1]", "142584166597851b38bab888d2d4530eadc8fb8a17a18517413d6f1faf059923"],
-  ["table:open-crossing-plans#FLUSH[1][1]", "6896813e706270b3b63be633ed2bdca9247d4666f1dfd9a4f939d40b12f8c3fc"],
-  ["table:open-crossing-plans#FLUSH[2][1]", "80e13c24c3275dec013b6d490887166e2328df6b124945275d810906fe16d121"],
-  ["table:open-crossing-plans#FLUSH[3][1]", "988cb74066032c394994c1c321fe19d1ac085037561682c10beb1135f3f47d08"],
-  ["table:open-crossing-plans#FLUSH[4][1]", "71950ae5d5403bbbbaacdcd2654fd4ae4c362a59fdc5263d046f736d0af7dcb7"],
-  ["table:open-crossing-plans#FLUSH[5][1]", "289fe60697e8880e48252e2256f1f7f1a66fe98508244937dd5eed2a81a7e9a0"],
-  ["table:open-crossing-plans#FLUSH[6][1]", "81ad1ea4c26dfb7e5342dfddd3802a8ed28fcdde2344d41b48a60cf8182f5707"],
-  ["table:open-crossing-plans#FLUSH[7][1]", "42c63bf6fc7830df7573f5fad400fe86070b7621eea78299dce1b68ffabd926c"],
-  ["table:open-crossing-plans#FLUSH[8][1]", "6c9d81ac9d934489e68dda0256073a54276aeecc8e145442956315284c402c5e"], // RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
-  ["table:open-crossing-plans#FLUSH[9][1]", "fc21293c0cf10ad2f0e0a392b484ea79c09de46930c5c038e60ceca881754081"],
-  ["table:open-crossing-plans#FLUSH[10][1]", "a820031b38d08338ea2a7a7e166f947f559ed3548c5af0e9c06229ea0fa866e3"],
-  ["table:open-crossing-plans#FOUR_OPEN", "bc56b34410ace7f9d5bcd364f1dff0f5fcd2c0b271f4494a3dba9371d6515b21"],
+  ["table:open-crossing-plans#FLUSH[0][1]", "bffb256807fdc9a0caefbb3a0e97b06cf8a8f5370866886304f4b564b1f2a086"], // RM1.5b: a printed negative half rounds away from zero (was 14258416)
+  ["table:open-crossing-plans#FLUSH[1][1]", "fef44f61a7838e96e3290ccaa7364f1d3a17f0cfdabb7efa8fbab59dcf621f8e"], // RM1.5b: a printed negative half rounds away from zero (was 6896813e)
+  ["table:open-crossing-plans#FLUSH[2][1]", "5eed2bbde34a0aa7f43c975b11ef069b4bf12b20826ebc88c3ae627c2c9ee8fa"], // RM1.5b: a printed negative half rounds away from zero (was 80e13c24)
+  ["table:open-crossing-plans#FLUSH[3][1]", "35ded6ff075bc39243892397bc60d7ab5a09d6749c0fff7de384f63f808df045"], // RM1.5b: a printed negative half rounds away from zero (was 988cb740)
+  ["table:open-crossing-plans#FLUSH[4][1]", "b03cbb1f21e0f44f9760e95a2e8ea730591b4c77e67500dca2f47a471785af7c"], // RM1.5b: a printed negative half rounds away from zero (was 71950ae5)
+  ["table:open-crossing-plans#FLUSH[5][1]", "ef024196bf888891648bf7def50eebda64d1f2c4b91162df4c4096c09fa4af26"], // RM1.5b: a printed negative half rounds away from zero (was 289fe606)
+  ["table:open-crossing-plans#FLUSH[6][1]", "6c3214687736d6ade97b4e36592b7dff1785e0454adb7bad883addee13299077"], // RM1.5b: a printed negative half rounds away from zero (was 81ad1ea4)
+  ["table:open-crossing-plans#FLUSH[7][1]", "d9333969b9455fc4c3a0b56562598e6a306d3da8e557c4297566cff219e95551"], // RM1.5b: a printed negative half rounds away from zero (was 42c63bf6)
+  ["table:open-crossing-plans#FLUSH[8][1]", "00f3924d9a501582296810203c0fb61801a6bfe3f86b651f048a843dd2c0fe78"], // RM1.5b: a printed negative half rounds away from zero (was 6c9d81ac). RM9.528: what lights a room, stair arrivals and slides that fit (was 16bdace7).
+  ["table:open-crossing-plans#FLUSH[9][1]", "bbc9fb26cb28ed6d006903d82251e030dcaef98c6aeab255056bc704325f4187"], // RM1.5b: a printed negative half rounds away from zero (was fc21293c)
+  ["table:open-crossing-plans#FLUSH[10][1]", "3eeb04b40c12f47fbdb5107061314a2f2dd40720c78fb6716c5be9b6cddf8b56"], // RM1.5b: a printed negative half rounds away from zero (was a820031b)
+  ["table:open-crossing-plans#FOUR_OPEN", "29cce44e8241dc0ed22ab19e76f7e9a384d94cc325d8b8e767c6d7c4d1d3d9c7"], // RM1.5b: a printed negative half rounds away from zero (was bc56b344)
   ["table:open-crossing-plans#FOUR_OPEN_PLACED", "07e4ceae0fe9efb89e79fc3de97952de57feb92e8b58158a8f9a5bec8296e138"],
-  ["table:open-crossing-plans#NIB.whole", "60bd86b53314d8bde7b18c63bd689952270b3a845b924b5429d0b64df90e670a"],
-  ["table:open-crossing-plans#NIB.wholeWritten", "60bd86b53314d8bde7b18c63bd689952270b3a845b924b5429d0b64df90e670a"],
+  ["table:open-crossing-plans#NIB.whole", "beeff1271656086e26bd480a452842f794b4f5af2b4931e2aeaaee78770f344f"], // RM1.5b: a printed negative half rounds away from zero (was 60bd86b5)
+  ["table:open-crossing-plans#NIB.wholeWritten", "beeff1271656086e26bd480a452842f794b4f5af2b4931e2aeaaee78770f344f"], // RM1.5b: a printed negative half rounds away from zero (was 60bd86b5)
   ["table:open-crossing-plans#NIB.narrower", "23f56a8d98643ccd2f4cac2f5cfa1dfa09fb8c84cd8eea177f42ba37cf968293"],
   ["table:open-crossing-plans#NIB.closed", "7f10eb9d7f700523b46a683ed2952666a829249373a244f2abe038d2562a1a9f"],
   ["table:open-crossing-plans#NIB.pastTheEdge", "93c25ed9069c75bf7edcba9fa81783a792790129e6032c3c5693cbb8f80c11a0"],
-  ["table:open-crossing-plans#NIB.byPoint", "0c44951840aa9a46ccd8f48f618bb7d8e786a27a8b7ef6c14645439b0e572023"],
-  ["table:open-crossing-plans#NIB.byPointNarrower", "27c2b55b86cf688774bf00ccb2604672b9967b38391741dfc3088e6678c4c586"],
-  ["table:open-crossing-plans#NIB.acrossLine", "0009c3b5a0666df55d7a18821d17f08403a9c1198bd99730ec47edb025b3d235"],
+  ["table:open-crossing-plans#NIB.byPoint", "07c9ee2a8ee17f40d3a6c8866c6d8f8e93fea771da5b4f12e691d03b89d40f8b"], // RM1.5b: a printed negative half rounds away from zero (was 0c449518)
+  ["table:open-crossing-plans#NIB.byPointNarrower", "b02693d84169ab729c62627cf765e0d757bd515c7471b50b228a1a6bd5134e4a"], // RM1.5b: a printed negative half rounds away from zero (was 27c2b55b)
+  ["table:open-crossing-plans#NIB.acrossLine", "ec609e1d5f4f335143e67011b0ccfb2923d4013f007bf2a14293d3fbcb516d58"], // RM1.5b: a printed negative half rounds away from zero (was 0009c3b5)
   [
     "table:open-crossing-plans#NIB.acrossLineNarrower",
-    "59fb6044cb3eac9bb693d559e898295bc4152411166be7dce86b6ee5366b8c9c",
+    "a9f6b94436e23b95717699be198a1e1d20742616ea87e9b9444af3f22bb4d2aa", // RM1.5b: a printed negative half rounds away from zero (was 59fb6044)
   ],
-  ["table:open-crossing-plans#NIB_HOSTS.under", "e00f44de58dea5815b00a42232d13beedf7790fb06f74a00d1018126c5ba3a1d"],
+  ["table:open-crossing-plans#NIB_HOSTS.under", "fca6e87a7a169738c5f229a53484a57199574cf53261a9fdcf914ceba4e7c360"], // RM1.5b: a printed negative half rounds away from zero (was e00f44de)
   [
     "table:open-crossing-plans#NIB_HOSTS.underNarrower",
     "d11c86aac016c9ff1613fc2a243d94e7dcaa42596de926db1987d87941aa2109",
@@ -472,7 +472,7 @@ const BASELINE: [string, string][] = [
     "table:open-crossing-plans#NIB_HOSTS.stemAtFreeEnd",
     "69900e8e55bf459092d87ab9200d203e4a8eb5479c0bd03f87f3b24d5d2fd684",
   ],
-  ["table:open-crossing-plans#NIB_HOSTS.stemClear", "029f7e27926deaf120d40fe537b9efed499ec7ab70e19807eb5eec091054963d"],
+  ["table:open-crossing-plans#NIB_HOSTS.stemClear", "649772d006e9e624174d44bb206d3ba80892e8820aca9c7850b02ffdd89000b8"], // RM1.5b: a printed negative half rounds away from zero (was 029f7e27)
   [
     "table:open-crossing-plans#NIB_HOSTS.stemFromFreeEnd",
     "b8288503d9379bbec2e0d37c628f4be42b22ec8bbf6df91493db78a435b6c8c1",
@@ -480,11 +480,11 @@ const BASELINE: [string, string][] = [
   ["table:open-crossing-plans#NIB_HOSTS.underOpen", "c44ce562526dca2736f37bfdf6e118e935f648454aac16f6e6307a179c1e69ad"],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemByPoint",
-    "c7ecd874bc673720edbbf760ddf077d4afbccd3dd99fe83902c585999b0f820b",
+    "29aa344964d0624bf96bd816d54269a4c2941516f02d5ca8e19cd07e3960cac4", // RM1.5b: a printed negative half rounds away from zero (was c7ecd874)
   ],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemByPointOver",
-    "e4ed167e4efbada3c9fe793c51fd532eb3c94b0afacdd3362b4a1153b199fa9b",
+    "6902100bd619356463e62e89af855626d965acd5d81f3c587ac5baa129b0bb08", // RM1.5b: a printed negative half rounds away from zero (was e4ed167e)
   ],
   [
     "table:open-crossing-plans#NIB_HOSTS.stemAtWall",
@@ -492,16 +492,16 @@ const BASELINE: [string, string][] = [
   ],
   ["table:open-crossing-plans#NIB_PLACED", "624d3b9d2e2d290da81089bcc79a1d2c4bc25fb1eccc5bffeb3f3a534477c033"],
   ["table:open-crossing-plans#THREE_OPEN_PLACED", "69b5e929d557bae1e72c0132dedcd1cfee3acb274abc3fd9676263ac780ef05e"],
-  ["table:open-crossing-plans#UNMOVED[0][1]", "b4146a0753f030f52e974f8c924bbfe97d0a240cfae30e35ed54bde4fa4740f0"],
-  ["table:open-crossing-plans#UNMOVED[1][1]", "a1572b7c7860fbe4c2d9dfca3bbd95f2b84f63a4df2f0a222a09cd8ad2d95f55"],
-  ["table:open-crossing-plans#UNMOVED[2][1]", "04f029b76c8cfbe4731351ec2d986f4525a11a2965fe7b9ea7e079563a29b02c"],
-  ["table:open-crossing-plans#UNMOVED[3][1]", "deed2d8862b30ff80f75b74cf66901f659377251058317b46f064d3ec9093e1f"],
-  ["table:open-crossing-plans#UNMOVED[4][1]", "1522a3c674d6436bedcca41577b3c66c188792fe10b5e662d842365f5d0f61ec"],
-  ["table:open-crossing-plans#UNMOVED[5][1]", "c968edb7aac1cb22e85396cd67730c370229e751974206279c65b49573aa06e1"],
-  ["table:open-crossing-plans#UNMOVED[6][1]", "ed94d0de80c982e7bba8e308609ba01c6731031f68f1559a1a304c07d73322f2"],
+  ["table:open-crossing-plans#UNMOVED[0][1]", "07f4e9ce1f438cbc28fe7ee4c2601478eb009fc887461f0c44cd1c3c23a6587d"], // RM1.5b: a printed negative half rounds away from zero (was b4146a07)
+  ["table:open-crossing-plans#UNMOVED[1][1]", "895e3622e66e58ee236874420b204ed33fffed81ae7d840ead4c6712ed61384c"], // RM1.5b: a printed negative half rounds away from zero (was a1572b7c)
+  ["table:open-crossing-plans#UNMOVED[2][1]", "9192f25e6b3ab5937355e08ac8f06d7b1d6105145eaceafcdd37a70e67f427ae"], // RM1.5b: a printed negative half rounds away from zero (was 04f029b7)
+  ["table:open-crossing-plans#UNMOVED[3][1]", "6c25dec9adbf580f15a0dc9d573c97538769cf95b8554ab588634b92cfbc8b6e"], // RM1.5b: a printed negative half rounds away from zero (was deed2d88)
+  ["table:open-crossing-plans#UNMOVED[4][1]", "13e05b860f4e241d2c6fdabaff908f92bf75e24da12c5660eff3b1e63e85d385"], // RM1.5b: a printed negative half rounds away from zero (was 1522a3c6)
+  ["table:open-crossing-plans#UNMOVED[5][1]", "dc8fa7a93803ee963c5087a1c07504da6635258caf2038048019b9d047abaa1d"], // RM1.5b: a printed negative half rounds away from zero (was c968edb7)
+  ["table:open-crossing-plans#UNMOVED[6][1]", "ac787b2b56216e970c7635acf809e2ea48edc5eaaea11f777a286c5d30c663d8"], // RM1.5b: a printed negative half rounds away from zero (was ed94d0de)
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[0][1]",
-    "aaf83a11d0810b9a0bbd3d6541534beb16299b72e91a74faacbfc8f364c5e1fb",
+    "5a459091d9b8624114c34e6a609219cc8ad6f8eea03a35588ad4e411885b085b", // RM9.516: a default sill is marked `sill_default` (was aaf83a11)
   ],
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[1][1]",
@@ -517,7 +517,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[4][1]",
-    "85cfe7180801a1199ea45ec90201e3351ab322c4e806a2f27df83c3a1b75c465",
+    "e5805a121584cd6724a2f357c5a3322c2fee3c6c6cb838bfe3a794cd356930fe", // RM1.5b: a printed negative half rounds away from zero (was 85cfe718)
   ],
   [
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[5][1]",
@@ -579,7 +579,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[15][1]",
-    "5fd35cfc83882b2ffd16eefdc7bf001826f2c2059acee393c818de82d4a691f8",
+    "fe4e9bf7f409b9f59e6102d73397258c5220682df813ad745692c269324879c8", // RM9.551: lint hints name a change that was tried (was 5fd35cfc)
   ],
   [
     "table:rectilinear-rooms-plans#RECTILINEAR_PLANS[16][1]",
@@ -683,7 +683,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-word-as-names]",
-    "749ee56df070a2709a39da1b16af7f3c6ef87146cc8d0713845b5f7d422cc2c2",
+    "c582884f66f018cafd8b2d6ee47bd58662a8ea69b6e0dc7e6045b8cf109723d7", // RM1.5b: a printed negative half rounds away from zero (was 749ee56d)
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:sheet-macro]",
@@ -691,11 +691,11 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:every-table]",
-    "99c9d3fcb4967c609bc4a700a477842c6b3a38b84291080595ee92c656aeebe8", // RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
+    "826eb9e51823a72f6361abf649b5e0e4ba582a0d08fc6f63ace5e2f45f14ef88", // RM1.5b: a printed negative half rounds away from zero (was 99c9d3fc). RM9.528: what lights a room, stair arrivals and slides that fit (was 9921c9d0).
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:fractional-sites]",
-    "a1f46a10a3aaff16e53660b0bfba0adece4dee95f41f352acbffa3550b7e563b",
+    "0fc1746dde0a70298204775ab0612a858e88793d9eabe7b192d217fe5ef32320", // RM1.5b: a printed negative half rounds away from zero (was a1f46a10)
   ],
   [
     "table:sheet-text-plans#SHEET_INLINE_ROWS[inline:curve-call-outs]",
@@ -755,19 +755,19 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:site-street-optional-plans#SITE_STREET_INLINE_ROWS[inline:site-every-field-storeys]",
-    "20a89a29a0c0bace50c4a7c6f514bd52a99025c6f8a37732739e209b8e28753c",
+    "02fb42580a3499e5c26752155e81bfb663ce2cadcee401b1c9c3a0e0dd9fff3f", // RM9.516: a default sill is marked `sill_default` (was 20a89a29)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-words-as-names]",
-    "3889d76243ae28cf4ea607223fd95c55c48b3b613acd99a350bbf0e9df0a6c8c",
+    "bf86abda2519a03a52593de4e505b0e41b449a96d66639420bd0075666ed820e", // RM1.5b: a printed negative half rounds away from zero (was 3889d762)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:section-words-as-names]",
-    "9b0749f390b51da402d6342ffe09837d8f6907f1f1c03f749722c27f80792daf",
+    "fbe876c4acc31619031cc3a92e1c215d52a07aef9b89d77c0a348682a76817e9", // RM1.5b: a printed negative half rounds away from zero (was 9b0749f3)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-macro-after-height]",
-    "3cb2d742e71081ee7731c535683e5e934cb30c857e6ab59dacbefa4d47930930",
+    "616424875e1d2648814fe1239fb884611ed0b24ef7f243e36fd0f063297f6fd8", // RM1.5b: a printed negative half rounds away from zero (was 3cb2d742)
   ],
   [
     "table:slab-clear-plans#SLAB_CLEAR_INLINE_ROWS[inline:slab-clear-storeys-without]",
@@ -799,7 +799,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-rectangles]",
-    "f1ea90d651b4321f56f50cbd87af23e49cbeb9ae4646cc3cd8119acc590c5292",
+    "4bcedc16f0e0e26405b03b5b7b2ab27c7aaa16d98e39675250fe081bd1340409", // RM1.5a: the on-void hint quotes the gap from its room (was f1ea90d6)
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-placed]",
@@ -815,7 +815,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-words-as-names]",
-    "48878edb55ef0097f47c6f234f7a569cd5fbb6cdf9e82edafc4d47bf23a7c017",
+    "b189147259943d83fa34402f3cea1187c6b9d06ac7dc5d311d78565e64c003a4", // RM1.5b: a printed negative half rounds away from zero (was 48878edb)
   ],
   [
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-refusals]",
@@ -827,15 +827,15 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[0][1]",
-    "46c756a39ddb1f529b1eef638c9a23fa028ad219f950d8079b5793ab6cb61a68",
+    "5e70fe39e6f6bfadd98baeeb0174be65957618ad9ff7452dee55a273f4e39fca", // RM9.516: a default sill is marked `sill_default` (was 46c756a3)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[1][1]",
-    "8447853a06fd5c53c00e84db65382a9ddfb198802358f1fe599110d45ccf628b",
+    "05373d683345e5dc0b40ad2afaf19c4be131f65de6f85a315389a332b7285e42", // RM1.5b: a printed negative half rounds away from zero (was 8447853a)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[2][1]",
-    "d27f327f9170b7db6c111f21a1637562e2113a5040f5d1c1fd320a5b31f4c494",
+    "5925f798c6b5cca4a7b1e83b64cb24ad6e810dc132092cc6a16e2e0ec368c3dc", // RM9.516: a default sill is marked `sill_default` (was d27f327f)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[3][1]",
@@ -843,7 +843,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[4][1]",
-    "ce08de4af5b262d6ed695189f43a771eac3089ecabc6d152d8a03930514fd64d",
+    "19be71b6986c26a793ae53b2d297e0530eb0b51021b94959ba822a2e08694236", // RM1.5b: a printed negative half rounds away from zero (was ce08de4a)
   ],
   [
     "table:wall-between-around-plans#WALL_BETWEEN_AROUND_PLANS[5][1]",
@@ -855,7 +855,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[5][1]",
-    "74854dc09c79815ad8c59b918100a6ac7d4729203015ada46cc5617a2c61e74e",
+    "da6c3145943064039eba93b0c6a74e2612f7ce28b016eef26229098545e50685", // RM1.5b: a printed negative half rounds away from zero (was 74854dc0)
   ],
   [
     "table:walls-from-rooms-plans#WALLS_FROM_ROOMS_PLANS[6][1]",
@@ -891,7 +891,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-every-path]",
-    "cd0df5da73cd596e81da03ad67dd3ad7fb86cf5018b866798712efffcb27cabe",
+    "20dbf8eb3192ccf784e55f5c925d54590016fd22ffc54ab7aaa7d62f49098697", // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was cd0df5da)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-placed-and-curved]",
@@ -899,7 +899,7 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-every-older-kind]",
-    "ad29ef7a8bde7cc432fbe24e3176d64c4ec82438fd5de0ca0c5f66aae1a1a5a9",
+    "362a4ed6f2401752ff182965c7148dd217dd5e6077d760dc44bc7c487359747b", // RM1.5b: a printed negative half rounds away from zero (was ad29ef7a)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-sliding-mirrored]",
@@ -907,11 +907,11 @@ const BASELINE: [string, string][] = [
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:balcony-windows]",
-    "6a398546422ddb9c25ba828b10997983e385aee63177495e05c8302d18c8ad8a",
+    "99e4f6929bfee10da73bbe122f19a14e9f1eec72bd5b36502f60859bce444276", // RM9.516: a default sill is marked `sill_default` (was 6a398546)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:door-narrow-and-double]",
-    "0114fea344a22041eea532e96ea8fdeca2fb55e4397c4b7c9c037584d33bf2ab",
+    "f80c0df7b466b1b77453314477f5117987de2129f2c098361fce5c75856c68a0", // RM1.5b: a printed negative half rounds away from zero (was 0114fea3)
   ],
   [
     "table:window-kinds-plans#WINDOW_INLINE_ROWS[inline:window-refusals]",

@@ -28,12 +28,12 @@
  * fraction-of-the-footprint rule survives that, an absolute millimetre does not.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { compile } from "../src/index.js";
-import { resolve } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { pathExtentPoints } from "./helpers/glyph-extent.js";
 import { weightWidth } from "../src/scene.js";

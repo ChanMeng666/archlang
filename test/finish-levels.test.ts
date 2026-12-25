@@ -1,11 +1,11 @@
 /** finish on `level` blocks — the issue's plans; finish on `level` blocks — the floor a piece stands on; finish on `level` blocks — the same id on several levels;… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import type { LevelNode } from "../src/ast.js";
 import { codesOf, STRICTER_PROFILES } from "../src/finish.js";
 import {

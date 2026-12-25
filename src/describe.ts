@@ -65,9 +65,6 @@ import { openShells } from "./analyze/open-shell.js";
 import { WALL_STATUSES, type WallStatus } from "./grammar/tokens.js";
 import type { Diagnostic } from "./diagnostics.js";
 import {
-  resolvePlan,
-  rectOf,
-  pointInRoomBox,
   roomBox,
   accessGraphOf,
   buildDoorAccessGraph,
@@ -76,6 +73,9 @@ import {
   type AnalyzeOptions,
   type RoomBox,
 } from "./analyze.js";
+import { rectOf } from "./analyze/size-rect.js";
+import { resolvePlanWith } from "./resolve-plan.js";
+import { roomHoldingMost } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
 import { outerFaceBounds, segmentsOfWall, type WallSegment } from "./geometry.js";
 import { computeCirculation, walkedFromShafts } from "./analyze/circulation.js";
@@ -93,9 +93,11 @@ import { stepsHeight } from "./steps-height.js";
 import { deriveSite, planCenterOfRooms, type SiteFacts, type SiteLotFacts } from "./site.js";
 import { isBlockStair, type RVertical, type VerticalKind, verticalsOf } from "./vertical.js";
 import { type ArrivingRun, roomOfVertical } from "./vertical-links.js";
+import type { SiteKeepReader } from "./keep.js";
 import { keepSummary } from "./keep-summary.js";
-import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
-import { embedmentOf, groundAbove } from "./terrain.js";
+import { drawnView } from "./ir.js";
+import { ceilingOf, datumElevationOf, groundOf, keepResultsOf, stepsGroundOf } from "./ir/side-table-reads.js";
+import { embedmentOf, groundAbove } from "./terrain-above.js";
 import { northQuarterTurns } from "./algebra/d4.js";
 import { openRunsRead } from "./analyze/demolished-runs.js";
 import type {
@@ -126,8 +128,10 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { roomSummaries } from "./describe/rooms.js";
 import { doorSummaries, openingSummaries, windowSummaries } from "./describe/openings.js";
 import { copyFurnitureRows, furnitureSummaries } from "./describe/furniture.js";
-import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop, storeyAllowance } from "./lint/plan-steps.js";
-import { r2, r3 } from "./describe/shared.js";
+import { MAX_LINT_PLAN_STEPS, type PlanSteps, type StepStop } from "./lint/plan-steps.js";
+import { storeyAllowance } from "./lint/storey-allowance.js";
+import { r2 } from "./describe/shared.js";
+import { r3 } from "./describe/shared-rows.js";
 import { barriersOf } from "./wall-band.js";
 import { blockStairFacts, buildVerticalReport, shaftArrivalSeeds } from "./describe/verticals.js";
 import { siteBlock } from "./site-block.js";
@@ -334,7 +338,7 @@ export interface OptInTarget {
   top: ReturnType<typeof summarize>;
   perLevel: LevelSummary[] | undefined;
   ir: ResolvedPlan;
-  levels: ReturnType<typeof resolvePlan>["levels"];
+  levels: ReturnType<typeof resolvePlanWith>["levels"];
   keeps: ReturnType<typeof keepResultsOf>;
   /** The storey of {@link OptInRun.onlyLevel} in `levels`, `-1` when none is, absent when every storey is read. */
   onlyIndex: number | undefined;
@@ -734,24 +738,19 @@ function summarizeStorey(
   // poly-aware `pointInRoomBox`, never the bounding box. The box is the wrong datum for a
   // concave room (its notch is inside the box and outside the floor).
   // A `polygon` void belongs to the room that holds most of it: each grid cell of its ring
-  // votes its area for the room whose floor holds the cell's centre, and the largest total wins
-  // (the first room written on a tie). The cells are a set the frame carries onto itself, so the
-  // answer is the same however the void is placed, which a single probe point chosen in page
-  // order (`polygonLabelPoint`'s scan, or "the largest piece") is not.
-  const ownerOfRing = (v: RVoid): RRoom | undefined => {
-    const votes = new Map<string, number>();
-    for (const p of voidPieces(v)) {
-      const c = { x: p.at.x + p.size.w / 2, y: p.at.y + p.size.h / 2 };
-      const r = roomEls.find((room) => pointInRoomBox(c, roomRects.get(room.id)!));
-      if (r) votes.set(r.id, (votes.get(r.id) ?? 0) + p.size.w * p.size.h);
-    }
-    let best: RRoom | undefined;
-    for (const r of roomEls) if ((votes.get(r.id) ?? 0) > (best ? votes.get(best.id)! : 0)) best = r;
-    return best;
-  };
+  // votes its area for the room whose floor holds the cell's centre, and the largest total wins.
+  // The cells are a set the frame carries onto itself, so the answer is the same however the void
+  // is placed, which a single probe point chosen in page order (`polygonLabelPoint`'s scan, or
+  // "the largest piece") is not. Nothing in the count reads an order (`roomHoldingMost`, CRF2).
+  const ownerOfRing = (v: RVoid): RRoom | undefined =>
+    roomHoldingMost(
+      voidPieces(v).map((p) => ({ x: p.at.x, y: p.at.y, w: p.size.w, h: p.size.h })),
+      roomEls,
+      (r) => roomRects.get(r.id),
+    );
   const voids: VoidSummary[] = voidEls.map((v) => {
-    const centre = { x: v.at.x + v.size.w / 2, y: v.at.y + v.size.h / 2 };
-    const owner = v.parts ? ownerOfRing(v) : roomEls.find((r) => pointInRoomBox(centre, roomRects.get(r.id)!));
+    // A rectangle is its own one piece, so its centre casts the one vote.
+    const owner = ownerOfRing(v);
     return {
       id: v.id,
       at: { ...v.at },
@@ -1122,16 +1121,25 @@ function summarizeStorey(
  * @internal The body of `describe()` (`src/describe-full.ts`) and of
  * {@link describeWithoutClearHeights}: they differ only in the opt-in facts handed in.
  */
-export function describeSource(source: string, opts: DescribeOptions, optInFacts?: OptInFacts): SceneSummary {
+export function describeSource(
+  source: string,
+  opts: DescribeOptions,
+  optInFacts?: OptInFacts,
+  site?: SiteKeepReader,
+): SceneSummary {
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
-  const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
+  const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
 }
 
 /**
+ * `site`, when given, measures the plan's site keeps (`siteKeepReader`, `src/keep-site.ts`): the
+ * playground hands it in once it has loaded it, and without it a site keep's row is
+ * `holds: false`, `unknown: ["not-loaded"]`.
+ *
  * `describe()` without the readers of the {@link HANDED_IN_FACTS} and of the net floor rings: every other option, and every summary that asks for none of them, is `describe()`'s. The playground's `describe` chunk serves it as its
  * `describe` (`src/describe-path.ts`), so that chunk does not carry the readers. Not part of the
  * package surface. The option type refuses them; asked for one anyway, it throws a
@@ -1143,20 +1151,21 @@ export function describeSource(source: string, opts: DescribeOptions, optInFacts
 export function describeWithoutClearHeights(
   source: string,
   opts: DescribeWithoutClearHeightsOptions = {},
+  site?: SiteKeepReader,
 ): SceneSummary {
   const asked: readonly DescribeFact[] = opts.facts ?? [];
   const missing = HANDED_IN_FACTS.find((f) => asked.includes(f));
   if (missing) throw new RangeError(`describe: this build has no reader of the "${missing}" fact`);
   if (opts.netFloorRings) throw new RangeError("describe: this build has no reader of netFloorRings");
-  return describeSource(source, opts);
+  return describeSource(source, opts, undefined, site);
 }
 
 /** @internal Takeoff reads the same summary, choosing its wall grouping on the same resolve. The
  * {@link HANDED_IN_FACTS} are read only with `optInFacts`; takeoff hands in its own `quantities` reader. */
 export function summarizeResolved(
-  ir: ReturnType<typeof resolvePlan>["ir"],
+  ir: ReturnType<typeof resolvePlanWith>["ir"],
   diagnostics: Diagnostic[],
-  levels: ReturnType<typeof resolvePlan>["levels"],
+  levels: ReturnType<typeof resolvePlanWith>["levels"],
   opts: DescribeOptions,
   plan?: PlanNode,
   optInFacts?: OptInFacts,

@@ -27,7 +27,8 @@
  */
 
 import type { PlanNode, Statement } from "./ast.js";
-import { classifyLabelUses, matchesLivingDining } from "./vocabulary.js";
+import { classifyLabelUses } from "./vocabulary.js";
+import { matchesLivingDining } from "./analyze/room-uses.js";
 import { namesOpenAir } from "./vocabulary-match.js";
 import { nonResidentialWord } from "./vocabulary-words.js";
 import type { Diagnostic, FixEdit, Span } from "./diagnostics.js";
@@ -37,8 +38,8 @@ import { parse } from "./parser.js";
 import { lex } from "./lexer.js";
 import { isLexWord } from "./lex-word.js";
 import { eachExpr, eachStatement, statementBodies } from "./cursor-walk.js";
-import { resolveParsed } from "./analyze.js";
-import { resolveAllUnmemoised } from "./ir.js";
+import { resolveParsed } from "./resolve-plan.js";
+import { resolveAllUnmemoised } from "./resolve-full.js";
 import { NULL_WORLD } from "./world.js";
 import { collectIdScopes, idSpanOf, type IdScope } from "./id-spans.js";
 

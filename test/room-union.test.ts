@@ -1,7 +1,7 @@
 /** RM9.67 stage A: a total measures covered floor once on its own basis. */
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it } from "vitest";
 import { compile, describe, planToJson, roomSchedule } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { withStepMeter } from "../src/expr.js";
 import type { RRoom } from "../src/ir/types.js";
 

@@ -14,11 +14,11 @@
  *    `describe().sheet`, the title block and the diagnostics can never disagree.
  */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { compile, describe as describePlan, finish, toScene } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { format } from "../src/format.js";
 import { toPdf } from "../src/export/pdf.js";
 import { KEYWORDS } from "../src/grammar/tokens.js";

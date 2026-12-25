@@ -3,8 +3,37 @@
  * Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this.
  */
 
+import type { KeepGrade } from "./ast.js";
 import type { Span } from "./diagnostics.js";
-import { type KeepResult, type KeepValidateRow, mmNumber } from "./keep.js";
+import type { KeepAt, KeepResult, KeepSummary } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
+import { siteRowOf } from "./keep-rows.js";
+
+/** One `validate --json` `keeps` row (PS4.3 design §3.3). */
+export interface KeepValidateRow
+  extends Pick<
+    KeepSummary,
+    | "unit"
+    | "unknown"
+    | "omitted"
+    | "open_walls"
+    | "courts_left_out"
+    | "unread_rings"
+    | "outside_lot"
+    | "sides"
+    | "measured"
+    | "limit"
+    | "residual"
+  > {
+  keep: string;
+  grade: KeepGrade;
+  level?: number;
+  holds: boolean;
+  residual_mm: number;
+  at?: KeepAt;
+  measured_mm?: number;
+  span?: [number, number];
+}
 
 /** A result as `validate --json` lists it. */
 export function keepValidateRow(r: KeepResult): KeepValidateRow {
@@ -14,9 +43,10 @@ export function keepValidateRow(r: KeepResult): KeepValidateRow {
     grade: r.grade,
     ...(r.level !== undefined ? { level: r.level } : {}),
     holds: r.holds,
-    residual_mm: mmNumber(r.h),
+    residual_mm: r.ratio ? 0 : mmNumber(r.h),
     ...(r.at ? { at: r.at } : {}),
     ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
+    ...siteRowOf(r),
     ...(span ? { span: [span.start, span.end] as [number, number] } : {}),
   };
 }

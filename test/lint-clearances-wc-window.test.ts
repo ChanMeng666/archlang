@@ -7,8 +7,8 @@
  * `test/defect-corpus/clearances/`.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { lint, lintWithCoverage } from "../src/index.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";

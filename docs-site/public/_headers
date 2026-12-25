@@ -85,6 +85,10 @@
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex
 
+/recognition-to-plan-json.md
+  Content-Type: text/markdown; charset=utf-8
+  X-Robots-Tag: noindex
+
 /edit-one-room.md
   Content-Type: text/markdown; charset=utf-8
   X-Robots-Tag: noindex

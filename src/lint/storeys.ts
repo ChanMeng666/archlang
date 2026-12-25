@@ -12,13 +12,13 @@ import { roofLitRooms } from "../analyze/daylight.js";
 import { dwellingReading } from "../analyze/dwelling.js";
 import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import { standingRoof } from "../elements/standing-roof.js";
-import type { RDoor, ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
-import { datumElevationOf } from "../ir/side-tables.js";
+import type { ResolvedLevel, ResolvedPlan, RRoom } from "../ir.js";
+import { datumElevationOf } from "../ir/side-table-reads.js";
 import { storeyOverBasement } from "../terrain.js";
 import { verticalsOf } from "../vertical.js";
 import { arrivalRuns, roomsArrivedIn, verticalConnections, verticalReach } from "../vertical-links.js";
 import { levelsEnteredFromBelow } from "../vertical-reach.js";
-import { type BuildingContext, doorStatement, NO_BUILDING, type RoofReader } from "./context.js";
+import { type BuildingContext, NO_BUILDING, type RoofReader } from "./context.js";
 import { MAX_LINT_PLAN_STEPS, type PlanSteps } from "./plan-steps.js";
 import { shaftNeighbours } from "./shaft-neighbours.js";
 import { MAX_ATTRIBUTION_MEASURES } from "./work.js";
@@ -67,8 +67,6 @@ export function lintStoreys(
   if (levels.length > 0) {
     const byLevel = buildingContexts(levels, tolMm, roofs);
     if (nonResidential) for (const b of byLevel.values()) b.dwelling = "non-residential";
-    const shared = sharedDoorStatements(storeyIrs);
-    if (shared.size > 0) for (const b of byLevel.values()) b.sharedDoors = shared;
     if (plan)
       for (const [level, b] of byLevel) {
         b.statements = plan.body.flatMap((s) => (s.kind !== "level" ? [s] : s.level === level ? s.body : []));
@@ -93,21 +91,6 @@ export function lintStoreys(
   ];
 }
 
-/** {@link BuildingContext.sharedDoors}: one pass over the elements. */
-function sharedDoorStatements(storeys: readonly ResolvedPlan[]): Set<string> {
-  const firstOn = new Map<string, number>();
-  const shared = new Set<string>();
-  storeys.forEach(({ elements }, i) => {
-    for (const e of elements) {
-      const key = e.kind === "door" ? doorStatement(e as RDoor) : undefined;
-      if (key === undefined) continue;
-      if (!firstOn.has(key)) firstOn.set(key, i);
-      else if (firstOn.get(key) !== i) shared.add(key);
-    }
-  });
-  return shared;
-}
-
 /**
  * Per-storey {@link BuildingContext} for a multi-storey plan: which vertical runs are
  * real shafts (their id appears on another storey too) and, for a storey with no exterior
@@ -120,6 +103,7 @@ export function buildingContexts(
   roofs?: RoofReader,
 ): Map<number, BuildingContext> {
   const inputs = levels.map((l) => ({ level: l.level, ir: l.ir }));
+  const irOf = new Map(levels.map((l) => [l.level, l.ir] as const));
   const connections = verticalConnections(inputs);
   const peerIds = new Set(connections.map((c) => c.id));
   // Which storeys have a way in from the ground, and which doors over a lower storey's footprint
@@ -133,8 +117,8 @@ export function buildingContexts(
   const runs = arrivalRuns(inputs, grounded, roomReach);
   const arrivedIn = roomsArrivedIn(connections, reach.arrivalRooms, runs);
   const fromBelow = levelsEnteredFromBelow(inputs, connections, (n) => {
-    const l = levels.find((x) => x.level === n);
-    return l ? storeyHasEntranceCandidate(l.ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
+    const ir = irOf.get(n);
+    return ir ? storeyHasEntranceCandidate(ir, tolMm ?? DEFAULT_TOL, ground.notWayIn(n)) : false;
   });
   // Each run's neighbouring stops (PS2.11e, PS2.15).
   const neighbours = shaftNeighbours(inputs);
@@ -160,6 +144,10 @@ export function buildingContexts(
     levels[0] && datumElevationOf(levels[0].ir) === undefined
       ? storeyOverBasement(levels.map((l) => l.level))
       : undefined;
+  const storeyAt = (level: number) => {
+    const [ir, building] = [irOf.get(level), out.get(level)];
+    return ir && building && { ir, building };
+  };
   levels.forEach((l, i) => {
     out.set(l.level, {
       multiStorey: true,
@@ -188,6 +176,7 @@ export function buildingContexts(
           }
         : {}),
       shaftNeighbours: neighbours[i]!,
+      storeyAt,
       reachableLevels: reach.reachable,
       landedShafts: reach.landed?.get(l.level) ?? new Set<string>(),
       connections,

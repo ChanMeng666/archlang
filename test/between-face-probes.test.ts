@@ -1,7 +1,8 @@
 /** between is read off the host wall's faces. */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { connectorConnection, DEFAULT_TOL, pointInRoomBox, resolvePlan, roomBox } from "../src/analyze.js";
+import { connectorConnection, DEFAULT_TOL, pointInRoomBox, roomBox } from "../src/analyze.js";
 import { pointInRect } from "../src/geometry/rect.js";
 import { describe as describePlan, lint } from "../src/index.js";
 import type { RDoor, RRoom } from "../src/ir.js";

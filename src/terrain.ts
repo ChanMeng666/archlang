@@ -689,17 +689,6 @@ function faceLine(a: Point, b: Point, arc: Arc | undefined, mid: Point, probe: P
   };
 }
 
-/** `max(0, ground_max − elevation)`, from the exact maximum and the elevation's exact binary value,
- *  rounded once (half to even, to 0.001 mm). */
-export const embedmentOf = (max: Ratio, elevation: number): number => Math.max(0, groundAbove(max, elevation));
-
-/** `ground − level`, signed, exact and rounded once as {@link embedmentOf}. */
-export function groundAbove(ground: Ratio, level: number): number {
-  const e = dyadic(level);
-  const scale = 1n << BigInt(e.k);
-  return round3({ n: ground.n * scale - e.m * ground.d, d: ground.d * scale });
-}
-
 type Edge = readonly [TerrainPoint, TerrainPoint];
 
 /** The faces, their boxes, a scratch list of the faces a query found, and the outline on demand. */
@@ -803,7 +792,7 @@ function fractionBits(v: number): number {
 
 /** A double as `m / 2^k`, exactly (every finite double is one): `|m| < 2⁵³`, so scaling by powers
  *  of two is exact, in two factors where `2^k` alone would overflow. */
-function dyadic(v: number): { m: bigint; k: number } {
+export function dyadic(v: number): { m: bigint; k: number } {
   const k = fractionBits(v);
   const first = Math.min(k, 1000);
   return { m: BigInt(v * 2 ** first * 2 ** (k - first)), k };
@@ -1010,7 +999,7 @@ function arcOnTerrain(mesh: Mesh, arc: Arc): boolean {
 }
 
 /** `n / d` to the nearest 0.001, ties to even, in BigInt, then the double nearest that. */
-function round3(r: Ratio): number {
+export function round3(r: Ratio): number {
   const num = r.n * 1000n;
   let q = num / r.d;
   let rem = num % r.d;

@@ -396,16 +396,21 @@ describe("a statement that draws a door on two storeys", () => {
     furniture box at (3370,780) size 40x40
   }
 }`;
-  it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: no change is named, and no fix", (draw) => {
-    for (const plan of [src(draw), swap(src(draw), "hinge left", "hinge right")]) {
+  it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: names only a change clean on both", (draw) => {
+    for (const [from, to] of [
+      ["left", "right"],
+      ["right", "left"],
+    ] as const) {
+      const plan = swap(src(draw), "hinge left", `hinge ${from}`);
       const found = lint(plan).filter((d) => d.code === SWING);
       expect(found).toHaveLength(1);
       expect(found[0]!.fixes).toBeUndefined();
       const said = found[0]!.hints!.join("\n");
-      expect(said).toContain(
-        "No other `hinge`, `swing` or kind of door was checked for the door: its statement also draws a door on another storey.",
-      );
-      expect(said).not.toMatch(/this clears it|other jamb|other side of the wall|sweeps nothing|Narrow the door to/);
+      // The other jamb is clear here and meets the box on the other storey.
+      expect(said).not.toMatch(/this clears it|other jamb/);
+      expect(lint(swap(plan, `hinge ${from}`, `hinge ${to}`)).filter((d) => d.code === SWING)).toHaveLength(1);
+      expect(said).toContain("Open it to the other side of the wall — `swing out`.");
+      expect(lint(swap(plan, "swing in", "swing out")).filter((d) => d.code === SWING)).toEqual([]);
     }
   });
 
@@ -417,8 +422,7 @@ describe("a statement that draws a door on two storeys", () => {
       const found = lint(both).filter((d) => d.code === SWING);
       expect(found).toHaveLength(2);
       for (const d of found) {
-        expect(d.hints![0]).toContain("`hinge right` (this clears it on every storey the statement is drawn on)");
-        expect(d.hints!.join("\n")).not.toContain("on another storey");
+        expect(d.hints![0]).toContain("`hinge right` (this clears it).");
       }
       const edits = found.flatMap((d) => d.fixes ?? []).flatMap((f) => f.edits);
       expect(edits).toHaveLength(1);
@@ -426,7 +430,7 @@ describe("a statement that draws a door on two storeys", () => {
       expect(lint(both.slice(0, start) + edits[0]!.newText + both.slice(end)).filter((d) => d.code === SWING)).toEqual(
         [],
       );
-      // One storey's flipped leaf meets a post there: the change is named on neither.
+      // On level 2 the flipped leaf meets a post too: the flip is named on neither storey, and is no fix.
       const second = "at (2590,780) size 40x40\n  }\n}";
       expect(both).toContain(second);
       const oneBad = both.replace(
@@ -437,34 +441,97 @@ describe("a statement that draws a door on two storeys", () => {
       expect(kept).toHaveLength(2);
       for (const d of kept) {
         expect(d.fixes).toBeUndefined();
-        expect(d.hints!.join("\n")).toContain("on another storey");
+        expect(d.hints).toContain("Open it to the other side of the wall — `swing out`.");
         expect(d.hints!.join("\n")).not.toContain("other jamb");
+      }
+      expect(lint(swap(oneBad, "swing in", "swing out")).filter((d) => d.code === SWING)).toEqual([]);
+    },
+  );
+
+  it.each(["flat()", "place flat() as NAME at (0,0)"])(
+    "%s: the flip is a fix where one storey alone is blocked, and nothing says it is not",
+    (draw) => {
+      // Level 2 stands empty, so only level 1 raises the finding; the flip was tried on both.
+      const one = src(draw).replace("\n    furniture box at (3370,780) size 40x40", "");
+      // The second plan has the blocked storey above the empty one.
+      for (const plan of [one, one.replace("level 1 {", "level 3 {")]) {
+        const found = lint(plan).filter((d) => d.code === SWING);
+        expect(found).toHaveLength(1);
+        expect(found[0]!.hints![0]).toBe("Hang the leaf on the other jamb — `hinge right` (this clears it).");
+        expect(found[0]!.hints!.join("\n")).not.toMatch(/no fix is offered|cannot be right for all/);
+        expect(found[0]!.fixes).toHaveLength(1);
+        expect(lint(applyFixes(plan, found[0]!.fixes!).output).filter((d) => d.code === SWING)).toEqual([]);
       }
     },
   );
 
-  it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: W_LEAF_ACROSS_DOORWAY names none either", (draw) => {
+  it("says where a change clears one storey only, when none clears them all", () => {
+    // By the hinge on both storeys, and on level 2 on every other hanging's way too: level 1 alone can be cleared.
+    const other = "furniture box at (3370,780) size 40x40";
+    const all = ["(2590,780)", "(3370,780)", "(2590,-820)", "(3370,-820)"]
+      .map((at) => `furniture box at ${at} size 40x40`)
+      .join("\n    ");
+    const plan = src("flat()").replace(other, all);
+    const [one, two] = lint(plan).filter((d) => d.code === SWING);
+    expect(one!.hints![0]).toBe(
+      "Hang the leaf on the other jamb — `hinge right` (this clears it on this storey only).",
+    );
+    expect(one!.hints).toContain(
+      "Open it to the other side of the wall — `swing out` (this clears it on this storey only).",
+    );
+    expect(two!.hints!.join("\n")).not.toMatch(/other jamb|other side of the wall/);
+    for (const d of [one!, two!]) expect(d.fixes).toBeUndefined();
+    const after = lint(swap(plan, "hinge left", "hinge right")).filter((d) => d.code === SWING);
+    expect(after).toHaveLength(1);
+  });
+
+  it("says that no other hanging was found on any storey, where each is clean on one alone", () => {
+    const blocked = src("flat()")
+      .replace("at (2590,780) size 40x40", "at (2590,780) size 40x40\n    furniture box at (3370,-820) size 40x40")
+      .replace("at (3370,780) size 40x40", "at (3370,780) size 40x40\n    furniture box at (2590,-820) size 40x40");
+    const [d] = lint(blocked).filter((x) => x.code === SWING);
+    const said = d!.hints!.join("\n");
+    expect(said).toContain(
+      "No other `hinge` or `swing` for the door was found that clears this without a new warning on any storey its statement draws a door on.",
+    );
+    expect(d!.fixes).toBeUndefined();
+  });
+
+  it.each(["flat()", "place flat() as NAME at (0,0)"])("%s: W_LEAF_ACROSS_DOORWAY too", (draw) => {
     const body = flat(`${FRONT} hinge left swing into hall
   door id=db between hall and bed at 4650 from start width 800 hinge left swing into bed`)
       .split("\n")
       .slice(2, -1)
       .join("\n");
-    const two = `plan "T" {
+    // On level 2 a piece stands where the front door's leaf would park on its other jamb.
+    const two = (extra: string): string => `plan "T" {
   units mm
   component flat() {
 ${body}
   }
   level 1 { ${draw.replace("NAME", "a")} }
-  level 2 { ${draw.replace("NAME", "b")} }
+  level 2 { ${draw.replace("NAME", "b")}
+${extra} }
 }`;
-    const found = lint(two).filter((d) => d.code === LEAF);
+    const found = lint(two("")).filter((d) => d.code === LEAF);
     expect(found).toHaveLength(2);
-    for (const d of found) {
-      const said = d.hints!.join("\n");
-      expect(said).toMatch(
-        /No other `hinge`, `swing` or kind of door was checked for .+: its statement also draws a door on another storey\./,
-      );
-      expect(said).not.toMatch(/other jamb|other side of its wall|`pocket`|`sliding`/);
+    const [one] = lint(
+      flat(`${FRONT} hinge left swing into hall
+  door id=db between hall and bed at 4650 from start width 800 hinge left swing into bed`),
+    ).filter((d) => d.code === LEAF);
+    // The two storeys are alike, so each says what the flat by itself does.
+    expect(found[0]!.hints![0]!.replaceAll('"a.', '"')).toBe(one!.hints![0]);
+    expect(found[0]!.hints!.join("\n")).not.toContain("was checked for");
+    // Unlike: a piece by the other jamb on level 2. The flip that clears each doorway brings a warning there.
+    const unlike = two("furniture box at (4400,4700) size 40x40");
+    const both = lint(unlike).filter((d) => d.code === LEAF);
+    expect(both).toHaveLength(2);
+    expect(lint(unlike).filter((d) => d.code === SWING)).toEqual([]);
+    const flipped = swap(unlike, "width 900 hinge left", "width 900 hinge right");
+    expect(lint(flipped).filter((d) => d.code === SWING)).toHaveLength(1);
+    for (const d of both) {
+      expect(d.hints!.join("\n")).not.toContain("on its other jamb");
+      expect(d.hints![0]).toMatch(/^Open .* to the other side of its wall \(flip its `swing`\)\.$/);
     }
   });
 

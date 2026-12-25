@@ -11,12 +11,14 @@
  * stands, and those two changes alone moved the pins in `test/arc-openings.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint, renderAscii, toDxf as writeDxf } from "../src/index.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -93,7 +95,7 @@ const BEFORE = {
   // RM9.299: fridge redrawn (was 90e952c9)
   bayDxf: "7ddf9fd0cce8674230a17b67333374e28fee6c840e5260156edc4de3646e1e9c", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 4038ac3c)
   arc: [
-    "416e2ecf921e1416b024260882b9160fffa2bc0a058e563de65d153b0db3f2b9",
+    "e0c7cbb66bd610e94514fe26f066a27b0d3a18382db8c98c6980b86ab68fd36a", // RM1.5b: a printed negative half rounds away from zero (was 416e2ecf)
     // RM8.8d: three openings off their slanted walls' lines now cut them right through (was 464d18af; with the cut back at the opening's own point it returns).
     "01bbd7d292bc395597a3a7ccf75317911a6c68395a9f0006650d5f4d554dcdcd", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was b80888ef)
     "d28a2228527b3de71a4e444f6ed1284a8ad7b7f1520caa86aca550f3056764a4",
@@ -135,7 +137,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
       "6159e0dec8332638f30f7e95bede908f19ae5c03601c1cdc9338d65c94123047", // RM9.520: the opening on the bay moves 22 mm onto its arc (was 9e3a9e84)
     ]);
     expect(STRAIGHT_ROWS.map(({ src }) => arcOpeningsLawDigest(arcApi(toDxf), src))).toEqual([
-      "2738c0e8609ef05f3645aa5bbd1cda892b34a683ec9e47a1d1787e088ff15373",
+      "5e3b2be14636dbf6a131905b15f9f6997ce49e8ac622f8f422ac2f055c5f8f4d", // RM1.5b: a printed negative half rounds away from zero (was 2738c0e8)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was a20604d7; with the cut back at the opening's own point it returns).
       "f5dfc27e36e7d509a0303f37a6e25d3419a8d5bf65671135443f7154e3699f58", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 6beaef2f)
       "6d7adf504129f0475cb76f75159e5ca3f295694614024e1eb4c80ac49031819e",
@@ -160,7 +162,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
     expect(sha256(original(bay))).toBe("3f88149a8f7740cf839bc0e9b26ec943bb77a7522ccefb016cc32cddefcd1e80"); // RM9.520: the opening on the bay moves 22 mm onto its arc (was 1a6936e0)
     const api = arcApi(original);
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "ac4dfc7e6ec86f8519b9e28fa04190e950efcf49ab3e89dfa0ead0499030175c",
+      "2e4e9afa4d41286fb7943ad4ba88bcee3a24ee4cbd94b138e0ad7926c557cb56", // RM1.5b: a printed negative half rounds away from zero (was ac4dfc7e)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was d820448b; with the cut back at the opening's own point it returns).
       "f699b5a8ae4b88b01f99915ad78c3ac786e6de2ef1e1b2d3a1d70a834fc65cd9", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was fd4e7282)
       "68f5872f58fd73ffc305dcdde5c80dd92ee5ef00b0c9c761c584260c0ad7a41b",
@@ -189,7 +191,7 @@ describe("RM9.45: one DXF area-basis note per stamped sheet", () => {
   it("stripping it recovers every pre-RM9.45 arc-openings law digest", () => {
     const api = arcApi((scene) => withoutAreaBasis(toDxf(scene), OLD_NOTE));
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "7eea3c863ea8fed3928fd443f3116d3e8ad97627f83c79e0e3704041eed90bb4",
+      "033d7a94f62eed67f419dc71e0930a61152726e1215193e6c5275f20c3b8b979", // RM1.5b: a printed negative half rounds away from zero (was 7eea3c86)
       // RM8.8d: three openings off their slanted walls' lines now cut them right through (was dd3c62b2; with the cut back at the opening's own point it returns).
       "6d458ef44e535c454f54f55971ebbe44ad0c3847378e0bb27c802975b65855b8", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was 4f7e2689)
       "d5065369fbd25a54806aec9be6a370d8a37649fbc9bf70ab8938521383e1edbc",
@@ -229,7 +231,7 @@ describe("RM4.3f: the moved DXF pins moved by the reserved blocks' layer alone",
       },
     };
     expect(STRAIGHT_ROWS.map((row) => arcOpeningsLawDigest(api, row.src))).toEqual([
-      "fe66f4b2c3991f2704c1959d1bad291d2d5e08237f044d7cb6227464c5a036c4",
+      "5e5eb2c4aa0d18d3cceea372ffad1780cbb159a6b1ed5d71e4f9eb59519a4363", // RM1.5b: a printed negative half rounds away from zero (was fe66f4b2)
       "3bc16922cfce095b6490fbabbb3921a5c9cbfad51c38b2c0fb1fa900d22d5aa4", // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175)
       "f99c1f2827606d4788dca2c3bda5f721a5e7e483a98537b0251979fb16e315ab",
       "422cb988bd37f0a690d8dd232465611f1235c868acda18bf5689b04219fb414c",

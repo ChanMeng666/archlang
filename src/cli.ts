@@ -20,6 +20,7 @@
  *   fmt       canonical formatting
  *   finish    add the sheet statements a plan lacks
  *   reroll    offer a proven-equivalent `for` loop for a repeated statement run
+ *   transform scale a whole plan by one factor; written only if the compiled result is the plan times it
  *   impact    change one number: what moved and why, what held, what broke
  *   takeoff   geometric quantities, CSV or Markdown
  *   spec      print the one-prompt language spec (spec.llm.md)

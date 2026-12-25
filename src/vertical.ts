@@ -15,7 +15,7 @@
  *     some ({@link liftSidesAmong}). The arrow and the tail are a **fixed drafting convention, not a derivation from
  *     the surrounding doors**: it is the same answer in the renderer and in the analysis
  *     layer, on every storey, whatever else the plan contains. See
- *     {@link entryEdges} for the v1 limitation and how to work around it.
+ *     `entryEdges` (`./vertical-entry.ts`) for the v1 limitation and how to work around it.
  *  2. **What does the footprint do to circulation?** It obstructs like a piece of
  *     furniture — you cannot walk over a lift shaft — EXCEPT that the body-radius halo
  *     is suppressed outside its entry edge(s), so the landing you approach the flight
@@ -214,18 +214,6 @@ export function tailEdge(v: RVertical): RectEdge {
   const foot = footEdge(v.size);
   if (v.kind === "elevator") return "bottom";
   return v.dir === "down" ? oppositeSide(foot) : foot;
-}
-
-/**
- * The footprint edge(s) a run is entered across — the arrow's tail for a stair, BOTH
- * narrow ends for an escalator (you step on at one end and off at the other), the south
- * edge for a lift car (its conventional side: {@link liftSidesAmong} reads the one with floor in front). These are the sides on which the nav grid's body-radius halo is
- * suppressed, so the landing you cross to reach the run stays walkable.
- */
-export function entryEdges(v: RVertical): RectEdge[] {
-  const tail = tailEdge(v);
-  if (v.kind === "escalator") return [tail, oppositeSide(tail)];
-  return [tail];
 }
 
 /**

@@ -20,6 +20,7 @@
  *    forced on the same geometry by a far-away decoy wall of another material.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -51,7 +52,6 @@ import {
 } from "../src/geometry/joinery.js";
 import { circleCircle, lineCircleParams, meetLines, parallel, sub2 } from "../src/geometry/intersect.js";
 import { hatchKey, hatchOf } from "../src/hatches.js";
-import { resolveAll } from "../src/ir.js";
 import type { RWall } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { makeVirtualWorld } from "../src/index.js";

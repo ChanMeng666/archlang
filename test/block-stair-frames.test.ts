@@ -12,7 +12,8 @@
 import { describe, expect, it } from "vitest";
 import { describe as describePlan, lint } from "../src/index.js";
 import type { RStair } from "../src/ir.js";
-import { entryEdges, flightsOf, piecesOf, travelVector, verticalsOf } from "../src/vertical.js";
+import { flightsOf, piecesOf, travelVector, verticalsOf } from "../src/vertical.js";
+import { entryEdges } from "../src/vertical-entry.js";
 import {
   canonPrim,
   D4_ELEMENTS,

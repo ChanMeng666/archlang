@@ -3,7 +3,7 @@
  * fabric it compares. No `describe()` reports either, so neither stands on the playground's describe path
  * (`test/compile-path-off.test.ts`). Pure; charges nothing of its own.
  */
-import { resolvePlan } from "../analyze.js";
+import { resolvePlan } from "../resolve-full.js";
 import type { RRoom } from "../ir.js";
 import type { SceneSummary } from "./types.js";
 import { type DiffFabric, diffFabricOf } from "./fabric.js";

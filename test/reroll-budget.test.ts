@@ -21,7 +21,7 @@ const PINNED: [string, string][] = [
   ["examples/aquarium.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
   ["examples/attached.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
   ["examples/bungalow.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
-  ["examples/classroom-block.arch", "b0202cfdd216d338f70a2c5eaff31376851f8765e0347731abaf2c0ca5ce1186"],
+  ["examples/classroom-block.arch", "f8e7c091922f19e4416d99036d0ab12c087dbc067e0f76ca812e335a46da0ffb"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was b0202cfd)
   ["examples/clinic.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
   ["examples/corner-cafe.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
   ["examples/courtyard-family.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],

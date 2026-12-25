@@ -21,6 +21,7 @@
  * Each block counts the groups that reached what it is about, so a green run is not a vacuous one.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,7 +50,6 @@ import { distPointToSegment } from "../src/geometry.js";
 import { hatchKey, hatchOf } from "../src/hatches.js";
 import { makeVirtualWorld } from "../src/index.js";
 import type { RWall } from "../src/ir.js";
-import { resolveAll } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { MITER_LIMIT } from "../src/scene.js";
 import { type WallSpec, angledWalls, rectilinearWalls, renderWalls } from "./helpers/arbitrary-joinery.js";

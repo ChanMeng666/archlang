@@ -24,7 +24,8 @@
  * are integer permyriads, and the validity cap reads each rule's `layer`.
  */
 
-import { DEFAULT_TOL, resolvePlan } from "../analyze.js";
+import { resolvePlan } from "../resolve-full.js";
+import { DEFAULT_TOL } from "../analyze.js";
 import { buildingGround } from "../analyze/storey-walk.js";
 import { buildingLight } from "../analyze/storey-light.js";
 import type { SceneSummary } from "../describe.js";

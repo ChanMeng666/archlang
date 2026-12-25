@@ -36,7 +36,7 @@ const BASELINE: [string, string][] = [
   ["db426e6de225b6e3f598dd143a298ae6c849f9f2170f48bc49912097ac2de144", "examples/attached.arch"],
   // RM9.299: fridge redrawn (was 46d1fc31)
   ["a80277a9c61433dd558fb37531d8490082f7cb703fde6b3cdb606b1081c10ee7", "examples/bungalow.arch"],
-  ["4dd6f6f6e68ec10aadd48e848e416c0b9ed93e3a4d64794d6e3d04d944a3ed46", "examples/classroom-block.arch"],
+  ["f6ff45f474fc6e9938dff2e23c1da6170e8c94e186dba12e83da82b6817849f7", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 4dd6f6f6)
   ["06d99f2d9c022d1e3eceb8f6c5e47ed2c1e6e8b73fd68f6b1fa9130af9c1b49f", "examples/clinic.arch"],
   // RM9.299: fridge redrawn (was 168679f2)
   ["e9fcd4861108e82cd0054ae817e4e670d0ce0398b3a3209393dc9d6b6a2c23e3", "examples/corner-cafe.arch"],
@@ -54,7 +54,7 @@ const BASELINE: [string, string][] = [
   ["0fec015f7527bfe4366243eb66712399c6253f90f258689dfe24e85fbaf04ceb", "examples/imports.arch"],
   ["8c80c7447ca6d1c830b2367978c994c589465a5457fb4155e8f397b4df0e0478", "examples/knob-flat.arch"],
   // RM9.299: fridge redrawn (was ed4ae8f2)
-  ["dab7ae7fff2e258aa2d49a8e6797525c79125a3569b26259ed643cb4b0eef072", "examples/laneway-house.arch"],
+  ["8880ac5789c22df6e1ae00b05fae1e641d9d2b84e4d3bac58e39ec388d9a014e", "examples/laneway-house.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was dab7ae7f)
   // RM9.299: fridge redrawn (was 53fa1c79)
   ["9e2778e8b7ab15aced5c43cbfdc384198cb0d1f5b8d5c5503f0c9014c0dc1cc0", "examples/library.arch"], // RM9.367: remove duplicate R8000 and φ16000 (was f6dcd777)
   ["ecacdaa294704727267665fdd4b254cae393b2bdc9629fc0667ec2edf7257be7", "examples/materials.arch"], // RM9.424: the corner of two walls is mitred (was 1554bde8); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 91e0001f)
@@ -73,24 +73,24 @@ const BASELINE: [string, string][] = [
   // RM9.299: fridge redrawn (was d1a372b6)
   ["f7d33bbf1ac1341419cbccb27f7eb4798bd396060e2ccc5e4cc690ee499cb891", "examples/studio.arch"],
   // RM9.299: fridge redrawn (was 9d92daa8)
-  ["87a4d1ab50806a6b81c9154cc79a92719d6383bf638ea6324ccde8888d51b42b", "examples/terrace-row.arch"],
-  ["80728759bccb1f2ca7066080cbf1c57b3aebd30e69410351e2df40e582d1609a", "examples/themed.arch"],
+  ["03f19e6ed9c1fd9d10415ce677a22736fcdb24721db261a0772b8931c855989b", "examples/terrace-row.arch"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 87a4d1ab)
+  ["90c98e7dc3951ba90eba8a8d88d0e9968c03c7507d10dc8d8bc7a3d448f620a4", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was 80728759)
   // RM9.299: fridge redrawn (was 0accdf67)
   ["ec10f5de8b75384742e2c6c9c64fa38a7cb15bca9d109a4daadbcd0347dc4365", "examples/tiny-house.arch"], // RM9.438: example source edited (was d508c37f)
   // RM9.299: fridge redrawn (was 8f91b7a5)
   ["6f52194202a8c941f1d16d6f3db71ec3914bf2f2e04ac5a6058cd92e1580896c", "examples/townhouse.arch"],
   ["2db4b6089eae0182b5ec66642585d58dd41e04baf5c001e1bf392e609bcfdd1e", "examples/transit-hall.arch"],
-  ["0deabf139c1e5e63e8b45a5885f56e3aceb04a749df5a6ada9f4fb28fd83d41f", "examples/turning-stair.arch"],
+  ["03c4351a02c81a41baa934be60e8bcb5b3142b35b9b1da786637075c4a6ad851", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 0deabf13)
   // RM9.299: fridge redrawn (was 0d5f0f8c)
   ["164e34140efac9fc88d5b15ccf16300686f3af8fc3481de7ca9608e1a4a37d7e", "examples/two-bed.arch"],
   // RM9.299: fridge redrawn (was c8b6167e)
-  ["5ab6c32a82c3b6bf31e521f7818a91b2fd46bba8fdb4b6260b90cadbf1d2324f", "examples/two-storey.arch"], // RM9.438: example source edited (was 33e5dca2)
+  ["c9b24ef15f02d65044f2175bfeecf0f279f37176bfc0908bc4c67e156473f89d", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 5ab6c32a). RM9.438: example source edited (was 33e5dca2)
   ["4eec2c5562174238d7a2fcaba587a7d9adaeadceadccfbdd7f05a2e0e06ab8af", "inline:written-heads"],
   ["940d925248ccef0a291245bbcf07d6befe1734848cc8b968dcfc5898ca37e41c", "inline:written-heads-bare-overhang"],
   ["5aa6ab767fa8004207893c01ea0777dd4849c2b2df71a6a354f6739490f03820", "inline:written-heads-bare-polygon"],
   ["06ef00f4393d61ab545f2442e0a204718261ba7ce72c53f20f6906eb2244b4e6", "inline:head-above-wall"],
-  ["2119572bfd9397ea2411ee9c2c005b08cd86d40b32be7afddc57c41497ec52b0", "inline:head-refused"],
-  ["9363caa1fe6d727fddfc2d8e1b97883f393b5fb5c842225a26a566337be98fe2", "inline:head-on-placed-instance"],
+  ["2b0a9ad1217aaec3717a79fa92195bff7e9c2c881d2a0ec07a6cf26da34347c9", "inline:head-refused"], // RM9.551: the fix of E_SILL_ABOVE_HEAD exchanges a sill and a head written the wrong way round (was 2119572b)
+  ["7c81753fc5437d7f374a08a7d1befc02f35b514694b96ca684945a95b2d83252", "inline:head-on-placed-instance"], // RM9.516: a default sill is marked `sill_default` (was 9363caa1)
   ["6bcfce22d3f69a1e72337db4590aa6cf8b5349a198a7444e9d0724f82ca62b4b", "inline:heads-on-two-storeys"],
 ];
 

@@ -5,8 +5,8 @@
  * piece refuses is moved along its wall in a polygon room too.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import {
   type ClearWorld,
@@ -22,7 +22,8 @@ import { measureStripWithNext } from "../src/furniture-strips.js";
 import { compile, lintWithCoverage } from "../src/index.js";
 import type { RDoor, RFurniture } from "../src/ir.js";
 import { buildLintContext, type LintRule } from "../src/lint/context.js";
-import { FREE_PAIR_STEPS, MAX_LINT_PLAN_STEPS, pairAllowance, storeyAllowance } from "../src/lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance } from "../src/lint/storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../src/lint/pair-steps.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";

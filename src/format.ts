@@ -37,7 +37,8 @@ import type { Diagnostic } from "./diagnostics.js";
 // the formatter and `arch fix` render an expression byte-identically. A number prints
 // through the one literal printer: `fmtSource` (3 dp) for `formatPlan`'s other caller,
 // `repair`, and lossless (`fmtLiteral`) inside `format()` (M.8).
-import { escapeStr, exprToSource as exprStr, numLiteral as numStr, withLosslessLiterals } from "./expr-source.js";
+import { escapeStr, exprToSource as exprStr, numLiteral as numStr, literalPrinter } from "./expr-source.js";
+import { fmtLiteral } from "./num-format-literal.js";
 // The leaf (non-block) statement kinds print through the one shared printer an
 // element's own fix producers also lower onto — see `statement-print.ts`'s header.
 import { ptStr } from "./statement-print-placed.js";
@@ -54,6 +55,17 @@ import { siteBlock } from "./site-block.js";
 import { pushAll } from "./many.js";
 
 const PRINT_WIDTH = 80;
+
+/** Run `f` with every numeric literal printed losslessly (`fmtLiteral`); `arch fmt`'s one entry. */
+function withLosslessLiterals<T>(f: () => T): T {
+  const prev = literalPrinter.now;
+  literalPrinter.now = fmtLiteral;
+  try {
+    return f();
+  } finally {
+    literalPrinter.now = prev;
+  }
+}
 
 /**
  * `s` as an ArchLang string literal, written by the language's own escaper (`escapeStr`, as

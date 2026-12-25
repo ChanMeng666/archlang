@@ -76,9 +76,9 @@ const BASELINE: [string, string, string][] = [
   [
     "examples/classroom-block.arch",
     // RM9.536: no line across a doorway; extents and view (was 3f4240d6) — DXF
-    "711a467c59f292f84a23ff9fdb625c9ce7c030516d151d8896afb2800566d6f8",
+    "68631ad3211f42cdcae001e6bf779fd19abfd46294ba20b91590183a0dff4aa4", // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 711a467c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was d14627e5) — PDF
-    "d0171c4a92f55fa314a82fc4088187b4fd3e6d69fd6cd46b237851d211e7015f",
+    "41d644f0d0b81fad28e090608c3d97a9ff009a39f839a7a6d67411c0fe22b5b3", // RM9.542: its first pupil pan stands 25 mm along its wall (was d0171c4a) — PDF
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was de258ee2)
   [
@@ -144,7 +144,7 @@ const BASELINE: [string, string, string][] = [
     "examples/garden-house.arch", // RM9.299: the bicycle redrawn (was 24632571, 3351890f)
     // RM9.299: dryer, fridge redrawn (was 1e41e8e2) — DXF
     // RM9.536: no line across a doorway; extents and view (was ad9ad0a7) — DXF
-    "2baf785d5ed2bd6c384b34d512a639f33cf3b377923b2bb9e67cae737ecfbf45",
+    "dfbe0fb025e0eb23a97f22bc8a083e9b339257ac0be4c41b12218eebe370038b", // RM1.5b: a printed negative half rounds away from zero (was 2baf785d)
     // RM9.299: dryer, fridge redrawn (was 47aeea63) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was 21a17057) — PDF
     "a15d0d378e6e59ebd6707da4ba7f4e026169c330646b54e91d0b595a67075f9b",
@@ -675,7 +675,7 @@ const worldOf = (name: string) => {
  * Every row's PDF pages without their compression (`pdfContent`), in table order: one digest for all, so a row
  * above that moves for its content moves this one too. Measured on the tree whose rows are above (RM9.384).
  */
-const PDF_CONTENT = "c09a6b3c5b32658aaf959fdee53ed25aed88a16c014273be3fae56b0e31339d0";
+const PDF_CONTENT = "5be12b85fea1d718d95044e1e8728622269b991a8f5a8eef386dad4e45491ff0"; // RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

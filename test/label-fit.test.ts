@@ -6,13 +6,13 @@
  * has none. Everything else reads the Scene the compiler draws, never a position worked out here.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { readFileSync } from "node:fs";
 import { dirname, join, relative, resolve as resolvePath, sep } from "node:path";
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { toDxf } from "../src/export/dxf.js";
 import { clearCache, compile, lint } from "../src/index.js";
 import type { ResolvedPlan, RRoom } from "../src/ir.js";
@@ -20,7 +20,7 @@ import { fitWork, labelHeights, MAX_FIT_WORK } from "../src/label-fit.js";
 import { COLLIDE_MIN } from "../src/label-placement.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import type { RenderSizes, ScenePrim } from "../src/scene.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { SHEET_MM } from "../src/sheet.js";
 import { inkExtent, textExtent } from "../src/text-layout.js";
 import type { World } from "../src/world.js";

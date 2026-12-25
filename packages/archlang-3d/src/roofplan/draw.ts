@@ -30,6 +30,7 @@ import type { Storey } from "../scene3d/build.js";
 import { sheetSide } from "../scene3d/roof.js";
 import type { Assumption, Pt, Scene3D, Um } from "../scene3d/types.js";
 import { type DrawOptions, type DrawResult, levelFigure, MAX_VIEW_LOOKS, zeroOf } from "../section/draw.js";
+import { roundUm } from "../units.js";
 import { boxesMeet, boxOf, heightAt, heightOf, sideOf } from "./geometry.js";
 import {
   type CountShares,
@@ -890,7 +891,7 @@ function noRoof(source: string, opts: DrawOptions, scene: Scene3D, storeys: read
   const candidates: string[] = [];
   if (wall) candidates.push(`roof overhang 400 wall ${wall.id} ridge x pitch 35`);
   if (ring && ring.length >= 3) {
-    const points = ring.map(([x, y]) => `(${Math.round(x / MM)},${Math.round(y / MM)})`).join(" ");
+    const points = ring.map(([x, y]) => `(${roundUm(x / MM)},${roundUm(y / MM)})`).join(" ");
     candidates.push(`roof polygon ${points} edges eave${" verge".repeat(ring.length - 1)} pitch 10`);
   }
   // Statement spans include the closing brace. For the plan itself skip

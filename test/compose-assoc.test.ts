@@ -9,9 +9,10 @@
  * prefix, and a turned instance of such a component is the turn of its root spelling.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
-import { composeFrame, makeFrame, transformElement } from "../src/frame.js";
+import { composeFrame, makeFrame } from "../src/frame.js";
+import { transformElement } from "./helpers/frame-transform.js";
 import { compile, describe as describePlan, lint, makeVirtualWorld, type World } from "../src/index.js";
 import type { RDoor, RFurniture, ResolvedElement, RRoom } from "../src/ir.js";
 

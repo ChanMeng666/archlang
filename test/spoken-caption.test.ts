@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { compileWithoutErrorCard } from "../src/compile-memo.js";
 import { compile, describe as describePlan, resolve, toScene } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { toScene as drawnUnspoken } from "../src/scene-build.js";
+import { toScene as drawnUnspoken } from "../src/scene-plain.js";
 import { corpusFiles } from "./helpers/corpus.js";
 import { settleWorkerRpc } from "./helpers/event-loop.js";
 import { balconyWays, descOf, spokenCaption } from "./helpers/spoken-caption.js";

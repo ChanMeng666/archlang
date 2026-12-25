@@ -9,7 +9,7 @@
  *    and `|det| = 1`, so a frame is EXACT — no trig, no floats introduced, and the
  *    composition of two frames is another such frame (nested `place` just multiplies).
  *    Its linear part is an element of the group D4 (`src/algebra/d4.ts`).
- *  - {@link transformElement} maps a resolved element from its instance's local frame to
+ *  - `tryTransformElement` maps a resolved element from its instance's local frame to
  *    plan-global coordinates. It is applied to the element the resolver already produced,
  *    NOT to the resolver's inputs — see the note below. Each element module owns its own
  *    action (`ElementDef.transform`, handed a {@link makeTransformCtx} facade).
@@ -181,11 +181,6 @@ export function det(f: Frame): number {
   return f.a * f.d - f.b * f.c;
 }
 
-/** Is this frame the identity (no transform at all)? */
-export function isIdentity(f: Frame): boolean {
-  return f.a === 1 && f.b === 0 && f.c === 0 && f.d === 1 && f.tx === 0 && f.ty === 0;
-}
-
 /** Map a point from the frame's local coordinates into global ones. */
 export function tp(f: Frame, p: Point): Point {
   return { x: f.a * p.x + f.b * p.y + f.tx, y: f.c * p.x + f.d * p.y + f.ty };
@@ -355,22 +350,6 @@ export function tryTransformElement(
   out = thawed(out);
   out._instance = f.prefix;
   out._component = f.component;
-  return out;
-}
-
-/**
- * {@link tryTransformElement} that THROWS (a `TypeError`) when the element cannot be
- * carried, instead of returning a {@link TransformRefusal}. It exists for tests
- * (`test/frame.test.ts` drives every built-in kind through it) and has no caller in `src/`:
- * production code — the resolver behind `compile()` — calls `tryTransformElement` and turns
- * a refusal into `E_INSTANCE_NO_TRANSFORM`, because a user-source problem is returned,
- * never thrown.
- */
-export function transformElement(f: Frame, el: ResolvedElement, def?: ElementDef): ResolvedElement {
-  const out = tryTransformElement(f, el, def);
-  if (out === "none") throw new TypeError(`transformElement: element kind "${el.kind}" has no transform()`);
-  if (out === "inherited-threw")
-    throw new TypeError(`transformElement: the inherited built-in "${el.kind}" transform() threw`);
   return out;
 }
 

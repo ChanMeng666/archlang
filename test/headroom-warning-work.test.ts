@@ -1,6 +1,6 @@
 /** Count the peers ranked for headroom warnings past the diagnostic cap (RM9.457). */
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it, vi } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_DIAGNOSTICS } from "../src/diagnostics.js";
 import { compile } from "../src/index.js";
 import * as naming from "../src/naming.js";

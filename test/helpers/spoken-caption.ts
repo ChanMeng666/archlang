@@ -9,7 +9,8 @@
  * said once with their number, the first two such groups said and the rest counted.
  */
 import { doorFacesBalcony } from "../../src/analyze/storey-walk.js";
-import { type RDoor, type ROutdoor, type RRoom, resolveAll } from "../../src/ir.js";
+import { resolveAll } from "../../src/resolve-full.js";
+import type { RDoor, ROutdoor, RRoom } from "../../src/ir.js";
 import { parse } from "../../src/parser.js";
 import { BUILTIN_REGISTRY } from "../../src/registry.js";
 import { NULL_WORLD, type World } from "../../src/world.js";

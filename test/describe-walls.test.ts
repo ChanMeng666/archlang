@@ -19,7 +19,7 @@
 
 import { describe as suite, expect, it } from "vitest";
 import { describe, planToJson, type SceneSummary, type WallFact } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { wallCentrelineLength } from "../src/analyze/quantities.js";
 import { drawnView, type ResolvedPlan, type RWall, type RWallsFromRooms } from "../src/ir.js";
 import { runArch } from "./helpers/cli.js";

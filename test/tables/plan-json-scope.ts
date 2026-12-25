@@ -74,9 +74,9 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   { form: "strip", status: "by-result", note: "the rooms it expands to" },
   {
     form: "component + place",
-    status: "dropped",
-    dropped: ["place"],
-    note: "exported flattened under dotted ids; carried as `components`/`instances` only where a placed component derives its walls (PS3.9); RM3.1 second half",
+    status: "partial",
+    dropped: ["place", "place order", "component arguments"],
+    note: "`components`/`instances` (RM3.1): each component as the body its instances resolved to, each `place` printed where its rows stand; reported are a nested `place` or an imported component (exported flattened), an order no position restates, and the parameters of a component placed with different arguments",
   },
   {
     form: "import",
@@ -113,6 +113,12 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "RM9.63: the wall travels; its annotation, which the document has no field for, does not",
   },
   { form: "walls from rooms", status: "round-trips", note: "`walls_from_rooms`, never the walls it derives" },
+  {
+    form: "walls from rooms { open … between A and B }",
+    status: "partial",
+    dropped: ["opening order"],
+    note: "the clause, in `walls_from_rooms.open`; the way back writes the statement before the openings, so a door, window or opening written before it comes back after the opening it derives",
+  },
   {
     form: "wall … between|around (a relational wall)",
     status: "by-result",

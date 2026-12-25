@@ -15,12 +15,13 @@
  *   nothing.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile } from "../src/index.js";
 import { link } from "../src/import.js";
-import { droppedForErrorValue, resolveAll } from "../src/ir.js";
+import { droppedForErrorValue } from "../src/ir.js";
 import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

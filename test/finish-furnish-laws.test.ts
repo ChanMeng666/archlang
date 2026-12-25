@@ -1,7 +1,8 @@
 /** furnish laws — never worse, pure insertion, scope, named (issue #370), several uses, the default run furnishes first, the fixpoint on a room judged again (RM9.234). Split out of `finish-furnish.test.ts` (FT3c). */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan, roomUses } from "../src/analyze.js";
+import { roomUses } from "../src/analyze/room-uses.js";
 import { USE_KINDS } from "../src/ast.js";
 import { codesOf } from "../src/finish.js";
 import { type FurnishCodes, furnishCheckBound, furnishStage, MAX_PIECES_PER_ROOM } from "../src/furnish.js";

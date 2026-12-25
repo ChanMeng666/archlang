@@ -11,7 +11,7 @@ import type { PlanNode, UseKind } from "../ast.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { TITLE_FIELDS } from "../grammar/tokens.js";
 import { parse } from "../parser.js";
-import { roomUses } from "../analyze.js";
+import { roomUses } from "../analyze/room-uses.js";
 import { DEFAULT_MATERIAL } from "../hatches.js";
 import { roomTypeForUses } from "./room-types.js";
 import { usesForRoomType } from "./room-type-uses.js";
@@ -29,6 +29,11 @@ import type {
 import { Validator, validatePlanJson } from "./from-json.js";
 import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys } from "./unknown-keys.js";
+import { placeOrder } from "./place-order.js";
+import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
+
+/** The parameter of a component printed with several bodies (`ComponentJson.variants`). */
+const VARIANT = "variant";
 
 const idAttr = (id: string | undefined): string => (id ? `id=${id} ` : "");
 
@@ -58,22 +63,51 @@ function emitArch(p: PlanJson): string {
   // a 3000 one with no diagnostic — the `dims auto` failure above, one layer down.
   if (p.storey_height !== undefined) L.push(`  height ${num(p.storey_height)}`);
 
-  emitRows(p, L);
-  // PS3.9: each component as its resolved body, then each instance as its `place`, after the
-  // root rows, so the round-trip law holds for a plan whose `place`s follow its root statements.
-  if (p.components && p.instances) {
-    for (const c of p.components) {
-      L.push(`  component ${c.name}() {`);
-      const body: string[] = [];
-      emitRows(c.body, body);
-      for (const line of body) L.push(`  ${line}`);
+  // Each component as its resolved body and each instance as its `place` (PS3.9), printed where
+  // its marked rows stand among the root rows (RM3.1, `place-order.ts`): a `place` expands where it
+  // is written, so the rows come back in the order the document holds them. The components go
+  // first, before every root row, where a plan usually declares them.
+  const instances = p.components && p.instances ? p.instances : [];
+  const { slots } = placeOrder(p, instances);
+  const variantsOf = new Map((p.components ?? []).map((c) => [c.name, (c.variants ?? []).length > 0]));
+  let printed = 0;
+  let rows = 0;
+  if (instances.length > 0)
+    for (const c of p.components ?? []) {
+      // A component whose instances resolved to several bodies takes one parameter, which
+      // selects the body: `0` is `body`, `n` is `variants[n - 1]`. The selection halves the
+      // range at each step, so a `place` evaluates about 2·log2(n) conditions, not n: a plan
+      // of n places of n bodies stays within the step budget its source compiled in.
+      const bodies = [c.body, ...(c.variants ?? [])];
+      L.push(`  component ${c.name}(${bodies.length > 1 ? VARIANT : ""}) {`);
+      const select = (lo: number, hi: number, pad: string): void => {
+        if (hi - lo === 1) {
+          const body: string[] = [];
+          emitRows(bodies[lo]!, body);
+          for (const line of body) L.push(`${pad}${line}`);
+          return;
+        }
+        const mid = (lo + hi) >> 1;
+        L.push(`${pad}  if ${VARIANT} < ${mid} {`);
+        select(lo, mid, `${pad}  `);
+        L.push(`${pad}  }`);
+        L.push(`${pad}  if ${VARIANT} >= ${mid} {`);
+        select(mid, hi, `${pad}  `);
+        L.push(`${pad}  }`);
+      };
+      select(0, bodies.length, "  ");
       L.push(`  }`);
     }
-    for (const i of p.instances) {
+  const places = (upTo: number): void => {
+    for (; printed < instances.length && slots[printed]! <= upTo; printed++) {
+      const i = instances[printed]!;
       const frame = `${i.rotate ? ` rotate ${i.rotate}` : ""}${i.mirror ? ` mirror ${i.mirror}` : ""}`;
-      L.push(`  place ${i.component}() as ${i.name} at (${num(i.at.x)},${num(i.at.y)})${frame}`);
+      const arg = variantsOf.get(i.component) ? String(i.variant ?? 0) : "";
+      L.push(`  place ${i.component}(${arg}) as ${i.name} at (${num(i.at.x)},${num(i.at.y)})${frame}`);
     }
-  }
+  };
+  emitRows(p, L, () => places(rows++));
+  places(Infinity);
 
   if (p.title) {
     L.push(`  title {`);
@@ -92,9 +126,13 @@ function emitArch(p: PlanJson): string {
 /** A row the source states itself: not a flattened instance row, which its `place` re-creates. */
 const own = (r: InstanceMark): boolean => r.instance === undefined;
 
-/** The root's (or a component body's) rows as `.arch` statements, one line each. */
-function emitRows(p: PlanBodyJson, L: string[]): void {
+/**
+ * The root's (or a component body's) rows as `.arch` statements, one line each, in `ROW_ORDER`
+ * (`place-order.ts`). `row` is called before each row's line is pushed.
+ */
+function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}): void {
   for (const w of (p.walls ?? []).filter(own)) {
+    row();
     const parts = [
       `  wall`,
       `${idAttr(w.id)}${w.category ?? "partition"}`.trim(),
@@ -132,6 +170,7 @@ function emitRows(p: PlanBodyJson, L: string[]): void {
   }
 
   for (const r of (p.rooms ?? []).filter(own)) {
+    row();
     // A polygon room round-trips through its RING, never its bounding box — emitting
     // `at`+`size` for it would quietly turn an L-shaped gallery back into a rectangle.
     const shape =
@@ -155,6 +194,7 @@ function emitRows(p: PlanBodyJson, L: string[]): void {
   // The ground after the rooms (RM3.1): the two share the `floor` pass, and a plan writes its
   // garden round its rooms.
   for (const o of (p.outdoor ?? []).filter(own)) {
+    row();
     const shape =
       o.polygon && o.polygon.length >= 3
         ? `polygon ${o.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
@@ -171,20 +211,30 @@ function emitRows(p: PlanBodyJson, L: string[]): void {
     L.push(line);
   }
 
-  for (const o of (p.openings ?? []).filter(own)) L.push(emitOpening(o));
+  for (const o of (p.openings ?? []).filter(own)) {
+    row();
+    L.push(emitOpening(o));
+  }
 
-  for (const f of (p.furniture ?? []).filter(own)) L.push(emitFurniture(f));
+  for (const f of (p.furniture ?? []).filter(own)) {
+    row();
+    L.push(emitFurniture(f));
+  }
 
-  for (const c of (p.columns ?? []).filter(own))
+  for (const c of (p.columns ?? []).filter(own)) {
+    row();
     L.push(`  column ${idAttr(c.id)}at (${num(c.x)},${num(c.y)}) size ${num(c.width)}x${num(c.height)}`);
+  }
 
   // The fences after the columns (RM3.1): the three share the `furniture` pass.
   for (const f of (p.fences ?? []).filter(own)) {
+    row();
     const pts = (f.points ?? []).map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ");
     L.push(`  fence ${idAttr(f.id)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
   for (const d of (p.dims ?? []).filter(own)) {
+    row();
     let line = `  dim (${num(d.from.x)},${num(d.from.y)})->(${num(d.to.x)},${num(d.to.y)})`;
     if (typeof d.offset === "number") line += ` offset ${num(d.offset)}`;
     if (d.text !== undefined) line += ` text ${q(d.text)}`;
@@ -331,7 +381,12 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
   const model = validatePlanJson(json, val);
   noteUnknownKeys(json, val);
   if (!model || val.hasError()) return { diagnostics: val.capped() };
-  return { source: emitArch(model), diagnostics: val.diags };
+  const renamed = renameRepeatedIds(model);
+  if (renamed.note) val.push(renamed.note);
+  const source = emitArch(renamed.model);
+  const swings = swingConflicts(renamed.model, source);
+  if (swings) val.push(swings);
+  return { source, diagnostics: val.diags };
 }
 
 /**
@@ -343,7 +398,7 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
  * warnings are about the JSON, so compiling `source` does not raise them again; the parser's are.
  *
  * Not supported (documented): scripting (`let`/`for`/`if`/`component`) and `import`, but for a
- * placed component that derives its walls (`components`/`instances`); and a
+ * placed component and its `place`s (`components`/`instances`); and a
  * `mirror: true` door, dimension or dotted-id piece, which only a `place` frame can state (`E_JSON_MIRROR`).
  */
 export function planFromJson(json: unknown): { ast?: PlanNode; source?: string; diagnostics: Diagnostic[] } {

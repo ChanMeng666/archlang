@@ -33,8 +33,8 @@ const REFUSED = ["E_OPENING_NIB"];
 const TODAY: [string, string, string][] = [
   ["a narrower opening", NIB.narrower, "23f56a8d98643ccd2f4cac2f5cfa1dfa09fb8c84cd8eea177f42ba37cf968293"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 894a64b8): the refusal gains a maybe-incorrect move fix, `at 1632.5 from start`; with it taken out the old digest returns
   ["no clause", NIB.closed, "7f10eb9d7f700523b46a683ed2952666a829249373a244f2abe038d2562a1a9f"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was ac0fea08): the refusal gains a maybe-incorrect move fix, `at 1632.5 from start`; with it taken out the old digest returns
-  ["by point, narrower", NIB.byPointNarrower, "27c2b55b86cf688774bf00ccb2604672b9967b38391741dfc3088e6678c4c586"], // net room stamps and basis note (was f5a70b89)
-  ["across, narrower", NIB.acrossLineNarrower, "59fb6044cb3eac9bb693d559e898295bc4152411166be7dce86b6ee5366b8c9c"], // net room stamps and basis note (was a80f92c3)
+  ["by point, narrower", NIB.byPointNarrower, "b02693d84169ab729c62627cf765e0d757bd515c7471b50b228a1a6bd5134e4a"], // RM1.5b: a printed negative half rounds away from zero (was 27c2b55b). net room stamps and basis note (was f5a70b89)
+  ["across, narrower", NIB.acrossLineNarrower, "a9f6b94436e23b95717699be198a1e1d20742616ea87e9b9444af3f22bb4d2aa"], // RM1.5b: a printed negative half rounds away from zero (was 59fb6044). net room stamps and basis note (was a80f92c3)
   ["under, narrower", NIB_HOSTS.underNarrower, "d11c86aac016c9ff1613fc2a243d94e7dcaa42596de926db1987d87941aa2109"], // still refused, and `W_SWING_ROOM_NOT_ADJACENT` no longer follows the refusal (#401 residue); AF9 (was 67631e9c): the refusal gains a maybe-incorrect move fix, `at 1850 from start`; with it taken out the old digest returns
 ];
 

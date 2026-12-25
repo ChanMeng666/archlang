@@ -6,9 +6,10 @@
  * hand from the plan's numbers, in the comment beside each, never read back from the rule.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { checkGraph, compile, describe as describePlan, type Diagnostic, lint, lintCoverage } from "../src/index.js";
 import { LINT_RULES } from "../src/lint.js";

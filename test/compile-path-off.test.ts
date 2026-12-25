@@ -41,7 +41,18 @@ const SPLIT: ReadonlyArray<readonly [off: string, on: string | null]> = [
   ["src/sanitize-config.ts", "src/sanitize.ts"],
   ["src/analyze/net-area-figures.ts", "src/analyze/net-area-memo.ts"],
   ["src/scene-memo-read.ts", "src/scene-memo.ts"],
+  ["src/scene-plain.ts", "src/scene-build.ts"],
+  ["src/num-format-literal.ts", "src/num-format.ts"],
+  ["src/wall-phrase-diff.ts", "src/wall-phrase.ts"],
+  ["src/keep-mm.ts", "src/keep.ts"],
   ["src/vertical-reach.ts", "src/vertical.ts"],
+  ["src/analyze/room-holding-most.ts", "src/analyze/rooms.ts"],
+  ["src/algebra/d4-letters.ts", "src/algebra/d4.ts"],
+  ["src/describe/shared-rows.ts", "src/describe/shared.ts"],
+  ["src/lint/shaft-climbs.ts", "src/lint/shaft-neighbours.ts"],
+  ["src/lint/storey-allowance.ts", "src/lint/plan-steps.ts"],
+  ["src/resolve-plan.ts", null],
+  ["src/terrain-above.ts", "src/terrain.ts"],
 ];
 
 /** What the full `compile()` reads for a view or an overlay that `compileWithoutErrorCard` drops (`src/compile-memo.ts`):
@@ -59,9 +70,21 @@ const CIRCULATION_ONLY = [
 ];
 const FULL_COMPILE_ONLY = [
   ...CIRCULATION_ONLY,
+  "src/analyze/door-pair-spans.ts",
+  "src/algebra/semiring-boolean.ts",
+  "src/analyze/edge-ids.ts",
+  "src/analyze/outside-node.ts",
+  "src/analyze/reach-from.ts",
+  "src/analyze/size-rect.ts",
   "src/analyze/room-kinds.ts",
+  "src/analyze/room-uses.ts",
+  "src/fixture-layers.ts",
+  "src/geometry/rings-adjacent.ts",
+  "src/ir/side-table-reads.ts",
+  "src/num-format-ratio.ts",
   "src/elements/fixture-families.ts",
   "src/elements/roof-dormer-exterior.ts",
+  "src/vertical-entry.ts",
   "src/vocabulary-match.ts",
   "src/wall-join.ts",
 ];

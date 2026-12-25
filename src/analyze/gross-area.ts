@@ -41,7 +41,9 @@
  *
  * **Where it runs.** `describe()` (its storey summary; `validateIntent` reads it there), and
  * `lint()` through {@link exteriorRuns}, the same tree read for what the figure does not add
- * (`src/analyze/open-shell.ts`). It is never computed inside `compile()`: the accessible-SVG caption (`compile(…, { accessible:
+ * (`src/analyze/open-shell.ts`). The tree both read is built in `./exterior-tree.ts`, which a plan
+ * that writes a `keep site …` also reads inside a compile handed the keeps' reader, paying for it on
+ * the step meter (`src/keep-site.ts`); this module and its figure are not on that path. The figure is never computed inside `compile()`: the accessible-SVG caption (`compile(…, { accessible:
  * true })` → `captionForPlan`, `src/describe/caption.ts`) reads only the plan name, the rooms, the
  * centreline total and the entrances, and that module does not import this one. So `compile()`'s step and drawing budgets need no charge
  * for it (`test/brief-bound-caption.test.ts` counts zero calls there). Measured on the 300-ring
@@ -59,11 +61,11 @@
 import type { Point } from "../ast.js";
 import { hasClosingSegment, segmentsOfWall } from "../geometry.js";
 import { arcPointAt } from "../geometry/arc.js";
-import { type EdgeLoop, edgeMid, loopArea, loopBBox, loopWinding } from "../geometry/band.js";
-import type { GridBox } from "../geometry/grid-index.js";
+import { loopWinding } from "../geometry/band.js";
 import type { RWall } from "../ir.js";
-import { joinWallSet } from "../wall-join.js";
-import { MAX_FACE_WALL_SEGMENTS, MAX_WALL_CONTACTS, wallContacts } from "./wall-faces.js";
+import { exteriorTree, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
+
+export { exteriorTree, MAX_GROSS_AREA_TESTS } from "./exterior-tree.js";
 
 /** Why a storey has no gross internal area (see the module header). */
 export type GrossAreaReason =
@@ -84,87 +86,6 @@ export const GROSS_AREA_REASONS: readonly GrossAreaReason[] = [
 
 /** A storey's gross internal area in mm² and how many buildings it sums, or why there is none. */
 export type GrossArea = { ok: true; mm2: number; buildings: number } | { ok: false; reason: GrossAreaReason };
-
-/**
- * The most containment tests (outline loops × outline edges) one storey's figure may cost. The
- * exterior walls of a shipped storey join into a handful of loops; this is far above any.
- */
-export const MAX_GROSS_AREA_TESTS = 4_000_000;
-
-const segmentCount = (walls: readonly RWall[]): number =>
-  walls.reduce((n, w) => n + (hasClosingSegment(w) ? w.points.length : Math.max(0, w.points.length - 1)), 0);
-
-/** The storey's exterior walls joined into nesting loops: one reading, two readers. */
-interface ExteriorTree {
-  shell: RWall[];
-  outline: EdgeLoop[];
-  /** Each loop's signed area: positive for an outer loop, negative for a hole. */
-  signed: number[];
-  boxes: GridBox[];
-  /** Each loop's parent in {@link outline}, `-1` for an outermost loop. */
-  parent: number[];
-  children: number[][];
-  /** The edges of {@link outline}, the count the containment tests are charged by. */
-  edges: number;
-}
-
-/**
- * One storey's tree, kept for the two readers of one `ir.walls`: `describe()` asks for the figure and
- * for what it leaves out, and the joinery need not run twice. That array is never written after resolve.
- */
-const TREES = new WeakMap<readonly RWall[], ExteriorTree | "too-much-work" | null>();
-
-/** {@link buildExteriorTree}, once per storey's walls. */
-export function exteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-work" | null {
-  if (!TREES.has(walls)) TREES.set(walls, buildExteriorTree(walls));
-  return TREES.get(walls) ?? null;
-}
-
-/** The exterior outline as a tree (see the module header): `null` when the storey has no exterior
- *  band at all, `"too-much-work"` past a cap. */
-function buildExteriorTree(walls: readonly RWall[]): ExteriorTree | "too-much-work" | null {
-  const shell = walls.filter((w) => w.category === "exterior" && w.thickness > 0);
-  if (shell.length === 0) return null;
-  // Charged before the joinery, with the walled-face rules' own counts.
-  if (segmentCount(shell) > MAX_FACE_WALL_SEGMENTS) return "too-much-work";
-  if (wallContacts(shell, MAX_WALL_CONTACTS) > MAX_WALL_CONTACTS) return "too-much-work";
-  // The band before any opening is cut: a door in the shell leaves the enclosure closed.
-  const joined = joinWallSet(
-    shell.map((w) => ({ ...w, openings: [] })),
-    [],
-  );
-  if (!joined) return null;
-  const outline = joined.result.outline.filter((l) => l.length > 0);
-  const edges = outline.reduce((n, l) => n + l.length, 0);
-  // Charged before the containment pass: each loop is tested against every larger loop.
-  if (outline.length * edges > MAX_GROSS_AREA_TESTS) return "too-much-work";
-
-  const signed = outline.map(loopArea);
-  const boxes = outline.map(loopBBox);
-  // Smallest first, so the first larger loop that winds round a point is its parent.
-  const rank = outline.map((_, i) => i).sort((a, b) => Math.abs(signed[a]!) - Math.abs(signed[b]!) || a - b);
-  const rankOf = new Array<number>(outline.length);
-  rank.forEach((i, r) => {
-    rankOf[i] = r;
-  });
-  // A loop's parent: the smallest other loop around the middle of its first edge. The loops
-  // never cross, so every point of a loop has the same parent.
-  const parent = outline.map((l, i) => {
-    const p = edgeMid(l[0]!);
-    for (let r = rankOf[i]! + 1; r < rank.length; r++) {
-      const j = rank[r]!;
-      const b = boxes[j]!;
-      if (p.x < b.minX || p.x > b.maxX || p.y < b.minY || p.y > b.maxY) continue;
-      if (loopWinding(outline[j]!, p) !== 0) return j;
-    }
-    return -1;
-  });
-  const children = outline.map(() => [] as number[]);
-  parent.forEach((pj, i) => {
-    if (pj >= 0) children[pj]!.push(i);
-  });
-  return { shell, outline, signed, boxes, parent, children, edges };
-}
 
 /** The gross internal area of one storey's walls (see the module header). */
 export function grossInternalArea(walls: readonly RWall[]): GrossArea {

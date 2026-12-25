@@ -1,9 +1,10 @@
 /** RM9.562 — a `strip` on a `grid`: each room stands against the snapped edge of the one before. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
+import { snapToGrid } from "../src/num-format.js";
 import type { RRoom } from "../src/ir.js";
 
 const resolved = (src: string) => resolve(parse(src).plan!);
@@ -46,7 +47,7 @@ interface Case {
 }
 
 /** The compiler's own snap rule (`resolveBody`, `src/ir.ts`), for the one corner the test must write. */
-const snapTo = (g: number) => (v: number) => (g > 0 ? Math.round(v / g) * g : v);
+const snapTo = (g: number) => (v: number) => snapToGrid(v, g);
 
 function stripSrc(c: Case, tail = ""): string {
   const horiz = c.dir === "right" || c.dir === "left";
@@ -157,6 +158,26 @@ ${tail}}`;
       ["a", 0, -1900, 3000, 1900],
       ["b", 0, -3800, 3000, 1900],
     ]);
+  });
+
+  it("a `left` strip from a negative half step ends on the origin as it snaps: away from zero", () => {
+    // -150 on `grid 100` is -200 (a half away from zero; it was -100 while a half went toward +∞),
+    // and `a`, 1800 wide, ends on it.
+    const src = `plan "P" {\n  grid 100\n  strip left at (-150,0) gap 0 height 3000 {\n    room id=a size 1800\n    room id=b size 1850\n  }\n}`;
+    expect(geom(src)).toEqual([
+      ["a", -2000, 0, 1800, 3000],
+      ["b", -3900, 0, 1900, 3000],
+    ]);
+    const c: Case = {
+      grid: 100,
+      dir: "left",
+      ox: -150,
+      oy: 0,
+      gap: 0,
+      cross: 3000,
+      rooms: [{ main: 1800 }, { main: 1850 }],
+    };
+    expect(geom(stripSrc(c))).toEqual(geom(relationalSrc(c)));
   });
 
   it("an off-grid origin and gap snap as a relational room's do", () => {

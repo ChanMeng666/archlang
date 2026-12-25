@@ -4,10 +4,12 @@
  * a room a door from the ground reaches (backlog U.1).
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import { accessDigraph, buildDoorAccessGraph, reachFrom, resolvePlan, roomBox, type RoomBox } from "../src/analyze.js";
+import { accessDigraph, buildDoorAccessGraph, roomBox, type RoomBox } from "../src/analyze.js";
+import { reachFrom } from "../src/analyze/reach-from.js";
 import { arrivalWays, entranceInputs, walkAccessGraph } from "../src/analyze/entrance.js";
 import type { RDoor, ROpening, RRoom } from "../src/ir.js";
 import { describe as describePlan, lint } from "../src/index.js";

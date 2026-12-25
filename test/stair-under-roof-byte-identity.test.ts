@@ -52,7 +52,7 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5808 to 6693, for the index's columns (was a6b41bef)
   ["examples/bungalow.arch", "91589cd3fbfd148237d8f07d9cdf662a851bdb66c9dbef66d496c4df8e5ea047"],
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 5557 to 7225, for the index's columns (was b91177db)
-  ["examples/classroom-block.arch", "f36402713982f2a54ed9f0f9b480a00870987bc922381d320cd44a356ab469ba"],
+  ["examples/classroom-block.arch", "3380e1d34372273b48993a4fae3c10d8ca8434fef3ac50e2a8db3ae6e43f9243"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was f3640271)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7391 to 9042, for the index's columns (was 4b01d884)
   ["examples/clinic.arch", "0528cdd5cf977733a27171959ef613bcab1382e35ca61eb2ca43f5b21f0cd201"],
   // RM9.299: fridge redrawn (was 83441bd6) — lint work on the new marks 3374 → 3381
@@ -83,7 +83,7 @@ const BASELINE: [string, string][] = [
   ["examples/knob-flat.arch", "dc75c5f186017e7c7cffd29a206d4d217c3a925799344035baa7b86bbd973f74"],
   // RM9.299: fridge redrawn (was 1fd90218) — lint work on the new marks 2103 → 2139
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2139 to 2731, for the index's columns (was a726597b)
-  ["examples/laneway-house.arch", "0cb4856ad596a3b488612ca9a851ffeccbf61d8dc4007c00004699b88f70ce7c"],
+  ["examples/laneway-house.arch", "f6ac1cbe431e7eb3cd9a48eede411a547d9d4f47dd5ce8eda201ca26a70f66b7"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 0cb4856a)
   // RM9.299: fridge redrawn (was 88d30042) — lint work on the new marks 7431 → 7541
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 7534 to 10772, for the index's columns (was e038f310)
   ["examples/library.arch", "1bb4d6c7dc60619b9e99faab360d39ab049605a990ff4a0caf794d87cae2314f"], // RM9.367: remove duplicate R8000 and φ16000 (was 2023cea3)
@@ -114,9 +114,9 @@ const BASELINE: [string, string][] = [
   ["examples/studio.arch", "d1bfa0e907be945eff94fe0e874f0c63694b15e5a3263a5121cbad0133aa6680"],
   // RM9.299: fridge redrawn (was 856a3970) — lint work on the new marks 6394 → 6385
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 6385 to 8190, for the index's columns (was 756ab4e1)
-  ["examples/terrace-row.arch", "737cc7d89584d8598306567ac46025b6b696bf9dcd1c28c1c34f930bf2650503"],
+  ["examples/terrace-row.arch", "99b969edc9de0afdb3b23e1c4f12e678b5ef2694d8f795ba5bbbe4272803c3f8"], // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 737cc7d8)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 884 to 1108, for the index's columns (was de96a131)
-  ["examples/themed.arch", "d600121358622a6947785213717942a8d2dc22cc0bf1fb584458041e00828605"],
+  ["examples/themed.arch", "59c294183ce8c335be3e3cbebaad598b21bb1ee2d99e06b12fb376703bc66dc3"], // RM1.5b: a printed negative half rounds away from zero (was d6001213)
   // RM9.299: fridge redrawn (was 9e7f91ae) — lint work on the new marks 570 → 585
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 581 to 1052, for the index's columns (was ba0da526)
   ["examples/tiny-house.arch", "ea577d4e630ab6a4999cd11ff0447ee8c7bb8afa58ab87db9a51e15ead2dc87a"], // RM9.438: example source edited (was 5ae03abd)
@@ -127,13 +127,13 @@ const BASELINE: [string, string][] = [
   ["examples/transit-hall.arch", "d7f9d0815aab08861df0daeef07a8c651394f8ce5aec4f8a93454e7c818ea03c"],
   // #2264: `stairs` landings gain `after_riser`, `level_mm`, `level_omitted`; owner agreed 2026-12-24 (was 74ece5db)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 481 to 740, for the index's columns (was 1e1fe712)
-  ["examples/turning-stair.arch", "d323fe705045e082a1cf8bca911fad688994a2661f6a3f65033a35d9ee9b2b38"],
+  ["examples/turning-stair.arch", "1a81e258883825249d170b954960ffdb89b62bbcc3fe5c9f85100e0bce07096f"], // RM9.516: a default sill is marked `sill_default` (was d323fe70)
   // RM9.299: fridge redrawn (was 3de41e72) — lint work on the new marks 2690 → 2708
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2708 to 3246, for the index's columns (was e0ab97d3)
   ["examples/two-bed.arch", "452b0c076086389f02e54cc2d6a39ac1595fed116fa70f7348e31b0b60808c2c"],
   // RM9.299: fridge redrawn (was 6a0a81f6) — lint work on the new marks 4091 → 4110
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 4113 to 4964, for the index's columns (was 724cc795)
-  ["examples/two-storey.arch", "b3cc75bb35eb1dd7704a9dc722505ba8f5e7cadaded35d42a29c520fe405ef0d"], // RM9.438: example source edited (was 9b616634)
+  ["examples/two-storey.arch", "7d4746cc4b61b32379ff9d31af90ca1eedce1fb1d2ec8012d3ec746693215c9f"], // RM9.516: a default sill is marked `sill_default` (was b3cc75bb). RM9.438: example source edited (was 9b616634)
   // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 321 to 879, for comparing the attic window with the roof below (was 1bd6df5d)
   ["inline:gable-attic", "d56acd42f5d09e22f6a6b78a450694b84858c0fe424afb969804cdbe188952e1"],
   // RM9.208: the roof conflict check reads both roofs of the wing (was 7c1a0e73) — lint work 955 → 1041, no drawn byte moved. Owner ruling RM-D361.
@@ -141,7 +141,7 @@ const BASELINE: [string, string][] = [
   // RM9.485 (decision on #2299): only the analysis steps `lint()` notes, 1307 to 1757, for joining the two roofs (was 55d77ca2)
   // RM9.290 (decision on #2360): only the analysis steps `lint()` notes, 1757 to 2335, for the same comparison (was 7e4278a2)
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 2335 to 2386, for the index's columns (was 54713ebc)
-  ["inline:wing-attic", "04e77970b5249756356905dcc1a02bc963826b176fde26528ef4a57c0e2b8f8a"],
+  ["inline:wing-attic", "1990cebb33e94affddcaa214bc207ac30a7544acce9ef9f77bb1d8d5dce22211"], // RM1.5b: a printed negative half rounds away from zero (was 04e77970)
   ["inline:section-attic", "46da5eaaf750b3ae8647c20dece00904e44efb702974ba5c6201338b712c9bdb"],
   ["inline:low-attic", "f60d68e306cd4e5a0fa614fc888a6375ced2006686303c04144bdbb0d04ab4d3"],
   ["inline:two-own-roofs", "6d6b27a3e3861c6ee7b760a50aaaf644f0c9fd0dab6169f6e03ec7c6077c8a3d"],

@@ -7,8 +7,8 @@
  * y 1551.70 and 5448.30. With the wing it is 5941.70 (x 0 to 5690) and 10398.30. Every figure is worked out in
  * `test/roof-storeys.test.ts` or here.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { runsPast } from "../src/analyze/carried-roof.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import type { AstElement, Point } from "../src/ast.js";

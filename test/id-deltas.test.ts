@@ -1,8 +1,8 @@
 /** Automatic id handoff across insertion, deletion, reorder and ambiguous edits. */
+import { resolvePlan } from "../src/resolve-full.js";
 import { expect, it } from "vitest";
 import { indexStatements } from "../src/analyze/depends.js";
 import { idDeltas } from "../src/id-deltas.js";
-import { resolvePlan } from "../src/analyze.js";
 import { measure, measureControls, translate, wire } from "./helpers/id-handoff.js";
 import { impact } from "../src/impact.js";
 import { makeVirtualWorld } from "../src/world.js";

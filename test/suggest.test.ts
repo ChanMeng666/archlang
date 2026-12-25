@@ -1,11 +1,12 @@
 /** suggestTopology; suggestTopology — W_NO_ENTRANCE; suggestTopology — W_BATH_VIA_BEDROOM; suggestTopology — W_BATH_VIA_BEDROOM spares an en-suite beside a bathroo… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { walkFiles } from "./helpers/corpus.js";
 import { suggestTopology } from "../src/suggest.js";
 import { lint, compile } from "../src/index.js";
-import { rectOf, resolvePlan } from "../src/analyze.js";
+import { rectOf } from "../src/analyze/size-rect.js";
 import type { RFurniture } from "../src/ir.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 

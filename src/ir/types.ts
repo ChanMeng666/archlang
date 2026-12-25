@@ -538,6 +538,16 @@ export interface RDoor extends RBase {
    *  height, how far the wall's face may stand off the landing, and the height its host wall itself
    *  writes, if below the storey's. */
   _landing?: { stair: string; n?: number; span: Span; rise: number; slack: number; wall?: number };
+  /** Where the `on <stair>.landing` clause is written, kept once the door stands on its landing: a refusal that
+   *  waits for the whole building (`landingsOnClimb`) points at it. Internal, like `_file`. */
+  _landingSpan?: Span;
+  /** The door could not stand on its storey's own landing under its host wall's written `height` (the message of
+   *  that report), and what it would have been given: kept for `landingsOnClimb`, which judges it again where the
+   *  stair climbs past a storey. Internal, like `_file`. */
+  _landingLow?: {
+    message: string;
+    stood: Required<Pick<RDoor, "on" | "_landingSpan" | "_foot" | "sill" | "head">>;
+  };
   /** The `head` clause's height as written, before the host wall's height clamps {@link RDoor.head}.
    *  Absent when the statement writes none. Internal: the lint rule comparing heads with roof slopes
    *  reads it. */
@@ -589,9 +599,9 @@ export interface RWindow extends RBase {
    *  the authored `sill` or {@link import("./datum.js").WINDOW_SILL}. */
   sill: number;
   /** The statement wrote a `sill` clause, so {@link RWindow.sill} is the plan's word and not the
-   *  default: `W_BALCONY_NO_DOOR` takes a window at it. Internal: never reaches the Scene. Plan JSON
-   *  does not keep it: under the heights gate it writes a `sill` for every window, so a plan rebuilt
-   *  from its JSON reads every window's sill as authored. */
+   *  default: `W_BALCONY_NO_DOOR` takes a window at it, and `describe()` marks the others
+   *  `sill_default`. Internal: never reaches the Scene. Plan JSON keeps it by writing only an
+   *  authored `sill`. */
   _sillAuthored?: true;
   /** Top of the glazing, in mm — the authored `head` or
    *  {@link import("./datum.js").WINDOW_HEAD}. Always above {@link RWindow.sill}. */
@@ -993,6 +1003,14 @@ export interface RVoid extends RBase {
   rail?: RailSide[];
   /** The ring's railed edges (`rail 0 3`): edge `n` runs from point `n` to `n+1`. Ascending. */
   railEdges?: number[];
+  /**
+   * `polygon` spelling with a railed edge only: the least clear span behind a railed edge, mm. Behind
+   * an edge is the way into the hole, square to the edge; its clear span is the distance to the
+   * nearest part of the ring facing it across the hole. The railing's depth is read from this
+   * (`railDepthOf`, `src/elements/void.ts`), never from {@link parts}. A length, so a frame carries
+   * it unchanged. Internal.
+   */
+  _railClear?: number;
 }
 
 /** The resolved `steps` clause of an `outdoor` surface. `risers` risers have `risers - 1` treads between them. */

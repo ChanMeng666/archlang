@@ -5,6 +5,7 @@
  * monolithic `src/cli.ts` (mechanical; behavior unchanged).
  */
 
+import { resolvePlan } from "../resolve-full.js";
 import { resolve as resolvePath } from "node:path";
 import {
   compile,
@@ -27,7 +28,6 @@ import {
 import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
 // `arch ast` parses without resolving/rendering; parse() is not on the public
 // surface, so the CLI reaches for it directly (as it does resolvePlan).
-import { resolvePlan } from "../analyze.js";
 import { suggestResolved } from "../suggest.js";
 import { parse } from "../parser.js";
 // `fmt` needs to know when the formatter refused a source (AF6); `format()` on the public

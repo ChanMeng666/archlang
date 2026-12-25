@@ -3,12 +3,14 @@
  * and refuse. The byte-identity law for plans that write neither is `test/void-rail-byte-identity.test.ts`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, format, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { voidPieces } from "../src/elements/void.js";
-import { evaluationSteps, resolveAll, type RVoid } from "../src/ir.js";
+import type { RVoid } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { compareScenes, D4_ELEMENTS, frameFor, sceneOf } from "./helpers/d4-oracle.js";
 
 const L = "(1000,1000) (4000,1000) (4000,2000) (2000,2000) (2000,4000) (1000,4000)";
@@ -281,8 +283,10 @@ suite("void polygon under the frame", () => {
   it("the answers it holds are the right ones, and the comparison can fail", () => {
     // Most of the L (6.5 of 11 m²) stands in `a`, though its largest page-axis slab lies in `b`.
     expect(describe(placed(RINGS["L over two rooms"]!, 0)).voids![0]!.room).toBe("w.a");
-    // A quarter of the 200 mm steps, the narrowest cell, whichever way the ring is turned.
-    expect(depthOf(compile(placed(RINGS["stepped ring"]!, 90), { noCache: true }).svg)).toBe(50);
+    // Six pens (108 mm at 1:100), whichever way the ring is turned: the least clear span behind a
+    // railed edge is 2000 mm, so the cap decides. It was 50, a quarter of the 200 mm steps, while the
+    // depth was read off the narrowest grid cell (CRF1; `test/void-rail-depth.test.ts`).
+    expect(depthOf(compile(placed(RINGS["stepped ring"]!, 90), { noCache: true }).svg)).toBe(108);
     // r270 observed against r90's prediction is caught.
     const e = placed(RINGS["L over two rooms"]!, 0);
     const r90 = D4_ELEMENTS.find((g) => g.name === "r90")!;

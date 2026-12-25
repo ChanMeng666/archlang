@@ -86,7 +86,8 @@ const errors = (r) => r.diagnostics.filter((d) => d.severity === "error").map((d
 const list = (v) => (Array.isArray(v) ? v : [v]);
 const at = (p) => `${p.x},${p.y}`;
 
-// Mirror the writers' Math.round ties without importing compiler internals.
+// Mirror the writers' rounding, a half going away from zero, without importing compiler internals.
+const rounded = (v, places) => (Math.sign(v) * Math.round(Math.abs(v) * places)) / places;
 // DXF flips Y before printing it. edges() flips the printed value back.
 function exportVertices(points) {
   // These counts come from the author's local expectations, never from the plugin's output.
@@ -99,8 +100,8 @@ function exportVertices(points) {
     let previous;
     for (let j = 0; j < mark.length; j++) {
       const [x, y] = vertices[j].split(",");
-      mark[j] = `${Math.round(x * 100) / 100},${Math.round(y * 100) / 100}`;
-      const point = `${Math.round(x * 1e4) / 1e4},${-Math.round(-y * 1e4) / 1e4}`;
+      mark[j] = `${rounded(x, 100)},${rounded(y, 100)}`;
+      const point = `${rounded(x, 1e4)},${rounded(y, 1e4)}`;
       if (previous) dxf.push(previous + ">" + point);
       else first = point;
       previous = point;

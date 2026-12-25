@@ -277,9 +277,10 @@ export interface MoveOptions {
   /**
    * Is this `parent.x` or `parent.y` field measured from something that moves with the plan (a
    * page, a host, a size)? Then it is held only to {@link movedBy}. Every other `x` and `y` is an
-   * absolute plan position and must differ by exactly the move along its axis.
+   * absolute plan position and must differ by exactly the move along its axis. `path` is where in
+   * the result the field stands.
    */
-  readonly relative?: (field: string) => boolean;
+  readonly relative?: (field: string, path: string) => boolean;
   /**
    * Is this number, as large as a position of the table's plans, known to be something else (a
    * total length, a view's height)? Every other number of that size ({@link positional}), in a
@@ -316,7 +317,7 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, opts: MoveOpti
     if (typeof x === "number" && typeof y === "number") {
       const axis = AXIS[key];
       if (x === y && stayed(x)) out.push(`${path}: ${x} is the size of a position and did not move`);
-      else if (axis && !opts.relative?.(field)) {
+      else if (axis && !opts.relative?.(field, path)) {
         // A position that came back as it was is the old position: the reader did not see the move.
         if (Math.abs(y - x - m[axis]) >= EPS)
           out.push(`${path}: ${x} became ${y}, not ${x + m[axis]} (the plan moved ${m[axis]} along ${axis})`);
@@ -572,7 +573,7 @@ export interface LawOptions {
   /** Did the reader do its work on this row? Default {@link fruitful}. */
   readonly fruitful?: (value: unknown) => boolean;
   /** See {@link MoveOptions.relative}. */
-  readonly relative?: (field: string) => boolean;
+  readonly relative?: (field: string, path: string) => boolean;
   /** See {@link MoveOptions.fixed}. */
   readonly fixed?: (n: number) => boolean;
   /**

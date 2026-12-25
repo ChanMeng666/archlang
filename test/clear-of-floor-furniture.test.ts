@@ -21,7 +21,8 @@
 import { describe, expect, it } from "vitest";
 import { lint, repair } from "../src/index.js";
 import { sourceConflicts } from "../src/repair.js";
-import { CATALOG_CATEGORIES, fixtureSpec, isOverhead } from "../src/fixtures-catalog.js";
+import { CATALOG_CATEGORIES, fixtureSpec } from "../src/fixtures-catalog.js";
+import { isOverhead } from "../src/fixtures-catalog-facts.js";
 import {
   collidesInPlan,
   cutPlaneLayer,

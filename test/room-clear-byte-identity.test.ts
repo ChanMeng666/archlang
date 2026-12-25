@@ -32,7 +32,9 @@ import { fileURLToPath } from "node:url";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { resolveAll } from "../src/resolve-full.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -58,7 +60,7 @@ const BASELINE: [string, string][] = [
   ["c0bdfd44f38d7d7f4ddc73217c274baf9add50d709163d007293a0c8d1c450ef", "examples/aquarium.arch"],
   ["61453cfb22c926e96be4b7810757fc84c87906c5e27f31d3384bfac9d065d738", "examples/attached.arch"],
   ["a48ad8ecf5e345a35e613c2d8797be75e41b6394082798971e430c652a340d55", "examples/bungalow.arch"],
-  ["54be1951a3d445ca3c05273ed7a06d183eabdf6df0d21c60c6f9a9d0a12e6c2a", "examples/classroom-block.arch"],
+  ["252cea3ce7e00c9462bafd2bda90cd20e2a4c49c67f96645cbb9d8d7a35686bf", "examples/classroom-block.arch"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was 54be1951)
   ["3db2dea65bda86bc6ad51751fa9ad1fc5b0f973e9e4dc1587b546521daa12a25", "examples/clinic.arch"],
   ["69a30ac40c9fc39216e08dca272ef8cc7397fb23511d42f2ed44608ff929cb29", "examples/corner-cafe.arch"],
   ["4491d9019a06e9ffcf42022543a7edfaf44350da122c4661932a0bd42ec151a7", "examples/courtyard-family.arch"],
@@ -71,7 +73,7 @@ const BASELINE: [string, string][] = [
   ["76523b52067042da5ac9820781ee2491076a41168333b22e023d24a9a8191d83", "examples/hillside-villa.arch"],
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
   ["798087cc23747a969fc35588153ade38256c1ada74559ba7ccc88bc0f35ec4c6", "examples/knob-flat.arch"],
-  ["b42af5ea51e2f9e101513159591d881f26fc276a41cdc915488ede255d17bfc3", "examples/laneway-house.arch"],
+  ["d9082ced00f23fd2484d245ab1c5b40f147287bc05aee1064f3295e2293b669e", "examples/laneway-house.arch"], // RM1.5b: a printed negative half rounds away from zero (was b42af5ea)
   ["0dbd56121fadc215f59babb8e127b49239872c25a0743dffcc4cd970f81121ad", "examples/library.arch"],
   ["4df31cf2e128795fb51c1450afe0b6dffdc5001a85d633d0923353dc3179a656", "examples/materials.arch"],
   ["7566d97ebd9e0b39891d88041443c8286b593eeee6ceb53bf678fb26f2a66ea1", "examples/museum-wing.arch"],
@@ -84,19 +86,19 @@ const BASELINE: [string, string][] = [
   ["1fc2287ec1bfb1d1e14c0bba5dce7eb1d5ed5f03c190b55c29faf2779a9567f4", "examples/remodel.arch"],
   ["8af64c4400fc586513cb8babde8b91c16685a86fa770f533c80f35d818427081", "examples/sheet-notes.arch"],
   ["75fcfa2d40aa4d0bd71cb0f3c26c82dbbae243e00a8b35d406251cddbf45a96d", "examples/studio.arch"],
-  ["d884d4d100f2ac17d12c1330caef213da76cb598c008f536eb3da5d7ae518638", "examples/terrace-row.arch"],
-  ["f0d7fef017f77829b06a9236b4b06544b8a054e1453f03f5545cc58234617d2e", "examples/themed.arch"],
+  ["2106ca3260ee44d9060e32f43aa05d45b48b732c0506183309aa743667008e53", "examples/terrace-row.arch"], // RM1.5b: a printed negative half rounds away from zero (was d884d4d1)
+  ["5651f2b243154dbfba5803e5de7c1f5f43f3dd80dd7c41f792365ac12f69b239", "examples/themed.arch"], // RM1.5b: a printed negative half rounds away from zero (was f0d7fef0)
   ["c6e1f41164eb6e4a90a7acf9da61bd8498ec79ac7cea736e87e6719bc445a992", "examples/tiny-house.arch"],
   ["2716331f2294593c2ce846611e7485b92056cc0c8556e2d62af98a01ef393f49", "examples/townhouse.arch"],
   ["0a527272b4bd5629e58a0e182189410c696514593b06b2b9bf45da25251b6344", "examples/transit-hall.arch"],
-  ["19abef79409b10ce80b796ca07cc34b5d2a8d50ab92dfd21e3624915f7d32b13", "examples/turning-stair.arch"],
+  ["fde437a08f4710fb8e04f3979040aabb2de818923cb79b2bf5b889dfcfe79dbb", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 19abef79)
   ["d93d1f616d10bc59c54f1c77f93021f971d43405afb88fd628bf0ef5c0632998", "examples/two-bed.arch"],
-  ["12ac29ade4850306587ad122617f7d2bed9bc983b9f0bf08501e7dad1e4e9666", "examples/two-storey.arch"],
+  ["677320a59e0b0a37bd865ca7248ab676686cbdebfc421b349333a058dbf33ae4", "examples/two-storey.arch"], // RM9.516: a default sill is marked `sill_default` (was 12ac29ad)
   ["7240cab839b2d2c8a7e6fff0207a351437a4df74047ee57da76d65129854ea76", "inline:two-rooms-by-size"],
-  ["d970a35686239ba0bbf4156d153943f4cc1a1a9060a346c127ccddd4b6774634", "inline:pair-thickness-and-keep"],
-  ["6e0bab74e5cc615832f16ea591d609bda74fbf807531cbe30725fd2ac71ab9dc", "inline:the-words-as-they-were"],
+  ["40d23d5a34ae96cd262897c5465bdff4e6ac4b80d8268706ff2c9abdb58cf289", "inline:pair-thickness-and-keep"], // RM1.5b: a printed negative half rounds away from zero (was d970a356)
+  ["02acbfc87c25e1bac3d3a9ac6bbd2365b01457e8ee0e70a5d67ca7c1e795d933", "inline:the-words-as-they-were"], // RM1.5b: a printed negative half rounds away from zero (was 6e0bab74)
   ["4aa3564cce6d5ced1e1b1e1d9832f464257f4a9abb0cc22dcdfab73af4414562", "inline:the-words-on-a-room-line"],
-  ["fc46b95ca15dacac874d24b440764282c230c6a719bcccc891071dd7c18fd98f", "inline:component-and-storeys"],
+  ["fcd55f03540507a62798aa4e4fe41926bbcf9a9d9e289afbe094bd0458a95d84", "inline:component-and-storeys"], // RM1.5b: a printed negative half rounds away from zero (was fc46b95c)
 ];
 
 /** Does any room of the plan, at any depth, write `clear <W>x<D>` or a `faces` clause? */

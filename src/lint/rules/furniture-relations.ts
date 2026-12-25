@@ -8,7 +8,8 @@
  */
 
 import { actOnQuarterTurn, inverse } from "../../algebra/d4-ops.js";
-import { pointInRoomBox, rectOf } from "../../analyze.js";
+import { pointInRoomBox } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { canonicalFixture, seatDrawingFamilies } from "../../elements/fixture-families.js";
@@ -28,7 +29,7 @@ import { wallRef } from "../../wall-ref.js";
 import type { LintContext, LintRule } from "../context.js";
 import type { Hosted } from "../element-phrases.js";
 import { mm } from "../measure.js";
-import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../plan-steps.js";
+import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-allowance.js";
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import type { LintWork } from "../work.js";

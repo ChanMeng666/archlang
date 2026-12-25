@@ -8,8 +8,8 @@
  * carried through a zone, an instance and an opening's registration. Every case is run through each
  * public channel, none of which may throw.
  */
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import {
   compile,
   describe as describePlan,
@@ -23,7 +23,8 @@ import {
   type ResolveCtx,
 } from "../src/index.js";
 import { link } from "../src/import.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { parse } from "../src/parser.js";
 import { pluginShapeGaps } from "../src/plugin-shape.js";

@@ -4,11 +4,12 @@
  * and a common aisle drawn as `outdoor driveway|paving … label "S12"` inside `zone unit8 { … }`.
  * The byte-identity law for plans that do not write it is `test/schedule-outdoor-byte-identity.test.ts`.
  */
+import { resolve, resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan } from "../src/index.js";
 import { format } from "../src/format.js";
 import { parse } from "../src/parser.js";
-import { evaluationSteps, resolve, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { planToJson } from "../src/plan-json.js";
 import { storeyPassUnits } from "../src/draw-budget.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

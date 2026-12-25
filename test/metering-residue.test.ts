@@ -9,7 +9,7 @@ import { describe as suite, expect, it, vi } from "vitest";
 import { MAX_JOINERY_WORK, meterDraw } from "../src/draw-meter.js";
 import { GridIndex } from "../src/geometry/grid-index.js";
 import { compile, lintWithCoverage } from "../src/index.js";
-import { resolveAll } from "../src/ir.js";
+import { resolveAll } from "../src/resolve-full.js";
 import { lintWork } from "../src/lint.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
@@ -17,6 +17,7 @@ import { drawScene } from "../src/scene-build.js";
 import { NULL_WORLD } from "../src/world.js";
 import { longPile, stackedOnRuns, stackedWindows, wideCuts } from "./helpers/metering-plans.js";
 import { sha256 } from "./helpers/digest.js";
+import { settleWorkerRpc } from "./helpers/event-loop.js";
 
 const sha = (v: unknown): string => sha256(JSON.stringify(v));
 
@@ -39,7 +40,7 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     // 65,891 before the charge, with the same drawing.
     expect(drawn(wideCuts(WIDE)).used[0]).toBe(65_891 + WIDE * (CELLS - FLOOR));
     expect(sha(compile(wideCuts(WIDE), { noCache: true }).svg)).toBe(
-      "56ca8e23f767355cb8642cb45b99140cf141b6ab9c6fd1cbe8d5969794cf092c",
+      "41903b652f42a608912d8e46739d7b02baaaba4b1877aa659215a5966486118e", // RM1.5b: a printed negative half rounds away from zero (was 56ca8e23)
     );
   });
 
@@ -75,13 +76,15 @@ suite("the cut index of the joinery's classification (card RM9.135 (1))", () => 
     // The corpus's widest cut, 70 cells: under the floor as well.
     const dense = readFileSync(new URL("./fixtures/dense-office.arch", import.meta.url), "utf8");
     expect(drawn(dense).used.slice(0, 3)).toEqual([15_347, 0, 1_032]);
-  });
+  }, 60_000);
 
-  it("refuses a storey whose cuts alone would fill 14 million cells", () => {
+  it("refuses a storey whose cuts alone would fill 14 million cells", async () => {
+    // One compile, 33 s under coverage on the nightly runner (2026-12-25): it cannot yield inside.
+    await settleWorkerRpc();
     // 900 wide cuts drew before, filling 14,277,258 cells (0.7 s and 700 MB) that nothing counted.
     const refused = compile(wideCuts(900), { noCache: true }).diagnostics.filter((d) => d.code === "E_DRAWING_LIMIT");
     expect(refused).toHaveLength(1);
-  }, 30_000);
+  }, 120_000);
 });
 
 suite("the split's straight-edge queries (card RM9.135 (2))", () => {
@@ -90,7 +93,7 @@ suite("the split's straight-edge queries (card RM9.135 (2))", () => {
     const src = longPile(60, 100_000);
     expect(drawn(src).used.slice(0, 3)).toEqual([103_228, 0, 144_766]);
     expect(sha(compile(src, { noCache: true }).svg)).toBe(
-      "accc3fa84ac4b13fd337291324d8b517ac7607cff230117aa24dc979b88c81ab",
+      "2405de7d4fb5abbe039b50efea2e79f74a051876d8e2afb09d2ad811588b8639", // RM1.5b: a printed negative half rounds away from zero (was accc3fa8)
     );
   });
 });

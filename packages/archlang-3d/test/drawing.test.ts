@@ -1093,7 +1093,11 @@ describe("the eave over a curved wall", () => {
     const over = widths(roof("(-650,-650) (60650,-650) (60650,40650) (-650,40650)"), "south");
     expect(over("edge", 3000)).toEqual([60_300]);
     const clear = widths(roof("(-150,-150) (60150,-150) (60150,40150) (-150,40150) eaves 3155"), "south");
-    expect(clear("outline", 3005)).toEqual([60_300]);
+    // The ring stands half a step off the plan's `grid 100`: -150 is -200 as 60150 is 60200, a half going away
+    // from zero (RM1.5b), so the roof reaches as far past the west wall as past the east one. It was -100, and 60,300.
+    expect(clear("outline", 3005)).toEqual([60_400]);
+    const written = widths(roof("(-200,-200) (60200,-200) (60200,40200) (-200,40200) eaves 3155"), "south");
+    expect(written("outline", 3005)).toEqual([60_400]);
     expect(clear("outline", 3000).length).toBeGreaterThan(0);
   });
 });

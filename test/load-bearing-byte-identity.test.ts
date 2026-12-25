@@ -60,20 +60,20 @@ const BASELINE: [string, string][] = [
   ["examples/aquarium.arch", "2ad1bf705cfe43a7042591e27bc676cb8c3612c6d378e6e5a4f22f4c6393d590"],
   ["examples/attached.arch", "80e743735f2cfcb2ef2e2e00b237f0843afb987c82459d830cddad1f67296fac"],
   ["examples/bungalow.arch", "decdffcbd431009c52ea92795f0aba4acdf9668fdd0479ff83f58ad1b2a34d81"],
-  ["examples/classroom-block.arch", "cd51955981721e250eb0b00287e6c97ad9d11b324d9bfc75fb7c74549d34d279"],
+  ["examples/classroom-block.arch", "f457e50a30cc613b1bc78b4c45f358fc12621f0e6cd6c9067023105f0f16edee"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was cd519559)
   ["examples/clinic.arch", "24aa1e5657fffd3a646f734bf91a919cc7a520d5c45db608f715965268079f6b"],
   ["examples/corner-cafe.arch", "b4a0a0bb538f7b4935e22becb42018e66f98c0e6e5bdde531960ae952ace802f"],
   ["examples/courtyard-family.arch", "9e5c2e8070ce471d1aee76a90093dafae63214d750d9b9356d4722fa6d76dde3"],
   ["examples/courtyard-house.arch", "8f4d344adb1126ebd2558ba7dcb2454bad530c6853e905c43a178bf99a846675"],
   ["examples/furnished-flat.arch", "b3c41458e096fcd6fe22aa0939b985d53697a86ed9c841743dc93638fe794934"],
   ["examples/gallery-l.arch", "aa8445999bd0cbfba387f9f9bf675efcf50669d709244d4c01da992547355cdf"],
-  ["examples/garden-house.arch", "4f274d932e7c8055088fcfb071df39e39b8c8e4c395e94c56a12a4a75ee52639"],
+  ["examples/garden-house.arch", "5948c56449908133af41a3f3f82dc70dccc5804c6454922b6b17cb2488ed10ca"], // RM1.5b: a printed negative half rounds away from zero (was 4f274d93)
   ["examples/garden-loft.arch", "19dbd5f08e074c6c27707e9b0640abad88c00a666258226c03728d6b7a008bd0"],
   ["examples/hexagon-pavilion.arch", "5567895998b29b518965dcc01ea48bdbd39b90febb9db2d07f5e2aa27faea57c"],
   ["examples/hillside-villa.arch", "96124579674c8c1f17ba7692ea902cdbb2e5c24a2aabc877e4201ff5c2f9d09d"],
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
   ["examples/knob-flat.arch", "6067e76cd3eef0a030030a72a8a0a1cb58dc05a8247c0d40c8110d67880ecbb0"],
-  ["examples/laneway-house.arch", "ddfbcd18771875add24d75df3dcd5c25aa263c379f8d42a72a8e00eab59168e9"],
+  ["examples/laneway-house.arch", "ee2ecc1cc59ec523b49352d9208405816379554193abcf8547aa266acf20feba"], // RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
   ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
   ["examples/lib/fixtures.arch", "3b769ae12daeb64e22a53f5bfa1d4fb54f2ea27027be94f45a6a0d1925ee0802"],
   ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
@@ -88,67 +88,67 @@ const BASELINE: [string, string][] = [
   ["examples/relational.arch", "941f05ce48a2be7594f537c93cbe23b562d516cbeeaaeb02c3f9d1a83a7da80d"],
   ["examples/remodel.arch", "f8d5d277bfcba66193b14f34f0c1886db2739685ae2321c8be29e98ee0b48822"],
   ["examples/sheet-notes.arch", "5486a9691ab821961f08b269073d8e5f3bf131ca2fb7793a70558e8d5cd1e10e"],
-  ["examples/showcase/cafe-bakery.arch", "15b7e1b56776b5757d186001d288b52e5a5afacaae19ea80c71d41750a8e8f08"],
-  ["examples/showcase/city-apartment.arch", "291d151f50dbd30e70d508a0fedeb4d199899df3454214c51796d3d25aaeb28f"],
-  ["examples/showcase/courtyard-home.arch", "b46ad65c3b07cd5a3a89bf041d7529e68fb0eadc448f0a0898c44853b81a6676"], // RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
-  ["examples/showcase/drafting-sheets.arch", "7a4a5c1bc2f4ed1440a19440622a6c78a5f68fe6aa8ee666819ba0ba8c3a4d36"],
+  ["examples/showcase/cafe-bakery.arch", "7b9bb02fac1488321e9c6d18e469dcd10dad9f3b2ae83f89753cc6712b706718"], // RM9.516: a default sill is marked `sill_default` (was 15b7e1b5)
+  ["examples/showcase/city-apartment.arch", "279b10fcee6ab68657e2ee37104679b5834c2f063ac84762ddfe3487b4783a4e"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was 291d151f)
+  ["examples/showcase/courtyard-home.arch", "871f53627f9b0ead1936bdfb35df75d79cca4d12da0611cd6ba2e3940292a7b9"], // RM9.516: a default sill is marked `sill_default` (was b46ad65c). RM1.3e: the three doors onto the courtyard the house shuts in are no entrances (was 95c933bf).
+  ["examples/showcase/drafting-sheets.arch", "0089e63229d6b18b42100763c7b8c726e57dc3e9fd321712af9a42e1592dc57c"], // RM9.516: a default sill is marked `sill_default` (was 7a4a5c1b)
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
-    "a73aa26f48a005c30ffaf4faa16efe8e0e38c089512f6efec00a8047d9e89974",
+    "23a9f5d60547b1b6d1b81da66c337758fb66683e53979bb2efc53e4a99e9bb06", // RM9.516: a default sill is marked `sill_default` (was a73aa26f)
   ],
-  ["examples/showcase/drafting-sheets.dark.arch", "88f8c5a1e77ee0ea6951b2da84ac76ad57c7e24f249031fe67f9067a5f73bea6"],
+  ["examples/showcase/drafting-sheets.dark.arch", "691946154980e9badd1fb5fead54eb87037b7d8572f74b06d950b909aa92bd23"], // RM9.516: a default sill is marked `sill_default` (was 88f8c5a1)
   [
     "examples/showcase/drafting-sheets.materials.arch",
-    "8b41fb06598f41a2d720fdadf8ea3104b240cf4babf529fb4d5224b6894563a0",
+    "22dea6bb3ab4c9c96acdd2b783457570d81ff02f130b57b0e45d6dfdaf2d4879", // RM9.516: a default sill is marked `sill_default` (was 8b41fb06)
   ],
-  ["examples/showcase/drafting-sheets.mono.arch", "0ac333d9d57941f69f1c090cddfe959309275b5d3ff8189c3eba62f93f916131"],
+  ["examples/showcase/drafting-sheets.mono.arch", "50490a874ba84815a3f7037489242ced08e02d2b623d2e317b5fa4b25a5f2213"], // RM9.516: a default sill is marked `sill_default` (was 0ac333d9)
   [
     "examples/showcase/drafting-sheets.presentation.arch",
-    "37112b7f000125de8f88d094bb3a35e8946424d5acb035963090f51b431240d3",
+    "db2f26cfbd0997f341c44f0079b6bd213c7f465a788090534bd93b36d65469d6", // RM9.516: a default sill is marked `sill_default` (was 37112b7f)
   ],
   [
     "examples/showcase/drafting-sheets.rendered.arch",
-    "3ca008ffd50b84840cac912c563eb229fef8c455afa24441a0a77880f43fa869",
+    "39c7f5720e98ef04a5bba6c9ccce03800b7d162a3d8f6cc563d3c440407aad4f", // RM9.516: a default sill is marked `sill_default` (was 3ca008ff)
   ],
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
-    "35442655d340dfef9681258894446061682988c2412b243d94d8f69d32d336f1",
+    "029ecfb25e60d33f4423950bdd2a43bf2ebd381ce75225425038b39fe73f083e", // RM9.516: a default sill is marked `sill_default` (was 35442655)
   ],
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
-    "2ff4a35ecf1ab6ac37b1c7e0661e7484ca79b66763375e063096be4f70763f38",
+    "599bbc7cf9fce355163e30a6bd7dd1d99efe4f376b4fba2f697139d975359efc", // RM9.516: a default sill is marked `sill_default` (was 2ff4a35e)
   ],
-  ["examples/showcase/ferry-terminal.arch", "7aa41043f1d049de0ee1232f26e2d822f49b2ac824e94ade2fbbea1315387525"],
+  ["examples/showcase/ferry-terminal.arch", "6a6f6edc4ba56a066e0f63009550064109f37996fba390e8698889925de1fb5b"], // RM9.516: a default sill is marked `sill_default` (was 7aa41043)
   ["examples/showcase/first-room.arch", "4b388c40e9ba3cf0f459e294f7673fc8bbe108b6af9fef41a6e1bd2befe629b2"],
-  ["examples/showcase/garden-cottage.arch", "220eaad3f11390ccd69551e126c5029c55a27779be1774e2577ec9198c3f7554"],
+  ["examples/showcase/garden-cottage.arch", "4a51659672dafdc49b7328bd1fe5eaf911cc1bf9f961325ef8b1bb0791c15ecc"], // RM9.516: a default sill is marked `sill_default` (was 220eaad3)
   ["examples/showcase/garden-courtyard.arch", "14354da943065ca433dc31b351e2639b7d632deba6d1606de5af2464525b0de1"],
-  ["examples/showcase/health-centre.arch", "0493b342eb82ff28152cf2cb49c017b8a83cc50f2d713f9c1941ec32aeb24006"],
+  ["examples/showcase/health-centre.arch", "87dd1c6532e1740327dc49c6401a1ce4f0e87349bce237e4a002748d159f1549"], // RM9.516: a default sill is marked `sill_default` (was 0493b342)
   ["examples/showcase/kit-of-parts.arch", "54291adad4b53663fd5c4a323b93f48ac4400b7521b4a1523700bb8891a8f31e"],
-  ["examples/showcase/kit-of-parts.inline.arch", "d9b8850a8cebac2d5c113868d4c4b3b68583acf3859afdc0cfbd976516d2c6e5"],
+  ["examples/showcase/kit-of-parts.inline.arch", "60ce357784ec0525739c1d05cfe360de27cef4359c7ddca7bea288e5305ac24b"], // RM9.516: a default sill is marked `sill_default` (was d9b8850a)
   ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
   ["examples/showcase/lib/furniture-sets.arch", "1256f68fe55ae6907786ffa379fe8081c719d17bea5322e0d2880d02fcc550e9"],
   ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
-  ["examples/showcase/library-pavilion.arch", "062772232cd3b5b0c3ffa2dca5e47a5174685ff9e2df5f3253b9877c9af3f42e"],
-  ["examples/showcase/renovation.arch", "9d1ababe0557e001110c9ad11c3582446b198f2c1414949f3d813c3efc3c3c41"],
-  ["examples/showcase/riverside-house.arch", "f1fc41f4325833532c996162b88362fa235b99ef3330cc4c217a76934003def0"],
-  ["examples/showcase/row-houses.arch", "50db4aeb803635ee4ee8dff4d72600e1052389e1d2dddb62d57375e530172700"], // RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
-  ["examples/showcase/studio-office.arch", "213a135889afa1a10eccbae71c89936722bc6a76577991351dda454799bcc865"],
+  ["examples/showcase/library-pavilion.arch", "592392155e9bd817a6d4efa7ea46e0a994e8e78cab41bedf3e042925808c3a8e"], // RM9.516: a default sill is marked `sill_default` (was 06277223)
+  ["examples/showcase/renovation.arch", "1c88ff29c3bcab6cde896c6ee3c6f4c15d01d3ed86991288bbdc14fff8081b52"], // RM9.516: a default sill is marked `sill_default` (was 9d1ababe)
+  ["examples/showcase/riverside-house.arch", "45c0cf1c2f359812409cd5dd5c74f328205e6964bc4c104f2b42b18118252a76"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was f1fc41f4)
+  ["examples/showcase/row-houses.arch", "6caf14b67f5f6f891f3740058bf8eb94f19f1c460c09d22005ca2c3a0f745026"], // RM9.516: a default sill is marked `sill_default` (was 50db4aeb). RM1.3e: the garden doors of h2, h3 and h4 open onto fenced-in patios, so are no entrances (was 9206a924).
+  ["examples/showcase/studio-office.arch", "dc70e2df28ac119bd9260e48683c874e00a964f11d076c7a3dd91759752d4288"], // RM9.516: a default sill is marked `sill_default` (was 213a1358)
   ["examples/studio.arch", "87d6a33e8c1778b23a4224d0b4c10758e184ffd6a37cce5bf7b9a9aeeee927e5"],
-  ["examples/terrace-row.arch", "a62dd144906d0c573f27c9dc7bfe5c4a3ee871e72b31951ab378bdd4bb4cb88e"],
-  ["examples/themed.arch", "0fcc4e60f18b018722cf002d252071ad686000e93c1a82c13cd6585640ba6eff"],
+  ["examples/terrace-row.arch", "01e4978e49a0f8e8ddc36a9d05f9b6408982c2c19c292ec689b2efa82df723aa"], // RM1.5b: a printed negative half rounds away from zero (was a62dd144)
+  ["examples/themed.arch", "6577551e2fdb51b091041e47576c32fffbdf9ccae3f98dae58e293fdb69effea"], // RM1.5b: a printed negative half rounds away from zero (was 0fcc4e60)
   ["examples/tiny-house.arch", "8ffc4a48465ea387d7c7a1afc38db8c611b14a8ba45a19b7006dc48fa3d16c0d"],
   ["examples/townhouse.arch", "5b4357f66338a48a1bb857989ee2620f63549c74479d252a5f349e06643df48c"],
   ["examples/transit-hall.arch", "367ae21146727cda3c8595b6b42cd278fcff5cd71acc413f9c5c47cd24f39f70"],
-  ["examples/turning-stair.arch", "6df3d3067fac1ab286f2ddc1767284329888084cb6f13e177172993d9ac4240f"],
+  ["examples/turning-stair.arch", "4595fd1656e614bf21b63f3178f877d4bfe9ea30344f0290dbdd7d0036ced89b"], // RM9.516: a default sill is marked `sill_default` (was 6df3d306)
   ["examples/two-bed.arch", "ef8e7ea323dc7e23e556ae46a45705dbeba60a429b0bf417c9b6239fbd9cd4b0"],
-  ["examples/two-storey.arch", "cd6bf49ca1ae77797fa61a1c9e00c1812b2c3cc22cb0a7d52b8ab212b6315c90"],
+  ["examples/two-storey.arch", "c74458e3dfc99eb10a7e6c15e5ea8ec091b1cbebc15a17a5f3627682b89d5ae3"], // RM9.516: a default sill is marked `sill_default` (was cd6bf49c)
   ["test/fixtures/axes-grid.arch", "23acc16e70f04e5eae3643264c11c4a6b3a7f4d3e1230a7f1c35f0c4ad2383d1"],
   ["test/fixtures/chain30.arch", "d23fee28667dbe9751ac7d2a4c00012a68d62c2e0254df906bbf1277b8984cef"],
   [
     "test/fixtures/corner-window/corner-window.arch",
-    "bc8fa0374e167120cba42fd63a698b1c075197633df6c08f35c4b5e21810f5e0",
+    "5ac896e0c89317ab689c4e152fe014f226ba7b4dc69e7b548cf76270afb1ce4d", // RM9.516: a default sill is marked `sill_default` (was bc8fa037)
   ],
-  ["test/fixtures/dense-bays.arch", "1d13d5460b087f1e156ef6ef7eaf7ac36b2f13773ab8e7ef94e70ebff56bc169"],
+  ["test/fixtures/dense-bays.arch", "f8b2c12aea6a7160100ddc41df7292bff1f0e5da85d4bd664485c1b080faf6cd"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
   ["test/fixtures/dense-office.arch", "d605e0658ad4bc9c32d8aa8522a9b1c48d9036507c405c76b1302ef06f6119d1"],
   ["test/fixtures/diff-a.arch", "633a0f1075e149eeb35924d86e5e1a8b901df104ffbddb55f7a438252cd679f6"],
   ["test/fixtures/diff-b.arch", "09504002e135cb3b2c442b98bfe69ebbbad808187bedbf3c033412acde0a8214"],
@@ -158,22 +158,22 @@ const BASELINE: [string, string][] = [
   ["test/fixtures/lock-before.arch", "55031a19ab4c592dfb28373b0300fcb9a100919d2bf3c571e9f278a1227e7ce2"],
   ["test/fixtures/lock-partition-moved.arch", "ed173c20e478f67ad9d1c1b55dc1de062f597e69d15f226057635946104b8454"],
   ["test/fixtures/lock-window-moved.arch", "291db6c1564f41c396a3ee72f19303a73ca27faabbb522104e8b93b326a34d44"],
-  ["test/fixtures/off-path-bypass.arch", "ef03db222f9dd69594bf1a601ed16a529badd0da458eb2c82c0470414374a634"], // RM9.552: door hints offer only what fits (was 64ab5071).
+  ["test/fixtures/off-path-bypass.arch", "930784f8135094f528e1cbdbba6ba4754639d42b86cfe2c5ee456e3a94e0dc95"], // RM9.551: lint hints name a change that was tried (was ef03db22). RM9.552: door hints offer only what fits (was 64ab5071).
   ["test/fixtures/roof-planes/entry-canopy.arch", "31dbeadf1842bbaf1b9eb82388f941967d23e05cb46eadf0adc31d2fa2cd89ee"],
   ["test/fixtures/roof-planes/gable-room.arch", "63c33f2bbbead519b338b3ad4c5f10e7fe3d4546988765ccc2d2961ff90ef7db"],
   [
     "test/fixtures/roof-planes/measured-living-room.arch",
-    "c612a8de3420f4311aafb7299bbac8c0e761f0c64da6598e916d4c230076a338",
+    "adff833bc6127776ea790696a3f83b8221ffb6c8c510d26b50aba057df67efac", // RM9.516: a default sill is marked `sill_default` (was c612a8de)
   ],
   ["test/fixtures/schedule-sheet.arch", "51e7435cfc17c017e2df56421b32935b5d429d50eceb67619448132f6f4eee78"],
-  ["test/fixtures/section/marks.arch", "1c2b3448fc3ee59bd173182420cdca33912e3b7b89d5743f6b98e9cdaf2c67dc"],
+  ["test/fixtures/section/marks.arch", "a053b9b561a56cf929853d2821bb6f3f769c7813599dcef376f50bdbb75b53f2"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
   ["test/fixtures/shared-grid/shared-grid.arch", "ecb2d730cff9a9b670ee26884be93e637fbba3eba582d19d12f929117e9a71d5"],
-  ["test/fixtures/sheet-text/sheet-text.arch", "8e7d6c92f429c75459ca20122711c9a8de3b19705c35042343baf85731b29557"],
-  ["test/fixtures/slab-clear/levels.arch", "9a322ecef4666f49d1e22c59ff03559e74a21f0021632a8d504243e3b300dade"],
+  ["test/fixtures/sheet-text/sheet-text.arch", "8ec603be7449fc7bbea4b1d53db41ee343d6dfaffbdc8aa455503a87749b466b"], // RM1.5b: a printed negative half rounds away from zero (was 8e7d6c92)
+  ["test/fixtures/slab-clear/levels.arch", "6c6e6da325e125215ac919db0f0b8f0a276391b13937fbf8cf73e0d2c3fd4cfd"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
   ["test/fixtures/slab-clear/single.arch", "f70d244f69c11db789e70fc06547430f173f8a5dbe64f04fc74d9fb17789dfd8"],
   ["test/fixtures/star30.arch", "88fecbd9b21a3a62713bcf91a15cb736be1f28f259d2cd69efb81aa9167ab33d"],
-  ["test/fixtures/storeys-eaves-overflow.arch", "fc0be8bacdbfae2fcd3d54e11bb5b99cee03f3278583540b086e1f1f914cf637"],
-  ["test/fixtures/wall-closure/annex-garage.arch", "34d69cad8502c710f54ed1c1c20c7a74c80e48d14f3fff8b0f950e813d961c10"],
+  ["test/fixtures/storeys-eaves-overflow.arch", "56e36c712f69d975433e7c88468e7ffc98521f2d3ff426b2a8f73216bf5a170f"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default`; RM9.551: lint hints name a change that was tried (was fc0be8ba)
+  ["test/fixtures/wall-closure/annex-garage.arch", "9906d40d3df23f50546a57ecab4a972c152bb72191ca4658f874838a57f10c0f"], // RM1.5b: a printed negative half rounds away from zero (was 34d69cad)
   ["test/fixtures/wall-closure/annex-porch.arch", "a82f472687fc3197fdbb9fb9b67ce6b48fca5c4001597ab0aad19f472126ddaf"],
   [
     "test/fixtures/wall-closure/not-boundary-wall.arch",
@@ -188,21 +188,21 @@ const BASELINE: [string, string][] = [
     "test/fixtures/wall-closure/not-garden-wall.arch",
     "e70c53cc9cbb7730c77774eb750efe2c015cf2ec4e0c4d9fceb71509b64f8b68",
   ],
-  ["test/fixtures/wall-closure/not-parapet.arch", "ff7b4a37846e599c8aa54a038ab1516e7f262887d8dd5cd6a4cb028a3281e463"],
+  ["test/fixtures/wall-closure/not-parapet.arch", "427c8c8c19f91b938459bf9734fcf3d0531cba7c7f1486f81ad958fc1c7a9b22"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was ff7b4a37)
   [
     "test/fixtures/wall-closure/not-roof-terrace.arch",
-    "2e0d7264a3a6eb51a1cf7ffd8cc8406c8925262065623311d28a9522fa798f2e",
+    "6fdaf22421071a5a5bed8e68d54d549684f7aff15e50bbd7951735c1af17105c", // RM1.5b: a printed negative half rounds away from zero (was 2e0d7264)
   ],
   ["test/fixtures/wall-closure/open-ring.arch", "fc40b1fcfc01c21128cffe7a5644046b0e93765b2e1fde91564f5efed0600594"],
-  ["test/fixtures/window-kinds/window-kinds.arch", "1fe863580cd9b388192e42c3721809775e86e1a14a1113e4d5209a08c36021f2"],
+  ["test/fixtures/window-kinds/window-kinds.arch", "889385bf32b989d6c689cc013e03c936ffa0632c84a27ec0e75f72b760dab620"], // RM9.516: a default sill is marked `sill_default` (was 1fe86358)
   ["test/fixtures/zones-levels.arch", "5965da4d4b0477608a3ef88a7d445f67d336038f520c240da90181046a7a5c97"],
   ["test/fixtures/zones-wings.arch", "e4c1fdaf43adac40909cc5c42dc654542d4f48ac591ff4f035165457c2549330"],
-  ["test/stair-facts-fixtures/haus_winders.arch", "71eaf509041df634d8beef7b126e5d7014e3c422750025ebc9476cc86d85d625"],
+  ["test/stair-facts-fixtures/haus_winders.arch", "6c8bba84d72688c440207579963a3f2a35e90e659938c5909efaaed0eeae70ab"], // RM9.516: a default sill is marked `sill_default` (was 71eaf509)
   ["inline:load-bearing-words-as-names", "6ce68c5d54d952af9c63bc0a338ebcdc652fc6fa72734594ab86eb6816ef7bbb"],
-  ["inline:load-bearing-other-head-clauses", "c067d0b853afece69519e479e6c26dd15bdca3fa1a0e00d87fd0144c516c0983"],
-  ["inline:load-bearing-remodel-legend-all", "b613c9662b70b1727f4c0ee9f7a72b47e20563a9bd4d9c247814b611dcaf031f"],
+  ["inline:load-bearing-other-head-clauses", "5d7019742667d7897a872175200628ec7a47d999410457b00798edcacf45f8b4"], // RM1.5b: a printed negative half rounds away from zero; RM9.516: a default sill is marked `sill_default` (was c067d0b8)
+  ["inline:load-bearing-remodel-legend-all", "a5c432a4bee4fe82d8aeb8c20173f6aef991ad075152ac5901a06737de2afd79"], // RM9.551: lint hints name a change that was tried (was b613c966)
   ["inline:load-bearing-pairwise-and-derived", "b9457f489cf975ab8472c28fe337c1e2587e8012afe92985597f8c55910b51fa"],
-  ["inline:load-bearing-mirrored-component-levels", "5233b1270934c1cc631079bd17c3a2c39bb8deec66bfb3acaf94109a1ac543ae"],
+  ["inline:load-bearing-mirrored-component-levels", "c12d88f17d76753e3dec713a3425e3a5c2d5c201e24f43a07c44a1fd11a8565a"], // RM1.5b: a printed negative half rounds away from zero (was 5233b127)
 ];
 
 suite("`wall … load_bearing`: the byte-identity law", () => {

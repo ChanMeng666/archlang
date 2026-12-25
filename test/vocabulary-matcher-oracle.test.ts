@@ -61,6 +61,7 @@
  * phrases reach the generated labels through `FRAGMENTS`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { walkFiles as walk } from "./helpers/corpus.js";
 import { worldFor } from "./helpers/world.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
@@ -71,7 +72,7 @@ import { describe, expect, it } from "vitest";
 import type { UseKind } from "../src/ast.js";
 import { link } from "../src/import.js";
 import { CONCEPTS } from "../src/intent-concepts.js";
-import { type RRoom, resolveAll } from "../src/ir.js";
+import type { RRoom } from "../src/ir.js";
 import { extractArchBlocks } from "../src/markdown.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -81,8 +82,8 @@ import {
   type VocabEntry,
   type VocabMatch,
   classifyLabelUses,
-  matchesLivingDining,
 } from "../src/vocabulary.js";
+import { matchesLivingDining } from "../src/analyze/room-uses.js";
 import { matchVocabulary, synonymMatchesLabel } from "../src/vocabulary-words.js";
 import type { World } from "../src/world.js";
 import { NULL_WORLD } from "../src/world.js";

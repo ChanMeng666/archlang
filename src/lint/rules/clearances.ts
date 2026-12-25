@@ -11,7 +11,7 @@
  */
 
 import { backEdgeOfDeg } from "../../algebra/d4.js";
-import { rectOf } from "../../analyze.js";
+import { rectOf } from "../../analyze/size-rect.js";
 import { backingWallForRoomEdge } from "../../fixture-orientation.js";
 import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { intoColumn } from "../../analyze/column-inside.js";
@@ -25,6 +25,7 @@ import type { GridBox } from "../../geometry/grid-index.js";
 import type { BBox } from "../../geometry/rect.js";
 import type { RColumn, RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";
+import { snapToGrid } from "../../num-format.js";
 import { wallRef } from "../../wall-ref.js";
 import {
   cooksOn,
@@ -530,7 +531,7 @@ function slideMm(f: RFurniture, d: Point, by: number, grid: number): number {
 
 /** Where `f` is drawn once slid `by` mm in direction `d`: on an oblique wall `at (x,y)` snaps off the line. */
 function slidTo(f: RFurniture, d: Point, by: number, grid: number): Point {
-  const step = (v: number): number => (grid > 0 && placedAt(f) ? Math.round(v / grid) * grid : v);
+  const step = (v: number): number => (grid > 0 && placedAt(f) ? snapToGrid(v, grid) : v);
   return { x: f.at.x + step(d.x * by), y: f.at.y + step(d.y * by) };
 }
 

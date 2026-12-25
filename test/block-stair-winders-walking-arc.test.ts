@@ -26,8 +26,8 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";
 import { winderGoings } from "../src/lint/stair-facts.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -268,8 +268,8 @@ const LAW: [string, string, string][] = [
     "quarter-turn winders 4 dir down",
   ],
   [
-    "6acdd19842cfba717431d5054cd4713f406d09d4298d6d84d0e7cb2c69a6fef8",
-    "a929757c3ea70013bd680ab2211eedd571bc1100c0274a1c76a79302a7892cf3", // net room stamps and basis note (was 74feebbd)
+    "441d7ff9057e334e10ed58aca53be7b54d4cdbaa2fc7a011f5526131b12307d1", // RM9.551: lint hints name a change that was tried (was 6acdd198)
+    "0e51e33fe218fb360630a8ca55a23cf44ebdfd17e60957e5dde723bf5872a665", // RM9.551: lint hints name a change that was tried (was a929757c). net room stamps and basis note (was 74feebbd)
     "quarter-turn winders 4 dir up, height 3300",
   ],
   [
@@ -294,7 +294,7 @@ const LAW: [string, string, string][] = [
   ],
   [
     "7a52f23f67d5478198c7f45cd5d66a05073800c7be46646d329e55fc0a65540e",
-    "3810150ec86c0cecbabb75b7342570ff019aad343616e70d6502a387286daffa", // net room stamps and basis note (was e513ae9e)
+    "960901cc0b9e25a9d1101e76781d209b16151fbd628d680af055c54f63d0495a", // RM1.5b: a printed negative half rounds away from zero (was 3810150e). net room stamps and basis note (was e513ae9e)
     "quarter-turn winders 4 placed rotate 90",
   ],
   [

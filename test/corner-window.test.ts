@@ -8,6 +8,7 @@
  * the two windows written by `at (x,y)`.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
@@ -23,7 +24,8 @@ import {
 } from "../src/index.js";
 import { windowEl } from "../src/elements/window.js";
 import type { RWindow } from "../src/ir.js";
-import { clearResolveCache, evaluationSteps, resolveAll } from "../src/ir.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { WINDOW_KINDS } from "../src/grammar/tokens.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";

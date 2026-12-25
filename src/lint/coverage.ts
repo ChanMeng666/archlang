@@ -207,7 +207,7 @@ export type LintSkipReason =
    *  no wall hid it (`furn-clear-declared`, `furn-clearance`). */
   | "front-budget"
   /** Comparing the storey's pieces with one another or with its walls and polygon rooms passed the step
-   *  budget (`pairAllowance`, `src/lint/plan-steps.ts`): the pieces the rule had not reached are not judged. */
+   *  budget (`pairAllowance`, `src/lint/storey-allowance.ts`): the pieces the rule had not reached are not judged. */
   | "furniture-budget"
   /** Reading which rooms the storey's demolished walls leave joined passed the step budget
    *  (`src/analyze/demolished-runs.ts`; RM9.543): no rule reports how a room is reached there. */
@@ -459,9 +459,11 @@ export function foldCoverage(
           why:
             n.reason === "hint-budget" && (family === "openings" || family === "doors")
               ? "too many moves along a wall or door changes to check, so later ones are not offered"
-              : n.cap
-                ? ENCLOSURE_CAP_WHY[n.cap]
-                : SKIP_WHY[n.reason],
+              : n.reason === "hint-budget" && (family === "stairs" || family === "circulation")
+                ? "too many ways to lengthen a stair or clear a walk to check, so later hints name less"
+                : n.cap
+                  ? ENCLOSURE_CAP_WHY[n.cap]
+                  : SKIP_WHY[n.reason],
           ...(n.cap ? { cap: n.cap } : {}),
           ...(whole ? { codes: [...(n.codes ?? rules.find((r) => r.name === n.rule)?.codes ?? [])] } : {}),
           ...(n.room ? { rooms: [], roomIds: [] } : {}),

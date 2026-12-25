@@ -34,6 +34,7 @@
  */
 import type { CompileOptions, Diagnostic, LintOptions, PlanNode, Scene, SceneSummary } from "archlang";
 import { compile, makeVirtualWorld, THEMES } from "./compiler.js";
+import { SITE_KEEPS_WAIT_MS, SITE_KEEPS_KEY, type SiteKeepReader, siteKeepsNow, soon } from "./site-keeps.js";
 
 // `lint` is no compile's, embed's or view-mode render's (only edit mode's requests ask for it), so
 // it is neither in the compiler chunk (card EB.2, src/compile-path.ts) nor on the first use's path
@@ -110,19 +111,42 @@ const describeDoor = byUrl(
 /** Load `describe()` (once) from its door's URL (describe-core.ts `DESCRIBE_URL`). */
 export const loadDescribe = (url: string | undefined): Promise<Describes> => describeDoor.load(url);
 
+// The reader of `keep site …` (ADR 0038), by URL in the same way: the client says where it is for a source
+// that writes one. The jobs read what the door published with `siteKeepsNow()`, as the page's own calls do.
+const siteKeepsDoor = byUrl(
+  "site keeps",
+  "siteKeepsUrl",
+  SITE_KEEPS_KEY,
+  (v): v is SiteKeepReader => typeof v === "function",
+);
+/** Load the reader of `keep site …` (once) from its door's URL (site-keeps-core.ts `SITE_KEEPS_URL`). */
+export const loadSiteKeeps = (url: string | undefined): Promise<SiteKeepReader> => siteKeepsDoor.load(url);
+
+type Needs = Pick<CompileRequest, "lintProfile" | "describeUrl" | "siteKeepsUrl">;
+/** Each thing `req` waits for that is not in yet. */
+const waitsFor = (req: Needs) => ({
+  lint: req.lintProfile !== null && lintDoor.value === undefined,
+  describe: req.lintProfile !== null && req.describeUrl !== undefined && describeDoor.value === undefined,
+  siteKeeps: req.siteKeepsUrl !== undefined && siteKeepsNow() === undefined,
+});
 /**
- * Whether `runCompileJob` can run `req` now, whole: a render in view mode always (its facts may
- * follow), one from the editor once `lint` and, where the request says where it is, `describe()` are in.
+ * Whether `runCompileJob` can run `req` now, whole: a render in view mode (its facts may follow) once a
+ * source that writes `keep site` has its reader, one from the editor once `lint` and, where the request
+ * says where it is, `describe()` are in too.
  */
-export const jobReady = (req: Pick<CompileRequest, "lintProfile" | "describeUrl">): boolean =>
-  req.lintProfile === null ||
-  (lintDoor.value !== undefined && (req.describeUrl === undefined || describeDoor.value !== undefined));
-/** Load what a request from the editor waits for. Rejects only when `lint` does not load: without `describe()` it still draws. */
-const prepare = (req: CompileRequest): Promise<unknown> =>
-  Promise.all([
-    loadLint(req.lintUrl),
-    req.describeUrl === undefined ? undefined : loadDescribe(req.describeUrl).catch(() => undefined),
+export const jobReady = (req: Needs): boolean => !Object.values(waitsFor(req)).includes(true);
+/**
+ * Load what a request waits for. Rejects only when `lint` does not load: without `describe()` it still
+ * draws, and so it does without the site keeps' reader, which is waited for no longer than `soon` says.
+ */
+const prepare = (req: CompileRequest): Promise<unknown> => {
+  const waits = waitsFor(req);
+  return Promise.all([
+    waits.lint ? loadLint(req.lintUrl) : undefined,
+    waits.describe ? loadDescribe(req.describeUrl).catch(() => undefined) : undefined,
+    waits.siteKeeps ? soon(loadSiteKeeps(req.siteKeepsUrl), req.siteKeepsWaitMs) : undefined,
   ]);
+};
 
 /** One render's request: the source and every setting that changes what the compiler returns. */
 export interface CompileRequest {
@@ -150,6 +174,16 @@ export interface CompileRequest {
    * A render in view mode never waits for it.
    */
   describeUrl?: string;
+  /**
+   * Where the reader of `keep site …` loads from (site-keeps-core.ts `SITE_KEEPS_URL`): the client
+   * attaches it for a source that writes one (`createCompileClient`'s `siteKeepsFor`), and the job
+   * waits for the reader, no longer than `siteKeepsWaitMs`. Absent for any other source, and when the
+   * page's own load failed: the job then runs without it, and the core reports a site keep read by
+   * nothing as not checked, never as holding.
+   */
+  siteKeepsUrl?: string;
+  /** What is left of `SITE_KEEPS_WAIT_MS` for that load once the page has waited for the URL (milliseconds). */
+  siteKeepsWaitMs?: number;
   /**
    * The library modules an `import` in `source` may read (`lib/<file>.arch` → source; libs.ts says
    * the rule): the client attaches them before sending, for a source that may import
@@ -214,6 +248,12 @@ export interface CompileResult extends Omit<PlanFacts, "whole"> {
   gutter?: Diagnostic[];
   /** The plan is drawn on `paper` (its Scene has a sheet): a re-fit frames its drawing (card SR4c). */
   onPaper?: true;
+  /**
+   * With `whole: null`: this was drawn without the reader of `keep site …`. The facts that follow are then
+   * read without it too, though it may be in by then: the drawing's list says such a keep was not checked,
+   * and they must not say it holds.
+   */
+  siteKeepsUnread?: true;
 }
 
 /**
@@ -259,28 +299,33 @@ export function compileOptionsFor(req: Pick<CompileRequest, "theme" | "accessibl
 const drawnPages = (pages: { level: number; name?: string; svg: string }[] | undefined): DrawnPage[] | undefined =>
   pages?.map(({ level, name, svg }) => (name === undefined ? { level, svg } : { level, name, svg }));
 
-const describeWhole = (req: CompileRequest, { describe }: Describes): SceneSummary =>
-  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1]);
+const describeWhole = (req: CompileRequest, { describe }: Describes, site: SiteKeepReader | undefined): SceneSummary =>
+  describe(req.source, { noCache: true, ...worldOptionsFor(req) } as Parameters<typeof describe>[1], site);
 
 /**
  * The Paths layer's drawing. The export SVG is always overlay-free: this is a second compile for the
  * drawing on screen only, so downloads and copies never carry it.
  */
-function drawPaths(req: CompileRequest, { compileWithWalks }: Describes): NonNullable<PlanFacts["paths"]> {
-  const { svg, pages } = compileWithWalks(req.source, { ...compileOptionsFor(req), overlays: ["circulation"] });
+function drawPaths(
+  req: CompileRequest,
+  { compileWithWalks }: Describes,
+  site: SiteKeepReader | undefined,
+): NonNullable<PlanFacts["paths"]> {
+  const { svg, pages } = compileWithWalks(req.source, { ...compileOptionsFor(req), overlays: ["circulation"] }, site);
   const drawn = drawnPages(pages);
   return drawn ? { svg, pages: drawn } : { svg };
 }
 
 /**
  * What `runCompileJob` left out of a result whose `whole` is null, once `describe()` has loaded: the
- * plan is not drawn again. `ok` is whether that result had no errors.
+ * plan is not drawn again. `ok` is whether that result had no errors, `unread` its `siteKeepsUnread`.
  */
-export function runFactsJob(req: CompileRequest, ok: boolean): PlanFacts {
+export function runFactsJob(req: CompileRequest, ok: boolean, unread = false): PlanFacts {
   const describes = describeDoor.value;
   if (!describes) throw new Error("runFactsJob: describe has not loaded; await loadDescribe() first");
-  const whole = describeWhole(req, describes);
-  return ok && req.paths ? { whole, paths: drawPaths(req, describes) } : { whole };
+  const site = unread ? undefined : siteKeepsNow();
+  const whole = describeWhole(req, describes, site);
+  return ok && req.paths ? { whole, paths: drawPaths(req, describes, site) } : { whole };
 }
 
 /**
@@ -293,11 +338,14 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   if (req.lintProfile !== null && !lintDoor.value)
     throw new Error("runCompileJob: lint has not loaded; await loadLint() first");
   const opts = compileOptionsFor(req);
-  const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts);
+  // The reader of `keep site …`, once loaded (site-keeps.ts); a source with none compiles the same
+  // with or without it.
+  const site = siteKeepsNow();
+  const { svg, errors, diagnostics, pages, ast, scene } = compile(req.source, opts, site);
   const ok = errors.length === 0;
   const world = worldOptionsFor(req);
   const describes = describeDoor.value;
-  const whole = describes ? describeWhole(req, describes) : null;
+  const whole = describes ? describeWhole(req, describes, site) : null;
   // Lint runs over the WHOLE plan, always (edit-mode.ts narrows the rows to the storey on screen).
   // After the compile above, so its `annotation-overlap` reads the Scene the compile drew
   // (`src/scene-memo.ts`) when the render has no theme and no a11y; otherwise it draws its own.
@@ -311,13 +359,14 @@ export function runCompileJob(req: CompileRequest): CompileResult {
   const drawn = drawnPages(pages);
   if (drawn) result.pages = drawn;
   if (scene?.sheet) result.onPaper = true;
+  if (!whole && !site) result.siteKeepsUnread = true;
   // After lint, which reads the Scene the first compile drew.
-  if (ok && req.paths && describes) result.paths = drawPaths(req, describes);
+  if (ok && req.paths && describes) result.paths = drawPaths(req, describes, site);
   // The render's options change no diagnostic but a theme's (a theme's line weight is named in
   // one), so without a theme the render's own list is the gutter's, compiled once
   // (playground/test/compile-worker.test.ts proves it over the examples).
   if (req.lintProfile !== null)
-    result.gutter = req.theme ? compile(req.source, { noCache: true, ...world }).diagnostics : result.diagnostics;
+    result.gutter = req.theme ? compile(req.source, { noCache: true, ...world }, site).diagnostics : result.diagnostics;
   if (ok && ast)
     result.knobPlan = {
       grid: ast.grid,
@@ -334,7 +383,7 @@ export function sceneFor(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
   level: number | null,
 ): Scene | null {
-  const { scene, pages } = compile(req.source, compileOptionsFor(req));
+  const { scene, pages } = compile(req.source, compileOptionsFor(req), siteKeepsNow());
   const page = level === null ? undefined : pages?.find((p) => p.level === level);
   return (page ? page.scene : scene) ?? null;
 }
@@ -350,7 +399,7 @@ export function drawingFrames(
   req: Pick<CompileRequest, "source" | "theme" | "accessible" | "files">,
 ): DrawingFrame[] | null {
   const { annotate: _annotate, ...opts } = compileOptionsFor(req);
-  const { svg, errors, pages } = compile(req.source, { ...opts, drawingOnly: true });
+  const { svg, errors, pages } = compile(req.source, { ...opts, drawingOnly: true }, siteKeepsNow());
   if (errors.length > 0 || !svg) return null;
   const viewBoxOf = (s: string) => /^<svg\b[^>]*\sviewBox="([^"]+)"/.exec(s)?.[1];
   const frames: DrawingFrame[] = [];
@@ -379,7 +428,14 @@ type Message = CompileRequest | { describeFrom: string };
 interface Owed {
   req: CompileRequest;
   ok: boolean;
+  /** Its `siteKeepsUnread`. */
+  unread: boolean;
 }
+const owedOf = (req: CompileRequest, { errors, siteKeepsUnread }: CompileResult): Owed => ({
+  req,
+  ok: errors.length === 0,
+  unread: siteKeepsUnread === true,
+});
 
 // ---- inside the worker ----
 interface WorkerScope {
@@ -406,7 +462,7 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
       }
     };
     loadDescribe(url).then(
-      () => send(({ req, ok }) => ({ seq: req.seq, facts: runFactsJob(req, ok) })),
+      () => send(({ req, ok, unread }) => ({ seq: req.seq, facts: runFactsJob(req, ok, unread) })),
       (err: unknown) => send(({ req }) => ({ seq: req.seq, factsFailed: text(err) })),
     );
   };
@@ -446,13 +502,13 @@ if (typeof scope.WorkerGlobalScope === "function" && globalThis instanceof scope
       }
       // Drawn before `describe()` was in: its facts follow, once the page has said where it is.
       if (result.whole === null && seq === newest) {
-        owed = { req, ok: result.errors.length === 0 };
+        owed = owedOf(req, result);
         if (req.describeUrl !== undefined) settle(req.describeUrl);
       }
     };
-    // The editor's first request loads `lint` first (card 3.19b), and `describe()` with it. A `lint`
-    // that does not load is a worker that cannot answer, so the page compiles this request itself,
-    // as for any failure here.
+    // The editor's first request loads `lint` first (card 3.19b), and `describe()` with it; a source that
+    // writes `keep site` loads its reader. A `lint` that does not load is a worker that cannot answer, so
+    // the page compiles this request itself, as for any failure here.
     if (jobReady(req)) answer();
     else prepare(req).then(answer, fail);
   });
@@ -509,11 +565,21 @@ export function createCompileClient(
   {
     timeoutMs = WORKER_TIMEOUT_MS,
     filesFor,
+    siteKeepsFor,
+    siteKeepsWaitMs = SITE_KEEPS_WAIT_MS,
     onFrames,
     onFacts,
   }: {
     timeoutMs?: number;
     filesFor?: FilesFor;
+    /**
+     * Where the reader of `keep site …` loads from, for a source that writes one
+     * (site-keeps-page.ts `siteKeepsUrlFor`): the client waits for it and attaches it to the request
+     * (`CompileRequest.siteKeepsUrl`). A load that fails runs the request without it.
+     */
+    siteKeepsFor?: (source: string) => Promise<string> | string | undefined;
+    /** How long a request waits for the reader, here and in its job together; a test shortens it. */
+    siteKeepsWaitMs?: number;
     /** A plan on `paper` opened with `CompileRequest.frame`: its drawing's box, by request (card SR4c). */
     onFrames?: (seq: number, frames: DrawingFrame[]) => void;
     /**
@@ -538,7 +604,7 @@ export function createCompileClient(
   /** Hand a result over, or null when a newer request has been made. */
   const land = (p: Pending, result: CompileResult) => {
     const stale = p.req.seq < latest;
-    if (!stale && result.whole === null) owed = { req: p.req, ok: result.errors.length === 0 };
+    if (!stale && result.whole === null) owed = owedOf(p.req, result);
     p.resolve(stale ? null : result);
   };
   /** The facts `owed` waits for have come, or will not. */
@@ -552,10 +618,10 @@ export function createCompileClient(
   const oweOnPage = () => {
     const { describeUrl } = owed?.req ?? {};
     if (!owed || describeUrl === undefined) return;
-    const { req, ok } = owed;
+    const { req, ok, unread } = owed;
     loadDescribe(describeUrl)
       .then(() => {
-        if (owed?.req === req && req.seq === latest) factsIn(req.seq, runFactsJob(req, ok));
+        if (owed?.req === req && req.seq === latest) factsIn(req.seq, runFactsJob(req, ok, unread));
       })
       .catch((err: unknown) => factsIn(req.seq, null, err));
   };
@@ -683,13 +749,24 @@ export function createCompileClient(
       latest = Math.max(latest, req.seq);
       owed = undefined; // an older drawing's facts are nobody's now
       const files = req.files === undefined ? filesFor?.(req.source) : undefined;
-      if (!files) return dispatch(req);
-      const attached = (loaded: Readonly<Record<string, string>> | undefined) => {
+      const keeps = req.siteKeepsUrl === undefined ? siteKeepsFor?.(req.source) : undefined;
+      if (typeof keeps === "string") req.siteKeepsUrl = keeps;
+      const until = performance.now() + siteKeepsWaitMs;
+      const reader = typeof keeps === "string" ? undefined : keeps;
+      if (!files && !reader) return dispatch(req);
+      const attached = (loaded: Readonly<Record<string, string>> | undefined, url: string | undefined) => {
         if (req.seq < latest) return null; // a newer request was made while the modules loaded
         if (loaded) req.files = loaded;
+        if (url !== undefined) req.siteKeepsUrl = url;
+        // One wait for the two loads: the job has what this one left.
+        if (req.siteKeepsUrl !== undefined) req.siteKeepsWaitMs = Math.max(0, until - performance.now());
         return dispatch(req);
       };
-      return files.then(attached, () => attached(undefined));
+      // Each load settles on its own: one that fails leaves its part of the request unset.
+      // The reader's is waited for no longer than `siteKeepsWaitMs`: the drawing is not held back.
+      return Promise.all([files?.catch(() => undefined), reader && soon(reader, siteKeepsWaitMs)]).then(
+        ([loaded, url]) => attached(loaded, url),
+      );
     },
     describeFrom(url) {
       if (owed) owed.req.describeUrl = url;

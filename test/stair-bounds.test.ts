@@ -6,12 +6,13 @@
  * The ink itself is pinned by `test/block-stair.test.ts` and every golden: it did not move.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as summary } from "../src/index.js";
 import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
-import { resolveAll, type ResolvedElement } from "../src/ir.js";
+import type { ResolvedElement } from "../src/ir.js";
 import type { Point } from "../src/ast.js";
 import type { SceneNode } from "../src/scene.js";
 

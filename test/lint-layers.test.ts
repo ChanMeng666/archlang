@@ -17,10 +17,10 @@
  *  4. `lintWithCoverage()` hands back the map and leaves `lint()` untouched.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { LINT_CODE_LAYERS, LINT_RULES, lint, lintWithCoverage } from "../src/lint.js";
 import { EXAMPLES_WORLD, EXAMPLE_FILES, lintByRule, SHIPPED_EXAMPLES } from "./helpers/d4-oracle.js";
 

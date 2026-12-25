@@ -10,10 +10,10 @@
  * two rules, so each code has its row in one file and the rows are those of one whole run.
  */
 
+import { resolvePlan } from "../../src/resolve-full.js";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolvePlan } from "../../src/analyze.js";
 import type { Diagnostic } from "../../src/diagnostics.js";
 import { ERROR_CATALOG } from "../../src/error-catalog.js";
 import { LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES, type LintRule } from "../../src/lint.js";

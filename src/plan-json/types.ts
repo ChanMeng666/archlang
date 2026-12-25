@@ -438,18 +438,27 @@ export interface PlanBodyJson {
   fences?: FenceJson[];
 }
 
-/** `component <name>() { … }`, carried as its resolved body (no parameters: the arguments are
- *  already applied, and every instance of it resolved to this one body). */
+/**
+ * `component <name>`, carried as the body its first instance resolved to: the arguments are
+ * already applied, so the record has no parameters. Instances that resolved to other bodies (other
+ * arguments) add them to `variants`, in the order first placed (RM3.1); on input the component
+ * prints with one parameter that selects the body, so every instance keeps the component's name.
+ */
 export interface ComponentJson {
   name: string;
   body: PlanBodyJson;
+  /** The other bodies its instances resolved to; absent when they all resolved to `body`. */
+  variants?: PlanBodyJson[];
 }
 
 /** `place <component>() as <name> at (x,y) [rotate r] [mirror m]`; the fields of
- *  `describe().instances`. */
+ *  `describe().instances`, and which body it resolved to. */
 export interface InstanceJson {
   name: string;
   component: string;
+  /** The body this instance resolved to: `n` is `variants[n - 1]` of its component, and absent is
+   *  the component's `body`. */
+  variant?: number;
   at: PointJson;
   rotate?: 90 | 180 | 270;
   mirror?: "x" | "y";
@@ -517,9 +526,10 @@ export interface PlanJson {
   fences?: FenceJson[];
   /**
    * The components the plan's `place`d instances were made from, each as its resolved body
-   * (PS3.9). Emitted, with {@link PlanJson.instances} and the rows' `instance` markers, only on
-   * a storey where a placed instance derives its walls (`walls from rooms`), so every other
-   * payload is unchanged; on input each prints as a `component` and each instance as a `place`.
+   * (PS3.9). Emitted, with {@link PlanJson.instances} and the rows' `instance` markers, on a storey
+   * that places an instance (RM3.1), unless it nests a `place` or places an imported component:
+   * those stay flattened and are reported (`dropped`: `place`). On input each prints as a
+   * `component` and each instance as a `place`, where its marked rows stand among the root rows.
    */
   components?: ComponentJson[];
   /** The `place`d instances, in source order; present exactly when `components` is. */

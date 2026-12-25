@@ -1,5 +1,6 @@
 /** furniture lint; furniture `in <room>` ownership; furniture `in <room>` ownership is measured by FOOTPRINT, not centre; furniture-vs-wall collision lint; furnitu… */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { lintCodes as codes } from "./helpers/diag.js";
 import { describe, expect, it, vi } from "vitest";
@@ -11,7 +12,6 @@ import { furnClearance } from "../src/lint/rules/furniture.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
 import { newLintWork } from "../src/lint/work.js";
-import { resolvePlan } from "../src/analyze.js";
 import { lint, lintWithCoverage, compile, describe as describePlan, applyFixes, finish } from "../src/index.js";
 import { CATALOG_CATEGORIES } from "../src/fixtures-catalog.js";
 import { cutPlaneLayer, requiresWall } from "../src/fixtures-catalog-facts.js";

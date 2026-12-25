@@ -3,7 +3,8 @@
  * Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this.
  */
 import type { RRoom, ResolvedPlan } from "./ir.js";
-import { mmNumber, wallScan, clearSpan, type WallScan } from "./keep.js";
+import { wallScan, clearSpan, type WallScan } from "./keep.js";
+import { mmNumber } from "./keep-mm.js";
 import { fmt3 } from "./num-format.js";
 
 /** A brief needs four actual bounding faces. A keep can also report the free interval

@@ -23,6 +23,7 @@
  * returned as violations/diagnostics, never thrown.
  */
 
+import { resolvePlan, resolveAllUnmemoised } from "./resolve-full.js";
 import type { Diagnostic } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
@@ -33,17 +34,18 @@ import { ringWithArcs } from "./geometry/polygon-extra.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
 import { type InfeasibilityProof, intentRequirements, proveInfeasible } from "./intent-feasibility.js";
 import { makeNaming, type NameableRoom, sizeWords } from "./naming.js";
-import { fmt2, plainDigits } from "./num-format.js";
+import { fmt2, plainDigits, roundAway } from "./num-format.js";
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { storeyClearSpans } from "./clear-spans.js";
 import { pure } from "./pure.js";
 import { parse, parseUnmemoised } from "./parser.js";
-import { resolveParsed, resolvePlan } from "./analyze.js";
-import { levelBlocks, resolveAllUnmemoised } from "./ir.js";
+import { resolveParsed } from "./resolve-plan.js";
+import { levelBlocks } from "./ir.js";
 import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
 import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
-import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
+import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
+import { rectOf } from "./analyze/size-rect.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } from "./ir/types.js";
 import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
@@ -1241,7 +1243,7 @@ const UNMEASURED_TEXT: Record<IntentUnmeasuredReason, string> = {
 const bandResidual = (v: number, lo: number, hi: number): number => (v < lo ? v - lo : v > hi ? v - hi : 0);
 
 /** Round to 2 decimals, as every printed figure is (`fmt2`), so a measure row and its message agree. */
-const r2 = (n: number): number => Math.round(n * 100) / 100;
+const r2 = (n: number): number => roundAway(n * 100) / 100;
 
 /** A residual as a signed number: `+200`, `−100`, `0`. */
 const signedText = (n: number): string => (n > 0 ? `+${fmt2(n)}` : n < 0 ? `−${fmt2(-n)}` : "0");

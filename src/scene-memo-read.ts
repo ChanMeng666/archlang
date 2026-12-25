@@ -6,7 +6,7 @@ import { noteAnalysisSteps } from "./analysis-steps.js";
 import { labelSteps, MAX_LABEL_WORK, meterDraw, CAPS, TOTALS } from "./draw-meter.js";
 import type { ResolvedPlan } from "./ir.js";
 import { type Runtime, BUILTIN_RUNTIME } from "./registry.js";
-import { toScene } from "./scene-build.js";
+import { toScene } from "./scene-plain.js";
 import { type SharedScene, type DrawKey, tally, asked, drawKey, sameKey, find, keep } from "./scene-memo.js";
 import type { Scene } from "./scene.js";
 import type { CompileOptions } from "./types.js";

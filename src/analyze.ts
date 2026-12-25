@@ -10,17 +10,9 @@
  * `egressWalk` charges each connector it reads and each open-air probe to the step meter.
  */
 
-import { parse, type ParseResult } from "./parser.js";
-import { link } from "./import.js";
-import { resolveAll } from "./ir.js";
-import type { PlanResolution, ResolvedLevel, ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
-import type { OutdoorKind, PlanNode } from "./ast.js";
-import { BUILTIN_REGISTRY, createRegistry, type Registry } from "./registry.js";
+import type { ResolvedPlan, RDoor, ROutdoor, RRoom, ROpening } from "./ir.js";
+import type { OutdoorKind } from "./ast.js";
 import { groundWalkable, outdoorRing } from "./elements/outdoor.js";
-import { NULL_WORLD, type World } from "./world.js";
-import type { Diagnostic } from "./diagnostics.js";
-import { capDiagnostics } from "./diagnostics.js";
-import { withoutTerrainMissOnError } from "./terrain.js";
 import type { Point } from "./ast.js";
 import type { CompileOptions } from "./types.js";
 import type { WallSegment } from "./geometry.js";
@@ -31,7 +23,7 @@ import { arcAngleOffset } from "./geometry/arc.js";
 import type { EdgeLoop } from "./geometry/band.js";
 import { groundName, storeyGroundOf, NO_GROUND, type StoreyGround } from "./analyze/ground-walk.js";
 import { bestPaths, type Digraph } from "./algebra/paths.js";
-import { BOOLEAN, MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
+import { MAX_MIN, MIN_PLUS } from "./algebra/semiring.js";
 import {
   ANCHOR_BACK_EDGES,
   BACK_EDGE_ROTATE,
@@ -49,17 +41,11 @@ import {
 // cycle. Re-exported here: this is the analysis surface every importer reads from.
 import {
   DEFAULT_TOL,
-  rectOf,
   roomBox,
   roomRing,
   roomAreaMm2,
   pointInRoomBox,
   ROOM_CONTAINMENT_SLACK_MM,
-  roomUses,
-  isBedroom,
-  isPrivateBedroom,
-  isWetRoom,
-  isKitchen,
   pointOnRoomEdge,
   roomsAtPoint,
   doorConnections,
@@ -77,17 +63,11 @@ import type { AccessConnector, AmbiguityPolicy, FaceReading } from "./analyze/co
 import { pairLeaves } from "./analyze/door-pairs.js";
 export {
   DEFAULT_TOL,
-  rectOf,
   roomBox,
   roomRing,
   roomAreaMm2,
   pointInRoomBox,
   ROOM_CONTAINMENT_SLACK_MM,
-  roomUses,
-  isBedroom,
-  isPrivateBedroom,
-  isWetRoom,
-  isKitchen,
   pointOnRoomEdge,
   roomsAtPoint,
   doorConnections,
@@ -120,60 +100,6 @@ export {
   rotateForBackEdge,
 };
 export type { EdgeBacking, RectEdge } from "./fixture-orientation.js";
-
-/**
- * Run parse → link → resolve (the same pipeline as `compile`, semantics live in
- * {@link import("./ir.js").resolveAll}). Returns the resolved IR, or `null` when fatal
- * errors prevented resolution, alongside every diagnostic. Never throws on user-source
- * problems.
- *
- * Multi-storey (`level <n> { … }`): `ir` is the LOWEST storey — the same "page 1" that
- * `compile().svg` draws, so every existing single-plan consumer keeps working — while
- * `diagnostics` aggregates EVERY storey's problems (each tagged with `Diagnostic.level`),
- * so a fault on the top floor can never slip past a gate that only read `ir`. `levels`
- * carries the whole set for consumers that summarize or lint per storey; it is `[]` for a
- * single-storey plan (append-only field).
- *
- * Public from the package root (ADR 0031): fields of the result are only ever added, and the
- * semantics above are the promise; underscore-prefixed IR fields are not part of it.
- */
-export function resolvePlan(
-  source: string,
-  opts: AnalyzeOptions = {},
-): { ir: ResolvedPlan | null; diagnostics: Diagnostic[]; levels: ResolvedLevel[]; plan?: PlanNode } {
-  const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  return resolveParsed(source, parse(source, registry), registry, opts.world ?? NULL_WORLD, resolveAll);
-}
-
-/** Shared link, resolve and diagnostic handling for analysis and unmemoised repair trials. */
-export function resolveParsed(
-  source: string,
-  { plan, diagnostics: parseDiags }: ParseResult,
-  registry: Registry,
-  world: World,
-  resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution,
-  parseModule = parse,
-): ReturnType<typeof resolvePlan> {
-  const linked = plan ? link(plan, world, registry, parseModule) : null;
-  const resolved = linked ? resolve(linked.plan, registry, world) : null;
-  // Capped as `compile()` caps them (EH-D8): at most MAX_DIAGNOSTICS, then one `E_DIAGNOSTIC_LIMIT`;
-  // a terrain no wall stands on yields to every error, a parse or import error included (RM9.112).
-  const diagnostics: Diagnostic[] = capDiagnostics(
-    withoutTerrainMissOnError([...parseDiags, ...(linked?.diagnostics ?? []), ...(resolved?.diagnostics ?? [])]),
-    source.length,
-  );
-
-  const hasError = diagnostics.some((d) => d.severity === "error");
-  const ok = resolved !== null && !hasError;
-  // The linked plan rides along only for a read that walks the source (`describe --facts
-  // depends`); every other caller ignores it.
-  return {
-    ir: ok ? resolved.ir : null,
-    diagnostics,
-    levels: ok ? resolved.levels : [],
-    ...(ok && linked ? { plan: linked.plan } : {}),
-  };
-}
 
 /**
  * A room's NET internal area in mm²: its own shape less every part of it a wall's band
@@ -403,11 +329,7 @@ function closedGroundAt(
 }
 
 /** The node a closed ground stands for in a graph ({@link accessDigraph}); no room's id holds a `#`. */
-const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
-
-/** Is graph node `n` the ground outside: the exterior, or ground closed off from the street
- *  ({@link AccessEdge.closedGround})? A balcony's own node ({@link balconyNode}) is not. */
-export const isOutsideNode = (n: string): boolean => n === EXTERIOR_NODE || n.startsWith(CLOSED_NODE);
+export const CLOSED_NODE = `${EXTERIOR_NODE}#ground#`;
 
 export { groundName, storeyGroundOf, type StoreyGround };
 
@@ -438,36 +360,6 @@ export function accessDigraph(roomIds: readonly string[], edges: readonly Access
     link(b, a, e);
   }
   return { nodes: [EXTERIOR_NODE, ...roomIds], out: (n) => adj.get(n) ?? [] };
-}
-
-/**
- * The spaces reachable from {@link EXTERIOR_NODE} and from `extraSources` (rooms a
- * shaft delivers you into), never entering a node `avoid` names. An avoided extra
- * source is not a source; the exterior is one unless `exterior: false` (a storey with no
- * way in of its own — the exterior node stays walkable THROUGH, it is only not a start).
- *
- * Walking through it: {@link EXTERIOR_NODE} is ONE node for every exterior connector of
- * `g`. On an ungrounded storey those are the doors {@link levelIsGrounded} discounted (they
- * open onto an `outdoor balcony`), so a caller walking such a storey hands this a graph built
- * on {@link storeyWalkEdges}' edges, one node per balcony (RM1.3b): every caller in the core
- * does, so a room whose only way out is a door onto balcony B is not reached from a room with
- * a door onto balcony A.
- */
-export function reachFrom(
-  g: Digraph<string, unknown>,
-  o: { extraSources?: readonly string[]; avoid?(id: string): boolean; exterior?: boolean } = {},
-): ReadonlySet<string> {
-  const avoid = o.avoid;
-  const sources: Array<readonly [string, boolean]> = o.exterior === false ? [] : [[EXTERIOR_NODE, true]];
-  for (const id of o.extraSources ?? []) if (!avoid?.(id)) sources.push([id, true]);
-  const { value } = bestPaths(g, {
-    s: BOOLEAN,
-    weight: () => true,
-    sources,
-    ...(avoid ? { admit: (n: string) => !avoid(n) } : {}),
-    rank: () => 0,
-  });
-  return new Set(value.keys());
 }
 
 /**
@@ -533,7 +425,7 @@ export type ShaftArrivalSeed = readonly [roomId: string, clearWidthMm: number | 
  * entered straight from the arriving run, as a room behind a front door is) and at the run's
  * width, and the exterior is NOT a source. Its exterior connectors (doors onto a balcony) stay
  * walkable THROUGH, so a room reached by stepping out of one room onto the balcony and in by
- * another door is reached, as {@link reachFrom}'s `exterior: false` reads it. `edges` and
+ * another door is reached, as `reachFrom` (`./analyze/reach-from.ts`)'s `exterior: false` reads it. `edges` and
  * `entrances` are the same either way: they are the storey's doors, whatever is reached by them.
  * Without `arrivals` this is exactly the graph it always was.
  */

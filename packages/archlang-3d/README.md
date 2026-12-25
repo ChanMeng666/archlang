@@ -341,6 +341,12 @@ writeFileSync("plan.glb", await writeGlb(buildMesh(result.scene)));
 Pass the displayed mesh to `walkBuilding(levels, height, mesh)` so the walk stops at a landing
 door when the mesh could not cut its threshold through the slab or floor finish.
 
+Two known limits of the walk, both on a stair that climbs past a storey it does not stop on:
+
+- On a storey it passes that draws no `void` over the stair, nothing guards the stair: a visitor on that storey is
+  not stopped at it.
+- `WalkPose.level` is the storey the climb starts on or the one it arrives at, never one it passes.
+
 In a browser, `writeGlb` comes from `./glb` and returns the same bytes, with no file system
 (`./glb` is new in 0.9.0):
 

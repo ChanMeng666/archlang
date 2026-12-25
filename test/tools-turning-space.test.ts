@@ -7,7 +7,8 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe as suite, expect, it } from "vitest";
-import { CATALOG_CATEGORIES, isOverhead, isUnderlay } from "../src/fixtures-catalog.js";
+import { CATALOG_CATEGORIES, isUnderlay } from "../src/fixtures-catalog.js";
+import { isOverhead } from "../src/fixtures-catalog-facts.js";
 import { describe, makeVirtualWorld, resolvePlan, toScene } from "../src/index.js";
 // @ts-expect-error a plain .mjs recipe, outside the TypeScript program on purpose
 import * as tool from "../tools/turning-space/turning_space.mjs";

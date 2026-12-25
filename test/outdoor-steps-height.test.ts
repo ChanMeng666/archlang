@@ -8,11 +8,12 @@
 import { describe as suite, expect, it } from "vitest";
 import type { OutdoorStepsSummary } from "../src/index.js";
 import { compile, describe, lint, resolvePlan } from "../src/index.js";
-import { evaluationSteps, type PlanResolution, type ROutdoor } from "../src/ir.js";
+import type { PlanResolution, ROutdoor } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { primBBox } from "../src/label-placement.js";
 import { withStepMeter } from "../src/expr.js";
 import { lowerLandings } from "../src/steps-height.js";
-import { groundAbove } from "../src/terrain.js";
+import { groundAbove } from "../src/terrain-above.js";
 
 const CODE = "W_STAIR_RISER_TOO_HIGH";
 const plan = (body: string): string => `plan "Steps" {\n${body}\n}\n`;

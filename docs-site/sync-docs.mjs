@@ -64,6 +64,7 @@ const PAGES = [
   ["docs/error-codes.md", "errors.md"],
   ["docs/import.md", "import.md"],
   ["docs/from-an-image.md", "from-an-image.md"],
+  ["docs/recognition-to-plan-json.md", "recognition-to-plan-json.md"],
   ["docs/edit-one-room.md", "edit-one-room.md"],
   ["docs/common-mistakes.md", "common-mistakes.md"],
   ["docs/says-no.md", "says-no.md"],

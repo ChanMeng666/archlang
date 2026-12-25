@@ -4,7 +4,7 @@
  */
 import type { UseKind } from "../ast.js";
 import { overlap1d } from "../geometry/rect.js";
-import { ringsAdjacent } from "../geometry/polygon.js";
+import { ringsAdjacent } from "../geometry/rings-adjacent.js";
 import { namesOpenAir } from "../vocabulary-match.js";
 import { roomRing } from "./rooms.js";
 import type { RoomBox } from "./rooms.js";

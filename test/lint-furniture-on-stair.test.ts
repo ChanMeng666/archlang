@@ -5,11 +5,11 @@
  * file holds the issue's plan, what the rule reads and what it declines.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { type Diagnostic, finish, lint } from "../src/index.js";
 import { codesOf } from "../src/finish.js";
 import { furnishStage } from "../src/furnish.js";
-import { resolvePlan } from "../src/analyze.js";
 import type { RFurniture, RStair } from "../src/ir.js";
 import { TASTE_SOURCES, TASTE_WORLD } from "./helpers/taste-sources.js";
 

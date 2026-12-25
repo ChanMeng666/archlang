@@ -251,7 +251,6 @@ suite("site datum: the refusals", () => {
       'datum "X"',
       'datum 5x3 "X"',
       // A number with a word glued to it is no literal.
-      'datum 1e3 "X"',
       'datum 1_000 "X"',
     ]) {
       const src = bound(clause);
@@ -260,6 +259,11 @@ suite("site datum: the refusals", () => {
       expect(ds[0]!.message).toContain("literal number");
       expect(codesOf(src)).toEqual(["E_SITE_DATUM"]);
     }
+    // An exponent makes one literal, refused as itself and spanned on the number (RM1.5b).
+    const exponent = bound('datum 1e3 "X"');
+    const ds = diagnosticsOf(exponent);
+    expect(ds.map((d) => d.code)).toEqual(["E_NUMBER_EXPONENT"]);
+    expect(exponent.slice(ds[0]!.span!.start, ds[0]!.span!.end)).toBe("1e3");
   });
 
   it("at most three decimals of a millimetre, read off the literal (trailing zeros say nothing)", () => {

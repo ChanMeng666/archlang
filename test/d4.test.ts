@@ -1,15 +1,11 @@
 /** D4 — the group; D4 — faithful actions agree with the matrix; D4 — the normal form is frame.ts's; D4 — the degree helpers keep their exact arithmetic; D4 — insta… */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import {
-  actOnLetter,
-  actOnSide,
-  applyVec,
   backEdgeOfDeg,
   backVectorOfDeg,
-  compose,
   D4_ELEMENTS,
-  D4_HALF_TURN,
   D4_IDENTITY,
   type D4,
   degOfBackEdge,
@@ -30,12 +26,15 @@ import {
   toMatrix,
   toSpelling,
 } from "../src/algebra/d4.js";
+import { compose } from "../src/algebra/d4-ops.js";
+import { applyVec } from "../src/algebra/d4-letters.js";
+import { actOnSide } from "../src/algebra/d4-letters.js";
+import { actOnLetter, D4_HALF_TURN } from "../src/algebra/d4-letters.js";
 import { actOnQuarterTurn, det, inverse } from "../src/algebra/d4-ops.js";
 import { composeFrame, makeFrame, transformDeg, type Frame } from "../src/frame.js";
 import { northQuarterTurns as describesNorthQuarterTurns } from "../src/describe.js";
 import { compile, describe as describePlan, instanceTransform } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import type { NorthDir } from "../src/ast.js";
 import type { RRoom } from "../src/ir.js";
 
@@ -309,17 +308,17 @@ describe("grid snapping happens in the author's frame, before the transform", ()
   component c() { room id=r at (50,0) size 1000x1000 }
   place c() as a at (0,0) mirror x
 }`);
-    // Round-half-UP in the LOCAL frame: 50 → 100. The reflection then carries that edge to
+    // A half goes away from zero in the LOCAL frame: 50 → 100. The reflection then carries that edge to
     // −100, which is the room's right edge once re-cornered.
     expect(r!.at.x + r!.size.w).toBe(-100);
     expect(r!.at.x).toBe(-1100);
-    // Authored directly in PLAN space the tie rounds the other way (−50 → −0), so a tie is
-    // a property of the frame the author wrote in, not a defect of the group action.
+    // Authored directly in PLAN space the tie goes away from zero too (−50 → −100, RM1.5b, RM-D135):
+    // the same coordinate, mirrored, snaps to the mirror image.
     const [p] = roomsOf(`plan "g" {
   units mm
   grid 100
   room id=r at (-50,0) size 1000x1000
 }`);
-    expect(nz(p!.at.x)).toBe(0);
+    expect(p!.at.x).toBe(-100);
   });
 });

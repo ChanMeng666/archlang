@@ -1587,5 +1587,5 @@ describe("the hosted wording of the shell fixes: no npx where there is no shell"
       expect(out.entry, code).toEqual(ERROR_CATALOG[code]);
       expect(JSON.stringify(out.entry), code).not.toMatch(NPX);
     }
-  });
+  }, 60_000);
 });

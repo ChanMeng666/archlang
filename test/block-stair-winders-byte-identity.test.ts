@@ -36,9 +36,9 @@ const API: CompilerApi = { compile, describe: describePlan, lint };
 
 /** Measured at `5593484d` (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = [
-  ["96bc8c1a796d342ba4815ffec3efe494ac9bef300ccfa4f80a2815d994ebe4af", "examples/turning-stair.arch"], // net room stamps and basis note (was 547f1250); SR7.38 (was 4278a96b; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
+  ["00bd01aeb6e80a8503aa6a592cbda9ea530b044b7b9fd49a05d444e8a7dff80c", "examples/turning-stair.arch"], // RM9.516: a default sill is marked `sill_default` (was 96bc8c1a). net room stamps and basis note (was 547f1250); SR7.38 (was 4278a96b; thickness figure outside its unchained wall); RM1.3a, see ./byte-identity-baseline.ts; RM1.2a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 4d2fb9dc)
   ["4f6a20821e86f3e3bedacbe9b9fbe7f39558b65eefb0261cda02686d6053bcc0", "quarter-turn dir up, no height"], // net room stamps and basis note (was 575e7d3d)
-  ["1f5f72afda9a329ef169721c9e88379733918555818ce98a58cbf5f541819b11", "quarter-turn dir up, height 2750"], // net room stamps and basis note (was f03bc7c4); RM1.2a review, see ./byte-identity-baseline.ts
+  ["7804bbd0645fc480c058ae3d70400508bf5e41ec6042d4a18f559c35900dd478", "quarter-turn dir up, height 2750"], // RM9.551: lint hints name a change that was tried (was 1f5f72af). net room stamps and basis note (was f03bc7c4); RM1.2a review, see ./byte-identity-baseline.ts
   ["1cba089c386a9153e429564de8c95f77f02a1698f2336c639b4c658a651e0a0a", "quarter-turn dir down, no height"], // net room stamps and basis note (was 2955a883)
   ["aa04d00a9fd0eaa80fc08cb31d13411573d3ceb5a6b507ce0b6020cd30637951", "quarter-turn dir down, height 2750"], // net room stamps and basis note (was 10682e3d)
   ["b3de75e7f82a528fd8195a5cd336ecf07a51924948178a0de111cc003eb79fb8", "half-turn dir up, no height"], // net room stamps and basis note (was 78b29bb5)
@@ -58,7 +58,7 @@ const BASELINE: [string, string][] = [
   ["44a21d1c62b5769349d6ef95ebd3ad2dd7912659b5d7ab3ce8dd61ed5271779a", "three flights dir down, no height"], // net room stamps and basis note (was 2a7fcb99)
   ["196917bba259161504098a1eedf8dc7e284fff542ac8c99f14ef57b0beb572a0", "three flights dir down, height 2750"], // net room stamps and basis note (was 3bf15d0d)
   ["4f92e648aeea334f63149f5993eff1994007622d41950ce522b5a9f788d28178", "quarter-turn placed mirror x"], // net room stamps and basis note (was 0010b137); RM1.2a review, see ./byte-identity-baseline.ts
-  ["ff0334b3172532141cf03afb7026bb96ef8d017a38862f85a8cbbbf77f651d63", "quarter-turn placed rotate 90"], // net room stamps and basis note (was 098ea766); RM1.2a review, see ./byte-identity-baseline.ts
+  ["482f039b14e9bc27c3c3f8951be25afb9b5f87235966cef7053a30e6b601801f", "quarter-turn placed rotate 90"], // RM1.5b: a printed negative half rounds away from zero (was ff0334b3). net room stamps and basis note (was 098ea766); RM1.2a review, see ./byte-identity-baseline.ts
 ];
 
 const ROWS = new Map(winderLawRows(ROOT));

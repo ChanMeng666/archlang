@@ -33,7 +33,7 @@ import {
 import { ID_MAPS, ID_RULES } from "./tables/hostile-id-rules.js";
 import { ACROSS, at, BAD, HOSTILE, hostilePlans, MOVE, ORIGIN } from "./tables/hostile-inputs.js";
 import { KNOWN, KNOWN_CLAIMS, knownKeys, reorders, staleKnown } from "./tables/hostile-known.js";
-import { FIXED_NUMBERS, RELATIVE_FIELDS } from "./tables/hostile-move-rules.js";
+import { FIXED_NUMBERS, RELATIVE_FIELDS, RELATIVE_PATHS } from "./tables/hostile-move-rules.js";
 import {
   BACKENDS,
   factReaders,
@@ -64,6 +64,16 @@ const laws = async (reader: Reader): Promise<string[]> =>
   ).findings.map((f) => findingKey(f).replace("planted | ", ""));
 
 describe("planted defects are found", () => {
+  it("a component's own body may stay where it is, and a position beside it may not", () => {
+    const own = (_: string, path: string) => RELATIVE_PATHS.some((r) => r.path.test(path));
+    const json = (x: number) => ({ components: [{ body: { rooms: [{ x: 0 }] } }], instances: [{ at: { x } }] });
+    expect(moveViolations(json(0), json(MOVE.x), MOVE, { relative: own })).toEqual([]);
+    expect(moveViolations(json(0), json(MOVE.x), MOVE)).toHaveLength(1);
+    // The placement and a flattened row of the same name, left behind.
+    expect(moveViolations(json(0), json(0), MOVE, { relative: own })).toHaveLength(1);
+    expect(moveViolations({ rooms: [{ x: 0 }] }, { rooms: [{ x: 0 }] }, MOVE, { relative: own })).toHaveLength(1);
+  });
+
   it("a fact that prints the route between every pair of rooms grows faster than the plan (the exit fact, about 370 MB)", {
     timeout: 120_000,
   }, async () => {

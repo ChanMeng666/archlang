@@ -9,9 +9,10 @@
 
 import type { RColumn, RDoor, RFurniture, RWall as RWallFact } from "../ir.js";
 import { type DeclaredWorld, clearWorldOf, measureClear } from "../furniture-relation.js";
-import { type PlanSteps, type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/plan-steps.js";
+import type { PlanSteps } from "../lint/plan-steps.js";
+import { type StoreyAllowance, pairAllowance, storeyAllowance } from "../lint/storey-allowance.js";
 import type { FurnitureSummary } from "./types.js";
-import { instanceOf } from "./shared.js";
+import { instanceOf } from "./shared-rows.js";
 
 /** One summary per piece, in element order; `walls`, `doorEls` and `columns` are the obstacles of the `clear` world. */
 export function furnitureSummaries(

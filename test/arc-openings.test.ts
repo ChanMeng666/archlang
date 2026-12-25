@@ -19,19 +19,13 @@
  */
 
 // Room labels now use net area. Restoring the previous stamps and sheet note recovers the preceding drawing pins.
+import { resolveAll } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe, doorLeaves, doorSwing, lint, renderAscii, resolvePlan, toDxf } from "../src/index.js";
-import {
-  clearResolveCache,
-  evaluationSteps,
-  resolveAll,
-  type RDoor,
-  type ROpening,
-  type RWall,
-  type RWindow,
-} from "../src/ir.js";
+import { clearResolveCache, type RDoor, type ROpening, type RWall, type RWindow } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { link } from "../src/import.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
@@ -86,7 +80,7 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ee51e3e5)
-  ["8e1fcdbabe4298471c065a69958bb1983ca4136ba041138b3250d936ac0cbfe8", "inline:every-window-kind-straight"], // net room stamps and basis note (was 2738c0e8)
+  ["605f8bd9d2ba4dc4839b303900418abe72da84ccd5df4598b7ea38b2ede5bdf2", "inline:every-window-kind-straight"], // RM1.5b: a printed negative half rounds away from zero (was 8e1fcdba). net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).

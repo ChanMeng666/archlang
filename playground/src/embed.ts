@@ -16,6 +16,8 @@ import { embedCompileOptions, embedRenders, hashParam, isEditable, renderDecisio
 import { createPanZoom } from "./pan-zoom.js";
 import { worldFor } from "./lib-world.js";
 import { libFilesFor, libFilesNow } from "./libs.js";
+import { siteKeepsNow, soon } from "./site-keeps.js";
+import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { LINK_TOO_LARGE_NOTICE, readShared, shareIdFromHash } from "./share.js";
 import { createSharedNotice, SHARED_PLAN_NOTICE_SHORT, shouldShowSharedNotice } from "./shared-notice.js";
 // The fallback plan for a hash-less embed: the canonical smallest complete plan,
@@ -59,7 +61,9 @@ const renders = embedRenders(() => import("./error-card.js"));
 function render(source: string, refit: boolean): void {
   const at = renders.begin();
   // A plan that imports reads the playground's bundled library modules (libs.ts, card SR8.2).
-  const { svg, errors, diagnostics } = compile(source, { ...opts, ...worldFor(source) });
+  // A plan that writes `keep site` is compiled with the reader of it, once that has loaded
+  // (site-keeps-page.ts); without it the core reports each such keep as not checked.
+  const { svg, errors, diagnostics } = compile(source, { ...opts, ...worldFor(source) }, siteKeepsNow());
   const decision = renderDecision(hasGoodRender, errors);
   hasGoodRender = decision.hasGoodRender;
   if (decision.error !== null) {
@@ -88,21 +92,33 @@ let asked = 0;
 
 /**
  * `render`, once the bundled library modules a source that may `import` reads have loaded (libs.ts,
- * card SR8.2); at once for any other source, or once they are in. A load that fails renders
- * without them (each import is then the core's `E_IMPORT_NOT_FOUND`).
+ * card SR8.2), and the reader of `keep site …` a source that writes one needs (site-keeps-page.ts);
+ * at once for any other source, or once they are in. A load that fails renders without them (each
+ * import is then the core's `E_IMPORT_NOT_FOUND`, each site keep reported as not checked).
  */
 function renderWhenReady(source: string, refit: boolean): void {
   const mine = ++asked;
-  const pending = libFilesNow(source) ? undefined : libFilesFor(source);
-  if (!pending) {
+  const libs = libFilesNow(source) ? undefined : libFilesFor(source);
+  // The reader of `keep site …`, for a source that writes one: a promise only until it has loaded.
+  const keeps = siteKeepsUrlFor(source);
+  const reader = typeof keeps === "string" ? undefined : keeps;
+  if (!libs && !reader) {
     render(source, refit);
     return;
   }
-  void pending
-    .catch(() => undefined)
-    .then(() => {
-      if (mine === asked) render(source, refit);
-    });
+  // The reader is waited for no longer than `SITE_KEEPS_WAIT_MS`; one that arrives after that draws
+  // the plan again, checked.
+  let drawn = false;
+  void Promise.all([libs?.catch(() => undefined), reader && soon(reader)]).then(() => {
+    drawn = true;
+    if (mine === asked) render(source, refit);
+  });
+  reader?.then(
+    () => {
+      if (drawn && mine === asked) render(source, false);
+    },
+    () => {},
+  );
 }
 
 toolbar?.addEventListener("click", (e) => {

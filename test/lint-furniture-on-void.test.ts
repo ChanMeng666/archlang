@@ -7,7 +7,7 @@
  * the rule never ran.
  */
 import { describe as suite, expect, it } from "vitest";
-import { type Diagnostic, finish, lint } from "../src/index.js";
+import { type Diagnostic, describe as describePlan, finish, lint } from "../src/index.js";
 import { LINT_RULES } from "../src/lint/rules/index.js";
 
 const CODE = "W_FURNITURE_ON_VOID";
@@ -27,8 +27,74 @@ suite("W_FURNITURE_ON_VOID", () => {
       'Furniture "sofa" stands on a void in "Living": it covers 2000 × 900 mm of the hole in this floor, and there is no floor there to stand on.',
     );
     expect(d!.message).not.toContain("`v`");
-    expect(d!.hints).toEqual(["Move or resize it so it clears `v` (x 0–3000, y 0–2500), or move the void."]);
+    expect(d!.hints).toEqual([
+      'Move or resize it so it clears `v` (0–3000 mm from the left of "Living", 0–2500 mm from its top), or move the void.',
+    ]);
     expect(src.slice(d!.span!.start, d!.span!.end)).toContain("furniture id=s sofa");
+  });
+
+  it("quotes the span from the room, so the plan drawn elsewhere on the sheet reads the same (CRF3)", () => {
+    const at = (dx: number, dy: number): string =>
+      plan(
+        `  room id=liv at (${2000 + dx},${1000 + dy}) size 6000x5000 label "Living"`,
+        `  void id=v at (${2500 + dx},${1000 + dy}) size 3000x2500`,
+        `  furniture id=s sofa at (${3000 + dx},${1500 + dy}) size 2000x900`,
+      );
+    const said = (src: string) => of(src).map((d) => [d.message, d.hints]);
+    expect(said(at(0, 0))).toEqual([
+      [
+        'Furniture "sofa" stands on a void in "Living": it covers 2000 × 900 mm of the hole in this floor, and there is no floor there to stand on.',
+        [
+          'Move or resize it so it clears `v` (500–3500 mm from the left of "Living", 0–2500 mm from its top), or move the void.',
+        ],
+      ],
+    ]);
+    for (const [dx, dy] of [
+      [20000, 0],
+      [-7500, 12350],
+      [-50, -50],
+    ] as const)
+      expect(said(at(dx, dy)), `moved by (${dx}, ${dy})`).toEqual(said(at(0, 0)));
+  });
+
+  it("names the room describe() gives the void to, and never quotes a negative span", () => {
+    // An L-shaped void: a small arm in West (800 × 1000) and most of it in East (4000 × 1000).
+    // The rug stands on the arm in West. The room was the one around the piece under the rug;
+    // it is the one that holds most of the void, the room `describe()` reports.
+    const rooms = [
+      `  room id=west at (0,0) size 3000x5000 label "West"`,
+      `  room id=east at (3000,0) size 6000x5000 label "East"`,
+    ];
+    const arm = plan(
+      ...rooms,
+      "  void id=well polygon (2000,1000) (2800,1000) (2800,2000) (6000,2000) (6000,3000) (2000,3000)",
+      "  furniture rug at (2100,1100) size 300x600",
+    );
+    expect((describePlan(arm).voids ?? []).map((v) => v.room)).toEqual(["east"]);
+    const [d] = of(arm);
+    expect(d!.message).toContain('stands on a void in "East"');
+    // The piece under the rug lies outside East's extent: the sheet is what it is measured from.
+    expect(d!.hints![0]).toContain("(x 2000–2800, y 1000–2000)");
+    // A piece that starts 500 mm left of its room is quoted from the room's edge, not from −500.
+    const across = plan(
+      ...rooms,
+      "  void id=well polygon (2500,1000) (3500,1000) (3500,2000) (5500,2000) (5500,3000) (2500,3000)",
+      "  furniture rug at (2600,1100) size 300x600",
+    );
+    const hint = of(across)[0]!.hints![0]!;
+    expect(hint).toContain('(0–500 mm from the left of "East", 1000–2000 mm from its top)');
+    expect(hint).not.toMatch(/-\d/);
+  });
+
+  it("a gap no room holds has only the sheet to be measured from", () => {
+    const src = plan(
+      ROOM,
+      `  void id=v at (7000,0) size 2000x2000`,
+      `  furniture id=s sofa at (7200,500) size 1500x900`,
+    );
+    expect(of(src).map((d) => d.hints)).toEqual([
+      ["Move or resize it so it clears `v` (x 7000–9000, y 0–2000), or move the void."],
+    ]);
   });
 
   it("the control: the same piece beside the void, and a piece touching its edge, are silent", () => {
@@ -59,9 +125,9 @@ suite("W_FURNITURE_ON_VOID", () => {
     );
     // `b` spans x 2500–4000, y 2000–3500: over `v` and over `v2`.
     expect(of(src).map((d) => d.hints![0]!.slice(0, 40))).toEqual([
-      "Move or resize it so it clears `v` (x 0–",
-      "Move or resize it so it clears `v` (x 0–",
-      "Move or resize it so it clears `v2` (x 3",
+      "Move or resize it so it clears `v` (0–30",
+      "Move or resize it so it clears `v` (0–30",
+      "Move or resize it so it clears `v2` (350",
     ]);
   });
 

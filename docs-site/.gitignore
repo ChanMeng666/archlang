@@ -14,6 +14,7 @@ intent.md
 errors.md
 import.md
 from-an-image.md
+recognition-to-plan-json.md
 edit-one-room.md
 common-mistakes.md
 says-no.md
@@ -99,6 +100,7 @@ public/intent.md
 public/errors.md
 public/import.md
 public/from-an-image.md
+public/recognition-to-plan-json.md
 public/edit-one-room.md
 public/common-mistakes.md
 public/says-no.md

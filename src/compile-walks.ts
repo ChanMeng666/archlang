@@ -6,17 +6,21 @@
  * @internal Not part of the package surface (`src/index.ts` does not export it).
  */
 import { chunkOptions, memoised, unspoken } from "./compile-memo.js";
+import type { SiteKeepReader } from "./keep.js";
 import { circulationWalks } from "./overlays/circulation.js";
 import { compileUncachedWithoutErrorCard } from "./pipeline.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 /** `compileWithoutErrorCard`, with a `"circulation"` overlay drawn when asked for. Shares `compile()`'s memo, under
- *  a key of its own where the spoken words it is not handed would tell ({@link unspoken}). */
-export function compileWithWalks(source: string, opts: CompileOptions = {}): CompileResult {
+ *  a key of its own where the spoken words it is not handed would tell ({@link unspoken}).
+ *  `site` measures the plan's site keeps, as there. */
+export function compileWithWalks(source: string, opts: CompileOptions = {}, site?: SiteKeepReader): CompileResult {
   return memoised(
     source,
     chunkOptions(opts, ["headroom", "woflv"]),
-    (src, o) => compileUncachedWithoutErrorCard(src, o, undefined, undefined, undefined, circulationWalks),
+    (src, o) =>
+      compileUncachedWithoutErrorCard(src, o, undefined, undefined, undefined, circulationWalks, undefined, site),
     unspoken(opts),
+    site,
   );
 }

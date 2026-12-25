@@ -27,7 +27,8 @@ import {
   verticalRect as rect,
 } from "../../vertical.js";
 import { blockDiffers } from "../block-stair-match.js";
-import { endsHere, type ShaftNeighbours } from "../shaft-neighbours.js";
+import type { ShaftNeighbours } from "../shaft-neighbours.js";
+import { endsHere } from "../shaft-climbs.js";
 import { mm } from "../measure.js";
 import type { LintContext, LintRule } from "../context.js";
 import { capFirst } from "../../naming.js";

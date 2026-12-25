@@ -5,8 +5,8 @@
  * room written straight into the plan gets. A statement several storeys draw is rewritten only when
  * they all ask for the same text.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { applyFixes } from "../src/fix-apply.js";
 import type { RFurniture } from "../src/ir.js";
 import { lint } from "../src/lint.js";

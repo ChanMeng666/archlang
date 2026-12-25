@@ -25,6 +25,7 @@
  *     point is the property that actually matters.
  */
 
+import { resolve as resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { codes } from "./helpers/diag.js";
 import { describe as suite, expect, it } from "vitest";
 import {
@@ -47,7 +48,6 @@ import {
 } from "../src/index.js";
 import type { SceneSummary } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve as resolvePlan, resolveAll } from "../src/ir.js";
 
 /** Wrap a body in the smallest plan that has a wall to host openings on. */
 const plan = (body: string): string => `plan "Datum" {\n  units mm\n${body}\n}\n`;
@@ -315,8 +315,9 @@ suite("datum — the three refusals, each beside the plan that does not raise it
     expect(codes(above)).toContain("E_SILL_ABOVE_HEAD");
     expect(codes(plan(`${BOX}\n  window on w1 at 50% width 1200 sill 2099 head 2100`))).toEqual([]);
     // …and the fix drops the sill, restoring the default.
-    const d = compile(above, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
-    expect(above.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2400");
+    // Two heights the wrong way round are exchanged instead (`test/hint-paste-wall-sill.test.ts`).
+    const d = compile(at, { noCache: true }).diagnostics.find((x) => x.code === "E_SILL_ABOVE_HEAD");
+    expect(at.slice(d!.fixes![0]!.edits[0]!.span.start, d!.fixes![0]!.edits[0]!.span.end)).toBe("sill 2100");
   });
 
   it("E_OPENING_ABOVE_WALL is measured against the HOST wall, not the storey", () => {
@@ -397,7 +398,7 @@ function allKeys(v: unknown, out = new Set<string>()): Set<string> {
   return out;
 }
 
-const HEIGHT_KEYS = ["heights", "storey_height", "elevation", "sill", "head"];
+const HEIGHT_KEYS = ["heights", "storey_height", "elevation", "sill", "sill_default", "head"];
 
 suite("datum — describe() emits height keys only when the source authored one", () => {
   it("a silent plan has NO height key anywhere, at any depth, on any storey", () => {
@@ -451,6 +452,68 @@ suite("datum — describe() emits height keys only when the source authored one"
       { id: "shell", height: 2700 },
       { id: "parapet", height: 1100 },
     ]);
+  });
+
+  /** Each window's id, `sill` and `sill_default`, over every storey `describe()` reports. */
+  const sills = (s: SceneSummary) =>
+    [s, ...(s.levels ?? [])].flatMap((l) => l.windows.map((w) => [w.id, w.sill, w.sill_default]));
+
+  it("marks the sill no statement wrote, and only that one (RM9.516)", () => {
+    const src = plan(
+      `${BOX}\n${ROOM}\n` +
+        `  window id=silent on w1 at 10% width 600\n` +
+        `  window id=headed on w1 at 20% width 600 head 2300\n` +
+        `  window id=same on w1 at 30% width 600 sill ${WINDOW_SILL}\n` +
+        `  window id=low on w1 at 40% width 600 sill 0`,
+    );
+    const s = describePlan(src);
+    expect(sills(s)).toEqual([
+      ["silent", WINDOW_SILL, true],
+      ["headed", WINDOW_SILL, true],
+      // A written sill equal to the default is the plan's word: the mark reads the clause, not the number.
+      ["same", WINDOW_SILL, undefined],
+      ["low", 0, undefined],
+    ]);
+    // Absent, not `false`, so a plan that writes every sill describes as it did.
+    expect(s.windows.map((w) => "sill_default" in w)).toEqual([true, true, false, false]);
+    // Plan JSON writes back only an authored sill, so the mark survives the round trip.
+    const back = planJsonToArch(planToJson(src).json!);
+    expect(sills(describePlan(back.source!))).toEqual(sills(s));
+  });
+
+  it("a sill given through a `let` or a component's parameter is written", () => {
+    const s = describePlan(
+      plan(
+        `  let H = ${WINDOW_SILL}\n  component bay(S) {\n    wall id=w exterior thickness 200 { (0,0) (3000,0) }\n` +
+          `    window id=a on w at 700 width 600 sill S\n    window id=b on w at 2000 width 600 head 2300\n  }\n` +
+          `${BOX}\n${ROOM}\n  window id=own on w1 at 40% width 600 sill H\n  place bay(${WINDOW_SILL}) as p at (0,20000)`,
+      ),
+    );
+    expect(sills(s)).toEqual([
+      ["own", WINDOW_SILL, undefined],
+      ["p.a", WINDOW_SILL, undefined],
+      ["p.b", WINDOW_SILL, true],
+    ]);
+  });
+
+  it("marks it on every storey, in a placed component and in a mirrored one", () => {
+    const s = describePlan(
+      plan(
+        `  component bay() {\n    wall id=w exterior thickness 200 { (0,0) (3000,0) }\n` +
+          `    window id=a on w at 700 width 600\n    window id=b on w at 2000 width 600 sill 400\n  }\n` +
+          `  level 1 height 2800 { place bay() as p at (0,0) }\n` +
+          `  level 2 { place bay() as m at (0,0) mirror x }`,
+      ),
+    );
+    expect(s.levels).toHaveLength(2);
+    for (const l of s.levels!)
+      expect(
+        l.windows.map((w) => [w.sill, w.sill_default]),
+        `level ${l.level}`,
+      ).toEqual([
+        [WINDOW_SILL, true],
+        [400, undefined],
+      ]);
   });
 });
 

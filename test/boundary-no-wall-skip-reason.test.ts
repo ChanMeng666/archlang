@@ -2,8 +2,8 @@
 // it. The cap is `wall-index` when the crossing came while the walls' index was built or queried,
 // `room-pairs` when it came while the rooms' pairs were compared. The meter is started near the limit, so each
 // cause is a small plan.
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import type { EnclosureBudgetCap } from "../src/lint/coverage.js";

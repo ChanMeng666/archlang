@@ -60,6 +60,8 @@ const REACH: Record<string, string> = {
     "  room id=a at (0,0) size 3000x3000",
     "  room id=b right-of a align botom size 2000x2000",
   ),
+  // A `sill` over a `head` nobody wrote: there is nothing to exchange it with, so it is dropped.
+  "E_SILL_ABOVE_HEAD|maybe-incorrect": plan(BOX, "  window at (3000,0) width 1000 wall exterior sill 2200"),
   "W_DIM_INSIDE|machine-applicable": plan(
     BOX,
     '  room id=r at (0,0) size 6000x4000 label "Hall"',

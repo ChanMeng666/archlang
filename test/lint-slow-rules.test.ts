@@ -3,13 +3,14 @@
  * RM9.153): each one's work is counted before it is made and grows with what stands near, and what each
  * reports is what a scan of the whole storey reported.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import type { Point } from "../src/ast.js";
 import { boxesMeet, roomRegion } from "../src/analyze/net-area.js";
 import { wallFaces } from "../src/analyze/wall-faces.js";
 import { faceCover } from "../src/analyze/face-cover.js";
 import { drawnEnds, endsOfWall, inDrawnWall } from "../src/analyze/open-shell.js";
-import { pointInRoomBox, type RoomBox, resolvePlan } from "../src/analyze.js";
+import { pointInRoomBox, type RoomBox } from "../src/analyze.js";
 import { MAX_EVAL_STEPS } from "../src/expr.js";
 import { distPointToWallSegment } from "../src/geometry.js";
 import { arcExtremes } from "../src/geometry/arc.js";
@@ -19,7 +20,8 @@ import { lintWithCoverage } from "../src/index.js";
 import { wallEndsOf } from "../src/ir/side-tables.js";
 import { buildLintContext, type LintContext } from "../src/lint/context.js";
 import { mm } from "../src/lint/measure.js";
-import { MAX_LINT_PLAN_STEPS, pairAllowance } from "../src/lint/plan-steps.js";
+import { MAX_LINT_PLAN_STEPS } from "../src/lint/plan-steps.js";
+import { pairAllowance } from "../src/lint/storey-allowance.js";
 import { payReads } from "../src/lint/storey-steps.js";
 import { annotationOverlap, labelTexts, roomFinder } from "../src/lint/rules/annotations.js";
 import { around, exteriorRingOpen, faceWork, floorUnassigned, wallEndShort } from "../src/lint/rules/enclosure.js";

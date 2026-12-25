@@ -15,6 +15,7 @@
  *  - a plan with none of the three is byte-identical, and every plan is deterministic.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { exampleNames } from "./helpers/corpus.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, resolve as resolvePath } from "node:path";
@@ -38,7 +39,7 @@ import {
   verticalReach,
   verticalsOf,
 } from "../src/index.js";
-import { DEFAULT_TOL, resolvePlan } from "../src/analyze.js";
+import { DEFAULT_TOL } from "../src/analyze.js";
 import { buildingRoomReach, storeyGrounded } from "../src/analyze/storey-walk.js";
 import { parse } from "../src/parser.js";
 import type { ResolvedPlan, RStair } from "../src/ir.js";

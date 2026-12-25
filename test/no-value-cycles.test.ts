@@ -170,7 +170,7 @@ describe("no runtime import cycles in src/", () => {
     // Non-vacuity: a parser that lost the imports would find "no cycles" in an empty graph.
     expect(files.length).toBeGreaterThan(100);
     expect([...graph.values()].reduce((n, d) => n + d.length, 0)).toBeGreaterThan(500);
-    expect(graph.get(join(SRC, "analyze.ts"))).toContain(join(SRC, "ir.ts"));
+    expect(graph.get(join(SRC, "resolve-plan.ts"))).toContain(join(SRC, "ir.ts"));
     const found = cycles(graph).map((c) => c.map((f) => relative(SRC, f).replace(/\\/g, "/")));
     const message = found.map((c) => `cycle of ${c.length} modules: ${c.join(", ")}`).join("\n");
     expect(found, message).toEqual([]);

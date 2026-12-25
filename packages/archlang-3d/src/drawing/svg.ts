@@ -46,7 +46,7 @@ export interface Drawing {
 }
 
 /** A number as every one in the file is written: a thousandth of a millimetre, no `-0`, no exponent. */
-export const num = (v: number): string => String(Math.round(v * 1000) / 1000 + 0);
+export const num = (v: number): string => String((v < 0 ? -Math.round(-v * 1000) : Math.round(v * 1000)) / 1000 + 0);
 
 /** `s` as XML text or an attribute's value: escaped, on one line, with no character XML 1.0 forbids. */
 export function xml(s: string): string {

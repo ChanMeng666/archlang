@@ -8,6 +8,12 @@
  */
 import earcut from "earcut";
 import type { Polygon, Pt, Ring3 } from "../scene3d/types.js";
+import { type Box, BoxTree } from "./box-tree.js";
+import { edgePoints } from "./edge-points.js";
+import { ringReader } from "./plan-index.js";
+import { where } from "./ring-side.js";
+
+export { passes, where } from "./ring-side.js";
 import type { Shell } from "./types.js";
 
 const area2 = (r: readonly Pt[]): number => {
@@ -42,44 +48,57 @@ const orient = (r: Pt[], ccw: boolean): Pt[] => (area2(r) > 0 === ccw ? r : [...
  */
 export const degenerateHoles = (poly: Polygon): number => (poly.holes ?? []).filter((h) => clean(h) === null).length;
 
-/** Even-odd containment, `null` when `p` lies ON the ring (a vertex or an edge). */
-export function where(p: Pt, r: readonly Pt[]): boolean | null {
-  let c = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const past = passes(p, r[i] as Pt, r[j] as Pt);
-    if (past === null) return null;
-    if (past) c = !c;
-  }
-  return c;
-}
-
-/** One edge of {@link where}: whether it is crossed going from `p` along x, `null` when `p` lies on it. */
-export function passes(p: Pt, a: Pt, b: Pt): boolean | null {
-  const cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
-  const within =
-    Math.min(a[0], b[0]) <= p[0] &&
-    p[0] <= Math.max(a[0], b[0]) &&
-    Math.min(a[1], b[1]) <= p[1] &&
-    p[1] <= Math.max(a[1], b[1]);
-  if (cross === 0 && within) return null;
-  return a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0];
-}
-
 /**
  * Whether every hole lies strictly inside the outer ring and apart from every other hole: the
  * condition under which earcut's bridging keeps the caps and the sides sharing every edge. A hole
  * touching its outer ring or another hole at a vertex or along an edge breaks it (red-team, PR #328).
+ *
+ * A point outside a ring's box is outside the ring, so only the points in a hole's box are read against it, found
+ * through `box-tree.ts`, and each ring is read through `ringReader` (card RM9.570): the answer is the plain scan's.
+ * These reads are not counted, as the scan's were not: holes whose boxes lie over one another (rings one inside
+ * the next) still read every point for every hole.
  */
 function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
-  const strictlyIn = (ps: readonly Pt[], r: readonly Pt[]) => ps.every((p) => where(p, r) === true);
-  const strictlyOut = (ps: readonly Pt[], r: readonly Pt[]) => ps.every((p) => where(p, r) === false);
-  return holes.every(
-    (h, i) =>
-      strictlyIn(h, outer) &&
-      strictlyOut(outer, h) &&
-      holes.every((g, j) => j === i || (strictlyOut(h, g) && strictlyOut(g, h))),
-  );
+  if (holes.length === 0) return true;
+  const inOuter = ringReader(outer);
+  if (!holes.every((h) => h.every((p) => inOuter(p) === true))) return false;
+  // Every point of the outer ring and of the holes, with the ring it belongs to (-1 the outer one).
+  const points = new BoxTree<{ box: Box; p: Pt; of: number }>();
+  for (const p of outer) points.add({ box: [p[0], p[1], p[0], p[1]], p, of: -1 });
+  holes.forEach((h, i) => {
+    for (const p of h) points.add({ box: [p[0], p[1], p[0], p[1]], p, of: i });
+  });
+  return holes.every((h, i) => {
+    const b = ringBox(h);
+    const inHole = ringReader(h);
+    // Grown by one, so that a point on the box's own edge is among them.
+    return points.near([b[0] - 1, b[1] - 1, b[2] + 1, b[3] + 1]).every((q) => q.of === i || inHole(q.p) === false);
+  });
 }
+
+const ringBox = (r: readonly Pt[]): [number, number, number, number] => {
+  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of r) {
+    b[0] = Math.min(b[0], x);
+    b[1] = Math.min(b[1], y);
+    b[2] = Math.max(b[2], x);
+    b[3] = Math.max(b[3], y);
+  }
+  return b;
+};
+
+/**
+ * The most reads one cap's triangles may take to be split at the vertices on their edges: a count, never a time.
+ * A wall of 180 arcs at the finest chord (259,200 corners in its two rings) takes a fifth of it; past it the solid
+ * is left out and ledgered (`shell-caps-too-large`), never built with an open cap.
+ *
+ * One shape is still read corner for corner (`edge-points.ts`): a long thin outline that runs at an angle to both
+ * axes with its corners in line along both sides. A strip one step wide takes 1.4e8 reads at 9,800 corners, the
+ * most a room can write within the core's limit on points, and passes the allowance at about 17,000. Before
+ * the card such a strip was built, in time that grew as fast and that nothing counted; a scene that carries one
+ * past 17,000 corners is now ledgered and left out. Along an axis the same strip of 28,002 corners takes 5.3e6.
+ */
+export const MAX_CAP_SPLIT_WORK = 400_000_000;
 
 /**
  * earcut covers the polygon exactly but may run one triangle edge straight across a vertex that
@@ -90,24 +109,22 @@ function holesApart(outer: readonly Pt[], holes: readonly Pt[][]): boolean {
  * integer micrometres and the test is a zero cross product: exact while the products stay below
  * 2^53 (spans under about 95 m); beyond that a truly collinear vertex still tests zero, so no split
  * is missed. It adds no vertex, so the caps and the sides still share every edge.
+ *
+ * The vertex on an edge is found through `edge-points.ts` (card RM9.570), which reads only the vertices near the
+ * edge's line and answers as the plain scan does, so the triangles are the same. Every read is counted first,
+ * against {@link MAX_CAP_SPLIT_WORK}; past it the answer is `null`, and the caller builds no cap rather than an open one.
  */
-export function splitTJunctions(tris: readonly number[], flat: readonly number[]): number[] {
-  const n = flat.length / 2;
-  const x = (i: number): number => flat[2 * i] as number;
-  const y = (i: number): number => flat[2 * i + 1] as number;
-  /** A vertex other than `a`, `b` and the triangle's third `skip` strictly inside segment `ab`, or -1. */
-  const onEdge = (a: number, b: number, skip: number): number => {
-    const dx = x(b) - x(a);
-    const dy = y(b) - y(a);
-    const len = dx * dx + dy * dy;
-    for (let p = 0; p < n; p++) {
-      if (p === a || p === b || p === skip) continue;
-      if (dx * (y(p) - y(a)) - dy * (x(p) - x(a)) !== 0) continue;
-      const t = (x(p) - x(a)) * dx + (y(p) - y(a)) * dy;
-      if (t > 0 && t < len) return p;
-    }
-    return -1;
-  };
+export function splitTJunctions(
+  tris: readonly number[],
+  flat: readonly number[],
+  allowance = MAX_CAP_SPLIT_WORK,
+): number[] | null {
+  let left = allowance;
+  const onEdge = edgePoints(flat, (n) => {
+    if (n > left) return false;
+    left -= n;
+    return true;
+  });
   const out: number[] = [];
   const work: Array<[number, number, number]> = [];
   for (let t = tris.length - 3; t >= 0; t -= 3)
@@ -121,6 +138,7 @@ export function splitTJunctions(tris: readonly number[], flat: readonly number[]
       [c, a, b],
     ] as const) {
       const p = onEdge(u, v, w);
+      if (p === undefined) return null;
       if (p >= 0) {
         work.push([p, v, w], [u, p, w]);
         split = true;
@@ -158,8 +176,16 @@ export function tidyRings(poly: Polygon): Pt[][] | null {
  * edge is split: the side faces then carry those vertices, so a neighbouring shell whose edge ends
  * there (a wall's sill or lintel against its body's jamb, card A2b) meets a vertex, not the middle
  * of an edge (no T-junction). A side face whose two edges are not split keeps its two triangles.
+ *
+ * `tooLarge` is told when the cap is past {@link MAX_CAP_SPLIT_WORK}, the one `null` that is not a degenerate polygon.
  */
-export function prism(poly: Polygon, z0: number, z1: number, splits?: (p: Pt) => readonly number[]): Shell | null {
+export function prism(
+  poly: Polygon,
+  z0: number,
+  z1: number,
+  splits?: (p: Pt) => readonly number[],
+  tooLarge?: () => void,
+): Shell | null {
   if (!(z1 > z0)) return null;
   const rings = tidyRings(poly);
   if (!rings) return null;
@@ -170,6 +196,10 @@ export function prism(poly: Polygon, z0: number, z1: number, splits?: (p: Pt) =>
     for (const p of r) flat.push(p[0], p[1]);
   });
   const tris = splitTJunctions(earcut(flat, holes, 2), flat);
+  if (!tris) {
+    tooLarge?.();
+    return null;
+  }
   const n = flat.length / 2;
   const positions: number[] = [];
   // Bottom layer (Y = z0) then top layer (Y = z1); vertex i of the plan is i (bottom), n + i (top).

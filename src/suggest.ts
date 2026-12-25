@@ -26,6 +26,7 @@
  * layer as `describe`/`lint`.
  */
 
+import { resolvePlan } from "./resolve-full.js";
 import { wallPhraseOf } from "./wall-ref.js";
 import {
   accessDigraph,
@@ -33,17 +34,13 @@ import {
   storeyGroundOf,
   DEFAULT_TOL,
   EXTERIOR_NODE,
-  isBedroom,
-  isPrivateBedroom,
-  isKitchen,
-  isWetRoom,
-  reachFrom,
   pointInRoomBox,
-  rectOf,
   roomBox,
-  resolvePlan,
   type AnalyzeOptions,
 } from "./analyze.js";
+import { rectOf } from "./analyze/size-rect.js";
+import { isBedroom, isPrivateBedroom, isKitchen, isWetRoom } from "./analyze/room-uses.js";
+import { reachFrom } from "./analyze/reach-from.js";
 import { storeyWalkDigraph, buildingGround } from "./analyze/storey-walk.js";
 import { closedAlongEdge } from "./analyze/egress-walk.js";
 import { isCirculation } from "./analyze/room-kind-checks.js";

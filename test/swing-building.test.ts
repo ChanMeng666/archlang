@@ -17,6 +17,7 @@
  *   the resolved `swing` and writes it back.
  */
 
+import { resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import {
   compile,
@@ -31,7 +32,7 @@ import type { Point } from "../src/ast.js";
 import { doorSwing } from "../src/geometry.js";
 import { pointInPolygon } from "../src/geometry/polygon.js";
 import { link } from "../src/import.js";
-import { type RDoor, type RRoom, resolveAll } from "../src/ir.js";
+import type { RDoor, RRoom } from "../src/ir.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { NULL_WORLD } from "../src/world.js";

@@ -8,14 +8,14 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/aquarium.arch", "13c2b00514d66592e6abbc715d171b51aee4a3e1287105c75e49a68257df767f"], // RM9.520: two openings on arcs move 21 mm onto them (was d8653a51)
   ["examples/attached.arch", "856a7a69e036bed60e0297f2e48bdb53a8a2bf27a6a790a2fe80d05aafa35324"],
   ["examples/bungalow.arch", "f79a98bcd55d29c332ec9e1479d5d80f9aa872d8b14d38e3019886d3275bbbee"],
-  ["examples/classroom-block.arch", "3f4240d6aa027fd72d0f3b90037a0df214f1450d499f77b18cf6fdb7e58703cc"],
+  ["examples/classroom-block.arch", "605d276f7f25a72fd0915448664c777b8704edf8690856704ff29efe54426aed"], // RM9.542: its first pupil pan stands 25 mm along its wall (was 3f4240d6)
   ["examples/clinic.arch", "bb0307e881c6a16faa2a91394a1ee7cdac093cd9b53a31589c1a2fa52d30dcd0"],
   ["examples/corner-cafe.arch", "8714677badb662380035d883bff4660c28ba487487065494058e47ad7f862b14"],
   ["examples/courtyard-family.arch", "23d176ceb64301d2362f8a0bf20827b1b7ea0aa0fc4f9eaffbf01578ee6721bd"],
   ["examples/courtyard-house.arch", "d2b9ae691a15d65602196a99846a8448fa0ace6cbf55ab67d2958095f1b9967e"],
   ["examples/furnished-flat.arch", "ccdebc3ed03f83d03b18bedd40cf10de7e2d2d5125d405d5011558eee70a5863"],
   ["examples/gallery-l.arch", "26e63719053aff6ba399a5ad88e208cbbf54fafb27ac033e149f001f5a4dbf54"],
-  ["examples/garden-house.arch", "ad9ad0a71d36afbb369adaf0cc00faeab484498070614e6badfec3b8c675a183"],
+  ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "3741f49d78dc032ec352fce41c717a437285d6810a25eb738361493c207f2b41"],
   ["examples/hexagon-pavilion.arch", "62e33d1d10f36f768462d1c9c842170a4453ab8914eb3479850668e68d2f136e"],
   ["examples/hillside-villa.arch", "9e3ee8b301ecb1792f9c45ba29b941bfc81147972f30f8356eeae5737c083cb6"], // RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)

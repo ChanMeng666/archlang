@@ -13,17 +13,17 @@
  * itself, never the rule's verdict.
  */
 
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { clippedArea } from "../src/geometry/polygon.js";
 import { diagnosticOverprint, lint } from "../src/index.js";
 import type { ResolvedPlan } from "../src/ir.js";
 import { isSymbolElement, shapesOf } from "../src/label-fit.js";
 import { COLLIDE_MIN } from "../src/label-placement.js";
 import type { ScenePrim } from "../src/scene.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { inkExtent, symbolExtent, textBox, textExtent } from "../src/text-layout.js";
 import type { World } from "../src/world.js";
 import { corpusFiles, walkFiles } from "./helpers/corpus.js";

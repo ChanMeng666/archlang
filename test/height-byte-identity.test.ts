@@ -198,7 +198,7 @@ suite("height byte-identity — a plan that DOES write heights draws identically
 
 /**
  * Remove exactly what authoring the datum ADDS to a summary: the `heights` block (at the
- * plan and on every level) and the `sill`/`head` an opening reports once the plan is
+ * plan and on every level) and the `sill`/`head` (with `sill_default`) an opening reports once the plan is
  * height-authoring. Scoped to the three opening arrays rather than deleting those key names
  * anywhere, so a `head`/`sill` appearing somewhere new is a failure rather than a silent
  * exemption.
@@ -212,6 +212,7 @@ function withoutDatumKeys(summary: unknown): unknown {
       if (!Array.isArray(arr)) continue;
       for (const el of arr as Record<string, unknown>[]) {
         delete el.sill;
+        delete el.sill_default;
         delete el.head;
       }
     }
@@ -224,7 +225,7 @@ function withoutDatumKeys(summary: unknown): unknown {
 /** The other half of the claim: the datum is really THERE, it just is not reported. */
 suite("height byte-identity — the datum exists even when the summary hides it", () => {
   it("every wall of a silent plan resolved to the 3000 default", async () => {
-    const { resolve: resolvePlan } = await import("../src/ir.js");
+    const { resolve: resolvePlan } = await import("../src/resolve-full.js");
     const { parse } = await import("../src/parser.js");
     const { ir } = resolvePlan(parse(srcOf("studio")).plan!);
     expect(ir.storeyHeight).toBe(3000);

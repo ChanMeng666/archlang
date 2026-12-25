@@ -16,14 +16,23 @@
 import type { Point } from "../ast.js";
 import { VERTEX_EPS } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
-import { fmt2 } from "../num-format.js";
+import { fmt2, fmt3, fmtWritten, roundAway } from "../num-format.js";
 
 /**
  * A measured millimetre distance as prose. Rounded to whole millimetres (these are
  * advisory clearances, not drawing coordinates) and then through `fmt()` so a float
  * can never drift into the message text.
  */
-export const mm = (n: number): string => fmt2(Math.round(n));
+export const mm = (n: number): string => fmt2(roundAway(n));
+
+/** A number of a statement the hint quotes to be pasted: the resolved value itself, never rounded as
+ *  {@link mm} rounds a measure, so `size 2900.5x900` is quoted as it is written and a redrawn flight
+ *  still ends where its landing begins. Only what float arithmetic leaves is dropped: `10.2 - 20.4` is
+ *  quoted -10.2, and a 0 come to by a sum, 0. */
+export const pasted = (n: number): string => {
+  const s = fmt3(n);
+  return Math.abs(Number(s) - n) < VERTEX_EPS / 100 ? s : fmtWritten(n);
+};
 
 /**
  * Minimum intrusion (mm) into a wall solid that counts as a collision. Above plausible

@@ -5,7 +5,7 @@
  * only steps that go `down` from the floor to a site `ground` below it have a height.
  */
 
-import { datumElevationOf, lowerLandingsOf } from "./ir/side-tables.js";
+import { datumElevationOf, lowerLandingsOf } from "./ir/side-table-reads.js";
 import type { ResolvedPlan, ROutdoor, ROutdoorSteps } from "./ir.js";
 import { siteBlock } from "./site-block.js";
 export { lowerLandings } from "./lower-landings.js";

@@ -4,7 +4,7 @@
  * is no such closet, or stands on the other side of the wall, keeps its warning.
  */
 import { describe, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
+import { resolvePlan } from "../src/resolve-full.js";
 import { buildLintContext } from "../src/lint/context.js";
 import { DEFAULT_RULESET, LINT_RULES } from "../src/lint.js";
 import { compile, describe as describePlan, lint } from "../src/index.js";

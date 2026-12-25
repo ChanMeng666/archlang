@@ -16,14 +16,14 @@
  * if the void obstacle entry were dropped the void would not.
  */
 
+import { resolve as resolvePlan } from "../src/resolve-full.js";
 import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, renderAscii, toDxf } from "../src/index.js";
-import { resolve as resolvePlan } from "../src/ir.js";
 import { parse } from "../src/parser.js";
-import { toScene } from "../src/scene-build.js";
+import { toScene } from "../src/scene-plain.js";
 import { ROOF_LAYER } from "../src/elements/roof.js";
 import { VOID_LAYER } from "../src/elements/void.js";
-import { solidFurniture } from "../src/fixtures-catalog.js";
+import { solidFurniture } from "../src/fixture-layers.js";
 
 // ---------------------------------------------------------------------------
 // 1. A rug UNDER a void's X — both dashed, one walkable and one not

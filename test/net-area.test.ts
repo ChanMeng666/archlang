@@ -19,12 +19,12 @@
  *    The figure is read UNCLAMPED (`netAreaDetail`): `covered` must lie in `[0, area]` on its
  *    own.
  */
+import { resolvePlan } from "../src/resolve-full.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
 import fc from "fast-check";
 import { describe as suite, expect, it } from "vitest";
 import { compile, describe as describePlan, roomSchedule, toDxf } from "../src/index.js";
-import { resolvePlan } from "../src/analyze.js";
 import { MAX_NET_CURVES, MAX_NET_PROBE_WORK, netAreaBands, netAreaDetail } from "../src/analyze/net-area.js";
 import { pointInPolygon, polygonInsideTest, VERTEX_EPS } from "../src/geometry/polygon.js";
 import type { RRoom } from "../src/ir.js";

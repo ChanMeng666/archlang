@@ -8,11 +8,11 @@
  * twin is the oracle for the drawing, and every quoted hint is pasted back into its plan.
  */
 
+import { resolvePlan, resolveAll } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
-import { resolvePlan } from "../src/analyze.js";
 import { link } from "../src/import.js";
 import { compile, describe, makeVirtualWorld, type RWindow } from "../src/index.js";
-import { evaluationSteps, resolveAll } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { D4_ELEMENTS, witnessCase } from "./helpers/d4-oracle.js";

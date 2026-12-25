@@ -10,7 +10,7 @@ import { computeRoomClearances } from "../../analyze/occupancy.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { capFirst } from "../../naming.js";
 import type { LintContext, LintRule } from "../context.js";
-import { pairAllowance } from "../plan-steps.js";
+import { pairAllowance } from "../storey-allowance.js";
 import { cite } from "../rule-ref.js";
 
 export const roomNoClearPath: LintRule = {

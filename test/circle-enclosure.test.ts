@@ -1,9 +1,9 @@
 /** W_ROOM_NOT_ENCLOSED on a circle room enclosed by arc walls; straight walls never back a circle room (documented); the verdict is D4-equivariant under `place`. */
 
+import { resolve } from "../src/resolve-full.js";
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint } from "../src/index.js";
 import { parse } from "../src/parser.js";
-import { resolve } from "../src/ir.js";
 import { segmentsOfWall, type WallSegment } from "../src/geometry.js";
 import { largestPerimeterGapCircle, largestPerimeterGapRing } from "../src/analyze/perimeter-gap.js";
 import { arcFromChord } from "../src/geometry/arc.js";
