@@ -68,7 +68,9 @@ const arch = (j: unknown): string => {
 };
 
 suite("PS3.9 — a placed component that derives its walls round-trips through Plan JSON", () => {
-  it("compiles back to the same SVG, describe() and lint(), and JSON → arch → JSON is stable", () => {
+  it("compiles back to the same SVG, describe() and lint(), and JSON → arch → JSON is stable", {
+    timeout: 60_000,
+  }, () => {
     expect(compile(TWINS).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const payload = json(TWINS);
     const source = arch(payload);

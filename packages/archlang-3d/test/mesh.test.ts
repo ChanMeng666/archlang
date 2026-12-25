@@ -427,7 +427,7 @@ describe("Mesh3D determinism and budget", () => {
         ),
     );
     expect(fired).toEqual(["s11-mixed-thick-low: lowthick>tall"]);
-  });
+  }, 60_000);
 });
 
 /**

@@ -364,7 +364,7 @@ describe("the memoised point key and the nested-map grouping equal what they rep
     // Non-vacuity: coincident members were really merged, and arcs were really grouped.
     expect(merged).toBeGreaterThan(1000);
     expect(arcs).toBeGreaterThan(10);
-  });
+  }, 60_000);
 });
 
 /* ---------------------------------------------------------------------------

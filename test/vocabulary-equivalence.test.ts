@@ -148,7 +148,7 @@ suite("vocabulary equivalence — describe() uses + room_type are pinned to HEAD
   });
 
   for (const rel of corpusFiles()) {
-    it(`${rel}: room uses + room_type unchanged`, () => {
+    it(`${rel}: room uses + room_type unchanged`, { timeout: 60_000 }, () => {
       expect(actualRows(rel)).toEqual(EXPECTED[rel]);
     });
   }

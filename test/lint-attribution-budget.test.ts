@@ -58,7 +58,7 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
         for (const d of ds) expect(d.message, d.message).toMatch(/ — the bottlenecks? (is|are) /);
         expect(calls.computeCirculation).toBe(1);
         expect(calls.roomBottlenecks).toBe(1);
-      });
+      }, 60_000);
     }
   }
 

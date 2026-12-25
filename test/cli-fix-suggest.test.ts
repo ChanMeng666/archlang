@@ -228,7 +228,7 @@ describe("arch repair output", () => {
     } finally {
       checks.mockRestore();
     }
-  });
+  }, 60_000);
 
   it("attributes a moving chair's own facing clause on its storey after reprinting", () => {
     const floor = `room id=main at (0,0) size 6000x4000

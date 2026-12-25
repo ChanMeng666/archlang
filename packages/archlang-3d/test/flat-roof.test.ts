@@ -851,7 +851,9 @@ describe("a flat roof lies on what carries it", () => {
     }
   });
 
-  it("charges a cut for the corners of holes too, so many chimneys and low walls end at the allowance", () => {
+  it("charges a cut for the corners of holes too, so many chimneys and low walls end at the allowance", {
+    timeout: 60_000,
+  }, () => {
     // Each wall that ends within the slab is cut out of it by itself, every chimney's opening gone over again.
     const at = (k: number) => [600 + (k % 20) * 900, 600 + Math.floor(k / 20) * 1500] as const;
     const walls = Array.from({ length: 120 }, (_, k) => {

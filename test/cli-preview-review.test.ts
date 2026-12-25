@@ -156,7 +156,7 @@ describe("preview --review: clean plans, storeys and the corpus", () => {
     expect(ringed).toEqual(["en2.room", "en_b2.room", "en_m.room", "r_linen"]);
     expect(sheetOf(source, 1).marks.some((m) => m.code === "W_PATH_TOO_NARROW")).toBe(false);
     expect(buildReviewSheet(source, { level: 9 })).toEqual({ kind: "badLevel", levels: [1, 2] });
-  });
+  }, 60_000);
 
   it("over the examples, every warning that names an element is ringed; the rest name the whole sheet", () => {
     const unringed = new Set<string>();

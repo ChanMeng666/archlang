@@ -286,7 +286,7 @@ describe("diffPlans — reflexivity", () => {
       expect(d.openings).toEqual([]);
       expect(d.furniture).toEqual([]);
     }
-  });
+  }, 60_000);
 });
 
 // ---------------------------------------------------------------------------

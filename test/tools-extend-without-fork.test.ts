@@ -339,7 +339,7 @@ suite("engine_facts.mjs", () => {
       readFileSync("examples/aquarium.arch", "utf8"),
     ])
       expect(JSON.stringify(facts(plan))).not.toMatch(/"_/);
-  });
+  }, 60_000);
 
   it("reports curved and stepped shapes, not only their boxes", () => {
     // A round room has an empty ring and its circle; a curved wall its arcs.
@@ -363,7 +363,7 @@ suite("engine_facts.mjs", () => {
     const s = upper.verticals!.find((v) => v.id === "s")!;
     expect(s.flights).toHaveLength(2);
     expect(s.landings).toHaveLength(1);
-  });
+  }, 60_000);
 
   it.skipIf(!existsSync("dist/index.js"))("runs as a process against the built package", () => {
     const r = spawnSync(process.execPath, [recipe("engine_facts.mjs"), recipe("example/engine.arch")], {

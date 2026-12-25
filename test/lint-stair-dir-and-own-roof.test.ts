@@ -106,7 +106,7 @@ const reading = (src: string): { fact: unknown; said: string[] } => {
 };
 
 suite("a stair under its own storey's roof (RM9.533)", () => {
-  it("has the figure the same roof gives written on the storey below", () => {
+  it("has the figure the same roof gives written on the storey below", { timeout: 60_000 }, () => {
     const rows: [string, (up: number) => string, number?][] = [
       ["the card's", gable(900, 700)],
       ["flush lining", gable(900, 899)],

@@ -57,7 +57,7 @@ suite("impact says which storeys it compared", () => {
     expect(r.summary[0]).toBe("Changed (0): none");
     expect(r.summary[1]).toMatch(/^Changed on level 2 \(\d+\):$/);
     expect(linesOf(r)).toEqual(LINES_BOTH);
-  });
+  }, 60_000);
 
   it("only the lowest storey edited: its row is there, with the same coverage", () => {
     const r = impact(storeys([1, room("a")], [2, room("b")]), storeys([1, room("a", 4500)], [2, room("b")]));

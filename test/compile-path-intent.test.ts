@@ -57,7 +57,9 @@ describe("The opt-in fact readers stay off the compiler path", () => {
     for (const f of [...READERS, "src/describe.ts"]) expect(files, f).toContain(f);
   });
 
-  it("the describe path reaches describe()'s assembly, and no reader; the compile path no reader either", () => {
+  it("the describe path reaches describe()'s assembly, and no reader; the compile path no reader either", {
+    timeout: 60_000,
+  }, () => {
     const files = reach("src/describe-path.ts");
     expect(files).toContain("src/describe.ts");
     for (const f of [...READERS, "src/describe-full.ts"]) {

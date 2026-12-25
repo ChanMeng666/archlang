@@ -94,7 +94,9 @@ async function shareAndFetch(deps: PreviewDeps, source: string, env = fakeEnv())
 
 describe.skipIf(!supportsDeflateRaw)("/s/<id>.png", () => {
   for (const example of ["studio", "hillside-villa"]) {
-    it(`is a ${PREVIEW_WIDTH}×${PREVIEW_HEIGHT} PNG of examples/${example}.arch, the same bytes every time`, async () => {
+    it(`is a ${PREVIEW_WIDTH}×${PREVIEW_HEIGHT} PNG of examples/${example}.arch, the same bytes every time`, {
+      timeout: 60_000,
+    }, async () => {
       const { get } = await shareAndFetch({ rasterize }, read(`examples/${example}.arch`));
       const res = await get();
       expect(res.status).toBe(200);

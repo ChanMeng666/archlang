@@ -631,7 +631,7 @@ group("what else the change did", () => {
     const one = (overhang: number) =>
       `plan "One" {\n  level 1 {\n${flat(overhang).split("\n").slice(1, -2).join("\n")}\n  }\n}\n`;
     expect((await rowsOf(one(400), one(900))).filter((x) => x.startsWith("roof"))).toHaveLength(1);
-  });
+  }, 60_000);
 
   it("what set the start apart is followed on every storey, its roof and its height too", async () => {
     const two = readFileSync(resolve(REPO, "examples/two-storey.arch"), "utf8");

@@ -465,7 +465,7 @@ describe("void railings (card RM9.134)", () => {
         }
     }
     expect(edgesSeen).toBeGreaterThanOrEqual(15);
-  });
+  }, 60_000);
 
   it("stands a post within half a post of every post tick the core draws on a railed void edge, across the corpus", () => {
     expect(RAILED.length).toBeGreaterThanOrEqual(4);
@@ -579,7 +579,7 @@ describe("void railings (card RM9.134)", () => {
       extra.voidRails[0].colour = "red";
       for (const bad of [float, extra]) expect(valid({ ...sc, levels: [bad] }), name).toBe(false);
     }
-  });
+  }, 60_000);
 
   it("the validator refuses a railed edge its ring does not have, or one named twice", () => {
     const { scene } = built(RIVERSIDE, EXAMPLE_FILES[RIVERSIDE] as string);

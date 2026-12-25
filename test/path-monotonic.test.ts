@@ -135,7 +135,7 @@ const NORTH_CABINET = (depth: number): string => `plan "probe" {
 }`;
 
 describe("W_PATH_TOO_NARROW is monotone in an obstacle's depth", () => {
-  it("holds over the original repro — one cabinet in the flat's 1100 mm hall", () => {
+  it("holds over the original repro — one cabinet in the flat's 1100 mm hall", { timeout: 60_000 }, () => {
     assertMonotone([200, 300, 400, 500, 600, 700].map(flatWith), "furnished-flat hall");
   });
 

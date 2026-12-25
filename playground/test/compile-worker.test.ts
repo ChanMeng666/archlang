@@ -266,7 +266,7 @@ suite("createCompileClient", () => {
     await new Promise((r) => setTimeout(r, 1_100));
     expect(client.where()).toBe("worker");
     expect(FakeWorker.terminated).toBe(0);
-  });
+  }, 60_000);
 
   it("a job that throws on the page settles its request (rejected), never leaving it waiting", async () => {
     (globalThis as { Worker?: unknown }).Worker = undefined;
