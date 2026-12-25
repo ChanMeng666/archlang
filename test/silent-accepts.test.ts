@@ -442,7 +442,7 @@ suite("W_SET_VALUE_WORD (PS0.16)", () => {
       setWords: { size: [] },
       parse: () => ({ kind: "marker", id: "", line: 1 }) as never,
       idPrefix: () => "marker",
-      resolve: () => null,
+      resolve: (_node, ctx) => ({ kind: "marker", id: ctx.id }) as never,
       bounds: () => [],
       render: () => [],
     };
