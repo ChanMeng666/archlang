@@ -247,7 +247,7 @@ const ACC_ID_PREFIX_FLAG: ManifestFlag = {
   flag: "--acc-id-prefix",
   arg: "<prefix>",
   description:
-    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; only ASCII letters, digits, _ and - are kept, the first 64 of them, and a prefix with none left is arch; every storey of a plan carries the same ids; ignored without --accessible",
+    "with --accessible, prefix the <title>/<desc> element ids (default arch, giving arch-title/arch-desc) so several plans inlined in one HTML page do not share them; it also prefixes the hatch knock-out mask ids, and no other id; only ASCII letters, digits, _ and - are kept, the first 64 of them, so two prefixes that differ only in other characters are the same, and one with none left is arch; every storey of a plan carries the same ids; ignored without --accessible",
 };
 /**
  * `CompileOptions.annotate` on the CLI (backlog A.7). The text renderer already compiles with it
@@ -257,7 +257,7 @@ const ACC_ID_PREFIX_FLAG: ManifestFlag = {
 const ANNOTATE_FLAG: ManifestFlag = {
   flag: "--annotate",
   description:
-    'stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json; default output is unchanged, and -f txt already compiles this way',
+    'stamp each drawn element of the SVG with its source byte span and identity (data-span, data-arch-id/-kind/-label, data-arch-primary on the one shape that stands for it); with --accessible each of those shapes also becomes a named control (role=button, tabindex=-1, aria-label), the drawn labels are hidden from assistive tech, and each automatic dimension figure is read as a length ("Dimension 3400 millimetres", not which span it measures); SVG only: refused with -f pdf, png, dxf or json, and with --view; default output is unchanged, and -f txt already compiles this way',
 };
 const FROM_JSON_FLAG: ManifestFlag = {
   flag: "--from-json",

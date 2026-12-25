@@ -141,14 +141,15 @@ the root is still `role="img"`, which a screen reader reads as one picture, and 
 the SVG. The host inlines it, moves focus between the controls, handles the keys and, if the controls
 are to be reached, changes the root's role.
 
-`acc_id_prefix` names the `<title>`/`<desc>` ids (`<prefix>-title`, `<prefix>-desc`) so several plans
-on one HTML page do not share `arch-title` and `arch-desc`. Only ASCII letters, digits, `_` and `-`
-are kept, at most 64 characters. Every page of a multi-storey plan carries the same ids, so two of
+`acc_id_prefix` names the `<title>`/`<desc>` ids (`<prefix>-title`, `<prefix>-desc`) and the hatch
+knock-out mask ids, so several plans on one HTML page do not share `arch-title` and `arch-desc`.
+Layer and hatch pattern ids take no prefix: plans on one page still share those. The prefix is ASCII
+letters, digits, `_` and `-` only, at most 64 characters. Every page of a multi-storey plan carries the same ids, so two of
 its `pages[]` on one HTML page share them: compile each with `level` and its own prefix.
 
 An argument that would do nothing is refused with `error_kind:"arguments"`, as `width` is off png:
-`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with no
-character an id keeps (`平面图` would otherwise come back as `arch`). `format:"txt"` always compiled
+`annotate` on `json` or `png`; `acc_id_prefix` without `accessible:true`, off `svg`, or with any other
+character (the core drops those, so `平面图-1` and `立面图-1` would both be `-1`). `format:"txt"` always compiled
 with `annotate`, so the argument is accepted there and changes nothing.
 
 These are the core's `compile(src, { annotate: true, accessible: { idPrefix: "plan-7" } })` and the

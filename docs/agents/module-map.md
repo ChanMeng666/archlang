@@ -483,6 +483,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `text-metrics.ts` | The closed-form text widths in the tree: {@link textWidth}, the one shared estimate, and {@link inkWidth}, from the advances of the two faces a label is drawn in, for a test a label stands right up against. | none |
 | `text-safe.ts` | Output-text safety — the single place a string that came from user source is made safe to embed in a **container format**. | none |
 | `theme.ts` | Theme: colours, line-weight, and font for the rendered drawing. | none |
+| `to-scene.ts` | The public `toScene` (`src/index.ts`): {@link drawScene} with the words an accessible drawing is read aloud in handed in (card RM7.1, `src/describe/spoken.ts`), as `compile()` hands them. A module of its own because `src/scene-build.ts`… | none |
 | `types.ts` | Public types for the ArchLang compiler. | none |
 | `unified-diff.ts` | A tiny, zero-dependency line-based unified diff (LCS backtrack + hunk grouping). | none |
 | `vertical.ts` | **Vertical circulation** as facts: the one place the shared semantics of `stair`, `elevator` and `escalator` live, so the three element modules, the nav grid, `lint` and `describe()` can never disagree about them. | none |
@@ -597,6 +598,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `select-keys.ts` | The field filter over a `describe()` summary: which top-level keys a reader may ask for, and the summary cut to them. It computes no fact. | none |
 | `select-rooms.ts` | The room filter over a `describe()` summary: which rows of a finished {@link SceneSummary} belong to the named rooms. It computes no fact; every row it keeps is the summary's own. | none |
 | `shared.ts` | The leaf helpers the per-kind summary builders share: {@link r2} and {@link r3} (round to 2 and 3 decimals) and {@link instanceOf} (the spreadable instance stamp). Moved verbatim from `src/describe.ts`. | none |
+| `spoken.ts` | The words an accessible drawing is read aloud in (card RM7.1): how the `<desc>` names a room and a way in where `describe()`'s caption prints an id (backlog A.3), and what a `dims auto` figure says (A.1). | none |
 | `types.ts` | The shapes `describe()` returns: {@link SceneSummary}, the one storey's {@link LevelSummary}, and every row and fact block they are built from (moved verbatim from `src/describe.ts`, which re-exports each one, so the public types are… | none |
 | `verticals.ts` | The vertical facts of `describe()`: what only a block stair reports (its flights, landings and turn) and the building-level vertical report of a multi-storey plan (moved verbatim from `src/describe.ts`). | none |
 

@@ -41,9 +41,11 @@ import { inkWidth } from "../text-metrics.js";
 import { northBearingDeg } from "../algebra/d4.js";
 
 /**
- * The most characters of a caller's `idPrefix` an id carries. The prefix is written into every
- * id of the drawing, twice per knock-out mask (its `id` and the `mask="url(#…)"` that reads it),
- * so an unbounded one multiplies the output by its own length. 64 is far past any page's need.
+ * The most characters of a caller's `idPrefix` an id carries. The prefix is written into the
+ * `<title>` and `<desc>` ids and twice per knock-out mask (its `id` and the `mask="url(#…)"` that
+ * reads it), so an unbounded one multiplies the output by its own length. 64 is far past any
+ * page's need. Layer groups and hatch patterns take no prefix: their ids are the same in every
+ * drawing.
  */
 const ACC_ID_PREFIX_MAX = 64;
 
@@ -564,10 +566,10 @@ export function renderSvg(scene: Scene, opts: CompileOptions = {}): string {
           }
         }
         // The figure of a `dims auto` dimension belongs to no element, so nothing above named it:
-        // a reader met a bare `3400`. It says what it measures instead (`SceneNode.spoken`), as
-        // one image whose text alternative that is, so the digits are not read a second time.
-        if (opts.accessible && node.spoken !== undefined && node.elementId === undefined)
-          attrs.push(`role="img" aria-label="${xml(node.spoken)}"`);
+        // a reader met a bare `3400`. It is read as a length with its unit instead
+        // (`SceneNode.spoken`, `Dimension 3400 millimetres`; not which span it measures), as one
+        // image whose text alternative that is, so the digits are not read a second time.
+        if (opts.accessible && node.spoken) attrs.push(`role="img" aria-label="${xml(node.spoken)}"`);
         // A FUNCTION replacement, never a replacement STRING. `String.replace` reads `$&`,
         // `$'`, `` $` `` and `$1` inside a replacement string as substitution patterns, and
         // these attribute values carry author text: a room labelled `$&` spliced the literal

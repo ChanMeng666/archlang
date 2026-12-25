@@ -778,6 +778,15 @@ export function resolveView(
       ),
     };
   }
+  if (args.annotate) {
+    return {
+      code: usageErrorFor(
+        io,
+        command,
+        "--view cannot be combined with --annotate — it stamps each element of the floor plan with its source span and identity, and a projection draws no such element (drop one of the two)",
+      ),
+    };
+  }
   if (!args.quiet)
     io.stderr.write("note: --view is deprecated — illustrative only; removed in 2.0 (ArchLang draws plans)\n");
   return { view: name };

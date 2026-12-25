@@ -1,12 +1,13 @@
 /**
- * The figure of a `dims auto` dimension says what it measures (backlog A.1): under `annotate` and
- * `accessible` it carries `role="img"` and an `aria-label` in words, where a screen reader met a
- * bare `3400`. Only those figures change, and no other output of any option moves.
+ * The figure of a `dims auto` dimension is read as a length (backlog A.1): under `annotate` and
+ * `accessible` it carries `role="img"` and an `aria-label` in words (`Dimension 3400 millimetres`),
+ * where a screen reader met a bare `3400`. It says the number is a dimension and its unit, not
+ * which span it measures. Only those figures change, and no other output of any option moves.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { dimSpoken } from "../src/elements/dim.js";
+import { dimSpoken } from "../src/describe/spoken.js";
 import { renderSvg } from "../src/backends/svg.js";
 import { compile } from "../src/index.js";
 
@@ -29,8 +30,10 @@ describe("dimSpoken", () => {
     ["3400", "Dimension 3400 millimetres"],
     ["0", "Dimension 0 millimetres"],
     ["1200.25", "Dimension 1200.25 millimetres"],
-    // The comma a sheet's `decimal` setting writes.
-    ["4199,75", "Dimension 4199,75 millimetres"],
+    // The comma a sheet's `decimal` setting writes is said as a point: between digits a comma is
+    // read as a thousands mark in English.
+    ["4199,75", "Dimension 4199.75 millimetres"],
+    ["R1250,5", "Radius 1250.5 millimetres"],
     ["R6000", "Radius 6000 millimetres"],
     ["φ12000", "Diameter 12000 millimetres"],
     // Anything else is said as drawn, with no unit claimed for it.
@@ -126,7 +129,9 @@ describe("the figures of dims auto, read aloud", () => {
           if (n.prim.t === "text" && n.spoken !== undefined) {
             named++;
             expect(n.spoken, f).toMatch(
-              new RegExp(`^(Dimension|Radius|Diameter) ${n.prim.value.replace(/^[Rφ]/, "")} millimetres$`),
+              new RegExp(
+                `^(Dimension|Radius|Diameter) ${n.prim.value.replace(/^[Rφ]/, "").replace(",", ".")} millimetres$`,
+              ),
             );
           }
         }

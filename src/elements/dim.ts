@@ -171,27 +171,6 @@ export function dimTextPrim(
   };
 }
 
-/**
- * What the figure of a `dims auto` dimension says aloud (backlog A.1): a screen reader met a bare
- * `3400` with nothing saying it is a measurement, or in what. `figure` is the drawn text, which
- * `dims auto` always composes itself: a length through the millimetre formatter, a radius as
- * {@link radiusText} writes it (`R6000`) or a diameter as {@link diameterText} does (`φ12000`).
- * The model's unit is the millimetre (`units mm` is the only one the language takes). Any other
- * text is said as it is drawn.
- */
-export function dimSpoken(figure: string): string {
-  const r = radiusText(0, () => "");
-  const d = diameterText(0, () => "");
-  const [word, n] = figure.startsWith(r)
-    ? ["Radius", figure.slice(r.length)]
-    : figure.startsWith(d)
-      ? ["Diameter", figure.slice(d.length)]
-      : ["Dimension", figure];
-  // A plain decimal number as a sheet prints one: digits, with at most one decimal mark between
-  // them, a point or the comma a sheet's `decimal` setting writes (`4199,75`).
-  return /^\d+(?:[.,]\d+)?$/.test(n) ? `${word} ${n} millimetres` : `Dimension ${figure}`;
-}
-
 /** One straight stroke of a dimension, from `a` to `b`. */
 export interface DimStroke {
   a: Point;

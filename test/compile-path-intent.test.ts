@@ -80,6 +80,10 @@ describe("RM9.285: compile() reaches the caption, never describe()", () => {
     for (const entry of ["src/compile-path.ts", "src/compile.ts"]) {
       const files = reach(entry);
       expect(files, "the accessible drawing's <desc> is written here").toContain("src/describe/caption.ts");
+      // Card RM7.1: the words a drawing is read aloud in (`the door to Hall`, `Dimension 3400
+      // millimetres`) are handed to compile() from outside the path, so the embed page, which never
+      // compiles with `accessible`, does not load them. `compile()` reaches them; the path may not.
+      expect(files.includes("src/describe/spoken.ts"), entry).toBe(entry === "src/compile.ts");
       expect(
         files.filter((f) => DESCRIBE_ONLY.includes(f)),
         entry,

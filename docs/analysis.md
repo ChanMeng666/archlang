@@ -671,7 +671,8 @@ storey. So `describe()` keeps its contract and appends one:
   caption leads with it, then names its storey and puts every one of the storey's figures in
   that storey's clause: `"Two-storey house" — a 2-level floor plan, 7 rooms, 112 m² total;
   level 1 "Ground floor" (3 rooms, 56 m², 3 doors, 2 windows; entrance via front): Hall
-  (15.4 m²), …`. Each page's accessible `<desc>` is its storey's caption, and the
+  (15.4 m²), …`. Each page's accessible `<desc>` is its storey's caption with its ids said in words
+  (`entrance via the door to Hall`), and the
   `archlang describe` text header reads `Two-storey house — 2 levels, 7 room(s), 112 m²;
   level 1 "Ground floor": 3 room(s), 56 m²`, with `--level 2` naming level 2. A plan with one
   `level` block is one storey: nothing is added.

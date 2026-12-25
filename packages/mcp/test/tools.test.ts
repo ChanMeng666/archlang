@@ -899,11 +899,10 @@ describe("compile tool", () => {
 
   it("acc_id_prefix names the title and description ids", async () => {
     const client = await connect();
-    const args = { source: TWO_ROOMS, accessible: true, annotate: true, acc_id_prefix: "plan 7" };
+    const args = { source: TWO_ROOMS, accessible: true, annotate: true, acc_id_prefix: "plan-7" };
     const out = (await call(client, "compile", args)).output as string;
-    expect(out).toBe(coreCompile(TWO_ROOMS, { noCache: true, annotate: true, accessible: { idPrefix: "plan 7" } }).svg);
-    // The core reduces the prefix to id-safe characters, so a space cannot split the token list.
-    expect(out).toContain('aria-labelledby="plan7-title plan7-desc"');
+    expect(out).toBe(coreCompile(TWO_ROOMS, { noCache: true, annotate: true, accessible: { idPrefix: "plan-7" } }).svg);
+    expect(out).toContain('aria-labelledby="plan-7-title plan-7-desc"');
   });
 
   it("refuses, as it refuses width, an annotate or acc_id_prefix that would do nothing", async () => {
@@ -927,8 +926,15 @@ describe("compile tool", () => {
     // such prefixes would share every id.
     await refused(
       { accessible: true, acc_id_prefix: "平面图" },
-      "acc_id_prefix keeps only ASCII letters, digits, `_` and `-`, and this one has none",
+      "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one",
     );
+    // …and so would `平面图-1` and `立面图-1`, both reduced to `-1`; and `plan 7` to `plan7`,
+    // the id another drawing may already have. A prefix is taken whole or not at all.
+    for (const acc_id_prefix of ["平面图-1", "立面图-1", "plan 7", ""])
+      await refused(
+        { accessible: true, acc_id_prefix },
+        "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one",
+      );
   });
 
   it("acc_id_prefix is at most the 64 characters the core keeps", async () => {

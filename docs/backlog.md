@@ -1649,7 +1649,7 @@ settle that one first.
 
 ### A.3 · `describe().caption` names elements by raw id, and it is SPOKEN — `todo`
 
-**Landed on card RM7.1; archive this entry when its PR merges.** Only the spoken sentence changed: the `<desc>` says `the door to Hall` (`two doors to Hall` for a pair) and `Room 1` (a room with no `label`, or an empty one), and `describe().caption` keeps its ids and every golden of its own. Pinned by `test/spoken-caption.test.ts`.
+**Landed on card RM7.1; archive this entry when its PR merges.** Only the spoken sentence changed: the `<desc>` says `the door to Hall` (`two doors to Hall` for a pair; `a door to each of two rooms called Studio` for two rooms of one name) and `Room 1` (a room with no `label`, or an empty one), a door onto an `outdoor balcony` is not said as a way in, and `describe().caption` keeps its ids and every golden of its own. Pinned by `test/spoken-caption.test.ts`.
 
 The `<desc>` under `accessible` is the caption, and the caption ends *"…entrance via `d_front`,
 `d_garden`"* — an author's identifiers, read aloud to someone who cannot see the drawing.

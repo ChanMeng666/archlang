@@ -928,8 +928,9 @@ export const TOOL_ANNOTATIONS = {
 
 /**
  * The most characters `acc_id_prefix` may hold: the core keeps this many (`accIdPrefix`,
- * `src/backends/svg.ts`) and writes the prefix into every id of the drawing, so a longer one
- * would only make the answer larger. A test holds the two numbers equal.
+ * `src/backends/svg.ts`) and writes the prefix into the `<title>`, `<desc>` and knock-out mask
+ * ids, twice per mask, so a longer one would only make the answer larger. (Layer and hatch
+ * pattern ids take no prefix.) A test holds the two numbers equal.
  */
 export const ACC_ID_PREFIX_MAX = 64;
 
@@ -1000,7 +1001,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       .string()
       .max(ACC_ID_PREFIX_MAX)
       .optional()
-      .describe("With `accessible`: prefix of the svg's ids, the same on every page (default `arch`)."),
+      .describe("With `accessible`: prefix of the <title>, <desc> and mask ids (default `arch`)."),
     diagnostics_only: z
       .boolean()
       .optional()
@@ -1072,8 +1073,9 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           diagnostics: [],
         });
       // The same for the two arguments that only mark up an SVG. Text already compiles annotated, so
-      // `annotate` is accepted there; the id prefix needs the metadata it prefixes, and at least one
-      // character an id may hold, or two drawings asked to differ would both come back as `arch`.
+      // `annotate` is accepted there; the id prefix needs the metadata it prefixes. The core drops
+      // every character an id may not hold, so two prefixes that differ only in those (`平面图-1`,
+      // `立面图-1`) would name the same ids: here such a prefix is refused, not reduced.
       if (a.annotate && format !== "svg" && format !== "txt")
         return failed("arguments", {
           format,
@@ -1085,8 +1087,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           ? "acc_id_prefix applies only with accessible:true; pass that or drop it"
           : format !== "svg"
             ? `acc_id_prefix applies only to format "svg"; drop it for format "${format}"`
-            : !/[A-Za-z0-9_-]/.test(a.acc_id_prefix)
-              ? "acc_id_prefix keeps only ASCII letters, digits, `_` and `-`, and this one has none"
+            : !/^[A-Za-z0-9_-]+$/.test(a.acc_id_prefix)
+              ? "acc_id_prefix takes only ASCII letters, digits, `_` and `-`, and at least one"
               : undefined;
         if (error !== undefined) return failed("arguments", { format, error, diagnostics: [] });
       }

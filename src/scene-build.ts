@@ -80,7 +80,7 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { curveOnSheet, dimSpoken, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
+import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
@@ -115,7 +115,7 @@ import {
 } from "./sheet-tables.js";
 import { openingRows, openingTagNodes } from "./opening-schedule.js";
 import { circulationOverlayNodes } from "./overlays/circulation.js";
-import { captionForPlan } from "./describe/caption.js";
+import { captionForPlan, type Spoken } from "./describe/caption.js";
 import type { RoomBox } from "./analyze.js";
 import { pointInRoomBox, roomBox } from "./analyze.js";
 import { stampNeedsBasis } from "./room-stamp.js";
@@ -1326,6 +1326,10 @@ export function drawScene(
   /** An accessible page's `<desc>` on a plan of two or more storeys, which reads the whole
    *  building (`levelCaptions`, RM9.2); absent, the storey's own caption. */
   caption?: string,
+  /** The words an accessible drawing is read aloud in (`src/describe/spoken.ts`), handed in by
+   *  `compile()` and the public `toScene`; absent, the caption keeps its ids and no `dims auto`
+   *  figure is named. */
+  spoken?: Spoken,
 ): Scene {
   // The storey as drawn (B3a): every wall, a `status demolish` one included, which is lowered in
   // a call of its own and drawn dashed (B3b). What the sheet MEASURES (the room schedule's net
@@ -1886,14 +1890,7 @@ export function drawScene(
   // A.1). It belongs to no element, so nothing above named it. Read after every pass that moves
   // or redraws those nodes, on the ranges `attachSceneParts` reads; a node is replaced, never
   // written to, and each is visited once, so this adds no more work than the nodes it reads.
-  if (opts.annotate) {
-    for (const { from, to } of autoDims) {
-      for (let i = from; i < to; i++) {
-        const node = nodes[i]!;
-        if (node.prim.t === "text") nodes[i] = { ...node, spoken: dimSpoken(node.prim.value) };
-      }
-    }
-  }
+  if (opts.annotate) spoken?.dims(nodes, autoDims);
 
   const scene: Scene = {
     width: sheet ? sheet.page.w : content.w,
@@ -1921,7 +1918,7 @@ export function drawScene(
     // derived pair — the plan name for the title, and for the desc describe()'s caption with
     // its ids said in words (`captionForPlan`). Off by default → the Scene is byte-identical. Never read by geometry.
     ...(opts.accessible
-      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan) }
+      ? { name: ir.accTitle ?? ir.name, caption: ir.accDescr ?? caption ?? captionForPlan(plan, spoken) }
       : {}),
   };
   // Export metadata for the DXF wall-layer split (`Scene.walls`): the walls each lowering call

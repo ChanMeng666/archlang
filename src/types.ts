@@ -26,13 +26,14 @@ export type CompileWarning = CompileError;
 export interface AccessibleOptions {
   /**
    * Prefix for the `<title>`/`<desc>` element ids, which are emitted as
-   * `<prefix>-title` and `<prefix>-desc` and referenced by `aria-labelledby`.
-   * Defaults to `"arch"`.
+   * `<prefix>-title` and `<prefix>-desc` and referenced by `aria-labelledby`, and for the
+   * hatch knock-out mask ids. Defaults to `"arch"`. Layer and hatch pattern ids take no
+   * prefix, so drawings on one page still share those.
    *
    * An id may not contain whitespace (it would split the `aria-labelledby` token list
    * and point at nothing), so the prefix is reduced to `[A-Za-z0-9_-]`, then to its
-   * first 64 characters (it is written into every id of the drawing), and an empty
-   * result falls back to `"arch"` — a deterministic sanitisation, never a rejection:
+   * first 64 characters, and an empty result falls back to `"arch"`. Two prefixes that
+   * differ only in dropped characters (`平面图-1`, `立面图-1`) are therefore the same prefix — a deterministic sanitisation, never a rejection:
    * `accessible` is a rendering option and must not be able to fail a compile.
    */
   idPrefix?: string;

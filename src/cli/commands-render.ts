@@ -436,9 +436,12 @@ export async function cmdWatch(args: Args, io: CliIo): Promise<CommandResult> {
   if (!input || input === "-") return usageError(io, "watch needs a file path");
   // A theme `cmdCompile` would refuse is refused here too: its exit code is discarded below, so a
   // bad `--theme` would otherwise leave a watcher running that can never draw.
-  if (args.theme !== undefined) {
-    const wf = parseFormat({ ...args, format: args.format ?? formatOfOutput(args.o) });
-    if (wf) {
+  // So is a drawing flag `cmdCompile` would refuse for this format (`--annotate` with `-f pdf`).
+  const wf = parseFormat({ ...args, format: args.format ?? formatOfOutput(args.o) });
+  if (wf) {
+    const refusal = refuseJsonDrawingFlags(io, args, wf, "watch");
+    if (refusal !== undefined) return refusal;
+    if (args.theme !== undefined) {
       const th = resolveTheme(io, args, wf, "watch");
       if ("code" in th) return th.code;
     }

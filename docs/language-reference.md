@@ -5846,8 +5846,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   the description is the caption `describe(source, { captionAreaBasis: true }).caption` gives,
   figure for figure, in a form to be read aloud: where that caption names an element by its id,
   the description says `the door to Hall` (or `the opening to …`) for a way in and `Room 1` for a
-  room the plan never named, the number its control's `aria-label` carries. `describe()`'s own
-  caption keeps the ids. An authored
+  room the plan never named, the number its control's `aria-label` carries. Rooms are told apart
+  by id: two doors into one room are `two doors to Hall`, and one door into each of two rooms of
+  one name is `a door to each of two rooms called Studio`. A door onto an `outdoor balcony` is not
+  said as a way in. `describe()`'s own caption keeps the ids. An authored
   [`accDescr`](#accessible-metadata-acctitle-accdescr) overrides it. Also via
   `archlang compile --accessible`. **Default output is byte-identical** without it (see
   [ADR 0009](adr/0009-ai-first-context-and-distribution.md)). Pass an object,
@@ -5856,8 +5858,10 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   HTML page need, or every `aria-labelledby` on the page resolves to the FIRST drawing's
   title. `true` is exactly `{ idPrefix: "arch" }`. The prefix is reduced to
   `[A-Za-z0-9_-]` (an id with a space would split the `aria-labelledby` token list), then to
-  its first 64 characters, and an empty result falls back to `arch` (so a prefix written only
-  in another script, such as `平面图`, is `arch`); it never fails a compile. Every storey of
+  its first 64 characters, and an empty result falls back to `arch`; it never fails a compile.
+  Two prefixes that differ only in dropped characters are therefore one prefix (`平面图-1` and
+  `立面图-1` are both `-1`): write prefixes in that set. The prefix also names the hatch
+  knock-out mask ids; layer and hatch pattern ids take none, so drawings on one page share those. Every storey of
   a multi-storey plan carries the same ids, so two of its pages on one HTML page share them. Also via
   `archlang compile --accessible --acc-id-prefix plan-7`. **Together with `annotate` it also
   makes each element a control** — see [Keyboard and screen-reader operability](#keyboard-and-screen-reader-operability-annotate--accessible).
@@ -5968,7 +5972,8 @@ keyboard trap.
 has no `data-arch-id` and no control to be named by; left alone a reader announces a bare `3400`.
 It carries `role="img"` and `aria-label="Dimension 3400 millimetres"`, so it is announced once, as
 a measurement, with its unit (the model's unit is the millimetre). The figure itself is repeated as
-drawn, decimal mark included; a curved wall's call-out says `Radius 6000 millimetres` and a round
+drawn, but with a decimal point whatever mark the sheet prints (`4199,75` is said `4199.75`: a
+comma between digits is read as a thousands mark in English); a curved wall's call-out says `Radius 6000 millimetres` and a round
 room's `Diameter 12000 millimetres`. It does not say which span, wall or room the figure
 measures: the automatic chains carry no such name. An **authored** `dim` is an element and keeps its own
 treatment: its number is hidden under its control. The sheet's other text (title block, schedules,

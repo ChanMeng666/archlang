@@ -99,6 +99,22 @@ describe("compile --annotate", () => {
     expect(byName.status).toBe(EXIT.USAGE);
     expect(existsSync(out)).toBe(false);
   });
+
+  it("is refused with --view, whose projection draws no element to stamp", async () => {
+    const r = await runArch(["compile", STUDIO, "--view", "iso", "--annotate", "-o", "-"]);
+    expect(r.status).toBe(EXIT.USAGE);
+    expect(r.stderr).toContain("--view cannot be combined with --annotate");
+    expect(r.stdout).toBe("");
+  });
+
+  it("watch refuses the same combinations before it starts, and does not stay resident", async () => {
+    // `runArch` returns only when the command does: a watcher left running would never come back.
+    const out = join(tmp(), "studio.pdf");
+    const r = await runArch(["watch", STUDIO, "-f", "pdf", "--annotate", "-o", out]);
+    expect(r.status).toBe(EXIT.USAGE);
+    expect(r.stderr).toContain("--annotate cannot be combined with -f pdf");
+    expect(existsSync(out)).toBe(false);
+  });
 });
 
 describe("batch --annotate", () => {
