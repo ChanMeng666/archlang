@@ -18,6 +18,7 @@ import { writeArtifact } from "../artifact.js";
 import { adaptPlan } from "../adapter/adapt.js";
 import { type CheckResult, checkGlb, checkScene, checkShells } from "../check/verify.js";
 import { writeGlb } from "../glb/write.js";
+import { TERRAIN_PART } from "../materials.js";
 import { buildMesh, DOOR_POSES, type DoorPose } from "../mesh/build.js";
 import type { Mesh3D } from "../mesh/types.js";
 import { makeNodeWorld } from "../node.js";
@@ -149,8 +150,10 @@ const summary = (checks: CheckResult[]) => ({
 /** Per storey: elevation, storey height and the element counts (distinct ids per kind). */
 function sceneFacts(storeys: Scene3D["levels"], mesh: Mesh3D) {
   const levels = storeys.map((lv) => {
-    const ids = (kind: string) =>
-      new Set(mesh.nodes.filter((n) => n.level === lv.level && n.kind === kind).map((n) => n.id)).size;
+    const ids = (kind: string, but?: string) =>
+      new Set(
+        mesh.nodes.filter((n) => n.level === lv.level && n.kind === kind && (!but || n.part !== but)).map((n) => n.id),
+      ).size;
     return {
       level: lv.level,
       elevation_mm: lv.elevation / 1000,
@@ -163,7 +166,8 @@ function sceneFacts(storeys: Scene3D["levels"], mesh: Mesh3D) {
         furniture: ids("furniture"),
         column: ids("column"),
         stair: ids("stair"),
-        outdoor: ids("outdoor"),
+        // The surfaces the plan writes; the bare ground of a `site { terrain }` is one node of the same kind.
+        outdoor: ids("outdoor", TERRAIN_PART),
         fence: ids("fence"),
       },
     };

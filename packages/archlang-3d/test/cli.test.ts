@@ -45,11 +45,15 @@ describe("archlang3d build --json", () => {
           room id=r at (0,0) size 4000x3000
           outdoor id=l lawn at (5000,0) size 3000x3000
           outdoor id=p paving at (5000,4000) size 3000x1000
-          fence id=f picket { (5000,0) (8000,0) } }`,
+          fence id=f picket { (5000,0) (8000,0) }
+          site { terrain {
+            tri (-1000,-1000,-300) (9000,-1000,-300) (9000,6000,-400)
+            tri (-1000,-1000,-300) (9000,6000,-400) (-1000,6000,-400) } } }`,
       );
       const r = await cli(["build", file, "--json", "-f", "scene3d", "-o", join(dir, "yard.json")]);
       expect(r.code, r.err).toBe(0);
       expect(JSON.parse(r.out).scene.levels.map((l: { counts: object }) => l.counts)).toEqual([
+        // The bare ground of the terrain is no surface the plan writes.
         { wall: 1, floor: 1, door: 0, window: 0, furniture: 0, column: 0, stair: 0, outdoor: 2, fence: 1 },
       ]);
     } finally {
