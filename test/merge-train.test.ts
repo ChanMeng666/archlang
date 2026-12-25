@@ -1530,7 +1530,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     for (const f of [fix, unknown]) expect(f.fake.shapesOk()).toEqual([]);
   });
 
-  it("retries a read's 5xx, bounded, never a write; waits quietly", () => {
+  it("retries a read's 5xx, bounded, never a write; waits quietly; lists an import of a file main deleted", () => {
     const r = setup();
     r.commit(r.origin, { "src/gone.ts": "export const g = 1;\n" }, "a file to delete");
     r.git(r.work, "fetch", "-q", "origin", "main");
@@ -1569,6 +1569,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     expect(go(["1"], fakeGh(r), /^pr view 1 /, 2), err.join("\n")).toBe(0);
     expect(sleeps).toEqual([2_000, 4_000]);
     expect(err.filter((l) => l.includes("read again in"))).toHaveLength(2);
+    expect(out.join("\n")).toContain("src/gone.ts [deleted] (imported by src/a.ts)");
     (r.prs[99] as Pr).comments = [owner(`reviewed ${r.prs[99]?.headRefOid}`)];
 
     // Bounded: a read that never recovers stops the landing after four tries. A 404 is not tried again.

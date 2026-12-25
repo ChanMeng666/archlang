@@ -113,6 +113,7 @@ import {
   EXPORT_GLOBS,
   focusFiles,
   focusJson,
+  goneFiles,
   importLinked,
   importReader,
   isChangelog,
@@ -1220,7 +1221,14 @@ export function main(argv, opts = {}) {
       });
 
       // 6. The re-review focus: per member, the other side is everything else in the train.
-      const importsOf = importReader(wt);
+      const gone = goneFiles(
+        wt,
+        [...own.values()].flatMap(({ mb, files }) => [
+          ...t.names("diff", "--name-only", "--no-renames", mb, base),
+          ...files,
+        ]),
+      );
+      const importsOf = importReader(wt, gone);
       const exportsDiff = (from, to) =>
         t
           .gitRaw(["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", from, to, "--", ...EXPORT_GLOBS])
@@ -1241,7 +1249,7 @@ export function main(argv, opts = {}) {
         focus[m.number] = {
           scripted: m.scripted,
           ...focusFiles({ prFiles, mainFiles: otherFiles, hand: [], sets: fsets }),
-          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets }),
+          importLinked: importLinked({ prFiles, mainFiles: otherFiles, importsOf, sets: fsets, gone }),
           changedExports: ex.declarations,
           changedExportBodies: ex.bodies,
         };
