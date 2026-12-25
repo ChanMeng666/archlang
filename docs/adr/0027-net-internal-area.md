@@ -244,18 +244,26 @@ written 4000 mm long, alone, was drawn 4200 mm long, and a curve grew a straight
 
 An end whose cap touches no wall stops at its last point, square across the wall, or on the radius for a
 curve. "Touches" is asked of the wall solid as it would be drawn with that cap: other walls' faces, bends,
-corners, curves and caps, and the rest of the same wall, within the joinery's 0.015 mm snap.
+corners, curves and caps, and the rest of the same wall, within the joinery's 0.015 mm snap. Only walls count
+as touching, not columns.
 
 - An end whose cap touches anything keeps it, with whatever it closes. So a T, a junction of three or
   more ends, a thickness change in line, a curve running on from a wall and two ends a small gap apart
   are drawn as before.
 - A cap that touched nothing left no gap, ring or slit open when it goes.
 - An end can meet a wall one storey down. A gable may end on the eaves wall under it, or stop at the knee
-  line on the gable wall that goes on below. So an end whose cap touches an exterior wall of the storey
-  right below keeps the cap, and an attic's walls and slab stay as long as they were.
-- Standing and demolished walls are read as two sets, as for corners. On the storey below a standing wall
-  meets the standing walls, and a demolished one any.
+  line on the gable wall that goes on below. So an end whose cap overlaps an exterior wall of the storey
+  right below keeps the cap, and an attic's walls and slab stay as long as they were. That wall is read as it
+  is drawn, its own free ends flush, and contact alone does not count: a wall exactly over a free-ended one
+  is as long as it.
+- Standing and demolished walls are read as two sets, as for corners, but a demolished end looks at the
+  standing walls beside it too, as they are drawn: it ran into them. A standing end never looks at a demolished
+  wall. On the storey below a standing wall meets the standing walls, and a demolished one any.
+- A wall written twice, from the same end, from the other, or again in parts, is one wall and closes nothing
+  on itself.
+- A Scene carries, as plain data, which ends keep their cap for a wall it does not join them with (the storey
+  below, a standing wall beside a demolished one), so a copy of it joins as it was drawn.
 - `W_WALL_END_SHORT` reports the same ends with the same figures: `wallGapMm` is measured from where the cap
   stood, so the slit on the drawing is longer than the figure by half the wall's thickness at each free end.
-- Up to 64 wall segments a storey, and as many on the one below, the search charges nothing; past that it is charged to the evaluation
+- Up to 64 wall segments a storey, as many on the one below and as many standing beside demolished ends, the search charges nothing; past that it is charged to the evaluation
   step meter.
