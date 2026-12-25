@@ -336,7 +336,7 @@ Totals: 770 exports (254 values, 516 types), 471 flagged (66 values).
 | `PngOptions` | type | none |
 | `isOptionalDepError` | value | `packages/mcp`, `src/cli` |
 | `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
-| `renderPngFromSvg` | value | `scripts`, `src/cli` |
+| `renderPngFromSvg` | value | `scripts`, `src/cli`, `test` |
 
 ## `src/catalog-fix.ts`
 
@@ -543,7 +543,7 @@ Totals: 770 exports (254 values, 516 types), 471 flagged (66 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `toPdf` | value | `src/cli` |
+| `toPdf` | value | `src/cli`, `test` |
 
 ## `src/finish.ts`
 

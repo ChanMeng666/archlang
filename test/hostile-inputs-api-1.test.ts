@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import * as core from "../src/index.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
-import { noMoveLaw, NOT_READERS, READERS, readerPart } from "./tables/hostile-subjects.js";
+import { BACKENDS, BARREN, noMoveLaw, NOT_READERS, READERS, readerPart } from "./tables/hostile-subjects.js";
 
 /**
  * The subjects come from the module, never from a list: every function `src/index.ts` exports is
@@ -39,9 +39,23 @@ describe("the public functions and the hostile-input table", () => {
     for (const g of NOT_READERS) expect(g.why.length).toBeGreaterThan(40);
   });
 
+  it("the optional PDF and PNG backends are run where they are installed, and on CI they are", () => {
+    // Without them the three functions are named exceptions, and say so; a CI run has both.
+    if (process.env.CI) expect(BACKENDS).toEqual({ pdf: true, png: true });
+    for (const [backend, names] of [
+      ["pdf", ["toPdf"]],
+      ["png", ["renderPng", "renderPngFromSvg"]],
+    ] as const)
+      for (const name of names) expect(name in READERS, name).toBe(BACKENDS[backend]);
+  });
+
   it("the three parts cover every reader once", () => {
     const parts = [0, 1, 2].flatMap((p) => Object.keys(readerPart(p, 3)));
     expect(parts.sort()).toEqual(Object.keys(READERS).sort());
   });
 });
-hostileSuite("hostile inputs: public functions, part 1 of 3", readerPart(0, 3), { noMove: noMoveLaw, minIdFields: 10 });
+hostileSuite("hostile inputs: public functions, part 1 of 3", readerPart(0, 3), {
+  noMove: noMoveLaw,
+  minIdFields: 10,
+  barren: BARREN,
+});

@@ -23,9 +23,20 @@ export const ID_RULES: Readonly<Record<string, KeyRule>> = {
   swing: oneOf("the side a leaf sweeps", ["in", "out"]),
   category: word("a wall's or a piece's category is the author's word (`exterior`, `partition`, `bed`)"),
   hostCategory: word("the category of the wall an opening stands in"),
-  wall: word("an opening's `wall` clause names a wall id or a wall category"),
+  wall: {
+    why: "an opening's `wall` clause names a wall id or the category of a wall the plan has",
+    allows: (v, _ids, words) => words.wallCategories.has(v),
+  },
   uses: word("a room use from the `uses` vocabulary"),
   label: { why: "a label is the author's text, and a completion item's label is a keyword", allows: () => true },
+  extra_connections: {
+    why: "`checkGraph` on a plan of several storeys names a room as `L<storey>/<id>`",
+    allows: (v, ids) => /^L\d+\//.test(v) && ids.has(v.slice(v.indexOf("/") + 1)),
+  },
+  name: {
+    why: "`impact` names a changed element by its id, or by a phrase when it has none to give (`the exterior wall derived from the rooms`), and a step of its `why` chain by the `let` it went through",
+    allows: (v, _ids, words) => v.includes(" ") || words.lets.has(v),
+  },
   type: word("a Plan JSON edge type (`interior`, `front`)"),
 };
 

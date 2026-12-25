@@ -380,14 +380,17 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/hostile-inputs-api-1.test.ts` — hostile inputs — the public functions of src/index.ts over the table, part 1 of 3; every exported function is a reader or a named exception. Imports `src/index.ts`, `test/helpers/hostile-suite.ts`, `test/tables/hostile-subjects.ts`.
 - `test/hostile-inputs-api-2.test.ts` — hostile inputs — the public functions of src/index.ts over the table, part 2 of 3. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-subjects.ts`.
 - `test/hostile-inputs-api-3.test.ts` — hostile inputs — the public functions of src/index.ts over the table, part 3 of 3. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-1.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 1 of 6; every flag has a value or a reason. Imports `src/index.ts`, `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-2.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 2 of 6. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-3.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 3 of 6. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-4.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 4 of 6. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-5.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 5 of 6. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-cli-6.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 6 of 6. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
-- `test/hostile-inputs-facts.test.ts` — hostile inputs — every describe fact, lint profile and taste profile over the table; the table itself; row claims. Imports `src/index.ts`, `test/helpers/hostile-laws.ts`, `test/helpers/hostile-suite.ts`, `test/tables/hostile-inputs.ts`, `test/tables/hostile-known.ts`.
-- `test/hostile-inputs-laws.test.ts` — hostile-input laws can fail — each defect a review found by reading is planted in a reader and the law that should see it goes red. Imports `src/index.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-id-rules.ts`, `test/tables/hostile-inputs.ts`, `test/tables/hostile-known.ts`.
+- `test/hostile-inputs-cli-1.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 1 of 8; every flag has a value or a reason. Imports `src/index.ts`, `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-2.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 2 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-3.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 3 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-4.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 4 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-5.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 5 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-6.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 6 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-7.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 7 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-cli-8.test.ts` — hostile inputs — every CLI flag of the manifest over the table, part 8 of 8. Imports `test/helpers/hostile-suite.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-crash.test.ts` — hostile inputs — an exception inside the CLI is a finding of the "never throws" law, not a refusal with status 1 (a crash planted in `compile`). Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-inputs.ts`.
+- `test/hostile-inputs-facts.test.ts` — hostile inputs — every describe fact and lint profile over the table; the table itself, its bad sources and row claims; work counted in steps. Imports `src/expr.ts`, `src/index.ts`, `src/ir/side-tables.ts`, `test/helpers/event-loop.ts`, `test/helpers/hostile-suite.ts`, `test/tables/hostile-inputs.ts`, `test/tables/hostile-known.ts`, `test/tables/hostile-subjects.ts`.
+- `test/hostile-inputs-laws.test.ts` — hostile-input laws can fail — each defect a review found by reading is planted in a reader and the law that should see it goes red. Imports `src/index.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-cli.ts`, `test/tables/hostile-id-rules.ts`, `test/tables/hostile-inputs.ts`, `test/tables/hostile-known.ts`, `test/tables/hostile-move-rules.ts`, `test/tables/hostile-subjects.ts`.
 - `test/huge-coordinates.test.ts` — huge finite coordinates never throw; the same shapes at the edge of the modelling range are drawn and measured; huge on one axis, thin on the other (nav and occ… Imports `src/geometry/grid-index.ts`, `src/index.ts`.
 - `test/id-deltas.test.ts` — Automatic id handoff across insertion, deletion, reorder and ambiguous edits. Imports `src/analyze.ts`, `src/analyze/depends.ts`, `src/id-deltas.ts`, `src/impact.ts`, `src/world.ts`, `test/helpers/id-handoff.ts`, `test/tables/id-deltas.ts`.
 - `test/id-registry.test.ts` — Every id prefix in use is registered in `docs/agents/ids.md` (card, backlog item, ruling, finding), every registered prefix is still in use, and every home path exists. Imports `test/helpers/id-registry.ts`.
@@ -907,7 +910,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/handedness-survey.ts` — imports `src/scene.ts`, `src/theme.ts`.
 - `test/helpers/headroom-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/law-digest.ts`, `test/tables/roof-lining-plans.ts`.
 - `test/helpers/hostile-laws.ts` — imports `src/index.ts`, `test/tables/hostile-inputs.ts`.
-- `test/helpers/hostile-suite.ts` — imports `test/helpers/event-loop.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-id-rules.ts`, `test/tables/hostile-known.ts`.
+- `test/helpers/hostile-suite.ts` — imports `test/helpers/event-loop.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-id-rules.ts`, `test/tables/hostile-inputs.ts`, `test/tables/hostile-known.ts`, `test/tables/hostile-move-rules.ts`.
 - `test/helpers/id-handoff.ts` — imports `src/analyze.ts`, `src/index.ts`, `test/tables/id-deltas.ts`.
 - `test/helpers/impact-coverage.ts` — imports `src/impact-coverage.ts`.
 - `test/helpers/impact-digest.ts` — imports `src/impact.ts`, `src/world.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/impact-coverage.ts`, `test/tables/id-deltas.ts`.
@@ -962,7 +965,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/tables/floor-boards-plans.ts` — imports `test/helpers/law-digest.ts`.
 - `test/tables/floor-materials-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
 - `test/tables/gaps-plans.ts` — imports `test/helpers/rectilinear-rooms-law.ts`.
-- `test/tables/hostile-cli.ts` — imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`, `test/helpers/hostile-laws.ts`.
+- `test/tables/hostile-cli.ts` — imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`, `test/helpers/hostile-laws.ts`, `test/tables/hostile-subjects.ts`.
 - `test/tables/hostile-id-rules.ts` — imports `test/helpers/hostile-laws.ts`.
 - `test/tables/hostile-inputs.ts` — imports `src/index.ts`.
 - `test/tables/hostile-known.ts` — imports `test/helpers/hostile-laws.ts`, `test/tables/hostile-inputs.ts`.

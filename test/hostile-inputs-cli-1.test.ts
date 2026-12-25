@@ -1,8 +1,18 @@
-/** hostile inputs — every CLI flag of the manifest over the table, part 1 of 6; every flag has a value or a reason. */
+/** hostile inputs — every CLI flag of the manifest over the table, part 1 of 8; every flag has a value or a reason. */
 import { describe, expect, it } from "vitest";
 import { buildManifest } from "../src/index.js";
 import { hostileSuite } from "./helpers/hostile-suite.js";
-import { choicesOf, cliReaders, cliPart, NOT_RUN, NOT_RUN_CHOICES, VALUES, WITH } from "./tables/hostile-cli.js";
+import {
+  BARREN,
+  choicesOf,
+  cliFruitful,
+  cliPart,
+  cliReaders,
+  NOT_RUN,
+  NOT_RUN_CHOICES,
+  VALUES,
+  WITH,
+} from "./tables/hostile-cli.js";
 import { noMoveLaw } from "./tables/hostile-subjects.js";
 
 describe("the CLI manifest and the hostile-input table", () => {
@@ -49,16 +59,18 @@ describe("the CLI manifest and the hostile-input table", () => {
     expect(choicesOf("<n>")).toBeUndefined();
   });
 
-  it("the six parts cover every reader once", () => {
-    const parts = [0, 1, 2, 3, 4, 5].flatMap((p) => Object.keys(cliPart(p, 6).readers));
+  it("the eight parts cover every reader once", () => {
+    const parts = [0, 1, 2, 3, 4, 5, 6, 7].flatMap((p) => Object.keys(cliPart(p, 8).readers));
     expect(parts.sort()).toEqual(readers.map((r) => r.name).sort());
   });
 });
-// No floor on id fields here: a sixth of the flags can print no id at all. The API and MCP suites hold the floor.
-const mine = cliPart(0, 6);
-hostileSuite("hostile inputs: CLI flags, part 1 of 6", mine.readers, {
+// No floor on id fields here: an eighth of the flags can print no id at all. The API and MCP suites hold the floor.
+const mine = cliPart(0, 8);
+hostileSuite("hostile inputs: CLI flags, part 1 of 8", mine.readers, {
   noAcross: true,
   noMove: noMoveLaw,
   minIdFields: 0,
   withText: mine.withText,
+  fruitful: cliFruitful,
+  barren: BARREN,
 });

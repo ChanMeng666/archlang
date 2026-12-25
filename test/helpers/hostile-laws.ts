@@ -3,22 +3,39 @@
  * `test/tables/hostile-inputs.ts`). Each is a plain function from results to violations, so a test
  * can also hand it a deliberately broken reader and see it fail (`test/hostile-inputs-laws.test.ts`).
  *
- * 1. {@link observe}: the reader does not throw, and the same input gives the same result twice.
+ * 1. {@link observe}: the reader does not throw, and the same input gives the same result twice,
+ *    with every memo cleared between the two calls so the second is not the first one's cache.
  * 2. {@link unknownIds}: every id a result names is an id of the resolved plan. Which fields carry
  *    ids is measured, not listed: a field is an id field once one of its values, on any row, is a
  *    plan id. From then on each of its values must be one, or be allowed by a {@link KeyRule}.
  * 3. {@link moveViolations}: after the whole plan moves, the result has the same shape and words,
- *    and each number differs by nothing or by the move along one axis.
- * 4. {@link growthViolation}: as the plan doubles, the bytes a result adds stay under three times
- *    what the doubling before added (twice is linear, four times is quadratic).
+ *    a field named `x` or `y` differs by exactly the move along its axis, and every other number
+ *    by nothing or by the move along one axis.
+ * 4. {@link growthViolation}: as the plan doubles, what a result adds beyond twice the doubling
+ *    before (the part over linear) does not itself keep multiplying.
  * 5. {@link echoViolation}: a longer text makes the result longer by at most a fixed multiple.
+ * 6. {@link uncatalogued}: a source that cannot be drawn is answered without a throw, and every
+ *    diagnostic code in the answer is one the catalogue has.
+ *
+ * {@link runLaws} also counts, per reader, the rows it answered with something
+ * ({@link substantial}): a reader that was refused on every row was not tested.
  *
  * None of these compares a result with a stored copy of itself: the ids come from `resolvePlan`,
  * the move from the source, the sizes from the row.
  */
 
-import { resolvePlan } from "../../src/index.js";
-import { ACROSS, at, hostilePlans, longText, MOVE, ORIGIN, SCALED, type Offset } from "../tables/hostile-inputs.js";
+import { clearCache, ERROR_CODES, parse, resolvePlan } from "../../src/index.js";
+import {
+  ACROSS,
+  at,
+  BAD,
+  hostilePlans,
+  longText,
+  MOVE,
+  type Offset,
+  ORIGIN,
+  SCALED,
+} from "../tables/hostile-inputs.js";
 
 // ---------------------------------------------------------------------------
 // Results as plain data
@@ -63,12 +80,17 @@ export interface Observed {
   broken?: string;
 }
 
-/** Call a reader twice on one input. A promise is awaited. */
+/**
+ * Call a reader twice on one input, clearing every memo of the core between the two: without that
+ * the second call of a memoised function returns the first call's own object, and the comparison
+ * is of a result with itself. A promise is awaited.
+ */
 export async function observe(call: () => unknown): Promise<Observed> {
   let a: unknown;
   let b: unknown;
   try {
     a = plain(await call());
+    clearCache();
     b = plain(await call());
   } catch (e) {
     return { broken: `threw ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 400) };
@@ -100,6 +122,29 @@ export function planIds(source: string): Set<string> {
     for (const i of ir.instances ?? []) take(i.name);
   }
   return ids;
+}
+
+/** Names a plan has that are no element's id, which a field of ids may still hold. */
+export interface PlanWords {
+  /** The category of every wall, drawn or derived, on any storey. */
+  readonly wallCategories: ReadonlySet<string>;
+  /** Every `let` the plan writes at its top level. */
+  readonly lets: ReadonlySet<string>;
+}
+const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set() };
+
+/** The {@link PlanWords} of a plan. */
+export function planWords(source: string): PlanWords {
+  const wallCategories = new Set<string>();
+  const r = resolvePlan(source);
+  const irs = r.levels.length > 0 ? r.levels.map((l) => l.ir) : r.ir ? [r.ir] : [];
+  for (const ir of irs) {
+    for (const e of ir.elements) if (e.kind === "wall") wallCategories.add(e.category);
+    for (const w of ir.walls ?? []) wallCategories.add(w.category);
+  }
+  const lets = new Set<string>();
+  for (const n of parse(source).plan?.body ?? []) if (n.kind === "let") lets.add(n.name);
+  return { wallCategories, lets };
 }
 
 /** One string a result holds: the field (`parent.key`) and the value. */
@@ -140,8 +185,8 @@ export const WRITTEN_TREES: ReadonlySet<string> = new Set(["ast", "plan", "body"
 export interface KeyRule {
   /** Why the field holds something that is not an id. */
   readonly why: string;
-  /** Does this value belong, given the plan's ids? */
-  readonly allows: (value: string, ids: ReadonlySet<string>) => boolean;
+  /** Does this value belong, given the plan's ids and its other names ({@link PlanWords})? */
+  readonly allows: (value: string, ids: ReadonlySet<string>, words: PlanWords) => boolean;
 }
 
 export interface IdSample {
@@ -149,6 +194,8 @@ export interface IdSample {
   readonly from: string;
   readonly value: unknown;
   readonly ids: ReadonlySet<string>;
+  /** The plan's other names ({@link planWords}); none when not given. */
+  readonly words?: PlanWords;
 }
 
 /**
@@ -166,7 +213,7 @@ export function unknownIds(
   for (const s of samples)
     for (const l of leaves(s.value, maps)) {
       if (s.ids.has(l.value)) hits.set(l.key, (hits.get(l.key) ?? 0) + 1);
-      else if (!rules[l.key.slice(l.key.lastIndexOf(".") + 1)]?.allows(l.value, s.ids)) {
+      else if (!rules[l.key.slice(l.key.lastIndexOf(".") + 1)]?.allows(l.value, s.ids, s.words ?? NO_WORDS)) {
         const list = misses.get(l.key) ?? [];
         if (list.length < 5) list.push(`${s.from}: ${l.key} = ${JSON.stringify(l.value.slice(0, 80))}`);
         misses.set(l.key, list);
@@ -196,17 +243,38 @@ export function movedBy(d: number, m: Offset): boolean {
   return a < EPS || Math.abs(a - Math.abs(m.x)) < EPS || Math.abs(a - Math.abs(m.y)) < EPS;
 }
 
+/** The field names that say which axis a number lies on. */
+const AXIS: Readonly<Record<string, "x" | "y">> = { x: "x", y: "y" };
+
+export interface MoveOptions {
+  /** At most this many violations are returned. */
+  readonly limit?: number;
+  /**
+   * Is this `parent.x` or `parent.y` field measured from something that moves with the plan (a
+   * page, a host, a size)? Then it is held only to {@link movedBy}. Every other `x` and `y` is an
+   * absolute plan position and must differ by exactly the move along its axis.
+   */
+  readonly relative?: (field: string) => boolean;
+}
+
 /**
- * Where two results differ by more than a move: a different shape, a different word, or a number
- * whose change is not {@link movedBy} the move. Numbers written inside a string (a message, an SVG
- * path) are compared the same way. At most `limit` are returned.
+ * Where two results differ by more than a move: a different shape, a different word, a field
+ * named `x` or `y` that did not change by exactly the move along that axis, or any other number
+ * whose change is not {@link movedBy} the move. Numbers written inside a string (a message, an
+ * SVG path) are compared the second way.
  */
-export function moveViolations(a: unknown, b: unknown, m: Offset, limit = 5): string[] {
+export function moveViolations(a: unknown, b: unknown, m: Offset, opts: MoveOptions = {}): string[] {
+  const limit = opts.limit ?? 5;
   const out: string[] = [];
-  const walk = (x: unknown, y: unknown, path: string): void => {
+  const walk = (x: unknown, y: unknown, path: string, field: string, key: string): void => {
     if (out.length >= limit) return;
     if (typeof x === "number" && typeof y === "number") {
-      if (!movedBy(y - x, m)) out.push(`${path}: ${x} became ${y}`);
+      const axis = AXIS[key];
+      if (axis && !opts.relative?.(field)) {
+        // A position that came back as it was is the old position: the reader did not see the move.
+        if (Math.abs(y - x - m[axis]) >= EPS)
+          out.push(`${path}: ${x} became ${y}, not ${x + m[axis]} (the plan moved ${m[axis]} along ${axis})`);
+      } else if (!movedBy(y - x, m)) out.push(`${path}: ${x} became ${y}`);
     } else if (typeof x === "string" && typeof y === "string") {
       if (x === y) return;
       // A SHA-256 printed in a text names the source, like a `*_hash` field.
@@ -228,7 +296,7 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, limit = 5): st
         }
     } else if (Array.isArray(x) && Array.isArray(y)) {
       if (x.length !== y.length) out.push(`${path}: ${x.length} entries became ${y.length}`);
-      else for (const [i, v] of x.entries()) walk(v, y[i], `${path}[${i}]`);
+      else for (const [i, v] of x.entries()) walk(v, y[i], `${path}[${i}]`, field, key);
     } else if (x && y && typeof x === "object" && typeof y === "object" && !Array.isArray(x) && !Array.isArray(y)) {
       const kx = Object.keys(x);
       const ky = Object.keys(y);
@@ -236,11 +304,76 @@ export function moveViolations(a: unknown, b: unknown, m: Offset, limit = 5): st
       else
         for (const k of kx)
           if (!ENCODES_SOURCE.test(k))
-            walk((x as Record<string, unknown>)[k], (y as Record<string, unknown>)[k], `${path}.${k}`);
+            walk(
+              (x as Record<string, unknown>)[k],
+              (y as Record<string, unknown>)[k],
+              `${path}.${k}`,
+              `${key}.${k}`,
+              k,
+            );
     } else if (x !== y)
       out.push(`${path}: ${JSON.stringify(x)?.slice(0, 80)} became ${JSON.stringify(y)?.slice(0, 80)}`);
   };
-  walk(a, b, "$");
+  walk(a, b, "$", "$", "$");
+  return out;
+}
+
+/** A result with every number replaced by `#`, every list sorted and every text's words sorted: what is left when order and position go. */
+export function skeleton(v: unknown): string {
+  if (typeof v === "number") return "#";
+  // A text is its words, sorted: a path's loops come in another order as its points do.
+  if (typeof v === "string")
+    return JSON.stringify(v.replace(DIGEST, "<sha256>").replace(NUMBER, "#").split(/\s+/).sort().join(" "));
+  if (Array.isArray(v)) return `[${v.map(skeleton).sort().join(",")}]`;
+  if (v && typeof v === "object")
+    return `{${Object.entries(v)
+      .filter(([k]) => !ENCODES_SOURCE.test(k))
+      .map(([k, x]) => `${k}:${skeleton(x)}`)
+      .join(",")}}`;
+  return JSON.stringify(v) ?? "null";
+}
+
+/** Every number of a result, those written inside strings included. */
+function numbersOf(v: unknown, out: number[] = []): number[] {
+  if (typeof v === "number") out.push(v);
+  else if (typeof v === "string") for (const n of v.replace(DIGEST, "").match(NUMBER) ?? []) out.push(Number(n));
+  else if (Array.isArray(v)) for (const x of v) numbersOf(x, out);
+  else if (v && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) if (!ENCODES_SOURCE.test(k)) numbersOf(x, out);
+  return out;
+}
+
+/**
+ * The move law for a reader that is known to list the same things in another order after a move
+ * ({@link moveViolations} fails on it): the two results must still hold the same words and the
+ * same lists once each list and each text's words are sorted, and the same numbers, each kept or moved along one axis.
+ * It does not know which number belongs where, so it is the weaker law; it still fails when a
+ * shape gains or loses a point, a word changes, or a number goes anywhere but with the plan.
+ */
+export function reorderViolations(a: unknown, b: unknown, m: Offset, limit = 3): string[] {
+  if (skeleton(a) !== skeleton(b))
+    return ["with every list sorted and every number masked, the two results still differ"];
+  // Thousandths of a millimetre: a moved coordinate carries the rounding of the larger number.
+  const key = (n: number): number => Math.round(n * 1000);
+  const left = new Map<number, number>();
+  for (const n of numbersOf(b)) left.set(key(n), (left.get(key(n)) ?? 0) + 1);
+  const take = (k: number): boolean => {
+    for (const near of [k, k - 1, k + 1]) {
+      const c = left.get(near) ?? 0;
+      if (c === 0) continue;
+      left.set(near, c - 1);
+      return true;
+    }
+    return false;
+  };
+  // A drawing may count y upwards (DXF does), so a position moves by the offset either way.
+  const moves = [...new Set([m.x, -m.x, m.y, -m.y])].map(key);
+  const out: string[] = [];
+  // Kept numbers first: a size has one place to go, and a zero must not take a moved position's place.
+  const waiting = numbersOf(a).filter((n) => !take(key(n)));
+  for (const n of waiting)
+    if (!moves.some((d) => take(key(n) + d)) && out.length < limit)
+      out.push(`the number ${n} is neither kept nor moved`);
   return out;
 }
 
@@ -253,13 +386,23 @@ export const GROWTH_MAX = 3;
 /** Below this many added bytes a step is noise (a count gaining a digit), not growth. */
 export const GROWTH_FLOOR = 256;
 
+/** Below this many bytes over linear a step is noise: a few counts gaining a digit. */
+export const EXCESS_FLOOR = 96;
+
 /**
- * Output sizes at four plan sizes, each double the one before. A violation when each of the last
- * two doublings added more than {@link GROWTH_MAX} times what the doubling before it added.
+ * Output sizes at four plan sizes, each double the one before. A violation in either of two cases.
  *
- * Two steps, not one, because a plan crosses thresholds as it grows: a row of rooms draws clean
- * until its labels no longer fit, and then every room gains a warning at once. One such jump is a
- * step; growth that is still over linear at the next doubling is the shape of the output.
+ * - Each of the last two doublings added more than {@link GROWTH_MAX} times what the one before
+ *   it added: output that is plainly over linear.
+ * - What a doubling added beyond twice the one before (`added[i] − 2·added[i−1]`, zero for linear
+ *   output) is itself more than {@link GROWTH_MAX} times larger at the last doubling than at the
+ *   one before, and is at least a tenth of its own step. This is the quadratic part on its own,
+ *   which the first case misses while a larger linear part hides it: `3000·n + 20·n²` never
+ *   triples a step, and its excess still quadruples.
+ *
+ * Both ask for two steps, because a plan crosses thresholds as it grows: a row of rooms draws
+ * clean until its labels no longer fit, and then every room gains a warning at once. One such
+ * jump gives one large step or one large excess, and the next one is back to linear.
  */
 export function growthViolation(bytes: readonly [number, number, number, number]): string | undefined {
   const added = [bytes[1] - bytes[0], bytes[2] - bytes[1], bytes[3] - bytes[2]] as const;
@@ -267,6 +410,11 @@ export function growthViolation(bytes: readonly [number, number, number, number]
     added[i] > GROWTH_FLOOR && added[i] > GROWTH_MAX * Math.max(added[i - 1]!, GROWTH_FLOOR);
   if (over(1) && over(2))
     return `output grew ${bytes.join(" → ")} bytes as the plan doubled three times: the steps added ${added.join(", ")}, each over ${GROWTH_MAX} × the one before`;
+  const excess = [added[1] - 2 * added[0], added[2] - 2 * added[1]] as const;
+  // Output that shrinks has no growth to judge, and an excess under a tenth of its step is the
+  // numbers gaining digits as the plan widens (`n log n`), which no four sizes tell from noise.
+  if (added[0] > 0 && excess[0] > EXCESS_FLOOR && excess[0] * 10 >= added[1] && excess[1] > GROWTH_MAX * excess[0])
+    return `output grew ${bytes.join(" → ")} bytes as the plan doubled three times: beyond twice the step before, the steps added ${excess.join(" then ")}, over ${GROWTH_MAX} × more`;
   return undefined;
 }
 
@@ -291,6 +439,40 @@ export function echoViolation(
 }
 
 // ---------------------------------------------------------------------------
+// 6. A source that cannot be drawn
+// ---------------------------------------------------------------------------
+
+const CODE = /^[EW]_[A-Z0-9_]+$/;
+const CATALOGUE: ReadonlySet<string> = new Set(ERROR_CODES);
+
+/** Every diagnostic code a result holds (a `code` field shaped like one) that the catalogue does not have. */
+export function uncatalogued(v: unknown, out: Set<string> = new Set()): Set<string> {
+  if (Array.isArray(v)) for (const x of v) uncatalogued(x, out);
+  else if (v && typeof v === "object")
+    for (const [k, x] of Object.entries(v)) {
+      if (k === "code" && typeof x === "string" && CODE.test(x) && !CATALOGUE.has(x)) out.add(x);
+      else uncatalogued(x, out);
+    }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// Did the reader do anything
+// ---------------------------------------------------------------------------
+
+/** Does a result hold anything: a number, a word, `true`, at any depth? Empty lists, `null`, `""` and `false` do not count. */
+export function substantial(v: unknown): boolean {
+  if (v === null || v === undefined || v === "" || v === false) return false;
+  if (Array.isArray(v)) return v.some(substantial);
+  if (typeof v === "object") return Object.values(v).some(substantial);
+  return true;
+}
+
+/** The default reading of "it worked": something came back, and it is not an `ok: false` refusal. */
+export const fruitful = (v: unknown): boolean =>
+  substantial(v) && !(v !== null && typeof v === "object" && (v as { ok?: unknown }).ok === false);
+
+// ---------------------------------------------------------------------------
 // All of them, over the table
 // ---------------------------------------------------------------------------
 
@@ -298,7 +480,7 @@ export function echoViolation(
 export type Reader = (source: string) => unknown;
 
 /** Which law a reader broke on a row. */
-export type Law = "throws" | "unstable" | "moved" | "moved-across" | "grows" | "echoes";
+export type Law = "throws" | "unstable" | "moved" | "moved-across" | "reordered" | "grows" | "echoes" | "uncatalogued";
 
 export interface Finding {
   readonly reader: string;
@@ -317,6 +499,8 @@ export interface LawRun {
   readonly samples: IdSample[];
   /** How many times a reader was called. */
   readonly calls: number;
+  /** Per reader, the rows of the table it answered with something ({@link LawOptions.fruitful}). */
+  readonly answered: Map<string, string[]>;
 }
 
 export interface LawOptions {
@@ -324,41 +508,76 @@ export interface LawOptions {
   readonly noMove?: (reader: string) => boolean;
   /** Skip the second move ({@link ACROSS}) for every reader. */
   readonly noAcross?: boolean;
-  /** Called between readers, so a long run lets the test worker answer its host. */
+  /** Called before every call of a reader, so a long run lets the test worker answer its host. */
   readonly pause?: () => Promise<void>;
+  /** Did the reader do its work on this row? Default {@link fruitful}. */
+  readonly fruitful?: (value: unknown) => boolean;
+  /** See {@link MoveOptions.relative}. */
+  readonly relative?: (field: string) => boolean;
+  /**
+   * Readers known to list the same things in another order after the {@link ACROSS} move. The
+   * strict finding is still reported (the known list names it); they are held to
+   * {@link reorderViolations} beside it, and a failure of that is the law `reordered`.
+   */
+  readonly reorders?: (reader: string) => boolean;
+  /** Run one part of the table only ({@link PHASES}); absent, all of it. */
+  readonly phase?: Phase;
 }
 
 /**
- * Hold every reader to laws 1, 3, 4 and 5 over the whole table, and collect what law 2 reads.
+ * The parts a run over the table is cut into, so that no single test holds a slow reader for the
+ * whole table: the hand-written and scaled rows by turns, the four sizes of each scaled row, and
+ * the sources that cannot be drawn.
+ */
+export const PHASES = ["odd rows", "even rows", "sizes", "bad sources"] as const;
+export type Phase = (typeof PHASES)[number];
+
+const thrown = (e: unknown): string =>
+  `threw ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 400);
+
+/**
+ * Hold every reader to laws 1, 3, 4, 5 and 6 over the whole table, and collect what law 2 reads.
  * A reader that throws on a row is reported once for that row and asked nothing more about it.
  */
 export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: LawOptions = {}): Promise<LawRun> {
   const findings: Finding[] = [];
   const samples: IdSample[] = [];
+  const answered = new Map<string, string[]>();
   let calls = 0;
   const here = hostilePlans(ORIGIN);
   const moved = hostilePlans(MOVE);
   const across = hostilePlans(ACROSS);
   const ids = here.map((p) => planIds(p.source));
+  const words = here.map((p) => planWords(p.source));
+  const works = opts.fruitful ?? fruitful;
   for (const [reader, call] of Object.entries(readers)) {
-    await opts.pause?.();
+    const rows: string[] = [];
+    answered.set(reader, rows);
     const once = async (source: string): Promise<Observed> => {
+      await opts.pause?.();
       calls++;
       try {
         return { value: plain(await call(source)) };
       } catch (e) {
-        return { broken: `threw ${e instanceof Error ? `${e.name}: ${e.message}` : String(e)}`.slice(0, 400) };
+        return { broken: thrown(e) };
       }
     };
-    for (const [i, p] of here.entries()) {
-      const row = p.name;
+    const twice = async (source: string): Promise<Observed> => {
+      await opts.pause?.();
       calls += 2;
-      const a = await observe(() => call(p.source));
+      return observe(() => call(source));
+    };
+    const part = opts.phase;
+    for (const [i, p] of here.entries()) {
+      if (part && part !== (i % 2 === 0 ? "odd rows" : "even rows")) continue;
+      const row = p.name;
+      const a = await twice(p.source);
       if (a.broken) {
         findings.push({ reader, row, law: a.value === undefined ? "throws" : "unstable", detail: a.broken });
         continue;
       }
-      samples.push({ from: `${reader} on ${row}`, value: a.value, ids: ids[i]! });
+      if (works(a.value)) rows.push(row);
+      samples.push({ from: `${reader} on ${row}`, value: a.value, ids: ids[i]!, words: words[i]! });
       if (opts.noMove?.(reader)) continue;
       for (const [law, plans, m] of [
         ["moved", moved, MOVE],
@@ -366,14 +585,21 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
       ] as const) {
         if (law === "moved-across" && opts.noAcross) continue;
         const b = await once(plans[i]!.source);
-        if (b.broken) findings.push({ reader, row, law: "throws", detail: `after the move: ${b.broken}` });
-        else {
-          const v = moveViolations(a.value, b.value, m, 3);
-          if (v.length > 0) findings.push({ reader, row, law, detail: v.join("; ") });
+        if (b.broken) {
+          findings.push({ reader, row, law: "throws", detail: `after the move: ${b.broken}` });
+          continue;
+        }
+        const v = moveViolations(a.value, b.value, m, { limit: 3, relative: opts.relative });
+        if (v.length === 0) continue;
+        findings.push({ reader, row, law, detail: v.join("; ") });
+        if (law === "moved-across" && opts.reorders?.(reader)) {
+          const r = reorderViolations(a.value, b.value, m);
+          if (r.length > 0) findings.push({ reader, row, law: "reordered", detail: r.join("; ") });
         }
       }
     }
     for (const r of SCALED) {
+      if (part && part !== "sizes") continue;
       const p = at(ORIGIN);
       const sources = r.sizes.map((n) => r.source(n, p)) as [string, string, string, string];
       const bytes: number[] = [];
@@ -393,8 +619,24 @@ export async function runLaws(readers: Readonly<Record<string, Reader>>, opts: L
         : growthViolation(sized);
       if (v) findings.push({ reader, row: r.name, law: echo ? "echoes" : "grows", detail: v });
     }
+    for (const bad of BAD) {
+      if (bad.heavy || (part && part !== "bad sources")) continue;
+      const a = await twice(bad.source);
+      if (a.broken) {
+        findings.push({ reader, row: bad.name, law: a.value === undefined ? "throws" : "unstable", detail: a.broken });
+        continue;
+      }
+      const unknown = [...uncatalogued(a.value)];
+      if (unknown.length > 0)
+        findings.push({
+          reader,
+          row: bad.name,
+          law: "uncatalogued",
+          detail: `codes the catalogue does not have: ${unknown.join(", ")}`,
+        });
+    }
   }
-  return { findings, samples, calls };
+  return { findings, samples, calls, answered };
 }
 
 /** The lengths a free-text argument is tried at, in characters; the last is the size a reviewer asks about. */
@@ -410,11 +652,13 @@ export const LONG_ARGUMENT_ROW = "long-argument-value";
 export async function argumentEcho(
   reader: string,
   call: (source: string, text: string) => unknown,
+  pause?: () => Promise<void>,
 ): Promise<Finding | undefined> {
   const ring = SCALED.find((r) => r.name === "ring")!;
   const source = ring.source(ring.sizes[1], at(ORIGIN));
   const bytes: number[] = [];
   for (const n of ARGUMENT_SIZES) {
+    await pause?.();
     try {
       bytes.push(bytesOf(plain(await call(source, longText(n)))));
     } catch (e) {
@@ -422,7 +666,7 @@ export async function argumentEcho(
         reader,
         row: LONG_ARGUMENT_ROW,
         law: "throws",
-        detail: `with ${n} characters: ${String(e)}`.slice(0, 400),
+        detail: `with ${n} characters: ${thrown(e)}`.slice(0, 400),
       };
     }
   }

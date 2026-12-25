@@ -1,6 +1,6 @@
 /**
  * How each public function of `src/index.ts` reads a plan, for the hostile-input laws (card
- * RM9.580; `test/hostile-inputs-api.test.ts`).
+ * RM9.580; `test/hostile-inputs-api-*.test.ts`).
  *
  * The functions themselves are never listed here: the test takes them from the module
  * (`Object.entries(core)`), and every one must be a key of {@link READERS} or named under
@@ -12,6 +12,7 @@
  * source through the public API, so the hostile plan still reaches the function.
  */
 
+import { createRequire } from "node:module";
 import * as core from "../../src/index.js";
 
 type Reader = (source: string) => unknown;
@@ -34,10 +35,29 @@ const elements = (source: string): core.ResolvedElement[] => storeys(source).fla
 const ofKind = <K extends core.ResolvedElement["kind"]>(source: string, kind: K) =>
   elements(source).filter((e): e is Extract<core.ResolvedElement, { kind: K }> => e.kind === kind);
 /** A brief any plan can be measured against. */
-const INTENT: core.Intent = {
-  roomsInclude: [{ concept: "bedroom" }, { concept: "living" }],
-  entrance: true,
-} as core.Intent;
+const INTENT: core.Intent = { roomsInclude: [{ concept: "bedroom" }, { concept: "living" }] };
+/** The first `let` the plan writes at its top level, the only kind an override may change; a name no plan has when there is none. */
+export const firstLet = (source: string): string => {
+  const first = core.parse(source).plan?.body.find((n) => n.kind === "let");
+  return first?.kind === "let" ? first.name : "no_such_let";
+};
+/**
+ * The scale every PNG here is drawn at: one pixel to 50 mm. At the default of one pixel a
+ * millimetre the 70 m ring row asks for a raster of 20 GB and the process is aborted, which no
+ * test can catch (registered beside the known findings, card RM9.590).
+ */
+export const SMALL_RASTER = { scale: 0.02 } as const;
+/** Is the optional backend installed here? Resolved, not loaded: loading is the backend's own business. */
+const installed = (name: string): boolean => {
+  try {
+    createRequire(import.meta.url).resolve(name);
+    return true;
+  } catch {
+    return false;
+  }
+};
+/** The optional PDF and PNG backends, as this install has them. Under `CI` both must be there (`hostile-inputs-api-1.test.ts`). */
+export const BACKENDS = { pdf: installed("pdfkit"), png: installed("@resvg/resvg-js") } as const;
 const allFixes = (source: string): core.FixSuggestion[] => everything(source).flatMap((d) => d.fixes ?? []);
 
 export const READERS: Readonly<Record<string, Reader>> = {
@@ -64,7 +84,7 @@ export const READERS: Readonly<Record<string, Reader>> = {
   // Two plans: the plan against itself, so every element is compared and none may be reported.
   diffPlans: (s) => core.diffPlans(s, s),
   impact: (s) => core.impact(s, s),
-  applyLetOverride: (s) => core.applyLetOverride(s, "no_such_let", "1"),
+  applyLetOverride: (s) => core.applyLetOverride(s, firstLet(s), "3100"),
   edit: (s) => core.edit(s, s, { room: ofKind(s, "room")[0]?.id ?? "a", set: "size.w=3100", old: "3000" }),
   // Against a brief.
   checkGraph: (s) => core.checkGraph(s, { a: ["b"] }),
@@ -101,6 +121,16 @@ export const READERS: Readonly<Record<string, Reader>> = {
   resolve: (s) => (ast(s) ? core.resolve(ast(s)!) : null),
   resolveAll: (s) => (ast(s) ? core.resolveAll(ast(s)!) : null),
   // From the resolved plan, each storey.
+  ...(BACKENDS.pdf ? { toPdf: (s: string) => Promise.all(eachStorey(s, (ir) => core.toPdf(core.toScene(ir)))) } : {}),
+  ...(BACKENDS.png
+    ? {
+        renderPng: (s: string) => Promise.all(eachStorey(s, (ir) => core.renderPng(core.toScene(ir), SMALL_RASTER))),
+        renderPngFromSvg: (s: string) => {
+          const { svg } = core.compile(s, { noCache: true });
+          return svg ? core.renderPngFromSvg(svg, SMALL_RASTER) : null;
+        },
+      }
+    : {}),
   resolvedToJson: (s) => eachStorey(s, (ir) => core.resolvedToJson(ir)),
   toScene: (s) => eachStorey(s, (ir) => core.toScene(ir)),
   toIso: (s) => core.toIso(storeys(s), "iso"),
@@ -219,7 +249,7 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
     names: ["utf8ByteLength", "inputTooLarge", "fnv1a"],
   },
   {
-    why: "reads a brief, a config or a foreign file, never a plan: its own suites give it hostile JSON (`test/intent*.test.ts`, `test/config*.test.ts`, `test/import-openplan3d*.test.ts`)",
+    why: "reads a brief, a config or a foreign file, never a plan: its own suites give it hostile JSON (`test/intent*.test.ts`, `test/sanitize.test.ts`, `test/openplan3d-malformed.test.ts`)",
     names: ["intentFromJson", "compileIntent", "sanitizeConfig", "openPlan3dToArch", "lookupReference"],
   },
   {
@@ -256,10 +286,22 @@ export const NOT_READERS: readonly { why: string; names: readonly string[] }[] =
       "buildManifest",
     ],
   },
-  {
-    why: "an asynchronous backend behind an optional dependency (PDF, PNG): absent on a default install, so a law here would skip; the CLI rows `compile --format pdf|png` run them where the dependency is present",
-    names: ["toPdf", "renderPng", "renderPngFromSvg"],
-  },
+  ...(BACKENDS.pdf
+    ? []
+    : [
+        {
+          why: "the PDF backend's optional dependency (`pdfkit`) is not installed here, so it cannot be run",
+          names: ["toPdf"],
+        },
+      ]),
+  ...(BACKENDS.png
+    ? []
+    : [
+        {
+          why: "the PNG backend's optional dependency (`@resvg/resvg-js`) is not installed here, so it cannot be run",
+          names: ["renderPng", "renderPngFromSvg"],
+        },
+      ]),
 ];
 
 /**
@@ -272,7 +314,17 @@ export const NO_MOVE: Readonly<Record<string, string>> = {
   "cli compile --view=*": "the same projection, through the CLI",
   "cli link *": "prints the share link, which encodes the source text, and its length",
   "mcp link": "the same link, through the MCP tool",
-  "cli md --expected-hash": "refuses with a message that quotes the document's hash",
+  "cli preview --combine-levels": "writes one PNG of all the storeys: a raster",
+  toPdf: "a compressed document: its bytes are no list of positions",
+  renderPng: "a raster: its bytes are no list of positions",
+  renderPngFromSvg: "a raster: its bytes are no list of positions",
+  "cli compile --format=pdf": "a compressed document, through the CLI",
+  "cli compile --format=png": "a raster, through the CLI",
+  "cli batch --format=pdf": "a compressed document, through the CLI",
+  "cli batch --format=png": "a raster, through the CLI",
+  "cli md --format=png": "a raster, through the CLI",
+  "mcp compile.format=png": "a raster, through the MCP tool",
+  "mcp compile.width": "the width of that raster",
 };
 export const noMoveLaw = (reader: string): boolean =>
   Object.keys(NO_MOVE).some((p) => (p.endsWith("*") ? reader.startsWith(p.slice(0, -1)) : reader === p));
@@ -281,3 +333,25 @@ export const noMoveLaw = (reader: string): boolean =>
 export function readerPart(part: number, of: number): Record<string, Reader> {
   return Object.fromEntries(Object.entries(READERS).filter((_, i) => i % of === part));
 }
+
+/** Every `describe` fact and lint profile as a reader, by the name the known list uses: taken from the two exported lists. */
+export function factReaders(): Record<string, Reader> {
+  const readers: Record<string, Reader> = {};
+  for (const fact of core.DESCRIBE_FACTS)
+    readers[`describe facts=${fact}`] = (s) => core.describe(s, { facts: [fact] });
+  readers["describe facts=all"] = (s) => core.describe(s, { facts: [...core.DESCRIBE_FACTS] });
+  readers["describe facts=quantities waste rings"] = (s) =>
+    core.describe(s, { facts: ["quantities"], wastePct: 10, netFloorRings: true });
+  for (const profile of core.LINT_PROFILE_NAMES) readers[`lint profile=${profile}`] = (s) => core.lint(s, { profile });
+  return readers;
+}
+
+/**
+ * Readers that answer no row of the table with a result (`SuiteOptions.barren`), each with the
+ * reason. A reader that is refused on every row has not been tested, so this list is kept short
+ * by adding rows, not by adding names.
+ */
+export const BARREN: Readonly<Record<string, string>> = {
+  codeActions:
+    "offers the fixes of compile errors, and every row of the table compiles; `test/hostile-inputs-facts.test.ts` asserts it offers the fix of the `bad-door-width` source",
+};

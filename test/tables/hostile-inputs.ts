@@ -1,6 +1,6 @@
 /**
  * The hostile-input table (card RM9.580): small plans that are awkward on purpose, and plans grown
- * by a count. `test/hostile-inputs-*.test.ts` and `packages/mcp/test/hostile-inputs.test.ts` run
+ * by a count. `test/hostile-inputs-*.test.ts` and `packages/mcp/test/hostile-inputs-*.test.ts` run
  * every public function, every `describe` fact, every CLI flag and every MCP tool parameter over
  * each row (`test/helpers/hostile-laws.ts` has the laws).
  *
@@ -102,7 +102,7 @@ export interface ScaledRow {
   readonly grows: "count" | "text";
   /** The plan with `n` repetitions. */
   readonly source: (n: number, p: At) => string;
-  /** The sizes the growth law compares, each about double the one before. The last one is the size a reviewer asks about (60 thousand characters, 64 rooms). */
+  /** The sizes the growth law compares, each about double the one before. The last one is the size a reviewer asks about (60 thousand characters; 32 steps of a chain or ring, which is 130 rooms of the ring). */
   readonly sizes: readonly [number, number, number, number];
 }
 
@@ -417,6 +417,110 @@ export const HOSTILE: readonly HostileRow[] = [
   furniture sofa in a centered size 2000x900`,
       ),
   },
+  {
+    name: "top-level-lets",
+    why: "sizes written as `let` names: the only kind of plan a `--set NAME=value` override, `impact --set` and `applyLetOverride` have anything to change, so without it those are refused on every row",
+    claims: [
+      {
+        name: "two rooms of the size the lets give",
+        broken: (d) =>
+          unless(
+            JSON.stringify(everyRoom(d).map((r) => [r.id, r.bbox.w, r.bbox.h])) === '[["a",3000,4000],["b",3000,4000]]',
+            `rooms ${JSON.stringify(everyRoom(d).map((r) => [r.id, r.bbox.w, r.bbox.h]))}`,
+          ),
+      },
+    ],
+    source: (p) =>
+      plan(
+        "Lets",
+        `  let w = 3000
+  let d = 4000
+  room id=a at ${p(0, 0)} size w x d label "A" uses living
+  room id=b at (${p.x(0)} + w,${p.y(0)}) size w x d label "B" uses bedroom
+  walls from rooms exterior 200 partition 100
+  door between a and b at center width 800
+  door on a.bottom at center width 900`,
+      ),
+  },
+  {
+    name: "counted-while",
+    why: "a counted `while` loop: deprecated, still drawn, and the one thing `proveWhileFixes` and the `while` to `for` fix have to work on",
+    claims: [
+      {
+        name: "the loop draws its three rooms",
+        broken: (d) => unless(everyRoom(d).length === 3, `${everyRoom(d).length} rooms`),
+      },
+    ],
+    source: (p) =>
+      plan(
+        "While",
+        `  let i = 0
+  while i < 3 {
+    room at (${p.x(0)} + i * 3000,${p.y(0)}) size 3000x4000 label "W{i}"
+    i = i + 1
+  }
+  walls from rooms exterior 200 partition 100
+  door on room_1.bottom at center width 900`,
+      ),
+  },
+  {
+    name: "roofs-meeting-under-an-attic",
+    why: "a main roof and a wing's roof that meet in two valleys, under a storey that stands in them: the only kind of plan `roofValleys`, `carriedRoofs` and the headroom facts have anything to measure",
+    storeys: 2,
+    claims: [
+      {
+        name: "the attic is a room of storey 2 and the storey below keeps its own",
+        broken: (d) =>
+          unless(
+            JSON.stringify(d.levels?.map((l) => l.rooms.map((r) => r.id))) === '[["big"],["attic"]]',
+            `rooms by storey ${JSON.stringify(d.levels?.map((l) => l.rooms.map((r) => r.id)))}`,
+          ),
+      },
+    ],
+    source: (p) =>
+      plan(
+        "Roofs",
+        `  level 1 "Upper floor" height 2600 {
+    wall id=main exterior thickness 300 { ${p(0, 5000)} ${p(10000, 5000)} ${p(10000, 13000)} ${p(0, 13000)} close }
+    room id=big polygon ${p(0, 5000)} ${p(10000, 5000)} ${p(10000, 13000)} ${p(0, 13000)} label "Big"
+    roof overhang 400 wall main ridge x pitch 45 eaves 1500
+    wall id=wing exterior thickness 300 { ${p(3000, 0)} ${p(8000, 0)} ${p(8000, 5000)} ${p(3000, 5000)} close }
+    roof overhang 400 wall wing ridge y pitch 45 eaves 2600
+  }
+  level 2 "Attic" height 6000 {
+    room id=attic polygon ${p(0, 5000)} ${p(10000, 5000)} ${p(10000, 13000)} ${p(0, 13000)} label "Attic" uses living
+    wall id=gw exterior thickness 300 { ${p(0, 5000)} ${p(0, 13000)} }
+    wall id=ge exterior thickness 300 { ${p(10000, 5000)} ${p(10000, 13000)} }
+    wall id=gn interior thickness 300 { ${p(0, 5000)} ${p(10000, 5000)} }
+    wall id=gs interior thickness 300 { ${p(0, 13000)} ${p(10000, 13000)} }
+  }`,
+      ),
+  },
+  {
+    name: "written-out-run-and-backward-fixture",
+    why: "three columns written out at equal steps, and a WC with its back to the room: the only plan here `reroll` has a run to offer a loop for, and the only one with a lint warning that carries a fix to rank and apply",
+    claims: [
+      {
+        name: "one room, one fixture and one door are reported",
+        broken: (d) =>
+          unless(
+            d.rooms.length === 1 && d.furniture.length === 1 && d.doors.length === 1,
+            `${d.rooms.length} rooms, ${d.furniture.length} pieces, ${d.doors.length} doors`,
+          ),
+      },
+    ],
+    source: (p) =>
+      plan(
+        "Run",
+        `  room id=hall at ${p(0, 0)} size 3000x3000 label "Hall"
+  walls from rooms exterior 200 partition 100
+  door on hall.bottom at center width 900
+  column at ${p(500, 500)} size 200x200
+  column at ${p(1000, 500)} size 200x200
+  column at ${p(1500, 500)} size 200x200
+  furniture wc at ${p(100, 1300)} size 700x400 rotate 90`,
+      ),
+  },
 ];
 
 /** A text of `n` characters that is no keyword and has no quote, brace or backslash. */
@@ -427,6 +531,9 @@ export const SCALED: readonly ScaledRow[] = [
     name: "long-chain",
     why: "n rooms in a row, each reached only through the one before: a path fact that lists every route, or a chain that prints itself once per link, grows with n squared or worse (the exit fact printed about 370 MB by a review's estimate)",
     grows: "count",
+    // From 8: below about 20 rooms the sheet is large enough for every label, and past that each
+    // room gets one warning. From 4 that threshold falls between the last two steps, where four
+    // sizes cannot tell it from a square.
     sizes: [8, 16, 32, 64],
     source: (n, p) =>
       plan(
@@ -445,7 +552,7 @@ export const SCALED: readonly ScaledRow[] = [
     name: "ring",
     why: "4k+2 rooms (n = 4k) round a yard, each joined to both neighbours: every pair of rooms has two routes, so a walk without a visited set never ends and one that lists routes doubles per room",
     grows: "count",
-    sizes: [8, 16, 32, 64],
+    sizes: [4, 8, 16, 32],
     source: (n, p) => {
       // n is a multiple of 4: the top and bottom rows hold k+1 rooms each, the two sides k each.
       const k = n / 4;
@@ -481,18 +588,18 @@ export const SCALED: readonly ScaledRow[] = [
   },
   {
     name: "many-overlaps",
-    why: "n rooms on one spot, each over all the others: every pair overlaps, so a warning or a fact per pair is n squared lines",
+    why: "n rooms on one spot, each over all the others: every pair overlaps, so a warning or a fact per pair is n squared lines. Each is 6500 wide and 100 further along than the last, so up to 32 of them no edge of one lies on an edge of another: adjacency that appears only between rooms 40 apart would look like growth and be a threshold",
     grows: "count",
-    sizes: [8, 16, 32, 64],
+    sizes: [4, 8, 16, 32],
     source: (n, p) =>
       plan(
         "Many overlaps",
         `  for i in 0..${n} {
-    room at (${p.x(0)} + i * 100,${p.y(0)} + i * 100) size 4000x3000 label "O{i}" uses living
+    room at (${p.x(0)} + i * 100,${p.y(0)} + i * 100) size 6500x6500 label "O{i}" uses living
     furniture sofa at (${p.x(500)} + i * 100,${p.y(500)}) size 2000x900
   }
-  wall exterior thickness 200 { ${p(0, 0)} ${p(8000, 0)} ${p(8000, 7000)} ${p(0, 7000)} close }
-  door at ${p(4000, 0)} width 900`,
+  wall exterior thickness 200 { ${p(0, 0)} ${p(13000, 0)} ${p(13000, 13000)} ${p(0, 13000)} close }
+  door at ${p(6500, 0)} width 900`,
       ),
   },
   {
@@ -522,3 +629,59 @@ export function hostilePlans(o: Offset = ORIGIN): { name: string; source: string
     ...SCALED.map((r) => ({ name: `${r.name}×${r.sizes[1]}`, source: r.source(r.sizes[1], p), storeys: 1 })),
   ];
 }
+
+/** A source that cannot be drawn, with the one error `compile()` must answer it with. */
+export interface BadRow {
+  readonly name: string;
+  readonly why: string;
+  readonly source: string;
+  /** The catalogued code of the error. */
+  readonly code: string;
+  /** Runs to the step budget (about half a second a call): only the work law runs it, not every reader. */
+  readonly heavy?: true;
+}
+
+/**
+ * Sources no reader can draw. Every reader is run over the light ones: it must not throw, must
+ * answer the same twice, and every code in its answer must be in the catalogue
+ * (`test/helpers/hostile-laws.ts`, law 6).
+ */
+export const BAD: readonly BadRow[] = [
+  {
+    name: "bad-syntax",
+    why: "a statement cut off in the middle: the parser's own error, and no plan for anything after it",
+    code: "E_PARSE",
+    source: plan("Cut off", `  room id=a at ${at(ORIGIN)(0, 0)} size 3000x`),
+  },
+  {
+    name: "bad-out-of-range",
+    why: "a coordinate past the modelling range: it parses and evaluates, and must stop before geometry is built on it",
+    code: "E_OUT_OF_RANGE",
+    source: plan("Too far", "  room id=a at (99999999999,200000) size 3000x3000"),
+  },
+  {
+    name: "bad-5000-parentheses",
+    why: "an expression nested 5000 deep: a recursive reader overflows the stack on it unless the depth is counted",
+    code: "E_PARSE",
+    source: plan("Deep", `  room id=a at (${"(".repeat(5000)}1${")".repeat(5000)},200000) size 3000x3000`),
+  },
+  {
+    name: "bad-door-width",
+    why: "a door of no width: an error that carries a fix, which is what `codeActions` offers and nothing in a plan that compiles gives it",
+    code: "E_DOOR_WIDTH",
+    source: plan(
+      "No width",
+      `  room id=a at ${at(ORIGIN)(0, 0)} size 3000x3000\n  walls from rooms exterior 200 partition 100\n  door on a.bottom at center width 0`,
+    ),
+  },
+  {
+    name: "bad-runaway-loop",
+    why: "two nested loops of 10^10 turns: only the step meter ends it, by count",
+    code: "E_STEP_LIMIT",
+    heavy: true,
+    source: plan(
+      "Runaway",
+      "  for i in 0..100000 { for j in 0..100000 { let z = i + j } }\n  room id=a at (200000,200000) size 3000x3000",
+    ),
+  },
+];
