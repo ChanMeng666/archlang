@@ -321,8 +321,8 @@ export interface ImpactChange {
   area_m2?: ImpactAreaDelta;
   /** A room only, when `describe()` gives its net area on each side it is on (RM9.46, appended). */
   net_area_m2?: ImpactAreaDelta;
-  /** A door, window or cased opening that `id_deltas` leaves undecided (RM9.491, appended): the row pairs by
-   *  number, so it may compare two different openings. */
+  /** A door, window or cased opening that `id_deltas` leaves undecided (RM9.491, appended): the row pairs in
+   *  the order written, so it may compare two different openings. */
   by_number?: true;
 }
 
@@ -1373,12 +1373,15 @@ interface OpeningMatch {
 /** A row's own key: a removed opening's old number can also be the new number of another row. */
 const rowKey = (id: string, removed: boolean): string => (removed ? removedKey(id) : id);
 
+/** A plugin's own door, window or cased opening on either side: it pairs by number (RM9.509). */
+const pluginKind = (A: Side, B: Side, kind: string): boolean => A.pluginKinds.has(kind) || B.pluginKinds.has(kind);
+
 /** The openings a statement of their own makes: an `open between` pairs as the diff says. */
-function plainOpenings(s: Side): PlainOpening[] {
+function plainOpenings(s: Side, other: Side): PlainOpening[] {
   return ((s.ir?.elements ?? []) as ResolvedElement[]).filter(
     (e): e is PlainOpening =>
       (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !(e as ROpening)._derived)) &&
-      !s.pluginKinds.has(e.kind),
+      !pluginKind(s, other, e.kind),
   );
 }
 
@@ -1398,7 +1401,7 @@ function alignOpenings(
 ): OpeningMatch | undefined {
   if (!rows) return undefined;
   const groups = new Map<string, { a: PlainOpening[]; b: PlainOpening[] }>();
-  const [before, after] = [plainOpenings(A), plainOpenings(B)];
+  const [before, after] = [plainOpenings(A, B), plainOpenings(B, A)];
   for (const [side, es] of [
     ["a", before],
     ["b", after],
@@ -1409,6 +1412,18 @@ function alignOpenings(
       groups.set(series, g);
       g[side].push(e);
     }
+  // A written id that names another kind of element now, or an `open between`, is still that id: it pairs by it,
+  // as a lock does.
+  const kindAfter = new Map(after.map((e) => [e.id, e.kind]));
+  const otherKind = (e: PlainOpening): boolean =>
+    idWritten(e, A.index) && B.kind.has(e.id) && kindAfter.get(e.id) !== e.kind;
+  // A finding on such an id is compared by it on both sides, and so is one on an id that named such an element
+  // before. Read here, while the before side has its own ids.
+  const ids = new Set(before.map((e) => e.id));
+  const byName = new Set([
+    ...before.filter(otherKind).map((e) => e.id),
+    ...after.filter((e) => A.kind.has(e.id) && !ids.has(e.id)).map((e) => e.id),
+  ]);
   const partner = new Map<PlainOpening, PlainOpening>();
   const guessed = new Map<string, string>();
   const moves = new Map<string, string | null>();
@@ -1419,14 +1434,17 @@ function alignOpenings(
       free.delete(y.id);
     };
     const mine = new Set(a.map((e) => e.id));
+    /** Whether the id named another kind of element before. */
+    const was = (e: PlainOpening): boolean => !mine.has(e.id) && A.kind.has(e.id);
     const matched = a.flatMap((e) => {
       const row = rows.get(e.id);
       return row?.status === "matched" ? [[e, row.after] as const] : [];
     });
+    const targets = new Set(matched.map(([, id]) => id));
     const follow =
       matched.length > 0 &&
       matched.every(([, id]) => free.has(id)) &&
-      b.every((e) => mine.has(e.id) || !A.kind.has(e.id));
+      b.every((e) => !was(e) || (idWritten(e, B.index) && !targets.has(e.id)));
     if (follow) for (const [e, id] of matched) pair(e, free.get(id)!);
     for (const e of a) if (!rows.has(e.id) && free.has(e.id)) pair(e, free.get(e.id)!);
     // By its id where either side wrote it, and where nothing in the group has a new number.
@@ -1446,12 +1464,18 @@ function alignOpenings(
       const numbered = left.filter((e) => !idWritten(e, A.index));
       for (let i = 0; i < Math.min(numbered.length, next.length); i++) guess(numbered[i]!, next[i]!);
     }
-    for (const e of left) if (!partner.has(e)) guessed.set(rowKey(e.id, true), series);
-    if (open) for (const id of free.keys()) guessed.set(rowKey(id, false), series);
+    // Where nothing is re-keyed, a number that is a written id of another kind now has one row for both.
+    for (const e of left)
+      if (!partner.has(e)) {
+        const shared = !follow && B.kind.has(e.id) && !idWritten(e, A.index);
+        guessed.set(rowKey(e.id, !shared), series);
+      }
+    if (open)
+      for (const e of free.values()) if (!was(e) || !idWritten(e, B.index)) guessed.set(rowKey(e.id, false), series);
     if (follow)
       for (const e of a) {
         const to = partner.get(e)?.id ?? null;
-        if (to !== e.id) moves.set(e.id, to);
+        if (to !== e.id && !(to === null && otherKind(e))) moves.set(e.id, to);
       }
   }
   if (moves.size > 0) {
@@ -1468,14 +1492,16 @@ function alignOpenings(
       A.fp.set(y.id, keyOf({ ...rest, id: y.id }));
     }
   }
-  return { moves, guessed, key: () => siteKeys(partner, before, after) };
+  const placed = (es: PlainOpening[]) => es.filter((e) => !byName.has(e.id));
+  const key = () => siteKeys(partner, placed(before), placed(after));
+  return { moves, guessed, key };
 }
 
 /**
  * Mark the rows of the openings that only an order pairs (RM9.491): those `id_deltas` leaves undecided, when at
- * least one that is on both sides has a row. Without `match` nothing was compared by place, and the mark goes to
- * the openings with no written id where the sides use other numbers for that kind within one instance, as when
- * one was added or taken away. Linear in the elements.
+ * least one that is on both sides has a row. Without `match`, and for a plugin's own kind, nothing was compared
+ * by place, and the mark goes to the openings with no written id where the sides use other numbers for that kind
+ * within one instance, as when one was added or taken away. Linear in the elements.
  */
 function markNumbered(A: Side, B: Side, changed: ImpactChange[], match: OpeningMatch | undefined): void {
   if (match) {
@@ -1487,13 +1513,13 @@ function markNumbered(A: Side, B: Side, changed: ImpactChange[], match: OpeningM
       const series = seriesOf(c);
       if (series !== undefined && rows.has(series)) c.by_number = true;
     }
-    return;
   }
   const numbers = (s: Side): Map<string, string> => {
     const out = new Map<string, string>();
     for (const e of (s.ir?.elements ?? []) as ResolvedElement[])
       if ((e.kind === "door" || e.kind === "window" || e.kind === "opening") && !idWritten(e, s.index))
-        if (e.kind !== "opening" || !e._derived) out.set(e.id, `${e.kind}\u0000${e._instance ?? ""}`);
+        if ((e.kind !== "opening" || !e._derived) && (!match || pluginKind(A, B, e.kind)))
+          out.set(e.id, `${e.kind}\u0000${e._instance ?? ""}`);
     return out;
   };
   const [was, now] = [numbers(A), numbers(B)];
@@ -2545,7 +2571,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   const numbered = ["door", "window", "opening"].filter((k) => rows.some((c) => c.by_number && c.kind === k));
   if (numbered.length > 0)
     out.push(
-      `  (each ${numbered.join(", ")} with no id= that nothing else tells apart is paired by its number: a row above may compare two different ones; write id= on them, or see Automatic ids)`,
+      `  (each ${numbered.join(", ")} with no id= that nothing else tells apart is paired by the order written: a row above may compare two different ones; write id= on them, or see Automatic ids)`,
     );
   if (rows.some((c) => c.why.length === WHY_SHORT_STEPS && c.omitted))
     out.push(
