@@ -486,7 +486,8 @@ def check_extents(name, doc, expected, fails):
     drawn = [e for e in drawn if e.dxftype() != "POINT"]
     texts = [e for e in drawn if e.dxftype() == "TEXT"]
     lines = bbox.extents((e for e in drawn if e.dxftype() != "TEXT"), fast=False)
-    whole = bbox.extents(drawn, fast=False)
+    whole = bbox.extents(texts, fast=False)
+    whole.extend(lines)
     low, high = doc.header.get("$EXTMIN"), doc.header.get("$EXTMAX")
     if not whole.has_data:
         if low is not None or high is not None:
