@@ -704,13 +704,15 @@ export const leafAcrossDoorway: LintRule = {
         const eb = edgeOf.get(b.id);
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
-        if (leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm))) continue;
         const hit = leafOverApproach(sa, b, depth);
         if (!hit) continue;
         // Read once: the width limb below, and which key the warning names.
         const minDoor = rules.minDoorWidthMm;
         const need = Math.min(b.width, minDoor);
         if (hit.free >= need) continue;
+        // Asked last, of a pair the rule would report: a clash of swings costs many times the clip above
+        // (card RM9.521).
+        if (leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm))) continue;
         const shared = ea.between.find((id) => {
           const box = roomRects.get(id);
           return id !== EXTERIOR_NODE && eb.between.includes(id) && box !== undefined && pointInRoomBox(hit.mid, box);

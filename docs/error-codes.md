@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**191 errors** · **131 warnings**
+**191 errors** · **132 warnings**
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -279,6 +279,7 @@ Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
 | [`W_ROOF_CONFLICT`](#w_roof_conflict) | warning | Two roofs give different heights over the same wall ring or outline. |
+| [`W_ROOF_WORD_PLACED`](#w_roof_word_placed) | warning | A roof's clause word with its value in parentheses placed a component of that name. |
 | [`W_ROOM_DISCONNECTED`](#w_room_disconnected) | warning | Room has no door — it can't be entered. |
 | [`W_ROOM_LABEL_OUTSIDE`](#w_room_label_outside) | warning | A room's explicit label anchor falls outside the room. |
 | [`W_ROOM_MISSING_DEFINING`](#w_room_missing_defining) | warning | A furnished room is missing the piece that defines it. |
@@ -5365,6 +5366,28 @@ roof overhang 400 wall main rise up pitch 37 eaves 1250 ceiling 1340 flat 2240
 ```arch static
 wall id=main exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
 roof overhang 400 wall main ridge x pitch 37 eaves 1250 ceiling 1340 flat 2240
+```
+
+## W_ROOF_WORD_PLACED
+
+*warning* — A roof's clause word with its value in parentheses placed a component of that name.
+
+**Cause.** On a `roof`'s line, `eaves`, `ceiling`, `slope`, `flat` or `verge` followed by `(` is a call, so where the plan has a component of that name, `eaves (2400)` places it and the roof has no eaves height. Reported for a call with one value on the roof's line, or after another such call there; a call on a line of its own is never reported. `archlang fmt` writes the call on a line of its own, which ends the warning and still leaves the roof without the clause.
+
+**Fix.** Write the clause's value without parentheses: `verge` right after `roof overhang <mm>`, on a `ridge x|y` roof only; the others right after the pitch (`eaves` right after the outline on a roof with no pitch), in the order `eaves`, `ceiling`, `slope`, `flat`. Or call the component on a line of its own.
+
+```arch static
+component eaves(h) { column at (0,0) size 300x300 }
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 300 ridge x pitch 30 eaves (2400)   # warning: places the component
+```
+
+**Fixed.**
+
+```arch static
+component eaves(h) { column at (0,0) size 300x300 }
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+roof overhang 300 ridge x pitch 30 eaves 2400   # fixed: the roof's eaves height
 ```
 
 ## W_ROOM_DISCONNECTED

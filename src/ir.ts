@@ -1226,6 +1226,7 @@ function resolveBody(
       snap,
       seenInstances: new Set<string>(),
       executedWhiles,
+      roofCalls: new Set(),
       budget,
       modules: { builtins: builtinScope, envs: new Map() },
       keeps: keepSink,
