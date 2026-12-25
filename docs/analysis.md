@@ -2273,8 +2273,8 @@ a fridge or other tall unit stands inside `hobLandingMm` (305 mm) of the hob's s
 cook lands a pan on. Both read every plan, a café's kitchen as a dwelling's. `W_HOB_NO_LANDING`
 fires when the worktop itself is missing: a side's landing is the run of `counter` or `worktop`
 pieces abutting the hob with no gap, and the NKBA guidelines (guideline 17) ask for 305 mm on one
-side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports, or one whose side
-walls leave no room for the pair, is not judged, and neither is a plan that reads as non-residential
+side and 381 mm (`hobLandingLongMm`) on the other. A hob `W_HOB_FRIDGE_GAP` reports is judged here too, so both
+warnings come at once. One whose side walls leave no room for the pair is not judged, and neither is a plan that reads as non-residential
 or an island's hob plate (the island draws it on its own worktop, at least 305 mm from its end).
 Its hint quotes the `counter` statements that land the hob where they fit; `finish` never leaves a
 kitchen empty for it, and names it in `unresolved` where no layout it tries lands both sides (owner

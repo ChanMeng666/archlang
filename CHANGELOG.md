@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `W_HOB_NO_LANDING` is given beside `W_HOB_FRIDGE_GAP` (card RM9.572). It used to appear only once the fridge had been moved away.
 - A door onto an `outdoor deck` on the roof of a storey below is no way in when the storey is also reached by a stair, a lift or a door from the ground (card RM9.532). Drawing the deck, as `W_EXTERIOR_DOOR_ONTO_ROOF` asks, made that door an entrance: `W_ENTRANCE_INTO_PRIVATE` fired, and walks started from it. A deck with `steps`, or touching paving or other ground, is still the ground.
 - A lift against a wall is stepped out of on a side with floor in front (card RM9.532). Every walk began at its bottom side, so with a wall there the storey was not walked, `W_PATH_TOO_NARROW` was silent and the coverage report still said the check had run. Where no side has floor, the report gives the new reason `arrival-no-floor`.
 - The headroom at a stair's head is read under a `roof overhang` written on the storey where the stair arrives, as under one written on the storey below (card RM9.533). `W_STAIR_HEADROOM_LOW` and `W_STAIR_PAST_ROOF` can fire there, and `describe --facts stairs` gives `under_roof`. The hints no longer tell you to give a storey a roof it already has.
