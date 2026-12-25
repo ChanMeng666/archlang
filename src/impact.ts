@@ -217,7 +217,7 @@ import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLoc
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { asideDetail, mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
-import { fmtHalfLattice } from "./num-format.js";
+import { fmt6, fmtHalfLattice } from "./num-format.js";
 import { parse } from "./parser.js";
 import { compileUncached } from "./compile-uncached.js";
 import { expectScene, SCENE_MEMO_MAX } from "./scene-memo.js";
@@ -2538,7 +2538,7 @@ const siteState = (r: KeepResult): string =>
  *  <target>[, level n, <edge> edge]]`. */
 function keepLine(k: KeepImpact, named: string): string {
   const ratio = k.unit === "ratio";
-  const mm = (v: number | undefined): string => (ratio ? String(v ?? 0) : fmtHalfLattice(Math.round((v ?? 0) * 2000)));
+  const mm = (v: number | undefined): string => (ratio ? fmt6(v ?? 0) : fmtHalfLattice(Math.round((v ?? 0) * 2000)));
   const unit = ratio ? "" : " mm";
   const where = k.at
     ? ` at ${k.at.target}${k.at.level !== undefined ? `, level ${k.at.level}` : ""}${k.at.edge !== undefined ? `, ${k.at.edge} edge` : ""}`

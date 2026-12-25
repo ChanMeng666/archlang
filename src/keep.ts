@@ -45,7 +45,7 @@ import {
   type WallRun,
   wallRunPhrase,
 } from "./naming.js";
-import { fmt3, fmtHalfLattice, MODEL_RANGE_MM } from "./num-format.js";
+import { fmt3, fmtHalfLattice, fmtMessage, fmtMillionths, MODEL_RANGE_MM } from "./num-format.js";
 import { axisRead, COMPASS_DATUM_ALIASES, type DatumWord } from "./room-datums.js";
 import { keepFormText, keepRefText } from "./statement-print.js";
 import { boardedFlight, isVertical } from "./vertical.js";
@@ -330,7 +330,7 @@ export function expandKeep(
         coverage
           ? "A site coverage is read to 0.0001%, and this one is smaller"
           : "A floor area ratio is read to 0.000001, and this one is smaller",
-        () => `\`${text()}\` evaluates its limit to ${v}`,
+        () => `\`${text()}\` evaluates its limit to ${fmtMessage(v)}`,
       );
       return;
     }
@@ -427,6 +427,14 @@ export interface KeepResult {
   /** `site`: the exterior walls with an end that meets no wall (`unknown` then lists
    *  `open-exterior-wall`): the wall's id, its storey, and the free end in model mm. */
   open?: { level?: number; wall: string; at: [number, number] }[];
+  /** `site`: the courts taken out of the buildings: a ring standing inside a building in which
+   *  only open-air rooms stand (their ids), its storey and its area. */
+  courts?: { level?: number; rooms: string[]; area_m2: number }[];
+  /** `site`: the rings standing inside a building with no room in them (`unknown` then lists
+   *  `ring-inside-building-unread`): left out of what was measured, and not known to be a court. */
+  unread?: { level?: number; area_m2: number }[];
+  /** Internal: the place of its record among the plan's keeps, for the order of the rows. */
+  seq?: number;
   /** `site`: part of a building stands outside the lot ring. Such a keep never `holds`. */
   outsideLot?: true;
   /** `site`: no figure was measured at all, so `h` is 0 and no residual. */
@@ -1111,7 +1119,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
   let ix: StoreyIndex | undefined;
   let scan: WallScan | undefined;
   const gone = droppedForErrorValue(ctx.ir);
-  for (const rec of records) {
+  for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     stepSite(node.span);
     // A keep naming an element the error value took (AF3) is not measured, and says nothing:
@@ -1165,6 +1173,7 @@ export function evaluateKeeps(records: readonly KeepRecord[], ctx: KeepStoreyCtx
       ...r,
       ...(rec.mm !== undefined ? { value: rec.mm, valueH: halfOf(rec.mm) } : {}),
       ...(placed ? { placed } : {}),
+      seq,
     });
   }
   return out;
@@ -1906,7 +1915,7 @@ export function evaluateStacked(
     const c = { x: f.at.x + f.size.w / 2, y: f.at.y + f.size.h / 2 };
     return `the ${KIND_NOUN[el.kind] ?? el.kind} ${naming.placeAt(c)}`;
   };
-  for (const rec of records) {
+  for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     if (node.form !== "stacked") continue;
     stepSite(node.span);
@@ -2019,6 +2028,7 @@ export function evaluateStacked(
     const worst = largest(residuals)!;
     const holds = residuals.every((x) => x.h === 0);
     const res: KeepResult = {
+      seq,
       node,
       keep: text,
       form: FORM_WORDS.stacked,
@@ -2068,6 +2078,8 @@ export interface KeepSummary {
   unknown?: string[];
   omitted?: { level?: number; reason: string }[];
   open_walls?: { level?: number; wall: string; at: [number, number] }[];
+  courts_left_out?: { level?: number; rooms: string[]; area_m2: number }[];
+  unread_rings?: { level?: number; area_m2: number }[];
   outside_lot?: true;
   sides?: { side: string; required_mm: number; measured_mm?: number; residual_mm?: number; edges: number }[];
   measured?: number;
@@ -2080,7 +2092,7 @@ export interface KeepSummary {
 export const keepResidualNumber = (r: KeepResult): number => (r.ratio ? ratioNumber(r.h) : mmNumber(r.h));
 
 /** A count of 0.000001 as the JSON number of its exact decimal. */
-export const ratioNumber = (q: number): number => Number((q / 1e6).toFixed(6));
+export const ratioNumber = (q: number): number => Number(fmtMillionths(q));
 
 /**
  * What a row of a keep that reads the lot adds (ADR 0038): `unknown` (why it could not be checked in
@@ -2091,13 +2103,25 @@ function siteRowOf(
   r: KeepResult,
 ): Pick<
   KeepSummary,
-  "unit" | "unknown" | "omitted" | "open_walls" | "outside_lot" | "sides" | "measured" | "limit" | "residual"
+  | "unit"
+  | "unknown"
+  | "omitted"
+  | "open_walls"
+  | "courts_left_out"
+  | "unread_rings"
+  | "outside_lot"
+  | "sides"
+  | "measured"
+  | "limit"
+  | "residual"
 > {
   return {
     ...(r.ratio ? { unit: "ratio" as const } : {}),
     ...(r.unknown ? { unknown: r.unknown } : {}),
     ...(r.omitted ? { omitted: r.omitted } : {}),
     ...(r.open ? { open_walls: r.open } : {}),
+    ...(r.courts ? { courts_left_out: r.courts } : {}),
+    ...(r.unread ? { unread_rings: r.unread } : {}),
     ...(r.outsideLot ? { outside_lot: true as const } : {}),
     ...(r.sides
       ? {
@@ -2152,7 +2176,17 @@ export function keepSummary(r: KeepResult): KeepSummary {
 export interface KeepValidateRow
   extends Pick<
     KeepSummary,
-    "unit" | "unknown" | "omitted" | "open_walls" | "outside_lot" | "sides" | "measured" | "limit" | "residual"
+    | "unit"
+    | "unknown"
+    | "omitted"
+    | "open_walls"
+    | "courts_left_out"
+    | "unread_rings"
+    | "outside_lot"
+    | "sides"
+    | "measured"
+    | "limit"
+    | "residual"
   > {
   keep: string;
   grade: KeepGrade;

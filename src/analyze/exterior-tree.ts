@@ -140,3 +140,43 @@ export function buildingOutlines(walls: readonly RWall[], meter?: TreeMeter): Ed
   }
   return loops;
 }
+
+/** A closed building of the exterior walls: its outer face, and the rings standing free inside it. */
+export interface ExteriorBuilding {
+  outer: EdgeLoop;
+  /** What each ring standing inside the building encloses (the ring's own inner face), with the
+   *  buildings standing inside that again. Whether it is a court open to the sky or floor behind
+   *  an inner leaf is not something the walls say: the reader decides, by what stands in it. */
+  enclosed: { loop: EdgeLoop; buildings: ExteriorBuilding[]; hollow: number }[];
+}
+
+/** {@link buildingOutlines} with its structure kept, for a reader that decides what a ring inside
+ *  a building is. `hollow` counts the outermost loops that enclose nothing (an open run, a garden
+ *  wall): the walls there are no building, and the reader says so. Always metered, never kept. */
+export function exteriorBuildings(
+  walls: readonly RWall[],
+  meter: TreeMeter,
+): { buildings: ExteriorBuilding[]; hollow: number } | "too-much-work" {
+  const tree = buildExteriorTree(walls, meter);
+  if (tree === "too-much-work") return tree;
+  if (!tree) return { buildings: [], hollow: 0 };
+  const { outline, parent, children } = tree;
+  // One visit per loop: the tree was paid for loop by loop when it was nested.
+  const among = (loops: readonly number[]): { buildings: ExteriorBuilding[]; hollow: number } => {
+    const buildings: ExteriorBuilding[] = [];
+    let hollow = 0;
+    for (const b of loops) {
+      if (!children[b]!.length) {
+        hollow++;
+        continue;
+      }
+      const enclosed: ExteriorBuilding["enclosed"] = [];
+      for (const floor of children[b]!)
+        for (const island of children[floor]!)
+          for (const inner of children[island]!) enclosed.push({ loop: outline[inner]!, ...among(children[inner]!) });
+      buildings.push({ outer: outline[b]!, enclosed });
+    }
+    return { buildings, hollow };
+  };
+  return among(outline.flatMap((_, i) => (parent[i] === -1 ? [i] : [])));
+}

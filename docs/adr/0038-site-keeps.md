@@ -47,13 +47,22 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    `E_KEEP_TARGET`. A number outside its domain is `E_KEEP_VALUE` (a setback below 0, a coverage
    outside (0, 100], a ratio outside (0, 1000]).
 
-4. **Measured on the real shapes.** The buildings are, per storey, the standing exterior walls that
-   close, joined as the drawing joins them and read at their outer faces
-   (`buildingOutlines`, `src/analyze/gross-area.ts`), arcs kept as arcs, courts taken out.
+4. **Measured on the real shapes.** The buildings are, per storey, the standing `exterior` walls
+   that close, joined as the drawing joins them and read at their outer faces
+   (`exteriorBuildings`, `src/analyze/exterior-tree.ts`), arcs kept as arcs. Only exterior walls
+   count: a ring finished by a wall of another category is not closed.
+   - *A ring inside a building* is read by what stands in it: a room under a roof makes it the
+     building's own floor (an inner leaf, a shaft); open-air rooms alone make it a court, taken
+     out and listed in the row; no room at all leaves the keep unknown, with the ring left out of
+     the figure.
    - *Lot sides.* An edge of the lot ring is `front` when its outward normal is within 45° of the
-     street's page direction (`site { street … }` turned by `north`, a bearing snapped to a quarter
-     as every facing is), `rear` within 45° of the opposite, `side` otherwise, and on no side at
-     exactly 45°. The test is two exact products and a comparison.
+     street's page direction (`site { street … }` turned by `north`), `rear` within 45° of the
+     opposite, `side` otherwise, and on no side at 45°. `north` written as a word or a whole
+     number of quarter turns gives a page axis, and the test is two exact products and a
+     comparison. Any other bearing is read as its real direction: a facing letter may snap to a
+     quarter, but which edge faces the street may not, since at 40° the snapped answer names
+     another edge. The products are then floats, and an edge within a millionth of a radian of
+     45° is on no side.
    - *Setback.* For each side written, the least distance between any storey's outline and any lot
      edge on that side, in closed form for a line and for an arc, less the declared distance; the
      difference goes on the 0.001 mm lattice once.
@@ -73,7 +82,8 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    under `unit: "ratio"`, its `residual_mm` is 0, and `impact` marks its residuals the same way. In every form `+` is margin.
 
 5. **Unknown is said, never guessed.** With no `street`, a lot edge on no side, no lot edge on a
-   side written, a storey whose exterior walls do not close, an exterior wall that ends free, no
+   side written, a storey whose exterior walls do not close, an exterior wall that ends on no exterior wall, a
+   run of exterior walls that encloses nothing, a ring inside a building with no room in it, no
    building at all, or work past a cap, the keep does not hold and lists why (`unknown`, `omitted`
    for the storeys left out, `open_walls` for the walls ending free). It is reported broken only
    when what was measured already breaks it: a storey left out, or a shell closed later, can only
@@ -82,7 +92,7 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
    be checked is reported under `W_KEEP_VIOLATED` with a message that says so, because the source
    does not show what it declares.
 
-   An exterior wall with a free end makes the keep unknown whatever it is: an open shell would
+   An exterior wall whose end meets no exterior wall makes the keep unknown whatever it is: an open shell would
    enclose ground once closed, and the compiler cannot tell it from a garden wall written
    `exterior`. An author keeps a garden wall out of the reading by writing it as a `fence` or
    under another category. A building partly outside the lot is no unknown: the row says
@@ -93,8 +103,10 @@ solving. The owner ruled that these numbers go there, under the existing `W_KEEP
 6. **Bounded and charged.** A site keep is paid for on the plan's step meter like every other
    statement, each pass charged with its own count before it runs: the walls of each storey, each
    free end's stations against every segment, the pairs of exterior segments and the contacts the
-   joinery cuts at, the outline's nesting tests (loops × edges), the outside-lot pieces, a
-   setback's lot edges × outline edges, and the union's two passes. The storeys' outlines, the
+   joinery cuts at, the outline's nesting tests (loops × edges), the room points and their tests against a ring inside a building, the outside-lot pieces, a
+   setback's lot edges × outline edges, and the union's two passes. Every keep then pays for its
+   own row: one step per storey and per entry of the lists the row carries, so many keeps over
+   many storeys reach `E_STEP_LIMIT` and never build rows unpaid. The storeys' outlines, the
    outside-lot reading and the union are made once for the plan, however many site keeps read
    them. A storey of more than 500 exterior segments, or any one pass of more than 400,000 tests,
    is not read and the keep is unknown (`too-much-work`). So the cost of the form is bounded per

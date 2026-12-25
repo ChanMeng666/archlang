@@ -837,7 +837,7 @@ function resolveLevelsImpl(
         },
         report,
       );
-      return inSourceOrder(records, [...stacked, ...site]);
+      return inSourceOrder([...stacked, ...site]);
     });
     if ("value" in run) {
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
@@ -981,10 +981,10 @@ function keepsBeforeOf(k: KeepState | undefined): Pick<ResolveExtras, "keepsBefo
   return { keepsBefore: k.count, ...(k.limited ? { keepsLimited: true } : {}) };
 }
 
-/** Keep results in the order their records were written. */
-function inSourceOrder(records: readonly { node: unknown }[], results: KeepResult[]): KeepResult[] {
-  const at = new Map<unknown, number>(records.map((r, i) => [r.node, i]));
-  return results.sort((a, b) => at.get(a.node)! - at.get(b.node)!);
+/** Keep results in the order their records were made: by the record's own place (`seq`), since a
+ *  `for` loop makes several records of one statement and the node cannot tell them apart. */
+function inSourceOrder(results: KeepResult[]): KeepResult[] {
+  return results.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 }
 
 /**
@@ -2830,7 +2830,7 @@ function resolveBody(
     // A single-storey plan's keeps that read the lot (ADR 0038): the plan's, measured here, after
     // its one storey. In a `level` block they were refused at expansion, so none reaches this.
     const all = keepSink.list.some((r) => isSiteKeep(r.node))
-      ? inSourceOrder(keepSink.list, [
+      ? inSourceOrder([
           ...results,
           ...evaluateSiteKeeps(
             keepSink.list,

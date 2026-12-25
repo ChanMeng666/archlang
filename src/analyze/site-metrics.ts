@@ -37,6 +37,12 @@ import { distPointToSegment, polygonSignedArea2 } from "../geometry/polygon.js";
 /** The side of a lot an edge is on, read against the street. */
 export type LotSide = "front" | "side" | "rear";
 
+/**
+ * How near 45° a lot edge's normal may stand to the street's real direction and still have no
+ * side: `||f| − l| ≤ tolerance × (|f| + l)`, about a millionth of a radian (0.00006°).
+ */
+export const LOT_SIDE_TOLERANCE = 1e-6;
+
 /** Every {@link LotSide}, in the order a `keep site setback` writes them. */
 export const LOT_SIDES: readonly LotSide[] = ["front", "side", "rear"];
 
@@ -54,9 +60,11 @@ export interface LotEdge {
  * The lot ring's edges by side. `street` is the page direction the street lies in (a unit axis
  * vector: `(0, -1)` is the top of the page). The outward normal of an edge is its direction turned
  * a quarter away from the ring's inside, by the sign of the ring's own shoelace. Zero-length edges
- * are left out.
+ * are left out. `street` need not be a page axis: with a real bearing it is a float direction, and
+ * `tolerance` ({@link LOT_SIDE_TOLERANCE} there, 0 for an axis) leaves an edge whose normal is that
+ * close to 45° off on no side, so float dust never picks one.
  */
-export function classifyLot(ring: readonly Point[], street: Point): LotEdge[] {
+export function classifyLot(ring: readonly Point[], street: Point, tolerance = 0): LotEdge[] {
   const turn = polygonSignedArea2(ring) >= 0 ? 1 : -1;
   const out: LotEdge[] = [];
   for (let i = 0; i < ring.length; i++) {
@@ -70,7 +78,9 @@ export function classifyLot(ring: readonly Point[], street: Point): LotEdge[] {
     // Toward the street, and across it.
     const f = nx * street.x + ny * street.y;
     const l = Math.abs(nx * street.y - ny * street.x);
-    const side: LotSide | null = f > l ? "front" : -f > l ? "rear" : l > Math.abs(f) ? "side" : null;
+    // On the 45° line, or within `tolerance` of it, the edge is on no side.
+    const side: LotSide | null =
+      Math.abs(Math.abs(f) - l) <= tolerance * (Math.abs(f) + l) ? null : f > l ? "front" : -f > l ? "rear" : "side";
     out.push({ index: i, a, b, side });
   }
   return out;

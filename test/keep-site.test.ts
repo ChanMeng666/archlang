@@ -102,8 +102,48 @@ suite("keep site setback", () => {
     expect(streetDirection("south", "right")).toEqual({ x: -1, y: 0 });
     expect(streetDirection("north", "down")).toEqual({ x: 0, y: 1 });
     expect(streetDirection("west", "left")).toEqual({ x: 0, y: 1 });
-    // A bearing snaps to the nearest quarter, as every facing does.
-    expect(streetDirection("south", { deg: 80 })).toEqual({ x: -1, y: 0 });
+    // A whole number of quarter turns is the exact page axis.
+    expect(streetDirection("south", { deg: 90 })).toEqual({ x: -1, y: 0 });
+    expect(streetDirection("south", { deg: 450 })).toEqual({ x: -1, y: 0 });
+    // Any other bearing is the real direction. Until the second review round this snapped to the
+    // nearest quarter ((-1, 0) at 80°), as a facing letter does; a lot edge then answered for the
+    // street that does not face it (the `north 40` plan below held with 1.9 m to the street), so
+    // the side test reads the bearing as written.
+    const d = streetDirection("south", { deg: 80 });
+    expect(d.x).toBeCloseTo(-Math.sin((80 * Math.PI) / 180), 12);
+    expect(d.y).toBeCloseTo(Math.cos((80 * Math.PI) / 180), 12);
+  });
+
+  it("with a bearing, the front is the edge that really faces the street", () => {
+    // A lot turned with the street: its edges run 40° and 130° off the page axes.
+    const src = (deg: string, keep: string): string =>
+      `plan "N" {\n  units mm\n  north ${deg}\n  site { street south boundary (0,0) (10000,12000) (-8000,27000) (-18000,15000) }\n  wall exterior thickness 200 { (-5800,11340) (-2600,15180) (-10040,21380) (-13240,17540) close }\n  ${keep}\n}\n`;
+    const k = one(src("40", "keep site setback front 5m side 1500"));
+    expect(k.holds).toBe(false);
+    expect(k.at).toEqual({ target: "front" });
+    expect(k.sides).toEqual([
+      { side: "front", required_mm: 5000, measured_mm: 1930.665, residual_mm: -3069.335, edges: 1 },
+      { side: "side", required_mm: 1500, measured_mm: 4898.56, residual_mm: 3398.56, edges: 2 },
+    ]);
+    expect(k.unknown).toBeUndefined();
+  });
+
+  it("with a bearing, an edge within the tolerance of 45° is on no side", () => {
+    // An axis-aligned lot under `north 45.00001`: every edge is 0.00001° from the line between two
+    // sides, inside the tolerance (about 0.00006°). One degree away each edge has its side.
+    const src = (deg: string): string =>
+      `plan "N" {\n  units mm\n  north ${deg}\n${LOT}\n${HOUSE}\n  keep site setback front 1m side 1m rear 1m\n}\n`;
+    const near = one(src("45.00001"));
+    expect(near.holds).toBe(false);
+    expect(near.unknown).toContain("lot-edge-between-sides");
+    expect(near.sides!.map((x) => x.edges)).toEqual([0, 0, 0]);
+    const off = one(src("44"));
+    expect(off).toMatchObject({ holds: true, residual_mm: 3900 });
+    expect(off.sides!.map((x) => [x.side, x.measured_mm, x.edges])).toEqual([
+      ["front", 9900, 1],
+      ["side", 4900, 2],
+      ["rear", 7900, 1],
+    ]);
   });
 
   it("measures to an oblique lot edge square to it, not to its box", () => {
@@ -257,10 +297,14 @@ suite("keep site coverage and far", () => {
     expect(one(plan(LOT, HOUSE, shed, "  keep site coverage max 50%")).measured).toBe(
       Number(((124.44 + 7.04) / 600).toFixed(6)),
     );
-    // A court ring inside the house: its inner faces bound open ground 3800 × 3800.
+    // A court ring inside the house, an open-air room in it: its inner faces bound open ground
+    // 3800 × 3800, taken out and named.
     const court = ring(8000, 12000, 12000, 16000);
-    const k = one(plan(LOT, HOUSE, court, "  keep site coverage max 50%"));
+    const yard = '  room id=yard at (8000,12000) size 4000x4000 label "Courtyard"';
+    const k = one(plan(LOT, HOUSE, court, yard, "  keep site coverage max 50%"));
     expect(k.measured).toBeCloseTo((124.44 - 3.8 * 3.8) / 600, 6);
+    expect(k.holds).toBe(true);
+    expect(k.courts_left_out).toEqual([{ rooms: ["yard"], area_m2: 14.44 }]);
   });
 
   it("reads an arc wall's own area, not its chord or its box", () => {
@@ -398,7 +442,7 @@ suite("keep site: unknown is said, never guessed", () => {
     for (const keep of ["setback front 5m", "coverage max 40%", "far max 1.2"]) {
       const k = one(plan(LOT, open, `  keep site ${keep}`));
       expect(k.holds).toBe(false);
-      expect(k.unknown).toEqual(["no-building", "open-exterior-wall"]);
+      expect(k.unknown).toEqual(["no-building", "open-exterior-wall", "exterior-walls-enclose-nothing"]);
       expect(k.omitted).toEqual([{ reason: "no-closed-exterior-ring" }]);
     }
     // Rooms alone are no building either: the measure reads walls.
@@ -411,7 +455,11 @@ suite("keep site: unknown is said, never guessed", () => {
     const src = (keep: string): string =>
       plan(LOT, keep, '  level 1 "G" {', HOUSE, "  }", '  level 2 "F" {', open, "  }");
     const far = one(src("  keep site far max 1.2"));
-    expect(far).toMatchObject({ holds: false, measured: 0.2074, unknown: ["storey-omitted", "open-exterior-wall"] });
+    expect(far).toMatchObject({
+      holds: false,
+      measured: 0.2074,
+      unknown: ["storey-omitted", "open-exterior-wall", "exterior-walls-enclose-nothing"],
+    });
     expect(far.open_walls?.map((o) => o.level)).toEqual([2, 2]);
     expect(far.omitted).toEqual([{ level: 2, reason: "no-closed-exterior-ring" }]);
     const d = compile(src("  keep site far max 0.1 hard")).diagnostics;
@@ -642,14 +690,18 @@ suite("keep site: what a closed ring does not tell", () => {
     // The shed alone is 3.2 × 2.2 m over 600 m²: 1.17 %, under the 5 % written. The house would
     // add 124.44 m² once closed.
     const k = one(plan(LOT, OPEN, SHED, "  keep site coverage max 5% hard"));
-    expect(k).toMatchObject({ holds: false, measured: 0.011733, unknown: ["open-exterior-wall"] });
+    expect(k).toMatchObject({
+      holds: false,
+      measured: 0.011733,
+      unknown: ["open-exterior-wall", "exterior-walls-enclose-nothing"],
+    });
     expect(k.open_walls).toEqual([
       { wall: "shell", at: [5000, 8000] },
       { wall: "shell", at: [5000, 20000] },
     ]);
     const d = compile(plan(LOT, OPEN, SHED, "  keep site coverage max 5% hard")).diagnostics;
     expect(codes(d)).toEqual(["W_KEEP_VIOLATED"]);
-    expect(d[0]!.message).toMatch(/could not be checked: an exterior wall ends free/);
+    expect(d[0]!.message).toMatch(/could not be checked: an exterior wall ends on no exterior wall/);
     expect(d[0]!.hints!.join("\n")).toMatch(/`shell` at \(5000, 8000\)/);
     // Closed, it is (124.44 + 7.04) / 600.
     const closed = one(plan(LOT, HOUSE, SHED, "  keep site coverage max 5% hard"));
@@ -659,13 +711,21 @@ suite("keep site: what a closed ring does not tell", () => {
 
   it("what was measured can already break it", () => {
     const k = one(plan(LOT, OPEN, SHED, "  keep site coverage max 1%"));
-    expect(k).toMatchObject({ holds: false, residual: -0.001733, unknown: ["open-exterior-wall"] });
+    expect(k).toMatchObject({
+      holds: false,
+      residual: -0.001733,
+      unknown: ["open-exterior-wall", "exterior-walls-enclose-nothing"],
+    });
   });
 
   it("a garden wall written exterior reads the same; under another category it is not read", () => {
     const wall = (category: string): string => `  wall id=g ${category} thickness 200 { (1000,1000) (1000,6000) }`;
     const k = one(plan(LOT, HOUSE, wall("exterior"), "  keep site far max 1"));
-    expect(k).toMatchObject({ holds: false, measured: 0.2074, unknown: ["open-exterior-wall"] });
+    expect(k).toMatchObject({
+      holds: false,
+      measured: 0.2074,
+      unknown: ["open-exterior-wall", "exterior-walls-enclose-nothing"],
+    });
     expect(k.open_walls!.map((o) => o.wall)).toEqual(["g", "g"]);
     const other = one(plan(LOT, HOUSE, wall("partition"), "  keep site far max 1"));
     expect(other.holds).toBe(true);
@@ -719,6 +779,132 @@ suite("keep site: what a closed ring does not tell", () => {
   });
 });
 
+suite("keep site: what the exterior walls alone say", () => {
+  const SHED = ring(1000, 26000, 4000, 28000);
+
+  it("a house closed by a wall of another category is not read as closed", () => {
+    // Three sides `exterior`, the fourth a `party` wall. The exterior walls enclose nothing, so the
+    // shed's 1.17 % is not the plan's coverage.
+    const three = "  wall id=shell exterior thickness 200 { (5000,8000) (15000,8000) (15000,20000) (5000,20000) }";
+    const party = "  wall party thickness 200 { (5000,8000) (5000,20000) }";
+    const src = plan(LOT, three, party, SHED, "  keep site coverage max 5% hard");
+    const k = one(src);
+    expect(k).toMatchObject({
+      holds: false,
+      measured: 0.011733,
+      unknown: ["open-exterior-wall", "exterior-walls-enclose-nothing"],
+    });
+    expect(k.open_walls).toEqual([
+      { wall: "shell", at: [5000, 8000] },
+      { wall: "shell", at: [5000, 20000] },
+    ]);
+    expect(codes(compile(src).diagnostics)).toEqual(["W_KEEP_VIOLATED"]);
+  });
+
+  it("an L-shaped addition closed by a partition is not read as closed", () => {
+    const add = "  wall id=add exterior thickness 200 { (15000,12000) (18000,12000) (18000,20000) }";
+    const part = "  wall partition thickness 100 { (18000,20000) (15000,20000) }";
+    const k = one(plan(LOT, HOUSE, add, part, "  keep site coverage max 40%"));
+    expect(k).toMatchObject({ holds: false, unknown: ["open-exterior-wall"] });
+    expect(k.open_walls).toEqual([{ wall: "add", at: [18000, 20000] }]);
+    // Closed in exterior wall it is read: the house and 3.1 × 8.2 m more, less nothing.
+    const closed = add.replace("(18000,20000) }", "(18000,20000) (15000,20000) }");
+    expect(one(plan(LOT, HOUSE, closed, "  keep site coverage max 40%"))).toMatchObject({
+      holds: true,
+      measured: 0.2484,
+    });
+  });
+
+  it("an inner leaf with a room behind it is the building's floor, not a court", () => {
+    // A cavity wall: two rings 100 thick, 200 apart, and the living room inside the inner one.
+    // Outer faces 10100 × 12100 over 600 m²: 20.37 %. Taking the inner ring out gave 2.16 %.
+    const outer = "  wall exterior thickness 100 { (5000,8000) (15000,8000) (15000,20000) (5000,20000) close }";
+    const inner = "  wall exterior thickness 100 { (5200,8200) (14800,8200) (14800,19800) (5200,19800) close }";
+    const living = '  room id=living at (5200,8200) size 9600x11600 label "Living"';
+    const k = one(plan(LOT, outer, inner, living, "  keep site coverage max 5%"));
+    expect(k).toMatchObject({ holds: false, measured: 0.203683, residual: -0.153683 });
+    expect(k.unknown).toBeUndefined();
+    expect(k.courts_left_out).toBeUndefined();
+    // A stair shaft in exterior wall, its stair hall in it: the same.
+    const shaft = ring(8000, 12000, 10000, 15000);
+    const stair = '  room id=st at (8000,12000) size 2000x3000 label "Stair"';
+    expect(one(plan(LOT, HOUSE, shaft, stair, "  keep site far max 1"))).toMatchObject({
+      holds: true,
+      measured: 0.2074,
+    });
+  });
+
+  it("a ring inside a building with nothing in it is unknown, and left out of the figure", () => {
+    const inner = ring(8000, 12000, 12000, 16000);
+    const src = plan(LOT, HOUSE, inner, "  keep site far max 1", "  keep site far max 0.1 hard");
+    const [soft, hard] = keepsOf(src);
+    expect(soft).toMatchObject({ holds: false, measured: 0.183333, unknown: ["ring-inside-building-unread"] });
+    expect(soft!.unread_rings).toEqual([{ area_m2: 14.44 }]);
+    // What is measured is the least it can be, so it can already break the keep.
+    expect(hard).toMatchObject({ holds: false, residual: -0.083333 });
+    const d = compile(src).diagnostics;
+    expect(codes(d)).toEqual(["W_KEEP_VIOLATED"]);
+    expect(d[0]!.message).toMatch(/it is 0\.183333, 0\.083333 over/);
+    expect(d[0]!.hints!.join("\n")).toMatch(/Rings inside a building with no room in them.*14\.44 m²/);
+  });
+});
+
+suite("keep site: every keep pays for its own row", () => {
+  /** `keeps` site keeps over `levels` storeys, each one exterior wall that does not close. */
+  const many = (keeps: number, levels: number): string => {
+    const l: string[] = [LOT];
+    for (let i = 0; i < keeps; i++) l.push("  keep site far max 1");
+    for (let n = 1; n <= levels; n++)
+      l.push(`  level ${n} "L${n}" {\n    wall exterior thickness 200 { (5000,8000) (15000,8000) }\n  }`);
+    return plan(...l);
+  };
+
+  it("charges each keep by the storeys and the entries its row lists, by count", () => {
+    const bare = stepsOf(many(0, 20));
+    const one1 = stepsOf(many(1, 20)) - bare;
+    const ten = stepsOf(many(10, 20)) - bare;
+    expect(one1).toBe(633);
+    // Each further keep: its statement, its site, and 1 + 20 storeys + 20 omitted + 40 open ends.
+    expect(ten - one1).toBe(9 * 93);
+    const k = keepsOf(many(2, 20));
+    expect(k[0]!.omitted).toHaveLength(20);
+    expect(k[0]!.open_walls).toHaveLength(40);
+  });
+
+  it("1,000 keeps over 2,000 open storeys stop at the step limit", { timeout: 60_000 }, () => {
+    // 1,000 rows of 2,000 + 2,000 + 4,000 entries would be eight million objects' worth of work.
+    const d = compile(many(1000, 2000)).diagnostics;
+    expect([...new Set(codes(d))]).toEqual(["E_STEP_LIMIT"]);
+  });
+
+  it("rows come in the order a `for` loop makes them", () => {
+    const hall = '  room id=a at (5000,8000) size 10000x12000 label "Hall"';
+    const src = plan(
+      LOT,
+      HOUSE,
+      hall,
+      "  for i in 1..3 {",
+      "    keep min clear a 1000 * i",
+      "    keep site far max i",
+      "  }",
+    );
+    expect(keepsOf(src).map((k) => [k.form, k.limit])).toEqual([
+      ["min clear", undefined],
+      ["site far", 1],
+      ["min clear", undefined],
+      ["site far", 2],
+    ]);
+  });
+
+  it("a row shows the limit it compares, whatever expression wrote it", () => {
+    const [far, cover] = keepsOf(
+      plan(LOT, HOUSE, "  keep site far max 0.20745 + 0", "  keep site coverage max (20.745 + 0)%"),
+    );
+    expect(far).toMatchObject({ keep: "site far max 0.20745 + 0", limit: 0.20745, residual: 0.00005 });
+    expect(cover).toMatchObject({ keep: "site coverage max (20.745 + 0)%", limit: 0.20745 });
+  });
+});
+
 suite("keep site setback: where the clause ends", () => {
   it("a side word that begins the next statement is not read as a side", () => {
     const assign = plan(LOT, HOUSE, "  let side = 1", "  keep site setback front 5m", "  side = 2");
@@ -751,13 +937,13 @@ suite("keep site: impact says what it could not read", () => {
     const a = plan(LOT, HOUSE, "  keep site far max 1.2", "  keep site setback front 5m side 1m");
     const r = impact(a, a.replace(" close }", " }"));
     expect(r.keeps!.broke.map((k) => [k.residual_mm, k.unknown])).toEqual([
-      [{ before: 0.9926 }, { after: ["no-building", "open-exterior-wall"] }],
-      [{ before: 3900 }, { after: ["no-building", "open-exterior-wall"] }],
+      [{ before: 0.9926 }, { after: ["no-building", "open-exterior-wall", "exterior-walls-enclose-nothing"] }],
+      [{ before: 3900 }, { after: ["no-building", "open-exterior-wall", "exterior-walls-enclose-nothing"] }],
     ]);
     expect(r.keeps!.broke[0]!.omitted).toEqual({ after: [{ reason: "no-closed-exterior-ring" }] });
     expect(lines(r)).toEqual([
-      "  keep site far max 1.2 (advisory): residual 0.9926 → not measured (no-building, open-exterior-wall)",
-      "  keep site setback front 5000 side 1000 (advisory): residual 3900 mm → not measured (no-building, open-exterior-wall)",
+      "  keep site far max 1.2 (advisory): residual 0.9926 → not measured (no-building, open-exterior-wall, exterior-walls-enclose-nothing)",
+      "  keep site setback front 5000 side 1000 (advisory): residual 3900 mm → not measured (no-building, open-exterior-wall, exterior-walls-enclose-nothing)",
     ]);
   });
 
@@ -856,7 +1042,7 @@ suite("keep site: budget", () => {
     // 8 × 8: 18 walls, 65 loops. Counted, never timed.
     const bare = stepsOf(plan(BIG, grid(8)));
     const one1 = stepsOf(plan(BIG, grid(8), "  keep site coverage max 90%"));
-    expect(one1 - bare).toBe(28972);
+    expect(one1 - bare).toBe(23125);
     expect(one(plan(BIG, grid(8), "  keep site coverage max 90%"))).toMatchObject({ holds: true, measured: 0.041006 });
     // Every further site keep reads the same outlines, outside-lot reading and union.
     const four = stepsOf(
@@ -869,7 +1055,7 @@ suite("keep site: budget", () => {
         "  keep site setback front 1m",
       ),
     );
-    expect(four - one1).toBe(60);
+    expect(four - one1).toBe(66);
   });
 
   it("a 32 × 32 grid is past the nesting cap: refused by count, with nothing nested", () => {
@@ -883,7 +1069,7 @@ suite("keep site: budget", () => {
     ]);
     const extra = stepsOf(src) - stepsOf(plan(BIG, grid(32)));
     expect(extra).toBeLessThan(MAX_KEEP_SITE_TESTS);
-    expect(extra).toBe(160472);
+    expect(extra).toBe(82005);
   });
 
   it("three large storeys: one union for every coverage keep, counted", () => {
@@ -908,9 +1094,9 @@ suite("keep site: budget", () => {
       "  keep site far max 12",
       ...levels,
     );
-    expect(cover - bare).toBe(659571);
+    expect(cover - bare).toBe(659578);
     // The setback's own pass, the far's edges and three more statements: no second union.
-    expect(stepsOf(all) - bare).toBe(661791);
+    expect(stepsOf(all) - bare).toBe(661810);
     expect(keepsOf(all).map((k) => [k.holds, k.measured])).toEqual([
       [true, undefined],
       [true, 0.1512],

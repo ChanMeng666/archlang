@@ -4442,17 +4442,27 @@ They need `site { boundary … }` (without it: `E_KEEP_TARGET`) and stand at the
 every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
 
 - **The buildings** are, on each storey, the standing exterior walls that close into a ring, read
-  at their **outer faces** as the drawing joins them, arcs as arcs; a court inside a ring is left
-  out, and a `status demolish` wall is not there. Rooms alone are no building. A storey whose
-  exterior walls do not close is left out and listed in `omitted`.
+  at their **outer faces** as the drawing joins them, arcs as arcs, and a `status demolish` wall
+  is not there. Only `exterior` walls make a building: a ring closed by a wall of another
+  category (a `party` wall, a partition) is not closed here. Rooms alone are no building. A storey
+  whose exterior walls do not close is left out and listed in `omitted`.
+- **A ring of exterior wall standing inside a building** is read by what stands in it. With a
+  room under a roof in it (the inner leaf of a cavity wall, a stair or lift shaft in exterior
+  wall), it is the building's own floor and nothing is taken out. With only open-air rooms in it
+  (a courtyard, a terrace), it is a court: taken out, and listed in `courts_left_out[]` (`rooms`,
+  `area_m2`, `level`). With no room in it, the keep is unknown (`ring-inside-building-unread`,
+  listed in `unread_rings[]`) and the ring is left out of the figure, so what is measured is the
+  least the buildings can be.
 - **What is not counted.** Only walls are read: an eave or any roof overhang, a balcony, a porch
   or veranda without exterior walls round it, a canopy and a free-standing `column` add nothing to
   the cover, the floor area or the setback. Where your rules count them, write a number that
   already allows for them. An exterior wall that divides an enclosure leaves both parts counted,
   so an open court that shares a wall with the outside is read as covered ground and as floor;
-  only a court standing free inside the ring is taken out.
-- **An exterior wall that ends free** (an open shell, or a garden wall written `exterior`) makes
-  the keep unknown: `unknown` lists `open-exterior-wall` and `open_walls[]` names each such wall
+  only a court in a ring standing free inside the building is taken out.
+- **An exterior wall that ends on no exterior wall** (an open shell, a shell finished in walls of
+  another category, or a garden wall written `exterior`) makes the keep unknown; a run of exterior
+  walls that encloses nothing adds `exterior-walls-enclose-nothing`. `unknown` lists
+  `open-exterior-wall` and `open_walls[]` names each such wall
   (`wall`, its `level`, the free end `at`). What the closed rings give is still measured, and can
   already break the keep, but a shell left open would add its ground once closed. Write a garden
   wall as a `fence`, or with another category, to keep it out of the reading.
@@ -4460,8 +4470,11 @@ every `level` (`E_KEEP_PLACEMENT`): each is measured once, over every storey.
   whatever its numbers: a setback's residual then measures a building that is not on its lot.
 - **`setback`** takes `front`, `side` and `rear`, each at most once and at least one, each a
   distance in mm from 0. A lot edge is `front` when it faces the street (its outward direction is
-  within 45° of `site { street … }`, read with `north`, a bearing snapped to the nearest quarter
-  as every facing is), `rear` when it faces away, and `side` otherwise. For each side written, the
+  within 45° of `site { street … }`, read with `north`), `rear` when it faces away, and `side`
+  otherwise. `north` is read as written: a word or a whole number of quarter turns is exact, and
+  any other bearing (`north 40`) is its real direction, not snapped to a quarter as a facing
+  letter is; an edge within about 0.00006° of the 45° line is then on no side
+  (`lot-edge-between-sides`). For each side written, the
   measure is the least distance from any storey's outer faces to any lot edge on that side, so an
   upper storey that projects counts. The distance is measured to the shapes themselves, an oblique
   edge square to it and an arc at its bulge, never to a bounding box.
@@ -4480,7 +4493,9 @@ margin.
 
 **Unknown is said.** A site keep that cannot be checked in full does not `hold` and lists why in
 `unknown`: `no-street` (a setback with no `street`: the lot has no front or rear),
-`lot-edge-between-sides` (an edge exactly 45° off), `no-lot-edge-on-side`, `storey-omitted`,
+`lot-edge-between-sides` (an edge exactly 45° off, or within the tolerance under a bearing),
+`no-lot-edge-on-side`, `storey-omitted`, `exterior-walls-enclose-nothing`,
+`ring-inside-building-unread`,
 `open-exterior-wall`, `no-building`, `too-much-work` (a storey of more than 500 exterior wall segments, or outlines past
 the count this check reads). It is reported broken only when what was measured already breaks it:
 a storey left out can only add cover and floor, and can only stand nearer. A row with `unknown`
@@ -4504,7 +4519,7 @@ breaks one. A broken `soft` keep is named by `next` in its `intent` tier and nev
 **Where results appear.** `describe --json` appends `keeps[]` (one row per keep, every storey's
 by level then the plan's: the statement, form, grade, targets, `holds`, `residual_mm`, and `at`,
 `measured_mm`, `residuals`, `skipped_walls` and `skipped` where they apply; a site keep's `sides`,
-`unit`, `measured`, `limit`, `residual`, `unknown`, `omitted`, `open_walls` and `outside_lot`), and `validate --json` appends
+`unit`, `measured`, `limit`, `residual`, `unknown`, `omitted`, `open_walls`, `courts_left_out`, `unread_rings` and `outside_lot`), and `validate --json` appends
 `keeps` before `next`. Both keys are present only when the plan declares a keep.
 
 `archlang impact` (`--set NAME=value` or `--against old.arch`) adds a `keeps` section after

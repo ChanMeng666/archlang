@@ -9,9 +9,12 @@
  * What is measured:
  *
  * - **the lot**: `site { boundary … }`, its edges by side against `site { street … }` and the
- *   plan's `north` (snapped to a quarter turn, as every facing is);
- * - **the buildings**: on each storey, the joined outline of the standing exterior walls that close
- *   (their outer faces, courts taken out), arcs kept as arcs. A storey with none is left out and
+ *   plan's `north`, read as written (an exact page axis for a word or whole quarter turns, the
+ *   real direction for any other bearing; never snapped);
+ * - **the buildings**: on each storey, the joined outline of the standing `exterior` walls that
+ *   close (their outer faces), arcs kept as arcs. A ring standing inside a building is the
+ *   building's floor when a room under a roof stands in it, a court (taken out, and listed) when
+ *   only open-air rooms do, and unknown when none does. A storey with no outline is left out and
  *   named in `omitted`;
  * - **setback**: per side written, the least distance from any storey's outline to any lot edge on
  *   that side, less the declared distance, put on the 0.001 mm lattice once;
@@ -23,9 +26,9 @@
  * `limit − measured`, so `+` is margin, as it is for `min clear`.
  *
  * **Unknown is said, never guessed.** With no `street`, a lot edge exactly between two sides, no lot
- * edge on a side written, a storey left out, an exterior wall that ends free (an open shell would
- * add its ground once closed; a garden wall written `exterior` reads the same, and is named in
- * `open`), or work past a cap, the keep does not `hold` and lists why in `unknown`. It is reported
+ * edge on a side written, a storey left out, an exterior wall that ends on no exterior wall (an
+ * open shell would add its ground once closed; a garden wall written `exterior` reads the same, and
+ * is named in `open`), a ring inside a building with no room in it, or work past a cap, the keep does not `hold` and lists why in `unknown`. It is reported
  * broken only when what could be measured already breaks it. A building partly outside the lot is
  * said (`outsideLot`) and the keep does not hold. A plan with no `boundary` has no lot to read:
  * `E_KEEP_TARGET`; one whose `boundary` was refused has that error and no second one.
@@ -44,10 +47,12 @@
 
 import { COMPASS_DIRECTIONS, type CompassWord, type NorthDir, type Point } from "./ast.js";
 import { northQuarterTurns } from "./algebra/d4.js";
-import { buildingOutlines } from "./analyze/exterior-tree.js";
-import { drawnEnds, END_STATIONS, endsOfWall, isFreeWallEnd } from "./analyze/wall-ends.js";
+import { type ExteriorBuilding, exteriorBuildings } from "./analyze/exterior-tree.js";
+import { isOpenAir } from "./analyze/rooms.js";
+import { type DrawnEnds, END_STATIONS, endsOfWall, isFreeWallEnd } from "./analyze/wall-ends.js";
 import {
   classifyLot,
+  LOT_SIDE_TOLERANCE,
   edgeCount,
   edgeToLoops,
   type LotEdge,
@@ -59,10 +64,12 @@ import {
 import type { Diagnostic } from "./diagnostics.js";
 import { chargeSteps, standingWalls, stepSite } from "./expr.js";
 import { hasClosingSegment, segmentsOfWall } from "./geometry.js";
-import type { EdgeLoop } from "./geometry/band.js";
-import type { ResolvedPlan } from "./ir.js";
+import { type EdgeLoop, loopArea, loopWinding } from "./geometry/band.js";
+import { LABEL_GRID, polygonLabelPoint } from "./geometry/polygon.js";
+import { roomRing } from "./geometry/room-ring.js";
+import type { ResolvedPlan, RRoom, RWall } from "./ir.js";
 import { isSiteKeep, keepFormWord, keepGradeOf, keepHalfOf, type KeepRecord, type KeepResult } from "./keep.js";
-import { fmt3, fmtHalfLattice, makeNumFmt } from "./num-format.js";
+import { fmt3, fmt6, fmtHalfLattice, fmtMillionths, fmtMillionthsPercent } from "./num-format.js";
 import { keepFormText } from "./statement-print.js";
 
 /** Most exterior wall segments one storey may have for a site keep to read its outline. */
@@ -71,6 +78,8 @@ export const MAX_SITE_SHELL_SEGMENTS = 500;
 export const MAX_KEEP_SITE_TESTS = 400_000;
 /** Most free wall ends a message names. */
 const MAX_OPEN_NAMED = 6;
+/** No corner table: every end is read as drawn square. */
+const NO_DRAWN_ENDS: DrawnEnds = new Map();
 
 /** One storey a site keep reads. `level` is absent on a single-storey plan. */
 export interface SiteStorey {
@@ -88,16 +97,20 @@ export interface SiteFrame {
 }
 
 const MESSAGE_TAIL = " A keep moves nothing.";
-const fmt6 = makeNumFmt(1e6);
 const mmText = (h: number): string => fmtHalfLattice(h);
 /** A count of 0.000001 as a percentage, exact. */
-const pctText = (q: number): string => `${makeNumFmt(1e4)(q / 1e4)}%`;
-const ratioText = (q: number): string => fmt6(q / 1e6);
+const pctText = (q: number): string => `${fmtMillionthsPercent(q)}%`;
+const ratioText = (q: number): string => fmtMillionths(q);
 /** A ratio on the 0.000001 lattice, once. */
 const ratioQ = (v: number): number => Math.round(v * 1e6);
 
-/** The page direction the street lies in: compass north sits `turns` quarter turns clockwise of the
- *  page's top (`northQuarterTurns`), and +y is down. */
+/**
+ * The page direction the street lies in, a unit vector with +y down. `north` is the page bearing
+ * compass north is drawn at, clockwise from the top of the page (the north arrow's own bearing):
+ * a word or a whole number of quarter turns gives an exact page axis, any other bearing its real
+ * direction. The bearing is not snapped to a quarter here: which lot edge faces the street is a
+ * question of the real direction, and at `north 40` the snapped one answers for another edge.
+ */
 export function streetDirection(street: CompassWord, north: NorthDir): Point {
   const PAGE: Point[] = [
     { x: 0, y: -1 },
@@ -107,16 +120,41 @@ export function streetDirection(street: CompassWord, north: NorthDir): Point {
   ];
   // N, E, S, W clockwise.
   const c = [0, 2, 1, 3][COMPASS_DIRECTIONS.indexOf(street)]!;
-  return PAGE[(c + northQuarterTurns(north)) % 4]!;
+  if (typeof north === "string" || north.deg % 90 === 0) return PAGE[(c + northQuarterTurns(north)) % 4]!;
+  const bearing = ((c * 90 + north.deg) * Math.PI) / 180;
+  return { x: Math.sin(bearing), y: -Math.cos(bearing) };
 }
 
+/** Whether a street direction is one of the four page axes, where the side test is exact. */
+const isPageAxis = (d: Point): boolean => Number.isInteger(d.x) && Number.isInteger(d.y);
+
 const PAGE_WORD = (d: Point): string => (d.y < 0 ? "top" : d.y > 0 ? "bottom" : d.x > 0 ? "right" : "left");
+/** Where the street lies on the page, as a hint says it. */
+const pageText = (d: Point): string =>
+  isPageAxis(d)
+    ? `the ${PAGE_WORD(d)} of the page`
+    : `${fmt3(((((Math.atan2(d.x, -d.y) * 180) / Math.PI) % 360) + 360) % 360)}° clockwise from the top of the page`;
 
-/** One storey's outline and the exterior walls on it that end free, or why it has no outline. */
-type Footprint = { loops: EdgeLoop[]; edges: number; open: OpenWall[] } | { reason: string; open: OpenWall[] };
+/** What one storey gives every site keep of the plan. */
+interface Footprint {
+  /** The outlines to measure: outer faces, and the courts taken out. Absent when none was read. */
+  loops?: EdgeLoop[];
+  edges: number;
+  /** Why the storey has no outline (`omitted`). */
+  reason?: string;
+  open: OpenWall[];
+  /** Outermost runs of exterior wall that enclose nothing. */
+  hollow: number;
+  courts: Court[];
+  unread: Unread[];
+}
 
-/** An exterior wall with an end that meets no wall. */
+/** An exterior wall with an end that meets no exterior wall. */
 type OpenWall = NonNullable<KeepResult["open"]>[number];
+/** A court taken out of the buildings: open-air rooms stand in it. */
+type Court = NonNullable<KeepResult["courts"]>[number];
+/** A ring inside a building with nothing standing in it. */
+type Unread = NonNullable<KeepResult["unread"]>[number];
 
 /** Why a keep could not be checked, as a clause of its message. */
 const UNKNOWN_TEXT: Record<string, string> = {
@@ -125,7 +163,10 @@ const UNKNOWN_TEXT: Record<string, string> = {
   "no-lot-edge-on-side": "no lot edge is on a side this keep names",
   "storey-omitted": "a storey's exterior walls do not close into a building, so it was left out",
   "open-exterior-wall":
-    "an exterior wall ends free, so what it would enclose once closed is not read (a garden wall written `exterior` reads the same)",
+    "an exterior wall ends on no exterior wall, so what it would enclose once closed is not read (a wall of another category does not close a building here, and a garden wall written `exterior` reads the same)",
+  "exterior-walls-enclose-nothing": "a run of exterior walls encloses nothing, so it is no building that can be read",
+  "ring-inside-building-unread":
+    "an exterior ring stands inside a building with no room in it, so whether it is a court or floor is not known",
   "no-building": "no storey has exterior walls that close into a building",
   "too-much-work": "the outlines are past the size this check reads",
 };
@@ -149,32 +190,125 @@ export function evaluateSiteKeeps(
   const footprintsOf = (): Footprint[] =>
     (footprints ??= storeys.map((s): Footprint => {
       const walls = standingWalls(s.ir.walls);
-      const shell = walls.filter((w) => w.category === "exterior" && w.thickness > 0);
       const level = s.level !== undefined ? { level: s.level } : {};
+      const none: Footprint = { edges: 0, open: [], hollow: 0, courts: [], unread: [] };
       chargeSteps(1 + walls.length);
+      const shell = walls.filter((w) => w.category === "exterior" && w.thickness > 0);
       const segments = shell.reduce(
         (n, w) => n + (hasClosingSegment(w) ? w.points.length : Math.max(0, w.points.length - 1)),
         0,
       );
-      if (segments > MAX_SITE_SHELL_SEGMENTS) return { reason: "too-much-work", open: [] };
-      // The exterior walls' free ends: each end's stations against every standing segment.
+      if (segments > MAX_SITE_SHELL_SEGMENTS) return { ...none, reason: "too-much-work" };
+      // The exterior walls' free ends: each end's stations against every exterior segment.
       const ends = shell.flatMap((w) => endsOfWall(w).map((end) => ({ w, end })));
       const open: OpenWall[] = [];
       if (ends.length > 0) {
-        const all = walls.reduce((n, w) => n + Math.max(0, w.points.length), 0);
-        if (ends.length * END_STATIONS * all > MAX_KEEP_SITE_TESTS) return { reason: "too-much-work", open: [] };
-        chargeSteps(all + ends.length * END_STATIONS * all);
-        const segs = walls.flatMap((w) => segmentsOfWall(w));
-        const drawn = drawnEnds(walls);
-        for (const { w, end } of ends)
-          if (isFreeWallEnd(segs, w, end, drawn)) open.push({ ...level, wall: w.id, at: [end.e.x, end.e.y] });
+        if (ends.length * END_STATIONS * segments > MAX_KEEP_SITE_TESTS) return { ...none, reason: "too-much-work" };
+        chargeSteps(segments + ends.length * END_STATIONS * segments);
+        // Copies on points of their own carry no corner table (it is kept by the points array):
+        // an end is read as drawn square, against the exterior walls alone. A wall of another
+        // category that happens to stand at the end closes no building here.
+        const bare = new Map(shell.map((w) => [w, { ...w, points: [...w.points], openings: [] } as RWall]));
+        const segs = [...bare.values()].flatMap((w) => segmentsOfWall(w));
+        for (const { w: drawn, end } of ends) {
+          const w = bare.get(drawn)!;
+          if (isFreeWallEnd(segs, w, end, NO_DRAWN_ENDS)) open.push({ ...level, wall: w.id, at: [end.e.x, end.e.y] });
+        }
       }
       // The joinery and the nesting pass charge their own counts before each runs (`TreeMeter`).
-      const loops = buildingOutlines(walls, meter);
-      if (loops === "too-much-work") return { reason: "too-much-work", open };
-      if (loops.length === 0) return { reason: "no-closed-exterior-ring", open };
-      return { loops, edges: edgeCount(loops), open };
+      const tree = exteriorBuildings(shell, meter);
+      if (tree === "too-much-work") return { ...none, open, reason: "too-much-work" };
+      const fp: Footprint = { ...none, open, hollow: tree.hollow };
+      const loops: EdgeLoop[] = [];
+      // The rooms of the storey, each by a point of its own floor: read only when a ring stands
+      // inside a building, to say what that ring is.
+      let points: { id: string; openAir: boolean; p: Point }[] | "too-much-work" | undefined;
+      const pointsOf = (): typeof points => {
+        if (points !== undefined) return points;
+        const rooms = s.ir.elements.filter((e): e is RRoom => e.kind === "room");
+        const rings = rooms.map((r) => roomRing(r));
+        // The label point tests a fixed grid of candidates against the ring, twice each at most.
+        const cost = rings.reduce((n, r) => n + 2 * (LABEL_GRID + 1) * (LABEL_GRID + 1) * r.length, rooms.length);
+        if (cost > MAX_KEEP_SITE_TESTS) {
+          points = "too-much-work";
+          return points;
+        }
+        chargeSteps(cost);
+        points = rooms.map((r, i) => ({ id: r.id, openAir: isOpenAir(r), p: polygonLabelPoint(rings[i]!) }));
+        return points;
+      };
+      let refused = false;
+      const read = (b: ExteriorBuilding): void => {
+        loops.push(b.outer);
+        for (const inner of b.enclosed) {
+          const pts = pointsOf();
+          if (pts === "too-much-work" || pts === undefined) {
+            refused = true;
+            return;
+          }
+          const nested = inner.buildings.map((x) => x.outer);
+          chargeSteps(1 + pts.length * (inner.loop.length + nested.reduce((n, l) => n + l.length, 0)));
+          // The rooms standing in the ring itself, not in a building that stands inside it.
+          const inside = pts.filter(
+            (r) => loopWinding(inner.loop, r.p) !== 0 && !nested.some((l) => loopWinding(l, r.p) !== 0),
+          );
+          // A room under a roof stands in it: the ring is an inner leaf or a shaft, and its floor
+          // is the building's. What stands inside that is under the same roof.
+          if (inside.some((r) => !r.openAir)) continue;
+          const area = fmt6(Math.abs(loopArea(inner.loop)) / 1e6);
+          if (inside.length > 0) fp.courts.push({ ...level, rooms: inside.map((r) => r.id), area_m2: Number(area) });
+          else fp.unread.push({ ...level, area_m2: Number(area) });
+          // Taken out: a court is open ground, and an unread ring is left out so that what is
+          // measured stays the least the buildings can be.
+          loops.push(inner.loop);
+          fp.hollow += inner.hollow;
+          for (const x of inner.buildings) read(x);
+        }
+      };
+      for (const b of tree.buildings) read(b);
+      if (refused) return { ...none, open, reason: "too-much-work" };
+      if (loops.length === 0) return { ...fp, reason: "no-closed-exterior-ring" };
+      return { ...fp, loops, edges: edgeCount(loops) };
     }));
+
+  /** The three lists every site keep of the plan shares, made once. */
+  let shared:
+    | {
+        known: { loops: EdgeLoop[]; edges: number }[];
+        omitted: NonNullable<KeepResult["omitted"]>;
+        open: OpenWall[];
+        courts: Court[];
+        unread: Unread[];
+        unknown: string[];
+        cost: number;
+      }
+    | undefined;
+  const sharedOf = (): NonNullable<typeof shared> => {
+    if (shared) return shared;
+    const fps = footprintsOf();
+    chargeSteps(fps.length);
+    const known = fps.flatMap((f) => (f.loops ? [{ loops: f.loops, edges: f.edges }] : []));
+    const omitted = fps.flatMap((f, i) =>
+      f.reason !== undefined
+        ? [{ ...(storeys[i]!.level !== undefined ? { level: storeys[i]!.level! } : {}), reason: f.reason }]
+        : [],
+    );
+    const open = fps.flatMap((f) => f.open);
+    const courts = fps.flatMap((f) => f.courts);
+    const unread = fps.flatMap((f) => f.unread);
+    const unknown: string[] = [];
+    if (known.length === 0)
+      unknown.push(fps.some((f) => f.reason === "too-much-work") ? "too-much-work" : "no-building");
+    else if (omitted.length > 0)
+      unknown.push(omitted.some((o) => o.reason === "too-much-work") ? "too-much-work" : "storey-omitted");
+    if (open.length > 0) unknown.push("open-exterior-wall");
+    if (fps.some((f) => f.hollow > 0)) unknown.push("exterior-walls-enclose-nothing");
+    if (unread.length > 0) unknown.push("ring-inside-building-unread");
+    // What every keep of the plan pays again: its own row reads these lists.
+    const cost = 1 + fps.length + omitted.length + open.length + courts.length + unread.length;
+    shared = { known, omitted, open, courts, unread, unknown, cost };
+    return shared;
+  };
 
   /** Whether any building stands partly outside the lot: one reading for every keep. */
   let outside: boolean | "too-much-work" | undefined;
@@ -210,7 +344,7 @@ export function evaluateSiteKeeps(
     return covered;
   };
 
-  for (const rec of records) {
+  for (const [seq, rec] of records.entries()) {
     const node = rec.node;
     if (!isSiteKeep(node)) continue;
     stepSite(node.span);
@@ -228,23 +362,13 @@ export function evaluateSiteKeeps(
       });
       continue;
     }
-    const fps = footprintsOf();
-    const known = fps.flatMap((f, i) => ("loops" in f ? [{ ...f, level: storeys[i]!.level }] : []));
-    const omitted = fps.flatMap((f, i) =>
-      "reason" in f
-        ? [{ ...(storeys[i]!.level !== undefined ? { level: storeys[i]!.level! } : {}), reason: f.reason }]
-        : [],
-    );
-    const open = fps.flatMap((f) => f.open);
-    const unknown: string[] = [];
+    // Charged before the row is made: the storeys it reads and every entry of the lists it carries.
+    const { known, omitted, open, courts, unread, cost } = sharedOf();
+    chargeSteps(cost);
+    const unknown = [...sharedOf().unknown];
     const note = (why: string): void => {
       if (!unknown.includes(why)) unknown.push(why);
     };
-    if (known.length === 0)
-      note(fps.some((f) => "reason" in f && f.reason === "too-much-work") ? "too-much-work" : "no-building");
-    else if (omitted.length > 0)
-      note(omitted.some((o) => o.reason === "too-much-work") ? "too-much-work" : "storey-omitted");
-    if (open.length > 0) note("open-exterior-wall");
 
     const res: KeepResult = {
       node,
@@ -254,6 +378,7 @@ export function evaluateSiteKeeps(
       targets: ["site"],
       holds: false,
       h: 0,
+      seq,
     };
     const hints: string[] = [];
     let broken: string | undefined;
@@ -268,7 +393,9 @@ export function evaluateSiteKeeps(
       if (!street) note("no-street");
       else {
         chargeSteps(ring.length);
-        lot = classifyLot(ring, street);
+        // An exact page axis is decided exactly; a real bearing leaves an edge within the tolerance
+        // of 45° on no side.
+        lot = classifyLot(ring, street, isPageAxis(street) ? 0 : LOT_SIDE_TOLERANCE);
         if (lot.some((e) => e.side === null)) note("lot-edge-between-sides");
       }
       const edgesAll = known.reduce((n, f) => n + f.edges, 0);
@@ -312,7 +439,7 @@ export function evaluateSiteKeeps(
             )
             .join(
               "; ",
-            )}. Measured from the outer wall faces${many ? " of every storey" : ""} to the lot edges on each side; the street is to the ${frame.street}, the ${PAGE_WORD(street)} of the page.`,
+            )}. Measured from the outer wall faces${many ? " of every storey" : ""} to the lot edges on each side; the street is to the ${frame.street}, ${pageText(street)}.`,
         );
       }
     } else {
@@ -350,6 +477,8 @@ export function evaluateSiteKeeps(
 
     if (omitted.length > 0) res.omitted = omitted;
     if (open.length > 0) res.open = open;
+    if (courts.length > 0) res.courts = courts;
+    if (unread.length > 0) res.unread = unread;
     if (unknown.length > 0) res.unknown = unknown;
     res.holds = broken === undefined && unknown.length === 0 && !res.outsideLot;
     if (!res.holds) {
@@ -374,6 +503,22 @@ export function evaluateSiteKeeps(
                 `\`${o.wall}\`${o.level !== undefined ? ` on level ${o.level}` : ""} at (${fmt3(o.at[0])}, ${fmt3(o.at[1])})`,
             )
             .join(", ")}${open.length > MAX_OPEN_NAMED ? `, and ${open.length - MAX_OPEN_NAMED} more` : ""}.`,
+        );
+      if (unread.length > 0)
+        hints.push(
+          `Rings inside a building with no room in them (left out of the figure): ${unread
+            .slice(0, MAX_OPEN_NAMED)
+            .map((u) => `${fmt6(u.area_m2)} m²${u.level !== undefined ? ` on level ${u.level}` : ""}`)
+            .join(
+              ", ",
+            )}${unread.length > MAX_OPEN_NAMED ? `, and ${unread.length - MAX_OPEN_NAMED} more` : ""}. A room in one says what it is: an open-air one a court, any other floor.`,
+        );
+      if (courts.length > 0)
+        hints.push(
+          `Courts taken out: ${courts
+            .slice(0, MAX_OPEN_NAMED)
+            .map((c) => `${fmt6(c.area_m2)} m² (${c.rooms.slice(0, 3).join(", ")}${c.rooms.length > 3 ? ", …" : ""})`)
+            .join(", ")}${courts.length > MAX_OPEN_NAMED ? `, and ${courts.length - MAX_OPEN_NAMED} more` : ""}.`,
         );
       if (hints.length === 0) hints.push(`\`keep ${text}\` was not measured.`);
       hints.push("Nothing was moved. The number is the one this plan declares; no code or zone is read.");

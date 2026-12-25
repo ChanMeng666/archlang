@@ -35,13 +35,18 @@ import type {
   WallNode,
 } from "./ast.js";
 import type { Expr } from "./expr.js";
-import { makeNumFmt } from "./num-format.js";
 import { concat, type Doc, group, hardline, indent, join, line } from "./doc.js";
 import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // Expression re-emission lives in one place (shared with the fix producers) so
 // the formatter and `arch fix` render an expression byte-identically. A bare number
 // prints through the same literal printer (`fmtSource`, lossless inside `arch fmt`).
-import { endsWithName, exprToSource as exprStr, numLiteral as numStr, positionToSource } from "./expr-source.js";
+import {
+  endsWithName,
+  exprToSource as exprStr,
+  numLiteral as numStr,
+  positionToSource,
+  withRatioLiterals,
+} from "./expr-source.js";
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -505,12 +510,10 @@ export function keepRefText(r: KeepRef): string {
   }
 }
 
-/** A site keep's ratio or percentage: a literal the source printer would round (it prints lengths,
- *  to 0.001) is printed to the 0.000001 a ratio is read at, so a row never shows another limit. */
-function ratioStr(e: Expr): string {
-  const t = exprStr(e);
-  return e.t === "num" && Number(t) !== e.value ? makeNumFmt(1e6)(e.value) : t;
-}
+/** A site keep's ratio or percentage: every literal in it that the source printer would round
+ *  (it prints lengths, to 0.001) is printed to the 0.000001 a ratio is read at, so a row never
+ *  shows another limit than the one compared. */
+const ratioStr = (e: Expr): string => withRatioLiterals(() => exprStr(e));
 
 /**
  * The levels of a `keep stacked`, each its own expression. One after the first that does not start
