@@ -76,6 +76,7 @@ import { lex } from "../src/lexer.js";
 import { parse } from "../src/parser.js";
 import { makeNodeWorld } from "../src/cli/io.js";
 import type { World } from "../src/world.js";
+import { WRAPPED_WALL_CLAUSE, WRAPPED_WALL_SLIP } from "./tables/wrapped-wall-plans.js";
 import {
   archFilesUnder,
   astDigest,
@@ -952,9 +953,8 @@ suite("clause order: a word that begins a statement stays one", () => {
   });
 
   it("fixtures: a wrapped `wall <id>` clause is the clause, a slipped `wall` statement there is not (RM9.189)", () => {
-    const clause = readFileSync(join(ROOT, "test/clause-order/wrapped-wall-clause.arch"), "utf8");
-    expect(compile(clause).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
-    const hosted = parse(clause).plan!.body.filter((s) => /^(door|window|opening|roof)$/.test(s.kind));
+    expect(compile(WRAPPED_WALL_CLAUSE).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+    const hosted = parse(WRAPPED_WALL_CLAUSE).plan!.body.filter((s) => /^(door|window|opening|roof)$/.test(s.kind));
     expect(hosted.map((s) => [s.kind, (s as { wall?: string }).wall])).toEqual([
       ["door", "shell"],
       ["door", "shell"],
@@ -963,9 +963,8 @@ suite("clause order: a word that begins a statement stays one", () => {
       ["roof", "shell"],
     ]);
     // Before RM9.167 the door took `partition` as its wall and `thicknes` was an unknown statement.
-    const slip = readFileSync(join(ROOT, "test/clause-order/wrapped-wall-slip.arch"), "utf8");
-    expect(errorsAt(slip)).toEqual(['E_PARSE: Expected "thickness" but found "thicknes" @ thicknes']);
-    const door = parse(slip).plan!.body.find((s) => s.kind === "door") as { wall?: string };
+    expect(errorsAt(WRAPPED_WALL_SLIP)).toEqual(['E_PARSE: Expected "thickness" but found "thicknes" @ thicknes']);
+    const door = parse(WRAPPED_WALL_SLIP).plan!.body.find((s) => s.kind === "door") as { wall?: string };
     expect(door.wall).toBeUndefined();
   });
 
