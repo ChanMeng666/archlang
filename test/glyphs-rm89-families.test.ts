@@ -18,24 +18,14 @@ import type { Point } from "../src/ast.js";
 import { compile } from "../src/index.js";
 import type { SceneNode } from "../src/scene.js";
 import { weightWidth } from "../src/scene.js";
-import {
-  CANONICAL_FIXTURES,
-  FIXTURE_CATEGORIES,
-  canonicalFixture,
-  fixtureGlyph,
-} from "../src/elements/fixtures-glyphs.js";
+import { CANONICAL_FIXTURES, FIXTURE_CATEGORIES, fixtureGlyph } from "../src/elements/fixtures-glyphs.js";
+import { canonicalFixture } from "../src/elements/fixture-families.js";
 import type { Rect } from "../src/elements/glyph-lib.js";
 import { mapSceneNode } from "../src/elements/glyph-lib.js";
 import { marksEqual, mirrorNode } from "../src/elements/glyph-chirality.js";
 import { rotateNode } from "../src/elements/furniture.js";
-import {
-  defaultFootprint,
-  fixtureSpec,
-  isOverhead,
-  isTallUnit,
-  orientationMatters,
-  requiresWall,
-} from "../src/fixtures-catalog.js";
+import { defaultFootprint, fixtureSpec, isOverhead, orientationMatters } from "../src/fixtures-catalog.js";
+import { isTallUnit, requiresWall } from "../src/fixtures-catalog-facts.js";
 import { DEFAULT_THEME, mergeTheme, THEMES } from "../src/theme.js";
 import { arcEdgeSweep, arcEdgesOf, pathExtentPoints } from "./helpers/glyph-extent.js";
 

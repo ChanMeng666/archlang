@@ -10,18 +10,14 @@
  * the two sides and rechecking the opposite side before quoting a slide.
  */
 
-import { rectInRoomBox, rectOf } from "../../analyze.js";
-import { intoColumn } from "../../analyze/column-parts.js";
+import { rectOf } from "../../analyze.js";
+import { rectInRoomBox } from "../../analyze/room-kind-checks.js";
+import { intoColumn } from "../../analyze/column-inside.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite } from "../../expr.js";
-import { isTallUnit } from "../../fixtures-catalog.js";
-import {
-  type DeclaredObstacle,
-  type DeclaredWorld,
-  measureStrip,
-  measureStripToColumns,
-  type Obstacle,
-} from "../../furniture-relation.js";
+import { isTallUnit } from "../../fixtures-catalog-facts.js";
+import type { DeclaredObstacle, DeclaredWorld, Obstacle } from "../../furniture-relation.js";
+import { measureStrip, measureStripToColumns } from "../../furniture-strips.js";
 import type { BBox } from "../../geometry/rect.js";
 import type { RColumn, RFurniture } from "../../ir.js";
 import { capFirst } from "../../naming.js";

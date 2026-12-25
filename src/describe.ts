@@ -111,7 +111,7 @@ import {
   type VerticalKind,
   verticalsOf,
 } from "./vertical.js";
-import { keepSummary } from "./keep.js";
+import { keepSummary } from "./keep-summary.js";
 import { ceilingOf, datumElevationOf, drawnView, groundOf, keepResultsOf, stepsGroundOf } from "./ir.js";
 import { embedmentOf, groundAbove } from "./terrain.js";
 import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";

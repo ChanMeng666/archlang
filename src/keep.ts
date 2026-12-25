@@ -68,9 +68,7 @@ function lattice(v: number): number {
   return v < 0 && r !== 0 ? -r : r;
 }
 /** An edge, a length or a `<mm>` in half-lattice units. */
-const halfOf = (v: number): number => 2 * lattice(v);
-/** {@link halfOf}, for the static facts: a literal on the same scale as a keep's residuals. */
-export const keepHalfOf = halfOf;
+export const halfOf = (v: number): number => 2 * lattice(v);
 /** A centre line in half-lattice units: twice its value, on the lattice, so it is never rounded. */
 const halfOfCentre = (v: number): number => lattice(2 * v);
 /**
@@ -123,7 +121,7 @@ export type KeepPlace =
 
 const MESSAGE_TAIL = " A keep moves nothing.";
 
-function refsOf(n: KeepNode): KeepRef[] {
+export function refsOf(n: KeepNode): KeepRef[] {
   switch (n.form) {
     case "align":
     case "equal":
@@ -140,9 +138,6 @@ function refsOf(n: KeepNode): KeepRef[] {
       return [n.datum];
   }
 }
-
-/** The refs a keep names, in the order it names them (read by `impact` and the static facts). */
-export const keepRefsOf = (n: KeepNode): KeepRef[] => refsOf(n);
 
 /** One step per target (levels included) — what expansion charges before the record. */
 function targetCount(n: KeepNode): number {
@@ -1299,7 +1294,7 @@ interface ObliqueBody {
 }
 
 /** The storey's wall bodies for `min clear`, built once (R13). */
-interface WallScan {
+export interface WallScan {
   straight: Body[];
   curved: CurvedBody[];
   oblique: ObliqueBody[];
@@ -1430,7 +1425,7 @@ class RunIndex {
  * Only straight horizontal and vertical walls carry a run: a run ending in an oblique or a curved
  * wall is not carried, and is counted as skipped when it meets a room. Heights are never read.
  */
-function wallScan(ir: ResolvedPlan): WallScan {
+export function wallScan(ir: ResolvedPlan): WallScan {
   let n = 0;
   for (const w of ir.walls) n += Math.max(0, w.points.length - 1) + (w.closed && w.points.length > 2 ? 1 : 0);
   chargeSteps(ir.walls.length + 2 * n + n * bitsOf(n) + 1);
@@ -1663,7 +1658,7 @@ function measureMinClear(
 }
 
 /** Both keep and the independent brief read these same cuts in half-lattice units. */
-function clearSpan(r: RRoom, sc: WallScan) {
+export function clearSpan(r: RRoom, sc: WallScan) {
   chargeSteps(1 + sc.straight.length + sc.curved.length + sc.oblique.length);
   const X0 = halfOf(r.at.x);
   const X1 = halfOf(r.at.x + r.size.w);
@@ -1708,27 +1703,6 @@ function clearSpan(r: RRoom, sc: WallScan) {
   const down = widestFree(Y0, Y1, yCuts);
   const clear = Math.min(across, down);
   return { across, down, clear, skipped, reasons, why, xCuts, yCuts, X0, X1, Y0, Y1 };
-}
-
-/** A brief needs four actual bounding faces. A keep can also report the free interval
- *  up to a bare room edge, or one computed despite unread segments. Only the brief
- *  refuses those. Build the joined runs once per requested storey, on its caller's meter. */
-export function storeyClearSpans(ir: ResolvedPlan) {
-  let scan: WallScan | undefined;
-  const bounded = (cuts: [number, number][], lo: number, hi: number) =>
-    cuts.some(([a]) => a <= lo) && cuts.some(([, b]) => b >= hi);
-  return (room: RRoom): number | string => {
-    if (room.circle || room.poly) return "a clear span needs a rectangular size room, not a circle or polygon";
-    scan ??= wallScan(ir);
-    const s = clearSpan(room, scan);
-    if (s.skipped)
-      return `the wall scan skipped segments (skipped_walls: ${fmt3(s.skipped)}${s.why.not_spanning ? ", not spanning the room" : ""})`;
-    if (!s.xCuts.length && !s.yCuts.length)
-      return "no spanning walls reach inside the room's outline (a wall that only touches its edge is not read)";
-    if (!bounded(s.xCuts, s.X0, s.X1) || !bounded(s.yCuts, s.Y0, s.Y1))
-      return "the room is open on at least one side (no spanning wall there, or one that only touches the room's edge)";
-    return mmNumber(s.clear);
-  };
 }
 
 // ---- `stacked` ----------------------------------------------------------------------------
@@ -1961,33 +1935,6 @@ export interface KeepSummary {
   residuals?: { target: string; level?: number; edge?: KeepAt["edge"]; residual_mm: number }[];
   skipped_walls?: number;
   skipped?: KeepSkipped;
-}
-
-/** A result as `describe()` lists it. */
-export function keepSummary(r: KeepResult): KeepSummary {
-  return {
-    keep: r.keep,
-    form: r.form,
-    grade: r.grade,
-    ...(r.level !== undefined ? { level: r.level } : {}),
-    targets: r.targets,
-    holds: r.holds,
-    residual_mm: mmNumber(r.h),
-    ...(r.at ? { at: r.at } : {}),
-    ...(r.measuredH !== undefined ? { measured_mm: mmNumber(r.measuredH) } : {}),
-    ...(r.residuals
-      ? {
-          residuals: r.residuals.map((x) => ({
-            target: x.target,
-            ...(x.level !== undefined ? { level: x.level } : {}),
-            ...(x.edge !== undefined ? { edge: x.edge } : {}),
-            residual_mm: mmNumber(x.h),
-          })),
-        }
-      : {}),
-    ...(r.skippedWalls !== undefined ? { skipped_walls: r.skippedWalls } : {}),
-    ...(r.skipped ? { skipped: r.skipped } : {}),
-  };
 }
 
 /** One `validate --json` `keeps` row (PS4.3 design §3.3). */

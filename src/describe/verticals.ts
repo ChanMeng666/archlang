@@ -14,17 +14,15 @@ import { storeyHasEntranceCandidate } from "../analyze/entrance.js";
 import {
   type ArrivingRun,
   arrivalRuns,
-  flightRun,
   flightsOf,
-  levelsEnteredFromBelow,
   type RBlockStair,
   roomToward,
-  stairTurns,
   tailEdge,
   type VerticalConnection,
   verticalConnections,
   verticalReach,
 } from "../vertical.js";
+import { flightRun, levelsEnteredFromBelow, stairTurns } from "../vertical-reach.js";
 import type { VerticalSummary, VerticalReport } from "./types.js";
 export { buildingArrivals } from "../analyze/building-arrivals.js";
 

@@ -22,16 +22,15 @@ import type { ROpening, ROutdoor, RStair, RStairPiece, RVoid } from "../ir.js";
 import {
   boardedFlight,
   flightEnd,
-  flightRun,
   flightsOf,
   isBlockStair,
   piecesOf,
   type RBlockStair,
   runAxis,
   tailEdge,
-  writesRisers,
   verticalRect as rectOf,
 } from "../vertical.js";
+import { flightRun, writesRisers } from "../vertical-reach.js";
 import { rectToArc } from "./clearance-measure.js";
 import { type BuildingContext, judgesAsDwelling, type LintContext } from "./context.js";
 import { MODEL_RANGE_MM } from "../num-format.js";
