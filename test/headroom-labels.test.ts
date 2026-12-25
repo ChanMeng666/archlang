@@ -1,0 +1,526 @@
+/**
+ * Where the headroom overlay's labels stand (card RM9.201, reported on #1370): `src/overlays/headroom-labels.ts` and
+ * what `src/overlays/headroom.ts` draws from it.
+ *
+ * Held here:
+ *   - the reporter's upper floor, bare and furnished two ways: every line has a label, read by a second reading of the
+ *     page (this file's own boxes, not the placer's) to stand clear of walls, symbols, door leaves and swings, texts,
+ *     lines and ridges; no headroom line runs through a text; under every D4 placement too, and over the headroom law's rows;
+ *   - the same reading goes red on a label moved onto a door, and the count on one taken away;
+ *   - the order: beside the line, a straight leader, a bent one, a neighbour moved; two labels after one place;
+ *   - each way to have no label apart: `invalid`, `no-space`, `budget`, `strokes`, `recheck`, and its warning;
+ *   - every read charged: under any allowance the reads stay within it, and what is placed still stands clear.
+ */
+
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe as suite, expect, it } from "vitest";
+import {
+  compile,
+  describe,
+  lint,
+  makeVirtualWorld,
+  resolvePlan,
+  type ResolvedPlan,
+  type Scene,
+  type ScenePrim,
+} from "../src/index.js";
+import { makeNodeWorld } from "../src/cli/io.js";
+import { headroomLayer, HEADROOM_LAYER, MAX_HEADROOM_LABEL_WORK } from "../src/overlays/headroom.js";
+import { type LabelPage, type LabelledLine, placeHeadroomLabels } from "../src/overlays/headroom-labels.js";
+import { wallQuads } from "../src/label-placement.js";
+import { segmentEntersRing } from "../src/label-fit.js";
+import { symbolExtent, textBox, type Box } from "../src/text-layout.js";
+import { inkWidth } from "../src/text-metrics.js";
+import { headroomLawRows } from "./helpers/headroom-law.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ON = { overlays: ["headroom"], noCache: true } as const;
+
+/** The reporter's upper floor (#1370, 2026-12-16), as one storey. */
+const upper = (furniture = "") => `plan "Upper floor under a gable roof" {
+  units mm
+  north up
+  level 1 "Ground floor" height 2750 {
+    wall id=g exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    room id=g1 at (0,0) size 9000x7000 label "Living" uses living
+    door id=front on g at 2000 width 1000
+    window at (4500,7000) width 1800
+  }
+  level 2 "Upper floor" height 2750 clear 2400 {
+    wall id=ring exterior thickness 400 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+    wall id=knee_s partition thickness 100 height 1250 { (0,5600) (9000,5600) }
+    wall id=knee_n partition thickness 100 height 1250 { (0,1400) (9000,1400) }
+    wall id=mid partition thickness 100 { (5000,1400) (5000,5600) }
+    room id=bed at (0,1400) size 5000x4200 label "Bedroom" uses bedroom
+    room id=study at (5000,1400) size 4000x4200 label "Study" uses office
+    room id=abs_s at (0,5600) size 9000x1400 label "Abseite S" uses storage
+    room id=abs_n at (0,0) size 9000x1400 label "Abseite N" uses storage
+    door id=d1 on mid at 2100 width 800
+    door id=h1 on knee_s at 1000 width 600 head 1000
+    door id=h2 on knee_n at 1000 width 600 head 1000
+    window id=w1 at (0,3500) width 1200
+    window id=w2 at (9000,3500) width 1200
+${furniture}    roof overhang 450 wall ring ridge x pitch 37 eaves 900 ceiling 308 flat 2400
+  }
+}
+`;
+const BEDROOM = `    furniture bed at (300,2600) size 2000x1600 in bed
+    furniture wardrobe at (2600,1500) size 2200x600 in bed
+`;
+const FURNISHED = upper(`${BEDROOM}    furniture desk at (5100,1500) size 1800x800 in study
+    furniture chair at (5700,2300) size 500x500 in study
+    furniture bookcase at (7000,1500) size 1700x400 in study
+    furniture sofa at (5400,4600) size 2000x900 in study
+    furniture armchair at (7700,4500) size 900x900 in study
+`);
+/** Both sides of the study's upper 2.00 m line are taken from wall to wall. */
+const PACKED = upper(`${BEDROOM}    furniture desk at (5100,1500) size 1500x1100 in study
+    furniture bookcase at (6700,1500) size 2000x1100 in study
+    furniture chair at (5400,2650) size 500x500 in study
+    furniture armchair at (6300,2650) size 800x800 in study
+    furniture armchair at (7600,2650) size 800x800 in study
+    furniture sofa at (5400,4600) size 2000x900 in study
+    furniture armchair at (7700,4500) size 900x900 in study
+`);
+
+type Text = Extract<ScenePrim, { t: "text" }>;
+interface Page {
+  scene: Scene;
+  ir: ResolvedPlan;
+}
+const pagesOf = (src: string, opts: object = {}, world = {}): Page[] => {
+  const r = compile(src, { ...ON, ...world, ...opts });
+  if (r.errors.length > 0) return [];
+  const { levels, ir } = resolvePlan(src, world);
+  return r.pages ? r.pages.map((p, i) => ({ scene: p.scene, ir: levels[i]!.ir })) : [{ scene: r.scene!, ir: ir! }];
+};
+const own = (s: Scene) => s.nodes.filter((n) => n.layerName === HEADROOM_LAYER);
+const labels = (s: Scene): Text[] => own(s).flatMap((n) => (n.prim.t === "text" ? [n.prim] : []));
+const strokes = (s: Scene, weight: "extraThin" | "thin") =>
+  own(s).flatMap((n) => (n.prim.t === "line" && n.lineWeight === weight ? [n.prim] : []));
+const extent = (pts: readonly { x: number; y: number }[]): Box => ({
+  minX: Math.min(...pts.map((p) => p.x)),
+  minY: Math.min(...pts.map((p) => p.y)),
+  maxX: Math.max(...pts.map((p) => p.x)),
+  maxY: Math.max(...pts.map((p) => p.y)),
+});
+const EPS = 1e-6;
+const overlap = (a: Box, b: Box): boolean =>
+  a.minX < b.maxX - EPS && b.minX < a.maxX - EPS && a.minY < b.maxY - EPS && b.minY < a.maxY - EPS;
+
+/** What the overlay's labels stand on and its lines run through, by this file's own reading of the finished page. */
+function collisions({ scene, ir }: Page): string[] {
+  const out: string[] = [];
+  const texts = scene.nodes.flatMap((n) => (n.prim.t === "text" ? [n.prim] : []));
+  const mine = new Set<ScenePrim>(labels(scene));
+  for (const label of labels(scene)) {
+    const { rect, box } = textBox(label, inkWidth(label.value, label.size));
+    const name = `${label.value} at ${label.at.x.toFixed(0)},${label.at.y.toFixed(0)}`;
+    for (const quad of wallQuads(ir)) if (overlap(box, extent(quad))) out.push(`${name} on a wall`);
+    for (const t of texts)
+      if (t !== label && overlap(box, textBox(t, mine.has(t) ? inkWidth(t.value, t.size) : symbolExtent(t).w).box))
+        out.push(`${name} on "${t.value}"`);
+    for (const { layer, layerName, prim, overlay } of scene.nodes) {
+      const pts =
+        prim.t === "polygon"
+          ? prim.pts
+          : prim.t === "line"
+            ? [prim.a, prim.b]
+            : prim.t === "arc"
+              ? [prim.center, prim.start, prim.end]
+              : prim.t === "path"
+                ? prim.loops.flatMap((l) => [l.start, ...l.edges.map((e) => e.to)])
+                : [];
+      if (pts.length === 0) continue;
+      if (layer === "doors" && overlap(box, extent(pts))) out.push(`${name} on a door`);
+      if (layer === "furniture" && overlap(box, extent(pts))) out.push(`${name} on a symbol`);
+      if ((layerName === HEADROOM_LAYER || overlay) && prim.t === "line" && segmentEntersRing(prim.a, prim.b, rect))
+        out.push(`${name} on a line`);
+    }
+  }
+  const inner = (rect: { x: number; y: number }[]) => {
+    const c = { x: (rect[0]!.x + rect[2]!.x) / 2, y: (rect[0]!.y + rect[2]!.y) / 2 };
+    return rect.map((p) => ({ x: c.x + (p.x - c.x) * 0.999, y: c.y + (p.y - c.y) * 0.999 }));
+  };
+  for (const { a, b } of [...strokes(scene, "extraThin"), ...strokes(scene, "thin")])
+    for (const t of texts)
+      if (segmentEntersRing(a, b, inner(textBox(t, mine.has(t) ? inkWidth(t.value, t.size) : symbolExtent(t).w).rect)))
+        out.push(`a line through "${t.value}"`);
+  return out;
+}
+
+const facts = (src: string, world: object = {}) => {
+  const d = describe(src, { facts: ["headroom"], ...world });
+  return (d.levels ?? [d]).map((l) => (l.headroom?.rooms ?? []).flatMap((r) => r.lines ?? []));
+};
+const bare = (src: string) =>
+  compile(src, ON).diagnostics.filter((d) => /drawn without/.test(d.message) && d.code === "W_HEADROOM_NOT_DRAWN");
+
+suite("the reporter's upper floor (#1370)", () => {
+  it.each([
+    ["bare", upper()],
+    ["furnished", FURNISHED],
+    ["packed", PACKED],
+  ])("%s: every line has its label, clear of everything on the page, and runs through no text", (_, src) => {
+    const upstairs = pagesOf(src)[1]!;
+    const lines = facts(src)[1]!;
+    expect(lines).toHaveLength(6);
+    expect(
+      labels(upstairs.scene)
+        .map((l) => l.value)
+        .sort(),
+    ).toEqual(["1.00 m", "1.00 m", "2.00 m", "2.00 m", "2.00 m", "2.00 m"]);
+    expect(collisions(upstairs)).toEqual([]);
+    expect(bare(src)).toEqual([]);
+  });
+
+  it("the reading is not blind: a label set on the hatch's door, and one on the room's name, are both seen", () => {
+    const page = pagesOf(FURNISHED)[1]!;
+    const move = (at: { x: number; y: number }) => {
+      const hit = labels(page.scene).find((l) => l.value === "1.00 m")!;
+      const nodes = page.scene.nodes.map((n) => (n.prim === hit ? { ...n, prim: { ...hit, at } } : n));
+      return collisions({ ...page, scene: { ...page.scene, nodes } }).join("; ");
+    };
+    expect(move({ x: 1000, y: 5950 })).toContain("on a door");
+    const name = page.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Study")!.prim as Text;
+    expect(move(name.at)).toContain('on "Study"');
+  });
+
+  it("packed: the study's upper line takes a leader that starts on it with a dot and ends at the text", () => {
+    const { scene } = pagesOf(PACKED)[1]!;
+    const [leader, ...more] = strokes(scene, "thin");
+    expect(more).toEqual([]);
+    const y = facts(PACKED)[1]!.find((l) => l.from.x > 5000)!.from.y;
+    expect(leader!.a.y).toBeCloseTo(y, 1);
+    expect(leader!.a.x).toBe(leader!.b.x);
+    const dots = own(scene).flatMap((n) => (n.prim.t === "circle" ? [n.prim.center] : []));
+    expect(dots).toEqual([leader!.a]);
+    const near = labels(scene).filter((l) => Math.abs(l.at.x - leader!.b.x) < 1);
+    expect(near).toHaveLength(1);
+    expect(Math.abs(near[0]!.at.y - leader!.b.y)).toBeLessThan(near[0]!.size);
+  });
+
+  it("the line is broken where it would run through a name, and only there", () => {
+    const pinned = upper().replace('label "Study"', 'label "Study" at (7000,2400)');
+    const page = pagesOf(pinned)[1]!;
+    const y = facts(pinned)[1]!.find((l) => l.from.x > 5000)!.from.y;
+    const name = page.scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === "Study")!.prim as Text;
+    const { box } = textBox(name, symbolExtent(name).w);
+    expect(box.minY < y && y < box.maxY).toBe(true);
+    const pieces = strokes(page.scene, "extraThin").filter((l) => l.a.y === l.b.y && Math.abs(l.a.y - y) < 1);
+    const right = pieces.filter((l) => l.a.x > 5000).map((l) => [l.a.x, l.b.x].map(Math.round));
+    expect(right).toEqual([
+      [5050, Math.round(box.minX)],
+      [Math.round(box.maxX), 8800],
+    ]);
+    expect(collisions(page)).toEqual([]);
+  });
+
+  it("turned and mirrored in place: as many labels, as clear", () => {
+    const storey = PACKED.slice(PACKED.indexOf("    wall id=ring"), PACKED.lastIndexOf("  }\n}"));
+    const world = { world: makeVirtualWorld({ "m.arch": `plan "M" {\n  units mm\n${storey}}\n` }) };
+    for (const rotate of ["", " rotate 90", " rotate 180", " rotate 270"])
+      for (const mirror of ["", " mirror x", " mirror y"]) {
+        const src = `plan "W" {\n  units mm\n  import "m.arch" as m\n  place m() as g at (1300,-700)${rotate}${mirror}\n}\n`;
+        const [page] = pagesOf(src, {}, world);
+        expect(labels(page!.scene), rotate + mirror).toHaveLength(6);
+        expect(collisions(page!), rotate + mirror).toEqual([]);
+      }
+  }, 30_000);
+
+  it("changes nothing without the option, nor what describe() and lint() say", () => {
+    const before = JSON.stringify([describe(PACKED), lint(PACKED)]);
+    const off = compile(PACKED, { noCache: true });
+    const on = compile(PACKED, ON);
+    expect(JSON.stringify([describe(PACKED), lint(PACKED)])).toBe(before);
+    off.pages!.forEach((p, i) => {
+      expect(on.pages![i]!.scene.nodes.slice(0, p.scene.nodes.length)).toEqual(p.scene.nodes);
+      expect(p.scene.nodes.some((n) => n.layerName === HEADROOM_LAYER)).toBe(false);
+    });
+  });
+});
+
+suite("over the headroom law's rows", () => {
+  it("each label stands clear, no line runs through a text, and each line without a label is named", () => {
+    let drawn = 0;
+    const short: string[] = [];
+    for (const row of headroomLawRows(ROOT)) {
+      const world = row.dir ? { world: makeNodeWorld(row.dir) } : {};
+      const pages = pagesOf(row.src, {}, world);
+      // Lines, labels and what the warnings count: at most one label a line, and no fewer without a word.
+      const said = compile(row.src, { ...ON, ...world }).diagnostics.filter((d) => /drawn without/.test(d.message));
+      pages.forEach(({ scene }, i) => {
+        if (labels(scene).length < facts(row.src, world)[i]!.length && !said.length) short.push(`${row.name} ${i}`);
+      });
+      for (const page of pages) {
+        drawn += labels(page.scene).length;
+        expect(collisions(page), row.name).toEqual([]);
+      }
+    }
+    expect(short).toEqual([]);
+    expect(drawn).toBeGreaterThan(20);
+  }, 60_000);
+});
+
+// ---- the placer alone -----------------------------------------------------------------------------------------------
+
+const SIZES = resolveSizes();
+function resolveSizes() {
+  return compile(upper(), ON).pages![1]!.scene.sizes;
+}
+const T = SIZES.dimFont;
+const INK = inkWidth("2.00 m", T);
+const rect = (x: number, y: number, w: number, h: number) => [
+  { x, y },
+  { x: x + w, y },
+  { x: x + w, y: y + h },
+  { x, y: y + h },
+];
+const box = (x: number, y: number, w: number, h: number): Box => ({ minX: x, minY: y, maxX: x + w, maxY: y + h });
+/** A room `w` × `h` text heights about a line along x through its middle, `run` wide. */
+const line = (y: number, run: number, room = 0): LabelledLine => ({
+  a: { x: 0, y },
+  b: { x: run, y },
+  value: "2.00 m",
+  room,
+});
+const page = (rings: LabelPage["rings"], boxes: LabelPage["boxes"] = []): LabelPage => ({
+  sizes: SIZES,
+  rings,
+  boxes,
+  lines: [],
+});
+const PLENTY = 1_000_000;
+
+suite("the order of the places", () => {
+  const ROOM = rect(0, -10 * T, 40 * T, 20 * T);
+  const RUN = 40 * T;
+  const only = (boxes: LabelPage["boxes"], reads = PLENTY) =>
+    placeHeadroomLabels([line(0, RUN)], page([ROOM], boxes), reads).answers[0]!;
+
+  it("free: beside the middle, no leader", () => {
+    const got = only([]);
+    expect(got).toMatchObject({ prim: { at: { x: RUN / 2 } } });
+    expect(got).not.toHaveProperty("leader");
+  });
+
+  it("the middle and both ends taken on both sides: the gap nearest the middle", () => {
+    // Free on the upper side only between 6 and 13 text heights from the start.
+    const taken: LabelPage["boxes"] = [
+      { box: box(0, -9 * T, 6 * T, 18 * T), kind: "symbol" },
+      { box: box(13 * T, -9 * T, 27 * T, 18 * T), kind: "symbol" },
+    ];
+    const got = only(taken);
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(got.leader).toBeUndefined();
+    expect(got.prim.at.x - INK / 2).toBeGreaterThanOrEqual(6 * T);
+    expect(got.prim.at.x + INK / 2).toBeLessThanOrEqual(13 * T);
+  });
+
+  it("taken along the whole line on both sides: a straight leader, across the symbol", () => {
+    const got = only([{ box: box(0, -3 * T, RUN, 6 * T), kind: "symbol" }]);
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(got.leader).toHaveLength(2);
+    expect(got.leader![0]!.y).toBeCloseTo(0, 9);
+    expect(Math.abs(got.prim.at.y)).toBeGreaterThan(3.5 * T - 1e-6);
+  });
+
+  it("a leader with a clear way beats one across a symbol, bent where a straight one has none", () => {
+    // One slit two text heights wide leads out of the block on either side, too narrow for the text; past the block
+    // a second pair of symbols leaves room only off to the slit's right.
+    const slit = (y: number, h: number): LabelPage["boxes"] => [
+      { box: box(0, y, RUN / 2 - T, h), kind: "symbol" },
+      { box: box(RUN / 2 + T, y, RUN / 2 - T, h), kind: "symbol" },
+    ];
+    const got = only([
+      ...slit(-3 * T, 6 * T),
+      { box: box(0, -10 * T, RUN / 2 - T, 20 * T), kind: "text" },
+      { box: box(0, 3 * T, RUN, 7 * T), kind: "text" },
+    ]);
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(got.leader).toHaveLength(3);
+    expect(got.leader!.slice(0, 2).map((p) => p.x / T)).toEqual([RUN / 2 / T, RUN / 2 / T]);
+    expect(got.prim.at.x).toBeGreaterThan(RUN / 2);
+  });
+
+  it("no leader crosses a door or a text: closed in by them, there is no place", () => {
+    for (const kind of ["door", "text"] as const) {
+      const got = only([{ box: box(0, -3 * T, RUN, 6 * T), kind }]);
+      expect(got, kind).toEqual({ miss: "no-space" });
+    }
+  });
+
+  it("a room with no floor left for it: its label stands in the next room, on a leader through their wall only", () => {
+    const [low, next] = [rect(0, -T, RUN, 2 * T), rect(0, T, RUN, 9 * T)];
+    const wall = { box: box(0, 0.8 * T, RUN, 0.4 * T), kind: "wall" } as const;
+    const at = (rings: LabelPage["rings"]) =>
+      placeHeadroomLabels([line(0, RUN)], page(rings, [wall]), PLENTY).answers[0]!;
+    const got = at([low, next]);
+    if (!("prim" in got)) throw new Error(JSON.stringify(got));
+    expect(got.prim.at.y).toBeGreaterThan(1.7 * T);
+    expect(got.leader).toHaveLength(2);
+    // Outside the building there is no floor to stand on, and an open gap between two rooms is not a wall.
+    expect(at([low])).toEqual({ miss: "no-space" });
+    expect(at([low, rect(0, 3 * T, RUN, 7 * T)])).toEqual({ miss: "no-space" });
+  });
+
+  it("two lines after one place: the one with fewer places has it, whichever is written first", () => {
+    // The upper line's one free place beside it lies below it; the lower line's above side is the same strip.
+    const gap = 1.8 * T;
+    const lines = [line(0, 5 * T), line(gap, 5 * T)];
+    const ring = rect(0, -4 * T, 5 * T, 8 * T + gap);
+    const above: LabelPage["boxes"] = [{ box: box(0, -4 * T, 5 * T, 3.8 * T), kind: "text" }];
+    for (const order of [lines, [...lines].reverse()]) {
+      const { answers } = placeHeadroomLabels(order, page([ring], above), PLENTY);
+      const upperAt = answers[order.indexOf(lines[0]!)]!;
+      const lowerAt = answers[order.indexOf(lines[1]!)]!;
+      if (!("prim" in upperAt && "prim" in lowerAt)) throw new Error(JSON.stringify(answers));
+      expect(lowerAt.leader).toBeUndefined();
+      expect(lowerAt.prim.at.y).toBeGreaterThan(gap);
+      expect(overlap(textBox(upperAt.prim, INK).box, textBox(lowerAt.prim, INK).box)).toBe(false);
+    }
+  });
+
+  it("a label placed first moves over for one that has no other place", () => {
+    // Four strips one label deep, over, between and under three lines; the topmost is taken. The top line has the
+    // second strip alone. The bottom line, written first, takes the third; the middle one then has neither.
+    const gap = 1.8 * T;
+    const [top, middle, bottom] = [0, gap, 2 * gap].map((y) => line(y, 5 * T));
+    const ring = rect(0, -1.8 * T, 5 * T, 4 * gap);
+    const taken: LabelPage["boxes"] = [{ box: box(0, -1.8 * T, 5 * T, 1.6 * T), kind: "text" }];
+    const { answers } = placeHeadroomLabels([bottom!, middle!, top!], page([ring], taken), PLENTY);
+    const ys = answers.map((a) => ("prim" in a && !a.leader ? Math.floor(a.prim.at.y / gap) : "none"));
+    expect(ys).toEqual([2, 1, 0]);
+    // Two lines alone show the bottom one's own choice: the strip it gave up.
+    const two = placeHeadroomLabels([bottom!, top!], page([ring], taken), PLENTY).answers[0]!;
+    expect("prim" in two && Math.floor(two.prim.at.y / gap)).toBe(1);
+  });
+
+  it("a line too short for its label leans on the one it runs on as, and on no other", () => {
+    const ring = rect(0, -10 * T, 40 * T, 20 * T);
+    const stub: LabelledLine = { a: { x: 30 * T, y: 0 }, b: { x: 31 * T, y: 0 }, value: "2.00 m", room: 0 };
+    const long = line(0, 29 * T);
+    expect(placeHeadroomLabels([stub, long], page([ring]), PLENTY).answers[0]).toEqual({ with: 1 });
+    const alone = placeHeadroomLabels([stub, { ...long, value: "1.00 m" }], page([ring]), PLENTY).answers[0]!;
+    expect("prim" in alone && alone.leader).toBeTruthy();
+  });
+
+  it("the side with headroom is kept, on a leader too", () => {
+    for (const up of [1, -1] as const)
+      for (const boxes of [[], [{ box: box(0, -3 * T, RUN, 6 * T), kind: "symbol" as const }]]) {
+        const got = placeHeadroomLabels([{ ...line(0, RUN), up }], page([ROOM], boxes), PLENTY).answers[0]!;
+        if (!("prim" in got)) throw new Error(JSON.stringify(got));
+        expect(Math.sign(got.prim.at.y)).toBe(up);
+      }
+  });
+});
+
+suite("why there is no label", () => {
+  const RING = rect(0, -10 * T, 40 * T, 20 * T);
+  it("tells a line without a length, a full page, spent reads and a spent drawing budget apart", () => {
+    const at = (l: LabelledLine, boxes: LabelPage["boxes"], reads: number, ink = true) =>
+      placeHeadroomLabels([l], page([RING], boxes), reads, () => ink).answers[0];
+    const flat = line(0, 40 * T);
+    expect(at({ ...flat, b: flat.a }, [], PLENTY)).toEqual({ miss: "invalid" });
+    expect(at({ ...flat, b: { x: Number.NaN, y: 0 } }, [], PLENTY)).toEqual({ miss: "invalid" });
+    expect(at(flat, [{ box: box(0, -10 * T, 40 * T, 20 * T), kind: "text" }], PLENTY)).toEqual({ miss: "no-space" });
+    expect(at(flat, [], 10)).toEqual({ miss: "budget" });
+    const across = [{ box: box(0, -3 * T, 40 * T, 6 * T), kind: "symbol" as const }];
+    expect(at(flat, across, PLENTY, false)).toEqual({ miss: "strokes" });
+    expect(at(flat, across, PLENTY)).toHaveProperty("leader");
+  });
+
+  it("the last test reads the page again: a place no longer free is refused, and says so", () => {
+    // The obstacle's box covers the page while it is filed (three reads), stands aside at every test, and covers the
+    // page again at the very last read, which is the last test's.
+    const answerWhen = (last: number) => {
+      let reads = 0;
+      const shy: Box = {
+        get minX() {
+          reads++;
+          return reads <= 3 || reads >= last ? 0 : 39.9 * T;
+        },
+        minY: -9 * T,
+        maxX: 40 * T,
+        maxY: 9 * T,
+      };
+      const run = placeHeadroomLabels([line(0, 40 * T)], page([RING], [{ box: shy, kind: "text" }]), PLENTY);
+      return { answer: run.answers[0], reads };
+    };
+    const calm = answerWhen(Infinity);
+    expect(calm.answer).toHaveProperty("prim");
+    expect(calm.reads).toBeGreaterThan(4);
+    expect(answerWhen(calm.reads).answer).toEqual({ miss: "recheck" });
+  });
+
+  it("under any allowance the reads stay within it, and each label is placed or given its reason", () => {
+    const lines = Array.from({ length: 12 }, (_, k) => line((k - 6) * 1.5 * T, 40 * T));
+    const boxes: LabelPage["boxes"] = [{ box: box(5 * T, -9 * T, 20 * T, 18 * T), kind: "symbol" }];
+    let some = 0;
+    for (const reads of [0, ...Array.from({ length: 36 }, (_, k) => Math.round(100 * 1.3 ** k)), PLENTY]) {
+      const { answers, spent } = placeHeadroomLabels(lines, page([RING], boxes), reads);
+      expect(spent).toBeLessThanOrEqual(reads);
+      expect(answers).toHaveLength(12);
+      const placed = answers.flatMap((a) => ("prim" in a ? [textBox(a.prim, INK).box] : []));
+      if (placed.length > 0 && answers.some((a) => "miss" in a && a.miss === "budget")) some++;
+      placed.forEach((p, i) => {
+        for (const q of placed.slice(i + 1)) expect(overlap(p, q)).toBe(false);
+      });
+    }
+    expect(some).toBeGreaterThan(0);
+  });
+});
+
+suite("the warning", () => {
+  /** A steep gable: each 1.00 m line has the wall on one side and the 2.00 m line on the other, and no room beyond. */
+  const STEEP = `plan "Steep" {
+  units mm
+  level 1 "Attic floor" {
+    wall id=shell exterior thickness 200 { (-100,-100) (6100,-100) (6100,4100) (-100,4100) close }
+    room id=attic at (-100,-100) size 6200x4200 label "Attic" uses bedroom
+    roof overhang 500 ridge y pitch 80 eaves 600 ceiling 500
+  }
+  level 2 "Loft" { }
+}
+`;
+
+  it("names the room, the heights and the reason once, points at the room, and only with the option", () => {
+    const got = bare(STEEP);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ severity: "warning", level: 1 });
+    expect(got[0]!.message).toBe(
+      '2 headroom lines (1.00 m) in room "Attic" on level 1 are drawn without their labels: no clear place was found beside them or on a leader',
+    );
+    expect(STEEP.slice(got[0]!.span!.start, got[0]!.span!.end)).toContain("room id=attic");
+    expect(got[0]!.hints![0]).toBe("The room is `attic`.");
+    expect(compile(STEEP, { noCache: true }).diagnostics.some((d) => d.code === "W_HEADROOM_NOT_DRAWN")).toBe(false);
+    // Each line without a label is counted by it: none is left out in silence.
+    const { scene } = pagesOf(STEEP)[0]!;
+    expect(labels(scene).length + 2).toBe(facts(STEEP)[0]!.length);
+  });
+
+  it("past the reads it names the storey once, in the words of W_LABEL_LIMIT", () => {
+    const { levels } = resolvePlan(FURNISHED);
+    // So many storeys share the reads that this one has too few.
+    const many = Array.from({ length: 2000 }, () => ({ ir: levels[1]!.ir, level: 2 }));
+    const layer = headroomLayer(many.slice(0, 1), undefined);
+    expect(layer.diagnostics).toEqual([]);
+    const scene = compile(FURNISHED, { noCache: true }).pages![1]!.scene;
+    const said: { message: string; code?: string }[] = [];
+    const one = headroomLayer(
+      many.map((s, i) => (i === 0 ? s : { ...s, ir: { ...s.ir, elements: [] } })),
+      undefined,
+    );
+    const copy = { ...scene, nodes: [...scene.nodes] };
+    one.draw!(0, copy, undefined, { units: 100 }, (d) => said.push(d));
+    expect(labels(copy)).toEqual([]);
+    expect(strokes(copy, "extraThin").length).toBeGreaterThanOrEqual(6);
+    expect(said.map((d) => [d.code, d.message])).toEqual([
+      [
+        "W_HEADROOM_NOT_DRAWN",
+        `Labelling the headroom lines of level 2 clear of what is drawn takes more than ${MAX_HEADROOM_LABEL_WORK / 2000} reads, the most one storey of this plan may take; 6 of 6 lines are drawn without a label. Draw fewer rooms on the storey, or split it`,
+      ],
+    ]);
+  });
+});

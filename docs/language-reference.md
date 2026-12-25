@@ -5701,10 +5701,13 @@ error[E_ROOM_SIZE]: room "bed" must have a positive size
   A `polygon` roof names no wall ring, so an end in the open stays too, unless an exterior wall crosses the ridge within
   1500 mm of it and a second one before the ridge's far end, and no room or other roof reaches that end. Each
   clear-height line is labelled with its height beside it ("1.00 m", with the plan's
-  decimal mark), a 0.00 m line on the side with headroom, inside its room and clear of the walls, the
-  text on the page, furniture and fixture
-  symbols, the ridge and the other headroom lines; a line too short for its label, or with no such place, is
-  drawn without one. In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
+  decimal mark), a 0.00 m line on the side with headroom, clear of the walls, the
+  text on the page, furniture and fixture symbols, door leaves and their swings, the ridge and the other
+  headroom lines, and is broken where it would run through a text. Where nothing beside the line is free, the label
+  stands off it on a short leader with a dot on the line, straight or with one bend, in the next room if its own has no
+  floor left. A line too short for a label needs none where it runs on as another of its height that has one. Any other
+  line drawn without a label is named, with the reason, by
+  [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn). In DXF the lines and labels sit on the layer `A-CLNG-HGHT`, a 1.00 m line in the
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
