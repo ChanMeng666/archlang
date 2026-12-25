@@ -1,5 +1,5 @@
 {
-  "_reason": "archlang edit (card AF13 step E)",
+  "_reason": "RM5.2 (U.15): the new doctor command",
   "rows": {
     "compile ok": ["bytes", "diagnostics", "format", "ok", "output", "summary"],
     "compile user": ["diagnostics", "error_kind", "format", "ok"],
@@ -167,6 +167,7 @@
       "name",
       "version"
     ],
+    "doctor ok": ["checks", "install", "ok", "version"],
     "spec ok": ["ok", "spec"],
     "context ok": ["context", "ok", "section"],
     "context user": ["error_kind", "hint", "ok", "reason", "topics_available", "unknown"],

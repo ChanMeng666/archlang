@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `archlang doctor` reports what an install can do (card RM5.2): the Node version, whether PNG and PDF output works, the fonts, which program `archlang` and `arch` run from the PATH, the compiler version the installed MCP shim loads, and installed skills or plugins that do not match this CLI. Each problem comes with the command that fixes it, worded for a global, project or `npx` install. It writes nothing, and it goes online only with `--check-updates`. A missing optional part is not a failure; a part that is installed but does not load is, and the exit code is then 1.
+
 ### Changed
 
 - Tooling: failures that used to show first on a merge train now show earlier (card RM9.518). A PR's changed test files that start a process or delete files, themselves, through a test helper or in a script they import directly, also run on Windows in its own CI. The train runs the read-only guards on its tip before it pushes, and names what each failure lists (up to 100 lines) with the member that wrote it. A read-only guard new to `main` runs on every open PR. A test that holds the event loop for 30 s or more prints a hint with its name and seconds.

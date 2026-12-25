@@ -1208,6 +1208,24 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
     ],
   },
   {
+    name: "doctor",
+    summary: "report what this install can do: Node, PNG/PDF, fonts, PATH, MCP shim, skills",
+    flags: [
+      {
+        flag: "--check-updates",
+        description: "also look up the latest published version online; without it nothing goes online",
+      },
+      JSON_FLAG,
+    ],
+    input: "none",
+    output:
+      "{ ok, version, install, checks: [{ id, status, message, found?, fix?, items? }] }, or the same as text; status is ok, note, missing (an optional part), unknown, skipped or fail; exits 1 when a check fails. Writes nothing",
+    examples: [
+      { cmd: "archlang doctor", note: "why PNG or PDF output does not work here, and the command that fixes it" },
+      { cmd: "archlang doctor --check-updates --json", note: "the same as data, with the latest published version" },
+    ],
+  },
+  {
     name: "spec",
     summary: "print the one-prompt language spec (spec.llm.md)",
     flags: [JSON_FLAG],

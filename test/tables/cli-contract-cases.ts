@@ -180,6 +180,12 @@ export const CASES: Record<string, Case> = {
       none: "writes a fixed starter; its only failure is an IO error (exit 1) on an existing --out, covered in test/cli-flag-matrix.test.ts",
     },
   },
+  doctor: {
+    ok: () => ["doctor", "--json"],
+    user: {
+      none: "reads no plan; a failing check is the machine's fault (exit 1), covered in test/cli-doctor.test.ts",
+    },
+  },
   explain: {
     ok: () => ["explain", "E_PARSE", "--json"],
     user: {

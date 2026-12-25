@@ -205,6 +205,8 @@ export interface Args {
   theme?: string;
   /** `--import-root <dir>`: the directory an `import` may read from (default: the working directory). */
   importRoot?: string;
+  /** `--check-updates`: (doctor) also ask the npm registry for the latest version. */
+  checkUpdates?: boolean;
   /** `--help`/`-h`: print the command's help instead of running it (handled in `runCli`). */
   help?: boolean;
   /** Value-taking flags given more than once (the last value stands): `edit` refuses them. */
@@ -304,6 +306,7 @@ export const FLAG_KEYS: Record<string, FlagSpec> = {
   "--strict": { key: "strict", kind: "boolean" },
   "--fail-on-warning": { key: "strict", kind: "boolean" },
   "--rules": { key: "rules", kind: "boolean" },
+  "--check-updates": { key: "checkUpdates", kind: "boolean" },
 };
 
 /** `--help`/`-h` is accepted by every command and handled inside {@link parseArgs}. */

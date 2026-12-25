@@ -232,5 +232,7 @@ export const EXERCISED: Record<string, string> = {
   "import --out": "test/cli-flag-matrix.test.ts",
   "import --json": "test/cli-flag-matrix.test.ts",
   "import --quiet": "test/cli-flag-matrix.test.ts",
+  "doctor --check-updates": "test/cli-doctor.test.ts",
+  "doctor --json": "test/cli-doctor.test.ts",
   "explain --json": "test/cli.test.ts",
 };
