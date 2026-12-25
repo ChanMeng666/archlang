@@ -148,9 +148,9 @@ function furnitureLoops(plan: PlanNode | undefined, keys: Map<string, number>) {
  * 4. **Looks and position**, each where it is unique on both sides. Looks (footprint, turn, label)
  *    win when they account for every piece left on both sides: two that swapped places. Else
  *    position, when it accounts for the smaller side. Else only a pair the two do not dispute.
- *    Where position does not account for every piece on both sides, it does not pair two that carry
- *    different labels when looks give either one another partner: a labelled piece was put where
- *    another was taken away, or the other way round.
+ *    Before that, where position does not account for every piece on both sides: when it would pair two
+ *    that carry different labels and looks give either one another partner, the looks pair. A labelled
+ *    piece was put where another was taken away, or the other way round. The rest is then read afresh.
  * 5. **The only piece left** on both sides, unless the two carry different labels.
  *
  * What is left is reported as removed and added: automatic numbers alone never choose a partner.
@@ -304,20 +304,32 @@ export function pairFurniture(A: FurnitureSide, B: FurnitureSide, cached?: LoopS
     // Both readings are made before either is believed. Pieces exchanged are told by their looks, but
     // only when that accounts for every piece; else a piece that stands where one stood is that one.
     left = free(g);
-    const all = Math.min(left.a.length, left.b.length);
-    const byLook = uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label]));
-    const byPlace = uniquePairs(left, (f) => JSON.stringify(f.at));
-    const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
+    const read = () => ({
+      all: Math.min(left.a.length, left.b.length),
+      byLook: uniquePairs(left, (f) => JSON.stringify([f.size, f.rotate, f._mirror, f.label])),
+      byPlace: uniquePairs(left, (f) => JSON.stringify(f.at)),
+    });
+    let { all, byLook, byPlace } = read();
     if (left.a.length !== all || left.b.length !== all || byPlace.size !== all) {
-      for (const [a, b] of [...byPlace]) {
+      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
+      const put = new Map<RFurniture, RFurniture>();
+      for (const [a, b] of byPlace) {
         if (!a.label || !b.label || a.label === b.label) continue;
-        if ((byLook.get(a) ?? b) !== b || (lookOf.get(b) ?? a) !== a) byPlace.delete(a);
+        const [to, from] = [byLook.get(a), lookOf.get(b)];
+        if (to && to !== b) put.set(a, to);
+        if (from && from !== a) put.set(from, b);
+      }
+      if (put.size > 0) {
+        for (const [a, b] of put) pair(a, b);
+        left = free(g);
+        ({ all, byLook, byPlace } = read());
       }
     }
     const whole = left.a.length === left.b.length && byLook.size === all ? byLook : byPlace;
     if (whole.size === all) for (const [a, b] of whole) pair(a, b);
     else {
       const placeOf = new Map([...byPlace].map(([a, b]) => [b, a]));
+      const lookOf = new Map([...byLook].map(([a, b]) => [b, a]));
       for (const a of left.a) {
         const b = byPlace.get(a) ?? byLook.get(a);
         if (!b || (byLook.get(a) ?? b) !== b) continue;

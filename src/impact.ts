@@ -43,8 +43,9 @@
  *   matched as a multiset keyed by code, element and storey, and `unchanged_count`. The
  *   element is the one whose statement contains the diagnostic's span (its byte offsets move
  *   when `--set` changes the length of a value, so spans themselves never key); for furniture
- *   with no written id it is the statement, followed through {@link alignFurniture}, then any
- *   statement that took one of its pieces ({@link furnitureSentTo}). A side that
+ *   with no written id it is the statement, followed through {@link alignFurniture}; when nothing on
+ *   the storey changed but how it is written, then any statement that took one of its pieces, for the
+ *   same message ({@link furnitureSentTo}). A side that
  *   does not resolve has no elements, so its diagnostics carry no element.
  *
  * **Naming.** An element is named by its id as `describe()` prints it. A wall `walls from
@@ -1004,7 +1005,13 @@ export function impactOf(
     ...(compared && A.contactsTruncated ? { contacts_truncated: true as const } : {}),
     ...(compared && A.contactsOmitted ? { contacts_omitted: "budget" as const } : {}),
     // When the keep comparison ran, a broken keep is reported there only.
-    diagnostics: diagnosticDelta(A, B, ok && !keepsOmitted, match?.key, match && furnitureSentTo(match.pairs)),
+    diagnostics: diagnosticDelta(
+      A,
+      B,
+      ok && !keepsOmitted,
+      match?.key,
+      match && sameElements(A, B) ? furnitureSentTo(match.pairs) : undefined,
+    ),
     // After `diagnostics`, before `summary`, as the JSON prints it; only when there is a keep.
     ...(keeps && "value" in keeps ? { keeps: keeps.value } : {}),
     summary: [],
@@ -1274,6 +1281,11 @@ function alignFurniture(A: Side, B: Side, loops?: FurnitureMatch["pairs"]["loops
   rekeySide(B, aliases);
   return { key, displayIds, pairs };
 }
+
+/** Whether the two storeys hold the same elements, every fingerprint equal, under the paired keys: the edit
+ *  changed only how they are written. */
+const sameElements = (A: Side, B: Side): boolean =>
+  A.fp.size === B.fp.size && [...A.fp].every(([id, fp]) => B.fp.get(id) === fp);
 
 /**
  * The statements the pieces of each before-side statement went to, as {@link FurnitureMatch.key} spells
@@ -1959,8 +1971,9 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
 const KEEP_CODE = "W_KEEP_VIOLATED";
 
 /** `keys` is how unnamed furniture is keyed ({@link alignFurniture}), so that a
- *  finding follows its piece through a renumbering. A finding left over on each side is still one when the
- *  after one is on a statement that took a piece of the before one's (`sentTo`, {@link furnitureSentTo}). */
+ *  finding follows its piece through a renumbering. With `sentTo` ({@link furnitureSentTo}; only when the
+ *  storey's elements are the same, or a new finding could pass for an old one), a finding left over on each
+ *  side is one when both say the same and the after one is on a statement that took a piece of the before one's. */
 function diagnosticDelta(
   A: Side,
   B: Side,
@@ -2001,8 +2014,25 @@ function diagnosticDelta(
       });
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
-  const a = project(A).sort((p, q) => p.to.length - q.to.length);
-  const b = project(B);
+  let a = project(A).sort((p, q) => p.to.length - q.to.length);
+  let b = project(B);
+  const says = (x: Finding, at: string): string => `${keyAt(x.out, at)}\u0000${x.out.message}`;
+  if (sentTo) {
+    // Of the findings one key holds, those that say what one on the other side says are matched first.
+    const spoken = (xs: Finding[], others: Finding[]): Finding[] => {
+      const spare = new Map<string, number>();
+      const spell = (x: Finding): string => `${x.key}\u0000${x.out.message}`;
+      for (const y of others) spare.set(spell(y), (spare.get(spell(y)) ?? 0) + 1);
+      const [first, rest]: [Finding[], Finding[]] = [[], []];
+      for (const x of xs) {
+        const n = spare.get(spell(x)) ?? 0;
+        spare.set(spell(x), n - 1);
+        (n > 0 ? first : rest).push(x);
+      }
+      return [...first, ...rest];
+    };
+    [a, b] = [spoken(a, b), spoken(b, a)];
+  }
   const count = (xs: typeof a): Map<string, number> => {
     const m = new Map<string, number>();
     for (const x of xs) m.set(x.key, (m.get(x.key) ?? 0) + 1);
@@ -2024,22 +2054,27 @@ function diagnosticDelta(
     return out;
   };
   const broke = extra(b, ca);
-  const open = count(broke);
-  const taken = new Map<string, number>();
-  // How far each statement's list has been read, by code: no finding reads it from the start again.
+  const open = new Map<string, Finding[]>();
+  for (const x of sentTo ? broke : []) {
+    const k = `${x.key}\u0000${x.out.message}`;
+    const xs = open.get(k);
+    if (xs) xs.push(x);
+    else open.set(k, [x]);
+  }
+  const matched = new Set<Finding>();
+  // How far each statement's list has been read, by code and message: no finding reads it from the start again.
   const reached = new Map<readonly string[], Map<string, number>>();
   const healed = extra(a, cb).filter((x) => {
     if (x.to.length < 2) return true; // its one statement is its key
     const marks = reached.get(x.to) ?? new Map<string, number>();
     reached.set(x.to, marks);
-    const code = keyAt(x.out, "");
-    let i = marks.get(code) ?? 0;
-    while (i < x.to.length && !open.get(keyAt(x.out, x.to[i]!))) i++;
-    marks.set(code, i);
-    if (i === x.to.length) return true;
-    const k = keyAt(x.out, x.to[i]!);
-    open.set(k, open.get(k)! - 1);
-    taken.set(k, (taken.get(k) ?? 0) + 1);
+    const what = says(x, "");
+    let i = marks.get(what) ?? 0;
+    while (i < x.to.length && !open.get(says(x, x.to[i]!))?.length) i++;
+    marks.set(what, i);
+    const same = i < x.to.length ? open.get(says(x, x.to[i]!))!.pop() : undefined;
+    if (!same) return true;
+    matched.add(same);
     unchanged++;
     return false;
   });
@@ -2053,7 +2088,7 @@ function diagnosticDelta(
           (p.level ?? 0) - (q.level ?? 0) ||
           cmp(p.message, q.message),
       );
-  return { broke: sorted(extra(broke, taken)), healed: sorted(healed), unchanged_count: unchanged };
+  return { broke: sorted(broke.filter((x) => !matched.has(x))), healed: sorted(healed), unchanged_count: unchanged };
 }
 
 // ---------------------------------------------------------------------------------------

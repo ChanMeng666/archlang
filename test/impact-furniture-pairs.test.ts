@@ -1,5 +1,5 @@
 /**
- * What was left of the review of RM9.56 (card RM9.271): a finding follows its piece out of a split loop, a
+ * What was left of the review of RM9.56 (card RM9.271): a finding follows its piece out of a loop that was only split, a
  * labelled piece put where another was taken away is itself, and the pairing branches no test had reached.
  */
 import { describe as suite, expect, it } from "vitest";
@@ -56,10 +56,27 @@ suite("a finding on a loop that was split", () => {
       });
   });
 
-  it("is unchanged when the loop's first piece went too", () => {
+  it("is one healed and one broke when a piece went too: only an edit that changes no piece is read further", () => {
     const a = plan(table(3000), chairs("0,1000,2000,3000"));
     const b = plan(table(3000), chairs("1000,2000"), chair(3000));
-    expect(findings(a, b)).toEqual({ broke: [], healed: [], unchanged: findings(a, a).unchanged });
+    expect(findings(a, b)).toMatchObject({
+      broke: ["W_FURNITURE_OVERLAP chair_4"],
+      healed: ["W_FURNITURE_OVERLAP chair_2"],
+    });
+  });
+
+  it("does not pass a new finding for an old one, whatever it says", () => {
+    const bed = (x: number) => `furniture bed at (${x},0) size 1000x2000`;
+    const [before, after] = [chairs("0,1000,2000"), `${chairs("0,1000")}\n${chair(2000)}`];
+    const overlap = (a: string, b: string, was: string, now: string) => {
+      const { broke, healed } = impact(a, b).diagnostics;
+      const of = (xs: typeof broke) => xs.filter((d) => d.code === "W_FURNITURE_OVERLAP").map((d) => d.message);
+      expect(of(broke)).toEqual([`Furniture "chair" overlaps "${now}".`]);
+      expect(of(healed)).toEqual([`Furniture "chair" overlaps "${was}".`]);
+    };
+    // The table leaves the first chair and the bed arrives on the third; then the table itself goes there.
+    overlap(plan(table(0), bed(8000), before), plan(table(5000), bed(2000), after), "table", "bed");
+    overlap(plan(table(0), before), plan(table(2000), after), "table", "table");
   });
 
   it("does not hide one more finding", () => {
@@ -81,6 +98,29 @@ suite("a finding on a loop that was split", () => {
     const a = plan(...both, chairs("0,1000,2000"), chair(3000));
     const b = plan(...both, chairs("0,1000,3000"), chair(2000));
     expect(findings(a, b)).toEqual({ broke: [], healed: [], unchanged: findings(a, a).unchanged });
+  });
+
+  it("matches what each finding says, not the first one left", () => {
+    const sofa = (x: number) => `furniture sofa at (${x},0) size 1000x500`;
+    const same = (a: string, b: string) =>
+      expect(findings(a, b)).toEqual({ broke: [], healed: [], unchanged: findings(a, a).unchanged });
+    // One loop on a table and on a sofa: the statement that keeps most of it keeps the sofa.
+    const both = [table(0), sofa(2000)];
+    same(plan(...both, chairs("0,1000,2000")), plan(...both, chair(0), chairs("1000,2000")));
+    // Two loops that each gave a piece to the second statement below, where only the sofa's chair stands on something.
+    const far = [table(3000), sofa(12000)];
+    same(
+      plan(...far, chairs("0,1000,2000,3000"), chairs("10000,11000,12000,13000,14000")),
+      plan(
+        ...far,
+        chairs("0,1000"),
+        chairs("2000,12000"),
+        chair(3000),
+        chairs("10000,11000"),
+        chair(13000),
+        chair(14000),
+      ),
+    );
   });
 
   it("reads the largest loop split into single statements", () => {
@@ -123,6 +163,21 @@ suite("a labelled piece put where another was taken away", () => {
       "table_1: removed",
       "table_2: added",
     ]);
+  });
+
+  it("leaves the pairs of the pieces beside them as they are", () => {
+    const old = plan(table(0, A), table(5000, B), table(9000, "", "1400x800"), table(12000, "", "1000x800"));
+    expect(rows(old, plan(table(0, B), table(9000, "", "1000x800")))).toEqual([
+      "table_1: moved 5000 mm left",
+      "table_1: removed",
+      "table_2: resized (1400 mm × 800 mm → 1000 mm × 800 mm)",
+      "table_4: removed",
+    ]);
+  });
+
+  it("is a label edited in place where every place is still taken", () => {
+    const old = plan(table(0, A), table(5000, B));
+    expect(rows(old, plan(table(0, B), table(5000, C)))).toEqual(["table_1: changed", "table_2: changed"]);
   });
 
   it("a label edited in place, or exchanged between two sizes, moved nothing", () => {
