@@ -2,7 +2,7 @@
   "name": "archlang-mcp-worker",
   "version": "0.1.0",
   "private": true,
-  "description": "The hosted ArchLang MCP server: a stateless Streamable-HTTP Cloudflare Worker serving the stdio server's tool set at /mcp, an MCP App viewer, and /svg/<payload> images. Deployed by CI, never published to npm.",
+  "description": "The hosted ArchLang MCP server: a stateless Streamable-HTTP Cloudflare Worker serving the stdio server's tool set at /mcp, an MCP App viewer, /svg/<payload> images and /dxf/<payload> file downloads. Deployed by CI, never published to npm.",
   "license": "MIT",
   "type": "module",
   "scripts": {

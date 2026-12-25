@@ -201,6 +201,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | Module | Summary | Budget |
 | --- | --- | --- |
 | `app.ts` | The hosted ArchLang MCP Worker's request handler (docs/adr/0026-hosted-mcp-worker.md); `worker.ts` is the entry that hands it the assets bundled at build time. | none |
+| `dxf-file-name.ts` | The name a browser saves a `/dxf/` download under: `floorplan.dxf`, and `floorplan.L2.dxf` for a storey asked for by its level. The CLI's per-storey scheme (`levelTarget`, `src/cli/io.ts`), which is part of its Node-only path layer, so… | none |
 | `hosted-fixes.ts` | The hosted server's wording of the catalogue fixes that direct a shell. | none |
 | `limits.ts` | The hosted server's caps — byte and work counts, checked BEFORE any compile work, never a clock (docs/adr/0026-hosted-mcp-worker.md). | none |
 | `server.ts` | The hosted server's `McpServer`: the stdio server's tool set and resources (one registry, `packages/mcp/src/tools.ts`), plus what only a hosted, HTTP-reachable server has — the `read_me` tool, the MCP App viewer that `compile` links to… | none |

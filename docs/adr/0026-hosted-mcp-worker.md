@@ -356,6 +356,20 @@ not from Cloudflare; the unit tests exercise the version-keyed cache with an in-
   `tools/list` traffic and WAF-blocked requests never appear, and the first ~1,500 requests on
   2026-10-14 were the owner's own burst tests.
 
+## Note, 2026-12-25: the `/dxf/` file downloads
+
+The Worker now also answers `GET /dxf/<payload>` and `GET /dxf/L<level>/<payload>`, a plan's DXF file as
+a download, with pinned copies under `/v/<render version>/dxf/…`. No decision above changes. Five
+statements above name `/svg/` alone and now hold for `/dxf/` too:
+
+- "Image URLs": the pinned `/v/<render version>/svg/<payload>` is no longer the only `immutable` path;
+  the pinned `/dxf/` paths are immutable as well.
+- "The spend bound": the 3000 cache misses a minute count `/svg/` and `/dxf/` together, in one binding.
+- "Privacy and telemetry": the edge cache stores rendered SVGs and DXF files.
+- "Privacy and telemetry": a `/dxf/` URL sends the plan to the server, as a `/svg/` URL does.
+- "Deferred, by name": the hosted server's `link` result now names the `/dxf/` URL (the npm server's
+  does not); it still does not name the `/svg/` URL.
+
 ## Deferred, by name
 
 - **`/png/`** — needs a Worker-compatible renderer proven byte-faithful to the native one.

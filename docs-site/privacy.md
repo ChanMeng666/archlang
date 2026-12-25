@@ -102,7 +102,7 @@ ask as for any short link (below, with the link); a plan that does not parse can
 `https://mcp.archlang.uk` compiles the plan text an AI client sends it, in memory, and returns the
 result. It keeps no request logs: Workers Logs are off and the Worker logs nothing. It stores no
 plan, sign-in or cookie. The one thing it keeps is a rendered drawing in Cloudflare's edge cache for
-an `/svg/` link, which carries the plan's labels.
+an `/svg/` link, or the DXF file for a `/dxf/` link, either of which carries the plan's labels; the DXF file also carries each room's id.
 
 Some chat products show a `compile` result in our plan card. Pressing **Use this version** there hands
 that chat product, if it accepts it, the plan's text for your next edit, with the time you pressed
@@ -119,13 +119,15 @@ conversation history, credentials, location or any other personal data, so pleas
 data in a plan.
 
 An `/svg/` link puts the plan in the URL path, so unlike a playground link it reaches Cloudflare's
-edge like any URL.
+edge like any URL. So does a `/dxf/` link, the DXF download that the hosted `link` tool returns as
+`dxf.url`: opening it sends the plan to the server, which compiles it in memory and answers the file.
 
 ## Retention
 
 - A cached `/svg/` drawing is stored under a versioned path with `max-age=31536000` (one year). The
   unversioned `/svg/` path tells clients to reuse a drawing for 300 seconds and revalidate with an
-  `ETag`. We cannot list or delete individual entries; Cloudflare may evict them sooner.
+  `ETag`. We cannot list or delete individual entries; Cloudflare may evict them sooner. A cached
+  `/dxf/` file is kept the same way, under its own versioned path.
 - A short link's plan is kept until someone asks for it to be removed (see below). Its preview image
   is kept in Cloudflare's edge cache with `max-age=31536000`; once the plan is removed, the image is
   no longer served.

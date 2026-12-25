@@ -407,7 +407,7 @@ jobs:
           set -o pipefail
           wrangler deploy 2>&1 | tee deploy.log
 
-      - name: Smoke check (initialize, tools/list, one /svg/ URL = compile())
+      - name: Smoke check (initialize, tools/list, one /svg/ URL = compile(), one /dxf/ URL = toDxf())
         if: steps.changed.outputs.run == 'true'
         run: node scripts/smoke.mjs --site mcp --base https://mcp.archlang.uk
 
