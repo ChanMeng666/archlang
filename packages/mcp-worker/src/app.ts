@@ -5,6 +5,10 @@
  *   POST /mcp                   stateless Streamable-HTTP MCP: no sign-in, no sessions, JSON replies
  *   GET  /svg/<payload>         a `#z=` payload compiled to `image/svg+xml`, fresh for five minutes
  *   GET  /v/<render>/svg/<p>    the same drawing pinned to one compiler: the only immutable path
+ *   GET  /dxf/<payload>         a `#z=` payload compiled to a DXF file download, the lowest storey, fresh for five minutes
+ *   GET  /dxf/L<level>/<p>      one storey of a plan with several, by its level number
+ *   GET  /v/<render>/dxf/<p>    the same file pinned to one compiler, immutable
+ *   GET  /v/<render>/dxf/L<level>/<p>   one storey's file pinned to one compiler, immutable
  *   POST /check                 a plan linted: the `arch lint --json` document (card CR10)
  *   GET  /                      the `read_me` text
  *   GET  /.well-known/openai-apps-challenge   OpenAI's domain-verification token as text; 404 while unset
@@ -25,6 +29,7 @@
  * after it ran: `result`, the tool, its outcome and the catalogued codes of its diagnostics (card
  * FW1). There is no other telemetry and no cookie.
  */
+import { dxfFileName } from "./dxf-file-name.js";
 import {
   compile,
   type Diagnostic,
@@ -34,6 +39,7 @@ import {
   LINT_PROFILE_NAMES,
   lintReport,
   rateLimited,
+  toDxf,
 } from "@chanmeng666/archlang";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { decodePlanHashWeb } from "@chanmeng666/archlang/share";
@@ -164,6 +170,7 @@ const listed = (v: unknown, known: ReadonlySet<string>): string =>
 export type Refusal =
   | "rate-limited /mcp"
   | "rate-limited /svg/"
+  | "rate-limited /dxf/"
   | "too-large body"
   | "too-many messages"
   | "too-large argument"
@@ -636,6 +643,151 @@ async function handleSvg(
 }
 
 // ---------------------------------------------------------------------------
+// /dxf/<payload>, /dxf/L<level>/<payload> and their pinned /v/<render version>/dxf/… forms
+// ---------------------------------------------------------------------------
+
+/** The content type of a DXF download, the one the playground's own DXF download uses. */
+export const DXF_CONTENT_TYPE = "application/dxf";
+
+const DXF_BASE: Record<string, string> = {
+  "content-type": DXF_CONTENT_TYPE,
+  "x-content-type-options": "nosniff",
+  // A file to save, never a page: nothing in it may run or load, wherever it is opened.
+  "content-security-policy": "default-src 'none'; sandbox",
+  ...CORS,
+};
+
+export { dxfFileName };
+
+/**
+ * The four DXF paths, parsed: the payload, the render version a pinned path names, and the level of
+ * a path that asks for one storey. The level sits before the payload so the payload stays the last
+ * segment, as on the image paths.
+ */
+export function parseDxfPath(pathname: string): { payload: string; pinned?: string; level?: string } | undefined {
+  const pinLevel = /^\/v\/([^/]+)\/dxf\/L([^/]+)\/(.*)$/.exec(pathname);
+  const pin = pinLevel ? null : /^\/v\/([^/]+)\/dxf\/(.*)$/.exec(pathname);
+  const level = pinLevel || pin ? null : /^\/dxf\/L([^/]+)\/(.*)$/.exec(pathname);
+  const raw = pinLevel
+    ? pinLevel[3]!
+    : pin
+      ? pin[2]!
+      : level
+        ? level[2]!
+        : pathname.startsWith("/dxf/")
+          ? pathname.slice("/dxf/".length)
+          : undefined;
+  if (raw === undefined) return undefined;
+  const payload = raw.endsWith(".dxf") ? raw.slice(0, -".dxf".length) : raw;
+  if (pinLevel) return { payload, pinned: pinLevel[1]!, level: pinLevel[2]! };
+  if (pin) return { payload, pinned: pin[1]! };
+  return level ? { payload, level: level[1]! } : { payload };
+}
+
+/** What a `/dxf/L<level>/…` for a storey the plan does not have says: the levels it has. */
+export const noSuchStorey = (level: string, levels: readonly number[]): string =>
+  levels.length === 0
+    ? `this plan has one storey and no level ${level}: GET /dxf/<payload>`
+    : `this plan has no level ${level}: its levels are ${levels.join(", ")}`;
+
+/**
+ * `GET /dxf/<payload>`: the plan as a DXF file, the bytes `archlang compile -f dxf` writes with the
+ * same compiler (`toDxf` with room areas). Everything else is `/svg/`'s: the payload and its caps,
+ * the refusals, the pinned path, the validator and the edge-cache key. A plan with several storeys
+ * answers its lowest here, as `/svg/` does, and each storey at `/dxf/L<level>/<payload>`; a level
+ * the plan does not have is a 404 that names the ones it has.
+ */
+async function handleDxf(
+  req: Request,
+  url: URL,
+  env: Env,
+  ctx: ExecutionContext,
+  assets: HostedAssets,
+  path: { payload: string; pinned?: string; level?: string },
+): Promise<Response> {
+  if (req.method !== "GET" && req.method !== "HEAD")
+    return jsonResponse({ ok: false, error: "use GET" }, 405, { allow: "GET, HEAD" });
+  const head = req.method === "HEAD";
+  const bodyless = (res: Response) => (head ? new Response(null, res) : res);
+  const { payload, pinned, level } = path;
+  const rv = assets.renderVersion;
+
+  // A level is an integer in its one decimal spelling, at most six digits: `L02` and `L+2` name no storey.
+  if (level !== undefined && !/^(0|-?[1-9][0-9]{0,5})$/.test(level))
+    return jsonResponse({ ok: false, error: "not a level number: /dxf/L<level>/<payload>" }, 404);
+  const tail = level === undefined ? payload : `L${level}/${payload}`;
+
+  // As on /svg/: a pin that is no render version at all, then a pin from an older compiler.
+  if (pinned !== undefined && !wellFormedSegment(pinned))
+    return jsonResponse({ ok: false, error: "not a render version: /v/<render version>/dxf/<payload>" }, 404);
+  if (pinned !== undefined && pinned !== encodeURIComponent(rv))
+    return new Response(null, {
+      status: 302,
+      headers: { location: `/dxf/${tail}`, "cache-control": "public, max-age=300", ...CORS },
+    });
+
+  const oversize = inputTooLarge(payload.length, MCP_PAYLOAD_CAP_CHARS, "payload");
+  if (oversize) {
+    countRefusal(env, "too-large payload");
+    return jsonResponse(envelope(oversize), 413);
+  }
+  if (!/^[A-Za-z0-9_-]+$/.test(payload))
+    return jsonResponse({ ok: false, error: "not a #z= payload: expected base64url after /dxf/" }, 400);
+
+  const pinnedPath = `/v/${encodeURIComponent(rv)}/dxf/${tail}`;
+  // The validator names the format and the storey too: the same payload is another file on each.
+  const etag = await etagOf(rv, `dxf/${tail}`);
+  const headers = {
+    ...DXF_BASE,
+    "content-disposition": `attachment; filename="${dxfFileName(level)}"`,
+    "cache-control": pinned === undefined ? FRESH : IMMUTABLE,
+    etag,
+    ...(pinned === undefined ? { "content-location": pinnedPath } : {}),
+  };
+  if (matchesIfNoneMatch(req.headers.get("if-none-match"), etag)) return new Response(null, { status: 304, headers });
+
+  // The edge-cache key is the PINNED path, level included, whichever route asked.
+  const key = new Request(new URL(pinnedPath, url.origin).toString(), { method: "GET" });
+  const cache = typeof caches !== "undefined" ? caches.default : undefined;
+  const hit = await cache?.match(key);
+  if (hit) return bodyless(new Response(hit.body, { status: 200, headers }));
+
+  // A miss compiles: that is what the per-address limit meters, in the bucket /svg/ misses fill too.
+  if (!(await allowed(env.RATE_SVG, req))) {
+    countRefusal(env, "rate-limited /dxf/");
+    const d = rateLimited("/dxf/ and /svg/", SVG_PER_PERIOD, RATE_PERIOD_SECONDS);
+    return jsonResponse(envelope(d), 429, { "retry-after": String(RATE_PERIOD_SECONDS) });
+  }
+
+  const decoded = await decodePlanHashWeb(payload, { maxBytes: SOURCE_CAP_BYTES });
+  if (!decoded.ok) {
+    if (decoded.code === "source_too_large") {
+      countRefusal(env, "too-large payload");
+      return jsonResponse(envelope(inputTooLarge(SOURCE_CAP_BYTES + 1, SOURCE_CAP_BYTES, "source", false)!), 413);
+    }
+    return jsonResponse({ ok: false, error: "not a #z= payload: it does not inflate (deflate-raw)" }, 400);
+  }
+  const source = decoded.source;
+
+  const { scene, pages, diagnostics } = compile(source, { noCache: true });
+  if (diagnostics.some((d) => d.severity === "error") || scene === undefined)
+    return jsonResponse({ ok: false, diagnostics: diagnostics.map((d) => diagnosticToJson(source, d)) }, 422);
+
+  // No level: the lowest storey (the only one of a plan without `level` blocks), as /svg/ draws.
+  let storey = scene;
+  if (level !== undefined) {
+    const page = pages?.find((p) => String(p.level) === level);
+    if (page === undefined)
+      return jsonResponse({ ok: false, error: noSuchStorey(level, pages?.map((p) => p.level) ?? []) }, 404);
+    storey = page.scene;
+  }
+  const dxf = toDxf(storey, { roomAreas: true });
+
+  if (cache) ctx.waitUntil(cache.put(key, new Response(dxf, { headers: { ...DXF_BASE, "cache-control": IMMUTABLE } })));
+  return bodyless(new Response(dxf, { status: 200, headers }));
+}
+
+// ---------------------------------------------------------------------------
 // POST /check
 // ---------------------------------------------------------------------------
 
@@ -779,6 +931,8 @@ async function route(req: Request, env: Env, ctx: ExecutionContext, assets: Host
     if (url.pathname === "/check") return await handleCheck(req, url, env);
     const svg = parseSvgPath(url.pathname);
     if (svg) return await handleSvg(req, url, env, ctx, assets, svg);
+    const dxf = parseDxfPath(url.pathname);
+    if (dxf) return await handleDxf(req, url, env, ctx, assets, dxf);
     if (url.pathname === "/" && (req.method === "GET" || req.method === "HEAD"))
       return new Response(req.method === "HEAD" ? null : readMe(url.origin, assets), {
         headers: {

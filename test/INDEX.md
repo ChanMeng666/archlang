@@ -436,7 +436,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/lang.test.ts` — let bindings; components; control flow (T2.3); scope chain (T2.4); value-functions / closures (T2.5); built-ins (T2.6); set rules (T2.7); string-interpolated la… Imports `src/index.ts`, `src/ir.ts`, `src/parser.ts`.
 - `test/legend-all-byte-identity.test.ts` — `legend all` (card SR7.34): the byte-identity law. Imports `src/cli/io.ts`, `src/index.ts`, `test/helpers/digest.ts`, `test/helpers/legend-all-law.ts`, `test/helpers/rectilinear-rooms-law.ts`.
 - `test/level-aware.test.ts` — Product roadmap RM9.10: level awareness on a plan of `level` blocks, the five places the card names. Imports `src/index.ts`.
-- `test/level-filename-lockstep.test.ts` — ONE per-storey file-naming scheme, two implementations — welded here. Imports `src/cli/io.ts`.
+- `test/level-filename-lockstep.test.ts` — ONE per-storey file-naming scheme, three implementations — welded here. Imports `src/cli/io.ts`.
 - `test/levels.test.ts` — Multi-storey `level` blocks: one drawing per storey. Imports `src/ast.ts`, `src/elements/defs.ts`, `src/error-catalog.ts`, `src/index.ts`, `src/parser.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`.
 - `test/lint-accessible-wc-side-wall.test.ts` — `W_ACCESSIBLE_WC_SIDE_WALL` (plan-soundness PS2.74, `src/lint/rules/clearances.ts`): a WC in a room whose label says accessible, with its centreline farther than `wcAccessibleSideWallMaxMm` (500 mm, Approved Document... Imports `src/index.ts`, `src/lint/rules/clearances.ts`, `test/helpers/corpus.ts`.
 - `test/lint-attribution-budget.test.ts` — W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-measures. Imports `src/analyze/circulation.ts`, `src/index.ts`, `src/lint/work.ts`.

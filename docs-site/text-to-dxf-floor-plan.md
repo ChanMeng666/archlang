@@ -119,9 +119,10 @@ the `.arch` source is in millimetres, so a 4800 mm room is 4800 drawing units lo
 ### Can an AI agent produce the DXF?
 
 Yes. An agent with a shell runs the same `compile … -f dxf` command after it has checked the plan
-with `describe` and `lint`. Neither MCP server writes DXF; DXF and PDF come from the CLI or the
-playground, and the MCP `link` tool opens the plan in the playground, where the DXF can be
-downloaded.
+with `describe` and `lint`. Neither MCP server returns DXF text. The hosted server's `link` tool
+returns a link that downloads the DXF file, one file a storey; opening it sends the plan to
+`mcp.archlang.uk`. On either server `link` also opens the plan in the playground, where the DXF and
+a PDF can be downloaded. Vector PDF comes from the CLI.
 
 ### Does it export DWG or IFC?
 

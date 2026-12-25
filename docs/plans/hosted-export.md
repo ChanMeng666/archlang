@@ -119,6 +119,32 @@ Each says what must be decided and by what evidence. None is decided here.
   (ADR 0034, which stores a plan and so needs its own ruling). That is a reason to measure early, in
   the build's first step, before the docs are written around the URL.
 
+### 2.1 What the build chose (RM9.39, 2026-12-25)
+
+Recorded by the session that built the route, on the evidence each point names; the build's review can
+change any of them. Points E and F stay open.
+
+- **A. The URL sits in the hosted `link` result only**, as `dxf: { url, storeys, levels? }`, and only for
+  a plan that compiles (the route answers 422 for any other). `compile` is unchanged. Evidence: the
+  payload lengths in § 1 (590 to 7,403 characters) would be added to every `compile` result, and `link`
+  already costs them once. The token cost of one URL a storey decided the shape too: the result gives the
+  lowest storey's URL and the level numbers, and the description gives the rule for another storey.
+- **B. The storey is a path segment before the payload: `/dxf/L<level>/<payload>`.** A query parameter
+  would sit outside the path that is the edge-cache key, the pinned path and the contract's template; a
+  suffix after the payload (`.L2.dxf`) makes two templates match one path. With the level before it, the
+  payload stays the last segment, as on `/svg/`, and the pinned path, the `ETag` and the cache key hold
+  the level because they hold the path. `/dxf/<payload>` answers the lowest storey, as `/svg/` does. A
+  level is an integer in its one spelling (`L02` names nothing); one the plan lacks is a 404 that lists
+  the levels it has.
+- **C. `application/dxf`, `Content-Disposition: attachment`, `floorplan.dxf` and `floorplan.L<level>.dxf`.**
+  The type is the one the playground's download uses; with `attachment` and `nosniff` a browser saves the
+  file whichever type it is, and an `image/*` type invites a host to draw it inline. The filename is the
+  third copy in `test/level-filename-lockstep.test.ts`. Not checked: a save in each browser and host.
+- **D. The `/svg/` binding, shared.** A `/dxf/` miss charges `RATE_SVG`, so new images and new files
+  count together against 3,000 a minute per address, and the refusal names both paths. Evidence: a miss
+  is the same compile plus the serializer (the measurement below), and a second binding is a deploy-config
+  change with a `namespace_id` only the account can show to be free. A separate cap stays the owner's call.
+
 ## 3. Acceptance criteria for the HX.1 build card (RM9.39)
 
 The card is done when all of these hold, each shown by a test or a recorded measurement.
