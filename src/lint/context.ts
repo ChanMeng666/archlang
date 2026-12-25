@@ -13,6 +13,7 @@ import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
 import type { PlanNode, Point, Statement } from "../ast.js";
 import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "../analyze.js";
 import { buildDoorAccessGraph, openRunsOf, outdoorsOf, roomBox, roomUses } from "../analyze.js";
+import type { RoofLit } from "../analyze/daylight.js";
 import type { CarriedRoof, PlanBox, RoofLayers, StripCover } from "../analyze/carried-roof.js";
 import type { StairArrival, StairUnderRoof, StairUnderRoofOmitted } from "../analyze/stair-headroom.js";
 import { arrivalWays, entranceInputs, mainEntranceOf, walkAccessGraph, walkWays } from "../analyze/entrance.js";
@@ -64,7 +65,7 @@ export interface BuildingContext {
   landedRooms?: readonly string[];
   /** The rooms of THIS storey a roof window lights (`roofLitRooms`), whichever storey writes the roof.
    *  Absent on a single-storey plan, which reads its own. */
-  roofLit?: ReadonlySet<string>;
+  roofLit?: RoofLit;
   /**
    * The vertical runs on THIS storey that a person arrives by — the shafts behind
    * {@link BuildingContext.arrivalRooms}, under the same rule (empty on a grounded or

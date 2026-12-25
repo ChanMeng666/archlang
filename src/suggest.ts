@@ -48,7 +48,7 @@ import {
   buildingGround,
   type AnalyzeOptions,
 } from "./analyze.js";
-import { litOtherwise, otherLight } from "./analyze/daylight.js";
+import { litOtherwise, otherLight, type RoofLit } from "./analyze/daylight.js";
 import { buildingContexts } from "./lint/storeys.js";
 import type { LevelNode } from "./ast.js";
 import type { BBox } from "./geometry/rect.js";
@@ -420,7 +420,7 @@ interface StoreyView {
   /** The storey's doors over a lower storey's footprint that are no way in (RM9.10). */
   notWayIn?: ReadonlyMap<string, number>;
   /** The storey's rooms a roof window lights, as `lint` reads them ({@link otherLight}). */
-  roofLit?: ReadonlySet<string>;
+  roofLit?: RoofLit;
 }
 const OUTSIDE: StoreyView = { from: "outside", arrivals: [], exteriorOk: true };
 

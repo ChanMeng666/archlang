@@ -26,6 +26,7 @@
 import type { Diagnostic } from "./diagnostics.js";
 import { describe } from "./describe-full.js";
 import type { DescribeOptions, RoomSummary, SceneSummary, WindowSummary } from "./describe.js";
+import { buildingLight, type StoreyLight } from "./analyze/storey-light.js";
 import type { GrossAreaReason } from "./analyze/gross-area.js";
 import { polygonLabelPoint, ringWithArcs } from "./geometry/polygon.js";
 import { isCirculationRoom, roomsMatchingConcept } from "./intent-concepts.js";
@@ -43,7 +44,7 @@ import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, rectOf, roomBox } from "./analyze/rooms.js";
 import { canonicalFixture } from "./elements/fixtures-glyphs.js";
-import type { ResolvedPlan, RFurniture, RRoom } from "./ir/types.js";
+import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom } from "./ir/types.js";
 import { type CompassLetter, type SiteFacts, SYMBOLIC_FACINGS, type SymbolicFacing } from "./site.js";
 import { maxOf, minOf, pushAll } from "./many.js";
 
@@ -1038,6 +1039,11 @@ function checkRoomArea(
  *  one). The no-facing detail strings are unchanged (the `facing` clause only appears when
  *  a facing is asserted).
  *
+ *  A glazed door to the outside and a window in the roof over the room (`light`, the daylight
+ *  rules' own answer) each count towards `min`, the roof window only when no `facing` is asked,
+ *  since it looks out on no side. Neither is held against a `max` of one or more, which limits the
+ *  `window`s; `max: 0` asks for a room with no window at all, so there every one counts.
+ *
  *  A SYMBOLIC facing (`equator_side`, `street`, …) is resolved to its letter through the
  *  plan's own `describe().site` first, and the detail names both spellings so a reader can
  *  see the resolution. Against a plan with no `site` the assertion cannot be evaluated at
@@ -1048,6 +1054,7 @@ function checkRoomWindows(
   summary: SceneSummary,
   claims: Map<string, RoomSummary[]>,
   siteWithoutStreet: boolean,
+  light: readonly StoreyLight[] | undefined,
 ): AssertionResult {
   const assigned = new Set(claims.get(p.concept) ?? roomsMatchingConcept(p.concept, allRooms(summary)));
   const letter = p.facing === undefined ? undefined : facingLetter(p.facing, summary.site);
@@ -1076,15 +1083,33 @@ function checkRoomWindows(
       ).length
     );
   }, 0);
-  const pass = count >= p.min && (p.max === undefined || count <= p.max);
+  // By element: one glazed door or roof window may light two rooms of the concept.
+  const doors = new Set<RDoor>();
+  const roof = new Set<RRoofWindow>();
+  if (light)
+    storeysOf(summary).forEach((storey, k) => {
+      for (const r of storey.rooms) {
+        const l = assigned.has(r) ? light[k]?.get(r.id) : undefined;
+        if (!l) continue;
+        for (const d of l.doors) if (letter === undefined || d.facing === letter) doors.add(d.el);
+        if (letter === undefined) for (const w of l.roof) roof.add(w);
+      }
+    });
+  const total = count + doors.size + roof.size;
+  const pass = total >= p.min && (p.max === undefined || (p.max === 0 ? total : count) <= p.max);
   const want = p.max !== undefined ? `${p.min}–${p.max}` : `${p.min}`;
+  const also = [
+    ...(doors.size > 0 ? [`${doors.size} glazed door(s)`] : []),
+    ...(roof.size > 0 ? [`${roof.size} roof window(s)`] : []),
+  ];
+  const others = also.length > 0 ? ` and ${also.join(" and ")}` : "";
   // The letter is spelled out beside a symbolic name, and the bare-letter form is
   // byte-identical to what it has always been.
   const facing =
     p.facing === undefined ? "" : p.facing === letter ? ` facing ${letter}` : ` facing ${p.facing} (${letter})`;
   const detail = pass
-    ? `windows: concept "${p.concept}" ok (found ${count}${facing})`
-    : `windows: only ${count} window(s)${facing} in room(s) matching "${p.concept}" (needed ${want})`;
+    ? `windows: concept "${p.concept}" ok (found ${count}${others && ` window(s)${others}`}${facing})`
+    : `windows: only ${count} window(s)${others}${facing} in room(s) matching "${p.concept}" (needed ${want})`;
   return { predicate: p, pass, detail };
 }
 
@@ -1120,10 +1145,13 @@ function piecesOfStorey(ir: ResolvedPlan): { family: string; room: string | null
  *  except for a plan with an `import`, whose link builds a new plan and so resolves once more
  *  (deterministic, and bounded like any resolve). Storey `k` is `levels[k]`, the storey
  *  `describe()`'s `levels[k]` summarises, so {@link storeysOf} lines up with it. */
-function storeyPieces(source: string, opts: DescribeOptions): StoreyPieces {
+const storeyPieces = (source: string, opts: DescribeOptions): StoreyPieces =>
+  storeyIrs(source, opts).map(piecesOfStorey);
+
+/** The resolved storeys {@link storeyPieces} reads, lowest first; none when the plan does not resolve. */
+function storeyIrs(source: string, opts: DescribeOptions): ResolvedPlan[] {
   const { ir, levels } = resolvePlan(source, opts);
-  const irs = levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
-  return irs.map(piecesOfStorey);
+  return levels.length > 0 ? levels.map((l) => l.ir) : ir ? [ir] : [];
 }
 
 /** A `room-fixtures` check over a concept's ASSIGNED rooms (same claim pool as `room-windows`):
@@ -1463,7 +1491,12 @@ export function checkPredicates(
 function checkWithPlan(
   preds: Predicate[],
   summary: SceneSummary,
-  plan: { siteWithoutStreet?: boolean; pieces?: StoreyPieces; readSpan?: ReturnType<typeof spanReader> },
+  plan: {
+    siteWithoutStreet?: boolean;
+    pieces?: StoreyPieces;
+    light?: readonly StoreyLight[];
+    readSpan?: ReturnType<typeof spanReader>;
+  },
 ): AssertionResult[] {
   const assignment = assignRooms(preds, summary);
   const claims = new Map<string, RoomSummary[]>();
@@ -1477,7 +1510,8 @@ function checkWithPlan(
   return preds.map((p, i) => {
     if (p.kind === "room-exists") return checkRoomExists(p, assignment.get(i) ?? [], claims);
     if (p.kind === "room-area") return checkRoomArea(p, summary, claims);
-    if (p.kind === "room-windows") return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true);
+    if (p.kind === "room-windows")
+      return checkRoomWindows(p, summary, claims, plan.siteWithoutStreet === true, plan.light);
     if (p.kind === "room-fixtures") return checkRoomFixtures(p, summary, claims, plan.pieces);
     if (p.kind === "gross-area") return checkGrossArea(p, summary);
     if (p.kind === "room-dimension") return checkRoomDimension(p, summary, index, plan.readSpan);
@@ -1694,6 +1728,10 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const siteWithoutStreet = parse(source).plan?.siteWithoutStreet !== undefined;
   // Pieces are read only when the intent counts them, from the same memoised resolve.
   const pieces = predicates.some((p) => p.kind === "room-fixtures") ? storeyPieces(source, opts) : undefined;
+  // What lights a room besides its windows, likewise, at the tolerance `describe()` gave them rooms by.
+  const light = predicates.some((p) => p.kind === "room-windows")
+    ? buildingLight(storeyIrs(source, opts), opts.adjacencyTolMm ?? DEFAULT_TOL)
+    : undefined;
   // An unmet adjacency carries what its rooms share (AF30), a door tried in the plan only where they
   // share a wall, at most MAX_ADJACENCY_DOOR_TRIALS trials a call.
   let trials = 0;
@@ -1707,6 +1745,7 @@ export function validateIntent(source: string, intent: Intent, opts: DescribeOpt
   const assertions = checkWithPlan(predicates, summary, {
     ...(siteWithoutStreet ? { siteWithoutStreet } : {}),
     ...(pieces ? { pieces } : {}),
+    ...(light ? { light } : {}),
     ...(predicates.some((p) => p.kind === "room-dimension" && p.axis === "clear-span")
       ? { readSpan: spanReader(source, opts) }
       : {}),

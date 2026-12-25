@@ -1,7 +1,8 @@
 /**
  * What lights a room besides a `window` in its walls (card RM9.528): a glazed door to the outside, and
  * a window in the roof over it. Read by the daylight rules (`W_BEDROOM_NO_WINDOW`,
- * `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`) and by `suggest`, so the four agree.
+ * `W_HABITABLE_NO_WINDOW`, `W_ROOM_NOT_EQUATOR_FACING`), by `suggest`, and through `storey-light.ts` by the
+ * intent check and the taste layer, so they agree.
  *
  * Pure and deterministic; charges the step meter: none.
  */
@@ -11,13 +12,16 @@ import { overlapIndex } from "../geometry/grid-index.js";
 import { connectorConnection, EXTERIOR_NODE } from "./connectors.js";
 import { isOpenAirForHeadroom, pointInRoomBox, type RoomBox, roomBox } from "./rooms.js";
 
-/** A storey's glazed doors to the outside by the room each lights, and the rooms a roof window lights. */
+/** A storey's glazed doors to the outside by the room each lights, and the roof windows by the room each lights. */
 export interface OtherLight {
   glazedDoors: ReadonlyMap<string, readonly RDoor[]>;
-  roofLit: ReadonlySet<string>;
+  roofLit: RoofLit;
 }
 
-const NO_ROOMS: ReadonlySet<string> = new Set();
+/** The roof windows that light each room of one storey, in source order; only the rooms they light. */
+export type RoofLit = ReadonlyMap<string, readonly RRoofWindow[]>;
+
+const NO_ROOMS: RoofLit = new Map();
 
 /**
  * The rooms the building's roof windows light, by the place in `irs` (lowest storey first) of the storey
@@ -27,12 +31,12 @@ const NO_ROOMS: ReadonlySet<string> = new Set();
  * it stands in a roof (a refused one has no footprint) and is not `status demolish`; two rooms that share
  * the edge its centre is on both count.
  */
-export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, ReadonlySet<string>> {
-  const out = new Map<number, Set<string>>();
+export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, RoofLit> {
+  const out = new Map<number, Map<string, RRoofWindow[]>>();
   const windows = irs.flatMap((ir) =>
     ir.elements
       .filter((e): e is RRoofWindow => e.kind === "roof_window" && e.status !== "demolish" && !!e.footprint?.length)
-      .map((w) => ({ at: w.at, z: ir.elevation + (w.sill + w.head) / 2 })),
+      .map((w) => ({ w, at: w.at, z: ir.elevation + (w.sill + w.head) / 2 })),
   );
   if (windows.length === 0) return out;
   const floors = irs.map((ir) => {
@@ -42,7 +46,7 @@ export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, 
     );
     return { rooms, near };
   });
-  for (const { at, z } of windows) {
+  for (const { w, at, z } of windows) {
     for (let i = irs.length - 1; i >= 0; i--) {
       if (irs[i]!.elevation >= z) continue;
       const { rooms, near } = floors[i]!;
@@ -50,8 +54,13 @@ export function roofLitRooms(irs: readonly ResolvedPlan[]): ReadonlyMap<number, 
         pointInRoomBox(at, rooms[k]!.box),
       );
       if (under.length === 0) continue;
-      const lit = out.get(i) ?? new Set<string>();
-      for (const k of under) lit.add(rooms[k]!.id);
+      const lit = out.get(i) ?? new Map<string, RRoofWindow[]>();
+      for (const k of under) {
+        const { id } = rooms[k]!;
+        const list = lit.get(id);
+        if (list) list.push(w);
+        else lit.set(id, [w]);
+      }
       out.set(i, lit);
       break;
     }
@@ -72,7 +81,7 @@ export function otherLight(
   rooms: readonly RRoom[],
   roomRects: Map<string, RoomBox>,
   tol: number,
-  roofLit: ReadonlySet<string> = roofLitRooms([ir]).get(0) ?? NO_ROOMS,
+  roofLit: RoofLit = roofLitRooms([ir]).get(0) ?? NO_ROOMS,
 ): OtherLight {
   const glazedDoors = new Map<string, RDoor[]>();
   let openAir: Set<string> | undefined;
