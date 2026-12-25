@@ -2972,11 +2972,13 @@ things:
 Nothing is inferred from geometry: two flights at the same coordinates with different ids
 are two different shafts. A run whose id appears on exactly one storey of a multi-storey
 plan is [`W_STAIR_UNMATCHED`](error-codes.md#w_stair_unmatched) — advisory, so a top-floor
-flight to a roof hatch simply carries the warning.
+flight to a roof hatch simply carries the warning. The last stop of a stair is `dir down`; written `up`,
+it is [`W_STAIR_DIR_MISMATCH`](error-codes.md#w_stair_dir_mismatch).
 
 A turning stair joins storeys the same way, by its id, and each stop draws the same block: the same
 flights and landings in the same order, at the same `width`. Change one piece on one storey and
-[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. A straight
+[`W_SHAFT_FOOTPRINT_MISMATCH`](error-codes.md#w_shaft_footprint_mismatch) names it. It also names a straight
+flight that a `place` mirrors on one storey only, so its two stops disagree on which end is up. A straight
 flight over or under a block is always that warning; if it really is two stairs, give them two ids.
 Where a block climbs on from a storey you arrive at the head of its last flight and board the foot
 of its first, and those two ends can stand in two rooms.

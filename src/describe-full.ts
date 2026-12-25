@@ -17,6 +17,7 @@ import { type DescribeOptions, describeSource, type FactReaders } from "./descri
 import { quantityFactsWithRings } from "./describe/net-floor.js";
 import type { SceneSummary } from "./describe/types.js";
 import { clearanceFacts } from "./lint/clearance-facts.js";
+import { shaftNeighbours } from "./lint/shaft-neighbours.js";
 import { stairStepFacts } from "./lint/stair-step-facts.js";
 
 const READERS: FactReaders = {
@@ -24,6 +25,7 @@ const READERS: FactReaders = {
   depends: { index: indexStatements, storey: dependsFacts, onBudget: onDependsBudget, keeps: keepFacts },
   clearances: clearanceFacts,
   stairSteps: stairStepFacts,
+  stops: shaftNeighbours,
   measure: (storeys) => measureHeadroom(storeys, headroomCaps(storeys)),
   headroom: headroomFacts,
   woflv: woflvFacts,

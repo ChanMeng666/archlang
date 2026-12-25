@@ -118,6 +118,7 @@ import { type D4, fromSpelling, northQuarterTurns } from "./algebra/d4.js";
 import type { clearanceFacts } from "./lint/clearance-facts.js";
 import { openRunsOf } from "./analyze.js";
 import { quantityFacts } from "./analyze/quantities.js";
+import type { shaftNeighbours } from "./lint/shaft-neighbours.js";
 import type { StairRoofReading, stairStepFacts } from "./lint/stair-step-facts.js";
 import type { HeadroomFacts, HeadroomMeasure } from "./analyze/headroom.js";
 import type { WoflvFacts } from "./analyze/woflv.js";
@@ -354,6 +355,8 @@ export interface FactReaders {
   clearances: typeof clearanceFacts;
   /** Each stair's treads and risers (the `stairs` fact). */
   stairSteps: typeof stairStepFacts;
+  /** Each storey's neighbouring stops, which {@link stairSteps} reads a climb by. */
+  stops: typeof shaftNeighbours;
   /** The one measurement both facts are read from: each storey's rooms, lowest storey first. */
   measure(storeys: readonly ResolvedPlan[]): HeadroomMeasure[][];
   headroom(measured: readonly HeadroomMeasure[][]): HeadroomFacts[];
@@ -1356,8 +1359,10 @@ export function summarizeResolved(
         0,
         onlyIndex,
       );
+      const stops = readers.stops(levels);
       perLevel.forEach((l, i) => {
-        if (onlyIndex === undefined || i === onlyIndex) l.stairs = readers.stairSteps(levels[i]!.ir, under[i]);
+        if (onlyIndex === undefined || i === onlyIndex)
+          l.stairs = readers.stairSteps(levels[i]!.ir, under[i], stops[i]);
       });
       top.stairs = structuredClone(perLevel[onlyIndex ?? 0]?.stairs);
     } else top.stairs = readers.stairSteps(ir);
