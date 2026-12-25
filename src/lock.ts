@@ -27,7 +27,8 @@
 import { chargeSteps, withStepMeter } from "./expr.js";
 import { keyOf, reservePluginValue } from "./id-deltas.js";
 import { geometryChange } from "./impact-geometry.js";
-import type { ResolvedElement } from "./ir.js";
+import type { ResolvedElement, RRoom } from "./ir.js";
+import { roomAsRewritten } from "./room-rewriting.js";
 import { fmt3 } from "./num-format.js";
 import type { Span } from "./diagnostics.js";
 
@@ -140,7 +141,9 @@ function sameButLabel(a: ResolvedLockElement, b: ResolvedLockElement): boolean {
     const e = side.resolved as ResolvedElement & { poly?: unknown[]; edges?: unknown[]; points?: unknown[] };
     if (side.plugin) reservePluginValue(e);
     else chargeSteps(1 + (e.poly?.length ?? 0) + (e.edges?.length ?? 0) + (e.points?.length ?? 0));
-    return keyOf({ ...e, label: undefined }, side.plugin === true);
+    // A room's ring as every rewriting reads it (PS0.22): written another way is no change of the room.
+    const read = e.kind === "room" && !side.plugin ? roomAsRewritten(e as RRoom) : e;
+    return keyOf({ ...read, label: undefined }, side.plugin === true);
   });
   return p === q;
 }

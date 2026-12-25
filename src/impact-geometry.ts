@@ -9,6 +9,7 @@ import type { ResolvedElement, RRoom, RWall } from "./ir.js";
 import { keepHalfOf, mmNumber } from "./keep.js";
 import type { LockViolation } from "./lock.js";
 import { fmtHalfLattice, fmtMessage } from "./num-format.js";
+import { roomAsRewritten } from "./room-rewriting.js";
 import { tailEdge } from "./vertical.js";
 import { jambs } from "./analyze/symmetry.js";
 
@@ -136,6 +137,11 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
     if (lengths && mm(lengths.lengthBeforeMm) === mm(lengths.lengthAfterMm))
       detail += `; ${shapeDetail(before, after)}`;
     return { kind, change, detail: beside ? `${detail}; ${beside}` : detail };
+  }
+  // The same ring written another way (PS0.22) has other segments in order and is the same room.
+  if (!shift && a.kind === "room" && b.kind === "room") {
+    const [p, q] = [roomAsRewritten(a), roomAsRewritten(b)];
+    if (p !== a && q !== b && JSON.stringify([p.poly, p.edges]) === JSON.stringify([q.poly, q.edges])) return undefined;
   }
   if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };
   if (shift.dx || shift.dy) return { kind, change: "moved", detail: `moved ${offsetPhrase(shift)}` };

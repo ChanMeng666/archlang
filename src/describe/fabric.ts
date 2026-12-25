@@ -26,6 +26,8 @@ export interface DiffWallFact {
   id?: string;
   /** An authored wall with no `id=`: its id is a number that shifts when one is written ahead of it. */
   auto?: true;
+  /** The `place`d instance it was made in. */
+  instance?: string;
   category: string;
   thickness: number;
   closed: boolean;
@@ -98,6 +100,7 @@ export function diffFabricOf(ir: ReturnType<typeof resolvePlan>["ir"]): DiffFabr
       // A run an authored wall split off a derived wall is `<name>~<k>`: same relation, run k.
       name: diffWallNameOf(w, courtyards),
       ...(w._derived ? {} : { id: w.id, ...(w._idAuthored ? {} : { auto: true as const }) }),
+      ...(w._instance !== undefined ? { instance: w._instance } : {}),
       category: w.category,
       thickness: w.thickness,
       closed: w.closed,

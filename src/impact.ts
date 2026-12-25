@@ -145,7 +145,12 @@
  * `detail`, a keep's `changed` and the summary's copy of a row's name repeat, unless shorter than the words
  * that stand for them; its contacts one map lookup and one edge each (at most
  * `MAX_CONTACTS_LISTED` per row); keying diagnostics indexes the elements' spans once and climbs
- * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross).
+ * their nesting per diagnostic, O(E log E + D log E) (O(D·E) only when a plugin's spans cross), per
+ * storey and file a diagnostic names; a diagnostic of a repeated statement reads its own text once
+ * against that statement's copies, indexed once (`src/diagnostic-element.ts`); pairing the two sides
+ * ({@link diagnosticDelta}) is O(D) map lookups, plus, for a finding that says its element, one set
+ * lookup per before-side statement that shares its statement key (few; at most E/2), and O(E) once
+ * for the statement keys.
  * Each source is compiled once and drawn once: its lint reads the drawing the compile made.
  *
  * Pure, synchronous, deterministic (code-unit order, never `localeCompare`), never throws on
@@ -177,13 +182,14 @@ export interface ImpactUnknown extends Omit<DependsUnknown, "reason"> {
 }
 import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { resolvePlan } from "./analyze.js";
-import { diagnosticLocator } from "./diagnostic-element.js";
+import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
   areaDelta,
   type DiffAreas,
   diffSides,
+  removedWallKey,
   emptyAreas,
   type OpeningChange,
   type RoomChange,
@@ -209,7 +215,7 @@ import { type KeepAt, type KeepResult, keepHalfOf, keepRefsOf, mmNumber } from "
 import { lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
-import { canonicalRing } from "./diff-shape.js";
+import { roomAsRewritten } from "./room-rewriting.js";
 import { mm, offsetPhrase, wallDetail } from "./impact-geometry.js";
 import { liesOnLine, type RoomEdge, roomEdgeLine } from "./analyze/contacts.js";
 import { fmtHalfLattice } from "./num-format.js";
@@ -855,8 +861,7 @@ function indexElements(side: Side, opts: ImpactOptions, roofs = true): void {
     const opening = !plugin && (e.kind === "door" || e.kind === "window" || e.kind === "opening");
     // A straight-edged ring written from another vertex, the other way round or with a point on an
     // edge is the same room (PS0.22): its fingerprint reads the ring as every rewriting gives it.
-    const room = e.kind === "room" && !plugin ? (e as RRoom) : undefined;
-    const plain = room?.poly && !room.circle && !room.edges ? { ...e, poly: canonicalRing(room.poly) } : e;
+    const plain = e.kind === "room" && !plugin ? roomAsRewritten(e as RRoom) : e;
     side.fp.set(e.id, keyOf(opening ? rest : plain, plugin));
     const s = index?.statement(e.span, e._file);
     if (s && !n.derived) side.stmt.set(e.id, keyOf(s));
@@ -955,8 +960,11 @@ function roomDetail(r: RoomChange, alsoChanged = false, label = ""): string {
 }
 
 /** A room's fingerprint without its label. */
-const unlabeled = (side: Side, id: string): string =>
-  keyOf({ ...side.rooms.get(id), label: undefined }, side.pluginKinds.has("room"));
+const unlabeled = (side: Side, id: string): string => {
+  const room = side.rooms.get(id);
+  const plugin = side.pluginKinds.has("room");
+  return keyOf({ ...(room && !plugin ? roomAsRewritten(room) : room), label: undefined }, plugin);
+};
 
 /** `fits` false leaves out the walls and rooms it would name. */
 function openingDetail(o: OpeningChange, fits: boolean): string {
@@ -1815,11 +1823,12 @@ function buildChanges(
       // A wall changes only as `diffPlans` sees it: its points, arcs, closure or thickness
       // (and appearing or vanishing). The openings cut into it are theirs, never the wall's.
       const derived = (inB ? B : A).derived.has(id);
-      // A derived ring that is gone has a private key when its number is another ring's now (PS0.23).
+      // A removed wall's row has its own key in the diff, as a derived ring that is gone has here when
+      // its number is another ring's now (PS0.23): that ring's row is then the after one's alone.
       const gone = derived ? displayIds.get(id) : undefined;
-      const row = derived ? areas.wallRows.get(gone !== undefined && id === removedKey(gone) ? gone : id) : undefined;
-      const stale = gone === undefined && row?.change === "removed" && displayIds.has(removedKey(id));
-      const w = derived ? (stale ? undefined : row) : wallByKey.get(id);
+      const lost = gone !== undefined && id === removedKey(gone) ? gone : !inB ? id : undefined;
+      const row = !derived ? undefined : areas.wallRows.get(lost !== undefined ? removedWallKey(lost) : id);
+      const w = derived ? row : wallByKey.get(id);
       if (w) set(w.change, wallDetail(w), w.change === "moved" ? wallDetail(w) : w.change);
       continue;
     }
@@ -2186,6 +2195,9 @@ interface Finding {
   could?: ReadonlySet<string>;
   /** The statements that took a piece of this one's ({@link furnitureSentTo}); none for any other element. */
   to: readonly string[];
+  /** The labels its text quotes (quoted words that are no element's id on its side), in order: two
+   *  findings that do not say their element and quote other labels are not one finding. */
+  labels: string;
 }
 
 /**
@@ -2245,7 +2257,7 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
   const pools = new Map<string, Map<ReadonlySet<string>, Pool>>();
   for (const x of untold) {
     if (!x.could) continue;
-    const k = `${x.head}\u0000${x.stmt}`;
+    const k = `${x.head}\u0000${x.stmt}\u0000${x.labels}`;
     const group = pools.get(k) ?? new Map<ReadonlySet<string>, Pool>();
     pools.set(k, group);
     const pool: Pool = group.get(x.could) ?? { could: x.could, byMessage: new Map(), all: [] };
@@ -2269,7 +2281,7 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
   }
   const left = told.filter((y) => {
     if (y.piece === undefined || y.piece === "") return true;
-    for (const pool of pools.get(`${y.head}\u0000${y.stmt}`)?.values() ?? []) {
+    for (const pool of pools.get(`${y.head}\u0000${y.stmt}\u0000${y.labels}`)?.values() ?? []) {
       if (!pool.could.has(y.piece)) continue;
       const x = take(pool.byMessage.get(y.out.message)) ?? take(pool.all);
       if (!x) continue;
@@ -2287,7 +2299,8 @@ function pairUntold(untold: Finding[], told: Finding[]): { untold: Finding[]; to
  *  1. findings that say their element pair by channel, code, storey and that element (through the pairings
  *     of `keys`, so one follows its piece through a renumbering);
  *  2. on one statement, a finding that does not say which of the statement's elements it is about pairs
- *     with one about an element it could be about, and what is left with another that does not say;
+ *     with one about an element it could be about, and what is left with another that does not say,
+ *     in both cases only one that quotes the same labels;
  *  3. with `sentTo` ({@link furnitureSentTo}; only when the storey's elements are the same, or a new finding
  *     could pass for an old one), a finding left on each side is one when both say the same and the after
  *     one is on a statement that took a piece of the before one's.
@@ -2322,6 +2335,7 @@ function diagnosticDelta(
     const locators = new Map<number | undefined, ReturnType<typeof diagnosticLocator>>();
     const could = new Map<readonly ResolvedElement[], ReadonlySet<string>>();
     const stmts = new Map<readonly ResolvedElement[], string>();
+    const idsOf = new Map<number | undefined, Set<string>>();
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
@@ -2358,6 +2372,14 @@ function diagnosticDelta(
             stmts.set(at.copies, stmt);
           }
         }
+        let ids = idsOf.get(d.level);
+        if (!ids) {
+          ids = new Set(elementsOf(side, d.level).map((e) => e.id));
+          idsOf.set(d.level, ids);
+        }
+        const labels: string[] = [];
+        for (const word of quotedWords([d.message, ...(d.hints ?? [])].join("\n")))
+          if (!ids.has(word)) labels.push(word);
         const untold = at.first && !at.element ? (at.among ?? at.copies!) : undefined;
         let pieces = untold && could.get(at.copies!);
         if (untold && !pieces) {
@@ -2382,6 +2404,7 @@ function diagnosticDelta(
           ...(untold ? { could: pieces! } : { piece: at.element ? pieceOf(at.element) : "" }),
           stmt,
           to: (followed !== undefined && at.first && sentTo?.get(at.first)) || [],
+          labels: labels.join("\u0000"),
         };
       });
   };
@@ -2396,7 +2419,12 @@ function diagnosticDelta(
   // A finding that says its element is the better witness: it is paired before two that say none.
   const two = pairUntold(one.a, one.b);
   const three = pairUntold(two.told, two.untold);
-  const four = pairFindings(three.told, three.untold, (x) => (x.could ? `${x.head}\u0000${x.stmt}` : undefined), true);
+  const four = pairFindings(
+    three.told,
+    three.untold,
+    (x) => (x.could ? `${x.head}\u0000${x.stmt}\u0000${x.labels}` : undefined),
+    true,
+  );
   let unchanged = one.n + two.n + three.n + four.n;
   const broke = four.b;
   const says = (x: Finding, at: string): string => `${x.head}\u0000${at}\u0000${x.out.message}`;

@@ -41,7 +41,15 @@ import {
   type RoofWindowChange,
   roofWindowDetail,
 } from "./diff-roofs.js";
-import { EDGE_EPS_MM, isMove, offsetPhrase, ringTranslationOf, sameRingInPlace, translationOf } from "./diff-shape.js";
+import {
+  EDGE_EPS_MM,
+  isMove,
+  offsetPhrase,
+  plainRing,
+  ringTranslationOf,
+  sameRingInPlace,
+  translationOf,
+} from "./diff-shape.js";
 import { keepHalfOf } from "./keep.js";
 import { pushAll } from "./many.js";
 
@@ -292,7 +300,11 @@ function roomOffset(a: RoomSummary, b: RoomSummary): { dx: number; dy: number } 
     if (!ca || !cb || Math.abs(cb.r - ca.r) > EDGE_EPS_MM) return null;
     return { dx: cb.cx - ca.cx, dy: cb.cy - ca.cy };
   }
-  return ringTranslationOf(a.floor_polygon, b.floor_polygon);
+  // Without a vertex written twice or a point on a straight edge: a room moved and written another way moved.
+  return ringTranslationOf(
+    plainRing(a.floor_polygon, a.floor_arcs ?? []),
+    plainRing(b.floor_polygon, b.floor_arcs ?? []),
+  );
 }
 
 /** Whether a room whose area and bounding box held has another outline (PS0.22). A circle is its
@@ -436,7 +448,9 @@ function renumberedWalls(before: readonly DiffWallFact[], after: readonly DiffWa
  * The rings `walls from rooms` derived are numbered in the order derived, so a courtyard that appears or
  * goes gives the others another number (PS0.23). A ring, or a run of one, that does not stand where the
  * wall of its own number stands on the other side is the one wall of its category standing exactly there,
- * when there is one alone on each side; then by its number, as before. Linear in the points.
+ * when there is one alone on each side; then by its number, as before. Read only within one instance and
+ * only where its rings have other numbers on the two sides: an instance placed where another stood has
+ * the same numbers, and its rings moved. Linear in the points.
  */
 function renumberedRings(
   before: readonly DiffWallFact[],
@@ -444,18 +458,32 @@ function renumberedRings(
   out: Map<string, string | null>,
 ): void {
   const ring = (w: DiffWallFact): boolean => w.id === undefined && w.follows === "rooms";
-  const where = (ws: readonly DiffWallFact[]) => new Map(ws.filter(ring).map((w) => [w.key, centrelineKey(w)]));
-  const [wa, wb] = [where(before), where(after)];
-  /** The rings of one side that their number does not pair, by where they stand; `null` for two in one place. */
-  const loose = (mine: Map<string, string>, theirs: Map<string, string>): Map<string, string | null> => {
-    const m = new Map<string, string | null>();
-    for (const [key, at] of mine) if (theirs.get(key) !== at) m.set(at, m.has(at) ? null : key);
-    return m;
-  };
-  const now = loose(wb, wa);
-  for (const [at, from] of loose(wa, wb)) {
-    const to = now.get(at);
-    if (from !== null && to) out.set(from, to);
+  // Instance by instance: a ring is never another instance's, wherever that one stood.
+  const groups = new Map<string, [DiffWallFact[], DiffWallFact[]]>();
+  for (const [k, ws] of [before, after].entries())
+    for (const w of ws) {
+      if (!ring(w)) continue;
+      const g = groups.get(w.instance ?? "") ?? [[], []];
+      groups.set(w.instance ?? "", g);
+      g[k]!.push(w);
+    }
+  for (const [a, b] of groups.values()) {
+    // Only where the numbers differ: the same rings that all moved (an instance placed elsewhere) moved.
+    const numbers = new Set(b.map((w) => w.key));
+    if (a.length === b.length && a.every((w) => numbers.has(w.key))) continue;
+    const where = (ws: readonly DiffWallFact[]) => new Map(ws.map((w) => [w.key, centrelineKey(w)]));
+    const [wa, wb] = [where(a), where(b)];
+    /** The rings of one side that their number does not pair, by where they stand; `null` for two in one place. */
+    const loose = (mine: Map<string, string>, theirs: Map<string, string>): Map<string, string | null> => {
+      const m = new Map<string, string | null>();
+      for (const [key, at] of mine) if (theirs.get(key) !== at) m.set(at, m.has(at) ? null : key);
+      return m;
+    };
+    const now = loose(wb, wa);
+    for (const [at, from] of loose(wa, wb)) {
+      const to = now.get(at);
+      if (from !== null && to) out.set(from, to);
+    }
   }
 }
 
@@ -493,6 +521,8 @@ function reordered(
 }
 
 /** The wall key no wall has: what became of a numbered wall that is gone, whose number another took. */
+/** The key of a removed wall's row in {@link DiffAreas.wallRows}. */
+export const removedWallKey = (id: string): string => `removed\u0000${id}`;
 const goneWall = (key: string): string => `${key} (removed)`;
 
 /**
@@ -561,9 +591,11 @@ function diffWalls(
 ): WallChange[] {
   const out: WallChange[] = [];
   // The key without the `@n` of a repeated id: the id a caller holding the resolved walls has.
+  // A removed wall's row has a key of its own: its number can be another wall's on the after side.
   const push = (w: DiffWallFact, row: WallChange): void => {
     out.push(row);
-    rowOf?.set(w.key.replace(/@\d+$/, ""), row);
+    const id = w.key.replace(/@\d+$/, "");
+    rowOf?.set(row.change === "removed" ? removedWallKey(id) : id, row);
   };
   const afterByKey = new Map(after.map((w) => [w.key, w]));
   const head = (w: DiffWallFact): Pick<WallChange, "name" | "id" | "derived" | "category"> => ({
@@ -730,7 +762,8 @@ export interface AreaFact {
  * - `rooms`: each side's rooms by id (the first of a repeated id, as `impact` reads elements), for
  *   a room row `impact` classifies itself (added or removed by id, or changed in another field).
  * - `totals`: each side's floor area and net floor area.
- * - `wallRows`: each wall row by the resolved id it stands for, the before side's when it was removed.
+ * - `wallRows`: each wall row by the resolved id it stands for; a removed wall's by {@link removedWallKey}
+ *   of its before-side id, which can be another wall's id on the after side.
  *   A derived wall's name does not tell two instances of a component apart; its id does.
  * - `renames`: the numbered walls ({@link renumberedWalls}) and the openings ({@link renamedOpenings}) paired
  *   by something else than their id.

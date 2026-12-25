@@ -84,17 +84,17 @@ function withoutCollinear(r: readonly Pt[], kept?: ReadonlySet<string>): Pt[] {
 }
 
 /** The ring as {@link sameRingInPlace} compares it: no repeated vertex, no point on a straight edge. */
-function plainRing(r: readonly Pt[], arcs: readonly ArcLike[]): Pt[] {
+export function plainRing(r: readonly Pt[], arcs: readonly ArcLike[]): Pt[] {
   const ends =
     arcs.length > 0 ? new Set(arcs.flatMap((a) => [`${a.from.x},${a.from.y}`, `${a.to.x},${a.to.y}`])) : undefined;
   return withoutCollinear(withoutRepeats(r), ends);
 }
 
-/** A straight-edged ring as every rewriting of it reads: no repeated vertex, no point on an edge, from
- *  its lowest vertex, in one winding. Two rings of the same floor in the same place give the same
- *  vertices exactly. Linear. */
-export function canonicalRing(r: readonly Pt[]): Pt[] {
-  const plain = plainRing(r, []);
+/** A ring as every rewriting of it reads: no repeated vertex, no point on a straight edge, from its
+ *  lowest vertex, in one winding (that of its vertices' polygon). Two rings of the same floor in the
+ *  same place give the same vertices exactly. An end of a curved edge (`arcs`) stays. Linear. */
+export function canonicalRing(r: readonly Pt[], arcs: readonly ArcLike[] = []): Pt[] {
+  const plain = plainRing(r, arcs);
   let twice = 0;
   for (let i = 0; i < plain.length; i++) {
     const [p, q] = [plain[i]!, plain[(i + 1) % plain.length]!];
@@ -103,11 +103,28 @@ export function canonicalRing(r: readonly Pt[]): Pt[] {
   return startAt(plain, lowestVertex(plain), twice < 0);
 }
 
+/** The curved edges of a ring as every rewriting of it reads: each from its lower end, the sweep turned
+ *  with it, in one order. Exact, as {@link canonicalRing}. n log n in the curved edges. */
+export function canonicalArcs(arcs: readonly (ArcLike & { center?: Pt })[]): string[] {
+  return arcs
+    .map((a) => {
+      const turned = a.from.x > a.to.x || (a.from.x === a.to.x && a.from.y > a.to.y);
+      const [p, q] = turned ? [a.to, a.from] : [a.from, a.to];
+      return JSON.stringify([p.x, p.y, q.x, q.y, a.center?.x, a.center?.y, a.r, turned ? -a.sweep : a.sweep]);
+    })
+    .sort();
+}
+
 /**
  * Whether the curved edges of two rings are the same, each end within the edge noise floor, read from
- * either end. `b`'s are indexed by the cell of each end, and an edge of `a` reads the cells around its
- * `from`: linear in the edges.
+ * either end. `b`'s are indexed by the cell of each end, and an edge of `a` reads the nine cells around
+ * its `from`: linear in the edges where a cell (20 mm square) holds a few ends. Edges shorter than
+ * that crowd a cell, so each edge of `a` reads at most {@link ARC_SCAN_MAX} of `b`'s; past that the
+ * rings are called different (a row more, never a change missed).
  */
+/** The most curved edges one edge is compared with in {@link sameArcs}. A count. */
+const ARC_SCAN_MAX = 64;
+
 function sameArcs(as: readonly ArcLike[], bs: readonly ArcLike[]): boolean {
   const cell = (v: number): number => Math.floor(v / (2 * EDGE_EPS_MM));
   const near = (p: Pt, q: Pt): boolean => Math.abs(p.x - q.x) <= EDGE_EPS_MM && Math.abs(p.y - q.y) <= EDGE_EPS_MM;
@@ -122,9 +139,11 @@ function sameArcs(as: readonly ArcLike[], bs: readonly ArcLike[]): boolean {
   const taken = new Set<ArcLike>();
   for (const a of as) {
     let found: ArcLike | undefined;
+    let scanned = 0;
     for (let dx = -1; dx <= 1 && !found; dx++)
       for (let dy = -1; dy <= 1 && !found; dy++)
         found = at.get(`${cell(a.from.x) + dx}:${cell(a.from.y) + dy}`)?.find((b) => {
+          if (++scanned > ARC_SCAN_MAX) return false;
           if (taken.has(b) || Math.abs(a.r - b.r) > EDGE_EPS_MM) return false;
           // The swept angle by the length it is on the curve, so an end 2 mm off is the same edge.
           const along = near(a.from, b.from) && near(a.to, b.to) && Math.abs(a.sweep - b.sweep) * a.r <= EDGE_EPS_MM;

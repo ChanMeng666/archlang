@@ -11,7 +11,7 @@
  * `unchanged` counts the after side's elements of a group with no row; it is absent where the
  * elements were not compared. It is bounded by `coverage`: a field `coverage.elements.not_read`
  * lists (a wall's material) has no row when it alone changes, so the text says "No differences" only
- * of two equal sources, every storey compared; of any other pair with no row it says "No differences
+ * of two equal sources that read the same imported files, every storey compared; of any other pair with no row it says "No differences
  * in what is compared" and lists what is not read. A storey only one plan has is named first
  * (`storeys_only`): no part of the comparison reads it.
  *
@@ -31,6 +31,7 @@ import {
 import type { ImpactCoverage, ImpactCoveragePart, ImpactStorey } from "./impact-coverage.js";
 import type { ResolvedPlan } from "./ir.js";
 import { pushAll } from "./many.js";
+import type { World } from "./world.js";
 
 /** One changed element: `impact`'s row without its dependency chain. */
 export type DiffRow = Pick<
@@ -144,6 +145,28 @@ function groupsOf(changed: readonly ImpactChange[], ir: ResolvedPlan | null | un
   return out;
 }
 
+/** What no row shows beside `coverage`'s own `not_read`: a storey's own figures and the plan's settings
+ *  (an edit of one that moves an element shows as that element's row). */
+const ALSO_NOT_READ = ["level.height", "level.clear", "level.slab", "plan.settings"];
+
+/** `world` with every file it is asked for kept, by path; a missing file as `null`. */
+function recording(world: World | undefined): { world: World | undefined; read: Map<string, string | null> } {
+  const read = new Map<string, string | null>();
+  if (!world) return { world, read };
+  return {
+    read,
+    world: {
+      read: (path) => {
+        const text = world.read(path);
+        read.set(path, text);
+        return text;
+      },
+      ...(world.refusal ? { refusal: (path: string) => world.refusal!(path) } : {}),
+      ...(world.now ? { now: () => world.now!() } : {}),
+    },
+  };
+}
+
 const storeyName = (l: ImpactStorey, side: string): string =>
   l === null ? `the ${side} plan's one storey` : `level ${l} of the ${side} plan`;
 
@@ -185,28 +208,45 @@ export function diffReport(
   compiled?: { before: readonly Diagnostic[]; after: readonly Diagnostic[] },
 ): DiffReport {
   const seen: ImpactSeen = {};
-  const r = impactOf(before, after, opts, compiled, seen);
+  // What each side read through its world: equal sources are one plan only when their imports are too.
+  const [was, now] = [recording(opts.beforeWorld ?? opts.world), recording(opts.world)];
+  const r = impactOf(before, after, { ...opts, world: now.world, beforeWorld: was.world }, compiled, seen);
+  const same =
+    before === after &&
+    was.read.size === now.read.size &&
+    [...was.read].every(([path, text]) => now.read.has(path) && now.read.get(path) === text);
   const c = r.coverage;
   const compared = r.ok && c.elements.status === "compared";
   const levelIr = (level: number): ResolvedPlan | undefined => seen.after?.find((l) => l.level === level)?.ir;
   const storeys = (r.other_storeys ?? [])
     .filter((s) => s.changed.length > 0)
     .map((s) => ({ level: s.level, ...groupsOf(s.changed, levelIr(s.level)) }));
-  // A storey that no part of the comparison read. One only one side has is `storeys_only`.
-  const read = (side: "before" | "after"): Set<ImpactStorey> =>
-    new Set([...c.elements[side], ...(c.other_storeys?.[side] ?? [])]);
-  const unreadOn = (side: "before" | "after"): number[] => {
-    const seenHere = read(side);
-    return (c.storeys[side] ?? []).filter((l): l is number => l !== null && !seenHere.has(l));
+  // A storey only one side has, by its number: whatever the comparison read, nothing pairs with it
+  // (the lowest storeys are compared with each other, and that is said apart).
+  const numbers = (side: "before" | "after"): number[] =>
+    (c.storeys[side] ?? []).filter((l): l is number => l !== null);
+  const has = { before: new Set(numbers("before")), after: new Set(numbers("after")) };
+  const only = r.ok
+    ? [
+        ...numbers("before")
+          .filter((l) => !has.after.has(l))
+          .map((level) => ({ level, side: "before" as const })),
+        ...numbers("after")
+          .filter((l) => !has.before.has(l))
+          .map((level) => ({ level, side: "after" as const })),
+      ].sort((p, q) => p.level - q.level)
+    : [];
+  // On both sides by its number and read by no part on one of them: the budget ran out, or the other
+  // side's storey of that number was the lowest and is compared with another.
+  const readOn = (side: "before" | "after") =>
+    new Set<ImpactStorey>([...c.elements[side], ...(c.other_storeys?.[side] ?? [])]);
+  const skippedOn = (side: "before" | "after", other: "before" | "after"): string[] => {
+    const read = readOn(side);
+    return numbers(side)
+      .filter((l) => has[other].has(l) && !read.has(l))
+      .map((l) => `Level ${l} of the ${side} plan: not compared`);
   };
-  const has = { before: new Set(c.storeys.before ?? []), after: new Set(c.storeys.after ?? []) };
-  const [ub, ua] = r.ok ? [unreadOn("before"), unreadOn("after")] : [[], []];
-  const only = [
-    ...ub.filter((l) => !has.after.has(l)).map((level) => ({ level, side: "before" as const })),
-    ...ua.filter((l) => !has.before.has(l)).map((level) => ({ level, side: "after" as const })),
-  ].sort((p, q) => p.level - q.level);
-  // On both sides and still read by no part (the comparison ran out of its budget).
-  const skipped = ua.filter((l) => has.before.has(l));
+  const skipped = r.ok ? [...skippedOn("before", "after"), ...skippedOn("after", "before")] : [];
   const [low, high] = [c.elements.before[0], c.elements.after[0]];
   const parts: Array<[string, ImpactCoveragePart]> = [
     ["Elements", c.elements],
@@ -240,10 +280,18 @@ export function diffReport(
     summary: [],
   };
   const lines = out.summary;
-  for (const s of only) lines.push(`Level ${s.level} only in the ${s.side} plan: not compared`);
-  for (const level of skipped) lines.push(`Level ${level}: not compared`);
-  // The lowest storeys are compared with each other whatever number each has.
-  if (compared && low !== high && low !== undefined && high !== undefined)
+  // The lowest storeys are compared with each other whatever number each has: said on the line of one
+  // that only one plan has, and on a line of its own for a plan with no `level` blocks.
+  const renumbered = compared && low !== high && low !== undefined && high !== undefined;
+  for (const s of only) {
+    const [mine, other, side] = s.side === "before" ? [low, high, "after"] : [high, low, "before"];
+    const paired = renumbered && mine === s.level && other !== undefined;
+    lines.push(
+      `Level ${s.level} only in the ${s.side} plan: ${paired ? `compared with ${storeyName(other, side)}, the lowest of each` : "not compared"}`,
+    );
+  }
+  pushAll(lines, skipped);
+  if (renumbered && (low === null || high === null))
     lines.push(`Compared: ${storeyName(low, "before")} with ${storeyName(high, "after")}`);
   if (!r.ok) lines.push("Not compared: a side does not resolve");
   else if (!compared) lines.push("Elements not compared (plugin value exceeds comparison budget)");
@@ -254,7 +302,7 @@ export function diffReport(
       (r.roofs?.length ?? 0) +
       (r.roof_windows?.length ?? 0);
     // "No differences" is a claim about the two plans: only for the same text, all of it compared.
-    if (rows === 0) lines.push(before === after && whole ? "No differences" : "No differences in what is compared");
+    if (rows === 0) lines.push(same && whole ? "No differences" : "No differences in what is compared");
     pushAll(lines, groupLines(out, ""));
     for (const s of storeys) {
       lines.push(`Level ${s.level}:`);
@@ -264,10 +312,14 @@ export function diffReport(
   if (r.ok) {
     for (const [name, part] of parts)
       if (part.status !== "compared") lines.push(`${name} not compared${part.reason ? ` (${part.reason})` : ""}`);
-    if (r.roofs_omitted) lines.push("Roofs not compared (budget)");
-    const fields = [...new Set(parts.flatMap(([, part]) => (part.status === "compared" ? (part.not_read ?? []) : [])))];
-    if (before !== after && fields.length > 0)
-      lines.push(`Not read, so an edit of only these has no row: ${fields.join(", ")}`);
+    if (r.roofs_omitted && c.roofs.status === "compared") lines.push("Roofs not compared (budget)");
+    const fields = [
+      ...new Set([
+        ...parts.flatMap(([, part]) => (part.status === "compared" ? (part.not_read ?? []) : [])),
+        ...ALSO_NOT_READ,
+      ]),
+    ];
+    if (!same && fields.length > 0) lines.push(`Not read, so an edit of only these has no row: ${fields.join(", ")}`);
   }
   // The sections `impact` words, in its words: the roofs of every storey, the storeys read, the ids.
   for (const head of ["Roofs", "Roof windows", "Storeys compared:", "Automatic ids"])
