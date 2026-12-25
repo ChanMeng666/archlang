@@ -192,7 +192,8 @@ type Attribution = { element: ResolvedElement } | { unringed: ReviewUnringed };
  * The element a diagnostic names: the one whose statement contains its span, the narrowest
  * (the rule `impact` keys diagnostics by), in the file the span is measured in. Several
  * elements share one span when a statement is repeated (a `for` body, a component placed more
- * than once); then the one whose id a hint quotes wins, else the tied room nearest a door or
+ * than once); then the one in the diagnostic's own instance, else the one whose id a hint (or,
+ * failing that, the message) quotes wins, else the tied room nearest a door or
  * opening a hint quotes. Otherwise the diagnostic does not say which copy it means, and it is
  * attributed to none of them.
  */
@@ -212,9 +213,18 @@ function attribute(d: Diagnostic, elements: readonly ResolvedElement[]): Attribu
   }
   if (best.length === 0) return { unringed: { reason: d.file !== undefined ? "imported" : "no-element" } };
   if (best.length === 1) return { element: best[0]! };
+  // The copy in the diagnostic's own instance, when it says one (PS4.6), as `impact` reads it.
+  if (d.instance !== undefined) {
+    const inside = best.filter((e) => e._instance === d.instance);
+    if (inside.length === 1) return { element: inside[0]! };
+    if (inside.length > 0) best = inside;
+  }
   const hints = (d.hints ?? []).join("\n");
   const named = best.filter((e) => hints.includes(`"${e.id}"`));
   if (named.length === 1) return { element: named[0]! };
+  // Then the one copy whose id the message itself quotes.
+  const said = best.filter((e) => d.message.includes(`"${e.id}"`));
+  if (said.length === 1) return { element: said[0]! };
   // A hint that quotes a door or opening (the bottleneck of a walk, say) places the
   // diagnostic: the one tied room whose floor that connector stands on (nearest its outline).
   const quoted = elements.filter(

@@ -217,6 +217,9 @@ import { pushAll } from "./many.js";
 
 /** The longest `why` chain reported; a longer one ends with `truncated: true`. A count. */
 export const MAX_WHY_DEPTH = 32;
+/** How many of a repeated statement's elements a diagnostic that names none of them lists
+ *  ({@link ImpactDiagnostic.among}). */
+export const AMONG_MAX = 4;
 
 /**
  * The most `why` steps the rows of one report may list between them before every chain is held to
@@ -369,8 +372,16 @@ export interface ImpactDiagnostic {
   code: string;
   severity: Severity;
   /** The element whose statement raised it, named as the report names elements; absent for a
-   *  plan-level diagnostic. */
+   *  plan-level diagnostic, and when the statement made several elements and nothing says which
+   *  one is meant ({@link among}). */
   element?: string;
+  /** Appended (PS4.6): the statement made several elements on the diagnostic's storey (a `for` body,
+   *  a component placed more than once) and neither the diagnostic's instance nor an id it quotes
+   *  picks one, so it is about one of these and names none: the first {@link AMONG_MAX} of them, in
+   *  element order. */
+  among?: string[];
+  /** With `among`: how many elements the statement made, the listed ones included. */
+  among_count?: number;
   message: string;
   level?: number;
   /** Which pass raised it: `compile` (parse, resolve, render; a broken hard keep's `W_KEEP_VIOLATED` is raised here and reported under `keeps` instead) or `lint`. */
@@ -2076,9 +2087,8 @@ function buildChanges(
  * diagnostic climbs from the last span that starts at or before it. A plugin can give its elements
  * any span; when two cross or touch end to start, every span is read for each diagnostic instead.
  */
-function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) => ResolvedElement | undefined {
-  interface Held {
-    e: ResolvedElement;
+function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) => SpanElements | undefined {
+  interface Held extends SpanElements {
     start: number;
     end: number;
     up?: Held;
@@ -2088,7 +2098,9 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
     if (!e.span || e._file !== undefined) continue;
     const { start, end } = e.span;
     const key = `${start}:${end}`;
-    if (!first.has(key)) first.set(key, { e, start, end });
+    const held = first.get(key);
+    if (held) held.copies.push(e);
+    else first.set(key, { e, copies: [e], start, end });
   }
   const spans = [...first.values()].sort((p, q) => p.start - q.start || q.end - p.end);
   let crossed = false;
@@ -2107,7 +2119,7 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
         if (h.start > s.start || h.end < s.end) continue;
         if (!best || h.end - h.start < best.end - best.start) best = h;
       }
-      return best?.e;
+      return best;
     }
     let lo = 0;
     let hi = spans.length;
@@ -2118,7 +2130,52 @@ function elementReader(elements: readonly ResolvedElement[]): (d: Diagnostic) =>
     }
     let at: Held | undefined = spans[lo - 1];
     while (at && at.end < s.end) at = at.up;
-    return at?.e;
+    return at;
+  };
+}
+
+/** The elements one statement made, in element order: `e` is the first. */
+interface SpanElements {
+  e: ResolvedElement;
+  copies: ResolvedElement[];
+}
+
+/**
+ * Which element a diagnostic is about (PS4.6), read among the elements of its own storey (every
+ * storey's, for a diagnostic with no `level`). Its statement can have made several (a `for` body, a
+ * component placed more than once): then the one in the diagnostic's own `instance`, else the one
+ * whose id the message or a hint quotes. When neither picks exactly one, it is about `among` and
+ * names none; `first` still keys it across the two sides, as before. One reader per storey, built
+ * when a diagnostic first asks; each diagnostic then reads the copies of one statement once.
+ */
+function diagnosticLocator(
+  side: Side,
+): (d: Diagnostic) => { first?: ResolvedElement; element?: ResolvedElement; among?: ResolvedElement[] } {
+  const readers = new Map<number | undefined, ReturnType<typeof elementReader>>();
+  const readerOf = (level: number | undefined): ReturnType<typeof elementReader> => {
+    let r = readers.get(level);
+    if (!r) {
+      const ir = level === undefined ? undefined : side.levels.find((l) => l.level === level)?.ir;
+      r = elementReader(ir ? ir.elements : side.allElements);
+      readers.set(level, r);
+    }
+    return r;
+  };
+  return (d) => {
+    const held = readerOf(d.level)(d);
+    if (!held) return {};
+    let copies = held.copies;
+    if (copies.length === 1) return { first: held.e, element: held.e };
+    if (d.instance !== undefined) {
+      const inside = copies.filter((e) => e._instance === d.instance);
+      if (inside.length > 0) copies = inside;
+    }
+    if (copies.length > 1) {
+      const text = [d.message, ...(d.hints ?? [])].join("\n");
+      const quoted = copies.filter((e) => text.includes(`"${e.id}"`));
+      if (quoted.length === 1) copies = quoted;
+    }
+    return copies.length === 1 ? { first: held.e, element: copies[0] } : { first: held.e, among: copies };
   };
 }
 
@@ -2140,17 +2197,23 @@ function diagnosticDelta(
   // storey when the lowest one is not the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
   const project = (side: Side): Array<{ key: string; out: ImpactDiagnostic }> => {
-    const elementOf = elementReader(side.allElements);
+    const locate = diagnosticLocator(side);
     return side.diagnostics
       .filter(({ d, channel }) => !(dropKeeps && channel === "compile" && d.code === KEEP_CODE))
       .map(({ d, channel }) => {
-        const e = elementOf(d);
-        const element = e && nameOf(e).name;
-        const same = (e && (d.level === undefined || d.level === lowestOf(side)) && paired?.get(e)) || element;
+        const at = locate(d);
+        // One that names none of a statement's copies is keyed by the first, as every one was.
+        const e = at.element ?? at.first;
+        const element = at.element && nameOf(at.element).name;
+        const same =
+          (e && (d.level === undefined || d.level === lowestOf(side)) && paired?.get(e)) || (e && nameOf(e).name);
         const out: ImpactDiagnostic = {
           code: d.code ?? "",
           severity: d.severity,
           ...(element !== undefined ? { element } : {}),
+          ...(at.among
+            ? { among: at.among.slice(0, AMONG_MAX).map((x) => nameOf(x).name), among_count: at.among.length }
+            : {}),
           message: d.message,
           ...(d.level !== undefined ? { level: d.level } : {}),
           channel,
@@ -2180,7 +2243,7 @@ function diagnosticDelta(
     }
     return out.sort(
       (p, q) =>
-        cmp(p.element ?? "", q.element ?? "") ||
+        cmp(p.element ?? p.among?.[0] ?? "", q.element ?? q.among?.[0] ?? "") ||
         cmp(p.code, q.code) ||
         (p.level ?? 0) - (q.level ?? 0) ||
         cmp(p.message, q.message),
@@ -2396,6 +2459,13 @@ function heldPhrase(h: ImpactHeld): string {
   return `stayed${clauses.length > 0 ? ` ${clauses.join(" and ")}` : ""}${tail}`;
 }
 
+/** ` on one of a_1, a_2 (2 elements of one repeated statement; which one is not recorded)`, or nothing. */
+function amongPhrase(d: ImpactDiagnostic): string {
+  if (!d.among || d.among_count === undefined) return "";
+  const more = d.among_count - d.among.length;
+  return ` on one of ${d.among.join(", ")}${more > 0 ? ` and ${more} more` : ""} (${d.among_count} elements of one repeated statement; which one is not recorded)`;
+}
+
 /** `room a`, or a derived element's phrase alone (it already says what it is). */
 const who = (x: { kind: string; derived?: true }, name: string): string => (x.derived ? name : `${x.kind} ${name}`);
 
@@ -2523,7 +2593,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
     head(title, ds.length);
     for (const d of ds)
       out.push(
-        `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : ""}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
+        `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : amongPhrase(d)}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
       );
   };
   diag("Broke", r.diagnostics.broke);

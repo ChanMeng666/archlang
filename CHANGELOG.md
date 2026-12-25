@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `impact` no longer names the first copy when a diagnostic's statement made several elements (card RM2.3, the locating part of PS4.6). A diagnostic under `broke` or `healed` is read among the elements of its own storey; for a component placed more than once it is on the instance the diagnostic carries, else on the copy whose id its message or a hint quotes. When neither picks one, `element` is absent and the new `among` and `among_count` list the copies: a `W_ROOM_TOO_SMALL` on the second of two placed units used to read `on p.r`. `preview --review` rings by the same rule. Matching between the two sides is unchanged.
 - `diffPlans` and `impact` report a room reshaped inside the same bounding box with the same area as `reshaped` (PS0.22); `diffPlans` said nothing and `impact` said `changed`. The same ring written from another vertex, in the other direction or with a point on a straight edge is still no change. A lock on such a room reports `reshaped` too.
 - `diffPlans` and `impact` no longer report two walls with no `id=` as moved when their declarations are exchanged, nor the doors in them as re-hosted (PS0.23): `id_deltas` gives the new numbers, and a third wall that moved in the same edit is still reported. On a storey with several courtyards each derived ring has its own name, `the courtyard wall derived from the rooms (courtyard 2)`; a plan with one courtyard reads as before.
 
