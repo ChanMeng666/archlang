@@ -5574,6 +5574,43 @@ LB-Mike 报告：`accessibility-advisory` 下，床头柜离开足的门扇 60 m
 
 **验收。** 每处用当前 `main` 的命令行重跑一次再写。能从真源取的数字加一条守卫测试，免得再过时；不为每个数字造新机制。
 
+<a id="rm9-543"></a>
+
+### RM9.543 · 改造方案：拆掉的墙留下的通道算错 — `todo` · P1 · 1 日 · opus · 依赖无
+
+用 1.77.0 重现（2026-12-25）。都出自 `src/analyze.ts:583-630` 的 `openRunsOf`：
+
+- **新墙补在原位，仍算 4 米宽的通道。** 拆旧隔墙、在同一条线上砌新墙、没有门：卧室其实封死了，`describe()` 却说能到，`validate --strict` 通过。每段要减去同一条线上还立着的墙。
+- **净宽从中线量到中线。** 900 mm 宽的走道两侧墙厚 300，实际只剩 600，报 900，`W_PATH_TOO_NARROW` 不出。量到仍立着的墙面。
+- **拆掉的弧墙仍把两间房隔开**（`:591` 跳过弧）：报 `W_ROOM_DISCONNECTED`。弧墙也给一条连接。
+
+**验收。** 每条先有改前失败的例子；没有 `status demolish` 的方案逐字节不变；语料里变动的行先列出。
+
+<a id="rm9-544"></a>
+
+### RM9.544 · `dims auto` 量到了拆掉的墙 — `todo` · P1 · 0.5 日 · opus · 依赖无
+
+400 mm 的旧外墙换成 200 mm：总尺寸标 8300，应为 8200（同一张图上的 `dim faces` 与 `bbox_outer` 都是 8200），门窗链也跟着错；`dims auto walls` 会在拆掉的隔墙处断开。语言参考写的是“图纸量的是拆除之后的方案”。`src/scene-build.ts:1334` 的 `drawnView(plan)` 传给了 `synthDims`（`:1611`），应传只含现存与新墙的方案；拆掉的墙的墙厚标注单独判断并写明。
+
+**验收。** 总尺寸与 `bbox_outer`、`dim faces` 相等的测试；没有拆除的方案逐字节不变。
+
+<a id="rm9-545"></a>
+
+### RM9.545 · 弧墙旁的两处误报：门的墙垛、靠墙的洁具 — `todo` · P2 · 1 日 · opus · 依赖无
+
+- 弧墙两端碰到一面墙，中间离它很远，两端之间的门却被拒（`E_OPENING_NIB`，没有图），用墙编号写的门得到假的 `W_OPENING_AT_JUNCTION`。`src/opening-junctions.ts:119-141` 把弧的两端合成一段，应每端各一段。
+- 圆形卫生间里没有一个位置能让洁具算“靠墙”：`isAgainstWall`（`src/analyze.ts:1277`）用了跳过弧的查找（`src/fixture-orientation.ts:218`）。后面两角都在弧墙面的容差内就算靠墙；推导朝向的规则不变。先查 backlog 5.6 与 3.15。
+
+**验收。** 真的站在门洞里的弧端仍报；直墙方案逐字节不变。
+
+<a id="rm9-546"></a>
+
+### RM9.546 · `impact` 对镜像和 `clear` 的改动说“没有变化” — `todo` · P2 · 0.25 日 · opus · 依赖 RM9.509
+
+家具加上 `mirror` 或改 `clear front`，`impact` 报 `Changed (0): none`，带 `--lock` 时同一份报告却说锁定的家具变了。`src/id-deltas.ts:59` 的 `keyOf` 去掉了所有带下划线的字段，这两项正好存成 `_mirror`、`_clear`。把它们加进家具的指纹，再查一遍别的元素有没有同类字段被漏掉。
+
+**验收。** 每个作者能写的子句改一次，`impact` 都有一行，或在 `coverage.not_read` 里写明。
+
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
 
