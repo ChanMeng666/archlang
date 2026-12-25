@@ -507,6 +507,11 @@ const PAGE_META = [
     "ADR 36 — no local bridge for agents",
     "A proposed draft the owner has not ruled on: no local bridge to a browser tab, agents keep text, stateless calls and links, and a hosted DXF download is weighed.",
   ],
+  [
+    "/adr/0037-feet-and-inches-as-a-plan-unit",
+    "ADR 37 — feet and inches as a plan unit",
+    "An imperial plan will count sixteenths of an inch, so sums are exact; millimetres cross only at named seams. The notation is built; the setting is not accepted yet.",
+  ],
 ] as const;
 
 type PageMeta = { readonly title: string; readonly description: string };

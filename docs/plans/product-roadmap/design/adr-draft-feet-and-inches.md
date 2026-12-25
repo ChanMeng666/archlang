@@ -1,5 +1,8 @@
 # Draft ADR: feet and inches as a plan unit
 
+> **Superseded 2026-12-25** by [`docs/adr/0037-feet-and-inches-as-a-plan-unit.md`](../../../adr/0037-feet-and-inches-as-a-plan-unit.md),
+> the public record of these decisions. This draft stays as the text ruling RM-D196 decided on.
+
 - **Status:** Draft. D0–D7 decided by owner-delegated ruling RM-D196 (`../rulings.md` §6.83): D0 (a), split into a seams-first card and a syntax-and-display card; D1–D7 as recommended. The
   implementing PR turns this into `docs/adr/00NN-…`. That PR removes the card and ruling ids and the
   private paths, because an ADR is public copy (`test/adr-public-copy.test.ts`).
