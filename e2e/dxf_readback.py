@@ -478,33 +478,39 @@ def check_extents(name, doc, expected, fails):
     """$EXTMIN/$EXTMAX hold the drawing and no more, the opening view shows it, and no doorway is closed.
 
     The box of everything but text is exact. A side that stands past it is a text's, whose width the
-    writer and ezdxf each estimate with their own font metrics, so it has to agree only to a share of the
-    text's length."""
+    writer and ezdxf each estimate with their own font metrics, so it has to agree only to a share of that
+    text's own length."""
     drawn = []
     for e in doc.modelspace():
         drawn.extend(e.virtual_entities() if e.dxftype() in ("INSERT", "DIMENSION") else [e])
     drawn = [e for e in drawn if e.dxftype() != "POINT"]
     texts = [e for e in drawn if e.dxftype() == "TEXT"]
     lines = bbox.extents((e for e in drawn if e.dxftype() != "TEXT"), fast=False)
-    whole = bbox.extents(texts, fast=False)
-    whole.extend(lines)
+    # Each text's box, with how far the two estimates of its width may part.
+    boxes = [(bbox.extents([e], fast=False), e.dxf.height * (2 + 0.3 * len(e.dxf.text)) + 1e-3) for e in texts]
+    boxes = [(box, slack) for box, slack in boxes if box.has_data]
     low, high = doc.header.get("$EXTMIN"), doc.header.get("$EXTMAX")
-    if not whole.has_data:
+    if not lines.has_data and not boxes:
         if low is not None or high is not None:
             fails.append(f"{name}: extents on an empty drawing")
         return
     if low is None or high is None:
         fails.append(f"{name}: no $EXTMIN/$EXTMAX")
         return
-    slack = max((e.dxf.height * (2 + 0.3 * len(e.dxf.text)) for e in texts), default=0) + 1e-3
-    for side, declared, exact, estimate in (
-        ("left", -low[0], -lines.extmin.x if lines.has_data else -math.inf, -whole.extmin.x),
-        ("bottom", -low[1], -lines.extmin.y if lines.has_data else -math.inf, -whole.extmin.y),
-        ("right", high[0], lines.extmax.x if lines.has_data else -math.inf, whole.extmax.x),
-        ("top", high[1], lines.extmax.y if lines.has_data else -math.inf, whole.extmax.y),
+    for side, declared, edge in (
+        ("left", -low[0], lambda box: -box.extmin.x),
+        ("bottom", -low[1], lambda box: -box.extmin.y),
+        ("right", high[0], lambda box: box.extmax.x),
+        ("top", high[1], lambda box: box.extmax.y),
     ):
-        if declared < exact - 1e-3 or (abs(declared - exact) > 1e-3 and abs(declared - estimate) > slack):
-            fails.append(f"{name}: wrong extents, {side} {declared}, the drawing's {exact} ({estimate} with text)")
+        exact = edge(lines) if lines.has_data else -math.inf
+        least = max([exact, *(edge(box) - slack for box, slack in boxes)])
+        most = max([exact, *(edge(box) + slack for box, slack in boxes)])
+        if not least - 1e-3 <= declared <= most + 1e-3:
+            fails.append(f"{name}: wrong extents, {side} {declared}, the drawing's is {least} to {most}")
+    model = doc.modelspace().dxf_layout.dxf
+    if any(abs(a - b) > 1e-6 for a, b in zip((*model.extmin, *model.extmax), (*low, *high))):
+        fails.append(f"{name}: the Model layout's extents {model.extmin} {model.extmax} are not the header's")
     view = doc.viewports.get("*Active")[0].dxf
     half = (view.height * view.aspect_ratio / 2, view.height / 2)
     for axis in (0, 1):

@@ -135,7 +135,7 @@ export function dxfUnicode(s: string): string {
 }
 
 /** What a CAD program would read as a command: see {@link cadText}. */
-const CAD_CODES = /%{2,}|\^(?=.)|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
+const CAD_CODES = /%{2,}|\^|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
 
 /**
  * A text value as its group 1 holds it, so that a reader shows the characters the plan wrote (card
@@ -143,8 +143,8 @@ const CAD_CODES = /%{2,}|\^(?=.)|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
  *
  * - `%%d` is a degree sign, `%%u` underlines, `%%nnn` is a character: each `%` of a run becomes
  *   `%%%`, the code for one percent sign. A lone `%` is no code.
- * - `^J` is a line break: a caret becomes `^ `, the code for one (at the end of a text nothing follows
- *   it to be read with it, so it stays).
+ * - `^J` is a line break: a caret becomes `^ `, the code for one, wherever it stands, as
+ *   Autodesk's DXF reference has it.
  * - A backslash that would start a `\U+XXXX` escape becomes that escape's own `\U+005C`; a reader
  *   decodes those once, on load, before any other code, so nothing else here can be written with one.
  *
@@ -153,7 +153,7 @@ const CAD_CODES = /%{2,}|\^(?=.)|\\(?=U\+[0-9A-Fa-f]{4})|(<>|\[\]|[\\{}])/g;
  * empty group, which draws nothing.
  *
  * Not escaped, for want of a form every reader takes back: `\M+nXXXX`, an old code for one
- * double-byte character, and a `^` that ends a TEXT, which ezdxf's `plain_text` drops.
+ * double-byte character. And ezdxf's `plain_text` drops a caret that ends a TEXT, in either form.
  */
 function cadText(value: string, mtext = false): string {
   return dxfUnicode(
@@ -935,10 +935,18 @@ function classesSection(): string {
 
 /**
  * A `LAYOUT` object: the plot settings and layout of model space or of the one paper layout, the
- * fields AutoCAD 2000 writes (an A3 sheet in millimetres, empty extents), pointing back at the
+ * fields AutoCAD 2000 writes (an A3 sheet in millimetres; `extents`, or empty ones), pointing back at the
  * block record whose entities it shows.
  */
-function layout(p: Pairs, handle: string, owner: string, name: string, tab: number, record: string): void {
+function layout(
+  p: Pairs,
+  handle: string,
+  owner: string,
+  name: string,
+  tab: number,
+  record: string,
+  extents?: Box,
+): void {
   p(0, "LAYOUT");
   p(5, handle);
   p(330, owner);
@@ -987,12 +995,12 @@ function layout(p: Pairs, handle: string, owner: string, name: string, tab: numb
     [12, "0"],
     [22, "0"],
     [32, "0"],
-    [14, "1e+20"],
-    [24, "1e+20"],
-    [34, "1e+20"],
-    [15, "-1e+20"],
-    [25, "-1e+20"],
-    [35, "-1e+20"],
+    [14, extents ? num(extents.minX) : "1e+20"],
+    [24, extents ? num(-extents.maxY) : "1e+20"],
+    [34, extents ? "0" : "1e+20"],
+    [15, extents ? num(extents.maxX) : "-1e+20"],
+    [25, extents ? num(-extents.minY) : "-1e+20"],
+    [35, extents ? "0" : "-1e+20"],
     [146, "0"],
     [13, "0"],
     [23, "0"],
@@ -1014,7 +1022,7 @@ function layout(p: Pairs, handle: string, owner: string, name: string, tab: numb
  * group dictionary, the layouts of model space and the one paper layout, the `Standard` multiline
  * style, and the plot style dictionary whose `Normal` placeholder every LAYER row names (390).
  */
-function objectsSection(ids: FixedHandles): string {
+function objectsSection(ids: FixedHandles, extents: Box | undefined): string {
   const out: string[] = [];
   const p = pairsInto(out);
   const dict = (
@@ -1053,7 +1061,7 @@ function objectsSection(ids: FixedHandles): string {
   p(0, "ACDBPLACEHOLDER");
   p(5, ids.plotStyleNormal);
   p(330, ids.plotStyleDict);
-  layout(p, ids.modelLayout, ids.layoutDict, "Model", 0, ids.modelRecord);
+  layout(p, ids.modelLayout, ids.layoutDict, "Model", 0, ids.modelRecord, extents);
   layout(p, ids.paperLayout, ids.layoutDict, "Layout1", 1, ids.paperRecord);
   // The `Standard` multiline style: two elements half a unit either side, by layer.
   p(0, "MLINESTYLE");
@@ -1091,7 +1099,7 @@ function headerSection(seed: string, dimStyle: DimStyleSizes | undefined, extent
   p(9, "$HANDSEED");
   p(5, seed);
   if (extents) {
-    // What the drawing spans, as `REGEN` would find it (CAD y is up).
+    // What the drawing spans, a text by its estimated width and no overlay counted (CAD y is up).
     for (const [name, x, y] of [
       ["$EXTMIN", extents.minX, -extents.maxY],
       ["$EXTMAX", extents.maxX, -extents.minY],
@@ -1767,8 +1775,9 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
   };
   b.pair(0, "SECTION");
   b.pair(2, "ENTITIES");
-  // The drawing's own span, for the header and the opening view. An overlay is left out, so that
-  // turning one on moves neither (RM-D241).
+  // The drawing's own span, for the header, the opening view and the model layout. An overlay is left
+  // out, so its own entities move none of them (RM-D241). The WoFlV table can still move them by the
+  // area note: the table makes the page taller, and the note stands at its foot (RM-D251).
   const extents = emptyBox();
   for (const node of scene.nodes) if (!lastOf(node) && !isUnpaintedCover(node)) growNode(extents, node);
   for (let i = 0; i < scene.nodes.length; i++) {
@@ -1840,7 +1849,7 @@ export function toDxf(scene: Scene, options: { roomAreas?: boolean } = {}): stri
     if (o.used.has(layer.name)) layers.push({ layer, handle: h.next() });
   });
   const tables = tablesSection(ids, { areaApp, layers, ltypes, records, ...(dimStyle ? { dimStyle } : {}) }, drawn);
-  const objects = objectsSection(ids);
+  const objects = objectsSection(ids, drawn);
   return (
     headerSection(h.seed, dimSizes, drawn) +
     classesSection() +

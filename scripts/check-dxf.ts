@@ -132,6 +132,16 @@ interface Page {
   name_only?: string[];
 }
 
+/** The page, its `describe` giving the first arc of `room` a radius `by` mm longer. */
+function withRadiusOff(page: Page, room: string, by: number): Page {
+  const rooms = page.expected.rooms.map((r) =>
+    r.id === room && r.floor_arcs
+      ? { ...r, floor_arcs: r.floor_arcs.map((arc, i) => (i === 0 ? { ...arc, r: arc.r + by } : arc)) }
+      : r,
+  );
+  return { ...page, expected: { ...page.expected, rooms } };
+}
+
 /** The page, its `describe` listing the first arc of `room` twice: the second is on no edge left to match. */
 function withExtraArc(page: Page, room: string): Page {
   const rooms = page.expected.rooms.map((r) =>
@@ -806,6 +816,7 @@ function main(): number {
     const firstVertex = groupIn(small, smallRing, "10")!.line;
     const inPlane = (...tags: string[]) => [...small.slice(0, firstVertex), ...tags, ...small.slice(firstVertex)];
     const smallCurves = pageOf("small-curves");
+    const halfTurns = pageOf("near-semicircles");
     const curves = linesOf(smallCurves);
     const [bow, disk] = recordsOf(curves, "ENTITIES", "LWPOLYLINE");
     const firstHalf = groupIn(curves, disk!, "42")!.line;
@@ -882,6 +893,8 @@ function main(): number {
       // The 100 mm chord at R62.5 has bulge -0.5. Both changes still round to 0.01 m².
       ["wrong-radius", smallCurves, setGroup(curves, bow!, "42", "-0.49999"), "wrong A-AREA radius for bow"],
       ["small-segment", smallCurves, setGroup(curves, bow!, "42", "-0.49"), "A-AREA relative error >= 0.1% for bow"],
+      // Room a's radius is 0.0004 mm under half the chord. 0.0009 less is past the grid's 0.0012.
+      ["half-turn-radius", withRadiusOff(halfTurns, "a", -0.0009), linesOf(halfTurns), "wrong A-AREA radius for a"],
       // The file is whole: describe lists one arc more than the ring has.
       ["extra-describe-arc", withExtraArc(smallCurves, "bow"), curves, "unmatched describe arc for bow"],
       ["reversed-circle", smallCurves, reverseDisk, "wrong A-AREA sweep for disk"],
@@ -934,8 +947,11 @@ function main(): number {
       .reduce((text, [code, value]) => setGroup(text, wallLine, code, String(value)), doorData)
       .slice(wallLine, nextEntity(doorData, wallLine));
     const view = firstRecord(doorData, "TABLES", "VPORT");
+    const layoutRow = firstRecord(doorData, "OBJECTS", "LAYOUT");
     faults.push(
       ["stale-extents", doorways, setHeader(doorData, "$EXTMAX", "8000"), "wrong extents, right"],
+      ["loose-extents", doorways, setHeader(doorData, "$EXTMAX", "10000"), "wrong extents, right 10000"],
+      ["empty-layout", doorways, setGroup(doorData, layoutRow, "15", "-1e+20"), "the Model layout's extents"],
       ["stale-view", doorways, setGroup(doorData, view, "40", "1000"), "the opening view does not hold the drawing"],
       [
         "closed-doorway",

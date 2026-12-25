@@ -1365,6 +1365,7 @@ describe("dxf: text that looks like a CAD code (card RM9.527)", () => {
     ["%%%u", "%%%%%%%%%u", "%%%%%%%%%u"],
     ["%%065", "%%%%%%065", "%%%%%%065"],
     ["a^Jb", "a^ Jb", "a^ Jb"],
+    ["a^", "a^ ", "a^ "],
     [String.raw`x\Py`, String.raw`x\Py`, String.raw`x\\Py`],
     [String.raw`a\S1/2;`, String.raw`a\S1/2;`, String.raw`a\\S1/2;`],
     ["{a}", "{a}", String.raw`\{a\}`],
@@ -1376,7 +1377,7 @@ describe("dxf: text that looks like a CAD code (card RM9.527)", () => {
     expect(written(text)).toEqual({ name, dim, figure: name });
   });
 
-  it.each(["60% glazed", "a^", "R+K <1> [2]", "U+0041", "Küche"])(
+  it.each(["60% glazed", "R+K <1> [2]", "U+0041", "Küche"])(
     "%s holds no code, and only the letters past ASCII are escaped",
     (text) => {
       const same = text.replace("ü", String.raw`\U+00FC`);
@@ -1414,7 +1415,7 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
     expect([jamb(2400).length, jamb(3600).length]).toEqual([1, 1]);
   });
 
-  it.each(["", "sliding", "pocket", "bifold", "double"])(
+  it.each(["", "double", "sliding", "pocket", "bifold", "barn", "garage", "glazed_sliding"])(
     "a %s door's block holds what it paints and no cover",
     (kind) => {
       const { scene, errors } = compile(`plan "P" { ${walls} door ${kind} id=d at (3000,0) width 1200 wall exterior }`);
@@ -1430,6 +1431,23 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
       expect(count(toDxf(stroked)) - count(toDxf(scene!))).toBe(4);
     },
   );
+
+  it("writes no cover on a curved wall either, a door's or an opening's", () => {
+    const { scene, errors } = compile(`plan "P" {
+  wall id=w exterior thickness 300 { (0,0) (12000,0) arc (24000,12000) radius 12000 (24000,24000) }
+  opening id=op at (15515,8485) width 900 wall w
+  door id=d on w at 15000 width 900
+}`);
+    expect(errors).toEqual([]);
+    // Each cover is the cut's annular sector, whose two faces are arcs of radius 12000 ± 150.
+    const covers = scene!.nodes.filter((n) => ["doors", "openings"].includes(n.layer) && n.paint.stroke === undefined);
+    expect(covers.map((n) => n.prim.t)).toEqual(["path", "path"]);
+    const faces = (section: string) =>
+      dxfRecords(dxfSection(toDxf(scene!), section)).filter(
+        (r) => r.type === "ARC" && groupOf(r, 8) === "A-DOOR" && value(r, 40) > 11_000,
+      );
+    expect([...faces("ENTITIES"), ...faces("BLOCKS")]).toEqual([]);
+  });
 
   it("keeps the room outlines on A-FLOR", () => {
     const dxf = toDxf(compile('plan "P" { room id=a at (0,0) size 3000x2000 label "A" }').scene!);
@@ -1450,6 +1468,9 @@ describe("dxf: what the drawing does not show, and where the file opens (card RM
       const dxf = toDxf(at(x, y));
       const [minX, minY, maxX, maxY] = extents(dxf)!;
       expect([minX, minY, maxX, maxY]).toEqual([x - 100, -y - 4100, x + 9100, -y + 100]);
+      // The Model layout says the same.
+      const model = dxfRecords(dxfSection(dxf, "OBJECTS")).find((r) => r.type === "LAYOUT" && groupOf(r, 70) !== "0")!;
+      expect([14, 24, 15, 25].map((c) => value(model, c))).toEqual([minX, minY, maxX, maxY]);
       const v = view(dxf);
       expect([v.x, v.y]).toEqual([x + 4500, -y - 2000]);
       expect(v.w).toBeGreaterThan(9200);

@@ -5560,7 +5560,8 @@ lack the room geometry. A measurement that exceeds the work limit omits the area
 **DXF units and layers.** The DXF is ASCII, headed AutoCAD 2000 (`AC1015`), and declares
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
 inserts the plan at true size. `$EXTMIN` and `$EXTMAX` state the drawing's extents and the
-opening view holds them; an overlay (`headroom`, `woflv`) is not counted, so turning one on moves neither. Entities sit on NCS-style layers by discipline:
+opening view holds them. An overlay (`headroom`, `woflv`) is not counted. The WoFlV table still
+moves the room-area note, which stands at the foot of the page, and the extents follow the note. Entities sit on NCS-style layers by discipline:
 architectural `A-` (`A-DOOR`, `A-GLAZ`, `A-FLOR`, `A-ANNO-DIMS`, …), landscape `L-` and
 civil `C-` for the ground, and `V-` for an axonometric view. Walls go on two layers: a
 wall of category `exterior` on `A-WALL-EXTR`, every other wall on `A-WALL-INTR`, so you
@@ -5584,10 +5585,10 @@ a plot by lineweight needs no colour-to-pen table, and the file turns `LWDISPLAY
 weights also show on screen. The values are the pens at a theme `lineWeight` of 1.
 
 **DXF text.** A name or a dimension text is read back as you wrote it, even where a CAD program
-has a code for it (`%%d`, `^J`, `\P`, `{}`, `<>`): the file escapes the code. Three things have no
-safe escape: a character past the Basic Multilingual Plane (an emoji) is written `?`, the old
-double-byte code `\M+` followed by five hexadecimal digits may be decoded, and some readers drop a
-`^` that ends a text.
+has a code for it (`%%d`, `^J`, `\P`, `{}`, `<>`): the file escapes the code. Two things have no
+safe escape: a character past the Basic Multilingual Plane (an emoji) is written `?`, and the old
+double-byte code `\M+` followed by five hexadecimal digits may be decoded. ezdxf also drops a `^`
+that ends a one-line text.
 
 **DXF blocks and dimensions.** Each door, window and catalogued fixture is a `BLOCK` with one
 `INSERT`, on its AIA layer, and the entities inside keep theirs. Elements that draw the same shape

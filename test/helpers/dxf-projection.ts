@@ -77,9 +77,9 @@ export function withoutAreaBasis(dxf: string, note: string = SHEET_WORDS.area_ba
 
 /**
  * `toDxf(scene)` as it was before card RM9.536: with the unpainted cover of each doorway drawn (four
- * LINEs on `A-DOOR`), no `$EXTMIN`/`$EXTMAX`, and the opening view 1000 mm high at the origin. The covers
- * come back by giving them a stroke in the Scene, which the DXF does not write; the header and the view
- * are set back in the text. A file whose sheet note reserved a footer stated its extents already, so it
+ * LINEs on `A-DOOR`), no `$EXTMIN`/`$EXTMAX`, empty extents on the Model layout, and the opening view
+ * 1000 mm high at the origin. The covers come back by giving them a stroke in the Scene, which the DXF
+ * does not write; the header, the layout and the view are set back in the text. A file whose sheet note reserved a footer stated its extents already, so it
  * is not one this can undo.
  */
 export function beforeCoversAndExtents(scene: Scene, toDxf: (scene: Scene) => string): string {
@@ -93,15 +93,22 @@ export function beforeCoversAndExtents(scene: Scene, toDxf: (scene: Scene) => st
   const header = records[0]!.pairs;
   for (const name of ["$EXTMIN", "$EXTMAX"]) {
     const at = header.findIndex(([c, v]) => c === 9 && v === name);
-    if (at < 0) throw new Error(`no ${name} to undo`);
-    header.splice(at, 4);
+    // An empty drawing states none, before and after.
+    if (at < 0 && scene.nodes.length > 0) throw new Error(`no ${name} to undo`);
+    if (at >= 0) header.splice(at, 4);
   }
-  const view = records.find((r) => r.type === "VPORT")!;
-  for (const [code, was] of [
+  const setBack = (r: DxfRecord, was: ReadonlyArray<readonly [number, string]>) => {
+    for (const [code, value] of was) r.pairs[r.pairs.findIndex(([c]) => c === code)] = [code, value];
+  };
+  setBack(records.find((r) => r.type === "VPORT")!, [
     [12, "0"],
     [22, "0"],
     [40, "1000"],
-  ] as const)
-    view.pairs[view.pairs.findIndex(([c]) => c === code)] = [code, was];
+  ]);
+  const model = records.find((r) => r.type === "LAYOUT" && r.pairs.some(([c, v]) => c === 1 && v === "Model"))!;
+  setBack(model, [
+    ...[14, 24, 34].map((c) => [c, "1e+20"] as const),
+    ...[15, 25, 35].map((c) => [c, "-1e+20"] as const),
+  ]);
   return records.flatMap((r) => ["0", r.type, ...r.pairs.flat()]).join("\n") + "\n";
 }
