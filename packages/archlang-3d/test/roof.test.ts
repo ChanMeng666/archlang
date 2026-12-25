@@ -9,11 +9,18 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compile } from "@chanmeng666/archlang";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, timeline, validateScene3D } from "../src/index.js";
 import { checkNaming, openEdges, readGlbNodes, replayPayload, signedVolume, writeGlb } from "../src/node.js";
 import { takesWallLines, wallOutline, withFaces } from "../src/replay/wall-lines.js";
+import { MAX_UNION_EDGES, PARTIAL_ROOF } from "../src/mesh/build.js";
+import { prism } from "../src/mesh/extrude.js";
+import { BESIDE_PARTIAL_ROOF } from "../src/mesh/roof-beside.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
+import { SolidSink } from "../src/mesh/solids.js";
 import { WORLD } from "./corpus.js";
+import { PIN_TOOL } from "./pins.js";
+import { sha256 } from "../../../test/helpers/digest.js";
 
 const DIR = join(dirname(fileURLToPath(import.meta.url)), "fixtures", "roofs");
 const COTTAGE = readFileSync(join(DIR, "gable-cottage.arch"), "utf8");
@@ -437,4 +444,148 @@ describe("a gable whose sides differ, with a verge of its own (card RM9.207)", (
     const [, top] = span(nodeOf(mesh, "L1/wall:main"));
     expect(top).toBeCloseTo(ridgeZ - 150, 1);
   });
+});
+
+describe("two roofs of one storey, one over the other (card RM9.280)", () => {
+  // The same outline to the left of x = 3000: `HIGH` over the whole house, `LOW` under it on the left.
+  const HIGH = "roof polygon (-300,-300) (6300,-300) (6300,4300) (-300,4300) rise up pitch 20 eaves 2600";
+  const LOW = "roof polygon (-300,-300) (3000,-300) (3000,4300) (-300,4300) rise up pitch 5 eaves 2300";
+  const house = (...roofs: string[]) =>
+    built(`plan "Two roofs" { units mm
+      height 2600
+      wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+      wall id=mid partition thickness 100 { (4000,0) (4000,4000) }
+      room id=r at (0,0) size 6000x4000
+      column id=post at (1000,1000) size 200x200
+      ${roofs.join("\n")}
+    }`).mesh;
+  const through = (m: Mesh3D) => rules(m, "top-through-lower-roof").map((a) => [a.kind, a.id, a.field, a.value]);
+
+  it("a top follows the first written, and says where it goes up through a lower one", () => {
+    const m = house(HIGH, LOW);
+    expect(through(m)).toEqual([
+      ["column", "post", "through(L1)", ["roof_2"]],
+      ["wall", "shell", "through(L1)", ["roof_2"]],
+    ]);
+    // `mid` stands past the lower roof. The other way round every top stays under both.
+    expect(through(house(LOW, HIGH))).toEqual([]);
+  });
+
+  it("says nothing of one roof, of two side by side, or of two at one height", () => {
+    expect(through(house(HIGH))).toEqual([]);
+    expect(through(house(HIGH, HIGH))).toEqual([]);
+    const right = LOW.replaceAll("(3000,", "(6300,").replaceAll("(-300,", "(3000,").replace("2300", "2700");
+    expect(through(house(LOW, right))).toEqual([]);
+    expect(through(house(right, LOW))).toEqual([]);
+  });
+});
+
+describe("a long outline beside a pitched roof (card RM9.280)", () => {
+  /** A saw-tooth outline of `n` points over the lower part of the house. */
+  const saw = (n: number): string =>
+    `${Array.from({ length: n - 2 }, (_, i) => `(${Math.round((20000 * i) / (n - 3))},${i % 2 ? 200 + ((i * 89) % 97) : (i * 79) % 97})`).join(" ")} (20000,4500) (0,4500)`;
+  const house = (n: number, depth: number) =>
+    built(`plan "Saw" { units mm
+      height 2600
+      wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,10000) (0,10000) close }
+      room id=r at (0,0) size 20000x10000
+      roof polygon ${saw(n)}
+      roof polygon (0,4000) (20000,4000) (20000,${4000 + depth}) (0,${4000 + depth}) rise up pitch 20 eaves 2600
+    }`).mesh;
+  /** What the assumed flat roof was laid on. The slab alone would not tell: a room mostly bare gets one of its own. */
+  const laid = (m: Mesh3D) => rules(m, "roof-default-footprint").map((a) => a.value);
+
+  it("reads the same cover on either side of the limit, and 2000 points well within the time", () => {
+    // The saw covers some 43 % of the walls' outline. With a slope of 5000 mm the two cover nearly all of it; with one
+    // of 900 mm, 500 mm of it over the saw's strip too, the sum is over half and the union is not.
+    for (const n of [40, MAX_UNION_EDGES - 10, MAX_UNION_EDGES + 10, 2000]) {
+      expect(laid(house(n, 5000)), String(n)).toEqual([]);
+      expect(laid(house(n, 900)), String(n)).toEqual([PARTIAL_ROOF]);
+    }
+  }, 30_000);
+
+  const SQUARE = `height 2600
+    wall id=shell exterior thickness 200 { (0,0) (20000,0) (20000,20000) (0,20000) close }
+    roof polygon (0,21000) (3000,21000) (3000,23000) (0,23000) rise up pitch 30 eaves 2600`;
+  /** `k` strips `w` wide each way over the square, or over its first `l` mm each way. */
+  const weave = (k: number, w: number, l = 20000): string =>
+    Array.from({ length: k }, (_, i) => {
+      const [a, b] = [Math.round((i * l) / k) + 20, Math.round((i * l) / k) + 20 + w];
+      return `roof polygon (${a},0) (${b},0) (${b},${l}) (${a},${l})
+        roof polygon (0,${a}) (${l},${a}) (${l},${b}) (0,${b})`;
+    }).join("\n");
+
+  it("a house with no room keeps its flat roof where outlines that cross or lie on one another add up to over half", () => {
+    // 33 strips each way cover 45 % and add up to 52 %.
+    const crossed = built(`plan "Weave" { units mm ${SQUARE}\n${weave(33, 160)} }`).mesh;
+    expect(laid(crossed)).toEqual(["wall footprint"]);
+    // One outline of 1500 points written twice: 30 %, and 60 % in the sum.
+    const comb = Array.from({ length: 1497 }, (_, i) => `(${Math.round((20000 * (i + 1)) / 1498)},${i % 2 ? 90 : 0})`);
+    const twice = `roof polygon (0,0) ${comb.join(" ")} (20000,6000) (0,6000)\n`.repeat(2);
+    expect(laid(built(`plan "Twice" { units mm ${SQUARE}\n${twice} }`).mesh)).toEqual(["wall footprint"]);
+  }, 30_000);
+
+  const untold = (m: Mesh3D) => rules(m, "roof-cover-unresolved").map((a) => [a.id, a.field, a.value]);
+
+  it("says so where the cut costs more than the allowance, and a bare room keeps its flat roof all the same", () => {
+    const spent = [["L1", "footprint_beside", { reason: "exceeds the geometry budget" }]];
+    const m = built(`plan "Weave" { units mm ${SQUARE}\n${weave(150, 36)} }`).mesh;
+    expect(untold(m)).toEqual(spent);
+    expect(laid(m)).toEqual([]);
+    // The strips end at 16 m, short of the one room.
+    const room = "room id=bare at (16500,16500) size 3400x3400";
+    const beside = built(`plan "Weave" { units mm ${SQUARE}\n${room}\n${weave(150, 70, 16000)} }`).mesh;
+    expect(untold(beside)).toEqual(spent);
+    expect(laid(beside)).toEqual([BESIDE_PARTIAL_ROOF]);
+  }, 30_000);
+
+  it("says so where a cut does not resolve", () => {
+    const src = `plan "Weave" { units mm ${SQUARE}\n${weave(33, 160)} }`;
+    expect(untold(built(src).mesh)).toEqual([]);
+    const cut = vi.spyOn(SlabCuts.prototype, "cut").mockReturnValue(null);
+    try {
+      const m = built(src).mesh;
+      expect(untold(m)).toEqual([["L1", "footprint_beside", { reason: "a cut does not resolve" }]]);
+      expect(laid(m)).toEqual([]);
+    } finally {
+      cut.mockRestore();
+    }
+  });
+});
+
+it("an opening whose lintel told no cell stops under the roof all the same (card RM9.345)", () => {
+  const { scene } = built(COTTAGE);
+  const lv = scene.levels[0];
+  const roof = lv?.roofs[0];
+  const o = lv?.openings.find((x) => x.id === "south");
+  const w = lv?.walls.find((x) => x.id === o?.host);
+  if (!lv || !roof || !o || !w) throw new Error("no window in the cottage's wall");
+  const at = (told: boolean) => {
+    const sink = new SolidSink();
+    sink.storey(lv, [{ ...roof, rooms: { outlined: [], other: [] } }]);
+    const cut = { outer: o.cut };
+    if (told) sink.wallParts(cut, o.id);
+    const span = (high: number) => ({ low: 2_000_000, high, capped: false });
+    const of = (kind: "wall" | "window", id: string, poly: (typeof w.body)[number], z1: number) => {
+      const shell = prism(poly, 0, z1);
+      if (!shell) throw new Error("no shell");
+      if (kind === "wall") sink.follows([shell], poly, 0, span(z1), 2_600_000);
+      else sink.prism(shell, poly, 0, z1);
+      const extras = kind === "wall" ? { category: "exterior" } : {};
+      sink.node({ key: `L1/${kind}:${id}`, level: 1, kind, id, stage: 1, order: 0, extras, shells: [shell] } as never);
+    };
+    for (const body of w.body) of("wall", w.id, body, 4_000_000);
+    of("window", o.id, cut, 6_000_000);
+    sink.endStorey(lv, lv.roofs);
+    return sink.solids.find((s) => s.kind === "window")?.z1;
+  };
+  expect(at(false)).toBeLessThan(4_000_000);
+  // `[[]]` used to answer for the opening: under no roof, so nothing stopped it.
+  expect(at(true)).toBe(at(false));
+});
+
+it("the gable cottage: one digest of its mesh on every machine (design § 8; card RM9.280)", () => {
+  const { scene } = built(COTTAGE);
+  const mesh = buildMesh({ ...scene, meta: { ...scene.meta, tool: PIN_TOOL } });
+  expect(sha256(JSON.stringify(mesh))).toBe("a90655a19191bbf660109849c76e3bd98777670947ee504fd85332e7230f0ae2");
 });

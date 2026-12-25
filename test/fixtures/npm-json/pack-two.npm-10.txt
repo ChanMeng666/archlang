@@ -1,0 +1,40 @@
+[
+  {
+    "id": "@scope/a@1.0.0",
+    "name": "@scope/a",
+    "version": "1.0.0",
+    "size": 138,
+    "unpackedSize": 38,
+    "shasum": "5329e134fe02b6df1b23196af3e38dbdab61339f",
+    "integrity": "sha512-FfWknCoG1nQKqJs3pof6RNkoRhO5P9k5pa0N7Nco88ZH+WDD7BeHyWj5G8e0P1q/GzUaCUWMD77mNV1LJE6Eow==",
+    "filename": "scope-a-1.0.0.tgz",
+    "files": [
+      {
+        "path": "package.json",
+        "size": 38,
+        "mode": 420
+      }
+    ],
+    "entryCount": 1,
+    "bundled": []
+  },
+  {
+    "id": "b@1.0.0",
+    "name": "b",
+    "version": "1.0.0",
+    "size": 134,
+    "unpackedSize": 31,
+    "shasum": "7a183654a124fac2249094084c953be8597fba34",
+    "integrity": "sha512-WcdajcDK/hJjtNt2YzVJb7ooz9BwLbdLmjhq9vWPayDg7yx0lDD7LvV2j/yKgVHrIZdpbiVxIKZOI46h0LQbhQ==",
+    "filename": "b-1.0.0.tgz",
+    "files": [
+      {
+        "path": "package.json",
+        "size": 31,
+        "mode": 420
+      }
+    ],
+    "entryCount": 1,
+    "bundled": []
+  }
+]

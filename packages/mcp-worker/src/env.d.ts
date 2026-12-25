@@ -16,7 +16,7 @@ interface Env {
   ANALYTICS?: AnalyticsEngineDataset;
   /** Per-address limit on `/mcp` messages; batches invoke it once per accepted message. */
   RATE_MCP?: RateLimit;
-  /** Per-address limit on `/svg/` cache misses. */
+  /** Per-address limit on `/svg/` and `/dxf/` cache misses, counted together. */
   RATE_SVG?: RateLimit;
   /** Per-address limit on `POST /check`. */
   RATE_CHECK?: RateLimit;

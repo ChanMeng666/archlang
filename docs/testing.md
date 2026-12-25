@@ -10,7 +10,7 @@ say what it enforces; this file does not inventory them.
 
 | Command | Notes |
 |---|---|
-| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the cheapest corpus pins (`--pins`), each under its own cap, the tests that `src/manifest.ts`, the catalogue, a lint rule or a stair's reading has reddened in CI (`WAKE_RULES`, uncapped), and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts). Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
+| `npm run check:quick` | the local pre-push check: Biome, the typecheck the changes need, `check:drift` and the nearest tests (by import distance, `--max` 20) for the files the branch changed, plus extras outside `--max`: the five cheap whole-tree guards every change runs (`ALWAYS_GUARDS`, at most 10 recorded seconds), the source-tree scanners a change wakes, the tests named after a changed module and the cheapest corpus pins (`--pins`), each under its own cap, the tests that `src/manifest.ts`, the catalogue, a lint rule or a stair's reading has reddened in CI (`WAKE_RULES`, uncapped), and the text guards `lint-fix-texts`, `opaque-literal-guard` and `docs-flags`, uncapped, each only on its own inputs: the guard-read and fix-text triggers derived from the files' text, the catalogue, fix-producers, IndexNow and `.gitleaksignore` triggers named paths (`docs/agents/commands.md` § Non-obvious scripts); and the tests with hand-written expectations the change reaches (`handTests`: each changed module's nearest named test always, then at most 60 recorded seconds of the others; the rest are named at the end as not run). Every step runs even when an earlier one failed, and the failures are listed together. `-- --only <test file>...` runs just those files, to show a new test red without its fix; it is not the gate. Usually a few minutes (`lint-fix-texts` alone takes about a minute); not merge evidence |
 | `npm run check` | typecheck (`src/` only) + Biome + `check:test-wiring` + `npm test`. CI's floor; not run locally |
 | `npm run check:drift` | every generator re-run and byte-compared. Separate from `check`; its own CI gate |
 | `npm run typecheck:all` | the only typecheck of `test/`, `eval/`, `dataset/`, `scripts/`, `bench/` and the workspaces. `npm run build` first |
@@ -154,6 +154,14 @@ diff's bounding box lands where the geometry changed.
 | Public surface | `public-surface` | re-export the named type from `src/index.ts` |
 | Release compatibility | `release-compat` | a removed/narrowed input, a widened output, a removed enum member or tagged-union variant, or a key removed from a constant keyed by a set is a breaking change (an added member, variant or key is not): either restore it or add the `BREAKING: <surface>: item` waiver and plan a MAJOR. A finding the check cannot prove compatible (a reshaped member) is for a human to read; never weaken the comparison |
 
+**Red here, green in CI: the tools' versions.** Deflate output depends on the zlib Node was built with. The
+nodejs.org builds measured (Linux x64, Node 18 to 26) agree with CI; a Node linked to the system's zlib (often a distribution package) writes other
+bytes for the same content. There `share-codec` checks its payloads against that zlib and
+`woflv-table-byte-identity` checks the PDF content under the compression; CI always holds the pins (`test/helpers/zlib-bytes.ts`). npm 12 prints
+`npm pack --json` as an object, not an array: read it through `test/helpers/npm-pack.ts`. When reporting such a
+failure, give `node -p "process.version + ' zlib ' + process.versions.zlib + ' shared ' + process.config.variables.node_shared_zlib"`,
+`npm -v`, the platform and the failed assertion.
+
 **Re-measuring a byte-identity digest.** A prose edit to an example can move its digest without a
 compiler change: a diagnostic's `span` shifts by the bytes added above it. Diff the `lint()` payloads
 field by field — if only `span`s moved, uniformly, and the SVG did not, re-measure and record the
@@ -249,7 +257,9 @@ table literal. Record the measured tree and the patch in the baseline's header.
   tests' own, and lists each moved row with its pinned and new hex; a table loop reports every row, not the
   first. It does not cover snapshot-pinned laws (`fixture-byte-identity`, `snapshot`, `iso-snapshot`, …;
   it names them) or tests in any other folder. It took 8.7 minutes in one process (one run) and 4.6–6.0 with
-  `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. It is a preview of CI, not a "before" side: a listed
+  `--jobs 2` (eight runs) on this laptop; `check:quick -- --digests` runs it last. When only comments, types or page text
+  changed since the merge base, it runs just the tests that can read such text and says what it left out and why
+  (`scripts/digest-preview/unmoved.ts`; `--all` runs everything). It is a preview of CI, not a "before" side: a listed
   row is still a finding to explain.
   Its stand-in's `vi` has `fn`, `spyOn` on an object, `hoisted` and `mocked`, but replaces no module: a test that
   steers one (`vi.mock`) is listed as not run and stays CI's. Keep a digest pin out of such a test.
