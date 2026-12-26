@@ -64,12 +64,13 @@ it("charges one extra unit and covers the off-centre stamp in bounds and margin 
 });
 
 it("uses the ink at the last fitting millimetre and reports the very next one", () => {
-  const at = (x: number) => bedroom
-    .replace("dims auto", "paper A4 landscape scale 1:50 dims auto")
-    .replace('"Bedroom 1"', `"Bedroom 1" at (${x},1800)`);
-  const codes = (s: string) => draw(s).diagnostics.map(d=>d.code);
+  const at = (x: number) =>
+    bedroom
+      .replace("dims auto", "paper A4 landscape scale 1:50 dims auto")
+      .replace('"Bedroom 1"', `"Bedroom 1" at (${x},1800)`);
+  const codes = (s: string) => draw(s).diagnostics.map((d) => d.code);
   expect(codes(at(13112))).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
-  expect(codes(at(13113))).toEqual(["W_ROOM_LABEL_OUTSIDE","W_DRAWING_OVERFLOW"]);
+  expect(codes(at(13113))).toEqual(["W_ROOM_LABEL_OUTSIDE", "W_DRAWING_OVERFLOW"]);
   expect(codes(axis(at(13113)))).toEqual(["W_ROOM_LABEL_OUTSIDE"]);
 });
 
@@ -80,33 +81,38 @@ it("subtracts the two independent half thicknesses on each axis and omits a coll
     wall partition thickness 100 { (3650,3550) (0,3550) }
     wall partition thickness 101 { (0,3550) (0,0) }`);
   expect(sizes(draw(mixed).scene!)).toEqual(["3489.5 × 3409.5 mm"]);
-  const narrow = bedroom.replaceAll("3650","201");
+  const narrow = bedroom.replaceAll("3650", "201");
   expect(sizes(draw(narrow).scene!)).toEqual(["1 × 3350 mm"]);
   const collapsed = draw(narrow.replace("thickness 200", "thickness 201"));
   expect(sizes(collapsed.scene!)).toEqual([]);
-  expect(collapsed.diagnostics.map(d=>d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
+  expect(collapsed.diagnostics.map((d) => d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
 });
 
 it("counts only standing walls and refuses a partial or oblique divider", () => {
-  const insert = (end:string,status="") => bedroom.replace("room id=r", `wall partition thickness 90 ${status} { (900,0) ${end} } room id=r`);
+  const insert = (end: string, status = "") =>
+    bedroom.replace("room id=r", `wall partition thickness 90 ${status} { (900,0) ${end} } room id=r`);
   expect(sizes(draw(insert("(900,3550)", "status demolish")).scene!)).toEqual(["3450 × 3350 mm"]);
-  for(const src of [insert("(900,1500)"),insert("(1700,2550)"),bedroom.replace("thickness 200", "thickness 200 status demolish")]) {
+  for (const src of [
+    insert("(900,1500)"),
+    insert("(1700,2550)"),
+    bedroom.replace("thickness 200", "thickness 200 status demolish"),
+  ]) {
     const c = draw(src);
-    expect(c.diagnostics.map(d=>d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
+    expect(c.diagnostics.map((d) => d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
     expect(sizes(c.scene!)).toEqual([]);
   }
 });
 
 it("precharges room-by-wall work before it can cross the step limit", () => {
-  const n=2500;
-  const row=plan(`for i in 0..${n} { room at (i*3000,0) size 3000x3000 }
-    wall exterior thickness 200 { (0,0) (${n*3000},0) (${n*3000},3000) (0,3000) close }
+  const n = 2500;
+  const row = plan(`for i in 0..${n} { room at (i*3000,0) size 3000x3000 }
+    wall exterior thickness 200 { (0,0) (${n * 3000},0) (${n * 3000},3000) (0,3000) close }
     for j in 1..${n} { wall partition thickness 100 { (j*3000,0) (j*3000,3000) } }`);
   expect(resolvePlan(axis(row)).ir!.elements.length).toBe(5000);
-  const c=compile(row);
-  expect(c.diagnostics.map(d=>d.code)).toEqual(["E_STEP_LIMIT"]);
+  const c = compile(row);
+  expect(c.diagnostics.map((d) => d.code)).toEqual(["E_STEP_LIMIT"]);
   expect(c.svg).toBe("");
-},30_000);
+}, 30_000);
 
 it("formats small fractions on the sheet and keeps sizes on unnamed and empty labels", () => {
   const src = bedroom.replace("dims auto", 'sheet text { decimal "," } grid 0 dims auto').replace("200", "199.001");
