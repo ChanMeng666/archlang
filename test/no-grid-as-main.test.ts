@@ -2,7 +2,8 @@
  * With no `grid`, a stored coordinate or length is the double the source evaluates to, bit for bit
  * (cards RM1.5a/b, second review): nothing takes "float noise" off it. A reading that rounded one
  * value and not the value it must meet turned plans that draw into errors, so these plans are held
- * to what `main` gives them: the sums stay sums (`8191.999999999999`, `6600.000000000001`).
+ * to what `main` gives them: the sums stay sums (`8191.999999999999`, `6600.000000000001`). Rooms
+ * placed left of or above another keep their sums too, and share the edge they stand against (RM9.595).
  */
 
 import { describe, expect, it } from "vitest";
@@ -52,7 +53,7 @@ describe("a strip whose shared edges are sums a few ulps off a whole", () => {
     // refused as not tiling. The position and the size are what they were.
     const [p0, p1] = [-A, -A - 1638.4];
     const p2 = p1 - 819.2;
-    expect(p2 + 819.2).not.toBe(p1);
+    expect([p0 + A === 0, p1 + 1638.4 === p0, p2 + 819.2 === p1]).toContain(false);
     expect(codes(strip("left", "(0,0)", "5734.4"))).toEqual([]);
     expect(boxes(strip("left", "(0,0)", "5734.4"))).toEqual([
       [p0, 0, A, 3000],
@@ -142,8 +143,9 @@ describe("rooms of decimal sizes written one against the next", () => {
         expect(codes(src), src).toEqual([]);
       }
       const { ir } = resolve(
-        parse(`${HEAD}${body}  wall t { (r1.${far}, 0) (r0.${side === "top" ? "left" : "top"}, 0) (0, 50) }\n}\n`)
-          .plan!,
+        parse(
+          `${HEAD}${body}  wall garden thickness 50 { (r1.${far}, 0) (r0.${side === "top" ? "left" : "top"}, 0) (0, 50) }\n}\n`,
+        ).plan!,
       );
       const [a, b] = ir.walls[0]!.points;
       expect(a!.x).toBe(b!.x);

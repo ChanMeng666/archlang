@@ -613,7 +613,7 @@ describe("review round 1: the root's `walls from rooms`, openings of two kinds",
     json.walls_from_rooms!.after_openings = 9;
     expect(compile(back(json)).svg).toBe(compile(before).svg);
     for (const bad of [-1, 1.5, "1"]) {
-      const out = planJsonToArch({ ...json, walls_from_rooms: { ...json.walls_from_rooms, after_openings: bad } });
+      const out = planFromJson({ ...json, walls_from_rooms: { ...json.walls_from_rooms, after_openings: bad } });
       expect(out.source).toBeUndefined();
       expect(out.diagnostics[0]!.message).toContain("/walls_from_rooms/after_openings");
     }
