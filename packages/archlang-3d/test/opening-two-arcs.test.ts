@@ -32,14 +32,14 @@ describe("an opening across two arcs of different radius", () => {
 }`);
         if (!r.ok) throw new Error(JSON.stringify(r));
         const body = r.scene.levels[0]!.walls[0]!.body;
-        // Across the second arc's wall, 300 mm on from the middle: inside the hole. 700 mm on: past its jamb.
+        // Across the second arc's wall, 400 mm on from the middle: inside the hole, where the skin was 14 mm thick at one face. 700 mm on: past its jamb.
         const across = (run: number): XY[] =>
-          [-140, -70, 0, 70, 140].map((v) => {
+          [-146, -70, 0, 70, 146].map((v) => {
             const th = -Math.PI / 2 + run / far;
             return [(far + v) * Math.cos(th) * 1000, (far - 2900 + (far + v) * Math.sin(th)) * 1000];
           });
         const solid = (p: XY): boolean => body.some((b) => inside(b.outer as XY[], p));
-        expect(across(300).map(solid)).toEqual([false, false, false, false, false]);
+        expect(across(400).map(solid)).toEqual([false, false, false, false, false]);
         expect(across(700).map(solid)).toEqual([true, true, true, true, true]);
         expect(buildMesh(r.scene).nodes.length).toBeGreaterThan(2);
       });
