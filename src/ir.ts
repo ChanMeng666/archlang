@@ -906,11 +906,10 @@ export function resolveLevelsImpl(
       for (const r of run.value) if (r.grade === "hard" && !r.holds) planKeeps.push(violationOf(r));
       stackedResultsOfIr.set(levels[0]!.ir, run.value);
       steps = run.used;
-      stackedStepsOfIr.set(levels[0]!.ir, run.used);
     } else halt(run, planKeeps);
   }
 
-  buildingSteps.set(levels[0]!.ir, { used: steps, exhausted: stopped });
+  stackedStepsOfIr.set(levels[0]!.ir, steps);
 
   // Once per PLAN, not per page: the theme's pen (the drawing budget is the pipeline's).
   // It does not run on a plan the step budget stopped (its storeys hold no elements).
@@ -1205,10 +1204,6 @@ function resolveCached(
   });
 }
 
-/** The steps a whole building's resolution spent, by its lowest storey: past the storeys' own counts it holds the
- *  landings' and the root keeps' work. */
-const buildingSteps = new WeakMap<ResolvedPlan, { used: number; exhausted: boolean }>();
-
 /**
  * The resolution `read()` in doubles, or, where it has an error and an edge that is no whole millionth of a
  * millimetre, the plan read again as decimals (`src/decimal-reading.ts`). A completed second reading stands
@@ -1225,13 +1220,12 @@ export function twoReadings<T extends { ir: ResolvedPlan; diagnostics: Diagnosti
     const got = read();
     if (!got.diagnostics.some((d) => d.severity === "error")) return got;
     const irsOf = (r: T): ResolvedPlan[] => (r.levels?.length ? r.levels.map((l) => l.ir) : [r.ir]);
-    const spentBy = (irs: readonly ResolvedPlan[]) =>
-      irs.map(stepsOf).find((s) => s.exhausted) ?? buildingSteps.get(irs[0]!) ?? stepsOf(irs[0]!);
+    const stopped = (ir: ResolvedPlan): boolean => stepsOf(ir).exhausted;
     const irs = irsOf(got);
-    const spent = spentBy(irs);
-    if (spent.exhausted || !irs.some(hasNoisyEdge)) return got;
-    const second = inDecimals(() => read(spent.used));
-    if (second === undefined || spentBy(irsOf(second)).exhausted) return got;
+    if (irs.some(stopped) || !irs.some(hasNoisyEdge)) return got;
+    // A building's count holds its landings' and root keeps' work, past its storeys' own.
+    const second = inDecimals(() => read(stackedStepsOfIr.get(irs[0]!) ?? stepsOf(irs[0]!).used));
+    if (second === undefined || irsOf(second).some(stopped)) return got;
     for (const ir of irsOf(second)) for (const e of ir.elements) if (e.kind === "room") markDecimal(e);
     return second;
   });

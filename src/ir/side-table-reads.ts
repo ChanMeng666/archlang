@@ -98,7 +98,7 @@ export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): num
   let used = stepsOf(top).used;
   // A storey left unevaluated above a crossing carries no count; the crossing storey's does.
   for (const l of res.levels) used = Math.max(used, stepsOf(l.ir).used);
-  // The plan's `stacked` keeps are measured after the last storey, on the same counter.
+  // The landings and the plan's `stacked` keeps are measured after the last storey, on the same counter.
   const first = res.levels[0]?.ir;
   if (first) used = Math.max(used, stackedStepsOfIr.get(first) ?? 0);
   return used;
