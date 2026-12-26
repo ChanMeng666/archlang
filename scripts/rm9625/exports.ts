@@ -1,0 +1,6 @@
+// RM9.625: does the DXF, the PDF or the ASCII drawing of a plan with a doorway on a curve move? `npx tsx scripts/rm9625/exports.ts <census.json>`
+import { readFileSync } from "node:fs"; import { dirname, resolve } from "node:path"; import * as core from "../../src/index.ts"; import { makeNodeWorld } from "../../src/cli/io.ts"; import { set } from "./lib.ts";
+const C = core as any; console.log(Object.keys(C).filter((k) => /dxf|pdf|ascii/i.test(k)).join());
+for (const r of JSON.parse(readFileSync(process.argv[2]!, "utf8"))) { if (r.kind !== "arch" || !r.both) continue; const src = readFileSync(resolve(r.name), "utf8"), world = makeNodeWorld(dirname(resolve(r.name)), process.cwd());
+  const get = (m: string) => { set(m); const res = C.resolvePlan(src, { world }); const ir = res.levels.length ? (res.levels[0].ir ?? res.levels[0]) : res.ir; const s = C.toScene(ir); return { dxf: C.renderDxf ? C.renderDxf(s) : C.toDxf?.(s), ascii: C.renderAscii?.(s) ?? C.toAscii?.(s) }; };
+  try { const a: any = get("now"), b: any = get("parallel"); console.log(r.name, Object.keys(a).map((k) => `${k}:${a[k] === undefined ? "n/a" : a[k] === b[k] ? "same" : "moved"}`).join(" ")); } catch (e) { console.log(r.name, String(e).slice(0, 200)); } }
