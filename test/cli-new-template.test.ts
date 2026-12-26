@@ -60,6 +60,12 @@ suite("archlang new --template", () => {
     }
   });
 
+  it("names the derived file in the output option's help", async () => {
+    const help = await runArch(["new", "--help"]);
+    expect(help.status).toBe(EXIT.OK);
+    expect(help.stdout).toContain("dir/plan.arch");
+  });
+
   it("the built-in starter passes validate --strict without a warning", async () => {
     const starter = await runArch(["new"]);
     expect(starter.status).toBe(EXIT.OK);

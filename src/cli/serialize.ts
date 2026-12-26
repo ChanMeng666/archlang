@@ -268,7 +268,9 @@ function idList(rows: PlanJsonDropped[]): string {
     // Each storey already lists distinct ids. The same id on another storey is another element.
     total += row.ids.length;
     if (shown.length === NOTE_IDS) continue;
-    const prefix = rows.length > 1 && row.level !== undefined && LISTED_ONLY[row.clause] ? `L${fmt3(row.level)}/` : "";
+    // One row per storey for each built-in clause. Plugin rows group by keyword and keep their raw ids.
+    const prefix =
+      rows.length > 1 && row.level !== undefined && row.clause !== "extension" ? `L${fmt3(row.level)}/` : "";
     for (let i = 0; i < row.ids.length && shown.length < NOTE_IDS; i++) shown.push(prefix + displayName(row.ids[i]!));
   }
   const more = total - shown.length;

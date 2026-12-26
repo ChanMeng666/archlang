@@ -922,7 +922,7 @@ scaffold a starter .arch, or copy a shipped example
 | --- | --- |
 | `--template <name>` | write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) |
 | `--list` | print the template names, each with its plan's name; writes nothing |
-| `--out, -o <file\|->` | output file — refuses to overwrite an existing one without --force (default: stdout) |
+| `--out, -o <file\|->` | write a file (default: stdout). A trailing slash as in dir/ writes dir/plan.arch, creating the directory if needed. Use --force to overwrite |
 | `--force` | overwrite an existing file |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |

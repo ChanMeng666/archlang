@@ -20,7 +20,7 @@ import type { ComponentDef, PlanNode, Statement } from "./ast.js";
 import { exprChildren } from "./cursor.js";
 import { eachExpr, statementBodies } from "./cursor-walk.js";
 import type { Span } from "./diagnostics.js";
-import type { Expr } from "./expr.js";
+import { type Expr, exprSpan } from "./expr.js";
 import type { Token } from "./lexer.js";
 
 export interface Binding {
@@ -46,6 +46,10 @@ export interface Occurrence {
 export interface Names {
   bindings: Binding[];
   occurrences: Occurrence[];
+  /** Bindings before this index have already run when the completion cursor's pass starts. */
+  orderedFrom: number;
+  /** A value cannot read its own name while being initialized. */
+  initializing?: Binding;
 }
 
 /** One scope: what it binds so far, and the scope around it. */
@@ -84,9 +88,18 @@ export function resolveNames(
   tokens: Token[],
   exprsOf: (s: Statement) => readonly Expr[],
   isBuiltin: (name: string) => boolean,
+  completionAt?: number,
 ): Names {
   const bindings: Binding[] = [];
   const occurrences: Occurrence[] = [];
+  let orderedFrom = 0;
+  let initializing: Binding | undefined;
+  const atCursor = (span?: Span) =>
+    completionAt !== undefined && span !== undefined && completionAt >= span.start && completionAt <= span.end;
+  // Capture the boundary here, in evaluation order. A header runs even later than its own body.
+  const enter = (span?: Span) => {
+    if (atCursor(span)) orderedFrom = bindings.length;
+  };
   const root: Block = { vars: new Map() };
   /** What the storeys bind in the plan's scope, for the reads that come once they have run. */
   const storeyNames = new Map<string, Binding[]>();
@@ -152,6 +165,7 @@ export function resolveNames(
         const isFn = v.t === "fnlit";
         const sig = isFn ? fnSig(s.name, v.params) : s.name;
         const b = add(bind(s.name, at + 1, isFn ? "fn" : "let", `let ${sig} = …`, scope));
+        if (!isFn && atCursor(s.span)) initializing = b;
         if (isFn) expr(v.body, block(block(from, new Map([[s.name, b]])), params(v.params, at + 2, s.name, s.span)));
         else expr(v, from);
         // A storey's `let` may not take a plan-level name either: it runs in the same scope.
@@ -164,7 +178,11 @@ export function resolveNames(
         continue;
       }
       // Storeys, and a plan-level `keep` beside them, are read once the plan-level statements have run.
-      if (s.kind === "level" || (s.kind === "keep" && from === root && levels.length > 0 && !late)) continue;
+      if (s.kind === "level") continue;
+      if (s.kind === "keep" && from === root && levels.length > 0) {
+        if (!late) continue;
+        enter(s.span);
+      }
       if (s.kind === "assign") read(s.name, tokens[at]!.start, from);
       if (s.kind === "instance" || s.kind === "place") {
         const c = components.get(s.name);
@@ -195,23 +213,31 @@ export function resolveNames(
   walk(plan.body, root);
   for (const l of levels) {
     const storey = block(root);
+    enter(l.span);
     walk(l.body, storey, l.span, true);
-    for (const e of exprsOf(l)) expr(e, storey);
+    for (const e of exprsOf(l)) {
+      enter(exprSpan(e));
+      expr(e, storey);
+    }
   }
   for (const [name, start, from] of early.splice(0)) read(name, start, from, true);
   late = inComponent = true;
   for (const c of plan.components.values()) {
+    enter(c.span);
     const b = add(components.get(c.name)!);
     const open = tokenFrom(tokens, b.nameSpan.end);
     walk(c.body, block(root, params(c.params, open, c.name, c.span)), c.span);
   }
   inComponent = false;
   // The plan's settings are expressions of no statement.
-  eachExpr({ ...plan, body: [], components: new Map() }, (e) => readNode(e, root));
+  eachExpr({ ...plan, body: [], components: new Map() }, (e) => {
+    enter(exprSpan(e));
+    readNode(e, root);
+  });
   const keeps = levels.length > 0 ? plan.body.filter((s) => s.kind === "keep") : [];
   walk(keeps, root);
   for (const [name, start, from] of early) read(name, start, from, true);
-  return { bindings, occurrences };
+  return { bindings, occurrences, orderedFrom, initializing };
 }
 
 /**

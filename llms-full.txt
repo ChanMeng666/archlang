@@ -838,7 +838,7 @@ whose input shows `-` also reads stdin. This CLI is the primary agent interface;
 
 **`archlang new`** (aliases: `init`) — scaffold a starter .arch, or copy a shipped example
   - input: none → output: the plan's source; with --json { ok, template }, { ok, output } with -o, or { ok, templates: [{ name, title }] } with --list
-  - flags: `--template <name>` write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) · `--list` print the template names, each with its plan's name; writes nothing · `--out|-o <file|->` output file — refuses to overwrite an existing one without --force (default: stdout) · `--force` overwrite an existing file · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
+  - flags: `--template <name>` write this shipped plan instead of the starter (remodel, two-bed, …; --list prints the names) · `--list` print the template names, each with its plan's name; writes nothing · `--out|-o <file|->` write a file (default: stdout). A trailing slash as in dir/ writes dir/plan.arch, creating the directory if needed. Use --force to overwrite · `--force` overwrite an existing file · `--json` structured result on stdout, messages on stderr · `--quiet|-q` suppress human messages on stderr
   - example: `archlang new --json` — get the starter plan as a `template` string, writing nothing
 
 **`archlang import`** — convert an OpenPlan3D plan (JSON) to .arch source, reporting what it left out
