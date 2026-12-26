@@ -21,11 +21,11 @@
 
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | [RM9.340](cards.md#rm9-340) 余净空、3D；[RM9.613](cards.md#rm9-613)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
-| 检查 | [RM9.581](cards.md#rm9-581)、[RM9.594](cards.md#rm9-594)；[RM9.612](cards.md#rm9-612) | `src/lint/` |
-| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2)、[RM7.1](cards.md#rm7-1) 余下 | `packages/mcp-worker/`、`src/export/` |
+| 核心 | [RM9.613](cards.md#rm9-613)；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/geometry/`、`src/analyze/` |
+| 检查 | [RM9.615](cards.md#rm9-615)；[RM9.612](cards.md#rm9-612) | `src/lint/` |
+| MCP 与导出 | [RM9.180](cards.md#rm9-180)（部署后量）；[RM4.2](cards.md#rm4-2) 余下 | `packages/mcp-worker/`、`src/export/` |
 | 命令行与编辑器 | [RM9.595](cards.md#rm9-595)、[RM9.592](cards.md#rm9-592) | `src/cli/`、`src/lsp.ts` |
-| 其他新卡 | [RM9.607](cards.md#rm9-607)、[RM9.608](cards.md#rm9-608)、[RM9.609](cards.md#rm9-609)、[RM9.611](cards.md#rm9-611) | 见各卡 |
+| 其他新卡 | [RM9.607](cards.md#rm9-607)、[RM9.608](cards.md#rm9-608)、[RM9.609](cards.md#rm9-609)、[RM9.610](cards.md#rm9-610) 余 playground 一行、[RM9.611](cards.md#rm9-611) | 见各卡 |
 | 测试 | [RM9.599](cards.md#rm9-599)（vitest 4，等 2.0 不再支持 Node 18）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
@@ -45,7 +45,7 @@
 - **TR25：** 已复测，数交所有者读；读过前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1)（[记录表](../public-surfaces/first-use.md)）真人样本为 0；获授权后记新访客的误读与卡住处，阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 复测。
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。精确输入与面积读数复用 [RM9.49](cards.md#rm9-49)。RM9.49a 需读者误判的证据；反例归 RM2.2。
-- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`（都已有），等 PS4.10 的 `keep`；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
+- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`（都已有），`keep` 已随 #2453 进 Plan JSON，发布后告诉他；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。两稿都达标仍须核对所选原件和原约定（EMB.10–11、AF36）。AF31 后接 AF51（RM-D305）。
 - **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · [宿主升级](design/agent-design.md#host-upgrade)。`archlang-lab/index.json` 搜 `agent-design`、`webwriter`。产品测试自带夹具。
 - 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。

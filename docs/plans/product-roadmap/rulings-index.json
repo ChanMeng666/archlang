@@ -446,6 +446,10 @@
     {"id":"RM-D443","question":"#2435 要不要抬一个画图工作量上限","ruling":"所有者同意（2026-12-26）：","section":"§6.166","anchor":"rm-d443","supersedes":[],"supersededBy":[]},
     {"id":"RM-D444","question":"怎样采纳本次跨产品的 47 项建议","ruling":"所有者决定（2026-12-26）","section":"§6.167","anchor":"rm-d444","supersedes":[],"supersededBy":[]},
     {"id":"RM-D445","question":"`check:quick` 的两个秒数上限能否随新的耗时表再抬（RM9.603）","ruling":"所有者同意（2026-12-26）：","section":"§6.167","anchor":"rm-d445","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D446","question":"怎样处理 GR5 复核发现的净面积问题","ruling":"所有者决定（2026-12-26）","section":"§6.168","anchor":"rm-d446","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D446","question":"怎样处理 GR5 复核发现的净面积问题","ruling":"所有者决定（2026-12-26）","section":"§6.168","anchor":"rm-d446","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D447","question":"要拆的墙接在保留的墙后面时，虚线从哪里画起（RM9.600）","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d447","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D448","question":"#1980 工业提升门何时开始做（RM9.340）","ruling":"所有者决定（2026-12-26）：","section":"§6.169","anchor":"rm-d448","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D449","question":"要不要发 1.79.0","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d449","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D450","question":"#2453 让两份 ADR 的两句话过时，要不要改（RM2.3）","ruling":"所有者同意（2026-12-26）：","section":"§6.169","anchor":"rm-d450","supersedes":[],"supersededBy":[]}
   ]
 }
