@@ -46,6 +46,8 @@ import { lex } from "./lexer.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { DEFAULT_TOL, pointInRoomBox, roomBox } from "./analyze/rooms.js";
 import { rectOf } from "./analyze/size-rect.js";
+import { memoRoomNetAreaMm2, storeyNetAreaBands, withNetAreaBudget } from "./analyze/net-area-memo.js";
+import { checkRoomOverlaps, CUT_SHORT } from "./ir/checks.js";
 import { canonicalFixture } from "./elements/fixture-families.js";
 import type { RDoor, ResolvedPlan, RFurniture, RRoofWindow, RRoom, RWindow } from "./ir/types.js";
 import type { CompassLetter, SiteFacts, SymbolicFacing } from "./site.js";
@@ -2424,9 +2426,10 @@ export const INTENT_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
 // intentScope — what a check covered, apart from how it scored (AF31).
 // ---------------------------------------------------------------------------
 
-/** How a net reading compares with a room-area band (AF31). `undetermined`: the printed net figure
- *  (0.01 m²) is within its own rounding (0.005 m²) of a bound, so the rounding could hide either
- *  side. */
+/** How a net reading compares with an area band (AF31). `undetermined`: what is known of the figure
+ *  allows either side of a bound. For a room, the printed net figure (0.01 m²) is within its own
+ *  rounding (0.005 m²) of the minimum; for a plan's total, judged before any rounding, some rooms
+ *  overlap by an amount the plan's work limits left unmeasured. */
 export type NetVerdict = "within" | "outside" | "undetermined" | "unmeasured";
 
 /** One checked number and what it reads (AF31): the band is judged on this basis only. */
@@ -2442,7 +2445,9 @@ export interface IntentBasis {
   /** A room-area band only: how many rooms the band needs within it (its `count.min`, default 1). */
   needs?: number;
   /** A total-area band only: the plan's net floor (`totals.net_floor_area_m2`, summed over the
-   *  storeys) and whether that figure is in the band. */
+   *  storeys) and whether the plan's net floor is in the band. The verdict reads the floor BEFORE
+   *  rounding: `net_m2` adds figures each rounded to 0.01 m², so near a bound it can stand on the
+   *  other side of it from the verdict. */
   net_total?: { net_m2?: number; verdict: NetVerdict };
 }
 
@@ -2498,10 +2503,79 @@ function netVerdict(net: number | undefined, min: number | undefined, max: numbe
     : "outside";
 }
 
+/** The least and the most a floor can be, in mm²: equal when it was measured. */
+interface AreaRange {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * One storey's net floor before any rounding, from the measurements its printed total adds up
+ * rounded: each overlapping component's union, and each other room's own net area, charged in the
+ * order `describe()` charges them so the same rooms are omitted. Overlapping rooms whose union the
+ * plan's work limits refused are printed as a row sum that counts the shared floor again: their
+ * floor is at least the largest room's and at most that sum. `undefined` when a net area is omitted.
+ */
+function storeyNetRange(ir: ResolvedPlan): AreaRange | undefined {
+  const rooms = ir.elements.filter((e): e is RRoom => e.kind === "room");
+  const union = ir._roomUnions?.all;
+  if (union && union.netMm2 === undefined) return undefined;
+  const bands = storeyNetAreaBands(ir.walls);
+  const nets = withNetAreaBudget(() => rooms.map((r) => memoRoomNetAreaMm2(r, bands)));
+  const apart = new Map<RRoom, number>();
+  for (const [i, r] of rooms.entries()) {
+    const net = nets[i];
+    if (net === undefined) return undefined;
+    if (!union?.covered.has(r.id)) apart.set(r, net);
+  }
+  let lo = union?.netMm2 ?? 0;
+  let hi = lo;
+  // The overlapping components among the rest, under a meter of their own. When that runs out, any
+  // of the rest may overlap any other.
+  const left = [...apart.keys()];
+  const found = withStepMeter(0, () => {
+    const clusters = checkRoomOverlaps(left, [])?.(left) ?? [];
+    return CUT_SHORT.has(clusters) ? undefined : clusters;
+  });
+  for (const cluster of ("value" in found ? found.value : undefined) ?? [left]) {
+    let most = 0;
+    for (const r of cluster) {
+      const net = apart.get(r)!;
+      most = Math.max(most, net);
+      hi += net;
+      apart.delete(r);
+    }
+    lo += most;
+  }
+  for (const net of apart.values()) {
+    lo += net;
+    hi += net;
+  }
+  return { lo, hi };
+}
+
+/** The plan's net floor against a band: judged once over every storey's unrounded floor, to the
+ *  whole mm² {@link exactTotalFloorArea} is, so no room's or storey's rounding reaches the verdict. */
+function netTotalVerdict(irs: readonly ResolvedPlan[], min: number, max: number): NetVerdict {
+  let lo = 0;
+  let hi = 0;
+  for (const ir of irs) {
+    const range = storeyNetRange(ir);
+    if (!range) return "unmeasured";
+    lo += range.lo;
+    hi += range.hi;
+  }
+  lo = Math.round(lo) / 1_000_000;
+  hi = Math.round(hi) / 1_000_000;
+  if (hi < min || lo > max) return "outside";
+  return lo >= min && hi <= max ? "within" : "undetermined";
+}
+
 /**
  * {@link IntentScope} for `result`, the {@link validateIntent} result of `intent` over `source`
  * (the same `opts`). Pure. A room-area band reads the plan's rooms through `describe()` again
- * (no memo: a second summary), only when the intent has one. `result` must be this intent's
+ * (no memo: a second summary), only when the intent has one; a total-area band also reads the
+ * resolved storeys' unrounded net floor. `result` must be this intent's
  * result as `validateIntent` returned it: assertions pair with the intent's paths by position.
  */
 export function intentScope(
@@ -2549,7 +2623,7 @@ export function intentScope(
       const net = nets.every((n) => n !== undefined) ? r2(nets.reduce((t, n) => t! + n!, 0)!) : undefined;
       base.net_total = {
         ...(net !== undefined ? { net_m2: net } : {}),
-        verdict: netVerdict(net, p.minM2 > 0 ? p.minM2 : undefined, p.maxM2 === INF ? undefined : p.maxM2),
+        verdict: net === undefined ? "unmeasured" : netTotalVerdict(storeyIrs(source, opts), p.minM2, p.maxM2),
       };
     }
     bases.push(base);

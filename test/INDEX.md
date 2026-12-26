@@ -454,6 +454,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/intent-clear-span.test.ts` — A brief can require the shorter clear span independently of the drawing's keeps. Imports `src/index.ts`, `test/helpers/cli.ts`, `test/tables/clear-span-plans.ts`.
 - `test/intent-fixtures.test.ts` — Intent `roomsInclude[].fixtures` (RM9.90): fixture counts per room concept — two WCs against "one", families, containment, storeys, the JSON contract. Imports `src/index.ts`.
 - `test/intent-infeasible.test.ts` — RM9.3 — an impossible brief is reported as impossible, with its arithmetic: proveInfeasible's sound rules, E_INTENT_INFEASIBLE first… Imports `src/index.ts`, `src/intent-feasibility.ts`, `test/helpers/cli.ts`, `test/setup/fast-check.ts`.
+- `test/intent-net-total.test.ts` — RM9.605: a `totalAreaM2` band's net verdict reads the plan's net floor before any rounding, never the sum of figures each rounded to 0.01 m². Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/intent-schema-drift.test.ts` — intent.schema.json drift.
 - `test/intent-scope.test.ts` — AF31: `scope` reports what a brief's check covered apart from how it scored: the denominator, what is unmet (advisory too), what was never measured, that the original brief's coverage is unknown, and what each area ba... Imports `src/index.ts`, `test/helpers/cli.ts`.
 - `test/intent.test.ts` — validateIntent — corpus round-trip (goldens satisfy their own intent); validateIntent — determinism; validateIntent — per-kind gating; validateIntent — window f… Imports `src/index.ts`.

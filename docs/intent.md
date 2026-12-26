@@ -413,7 +413,12 @@ its rounding (0.005 m²) of a bound:
 
 The verdict is the centreline one, as `areaM2` always measured, so nothing is `unmet`; but the
 same number read net falls short, so `holds` is `false`: a brief that meant 12 m² net is not met.
-A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way.
+A `totalAreaM2` band carries `net_total`, the plan's net floor and its verdict, the same way, but
+that verdict is judged before any rounding. `net_m2` is the printed total, a sum of rooms each
+rounded to 0.01 m², so close to a bound it can read on the other side of it: four rooms of
+21.73576 m² print 86.96 and cover 86.94304 m², which is `outside` a minimum of 86.95. The total is
+`undetermined` only where rooms overlap by an amount past the plan's work limits, and `unmeasured`
+where a room has no net area; neither lets `holds` be `true`.
 For gross internal area and room dimensions, `reads` identifies the requested measure. Only `clearSpanMm` checks the shorter clear span.
 `scope` is left out under `--stage`, and the human-readable output does not show it.
 
