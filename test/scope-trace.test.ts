@@ -150,9 +150,21 @@ suite("a binding is one variable of one scope", () => {
       const r = edit(source, "K = 2000", "K = 2500", world);
       // Two definitions, three placements, one caller's K.
       expect(letsOf(r)).toEqual(["D reads w", "D reads w", "K", "w reads K", "w reads K"]);
-      expect(changed(r)).toEqual(
-        ["p", "q", "s"].map((id) => `${id}.inner.r: D reads w < w reads K < K 2000 → 2500`),
-      );
+      expect(changed(r)).toEqual(["p", "q", "s"].map((id) => `${id}.inner.r: D reads w < w reads K < K 2000 → 2500`));
+      expect(held(r)).toEqual([]);
+    }
+    // Starting from identical files, changing either call affects exactly that file's placements.
+    const beforeWorld = makeVirtualWorld({ "a.arch": body, "b.arch": body });
+    const revised = body.replace("cell(K)", "cell(2500)");
+    for (const [a, b, ids] of [
+      [revised, body, ["p.inner.r", "q.inner.r"]],
+      [body, revised, ["s.inner.r"]],
+    ] as const) {
+      const world = makeVirtualWorld({ "a.arch": a, "b.arch": b });
+      const r = impact(source, source, { beforeWorld, world });
+      expect(r.ok).toBe(true);
+      expect(letsOf(r)).toEqual(["D reads w", "w"]);
+      expect(r.changed.map((c) => c.name)).toEqual(ids);
       expect(held(r)).toEqual([]);
     }
   });
