@@ -6,8 +6,9 @@
  * entries with it.
  *
  * Invariant: only `src/ir.ts` writes these tables, while it resolves; everything else reads them
- * through the accessors here. The one exception is {@link carryWallEnds}, for a copy of a wall. Step meter: charges nothing. `stepsSpent` records what a
- * resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
+ * through the accessors here. The exceptions are the copies of a wall, which carry its ends: {@link carryWallEnds},
+ * and `toExtentFrame` (`src/analyze/nav-grid.ts`), whose copy is also moved. Step meter: charges nothing.
+ * `stepsSpent` records what a resolution's meter counted, and `evaluationSteps` (`./side-table-reads.ts`) reads it back.
  */
 
 import type { Point } from "../ast.js";

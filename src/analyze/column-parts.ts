@@ -12,7 +12,7 @@
  */
 
 import { MAX_EVAL_STEPS } from "../expr.js";
-import { segmentsOfWall, type WallSegment } from "../geometry.js";
+import { capReach, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
 import { RING_READS_PER_STEP } from "../geometry/polygon.js";
 import type { BBox } from "../geometry/rect.js";
@@ -63,16 +63,24 @@ function band(s: WallSegment, span: (alongX: boolean) => [number, number]): BBox
 }
 
 /** The bodies of the walls, each run grown by half its thickness at its ends (a drawn wall end is square,
- *  and two walls meet in a full corner). */
+ *  and two walls meet in a full corner), but for a free end, whose face is held like the wall's sides
+ *  ({@link capReach}). */
 const wallBodies = (walls: readonly RWall[]): BBox[] =>
-  walls.flatMap(segmentsOfWall).flatMap((s) => {
-    const half = s.thickness / 2;
-    return (
-      band(s, (alongX) => {
-        const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
-        return [Math.min(p, q) - half, Math.max(p, q) + half];
-      }) ?? []
-    );
+  walls.flatMap((w) => {
+    const reach = capReach(w);
+    const half = w.thickness / 2;
+    return segmentsOfWall(w).flatMap((s) => {
+      const ends = reach(s.index);
+      // An end point written twice has no body of its own.
+      if (ends[0] + ends[1] === 0 && s.a.x === s.b.x && s.a.y === s.b.y) return [];
+      const [back, on] = [ends[0], ends[1]].map((r) => (r < half ? Math.min(half, r + FLUSH_MM) : half));
+      return (
+        band(s, (alongX) => {
+          const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
+          return p <= q ? [p - back!, q + on!] : [q - on!, p + back!];
+        }) ?? []
+      );
+    });
   });
 
 /** Where the wall is cut for a door or cased opening, or `null` for one no straight wall hosts. */

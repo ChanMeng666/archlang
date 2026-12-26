@@ -136,14 +136,14 @@ import { compile, describe as describePlan } from "../src/index.js";
  *
  * **These two are not duplicates and must not be de-duplicated.** The drum is a closed curve
  * with no free END, and its forced detour is purely VERTICAL; this one is an open run whose
- * free end exercises the round cap the drum never touches, and whose detour is forced on the
+ * free end, drawn flush on the end's radius, the drum never has, and whose detour is forced on the
  * X axis. They also fail differently under a plant: the drum's answer is protected by an
  * exact mod-8 argument, this one's by measured margins, so a rounding-shaped regression would
  * reach one before the other. Deleting either narrows the class this file covers.
  *
- * Concretely: a semicircular arc bulging west with a FREE north end (so the mask's round cap
- * and the drawing's square one both matter) and a tail carried out through the south wall, so
- * the only way into the pocket is round that end.
+ * Concretely: a semicircular arc bulging west with a FREE north end (so where the mask stops
+ * past the last point matters: on it, as the drawing does, ADR 0027) and a tail carried out
+ * through the south wall, so the only way into the pocket is round that end.
  *
  *   room 12100 x 8100 at the origin, 200 mm shell, entrance west at (0,4050)
  *   circle centre C = (8000, 4000), R = 3000; arc = the WEST semicircle from
@@ -153,37 +153,44 @@ import { compile, describe as describePlan } from "../src/index.js";
  * ny = 81. Same Step 3 mechanics: source cell (1,40) at (150,4050); the room's bbox centre
  * (6050,4050) is exactly cell (60,40)'s centre, free at 1049 mm from the arc.
  *
- * Around the free end N the arithmetic is (all mm):
+ * N stands straight above C, so its end face is the line x = 8000 from y = 900 to y = 1100: the
+ * wall is what lies west of that line within 100 of the circle, and nothing east of it. Around
+ * N the arithmetic is (all mm; the bracketed figure is the margin, to `d <= 100` west of the
+ * face, and to the face itself east of it):
  *
  *   (7950,  850)  |p-C| = sqrt(50^2 + 3150^2) = 3150.40 -> d = 150.40  FREE    (+50.4)
  *   (7950,  950)  |p-C| = sqrt(50^2 + 3050^2) = 3050.41 -> d =  50.41  blocked (-49.6)
  *   (7950, 1050)  |p-C| = sqrt(50^2 + 2950^2) = 2950.42 -> d =  49.58  blocked (-50.4)
- *   (8050,  850)  east of the sweep, |p-N| = sqrt(50^2+150^2) = 158.11 FREE    (+58.1)
- *   (8050,  950)  east of the sweep, |p-N| = sqrt(50^2+ 50^2) =  70.71 blocked (-29.3)
- *   (8050, 1050)  east of the sweep, |p-N| = 70.71                     blocked (-29.3)
- *   (8150,  950)  east of the sweep, |p-N| = sqrt(150^2+50^2)= 158.11  FREE    (+58.1)
+ *   (8050,  850)  50 east of the end face                              FREE    (+50.0)
+ *   (8050,  950)  50 east of the end face                              FREE    (+50.0)
+ *   (8050, 1050)  50 east of the end face                              FREE    (+50.0)
  *
- * The bracketed figure is the margin to the `d <= 100` decision. The tightest one the
- * answer depends on is 29.3 mm — the best a round cap can do, since near a lattice CORNER
- * the only available distances are 70.71 and 158.11, which straddle 100 as widely as any
- * placement can. This fixture therefore has no mod-8 argument and leans on the `jitter`
- * cases instead; that asymmetry is the reason the drum is the primary.
+ * The tightest margin the answer depends on is 49.6 mm. The end face lies midway between two
+ * columns of cell centres, as far from both as a lattice allows. A radius of 3010 on the same
+ * two ends moves the centre 245 mm off x = 8000, so the face leans 245/3010 and its ends move
+ * 8 mm, well inside that. This fixture has no mod-8 argument and leans on the `jitter` cases
+ * instead; that asymmetry is the reason the drum is the primary.
  *
  * LOWER BOUND. Extend the barrier by the ray {x = 8000, 0 <= y <= 1000} from N to the north
  * wall: barrier plus ray separates the room into a west part (source) and the pocket east
  * of the arc (target), so the path must cross that ray — between columns 79 and 80, at a
- * row with cy < 1000. Row j=9 is blocked at both columns, so the crossing is at j <= 8.
+ * row with cy < 1000. At row j=9 the cell (79,9) is blocked, so the crossing is at j <= 8.
  * Separately the blocked band runs unbroken from the south wall up the tail, round the arc
- * and back east to the cap cells (79,9), (79,10), (80,9), (80,10); its east extremity is
- * column 80 and column 81 is free at every row, so descending into the pocket needs i >= 81.
+ * and back east to the last cells before the end face, (79,9) and (79,10). The crossing itself
+ * takes the path to column 80, whichever row it is made at, so it walks from column 1 to
+ * column 80 and back to column 60, and from row 40 up to row 8 and back.
  *
- *   horizontal >= (81 - 1) + (81 - 60) = 101      vertical >= (40 - 8) x 2 = 64
+ *   horizontal >= (80 - 1) + (80 - 60) = 99       vertical >= (40 - 8) x 2 = 64
  *
- * UPPER BOUND, attained: up column 1 (32), east along row j=8 (80), down column 81 (32),
- * west along row j=40 (21) = **165 hops, 16,500 mm**. Row j=8 is free throughout (at
- * cy = 850 the radial distance is at least 3150, so `d >= 150`); column 81 is 150 mm clear
- * of N, of S and of the tail; row j=40 is free from i=51 east, the arc crossing it at
- * cx = 5000.4. Straight line = 5900, so `detourRatio` = 16500/5900 = 2.80.
+ * UPPER BOUND, attained: up column 1 (32), east along row j=8 (79), down column 80 (32),
+ * west along row j=40 (20) = **163 hops, 16,300 mm**. Row j=8 is free throughout (at
+ * cy = 850 the radial distance is at least 3150, so `d >= 150`); column 80 is east of the end
+ * face, and meets the wall again only at S, 2900 mm below row 40; row j=40 is free from i=51
+ * east, the arc crossing it at cx = 5000.4. Straight line = 5900, so `detourRatio` =
+ * 16300/5900 = 2.763, rounded to 2.76.
+ *
+ * (Until RM9.600 the mask ran on round N as a disc of 100 mm, though ADR 0027 already drew the
+ * end flush: (80,9) and (80,10) were blocked, the way down was column 81, and the walk 165 hops.)
  *
  * Its control is the same wall written as its own literal CHORD — the wall the old chord
  * rasteriser modelled — which puts the target WEST of the barrier and collapses the walk to
@@ -330,11 +337,11 @@ describe("G.11 — a second shape class: an open arc with a free end", () => {
     expect(errorsIn(OPEN_ARC_CHORD)).toEqual([]);
   });
 
-  it("the walk is 16500 mm — 165 hops, with the detour forced on the X axis", () => {
+  it("the walk is 16300 mm — 163 hops, with the detour forced on the X axis", () => {
     const h = hall(openArc());
     expect(h.cellSizeMm).toBe(100);
-    expect(h.walkDistanceMm).toBe(16500);
-    expect(h.detourRatio).toBe(2.8);
+    expect(h.walkDistanceMm).toBe(16300);
+    expect(h.detourRatio).toBe(2.76);
   });
 
   it("the CURVE is load-bearing: the same wall as its own chord measures 5900 mm", () => {
@@ -344,7 +351,7 @@ describe("G.11 — a second shape class: an open arc with a free end", () => {
     expect(hall(openArc()).walkDistanceMm).not.toBe(chord.walkDistanceMm);
   });
 
-  it("survives a 1 mm nudge anywhere, which is the cap's substitute for a mod-8 proof", () => {
+  it("survives a 1 mm nudge anywhere, which is this fixture's substitute for a mod-8 proof", () => {
     const nudges: Array<[string, Parameters<typeof openArc>[0]]> = [
       ["barrier 1 mm west", { bx: 7999 }],
       ["barrier 1 mm east", { bx: 8001 }],
@@ -354,6 +361,6 @@ describe("G.11 — a second shape class: an open arc with a free end", () => {
       ["radius +10 mm", { r: 3010 }],
     ];
     const out = nudges.map(([name, o]) => `${name}: ${hall(openArc(o)).walkDistanceMm}`);
-    expect(out).toEqual(nudges.map(([name]) => `${name}: 16500`));
+    expect(out).toEqual(nudges.map(([name]) => `${name}: 16300`));
   });
 });
