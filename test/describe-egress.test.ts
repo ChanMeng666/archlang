@@ -263,6 +263,7 @@ suite("egress across storeys", () => {
         `${STAIR_DOWN}\n    ${BALCONY}\n    door id=dbal on bed.right at center width 900 swing into bed`,
       ),
     );
+    expect(upper.nodes).toEqual(plain.nodes);
     expect(expanded(upper)).toEqual(expanded(plain));
     expect(upper.exits).toEqual(plain.exits);
     const ground = egress(
@@ -271,6 +272,7 @@ suite("egress across storeys", () => {
         STAIR_DOWN,
       ),
     );
+    expect(ground.nodes).toEqual(plain.nodes);
     expect(expanded(ground)).toEqual(expanded(plain));
     expect(ground.exits).toEqual(plain.exits);
     // The same door with no balcony drawn outside it is a way out.
@@ -725,7 +727,9 @@ suite("egress laws", () => {
     const steps = e.steps!;
     expect(steps.length, where).toBeLessThanOrEqual(3 * nodes.length);
     expect(new Set(steps.map((s) => JSON.stringify(s))).size, where).toBe(steps.length);
+    const walked = new Set(steps.flatMap((s) => [s.via, s.to]));
     for (const [i, node] of nodes.entries()) {
+      if (node.kind !== "room") expect(walked.has(i), where).toBe(true);
       expect(node.must_pass.length).toBeLessThanOrEqual(1);
       for (const parent of node.must_pass) {
         expect(parent).toBeGreaterThanOrEqual(0);

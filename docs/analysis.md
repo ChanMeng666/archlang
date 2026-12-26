@@ -2036,7 +2036,7 @@ piece, is `<wall>#2`.
 | `rooms[].uses` | The room's `uses`, else what its label says: filter on it for the rooms you ask about. |
 | `rooms[].hops` | Doors, openings and flights on the shortest route outside: a count, not a distance. `null` with no route. |
 | `rooms[].must_pass` and `nodes[].must_pass` | `[i]` points to the nearest compulsory node in `nodes`. Follow its own `must_pass` to continue. `[]` ends the chain and is also used for a room with no route. |
-| `nodes[]` | Each place and connector that can reach outside, excluding the outside itself. A node has a `kind` and an `id`. A plan with storeys gives it a `level`, or `levels` for the two ends of one stair or escalator flight. |
+| `nodes[]` | Each place and connector on a reported route, excluding the outside itself. A node has a `kind` and an `id`. A plan with storeys gives it a `level`, or `levels` for the two ends of one stair or escalator flight. |
 | `rooms[].second_route` | A reachable room has two routes that share no door, opening or flight exactly when the **whole** compulsory chain contains no such link. The routes can still share a place, such as a hall. |
 | `rooms[].routes` | Indices into `steps` for two such routes, or one shortest route, or `[]` if there is no route. Neither route of a pair has to be shortest. |
 | `steps[]` | `via` indexes the connector in `nodes`, `to` indexes the destination in `nodes`, and `next` indexes the remaining route in `steps`. At the exit both `to` and `next` are `null`. |
@@ -2053,8 +2053,8 @@ the immediate dominators in the reversed graph rooted at the outside. Each point
 next thing that every way out must pass, which may be several doors away. A route follows
 actual steps and can include optional crossings.
 
-In `examples/two-storey.arch`, bedroom `bed2` on level 2 has `must_pass: [10]` and
-`routes: [6]`. The chain visits nodes 10, 7, 6, 1 and 0 in order, giving door `d_bed2`,
+In `examples/two-storey.arch`, bedroom `bed2` on level 2 has `must_pass: [12]` and
+`routes: [6]`. The chain visits nodes 12, 7, 6, 1 and 0 in order, giving door `d_bed2`,
 room `landing`, the flight of `stair` between levels 1 and 2, room `hall` and door `front`.
 The route visits steps 6, 3 and 0. Both bedrooms reuse the steps from the landing.
 

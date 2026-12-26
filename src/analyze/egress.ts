@@ -141,7 +141,7 @@ export interface EgressFacts {
   omitted?: "budget" | "enclosure";
   exits: EgressExit[];
   rooms: EgressRoom[];
-  /** Places and links that reach outside, excluding outside itself. Absent only on omission. */
+  /** Places and links used by the reported routes, excluding outside itself. Absent only on omission. */
   nodes?: EgressNode[];
   /** Routes shared across rooms, with each suffix written once. Absent only on omission. */
   steps?: EgressStep[];
@@ -356,16 +356,20 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   const shortest = towardOut((i) => walk[i]!);
   const withLifts = links.some((l) => l.kind === "elevator") ? towardOut(() => true) : shortest;
 
-  const { order, pre, idom, blue, red, blocked } = routeTrees(P, links, walk, at);
-  // Omit the root from the table. Each dominator precedes its children in DFS preorder.
-  const index = (n: number): number => pre[n]! - 1;
+  const { idom, blue, red, blocked } = routeTrees(P, links, walk, at);
+  // Emit only nodes on reported routes. A dead-end courtyard can reach the street by going
+  // back through its only door, but no route from a room needs to enter it. We write routes
+  // from the exit back, so each mandatory successor is already in the table when we need it.
+  chargeSteps(P + links.length);
+  const index = new Int32Array(P + links.length).fill(-1);
   const nodes: EgressNode[] = [];
-  for (let k = 1; k < order.length; k++) {
-    const n = order[k]!;
+  const emit = (n: number): number => {
+    if (index[n] !== -1) return index[n]!;
     const item = n < P ? places[n]! : links[n - P]!;
     chargeItem(item.id);
     const d = idom[n]!;
-    const must_pass: EgressNode["must_pass"] = d === OUT ? [] : [index(d)];
+    const must_pass: EgressNode["must_pass"] = d === OUT ? [] : [index[d]!];
+    index[n] = nodes.length;
     const kind = item.kind as EgressNode["kind"];
     if ("upper" in item && item.upper !== undefined) {
       const levels: [number, number] = [storeys[item.storey]!.level!, storeys[item.upper]!.level!];
@@ -373,7 +377,8 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     } else {
       nodes.push({ kind, id: item.id, ...levelOf(item.storey), must_pass });
     }
-  }
+    return index[n]!;
+  };
 
   const steps: EgressStep[] = [];
   const lengths: number[] = [];
@@ -394,14 +399,15 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
       while (pending.length) {
         chargeSteps(1);
         const p = pending.pop()!;
-        const via = index(P + first(p));
+        const via = emit(P + first(p));
+        emit(p);
         const next = to === OUT ? null : head[to]!;
         const key = `${via}:${to}:${next}`;
         let h = suffix.get(key);
         if (h === undefined) {
           chargeItem();
           h = steps.length;
-          steps.push({ via, to: to === OUT ? null : index(to), next });
+          steps.push({ via, to: to === OUT ? null : index[to]!, next });
           lengths.push(next === null ? 1 : lengths[next]! + 1);
           suffix.set(key, h);
         }
@@ -443,7 +449,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
     } else {
       routes = [shortestRoute(place)];
     }
-    return { ...base, hops, must_pass: nodes[index(place)]!.must_pass, second_route: second, routes };
+    return { ...base, hops, must_pass: nodes[index[place]!]!.must_pass, second_route: second, routes };
   });
 
   const exits: EgressExit[] = [];
@@ -584,5 +590,5 @@ function routeTrees(P: number, links: readonly Link[], walk: readonly boolean[],
     // A mandatory place may itself have a mandatory door further out.
     if (v < P) blocked[v] = d >= P ? 1 : blocked[d]!;
   }
-  return { order, pre, idom, blue, red, blocked };
+  return { idom, blue, red, blocked };
 }
