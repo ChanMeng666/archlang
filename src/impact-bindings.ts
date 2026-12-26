@@ -22,7 +22,14 @@ import { statementBodies } from "./cursor-walk.js";
 import { type Env, type Expr, MAX_EVAL_STEPS, type Value } from "./expr.js";
 import { keyOf } from "./id-deltas.js";
 import type { ImpactLet } from "./impact.js";
-import { type Binding, exprReads, type ScopeAt, type ScopeTrace, type TracedStorey } from "./scope-trace.js";
+import {
+  type Binding,
+  exprReads,
+  readsOfBinding,
+  type ScopeAt,
+  type ScopeTrace,
+  type TracedStorey,
+} from "./scope-trace.js";
 
 const cmp = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
@@ -298,8 +305,9 @@ export class BindingChanges {
     const out: BindingPair[] = [];
     // One on one side only is a change of its own: what it reads has no partner to compare with.
     if (!p.a || !p.b) return out;
-    for (const name of [...p.b.reads.keys()].sort(cmp)) {
-      const [as, bs] = [[...(p.a.reads.get(name) ?? [])], [...(p.b.reads.get(name) ?? [])]];
+    const [was, now] = [readsOfBinding(p.a), readsOfBinding(p.b)];
+    for (const name of [...now.keys()].sort(cmp)) {
+      const [as, bs] = [[...(was.get(name) ?? [])], [...now.get(name)!]];
       const n = Math.max(1, Math.min(as.length, bs.length));
       for (let i = 0; i < n; i++) {
         const q = this.pair(name, as[i], bs[i]);

@@ -151,8 +151,10 @@ export interface PlanWords {
   readonly wallCategories: ReadonlySet<string>;
   /** Every `let` the plan writes at its top level. */
   readonly lets: ReadonlySet<string>;
+  /** The parameters of the plan's components. */
+  readonly params: ReadonlySet<string>;
 }
-const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set() };
+const NO_WORDS: PlanWords = { wallCategories: new Set(), lets: new Set(), params: new Set() };
 
 /** The {@link PlanWords} of a plan. */
 export function planWords(source: string): PlanWords {
@@ -167,7 +169,8 @@ export function planWords(source: string): PlanWords {
   }
   const lets = new Set<string>();
   for (const n of parse(source).plan?.body ?? []) if (n.kind === "let") lets.add(n.name);
-  const words = { wallCategories, lets };
+  const params = new Set([...(parse(source).plan?.components.values() ?? [])].flatMap((c) => c.params));
+  const words = { wallCategories, lets, params };
   WORDS.set(source, words);
   return words;
 }

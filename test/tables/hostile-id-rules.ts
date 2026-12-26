@@ -36,8 +36,8 @@ export const ID_RULES: Readonly<Record<string, KeyRule>> = {
     allows: (v, ids) => /^L\d+\//.test(v) && ids.has(v.slice(v.indexOf("/") + 1)),
   },
   name: {
-    why: "`impact` names a changed element by its id, or by a phrase when it has none to give (`the exterior wall derived from the rooms`), and a step of its `why` chain by the `let` it went through",
-    allows: (v, _ids, words) => v.includes(" ") || words.lets.has(v),
+    why: "`impact` names a changed element by its id, or by a phrase when it has none to give (`the exterior wall derived from the rooms`), and a step of its `why` chain by the `let` or the component parameter it went through",
+    allows: (v, _ids, words) => v.includes(" ") || words.lets.has(v) || words.params.has(v),
   },
   type: word("a Plan JSON edge type (`interior`, `front`)"),
 };

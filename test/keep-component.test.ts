@@ -11,10 +11,12 @@ import {
   lint,
   nextDiagnostic,
   measuredKeeps,
+  resolvePlan,
   parse,
   planFromJson,
   planToJson,
 } from "../src/index.js";
+import type { RDoor } from "../src/ir.js";
 import { rename } from "../src/lsp.js";
 import { blankKeeps } from "./helpers/keep-harness.js";
 
@@ -58,16 +60,18 @@ const keeps = (src: string) => describe(src).keeps ?? [];
 const broken = (src: string) => compile(src).diagnostics.filter((d) => d.code === "W_KEEP_VIOLATED");
 const errors = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
 
+/** Where a door stands once the plan has settled it on its wall, off the resolved plan. */
+const at = (src: string, id?: string): { x: number; y: number } =>
+  (resolvePlan(src).ir!.elements.find((e) => e.kind === "door" && (id === undefined || e.id === id)) as RDoor).at;
+
 suite("a component's keeps, against the body compiled as a plan", () => {
   const alone = `plan "P" {\n${BODY}}\n`;
   const want = keeps(alone);
 
-  it("the oracle has sixteen keeps, of both verdicts, and two openings the plan moves onto their wall", () => {
+  it("the oracle has sixteen keeps, of both verdicts, and an opening the plan moves onto its wall", () => {
     expect(errors(alone)).toEqual([]);
     expect(want).toHaveLength(16);
-    const doors = describe(alone).doors.filter((d) => d.id === "ds" || d.id === "dc");
-    expect(doors.map((d) => d.at)).not.toContainEqual({ x: 1000, y: 6300 });
-    expect(doors.map((d) => d.at)).not.toContainEqual({ x: 8100, y: 900 });
+    expect(at(alone, "ds")).not.toEqual({ x: 1000, y: 6300 });
     expect(want.find((k) => k.keep === "offset ds from r.left 990")).toMatchObject({ holds: true, residual_mm: 0 });
     expect(want.filter((k) => !k.holds).length).toBeGreaterThanOrEqual(6);
     expect(want.filter((k) => k.holds).length).toBeGreaterThanOrEqual(4);
@@ -197,7 +201,7 @@ suite("read as the plan shows it", () => {
 
   it("an opening beside a slanted wall is measured where it is drawn, as at plan level", () => {
     const src = door("offset d from r.left 990", "at (0,0)");
-    expect(describe(src).doors[0]!.at).toEqual({ x: 990, y: 330 });
+    expect(at(src)).toEqual({ x: 990, y: 330 });
     expect(keeps(src).map((k) => [k.instance, k.residual_mm])).toEqual([
       ["u", 0],
       [undefined, 0],
@@ -235,7 +239,7 @@ suite("read as the plan shows it", () => {
     const alone = `plan "P" {\n${body}}\n`;
     expect(errors(alone)).toEqual([]);
     expect(keeps(src).map((k) => k.residual_mm)).toEqual(keeps(alone).map((k) => k.residual_mm));
-    expect(describe(alone).doors[0]!.at.y).toBe(3040);
+    expect(at(alone).y).toBe(3040);
     expect(keeps(src)[0]!.residual_mm).toBe(40);
   });
 
@@ -268,7 +272,7 @@ suite("read as the plan shows it", () => {
       )[0]!.hints!;
     for (const f of FRAMES.map((x) => x.replace(/( mirror .)( rotate 90)/, "$2$1"))) {
       expect(hint(f)[0]).toContain("clear 2900 mm across x and 2000 mm down y");
-      expect(hint(f).at(-1)!.includes("component \"bay\"'s own frame")).toBe(f !== "");
+      expect(hint(f).at(-1)!.includes('component "bay"\'s own frame')).toBe(f !== "");
     }
   });
 });

@@ -187,22 +187,24 @@ function followWalls<T extends PlanBodyJson>(
     put("furniture", i, { ...row, against_wall: moved.get(row.against_wall)!.id } as IdRow);
     rewrites.push(`${base}/furniture/${i}/against_wall`);
   });
-  ((Array.isArray(frame.keeps) ? frame.keeps : []) as unknown as Array<Record<string, unknown> | null>).forEach((k, i) => {
-    if (k === null || typeof k !== "object" || !Array.isArray(k.targets)) return;
-    if (k.form !== "align" && k.form !== "offset" && k.form !== "fixed") return;
-    const targets = (k.targets as unknown[]).map((t, n) => {
-      if (typeof t !== "string") return t;
-      const at = t.indexOf(" segment ");
-      const wall = moved.get(at < 0 ? t : t.slice(0, at));
-      if (!wall || (at < 0 && wall.point && k.form === "offset" && n === 0)) return t;
-      rewrites.push(`${base}/keeps/${i}/targets/${n}`);
-      return at < 0 ? wall.id : wall.id + t.slice(at);
-    });
-    if (targets.every((t, n) => t === (k.targets as unknown[])[n])) return;
-    copy ??= { ...frame };
-    if (copy.keeps === frame.keeps) copy.keeps = [...(frame.keeps ?? [])];
-    copy.keeps![i] = { ...k, targets } as unknown as KeepJson;
-  });
+  ((Array.isArray(frame.keeps) ? frame.keeps : []) as unknown as Array<Record<string, unknown> | null>).forEach(
+    (k, i) => {
+      if (k === null || typeof k !== "object" || !Array.isArray(k.targets)) return;
+      if (k.form !== "align" && k.form !== "offset" && k.form !== "fixed") return;
+      const targets = (k.targets as unknown[]).map((t, n) => {
+        if (typeof t !== "string") return t;
+        const at = t.indexOf(" segment ");
+        const wall = moved.get(at < 0 ? t : t.slice(0, at));
+        if (!wall || (at < 0 && wall.point && k.form === "offset" && n === 0)) return t;
+        rewrites.push(`${base}/keeps/${i}/targets/${n}`);
+        return at < 0 ? wall.id : wall.id + t.slice(at);
+      });
+      if (targets.every((t, n) => t === (k.targets as unknown[])[n])) return;
+      copy ??= { ...frame };
+      if (copy.keeps === frame.keeps) copy.keeps = [...(frame.keeps ?? [])];
+      copy.keeps![i] = { ...k, targets } as unknown as KeepJson;
+    },
+  );
   return copy ?? frame;
 }
 

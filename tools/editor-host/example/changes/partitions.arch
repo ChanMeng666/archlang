@@ -1,7 +1,7 @@
 # Two partitions from one `for` statement. short_i picks the one that starts 230 mm from the shell's
 # centreline, so its drawn end stops 80 mm short of the shell's inner face (W_WALL_END_SHORT); the
-# other meets the face. impact() names both copies by the statement, so moving the slit from one
-# partition to the other reads as nothing changed.
+# other meets the face. impact() names the copy each warning is about, so moving the slit from one
+# partition to the other reads as one new warning and one healed.
 plan "Partitions" {
   units mm
   grid 10

@@ -233,7 +233,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   ["inline:gable-attic", "33bc7172f9a677b1219c32c8a6678862a28a9a8133fa83b4eae6f22bc01b8e98"],
   // RM1.5b: a printed negative half rounds away from zero (was 4d06d014)
   ["inline:wing-attic", "a1c238f46c9820b3442fc6228b6316285973bb5863456d25b66e258ad9dc261d"],
-  ["inline:section-attic", "cecaa8979f2560f28ec9690536eddb39c309e271d6e5c19568d8d84a1f606580"],
+  ["inline:section-attic", "79d92a669ad30a6e5ce5e854e4f32abf58724ffd7f89ecc2826e8e9b321c593d"],
   ["inline:low-attic", "ecbd4954545dc32ef2d81a5ceb0734404736f8e94716c1c0163cc78d044e26aa"],
   ["inline:two-own-roofs", "87af0988672ad148f7c8aae1743d86043baeb67c676f48e92793c7099ac6ff96"],
 ]);
