@@ -26,7 +26,7 @@
 import type { Point } from "../ast.js";
 import { outdoorRing } from "../elements/outdoor.js";
 import { wallFaceProbes } from "../geometry.js";
-import type { Edge } from "../geometry/band.js";
+import type { Edge, EdgeLoop } from "../geometry/band.js";
 import type { GridBox } from "../geometry/grid-index.js";
 import { crossPoints } from "../geometry/joinery.js";
 import { pointInPolygon } from "../geometry/polygon.js";
@@ -34,7 +34,16 @@ import type { RDoor, ResolvedPlan, ROpening, ROutdoor, RRoom } from "../ir.js";
 import { storeysOfIr } from "../ir/side-tables.js";
 import { boardedFlight, verticalsOf } from "../vertical.js";
 import { outwardProbe } from "./connectors.js";
-import { boxesMeet, type Curve, curvesOfLoop, MAX_NET_CURVES, regionBoundary, roomRegion } from "./net-area.js";
+import {
+  boxesMeet,
+  type Curve,
+  curvesOfLoop,
+  MAX_NET_CURVES,
+  regionBoundary,
+  roomRegion,
+  type RoomRegion,
+  roomRegionSize,
+} from "./net-area.js";
 import { pointInRoomBox, roomBox } from "./rooms.js";
 import { type WallFaces, wallFaces } from "./wall-faces.js";
 
@@ -68,13 +77,14 @@ export const MAX_ALONG_WORK = 20_000_000;
 /** The most lines asked of each edge of a room (`SITE_LINES`, `ground-walk.ts`). */
 const LINES_PER_EDGE = 2;
 
-const uses = { floor: 0, along: 0 };
+const uses = { floor: 0, along: 0, curves: 0 };
 
-/** The work done since the last call, against the two caps (for the bound's test). */
-export function takeCourtWork(): { floor: number; along: number } {
+/** The work done since the last call, against the two caps, and the curves copied for it (for the bound's test). */
+export function takeCourtWork(): { floor: number; along: number; curves: number } {
   const n = { ...uses };
   uses.floor = 0;
   uses.along = 0;
+  uses.curves = 0;
   return n;
 }
 
@@ -96,31 +106,67 @@ interface Floors {
   links: Array<{ id: string; bare: Array<number | undefined>; rooms: number[] }>;
 }
 
-/** One measurement of a region of the plane: the curves its boundary lies on, and what a side of a piece asks. */
+/** One measurement of a region of the plane, as {@link charged} admits it: counts alone, and how to build it. */
 interface Overlap {
-  curves: Curve[];
-  inside(p: Point): boolean;
+  /** How many curves {@link build} gives. */
+  count: number;
   /** The edges one `inside` reads, at most. */
   cost: number;
-  /** The area under which it is no overlap (mm²): rounding, on a boundary the two share. */
-  least: number;
+  /** The curves the region's boundary lies on, what a side of a piece asks, and the area under which it is no overlap
+   *  (mm²): rounding, on a boundary two regions share. */
+  build(): { curves: Curve[]; inside(p: Point): boolean; least: number };
 }
 
-/** Does each region have area? `null`, before any is measured, past what is `left` of the cap. */
-function overlaps(all: readonly Overlap[], budget: { left: number }): boolean[] | null {
-  for (const o of all) {
-    if (o.curves.length > MAX_NET_CURVES) return null;
-    budget.left -= o.curves.length * o.curves.length * (o.cost + 1);
+/** The work of one measurement, as the cap counts it. */
+const workOf = (o: Overlap): number => o.count * o.count * (o.cost + 1);
+
+/** All of `asks`, charged one by one, or `null` at the first that is past what is `left` of the cap: none after it is
+ *  made, and no curve is built for any. */
+function charged(asks: Iterable<Overlap>, budget: { left: number }): Overlap[] | null {
+  const out: Overlap[] = [];
+  for (const o of asks) {
+    if (o.count > MAX_NET_CURVES) return null;
+    budget.left -= workOf(o);
     if (budget.left < 0) return null;
+    out.push(o);
   }
-  return all.map((o) => {
-    uses.floor += o.curves.length * o.curves.length * (o.cost + 1);
-    const c = o.curves[0];
-    if (!c) return false;
-    // A figure that is no number is no proof that they lie apart.
-    return !(regionBoundary(o.curves, o.inside, { x: c.box.minX, y: c.box.minY }) <= o.least);
-  });
+  return out;
 }
+
+/** Does the region have area? Its curves are built here and let go. */
+function hasArea(o: Overlap): boolean {
+  const { curves, inside, least } = o.build();
+  uses.floor += workOf(o);
+  uses.curves += curves.length;
+  const c = curves[0];
+  if (!c) return false;
+  // A figure that is no number is no proof that they lie apart.
+  return !(regionBoundary(curves, inside, { x: c.box.minX, y: c.box.minY }) <= least);
+}
+
+/** Each room's size, and its region, each made on the first question that needs it. */
+function lazyRegions(rooms: readonly RRoom[]): {
+  size(q: number): ReturnType<typeof roomRegionSize>;
+  region(q: number): RoomRegion;
+} {
+  const sizes: Array<ReturnType<typeof roomRegionSize>> = [];
+  const regions: RoomRegion[] = [];
+  return {
+    size: (q) => {
+      sizes[q] ??= roomRegionSize(rooms[q]!);
+      return sizes[q];
+    },
+    region: (q) => {
+      if (!regions[q]) {
+        regions[q] = roomRegion(rooms[q]!);
+        uses.curves += regions[q].curves.length;
+      }
+      return regions[q];
+    },
+  };
+}
+
+const edgesOf = (loops: readonly EdgeLoop[]): number => loops.reduce((n, l) => n + l.length, 0);
 
 const floorsMemo = new WeakMap<ResolvedPlan, Floors | null>();
 
@@ -162,34 +208,50 @@ function allFloored(ir: ResolvedPlan, wf: WallFaces): boolean {
 
 function readFloors(ir: ResolvedPlan): Floors | null {
   const wf = regionsOf(ir);
-  if (!wf) return null;
+  return wf && floorsIn(ir, wf);
+}
+
+function floorsIn(ir: ResolvedPlan, wf: WallFaces): Floors | null {
   const rooms = roomsOf(ir);
-  const regions = rooms.map(roomRegion);
-  const least = regions.map((r) => 1 + 1e-6 * r.gross);
-  const near = regions.map((r) => wf.loopsNear(r.box));
+  const { size, region } = lazyRegions(rooms);
+  const least = (r: RoomRegion): number => 1 + 1e-6 * r.gross;
   const pairs: Array<{ k: number; q: number }> = [];
-  const asks: Overlap[] = [];
-  wf.faces.forEach((f, k) => {
-    regions.forEach((r, q) => {
-      if (!boxesMeet(r.box, f.box, 0)) return;
-      pairs.push({ k, q });
-      asks.push({
-        curves: [...f.curves, ...r.curves],
-        inside: (p) => r.inside(p) && wf.faceAt(p) === k,
-        cost: r.insideCost + wf.budget.loopsPerCell,
-        least: least[q]!,
-      });
-    });
-  });
-  regions.forEach((r, q) => {
-    asks.push({
-      curves: [...r.curves, ...near[q]!.flatMap(curvesOfLoop)],
-      inside: (p) => r.inside(p) && wf.faceAt(p) < 0 && !wf.solid(p),
-      cost: r.insideCost + 2 * wf.budget.loopsPerCell,
-      least: least[q]!,
-    });
-  });
-  const got = overlaps(asks, { left: MAX_FLOOR_WORK });
+  function* asks(): Generator<Overlap> {
+    for (const [k, f] of wf.faces.entries())
+      for (const q of rooms.keys()) {
+        const { curves, insideCost, box } = size(q);
+        if (!boxesMeet(box, f.box, 0)) continue;
+        pairs.push({ k, q });
+        yield {
+          count: f.curves.length + curves,
+          cost: insideCost + wf.budget.loopsPerCell,
+          build: () => {
+            const r = region(q);
+            return {
+              curves: [...f.curves, ...r.curves],
+              inside: (p) => r.inside(p) && wf.faceAt(p) === k,
+              least: least(r),
+            };
+          },
+        };
+      }
+    for (const q of rooms.keys()) {
+      const { curves, insideCost, box } = size(q);
+      yield {
+        count: curves + edgesOf(wf.loopsNear(box)),
+        cost: insideCost + 2 * wf.budget.loopsPerCell,
+        build: () => {
+          const r = region(q);
+          return {
+            curves: [...r.curves, ...wf.loopsNear(box).flatMap(curvesOfLoop)],
+            inside: (p) => r.inside(p) && wf.faceAt(p) < 0 && !wf.solid(p),
+            least: least(r),
+          };
+        },
+      };
+    }
+  }
+  const got = charged(asks(), { left: MAX_FLOOR_WORK })?.map(hasArea);
   if (!got) return null;
   const roomsIn = wf.faces.map(() => new Set<number>());
   pairs.forEach(({ k, q }, i) => {
@@ -224,24 +286,40 @@ function overStoreyBelow(wf: WallFaces, asked: readonly number[], below: readonl
   const budget = { left: MAX_FLOOR_WORK };
   const over = new Set<number>();
   for (const ir of below) {
-    const walls = facesOf(ir);
-    if (walls && "refused" in walls) return asked;
-    const rooms = roomsOf(ir).map(roomRegion);
-    const asks = asked.map((k): Overlap => {
-      const f = wf.faces[k]!;
-      const under = rooms.filter((r) => boxesMeet(r.box, f.box, 0));
-      const loops = walls?.loopsNear(f.box) ?? [];
-      return {
-        curves: [...f.curves, ...under.flatMap((r) => r.curves), ...loops.flatMap(curvesOfLoop)],
-        inside: (p) =>
-          wf.faceAt(p) === k &&
-          (under.some((r) => r.inside(p)) || (walls !== null && (walls.faceAt(p) >= 0 || walls.solid(p)))),
-        cost:
-          under.reduce((n, r) => n + r.insideCost, 0) + wf.budget.loopsPerCell + 2 * (walls?.budget.loopsPerCell ?? 0),
-        least: 1 + 1e-6 * (Number.isFinite(f.area) ? f.area : 0),
-      };
-    });
-    const got = overlaps(asks, budget);
+    const read = facesOf(ir);
+    if (read && "refused" in read) return asked;
+    const walls: WallFaces | null = read;
+    const rooms = roomsOf(ir);
+    const { size, region } = lazyRegions(rooms);
+    function* asks(): Generator<Overlap> {
+      for (const k of asked) {
+        const f = wf.faces[k]!;
+        const loops = (): readonly EdgeLoop[] => walls?.loopsNear(f.box) ?? [];
+        let count = f.curves.length + edgesOf(loops());
+        let cost = wf.budget.loopsPerCell + 2 * (walls?.budget.loopsPerCell ?? 0);
+        for (const q of rooms.keys()) {
+          const { curves, insideCost, box } = size(q);
+          if (!boxesMeet(box, f.box, 0)) continue;
+          count += curves;
+          cost += insideCost;
+        }
+        yield {
+          count,
+          cost,
+          build: () => {
+            const under = [...rooms.keys()].filter((q) => boxesMeet(size(q).box, f.box, 0)).map(region);
+            return {
+              curves: [...f.curves, ...under.flatMap((r) => r.curves), ...loops().flatMap(curvesOfLoop)],
+              inside: (p) =>
+                wf.faceAt(p) === k &&
+                (under.some((r) => r.inside(p)) || (walls !== null && (walls.faceAt(p) >= 0 || walls.solid(p)))),
+              least: 1 + 1e-6 * (Number.isFinite(f.area) ? f.area : 0),
+            };
+          },
+        };
+      }
+    }
+    const got = charged(asks(), budget)?.map(hasArea);
     if (!got) return asked;
     got.forEach((yes, i) => {
       if (yes) over.add(asked[i]!);

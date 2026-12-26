@@ -4,6 +4,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { storeyGroundOf } from "../src/analyze/ground-walk.js";
 import { MAX_ALONG_WORK, MAX_FLOOR_WORK, takeCourtWork } from "../src/analyze/walled-courts.js";
+import type { RRoom } from "../src/ir.js";
+import { roomRegion, roomRegionSize } from "../src/analyze/net-area.js";
 import { describe as describePlan, lint, resolvePlan, suggestTopology } from "../src/index.js";
 
 type P = [number, number];
@@ -539,6 +541,71 @@ describe("the work it does is counted", () => {
       expect(got).toBeLessThanOrEqual(cap);
     }
   }, 30_000);
+  /** A closed garden with a door, 1,990 free walls, and rooms drawn over all of them. */
+  const covered = (rooms: number): string => `
+    wall id=g exterior thickness 200 { (0,0) (4000,0) (4000,4000) (0,4000) close }
+    for i in 0..1989 { wall exterior thickness 101 { (10000+(i%45)*1000, 10000+floor(i/45)*1000) (10500+(i%45)*1000, 10000+floor(i/45)*1000) } }
+    ${rooms > 0 ? `for i in 0..${rooms - 1} { room at (-10000,-10000) size 80000x80000 label "R" uses living }` : ""}`;
+  it("a storey past the cap is refused by counting: not one curve is built", () => {
+    const src = `plan "B" {\n  units mm\n${covered(300)}\n  door id=d on g at 2000 width 900\n}`;
+    const { ir } = resolvePlan(src);
+    takeCourtWork();
+    expect(storeyGroundOf(ir!).mayClose()).toBe(false);
+    expect(takeCourtWork()).toEqual({ floor: 0, along: 0, curves: 0 });
+  }, 30_000);
+  it("nor for what lies under a court upstairs, and the court then keeps its doors", () => {
+    const yard = (more: string): string =>
+      house({ wall: [ROUND], front: false })
+        .replace(/^plan "House" \{\n {2}units mm/, more)
+        .replace(/\}$/, "");
+    const two = (n: number): string => `plan "T" {
+  units mm
+  level 0 {
+    ${Array.from({ length: n }, (_, i) => `room id=u${i} at (${20000 - i},0) size 9000x4000 label "U" uses living`).join("\n    ")}
+    ${Array.from({ length: n }, (_, i) => `room id=v${i} at (${-30000 - i},7000) size 80000x1 label "V" uses living`).join("\n    ")}
+  }
+  level 1 {${yard("")}  }
+}`;
+    const cost = (n: number) => {
+      const upper = resolvePlan(two(n)).levels[1]!.ir;
+      takeCourtWork();
+      const shut = storeyGroundOf(upper).mayClose();
+      return { shut, curves: takeCourtWork().curves };
+    };
+    // Both lie over a room, so both are open; under the cap that was measured, past it only the storey's own floor was.
+    const own = cost(400);
+    const measured = cost(10);
+    expect([own.shut, measured.shut]).toEqual([false, false]);
+    const alone = resolvePlan(`plan "A" {\n  units mm\n${yard("")}}`).ir!;
+    takeCourtWork();
+    storeyGroundOf(alone).mayClose();
+    expect(own.curves).toBe(takeCourtWork().curves);
+    expect(measured.curves).toBeGreaterThan(own.curves);
+  }, 30_000);
+  it("a room's size, counted, is its region's own", () => {
+    const { ir } = resolvePlan(`plan "S" {
+  units mm
+  room id=a at (0,0) size 3000x2000 label "A" uses living
+  room id=b polygon (5000,0) (9000,0) (9000,4000) (7000,4000) (7000,2000) (5000,2000) label "B" uses living
+  room id=c circle at (15000,2000) radius 1500 label "C" uses living
+}`);
+    const rooms = ir!.elements.filter((e): e is RRoom => e.kind === "room");
+    expect(rooms).toHaveLength(3);
+    const twice = { ...rooms[1]!, poly: rooms[1]!.poly!.flatMap((p) => [p, { ...p }]) };
+    const bowed: RRoom = {
+      ...rooms[0]!,
+      edges: [
+        { t: "line", a: { x: 0, y: 0 }, b: { x: 3000, y: 0 } },
+        { t: "line", a: { x: 3000, y: 0 }, b: { x: 3000, y: 0 } },
+        { t: "line", a: { x: 3000, y: 0 }, b: { x: 0, y: 2000 } },
+        { t: "line", a: { x: 0, y: 2000 }, b: { x: 0, y: 0 } },
+      ],
+    };
+    for (const r of [...rooms, twice, bowed]) {
+      const { curves, insideCost, box: b } = roomRegion(r);
+      expect(roomRegionSize(r), r.id).toEqual({ curves: curves.length, insideCost, box: b });
+    }
+  });
   it("each line has its share, whatever was asked before it; past it no stretch is named", () => {
     const line = { a: { x: -1000, y: 11500 }, b: { x: 41000, y: 11500 } };
     const ask = (rooms: number): number => {
