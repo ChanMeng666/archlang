@@ -818,7 +818,7 @@ export const PIN_SECS = 35;
  * Of the tests a code change reaches (`related`), the ones that pin their output over the examples corpus
  * (`exampleGuards`, from `scanningGuards(["examples"])`). Take representatives of distinct surfaces
  * first, then fill the remaining time, cheapest first in each group, within `budgetSecs` of recorded
- * duration is spent. They sit far from a changed `src/` file by import distance (every one goes through
+ * duration. They sit far from a changed `src/` file by import distance (every one goes through
  * `src/index.ts`), so the nearest-first cut never reaches them, and they are what CI most often fails.
  */
 export function corpusPins(exampleGuards, related, budgetSecs, durations = {}) {
@@ -988,6 +988,7 @@ export const scaleTable = (durations, k) =>
  * all fit. `related` is the import-distance order from `BUDGET_PICKS.pinsFrom` (`nearestTests`), and
  * `exampleGuards` the corpus guards (`scanningGuards` over `examples/` by default). A pick the tree no longer
  * offers (deleted, renamed, no longer a scanner, a named test or a reached pin) is skipped: no budget picks it.
+ * The optional `report` receives each calibrated pick's price, whether it fits or not.
  */
 export function budgetMisses({ ROOT, files, durations, related, exampleGuards, report }) {
   const guards = exampleGuards ?? scanningGuards(ROOT, ["examples"], files, SCANNED_DIRS, durations);
@@ -1044,14 +1045,12 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards, r
         );
     }
     const pins = fileOf(corpusPins(guards, related, PIN_SECS, d));
-    for (const f of BUDGET_PICKS.pins.map(pickPath)) {
-      if (!pinCandidates.has(f)) continue;
-      price("corpus pin", f, UNKNOWN_SECS);
-      if (!pins.includes(f))
+    for (const f of PIN_SURFACES.keys()) if (pinCandidates.has(f)) price("corpus pin", f, UNKNOWN_SECS);
+    for (const f of BUDGET_PICKS.pins.map(pickPath))
+      if (pinCandidates.has(f) && !pins.includes(f))
         misses.push(
           `x${k}: ${f}, a corpus pin a ${BUDGET_PICKS.pinsFrom} change reaches, no longer fits PIN_SECS (${PIN_SECS} s)`,
         );
-    }
   }
   return misses;
 }

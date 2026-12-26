@@ -360,6 +360,27 @@ describe("check-quick.mjs refuses in a second what used to fail after minutes (R
     return { dir, git, write, run };
   };
 
+  it("reports independent preflight failures together before starting any step", () => {
+    const { dir, write, run } = repo();
+    try {
+      write("package.json", JSON.stringify({ exports: { ".": { types: "./dist/core.d.ts" } } }));
+      write("package-lock.json", JSON.stringify({ packages: { "node_modules/vitest": { version: "0" } } }));
+      write("scripts/new.mjs", "export const x = 1;");
+      write(".git/archlang-dist.lock", JSON.stringify({ name: "docs:build", pid: process.pid, since: Date.now() }));
+      const r = run();
+      expect(r.status, r.stdout).toBe(2);
+      expect(r.stderr).toContain("git add");
+      expect(r.stderr).toContain("scripts/new.mjs");
+      expect(r.stderr).toContain("package-lock.json pins 0");
+      expect(r.stderr).toContain("./dist/core.d.ts is missing");
+      expect(r.stderr).toContain(`docs:build (process ${process.pid}`);
+      expect(r.stdout).toBe("check:quick EXIT=2\n");
+      expect(run("--list").status).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
   it("a new file outside git's index: names the command, for a fixture no generator reads too", () => {
     const { dir, git, write, run } = repo();
     try {
