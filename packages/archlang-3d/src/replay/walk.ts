@@ -12,6 +12,7 @@ import { climbsFromLower, stopAbove } from "../mesh/stair-climb.js";
 import { fromBelow, threshold, WALK_RADIUS_UM as RADIUS } from "../scene3d/landing-doors.js";
 import type { Level, Opening, Polygon, Pt, Ring3, Stair } from "../scene3d/types.js";
 import type { Vec3 } from "./camera.js";
+import { outdoorFloor } from "./walk-outdoors.js";
 import { stairPath } from "./walk-stair.js";
 
 /** Radians: yaw 0 looks along −Z, positive turns right. Positive pitch looks up. */
@@ -190,6 +191,13 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
   const supported = (p: Pt) =>
     level.floors.some((f) => inside(p, f.polygon)) || slab.some((r) => where(p, r) !== false);
 
+  // Out on a terrace or a balcony level with the floor, as the displayed mesh builds it (card RM9.584). What stops a
+  // visitor there stops one there alone: indoors nothing is added.
+  const out = mesh && outdoorFloor(level, mesh);
+  const guards = (out?.guards ?? []).map((poly) => ({ ...bounds(poly.outer), poly }));
+  const outside = (p: Pt) => !!out?.under(p) && clearance2(p, RADIUS, guards) >= RADIUS ** 2;
+  const stands = (p: Pt) => supported(p) || outside(p);
+
   // Box rejection is only a broad phase. The disk must clear the actual solid, including
   // the inside of a closed wall loop (a hole in the wall polygon).
   function clearance2(p: Pt, radius: number, obstacles = blocks, passage?: Ring3, landingEye?: number): number {
@@ -209,7 +217,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
 
   function place(x: number, z: number, yaw: number, pitch: number): WalkPose | undefined {
     const p: Pt = [x * MM, z * MM];
-    if (supported(p) && clearance2(p, RADIUS) >= RADIUS ** 2)
+    if (stands(p) && clearance2(p, RADIUS) >= RADIUS ** 2)
       return { position: [x, eye, z], yaw, pitch, level: level.level };
   }
 
@@ -253,7 +261,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
       if (block.left > maxX || block.right < minX || block.top > maxZ || block.bottom < minZ) continue;
       if (hits(block.poly.outer) || block.poly.holes?.some(hits)) return false;
     }
-    for (let i = 1; i < samples; i++) if (!supported([x + (dx * i) / samples, z + (dz * i) / samples])) return false;
+    for (let i = 1; i < samples; i++) if (!stands([x + (dx * i) / samples, z + (dz * i) / samples])) return false;
     return true;
   }
 
@@ -332,6 +340,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
       return 0.58 + 0.42 * Math.max(0, (gap - RADIUS) / (START_CLEARANCE - RADIUS));
     },
     supported,
+    stands,
     clearPath,
     voidAt,
     clear: (p: Pt, passage?: Ring3, landingEye?: number) =>
@@ -402,7 +411,8 @@ function passages(levels: readonly Level[], i: number) {
 /** Pair the same climbs as the mesh. Each up flight is built once, to the storey the core has it
  * climb to (`Stair.climb`, card RM9.576: it passes a storey that draws no stair of its id), as is a
  * down flight on the storey above that no climb from below arrives at. Pass the displayed
- * mesh to respect threshold cuts refused while building its slabs or finishes. */
+ * mesh to respect threshold cuts refused while building its slabs or finishes, and to let the visitor out onto the
+ * outdoor surfaces it lays level with a storey's floor. */
 export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mesh3D): WalkFloor[] {
   const ordered = [...levels].sort((a, b) => a.elevation - b.elevation);
   const links = ordered.flatMap((lower, i) => {
@@ -468,7 +478,7 @@ export function walkBuilding(levels: readonly Level[], height = 1600, mesh?: Mes
       // The last radius of flat floor before a flight overlaps its collision box. Only
       // open this narrow approach, and still check the actual floor, walls and furniture.
       if (d !== undefined && d < 0) {
-        if (floor.supported(p) && !floor.voidAt(p) && floor.clear(p))
+        if (floor.stands(p) && !floor.voidAt(p) && floor.clear(p))
           return { position: [x, floor.eye, z], yaw, pitch, level: pose.level };
         continue;
       }

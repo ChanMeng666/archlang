@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- The walk goes out of a door onto a terrace, a balcony or a landing, and back in (card RM9.584). It counted the slab and
+  the rooms alone as floor, so every visitor stopped at the wall's outer face. `walkBuilding` with the displayed mesh
+  now takes what the mesh lays of an `outdoor` surface level with the storey's floor. A surface that went down to the
+  ground or along a terrain is not walked, nor are water, the treads of outdoor `steps` and their place where the plan
+  gives no height; fences and a balcony's railing stop the visitor out there. Without a mesh the walk is as it was.
 - The wall under a dormer ends behind the boards that close the dormer's two sides, as a main wall does behind the
   board under a wing's eaves (card RM9.584). It ended in their face, a patch of wall in each board. The same patch
   stood under a wing's eaves of 25 mm or less, shallower than the board is thick: there the board goes over the main
