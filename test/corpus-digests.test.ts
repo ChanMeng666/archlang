@@ -90,6 +90,20 @@ function lonely(files: readonly string[]): string[] {
 const digestsIn = (text: string): string[] =>
   /[0-9a-f]{64}/.test(text) ? [...uncommented(text).matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]) : [];
 
+// Discover private tables during the existing scan for copies of shared pins. The note covers the
+// whole file, including secondary tables such as EDITS.
+const READER_PINS = READERS.map((file) => {
+  const text = read(file);
+  const privateTable = /^[ \t]*\/\/ Keep a blank line between digest rows /m.test(text);
+  return { file, digests: digestsIn(text), privateTable };
+});
+
+function mostDigestsInBlock(text: string): number {
+  let most = 0;
+  for (const block of text.split(/\n\s*\n/)) most = Math.max(most, digestsIn(block).length);
+  return most;
+}
+
 /**
  * Two plans whose output happens to equal another plan's (the first writes a turn through a `let`, the second a
  * roof's rise another way). They are not that plan: each may move alone, so each keeps its own digest.
@@ -115,10 +129,10 @@ describe("a digest several laws read is written once", () => {
 
   it("no other test file writes one of them out again", () => {
     const shared = new Map(ROWS.map((r) => [r.digest, r]));
-    const again = READERS.flatMap((f) =>
-      digestsIn(read(f)).flatMap((d) => {
+    const again = READER_PINS.flatMap(({ file, digests }) =>
+      digests.flatMap((d) => {
         const row = shared.get(d);
-        return row ? [`${f}: ${row.quoted}`] : [];
+        return row ? [`${file}: ${row.quoted}`] : [];
       }),
     );
     expect(again.sort(), "a digest a shared table holds, written out again: name its row instead").toEqual(OTHER_PLANS);
@@ -158,12 +172,19 @@ describe("a digest several laws read is written once", () => {
   });
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {
-    for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts"]) {
-      const blocks = read(file)
-        .split(/\n\s*\n/)
-        .map((b) => digestsIn(b).length);
-      expect(Math.max(...blocks), file).toBe(1);
+    const privateFiles = READER_PINS.filter((r) => r.privateTable).map((r) => r.file);
+    expect(privateFiles.length).toBeGreaterThanOrEqual(8);
+    for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts", ...privateFiles]) {
+      expect(mostDigestsInBlock(read(file)), file).toBe(1);
     }
+  });
+
+  it("a lost separator fails even for equal private pins with a history note between them", () => {
+    const digest = "a".repeat(64);
+    const first = `  ["first", "${digest}"],`;
+    const second = `  // was ${digest}\n  [\n    "${digest}",\n    "second",\n  ],`;
+    expect(mostDigestsInBlock(`${first}\n${second}`)).toBe(2);
+    expect(mostDigestsInBlock(`${first}\r\n\r\n${second}`)).toBe(1);
   });
 });
 
@@ -184,6 +205,18 @@ describe("digestTable", () => {
     expect(table.digestFirst(["one"])).toEqual([[A, "one"]]);
     expect(table.of("two")).toBe(B);
     expect(table.names).toEqual(["one", "two"]);
+  });
+
+  it("an alias keeps its own test name and takes only an earlier row's digest", () => {
+    const twin = { alias: "twin", of: "file" };
+    const paired = digestTable("T", [[A, "file"], twin, [B, "edited"]]);
+    expect(paired.digestFirst(["file", "twin", "edited"])).toEqual([
+      [A, "file"],
+      [A, "twin"],
+      [B, "edited"],
+    ]);
+    expect(() => digestTable("T", [twin])).toThrow('T: no row is called "file"');
+    expect(() => digestTable("T", [[A, "file"], twin, twin])).toThrow('T: two rows are called "twin"');
   });
 
   it("refuses a name it does not hold, a name twice and a value that is no digest", () => {

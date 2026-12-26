@@ -47,6 +47,7 @@
 import type { ComponentDef, PlanNode, Statement } from "../ast.js";
 import { exprChildren } from "../cursor.js";
 import { statementBodies, statementExprs } from "../cursor-walk.js";
+import { DOOR_LIFTS } from "../grammar/tokens.js";
 import { lex, type Token } from "../lexer.js";
 import { pushAll } from "../many.js";
 import { parse, resolvePlan } from "../index.js";
@@ -243,7 +244,9 @@ const KINDS: Readonly<Record<string, Readonly<Record<string, Cls>>>> = {
   wall: { default: "-", "{": "S" },
   fence: { default: "-", "{": "S" },
   room: { default: "-", clear: "S", faces: "-", exterior: "-", partition: "-" },
-  door: { default: "-", at: "P" },
+  // Here and not in CLAUSES: `lift` is a clause of a door alone. In a door it may also name a wall or a room
+  // (`on lift at …`): the walk takes it for the clause only before `standard`, `high` or `vertical`.
+  door: { default: "-", at: "P", lift: "F" },
   window: { default: "-", at: "P" },
   opening: { default: "-", at: "P" },
   furniture: { default: "-", size: "F" },
@@ -1163,7 +1166,9 @@ class Reader {
           this.i += 2;
           continue;
         }
-        const clause = table[t.value] ?? CLAUSES[t.value];
+        const lifts = owner.kind === "door" && t.value === "lift";
+        const named = lifts && !(DOOR_LIFTS as readonly string[]).includes(this.peek(1)?.value ?? "");
+        const clause = named ? undefined : (table[t.value] ?? CLAUSES[t.value]);
         const afterOperator = prev !== undefined && OPENERS.has(prev.type);
         if (clause !== undefined && !afterOperator) {
           // The void over a stair keeps the stair's size.
@@ -1174,6 +1179,8 @@ class Reader {
           if (cls === "X")
             throw new Refuse("unsupported", `line ${t.line}: \`${t.value}\` cannot be scaled by this command`, t.line);
           this.i++;
+          // `standard`, `high` or `vertical`: the word of the clause, whatever is named so.
+          if (lifts) this.i++;
           continue;
         }
       }

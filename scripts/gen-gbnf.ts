@@ -56,6 +56,7 @@ import {
   DOOR_ENUMS,
   DOOR_HINGE_NEAR,
   DOOR_KINDS,
+  DOOR_LIFTS,
   DOOR_SWING_BUILDING,
   KEEP_GRADES,
   KEEP_WORDS,
@@ -614,6 +615,7 @@ function rules(): [string, string][] {
       [
         ...DOOR_CLAUSES.map((c) => `${lit(c)} rws ${c}-val`),
         `"open" ws expr`,
+        `"lift" rws lift-val`,
         `"head" ws expr`,
         "on-landing",
         "door-kind",
@@ -625,6 +627,8 @@ function rules(): [string, string][] {
     ["hinge-val", `"near" rws ( ${litAlt(DOOR_HINGE_NEAR)} ) | ${litAlt(DOOR_ENUMS.hinge)}`],
     ["swing-val", `"into" rws ref | ${litAlt(DOOR_SWING_BUILDING)} | ${litAlt(DOOR_ENUMS.swing)}`],
     ["slide-val", litAlt(DOOR_ENUMS.slide)],
+    // `high` alone takes a length, so a decoder never stops at the bare word.
+    ["lift-val", DOOR_LIFTS.map((v) => (v === "high" ? `${lit(v)} rws expr` : lit(v))).join(" | ")],
     // `sill` is a WINDOW's alone: a door or a cased opening starts at the floor — a `sill`
     // clause there is not a redundant one, it is not in the language. A kind word leads, as
     // on a `door`, and `hinge` takes the door's two sides, not `near`.
