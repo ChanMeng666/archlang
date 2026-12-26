@@ -6,6 +6,7 @@
  */
 
 import { digestTable } from "../helpers/digest-table.js";
+import { WALLS_FROM_ROOMS_ALIASES } from "../tables/walls-from-rooms-plans.js";
 
 /**
  * `stairLawDigest` (`test/helpers/block-stair-law.ts`).
@@ -492,17 +493,10 @@ export const STAIR = digestTable("STAIR", [
   // AF7 (RM-D69): only added related notes (was f48b445c, AF7_MAIN)
   ["7be9dcaea4b587b54406854ef539cadc05716ccb4433818abac8a9b4ba18815d", "plans:refused"],
 
-  // RM9.299: fridge redrawn (was 63266c3e). net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
-  ["fbe184d85f54977318950be02730b8885bfa372573db9943da68026051bf6eef", "plans:studio-twin"],
-
-  // RM9.496: 150 mm gap clears the bed (was 424367cd); RM9.299: fridge redrawn (was fbd89ca4). net room stamps and basis note (was f904d9fa); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header of test/block-stair-byte-identity.test.ts (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was cd33c0b4); see the header of test/gaps-byte-identity.test.ts (was cd33c0b4); see the header of test/shared-grid-byte-identity.test.ts (was cd33c0b4); see the header of test/sheet-text-byte-identity.test.ts (was cd33c0b4); see the header of test/void-rail-byte-identity.test.ts (was cd33c0b4); see the header of test/window-kinds-byte-identity.test.ts (was cd33c0b4); see the header of test/floor-materials-byte-identity.test.ts (was cd33c0b4); see the header of test/slab-clear-byte-identity.test.ts (was cd33c0b4)
-  ["39d6ab77c32a6bd3fe43e66442ed269cefa42d141d424d7c6b2b802047efdd62", "plans:two-bed-twin"],
+  ...WALLS_FROM_ROOMS_ALIASES,
 
   // RM9.510: a free wall end stops on its last point (was b3bc0290); RM1.5b: a printed negative half rounds away from zero (was b0ac65fd). net room stamps and basis note (was cfff7f7e); CV-F1 (was bc452991): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   ["b0cf798e48f6aee2c864a068204befceb21c7c12ff41d278841787a451d6a188", "plans:void-hole"],
-
-  // net room stamps and basis note (was 218c72e6)
-  ["45bd75bcbe01752b8700914848d864571485c6441b8762e50790b5ee33e5e234", "plans:widen-4000"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 0d580023). net room stamps and basis note (was f472897e)
   ["b4c7ce43237fad550d4e8f685371889d81ccc8dc0b68a3e01c80f602223075db", "plans:widen-4500"],

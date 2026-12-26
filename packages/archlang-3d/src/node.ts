@@ -19,7 +19,7 @@ export type { ReplayHtmlOptions, ReplayNotice, ReplayOptions } from "./replay/ht
 export { replayFacts } from "./replay/facts.js";
 export type { FactsOptions } from "./replay/facts.js";
 export { stripAt } from "./replay/strip.js";
-export type { ReplayFacts, StripItem } from "./replay/strip.js";
+export type { OtherSpaceKind, OtherSpaces, ReplayFacts, StripItem } from "./replay/strip.js";
 export { renderReplay, SWIFTSHADER_ARGS } from "./replay/video.js";
 export type { KeyFrame, VideoOptions, VideoReport } from "./replay/video.js";
 export {

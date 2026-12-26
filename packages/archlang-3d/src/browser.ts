@@ -20,7 +20,7 @@ export { PRESET_LABELS, VIEW_CONTROLS_LABEL, VIEW_HINT, viewToolbar } from "./re
 export type { ToolbarOptions } from "./replay/view-dom.js";
 export { stripAt } from "./replay/strip.js";
 export { paintStrip } from "./replay/strip-dom.js";
-export type { ReplayFacts, StripItem } from "./replay/strip.js";
+export type { OtherSpaceKind, OtherSpaces, ReplayFacts, StripItem } from "./replay/strip.js";
 export {
   PREVIEW_ABOUT_URL,
   PREVIEW_LABEL,

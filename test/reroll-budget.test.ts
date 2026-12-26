@@ -17,91 +17,159 @@ import { MAX_REROLL_PROOF_STEPS, rerollWithin, type RerollRun } from "../src/rer
 import { rerollDigest, rerollLawFiles } from "./helpers/reroll-law.js";
 
 const PINNED: [string, string][] = [
+  // Keep a blank line between digest rows (corpus-digests.test.ts).
   ["examples/accessible.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/aquarium.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/attached.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/bungalow.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/classroom-block.arch", "f8e7c091922f19e4416d99036d0ab12c087dbc067e0f76ca812e335a46da0ffb"], // RM9.542: classroom-block's first pupil pan stands 25 mm along its wall (was b0202cfd)
+
   ["examples/clinic.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/corner-cafe.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/courtyard-family.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/courtyard-house.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/furnished-flat.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/gallery-l.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/garden-house.arch", "f6c07a8a3504923e87b56d228c9483e99017eee3aba5f6a5db2635ad29e1fc42"],
+
   ["examples/garden-loft.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/hexagon-pavilion.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/hillside-villa.arch", "b1ceaa4e02244c7941d80618e4fb78c0432d438a4cbbfb286ff2f2f9c6602e45"],
+
   ["examples/imports.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/knob-flat.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/laneway-house.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/lib/doors.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/lib/fixtures.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/lib/furniture.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/library.arch", "20b6ce131107d85f2dd6090abfd708b669d5ccc27fa70a77387437b5927c0529"],
+
   ["examples/materials.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/museum-wing.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/museum-wings.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/museum.arch", "d4fe72f2c925452f689641a7363cae16821d58caabb72a9900c2938f7566f9d7"],
+
   ["examples/one-room.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/parametric.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/practice-office.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/relational.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/remodel.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/sheet-notes.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/cafe-bakery.arch", "c2ca40312006adad3ec14030e2a69cb38c2aa8e72cec6cc278cc9ed0fcae50a2"],
+
   ["examples/showcase/city-apartment.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/courtyard-home.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/drafting-sheets.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   [
     "examples/showcase/drafting-sheets.blueprint.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   ["examples/showcase/drafting-sheets.dark.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   [
     "examples/showcase/drafting-sheets.materials.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   ["examples/showcase/drafting-sheets.mono.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   [
     "examples/showcase/drafting-sheets.presentation.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   [
     "examples/showcase/drafting-sheets.rendered.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   [
     "examples/showcase/drafting-sheets.theme-from.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   [
     "examples/showcase/drafting-sheets.theme-override.arch",
     "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
   ],
+
   ["examples/showcase/ferry-terminal.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/first-room.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/garden-cottage.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/garden-courtyard.arch", "060552d987c17bce475f654feaaf2cd9271a08ec96a0ee97a3c60694820f3994"],
+
   ["examples/showcase/health-centre.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/kit-of-parts.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/kit-of-parts.inline.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/lib/bathrooms.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/lib/furniture-sets.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/lib/kitchens.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/library-pavilion.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/renovation.arch", "cdf4cd6f4f58a146dee9aab2559b6d166d7f696c02658ada88e1fe7a3f99ad34"],
+
   ["examples/showcase/riverside-house.arch", "92629fd18e8a03cb70df9baecfec0c09567262da78c6860b9344db43c15a60a5"],
+
   ["examples/showcase/row-houses.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/showcase/studio-office.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/studio.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/terrace-row.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/themed.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/tiny-house.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/townhouse.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/transit-hall.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/turning-stair.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/two-bed.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
+
   ["examples/two-storey.arch", "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"],
 ];
 
