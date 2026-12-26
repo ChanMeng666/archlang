@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { compile, renderAscii } from "../src/index.js";
 import type { Scene } from "../src/index.js";
+import { isWideCell } from "../src/backends/cell-width.js";
 
 /**
  * ASCII text backend (`renderAscii` / `arch compile -f txt` / `arch preview --ascii`).
@@ -342,4 +343,141 @@ describe("ascii backend — each room has its own name, at its own place (card R
     const txt = renderAscii({ ...scene!, nodes });
     expect([count(txt, "Bath"), count(txt, "Living")]).toEqual([1, 1]);
   });
+});
+
+/**
+ * Card RM9.585: a Chinese character fills two cells of a terminal, and a name of three wrote three, so
+ * every wall right of it was drawn three cells out.
+ */
+describe("ascii backend — a name takes the cells a terminal draws it in (card RM9.585)", () => {
+  const two = (a: string, b = "B"): string =>
+    `plan "P" {
+  units mm
+  room id=a at (0,0) size 4000x3000 label ${JSON.stringify(a)}
+  room id=b at (4000,0) size 4000x3000 label ${JSON.stringify(b)}
+  walls from rooms exterior 200 partition 100
+}`;
+  const draw = (src: string, cols: number, charset?: "ascii"): string[] =>
+    renderAscii(sceneOf(src), { cols, charset }).trimEnd().split("\n");
+  /** A line's characters, a symbol with the selector that makes it an emoji (and a keycap) as one. */
+  const drawn = (line: string): string[] => line.match(/\p{Emoji}\ufe0f\u20e3?|./gsu) ?? [];
+  /** The cells a line takes, by the engine's own scripts and not the table under test. */
+  const width = (line: string): number => {
+    let n = 0;
+    for (const ch of drawn(line))
+      n += /\p{Emoji}\ufe0f/u.test(ch)
+        ? 2
+        : /\p{M}|[\u200d\u1160-\u11ff]/u.test(ch)
+          ? 0
+          : /[\p{Script=Han}\p{Script=Hangul}\u3041-\u30ff\uff01-\uff60]|\p{Emoji_Presentation}/u.test(ch)
+            ? 2
+            : 1;
+    return n;
+  };
+  /** What stands in each cell of a line: a wall glyph, nothing, or `#` for each cell a name covers. */
+  const cells = (line: string, cols: number): string[] => {
+    const out: string[] = [];
+    for (const ch of drawn(line))
+      if (ch === " " || "│┼─".includes(ch)) out.push(ch);
+      else out.push(...new Array<string>(width(ch)).fill("#"));
+    while (out.length < cols) out.push(" ");
+    return out;
+  };
+  /** Every wall stands where it does under one-letter names, but where a name with no clear floor lies on it. */
+  const wallsStand = (name: string, cols: number, lines: string[]): void => {
+    const bare = draw(two("A", "B"), cols).map((l) => cells(l, cols));
+    expect(lines).toHaveLength(bare.length);
+    lines.forEach((l, r) => {
+      const row = cells(l, cols);
+      expect(row, `${name}, ${cols} cells: ${l}`).toHaveLength(cols);
+      row.forEach((c, k) => {
+        if (c !== "#" && bare[r]![k] !== "#") expect(c, `${name}, ${cols} cells: ${l}`).toBe(bare[r]![k]);
+      });
+    });
+  };
+
+  const NAMES: Record<string, string> = {
+    Chinese: "主卧室",
+    "Chinese and Latin": "主卧 Suite 2",
+    Japanese: "リビング",
+    Korean: "침실",
+    "Korean, decomposed": "침실".normalize("NFD"),
+    "full-width letters": "ＷＣ",
+    "outside the BMP": "𠮷田",
+    emoji: "🛏️🚿Bath",
+    "a narrow symbol made an emoji": "🛋️",
+    "a keycap": "1️⃣楼",
+    "an accent written apart": "Cafe\u0301",
+    "half-width kana": "ｷｯﾁﾝ",
+  };
+  it.each(Object.entries(NAMES))("%s: no wall moves, at any width of grid", (_, name) => {
+    let whole = 0;
+    for (const cols of [12, 17, 24, 31, 50, 80]) {
+      const lines = draw(two(name, name), cols);
+      wallsStand(name, cols, lines);
+      whole += lines.join("\n").split(name).length - 1;
+    }
+    expect(whole).toBeGreaterThanOrEqual(4); // written whole on the wide grids, in both rooms
+  });
+
+  it("the reported plan", () => {
+    const row = draw(two("主卧室", "卫生间"), 50).find((l) => l.includes("主"))!;
+    expect(row).toBe("││       主卧室         ││        卫生间        ││");
+    expect(width(row)).toBe(50);
+  });
+
+  it("a name too wide for its floor is cut to whole characters, and never by half of one", () => {
+    const name = "南向主卧室带阳台和步入式衣帽间";
+    for (let cols = 8; cols <= 60; cols++) {
+      const lines = draw(two(name), cols);
+      wallsStand(name, cols, lines);
+      const row = lines.find((l) => l.includes("南"));
+      if (cols >= 14) expect(row).toBeDefined();
+      const written = row?.match(/\p{Script=Han}+…?/u)?.[0] ?? "";
+      expect(name.startsWith(written.replaceAll("…", ""))).toBe(true);
+      if (written.length > 2 && !written.endsWith("…")) expect(written).toBe(name);
+    }
+    expect(draw(two(name), 24, "ascii").join("\n")).toMatch(/南\p{Script=Han}+~/u);
+  });
+
+  it("a floor one cell wide holds the mark of a cut name, not a character two cells wide", () => {
+    const strip = (label: string): string[] =>
+      draw(
+        `plan "P" { units mm
+  room id=a at (0,0) size 1000x3000 label "${label}"
+  room id=b at (1000,0) size 9000x3000 label "B"
+  walls from rooms exterior 100 partition 100
+}`,
+        24,
+      );
+    const [latin, han] = [strip("Store"), strip("储藏间")];
+    expect(latin.join("\n")).toContain("S");
+    expect(han.join("\n")).not.toContain("储");
+    expect(han).toEqual(latin.map((l) => l.replaceAll("S", "…")));
+  });
+
+  it("an endless run of marks is cut like any name, and a name of 60,000 characters prints no more than the grid", () => {
+    for (const long of ["e" + "\u0301".repeat(60_000), "\u0301".repeat(60_000), "卧".repeat(60_000)]) {
+      const txt = renderAscii(sceneOf(two(long)), { cols: 80 });
+      expect(txt.length).toBeLessThan(3 * 80 * 48);
+    }
+  }, 30_000);
+
+  it("the width table: every Han, kana and Hangul syllable is wide; Latin, box glyphs and half-width forms are not", () => {
+    let wide = 0;
+    for (let cp = 0x20; cp < 0x40000; cp++) {
+      if (cp >= 0xd800 && cp <= 0xdfff) continue;
+      const ch = String.fromCodePoint(cp);
+      if (/[\u4e00-\u9fff\uac00-\ud7a3\u3041-\u3096\u30a1-\u30fa]|[\u{20000}-\u{2a6df}\u{30000}-\u{3134a}]/u.test(ch)) {
+        if (!isWideCell(cp)) throw new Error(`U+${cp.toString(16)} is not wide`);
+        wide++;
+      } else if (/[\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\u2500-\u257f\uff61-\uffdc]/u.test(ch)) {
+        const full = cp >= 0xff01 && cp <= 0xff60;
+        if (isWideCell(cp) !== full) throw new Error(`U+${cp.toString(16)} is wide`);
+      }
+    }
+    expect(wide).toBeGreaterThan(79_000);
+    for (const ch of "，。「」（）　🛏🚿🏠") expect([ch, isWideCell(ch.codePointAt(0)!)]).toEqual([ch, ch !== "🛏"]);
+    for (const ch of "·—…“”") expect([ch, isWideCell(ch.codePointAt(0)!)]).toEqual([ch, false]);
+  }, 30_000);
 });

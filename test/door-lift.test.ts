@@ -262,6 +262,45 @@ suite("what is refused", () => {
     }
   });
 
+  it("and on a slanted wall and inside a `place`", () => {
+    // The wall runs along (3,4)/5 through (33550000,0), so its normal is (4,-3)/5 and the panel's furthest corner
+    // lies at 33550000 + 1500·3/5 + (120 + depth)·4/5: 33554431.2 at 4294 deep, 33554432.8 at 4296. The door is
+    // written 300 off the line, on the side away from the room: from there both would seem to fit.
+    const slanted = (depth: number): string =>
+      plan(
+        `  wall id=w exterior thickness 240 { (33548200,-2400) (33551800,2400) }\n  room id=r polygon (33548200,-2400) (33551800,2400) (33553400,1200) (33549800,-3600) label "R"\n  door garage at (33549760,180) width 3000 lift standard head ${depth}`,
+      );
+    expect(errors(slanted(4294))).toEqual([]);
+    expect(errors(slanted(4296)).map(([c]) => c)).toEqual(["E_OUT_OF_RANGE"]);
+    // 33550000 + 120 + 4312 = 2^25, down the page and, turned a quarter, to the left.
+    const at = (where: string, depth: number): string =>
+      plan(
+        `  component c() {\n    wall id=w exterior thickness 240 { (0,0) (6000,0) }\n    room id=r at (0,0) size 6000x2000 label "R"\n    door garage at (3000,-300) width 3000 lift standard head ${depth}\n  }\n  place c() as p at ${where}`,
+      );
+    for (const where of ["(0,33550000)", "(-33550000,0) rotate 90"]) {
+      expect(errors(at(where, 4312)), where).toEqual([]);
+      expect(
+        errors(at(where, 4313)).map(([c]) => c),
+        where,
+      ).toEqual(["E_OUT_OF_RANGE"]);
+    }
+  });
+
+  it("a Plan JSON payload with `lift` and no `head` is read, and refused where the panel needs one", () => {
+    for (const lift of ["standard", "high", "vertical"] as const) {
+      const payload = planToJson(door("lift vertical")).json!;
+      const o = payload.openings![0]! as { lift?: string; lift_high?: number };
+      o.lift = lift;
+      if (lift === "high") o.lift_high = 900;
+      const { source } = planFromJson(payload);
+      expect(source, lift).toContain(`lift ${lift}`);
+      expect(
+        errors(source!).map(([c]) => c),
+        lift,
+      ).toEqual(lift === "vertical" ? [] : ["E_DOOR_LIFT"]);
+    }
+  });
+
   it("a length past the model's range is refused, not drawn", () => {
     expect(errors(door("head 3500 lift high 1000000000000")).map(([c]) => c)).toEqual(["E_DOOR_LIFT"]);
   });

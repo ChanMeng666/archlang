@@ -90,8 +90,9 @@ stay downstream.
 
 One more named exception. A `door garage` that writes `lift` draws its open panel as deep as the
 door's `head` says it reaches into the room, instead of the fixed symbol. It is that one rectangle
-only, and no height is printed. Two things follow from where it is drawn. A panel past the drawn
-extent grows the page, and on a plan with no fixed scale the pens and text with it; and the tags of
-an opening schedule keep clear of it. A plan that does not write `lift` is byte-identical. A sectional door's panel is a real obstruction over the floor, and
+only, and no height is printed. Three things follow from where it is drawn. A panel past the drawn
+extent grows the page, and on a plan with no fixed scale the pens and text with it; a room's name
+keeps clear of it, so it can move; and so do the tags of an opening schedule. A plan that does not
+write `lift` is byte-identical. A sectional door's panel is a real obstruction over the floor, and
 its depth in plan is fixed by the height of the opening. When the view is removed, keep this
 exception in the height rule too.

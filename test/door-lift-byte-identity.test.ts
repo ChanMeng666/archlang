@@ -5,8 +5,8 @@
  *
  * The digests are {@link allStoreysDigestWithDiagnostics}, measured against `src/` at `995090aa` (`main` without the
  * clause, extracted by `git archive`) by this very digest body and these very rows: the plans under `examples/` and
- * `test/fixtures/` that draw a `garage` door (of `drafting-sheets`, the source and one variant: the other variants
- * change its theme alone), two with no garage door, then `test/tables/door-lift-plans.ts`,
+ * `test/fixtures/` that draw a `garage` door (of `drafting-sheets`, the source, the variant with walls and styles of its
+ * own, and one of the seven that change its theme alone), two with no garage door, then `test/tables/door-lift-plans.ts`,
  * whose programs use the clause's words as names of their own.
  *
  * One thing moves on purpose: where a `garage` door's line is followed by a syntax error on that line, the parser's
@@ -36,6 +36,7 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   "examples/studio.arch",
   "examples/two-bed.arch",
   "examples/showcase/drafting-sheets.arch",
+  "examples/showcase/drafting-sheets.materials.arch",
   "examples/showcase/drafting-sheets.mono.arch",
   "test/fixtures/wall-closure/annex-garage.arch",
   ["component lift called after a garage door", "7f2ee1f97c3925527eab009026badaa90bd0b64002bae2baf136f2399113e997"],

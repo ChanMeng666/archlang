@@ -62,7 +62,7 @@ import {
   openingWidthFix,
   ownStatement,
 } from "../fix-producers.js";
-import { overheadPanel, renderDoorPanels } from "./door-panels.js";
+import { barnReach, overheadPanel, renderDoorPanels } from "./door-panels.js";
 import { openingCover } from "./glyph-lib.js";
 import {
   DOOR_HEAD,
@@ -73,7 +73,7 @@ import {
 } from "../datum.js";
 import { idAfterKind, isClause, kindClause, missingClause, parseIdWithSpan, readClauses } from "../clause-order.js";
 import { noteSnap, noteSquare } from "../ir/silent-accepts.js";
-import { fmtMessage } from "../num-format.js";
+import { fmtMessage, MODEL_RANGE_MM } from "../num-format.js";
 import { landingClause, landingNote, settleLanding } from "./door-landing.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
 import { pushAll } from "../many.js";
@@ -874,11 +874,19 @@ export const door: ElementDef = {
   /**
    * Its centre and width: a door adds nothing to the bounds, but it is still geometry. A `lift` adds its two lengths. A
    * `glazed_sliding` door draws jamb to jamb inside the wall's thickness, so it adds how far that
-   * reaches, as `window.measures` does.
+   * reaches, as `window.measures` does. A `barn` door hangs outside the wall and parks past the
+   * jamb, so it adds every point of its tracks and panels, from where it will stand: the range check
+   * comes before `settleOnLine` (`src/ir/groups.ts`) puts the door on its wall's line. A centre itself
+   * past the range is reported as it is, and nothing is worked out from it.
    */
   measures(resolved): number[] {
     const d = resolved as RDoor;
     if (d.lift) return [d.at.x, d.at.y, d.width, d.lift.rises ?? 0, d.lift.depth];
+    if (d.doorKind === "barn" && d.host && Math.abs(d.at.x) <= MODEL_RANGE_MM && Math.abs(d.at.y) <= MODEL_RANGE_MM) {
+      const at = standingPoint(d);
+      const drawn = barnReach({ ...d, at }, segmentDirAt(d.host, at), d.host.thickness);
+      return [d.at.x, d.at.y, d.width, ...drawn.flatMap((p) => [p.x, p.y])];
+    }
     if (d.doorKind !== "glazed_sliding") return [d.at.x, d.at.y, d.width];
     const across = (d.host?.thickness ?? 0) / 2;
     const r = d.width / 2 + across;
