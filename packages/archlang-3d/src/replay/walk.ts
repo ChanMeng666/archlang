@@ -45,8 +45,10 @@ export interface WalkFloor {
     label: { x: number; z: number };
     turns: { x: number; z: number }[];
   }[];
-  /** Extent of the supported floor in plan millimetres, for the locator. */
+  /** Slab and rooms in plan millimetres. The route search sizes its grid from this extent. */
   extent: { x: number; z: number; width: number; depth: number };
+  /** Dry outdoor tops at floor level, in µm, for the locator when a mesh was supplied. */
+  outdoorFaces?: () => Iterable<Ring3>;
   /** The same barriers the locator draws, in plan coordinates (µm). */
   barriers: Polygon[];
   /** Full outlines for the locator where part or all of a landing clears the walk. */
@@ -349,6 +351,7 @@ function floorData(level: Level, extra: Stair[], height: number, rise: (s: Stair
     clear: (p: Pt, passage?: Ring3, landingEye?: number) =>
       clearance2(p, RADIUS, solids, passage, landingEye) >= RADIUS ** 2,
     extent,
+    ...(out ? { outdoorFaces: out.faces } : {}),
     barriers,
     overheadLandings,
     furniture,

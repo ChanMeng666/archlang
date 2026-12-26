@@ -599,8 +599,8 @@ suite("clear <W>x<D>: frames, storeys and the printed form", () => {
     );
     const printed = format(src);
     expect(printed).toContain('room id=a at (0, 0) clear 3000x3000 faces bottom exterior label "A" uses living');
-    // As `size` prints it: the brackets round a sum are not kept.
-    expect(printed).toContain("room id=b right-of a clear 1500 + 1500 x 3000");
+    // As `size` prints it: the brackets round a sum are kept (RM9.594).
+    expect(printed).toContain("room id=b right-of a clear (1500 + 1500) x 3000");
     expect(format(printed)).toBe(printed);
     expect(sizes(printed)).toEqual(sizes(src));
     expect(errors(src)).toEqual([]);

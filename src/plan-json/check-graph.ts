@@ -73,8 +73,8 @@ export interface GraphCheck {
  * Nodes stay rooms: a `stair`/`elevator`/
  * `escalator` drawn with the same id on two storeys contributes ONE extra undirected edge
  * per adjacent pair of its storeys, **between the rooms it is boarded in on each of them**
- * (`VerticalStop.room`, `roomOfVertical`: for a stair the room beyond the edge stepped onto, not
- * through a solid wall; for a lift or an escalator the room over its footprint centre). A run
+ * (`roomToward`: for a stair or an escalator the room beyond the edge of the end used on that side, not
+ * through a solid wall; for a lift the room over its footprint centre). A run
  * boarded in no room on one of the two storeys contributes no edge there, and a run that appears on only one storey
  * contributes nothing at all (that is `W_STAIR_UNMATCHED`).
  */

@@ -725,7 +725,7 @@ Two fields carry it, and they sit at deliberately different levels:
   side of it. So it is where such a wall stands across the last 280 mm of the flight (one tread), as when
   a stair drawn against a partition pokes out past it; the room is then the one hard by the wall's near face (a `status demolish` wall is no wall; past 4,000,000 wall segments read for one
   storey's stair edges, counted before the first is read, that storey asks no wall). Then, and where there is no room beyond the edge, it is the room 1 mm inside the
-  flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre. Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
+  flight from that edge, then the room over the flight's centre, then `null`. A lift or an escalator is read at its footprint's centre (the rooms at an escalator's two ends are in `vertical`, below). Absent when a storey draws none. A block stair's `bbox` is the union of its pieces, which holds floor that is no stair,
   so only that form adds `flights[]` (`bbox`, `run_mm`, `entry`, in climbing order), `landings[]`
   (`bbox`, `turn`) and `turn`, the net of its landings' turns: `left`, `right`, `half` or `none` (three left turns are `left`, four are `none`),
   as the person climbing turns.
@@ -749,11 +749,13 @@ Two fields carry it, and they sit at deliberately different levels:
 }
 ```
 
-A stair's stop adds `steps_off` only when a person steps off it in another room than `room`, the
+A stair's or an escalator's stop adds `steps_off` only when a person steps off it in another room than `room`, the
 room it is boarded in: `{ below?, above? }`, the room reached from the stop on that side, read
 beyond the edge stepped off across as `room` is read beyond the edge stepped onto, `null` where
-that flight ends in no room and absent where there is no such stop. The two ends of a block stair
+that flight ends in no room and absent where there is no such stop, or where an escalator only carries people away to it. The two ends of a block stair
 can stand in two rooms, and so can the head and the foot of one straight flight on a middle storey.
+An escalator's stop is read at its ends as a stair's is, never under its middle. On the last stop of one that carries
+one way (both stops write the same `dir`) nobody boards it, and `room` is the room it is stepped off in.
 
 **Reachability through a shaft.** A storey is *grounded* when it has a way in from the ground
 of its own: an exterior door that does not open onto an `outdoor balcony`. A door opens over a
@@ -2467,7 +2469,9 @@ partial list replacement or several coordinates edited together can stay undecid
   two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
   nothing else. It is one finding when another room comes to stand there first, or when a room is
   resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
-  less than half of the larger, though both sit on one wall. A side that does not resolve keys its errors by no element; the errors both sides have
+  less than half of the larger, though both sit on one wall. On a split or join, the pieces with warnings
+  that lie wholly inside the original region count together toward half. One warning carries over to the
+  largest matching piece. A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 
