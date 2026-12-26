@@ -84,6 +84,18 @@ export interface PanelCtx {
 const PANEL_PROJECTION_DEPTH = 0.5;
 const PANEL_PROJECTION_MAX_MM = 1200;
 
+/**
+ * The rectangle a `garage` door's open panel is drawn as: from the inner wall face, as wide as the door.
+ * With `lift` its depth is the written one, uncapped, so it may cross the wall opposite; `lift vertical` has none.
+ * A named exception to "heights draw nothing" (owner ruling RM-D397): this rectangle, on a door that writes `lift`.
+ */
+export function overheadPanel(dr: RDoor, dir: Point, thickness: number): Point[] | null {
+  const depth = dr.lift ? dr.lift.depth : Math.min(dr.width * PANEL_PROJECTION_DEPTH, PANEL_PROJECTION_MAX_MM);
+  if (dr.lift && depth === 0) return null;
+  const face = dr.swing === "in" ? normal(dir) : mul(normal(dir), -1);
+  return orientedRect(add(dr.at, mul(face, thickness / 2 + depth / 2)), dir, dr.width / 2, depth / 2);
+}
+
 /** The slide arrow on a `glazed_sliding` door's moving panel, as fractions of the wall thickness:
  *  its half-length (at most half the panel) and its head's length. Its head is as wide as the panel,
  *  and never wider than it is long. */
@@ -115,6 +127,44 @@ export function doorSwatch(
  */
 export const BARN_LAP = 0.05;
 
+/** The two leaves of a `slide both` pair, each as a one-leaf door: half the width, sliding off the centre. */
+const slidingPair = (dr: RDoor, d: Point): RDoor[] =>
+  ([-1, 1] as const).map((s) => ({
+    ...dr,
+    at: add(dr.at, mul(d, (s * dr.width) / 4)),
+    width: dr.width / 2,
+    slide: s < 0 ? "left" : "right",
+  }));
+
+/** Which face a hung or folded panel sits on. `swing in` is the wall's +normal side, matching
+ *  `doorSwing`'s own leaf direction, so the two words never disagree. */
+const panelFace = (dr: RDoor, d: Point): Point => (dr.swing === "in" ? normal(d) : mul(normal(d), -1));
+
+/** The fraction a panel stands open when the door does not say. */
+const openOf = (dr: RDoor): number => dr.open ?? 0.5;
+
+/** One `barn` leaf: the two ends of its track, then the panel's corners. */
+function barnLeaf(dr: RDoor, d: Point, t: number, lap: number): { track: [Point, Point]; panel: Point[] } {
+  const w = dr.width;
+  const sd = dr.slide === "right" ? 1 : -1;
+  const pt = 0.35 * t;
+  const hung = mul(panelFace(dr, d), t / 2 + 0.1 * t + pt / 2);
+  const panelC = add(add(dr.at, hung), mul(d, sd * (w * openOf(dr) + lap)));
+  return {
+    track: [add(add(dr.at, mul(d, (-sd * w) / 2)), hung), add(add(dr.at, mul(d, sd * (w / 2 + w))), hung)],
+    panel: orientedRect(panelC, d, (1.1 * w) / 2, pt / 2),
+  };
+}
+
+/** Every point a `barn` door draws past its opening: what the modelling-range check reads (`door.measures`). */
+export function barnReach(dr: RDoor, d: Point, t: number): Point[] {
+  const pair = dr.slide === "both";
+  return (pair ? slidingPair(dr, d) : [dr]).flatMap((leaf) => {
+    const { track, panel } = barnLeaf(leaf, d, t, pair ? BARN_LAP * leaf.width : 0);
+    return [...track, ...panel];
+  });
+}
+
 /**
  * Draw the panel(s), track(s) and cavity of one non-hinged door.
  *
@@ -131,7 +181,7 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   const n = normal(d);
   const w = dr.width;
   const hw = w / 2;
-  const open = dr.open ?? 0.5;
+  const open = openOf(dr);
   // Which way the panel travels to open: `slide left` parks it toward the wall's
   // start, `slide right` toward its end — the same convention `hinge left|right` uses,
   // which is why neither needs a flip under a mirrored `place`.
@@ -142,17 +192,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
   // A barn panel is 10 % longer than its leaf: the pair keeps that overlap at the jambs (`lap`), so the
   // closed panels meet at the centre. Were they to overlap there, the one painted last would hide the
   // other's end and the pair would have a hand.
-  if (dr.slide === "both")
-    return ([-1, 1] as const).flatMap((s) =>
-      renderDoorPanels(
-        { ...dr, at: add(dr.at, mul(d, (s * w) / 4)), width: hw, slide: s < 0 ? "left" : "right" },
-        ctx,
-        BARN_LAP * hw,
-      ),
-    );
-  // Which face a hung/folded panel sits on. `swing in` is the wall's +normal side,
-  // matching `doorSwing`'s own leaf direction, so the two words never disagree.
-  const face = dr.swing === "in" ? n : mul(n, -1);
+  if (dr.slide === "both") return slidingPair(dr, d).flatMap((one) => renderDoorPanels(one, ctx, BARN_LAP * hw));
+  const face = panelFace(dr, d);
 
   // A panel is a leaf, so it takes the hinged leaf's pen (`door.render`'s slab).
   const leaf = (pts: Point[]): SceneNode => ({
@@ -246,16 +287,8 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     // doorway, and a dashed head line across it (this kind once drew one at each face)
     // re-closed the gap — the reason a cased `opening` dropped its own.
     case "barn": {
-      const pt = 0.35 * t;
-      const off = t / 2 + 0.1 * t + pt / 2;
-      const panelC = add(add(dr.at, mul(face, off)), mul(d, sd * (w * open + lap)));
-      return [
-        unseen(
-          add(add(dr.at, mul(d, -sd * hw)), mul(face, off)),
-          add(add(dr.at, mul(d, sd * (hw + w))), mul(face, off)),
-        ),
-        leaf(orientedRect(panelC, d, (1.1 * w) / 2, pt / 2)),
-      ];
+      const { track, panel } = barnLeaf(dr, d, t, lap);
+      return [unseen(track[0], track[1]), leaf(panel)];
     }
     // Two folding leaves pivoting off the jamb on the slide side. Exact kinematics:
     // panel 1 turns `open × 90°` off the wall about the fixed pivot A, the fold point
@@ -311,23 +344,23 @@ export function renderDoorPanels(dr: RDoor, ctx: PanelCtx, lap = 0): SceneNode[]
     //
     // The projection reaches `PANEL_PROJECTION_MAX_MM` at most, because it is drawn to be
     // read and not measured: a 5-metre double door would otherwise throw a 2.5-metre dashed
-    // band across the middle of the garage and bury the cars parked under it.
+    // band across the middle of the garage and bury the cars parked under it. A door that writes
+    // `lift` asks for the panel's own depth instead, whole ({@link overheadPanel}).
     case "garage": {
       const pt = 0.25 * t;
-      const depth = Math.min(w * PANEL_PROJECTION_DEPTH, PANEL_PROJECTION_MAX_MM);
-      const near = t / 2;
-      const projC = add(dr.at, mul(face, near + depth / 2));
       const nodes: SceneNode[] = [
         leaf(orientedRect(dr.at, d, hw, pt / 2)),
         rule(add(add(dr.at, mul(d, -hw)), mul(n, -pt)), add(add(dr.at, mul(d, -hw)), mul(n, pt))),
         rule(add(add(dr.at, mul(d, hw)), mul(n, -pt)), add(add(dr.at, mul(d, hw)), mul(n, pt))),
       ];
-      nodes.push({
-        layer: "doors",
-        prim: { t: "polygon", pts: orientedRect(projC, d, hw, depth / 2) },
-        paint: { fill: "none", stroke: theme.doorLeaf, width: sizes.thin, dash: dashedPattern(sizes) },
-        lineType: "dashed",
-      });
+      const over = overheadPanel(dr, d, t);
+      if (over)
+        nodes.push({
+          layer: "doors",
+          prim: { t: "polygon", pts: over },
+          paint: { fill: "none", stroke: theme.doorLeaf, width: sizes.thin, dash: dashedPattern(sizes) },
+          lineType: "dashed",
+        });
       return nodes;
     }
     // `hinged` and `double` never reach here (the caller draws their leaves and arcs from

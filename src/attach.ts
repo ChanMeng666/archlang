@@ -320,7 +320,16 @@ export function wallClause(ctx: ParseCtx, rank: number, set: (ref: string) => vo
 }
 
 /** The clause words an opening may go on with after a misplaced `wall <name>`. */
-const OPENING_CLAUSES: ReadonlySet<string> = new Set(["width", "hinge", "swing", "slide", "open", "head", "sill"]);
+const OPENING_CLAUSES: ReadonlySet<string> = new Set([
+  "width",
+  "hinge",
+  "swing",
+  "slide",
+  "open",
+  "lift",
+  "head",
+  "sill",
+]);
 
 /**
  * `wall <name>` written on the line of an opening whose placement already says which wall it stands

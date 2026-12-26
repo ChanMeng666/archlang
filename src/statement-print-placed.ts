@@ -92,8 +92,9 @@ export function openingText(s: DoorNode | WindowNode | OpeningNode): string {
             : "";
       const slide = s.slide ? ` slide ${s.slide}` : "";
       const open = s.open !== undefined ? ` open ${exprStr(s.open)}` : "";
+      const lift = s.lift ? ` lift ${s.lift}${s.liftHigh !== undefined ? ` ${exprStr(s.liftHigh)}` : ""}` : "";
       const on = s.landing ? ` on ${s.landing.stair}.landing${s.landing.n === undefined ? "" : ` ${s.landing.n}`}` : "";
-      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${heightsStr(s)}`;
+      return `door ${id}${doorKind}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${on}${hinge}${swing}${slide}${open}${lift}${heightsStr(s)}`;
     }
     case "window":
       return `window ${id}${s.windowKind ? `${s.windowKind} ` : ""}${openingLead(s)} width ${exprStr(s.width)}${s.wall ? ` wall ${s.wall}` : ""}${s.hinge ? ` hinge ${s.hinge}` : ""}${heightsStr(s)}`;
