@@ -82,7 +82,7 @@ import { roomAreaMm2, roomCorners, roomRing } from "./geometry/room-ring.js";
 import { CHAIN_BASE, CHAIN_STEP, DIM_TEXT_GAP, drawingBounds, renderSizes } from "./sheet.js";
 import { textWidth } from "./text-metrics.js";
 import { type Box, boxesMeet, type TextBox, textBox } from "./text-layout.js";
-import { curveOnSheet, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
+import { curveOnSheet, dimStrokes, dimTextPrim, mkDim, synthCurveDims } from "./elements/dim.js";
 import type { LabelGroup } from "./label-placement.js";
 import type { ElementNodes } from "./label-fit.js";
 import {
@@ -931,7 +931,14 @@ function synthWallDims(
 
 /** DRAFT (RM9.621 comparison pictures only, never to merge): `RM9621=cell|note` takes every
  *  thickness figure standing on a room's floor out of `laid` and letters it in the dimension band. */
-function draftThicknessBand(ir: ResolvedPlan, sizes: RenderSizes, laid: LaidDims, fill: string): SceneNode[] {
+function draftThicknessBand(
+  ir: ResolvedPlan,
+  sizes: RenderSizes,
+  laid: LaidDims,
+  fill: string,
+  drawn: readonly SceneNode[],
+  low: number,
+): SceneNode[] {
   const form = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env.RM9621;
   const ext = measureExtent(ir);
   if (!form || !ext) return [];
@@ -953,24 +960,76 @@ function draftThicknessBand(ir: ResolvedPlan, sizes: RenderSizes, laid: LaidDims
   laid.dims = keptDims;
   laid.thickness = kept;
   if (moved.length === 0) return [];
-  const g = sideGeoms(ir, ext).bottom;
+  const geoms = sideGeoms(ir, ext);
+  const g = geoms.bottom;
   const f = sizes.dimFont;
+  // Clear of every text and of every stroke but the ground's own fill, which the chains cross too.
+  const chainNodes = laid.dims.flatMap((dm): SceneNode[] => {
+    const st = dimStrokes(dm, sizes);
+    return [
+      ...[...st.witnesses, st.line, ...st.ticks].map(
+        (l): SceneNode => ({ layer: "dims", prim: { t: "line", ...l }, paint: {} }),
+      ),
+      { layer: "dims", prim: dimTextPrim(dm, sizes, mm), paint: {} },
+    ];
+  });
+  const clear = (cand: readonly SceneNode[]): boolean =>
+    cand.every((c) => {
+      if (c.prim.t !== "text") return true;
+      const me = textBox(c.prim);
+      return ![...drawn, ...chainNodes].some(({ prim, layer }) => {
+        if (layer === "floor" && prim.t !== "text") return false;
+        if (prim.t === "text") return boxesMeet(me.box, textBox(prim).box);
+        if (prim.t === "line") return segmentEntersRing(prim.a, prim.b, me.rect);
+        if (prim.t === "polygon" && layer !== "furniture")
+          return prim.pts.some((p, i) => segmentEntersRing(p, prim.pts[(i + 1) % prim.pts.length]!, me.rect));
+        return shapesOf(prim).some((r) => boxesMeet(me.box, extentOfRing(r)));
+      });
+    });
   const node = (x: number, y: number, value: string, anchor: "start" | "end", grow: boolean): SceneNode => ({
     layer: "dims",
     prim: { t: "text", at: { x, y }, value, size: f, anchor, baseline: "central" },
     paint: { fill },
     ...(grow ? { marginInk: true as const } : {}),
   });
-  if (form === "cell")
-    return moved.map((m, i) => node(g.lo - 0.8 * f, g.outer + (1.2 + 1.4 * i) * f, `Wall ${m.text}`, "end", false));
+  if (form === "cell") {
+    // The four corner squares between two bands, bottom-left first: chains always stand there.
+    const at = (left: boolean, below: boolean): SceneNode[] =>
+      moved.map((m, i) => {
+        const row = (1.9 + 1.4 * (below ? i : moved.length - 1 - i)) * f;
+        return node(
+          left ? g.lo - 0.8 * f : g.hi + 0.8 * f,
+          below ? g.outer + row : geoms.top.outer - row,
+          `Wall ${m.text}`,
+          left ? "end" : "start",
+          false,
+        );
+      });
+    const cands = [at(true, true), at(false, true), at(true, false), at(false, false)];
+    return cands.find(clear) ?? cands[0]!;
+  }
   const roles = new Map<string, string[]>();
   for (const cat of ["exterior", "partition"]) {
     const list = moved.filter((m) => dimensionedWalls(ir).some((w) => w.category === cat && w.thickness === m.rep.t));
-    if (list.length) roles.set(cat === "partition" ? "interior" : cat, list.map((m) => m.text));
+    if (list.length)
+      roles.set(
+        cat === "partition" ? "interior" : cat,
+        list.map((m) => m.text),
+      );
   }
   const said = [...roles].map(([role, list]) => `${role} ${list.join(", ")}`).join(" · ");
   const text = `Wall thickness: ${said || moved.map((m) => m.text).join(", ")}`;
-  return [node(g.lo, g.outer + chainOffset(sizes, 2) + 2 * f, text, "start", true)];
+  // Start at the building's corner, else just past an `x` axis line, where no axis crosses the words.
+  const axes = (ir.axes ?? []).filter((ax) => ax.axis === "x").map((ax) => ax.pos);
+  const wide = textWidth(text, f);
+  const start =
+    [g.lo, ...axes.filter((v) => v > g.lo).map((v) => v + 0.5 * f)].find(
+      (x) => !axes.some((v) => v > x - 0.4 * f && v < x + wide),
+    ) ?? g.lo;
+  const row = (y: number): SceneNode[] => [node(start, y, text, "start", true)];
+  const inBand = row(g.outer + chainOffset(sizes, 2) + 2 * f);
+  // Over a garden the band stands on drawn ground: then the first free line under the drawing.
+  return clear(inBand) ? inBand : row(low + 1.6 * f);
 }
 
 /** One thickness figure as drawn before card AL5's re-station: how it was placed, its dimension, its node range. */
@@ -1629,7 +1688,7 @@ export function drawScene(
     if (dimDef) {
       const dimCtx = ctxFor("dim");
       const laid = synthDims(plan, sizes, runtime.registry, true);
-      pushAll(nodes, draftThicknessBand(plan, sizes, laid, theme.dim));
+      pushAll(nodes, draftThicknessBand(plan, sizes, laid, theme.dim, nodes, b.maxY));
       thicknessLaid = laid.thickness;
       chains = chainLines(laid.dims, sizes, work);
       for (const dm of laid.dims) {
