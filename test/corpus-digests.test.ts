@@ -90,6 +90,12 @@ function lonely(files: readonly string[]): string[] {
 const digestsIn = (text: string): string[] =>
   /[0-9a-f]{64}/.test(text) ? [...uncommented(text).matchAll(/\b[0-9a-f]{64}\b/g)].map((m) => m[0]) : [];
 
+function mostDigestsInBlock(text: string): number {
+  let most = 0;
+  for (const block of text.split(/\n\s*\n/)) most = Math.max(most, digestsIn(block).length);
+  return most;
+}
+
 /**
  * Two plans whose output happens to equal another plan's (the first writes a turn through a `let`, the second a
  * roof's rise another way). They are not that plan: each may move alone, so each keeps its own digest.
@@ -152,18 +158,29 @@ describe("a digest several laws read is written once", () => {
       `import { A } ${FROM_TABLE}\n// A.of("line")\n/* A.of("block")\n * A.rows(["star"]) */\n` +
       'const X = A.rows([/* "aside", */ "one", // "two"\n]);\nconst U = "https://x.y/"; A.of("three");\n';
     expect([...rowsRead(read)].sort()).toEqual(['A "one"', 'A "three"']);
-    const written = `// ${a}\n/* "${b}" */ const x = ["${c}", '${d}', \`p ${e}\`]; // was ${a}\n`;
+    const written = `// ${a}\n/* "${b}" */ const x = ["${c}", '${d}', `p ${e}`]; // was ${a}\n`;
     expect(digestsIn(written)).toEqual([c, d, e]);
     expect(digestsIn(`{ "plan": "${a}" }`)).toEqual([a]);
   });
 
   it("a blank line stands between any two rows, so branches that move two of them merge", () => {
-    for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts"]) {
-      const blocks = read(file)
-        .split(/\n\s*\n/)
-        .map((b) => digestsIn(b).length);
-      expect(Math.max(...blocks), file).toBe(1);
+    // Private tables opt in beside their rows. Check the entire file, including secondary tables such as EDITS.
+    const privateFiles = READERS.filter(
+      (f) =>
+        f.startsWith("test/") && f.endsWith(".test.ts") && /^  \/\/ Keep a blank line between digest rows /m.test(read(f)),
+    );
+    expect(privateFiles.length).toBeGreaterThanOrEqual(7);
+    for (const file of [...TABLE_FILES, "test/byte-identity-baseline.ts", ...privateFiles]) {
+      expect(mostDigestsInBlock(read(file)), file).toBe(1);
     }
+  });
+
+  it("a lost separator fails even for equal private pins with a history note between them", () => {
+    const digest = "a".repeat(64);
+    const first = `  ["first", "${digest}"],`;
+    const second = `  // was ${digest}\n  [\n    "${digest}",\n    "second",\n  ],`;
+    expect(mostDigestsInBlock(`${first}\n${second}`)).toBe(2);
+    expect(mostDigestsInBlock(`${first}\r\n\r\n${second}`)).toBe(1);
   });
 });
 
@@ -184,6 +201,28 @@ describe("digestTable", () => {
     expect(table.digestFirst(["one"])).toEqual([[A, "one"]]);
     expect(table.of("two")).toBe(B);
     expect(table.names).toEqual(["one", "two"]);
+  });
+
+  it("an alias keeps its own test name and takes only an earlier row's digest", () => {
+    const twin = { alias: "twin", of: "file" };
+    const paired = digestTable("T", [
+      [A, "file"],
+      twin,
+      [B, "edited"],
+    ]);
+    expect(paired.digestFirst(["file", "twin", "edited"])).toEqual([
+      [A, "file"],
+      [A, "twin"],
+      [B, "edited"],
+    ]);
+    expect(() => digestTable("T", [twin])).toThrow('T: no row is called "file"');
+    expect(() =>
+      digestTable("T", [
+        [A, "file"],
+        twin,
+        twin,
+      ]),
+    ).toThrow('T: two rows are called "twin"');
   });
 
   it("refuses a name it does not hold, a name twice and a value that is no digest", () => {

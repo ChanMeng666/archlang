@@ -23,19 +23,26 @@ export interface DigestTable {
   readonly names: readonly string[];
 }
 
+/** A second law name for a row already pinned in this table. */
+type Alias = { readonly alias: string; readonly of: string };
+
 /** A table named `id`, of `[digest, name]` rows: digest first, so that no row reads as a key and its value. */
-export function digestTable(id: string, table: readonly (readonly [digest: string, name: string])[]): DigestTable {
+export function digestTable(
+  id: string,
+  table: readonly (readonly [digest: string, name: string] | Alias)[],
+): DigestTable {
   const byName = new Map<string, string>();
-  for (const [digest, name] of table) {
-    if (!HEX64.test(digest)) throw new Error(`${id}: the row "${name}" holds no SHA-256 digest`);
-    if (byName.has(name)) throw new Error(`${id}: two rows are called "${name}"`);
-    byName.set(name, digest);
-  }
   const of = (name: string): string => {
     const digest = byName.get(name);
     if (digest === undefined) throw new Error(`${id}: no row is called "${name}"`);
     return digest;
   };
+  for (const row of table) {
+    const [digest, name] = "alias" in row ? [of(row.of), row.alias] : row;
+    if (!HEX64.test(digest)) throw new Error(`${id}: the row "${name}" holds no SHA-256 digest`);
+    if (byName.has(name)) throw new Error(`${id}: two rows are called "${name}"`);
+    byName.set(name, digest);
+  }
   const rows = (refs: readonly RowRef[]): [string, string][] => {
     // A law over no rows would pass without a comparison.
     if (refs.length === 0) throw new Error(`${id}: a law names no row`);

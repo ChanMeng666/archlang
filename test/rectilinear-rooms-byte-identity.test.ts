@@ -80,6 +80,8 @@ import { rectilinear } from "../src/room-tiling.js";
 import { NULL_WORLD, type World } from "../src/world.js";
 import { type LawApi, lawDigest, lawRows, ROOT } from "./helpers/rectilinear-rooms-law.js";
 import { SCENE_AND_STEPS } from "./corpus-digests/scene-and-steps.js";
+import { digestTable } from "./helpers/digest-table.js";
+import { WALLS_FROM_ROOMS_ALIASES } from "./tables/walls-from-rooms-plans.js";
 
 const stepsOf = (src: string, world: World | undefined): number => {
   clearResolveCache();
@@ -133,6 +135,25 @@ const AFTER_THE_FORM: readonly string[] = [
 const ALL_ROWS = lawRows(ROOT);
 const ROWS = ALL_ROWS.filter((r) => !AFTER_THE_FORM.includes(r.name));
 const worldOf = (dir: string | undefined): World | undefined => (dir ? makeNodeWorld(dir) : undefined);
+
+// Each twin still exercises its own source and World. Only its expected digest follows the file.
+const WALLS = digestTable("rectilinear rooms", [
+  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
+  ["b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff", "test/walls-from-rooms/studio.arch"],
+
+  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
+  ["762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333", "test/walls-from-rooms/two-bed.arch"],
+
+  // RM1.5b: a printed negative half rounds away from zero (was a5c93b69). net room stamps and basis note (was e34ebf0b)
+  [
+    "0b785d385c94ea9cdb4c03e56a197dbf3d1fd6367e1bbd1a81ca149f3a73f13b",
+    "test/walls-from-rooms/widen-after-authored.arch",
+  ],
+
+  // net room stamps and basis note (was 926ffff7)
+  ["69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5", "test/walls-from-rooms/widen.arch"],
+  ...WALLS_FROM_ROOMS_ALIASES,
+]);
 
 /** Measured at `58c1fc81`, the `H10` rows with those charges applied (see the header): `[digest, row]`. */
 const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
@@ -211,23 +232,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   ["test/fixtures/zones-wings.arch", "07717f60a9d3de34705a44970310535f60883ba1b133680e722b58b4d20039fa"],
   // RM9.299: fridge redrawn (was 60969b4e). net room stamps and basis note (was 7b254e04); CV11-examples (was 952eaf92): example source edited (hob landings added)
   ["test/walls-from-rooms/relational.arch", "586babb888e215368c5456e2c2acee955e1d55d230653c9a4f89263fa392b2f9"],
-  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
-  ["test/walls-from-rooms/studio.arch", "b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff"],
-  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
-  ["test/walls-from-rooms/two-bed.arch", "762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333"],
-  // RM1.5b: a printed negative half rounds away from zero (was a5c93b69). net room stamps and basis note (was e34ebf0b)
-  [
-    "test/walls-from-rooms/widen-after-authored.arch",
-    "0b785d385c94ea9cdb4c03e56a197dbf3d1fd6367e1bbd1a81ca149f3a73f13b",
-  ],
-  // net room stamps and basis note (was 926ffff7)
-  ["test/walls-from-rooms/widen.arch", "69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5"],
-  // RM9.299: fridge redrawn (was 3c374094). net room stamps and basis note (was 38353e43); CV11-examples (was 45b54b55): example source edited (hob landings added)
-  ["plans:studio-twin", "b03c9c75638256f03c45466822ca38dfbbacd48fd8d94e9a2cd12f2abe525cff"],
-  // RM9.299: fridge redrawn (was ba11c4eb). net room stamps and basis note (was 57a133d4); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was c37b6759); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header (was 23caf64c); CV13 (was dce94a8b): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was 08bc5c16): example source edited (hob landings added)
-  ["plans:two-bed-twin", "762b02a4e40c35b039d89747bb5f902b3839854608fa71755ebc07c9e7113333"],
-  // net room stamps and basis note (was 926ffff7)
-  ["plans:widen-4000", "69713b0bd12062487ac618fe974b2567d98d34f4ccc593dcf89f34f943a684c5"],
+  ...WALLS.rows(WALLS.names),
   // RM1.5b: a printed negative half rounds away from zero (was 89162247). net room stamps and basis note (was c2df8198)
   ["plans:widen-4500", "fa9c2460121fa4439d7031e8bf7a290ec412666075233a666dec2b889edd2c6f"],
   // net room stamps and basis note (was edfac66f); H10: +6 ring scan, +0 overlap; CV-F1 (was 4c78ce0c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
