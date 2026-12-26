@@ -60,6 +60,8 @@ export interface RoofSays {
   reaches: (e: ShellEnd) => boolean;
   /** Does the roof line the end meets run along the whole of these points? */
   along: (e: ShellEnd, points: readonly Point[]) => boolean;
+  /** Is the way from the end to this point, up to a wall's face, inside a house the roof closes? */
+  indoors: (e: ShellEnd, to: Point) => boolean;
   /** Is this room, by its place in the list, left outside even with the roof? */
   left: (room: number) => boolean;
 }
@@ -284,7 +286,13 @@ export function placeGaps(
     return same && runOf[k] !== INSIDE ? [] : [k];
   });
 
-  const settle = ({ open, reaches, along: onRoof, left }: RoofSays): { gaps: GapEnds[]; alone: OrderedEnd[] } => {
+  const settle = ({
+    open,
+    reaches,
+    along: onRoof,
+    indoors,
+    left,
+  }: RoofSays): { gaps: GapEnds[]; alone: OrderedEnd[] } => {
     const stay = pairs.filter(([a, b]) => open(ends[a]!, ends[b]!));
     const kept = new Set(stay);
     const dropped = new Set(pairs.filter((p) => !kept.has(p)).flat());
@@ -360,14 +368,18 @@ export function placeGaps(
           const far = along(e.at, headings[k]!, p, slack);
           if (far < (out?.far ?? Number.POSITIVE_INFINITY)) out = { run: p.run, far };
         }
-        // Out at a gap already named, with no wall before it: one gap.
         const wall = flat.reduce(
           (m, w) => (w.wallId === e.wall.id ? m : Math.min(m, along(e.at, headings[k]!, w, slack))),
           Number.POSITIVE_INFINITY,
         );
-        if (out && named.has(out.run) && wall > out.far - slack) continue;
+        const h = headings[k]!;
+        if (wall <= (out?.far ?? Number.POSITIVE_INFINITY) - slack) {
+          if (wall < Number.POSITIVE_INFINITY && indoors(e, { x: e.at.x + h.x * wall, y: e.at.y + h.y * wall }))
+            continue;
+          // Out at a gap already named, with no wall before it: one gap.
+        } else if (out && named.has(out.run)) continue;
         charge(4 * gaps.length);
-        if (gaps.some(([p, q]) => along(e.at, headings[k]!, { a: p.at, b: q.at }, slack) < wall)) continue;
+        if (gaps.some(([p, q]) => along(e.at, h, { a: p.at, b: q.at }, slack) < wall)) continue;
       }
       alone.push(e);
     }

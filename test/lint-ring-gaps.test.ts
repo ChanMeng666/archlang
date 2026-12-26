@@ -8,7 +8,7 @@ import { describe as suite, expect, it } from "vitest";
 import { compile, lint, lintWithCoverage } from "../src/index.js";
 import { makeVirtualWorld } from "../src/world.js";
 import { key, openShellPlan } from "./helpers/ring-gaps-oracle.js";
-import { cornerTerrace, gable } from "./tables/ring-by-roof-plans.js";
+import { atticOf, cornerTerrace, gable } from "./tables/ring-by-roof-plans.js";
 
 const CODE = "W_EXTERIOR_RING_OPEN";
 type P = [number, number];
@@ -141,6 +141,21 @@ suite("the L-shaped attic", () => {
     const [d] = said(attic(4500));
     const wall = /`(wall exterior [^`]+)`/.exec(d!.hints!.join(" "))![1]!;
     expect(said(attic(4500).replace("    room id=a ", `    ${wall}\n    room id=a `))).toEqual([]);
+  });
+
+  it("an inside gap that runs to the wall round a deck is quiet once the roof closes the house, unless ground lies in it", () => {
+    const house = (more: string) =>
+      atticOf(
+        gable(0, 1552, 5448, 200),
+        gable(9000, 1552, 5448, 200),
+        gable(4500, 4000, 5448, 200),
+        "wall exterior thickness 200 { (3500,1552) (3500,2652) (5500,2652) (5500,1552) }",
+        `outdoor deck at (3500,1552) size 2000x1100${more}`,
+        'room id=a polygon (0,1552) (3500,1552) (3500,2652) (4500,2652) (4500,5448) (0,5448) label "" uses storage',
+        'room id=b polygon (9000,1552) (9000,5448) (4500,5448) (4500,2652) (5500,2652) (5500,1552) label "B" uses storage',
+      );
+    expect(gapsOf(house(""))).toEqual([]);
+    expect(gapsOf(house("\n    outdoor deck at (4300,3200) size 400x300"))).toEqual(["(4500, 4000)"]);
   });
 
   it("a side wall missing: where the run stops, and no line across the floor", () => {

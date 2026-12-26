@@ -115,7 +115,7 @@ import { DOOR_HEAD } from "../../datum.js";
 import { capFirst } from "../../naming.js";
 import type { EnclosureBudgetCap } from "../coverage.js";
 import { mm } from "../measure.js";
-import { endKey, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
+import { endKey, groundOnWay, MEETS_ROOF_MM, type RingByRoof, ringByRoof } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
 import { maxOf, minOf } from "../../many.js";
 
@@ -2024,12 +2024,14 @@ export const exteriorRingOpen: LintRule = {
         points.every((p) => Math.abs(p[met.line.axis] - met.line.at) <= e.wall.thickness / 2 + MEETS_ROOF_MM)
       );
     };
+    const indoors = (e: ShellEnd, to: Point): boolean => roof?.closed === true && !groundOnWay(roof.air, e, to);
     const settled = placed
       ? meterStorey(ctx.building.planSteps, 0, () =>
           placed.settle({
             open,
             reaches,
             along,
+            indoors,
             left: (i) => !roof || roof.closed || roof.left.includes(read.rooms[i]!),
           }),
         )
