@@ -1,10 +1,12 @@
 /** PNG backend (T6.3). */
 
-import { readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { compile, renderPng } from "../src/index.js";
+import { compile, renderPng, renderPngFromSvg } from "../src/index.js";
+import { runArch } from "./helpers/cli.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const example = (name: string) => readFileSync(join(__dirname, "..", "examples", name), "utf8");
@@ -82,4 +84,72 @@ describe("PNG backend (T6.3)", () => {
     const { scene } = compile(example("two-bed.arch"), { noCache: true });
     await expect(renderPng(scene!, { scale: SCALE })).resolves.toBeInstanceOf(Uint8Array);
   });
+
+  // ---- a picture too large to draw (RM9.590) ----
+  const box = (w: number, h: number) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}"/>`;
+  /** `rooms` rooms of 10 m in a row: with no `paper`, one pixel per millimetre. */
+  const hall = (rooms: number, depth: number) =>
+    `plan "Hall" {\n  room id=r at (0,0) size ${rooms * 10_000}x${depth} label "Hall"\n  walls from rooms exterior 200 partition 100\n}\n`;
+
+  it("refuses over a billion pixels before drawing, by the width, the scale or both", async () => {
+    for (const [svg, scale] of [
+      [box(40_000, 25_001), 1],
+      [box(4000, 2501), 10],
+      [box(1e9, 1e9), 1],
+      [box(100, 100), Number.POSITIVE_INFINITY],
+    ] as const)
+      await expect(renderPngFromSvg(svg, { scale })).rejects.toThrow(/pixels, and a PNG may hold 1 000 000 000: /);
+    // A thin page is measured by its area, not by its long side.
+    await expect(renderPngFromSvg(box(200_000, 2))).resolves.toBeInstanceOf(Uint8Array);
+  });
+
+  it("the width it names draws, on a wide page, a square one and a very tall one", async () => {
+    for (const [w, h] of [
+      [200_000, 50_000],
+      [90_000, 90_000],
+      [100, 90_000_000],
+    ] as const) {
+      const why = await renderPngFromSvg(box(w, h)).then(
+        () => "",
+        (e: Error) => e.message,
+      );
+      const width = Number(/--width (\d+)/.exec(why)![1]);
+      expect(width).toBeGreaterThan(0);
+      expect(width * ((width * h) / w)).toBeLessThanOrEqual(1_000_000_000);
+    }
+  });
+
+  it("the CLI says so with exit 3 on a plan 70 m across, writes nothing, and its hint works", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "arch-png-size-"));
+    const plan = join(dir, "hall.arch");
+    writeFileSync(plan, hall(7, 70_000));
+    const out = join(dir, "hall.png");
+    const small = join(dir, "small.arch");
+    writeFileSync(small, hall(1, 3000));
+    for (const args of [
+      ["compile", plan, "-f", "png", "-o", out],
+      ["preview", plan, "--scale", "1", "-o", out],
+      ["preview", plan, "--width", "100000", "-o", out],
+      ["preview", plan, "--review", "--scale", "50", "--width", "4000", "-o", out],
+    ]) {
+      const r = await runArch([...args, "--json"]);
+      expect(r.status, args.join(" ")).toBe(3);
+      const j = JSON.parse(r.stdout);
+      expect(j).toMatchObject({ ok: false, error_kind: "arguments" });
+      expect(j.error).toMatch(/pixels.*--width \d+/);
+      expect(existsSync(out)).toBe(false);
+    }
+    const human = await runArch(["compile", plan, "-f", "png", "-o", out]);
+    expect(human.status).toBe(3);
+    expect(human.stderr).toMatch(/^error: this PNG would be \d+ \d+ × \d+ \d+ pixels/);
+    // A batch reports the one file and still draws the other.
+    const b = await runArch(["batch", plan, small, "-f", "png", "-o", dir, "--scale", "0.9", "--json"]);
+    expect(b.status).toBe(3);
+    const j = JSON.parse(b.stdout);
+    expect(j.error_kind).toBe("arguments");
+    expect(j.results.map((r: { ok: boolean }) => r.ok)).toEqual([false, true]);
+    const hint = /--width \d+/.exec(human.stderr)![0].split(" ");
+    expect((await runArch(["compile", plan, "-f", "png", "-o", out, ...hint])).status).toBe(0);
+    expect(existsSync(out)).toBe(true);
+  }, 60_000);
 });

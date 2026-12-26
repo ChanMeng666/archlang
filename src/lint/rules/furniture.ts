@@ -63,6 +63,7 @@ import { pairAllowance, type StoreyAllowance, storeyAllowance } from "../storey-
 import { PAIR_WARNING_STEPS } from "../pair-steps.js";
 import { pairReads } from "../pair-steps.js";
 import { maxOf, minOf } from "../../many.js";
+import { pieceName, writtenLabel } from "../../element-name.js";
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -116,8 +117,8 @@ export const furnitureOverlap: LintRule = {
         const b = furniture[j]!;
         if (collidesInPlan(a.category, b.category)) {
           if (!pairs.take(PAIR_WARNING_STEPS)) break scan;
-          const nameI = a.label ?? a.category;
-          const nameJ = b.label ?? b.category;
+          const nameI = pieceName(a);
+          const nameJ = pieceName(b);
           // A hung piece over a unit whose symbol already draws it: the plan shows two.
           const [under, hung] = drawsAlready(a.category, b.category) !== null ? [a, b] : [b, a];
           const without = drawsAlready(under.category, hung.category);
@@ -156,7 +157,7 @@ export const furnitureOverlap: LintRule = {
           severity: "warning",
           code: "W_FURNITURE_OVERLAP",
           ...at(f),
-          message: `Furniture "${f.label ?? f.category}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
+          message: `Furniture "${pieceName(f)}" overlaps a column by ${mm(ox)}x${mm(oy)} mm.`,
           hints: [`${move(f, c)}, or make it smaller: whether a column can move is not in the plan.`],
         });
       }
@@ -302,6 +303,7 @@ export const furnClearance: LintRule = {
       if (unsized && appliances && ctx.rules.frontBodyDepthMm !== null) ctx.skip("unsized-column");
       let gap = clear;
       let gn: string | undefined;
+      let whole = "";
       let column: RColumn | undefined;
       let named: RFurniture | undefined;
       // The nearest piece among them, for a column that closes the front only together with it.
@@ -315,20 +317,22 @@ export const furnClearance: LintRule = {
         // obstruction, and leave placementClear's checks on both footprints intact.
         if (appliances && g.kind === "furniture" && furnitureCollides(f, g)) continue;
         const distance = frontGapMm(rectOf(f), zone, rect, clear);
-        const name = g.kind === "column" ? "column" : (g.label ?? g.category);
+        const name = g.kind === "column" ? "column" : pieceName(g);
         if (g.kind !== "column" && (!beside || distance < beside.gap)) beside = { piece: g, gap: distance };
         // At equal depths a piece is named before a column (columns come last), and pieces by the
-        // printed name, independent of declaration order.
-        if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && name < gn)) {
+        // whole name (the printed one may be cut), independent of declaration order.
+        const key = g.kind === "column" ? "column" : (writtenLabel(g) ?? g.category);
+        if (gn === undefined || distance < gap || (distance === gap && g.kind !== "column" && key < whole)) {
           gap = distance;
           gn = name;
+          whole = key;
           column = g.kind === "column" ? g : undefined;
           named = g.kind === "column" ? undefined : g;
         }
         if (!appliances) break; // Preserve the first match for other categories.
       }
       if (gn === undefined) continue;
-      const fn = f.label ?? f.category;
+      const fn = pieceName(f);
       const { required, available, short } = deficitMm(clear, gap);
       // Another piece or column in front would leave the finding standing, however short this one is cut.
       const alone = blockers.every(
@@ -340,7 +344,7 @@ export const furnClearance: LintRule = {
       const pieces = column && beside ? blockers.filter((g) => g.kind !== "column") : [];
       const away =
         beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
-          ? { name: beside.piece.label ?? beside.piece.category, by: deficitMm(body, beside.gap).short }
+          ? { name: pieceName(beside.piece), by: deficitMm(body, beside.gap).short }
           : undefined;
       out.push({
         severity: "warning",
@@ -395,7 +399,7 @@ export const fixtureFloating: LintRule = {
       if (!requiresWall(f.category)) continue;
       if (!pairs.take(reads)) break;
       if (!isAgainstWall(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs, f.rotate ?? 0, pay)) {
-        const name = f.label ?? f.category;
+        const name = pieceName(f);
         out.push({
           severity: "warning",
           code: "W_FIXTURE_FLOATING",
@@ -497,7 +501,7 @@ export const fixtureBackToRoom: LintRule = {
       if (backing[back] !== null) continue; // back is on a wall — correctly oriented
       const walled = backedEdgeList(backing);
       if (walled.length === 0) continue; // touches no wall at all — W_FIXTURE_FLOATING's business
-      const name = f.label ?? f.category;
+      const name = pieceName(f);
       const shape = backCandidateEdges(f.size, defaultFootprint(f.category));
       const targets = walled.filter((e) => shape.includes(e));
       // No walled edge could be this piece's back, and its drawn front is off the wall too: it
@@ -566,7 +570,7 @@ export const fixtureWrongRoom: LintRule = {
       if (!pairs.take(pairReads(8 * (rect.poly?.length ?? 4)))) break;
       if (!rectInRoomBox(rectOf(f), rect)) {
         if (!pairs.take(PAIR_WARNING_STEPS + pairReads(rooms.length))) break;
-        const name = f.label ?? f.category;
+        const name = pieceName(f);
         const declared = rooms.find((r) => r.id === f.room);
         out.push({
           severity: "warning",
@@ -615,7 +619,7 @@ export const furnitureWallCollision: LintRule = {
       }
       if (hit) {
         const wall = hit;
-        const name = f.label ?? f.category;
+        const name = pieceName(f);
         const where = axisLine(hit);
         // The wall is named by its kind and the line it runs on, never its id: a consumer may
         // show the message to someone who never sees the source. The hint names it by id.

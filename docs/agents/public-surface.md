@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 811 exports (264 values, 547 types), 492 flagged (67 values).
+Totals: 813 exports (265 values, 548 types), 492 flagged (67 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1145,6 +1145,7 @@ Totals: 811 exports (264 values, 547 types), 492 flagged (67 values).
 | `EdgeJson` | type | none |
 | `FenceJson` | type | none |
 | `FurnitureJson` | type | none |
+| `KeepJson` | type | `test` |
 | `OpeningJson` | type | none |
 | `OpeningOnJson` | type | none |
 | `OutdoorJson` | type | none |
@@ -1160,6 +1161,12 @@ Totals: 811 exports (264 values, 547 types), 492 flagged (67 values).
 | `WallJson` | type | none |
 | `WallPointJson` | type | none |
 | `WallsFromRoomsJson` | type | none |
+
+## `src/plan-keeps.ts`
+
+| Export | Kind | In-repo consumers |
+| --- | --- | --- |
+| `measuredKeeps` | value | `packages/mcp`, `test` |
 
 ## `src/refactor.ts`
 

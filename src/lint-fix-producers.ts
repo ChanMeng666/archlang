@@ -7,6 +7,7 @@ import type { DoorHinge } from "./grammar/tokens.js";
 import type { DimLike } from "./geometry.js";
 import { type DimBuilding, dimReadsInside, dimSwapped } from "./geometry/dim-side.js";
 import { fmt3 as numStr } from "./num-format.js";
+import { pieceName } from "./element-name.js";
 
 /**
  * The fix for `W_FIXTURE_BACK_TO_ROOM`: turn a wall-requiring fixture so its back
@@ -29,7 +30,7 @@ export function fixtureRotateFix(
   const span = fixture._rotateSpan;
   if (!span) return null;
   const insert = span.start === span.end;
-  const name = fixture.label ?? fixture.category;
+  const name = pieceName(fixture);
   return [
     {
       title: `turn "${name}" to \`rotate ${rotate}\` so its back is against the wall`,

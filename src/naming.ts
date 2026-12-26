@@ -33,6 +33,7 @@ import type { EdgeLoop } from "./geometry/band.js";
 import { polygonLabelPoint } from "./geometry/polygon.js";
 import { roomAreaMm2, roomExtent } from "./geometry/room-ring.js";
 import { fmt2 } from "./num-format.js";
+import { echoLabel } from "./element-name.js";
 
 /** The words a use is spoken as. Keyed by `UseKind` (and typed as a string for taste). */
 const USE_NOUN: Readonly<Record<string, string>> = {
@@ -342,7 +343,7 @@ export function roomOverlapNamer(
     naming ??= makeNaming([...nameable.values()]);
     return nameable.get(r.id) ?? nameableOf(byId.get(r.id) ?? r, useOf(r));
   };
-  const name = (r: OverlapRoom): string => (r.label !== undefined ? `"${r.label}"` : naming!.phrase(of(r)));
+  const name = (r: OverlapRoom): string => (r.label ? `"${echoLabel(r)}"` : naming!.phrase(of(r)));
   return (r1, r2) => {
     of(r1);
     let a = name(r1);
@@ -353,7 +354,7 @@ export function roomOverlapNamer(
       a = ta === tb ? `${a} (the first)` : `${a} ${ta}`;
       b = ta === tb ? `${b} (the second)` : `${b} ${tb}`;
     }
-    return r1.label !== undefined && r2.label !== undefined
+    return r1.label && r2.label
       ? `Rooms ${a} and ${b} overlap`
       : `${capFirst(a)} and ${b}${level !== undefined ? ` on level ${level}` : ""} overlap`;
   };

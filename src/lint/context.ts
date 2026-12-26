@@ -49,6 +49,7 @@ import type { ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
+import { echoLabel, echoName, nameOrId } from "../element-name.js";
 
 /**
  * What one storey's rules need to know about the BUILDING around it. A
@@ -571,22 +572,25 @@ export function buildLintContext(
     walkWays: walkWaysOf,
     arrivalAccess: arrivalAccessOf,
     walkAccess: walkAccessOf,
-    labelOf: (r) => r.label ?? r.id,
+    labelOf: (r) => echoName(nameOrId(r)),
     nameOf: (r, noun) => {
       // `label ""` draws no name (`room.render`), so it names nothing here either.
-      if (r.label) return noun === undefined ? `"${r.label}"` : `${noun} "${r.label}"`;
+      const label = echoLabel(r);
+      if (label) return noun === undefined ? `"${label}"` : `${noun} "${label}"`;
       const { naming, by } = namingOf();
       const n = by.get(r.id);
       return n ? naming.phrase(n, noun !== undefined ? { noun } : {}) : "an unlabelled room";
     },
     placeOf: (r) => {
-      if (r.label) return `"${r.label}"`;
+      const label = echoLabel(r);
+      if (label) return `"${label}"`;
       const { naming, by } = namingOf();
       const n = by.get(r.id);
       return n ? naming.phrase(n, { byUse: false }) : "an unlabelled room";
     },
     nameAs: (r, noun) => {
-      if (r.label) return `"${r.label}"`;
+      const label = echoLabel(r);
+      if (label) return `"${label}"`;
       const { naming, by } = namingOf();
       const n = by.get(r.id);
       return n ? naming.phrase(n, { noun }) : "an unlabelled room";

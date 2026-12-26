@@ -272,6 +272,22 @@ describe("preview --review: one mark per warning, and no ring on a guess (red-te
     expect(sheet.diagnostics.map((d) => d.code)).toEqual(["W_ROOM_OVERLAP"]);
   });
 
+  it.each([
+    ["at the start", (c: string, x: string) => c + x],
+    ["past the cut", (c: string, x: string) => x + c],
+  ])("rings both rooms of an overlap whose message quotes their long names cut, unlike %s", (_, name) => {
+    const x = "x".repeat(250);
+    const sheet = buildReviewSheet(`plan "Long" {
+  room id=a at (0,0) size 4000x3000 label "${name("A", x)}"
+  room id=b at (3000,0) size 4000x3000 label "${name("B", x)}"
+}`);
+    if ("kind" in sheet) throw new Error(sheet.kind);
+    const mark = sheet.marks.find((m) => m.code === "W_ROOM_OVERLAP")!;
+    expect(mark.message).toContain("…");
+    expect(mark.ringed.map((r) => r.id).sort()).toEqual(["a", "b"]);
+    expect(mark.unringed).toBeUndefined();
+  });
+
   it("300 warnings: every one is a mark, the close-ups stop at 24 and the rest are listed", () => {
     const { sheet, warnings } = probe("p8-many");
     expect(sheet.marks).toHaveLength(warnings);

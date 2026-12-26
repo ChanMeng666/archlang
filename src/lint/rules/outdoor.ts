@@ -24,6 +24,7 @@ import { mm } from "../measure.js";
 import { fmtMessage } from "../../num-format.js";
 import { capFirst } from "../../naming.js";
 import { maxOf, minOf } from "../../many.js";
+import { echoLabel } from "../../element-name.js";
 
 /** The ring a surface actually occupies — its own polygon, or its rectangle. */
 function ringOf(o: ROutdoor): Point[] | null {
@@ -45,8 +46,9 @@ export function surfaceNames(ctx: LintContext, surfaces: readonly ROutdoor[], re
   const names = new Map<ROutdoor, string>();
   const base = new Map<ROutdoor, string>();
   for (const o of surfaces) {
-    if (o.label !== undefined) {
-      names.set(o, `${o.surface} "${o.label}"`);
+    const label = echoLabel(o);
+    if (label !== undefined) {
+      names.set(o, `${o.surface} "${label}"`);
       continue;
     }
     const ring = ringOf(o);

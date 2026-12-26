@@ -78,12 +78,15 @@ describe("a crash inside a renderer, which the CLI catches itself", () => {
     }
   });
 
-  it("`preview` reports it as exit 2 without the reason, which the reader throws on a plan that draws", async () => {
+  it("`preview` reports it as exit 1 with the message, which the reader throws", async () => {
     const reader = named("cli preview --cols");
     await expect(reader.read(SOURCE)).resolves.toMatchObject({ status: 0 });
     planted.renderer = "txt";
     try {
-      await expect(reader.read(SOURCE)).rejects.toThrow("exit 2 on a plan that draws, and no diagnostic named");
+      // Exit 2 with no reason until card RM9.590. What the reader says holds the planted message, so it is this crash.
+      await expect(reader.read(SOURCE)).rejects.toThrow(
+        /crashed: exit 1, the CLI's internal-error status: .*planted: the text renderer crashed/,
+      );
     } finally {
       planted.renderer = "";
     }

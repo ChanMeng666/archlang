@@ -30,6 +30,7 @@
 import type { UseKind } from "../ast.js";
 import { roomUses } from "./room-uses.js";
 import { nonResidentialWord } from "../vocabulary-words.js";
+import { nameOrId } from "../element-name.js";
 
 /** What {@link dwellingReading} reads a plan as. */
 export type DwellingReading = "dwelling" | "non-residential";
@@ -40,7 +41,7 @@ export function dwellingReading(rooms: Iterable<{ label?: string; id: string; us
   let weak = false;
   let home = false;
   for (const r of rooms) {
-    const w = nonResidentialWord(r.label ?? r.id);
+    const w = nonResidentialWord(nameOrId(r));
     if (w !== null && !w.ambiguous) return "non-residential";
     const u = roomUses(r);
     // A room that itself reads as a home's ("Reception room" is a living room) sets `home`, which

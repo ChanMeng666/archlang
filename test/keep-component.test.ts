@@ -260,6 +260,24 @@ suite("read as the plan shows it", () => {
     expect(w!.message).toMatch(/the partition between "(Den" and "Hall|Hall" and "Den)"/);
   });
 
+  it('`label ""` is no name for a keep in a component either', () => {
+    const said = (label: string) =>
+      broken(
+        placed(
+          "  place bay() as u at (0,0) rotate 90",
+          `    room id=r at (0,0) size 3000x3000${label}
+    wall id=w partition thickness 100 { (3000,0) (3000,3000) }
+    door id=d at (3000,1500) width 800 wall w
+    keep offset d from r.left 1
+    keep fixed r.right at 1
+`,
+          `  room id=h at (-3000,3000) size 3000x3000${label}\n`,
+        ),
+      ).map((d) => d.message);
+    expect(said("")).toHaveLength(2);
+    expect(said(' label ""')).toEqual(said(""));
+  });
+
   it("a door between two rooms of one id, which the plan refuses, is no exterior door", () => {
     const src = `plan "P" {
   wall id=w partition thickness 100 { (3000,0) (3000,3000) }

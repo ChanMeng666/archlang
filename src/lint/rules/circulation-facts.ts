@@ -70,6 +70,7 @@ import { solidFurniture } from "../../fixture-layers.js";
 import { doorLandingRect } from "../../geometry/door-rects.js";
 import { rectsOverlap } from "../../geometry/rect.js";
 import { maxOf } from "../../many.js";
+import { pieceName } from "../../element-name.js";
 
 const modelCache = new WeakMap<LintContext, CirculationModel | null>();
 const nearestCache = new WeakMap<LintContext, CirculationModel | null>();
@@ -582,7 +583,7 @@ function pinchPieces(
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;
     const at = places.get(roomId);
-    out.set(roomId, { names: set.map((f) => pieceName(f)), ...(at ? { at } : {}) });
+    out.set(roomId, { names: set.map((f) => pieceRef(f)), ...(at ? { at } : {}) });
   }
   return out;
 }
@@ -597,7 +598,7 @@ function facing(a: RFurniture, b: RFurniture, p: Point): boolean {
 }
 
 /** A piece as a hint names it: its id when written, else its label or category. */
-const pieceName = (f: RFurniture): string => (f._idAuthored ? `\`${f.id}\`` : `"${f.label ?? f.category}"`);
+const pieceRef = (f: RFurniture): string => (f._idAuthored ? `\`${f.id}\`` : `"${pieceName(f)}"`);
 
 function narrowRemedies(
   min: number,
