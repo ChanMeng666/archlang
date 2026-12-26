@@ -947,6 +947,11 @@ export const BUDGET_PICKS = {
     "plan-json-dropped",
     "packages/archlang-3d/test/browser-safety.test.ts",
   ],
+  // The 3D package's pins CI went red on, the dearest that fit 1.3 times the table, for a change to `pins3dFrom`.
+  pins3dFrom: "src/geometry/joinery.ts",
+  pins3d: ["mesh", "outdoor-steps", "replay", "roof-plan-drawing", "site-ground", "slab-cut"].map(
+    (n) => `packages/archlang-3d/test/${n}.test.ts`,
+  ),
 };
 
 /** A pick's test file: a bare name is `test/<name>.test.ts`, a path is itself. */
@@ -999,6 +1004,12 @@ export function budgetMisses({ ROOT, files, durations, related, exampleGuards })
           `x${k}: ${f}, named after ${mod}, no longer fits NAMED_MAX_SECS (${NAMED_MAX_SECS} s) within NAMED_MAX_FILES (${NAMED_MAX_FILES})`,
         );
     }
+    const three = pins3d(ROOT, [BUDGET_PICKS.pins3dFrom], files, d);
+    for (const f of BUDGET_PICKS.pins3d)
+      if (fileOf(three.cut).includes(f))
+        misses.push(
+          `x${k}: ${f}, a 3D pin a ${BUDGET_PICKS.pins3dFrom} change can move, no longer fits PINS_3D_SECS (${PINS_3D_SECS} s)`,
+        );
     const pins = fileOf(corpusPins(guards, related, PIN_SECS, d));
     for (const f of BUDGET_PICKS.pins.map(pickPath))
       if (pinCandidates.has(f) && !pins.includes(f))
@@ -1190,6 +1201,33 @@ export function wrongTools(ROOT, names = GATE_TOOLS) {
     if (installed !== want) out.push({ name, locked: want, installed, at: at === null ? null : dirname(at) });
   }
   return out;
+}
+
+/**
+ * Whether Node `version` is in a `package.json` engines `range` of `^a.b.c` and `>=a.b.c` parts joined by `||`. A range
+ * written any other way counts as met: the build itself then says.
+ */
+export function nodeMeets(version, range) {
+  const nums = (v) => v.replace(/^v/, "").split(".").map(Number);
+  const have = nums(version);
+  return range.split("||").some((part) => {
+    const m = /^\s*(\^|>=)\s*(\d+(?:\.\d+){0,2})\s*$/.exec(part);
+    if (m === null) return true;
+    const want = nums(m[2]);
+    if (m[1] === "^" && have[0] !== want[0]) return false;
+    for (const [i, n] of want.entries()) if (have[i] !== n) return have[i] > n;
+    return true;
+  });
+}
+
+/** The Node range the playground's Vite asks for, off the lockfile, when Node `version` is outside it; else undefined. */
+export function playgroundNodeMissing(ROOT, version = process.version) {
+  let range;
+  try {
+    const { packages } = JSON.parse(readFileSync(join(ROOT, "package-lock.json"), "utf8"));
+    range = (packages["playground/node_modules/vite"] ?? packages["node_modules/vite"])?.engines?.node;
+  } catch {}
+  return range === undefined || nodeMeets(version, range) ? undefined : range;
 }
 
 /**

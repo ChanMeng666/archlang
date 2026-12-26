@@ -192,7 +192,7 @@ npm run dev
 # Production build of the core (dist/) — every workspace consumes it
 npm run build
 
-# Quick pre-push check on the files you changed (under a minute): the local gate.
+# Quick pre-push check on the files you changed (2 to 4 minutes): the local gate.
 npm run check:quick
 ```
 

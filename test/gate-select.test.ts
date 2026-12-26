@@ -58,6 +58,8 @@ import {
   PINS_3D_SECS,
   PIN_SECS,
   planTests,
+  playgroundNodeMissing,
+  nodeMeets,
   scannedTrees,
   scanningGuards,
   stemRank,
@@ -681,6 +683,48 @@ describe("check-quick.mjs runs every step and reports the failures together (RM9
       expect(sizes(run("--base", "HEAD", "--no-drift", "--no-tests").calls).at(-1)).toBe(
         "npm run -s size:embed -- --brief",
       );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it("on a Node the playground cannot build on, the size is left to CI, said twice, and nothing fails (RM9.602)", () => {
+    const { dir, run } = rig({ "size:embed": 1 });
+    const write = (f: string, text: string) => {
+      mkdirSync(dirname(join(dir, f)), { recursive: true });
+      writeFileSync(join(dir, f), text);
+      gitIn(dir)("add", "-A");
+    };
+    const lock = (node: string) =>
+      write(
+        "package-lock.json",
+        JSON.stringify({
+          packages: {
+            "node_modules/vite": { version: "6.0.0", engines: { node: ">=18.0.0" } },
+            "playground/node_modules/vite": { version: "8.0.0", engines: { node } },
+          },
+        }),
+      );
+    try {
+      write("playground/vite.config.js", "export default {};\n");
+      write("playground/index.html", '<script type="module" src="/src/main.ts"></script>\n');
+      write("playground/src/main.ts", "export {};\n");
+      lock("^98.1.0 || >=99.0.0");
+      gitIn(dir)("commit", "-q", "-m", "a playground");
+      write("playground/src/main.ts", "export const a = 1;\n");
+      const r = run("--base", "HEAD", "--no-drift", "--no-tests");
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.calls.filter((c) => c.includes("size:embed"))).toEqual([]);
+      expect(r.stdout).toContain("check:quick passed");
+      const said = `size was NOT measured: its build needs Node ^98.1.0 || >=99.0.0, this is ${process.version}. CI measures it`;
+      expect(r.stdout.split(said)).toHaveLength(3);
+
+      // The control: the same change on a Node that can.
+      lock(">=18.0.0");
+      const able = run("--base", "HEAD", "--no-drift", "--no-tests");
+      expect(able.calls.filter((c) => c.includes("size:embed"))).toHaveLength(1);
+      expect(able.status).toBe(1);
+      expect(able.stdout).not.toContain("NOT measured");
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -1462,6 +1506,22 @@ describe("corpusPins", () => {
   }, 30_000);
 });
 
+describe("nodeMeets, and the playground's own range (RM9.602)", () => {
+  it("compares ^ within its major and >= by every number; a form it does not read counts as met", () => {
+    const range = "^20.19.0 || >=22.12.0";
+    for (const v of ["v20.19.0", "v20.20.1", "v22.12.0", "v22.24.0", "v24.0.0"])
+      expect(nodeMeets(v, range), v).toBe(true);
+    for (const v of ["v18.20.8", "v20.18.9", "v21.9.0", "v22.11.9"]) expect(nodeMeets(v, range), v).toBe(false);
+    expect(nodeMeets("v18.0.0", "20.x")).toBe(true);
+  });
+
+  it("reads this repository's lockfile: Node 18 cannot build the playground, Node 24 can; no lockfile, no verdict", () => {
+    expect(playgroundNodeMissing(ROOT, "v18.20.8")).toMatch(/^\^?\d+/);
+    expect(playgroundNodeMissing(ROOT, "v24.0.0")).toBeUndefined();
+    expect(playgroundNodeMissing(join(ROOT, "docs"), "v18.20.8")).toBeUndefined();
+  });
+});
+
 describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM9.602)", () => {
   type Pins = { take: Pick[]; cut: Pick[] };
   const files = tracked();
@@ -1490,8 +1550,19 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
   }, 30_000);
 
   it("wakes for the resolver and what the package calls, not for a lint rule, a back end, a test or a page", () => {
-    for (const f of [JOINERY, "src/wall-join.ts", "src/elements/stair.ts", "src/resolve-plan.ts"])
-      expect(of([f]).take.length, f).toBeGreaterThan(0);
+    for (const f of [
+      JOINERY,
+      "src/wall-join.ts",
+      "src/elements/stair.ts",
+      "src/resolve-plan.ts",
+      "src/analyze/roof-valleys.ts",
+      "src/analyze/carried-roof.ts",
+      "src/lint/shaft-climbs.ts",
+    ]) {
+      const { take, cut } = of([f]);
+      expect(take.length, f).toBeGreaterThan(5);
+      expect(files_([...take, ...cut]), f).toContain(at("roof-polygon-identity"));
+    }
     expect(
       of(["src/lint/rules/doors.ts", "src/backends/svg.ts", "src/cli/run.ts", at("glb"), "docs/testing.md"]),
     ).toEqual({ take: [], cut: [] });
@@ -1537,6 +1608,24 @@ describe("pins3d: the 3D package's pins, for a change to the core's geometry (RM
   it("keeps its budget: a raise is a decision about how long the gate takes", () => {
     expect(PINS_3D_SECS).toBe(100);
   });
+
+  it("a table refresh reports each calibrated 3D pin the budget would cut, by name (BUDGET_PICKS)", () => {
+    expect(BUDGET_PICKS.pins3dFrom).toBe(JOINERY);
+    expect(BUDGET_PICKS.pins3d).toEqual(
+      ["mesh", "outdoor-steps", "replay", "roof-plan-drawing", "site-ground", "slab-cut"].map(at),
+    );
+    // Only the 3D rule has anything to pick from in this list of files.
+    const some = files.filter((f) => f.startsWith("packages/archlang-3d/"));
+    const missed = (table: Record<string, number>): string[] =>
+      budgetMisses({ ROOT, files: some, durations: table, related: [], exampleGuards: [] }).filter((m: string) =>
+        m.includes("3D pin"),
+      );
+    const cheap = Object.fromEntries(some.map((f) => [f, 1]));
+    expect(missed(cheap)).toEqual([]);
+    expect(missed({ ...cheap, [at("site-ground")]: 80 })).toEqual([
+      `x1.3: ${at("site-ground")}, a 3D pin a ${JOINERY} change can move, no longer fits PINS_3D_SECS (100 s)`,
+    ]);
+  }, 30_000);
 });
 
 describe("scanningGuards (moved from check-quick.mjs, behaviour unchanged)", () => {
@@ -2316,6 +2405,14 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
     "plan-json-dropped",
     "packages/archlang-3d/test/browser-safety.test.ts",
   ];
+  const PINS_3D = [
+    "packages/archlang-3d/test/mesh.test.ts",
+    "packages/archlang-3d/test/outdoor-steps.test.ts",
+    "packages/archlang-3d/test/replay.test.ts",
+    "packages/archlang-3d/test/roof-plan-drawing.test.ts",
+    "packages/archlang-3d/test/site-ground.test.ts",
+    "packages/archlang-3d/test/slab-cut.test.ts",
+  ];
   const named = FROZEN_NAMED.map(([n]) => T(n));
   // Every frozen pin pins its output and is reached from `src/lint.ts`: that is how the copy was taken.
   const pinGuards = FROZEN_PINS.map(([n]) => ({ file: T(n), pins: true }));
@@ -2328,10 +2425,18 @@ describe("the picks survive a table 1.3 times costlier (a frozen table and file 
   });
 
   it("compares the refresh picks to independent expectations, including every trigger", () => {
-    expect(BUDGET_PICKS).toEqual({ scanners: SCANNERS, named: NAMED, pins: PINS, pinsFrom: "src/lint.ts" });
+    expect(BUDGET_PICKS).toEqual({
+      scanners: SCANNERS,
+      named: NAMED,
+      pins: PINS,
+      pinsFrom: "src/lint.ts",
+      pins3d: PINS_3D,
+      pins3dFrom: "src/geometry/joinery.ts",
+    });
     expect(SCANNERS).not.toBe(BUDGET_PICKS.scanners);
     expect(NAMED).not.toBe(BUDGET_PICKS.named);
     expect(PINS).not.toBe(BUDGET_PICKS.pins);
+    expect(PINS_3D).not.toBe(BUDGET_PICKS.pins3d);
   });
 
   it("budgetMisses (the refresh's live check) finds nothing on the frozen table, at either scale", () => {

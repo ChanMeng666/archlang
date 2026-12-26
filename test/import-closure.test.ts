@@ -4,17 +4,19 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import {
   core3dModules,
   importClosure,
   playgroundAliases,
   playgroundInputs,
+  taken3d,
   valueImports,
   // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 } from "../scripts/import-closure.mjs";
@@ -70,14 +72,34 @@ describe("valueImports", () => {
       'import raw from "./plan.arch?raw";',
       'import type { X } from "./no-type.js";',
       'export type { Y } from "./no-type.js";',
+      "/**",
       ' * import { z } from "./no-doc.js";',
       ' * import("./no-doc.js")',
+      " */",
       '// import("./no-line.js")',
       'export const s = "./no-string.js";',
     ].join("\n");
     expect([...valueImports(text)].sort()).toEqual(
       ["./a.js", "./c.js", "./d.js", "./l1.js", "./l2.js", "./plan.arch?raw", "./side.js", "./star.js"].sort(),
     );
+  });
+});
+
+describe("valueImports: a comment inside the statement", () => {
+  it("does not hide it, whatever quote, bracket or keyword the comment holds; a string's // is no comment", () => {
+    const text = [
+      "import {",
+      "  a, // the wall's end",
+      '  b, /* f(x) = "y"; */',
+      '} from "./a.js"; // import "./no.js"',
+      "/*",
+      'import "./no-block.js";',
+      "*/",
+      'const url = "https://x.y"; const l = import(/* lazy */ "./l.js");',
+      "const it = `it's`;",
+      'export { c } from "./c.js";',
+    ].join("\n");
+    expect([...valueImports(text)].sort()).toEqual(["./a.js", "./c.js", "./l.js"]);
   });
 });
 
@@ -111,7 +133,7 @@ describe("on the real tree", () => {
     const truth = await bundled(["playground/src/main.ts", "playground/src/embed.ts"], aliases);
     expect(truth.length).toBeGreaterThan(500);
     expect(truth.filter((f) => !inputs.has(f))).toEqual([]);
-    const extra = [...inputs].filter((f) => /^(?:src|playground\/src|packages|examples)\//.test(f));
+    const extra = [...inputs].filter((f) => /^(?:src|playground\/src|packages\/archlang-3d\/src|examples)\//.test(f));
     expect(extra.filter((f) => !truth.includes(f) && !/^src\/[\w-]+-path\.ts$/.test(f))).toEqual([]);
   }, 30_000);
 
@@ -122,6 +144,8 @@ describe("on the real tree", () => {
       "playground/vite.config.js",
       "playground/scripts/core-files.mjs",
       "tsup.config.ts",
+      "tsconfig.json",
+      "playground/tsconfig.json",
       "package-lock.json",
       "examples/one-room.arch",
     ])
@@ -131,14 +155,66 @@ describe("on the real tree", () => {
     for (const f of inputs) expect(files, f).toContain(f);
   });
 
+  it("what the 3D package takes from the core is every name its syntax trees read off it, but the read-outs", () => {
+    const names = new Set<string>();
+    let spaces = 0;
+    for (const f of files.filter((f) => /^packages\/archlang-3d\/src\/.*\.ts$/.test(f))) {
+      const sf = ts.createSourceFile(f, readFileSync(join(ROOT, f), "utf8"), ts.ScriptTarget.Latest, true);
+      let space = "";
+      for (const s of sf.statements) {
+        if (!ts.isImportDeclaration(s) || (s.moduleSpecifier as ts.StringLiteral).text !== "@chanmeng666/archlang")
+          continue;
+        const bound = s.importClause?.namedBindings;
+        if (bound === undefined || s.importClause?.isTypeOnly) continue;
+        if (ts.isNamespaceImport(bound)) space = bound.name.text;
+        else
+          for (const e of bound.elements) {
+            const name = (e.propertyName ?? e.name).text;
+            // The strip's numbers and the drawing beside the preview.
+            if (!e.isTypeOnly && !["compile", "describe", "lint"].includes(name)) names.add(name);
+          }
+      }
+      if (space === "") continue;
+      spaces++;
+      const visit = (n: ts.Node): void => {
+        if (ts.isPropertyAccessExpression(n)) {
+          let of: ts.Expression = n.expression;
+          while (ts.isParenthesizedExpression(of) || ts.isAsExpression(of)) of = of.expression;
+          if (ts.isIdentifier(of) && of.text === space) names.add(n.name.text);
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(sf);
+    }
+    expect(spaces).toBeGreaterThan(3);
+    expect(names.size).toBeGreaterThan(20);
+    const got: Set<string> = taken3d(ROOT, files);
+    expect([...names].filter((n) => !got.has(n))).toEqual([]);
+    // Beyond them only the type names read off the namespace (`core.RWall`), which name no value.
+    expect([...got].filter((n) => !names.has(n) && !/^R[A-Z]/.test(n))).toEqual([]);
+  });
+
   it("the core's 3D geometry is the resolver and what the 3D package calls, never a lint rule or a back end", async () => {
     const core: Set<string> = core3dModules(ROOT, files);
     const seam = await bundled(["src/resolve-full.ts"]);
     expect(seam.length).toBeGreaterThan(100);
     expect(seam.filter((f) => !core.has(f))).toEqual([]);
-    for (const f of ["src/wall-join.ts", "src/vertical-entry.ts", "src/geometry/joinery.ts", "src/elements/stair.ts"])
+    for (const f of [
+      "src/wall-join.ts",
+      "src/vertical-entry.ts",
+      "src/geometry/joinery.ts",
+      "src/elements/stair.ts",
+      // Read off the namespace, and what `describe()` gives the scene: slabs and drops, followed walls, headrooms.
+      "src/analyze/roof-valleys.ts",
+      "src/analyze/carried-roof.ts",
+      "src/lint/shaft-climbs.ts",
+      "src/describe.ts",
+      "src/steps-height.ts",
+      "src/analyze/depends.ts",
+      "src/analyze/headroom.ts",
+    ])
       expect(core.has(f), f).toBe(true);
     expect([...core].filter((f) => /^src\/(?:lint\/rules|backends|cli)\//.test(f))).toEqual([]);
-    expect(core.size).toBeLessThan(files.filter((f) => /^src\/.*\.ts$/.test(f)).length / 2);
+    expect(core.size).toBeLessThan(files.filter((f) => /^src\/.*\.ts$/.test(f)).length * 0.6);
   }, 30_000);
 });

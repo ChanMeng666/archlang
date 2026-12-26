@@ -52,7 +52,10 @@ if (!args.includes("--no-build")) {
   const reuse = args.includes("--reuse-dist") && builtFromThis(ROOT);
   if (reuse) console.error("embed-path-size: dist/ was built from this source, reused");
   for (const script of reuse ? ["playground:build:only"] : ["build", "playground:build:only"]) {
-    console.error(`embed-path-size: npm run ${script}`);
+    console.error(
+      `embed-path-size: npm run ${script}` +
+        `${script === "build" ? " (stopped before it ends, it leaves no dist/: run `npm run build` then)" : ""}`,
+    );
     const r = spawnSync("npm", ["run", script], {
       cwd: ROOT,
       stdio: BRIEF ? ["ignore", "pipe", "pipe"] : ["ignore", 2, 2],

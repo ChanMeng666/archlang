@@ -113,11 +113,27 @@ describe("scripts/embed-path-size.mjs --brief", () => {
     stamp(dir);
     expect(builds("--reuse-dist")).toMatchObject({ status: 0, ran: ["playground:build:only"] });
     expect(builds().ran).toEqual(both);
+    // The same source under another version of a build tool is another build, tsup's own esbuild first.
+    const tool = (at: string, version: string) => write(`node_modules/${at}/package.json`, JSON.stringify({ version }));
+    for (const [at, version] of [
+      ["tsup", "1.0.0"],
+      ["esbuild", "1.0.0"],
+      ["esbuild", "1.0.1"],
+      ["tsup/node_modules/esbuild", "2.0.0"],
+    ] as const) {
+      tool(at, version);
+      expect(builds("--reuse-dist").ran, `${at} ${version}`).toEqual(both);
+      noteReading(dir);
+      stamp(dir);
+      expect(builds("--reuse-dist").ran, `${at} ${version}, built again`).toEqual(["playground:build:only"]);
+    }
     write("src/a.ts", "export const a = 2;\n");
     expect(builds("--reuse-dist").ran).toEqual(both);
     write("broken", "");
     const red = builds("--reuse-dist");
     expect(red).toMatchObject({ status: 2, ran: ["build"] });
     expect(red.stderr).toContain("why it broke");
+    // Said before the build starts, so a run killed in it has said it.
+    expect(red.stderr.split("\n")[0]).toContain("stopped before it ends, it leaves no dist/: run `npm run build`");
   }, 30_000);
 });

@@ -18,8 +18,8 @@
  *      reads test/workspace-seams.allow.ts).
  *   3. tsc: `tsconfig.json` (src) or `tsconfig.dev.json` (src + test/eval/dataset/scripts/bench),
  *      whichever the changes need, and `typecheck` in each changed workspace. The last two resolve the
- *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (it never
- *      builds by itself).
+ *      core through `dist/`: without it the gate stops at once and says to run `npm run build` (only
+ *      step 5 builds, after everything else has run).
  *      When a file under `src/` changed, the offline golden gate too (`npm run eval:ci`, about 3 s, no network,
  *      nothing written): a new lint rule moves a golden's warning count, which no test here reads (RM9.591).
  *   4. The tests, in up to three vitest runs: the cheap whole-tree and text guards; the test files this branch
@@ -57,6 +57,7 @@
  *   5. When a changed file is part of the built playground (`scripts/import-closure.mjs`, read off the imports):
  *      `size:embed`, CI's own measure of its three paths, which fails over a budget and warns under 500 bytes of headroom.
  *      It reuses a `dist/` recorded as built from this source: 7 s, else 36 s (2026-12, four cores; RM9.602).
+ *      On a Node the playground's Vite cannot run on (18) it is left to CI, said in the plan and at the end, no failure.
  * Every step runs whatever the ones before it did, and the end names each that failed: a moved pin in the first
  * test run no longer hides the related tests in the last (RM9.573). The exit code is the first failing step's.
  *
@@ -97,6 +98,7 @@ import {
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
   planTests,
+  playgroundNodeMissing,
   unseenFiles,
   wrongTools,
 } from "./gate-select.mjs";
@@ -498,7 +500,14 @@ if (flag("--digests")) {
 // Last, and never beside another step: a build of the core empties `dist/`, which the typechecks and some tests read.
 const inputs = playgroundInputs(ROOT);
 const shipped = changed.find((f) => inputs.has(f));
-if (shipped !== undefined) {
+const needsNode = shipped === undefined ? undefined : playgroundNodeMissing(ROOT);
+const unsizedNote =
+  needsNode === undefined
+    ? undefined
+    : `the playground's size was NOT measured: its build needs Node ${needsNode}, this is ${process.version}. CI measures it ` +
+      `(this change is part of it: ${shipped})`;
+if (unsizedNote !== undefined) guardNotes.push(unsizedNote);
+if (shipped !== undefined && unsizedNote === undefined) {
   // The record of `dist/` holds `src/` and the build's config, not the packages it was built with.
   const packages = changed.some((f) => f === "package.json" || f === "package-lock.json");
   steps.push({
@@ -564,7 +573,8 @@ const unbuilt = steps.find((s) => s.needsBuild);
 const missing = unbuilt ? missingBuild(ROOT) : [];
 if (missing.length > 0) {
   console.error(
-    `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first.`,
+    `\n✗ check:quick: no build (${missing[0]} is missing), so "${unbuilt.name}" cannot resolve the core; run \`npm run build\` first ` +
+      "(a gate stopped during its last step, size:embed, leaves it so).",
   );
   process.exit(2);
 }
@@ -605,6 +615,7 @@ if (slow.length > 0)
 const took = `${((Date.now() - started) / 1000).toFixed(1)}s`;
 for (const note of unrunNotes) console.log(`\n${note}`);
 if (tableNote) console.log(`\n! ${tableNote}`);
+if (unsizedNote) console.log(`\n! ${unsizedNote}`);
 if (failed.length > 0) {
   console.error(
     `\n✗ check:quick: ${failed.length} of ${steps.length} steps failed in ${took}. Fix them before pushing; each one's own output is above.\n` +

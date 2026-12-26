@@ -8,7 +8,7 @@
  *   node scripts/dist-fresh.mjs --reading  note what a build is about to read (the start of `npm run build`)
  *   node scripts/dist-fresh.mjs --stamp    record that note as what `dist/` was built from (its end)
  *
- * The record is a digest of `src/` and `tsup.config.ts`, kept in this worktree's git directory: no commit, no
+ * The record is a digest of `src/`, `tsup.config.ts` and the installed versions of tsup and its esbuild, kept in this worktree's git directory: no commit, no
  * package holds it. It is taken before the build, so a source edited while tsup runs reads "behind". Without a
  * record as new as the build (a `dist/` copied in, a bare `tsup`), file times decide: a source newer than the build is
  * "behind". That is wrong for a file rewritten with the same text, and it cannot tell for a `dist/` copied without
@@ -33,13 +33,25 @@ const sources = (root) =>
     .filter((f) => existsSync(f))
     .sort();
 
-/** The digest of what a build of `root` reads. */
+/** The version of `name` as Node finds it from `dir`, or null, and the folder it is in. */
+function installed(dir, name) {
+  for (let d = dir; ; d = dirname(d)) {
+    const at = join(d, "node_modules", name);
+    if (existsSync(join(at, "package.json")))
+      return { at: realpathSync(at), version: JSON.parse(readFileSync(join(at, "package.json"), "utf8")).version };
+    if (dirname(d) === d) return { at: dir, version: null };
+  }
+}
+
+/** The digest of what a build of `root` reads, and of the tools that build it. */
 export function sourceDigest(root) {
   const h = createHash("sha256");
   for (const f of sources(root))
     h.update(`${f.slice(root.length).replaceAll("\\", "/")}\0`)
       .update(readFileSync(f))
       .update("\0");
+  const tsup = installed(root, "tsup");
+  h.update(`tsup ${tsup.version}\0esbuild ${installed(tsup.at, "esbuild").version}\0`);
   return h.digest("hex");
 }
 
@@ -95,7 +107,7 @@ export function distState(root) {
 export const distNote = (state) =>
   state === "fresh"
     ? undefined
-    : `dist/ ${state === "missing" ? "is not built" : "was built from another src/ than this one"}, and the workspace typechecks ` +
+    : `dist/ ${state === "missing" ? "is not built" : "was built from another src/ (or by another tsup or esbuild) than this one"}, and the workspace typechecks ` +
       "read the core from it, so they can report errors that are not in the source. Run `npm run build` first.";
 
 const isEntry = (() => {
