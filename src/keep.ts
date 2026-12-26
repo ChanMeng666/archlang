@@ -1094,36 +1094,37 @@ export function memoisedBySiteKeeps<V extends object>(
   }
 }
 
+/** The row of a keep nothing was handed in to measure: `reads` is what is not loaded. It is never said to hold. */
+const notMeasured = (node: KeepNode, targets: string[], seq: number, reads: string): KeepResult => {
+  const text = keepFormText(node);
+  return {
+    node,
+    keep: text,
+    form: FORM_WORDS[node.form],
+    grade: keepGradeOf(node),
+    targets,
+    holds: false,
+    h: 0,
+    seq,
+    unknown: [SITE_KEEP_NOT_LOADED],
+    unmeasured: true,
+    message: `This keep was not checked: what ${reads} is not loaded here, so nothing is known of it. A keep moves nothing.`,
+    hints: [`\`keep ${text}\` was not measured.`],
+  };
+};
+
 /**
  * The rows of keeps no measure was handed in for (`KEEP_MEASURES`, `src/keep-measure.ts`): a compile that
  * shows no keep's verdict (`compileDrawing`, `src/compile-drawing.ts`). Nothing is measured and nothing is
  * said to hold: each is `holds: false` with `unknown: ["not-loaded"]`. The site keeps are
  * {@link evaluateSiteKeeps}'s and are skipped. One step per keep.
  */
-export function unreadKeeps(records: readonly KeepRecord[]): KeepResult[] {
-  const out: KeepResult[] = [];
-  for (const [seq, { node, seq: at }] of records.entries()) {
-    if (isSiteKeep(node)) continue;
+export const unreadKeeps = (records: readonly KeepRecord[]): KeepResult[] =>
+  records.flatMap(({ node, seq }, i) => {
+    if (isSiteKeep(node)) return [];
     chargeSteps(1);
-    const text = keepFormText(node);
-    out.push({
-      node,
-      keep: text,
-      form: FORM_WORDS[node.form],
-      grade: keepGradeOf(node),
-      targets: [],
-      holds: false,
-      h: 0,
-      seq: at ?? seq,
-      unknown: [SITE_KEEP_NOT_LOADED],
-      unmeasured: true,
-      message:
-        "This keep was not checked: what measures it is not loaded here, so nothing is known of it. A keep moves nothing.",
-      hints: [`\`keep ${text}\` was not measured.`],
-    });
-  }
-  return out;
-}
+    return [notMeasured(node, [], seq ?? i, "measures it")];
+  });
 
 /**
  * Measure the plan's site keeps (ADR 0038), after its last storey. `records` may hold other
@@ -1164,21 +1165,7 @@ export function evaluateSiteKeeps(
       continue;
     }
     if (!reader) {
-      out.push({
-        node,
-        keep: text,
-        form: FORM_WORDS[node.form],
-        grade: keepGradeOf(node),
-        targets: ["site"],
-        holds: false,
-        h: 0,
-        seq,
-        unknown: [SITE_KEEP_NOT_LOADED],
-        unmeasured: true,
-        message:
-          "This keep was not checked: what reads the lot is not loaded here, so nothing is known of it. A keep moves nothing.",
-        hints: [`\`keep ${text}\` was not measured.`],
-      });
+      out.push(notMeasured(node, ["site"], seq, "reads the lot"));
       continue;
     }
     measure ??= reader(storeys, frame, ring);
