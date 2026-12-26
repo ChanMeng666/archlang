@@ -49,7 +49,8 @@ export interface Ownership {
   owned: OwnedWall[];
   /** Area of the joined solid (every group's fill), mm²: the owned areas tile it. */
   fillArea: number;
-  /** Every opening's cut, joined back to its host wall, from the same joinery. */
+  /** Every opening's cut, joined back to its host wall, from the same joinery. A curve of it that a wall's body
+   *  meets is cut at the same points as the body's. */
   cuts: JoinedCut[];
   /** The outer rings of the joined solid (the building's wall footprint, holes dropped). */
   outline: Ring[];
@@ -215,17 +216,27 @@ interface Joined {
   withCuts: ReturnType<typeof joinWallSet>;
 }
 
-function joinOf(walls: readonly RWall[]): Joined {
+type Join = (set: readonly RWall[]) => ReturnType<typeof joinWallSet>;
+
+/** The one joinery call for some of `walls`, each wall a face of its own. */
+function joinerOf(walls: readonly RWall[]): Join {
   // Read through the namespace, never a named import: a named import of an export a 1.44 core
   // lacks fails at link time, before `adaptPlan` can refuse with `E3D_CORE_TOO_OLD` (card A9).
   const groups = [...new Set(walls.map((w) => core.hatchKey(core.hatchOf(w))))];
   // Faces are wall INDICES, so two walls sharing an id (a placed component) never merge.
   const faces = walls.map((_, i) => String(i));
-  const join = (set: readonly RWall[]) => {
+  return (set) => {
     const index = new Map(set.map((w, i) => [w, i] as const));
     return joinWallSet(set, groups, { faceOf: (w) => String(index.get(w)), faces });
   };
-  return { walls, solid: join(walls.map((w) => ({ ...w, openings: [] }))), withCuts: join(walls) };
+}
+
+/** The walls without their openings. */
+const solidOf = (walls: readonly RWall[]): RWall[] => walls.map((w) => ({ ...w, openings: [] }));
+
+function joinOf(walls: readonly RWall[]): Joined {
+  const join = joinerOf(walls);
+  return { walls, solid: join(solidOf(walls)), withCuts: join(walls) };
 }
 
 /** Every loop of a joined set: the outline, the fills and each wall's share of them. */
@@ -243,31 +254,49 @@ export function wallOwnership(
   tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[] = loopsToPolygons,
 ): Ownership {
   if (walls.length === 0) return { owned: [], fillArea: 0, cuts: [], outline: [] };
-  return ownershipIn(joinOf(walls), tessellate);
+  const joined = joinOf(walls);
+  return ownershipIn(joined, tessellate, cutsOf(joined));
 }
 
-/** {@link wallOwnership} of walls already joined. The solid's curves are cut at the corners of `beside`'s solid too. */
+/** Each face's rings, its curves cut by `cut`. */
+function ringsByFace(
+  joined: Joined["solid"],
+  cut: ReturnType<typeof cutAlike>,
+  tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[],
+): Map<number, Ring[]> {
+  const m = new Map<number, Ring[]>();
+  for (const f of joined?.result.split?.fills ?? [])
+    m.set(Number(f.face), [...(m.get(Number(f.face)) ?? []), ...tessellate(cut(f.loops))]);
+  return m;
+}
+
+/** How a storey's curves are cut: those of its solid, and those of what its openings leave with the openings' own. */
+interface Cuts {
+  solid: ReturnType<typeof cutAlike>;
+  body: ReturnType<typeof cutAlike>;
+}
+
+/** The cuts of some walls already joined, at the corners of `beside`, another solid that meets theirs, too. */
+function cutsOf({ solid, withCuts }: Joined, beside?: Joined["solid"]): Cuts {
+  const also = beside ? loopsOf(beside) : [];
+  return {
+    solid: cutAlike([...loopsOf(solid), ...also]),
+    body: cutAlike([...loopsOf(withCuts), (withCuts?.cuts ?? []).map((c) => c.loop), ...also]),
+  };
+}
+
+/** {@link wallOwnership} of walls already joined. */
 function ownershipIn(
   { walls, solid: joined, withCuts }: Joined,
   tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[],
-  beside?: Joined,
+  cut: Cuts,
 ): Ownership {
-  const cutSolid = cutAlike([...loopsOf(joined), ...(beside ? loopsOf(beside.solid) : [])]);
-  const cutBody = cutAlike(loopsOf(withCuts));
   const fillArea = (joined?.result.fills ?? []).reduce(
-    (s, f) => s + tessellate(cutSolid(f.loops)).reduce((t, r) => t + signedArea(r), 0),
+    (s, f) => s + tessellate(cut.solid(f.loops)).reduce((t, r) => t + signedArea(r), 0),
     0,
   );
-  const byFace = (
-    fills: ReadonlyArray<{ face: string; loops: Parameters<typeof loopsToPolygons>[0] }>,
-    cut: ReturnType<typeof cutAlike>,
-  ) => {
-    const m = new Map<number, Ring[]>();
-    for (const sf of fills) m.set(Number(sf.face), [...(m.get(Number(sf.face)) ?? []), ...tessellate(cut(sf.loops))]);
-    return m;
-  };
-  const rings = byFace(joined?.result.split?.fills ?? [], cutSolid);
-  const bodies = byFace(withCuts?.result.split?.fills ?? [], cutBody);
+  const rings = ringsByFace(joined, cut.solid, tessellate);
+  const bodies = ringsByFace(withCuts, cut.body, tessellate);
   const owned = walls.map((wall, i) => {
     const pieces = piecesOf(rings.get(i) ?? []);
     return {
@@ -278,9 +307,42 @@ function ownershipIn(
       area: pieces.reduce((s, p) => s + pieceArea(p), 0),
     };
   });
-  const outlineRings = tessellate(cutSolid(joined?.result.outline ?? []));
+  const outlineRings = tessellate(cut.solid(joined?.result.outline ?? []));
   const outline = piecesOf(outlineRings).map((p) => p.outer);
-  return { owned, fillArea: Math.abs(fillArea), cuts: withCuts?.cuts ?? [], outline };
+  const cuts = (withCuts?.cuts ?? []).map((c) => ({ ...c, loop: cut.body([c.loop])[0] ?? c.loop }));
+  return { owned, fillArea: Math.abs(fillArea), cuts, outline };
+}
+
+/** A wall that is taken down, beside the standing ones ({@link ownershipBeside}). */
+export type GoneWall = Pick<OwnedWall, "wall" | "pieces" | "body">;
+
+/**
+ * {@link wallOwnership} of the standing walls, and what is left of the walls `gone` where the standing ones are
+ * joined first. The standing walls' share is theirs alone, as if nothing were taken down. But a gone wall that ends in
+ * a round one ends its own arc there and not the round wall's, so both are cut at the corners of the two together. A
+ * gone wall hosts nothing: its `body` is its `pieces`, their curves cut as the standing bodies' and the openings' are.
+ */
+export function ownershipBeside(
+  standing: readonly RWall[],
+  gone: readonly RWall[],
+  tessellate: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[] = loopsToPolygons,
+  tessellateGone: (loops: Parameters<typeof loopsToPolygons>[0]) => Ring[] = tessellate,
+): { standing: Ownership; gone: GoneWall[] } {
+  if (gone.length === 0) return { standing: wallOwnership(standing, tessellate), gone: [] };
+  const all = [...standing, ...gone];
+  const both = joinerOf(all)(solidOf(all));
+  const joined = joinOf(standing);
+  const cut = cutsOf(joined, both);
+  const rings = ringsByFace(both, cut.solid, tessellateGone);
+  const bodies = ringsByFace(both, cut.body, tessellateGone);
+  return {
+    standing: ownershipIn(joined, tessellate, cut),
+    gone: gone.map((wall, i) => ({
+      wall,
+      pieces: piecesOf(rings.get(standing.length + i) ?? []),
+      body: piecesOf(bodies.get(standing.length + i) ?? []),
+    })),
+  };
 }
 
 /** Distance from `p` to segment `ab`. */
@@ -363,8 +425,10 @@ export function measureJoints(
       solo.set(taller.index, single);
       // Both on the same cuts: a round wall that the lower one ends in is cut at that joint in the pair, and cut
       // elsewhere alone, and the difference of the chords is no notch.
-      const kept = ownershipIn(pair, loopsToPolygons, single).owned.find((o) => o.wall === taller.wall);
-      const alone = ownershipIn(single, loopsToPolygons, pair).owned[0];
+      const kept = ownershipIn(pair, loopsToPolygons, cutsOf(pair, single.solid)).owned.find(
+        (o) => o.wall === taller.wall,
+      );
+      const alone = ownershipIn(single, loopsToPolygons, cutsOf(single, pair.solid)).owned[0];
       if (!alone || !kept) continue;
       if (!(alone.area - kept.area > NOTCH_MIN_MM2)) continue;
       const measured = standing?.(lower, taller, alone, kept);
