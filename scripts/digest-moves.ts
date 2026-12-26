@@ -61,9 +61,18 @@ interface Moved {
   now: string;
 }
 
-/** Run `digest:preview --json` on `root`, keeping the hashed texts under `store`; its moved rows. */
+/** Run `digest:preview --json --no-replay` on `root`, keeping the hashed texts under `store`; its moved rows. */
 function preview(root: string, store: string): Moved[] {
-  const args = ["tsx", join(NEW, "scripts", "digest-preview.ts"), "--json", "--jobs", JOBS, "--root", root];
+  const args = [
+    "tsx",
+    join(NEW, "scripts", "digest-preview.ts"),
+    "--json",
+    "--no-replay",
+    "--jobs",
+    JOBS,
+    "--root",
+    root,
+  ];
   for (const only of values("--only")) args.push("--only", only);
   // The report goes to a file: a pipe can lose the end of a long line when the preview exits.
   const report = join(STORE, `preview-${store === oldStore ? "old" : "new"}.json`);

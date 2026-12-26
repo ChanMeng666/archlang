@@ -1226,15 +1226,17 @@ export interface LandingNeed {
  * quoted `against <room>.<edge> offset <mm>` (the edge the hob's back faces), stands where the
  * resolver puts it (its back on that wall's face), and is checked as {@link pasteLandingRun} checks
  * a piece (on the room's floor, backed by a wall, {@link placementClear} with the pieces before it
- * standing). Whether the hob then lands is the caller's to measure. `null` when the room is not a
+ * standing: `clear` asks it, of the pieces near each counter). Whether the hob then lands is the caller's to measure. `null` when the room is not a
  * placed rectangle with an authored id, or a piece has no wall the form reads or does not clear.
- * Bounded by `needs` (two) placement checks.
+ * At most `needs` (two) placement checks, and for each one walk of the storey's walls for the wall behind it. All of
+ * it is charged to the step meter before it is done (card RM9.581).
  */
 export function pasteLandingCounters(
   ctx: LintContext,
   room: RRoom,
   hob: RFurniture,
   needs: readonly LandingNeed[],
+  clear: (fr: BBox, piece: RFurniture, beside: readonly RFurniture[]) => boolean,
 ): { stmts: string[]; pieces: RFurniture[] } | null {
   if (!runRoom(room) || room._idAuthored !== true || room._instance !== undefined) return null;
   const box = ctx.roomRects.get(room.id);
@@ -1246,7 +1248,6 @@ export function pasteLandingCounters(
   const lo = horizontal ? rect.x : rect.y;
   const depth = horizontal ? hob.size.h : hob.size.w;
   const rotate = rotateForBackEdge(edge);
-  let here = ctx;
   const stmts: string[] = [];
   const pieces: RFurniture[] = [];
   for (const { strip, landing, next, need } of needs) {
@@ -1261,19 +1262,13 @@ export function pasteLandingCounters(
     const start = strip.face + sign * landing;
     const s0 = Math.min(start, start + sign * len);
     const s1 = Math.max(start, start + sign * len);
+    // The walls on the edge's line are gathered and sorted, then every segment is read for the backing one.
+    const segs = ctx.wallSegs.length;
+    chargeSteps(1 + Math.ceil((segs * (2 + Math.ceil(Math.log2(segs + 1)))) / RING_READS_PER_STEP));
     const back = againstEdgeBack(ctx, rect, edge, s0, s1);
     if (back === null) return null;
     const n0 = edge === "top" || edge === "left" ? back : back - depth;
     const fr = horizontal ? { x: s0, y: n0, w: len, h: depth } : { x: n0, y: s0, w: depth, h: len };
-    if (
-      !rectInRoomBox(fr, box) ||
-      backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) === null ||
-      !placementClear(here, fr, "counter", rotate)
-    )
-      return null;
-    stmts.push(
-      `furniture counter against ${room.id}.${edge} offset ${fmt2((s0 + s1) / 2 - lo)} size ${fmt2(len)}x${fmt2(depth)}`,
-    );
     const piece = {
       kind: "furniture",
       id: `hint-landing-${pieces.length + 1}`,
@@ -1283,8 +1278,16 @@ export function pasteLandingCounters(
       rotate,
       room: room.id,
     } as RFurniture;
+    if (
+      !rectInRoomBox(fr, box) ||
+      backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) === null ||
+      !clear(fr, piece, pieces)
+    )
+      return null;
+    stmts.push(
+      `furniture counter against ${room.id}.${edge} offset ${fmt2((s0 + s1) / 2 - lo)} size ${fmt2(len)}x${fmt2(depth)}`,
+    );
     pieces.push(piece);
-    here = { ...here, furniture: [...here.furniture, piece] };
   }
   return stmts.length > 0 ? { stmts, pieces } : null;
 }
