@@ -126,9 +126,9 @@ export const DRAFTING_ENTRIES = defineEntries({
     'room polygon (0,0) (6000,0) (6000,6000) (0,6000) label "Hall" at (3000,3000)   # fixed: inside',
   ),
   W_DIM_ROOM_CLEAR: w(
-    "A requested face-to-face room size is unavailable.",
+    "A clear room size is unavailable.",
     "`dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. It leaves out the size if an edge is open, a wall divides the room or a wall meeting it cannot be read as a spanning straight run. A storey without rectangles has no such size.",
-    "Check the bounding walls or write `dims auto rooms` for the axis chain alone.",
+    "Check the four walls or use `dims auto rooms` for axes alone.",
     "dims auto rooms clear\nroom at (0,0) size 4000x3000",
     "dims auto rooms\nroom at (0,0) size 4000x3000",
   ),

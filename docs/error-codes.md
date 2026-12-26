@@ -234,7 +234,7 @@ finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` pr
 | [`W_DIM_INSIDE`](#w_dim_inside) | warning | A hand-written dimension line lands inside the building. |
 | [`W_DIM_NO_WALL`](#w_dim_no_wall) | warning | A `dim faces`/`dim clear` endpoint has no wall to measure to. |
 | [`W_DIM_OVERLAP`](#w_dim_overlap) | warning | Two hand-written dimensions are drawn on top of each other. |
-| [`W_DIM_ROOM_CLEAR`](#w_dim_room_clear) | warning | A requested face-to-face room size is unavailable. |
+| [`W_DIM_ROOM_CLEAR`](#w_dim_room_clear) | warning | A clear room size is unavailable. |
 | [`W_DIM_TEXT_MISMATCH`](#w_dim_text_mismatch) | warning | A hand-written dimension's number is not the span it measures. |
 | [`W_DIM_THICKNESS_UNPLACED`](#w_dim_thickness_unplaced) | warning | A wall-thickness figure that `dims auto walls` or `dims auto all` would write is left out of the drawing: it would be printed over a room's label, and no other place for it is clear. |
 | [`W_DOORWAY_BLOCKED`](#w_doorway_blocked) | warning | A doorway's landing is blocked. |
@@ -4379,11 +4379,11 @@ dim (0,-100)->(4000,-100) offset -300 text "4000"   # fixed: one tier each
 
 ## W_DIM_ROOM_CLEAR
 
-*warning* — A requested face-to-face room size is unavailable.
+*warning* — A clear room size is unavailable.
 
 **Cause.** `dims auto rooms clear` prints a width and depth for a rectangular room bounded by four straight wall faces. It leaves out the size if an edge is open, a wall divides the room or a wall meeting it cannot be read as a spanning straight run. A storey without rectangles has no such size.
 
-**Fix.** Check the bounding walls or write `dims auto rooms` for the axis chain alone.
+**Fix.** Check the four walls or use `dims auto rooms` for axes alone.
 
 ```arch static
 dims auto rooms clear
