@@ -6250,6 +6250,8 @@ RM9.580 的测试把它们记成已知；修好一处，就删掉 `test/tables/h
 
 另有三处（第五批评审）：`toIso([])` 与 `takeoffCsv(takeoffSummary(<编译不过的源码>))` 抛 `TypeError`；`cmdPreviewAscii` 把错误丢掉不说；约 70 m 宽的方案用默认倍率导出 PNG 会耗尽内存而中止。
 
+**已定（2026-12-26，协调者受托）。** 第 1 条不做：图面完全一样，却要动 2,167 行锁定值；留在 `hostile-known.ts`，等有别的改动本来就要动这些行时一起做。第 3 条另开 [RM9.613](#rm9-613)。
+
 <a id="rm9-591"></a>
 
 ### RM9.591 · 夜间检查：覆盖率分片超时，摘要行被当成密钥 — `done`（#2429） · P2 · 0.5–1 日 · opus · 依赖无
@@ -6505,6 +6507,17 @@ place body() as g at (-400,0)
 **不在内。** 翼楼屋面下没有房间时不画屋脊（RM9.305 第 5 项前半）：画了会动净高叠加图，要先有裁定。
 
 **验收。** 每条各有会失败的例子；改了会动锁定值的，先列行数再定做不做。
+
+<a id="rm9-613"></a>
+
+### RM9.613 · 开向围墙院子的门不算入口 — `todo` · P2 · 0.5–1 日 · opus · 依赖 RM9.590
+
+协调者受托定（[#2462 的决定](https://github.com/ChanMeng666/archlang/pull/2462#issuecomment-8092925294)）：门外是本层墙体围死的露天，就不是入口。现在 `describe().access` 把它算进 `entrances`，`describe --facts egress` 却不算出口，同一次调用两个答案。
+
+- `access` 用 `egressWalk` 用的同一批 `wallFaces` 洞来判断；某层因上限被拒时，保持现在的答案。
+- 已量：564 份 `.arch` 里只有 `examples/courtyard-family.arch` 变，`entrances` 少 `d_l_court`、`d_h_court`，`mainEntrance` 不变。
+
+**验收。** 先列出要动的 `describe()` 锁定行（旧值、新值、原因），再写 NEED-DECISION；逐条核对读入口数目的提醒（`W_NO_ENTRANCE`、`W_ROOM_UNREACHABLE` 等）与图注；画着街道或小路的方案（RM1.3e）结果不变。
 
 <a id="rm9-414"></a>
 ### RM9.414 · 设计核对：下游 Blender 读取方要的导出事实（X，3drwny 与 zeffii） — `done` · P3 · 设计 1 日 · opus · 依赖无
