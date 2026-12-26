@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { applyFixes } from "../src/fix-apply.js";
 import type { RFurniture } from "../src/ir.js";
 import { lint } from "../src/lint.js";
-import { type RepairResult, repair } from "../src/repair.js";
+import { homesOf, leftHomeOf, type RepairResult, repair } from "../src/repair.js";
+import { viewsOf } from "../src/repair-origin.js";
 
 const ROOM = `room id=q at (0,0) size 5000x4000 uses bedroom
     wall id=w exterior thickness 300 { (0,0) (5000,0) (5000,4000) (0,4000) close }`;
@@ -569,6 +570,62 @@ describe("repair reads a placed piece from its component's origin", () => {
           `at ${to.replaceAll(", ", ",")} size`,
         );
       }
+  });
+
+  it("keeps no copy of the walls for each instance", () => {
+    // A view holds a copy of its storey's walls, and `repair` keeps one reading of the source across its
+    // trials: a view kept with each piece would be a copy of every wall for every instance.
+    const N = 30;
+    const each = Array.from({ length: N }, (_, i) => i);
+    const source = `plan "P" {
+  grid 25.4
+  ${each
+    .map(
+      (i) => `component c${i}() {
+    wall id=w exterior thickness 101.6 { (0,0) (2540,0) (2540,2540) (0,2540) close }
+    room id=q at (0,0) size 2540x2540 uses bedroom
+    furniture table id=a at (508,508) size 508x508
+    furniture table id=t at (762,762) size 508x508
+  }
+  place c${i}() as g${i} at (${i * 5080},0)`,
+    )
+    .join("\n  ")}
+}`;
+    const r = repair(source);
+    expect(r.changes).toHaveLength(N);
+
+    /** Every object and function that `root` keeps alive by its fields and entries. */
+    const held = (root: unknown): Set<unknown> => {
+      const seen = new Set<unknown>();
+      const todo = [root];
+      while (todo.length > 0) {
+        const v = todo.pop();
+        if ((typeof v !== "object" && typeof v !== "function") || v === null || seen.has(v)) continue;
+        seen.add(v);
+        if (v instanceof Map) todo.push(...v.keys(), ...v.values());
+        else todo.push(...Object.values(v));
+      }
+      return seen;
+    };
+    const [before, after] = [homesOf(source), homesOf(r.source)];
+    const kept = held(before);
+    expect(before.pieces.size).toBe(2 * N);
+    expect([...kept].filter((v) => (v as { kind?: string }).kind === "wall")).toHaveLength(N);
+    // A closure can hold what a walk over fields does not see, so there is none.
+    expect([...kept].filter((v) => typeof v === "function")).toEqual([]);
+    expect([...leftHomeOf(before, after)]).toEqual([]);
+    const now = held(before);
+    expect(now.size).toBe(kept.size);
+    expect([...now].every((v) => kept.has(v))).toBe(true);
+
+    // And the views themselves: one at a time, the latest instance's.
+    const viewOf = viewsOf({
+      instances: resolvePlan(source).ir!.instances,
+    });
+    const first = viewOf({ _instance: "g0" });
+    expect(viewOf({ _instance: "g0" })).toBe(first);
+    expect(viewOf({ _instance: "g1" })).not.toBe(first);
+    expect(viewOf({ _instance: "g0" })).not.toBe(first);
   });
 
   it("leaves a plan with no `place` on its own numbers", () => {

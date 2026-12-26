@@ -1578,21 +1578,24 @@ function culpritsOf(before: SourceConflicts, after: SourceConflicts): Map<string
 /** Each piece of a source, keyed `${level}|${resolved id}`, with its footprint; and each
  *  storey's rooms and walls, keyed by level. */
 interface Homes {
-  pieces: Map<string, { rect: BBox; level: string; room?: string; view: OriginView }>;
-  storeys: Map<string, { rooms: RRoom[]; walls: RWall[] }>;
+  /** `_instance` is the path of the `place` that draws the piece. The path and not a view: these are
+   *  kept from one trial to the next, and a view holds a copy of the storey's walls. */
+  pieces: Map<string, { rect: BBox; level: string; room?: string; _instance?: string }>;
+  storeys: Map<string, { rooms: RRoom[]; walls: RWall[]; instances?: ResolvedPlan["instances"] }>;
 }
 
-function homesOf(source: string): Homes {
+/** Exported for its test. */
+export function homesOf(source: string): Homes {
   const { ir, levels } = resolvePlan(source);
   const out: Homes = { pieces: new Map(), storeys: new Map() };
   const storeys: Array<{ level?: number; ir: ResolvedPlan }> =
     levels.length > 0 ? levels.map((l) => ({ level: l.level, ir: l.ir })) : ir ? [{ ir }] : [];
   for (const st of storeys) {
     const level = `${st.level ?? ""}`;
-    const viewOf = viewsOf(st.ir);
     out.storeys.set(level, {
       rooms: st.ir.elements.filter((e): e is RRoom => e.kind === "room"),
       walls: st.ir.walls,
+      ...(st.ir.instances ? { instances: st.ir.instances } : {}),
     });
     for (const e of st.ir.elements) {
       if (e.kind !== "furniture") continue;
@@ -1600,7 +1603,7 @@ function homesOf(source: string): Homes {
       out.pieces.set(`${level}|${f.id}`, {
         rect: { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h },
         level,
-        view: viewOf(f),
+        ...(f._instance !== undefined ? { _instance: f._instance } : {}),
         ...(f.room !== undefined ? { room: f.room } : {}),
       });
     }
@@ -1662,15 +1665,18 @@ function wallCrossed(p: Point, q: Point, walls: readonly RWall[]): RWall | null 
  * single mover checks this: a push lands a piece in a wall, and the wall push then clears it to
  * the far side, out of the building, where no lint rule looks.
  */
-function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
+export function leftHomeOf(before: Homes, after: Homes): Map<string, string> {
   const out = new Map<string, string>();
+  // One storey's views at a time, let go with the call.
+  let read: { level: string; viewOf: ReturnType<typeof viewsOf> } | undefined;
   for (const [k, a] of after.pieces) {
     const b = before.pieces.get(k);
     const st = before.storeys.get(a.level);
     if (!b || !st || (b.rect.x === a.rect.x && b.rect.y === a.rect.y)) continue;
     const to = `moving it to (${a.rect.x},${a.rect.y}) would`;
     // One view for both: the piece's, from the origin of its instance.
-    const { view } = b;
+    if (read?.level !== a.level) read = { level: a.level, viewOf: viewsOf(st) };
+    const view = read.viewOf(b);
     const [was, is] = [view.rect(b.rect), view.rect(a.rect)];
     const rooms = st.rooms.map(view.room);
     if (onSomeFloor(was, rooms) && !onSomeFloor(is, rooms)) {
