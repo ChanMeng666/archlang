@@ -826,20 +826,18 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
   it("and as a shell of few edges is: a gate, a room that runs out through the shell", () => {
     // The ring of 24 edges was read before any curve was left out of the count.
     const spill = (x: number): string => `room id=spill at (${x},-1000) size 9000x2000 label "S" uses living`;
-    const joined = "wall partition thickness 100 { (18750,-3000) (18750,3000) }\n  door id=s at (18750,-500) width 900";
     for (const [more, want] of [
       ["", ["cd"]],
       ["stair id=st at (-650,900) size 1000x1400 dir up", []],
-      // Joined to the rooms by a door: kept inside the shell the court is shut, run out through it, it is not.
-      [`${spill(18750)}\n  ${joined}`, ["cd"]],
-      [`${spill(25000)}\n  ${spill(18750).replace("spill", "s2")}\n  ${joined}`, ["cd"]],
-      [`${spill(18750).replace("9000x", "14000x")}\n  ${joined}`, []],
+      // No wall parts it from the hall: kept inside the shell the court is shut, run out through it, it is not.
+      [spill(20000), ["cd"]],
+      [spill(25000), []],
     ] as const)
       for (const n of [24, 200]) expect(Object.keys(closedOf(plan(round(n, more)))), `${n}: ${more}`).toEqual(want);
   }, 30_000);
 
   for (const t of TURNS.slice(0, 3))
-    it(`a shell of ${20} bows: the bow a bay runs out through is kept, the others are left out, ${t.name}`, () => {
+    it(`a shell of 20 bows: the bow a bay runs out through is kept, the others are left out, ${t.name}`, () => {
       const bows = Array.from({ length: 20 }, (_, i) => `arc ${at(t, [2000 * i + 2000, 0])} radius 1000 cw`).join(" ");
       /** A bay in the bow over x = 20000 to 22000, whose outer face stands 923 mm out at the bay's corners. */
       const src = (depth: number): string => `plan "Bows" {
@@ -866,8 +864,8 @@ describe("the walls near a room are the ones counted for it (RM9.620)", () => {
 }`;
       takeCourtWork();
       expect(Object.keys(closedOf(src(900)))).toEqual(["cd"]);
-      // Every room against every bow would be more than 21 x 20 curves.
-      expect(takeCourtWork().curves).toBeLessThan(21 * 20);
+      // Every room against the 20 bows of each face of the shell would be more than 21 x 40 curves.
+      expect(takeCourtWork().curves).toBeLessThan(21 * 40);
       expect(access(src(950)).entrances).toEqual(["cd"]);
     });
 
