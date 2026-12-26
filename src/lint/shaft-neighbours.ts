@@ -27,6 +27,8 @@ export interface ShaftStopAbove extends ShaftStop {
 
 /** A run's neighbouring stops ({@link shaftNeighbours}). */
 export interface ShaftNeighbours {
+  /** The run itself, where the stop above lies past storeys that do not draw it. */
+  here?: RVertical;
   below?: ShaftStop;
   above?: ShaftStopAbove;
   /** One statement (a component's, called on each) draws this stop and another of the shaft, so an edit to it
@@ -67,6 +69,7 @@ export function shaftNeighbours(levels: readonly NeighbourStorey[]): Array<Map<s
         of(i, run.id).shared = true;
       } else if (at) written.set(at, i);
       if (!from) continue;
+      if (i !== from.i + 1) of(from.i, run.id).here = from.run;
       const low = levels[from.i]!;
       of(i, run.id).below = { level: low.level, run: from.run };
       of(from.i, run.id).above =

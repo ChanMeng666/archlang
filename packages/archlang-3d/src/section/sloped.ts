@@ -1078,9 +1078,59 @@ function movingBand(plan: Plan, band: BandAt, ctx: Context, heights: readonly nu
     const [lo, hi] = [read(0), read(1)];
     // A cell gone to nothing at both ends is no cell.
     const keep = lo.map((p, i) => p.u0 < p.u1 || (hi[i] as Piece).u0 < (hi[i] as Piece).u1);
-    out.push({ z0, z1, pieces: lo.filter((_, i) => keep[i]), top: hi.filter((_, i) => keep[i]) });
+    out.push({
+      z0,
+      z1,
+      ...closeSlits(
+        lo.filter((_, i) => keep[i]),
+        hi.filter((_, i) => keep[i]),
+        z1 - z0,
+      ),
+    });
   }
   return out;
+}
+
+/**
+ * What shows between two cells and is no higher than this (µm) does not show: a sloping plane's corners are each a whole
+ * micrometre high, so two solids that share the plane, a dormer's roof and the board that closes its side, part by the
+ * two roundings. Along the view that is far more, 40 µm where the plane falls 3 degrees, and the sky in it, or the wall
+ * behind it, was drawn between two lines (card RM9.608).
+ */
+const SLIT_UM = 2;
+
+/**
+ * Closes such slits in a band that moves, `pieces` at its foot and `top`, `rise` higher: a cell that thin goes, and the
+ * cell right of a gap that thin starts where the one left of it ends. Of thin cells in a row, with the gaps before them,
+ * only as many go as are that thin together, and the next cell kept starts where they did: they leave no gap of their
+ * own. One pass over the cells.
+ */
+export function closeSlits(
+  pieces: readonly Piece[],
+  top: readonly Piece[],
+  rise: Um,
+): { pieces: Piece[]; top: Piece[] } {
+  // The height of `[a, b]` at the foot and `[A, B]` at the top is its width by the slope of its left side.
+  const thin = (a: Um, b: Um, A: Um, B: Um): boolean => Math.max(b - a, B - A) * rise <= SLIT_UM * Math.abs(A - a);
+  const [lo, hi]: [Piece[], Piece[]] = [[], []];
+  /** Where the last cell ended, kept or not, and where the next one starts if it closes up to it: before those gone. */
+  let [end, from]: Array<[Um, Um] | undefined> = [];
+  pieces.forEach((q, n) => {
+    const Q = top[n] as Piece;
+    const gap = end && from && Math.max(q.u0 - end[0], Q.u0 - end[1]) > 0;
+    const closes = end && from && (gap ? thin(end[0], q.u0, end[1], Q.u0) : from !== end);
+    const [u, U] = closes && from ? from : [q.u0, Q.u0];
+    end = [q.u1, Q.u1];
+    // The first cell and the last are the view's own outline, and in a band as thin as a slit every cell is thin.
+    if (lo.length && n + 1 < pieces.length && rise > SLIT_UM && thin(u, q.u1, U, Q.u1)) {
+      from = [u, U];
+      return;
+    }
+    from = end;
+    lo.push(closes ? { ...q, u0: u } : q);
+    hi.push(closes ? { ...Q, u0: U } : Q);
+  });
+  return { pieces: lo, top: hi };
 }
 
 /** The pieces of a band where nothing moves: `envelope.ts`'s own band, over the view's breakpoints. */

@@ -12,11 +12,15 @@ import {
   mixedHeightJoints,
   type OwnedWall,
   type Ownership,
+  MAX_ADDED_CORNERS,
+  ownershipBeside,
+  type Piece,
   type Point,
   signedArea,
   wallOwnership,
 } from "../src/walls/ownership.js";
 import { tessellateLoops } from "../src/curves.js";
+import { adaptPlan, buildMesh, type Level } from "../src/index.js";
 import { EXAMPLES_LIST, STRESS_PLANS, WORLD } from "./corpus.js";
 
 function storeys(source: string) {
@@ -268,6 +272,252 @@ describe("a straight wall that ends inside a round one", () => {
     expect(vertices).toBeGreaterThan(6 * 600);
     expect(vertices).toBeLessThan(6 * (8 * 604 + 300 * 8));
   });
+});
+
+/**
+ * What still cut its own chords after RM9.609 (card RM9.617): the hole a doorway leaves where another wall ends in it,
+ * and a wall that is taken down. The round wall is about (5000,5000), radius 2000 and 600 thick, so its faces are at 1700
+ * and 2300; `at` turns and mirrors every point about that centre.
+ */
+describe("a round wall, a doorway in it and a wall that is taken down share the points of its curves", () => {
+  const FRAMES = [1, -1].flatMap(
+    (flip) =>
+    [[1, 0], [0, 1], [-1, 0], [0, -1]].map(([c, s]) => [c as number, s as number, flip] as const), // biome-ignore format: the eight frames
+  );
+  type Frame = (typeof FRAMES)[number];
+  const written = ([c, s, flip]: Frame, x: number, y: number): string =>
+    `(${5000 + x * c - y * flip * s},${5000 + x * s + y * flip * c})`;
+  /** `u` out along the wall that comes in, `v` across it. */
+  const local = ([c, s, flip]: Frame, p: Point): { u: number; v: number } => {
+    const [x, y] = [p.x - 5000, p.y - 5000];
+    return { u: x * c + y * s, v: (y * c - x * s) * flip };
+  };
+  const drum = (f: Frame): string =>
+    `wall id=drum exterior thickness 600 { ${written(f, 0, 2000)} arc ${written(f, 0, -2000)} radius 2000 ${f[2] > 0 ? "ccw" : "cw"} arc ${written(f, 0, 2000)} radius 2000 ${f[2] > 0 ? "ccw" : "cw"} }`;
+  const planOf = (f: Frame, inner: string): string => `plan "p" { units mm\n  ${drum(f)}\n  ${inner}\n}`;
+  const wallTo = (f: Frame, thickness: number, extra = "", from = 1900, to = 4500): string =>
+    `wall id=in partition thickness ${thickness} ${extra} { ${written(f, from, 0)} ${written(f, to, 0)} }`;
+  /** The points on the face at `r`, within `half` across the wall that comes in, on its side of the round one. */
+  const face = (f: Frame, rings: readonly (readonly Point[])[], r: number, half: number): string[] =>
+    [
+      ...new Set(
+        rings
+          .flat()
+          .map((p) => local(f, p))
+          .filter(({ u, v }) => u > 0 && Math.abs(v) < half + 0.02 && Math.abs(Math.hypot(u, v) - r) < 0.02)
+          .map(({ u, v }) => `${u.toFixed(2)} ${(Math.round(v * 100) / 100 + 0).toFixed(2)}`),
+      ),
+    ].sort();
+  const outers = (w: { body: Piece[] } | undefined): Point[][] => (w?.body ?? []).map((p) => p.outer);
+  const cut3d = (loops: Parameters<typeof tessellateLoops>[0]) => tessellateLoops(loops);
+  // By Pythagoras, where a face 100 and 400 mm off the line meets the circles.
+  const corner = (r: number, half: number): string => Math.sqrt(r * r - half * half).toFixed(2);
+
+  // The door is hung by its middle, on the point of the round wall that the other wall runs into, and beside it.
+  it.each([
+    ["in the middle of the doorway", 200, 0, 100],
+    ["as wide as most of the doorway", 800, 0, 400],
+    ["past one jamb", 800, 300, 400],
+  ] as const)("a doorway where another wall ends, %s", (_, thickness, beside, half) => {
+    let held = 0;
+    for (const f of FRAMES) {
+      const v = beside;
+      const door = `opening id=o at ${written(f, Math.sqrt(2000 ** 2 - v ** 2), v)} width 900 wall drum`;
+      const o = wallOwnership(storeys(planOf(f, `${wallTo(f, thickness)}\n  ${door}`))[0]?.walls ?? [], cut3d);
+      expect(o.cuts.length).toBe(1);
+      const hole = face(f, tessellateLoops([o.cuts[0]!.loop]), 2300, half);
+      const beyond = face(f, outers(o.owned[1]), 2300, half);
+      // Only the stretch both have: the doorway's, which past one jamb is less than the wall's.
+      const vs = hole.map((p) => Number(p.split(" ")[1]));
+      const [lo, hi] = [Math.min(...vs), Math.max(...vs)];
+      const shared = beyond.filter((p) => Number(p.split(" ")[1]) >= lo && Number(p.split(" ")[1]) <= hi);
+      expect(shared, String(f)).toEqual(hole);
+      expect(hole, String(f)).toContain(`${corner(2300, half)} ${half.toFixed(2)}`);
+      held += hole.length;
+    }
+    // Four chords at least between two corners, in each of the eight frames.
+    expect(held).toBeGreaterThanOrEqual(8 * 5);
+  });
+
+  it.each([
+    ["outside", 1900, 4500, 2300],
+    ["inside", 2100, 200, 1700],
+  ] as const)(
+    "a wall taken down that ends in it from %s, and a doorway across one of its corners",
+    (_, from, to, r) => {
+      for (const f of FRAMES)
+        for (const door of [
+          "",
+          `opening id=o at ${written(f, Math.sqrt(2000 ** 2 - 450 ** 2), 450)} width 900 wall drum`,
+        ]) {
+          const ir = storeys(planOf(f, `${wallTo(f, 200, "status demolish", from, to)}\n  ${door}`))[0];
+          const gone = (ir?.drawn?.walls ?? []).filter((w) => w.status === "demolish");
+          expect(gone.length).toBe(1);
+          const { standing, gone: [ghost] } = ownershipBeside(ir?.walls ?? [], gone, cut3d); // biome-ignore format: one line
+          const round = standing.owned[0];
+          const solid = face(
+            f,
+            (round?.pieces ?? []).flatMap((p) => [p.outer, ...p.holes]),
+            r,
+            100,
+          );
+          expect(face(f, (ghost?.pieces ?? []).map((p) => p.outer), r, 100), `${f} ${door}`).toEqual(solid); // biome-ignore format: one line
+          for (const v of ["-100.00", "100.00"]) expect(solid, `${f} ${door}`).toContain(`${corner(r, 100)} ${v}`);
+          // Between the sill and the head it meets what the doorway leaves and the doorway's own piece.
+          const rest = [
+            ...(round?.body ?? []).flatMap((p) => [p.outer, ...p.holes]),
+            ...tessellateLoops(standing.cuts.map((c) => c.loop)),
+          ];
+          expect(face(f, outers(ghost), r, 100), `${f} ${door}`).toEqual(face(f, rest, r, 100));
+        }
+    },
+  );
+
+  it("a wall taken down takes nothing from the standing ones, and one that meets no curve changes none of their points", () => {
+    let walls = 0;
+    for (const [name, source] of [
+      ...EXAMPLES_LIST,
+      ["beside a round wall", planOf([1, 0, 1], wallTo([1, 0, 1], 200, "status demolish", 2600))] as const,
+    ])
+      for (const ir of storeys(source)) {
+        const gone = (ir.drawn?.walls ?? []).filter((w) => w.status === "demolish");
+        walls += gone.length;
+        const alone = wallOwnership(ir.walls, cut3d);
+        expect(ownershipBeside(ir.walls, gone, cut3d).standing, name).toEqual(alone);
+      }
+    expect(walls).toBeGreaterThan(1);
+    const f = [1, 0, 1] as const;
+    const ir = storeys(planOf(f, wallTo(f, 200, "status demolish")))[0];
+    const gone = (ir?.drawn?.walls ?? []).filter((w) => w.status === "demolish");
+    const [with_, alone] = [ownershipBeside(ir?.walls ?? [], gone).standing, wallOwnership(ir?.walls ?? [])];
+    // The chords move by less than a chord's own height over the joint, 200 mm wide: 2 mm deep at most.
+    expect(Math.abs(with_.fillArea - alone.fillArea)).toBeLessThan(2 * 2 * 600);
+  });
+
+  it("the Scene3D of a wall taken down has the round wall's own points, and no overlap to report", () => {
+    const f = [1, 0, 1] as const;
+    const r = adaptPlan(planOf(f, wallTo(f, 200, "status demolish")), { world: WORLD });
+    if (!r.ok) throw new Error(r.refusal.message);
+    const lv = r.scene.levels[0]!;
+    const on = (ring: ReadonlyArray<readonly [number, number]> = []): string[] =>
+      ring
+        .filter(([x, y]) => x > 7_290_000 && x < 7_310_000 && Math.abs(y - 5_000_000) <= 100_000)
+        .map(String)
+        .sort();
+    const ghost = on(lv.demolished?.[0]?.body[0]?.outer);
+    expect(ghost).toContain("7297825,5100000");
+    expect(ghost).toContain("7297825,4900000");
+    expect(ghost.length).toBe(5);
+    expect(on(lv.walls[0]?.body[0]?.outer)).toEqual(ghost);
+    expect(on(lv.walls[0]?.footprint[0]?.outer)).toEqual(ghost);
+    expect(r.scene.meta.assumptions.filter((a) => a.rule === "wall-demolish-overlap")).toEqual([]);
+  });
+
+  it("openings laid over each other keep the chords each has alone, and one that only touches another does not", () => {
+    // 0.45° at 2 m is 16 mm: thirty doorways 900 mm wide, each over all the others, and one on the other side.
+    const beside = (n: number, step: number): ReturnType<typeof wallOwnership> => {
+      const doors = Array.from({ length: n }, (_, i) => {
+        const a = ((i * step + 180) * Math.PI) / 180;
+        return `opening id=o${i} at (${5000 + 2000 * Math.cos(a)},${5000 + 2000 * Math.sin(a)}) width 900 wall drum`;
+      });
+      return wallOwnership(
+        storeys(planOf([1, 0, 1], `${doors.join("\n  ")}\n  opening id=far at (7000,5000) width 900 wall drum`))[0]
+          ?.walls ?? [],
+        cut3d,
+      );
+    };
+    const sizes = (o: ReturnType<typeof wallOwnership>): number[] => o.cuts.map((c) => cut3d([c.loop])[0]!.length);
+    const over = sizes(beside(30, 0.45));
+    expect(over.length).toBe(31);
+    // As many corners as the one that stands alone, however many there are.
+    expect(new Set(over).size).toBe(1);
+    expect(sizes(beside(3, 40))).toEqual(over.slice(0, 4));
+    // Over the angle 0 too, where a curve's angles start again.
+    const across = wallOwnership(
+      storeys(
+        planOf(
+          [1, 0, 1],
+          ["(6998,4910)", "(6998,5090)"].map((p) => `opening at ${p} width 900 wall drum`).join("\n  "),
+        ),
+      )[0]?.walls ?? [],
+      cut3d,
+    );
+    expect(sizes(across)).toEqual(over.slice(0, 2));
+  });
+
+  // A round wall 60 m in radius on 200 triangles of ground, or on ground 600 mm down, and `n` walls out from it.
+  const manor = (n: number, status: string, site: string): Level => {
+    const at = (r: number, a: number): string => `(${100000 + r * Math.cos(a)},${100000 + r * Math.sin(a)})`;
+    const out = Array.from({ length: n }, (_, i) => {
+      const a = ((i + 0.5) * 2 * Math.PI) / n;
+      return `wall partition thickness 100 ${status} { ${at(60000, a)} ${at(63000, a)} }`;
+    });
+    const r = adaptPlan(
+      `plan "p" { units mm grid 0\n  ${site}\n  wall id=drum exterior thickness 600 { (100000,160000) arc (100000,40000) radius 60000 arc (100000,160000) radius 60000 }\n  room id=r circle at (100000,100000) radius 60000\n  ${out.join("\n  ")}\n}`,
+      { world: WORLD },
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    if (site.includes("terrain"))
+      expect(buildMesh(r.scene).assumptions.filter((a) => a.rule === "terrain-cut-unresolved")).toEqual([]);
+    return r.scene.levels[0] as Level;
+  };
+  const offDrum = (lv: Level): number => {
+    const drum = new Set(lv.walls[0]?.footprint.flatMap((p) => p.outer.map(String)));
+    return (lv.house ?? []).flat().filter((p) => !drum.has(String(p))).length;
+  };
+
+  it.each(["status demolish", ""])(
+    "walls that end in a round one add no more than the most corners to the slab: past that it is as without them (%s)",
+    (status) => {
+      const plain = manor(0, status, "site { ground -600 }").footprint;
+      const few = manor(20, status, "site { ground -600 }");
+      const more = (few.house?.[0]?.length ?? 0) - (plain[0]?.length ?? 0);
+      expect(more).toBeGreaterThan(0);
+      expect(more).toBeLessThanOrEqual(MAX_ADDED_CORNERS);
+      expect(offDrum(few)).toBe(0);
+      const many = manor(150, status, "site { ground -600 }");
+      expect(many.house).toEqual(plain);
+      // Walls taken down leave the round one as it is as well, so the slab is on it.
+      if (status) expect(offDrum(many)).toBe(0);
+    },
+  );
+
+  it.each(["status demolish", ""])(
+    "a surveyed terrain is laid by the corners the house has alone, however many walls end in it (%s)",
+    (status) => {
+      const [low, step] = [28000, 6000];
+      const tris: string[] = [];
+      // 24 squares a side, 1,152 triangles: 20 walls' corners more would leave the whole terrain out.
+      for (let i = 0; i < 24; i++)
+        for (let j = 0; j < 24; j++) {
+          const p = (a: number, b: number): string => `(${low + a * step},${low + b * step},-100)`;
+          tris.push(
+            `tri ${p(i, j)} ${p(i + 1, j)} ${p(i + 1, j + 1)}`,
+            `tri ${p(i, j)} ${p(i + 1, j + 1)} ${p(i, j + 1)}`,
+          );
+        }
+      const terrain = `site { terrain {\n${tris.join("\n")}\n} }`;
+      expect(manor(20, status, terrain).house).toEqual(manor(0, status, "").footprint);
+    },
+    30_000,
+  );
+
+  it.each(["status demolish", ""])(
+    "the slab of a round room stays on the round wall where a garden wall ends in it (%s)",
+    (status) => {
+      const f = [1, 0, 1] as const;
+      const r = adaptPlan(
+        planOf(f, `site { ground -600 }\n  ${wallTo(f, 200, status)}\n  room id=r circle at (5000,5000) radius 2000`),
+        { world: WORLD },
+      );
+      if (!r.ok) throw new Error(r.refusal.message);
+      const lv = r.scene.levels[0]!;
+      const drum = new Set(lv.walls[0]?.footprint.flatMap((p) => p.outer.map(String)));
+      expect(lv.house?.length).toBe(1);
+      expect(lv.house?.flat().filter((p) => !drum.has(String(p)))).toEqual([]);
+      expect(drum.size).toBeGreaterThan(76);
+    },
+  );
 });
 
 describe("H1 on the shipped corpus", () => {

@@ -272,8 +272,11 @@ suite("the reader loads only for a source that writes `keep site`", () => {
           const line = src.slice(src.lastIndexOf("\n", m.index) + 1, m.index);
           if (/^\s*(?:\*|\/\*)|\/\/|[`"']/.test(line)) continue;
           seen.push(f);
+          // `compile` takes two more: the captions, and what measures the other keeps (keep-measures.test.ts).
           expect(call, `${f}: ${call}`).toMatch(
-            /,\s*(?:siteKeepsNow\(\)|site)(?:,\s*describeDoor\.value\?\.captions)?,?\s*\)$/,
+            name === "compile"
+              ? /,\s*(?:siteKeepsNow\(\)|site),\s*(?:describeDoor\.value\?\.captions|undefined),\s*(?:KEEP_MEASURES|keepMeasuresNow\(\)),?\s*\)$/
+              : /,\s*(?:siteKeepsNow\(\)|site),?\s*\)$/,
           );
         }
       }

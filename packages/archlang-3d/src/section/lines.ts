@@ -285,6 +285,18 @@ const ON_LINE_UM = 1;
  * 4 µm long). 0.2 µm at 1:50.
  */
 const JOG_UM = 10;
+/**
+ * The same where a roof plane is drawn in pieces, for a level line and for a sloping one no higher than a jog: a plane
+ * that falls 3 degrees goes 19 µm along the view while it rises one, in a band whose neighbours do not have that
+ * boundary (card RM9.608). It was a dot. 2 µm at 1:50.
+ */
+const DOT_UM = 100;
+
+/** A level line where two bands meet, and whether it is short enough to be a jog. */
+interface Here {
+  l: ViewLine;
+  jog: boolean;
+}
 
 /**
  * Every line of a view in which a sloping foot moves some bands (card DS15), in `linesOf`'s order. As `linesOf`,
@@ -300,6 +312,8 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
   // next one's starts, by a jog that is no line (`JOG_UM`), and a band a few micrometres high, between two that a
   // sloping line runs through, can have it upright.
   const pieced = raw.solids.some(({ s }) => s.head);
+  /** How long a level jog can be. */
+  const short = pieced ? DOT_UM : JOG_UM;
   for (const { z0, z1, pieces, top } of raw.bands) {
     const hi = top ?? pieces;
     for (let i = 0; i <= pieces.length; i++) {
@@ -324,7 +338,7 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
   const across = (below: RawBand | undefined, above: RawBand | undefined, z: Um): void => {
     const [lo, hi] = [below?.top ?? below?.pieces ?? [], above?.pieces ?? []];
     const us = [...new Set([...lo, ...hi].flatMap((p) => [p.u0, p.u1]))].sort((x, y) => x - y);
-    const here: Array<{ l: ViewLine; jog: boolean }> = [];
+    const here: Here[] = [];
     let [i, j] = [0, 0];
     for (let k = 0; k + 1 < us.length; k++) {
       const [a, b] = [us[k] as number, us[k + 1] as number];
@@ -342,20 +356,22 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
         const l = footedBetween(raw, p, q, from, to);
         if (l && p?.face && q?.face && sameArc?.(raw, p.face, q.face)) continue;
         // A jog where a band that moves meets another is where one boundary, read at both, rounds apart: no line.
-        const jog = to - from <= JOG_UM && (below?.top !== undefined || above?.top !== undefined);
+        const jog = to - from <= short && (below?.top !== undefined || above?.top !== undefined);
         if (l) here.push({ l: { ...l, near: Math.min(l.d0, l.d1), u0: from, z0: z, u1: to, z1: z }, jog });
       }
     }
     // A jog is dropped only where it stands alone: one that a line of its kind runs on into, at either end, is a
-    // piece of that line, and taking it out would cut a slice out of the line.
-    const runsOn = (m: ViewLine | undefined, l: ViewLine, m1: boolean): boolean =>
-      m !== undefined &&
-      m.kind === l.kind &&
-      m.cls === l.cls &&
-      (m1 ? m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM : l.u1 === m.u0 && Math.abs(l.d1 - m.d0) <= FLUSH_UM);
-    here.forEach(({ l, jog }, n) => {
-      if (!jog || runsOn(here[n - 1]?.l, l, true) || runsOn(here[n + 1]?.l, l, false)) level.push(l);
-    });
+    // piece of that line, and taking it out would cut a slice out of the line. Two that touch are one, if as short.
+    const runsOn = (m: ViewLine, l: ViewLine): boolean =>
+      m.kind === l.kind && m.cls === l.cls && m.u1 === l.u0 && Math.abs(m.d1 - l.d0) <= FLUSH_UM;
+    for (let n = 0; n < here.length; ) {
+      let end = n + 1;
+      while (end < here.length && runsOn((here[end - 1] as Here).l, (here[end] as Here).l)) end++;
+      const run = here.slice(n, end);
+      const long = (run[run.length - 1] as Here).l.u1 - (run[0] as Here).l.u0;
+      if (long > short || run.some((x) => !x.jog)) for (const x of run) level.push(x.l);
+      n = end;
+    }
   };
   raw.bands.forEach((b, k) => {
     const under = raw.bands[k - 1];
@@ -434,14 +450,16 @@ export function footedLines(raw: RawEnvelope, sameArc?: SameArc): ViewLine[] {
       leave(n);
     }
   }
-  // What stands alone goes back to the upright ones, and one no longer than a jog either way is no line.
+  // What stands alone goes back to the upright ones, and one no longer than a dot is no line.
   const kept = slopes.filter((l) => {
     if (!pieced || l.z1 - l.z0 > JOG_UM) return true;
     if (l.u0 === l.u1) upright.push(l);
-    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > JOG_UM;
+    return l.u0 !== l.u1 && Math.abs(l.u1 - l.u0) > DOT_UM;
   });
   upright.sort((a, b) => a.u0 - b.u0 || what(a, b) || a.z0 - b.z0);
-  return [...joined(level), ...joined(upright), ...kept].sort(
+  // One left alone that is no higher than a jog is a dot too.
+  const stands = joined(upright).filter((l) => !pieced || l.z1 - l.z0 > JOG_UM);
+  return [...joined(level), ...stands, ...kept].sort(
     (a, b) => what(a, b) || a.z0 - b.z0 || a.u0 - b.u0 || a.z1 - b.z1 || a.u1 - b.u1,
   );
 }

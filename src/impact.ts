@@ -193,6 +193,10 @@ import { dependsFacts, indexStatements } from "./analyze/depends.js";
 import { diagnosticLocator, quotedWords } from "./diagnostic-element.js";
 import { ownerOfSpan } from "./diagnostic-owner.js";
 import { type FloorShape, floorKey, sharedFloor } from "./analyze/shared-floor.js";
+import { faceCover, floorMeasurement } from "./analyze/face-cover.js";
+import { holdsCircle, unassignedPieces } from "./analyze/unassigned-pieces.js";
+import type { FacePiece } from "./analyze/wall-faces.js";
+import { roomCurveCount } from "./geometry/room-ring.js";
 import type { Diagnostic, Severity } from "./diagnostics.js";
 import {
   type AreaFact,
@@ -235,7 +239,7 @@ import { mmNumber } from "./keep-mm.js";
 import { keepResidualNumber } from "./keep-rows.js";
 import { keepHalfOf } from "./keep-summary.js";
 import { keepRefsOf } from "./keep-refs.js";
-import { lint } from "./lint.js";
+import { DEFAULT_RULESET, lint } from "./lint.js";
 import { checkLocks, type ImpactLock, type ResolvedLockElement, type ResolvedLockSide, lockSpanOf } from "./lock.js";
 import { coverageLines, coverageOf, type ImpactCoverage } from "./impact-coverage.js";
 import { roomAsRewritten } from "./room-rewriting.js";
@@ -1065,7 +1069,7 @@ export function impactOf(
   // report is made again, once, as it is for a side that was not read whole. The compiles are not repeated.
   if (lets?.exhausted)
     return impactOf(before, after, opts, { before: compiledOf(A), after: compiledOf(B) }, seen, true);
-  report.diagnostics = diagnosticDelta(
+  const { floorsOmitted, ...diagnostics } = diagnosticDelta(
     A,
     B,
     ok && !keepsOmitted,
@@ -1078,6 +1082,7 @@ export function impactOf(
     above ? upper : undefined,
     why,
   );
+  report.diagnostics = diagnostics;
   // After `keeps`, before `summary`, as the JSON prints it; then `totals` (RM9.46, appended)
   // and `unknown` (AF27, appended): the after side's entry for an id on both.
   const shown = compared ? unknownOf(A, B, displayIds) : [];
@@ -1098,6 +1103,7 @@ export function impactOf(
       ids: deltas !== undefined && !Array.isArray(deltas),
     }),
   };
+  if (floorsOmitted) tail.coverage.diagnostics.not_read = ["W_FLOOR_UNASSIGNED"];
   const { summary: _summary, ...head } = report;
   const out: ImpactReport = opts.lock
     ? {
@@ -2150,52 +2156,118 @@ function pairFindings(
 }
 
 /**
- * Pair the findings about a piece of floor (`W_FLOOR_UNASSIGNED`) by that floor's shape: the warning sits
- * on a room beside it, and another room can come to stand there first while the floor stays. The same shape
- * in the same place first; then the floors that share the most, when that is at least half of the larger.
- * On a split or join the new wall takes some area, so even the larger piece can miss half. Count
- * disjoint pieces wholly inside the original together for that test, still pairing only one of them.
- *
- * Bound: every pair of one storey's floors (at most `MAX_ENCLOSURE_FACES` a side) costs one step, and
- * measuring a pair whose boxes meet what `sharedFloor` counts, off one `MAX_EVAL_STEPS` for the report.
- * Past it a floor is paired by the same shape alone, so one that changed is said as one of each.
+ * Would the smaller, warned-about region have been too empty with the larger region's rooms?
+ * Apply the three tests of emptyFloor (enclosure.ts) to this face: minimum area, cover share,
+ * then a standing circle in a single piece. No approximation of a curved room or wall.
  */
-function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } {
+function warnsOnPart(whole: FloorShape, part: FloorShape, admit: (n: number) => boolean): boolean | undefined {
+  const original = floorMeasurement(whole);
+  const split = floorMeasurement(part);
+  if (!original || !split) return undefined;
+  const { cover } = original;
+  // Pay for scanning the other storey's cover and building its curves. faceCover charges
+  // the curve pairs and probes, and the piece and circle tests charge their own work.
+  if (!admit(cover.length + part.curves.length)) return undefined;
+  for (const room of cover) {
+    if (!admit(roomCurveCount(room) + (room.except?.length ?? 0))) return undefined;
+    for (const cut of room.except ?? []) if (!admit(cut.length)) return undefined;
+  }
+  const pieces: FacePiece[] = [];
+  const c = faceCover(split.wf, split.fi, cover, pieces, admit);
+  if (!c || c === "unafforded") return undefined;
+  const { minUnassignedM2, minFaceCoverRatio, minStandableMm } = DEFAULT_RULESET;
+  const enough = (area: number): boolean => area / 1_000_000 >= minUnassignedM2 - 1e-6;
+  if (!enough(c.unassigned)) return false;
+  if (1 - c.unassigned / c.area < minFaceCoverRatio - 1e-6) return true;
+  const free = unassignedPieces(pieces, admit);
+  if (free === "unafforded") return undefined;
+  if (free === "unread") return false;
+  for (const piece of free) {
+    if (!enough(piece.area)) continue;
+    const fits = holdsCircle(piece, minStandableMm, admit);
+    if (fits === null) return undefined;
+    if (fits) return true;
+  }
+  return false;
+}
+
+/**
+ * Match identical walled regions without intersecting them. Otherwise pair by the largest
+ * overlap of at least half the larger region. On a split or join count wholly contained
+ * pieces together, even covered ones. Only a piece that would also warn with the original
+ * rooms can carry a warning across a split, and only one of them does.
+ *
+ * All storeys share MAX_EVAL_STEPS. Charge every pair (MAX_ENCLOSURE_FACES per side),
+ * the other faces once per original, and the work of sharedFloor and warnsOnPart.
+ * An incomplete comparison makes no claim about which floor warnings changed.
+ */
+function pairFloors(as: Finding[], bs: Finding[]): { a: Finding[]; b: Finding[]; n: number } | undefined {
   const same = pairFindings(as, bs, (x) => (x.floor ? `${x.head}\u0000${floorKey(x.floor)}` : undefined), false);
-  const heads = new Map<string, Finding[]>();
-  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
   let left = MAX_EVAL_STEPS;
   const admit = (n: number): boolean => {
     left -= n;
     return left > 0;
   };
-  const contained = new Map<Finding, number>();
+  const heads = new Map<string, Finding[]>();
+  for (const y of same.b) if (y.floor) getOrPut(heads, y.head, () => []).push(y);
+  // Allow only round-off in the boundary integral (as in net-area.ts).
+  const inside = (area: number, shared: number): boolean => area - shared <= 1e-9 * area + 1e-3;
+  const contained = new Map<Finding, { area: number; parts: Set<FloorShape>; checked?: boolean }>();
   const near: Array<{ x: Finding; y: Finding; by: number; whole?: Finding }> = [];
   for (const x of same.a) {
     if (!x.floor) continue;
     for (const y of heads.get(x.head) ?? []) {
-      if (!admit(1)) break;
+      if (!admit(1)) return undefined;
       const s = sharedFloor(x.floor, y.floor!, admit);
+      if (s === undefined) return undefined;
+      if (s <= 0) continue;
       const [p, q] = [x.floor.area, y.floor!.area];
-      if (s === undefined || s <= 0) continue;
       const by = s / (p + q - s);
-      if (2 * s >= Math.max(p, q)) near.push({ x, y, by });
-      else {
-        const small = Math.min(p, q);
-        // Allow only round-off in the boundary integral (as in net-area.ts). A crossing face
-        // contributes nothing, even if its box fits. The pair step above pays for the candidate.
-        if (small - s > 1e-9 * small + 1e-3 || !admit(1)) continue;
-        const whole = p > q ? x : y;
-        contained.set(whole, (contained.get(whole) ?? 0) + s);
-        near.push({ x, y, by, whole });
+      const whole = p > q ? x : y;
+      const part = p > q ? y.floor! : x.floor;
+      if (!inside(part.area, s)) {
+        if (2 * s >= Math.max(p, q)) near.push({ x, y, by });
+        continue;
       }
+      if (!admit(1)) return undefined;
+      const group = getOrPut(contained, whole, () => ({ area: 0, parts: new Set<FloorShape>() }));
+      group.parts.add(part);
+      group.area += s;
+      near.push({ x, y, by, whole });
     }
   }
   near.sort((m, n) => n.by - m.by);
   const taken = new Set<Finding>();
   for (const { x, y, whole } of near) {
-    if (whole && 2 * contained.get(whole)! < whole.floor!.area) continue;
-    if (!taken.has(x) && !taken.has(y)) taken.add(x).add(y);
+    if (taken.has(x) || taken.has(y)) continue;
+    if (whole) {
+      const group = contained.get(whole)!;
+      const floor = whole.floor!;
+      const part = (whole === x ? y : x).floor!;
+      // A second contained piece distinguishes a split from a mere resize, even when
+      // the larger piece meets half by itself. Never count a warned-about face twice.
+      const enough = () => 2 * group.area >= floor.area && group.parts.size > 1;
+      if (!group.checked && !enough()) {
+        group.checked = true;
+        for (const face of floorMeasurement(part)?.wf.faces ?? []) {
+          if (!admit(1)) return undefined;
+          if (group.parts.has(face) || !(face.area > 0 && face.area < floor.area)) continue;
+          const s = sharedFloor(floor, face, admit);
+          if (s === undefined) return undefined;
+          if (s <= 0 || !inside(face.area, s)) continue;
+          group.parts.add(face);
+          group.area += s;
+          if (enough()) break;
+        }
+      }
+      if (2 * group.area < floor.area) continue;
+      if (group.parts.size > 1) {
+        const warned = warnsOnPart(floor, part, admit);
+        if (warned === undefined) return undefined;
+        if (!warned) continue;
+      }
+    }
+    taken.add(x).add(y);
   }
   return {
     a: same.a.filter((x) => !taken.has(x)),
@@ -2277,7 +2349,7 @@ function diagnosticDelta(
   sentTo?: ReadonlyMap<ResolvedElement, readonly string[]>,
   upper?: UpperFindings,
   budget?: WhyBudget,
-): ImpactReport["diagnostics"] {
+): ImpactReport["diagnostics"] & { floorsOmitted: boolean } {
   // A storey with no partner of its own number keeps the names, and so does the lowest when its number is not
   // the same on both sides.
   const paired = lowestOf(A) === lowestOf(B) ? keys : undefined;
@@ -2404,7 +2476,8 @@ function diagnosticDelta(
   };
   // The findings with the fewest statements to go to are matched first. The sort is stable.
   const all = { a: project(A).sort((p, q) => p.to.length - q.to.length), b: project(B) };
-  const zero = pairFloors(all.a, all.b);
+  const floors = pairFloors(all.a, all.b);
+  const zero = floors ?? { ...all, n: 0 };
   const isFloor = (x: Finding): boolean => x.floor !== undefined;
   const one = pairFindings(
     zero.a.filter((x) => !isFloor(x)),
@@ -2480,10 +2553,12 @@ function diagnosticDelta(
         return pays(budget, chars, 2) ? d : { ...d, among: [], among_omitted: "budget" as const };
       });
   // What is left of the after side is new; the errors among the rest are why neither side resolves.
-  const [gone, came] = [zero.a.filter(isFloor), zero.b.filter(isFloor)];
+  const gone = floors?.a.filter(isFloor) ?? [];
+  const came = floors?.b.filter(isFloor) ?? [];
   const fresh = new Set(broke);
   const kept = sorted(all.b.filter((x) => x.out.severity === "error" && (!fresh.has(x) || matched.has(x))));
   return {
+    floorsOmitted: !floors,
     broke: sorted([...broke.filter((x) => !matched.has(x)), ...came]),
     healed: sorted([...healed, ...gone]),
     unchanged_count: unchanged,
@@ -2909,6 +2984,8 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
         `  ${d.code}${d.element !== undefined ? ` on ${d.element}` : amongPhrase(d)}${d.level !== undefined ? ` (level ${d.level})` : ""}: ${d.message}`,
       );
   };
+  if (r.coverage.diagnostics.not_read?.includes("W_FLOOR_UNASSIGNED"))
+    out.push("Unassigned floors not compared (comparison budget exhausted)");
   diag("Broke", r.diagnostics.broke);
   diag("Healed", r.diagnostics.healed);
   out.push(`Unchanged diagnostics: ${r.diagnostics.unchanged_count}`);

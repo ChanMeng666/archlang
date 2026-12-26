@@ -227,31 +227,40 @@ describe("where the board stays as it was", () => {
     const behind = behindBoards(lv.roofs, walls, new SlabCuts());
     expect(behind.get("main")?.map((s) => s.shallow)).toEqual([true, true]);
     const roof = lv.roofs.find((q) => q.planes?.some((p) => p.edges.includes("cheek")))!;
+    const [others, h] = [lv.roofs.filter((q) => q !== roof), (mainUnder(0) + wingUnder(0)) / 2];
+    const stood = (cuts: SlabCuts, why: string): number => {
+      const made = cheekBoards(roof, others, walls, 0, undefined, cuts, behind);
+      for (const y of [5845, 10155])
+        expect(
+          made.shells.some((s) => inside(s, at(t, 0, y, h))),
+          `${why}, ${y}`,
+        ).toBe(true);
+      return made.left;
+    };
     let refused = 0;
     for (let left = 0; left <= 2400; left += 24) {
       const cuts = new SlabCuts();
       Object.assign(cuts, { remaining: left });
-      const made = cheekBoards(
-        roof,
-        lv.roofs.filter((q) => q !== roof),
-        walls,
-        0,
-        undefined,
-        cuts,
-        behind,
-      );
-      if (cuts.refused) {
-        refused++;
-        expect(made.left).toBeGreaterThan(0);
-      }
-      for (const y of [5845, 10155])
-        expect(
-          made.shells.some((s) => inside(s, at(t, 0, y, (mainUnder(0) + wingUnder(0)) / 2))),
-          `${left}, ${y}`,
-        ).toBe(true);
+      const open = stood(cuts, `${left} left`);
+      if (!cuts.refused) continue;
+      refused++;
+      expect(open).toBeGreaterThan(0);
     }
     expect(refused).toBeGreaterThan(5);
     expect(refused).toBeLessThan(101);
+    // An allowance that is short stops the dearer cut of the whole board as well, so it alone cannot show a board cut at
+    // the wall that was brought down for it (card RM9.608). A cut that does not resolve can: each in turn is made not to.
+    let made = 0;
+    for (let failing = 0; failing <= made; failing++) {
+      const cuts = new SlabCuts();
+      const cut = cuts.cut.bind(cuts);
+      made = 0;
+      cuts.cut = (...given) => (made++ === failing ? null : cut(...given));
+      const open = stood(cuts, `cut ${failing} unresolved`);
+      expect(open > 0, `cut ${failing}`).toBe(failing < made);
+    }
+    // For each of the two boards, what is past the shallow strip and the board itself.
+    expect(made).toBeGreaterThanOrEqual(4);
   });
 
   it("without an allowance no wall is moved, and a wall over the length of a board breaks it", () => {

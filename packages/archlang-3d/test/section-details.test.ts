@@ -4,6 +4,7 @@
  * what each plan writes (`docs/plans/product-roadmap/design/sloped-roof-in-sections.md`, plans D and H), as written,
  * turned and mirrored; the ray check (`section-oracle.ts`) then asks the 3D preview's own triangles.
  */
+import { closeSlits } from "../src/section/sloped.js";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { DORMER_CASES, dormerCase, turnDormers } from "../../../test/tables/dormer-at-wing-plans.js";
@@ -444,4 +445,123 @@ ${Array.from({ length: n }, (_, i) => {
       }
     }
   }, 30_000);
+});
+
+describe("two solids that share a sloping plane leave no slit between them (card RM9.608)", { timeout: 30_000 }, () => {
+  /** The lines of the drawing itself, in mm on the sheet: `[x0, y0, x1, y1]`. */
+  const drawn = (svg: string): number[][] =>
+    [...svg.matchAll(/<path class="(?:edge|outline)" d="([^"]+)"/g)].flatMap(([, d]) =>
+      [...(d as string).matchAll(/M([\d.]+) ([\d.]+)([LHV])([\d.]+)(?: ([\d.]+))?/g)].map((m) => {
+        const [x, y, a, b] = [Number(m[1]), Number(m[2]), Number(m[4]), Number(m[5])];
+        return [x, y, m[3] === "V" ? x : a, m[3] === "L" ? b : m[3] === "V" ? a : y];
+      }),
+    );
+  // `D`: a dormer up, x 2000 to 6000, over the attic. Its side boards end at the underside of its own roof.
+  const variants = [
+    [40, 2800, 5],
+    [30, 2700, 3],
+    [30, 2700, 5],
+    [35, 2850, 3],
+    [35, 2900, 8],
+    [45, 2850, 5],
+  ] as const;
+  it.each(variants)("main roof %i degrees, dormer eaves %i, dormer roof %i degrees", (pitch, eaves, fall) => {
+    const src = D.replace("pitch 40", `pitch ${pitch}`).replace("eaves 2800 pitch 5", `eaves ${eaves} pitch ${fall}`);
+    let slopes = 0;
+    const upsideDown = TURNS.find(([name]) => name === "mirrored top to bottom")?.[1] as Turn;
+    for (const of of [src, moved(src, upsideDown)])
+      for (const side of ["left", "right"] as const) {
+        const lines = drawn(draw(of, { kind: "elevation", side }).svg);
+        const twice = lines.filter((l, n) =>
+          lines.slice(n + 1).some((m) => l.every((v, k) => Math.abs(v - (m[k] as number)) < 0.02)),
+        );
+        expect(twice).toEqual([]);
+        // A dot: a line under 0.02 mm long on the sheet.
+        expect(
+          lines.filter(
+            ([a, b, c, d]) => Math.hypot((a as number) - (c as number), (b as number) - (d as number)) < 0.02,
+          ),
+        ).toEqual([]);
+        slopes += lines.filter(([a, b, c, d]) => a !== c && b !== d).length;
+      }
+    // The roofs themselves are still there: two eaves, two verges and the dormer's own, four times over.
+    expect(slopes).toBeGreaterThanOrEqual(28);
+  });
+});
+
+describe("the slits of one band (card RM9.608)", () => {
+  // Every side moves 100 µm along the view while it rises 100: a cell is as high as it is wide.
+  const cells = (...us: Array<[number, number]>) => {
+    const pieces = us.map(([u0, u1], solid) => ({ u0, u1, solid, face: null }));
+    return closeSlits(
+      pieces,
+      pieces.map((p) => ({ ...p, u0: p.u0 + 100, u1: p.u1 + 100 })),
+      100,
+    ).pieces.map(({ u0, u1, solid }) => [u0, u1, solid]);
+  };
+  it("a cell or a gap 2 µm high goes, and one of 3 stays", () => {
+    expect(cells([0, 500], [502, 900])).toEqual([
+      [0, 500, 0],
+      [500, 900, 1],
+    ]);
+    expect(cells([0, 500], [500, 502], [502, 900])).toEqual([
+      [0, 500, 0],
+      [500, 900, 2],
+    ]);
+    expect(cells([0, 500], [503, 900])).toEqual([
+      [0, 500, 0],
+      [503, 900, 1],
+    ]);
+    expect(cells([0, 500], [500, 503], [503, 900])).toHaveLength(3);
+  });
+  it("thin cells in a row, with gaps between them or not, leave nothing open", () => {
+    for (const row of [
+      [
+        [0, 500],
+        [500, 502],
+        [502, 504],
+        [504, 900],
+      ],
+      [
+        [0, 500],
+        [501, 502],
+        [503, 504],
+        [505, 900],
+      ],
+      [
+        [0, 500],
+        [500, 502],
+        [502, 504],
+        [504, 506],
+        [506, 508],
+        [508, 510],
+        [510, 900],
+      ],
+      [
+        [0, 500],
+        [501, 503],
+        [503, 900],
+      ],
+    ] as Array<Array<[number, number]>>) {
+      const left = cells(...row);
+      expect([left[0]?.[0], left[left.length - 1]?.[1]]).toEqual([0, 900]);
+      left.slice(1).forEach(([u0], n) => {
+        expect(u0).toBe(left[n]?.[1]);
+      });
+    }
+  });
+  it("sky wider than a slit stays, with a thin cell beside it or not", () => {
+    expect(cells([0, 500], [500, 502], [600, 900])).toEqual([
+      [0, 500, 0],
+      [600, 900, 2],
+    ]);
+    expect(cells([0, 500], [600, 602], [602, 900])).toEqual([
+      [0, 500, 0],
+      [600, 900, 2],
+    ]);
+    expect(cells([0, 500], [600, 900])).toEqual([
+      [0, 500, 0],
+      [600, 900, 1],
+    ]);
+  });
 });

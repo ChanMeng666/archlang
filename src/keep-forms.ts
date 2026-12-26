@@ -1,6 +1,6 @@
 /**
  * Which keep forms are the whole plan's. A leaf, read by the parser and the resolver, so parsing one
- * never loads the measures (`src/keep.ts`).
+ * never loads the measures (`src/keep-measure.ts`).
  */
 import type { KeepNode } from "./ast.js";
 

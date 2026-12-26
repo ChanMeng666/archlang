@@ -5,13 +5,13 @@ import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, diagnosticToJson } from "../../src/index.js";
 import {
   buildChatPrompt,
-  buildLlmPrompt,
   CHAT_HOSTS,
   type ChatHost,
   chatHostUrl,
   isChatHost,
   MAX_CHAT_URL,
 } from "../src/llm-prompt.js";
+import { buildLlmPrompt } from "../src/llm-prompt-text.js";
 import { EXAMPLES } from "../src/examples.js";
 import { encodeSrc } from "../src/share-write.js";
 import { supportsDeflateRaw } from "./helpers.js";

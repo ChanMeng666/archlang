@@ -1,0 +1,138 @@
+/**
+ * What measures a plan's keeps (keep-measures-core.ts, card RM9.627): every caller on the main page hands it to the
+ * compiler door's `compile`, whose chunk carries none of it, and the embed page loads it for a source that writes a keep.
+ */
+import { readdirSync, readFileSync } from "node:fs";
+import * as core from "archlang";
+import { describe as suite, expect, it } from "vitest";
+import { BUNDLED_LIBS } from "../src/bundled-libs.js";
+import { compile } from "../src/compiler.js";
+import { type CompileRequest, runCompileJob } from "../src/compile-worker.js";
+import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+import { keepMeasuresFor, keepMeasuresNow, keepsUnchecked, writesKeep } from "../src/keep-measures-page.js";
+import { siteKeepsNow } from "../src/site-keeps.js";
+import { siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
+
+const SRC = new URL("../src/", import.meta.url);
+/** A module's text without its comment lines. */
+const code = (f: string): string =>
+  readFileSync(new URL(f, SRC), "utf8")
+    .split("\n")
+    .filter((l) => !/^\s*(?:\*|\/\/|\/\*)/.test(l))
+    .join("\n");
+const PLAN =
+  'plan "K" {\n  units mm\n  room id=a at (0,0) size 4000x3000 label "A"\n  keep fixed a.left at 50 hard\n}\n';
+
+/** The text of each call of `compile(` in `text`, to its closing bracket. */
+const calls = (text: string): string[] =>
+  [...text.matchAll(/(?<![\w.`])compile\(/g)].map((m) => {
+    let depth = 0;
+    let i = m.index + m[0].length - 1;
+    do {
+      if (text[i] === "(") depth++;
+      else if (text[i] === ")") depth--;
+      i++;
+    } while (depth > 0 && i < text.length);
+    return text.slice(m.index, i);
+  });
+
+suite("the measures of a plan's keeps, in the playground", () => {
+  it("every module that compiles hands them in, at every call", () => {
+    const callers = readdirSync(SRC)
+      .filter((f) => /\.[jt]s$/.test(f))
+      .filter((f) => /import\s*\{[^}]*\bcompile\b[^}]*\}\s*from\s*"\.\/compiler\.js"/.test(code(f)))
+      .sort();
+    expect(callers).toEqual(["actions.ts", "arch-language.js", "compile-worker.ts", "embed.ts", "preview3d.ts"]);
+    for (const f of callers) {
+      const found = calls(code(f));
+      expect(found.length, f).toBeGreaterThan(0);
+      for (const call of found)
+        expect(call, f).toMatch(f === "embed.ts" ? /keepMeasuresNow\(\),?\s*\)$/ : /KEEP_MEASURES,?\s*\)$/);
+    }
+  });
+
+  it("the compile job's diagnostics are compile()'s for a plan with a keep", () => {
+    const req: CompileRequest = {
+      seq: 1,
+      source: PLAN,
+      theme: "",
+      accessible: false,
+      paths: false,
+      lintProfile: null,
+    };
+    const { diagnostics } = runCompileJob(req);
+    expect(diagnostics.map((d) => d.code)).toContain("W_KEEP_VIOLATED");
+    expect(JSON.stringify(diagnostics)).toBe(JSON.stringify(core.compile(PLAN, { annotate: true }).diagnostics));
+  });
+
+  // First of the two that read what has loaded: nothing has.
+  it("a plan's keeps are said to be unchecked while what checks them is absent, and only a plan that writes one", async () => {
+    const room = '  room id=a at (0,0) size 4000x3000 label "A"\n';
+    const plan = (body: string) => `plan "K" {\n  units mm\n${room}${body}}\n`;
+    const site = plan("  site { street south }\n  keep site far max 1\n");
+    const glued = plan("  let q = 50keep fixed a.left at 0\n");
+    const component =
+      'plan "K" { component c() { keep fixed r.left at 0 room id=r at (0,0) size 2000x2000 } place c() as k at (0,0) }';
+    const measured = [PLAN, plan("  keep fixed a.left at 50 advisory\n"), glued, component];
+    for (const src of [...measured, plan("  keep # why\n  fixed a.left at 0\n")]) {
+      expect(core.describe(src).keeps, src).toHaveLength(1);
+      expect(writesKeep(src), src).toBe(true);
+      expect(keepsUnchecked(src), src).toBe(true);
+    }
+    expect(keepsUnchecked(site)).toBe(true);
+    expect(writesSiteKeep(site.replace("  keep site", "  let q = 50keep site"))).toBe(true);
+    // The word in a label, a string that looks like a statement, a comment, or part of a name.
+    const none = ["A keep", "keep fixed a.left"].map((l) => plan("").replace('"A"', `"${l}"`));
+    for (const src of [...none, plan("  # keep fixed a.left at 0\n"), plan("").replaceAll("id=a", "id=keeper")]) {
+      expect(core.compile(src).errors, src).toEqual([]);
+      expect(keepsUnchecked(src), src).toBe(false);
+    }
+    // Each kind waits for its own.
+    await siteKeepsUrlFor(site);
+    expect(siteKeepsNow()).toBeDefined();
+    expect(keepsUnchecked(site)).toBe(false);
+    expect(keepsUnchecked(PLAN)).toBe(true);
+  });
+
+  it("the embed asks for them for a source that writes a keep, and for no other", async () => {
+    expect(keepMeasuresFor('plan "P" {\n  room at (0,0) size 3000x3000 label "Keeper"\n}\n')).toBeUndefined();
+    expect(keepMeasuresNow()).toBeUndefined();
+    expect(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics[0]!.message).toMatch(
+      /was not checked/,
+    );
+    for (const src of [PLAN, "keep\n  fixed a.left at 0", "for i in 0..1 { keep # why\n align a.top b.top }"])
+      expect(writesKeep(src), src).toBe(true);
+    const load = keepMeasuresFor(PLAN);
+    expect(load).toBeInstanceOf(Promise);
+    expect(keepMeasuresFor(PLAN)).toBe(load);
+    expect(await load).toBe(KEEP_MEASURES);
+    expect(keepMeasuresNow()).toBe(KEEP_MEASURES);
+    expect(keepMeasuresFor(PLAN)).toBeUndefined();
+    expect(keepsUnchecked(PLAN)).toBe(false);
+    expect(JSON.stringify(compile(PLAN, {}, undefined, undefined, keepMeasuresNow()).diagnostics)).toBe(
+      JSON.stringify(core.compile(PLAN).diagnostics),
+    );
+  });
+
+  it("the embed reaches them by a dynamic import alone", () => {
+    expect(code("keep-measures-page.ts")).toMatch(/\bimport\("\.\/keep-measures-core\.js"\)\.then/);
+    for (const f of ["embed.ts", "keep-measures-page.ts", "compiler.ts", "lib-world.ts"])
+      expect(code(f), f).not.toMatch(/^(?:import|export)\s(?!type\b)[^;]*?from\s*"\.\/keep-measures-core\.js"/m);
+  });
+
+  it("no bundled library module writes a keep, which the source that imports it would not show", () => {
+    const libs = Object.entries(BUNDLED_LIBS);
+    expect(libs.length).toBeGreaterThan(0);
+    // The parser's own reading: a keep may stand anywhere on a line, and in a component's body.
+    // (A plan's components are a Map, which JSON leaves out.)
+    const keeps = (text: string) =>
+      JSON.stringify(core.parse(text).plan, (_, v: unknown) => (v instanceof Map ? [...v] : v)).includes(
+        '"kind":"keep"',
+      );
+    expect(keeps('plan "L" { component c() { room id=r at (0,0) size 1x1 keep fixed r.left at 0 } }')).toBe(true);
+    for (const [path, text] of libs) {
+      expect(core.parse(text).plan, path).toBeTruthy();
+      expect(keeps(text), path).toBe(false);
+    }
+  });
+});

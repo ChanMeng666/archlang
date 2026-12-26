@@ -11,7 +11,8 @@ import { TURNS, turnedPlan } from "../../../test/helpers/turned-plan.js";
 import { DORMER_CASES, dormerAtWing, dormerCase, turnDormers } from "../../../test/tables/dormer-at-wing-plans.js";
 import { adaptPlan, buildMesh, type Mesh3D, type MeshNode, type Scene3D } from "../src/index.js";
 import { where } from "../src/mesh/extrude.js";
-import { heightOf } from "../src/mesh/roof.js";
+import { behindBoards, heightOf } from "../src/mesh/roof.js";
+import { SlabCuts } from "../src/mesh/slab-cuts.js";
 import { collectMesh } from "../src/mesh/build.js";
 import { checkGlb, checkShells, writeGlb } from "../src/node.js";
 import { drawRoofPlan } from "../src/roofplan/draw.js";
@@ -326,6 +327,63 @@ describe("beside a dormer's side", () => {
       expect(rows(mesh, "roof-cheek-board-default").map((a) => a.value)).toEqual([{ thickness_mm: 25 }]);
       expect(insideRoof(scene, mesh)).toEqual({});
       expect(checkShells(mesh).ok).toBe(true);
+    }
+  });
+
+  it.each([
+    ["deep eaves", 5350, 500, false],
+    ["eaves of 400 mm", 5450, 400, false],
+    ["eaves of 10 mm", 5840, 10, false],
+    ["a wing at either side", 5350, 500, true],
+  ])("no wall shows in the board on that line, whichever way it is turned: %s (card RM9.608)", (_, to, eaves, both) => {
+    const from = both ? 9000 - to : 1000;
+    const other = `wall id=wh exterior thickness 300 { (0,7000) (3000,7000) (3000,10000) (0,10000) close }
+    roof overhang ${eaves} wall wh ridge y pitch 40 eaves 2600`;
+    const src = attic(`wall id=wg exterior thickness 300 { (6000,7000) (9000,7000) (9000,10000) (6000,10000) close }
+    ${GABLE.replace(" ceiling 1500", "")} dormer down ${from} ${to} eaves 3400 pitch 10
+    roof overhang ${eaves} wall wg ridge y pitch 40 eaves 2600
+    ${both ? other : ""}`);
+    for (const [name, turn] of TURNS) {
+      const along = (v: number): number => turn(v, 0)[0] + turn(v, 0)[1] + 0;
+      const turned = turnedPlan(src, turn).replace(/dormer (\w+) (\d+) (\d+)/, (_all, side, u, v) => {
+        const [a, b] = [along(Number(u)), along(Number(v))].sort((m, n) => m - n);
+        return `dormer ${side} ${a} (${b})`;
+      });
+      const scene = sceneOf(turned);
+      // Here the wing's plane is the lower one, and each strip names the roof whose plane goes on over the wall.
+      const lv = scene.levels[0]!;
+      const plans = lv.walls.map((w) => ({ id: w.id, plan: w.body, thickness: w.thickness, cuts: [] }));
+      const strips = [...behindBoards(lv.roofs, plans, new SlabCuts()).values()].flat().filter((s) => s.dormer);
+      expect(strips.filter((s) => s.roof !== lv.roofs[0]).length, name).toBe(both ? 2 : 1);
+      for (const { roof, ring, under } of strips) {
+        const mid = [0, 1].map((k) => ring.reduce((n, q) => n + q[k]!, 0) / ring.length) as [number, number];
+        const own = roof.planes!.map((q) => heightOf(q.ring, q.z)(mid));
+        expect(
+          own.map((z) => Math.round(z - 150_000)),
+          name,
+        ).toContain(Math.round(under(mid)));
+      }
+      const mesh = buildMesh(scene);
+      expect(checkShells(mesh).ok).toBe(true);
+      const seen = (x: number, y: number, z: number): string => {
+        const [px, py] = turn(x, y);
+        const has = (n: MeshNode): boolean => n.shells.some((s) => inside(s, [px * 1000, z * 1000, py * 1000]));
+        const wall = mesh.nodes.some((n) => n.kind === "wall" && has(n));
+        return `${mesh.nodes.some((n) => n.part === "cheek" && has(n)) ? "board" : ""}${wall ? "wall" : ""}`;
+      };
+      // Over the wing's underside (2030 to 2442) and under the dormer's (3250 or more), through the main wall's 300 mm.
+      for (const y of [6860, 7000, 7140])
+        for (const z of [2500, 2800, 3200])
+          for (const [side, k] of both
+            ? ([
+                [to, -1],
+                [from, 1],
+              ] as const)
+            : ([[to, -1]] as const))
+            expect(
+              [-2, 2, 13, 23, 27, 60].map((d) => seen(side + k * d, y, z)),
+              `${name}, ${y}, ${z}`,
+            ).toEqual(["", "board", "board", "board", "wall", "wall"]);
     }
   });
 

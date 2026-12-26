@@ -2069,8 +2069,9 @@ in, since nobody comes in from the street that way.
 
 A courtyard is a way in for `access.entrances`, and no way out here, in these cases: a stair, lift or escalator
 stands in it; it is drawn as `paving`, `gravel` or a `driveway`, or has no surface drawn on a storey that draws a
-street or path; it lies over a storey below; or a room lies open to it with no wall between, or people may
-come into the rooms round it where no door is drawn. A storey with too many walls or rooms to read is the same.
+street or path; it lies over a room or a walled-in region of a storey below; a room lies open to it with no
+wall between; it has a door into a room that lies open to the outside; or people may come into the rooms round it
+where no door is drawn, and the storey's own doors to the outside do not reach them all. A storey with too many walls or rooms to read is the same.
 
 A door or cased opening to the outside is a way out, with these exceptions:
 
@@ -2479,6 +2480,9 @@ partial list replacement or several coordinates edited together can stay undecid
   component's `let` is one per placed instance, a block's `let W` is not the plan's `W`, and a loop's
   `let x = 0 * W` or `i * W` on its first turn did not change with `W`, so nothing is held for it.
   `lets` lists each place of the source that binds a changed name, so two entries can share a name.
+  Two imports of one file can each contribute a row. Repeated calls through the same alias share
+  that row. On each storey, equal numbers of calls pair in execution order even if an alias changes.
+  With more calls on one side, calls through the same alias pair first and the rest pair in order.
   A `let` written another way for the same value (`3000`, `2 * 1500`) is listed and reaches nothing;
   a function counts as changed when its text did, or something it reads. An element that did not
   follow a changed value it reads (`min(W, 2000)`) is still held.
@@ -2490,13 +2494,17 @@ partial list replacement or several coordinates edited together can stay undecid
 - **A wall changes only in its own geometry** (points, arcs, closure, thickness); a door widened
   in it changes the door, not the wall.
 - **A diagnostic is keyed by the element it was raised on**, one copy of a loop's or a component's
-  statement included. `W_FLOOR_UNASSIGNED` is about a piece of floor and sits on a room beside it: the
-  two sides' are paired by the whole region its walls enclose, not by the empty part of it, and by
-  nothing else. It is one finding when another room comes to stand there first, or when a room is
-  resized and leaves another part of that region empty, and two (`healed` and `broke`) when the regions share
-  less than half of the larger, though both sit on one wall. On a split or join, the pieces with warnings
-  that lie wholly inside the original region count together toward half. One warning carries over to the
-  largest matching piece. A side that does not resolve keys its errors by no element. The errors both sides have
+  statement included. `W_FLOOR_UNASSIGNED` follows the region enclosed by the walls. When those
+  walls enclose the same region, a room moving inside it does not by itself make a new warning.
+  Otherwise, the regions must share at least half the larger region. On a split or join, pieces
+  wholly inside the original region count together toward half, including pieces a room fills.
+  Only one warning carries over, preferring the largest matching piece. That piece must also have
+  enough unassigned floor with the original rooms. It needs at least 0.5 m² outside rooms and other
+  cover. If at least 95% is covered, one connected piece of at least 0.5 m² must fit a circle
+  600 mm across. A thin strip alone can therefore fall short even if its area exceeds 0.5 m².
+  If the comparison runs out of steps, `coverage.diagnostics.not_read` names `W_FLOOR_UNASSIGNED`
+  and the summary says so. No floor warning is then counted as broken, healed or unchanged.
+  A side that does not resolve keys its errors by no element. The errors both sides have
   are listed in `diagnostics.unchanged_errors` (`Errors both sides have` in the text) and counted in
   `unchanged_count`.
 
@@ -2698,9 +2706,25 @@ as a piece of exterior wall between the outermost wall ends that reach it:
   point) stops no more than 100 mm inside it. Along the line it may stand up to half the lower wall's thickness
   beyond the roof's ring. The 100 mm are the rule's own, for eaves and a pitch measured on site: `wallGapMm`
   does not change them.
-- The gaps are dropped only when the walls and those lines leave no room of the storey outside. With a hole in a
-  gable, an open annex, or a room that runs on past the line, the roof drops nothing: the warnings are those the
-  walls give without it. The roof never adds one.
+- The walls and those lines must leave no room of the storey outside. A hole in a gable can keep the storey
+  open even when the roof closes both eaves. The check tries bridging the reported holes between straight ends
+  that face each other along a gable perpendicular to the eaves. It keeps the warnings for those holes. If the
+  bridges leave the gables at the eaves whole and close the storey, it drops the warnings for gaps spanned by
+  one uninterrupted stretch of the roof line. A slit reported by `W_WALL_END_SHORT` is never bridged.
+  A separate exterior wall farther along the same gable line on that storey can keep the eave warnings too.
+  A room that still runs past the line keeps the warnings. The roof also closes a gap from the end of a straight
+  wall along the eaves to the face of another wall, as between a gable and an open annex, only as far as the roof
+  goes. The roof never makes the count higher. It can change which end a warning names. A gap that runs to the eaves, whose far side
+  the walls alone leave to a gap beside it, is named by its one free end once the line stops it there.
+- Each gap is one warning, read off the outlines of the rooms left open: a stretch no exterior wall stands along,
+  followed round corners, from room to room and across floor that is in no room, such as a hall left without a `room`.
+  Ground is taken as such floor where rooms stand round it with no exterior wall along it and no open-air surface on
+  it. What stands across a court or a porch, seen through a gap, does not count against it. A court with rooms open to
+  it on every side reads as such floor too, unless a surface is drawn there: the plan holds nothing that tells the two
+  apart. A cross wall that ends on an open side does not cut it in two, and is named as the end of a gap only where it
+  stops short inside. Where a gap continues along the room outline past the pair of ends, the same warning
+  can name the adjacent free ends, whether the outline is straight, bent or curved. Where the far side of a gap
+  is another wall's face, the one free end is named alone.
 - A line is read only where its roof is the ceiling of the rooms over its ring, and not where another roof stands
   over the floor at the line (a dormer may be open there), or where a storey's `height` is not written. A
   [wall dormer](language-reference.md#roof--the-eaves-projection-line-v129) of that same roof does not stop it:
@@ -2738,7 +2762,7 @@ attic of issue #1733 beside a wing, its gables 3940 mm long:
 |---|---|---|
 | both gables | 2 | 0: the roof closes the two gaps |
 | one straight gable, the other missing | 0: no gap to pair | 0: nothing for the roof to drop |
-| both, with a 900 mm hole in one | 2 | 2 |
+| both, with a 900 mm hole in one | 3 | 1 for the hole in the gable |
 | both, one end 1000 mm shorter | 2 | 2: that end is 1258.3 mm inside the line, too far for a distance to be given |
 
 `describe()` reads `no-closed-exterior-ring` in every row, since it counts written walls alone. Where a gable

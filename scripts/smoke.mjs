@@ -27,6 +27,7 @@
 import { readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { servedFacts } from "../playground/scripts/check-facts.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 /** The canonical line (PS-D1), the playground's served lede (ruling PG-D6): read, never retyped. */
@@ -135,10 +136,6 @@ const noHeader = (name) => (_body, res) => {
 
 const contains = (sub) => (body) => {
   if (!body.includes(sub)) throw new Error(`body does not contain ${JSON.stringify(sub)}`);
-};
-
-const matches = (re) => (body) => {
-  if (!re.test(body)) throw new Error(`body does not match ${re}`);
 };
 
 const lacks = (re) => (body) => {
@@ -531,7 +528,7 @@ async function playgroundChecks() {
       contains('<a class="gal-card" href="/examples/'),
       // …and the facts line beside it (card MP5): a visit on that plan compiles nothing at boot,
       // so the page itself must hold what the compile would have filled in.
-      matches(/<span class="facts-line" data-prerendered>\d+ lines? of ArchLang → /),
+      servedFacts,
       contains('<script type="application/json" id="planData">'),
       // The compiler chunk is NOT preloaded with the page (card MP5, playground/vite.config.js):
       // it loads on first use or when idle, never as part of every visit.

@@ -5,7 +5,7 @@ export const ENTRY = "compile-path.js";
  * The built core's files that make the playground's `compiler` chunk, read off the build itself:
  * `index.js` and the chunks `compile-path.js` imports, transitively. vite.config.js puts exactly
  * these in the `compiler` chunk. `compile-path.js` is a build entry (src/compile-path.ts, card
- * RM0.7f) that names what that chunk serves (`compileWithoutErrorCard`, `THEMES`; `lint` left it at
+ * RM0.7f) that names what that chunk serves (`compileDrawing`, `THEMES`; `lint` left it at
  * card EB.2, `compile` at card 3.19, `describe()` at card RM9.285), so esbuild split the shared code by it: what it reaches is in the
  * chunks it imports, and what only the rest of `index.js` reaches (`finish`, `repair`, `lint`,
  * `toDxf`, `planToJson`, …; a second build entry, src/first-use-path.ts, splits that again) is in
@@ -14,7 +14,7 @@ export const ENTRY = "compile-path.js";
  * only by lazy imports and load with the lazy chunk that uses them. `index.js` holds only imports
  * and exports; it is in the set, its imports are not followed. `compile-path.js` holds only imports
  * and exports too; the compiler door imports it (`archlang/compile-path`, card 3.19: the
- * `compileWithoutErrorCard` it serves is no export of `index.js`), so it is in the set, second.
+ * `compileDrawing` it serves is no export of `index.js`), so it is in the set, second.
  *
  * The walk reads `import … from "./x.js"` and `import "./x.js"` lines. A re-export
  * (`export … from "./x.js"`) would pull a file in that the walk does not follow, so the core would
@@ -158,6 +158,27 @@ export const LINT_ENTRY = "lint-path.js";
  */
 export function lintFiles(read, exists, loaded) {
   return entryFiles(LINT_ENTRY, "the lint chunk", read, exists, loaded);
+}
+
+/** The build entry whose imports beyond the compiler chunk are the `keep-measures` chunk (src/keep-measures-path.ts). */
+export const KEEP_MEASURES_ENTRY = "keep-measures-path.js";
+
+/**
+ * The built core's files that make the playground's `keep-measures` chunk (card RM9.627): the entry
+ * itself, which its door (playground/src/keep-measures-core.ts) imports, and the chunks it imports,
+ * transitively, that are not the compiler chunk's. It names `KEEP_MEASURES`, what measures a plan's
+ * keeps, which the compiler chunk's `compile` takes as an argument: the main page's callers import
+ * the door statically, the embed page dynamically, for a source that writes a keep. The `describe`
+ * and `lint` chunks, whose resolver hands it in itself, import this chunk. Pure over `read`/`exists`.
+ *
+ * @param {(rel: string) => string} read the text of a file under dist/, by its relative path
+ * @param {(rel: string) => boolean} exists whether that file exists
+ * @param {ReadonlySet<string>} compiler the compiler chunk's files ({@link coreFiles})
+ * @returns {Set<string>} the relative paths, the entry first; empty when there is no build
+ */
+export function keepMeasuresFiles(read, exists, compiler) {
+  const files = entryFiles(KEEP_MEASURES_ENTRY, "the keep-measures chunk", read, exists, compiler);
+  return exists("index.js") ? new Set([KEEP_MEASURES_ENTRY, ...files]) : files;
 }
 
 /** The build entry whose imports beyond the compiler, describe and fix-text chunks are the `site-keeps` chunk (src/site-keeps-path.ts). */
