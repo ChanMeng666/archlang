@@ -8,7 +8,7 @@
  * the compile-options builder, and the last-good-render rule.
  */
 import { THEMES, type CompileOptions } from "archlang";
-import { compileErrorStatus } from "./notice-core.js";
+import { compileErrorStatus } from "./error-status.js";
 
 /**
  * Read a param from an embed URL hash.

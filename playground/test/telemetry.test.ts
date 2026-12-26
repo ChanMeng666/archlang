@@ -963,6 +963,7 @@ describe("where the sender loads: never the view path, never the embed", () => {
       "contribute.ts",
       "embed.ts",
       "share.ts",
+      "share-write.ts",
       "first-edits.ts",
     ])
       expect(readFileSync(join(SRC, f), "utf8"), f).not.toContain("sendBeacon(");

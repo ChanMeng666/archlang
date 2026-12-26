@@ -20,7 +20,7 @@ export const MANIFEST = "docs-site/public/3d/manifest.json";
 /** The site route the assets are served under (`docs-site/public/3d/`). */
 export const ASSET_ROUTE = "/3d";
 
-/** The playground module that declares its hash flags. */
+/** The playground module that declares `VIEW3D_FLAG` (what writes the flags is `share-write.ts`). */
 export const SHARE = "playground/src/share.ts";
 
 /**

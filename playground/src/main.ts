@@ -51,21 +51,15 @@ import { mountLevelSwitcher } from "./level-switcher.js";
 import { renderFacts, renderFactsOwed } from "./facts-strip.js";
 import { mountKnobsPanel } from "./knobs-panel.js";
 import { isNarrow, mountMobileViews, VIEW_TAB } from "./mobile-views.js";
-import {
-  LINK_TOO_LARGE_NOTICE,
-  has3dFlag,
-  hasEditFlag,
-  readHash,
-  set3dFlag,
-  setEditFlag,
-  updateHash,
-} from "./share.js";
+import { LINK_TOO_LARGE_NOTICE, readHash } from "./share.js";
+import { has3dFlag, hasEditFlag, set3dFlag, setEditFlag, updateHash } from "./share-write.js";
 import { createSharedNotice, shouldShowSharedNotice } from "./shared-notice.js";
 import { siteKeepsUrlFor } from "./site-keeps-page.js";
 import { mountGallery } from "./gallery.js";
 import { mountNudge } from "./nudge.js";
 import type { KnobsTip } from "./knobs-tip.js";
-import { compileErrorStatus, failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
+import { failedToLoad, type FlashOpts, type NoticeAction, noticeMs } from "./notice-core.js";
+import { compileErrorStatus } from "./error-status.js";
 import { mountShell } from "./shell.js";
 import { fillGlbNote } from "./glb-note.js";
 import { sparesData } from "./save-data.js";

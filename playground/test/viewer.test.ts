@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { compile } from "archlang";
 import { FIT_PAD, fitTransform, MIN_SCALE } from "../src/pan-zoom.js";
-import { parseViewBox, STAGE_MAX_SIDE, stageBox, stageFrame } from "../src/stage-size.js";
+import { STAGE_MAX_SIDE, stageBox } from "../src/stage-size.js";
+import { parseViewBox, stageFrame } from "../src/stage-frame.js";
 import { DEFAULT_STAGE_SIZE, sizeFromViewBox } from "../src/viewer.js";
 
 describe("sizeFromViewBox", () => {

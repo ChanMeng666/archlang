@@ -725,7 +725,7 @@ listed.
 
 ### ARC2b · `W_ROOM_NOT_ENCLOSED` counts an arc wall's chord as cover for a straight room edge — `todo`
 
-Pre-existing, reachable since #1023: the line branch of `largestPerimeterGapEdges` (`src/analyze.ts`)
+Pre-existing, reachable since #1023: the line branch of `largestPerimeterGapEdges` (`src/analyze/edge-cover.ts`)
 treats an arc wall as its chord, so a two-vertex room on `wall { (0,0) arc (4000,0) radius 2500 cw }`
 reads enclosed with its 4 m chord open.
 

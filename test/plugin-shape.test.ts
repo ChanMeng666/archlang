@@ -6,7 +6,7 @@
  * Both ends are pinned: every built-in result over the examples passes the check (so the default
  * output cannot move, and the check never runs on a built-in `resolve` anyway), and a shapeless
  * plugin result is refused for each of the fifteen kinds. The table the check reads
- * (`PLUGIN_SHAPES`, `src/plugin-shape.ts`) is held to the resolved types by the TypeScript checker,
+ * (`PLUGIN_SHAPES`, `src/plugin-shape-check.ts`) is held to the resolved types by the TypeScript checker,
  * and so is that of the four kinds RM9.311 added (`MEASURED_SHAPES`). What a refusal leaves behind
  * for the rest of the plan is `test/plugin-refusal.test.ts`.
  */
@@ -27,7 +27,7 @@ import {
   type ResolveCtx,
 } from "../src/index.js";
 import { makeNodeWorld } from "../src/cli/io.js";
-import { MEASURED_SHAPES, PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape.js";
+import { MEASURED_SHAPES, PLUGIN_SHAPES, pluginShapeGaps } from "../src/plugin-shape-check.js";
 import { BUILTIN_REGISTRY } from "../src/registry.js";
 import { isPluginElement } from "../src/ir/side-tables.js";
 import { REPO_ROOT, walkFiles } from "./helpers/corpus.js";

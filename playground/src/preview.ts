@@ -9,7 +9,7 @@ import { type ContentRect, createPanZoom, type ViewTransform } from "./pan-zoom.
 import { mountInteract } from "./interact.js";
 import { mountRoomCard } from "./room-card.js";
 import { mountRoomIndex } from "./room-index.js";
-import { parseViewBox, stageFrame } from "./stage-size.js";
+import { parseViewBox, stageFrame } from "./stage-frame.js";
 import { adoptInStage, showPage } from "./storey-view.js";
 import { sizeFromViewBox } from "./viewer.js";
 import type { RoomSummary, SceneSummary } from "archlang";
