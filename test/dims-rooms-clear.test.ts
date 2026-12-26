@@ -110,11 +110,11 @@ const lined = `wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550)
 wall partition thickness 600 { (0,0) (0,1000) }
 wall partition thickness 600 { (3650,2550) (3650,3550) }
 room at (0,0) size 3650x3550`;
-const shared = (holes: string) => `wall exterior thickness 200 { (0,0) (7650,0) (7650,3550) (0,3550) close }
-wall id=p partition thickness 100 { (3650,0) (3650,3550) }
+const shared = (holes: string, depth = "3550") => `wall exterior thickness 200 { (0,0) (7650,0) (7650,${depth}) (0,${depth}) close }
+wall id=p partition thickness 100 { (3650,0) (3650,${depth}) }
 ${holes}
-room at (0,0) size 3650x3550
-room at (3650,0) size 4000x3550`;
+room at (0,0) size 3650 x ${depth}
+room at (3650,0) size 4000 x ${depth}`;
 const joined = "opening on p at 900 width 1600\nopening on p at 2575 width 1750";
 
 function unavailable(src: string, count: number) {
@@ -122,6 +122,7 @@ function unavailable(src: string, count: number) {
   expect(c.diagnostics.map((d) => d.code)).toEqual(["W_DIM_ROOM_CLEAR"]);
   expect(c.warnings[0]!.message).toContain(`${count} rectangular room`);
   expect(sizes(c.scene!)).toEqual([]);
+  return c.warnings[0]!.message;
 }
 
 for (const turn of [0, 90, 180, 270]) {
@@ -141,6 +142,32 @@ for (const turn of [0, 90, 180, 270]) {
       unavailable(place(full.replace("(0,3450)", "(0,3449)")), 1);
     });
 
+    it(`rounds each pier once after subtracting fractional ends under ${transform}`, () => {
+      const thirds = (d: string, gap = "") =>
+        place(`let d = ${d}\n${shared(`opening on p at 50% width d-200${gap}`, "d")}`);
+      const expectPier = (src: string, depth: string) => {
+        const c = draw(src);
+        expect(c.diagnostics).toEqual([]);
+        expect(sizes(c.scene!)).toEqual(
+          quarter ? [`${depth} × 3500 mm`, `${depth} × 3850 mm`] : [`3500 × ${depth} mm`, `3850 × ${depth} mm`],
+        );
+      };
+      // The jambs are at 100 and d-100. Shrink symmetrically to
+      // leave 0.0004 (no pier) or 0.0006 mm (one micron) at each end.
+      for (const [d, depth] of [["10000/3", "3133.333"], ["5000/3", "1466.667"]] as const) {
+        expect(unavailable(thirds(d), 2)).toContain("Openings");
+        unavailable(thirds(d, "-2*0.0004"), 2);
+        expectPier(thirds(d, "-2*0.0006"), depth);
+      }
+      unavailable(place(shared("opening on p at 100+3350/6 width 3350/3\nopening on p at 100+3350*2/3 width 3350*2/3")), 2);
+      const joint = (a: number, b: number) => place(shared(
+        `opening on p at (100+${a})/2 width ${a}-100
+        opening on p at (${b}+3450)/2 width 3450-${b}`));
+      // Rounding each end first would reverse both answers.
+      unavailable(joint(1700.0003, 1700.0007), 2);
+      expectPier(joint(1699.9997, 1700.0003), "3350");
+    });
+
     it(`reads the union of written openings on both faces under ${transform}`, () => {
       unavailable(place(shared("opening on p at 50% width 3350")), 2);
       // [100,1700] and [1700,3450] meet exactly. Leaving a 2 mm
@@ -154,6 +181,25 @@ for (const turn of [0, 90, 180, 270]) {
     });
   }
 }
+
+it("applies the same residual rule to a gap between two wall runs", () => {
+  const split = (a: number, b: number) => plan(`wall exterior thickness 200 { (0,0) (3650,0) (3650,3550) (0,3550) }
+    wall partition thickness 200 { (0,0) (0,${a}) }
+    wall partition thickness 200 { (0,${b}) (0,3550) }
+    room at (0,0) size 3650x3550`);
+  const flush = draw(split(1700.0003, 1700.0007));
+  expect(flush.diagnostics).toEqual([]);
+  expect(sizes(flush.scene!)).toEqual(["3450 × 3350 mm"]);
+  unavailable(split(1699.9997, 1700.0003), 1);
+});
+
+it("reads the host axis on the wall lattice and keeps a door beside an opening", () => {
+  const near = shared("opening on p at 50% width 3350").replace("(3650,3550) }", "(3650.0004,3550) }");
+  unavailable(plan(near), 2);
+  const door = draw(plan(shared("door on p at 600 width 1000\nopening on p at 2275 width 2350")));
+  expect(door.diagnostics).toEqual([]);
+  expect(sizes(door.scene!)).toEqual(["3500 × 3350 mm", "3850 × 3350 mm"]);
+});
 
 it("accepts adjacent runs with one inner face, even if their outside edges step", () => {
   const flush = lined.replace("(3650,2550) (3650,3550)", "(50,1000) (50,3550)").replace("600 { (50,", "500 { (50,");

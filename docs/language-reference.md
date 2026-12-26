@@ -2912,9 +2912,12 @@ Only rectangular rooms get the extra line. Draw the room on the wall
 centrelines. A wall that only touches the room's outline does not count.
 Each inner face must run straight between the other two faces. A lining
 that thickens part of a wall changes the width along the room, so there
-is no single width to print. A door or a partial opening keeps the face.
-An `open between` or one or more `opening` statements that remove the whole
-clear length leave no face to measure.
+is no single width to print. An `open between` or one or more `opening`
+statements that remove the whole clear length leave no face to measure.
+A door keeps the face even when the door and an adjacent `opening` fill
+the side together. For both wall runs and openings, measure each gap
+between the ends or at a corner before rounding it once to 0.001 mm.
+A gap that rounds to zero counts as a join.
 
 A missing face, a dividing wall or an unreadable run leaves the area alone.
 `W_DIM_ROOM_CLEAR` counts these rectangles on each storey. A plan with no
