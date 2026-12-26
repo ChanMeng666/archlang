@@ -45,7 +45,7 @@ import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
 import type { LintRuleset } from "./ruleset.js";
-import type { ShaftNeighbours } from "./shaft-neighbours.js";
+import type { PassingClimb, ShaftNeighbours } from "./shaft-neighbours.js";
 import { voidPieces } from "../elements/void.js";
 import type { AuthoringStage } from "../stages.js";
 import { type LintWork, newLintWork } from "./work.js";
@@ -140,6 +140,9 @@ export interface BuildingContext {
    * storey). Absent on a single-storey plan; an id with no other stop has no entry.
    */
   shaftNeighbours?: ReadonlyMap<string, ShaftNeighbours>;
+  /** Every climb of the plan past a storey that does not draw its stair, and what is left of the work of reading them
+   *  (`MAX_PASSING_WORK`, `./work.ts`): one count, shared by every storey. Absent where there is none. */
+  passing?: { climbs: readonly PassingClimb[]; left: number };
   /** What is left of the grids that say which furniture pinches a walk (`MAX_PINCH_MEASURES`, `./work.ts`), where
    *  it is not the run's own count: a verification pass is given none (`ownBudget`, `./defining.ts`). */
   pinchMeasures?: { left: number };

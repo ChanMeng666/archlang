@@ -61,7 +61,7 @@ import { oppositeSide, type Side } from "../../algebra/d4.js";
 import { actOnSide } from "../../algebra/d4-letters.js";
 import { det } from "../../algebra/d4-ops.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import { MAX_FLIGHT_RISERS, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
+import { MAX_FLIGHT_RISERS, runFrame, TREAD_GOING_MM, treadCount } from "../../elements/vertical-glyphs.js";
 import { cutPlaneLayer } from "../../fixtures-catalog-facts.js";
 import { doorLeaves, type DoorSwing } from "../../geometry.js";
 import { sectorIntersectsRect } from "../../geometry/swing-overlap.js";
@@ -665,9 +665,135 @@ export const stairHeadVoid: LintRule = {
 
 // ── W_STAIR_NO_VOID ─────────────────────────────────────────────────────────
 
-/** The points of an open stretch of a flight's head band read for floor: its ends, 1 mm in (a
+/** The points of an open stretch of a flight's band read for floor: its ends, 1 mm in (a
  *  quarter of a stretch under 4 mm), and its middle. A sample, as `landingBlock` reads the floor. */
 const HEAD_SAMPLES = 3;
+
+/** A line across a flight, from `a` to `b` at `line`: `across` where it runs along x. */
+interface Band {
+  across: boolean;
+  line: number;
+  a: number;
+  b: number;
+}
+
+/**
+ * Whether the storey's floor lies in `band`: some of it that no void piece covers stands on the storey's footprint
+ * (`onFootprint`). `undefined` where `pay` refuses a footprint read; the tests of the voids are the caller's to charge.
+ */
+function floorIn(band: Band, ctx: LintContext, pay: (n: number) => boolean = () => true): boolean | undefined {
+  const { across, line, a, b } = band;
+  const read = ctx.ir.elements.length + ctx.ir.walls.length;
+  const spans: Array<[number, number]> = [];
+  for (const vd of ctx.voids) {
+    ctx.work.stairVoidTests++;
+    const [lo, hi, s0, s1] = across
+      ? [vd.at.y, vd.at.y + vd.size.h, vd.at.x, vd.at.x + vd.size.w]
+      : [vd.at.x, vd.at.x + vd.size.w, vd.at.y, vd.at.y + vd.size.h];
+    if (lo < line && line < hi && Math.min(s1, b) > Math.max(s0, a)) spans.push([Math.max(s0, a), Math.min(s1, b)]);
+  }
+  // The stretches of the band no void piece covers, each longer than 1 mm.
+  spans.sort((p, q) => p[0] - q[0]);
+  const open: Array<[number, number]> = [];
+  let at = a;
+  for (const [s0, s1] of spans) {
+    if (s0 - at > 1 + VERTEX_EPS) open.push([at, s0]);
+    at = Math.max(at, s1);
+  }
+  if (b - at > 1 + VERTEX_EPS) open.push([at, b]);
+  for (const [s0, s1] of open) {
+    const d = Math.min(1, (s1 - s0) / 4);
+    for (const s of [s0 + d, (s0 + s1) / 2, s1 - d]) {
+      if (!pay(read)) return undefined;
+      ctx.work.stairVoidTests += read;
+      if (onFootprint(across ? { x: s, y: line } : { x: line, y: s }, ctx.ir)) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Where a climb of `v` crosses a floor `at` mm up its `rise` (card RM9.608), on the equal risers the plan draws it with
+ * ({@link drawnRisers}): the line across the flight 1 mm before the riser that reaches the floor, as the head band
+ * is 1 mm before the last. Where that riser is one of a winder landing's, which stand across it at an angle, that landing.
+ */
+function crossing(v: RStair, at: number, rise: number): Band | BBox {
+  const total = drawnRisers(v);
+  // The first riser whose top is no lower than the floor.
+  let k = Math.max(1, Math.min(total, Math.ceil((at * total) / rise - 1e-6)));
+  const turns = landingRisers(v);
+  const flights = flightsOf(v);
+  for (const [i, f] of flights.entries()) {
+    const { treads, length } = runFrame(f, 0);
+    if (k <= treads + 1) {
+      const from = Math.max(1, ((k - 1) * length) / treads - 1);
+      const across = runAxis(f) === "y";
+      const r = rectOf(f);
+      const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
+      // The run is boarded at its tail: `v` is drawn `dir up`.
+      const { x, y } = runFrame(f, 0).at(from, 0);
+      return { across, line: across ? y : x, a: mid - v.width / 2, b: mid + v.width / 2 };
+    }
+    k -= treads + 1;
+    if (k <= turns[i]!) return piecesOf(v)[2 * i + 1]!;
+    k -= turns[i]!;
+  }
+  return piecesOf(v).at(-1)!;
+}
+
+/** The climbs that pass `ctx`'s storey under its floor, which draws no stop of theirs: see {@link stairNoVoid}. */
+function passedUnderFloor(ctx: LintContext): Diagnostic[] {
+  const { passing } = ctx.building;
+  const level = ctx.ir.level;
+  if (!passing || level === undefined) return [];
+  let stopped = false;
+  const pay = (n: number): boolean => {
+    if (n > passing.left) stopped = true;
+    else passing.left -= n;
+    return !stopped;
+  };
+  const out: Diagnostic[] = [];
+  const read = ctx.ir.elements.length + ctx.ir.walls.length;
+  /** Whether nothing of `pieces` is open and every one stands on the floor: where in them the climb crosses is not known. */
+  const covered = (pieces: readonly BBox[]): boolean =>
+    pay(pieces.length * ctx.voids.length) &&
+    !ctx.voids.some((vd) =>
+      pieces.some((r) => {
+        ctx.work.stairVoidTests++;
+        return rectsOverlap(rectOf(vd), r);
+      }),
+    ) &&
+    pieces.every((r) => {
+      if (!pay(read)) return false;
+      ctx.work.stairVoidTests += read;
+      return onFootprint({ x: r.x + r.w / 2, y: r.y + r.h / 2 }, ctx.ir);
+    });
+  if (pay(passing.climbs.length))
+    for (const { run, from, elevation, to } of passing.climbs) {
+      if (from >= level) break;
+      if (to.skips.last < level) continue;
+      // With no height written, how far up the climb this floor is is not known.
+      const at = ctx.ir._heightsAuthored ? crossing(run, ctx.ir.elevation - elevation, to.rise) : undefined;
+      const under = !at
+        ? covered(piecesOf(run))
+        : "line" in at
+          ? pay(ctx.voids.length) && floorIn(at, ctx, pay)
+          : covered([at]);
+      if (stopped) break;
+      if (!under) continue;
+      out.push({
+        severity: "warning",
+        code: "W_STAIR_NO_VOID",
+        ...ctx.at(run),
+        message: `No void opens on level ${level} over the flight that climbs past it from level ${from} to level ${to.level}: this storey's floor covers the flight where it goes through, so a person climbing it meets the floor.`,
+        hints: [
+          `Draw a \`void\` on level ${level} over \`${run.id}\` as level ${from} draws it, across its whole width where it goes through the floor (over all its pieces, never the box round a turning stair).`,
+        ],
+      });
+    }
+  if (stopped) ctx.skip("stair-budget");
+  return out;
+}
 
 /**
  * `W_STAIR_NO_VOID` (product roadmap RM9.6, coverage class CV14): a flight climbs from the storey
@@ -682,6 +808,11 @@ const HEAD_SAMPLES = 3;
  * {@link HEAD_SAMPLES} points of each open stretch. Its work, one test per (stair, void piece) and
  * one footprint read per sample (each reading every element and wall), is charged to the stair work
  * before it runs and counted (`stairVoidTests`).
+ *
+ * A storey the climb passes, which draws no stop of it, is read the same way where the climb goes through its floor
+ * ({@link crossing}; card RM9.608), and reported on that storey at the stair below. In a winder landing, or over the whole
+ * stair where the plan writes no height, it is reported only where no void opens on any of it. That work has one count
+ * for the whole plan (`MAX_PASSING_WORK`).
  */
 export const stairNoVoid: LintRule = {
   name: "stair-no-void",
@@ -691,66 +822,46 @@ export const stairNoVoid: LintRule = {
   stage: "rooms",
   codes: ["W_STAIR_NO_VOID"],
   check(ctx: LintContext): Diagnostic[] {
-    const f = factsFor(ctx);
-    if (f === null) return [];
-    const arrivals = f.stairs.flatMap(({ v }) => {
-      const below = ctx.building.shaftNeighbours?.get(v.id)?.below;
-      return below?.run.kind === "stair" && below.run.dir === "up" ? [{ v, below: below.run, level: below.level }] : [];
-    });
-    const m = ctx.voids.length;
-    const read = ctx.ir.elements.length + ctx.ir.walls.length;
-    if (!charge(f, arrivals.length * (m + HEAD_SAMPLES * (m + 1) * read))) {
-      ctx.skip("stair-budget");
-      return [];
-    }
-    const out: Diagnostic[] = [];
-    for (const { v, below, level } of arrivals) {
-      const { flight: fl, edge } = flightEnd(below, true);
-      const r = rectOf(fl);
-      // The head band: the line 1 mm inside the head edge, from `a` to `b` along it.
-      const across = edge === "top" || edge === "bottom";
-      const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
-      const [a, b] = [mid - below.width / 2, mid + below.width / 2];
-      const line =
-        edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
-      const spans: Array<[number, number]> = [];
-      for (const vd of ctx.voids) {
-        ctx.work.stairVoidTests++;
-        const [lo, hi, s0, s1] = across
-          ? [vd.at.y, vd.at.y + vd.size.h, vd.at.x, vd.at.x + vd.size.w]
-          : [vd.at.x, vd.at.x + vd.size.w, vd.at.y, vd.at.y + vd.size.h];
-        if (lo < line && line < hi && Math.min(s1, b) > Math.max(s0, a)) spans.push([Math.max(s0, a), Math.min(s1, b)]);
-      }
-      // The stretches of the band no void piece covers, each longer than 1 mm.
-      spans.sort((p, q) => p[0] - q[0]);
-      const open: Array<[number, number]> = [];
-      let at = a;
-      for (const [s0, s1] of spans) {
-        if (s0 - at > 1 + VERTEX_EPS) open.push([at, s0]);
-        at = Math.max(at, s1);
-      }
-      if (b - at > 1 + VERTEX_EPS) open.push([at, b]);
-      const onFloor = open.some(([s0, s1]) => {
-        const d = Math.min(1, (s1 - s0) / 4);
-        return [s0 + d, (s0 + s1) / 2, s1 - d].some((s) => {
-          ctx.work.stairVoidTests += read;
-          return onFootprint(across ? { x: s, y: line } : { x: line, y: s }, ctx.ir);
-        });
-      });
-      if (!onFloor) continue;
-      out.push({
-        severity: "warning",
-        code: "W_STAIR_NO_VOID",
-        ...ctx.at(v),
-        message: `No void opens across the head of the flight that climbs from level ${level} to ${stairName(v, ctx)}: this storey's floor covers it there, so a person climbing it meets the floor.`,
-        hints: [
-          `Draw a \`void\` on this storey over the flight of \`${v.id}\` that climbs from level ${level}, across its whole width at its head (over its pieces, never the box round a turning stair), clear of the landing beyond its head.`,
-        ],
-      });
-    }
-    return out;
+    return [...arrivesUnderFloor(ctx), ...passedUnderFloor(ctx)];
   },
 };
+
+/** The flights that arrive on this storey under its floor: see {@link stairNoVoid}. */
+function arrivesUnderFloor(ctx: LintContext): Diagnostic[] {
+  const f = factsFor(ctx);
+  if (f === null) return [];
+  const arrivals = f.stairs.flatMap(({ v }) => {
+    const below = ctx.building.shaftNeighbours?.get(v.id)?.below;
+    return below?.run.kind === "stair" && below.run.dir === "up" ? [{ v, below: below.run, level: below.level }] : [];
+  });
+  const m = ctx.voids.length;
+  const read = ctx.ir.elements.length + ctx.ir.walls.length;
+  if (!charge(f, arrivals.length * (m + HEAD_SAMPLES * (m + 1) * read))) {
+    ctx.skip("stair-budget");
+    return [];
+  }
+  const out: Diagnostic[] = [];
+  for (const { v, below, level } of arrivals) {
+    const { flight: fl, edge } = flightEnd(below, true);
+    const r = rectOf(fl);
+    // The head band: the line 1 mm inside the head edge, from `a` to `b` along it.
+    const across = edge === "top" || edge === "bottom";
+    const mid = across ? r.x + r.w / 2 : r.y + r.h / 2;
+    const line =
+      edge === "top" ? r.y + 1 : edge === "bottom" ? r.y + r.h - 1 : edge === "left" ? r.x + 1 : r.x + r.w - 1;
+    if (!floorIn({ across, line, a: mid - below.width / 2, b: mid + below.width / 2 }, ctx)) continue;
+    out.push({
+      severity: "warning",
+      code: "W_STAIR_NO_VOID",
+      ...ctx.at(v),
+      message: `No void opens across the head of the flight that climbs from level ${level} to ${stairName(v, ctx)}: this storey's floor covers it there, so a person climbing it meets the floor.`,
+      hints: [
+        `Draw a \`void\` on this storey over the flight of \`${v.id}\` that climbs from level ${level}, across its whole width at its head (over its pieces, never the box round a turning stair), clear of the landing beyond its head.`,
+      ],
+    });
+  }
+  return out;
+}
 
 // ── W_STAIR_TOO_STEEP ───────────────────────────────────────────────────────
 

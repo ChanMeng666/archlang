@@ -919,17 +919,29 @@ export function cheekBoards(
     }
     if (open) out.left++;
   };
-  const own = cheeksOf(roof);
-  own.forEach(cheek);
-  // Where a dormer ends on the line of a wing's eaves the main plane has no edge there: the board stands between the
-  // dormer's plane and the wing's, on the side of the higher, and changes sides where the two cross.
-  // Where one reaches in under that roof (card RM9.461) the wing's plane has the edge, and the wing the board.
-  const theirs = others.flatMap((r) => cheeksOf(r));
+  cheeksOf(roof).forEach(cheek);
+  const ends = dormerEnds(roof, others);
+  ends.cheeks.forEach(cheek);
+  out.left += ends.open;
+  return out;
+}
+
+/**
+ * Where a dormer ends on the line of a wing's eaves the main plane has no edge there: the board stands between the
+ * dormer's plane and the wing's, on the side of the higher, and changes sides where the two cross. Where one reaches in
+ * under that roof (card RM9.461) the wing's plane has the edge, and the wing the board. `open` counts the sides with no
+ * plane beside them.
+ */
+function dormerEnds(roof: Roof, others: readonly Roof[]): { cheeks: Cheek[]; open: number } {
+  const out = { cheeks: [] as Cheek[], open: 0 };
+  const dormers = dormersOf(roof);
+  if (!dormers.length) return out;
+  const cheeks = [...cheeksOf(roof), ...others.flatMap((r) => cheeksOf(r))];
   for (const d of dormers)
-    for (const [a, b, beside, turn] of sidesLeft(d, [...own, ...theirs])) {
+    for (const [a, b, beside, turn] of sidesLeft(d, cheeks)) {
       const p = others.flatMap((r) => r.planes ?? []).find((q) => where(beside, q.ring) !== false);
       if (!p) {
-        out.left++;
+        out.open++;
         continue;
       }
       const [dormer, wing] = [heightOf(d.ring, d.z), heightOf(p.ring, p.z)];
@@ -937,7 +949,7 @@ export function cheekBoards(
       const [ha, hb] = [wing(a) - dormer(a), wing(b) - dormer(b)];
       const stretch = (u: Pt, v: Pt, over: number): void => {
         if (Math.hypot(v[0] - u[0], v[1] - u[1]) <= MM) return;
-        cheek(over > 0 ? { p: d, a: v, b: u, turn } : { p, a: u, b: v, turn });
+        out.cheeks.push(over > 0 ? { p: d, a: v, b: u, turn } : { p, a: u, b: v, turn });
       };
       if (Math.min(ha, hb) < -MM && Math.max(ha, hb) > MM) {
         const t = ha / (ha - hb);
@@ -1039,8 +1051,9 @@ export interface BehindBoard {
  * the board, as the main roof's own wall does on its way out from under the wing, went up to the wing's plane as far
  * as that line: its end stood in the face of the board, a patch of wall in it. It stops the board's thickness short.
  *
- * The same at a dormer's two sides (card RM9.584), and under eaves shallower than the board is thick, where the board
- * goes over the wall as deep as the face of the wing's own side wall.
+ * The same at a dormer's two sides (card RM9.584), on the line of a wing's eaves too (RM9.608), and under eaves
+ * shallower than the board is thick, where the board goes over the wall as deep as the face of the wing's own side
+ * wall.
  *
  * A board is left broken by its walls, as before, where one of them stands along it from the line in (a wing without
  * eaves: its own side wall is what closes it), and so is one over an opening, whose head the lower plane would bring down. `walls`: those
@@ -1058,16 +1071,13 @@ export function behindBoards(
   const corners = walls.reduce((n, o) => n + o.plan.reduce((m, q) => m + cornersOf(q), o.cuts.length), 0);
   for (const roof of roofs) {
     const before = cuts.refused;
-    for (const c of cheeksOf(roof)) {
+    const others = roofs.filter((r) => r !== roof);
+    // The line of every side of a dormer is read against every cheek for the ones that end at a wing's eaves.
+    const ends = cuts.charge(dormersOf(roof).length * planes) ? dormerEnds(roof, others).cheeks : [];
+    for (const c of [...cheeksOf(roof).filter((x) => !x.p.dormer), ...ends]) {
       const { a, b, p } = c;
-      if (p.dormer) continue;
       if (!cuts.charge(planes + corners)) break;
-      const { len, quad, host, wing } = cheekAt(
-        roof,
-        dormersOf(roof),
-        roofs.filter((r) => r !== roof),
-        c,
-      );
+      const { len, quad, host, wing } = cheekAt(roof, dormersOf(roof), others, c);
       if (!host || !wing) continue;
       const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const inner = quad.outer[3] as Pt;
@@ -1125,16 +1135,18 @@ export function behindBoards(
       });
       if (broken) continue;
       const top = heightOf(p.ring, p.z);
+      // At a dormer's end on a wing's eaves the lower plane can be the wing's.
+      const lower = others.find((r) => r.planes?.includes(p)) ?? roof;
       for (const id of crossing)
         out.set(id, [
           ...(out.get(id) ?? []),
           {
             cheek: cheekKey(a, b),
-            roof,
+            roof: lower,
             ring: strip.outer,
             under: (q) => top(q) - ROOF_BUILDUP_MM * MM,
             ...(shallow ? { shallow: true as const } : {}),
-            ...(wing.dormer ? { dormer: true as const } : {}),
+            ...(wing.dormer || p.dormer ? { dormer: true as const } : {}),
           },
         ]);
     }
