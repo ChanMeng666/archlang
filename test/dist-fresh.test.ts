@@ -48,6 +48,16 @@ describe("scripts/dist-fresh.mjs", { timeout: 30_000 }, () => {
     expect(distState(root)).toBe("behind");
   });
 
+  it("the root tsconfig counts for both the mtime fallback and the recorded build", () => {
+    put("tsconfig.json", "{}", 300);
+    expect(distState(root)).toBe("behind");
+    noteReading(root);
+    stamp(root);
+    expect(distState(root)).toBe("fresh");
+    put("tsconfig.json", '{"strict":true}', 100);
+    expect(distState(root)).toBe("behind");
+  });
+
   it("a source edited while the build runs is behind, and a build that noted nothing records nothing", () => {
     noteReading(root);
     put("src/deep/a.ts", "edited meanwhile", 150);
