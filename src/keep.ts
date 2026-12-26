@@ -528,7 +528,7 @@ export function violationOf(r: KeepResult): Diagnostic {
  * root statement and per instance, so two elements of one instance are one note and `east.shell`
  * beside `west.shell` are two (as are `east.inner` and `west.inner`, whose one `place` statement is in
  * the component body: two notes there, each naming its instance). A keep is written only in the
- * compiled source (a component body refuses one), so a
+ * compiled source (one in a component body is measured per instance, `src/ir/instance-keeps.ts`), so a
  * statement that came in through an `import` gets no note (AF1's same-file rule): a root element
  * with a `file`. An instance whose `place` is in a module is noted at the nearest enclosing `place`
  * in the compiled source (`p1.inner` at `place pair() as p1`, "`p1` placed here"), and two

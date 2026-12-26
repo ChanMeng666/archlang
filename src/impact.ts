@@ -40,8 +40,8 @@
  *   side's contact search was cut (`depends.contacts_truncated`), the report says so
  *   (`contacts_truncated: true`, and a line under Held): `held` may then be incomplete.
  * - **diagnostics**: `broke` (on the after side only) and `healed` (on the before side only), and
- *   `unchanged_count`. A diagnostic's element is the one recorded as it was raised, read among the elements of the statement that contains
- *   its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
+ *   `unchanged_count`. A diagnostic's element is the one recorded as it was raised, read among the elements of the
+ *   statement that contains its span, in its own file and storey (`src/diagnostic-element.ts`; byte offsets move when `--set`
  *   changes the length of a value, so spans themselves never key); when the statement made several and
  *   nothing tells which, `among` lists them. The two sides are paired in passes ({@link diagnosticDelta}):
  *   by code, storey and element; then, for one that says no element, on its statement; then, when
@@ -396,7 +396,8 @@ export interface ImpactHeld {
   because_omitted?: "budget";
 }
 
-/** A top-level `let` whose expression changed, directly or through a `let` it reads. */
+/** A `let` or assignment whose text changed, or whose value did through a name it reads: one entry for each
+ *  place of the source that binds it, so two scopes can each have a `W`. */
 export interface ImpactLet {
   name: string;
   /** The expression as written on each side (absent on the side that lacks the `let`). */
@@ -2726,7 +2727,7 @@ function summaryOf(r: ImpactReport, budget: WhyBudget, roofs?: RoofDiff): string
   /** A row's own name, which the row's JSON has already: the copy here is paid for (RM9.513). */
   const own = (name: string): string => (pays(budget, name.length, 1) ? name : NOT_LISTED);
   if (!r.ok)
-    out.push("Not compared: a side does not resolve; its errors are under Broke (or under Errors both sides have)");
+    out.push("Not compared: a side does not resolve; its errors are under Broke (or unchanged, when both sides have them)");
   const head = (title: string, n: number): void => {
     out.push(`${title} (${n})${n === 0 ? ": none" : ":"}`);
   };

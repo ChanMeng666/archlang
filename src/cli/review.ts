@@ -12,8 +12,8 @@
  * randomness), so the same source always yields the same SVG bytes.
  *
  * One mark per diagnostic, never merged: two warnings from one statement (a `for` body, a
- * component placed twice) are two marks. A diagnostic carries a span, not an element id, so when
- * several elements share the span it is laid at the one its instance or a quoted id tells
+ * component placed twice) are two marks. When several elements share the span, the mark is laid at the
+ * one recorded as the diagnostic was raised, else the one its instance or a quoted id tells
  * (`src/diagnostic-element.ts`, shared with `impact`); when nothing tells, the sheet rings none of
  * them and says so in the legend.
  */
