@@ -127,7 +127,9 @@ export async function renderPngFromSvg(svg: string, opts: PngOptions = {}): Prom
       loadSystemFonts: false,
       defaultFontFamily: BUNDLED_FONT_FAMILY,
     },
-    ...(scale !== 1 ? { fitTo: { mode: "zoom" as const, value: scale } } : {}),
+    // resvg reads its options as JSON, where an infinite scale is `null`: it would drop them all and read
+    // the system's fonts, only for the size check below to refuse the picture.
+    ...(scale !== 1 && Number.isFinite(scale) ? { fitTo: { mode: "zoom" as const, value: scale } } : {}),
   });
   checkPngSize(resvg.width, resvg.height, scale);
   return resvg.render().asPng();
