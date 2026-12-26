@@ -20,7 +20,7 @@ export const FACTS_LINE = new RegExp(`^${prefix}(?:${plain}|${counts}${kinds}${d
 const start = '<div id="facts"[^>]*><span class="facts-line" data-prerendered';
 const ordinary = new RegExp(`${start}>(${prefix}${plain})</span></div>`);
 const split = new RegExp(
-  `${start} tabindex="0" role="note" data-areas="${short}">` +
+  `${start} tabindex="0" role="note" aria-label="([^"]+)" data-areas="${short}">` +
     `<span>(${prefix})</span>(${counts})<span>(${kinds})</span><span>(${detail})</span></span></div>`,
 );
 
@@ -29,6 +29,10 @@ export function servedFacts(html) {
   const line = ordinary.exec(html);
   if (line) return line[1];
   const parts = split.exec(html);
-  if (!parts) throw new Error("Missing or malformed prerendered plan facts");
-  return parts[1] + parts[2] + parts[3] + parts[4];
+  if (parts) {
+    const [, label, prefixText, count, kindsText, detailText] = parts;
+    const text = prefixText + count + kindsText + detailText;
+    if (text === label) return text;
+  }
+  throw new Error("Missing or malformed prerendered plan facts");
 }

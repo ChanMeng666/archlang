@@ -66,15 +66,81 @@ test.describe("the first drawing does not wait for describe()", () => {
     await expect(line).toContainText("4 rooms · 1 other space (hall)");
     expect(await stage.boundingBox()).toEqual(before);
 
-    await page.setViewportSize({ width: 1120, height: 844 });
-    const visible = await line.evaluate((el) => ({
-      short: getComputedStyle(el, "::after").content,
-      fits: el.scrollWidth <= el.clientWidth,
-    }));
-    expect(visible.short).toContain("72.48 m² net, 80 m² centreline");
-    expect(visible.fits).toBe(true);
+    await expect(line).toHaveAccessibleName(
+      "74 lines of ArchLang → 4 rooms · 1 other space (hall) · floor area 72.48 m² (net, all spaces) · floor area 80 m² (to wall centre lines, all spaces)",
+    );
+    for (const width of [768, 1120]) {
+      await page.setViewportSize({ width, height: 844 });
+      const visible = await line.evaluate((el) => ({
+        short: getComputedStyle(el, "::after").content,
+        sameFont: getComputedStyle(el, "::after").fontFamily === getComputedStyle(el).fontFamily,
+        fits: el.scrollWidth <= el.clientWidth,
+      }));
+      expect(visible.short).toContain("72.48 m² net, 80 m² centreline");
+      expect(visible.sameFont).toBe(true);
+      expect(visible.fits).toBe(true);
+    }
     await line.focus();
     await expect(line.locator("span").last()).toBeInViewport({ ratio: 1 });
+  });
+
+  test("a long plain line fits in full for the current level and for all storeys", async ({ page }) => {
+    const floors = `plan "Two floors" {
+  units mm
+  level 0 {
+    room at (0,0) size 9325x10000
+    for i in 0..7 { room at (10000,i*1000) size 1000x1000 }
+  }
+  level 1 {
+    room at (0,0) size 10000x10000
+  }
+}${"\n".repeat(91)}`;
+    await page.setViewportSize({ width: 1085, height: 844 });
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(floors)}`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator(".pz-stage svg")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const before = await box(page);
+    release();
+    await waitForPlan(page);
+    expect(await box(page)).toEqual(before);
+
+    const line = page.locator("#facts .facts-line");
+    const fits = async (text: string) => {
+      await expect(line).toHaveText(text);
+      await expect(line).not.toHaveAttribute("tabindex");
+      for (const width of [1085, 1100, 1155]) {
+        await page.setViewportSize({ width, height: 844 });
+        expect(
+          await line.evaluate((el) => el.clientWidth > 0 && el.scrollWidth <= el.clientWidth),
+          `${text} at ${width}px`,
+        ).toBe(true);
+      }
+    };
+    await fits("100 lines of ArchLang → 8 rooms · 100.25 m² (net) · level 0");
+    await page.locator("#view3d").click();
+    await fits("100 lines of ArchLang → 9 rooms · 200.25 m² (net) · all 2 storeys");
+  });
+
+  test("the row grows with doubled type while waiting and after the facts arrive", async ({ page }) => {
+    await page.setViewportSize({ width: 768, height: 844 });
+    const release = await hold(page);
+    await page.goto(`/${await shareHash(SIMPLE_PLAN)}`);
+    await expect(pending(page)).toHaveCount(1, { timeout: 15_000 });
+    await page.addStyleTag({
+      content: ".facts, .facts-line {font-size:24px!important} #lede {font-size:23px!important}",
+    });
+    const fits = async () => {
+      const line = await page.locator(".facts-line").boundingBox();
+      const lede = await page.locator("#lede").boundingBox();
+      expect(line!.height).toBeGreaterThan(34);
+      expect(line!.y + line!.height).toBeLessThanOrEqual(lede!.y);
+    };
+    await fits();
+    release();
+    await waitForPlan(page);
+    await fits();
   });
 
   test("the storey picked while the facts are owed stays, and the facts are of it", async ({ page }) => {

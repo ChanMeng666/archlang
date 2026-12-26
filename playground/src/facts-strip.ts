@@ -65,6 +65,7 @@ export function renderFacts(
     if (prefix) {
       line.tabIndex = 0;
       line.setAttribute("role", "note");
+      line.setAttribute("aria-label", parts.join(""));
       line.dataset.areas = areas;
       line.append(span(prefix), count, span(kinds), span(detail));
     } else line.textContent = count;
