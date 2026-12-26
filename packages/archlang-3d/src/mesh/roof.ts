@@ -868,11 +868,16 @@ export function cheekBoards(
           if (w.top !== undefined) for (const u of cutAt(q, w.plan)?.under ?? []) solid(u, Math.max(foot, w.top));
       }
     };
-    // A wall that stands behind this board is under it, not in its way.
+    // A wall that stands behind this board is under it, not in its way, but for what of it is past a shallow strip.
     const key = cheekKey(a, b);
     const split = cutAt(
       quad,
-      walls.flatMap((x) => (behind?.get(x.id)?.some((s) => s.cheek === key) ? [] : x.plan)),
+      walls.flatMap((x) => {
+        const strip = behind?.get(x.id)?.find((s) => s.cheek === key);
+        if (!strip) return x.plan;
+        if (!strip.shallow) return [];
+        return x.plan.flatMap((q) => cutAt(q, [{ outer: [...strip.ring] }])?.clear ?? [q]);
+      }),
     );
     for (const poly of split?.clear ?? [quad]) board(poly);
     // The main roof's own wall can have its corner past the board, between it and the wing's wall.
@@ -1018,6 +1023,8 @@ export interface BehindBoard {
   roof: Roof;
   ring: readonly Pt[];
   under: Height;
+  /** Whether the strip is less deep than the board: past it the wall stands in the board's way. */
+  shallow?: true;
 }
 
 /**
@@ -1025,8 +1032,11 @@ export interface BehindBoard {
  * the board, as the main roof's own wall does on its way out from under the wing, went up to the wing's plane as far
  * as that line: its end stood in the face of the board, a patch of wall in it. It stops the board's thickness short.
  *
- * A board is left broken by its walls, as before, where one of them runs along it (a wing without eaves: its own side
- * wall is what closes it), and so is one over an opening, whose head the lower plane would bring down. `walls`: those
+ * The same at a dormer's two sides (card RM9.584), and under eaves shallower than the board is thick, where the board
+ * goes over the wall as deep as the face of the wing's own side wall.
+ *
+ * A board is left broken by its walls, as before, where one of them stands along it from the line in (a wing without
+ * eaves: its own side wall is what closes it), and so is one over an opening, whose head the lower plane would bring down. `walls`: those
  * that follow the roof. All of it is paid for in `cuts`; what that refuses stays as it was, and `unread` is told its roof.
  */
 export function behindBoards(
@@ -1051,7 +1061,7 @@ export function behindBoards(
         roofs.filter((r) => r !== roof),
         c,
       );
-      if (!host || !wing || wing.dormer) continue;
+      if (!host || !wing) continue;
       const [ux, uy] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
       const inner = quad.outer[3] as Pt;
       const depth = (inner[0] - a[0]) * -uy + (inner[1] - a[1]) * ux;
@@ -1066,25 +1076,35 @@ export function behindBoards(
         const r = box([...ring]);
         return r.x0 <= near.x1 && near.x0 <= r.x1 && r.y0 <= near.y1 && near.y0 <= r.y1;
       };
-      /** Whether an edge runs along the board, in it or on a face of it. */
-      const along = (q: Polygon): boolean =>
-        [q.outer, ...(q.holes ?? [])].flatMap(edgesOf).some(([u, v]) => {
+      /** How far into the board the edges are that run along it, in it or on a face of it: 0 where one is not parallel. */
+      const along = (q: Polygon): number[] =>
+        [q.outer, ...(q.holes ?? [])].flatMap(edgesOf).flatMap(([u, v]) => {
           const [[s0, d0], [s1, d1]] = [at(u), at(v)];
-          if (Math.abs(d1 - d0) >= Math.abs(s1 - s0)) return false;
-          return (
+          if (Math.abs(d1 - d0) >= Math.abs(s1 - s0)) return [];
+          const beside =
             Math.max(s0, s1) >= -SAME_Z_UM &&
             Math.min(s0, s1) <= len + SAME_Z_UM &&
             Math.max(d0, d1) >= -SAME_Z_UM &&
-            Math.min(d0, d1) <= deep + SAME_Z_UM
-          );
+            Math.min(d0, d1) <= deep + SAME_Z_UM;
+          if (!beside) return [];
+          return [Math.abs(d1 - d0) > SAME_Z_UM ? 0 : Math.min(d0, d1)];
         });
       const here = walls.filter((o) => o.plan.some((q) => meets(q.outer)));
+      // Where a face runs along in the board, the wing's own side wall under eaves shallower than the board is thick,
+      // the board is as deep as that face only: what is past it is wall (card RM9.584).
+      const face = minOf([deep, ...here.flatMap((o) => o.plan.filter((q) => meets(q.outer)).flatMap(along))]);
+      if (face <= MM) continue;
+      const shallow = face < deep - SAME_Z_UM;
+      const into = (q: Pt, end: Pt): Pt => [
+        Math.round(q[0] + ((end[0] - q[0]) * face) / deep),
+        Math.round(q[1] + ((end[1] - q[1]) * face) / deep),
+      ];
+      const strip: Polygon = shallow ? { outer: [a, b, into(b, quad.outer[2] as Pt), into(a, inner)] } : quad;
       const crossing: string[] = [];
       const broken = here.some((o) => {
         const plan = o.plan.filter((q) => meets(q.outer));
-        const split = cuts.cut(quad, plan, "roof");
+        const split = cuts.cut(strip, plan, "roof");
         if (!split) return true;
-        if (plan.some(along)) return true;
         if (!split.under.length) return false;
         // Across the board, and not one whose length it stands in.
         const wide = split.under.some((q) => {
@@ -1101,7 +1121,13 @@ export function behindBoards(
       for (const id of crossing)
         out.set(id, [
           ...(out.get(id) ?? []),
-          { cheek: cheekKey(a, b), roof, ring: quad.outer, under: (q) => top(q) - ROOF_BUILDUP_MM * MM },
+          {
+            cheek: cheekKey(a, b),
+            roof,
+            ring: strip.outer,
+            under: (q) => top(q) - ROOF_BUILDUP_MM * MM,
+            ...(shallow ? { shallow: true as const } : {}),
+          },
         ]);
     }
     if (cuts.refused !== before) unread(roof);

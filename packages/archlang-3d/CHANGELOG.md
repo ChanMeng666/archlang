@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- The wall under a dormer ends behind the boards that close the dormer's two sides, as a main wall does behind the
+  board under a wing's eaves (card RM9.584). It ended in their face, a patch of wall in each board. The same patch
+  stood under a wing's eaves of 25 mm or less, shallower than the board is thick: there the board goes over the main
+  wall as deep as the eaves, up to the face of the wing's own side wall. A plan without a dormer or such eaves builds
+  what it built. An opening that reaches a board keeps its head, and the wall beside it ends in the board, as before.
 - A flight that runs beside a lower landing of its own stair carries a balustrade along it (card RM9.577). Where three
   flights lie side by side and are not all of one length, the third passes the landing between the first two, a
   storey's worth lower, and that stretch of its edge stood open: the edge counted as closed wherever a landing lay

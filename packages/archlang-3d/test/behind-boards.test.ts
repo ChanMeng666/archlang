@@ -89,6 +89,101 @@ describe.each(Object.entries(TURNS))("a lean-to beside the main roof, %s", (_, t
   });
 });
 
+/** The boards and the walls stand in no place both: read on a grid round `ys`, where they meet. */
+const apart = (m: Mesh3D, t: Turn, ys: readonly number[]): void => {
+  const both: number[][] = [];
+  for (const y0 of ys)
+    for (let y = y0 - 33.5; y <= y0 + 33.5; y += 3)
+      for (const x of [-600, -400, -160, -149, -10, 149, 160, 400, 900])
+        for (let z = 1500; z < 3600; z += 75) {
+          const s = stands(m, at(t, x, y, z));
+          if (s.board && s.wall) both.push([x, y, z]);
+        }
+  expect(both).toEqual([]);
+};
+
+describe.each(Object.entries(TURNS))("eaves no deeper than the board is thick (card RM9.584), %s", (_, t) => {
+  // The side walls' faces are at y 5850 and 10150, the verges `eaves` past them.
+  it.each([5, 10, 24, 25, 26, 60])(
+    "of %i mm: the board goes over the main wall as far in as the side wall",
+    (eaves) => {
+      const mesh = built(house(t, { overhang: eaves }));
+      for (const x of [-140, 0, 140]) {
+        const h = (mainUnder(x) + wingUnder(x)) / 2;
+        const deep = Math.min(eaves, 25);
+        for (const d of [1, deep - 1]) {
+          expect(stands(mesh, at(t, x, 10150 + eaves - d, h)), `${x},${d}`).toEqual({ board: true, wall: false });
+          expect(stands(mesh, at(t, x, 5850 - eaves + d, h)), `${x},${d}`).toEqual({ board: true, wall: false });
+        }
+        // Behind it the wall is whole up to the wing's plane, and out past the verge there is neither.
+        expect(stands(mesh, at(t, x, 10150 + eaves - deep - 1, h)), `${x}`).toEqual({ board: false, wall: true });
+        expect(stands(mesh, at(t, x, 10150 + eaves + 1, h)), `${x}`).toEqual({ board: false, wall: false });
+      }
+      apart(mesh, t, [10150 + eaves, 5850 - eaves]);
+    },
+  );
+});
+
+it("whichever wall is written first has the corner, and the board is the same", () => {
+  const [a, b] = [TURNS["as written"] as Turn, 10] as const;
+  const src = house(a, { overhang: b }).split("\n");
+  const [first, second] = [src.findIndex((l) => l.includes("id=main")), src.findIndex((l) => l.includes("id=wing"))];
+  [src[first], src[second]] = [src[second] as string, src[first] as string];
+  const mesh = built(src.join("\n"));
+  const h = (mainUnder(0) + wingUnder(0)) / 2;
+  expect(stands(mesh, at(a, 0, 10155, h))).toEqual({ board: true, wall: false });
+  expect(stands(mesh, at(a, 0, 10145, h))).toEqual({ board: false, wall: true });
+  apart(mesh, a, [10160, 5840]);
+});
+
+describe.each(Object.entries(TURNS))("at a dormer's two sides (card RM9.584), %s", (_, t) => {
+  // The house without its wing. The dormer stands on the west wall between y 2000 and 6000: its plane is 2700 over the
+  // floor at the wall's outer face, x -150, under 10 degrees; the main roof's 1720 there, under 38.
+  const dormered = (more = ""): Mesh3D => {
+    const [head, main, , , roof] = [0, 1, 2, 3, 4].map((k) =>
+      k === 0
+        ? 'plan "D" {\n  units mm\n  height 2600'
+        : k === 1
+          ? `wall id=main exterior thickness 300 { ${ring(t, [
+              [0, 0],
+              [8000, 0],
+              [8000, 12000],
+              [0, 12000],
+            ])} close }`
+          : k === 4
+            ? `roof overhang 500 wall main ridge ${t.ridge} pitch 38 eaves 1720 dormer ${{ right: "left", left: "right", down: "up", up: "down" }[t.rise]} 2000 6000 eaves 2700 pitch 10`
+            : "",
+    );
+    return built(`${head}\n${main}\n${more}\n${roof}\n}`);
+  };
+  const low = (x: number): number => 1720 + (x + 150) * tan(38) - 150;
+  const high = (x: number): number => 2700 + (x + 150) * tan(10) - 150;
+  const checked = (mesh: Mesh3D, deep = 25): void => {
+    for (const x of [-140, 0, 140])
+      for (const h of [low(x) + 5, (low(x) + high(x)) / 2, high(x) - 5]) {
+        for (const y of [2001, 2000 + deep - 1, 5999, 5976])
+          expect(stands(mesh, at(t, x, y, h)), `${x},${y},${h}`).toEqual({ board: true, wall: false });
+        for (const y of [2000 + deep + 1, 5974])
+          expect(stands(mesh, at(t, x, y, h)), `${x},${y},${h}`).toEqual({ board: false, wall: true });
+        for (const y of [1999, 6001])
+          expect(stands(mesh, at(t, x, y, h)), `${x},${y},${h}`).toEqual({ board: false, wall: false });
+      }
+    apart(mesh, t, [2000, 6000]);
+  };
+  it("the wall under the dormer ends behind the boards, not in them", () => checked(dormered()));
+  it("a partition whose face is 10 mm in from the side stops the board there", () => {
+    checked(
+      dormered(
+        `wall id=p partition thickness 100 { ${ring(t, [
+          [0, 2060],
+          [3000, 2060],
+        ])} }`,
+      ),
+      10,
+    );
+  });
+});
+
 describe("where the board stays as it was", () => {
   const t = TURNS["as written"] as Turn;
   const mid = (m: Mesh3D, y: number, half = 150) => stands(m, at(t, 0, y, (mainUnder(0, half) + wingUnder(0)) / 2));
@@ -97,9 +192,8 @@ describe("where the board stays as it was", () => {
     expect(mid(built(house(t, { main: 500 })), 10538, 250)).toEqual({ board: true, wall: false });
   });
 
-  it("the wing's own side wall in it, at eaves of 10 mm, closes the side", () => {
-    // The verge at y 10160, the side wall's face at 10150: the main wall keeps its end there.
-    expect(mid(built(house(t, { overhang: 10 })), 10155)).toEqual({ board: false, wall: true });
+  it("at eaves of 1 mm the wing's own side wall closes the side", () => {
+    expect(mid(built(house(t, { overhang: 1 })), 10150.5)).toEqual({ board: false, wall: true });
   });
 
   it("an opening in it keeps its head: the other board is still whole", () => {
