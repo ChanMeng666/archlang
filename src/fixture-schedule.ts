@@ -74,7 +74,8 @@ export function fixtureSchedule(elements: readonly ResolvedElement[]): FixtureSc
     chargeSteps(1 + el.id.length);
     if (!rooms.has(el.id)) continue;
     const name = nameOrId(el as RRoom);
-    chargeSteps(2 + name.length);
+    // Reserve the name and ID indexes and one printed cell each for fit and drawing.
+    chargeSteps(4 + name.length);
     const other = byName.get(name);
     const entry = other ?? { name, shared: false };
     if (other) entry.shared = true;

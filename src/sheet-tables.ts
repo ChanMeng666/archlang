@@ -1407,14 +1407,17 @@ export function layoutSheetTables(input: SheetTablesInput): SheetTables | null {
     // As in the room schedule, shorten only the printed cells. Measure the strings actually
     // drawn, including wide glyphs and translated family names. Unknown categories are literal
     // identifiers even if they happen to be a sheet key such as "title" or "total".
-    const { roomNames, rows } = input.fixtures;
-    const cells = rows.map((piece) => {
+    // Clipping checks the whole string for wide characters. Do it once per listed room,
+    // even if one long name heads thousands of rows. Keep the ID outside the clipped name.
+    const names = new Map<string, string>();
+    for (const [id, owner] of input.fixtures.roomNames) {
+      const name = plainText(clip(owner.name, NAME_CHARS));
+      names.set(id, owner.shared ? `${name} (${clip(id, NAME_CHARS)})` : name);
+    }
+    const cells = input.fixtures.rows.map((piece) => {
       const { room, family, count } = piece;
-      const owner = room === undefined ? undefined : roomNames.get(room);
-      // Clip the name and the id separately so a long shared name cannot hide the id.
-      const name = plainText(clip(owner?.name ?? room ?? "-", NAME_CHARS));
       const row = [
-        owner?.shared && room !== undefined ? `${name} (${clip(room, NAME_CHARS)})` : name,
+        room === undefined ? "-" : (names.get(room) ?? clip(room, NAME_CHARS)),
         FAMILY_OF.has(family) ? text.word(family) : clip(family, NAME_CHARS),
         clip(plainText(writtenLabel(piece) ?? "-"), NAME_CHARS),
         String(count),

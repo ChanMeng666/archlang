@@ -204,6 +204,23 @@ it("fits or warns for 200 rooms and 4,800 pieces at the storey element limit", (
   expect(rows.at(-1)).toEqual({ room: "r199", family: "wc", label: "洁具23", count: 1 });
 }, 30_000);
 
+it("meters a long room name once even across many distinct rows", () => {
+  const plan = (name: string) => `plan "Many" {
+    schedule fixtures
+    room id=r at (0,0) size 5000x3000 label "${name}"
+    for i in 0..100 { furniture wc at (0,0) label "F{i}" in r }
+  }`;
+  const long = plan("A".repeat(60_000));
+  const extra = (s: string) => {
+    const steps = (p: string) => evaluationSteps(resolveAll(parse(p).plan!));
+    return steps(s) - steps(off(s));
+  };
+  expect(extra(long) - extra(plan("A"))).toBe(59_999);
+  const words = text(long);
+  const start = words.indexOf("FIXTURE SCHEDULE");
+  expect(words.slice(start).filter((w) => /^A+\.\.\.$/.test(w))).toHaveLength(100);
+}, 30_000);
+
 it("groups before clipping, limits drawn text and meters expanded labels", () => {
   const label = "室".repeat(60_000);
   const src = (n: number) => `plan "Long" {
