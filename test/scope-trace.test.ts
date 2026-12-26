@@ -530,7 +530,7 @@ suite("a warning about a piece of floor (PS4.6)", () => {
 
   // Judge the new left face with the old room. An independent lint run on that
   // combination tells us whether there was already a warning in that place.
-  it.each([
+  it.each<[number, number, number, number, number, string, number?]>([
     [12000, 6000, 5900, 200, 0, ""],
     [12000, 6000, 5900, 200, 0, "rotate 90 mirror x"],
     [12000, 6000, 5900, 200, 0, "mirror x", 0],
@@ -540,7 +540,7 @@ suite("a warning about a piece of floor (PS4.6)", () => {
     [32000, 16000, 15000, 699, 0, "mirror y"],
     [5000, 2200, 2150, 350, 1, ""],
     [5000, 2200, 2150, 349, 0, ""],
-  ] as const)("tests the old cover on the split face (%i × %i, x=%i, room y=%i, keep=%i, %s)", (w, h, x, y, kept, turn, next = 200) => {
+  ])("tests the old cover on the split face (%i × %i, x=%i, room y=%i, keep=%i, %s)", (w, h, x, y, kept, turn, next = 200) => {
     const shell = (split: boolean, moved: boolean) =>
       plan(`  component flat() {
     wall exterior thickness 200 { (0,0) (${w},0) (${w},${h}) (0,${h}) close }
