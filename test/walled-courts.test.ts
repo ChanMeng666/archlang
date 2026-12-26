@@ -134,7 +134,10 @@ describe("what closes a court", () => {
     expect(access(house({ more: f })).entrances).toEqual(["front", "back"]);
   });
   it("a demolished garden wall closes nothing", () => {
-    const src = house({ wall: [ROUND] }).replace("wall id=g0 exterior", "wall id=g0 exterior status demolish");
+    const src = house({ wall: [ROUND] }).replace(
+      "wall id=g0 exterior thickness 200",
+      "wall id=g0 exterior thickness 200 status demolish",
+    );
     expect(resolvePlan(src).ir).not.toBeNull();
     expect(access(src).entrances).toEqual(["front", "back"]);
   });

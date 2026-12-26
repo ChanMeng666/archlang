@@ -172,11 +172,13 @@ describe("planted defects are found", () => {
     expect(unknownIds(read(""), ID_RULES, ID_MAPS).violations).toEqual(['schedule: rows.name = ""']);
   });
 
-  it("the walled yard read as outdoors is the known claim, and a summary that reads it right passes", () => {
+  it("the walled yard read as outdoors breaks the claim, and the summary as it is keeps it (RM9.613)", () => {
     const source = sourceOf("enclosed-courtyard");
     const claim = row("enclosed-courtyard").claims![0]!;
-    expect(KNOWN_CLAIMS.map((k) => k.claim)).toContain(claim.name);
+    expect(KNOWN_CLAIMS.map((k) => k.claim)).not.toContain(claim.name);
     const d = all(source);
+    expect(d.access.entrances).toEqual(["front"]);
+    expect(claim.broken(d, source)).toBeUndefined();
     expect(claim.broken({ ...d, access: { ...d.access, entrances: ["front"] } }, source)).toBeUndefined();
     expect(claim.broken({ ...d, access: { ...d.access, entrances: ["yard", "front"] } }, source)).toContain("yard");
   });

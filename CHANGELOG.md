@@ -21,6 +21,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- On a storey that draws no street or path, a door onto open air the storey's own walls close in on every side (a courtyard) is no entrance (card RM9.613), as `describe --facts egress` already read it. It leaves `access.entrances`, the caption's count and the ways every walk starts from, and its edge carries `closedGround`; the rooms round the court are still joined across it. A gap in the walls, a door or `opening` in a garden wall that leads outside, or a stair standing in the court keeps it a way in. `W_NO_ENTRANCE` and `W_ROOM_UNREACHABLE` name the court and what opens it, and `suggest` offers no entrance onto one. A storey with too many walls to read keeps its old answer.
 - Joining walls for SVG output reuses shared endpoints (card RM7.1). On four plans the median speedup for the join alone was 1.02–1.18×, within the variation between runs. One plan with 705 coincident window cuts compiled in 545 ms, down from 1,188 ms. The SVG bytes are unchanged.
 
 ### Fixed
