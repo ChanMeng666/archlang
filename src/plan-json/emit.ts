@@ -59,6 +59,7 @@ function emitArch(p: PlanJson): string {
   // The round-trip half of `dims auto`. Without this line the chains vanish and the
   // drawing extent shrinks around them — a silently smaller sheet, no diagnostic.
   if (p.dims_auto !== undefined) L.push(`  dims auto ${p.dims_auto}`);
+  if (p.schedule_fixtures) L.push("  schedule fixtures");
   // The round-trip half of the vertical datum. Without this line every wall in the
   // re-emitted source silently inherits the 3000 default, and a 2400 storey comes back as
   // a 3000 one with no diagnostic — the `dims auto` failure above, one layer down.

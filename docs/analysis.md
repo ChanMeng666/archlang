@@ -544,6 +544,18 @@ exactly once. Each group measures the union of its own rooms. The `TOTAL` counts
 ]
 ```
 
+## The fixture schedule
+
+With [`schedule fixtures`](language-reference.md#sheet-tables--room-schedule--legend),
+`schedule_fixtures` lists the groups drawn on each storey. Each row holds `family`, `count`,
+the declared `room` ID if present, and the full `label` if non-empty. The family groups
+aliases together. The table omits floor lamps and keeps custom furniture categories.
+For example, a `wc` and a `toilet` in room `bath`, both labelled `Guest`, yield one row.
+
+```json
+{ "room": "bath", "family": "wc", "label": "Guest", "count": 2 }
+```
+
 ## The outdoor schedule — named ground, as data
 
 When the plan sets [`schedule outdoor`](language-reference.md#sheet-tables--room-schedule--legend),

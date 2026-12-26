@@ -473,6 +473,7 @@ function tableRows(m: Measured, schedule: boolean, legend: boolean): { tableRows
       // Authored tables the drawing will carry in the same band, counted as `resolve()` counts them.
       openingSchedule: ir.openingSchedule,
       outdoorSchedule: ir.outdoorSchedule,
+      fixtureTable: ir.fixtureTable,
       elements: ir.elements,
       notes: ir.notes,
     };

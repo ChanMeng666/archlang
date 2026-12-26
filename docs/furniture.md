@@ -553,15 +553,16 @@ word is not a symbol and keeps `furnitureStroke`.
 wall the piece sits against, or let **`against wall`** / **`in <room> anchor <edge>`**
 do it for you.
 
-**A drawn symbol ignores its `label`.** A `label` reaches the drawing only through the
-labelled-rectangle fallback — that is, only for a kind the catalogue does **not** know.
-Writing `furniture bed … label "Bed"` is harmless but inert: the word stays in the source
-and in `archlang describe --json`, and no text appears in the SVG. The fallback is the escape
-hatch, and it is deliberate: an uncatalogued word (`furniture hammock at … label "Hammock"`)
-still draws a rectangle with its name in it, which is how you annotate something ArchLang
-has no symbol for. In short, a symbol does not draw its `label`: the label is data, carried in
-`describe()` as `furniture[].label`, for a schedule or any other reader to list. An unlabelled
-word that is close to a catalogued kind (`furniture grand_pianno`) raises `W_UNKNOWN_FURNITURE`,
+**A drawn symbol ignores its `label`.** The label stays in `describe().furniture[].label`.
+Add [`schedule fixtures`](language-reference.md#sheet-tables--room-schedule--legend) to list
+it beside the family and count on the sheet. Write `in <room>` to group the piece under
+that room, otherwise it appears under `-`. Two beds with `in guest` and `label "Guest"`
+share a row with a count of 2. The table skips the `floor_lamp` family. A custom category
+such as `table_lamp` is still listed.
+An uncatalogued piece such as `furniture hammock at … label "Hammock"` still draws a
+rectangle with its label inside when it fits.
+
+An unlabelled word that is close to a catalogued kind (`furniture grand_pianno`) raises `W_UNKNOWN_FURNITURE`,
 which names the kind it is near and offers it as a fix that `archlang fix --unsafe` applies (plain
 `archlang fix` leaves it, since the word may be a piece of your own and the kind names the auto id; the fix
 re-prints the whole statement in canonical form, so comments inside a multi-line statement are
