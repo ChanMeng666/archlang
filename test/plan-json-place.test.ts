@@ -584,27 +584,53 @@ describe("review round 1: the root's `walls from rooms`, openings of two kinds",
     expect(lawful(plan(unit, wall, r, o, x))).toBe(true);
   });
 
-  it("an opening written before a `walls from rooms` that derives one is `opening order`, with no `place` at all", () => {
+  it("an opening written before a `walls from rooms` that derives one keeps its place (RM9.595), but beside a root `place`", () => {
     const rooms = ["room id=p at (0,0) size 3000x3000", "room id=q at (3000,0) size 3000x3000"];
     const ro = "opening id=ro on p.bottom at center width 900";
+    const d = "door id=d on q.top at center width 800";
     const open = `${WFR} { open id=o between p and q }`;
+    const same = (src: string): void => {
+      expect(said(src)).toEqual([]);
+      expect(facts(back(planToJson(src).json))).toBe(facts(src));
+      expect(compile(back(planToJson(src).json)).svg).toBe(compile(src).svg);
+    };
+    const counts = [
+      plan(...rooms, open, ro, d),
+      plan(...rooms, ro, open, d),
+      plan(...rooms, ro, d, open),
+      plan(open, ...rooms, ro, d),
+    ].map((src) => {
+      same(src);
+      return planToJson(src).json!.walls_from_rooms!.after_openings;
+    });
+    expect(counts).toEqual([undefined, 1, 2, undefined]);
+    // Not vacuous: without the count `ro`, `o` comes back as `o`, `ro`.
     const before = plan(...rooms, ro, open);
-    expect(planToJson(before).dropped?.filter((d) => d.clause !== "auto id")).toEqual([
-      { clause: "opening order", count: 1, ids: ["ro"] },
-    ]);
-    // Not vacuous: `ro`, `o` comes back as `o`, `ro`.
-    expect(compile(back(planToJson(before).json)).svg).not.toBe(compile(before).svg);
-    const after = plan(...rooms, open, ro);
-    expect(said(after)).toEqual([]);
-    expect(facts(back(planToJson(after).json))).toBe(facts(after));
-    // A statement that derives no opening: its position among the openings is nothing.
-    expect(said(plan(...rooms, ro, WFR))).toEqual([]);
-    expect(facts(back(planToJson(plan(...rooms, ro, WFR)).json))).toBe(facts(plan(...rooms, ro, WFR)));
-    // In a component's body the same, named by the plan's ids.
-    const unit = `component u() {\n    ${rooms.join("\n    ")}\n    door id=d on p.top at center width 800\n    ${open}\n  }`;
+    const json = structuredClone(planToJson(before).json!);
+    delete json.walls_from_rooms!.after_openings;
+    expect(compile(back(json)).svg).not.toBe(compile(before).svg);
+    // A count past the last row (its opening was deleted by hand) is after them all; no whole number is refused.
+    json.walls_from_rooms!.after_openings = 9;
+    expect(compile(back(json)).svg).toBe(compile(before).svg);
+    for (const bad of [-1, 1.5, "1"]) {
+      const out = planJsonToArch({ ...json, walls_from_rooms: { ...json.walls_from_rooms, after_openings: bad } });
+      expect(out.source).toBeUndefined();
+      expect(out.diagnostics[0]!.message).toContain("/walls_from_rooms/after_openings");
+    }
+    // A statement that derives no opening: its position among the openings is nothing, and is not written.
+    expect(planToJson(plan(...rooms, ro, WFR)).json!.walls_from_rooms).not.toHaveProperty("after_openings");
+    same(plan(...rooms, ro, WFR));
+    // In a component's body the same.
+    const unit = `component u() {\n    ${rooms.join("\n    ")}\n    ${d}\n    ${open}\n  }`;
     const placed = plan(unit, "place u() as x at (0,0)", "place u() as y at (20000,0)");
-    expect(planToJson(placed).dropped?.filter((d) => d.clause !== "auto id")).toEqual([
-      { clause: "opening order", count: 2, ids: ["x.d", "y.d"] },
+    expect(planToJson(placed).json!.components![0]!.body.walls_from_rooms!.after_openings).toBe(1);
+    same(placed);
+    // Beside a root `place` the statement is printed before the openings, and the report says so.
+    const bay = "component bay() { column id=k at (0,0) size 300x300 }";
+    const beside = plan(bay, "place bay() as a at (9000,0)", ...rooms, ro, open);
+    expect(planToJson(beside).json!.walls_from_rooms).not.toHaveProperty("after_openings");
+    expect(planToJson(beside).dropped?.filter((x) => x.clause !== "auto id")).toEqual([
+      { clause: "opening order", count: 1, ids: ["ro"] },
     ]);
   });
 });

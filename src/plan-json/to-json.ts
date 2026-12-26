@@ -183,6 +183,26 @@ function rehosted(storey: ResolvedPlan, carried: boolean, registry: Registry): s
   return out;
 }
 
+/** An opening an `open between` clause derived: the clause is its row, so `openings` has none. */
+const derivedOpening = (e: ResolvedElement): boolean =>
+  e.kind === "opening" && "_derived" in e && e._derived !== undefined;
+
+/**
+ * How many openings a frame writes before its `walls from rooms`, where that order is read: only
+ * when an `open` clause derives an opening, which stands among them where the statement does
+ * (RM9.595). 0 on a storey that places an instance: its `place`s are printed round the statement, so
+ * there the order is still reported (`opening order`). One pass over the elements.
+ */
+function openingsBefore(frame: ResolvedPlan, stmt: RWallsFromRooms): number {
+  if ((frame.instances?.length ?? 0) > 0 || !frame.elements.some(derivedOpening)) return 0;
+  let n = 0;
+  for (const e of frame.elements) {
+    if (e === stmt) return n;
+    if (isOpening(e) && !derivedOpening(e)) n++;
+  }
+  return 0;
+}
+
 const isOpening = (e: ResolvedElement): e is RDoor | RWindow | ROpening =>
   e.kind === "door" || e.kind === "window" || e.kind === "opening";
 
@@ -281,6 +301,7 @@ export function resolvedToJson(
     }));
 
   const stmt = ir.elements.find((e): e is RWallsFromRooms => e.kind === "walls" && e._instance === undefined);
+  const after = stmt ? openingsBefore(ir, stmt) : 0;
   const derivesWalls: WallsFromRoomsJson | undefined = stmt
     ? {
         exterior: stmt.exterior,
@@ -288,6 +309,7 @@ export function resolvedToJson(
         ...(stmt.except.length > 0 ? { except: [...stmt.except] } : {}),
         ...pairsJson(stmt),
         ...(stmt.status !== undefined ? { status: stmt.status } : {}),
+        ...(after > 0 ? { after_openings: after } : {}),
       }
     : undefined;
 
@@ -589,6 +611,10 @@ export type PlanJsonDroppedClause =
   | "style"
   | "accTitle"
   | "accDescr"
+  /** Written numbers `grid` moved (`W_GRID_SNAPPED`): the document holds what the plan draws. */
+  | "snapped values"
+  /** A wall `material` or room `floor` the language does not know (`W_UNKNOWN_MATERIAL`). */
+  | "unknown materials"
   /** A plugin's own element kind (`opts.plugins`), one row per kind; `text` is its keyword. */
   | "extension";
 
@@ -672,14 +698,16 @@ function droppedFromStorey(
   const earlyGround = new Set<ResolvedElement>();
   const earlyFences = new Set<ResolvedElement>();
   const earlyOpenings = new Set<ResolvedElement>();
-  const derivedOpening = (e: ResolvedElement): boolean =>
-    e.kind === "opening" && "_derived" in e && e._derived !== undefined;
-  for (const list of frames.values()) {
+  // A frame whose document says where its `walls from rooms` stands among its openings
+  // (`openingsBefore`): the body of a carried instance, and the root of a storey that places none.
+  const placesNone = (storey.instances?.length ?? 0) === 0;
+  for (const [frame, list] of frames) {
     const kinds = list.map((e) => e.kind);
-    // The way back writes a frame's `walls from rooms` before its openings, and the opening an
-    // `open between` clause derives stands where the statement does. So a door, a window or an
-    // opening written before a statement that derives one comes back after the derived one.
-    const statement = list.some(derivedOpening) ? kinds.indexOf("walls") : -1;
+    // Round a `place` the way back writes the root's `walls from rooms` before its openings, and the
+    // opening an `open between` clause derives stands where the statement does. So a door, a window or
+    // an opening written before a statement that derives one comes back after the derived one.
+    const kept = placesNone || (carried && frame !== "");
+    const statement = !kept && list.some(derivedOpening) ? kinds.indexOf("walls") : -1;
     for (const [i, e] of list.entries())
       if (i < statement && (e.kind === "door" || e.kind === "window" || (e.kind === "opening" && !derivedOpening(e))))
         earlyOpenings.add(e);
@@ -790,6 +818,26 @@ function ceilingText(c: ResolvedPlan["_ceiling"]): string {
   const slab = c.slab !== undefined ? ` slab ${num(c.slab)}` : "";
   const clear = c.source === "authored" ? ` clear ${num(c.clearHeight!)}` : "";
   return height + slab + clear;
+}
+
+/**
+ * What the source writes and the resolved plan no longer holds, read off the warnings that say so
+ * (RM9.595): a number `grid` moved is in the document as it is drawn, and a material the language does
+ * not know draws as none. The way back therefore compiles without these warnings, so the export
+ * says what they were about. One row per code and storey, one count per warning. A plan's
+ * diagnostics are capped, so this is at most `MAX_DIAGNOSTICS` of them.
+ */
+function droppedWithWarning(diagnostics: readonly Diagnostic[]): PlanJsonDropped[] {
+  return (
+    [
+      ["snapped values", "W_GRID_SNAPPED"],
+      ["unknown materials", "W_UNKNOWN_MATERIAL"],
+    ] as const
+  ).flatMap(([clause, code]) => {
+    const byLevel = new Map<number | undefined, number>();
+    for (const d of diagnostics) if (d.code === code) byLevel.set(d.level, (byLevel.get(d.level) ?? 0) + 1);
+    return [...byLevel].map(([level, count]) => ({ clause, count, ...(level !== undefined ? { level } : {}) }));
+  });
 }
 
 /** The plan-wide clauses, which every storey's document leaves out alike. */
@@ -1011,6 +1059,7 @@ export function planToJson(
       ? [{ clause: "show route" as const, count: plan.showRoutes.length, ids: [...plan.showRoutes] }]
       : []),
     ...droppedFromPlan(ir),
+    ...droppedWithWarning(diagnostics),
   ];
   const dropped = {
     ...(lostKeeps > 0 ? { droppedKeeps: lostKeeps } : {}),

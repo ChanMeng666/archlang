@@ -248,6 +248,16 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   style: ["styles", "`style` block", "`style` blocks"],
   accTitle: ["accessible titles", "`accTitle`", "`accTitle`s"],
   accDescr: ["accessible descriptions", "`accDescr`", "`accDescr`s"],
+  "snapped values": [
+    "written values that `grid` moved",
+    "written value (`W_GRID_SNAPPED`; the document holds the one the plan draws)",
+    "written values (`W_GRID_SNAPPED`; the document holds the ones the plan draws)",
+  ],
+  "unknown materials": [
+    "materials the language does not know",
+    "unknown material (`W_UNKNOWN_MATERIAL`)",
+    "unknown materials (`W_UNKNOWN_MATERIAL`)",
+  ],
   extension: ["plugin elements", "plugin element", "plugin elements"],
 };
 

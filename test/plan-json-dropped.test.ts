@@ -73,11 +73,12 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
     "component arguments",
     "component bay(w) { column id=k at (0,0) size w x 300 }\n  place bay(300) as a at (5000,0)\n  place bay(400) as b at (6000,0)",
   ],
-  // RM3.1, review round 2: the way back writes `walls from rooms` before the openings, so an
-  // opening written before a statement that derives one comes back after the derived one.
+  // RM3.1, review round 2: beside a `place` the way back writes `walls from rooms` before the openings,
+  // so an opening written before a statement that derives one comes back after the derived one. With no
+  // `place` the document says where the statement stands (`after_openings`, RM9.595).
   [
     "opening order",
-    "room id=p at (4000,0) size 3000x3000\n  room id=q at (7000,0) size 3000x3000\n  opening id=ro on q.bottom at center width 900\n  walls from rooms exterior 200 partition 100 { open id=o between p and q }",
+    "component bay() { column id=k at (0,0) size 300x300 }\n  place bay() as a at (12000,0)\n  room id=p at (4000,0) size 3000x3000\n  room id=q at (7000,0) size 3000x3000\n  opening id=ro on q.bottom at center width 900\n  walls from rooms exterior 200 partition 100 { open id=o between p and q }",
   ],
   ["auto id", "furniture bed at (5500,0) size 1000x2000"],
   ["zone", 'zone west "West" { room id=z at (5000,0) size 2000x2000 }'],
@@ -104,6 +105,9 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["style", 'style wall { stroke: "#111111" }'],
   ["accTitle", 'accTitle "Title"'],
   ["accDescr", 'accDescr "Description"'],
+  // RM9.595: the document holds what the plan draws, so the way back compiles without the warning.
+  ["snapped values", "grid 50\n  furniture id=t dining_table at (5500,0) size 1010x800"],
+  ["unknown materials", "wall id=k garden thickness 200 material brickk { (0,4000) (4000,4000) }"],
 ];
 
 const clauses = (rows: PlanJsonDropped[] | undefined): string[] => (rows ?? []).map((r) => r.clause);

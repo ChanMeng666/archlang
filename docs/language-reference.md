@@ -4883,9 +4883,11 @@ the four kinds stay in the report below.
 | `circle` | a circular room: the document keeps its 48-sided polygon |
 | `label at` | a room's `label … at` position |
 | `column order` | a `column` written before a `furniture`: the document lists them after, so the same shapes draw in another order |
-| `opening order` | a door, window or opening written before a `walls from rooms` whose `open` clause derives an opening: the way back writes the statement first, so the derived opening comes back before it. In a carried component's body too. `ids` names the openings |
+| `opening order` | on a plan that `place`s a component at its root, a door, window or opening written before a root `walls from rooms` whose `open` clause derives an opening: the way back writes the statement first, so the derived opening comes back before it. `ids` names the openings. Everywhere else `walls_from_rooms.after_openings` says how many openings the statement comes after |
 | `outdoor order` | an `outdoor` written before a `room`: the document lists the ground after the rooms |
 | `fence order` | a `fence` written before a `furniture` or a `column`: the document lists the fences after them |
+| `snapped values` | a written number `grid` moved (`W_GRID_SNAPPED`): the document holds the one the plan draws, so the way back compiles without the warning. One for each warning |
+| `unknown materials` | a wall `material` or a room `floor` the language does not know (`W_UNKNOWN_MATERIAL`): it draws as none, and the document has none. One for each warning |
 | `auto id` | that an id was made by the resolver, not written: the document writes every id, so ids the plan did not write come back as written ids |
 | `place` | a `place`d instance the record cannot hold (a nested `place`, a component from an `import`), exported flattened, and one that drew nothing. One carried as `components`/`instances` is not reported |
 | `place order` | where a carried `place` stood among the root statements, when the arrays cannot hold it: the way back prints it elsewhere, so the same shapes draw in another order. Also a component's `dim` written after a root `dim`, which `lint` reads. `ids` names the instances |
