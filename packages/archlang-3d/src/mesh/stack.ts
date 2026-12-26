@@ -3,6 +3,7 @@ import type { Level, Polygon, Pt, Wall } from "../scene3d/types.js";
 import { where } from "./extrude.js";
 import { boxOf, boxesNear, coveredBy, inRing, planArea } from "./slab.js";
 import { maxOf, minOf } from "../many.js";
+import { roundUm } from "../units.js";
 
 /** A neighbour can own the common side of a flue. The two contacts
  * leave two chains. Only the larger enclosure is the outside, even when
@@ -27,8 +28,8 @@ export function toCentre({ outer }: Polygon, thickness: number): Polygon {
   const len = Math.hypot(dx, dy);
   if (!len) return { outer };
   const along = ([x, y]: Pt): Pt => [
-    x + Math.round((dy * thickness) / (2 * len)),
-    y - Math.round((dx * thickness) / (2 * len)),
+    x + roundUm((dy * thickness) / (2 * len)),
+    y - roundUm((dx * thickness) / (2 * len)),
   ];
   return { outer: [...outer, along(b), along(a)] };
 }
@@ -112,7 +113,7 @@ function crossing(p: readonly [Pt, Pt], q: readonly [Pt, Pt]): Pt | undefined {
   const turn = ux * vy - uy * vx;
   if (Math.abs(turn) < Math.hypot(ux, uy) * Math.hypot(vx, vy) * 0.1) return;
   const t = ((q[0][0] - p[0][0]) * vy - (q[0][1] - p[0][1]) * vx) / turn;
-  return [Math.round(p[0][0] + t * ux), Math.round(p[0][1] + t * uy)];
+  return [roundUm(p[0][0] + t * ux), roundUm(p[0][1] + t * uy)];
 }
 
 /**
@@ -215,7 +216,7 @@ function outlineOf({ chain, from, to, corner }: Enclosure, thickness: number, re
     const beyond = rest.reduce((m, p) => p.outer.reduce((n, q) => Math.max(n, -Math.sign(side) * off(face, q)), m), 0);
     if (beyond > on.thickness - LEVEL_UM) depth = beyond;
     const t = depth / Math.abs(side);
-    const at: Pt = [end[0] + Math.round((end[0] - back[0]) * t), end[1] + Math.round((end[1] - back[1]) * t)];
+    const at: Pt = [end[0] + roundUm((end[0] - back[0]) * t), end[1] + roundUm((end[1] - back[1]) * t)];
     return { end: at, line: [at, [at[0] + face[1][0] - face[0][0], at[1] + face[1][1] - face[0][1]]] };
   };
   const last = past(chain[chain.length - 2] as Pt, chain[chain.length - 1] as Pt, to);

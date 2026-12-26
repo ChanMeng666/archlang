@@ -98,9 +98,25 @@ export function overlapArea(p: Polygon, q: Polygon): number {
   return trianglesOverlap(triangles(p), triangles(q));
 }
 
+/** {@link overlapArea} for a `q` asked about many times over: each is cut into triangles once. */
+export function overlapWith(): (p: Polygon, q: Polygon) => number {
+  const known = new Map<Polygon, { box: BBox; tris?: BoxedTri[] }>();
+  return (p, q) => {
+    const at = known.get(q) ?? { box: bboxOf(q.outer) };
+    known.set(q, at);
+    if (apart(bboxOf(p.outer), at.box)) return 0;
+    at.tris ??= boxed(triangles(q));
+    return boxedOverlap(triangles(p), at.tris);
+  };
+}
+
+type BoxedTri = readonly [Tri, BBox];
+const boxed = (tris: readonly Tri[]): BoxedTri[] => tris.map((t) => [t, bboxOf(t)] as const);
+
 /** {@link overlapArea} of two polygons already in triangles. */
-export function trianglesOverlap(p: readonly Tri[], q: readonly Tri[]): number {
-  const tq = q.map((t) => [t, bboxOf(t)] as const);
+export const trianglesOverlap = (p: readonly Tri[], q: readonly Tri[]): number => boxedOverlap(p, boxed(q));
+
+function boxedOverlap(p: readonly Tri[], tq: readonly BoxedTri[]): number {
   let s = 0;
   for (const t of p) {
     const bt = bboxOf(t);
