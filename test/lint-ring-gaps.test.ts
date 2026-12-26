@@ -7,7 +7,7 @@
 import { describe as suite, expect, it } from "vitest";
 import { compile, lint, lintWithCoverage } from "../src/index.js";
 import { makeVirtualWorld } from "../src/world.js";
-import { key, openShellPlan } from "./helpers/ring-gaps-oracle.js";
+import { courtPlan, key, openShellPlan } from "./helpers/ring-gaps-oracle.js";
 import { atticOf, cornerTerrace, gable } from "./tables/ring-by-roof-plans.js";
 
 const CODE = "W_EXTERIOR_RING_OPEN";
@@ -263,6 +263,52 @@ suite("a gap in front of floor that is in no room", () => {
       expect(read(said(placed, { world })), turn).toEqual(spans);
     }
   });
+
+  // A look out of a far room, or out of a room through the gap, says nothing of the hall behind the gap (round 2 of the
+  // review). Each plan with its gap at three places, so that the answer hangs on no middle of an edge.
+  const HOUSE = [room("l", "0,0", "3400x4000"), room("r", "4600,0", "3400x4000")];
+  const ACROSS: Record<string, (from: number) => string[]> = {
+    "a U-shaped house, a room across the court": (x) => [
+      wall(
+        `(${x + 800},4000) (8000,4000) (8000,8000) (0,8000) (0,11000) (10000,11000) (10000,0) (0,0) (0,4000) (${x},4000)`,
+      ),
+      room("l", "0,0", "3400x4000"),
+      room("r", "4600,0", "5400x4000"),
+      room("e", "8000,4000", "2000x4000"),
+      room("s", "0,8000", "10000x3000"),
+    ],
+    "a room that looks out through the gap onto a porch, a wall beyond": (x) => [
+      wall(`(${x + 800},4000) (8000,4000) (8000,0) (0,0) (0,4000) (${x},4000)`),
+      wall("(0,7000) (8000,7000)"),
+      ...HOUSE,
+      room("m", "3400,0", "1200x1500"),
+      "outdoor deck at (2000,4100) size 4000x1500",
+    ],
+  };
+  it.each(Object.entries(ACROSS))("%s", (_name, of) => {
+    for (const x of [3300, 3600, 3900]) {
+      const src = `plan "F" {\n  units mm\n  ${of(x).join("\n  ")}\n}\n`;
+      expect(compile(src).errors).toEqual([]);
+      expect(gapsOf(src)).toEqual([`800 mm apart on the line y 4000, x ${x}–${x + 800}`]);
+      const world = makeVirtualWorld({ "s.arch": src });
+      for (const turn of ["rotate 90", "rotate 180", "rotate 270", "mirror x", "rotate 90 mirror x"]) {
+        const placed = `plan "T" {\n  units mm\n  import "s.arch" as s\n  place s() as g at (1300,-700) ${turn}\n}\n`;
+        const read = said(placed, { world }).map((d) => Number(/stop (\d+) mm apart/.exec(d.message)?.[1]));
+        expect(read, `${x} ${turn}`).toEqual([800]);
+      }
+    }
+  });
+
+  it("random houses round a court: every gap is named by its two ends, and nothing else is", () => {
+    const kinds = new Set<string>();
+    for (let seed = 0; seed < 600; seed++) {
+      const { src, gaps, kind } = courtPlan(seed);
+      kinds.add(kind);
+      const ends = (list: readonly P[][]) => list.map((g) => g.map(key).sort().join(" to ")).sort();
+      expect(ends(said(src).map((d) => named(d.message))), `${seed}, ${kind}`).toEqual(ends(gaps));
+    }
+    expect(kinds.size).toBeGreaterThanOrEqual(12);
+  }, 30_000);
 
   it("names the front, and not the edge between the hall and a room", () => {
     const { body } = PLANS["a front door's gap into a hall"]!;

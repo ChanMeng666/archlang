@@ -151,3 +151,65 @@ ${[...cells]
 `;
   return { src, outer, inner, free, walls };
 }
+
+/**
+ * A random house round a court (card RM9.615, review round 2): a front building with a hall in no room between two
+ * rooms, a gap in its wall somewhere before the hall, and across the court another building of the same shell, a
+ * porch deck with or without a wall behind it, or both. Its gaps, by their two ends, follow from the numbers drawn.
+ */
+export function courtPlan(seed: number): { src: string; gaps: [P, P][]; kind: string } {
+  const rnd = dice(seed);
+  const ri = (lo: number, hi: number): number => 100 * Math.round((lo + rnd() * (hi - lo)) / 100);
+  const [W, H, far] = [ri(8000, 14000), ri(3000, 6000), ri(2500, 6000)];
+  const [h0, hall] = [ri(2500, W - 5500), ri(800, 2600)];
+  const h1 = h0 + hall;
+  // The gap reaches the hall, and may run on before the rooms beside it.
+  const wide = ri(700, 2000);
+  const g0 = Math.max(500, Math.min(W - 3000 - wide, ri(h0 - wide + 300, h1 - 300)));
+  const g1 = g0 + wide;
+  const wing = rnd() < 0.6;
+  const deck = rnd() < 0.4;
+  const behind = hall >= 1600 && rnd() < 0.6;
+  const [y1, y2] = [H + far, H + far + 3000];
+  const pt = (x: number, y: number): string => `(${x},${y})`;
+  const wall = (...ps: string[]): string => `  wall exterior thickness 200 { ${ps.join(" ")} }`;
+  const room = (id: string, x: number, y: number, w: number, d: number): string =>
+    `  room id=${id} at (${x},${y}) size ${w}x${d} uses storage`;
+  const lines: string[] = [];
+  const gaps: [P, P][] = [
+    [
+      [g0, H],
+      [g1, H],
+    ],
+  ];
+  // Rooms at the hall's sides, and one at its end that looks down it and out, clear of the two.
+  lines.push(room("l", 0, 0, h0, H), room("r", h1, 0, W - h1, H));
+  if (behind) lines.push(room("m", h0 + 500, 0, hall - 1000, 1200));
+  if (wing) {
+    const e = W - 2000;
+    // The building across the court may have a gap of its own, looking back.
+    const own = rnd() < 0.4 ? ri(600, e - 1600) : undefined;
+    const front = [pt(0, H), pt(g0, H)];
+    if (own === undefined)
+      lines.push(wall(pt(g1, H), pt(e, H), pt(e, y1), pt(0, y1), pt(0, y2), pt(W, y2), pt(W, 0), pt(0, 0), ...front));
+    else {
+      lines.push(wall(pt(g1, H), pt(e, H), pt(e, y1), pt(own + 900, y1)));
+      lines.push(wall(pt(own, y1), pt(0, y1), pt(0, y2), pt(W, y2), pt(W, 0), pt(0, 0), ...front));
+      gaps.push([
+        [own, y1],
+        [own + 900, y1],
+      ]);
+    }
+    lines.push(room("e", e, H, 2000, far), room("s", 0, y1, W, 3000));
+  } else {
+    lines.push(wall(pt(g1, H), pt(W, H), pt(W, 0), pt(0, 0), pt(0, H), pt(g0, H)));
+    if (rnd() < 0.6) lines.push(wall(pt(0, y1), pt(W, y1)));
+  }
+  if (deck) lines.push(`  outdoor deck at (${Math.max(0, g0 - 500)},${H + 100}) size ${wide + 1000}x1500`);
+  const kind = [
+    wing ? (gaps.length > 1 ? "wing, gap" : "wing") : "house",
+    deck ? "deck" : "",
+    behind ? "end room" : "",
+  ];
+  return { src: `plan "Court" {\n  units mm\n${lines.join("\n")}\n}\n`, gaps, kind: kind.filter(Boolean).join(", ") };
+}
