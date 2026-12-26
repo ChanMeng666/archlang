@@ -1,5 +1,5 @@
 import type { CompletionContext } from "@codemirror/autocomplete";
-import { COMPLETION_KINDS, completion } from "archlang";
+import { COMPLETION_KINDS, compile, completion } from "archlang";
 import { describe, expect, it } from "vitest";
 import { archCompletion, archCompletionSource, KIND_TO_CM } from "../src/arch-completion.js";
 
@@ -70,6 +70,59 @@ describe("archCompletionSource", () => {
     const result = archCompletionSource(stubContext({}))!;
     expect(result.from).toBe(AFTER_RO - 2); // the "ro" already typed
     expect(DOC.slice(result.from, AFTER_RO)).toBe("ro");
+  });
+
+  it("completes the subtrahend without replacing the left operand or offering later lets", () => {
+    const doc = `plan "家" {
+      let width = 4000
+      let inset = 100
+      let usable = width-ins
+      let later = 500
+      room at (0,0) size usable x 3000 label ""
+    }`;
+    const pos = doc.indexOf("ins\n") + 3;
+    const result = archCompletionSource(stubContext({ doc, pos }))!;
+    expect(doc.slice(result.from, pos)).toBe("ins");
+    expect((result.validFor as RegExp).test("width-ins")).toBe(false);
+    const labels = result.options.map((o) => o.label);
+    expect(labels).toContain("inset");
+    expect(labels).not.toContain("usable");
+    expect(labels).not.toContain("later");
+    const accepted = doc.slice(0, result.from) + "inset" + doc.slice(result.to ?? pos);
+    expect(accepted).toContain("let usable = width-inset");
+    expect(compile(accepted).diagnostics).toEqual([]);
+  });
+
+  it("replaces just the right operand inside a label expression", () => {
+    const doc = `plan "家" {
+      let width = 4000
+      let inset = 150
+      room at (0,0) size width x 3000 label "净宽 {width-ins}"
+      let later = 200
+    }`;
+    const pos = doc.indexOf("ins}") + 3;
+    const result = archCompletionSource(stubContext({ doc, pos }))!;
+    expect(doc.slice(result.from, pos)).toBe("ins");
+    const labels = result.options.map((o) => o.label);
+    expect(labels).toContain("inset");
+    expect(labels).not.toContain("later");
+    const accepted = doc.slice(0, result.from) + "inset" + doc.slice(result.to ?? pos);
+    expect(compile(accepted).diagnostics).toEqual([]);
+  });
+
+  it.each([
+    ["w-", ""],
+    ["-wi", "wi"],
+    ["w-i-wi", "wi"],
+    ["w-right-of", "right-of"],
+    ["right-ofx", "ofx"],
+    ["top-left", "top-left"],
+    ["w-s1.l", "s1.l"],
+  ])("uses the lexer's final token for %s", (typed, prefix) => {
+    const doc = `plan "T" { let value = ${typed} }`;
+    const pos = doc.indexOf(typed, doc.indexOf("=")) + typed.length;
+    const result = archCompletionSource(stubContext({ doc, pos, explicit: true }))!;
+    expect(doc.slice(result.from, pos)).toBe(prefix);
   });
 
   it("includes hyphenated identifiers in the matched word", () => {
