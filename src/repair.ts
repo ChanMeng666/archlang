@@ -1360,6 +1360,10 @@ export interface HardConflict {
 /** A vehicle door, whose approach `W_DOORWAY_BLOCKED` does not read (PS2.65). */
 const isGarageDoor = (d: RDoor | ROpening): boolean => d.kind === "door" && d.doorKind === "garage";
 
+/** Made out here: a conflict is kept between trials, and a callback made beside a view or the openings
+ *  read through one would keep them with it (as `inSwing` in {@link hardConflictsOf} is apart too). */
+const intoWall = (): string => "push it into a wall";
+
 /**
  * Every **hard conflict** in one storey's arrangement, keyed by the identities involved —
  * the faults `repair` exists to clear, each decided by the predicate its lint rule calls,
@@ -1396,6 +1400,11 @@ function hardConflictsOf(
     const view = viewOf(f);
     return rectsOverlap(view.rect(rect(f)), view.rect(b));
   };
+  const inSwing = (f: RFurniture, leaves: readonly DoorSwing[]): boolean => {
+    const view = viewOf(f);
+    const fr = view.rect(rect(f));
+    return leaves.some((leaf) => sectorIntersectsRect(view.swing(leaf), fr, DEFAULT_RULESET.swingClearanceMm));
+  };
   for (let i = 0; i < furniture.length; i++)
     for (let j = i + 1; j < furniture.length; j++) {
       const a = furniture[i]!;
@@ -1427,7 +1436,7 @@ function hardConflictsOf(
     const { segs, openings } = read;
     const fr = view.rect(rect(f));
     if (segs.some((s) => wallIntrusionDepth(fr, s, openings) > SLACK_MM))
-      out.set(`wall|${f.id}`, { refs: [f.id], would: () => "push it into a wall" });
+      out.set(`wall|${f.id}`, { refs: [f.id], would: intoWall });
   }
   // A door on a stair landing stands above the pieces on the floor.
   for (const d of [...doors.filter((d) => !d.on), ...cased]) {
@@ -1448,9 +1457,7 @@ function hardConflictsOf(
           refs: [f.id],
           would: () => `block the clear approach through ${d.kind} "${d.id}"`,
         });
-      const view = viewOf(f);
-      const fr = view.rect(rect(f));
-      if (leaves.some((leaf) => sectorIntersectsRect(view.swing(leaf), fr, DEFAULT_RULESET.swingClearanceMm)))
+      if (inSwing(f, leaves))
         out.set(`swing|${d.id}|${f.id}`, { refs: [f.id], would: () => `put it in door "${d.id}"'s swing` });
     }
   }
