@@ -69,7 +69,7 @@ const closedOf = (src: string): Record<string, string> =>
       (e): Array<[string, string]> => (e.closedGround === undefined ? [] : [[e.doorId, e.closedGround]]),
     ),
   );
-const codes = (src: string): string[] => lint(src).map((d) => d.code);
+const codes = (src: string): Array<string | undefined> => lint(src).map((d) => d.code);
 /** The room doors `egress` reads as a way out. */
 const exits = (src: string): string[] =>
   (
