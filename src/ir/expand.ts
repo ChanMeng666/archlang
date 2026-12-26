@@ -56,7 +56,7 @@ import {
 import { expandKeep, type KeepPlace, type KeepSink } from "../keep.js";
 import type { RZone, ResolvedElement } from "./types.js";
 import { pushAll } from "../many.js";
-import { type FarEdges, meetingEdge, type PlacedRect, relativeAt } from "../rel-place.js";
+import { type PlacedRect, relativeAt } from "../rel-place.js";
 
 /** Max component-instantiation nesting depth before bailing out. */
 const MAX_DEPTH = 64;
@@ -94,8 +94,6 @@ export interface Entry {
   /** True when this room was expanded from a `strip` block (it looks absolute in
    *  the AST, so the origin has to be remembered for `describe().freedom`). */
   fromStrip?: boolean;
-  /** The far edge a strip's room was placed against (`RRoom._far`), where its own sum misses it. */
-  far?: FarEdges;
   /** Dotted path of the innermost `zone` this element was written inside, copied onto
    *  the resolved element as {@link RBase._zone}. Absent outside every zone. */
   zone?: string;
@@ -748,17 +746,14 @@ function expandScopeFrame(
         // are closed-form (each room against the snapped edge of the one before); the resulting rooms flow
         // through room.resolve exactly like hand-authored `room at (x,y) size WxH`.
         const bad = new Set<RoomNode>();
-        const far = new Map<RoomNode, FarEdges>();
-        for (const child of stripRooms(stmt, evalIn, diag, bad, far, ectx.snap)) {
+        for (const child of stripRooms(stmt, evalIn, diag, bad, ectx.snap)) {
           if (!spend(stmt)) break;
-          const edges = far.get(child);
           out.push({
             node: child,
             env: scope.flatten(),
             id: "",
             defaults: scope.effectiveSet("room", ectx.modules.registry),
             fromStrip: true,
-            ...(edges ? { far: edges } : {}),
             ...prov,
             ...(bad.has(child) ? { poisoned: true as const } : {}),
           });
@@ -960,8 +955,6 @@ function stripRooms(
   diag: (d: Diagnostic) => void,
   /** Receives each room whose position or size read the error value (`POISON`, AF3). */
   bad: Set<RoomNode>,
-  /** Receives the far edge of each `left`/`up` room whose own sum misses it (`RRoom._far`). */
-  far: Map<RoomNode, FarEdges>,
   /** The plan's grid snap, the one a room's `at` and `size` meet at resolve. */
   snap: (v: number) => number,
 ): RoomNode[] {
@@ -987,7 +980,7 @@ function stripRooms(
   const dir = STRIP_REL[strip.dir];
   // What the next room stands against: the room before it, as resolve will snap it. The first
   // stands against the origin itself (no extent, no gap), so `left`/`up` end ON the origin.
-  let ref: PlacedRect & { _far?: FarEdges } = { at: { x: snap(originX), y: snap(originY) }, size: { w: 0, h: 0 } };
+  let ref: PlacedRect = { at: { x: snap(originX), y: snap(originY) }, size: { w: 0, h: 0 } };
   let first = true;
   for (const child of strip.rooms) {
     hit = false;
@@ -1010,10 +1003,7 @@ function stripRooms(
     const at = relativeAt(dir, ref, size, first ? 0 : gap);
     const atx = snap(at.x);
     const aty = snap(at.y);
-    const placed: PlacedRect & { _far?: FarEdges } = { at: { x: atx, y: aty }, size };
-    const stands = meetingEdge(dir, horiz ? ref.at.x : ref.at.y, placed, first ? 0 : gap, ref);
-    if (stands) placed._far = stands;
-    ref = placed;
+    ref = { at: { x: atx, y: aty }, size };
     first = false;
     rooms.push({
       kind: "room",
@@ -1029,7 +1019,6 @@ function stripRooms(
     // The child's `id=` name, for a diagnostic about the id and for go to definition (RM9.53).
     const named = idSpanOf(child);
     if (named) recordIdSpan(rooms[rooms.length - 1]!, named);
-    if (stands) far.set(rooms[rooms.length - 1]!, stands);
     if (carried || mainBad || hit) bad.add(rooms[rooms.length - 1]!);
     carried ||= mainBad || gapBad;
   }

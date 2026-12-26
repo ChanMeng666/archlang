@@ -13,8 +13,9 @@
  * {@link linkRings}: `wall … between` is one pair's shared run ({@link deriveBetween}) and
  * `wall … around` the outer ring of a listed set with no hole ({@link deriveAround}).
  *
- * Every decision is exact on the resolved coordinates; there is no tolerance anywhere
- * (`===`/`<` only). The work is charged to the evaluator's step meter (`MAX_EVAL_STEPS`)
+ * Every decision is exact (`===`/`<` only) on the lines the edges stand on: where a set of rooms
+ * comes in, edges a sum left within float noise of each other become one number
+ * ({@link lineKey}, `src/edge-key.ts`), and there is no tolerance past that. The work is charged to the evaluator's step meter (`MAX_EVAL_STEPS`)
  * BEFORE it is done or allocated, so any input returns within the budget.
  *
  * ## The algorithm
@@ -70,6 +71,7 @@
  */
 
 import type { Point } from "./ast.js";
+import { lineKey, sameEdge, EDGE_NOISE_MM, type LineKey } from "./edge-key.js";
 import { chargeSteps } from "./expr.js";
 import { RING_READS_PER_STEP } from "./geometry/polygon.js";
 import { fmtMessage, fmt3 as numStr } from "./num-format.js";
@@ -277,9 +279,10 @@ export function runEndMet(
   edge: { vertical: boolean; c: number; lo: number; hi: number },
   run: RunLine,
 ): "r0" | "r1" | undefined {
-  const crosses = edge.vertical !== run.vertical && edge.lo <= run.c && run.c <= edge.hi;
-  if (crosses && edge.c === run.r0) return "r0";
-  return crosses && edge.c === run.r1 ? "r1" : undefined;
+  const crosses =
+    edge.vertical !== run.vertical && edge.lo <= run.c + EDGE_NOISE_MM && run.c <= edge.hi + EDGE_NOISE_MM;
+  if (crosses && sameEdge(edge.c, run.r0)) return "r0";
+  return crosses && sameEdge(edge.c, run.r1) ? "r1" : undefined;
 }
 
 /**
@@ -336,7 +339,10 @@ export function deriveWallsFromRooms(
   const clausePairs = opts.pairs ?? [];
   const swept = sweepRooms(rooms);
   if (!swept.ok) return swept;
-  const { ids, named, pieces, runs } = swept;
+  const { ids, named, pieces, runs, onLine } = swept;
+  // An authored wall is read on the rooms' lines (a cover on its hole's, `holeCover`).
+  chargeSteps(walls.length);
+  const authored = walls.map((w) => ({ ...w, a: onLine(w.a), b: onLine(w.b) }));
 
   const notTiling: string[] = [];
   const tilingRooms: number[] = [];
@@ -428,7 +434,7 @@ export function deriveWallsFromRooms(
       closed: false,
     });
   }
-  const index = authoredIndex(walls);
+  const index = authoredIndex(authored);
   // An authored wall on a run the author declared `open` is refused, not coexisted with: the
   // run is already voided, so the wall would close what the clause opened.
   const openRefusals: TilingRefusal[] = [];
@@ -469,7 +475,7 @@ export function deriveWallsFromRooms(
   // 8. The openings of the `open` pairs, across each run's clear span.
   const opened = specs.flatMap((s, k) => (s.openClause === undefined ? [] : [k]));
   if (opened.length > 0) {
-    const faces = faceIndex(result, walls, tInt, opts.tExt ?? tInt);
+    const faces = faceIndex(result, authored, tInt, opts.tExt ?? tInt);
     const bad: TilingRefusal[] = [];
     for (const k of opened) {
       const s = specs[k]!;
@@ -539,6 +545,28 @@ export interface SweptRooms {
   pieces: TilePiece[];
   /** The shared runs, each between two rooms, running from its smaller coordinate. */
   runs: TileRun[];
+  /** A point on the lines the rooms' edges stand on ({@link lineKey}); one on none is itself. */
+  onLine: (p: Point) => Point;
+}
+
+/** The rectangles on one number per line, and what put them there. A set with a room thinner than the
+ *  tolerance is read as it is: one line would leave that room no floor. */
+function onOneLine(rects: readonly TileRect[]): { rects: readonly TileRect[]; onLine: (p: Point) => Point } {
+  chargeSteps(2 * rects.length);
+  const x = lineKey(
+    rects.map((r) => r.x0),
+    rects.map((r) => r.x1),
+  );
+  const y = lineKey(
+    rects.map((r) => r.y0),
+    rects.map((r) => r.y1),
+  );
+  const put = rects.map((r) => ({ x0: x(r.x0), y0: y(r.y0), x1: x(r.x1), y1: y(r.y1) }));
+  const lost = put.some((q, i) => {
+    const r = rects[i]!;
+    return (q.x0 === q.x1 && r.x0 !== r.x1) || (q.y0 === q.y1 && r.y0 !== r.y1);
+  });
+  return lost ? { rects, onLine: (p) => p } : { rects: put, onLine: (p) => ({ x: x(p.x), y: y(p.y) }) };
 }
 
 /**
@@ -574,14 +602,15 @@ export function sweepRooms(rooms: readonly TileRoom[]): { ok: false; refusals: T
     };
   }
   // The rectangles, each with the room that owns it: from here on an interval's room is its owner.
-  const R: TileRect[] = [];
+  const parts: TileRect[] = [];
   const ownerOf: number[] = [];
   rooms.forEach((r, i) => {
     for (const part of r.parts ?? [r.rect!]) {
-      R.push(part);
+      parts.push(part);
       ownerOf.push(i);
     }
   });
+  const { rects: R, onLine } = onOneLine(parts);
   const n = R.length;
   const ids = rooms.map((r) => r.id);
   const named = (set: Iterable<number>): string[] => [...new Set(set)].sort((a, b) => a - b).map((i) => ids[i]!);
@@ -659,7 +688,7 @@ export function sweepRooms(rooms: readonly TileRoom[]): { ok: false; refusals: T
   };
   sweepAxis(vEdges, true);
   sweepAxis(hEdges, false);
-  return { ok: true, ids, named, pieces, runs };
+  return { ok: true, ids, named, pieces, runs, onLine };
 }
 
 /** What {@link linkRings} finds: the outer rings and the courtyard rings, canonical. */
@@ -1125,6 +1154,31 @@ function lowerIndex(xs: readonly number[], v: number): number {
   return lo;
 }
 
+/** The covers on the hole's lines, and on one another's ({@link lineKey}). */
+function coversOnLine(ring: readonly Point[], covers: readonly TileCover[]): readonly TileCover[] {
+  chargeSteps(covers.reduce((t, c) => t + (c.poly?.length ?? 2), 1));
+  const pts = covers.flatMap(
+    (c) =>
+      c.poly ?? [
+        { x: c.rect!.x0, y: c.rect!.y0 },
+        { x: c.rect!.x1, y: c.rect!.y1 },
+      ],
+  );
+  const x: LineKey = lineKey(
+    ring.map((p) => p.x),
+    pts.map((p) => p.x),
+  );
+  const y: LineKey = lineKey(
+    ring.map((p) => p.y),
+    pts.map((p) => p.y),
+  );
+  return covers.map(({ kind, rect: r, poly }) =>
+    poly
+      ? { kind, poly: poly.map((p) => ({ x: x(p.x), y: y(p.y) })) }
+      : { kind, rect: { x0: x(r!.x0), y0: y(r!.y0), x1: x(r!.x1), y1: y(r!.y1) } },
+  );
+}
+
 /**
  * Is the hole bounded by `ring` covered exactly by one kind of cover? Decided on a
  * compressed grid of the hole's and the touching covers' edge coordinates: every cell of the
@@ -1138,12 +1192,13 @@ function holeCover(ring: readonly Point[], covers: readonly TileCover[]): "outdo
   // `rectilinear()`, `boxOf()` and the grid below read every vertex of a polygon cover up to
   // four times, for every hole: charged first.
   chargeSteps(covers.reduce((t, c) => t + 1 + 4 * (c.poly?.length ?? 0), 1));
-  const near = covers.filter((c) => {
+  const touching = covers.filter((c) => {
     if (c.poly && !rectilinear(c.poly)) return false;
     const b = boxOf(c);
     return Math.min(b.x1, hb.x1) > Math.max(b.x0, hb.x0) && Math.min(b.y1, hb.y1) > Math.max(b.y0, hb.y0);
   });
-  if (near.length === 0) return "uncovered";
+  if (touching.length === 0) return "uncovered";
+  const near = coversOnLine(ring, touching);
   const xsSet = new Set(hx);
   const ysSet = new Set(hy);
   for (const c of near) {

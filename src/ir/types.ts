@@ -421,12 +421,6 @@ export interface RRoom extends RBase {
   /** Present only when the room used a relational clause (`right-of`/…); its
    *  `at` above is a placeholder until {@link placeRelational} resolves it. */
   _rel?: RelConstraint;
-  /** The far edge of a room placed `left-of`/`above` another (or after one in a `strip left|up`) with
-   *  no gap, where `at + size` misses the edge it was placed against by float noise: `x - w + w` is
-   *  not `x` in doubles. The room's right (`x`) or bottom (`y`) edge IS that edge, so what derives
-   *  walls and datums from the rooms' edges reads it here ({@link farEdges}). Absent wherever the
-   *  sum is exact. Never survives a frame, never in `describe()` or the drawing. */
-  _far?: { x?: number; y?: number };
   /** Set by {@link placeRelational} on a room that ended without a real position (failed,
    *  unplaced or on a cycle). Survives the instance transform so an enclosing pass treats
    *  it as unplaced; `checkRoomOverlaps` skips it. Internal; never rendered. */

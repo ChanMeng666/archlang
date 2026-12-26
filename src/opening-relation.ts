@@ -36,6 +36,7 @@
  * make there. What is not a true corner of two walls refuses (`E_WINDOW_CORNER`).
  */
 
+import { EDGE_NOISE_MM, overlapsAlong, sameEdge } from "./edge-key.js";
 import { noteIdUse } from "./id-spans.js";
 import type { AttachPos, OpeningAttach, OpeningBetween, Point, WallsPairRoom } from "./ast.js";
 import { type Diagnostic, plainOf, rootNote, type Span } from "./diagnostics.js";
@@ -547,22 +548,23 @@ function pairRoom(room: WallsPairRoom, ctx: RelationCtx, what: string): PairRoom
   return lines;
 }
 
-/** The shared edge run of two rectangles, or none (facing edges on one line, positive overlap). */
+/** The shared edge run of two rectangles, or none (facing edges on one line, {@link sameEdge}; an
+ *  overlap longer than noise). On the edge that is a stored position, not on the other room's sum. */
 export function sharedRun(a: RoomDatums, b: RoomDatums): Run | undefined {
   const along = (lo0: number, hi0: number, lo1: number, hi1: number): [number, number] => [
     Math.max(lo0, lo1),
     Math.min(hi0, hi1),
   ];
   const candidates: Run[] = [];
-  if (a.right === b.left || a.left === b.right) {
+  if (sameEdge(a.right, b.left) || sameEdge(a.left, b.right)) {
     const [r0, r1] = along(a.top, a.bottom, b.top, b.bottom);
-    candidates.push({ vertical: true, c: a.right === b.left ? a.right : a.left, r0, r1 });
+    candidates.push({ vertical: true, c: sameEdge(a.right, b.left) ? b.left : a.left, r0, r1 });
   }
-  if (a.bottom === b.top || a.top === b.bottom) {
+  if (sameEdge(a.bottom, b.top) || sameEdge(a.top, b.bottom)) {
     const [r0, r1] = along(a.left, a.right, b.left, b.right);
-    candidates.push({ vertical: false, c: a.bottom === b.top ? a.bottom : a.top, r0, r1 });
+    candidates.push({ vertical: false, c: sameEdge(a.bottom, b.top) ? b.top : a.top, r0, r1 });
   }
-  return candidates.find((r) => r.r1 > r.r0);
+  return candidates.find((r) => r.r1 - r.r0 > EDGE_NOISE_MM);
 }
 
 export const rectOf = (r: RoomDatums): NonNullable<TileRoom["rect"]> => ({
@@ -831,6 +833,12 @@ function positionOnRun(
   }
 }
 
+/** A run on the line of the wall found on it: the same number, or the one its edge misses by noise. */
+const onWallLine = (run: Run, bodies: readonly WallSegment[]): Run => {
+  const s = bodies[0];
+  return s ? { ...run, c: run.vertical ? s.a.x : s.a.y } : run;
+};
+
 /** Every straight segment of the group's walls lying on the run's line with a positive
  *  overlap with it. Charged one step per wall and per point before the scan. */
 function bodiesOn(run: Run, walls: readonly RWall[]): WallSegment[] {
@@ -842,10 +850,11 @@ function bodiesOn(run: Run, walls: readonly RWall[]): WallSegment[] {
   for (const w of walls) {
     for (const s of segmentsOfWall(w)) {
       if (s.arc) continue;
-      const on = run.vertical ? s.a.x === run.c && s.b.x === run.c : s.a.y === run.c && s.b.y === run.c;
+      const [ca, cb] = run.vertical ? [s.a.x, s.b.x] : [s.a.y, s.b.y];
+      const on = sameEdge(ca, run.c) && sameEdge(cb, run.c);
       if (!on) continue;
       const [lo, hi] = extent(s, run.vertical);
-      if (Math.min(hi, run.r1) > Math.max(lo, run.r0)) out.push(s);
+      if (overlapsAlong(lo, hi, run.r0, run.r1)) out.push(s);
     }
   }
   return out;
@@ -993,8 +1002,8 @@ export function placeBetween(
   const side =
     "top" in A
       ? run.vertical
-        ? (A.right === run.c && "right") || (A.left === run.c && "left")
-        : (A.bottom === run.c && "bottom") || (A.top === run.c && "top")
+        ? (sameEdge(A.right, run.c) && "right") || (sameEdge(A.left, run.c) && "left")
+        : (sameEdge(A.bottom, run.c) && "bottom") || (sameEdge(A.top, run.c) && "top")
       : false;
   return placeOnRun(
     run,
@@ -1134,7 +1143,7 @@ const replaces = (pos: AttachPos): string =>
       : `; this replaces \`at ${posText(pos)}\` with a fixed offset, which no longer follows it`;
 
 function placeOnRun(
-  run: Run,
+  edge: Run,
   pos: AttachPos,
   span: Span,
   kind: Kind,
@@ -1149,6 +1158,7 @@ function placeOnRun(
   datum?: string,
 ): Placed | null {
   const where = relationText({ ...relation, at: undefined });
+  let run = edge;
   const placed = positionOnRun(pos, span, run, kind, ctx, what, runWord, clause);
   if (placed === undefined) return null;
   const flushOk = kind === "opening";
@@ -1214,6 +1224,8 @@ function placeOnRun(
     const w = wallOfSeg(ctx.walls, s);
     return w ? wallPhraseOf(w) : `wall "${s.wallId}"`;
   };
+  // The opening stands on its wall's own line, which the room's edge may miss by noise.
+  run = onWallLine(run, bodies);
   // The position, snapped as every coordinate is (ADR 0004), then judged where it lands.
   const at = ctx.snapPt(pointOn(run, centre));
   const c = run.vertical ? at.y : at.x;
@@ -1661,13 +1673,13 @@ function placeCorner(
         : `Name an edge of "${room}" that crosses \`${attach.wall}\` at one of its ends.`,
     ]);
   }
-  const along = run[end];
-  const corner: Point = run.vertical ? { x: run.c, y: along } : { x: along, y: run.c };
+  let along = run[end];
+  let corner: Point = run.vertical ? { x: run.c, y: along } : { x: along, y: run.c };
   const across: Run = { vertical: edge.vertical, c: edge.c, r0: edge.lo, r1: edge.hi };
   const bodies = bodiesOn(run, ctx.walls);
   const facing = bodiesOn(across, ctx.walls);
   chargeSteps((bodies.length + facing.length) * ctx.walls.length);
-  const endsThere = (p: Point): boolean => p.x === corner.x && p.y === corner.y;
+  const endsThere = (p: Point): boolean => sameEdge(p.x, corner.x) && sameEdge(p.y, corner.y);
   /** The one wall on `list` ending at the corner, or why there is none. */
   const wallOn = (list: readonly WallSegment[], name: string, line: Run): WallSegment | string => {
     const ending = list.filter((s) => endsThere(s.a) || endsThere(s.b));
@@ -1689,6 +1701,9 @@ function placeCorner(
   if (typeof host === "string") return refuse(host, [CORNER_HINT]);
   const other = wallOn(facing, pos.edge, across);
   if (typeof other === "string") return refuse(other, [CORNER_HINT]);
+  // From here on the corner is the wall's own end, which the room's edges may miss by noise.
+  corner = { ...(endsThere(host.a) ? host.a : host.b) };
+  along = run.vertical ? corner.y : corner.x;
   if (!(width > other.thickness)) {
     return refuse(
       `its ${numStr(width)} mm would end inside the ${numStr(other.thickness)} mm wall on \`${pos.edge}\`: \`width\` runs from the free jamb to that wall's outer face`,
@@ -1727,7 +1742,7 @@ function placeCorner(
     return null;
   }
   return {
-    at: run.vertical ? { x: run.c, y: c } : { x: c, y: run.c },
+    at: run.vertical ? { x: corner.x, y: c } : { x: c, y: corner.y },
     host,
     relation: relationOf({ edge: attach }),
     corner: { at: corner, other },

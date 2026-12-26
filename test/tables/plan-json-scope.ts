@@ -32,8 +32,8 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "grid",
     status: "partial",
-    dropped: ["snapped values"],
-    note: "`grid`; a written number it moves is in the document as the plan draws it (RM9.595)",
+    dropped: ["snap warnings"],
+    note: "`grid`; a size or position it moves is in the document as the plan draws it, so the way back gives no `W_GRID_SNAPPED` (RM9.595)",
   },
   {
     form: "wall … material, room … floor: a word the language does not know",

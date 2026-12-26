@@ -30,7 +30,6 @@ import { chargeSteps, closest, type DatumReader, POISON, type Value } from "./ex
 import { DIM_LENGTH } from "./dimension.js";
 import type { RAxis, RRoom } from "./ir.js";
 import { noteIdUse } from "./id-spans.js";
-import { farEdges } from "./rel-place.js";
 import { type EdgeLine, extremeRuns, rectilinear, runsText, type SideWord } from "./room-tiling.js";
 
 /** A rectangular room's lines: edges and centre, in the group's own frame (mm). */
@@ -103,14 +102,13 @@ export function buildDatumTable(rooms: readonly RRoom[], axes: readonly RAxis[] 
     else {
       const { x, y } = r.at;
       const { w, h } = r.size;
-      const far = farEdges(r);
       lines.push([
         r.id,
         Object.freeze({
           top: y,
-          bottom: far.y,
+          bottom: y + h,
           left: x,
-          right: far.x,
+          right: x + w,
           cx: x + w / 2,
           cy: y + h / 2,
         }),

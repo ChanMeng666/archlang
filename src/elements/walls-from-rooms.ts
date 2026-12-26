@@ -29,7 +29,7 @@ import type { Diagnostic, Span } from "../diagnostics.js";
 import type { Expr } from "../expr.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
-import { farEdges } from "../rel-place.js";
+import { lineKey } from "../edge-key.js";
 import { BY_SIZE, clearInputOf, refuseClear, type WallsToCome } from "../room-clear.js";
 import type { ElementDef, ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { DerivedWallRow, ROpening, ROutdoor, RRoom, RVoid, RWall, RWallsFromRooms } from "../ir.js";
@@ -567,7 +567,24 @@ function checkClearRooms(
   for (const w of derived) chargeSteps(w.points.length + 1);
   // The axis-parallel pieces by the line they lie on, so an edge reads only its own line's.
   const byLine = new Map<string, EdgePiece[]>();
-  const put = (a: Point, b: Point, thickness: number, as?: string): void => {
+  // Every wall end and room edge on one number per line: a room's far edge is a sum, and the wall on
+  // it may stand on the edge of the room beside it (`src/edge-key.ts`).
+  const segs = [
+    ...derived.flatMap((w) =>
+      segmentsOfWall(w).map((s) => ({ a: s.a, b: s.b, thickness: w.thickness, as: w.category })),
+    ),
+    ...authored.map((s) => ({ a: s.a, b: s.b, thickness: s.thickness ?? 0, as: undefined })),
+  ];
+  const kx = lineKey(
+    segs.flatMap((s) => [s.a.x, s.b.x]),
+    rooms.flatMap((r) => [r.at.x, r.at.x + r.size.w]),
+  );
+  const ky = lineKey(
+    segs.flatMap((s) => [s.a.y, s.b.y]),
+    rooms.flatMap((r) => [r.at.y, r.at.y + r.size.h]),
+  );
+  const put = (p: Point, q: Point, thickness: number, as?: string): void => {
+    const [a, b] = [p, q].map((u) => ({ x: kx(u.x), y: ky(u.y) })) as [Point, Point];
     const v = a.x === b.x;
     if (!v && a.y !== b.y) return;
     const key = v ? `v${a.x}` : `h${a.y}`;
@@ -575,14 +592,13 @@ function checkClearRooms(
     at.push(v ? [a.y, b.y, thickness, as] : [a.x, b.x, thickness, as]);
     byLine.set(key, at);
   };
-  for (const w of derived) for (const sg of segmentsOfWall(w)) put(sg.a, sg.b, w.thickness, w.category);
-  for (const sg of authored) put(sg.a, sg.b, sg.thickness ?? 0);
+  for (const s of segs) put(s.a, s.b, s.thickness, s.as);
   for (const r of rooms) {
     const c = clearInputOf(r);
     if (c === undefined || excluded.has(r.id)) continue;
-    const { x, y } = r.at;
-    const x1 = x + r.size.w;
-    const y1 = y + r.size.h;
+    const [x, y] = [kx(r.at.x), ky(r.at.y)];
+    const x1 = kx(r.at.x + r.size.w);
+    const y1 = ky(r.at.y + r.size.h);
     const lines = {
       left: [`v${x}`, y, y1],
       right: [`v${x1}`, y, y1],
@@ -732,10 +748,7 @@ function resolvePairs(
 /** A room as the derivation reads it. A circle's `poly` is its 48-gon: never read as a ring here. */
 function tileRoom(r: RRoom): TileRoom {
   if (r.circle) return { id: r.id, shape: "circle" };
-  if (!r.poly) {
-    const far = farEdges(r);
-    return { id: r.id, rect: { x0: r.at.x, y0: r.at.y, x1: far.x, y1: far.y } };
-  }
+  if (!r.poly) return { id: r.id, rect: { x0: r.at.x, y0: r.at.y, x1: r.at.x + r.size.w, y1: r.at.y + r.size.h } };
   const parts = ringParts(r.poly);
   return parts ? { id: r.id, parts, ring: r.poly } : { id: r.id, shape: r.edges ? "arc" : "polygon" };
 }

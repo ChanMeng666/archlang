@@ -3,7 +3,8 @@
  * (cards RM1.5a/b, second review): nothing takes "float noise" off it. A reading that rounded one
  * value and not the value it must meet turned plans that draw into errors, so these plans are held
  * to what `main` gives them: the sums stay sums (`8191.999999999999`, `6600.000000000001`). Rooms
- * placed left of or above another keep their sums too, and share the edge they stand against (RM9.595).
+ * placed left of or above another keep their sums too; that such a sum and the edge it misses by a step
+ * are one line is held in `test/edge-key.test.ts` (RM9.595).
  */
 
 import { describe, expect, it } from "vitest";
@@ -113,50 +114,6 @@ describe("a wall written on a room's edge stands on that edge", () => {
 });
 
 describe("rooms of decimal sizes written one against the next", () => {
-  it("left of and above: every edge two rooms share is one line, for each thing that derives from it (RM9.595)", () => {
-    const rand = rng(595);
-    let missed = 0;
-    for (let i = 0; i < 160; i++) {
-      const n = 2 + Math.floor(rand() * 6);
-      const sizes = Array.from({ length: n }, () =>
-        rand() < 0.5 ? Math.round((1200 + rand() * 5000) * 10) / 10 : 409.6 * (3 + Math.floor(rand() * 12)),
-      );
-      const [dir, rel, side, beside, far] =
-        i % 2 === 0 ? ["left", "left-of", "top", "below", "right"] : ["up", "above", "left", "right-of", "bottom"];
-      const x = Math.round(rand() * 200_000 - 100_000) / 10;
-      const size = (v: number) => (dir === "left" ? `${v}x3000.3` : `3000.3x${v}`);
-      const asStrip = i % 4 < 2;
-      const rooms = asStrip
-        ? `  strip ${dir} at (${x},${x}) gap 0 ${dir === "left" ? "height" : "width"} 3000.3 {\n${sizes.map((v, k) => `    room id=r${k} size ${v}`).join("\n")}\n  }`
-        : sizes
-            .map((v, k) => `  room id=r${k} ${k === 0 ? `at (${x},${x})` : `${rel} r${k - 1}`} size ${size(v)}`)
-            .join("\n");
-      // A room of the same extent beside the second one ends where that one ends.
-      const body = `${rooms}\n  room id=ex ${beside} r1 size ${size(sizes[1]!)}\n`;
-      const door = `  door on r1.${side} at center width 800\n  door between r0 and r1 at center width 800\n`;
-      const all = sizes.map((_, k) => `r${k}`).join(" ");
-      for (const walls of [
-        "  walls from rooms exterior 200 partition 100\n",
-        `  wall id=p partition thickness 100 between r0 and r1\n  wall exterior thickness 200 around [${all} ex]\n`,
-      ]) {
-        const src = `${HEAD}${body}${walls}${door}}\n`;
-        expect(codes(src), src).toEqual([]);
-      }
-      const { ir } = resolve(
-        parse(
-          `${HEAD}${body}  wall garden thickness 50 { (r1.${far}, 0) (r0.${side === "top" ? "left" : "top"}, 0) (0, 50) }\n}\n`,
-        ).plan!,
-      );
-      const [a, b] = ir.walls[0]!.points;
-      expect(a!.x).toBe(b!.x);
-      const r = describePlan(`${HEAD}${body}}\n`).rooms;
-      const at = (k: number) => (dir === "left" ? r[k]!.bbox.x : r[k]!.bbox.y);
-      for (let k = 1; k < n; k++) if (at(k) + sizes[k]! !== at(k - 1)) missed++;
-    }
-    // Not vacuous: many of these sums miss the edge.
-    expect(missed).toBeGreaterThan(60);
-  }, 30_000);
-
   it("2 to 8 rooms tile: each starts on the float sum the last ends on", () => {
     const rand = rng(31);
     for (let i = 0; i < 120; i++) {

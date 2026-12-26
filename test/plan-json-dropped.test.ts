@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { planToJson, type PlanJsonDropped, type PlanJsonDroppedClause } from "../src/index.js";
+import { compile, planToJson, type PlanJsonDropped, type PlanJsonDroppedClause } from "../src/index.js";
 import { cmdCompile } from "../src/cli/commands-render.js";
 import { type Args, makeNodeWorld, nodeIo, parseArgs } from "../src/cli/io.js";
 import { renderArtifact } from "../src/cli/serialize.js";
@@ -106,7 +106,7 @@ const ONE_LINE: Array<[Exclude<PlanJsonDroppedClause, "keep" | "level" | "datum"
   ["accTitle", 'accTitle "Title"'],
   ["accDescr", 'accDescr "Description"'],
   // RM9.595: the document holds what the plan draws, so the way back compiles without the warning.
-  ["snapped values", "grid 50\n  furniture id=t dining_table at (5500,0) size 1010x800"],
+  ["snap warnings", "grid 50\n  furniture id=t dining_table at (5500,0) size 1010x800"],
   ["unknown materials", "wall id=k garden thickness 200 material brickk { (0,4000) (4000,4000) }"],
 ];
 
@@ -232,6 +232,20 @@ describe("every clause is reported on the plan that has it, and alone", () => {
       { clause: "route", count: 1, ids: ["w"] },
       { clause: "show route", count: 1, ids: ["ped"] },
     ]);
+  });
+
+  it("counts the `W_GRID_SNAPPED` warnings a compile lists, not the numbers that moved (RM9.595)", () => {
+    const rows = (body: string) => {
+      const src = planWith(`grid 50\n  ${body}`);
+      const warned = compile(src).diagnostics.filter((d) => d.code === "W_GRID_SNAPPED").length;
+      const row = planToJson(src).dropped?.find((d) => d.clause === "snap warnings");
+      expect(row?.count ?? 0).toBe(warned);
+      return warned;
+    };
+    // Both sides of a size are one warning, and so is a catalogued size nobody wrote.
+    expect(rows("furniture id=t dining_table at (5500,0) size 1010x820")).toBe(1);
+    // A room's position moves without a warning, so there is none to lose.
+    expect(rows("room id=z at (5010,0) size 1000x1000")).toBe(0);
   });
 
   it("an empty block drops nothing, so it says nothing", () => {

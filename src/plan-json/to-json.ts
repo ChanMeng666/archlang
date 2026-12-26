@@ -612,8 +612,8 @@ export type PlanJsonDroppedClause =
   | "style"
   | "accTitle"
   | "accDescr"
-  /** Written numbers `grid` moved (`W_GRID_SNAPPED`): the document holds what the plan draws. */
-  | "snapped values"
+  /** The compile's `W_GRID_SNAPPED` warnings: the document holds sizes and positions as drawn. */
+  | "snap warnings"
   /** A wall `material` or room `floor` the language does not know (`W_UNKNOWN_MATERIAL`). */
   | "unknown materials"
   /** A plugin's own element kind (`opts.plugins`), one row per kind; `text` is its keyword. */
@@ -822,16 +822,15 @@ function ceilingText(c: ResolvedPlan["_ceiling"]): string {
 }
 
 /**
- * What the source writes and the resolved plan no longer holds, read off the warnings that say so
- * (RM9.595): a number `grid` moved is in the document as it is drawn, and a material the language does
- * not know draws as none. The way back therefore compiles without these warnings, so the export
- * says what they were about. One row per code and storey, one count per warning. A plan's
- * diagnostics are capped, so this is at most `MAX_DIAGNOSTICS` of them.
+ * The warnings a compile of the way back no longer gives (RM9.595): a size or position `grid` moved is in the
+ * document as it is drawn, so nothing moves again, and a material the language does not know draws as
+ * none, so the document has none. A row per code and storey, counting the warnings themselves: one may be of a
+ * catalogued size nobody wrote, or of two numbers, and past `MAX_DIAGNOSTICS` a compile lists no more of them.
  */
 function droppedWithWarning(diagnostics: readonly Diagnostic[]): PlanJsonDropped[] {
   return (
     [
-      ["snapped values", "W_GRID_SNAPPED"],
+      ["snap warnings", "W_GRID_SNAPPED"],
       ["unknown materials", "W_UNKNOWN_MATERIAL"],
     ] as const
   ).flatMap(([clause, code]) => {
