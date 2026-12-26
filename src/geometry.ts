@@ -381,42 +381,51 @@ export function segmentsOfWall(w: WallLike): WallSegment[] {
   return segs;
 }
 
-/** How far a segment's wall runs on past its `a` and past its `b`, mm. */
-export type CapReach = readonly [back: number, on: number];
+/** A free end's face: its last point, and the unit direction the wall leaves it in. */
+export interface EndFace {
+  at: Point;
+  out: Vec;
+}
+
+/** How far a segment's wall runs on past its `a` and past its `b`, mm, and the end faces it stops at on the way. */
+export type CapReach = readonly [back: number, on: number, faces?: readonly EndFace[]];
 
 /**
  * How far each segment of a wall runs on past its two ends, by the segment's index: half the thickness,
  * but nothing at a free end, which is drawn flush on its last point (ADR 0027, `./geometry/free-ends.ts`).
- * A segment that ends within half the thickness of a free end runs on no further than the wall's end face,
- * and a repeated end point has no body of its own. One visit to each segment that near a free end.
+ * A segment, straight or curved, that ends within half the thickness of a free end runs on no further than
+ * the wall's end face, along its own direction there, and names that face, which leans across it past a bend.
+ * A repeated end point has no body of its own. One visit to each segment that near a free end.
  */
 export function capReach(w: WallLike): (index: number) => CapReach {
   const half = w.thickness / 2;
   const whole: CapReach = [half, half];
   const ends = wallEndsOf(w);
   if (!ends?.start?.free && !ends?.end?.free) return () => whole;
-  const cut = new Map<number, [number, number]>();
+  const cut = new Map<number, [number, number, EndFace[]]>();
   const last = w.points.length - 2;
   /** From the free end of segment `k` inward; `side` is the end of each segment that looks out. */
   const from = (k: number, step: 1 | -1, side: 0 | 1): void => {
     const tip = w.points[k + side]!;
     let out: Vec | undefined;
     for (let gone = 0; k >= 0 && k <= last && gone < half; k += step) {
-      const v = sub(w.points[k + side]!, w.points[k + 1 - side]!);
-      const len = length(v);
-      const d = unit(v);
-      const c = cut.get(k) ?? [half, half];
+      const arc = w.arcs?.[k];
+      const end = w.points[k + side]!;
+      const v = sub(end, w.points[k + 1 - side]!);
+      const len = arc ? arcLength(arc) : length(v);
+      const d = arc ? mul(arcTangentAt(arc, end), step === 1 ? -1 : 1) : unit(v);
+      const c = cut.get(k) ?? [half, half, []];
       if (len === 0) c[0] = c[1] = 0;
       else if (!out) c[side] = 0;
       else {
         const turn = out.x * d.x + out.y * d.y;
-        if (w.arcs?.[k] || turn <= 0) return;
-        const on = sub(tip, w.points[k + side]!);
+        if (turn <= 0) return;
+        const on = sub(tip, end);
         const face = on.x * d.x + on.y * d.y + half * Math.abs(out.x * d.y - out.y * d.x);
         c[side] = Math.min(half, Math.max(0, face));
+        c[2].push({ at: tip, out });
       }
       cut.set(k, c);
-      if (w.arcs?.[k]) return;
       if (len > 0) out ??= d;
       gone += len;
     }
@@ -750,8 +759,11 @@ export function outerFaceBounds(
   for (const w of walls) {
     // The table excludes actual rings. A two-point wall with `close` still has ends.
     const ends = caps === "drawn" ? wallEndsOf(w) : undefined;
+    const reach = ends && capReach(w);
     for (const s of segmentsOfWall(w)) {
-      const points = segmentFaceExtremes(s, s.thickness);
+      // A run that stops short of a free end by less than half the thickness has no square cap past it either.
+      const points =
+        reach && !s.arc ? segmentRectangle(s.a, s.b, s.thickness, reach(s.index)) : segmentFaceExtremes(s, s.thickness);
       if (ends && !s.arc && (s.a.x !== s.b.x || s.a.y !== s.b.y)) {
         // Match positions so repeated end points cannot hide the real segment.
         const first = w.points[0]!;

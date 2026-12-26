@@ -66,8 +66,10 @@ import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 /** The most segments a storey may have for every end to read them all. */
 export const SCAN_SEGMENTS = 64;
 
-/** Edge reads one segment's exact test is charged as: two rectangles against the cap, or two arcs. */
+/** Edge reads one segment's exact test is charged as: its faces, its bend and its caps against the cap asked about. */
 const TOUCH_READS = 32;
+/** The same for a curve, whose faces can also run on past its ends to the tip of a bend. */
+const CURVE_TOUCH_READS = 96;
 
 type Which = "start" | "end";
 
@@ -136,6 +138,36 @@ function meetsCurve(cap: readonly Point[], end: Point, arc: Arc, half: number, f
   // Wholly inside the band, it crosses neither face.
   const r = Math.hypot(end.x - arc.center.x, end.y - arc.center.y);
   return Math.abs(r - arc.r) <= half && arcContainsRay(arc, end);
+}
+
+/**
+ * Does `cap`, whose middle is `middle`, meet the part of a curve's band past the radius its centreline ends
+ * on? A bend or a corner carries a face on past that radius to its tip, and {@link meetsCurve}, which reads
+ * the sweep, leaves out a cap wholly inside there. Asked of a cap that crosses neither face: it meets the
+ * triangle under the face's chord and stands on the wall's side of the face, or lies between the two.
+ */
+function inCurveTip(cap: readonly Point[], middle: Point, arc: Arc, half: number, plus: Arc, minus: Arc): boolean {
+  const c = arc.center;
+  const out = Math.hypot(middle.x - c.x, middle.y - c.y);
+  return [plus, minus].some((face) => {
+    const outer = face.r > arc.r;
+    const square = arcOffset(arc, outer ? half : -half);
+    if (outer ? out > face.r : out < face.r) return false;
+    return (["a", "b"] as const).some((end) => {
+      const [tip, foot, at] = [face[end], square[end], arc[end]];
+      if (Math.hypot(tip.x - foot.x, tip.y - foot.y) <= SNAP_MM || arcContainsRay(arc, tip)) return false;
+      if (convexMeet(cap, [at, foot, tip])) return true;
+      // Between the face and its chord: from the radius round to the line of the bend, and no further out than the tip.
+      const edge = sub2(tip, at);
+      const beside = (d: Vec2, q: Point): boolean => cross2(d, sub2(middle, at)) * cross2(d, sub2(q, at)) >= 0;
+      return (
+        Math.abs(out - arc.r) <= half &&
+        beside(edge, foot) &&
+        beside(sub2(foot, at), tip) &&
+        Math.hypot(middle.x - at.x, middle.y - at.y) <= Math.hypot(edge.x, edge.y)
+      );
+    });
+  });
 }
 
 /** Coordinates this near (mm) are one written coordinate, computed from the wall's two ends in turn. */
@@ -242,13 +274,13 @@ function capReader(
     return unionBBox([band, ...tips.map((p) => ({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }))]);
   });
   let near: (box: GridBox, hit: (i: number) => boolean) => boolean;
-  let payTouch = (): void => {};
+  let payTouch = (_curved: boolean): void => {};
   if (Math.max(all.length, asking) <= SCAN_SEGMENTS) {
     near = (box, hit) => boxes.some((b, i) => boxesMeet(b, box) && hit(i));
   } else {
     const pay = (reads: number): void => chargeSteps(Math.ceil(reads / RING_READS_PER_STEP));
     near = costedBoxTree(boxes, pay);
-    payTouch = () => pay(TOUCH_READS);
+    payTouch = (curved) => pay(curved ? CURVE_TOUCH_READS : TOUCH_READS);
   }
 
   // Each wall's faces as drawn with its caps on, worked out when an end first comes near it.
@@ -275,6 +307,7 @@ function capReader(
       const middle = { x: (cap[0]!.x + cap[2]!.x) / 2, y: (cap[0]!.y + cap[2]!.y) / 2 };
       if (meetsCurve(cap, middle, s.arc, s.thickness / 2, [plus.arc, minus.arc])) return true;
       if (convexMeet(cap, [plus.arc.a, minus.arc.a]) || convexMeet(cap, [plus.arc.b, minus.arc.b])) return true;
+      if (inCurveTip(cap, middle, s.arc, s.thickness / 2, plus.arc, minus.arc)) return true;
     }
     const cyclic =
       run.length > 1 && Math.hypot(run[0]!.a.x - run.at(-1)!.b.x, run[0]!.a.y - run.at(-1)!.b.y) <= SNAP_MM;
@@ -284,6 +317,12 @@ function capReader(
       const [p, m] = facesOf(wall, next);
       if (convexMeet(cap, [s.b, faceEnd(plus), faceStart(p)]) || convexMeet(cap, [s.b, faceEnd(minus), faceStart(m)]))
         return true;
+      // Past the mitre limit, or beside a curve, the line across a straight run's two faces stops short of the bend's point.
+      const short = [
+        ...(s.arc ? [] : [[s.b, faceEnd(plus), faceEnd(minus)]]),
+        ...(run[next]!.arc ? [] : [[s.b, faceStart(p), faceStart(m)]]),
+      ];
+      if (short.some((ring) => convexMeet(cap, ring))) return true;
     }
     if (cyclic) return false;
     const tail = (which: Which): boolean => {
@@ -296,7 +335,7 @@ function capReader(
   };
 
   const touches = ({ e, ends }: Cap, cap: readonly Point[], i: number): boolean => {
-    payTouch();
+    payTouch(all[i]!.s.arc !== undefined);
     if (!own) return onDrawn(cap, i);
     const { wall, seg, s } = all[i]!;
     const half = s.thickness / 2;

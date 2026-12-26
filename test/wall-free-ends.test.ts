@@ -246,6 +246,75 @@ describe("the tip a mitre leaves out is nothing to close on (RM9.600)", () => {
     expect(freeOf([sharp, at(2020)])[1]).toBe("s-");
     expect(freeOf([sharp, at(Math.ceil(reach) + 51)])[1]).toBe("se");
   });
+
+  it("a cap wholly inside the tip a bend with a curve does draw keeps its wall closed", () => {
+    // The outer faces, y -200 and 800 mm round (4000,0), meet at (3225.4,-200), past the radius the curve starts on.
+    const host: W = { t: 400, pts: [[0, 0], [3000, 0], [4000, 1000]], bows: [undefined, { r: 1000, dir: "ccw" }] }; // biome-ignore format: as above
+    const to = (x: number, y: number, from: Pt): W => ({ t: 20, pts: [from, [x, y]] });
+    const turned = { ...host, pts: [...host.pts].reverse(), bows: [{ r: 1000, dir: "cw" as const }, undefined] };
+    for (const h of [host, turned]) {
+      expect(freeOf([h, to(3150, -60, [3900, -60])])[1]).toBe("s-");
+      expect(freeOf([h, to(3180, -20, [5000, -1500])])[1]).toBe("s-");
+      // The curve's face is at x 3202.3 on y -60, and the cap 10 mm long.
+      expect(freeOf([h, to(3212, -60, [3900, -60])])[1]).toBe("s-");
+      expect(freeOf([h, to(3215, -60, [3900, -60])])[1]).toBe("se");
+    }
+  });
+
+  it("no cap of a wall beside a random bend is taken off while it stands on drawn wall", () => {
+    let seed = 777;
+    const rnd = (): number => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+    const pick = <T>(of: readonly T[]): T => of[Math.floor(rnd() * of.length)]!;
+    const off = ([x, y]: Pt, l: number, a: number): Pt => [Math.round(x + l * Math.cos(a)), Math.round(y + l * Math.sin(a))]; // biome-ignore format: as above
+    let [free, inside] = [0, 0];
+    for (let k = 0; k < 1500; k++) {
+      const t = pick([100, 200, 300]);
+      let way = rnd() * 6.283;
+      const pts: Pt[] = [[0, 0]];
+      const bows: (Bow | undefined)[] = [];
+      for (let i = 0; i < 2 + Math.floor(rnd() * 2); i++) {
+        way += (rnd() - 0.5) * 4.4;
+        const l = pick([60, 200, 400, 900]);
+        pts.push(off(pts.at(-1)!, l, way));
+        bows.push(rnd() < 0.5 ? { r: Math.round(l * (0.55 + rnd())) + 2, dir: "cw" } : undefined);
+      }
+      const end = off(pick(pts.slice(1, -1)), t * (0.2 + rnd() * 1.5), rnd() * 6.283);
+      const lone: W = { t: pick([20, 100]), pts: [end, off(end, 1500, rnd() * 6.283)] };
+      const bent: W = { t, pts, bows };
+      if (wallCorners([bent, lone].map(hand)) || !wallEndFaces([bent, lone].map(hand))?.[1]?.start?.free) continue;
+      free++;
+      const drawn = wallBand(hand(bent), new PointInterner(), undefined, null);
+      const [[ex, ey], [fx, fy]] = lone.pts as [Pt, Pt];
+      const d = { x: (ex - fx) / Math.hypot(ex - fx, ey - fy), y: (ey - fy) / Math.hypot(ex - fx, ey - fy) };
+      for (let i = 0; i <= 8; i++)
+        for (let j = -4; j <= 4; j++) {
+          const [on, across] = [(lone.t * i) / 16, (lone.t * j) / 8];
+          if (loopsContain(drawn, { x: ex + d.x * on - d.y * across, y: ey + d.y * on + d.x * across })) inside++;
+        }
+    }
+    expect(free).toBeGreaterThan(300);
+    expect(inside).toBe(0);
+  });
+});
+
+describe("a last point just past another (RM9.600)", () => {
+  it("a thick wall with a short last piece in line stops on its last point too", () => {
+    // Its square cap touched the wall's own run before the last piece, which is no other wall: it was drawn to y 3300.
+    const boxOf = (points: string) => {
+      const src = plan(`wall id=a exterior thickness 600 { ${points} }`);
+      expect(describePlan(src).bbox_outer).toEqual({ w: 600, h: 3000 });
+      return loopBBox(wallBand(wallsOf(src)[0]!, new PointInterner())[0]!);
+    };
+    const want = { minX: 3700, minY: 0, maxX: 4300, maxY: 3000 };
+    expect(boxOf("(4000,0) (4000,3000)")).toEqual(want);
+    expect(boxOf("(4000,0) (4000,2900) (4000,3000)")).toEqual(want);
+    expect(boxOf("(4000,3000) (4000,2900) (4000,0)")).toEqual(want);
+  });
 });
 
 describe("every reader has the same end", () => {

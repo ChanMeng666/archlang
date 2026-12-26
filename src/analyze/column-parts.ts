@@ -70,7 +70,10 @@ const wallBodies = (walls: readonly RWall[]): BBox[] =>
     const reach = capReach(w);
     const half = w.thickness / 2;
     return segmentsOfWall(w).flatMap((s) => {
-      const [back, on] = reach(s.index).map((r) => (r < half ? Math.min(half, r + FLUSH_MM) : half));
+      const ends = reach(s.index);
+      // An end point written twice has no body of its own.
+      if (ends[0] + ends[1] === 0 && s.a.x === s.b.x && s.a.y === s.b.y) return [];
+      const [back, on] = [ends[0], ends[1]].map((r) => (r < half ? Math.min(half, r + FLUSH_MM) : half));
       return (
         band(s, (alongX) => {
           const [p, q] = alongX ? [s.a.x, s.b.x] : [s.a.y, s.b.y];

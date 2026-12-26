@@ -36,7 +36,14 @@ import { rectOf } from "./size-rect.js";
 import { roomUses } from "./room-uses.js";
 import { doubleSpan, edgeConnector, type NarrowerLeaf, narrowerLeaf, pairSpan } from "./door-pair-spans.js";
 import { pointInRect } from "../geometry/rect.js";
-import { type Arc, arcAngleOffset, arcContainsRay, arcExtremes, distPointToArc } from "../geometry/arc.js";
+import {
+  type Arc,
+  arcAngleOffset,
+  arcContainsRay,
+  arcExtremes,
+  arcTangentAt,
+  distPointToArc,
+} from "../geometry/arc.js";
 import {
   distToPolygonEdge,
   pointInPolygon,
@@ -1049,33 +1056,47 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   return { minX, minY, maxX, maxY, cell, nx, ny };
 }
 
+/** How near a free end's face (mm) a point is on it: float noise on a coordinate. */
+const ON_FACE_MM = 1e-6;
+
 /**
  * Whether the wall segment `ab` runs on as far as `(x,y)`, a point within half its thickness of its
  * centreline, or `null` where it does for every such point. `ends` is how far it runs on past each end
  * ({@link capReach}): a free end is drawn flush on its last point, so what lies past it is floor. At any
- * other end the body is round. Its lengths are worked out once here, as the caller asks for many cells.
+ * other end the body is round. A point on the end face is in the body, by {@link ON_FACE_MM}, so that a plan
+ * and its mirror image answer alike. Its lengths are worked out once here, as the caller asks for many cells.
  */
 function runsOnTo(
   a: Point,
   b: Point,
   arc: Arc | undefined,
   half: number,
-  [back, on]: CapReach,
+  [back, on, faces = []]: CapReach,
 ): ((x: number, y: number) => boolean) | null {
-  if (back === half && on === half) return null;
+  if (back === half && on === half && faces.length === 0) return null;
+  /** Is the point on the wall's side of each end face the segment runs on to? */
+  const short = (x: number, y: number): boolean =>
+    faces.every(({ at, out }) => (x - at.x) * out.x + (y - at.y) * out.y <= ON_FACE_MM);
   if (arc) {
-    const at = (end: Point, runsOn: number, x: number, y: number): boolean =>
-      runsOn > 0 && Math.hypot(x - end.x, y - end.y) <= half;
-    return (x, y) => arcContainsRay(arc, { x, y }) || at(a, back, x, y) || at(b, on, x, y);
+    // Off the sweep, the body is what lies behind the start or past the end, that far along the tangent there.
+    const past = (end: Point, way: 1 | -1, runsOn: number): ((x: number, y: number) => boolean) => {
+      const t = arcTangentAt(arc, end);
+      return (x, y) => {
+        const along = way * ((x - end.x) * t.x + (y - end.y) * t.y);
+        return along >= -ON_FACE_MM && along <= runsOn + ON_FACE_MM && Math.hypot(x - end.x, y - end.y) <= half;
+      };
+    };
+    const [behind, beyond] = [past(a, -1, back), past(b, 1, on)];
+    return (x, y) => arcContainsRay(arc, { x, y }) || ((behind(x, y) || beyond(x, y)) && short(x, y));
   }
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   // A repeated end point is all end: it has a body only where the wall runs on there.
-  if (len === 0) return (x, y) => Math.hypot(x - a.x, y - a.y) <= Math.min(back, on);
+  if (len === 0) return (x, y) => Math.hypot(x - a.x, y - a.y) <= Math.min(back, on) && short(x, y);
   const [dx, dy] = [b.x - a.x, b.y - a.y];
-  const [lo, hi] = [-back * len, (len + on) * len];
+  const [lo, hi] = [-(back + ON_FACE_MM) * len, (len + on + ON_FACE_MM) * len];
   return (x, y) => {
     const along = (x - a.x) * dx + (y - a.y) * dy;
-    return along >= lo && along <= hi;
+    return along >= lo && along <= hi && ((along >= 0 && along <= len * len) || short(x, y));
   };
 }
 

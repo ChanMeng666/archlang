@@ -5,13 +5,14 @@
  */
 
 import { describe, expect, it } from "vitest";
+import { navExtent, rasteriseWallSegments } from "../src/analyze/circulation.js";
 import { columnParts } from "../src/analyze/column-parts.js";
 import type { Point } from "../src/ast.js";
 import { wall as wallElement } from "../src/elements/wall.js";
 import { facadeProfile } from "../src/facade.js";
 import { loopBBox, PointInterner, wallBand } from "../src/geometry/band.js";
 import { compile, describe as describePlan, resolvePlan } from "../src/index.js";
-import type { RColumn, RWall } from "../src/ir.js";
+import type { RColumn, RRoom, RWall } from "../src/ir.js";
 import { wallQuads } from "../src/label-placement.js";
 
 const plan = (body: string): string => `plan "p" {\n  units mm\n  ${body}\n}\n`;
@@ -44,6 +45,59 @@ describe("the walk goes round a free wall end where it is drawn", () => {
     expect(walk("(4000,0) (4000,2900) (4000,3000)")).toBe(4800 + 2 * 1000);
     expect(walk("(4000,0) (4000,2850) (4000,2920) (4000,3000)")).toBe(4800 + 2 * 1000);
     expect(walk("(4000,0) (4000,3000) (4000,3000)")).toBe(4800 + 2 * 1000);
+  });
+
+  /** Whether the walk grid blocks the cell round (x, y), for a wall in a 6 m room on 100 mm cells. */
+  const blocks = (wall: string): ((x: number, y: number) => boolean) => {
+    const ir = irOf(plan(`wall id=w partition ${wall}\n  room id=a at (0,0) size 6000x6000 label "Hall"`));
+    const grid = navExtent(ir.elements.filter((e): e is RRoom => e.kind === "room"))!;
+    expect(grid.cell).toBe(100);
+    const cells = new Set<number>();
+    rasteriseWallSegments(grid, ir.walls, (k) => cells.add(k));
+    return (x, y) => cells.has(Math.floor(y / 100) * grid.nx + Math.floor(x / 100));
+  };
+
+  it("a short last piece after a curve, and a short last curve after a straight run, end the wall where they end", () => {
+    // Half a circle that comes back up the page to (3000,3000), and 50 mm more: the wall ends on y 2950.
+    const hook = blocks("thickness 600 { (1000,3000) arc (3000,3000) radius 1000 (3000,2950) }");
+    expect([hook(3050, 2950), hook(2850, 2950), hook(3050, 2850), hook(3050, 2750)]).toEqual([
+      true,
+      true,
+      false,
+      false,
+    ]);
+    // A run along y 3000 to x 3000, then 100 mm of a circle of 505 whose centre is (3000,3505). The end face
+    // passes (3100,3010) along that radius: at y 2850 it is at x 3132, at y 3150 at x 3072.
+    const lip = blocks("thickness 600 { (1000,3000) (3000,3000) arc (3100,3010) radius 505 cw }");
+    expect([lip(3050, 2850), lip(3050, 3150), lip(3150, 2850), lip(3150, 3150), lip(3250, 2950)]).toEqual([true, true, false, false, false]); // biome-ignore format: a cell and its answer
+  });
+
+  it("a cell centre on a curve's end face answers alike in a plan and its mirror image", () => {
+    // The end (2450,4150) of the curve is itself a cell centre, on the end radius to the last bit or not.
+    const cells = (mirrored: boolean): boolean[] => {
+      const x = (v: number): number => (mirrored ? 6000 - v : v);
+      const way = mirrored ? "cw" : "ccw";
+      const at = blocks(`thickness 300 { (${x(2050)},3350) arc (${x(2450)},4150) radius 1000 ${way} }`);
+      return [2250, 2350, 2450, 2550].flatMap((c) => [4050, 4150, 4250].map((r) => at(x(c), r)));
+    };
+    expect(cells(true)).toEqual(cells(false));
+    expect(cells(false)[7]).toBe(true);
+  });
+
+  it("passes a gap at the wall's end that is drawn, however narrow", () => {
+    // One open hall, and a partition that stops at y 210: the shell's face is at y 100, so 110 mm are drawn open.
+    const open = (end: number) =>
+      describePlan(
+        plan(`wall id=s exterior thickness 200 { (0,0) (10100,0) (10100,4100) (0,4100) close }
+  wall id=w partition thickness 200 { (4000,4100) (4000,${end}) }
+  room id=a at (0,0) size 10100x4100 label "Hall"
+  door id=d at (0,2050) width 1000 wall s`),
+      ).circulation!.rooms[0]!;
+    // The door and the middle of the hall are both on the row of cells at y 2050, 4900 mm apart from x 150 to
+    // x 5050. The way through is the row at y 150, 1900 mm up and as far back.
+    expect(open(210).walkDistanceMm).toBe(4900 + 2 * 1900);
+    // Closed on the shell, the hall is measured to the near side of the partition.
+    expect(open(100).walkDistanceMm).toBeLessThan(4800);
   });
 
   it("wherever the plan stands on the sheet", () => {
@@ -87,6 +141,13 @@ describe("a column at a free wall end stands clear of the wall", () => {
     expect(parts("(4000,0) (4000,2000)", "(3800,2000) size 400x200")).toEqual([{ x: 3800, y: 2001, w: 400, h: 199 }]);
     expect(parts("(4000,2000) (4000,0)", "(3800,2000) size 400x200")).toEqual([{ x: 3800, y: 2001, w: 400, h: 199 }]);
     expect(parts("(0,1000) (2000,1000)", "(1900,800) size 300x400")).toEqual([{ x: 2001, y: 800, w: 199, h: 400 }]);
+  });
+
+  it("an end point written twice leaves no strip of its own across the column", () => {
+    const whole = [{ x: 3800, y: 2001, w: 400, h: 199 }];
+    expect(parts("(4000,0) (4000,2000) (4000,2000)", "(3800,2000) size 400x200")).toEqual(whole);
+    expect(parts("(4000,2000) (4000,2000) (4000,0)", "(3800,2000) size 400x200")).toEqual(whole);
+    expect(parts("(0,1000) (2000,1000) (2000,1000)", "(1900,800) size 300x400")).toEqual([{ x: 2001, y: 800, w: 199, h: 400 }]); // biome-ignore format: as above
   });
 
   it("flush with the end, or a vertex short of it, nothing is", () => {

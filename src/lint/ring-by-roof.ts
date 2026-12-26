@@ -7,7 +7,8 @@
  *
  *  1. An open shell's end **reaches** a line when it lies within the line's length, widened at each end by half
  *     the thickness of the wall the roof covers, and either past the line or inside it by no more than half its
- *     own wall's thickness (the cap it is drawn with) and {@link MEETS_ROOF_MM}.
+ *     own wall's thickness (what a square cap would add; an end that meets nothing is drawn without one) and
+ *     {@link MEETS_ROOF_MM}.
  *  2. An end that stops inside is carried on to the line, and the line counts as wall between the outermost
  *     ends that reach it (including where their gables cross it), broken wherever open-air ground
  *     (an `outdoor` surface, a room open to the sky)
@@ -53,7 +54,7 @@ import type { StepStop } from "./plan-steps.js";
 import { meterStorey } from "./storey-steps.js";
 
 /**
- * How far inside the line a wall's drawn end may stop and still meet the roof (mm). The line is worked out from
+ * How far inside the line a wall's end may stop, past half its own thickness, and still meet the roof (mm). The line is worked out from
  * an eaves height and a pitch, and is only as good as they are: 5 cm and 1° move it by 66 and 65 mm at 37°,
  * 93 mm together as independent errors. It is this rule's own figure and no ruleset number: `wallGapMm` has the
  * same default and the opposite job, as it reports every slit between two walls up to that width.
@@ -138,7 +139,7 @@ function runsInward({ wall, which, at }: ShellEnd, { axis, up }: FloorLine): boo
   return up * (at[axis] - from[axis]) > NOISE;
 }
 
-/** The floor past `line` up to the ring's edge, and as far inside it as a wall's drawn end may stop. */
+/** The floor past `line` up to the ring's edge, and {@link MEETS_ROOF_MM} inside it. */
 function edgeFloor({ box: [x0, y0, x1, y1] }: CarriedRoof, { axis, at, up }: FloorLine): PlanBox {
   const inside = at + up * MEETS_ROOF_MM;
   if (axis === "y") return up > 0 ? [x0, y0, x1, inside] : [x0, inside, x1, y1];

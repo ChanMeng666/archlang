@@ -3,7 +3,7 @@ import { exampleNames } from "./corpus.js";
 import { readFileSync } from "node:fs";
 import { navExtent, rasteriseWallSegments } from "../../src/analyze/circulation.js";
 import type { Point } from "../../src/ast.js";
-import { distPointToWallSegment, segmentsOfWall } from "../../src/geometry.js";
+import { distPointToWallSegment, segmentDirAt, segmentsOfWall } from "../../src/geometry.js";
 import { arcContainsRay } from "../../src/geometry/arc.js";
 import { loopBBox, loopsContain, PointInterner, wallBand, type EdgeLoop } from "../../src/geometry/band.js";
 import type { ResolvedPlan, RWall, RRoom } from "../../src/ir.js";
@@ -49,9 +49,11 @@ import type { World } from "../../src/world.js";
  * are literally the same formula — distance to the same centreline against the same `h`.
  * So the disc radius is `MITER_LIMIT * h + cell`, read off those stated constants rather
  * than tuned, applied at every point of `w.points` (interior vertex, capped end and closing
- * vertex alike) but a FREE end. That one is drawn flush on its last point (ADR 0027), so there
+ * vertex alike) but two kinds. A FREE end is drawn flush on its last point (ADR 0027), so there
  * is no cap for the two shapes to disagree about, and the mask must stop where the drawing does:
- * a disc there hid half a wall's thickness of blocked floor past every free end (RM9.600).
+ * a disc there hid half a wall's thickness of blocked floor past every free end (RM9.600). And
+ * a vertex the wall runs STRAIGHT THROUGH, or a point written twice, has no mitre: its disc hid
+ * a free end a short piece further on.
  *
  * BOUNDARY TIES. On the corpus's `thickness 100` walls (`h = 50`) laid on a 100 mm grid,
  * cell centres land at distance EXACTLY `50` from the centreline. The mask's `d <= half` is
@@ -80,6 +82,21 @@ export const EPS_MM = 1e-6;
 /** Vertex-disc radius for a wall: the furthest a mitre or a square cap can reach from a
  *  vertex, plus one cell so the containing cell is covered too. Derived, not tuned. */
 export const vertexRadius = (thickness: number, cell: number): number => (MITER_LIMIT * thickness) / 2 + cell;
+
+/** Does the wall run on through its point `i` without a turn, so that no mitre is drawn there? */
+function straightThrough(w: RWall, i: number): boolean {
+  const segs = segmentsOfWall(w).filter((s) => s.a.x !== s.b.x || s.a.y !== s.b.y);
+  const p = w.points[i]!;
+  const at = (q: Point): boolean => q.x === p.x && q.y === p.y;
+  const into = segs.filter((s) => at(s.b));
+  const outOf = segs.filter((s) => at(s.a));
+  const ends = wallEndsOf(w);
+  // The point of a free end written twice: the wall stops here, flush.
+  if (into.length + outOf.length === 1) return (into.length === 1 ? ends?.end : ends?.start)?.free === true;
+  if (into.length !== 1 || outOf.length !== 1) return false;
+  const [u, v] = [segmentDirAt(into[0]!, p), segmentDirAt(outOf[0]!, p)];
+  return u.x * v.x + u.y * v.y > 0 && Math.abs(u.x * v.y - u.y * v.x) < 1e-6;
+}
 
 export interface Storey {
   name: string;
@@ -281,6 +298,7 @@ export function censusOf(s: Storey): Census | null {
         out.freeEnds++;
         continue;
       }
+      if (straightThrough(w, i)) continue;
       const bx = Math.floor(p.x / ex.cell);
       const by = Math.floor(p.y / ex.cell);
       for (let dy = -span; dy <= span; dy++) {

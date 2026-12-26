@@ -1883,7 +1883,7 @@ function roofWords(
   return {
     said: ` The roof of level ${level} meets this floor on ${theLine}, and ${listOf(stops)}.`,
     hints: [
-      `Carry the wall on to ${theLine}, where the roof comes down to the floor and closes the storey. A wall that ends within ${mm(MEETS_ROOF_MM)} mm and half its own thickness of the line, or past it, counts as meeting the roof.`,
+      `Carry the wall on to ${theLine}, where the roof comes down to the floor and closes the storey. A wall that ends within ${mm(MEETS_ROOF_MM)} mm plus half its own thickness of the line, or past it, counts as meeting the roof.`,
     ],
   };
 }

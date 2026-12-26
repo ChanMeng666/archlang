@@ -68,7 +68,7 @@ import { censusOf, EPS_MM, shippedStoreys, type Census } from "./helpers/wall-so
  * admits. It is wrong in general too, because `d` is a EUCLIDEAN distance to a segment or an
  * arc: near an endpoint, and anywhere on an angled or curved wall, the centres land at 70.71 /
  * 111.80 / 158.11 and are nowhere near multiples of 50. Measured, rather than reasoned:
- * `test/circulation-hand-derived.test.ts` moves 16500 -> 16400 and this file goes red on 33
+ * `test/circulation-hand-derived.test.ts` moves 16300 -> 16200 and this file goes red on 33
  * storeys at 299.4 mm. **Scale a plant to the CELL, never to the thickness — and check the
  * arithmetic of a stated cause before building on it.**
  *
@@ -255,6 +255,11 @@ describe("RM9.600 — the mask stops at a free wall end, as the drawing does", (
     "three quarters of a circle": "partition thickness 400 { (3000,1500) arc (1500,3000) radius 1500 major }",
     "a vertex before the end": "partition thickness 500 { (3000,1000) (3000,3850) (3000,4000) }",
     "an end written twice": "partition thickness 500 { (3000,1000) (3000,4000) (3000,4000) }",
+    "a curve and a short last piece": "partition thickness 600 { (1000,3000) arc (3000,3000) radius 1000 (3000,2950) }",
+    "a short first piece and a curve":
+      "partition thickness 600 { (3000,2950) (3000,3000) arc (1000,3000) radius 1000 cw }",
+    "a straight run and a short last curve":
+      "partition thickness 600 { (1000,3000) (3000,3000) arc (3100,3010) radius 505 cw }",
     bent: "partition thickness 300 { (1000,1000) (4000,1000) (4000,4500) }",
   };
   const planOf = (wall: string): string => `plan "Free" {
