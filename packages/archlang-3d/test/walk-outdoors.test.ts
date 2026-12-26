@@ -180,6 +180,55 @@ describe("what does not lie at the floor is not walked, and nothing is made up f
     throughDoor(floorOf(ground(`${PATIO}\n  ${pond}\n  outdoor id=b deck at (2000,4900) size 2000x1200`)));
   });
 
+  // The locator puts every ring in a single nonzero-fill path. Count its
+  // crossings, independently of the mesh's point and height queries.
+  const painted = (f: WalkFloor, [x, y]: P) => {
+    let winding = 0;
+    for (const ring of f.outdoorFaces?.() ?? []) {
+      let [a, b] = ring[ring.length - 1]!;
+      for (const [u, v] of ring) {
+        if (b > y * 1000 !== v > y * 1000 && a + ((u - a) * (y * 1000 - b)) / (v - b) > x * 1000)
+          winding += v > b ? 1 : -1;
+        [a, b] = [u, v];
+      }
+    }
+    return winding !== 0;
+  };
+  const pool = "outdoor id=p water at (0,5000) size 6000x1000";
+  const bridge = "outdoor id=b deck at (2000,4900) size 2000x1200";
+  it.each<[string, (p: P) => P]>([
+    ["", SAME],
+    ["rotate 90", ([x, y]) => [-y, x]],
+    ["mirror x", ([x, y]) => [-x, y]],
+  ])("the locator cuts a pool out of the terrace but keeps the bridge (%s)", (turn, map) => {
+    const surfaces = `${PATIO}\n    ${pool}\n    ${bridge}`;
+    const f = turn ? floorOf(upper(surfaces, turn), 2) : floorOf(ground(surfaces));
+    expect([4600, 5300, 6600].map((y) => painted(f, map([1100, y])))).toEqual([true, false, true]);
+    expect(painted(f, map([4900, 5300]))).toBe(false);
+    expect(painted(f, map([2800, 5300]))).toBe(true);
+  });
+
+  it("the locator keeps a patio above water and leaves a hole for a pool inside one face", () => {
+    const pond = "outdoor id=p water at (600,5400) size 600x600";
+    expect(painted(floorOf(ground(`${pond}\n  ${PATIO}`)), [850, 5700])).toBe(true);
+    const f = floorOf(ground(`${PATIO}\n  ${pond}`));
+    expect(painted(f, [850, 5700])).toBe(false);
+    expect(painted(f, [599, 5700])).toBe(true);
+    expect(painted(f, [1201, 5700])).toBe(true);
+  });
+
+  it("where the mesh tops cross, only water above the terrace hides it", () => {
+    const r = adaptPlan(ground(`${PATIO}\n  ${pool}`), { world: WORLD });
+    if (!r.ok) throw new Error(JSON.stringify(r.refusal));
+    const mesh = buildMesh(r.scene);
+    // Tilt the water through the terrace, from 3 mm below it to 3 mm above.
+    for (const { positions: p } of mesh.nodes.find((n) => n.kind === "outdoor" && n.id === "p")!.shells)
+      for (let i = 0; i < p.length; i += 3) p[i + 1] = p[i + 1]! + p[i]! / 1000 - 3500;
+    const f = walkBuilding(r.scene.levels, EYE, mesh)[0]!;
+    expect(painted(f, [2999, 5300])).toBe(true);
+    expect(painted(f, [3001, 5300])).toBe(false);
+  });
+
   const landing = (steps: string): string => `outdoor id=t paving at (2000,4200) size 2000x1200 steps ${steps}`;
   it("steps down: onto the landing as far as the first tread, and back", () => {
     const f = floorOf(ground(landing("down bottom risers 3 going 300 drop 450")));
