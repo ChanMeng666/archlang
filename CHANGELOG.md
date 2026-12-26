@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A worked example, `tools/remodel/derive_status.py` (card RM9.606; asked for in #1909): it reads an as-built and a planned `.arch` file, compares them with `archlang impact --json`, and writes for each part of the building whether it stays (and how it was adjusted), is new or comes out, with the evidence, the hash of both files and the tolerances you gave. A written `status` that the comparison does not bear out is listed and never rewritten. So is everything that was not compared, and every wall whose name changed on a line where a wall stands in the other plan. The language and the compiler are unchanged.
+
 ## [1.79.0] - 2026-12-26
 
 Read these before you upgrade; each has its entry below.

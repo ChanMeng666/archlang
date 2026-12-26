@@ -1,5 +1,5 @@
 /**
- * The remodel reconciliation recipe (`tools/remodel/`, card RM9.217): the two commands its README gives a reader
+ * The remodel reconciliation recipe (`tools/remodel/`, card RM9.217): the commands its README gives a reader
  * still pass on the plans in the repository, and the redirected report is JSON whose figures are the README's.
  */
 import { execFile } from "node:child_process";
@@ -10,7 +10,8 @@ import { promisify } from "node:util";
 import { build } from "esbuild";
 import { afterAll, beforeAll, describe as suite, expect, it } from "vitest";
 
-// One bundle of the CLI's source: the two scripts start it about twenty times, and `dist/` may not be built.
+// One bundle of the CLI's source: the three scripts start it about 390 times, `check_status.py` some 370 of
+// them, and `dist/` may not be built.
 const dir = mkdtempSync(join(tmpdir(), "remodel-cli-"));
 const cli = join(dir, "cli.mjs");
 beforeAll(async () => {
@@ -52,5 +53,10 @@ suite.skipIf(!HAS_PYTHON && !process.env.CI)("tools/remodel", () => {
   it("check.py accepts the reordered, two-storey and legacy deliveries and rejects the damaged ones", async () => {
     const { stdout } = await python("check.py");
     expect(stdout).toContain("Rejected five corruptions.");
+  }, 120_000);
+
+  it("check_status.py derives every hand-written record, the design note's table included (RM9.606)", async () => {
+    const { stdout } = await python("check_status.py");
+    expect(stdout).toContain("Derived 70 pairs of plans as written by hand.");
   }, 120_000);
 });
