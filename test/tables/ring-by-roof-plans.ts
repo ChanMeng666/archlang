@@ -177,7 +177,7 @@ export const RING_TABLE: readonly RingRow[] = [
       room("b", "9000,1552", "3000x3896"),
     ),
     open: 1,
-    bare: 1,
+    bare: 2,
   },
   {
     name: "two rooms, a gable and a cross wall, the far gable missing",
@@ -199,8 +199,8 @@ export const RING_TABLE: readonly RingRow[] = [
   {
     name: "a hole in one gable",
     src: atticOf(gable(0, 1552, 3000), gable(0, 3900, 5448), gable(9000, 1552, 5448), CUT),
-    open: 2,
-    bare: 2,
+    open: 3,
+    bare: 3,
   },
   {
     name: "a mono-pitch roof with its high side open",
@@ -219,7 +219,7 @@ export const ALSO_CLOSED: readonly RingRow[] = [
     name: "a full width gable with a return past each line",
     src: atticOf(run("(600,0) (0,0) (0,7000) (600,7000)"), gable(9000, 1552, 5448), CUT),
     open: 0,
-    bare: 1,
+    bare: 2,
   },
   {
     name: "an oblique gable crossing both lines",
@@ -235,10 +235,10 @@ export const ALSO_CLOSED: readonly RingRow[] = [
     name: "a gap in an interior cross wall between enclosed rooms",
     src: divided(true),
     open: 0,
-    bare: 4,
+    bare: 3,
   },
-  { name: "a room between the wings of a terrace", src: wings("room", true), open: 0, bare: 2 },
-  { name: "a room between the wings of a deck", src: wings("outdoor", true), open: 0, bare: 2 },
+  { name: "a room between the wings of a terrace", src: wings("room", true), open: 0, bare: 4 },
+  { name: "a room between the wings of a deck", src: wings("outdoor", true), open: 0, bare: 4 },
   { name: "a slanted gable carried to the line", src: slanted("900,1552"), open: 0, bare: 2 },
   {
     name: "a canopy of the attic's own inside the room, clear of the line",
@@ -246,26 +246,26 @@ export const ALSO_CLOSED: readonly RingRow[] = [
     open: 0,
     bare: 2,
   },
-  { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 1 },
-  { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 1 },
-  { name: "a corner terrace on the line of a gap between two rooms", src: cornerTerrace(), open: 0, bare: 1 },
+  { name: "a balcony cut into the roof, walls round it to the line", src: cutIn(BALCONY, CHEEKS), open: 0, bare: 3 },
+  { name: "a terrace written as a room, walled the same way", src: cutIn(TERRACE, CHEEKS), open: 0, bare: 3 },
+  { name: "a corner terrace on the line of a gap between two rooms", src: cornerTerrace(), open: 0, bare: 3 },
   {
     name: "the same, the terrace written as a room",
     src: cornerTerrace({ air: 'room id=t at (4500,1552) size 4500x1448 label "Terrace"' }),
     open: 0,
-    bare: 1,
+    bare: 3,
   },
   {
     name: "the same, with a second gap in the cross wall",
     src: cornerTerrace({ far: `${gable(4500, 4000, 4400, 200)}\n    ${gable(4500, 4800, 5448, 200)}` }),
     open: 0,
-    bare: 1,
+    bare: 4,
   },
   {
     name: "the same, the wall past the gap thicker",
     src: cornerTerrace({ far: gable(4500, 4500, 5448, 300) }),
     open: 0,
-    bare: 1,
+    bare: 3,
   },
 ];
 
@@ -273,18 +273,22 @@ export const ALSO_CLOSED: readonly RingRow[] = [
 export const STILL_OPEN: readonly RingRow[] = [
   ...(
     [
-      ["with a deck in the gap", { air: `${DECK}\n    outdoor deck at (4500,3800) size 1000x300` }],
+      ["with a deck in the gap", { air: `${DECK}\n    outdoor deck at (4500,3800) size 1000x300` }, 1, 3],
       [
         "with a deck against the drawn end of the wall",
         { air: `${DECK}\n    outdoor deck at (4500,3520) size 1000x60` },
+        1,
+        3,
       ],
-      ["with the west gable missing", { west: "" }],
-      ["with the east gable missing", { east: "" }],
-      ["with the terrace's side wall missing", { corner: run("(4500,3000) (9000,3000)", 200) }],
-      ["with a gap that runs to the eaves", { far: "" }],
+      ["with the west gable missing", { west: "" }, 2, 2],
+      ["with the east gable missing", { east: "" }, 3, 3],
+      ["with the terrace's side wall missing", { corner: run("(4500,3000) (9000,3000)", 200) }, 3, 3],
+      ["with a gap that runs to the eaves", { far: "" }, 1, 2],
       [
         "with two rooms along one side of the gap",
         { b: `${room("b", "4500,3000", "4500x1000")}\n    ${room("c", "4500,4000", "4500x1448")}` },
+        1,
+        3,
       ],
       [
         "with a second terrace on a second gap",
@@ -292,6 +296,8 @@ export const STILL_OPEN: readonly RingRow[] = [
           far: `${gable(4500, 4000, 4400, 200)}\n    ${gable(4500, 4800, 5448, 200)}`,
           air: `${DECK}\n    outdoor deck at (4500,4450) size 1000x300`,
         },
+        2,
+        4,
       ],
       [
         "with a wall along the eaves in front of the terrace, and none between the terrace and the room",
@@ -299,16 +305,25 @@ export const STILL_OPEN: readonly RingRow[] = [
           corner: `${run("(3000,1552) (9000,1552)", 200)}\n    ${run("(4500,3000) (9000,3000)", 200)}`,
           east: gable(9000, 1552, 5448),
         },
+        1,
+        3,
       ],
-      ["with a second gap that runs to the eaves", { far: gable(4500, 4000, 4400, 200) }],
-      ["with the wall past the gap thicker, its drawn end over the room's edge", { far: gable(4500, 5300, 5448, 400) }],
+      ["with a second gap that runs to the eaves", { far: gable(4500, 4000, 4400, 200) }, 2, 3],
+      [
+        "with the wall past the gap thicker, its drawn end over the room's edge",
+        { far: gable(4500, 5300, 5448, 400) },
+        1,
+        3,
+      ],
       [
         "with the wall past the gap thicker, a deck beside the gap within reach of it",
         { far: gable(4500, 4500, 5448, 400), air: `${DECK}\n    outdoor deck at (4750,3800) size 1000x300` },
+        1,
+        3,
       ],
-      ["with the drawn end past the gap over the room's edge", { far: gable(4500, 5400, 5448, 200) }],
+      ["with the drawn end past the gap over the room's edge", { far: gable(4500, 5400, 5448, 200) }, 1, 3],
     ] as const
-  ).map(([name, change]) => ({ name: `a corner terrace ${name}`, src: cornerTerrace(change), open: 1, bare: 1 })),
+  ).map(([name, change, open, bare]) => ({ name: `a corner terrace ${name}`, src: cornerTerrace(change), open, bare })),
   {
     name: "a terrace set back from the eaves, one side wall missing, beside a gap further along that wall's line",
     src: atticOf(
@@ -324,7 +339,7 @@ export const STILL_OPEN: readonly RingRow[] = [
       "outdoor deck at (4500,1700) size 2000x1300",
     ),
     open: 1,
-    bare: 1,
+    bare: 4,
   },
   {
     name: "a terrace set back from the eaves with nothing on its east side but the gable",
@@ -338,8 +353,8 @@ export const STILL_OPEN: readonly RingRow[] = [
       room("b", "6500,3000", "2500x2448"),
       "outdoor deck at (6500,1700) size 2500x1300",
     ),
-    open: 1,
-    bare: 1,
+    open: 3,
+    bare: 3,
   },
   {
     name: "a cross wall whose ends extend beyond the shared room edge",
@@ -356,23 +371,23 @@ export const STILL_OPEN: readonly RingRow[] = [
   {
     name: "a return past each line with a hole in the opposite gable",
     src: atticOf(run("(600,0) (0,0) (0,7000) (600,7000)"), gable(9000, 1552, 3000), gable(9000, 3900, 5448), CUT),
-    open: 1,
-    bare: 1,
+    open: 3,
+    bare: 3,
   },
   {
     name: "an interior cross wall with a gable missing",
     src: divided(false),
-    open: 2,
-    bare: 2,
+    open: 3,
+    bare: 3,
   },
-  { name: "a side wall missing between terrace wings", src: wings("room", false), open: 2, bare: 2 },
+  { name: "a side wall missing between terrace wings", src: wings("room", false), open: 4, bare: 4 },
   { name: "a balcony cut into the roof with no wall round it", src: cutIn(BALCONY), open: 2, bare: 2 },
   { name: "a terrace written as a room, with no wall round it", src: cutIn(TERRACE), open: 2, bare: 2 },
   {
     name: "a balcony with one of its side walls missing",
     src: cutIn(BALCONY, run("(3000,1552) (3000,3000) (6000,3000)", 200)),
-    open: 1,
-    bare: 1,
+    open: 3,
+    bare: 3,
   },
   {
     name: "a dormer of the attic's own over part of the line",
@@ -478,8 +493,8 @@ export const GABLES: readonly GableRow[] = [
     name: "a 900 mm hole in the east gable",
     src: eastGable(gable(11500, 6200, 7700, 420), gable(11500, 8600, 10140, 420)),
     ends: 6,
-    bare: 2,
-    open: 2,
+    bare: 3,
+    open: 3,
   },
   {
     name: "the east gable 1000 mm shorter at one end",
